@@ -4331,8 +4331,19 @@ Le.styles = [
       .nav details { margin-bottom: 4px; }
       .nav summary { cursor: pointer; padding: 4px 6px; font-weight: 600; color: var(--yaac-muted); font-size: 12px;
         text-transform: uppercase; letter-spacing: 0.04em; list-style: none; }
-      .nav summary::before { content: "▸ "; }
-      .nav details[open] > summary::before { content: "▾ "; }
+      .nav { interpolate-size: allow-keywords; }
+      .nav summary { list-style: none; }
+      .nav summary::-webkit-details-marker { display: none; }
+      .nav summary::before { content: "▸"; display: inline-block; width: 1em; transition: transform 0.2s ease; }
+      .nav details[open] > summary::before { transform: rotate(90deg); }
+      .nav details::details-content { block-size: 0; opacity: 0; overflow: hidden;
+        transition: block-size 0.25s ease, opacity 0.25s ease, content-visibility 0.25s allow-discrete; }
+      .nav details[open]::details-content { block-size: auto; opacity: 1; }
+      .nav .sheet { animation: yaac-slide 0.2s ease; }
+      @keyframes yaac-slide { from { opacity: 0; transform: translateY(-4px); } }
+      @media (prefers-reduced-motion: reduce) {
+        .nav details::details-content, .nav summary::before, .nav .sheet { transition: none; animation: none; }
+      }
       .nav .plan { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
       .nav .plan:hover { background: var(--yaac-surface-2); }
       .nav .plan.on { background: color-mix(in srgb, var(--yaac-accent) 15%, transparent); font-weight: 600; }
