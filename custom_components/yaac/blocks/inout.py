@@ -89,7 +89,12 @@ class Forecast(_In):
             "kind": "entity",
             "desc": "sensor for the past, empty = weather attribute",
         },
-        "hours_back": {"unit": "h", "min": 0, "max": 168, "desc": "hours of history, 0 = none"},
+        "hours_back": {
+            "unit": "h",
+            "min": 0,
+            "max": 168,
+            "desc": "hours of history, 0 = none (both 0 = current value)",
+        },
         "hours_ahead": {"unit": "h", "min": 0, "max": 168, "desc": "hours of forecast, 0 = none"},
         "function": {"options": list(FUNCTIONS), "desc": "aggregation"},
         "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval"},

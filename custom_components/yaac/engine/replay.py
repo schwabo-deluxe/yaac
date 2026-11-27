@@ -211,6 +211,11 @@ def forecast_inputs(
     t = t0
     step = max(refresh_s, 60.0)
     while t <= t1:
+        if hours_back <= 0 and hours_ahead <= 0:  # current value
+            cur = [v for ts, v in samples if ts <= t]
+            out.append((t, [cur[-1]] if cur and cur[-1] is not None else None))
+            t += step
+            continue
         past = hourly_means(samples, t - hours_back * HOUR, t) if hours_back > 0 else []
         end = min(t + hours_ahead * HOUR, known_until)
         ahead = hourly_means(samples, t, end) if hours_ahead > 0 and end > t else []

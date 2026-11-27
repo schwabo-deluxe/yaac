@@ -99,3 +99,8 @@ def test_forecast_inputs_perfect_foresight() -> None:
     p = plan([("f", "FORECAST", {"hours_back": 2, "hours_ahead": 2})], [])
     r = replay(p, {"f": pts}, 0, 2 * hour)
     assert r.series["f.OUT"] == [(0, 15.0), (hour, 17.5), (2 * hour, 20.0)]
+
+
+def test_forecast_inputs_current_value() -> None:
+    pts = forecast_inputs([(0.0, 10.0), (100.0, 12.0)], 0, 200, 0, 0, 60, known_until=200)
+    assert pts[0] == (0, [10.0]) and pts[-1] == (180, [12.0])

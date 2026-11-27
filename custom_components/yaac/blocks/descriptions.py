@@ -85,7 +85,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
         "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
         "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, "
-        "z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Wird alle refresh_min Minuten neu abgerufen.",
+        "z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
         "ports": {
             "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
             "N": "Anzahl der verwendeten Stundenwerte",
@@ -93,7 +93,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
             "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
             "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
-            "hours_back": "Stunden zurück, 0 = keine",
+            "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
             "function": "mean = Mittelwert, min, max",
             "refresh_min": "Abrufintervall in Minuten",

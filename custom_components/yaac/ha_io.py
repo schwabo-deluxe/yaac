@@ -66,6 +66,8 @@ class HassIO:
     async def _hourly(self, req: SeriesRequest) -> list[float] | None:
         now = dt_util.utcnow().timestamp()
         values: list[float] = []
+        if req.hours_back <= 0 and req.hours_ahead <= 0:
+            return self._current(req)
         if req.hours_back > 0:
             past = await self._history(req, now - req.hours_back * HOUR, now)
             if not past:
@@ -117,6 +119,16 @@ class HassIO:
                 continue
             out.append((t, v))
         return out
+
+    def _current(self, req: SeriesRequest) -> list[float] | None:
+        """0 h back and 0 h ahead: the current value of the history source."""
+        entity = req.history_entity or req.entity_id
+        attr = req.field if not req.history_entity and is_weather(req.entity_id) else ""
+        st = self.hass.states.get(entity)
+        if st is None:
+            return None
+        v = parse_state(st.attributes.get(attr) if attr else st.state, PortType.REAL)
+        return None if v is None else [float(v)]
 
     async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float]:
         from homeassistant.components.recorder import get_instance, history
