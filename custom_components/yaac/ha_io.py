@@ -9,8 +9,10 @@ from typing import Any
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .engine.io import parse_state
+from .engine.series import HOUR, SeriesRequest, hourly_means
 from .engine.types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +49,73 @@ class HassIO:
             return
         domain, name, data = call
         self.hass.async_create_task(self._call(domain, name, data), eager_start=True)
+
+    def fetch_hourly(
+        self, request: SeriesRequest, done: Callable[[list[float] | None], None]
+    ) -> None:
+        async def run() -> None:
+            try:
+                values = await self._hourly(request)
+            except Exception as err:  # noqa: BLE001 - a failed fetch only invalidates the block
+                _LOGGER.warning("yaac: forecast %s failed: %s", request.entity_id, err)
+                values = None
+            done(values)
+
+        self.hass.async_create_task(run(), eager_start=True)
+
+    async def _hourly(self, req: SeriesRequest) -> list[float] | None:
+        now = dt_util.utcnow().timestamp()
+        values: list[float] = []
+        if req.hours_back > 0:
+            past = await self._history(req, now - req.hours_back * HOUR, now)
+            if not past:
+                return None
+            values += past
+        if req.hours_ahead > 0:
+            ahead = await self._forecast(req, now)
+            if not ahead:
+                return None
+            values += ahead
+        return values
+
+    async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float]:
+        from homeassistant.components.recorder import get_instance, history
+
+        entity = req.history_entity or req.entity_id
+        attr = "" if req.history_entity else req.field
+        states = await get_instance(self.hass).async_add_executor_job(
+            history.state_changes_during_period,
+            self.hass,
+            dt_util.utc_from_timestamp(start),
+            dt_util.utc_from_timestamp(end),
+            entity,
+        )
+        samples: list[tuple[float, float | None]] = []
+        for st in states.get(entity, []):
+            raw = st.attributes.get(attr) if attr else st.state
+            v = parse_state(raw, PortType.REAL)
+            samples.append((st.last_updated.timestamp(), None if v is None else float(v)))
+        return hourly_means(samples, start, end)
+
+    async def _forecast(self, req: SeriesRequest, now: float) -> list[float]:
+        resp = await self.hass.services.async_call(
+            "weather",
+            "get_forecasts",
+            {"entity_id": req.entity_id, "type": "hourly"},
+            blocking=True,
+            return_response=True,
+        )
+        entries = ((resp or {}).get(req.entity_id) or {}).get("forecast") or []
+        end = now + req.hours_ahead * HOUR
+        out: list[float] = []
+        for e in entries:
+            when = dt_util.parse_datetime(str(e.get("datetime", "")))
+            v = parse_state(e.get(req.field), PortType.REAL)
+            # the current hour's entry starts up to an hour before now
+            if when is None or v is None or not now - HOUR < when.timestamp() < end:
+                continue
+            out.append(float(v))
+        return out[: req.hours_ahead]
 
     async def _call(self, domain: str, name: str, data: dict[str, Any]) -> None:
         try:

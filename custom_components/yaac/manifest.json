@@ -3,6 +3,7 @@
   "name": "YAAC",
   "codeowners": [],
   "config_flow": true,
+  "after_dependencies": ["recorder", "weather"],
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/",
   "integration_type": "service",

@@ -25,6 +25,17 @@ class Add(Block):
         return {"OUT": math.fsum(cast(list[float], list(inp.values())))}
 
 
+@register("AVG", "math", "Ø")
+class Avg(Block):
+    inputs = dict.fromkeys(INS, R)
+    variadic = (2, MAX_INPUTS)
+    outputs = {"OUT": R}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        vals = cast(list[float], list(inp.values()))
+        return {"OUT": math.fsum(vals) / len(vals)}
+
+
 @register("SUB", "math", "−")
 class Sub(Block):
     inputs = {"IN1": R, "IN2": R}

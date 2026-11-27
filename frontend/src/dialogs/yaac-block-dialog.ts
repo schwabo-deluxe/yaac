@@ -90,12 +90,16 @@ export class YaacBlockDialog extends LitElement {
     const disabled = f.input && this.wired.has(f.key);
     const text = (e: Event) => this.set(f.key, (e.target as HTMLInputElement).value);
     if (f.kind === "entity") {
-      return html`<yaac-entity-picker .value=${String(v)} .states=${this.states} .entityRole=${entityRole(this.entry)}
+      return html`<yaac-entity-picker .value=${String(v)} .states=${this.states} .entityRole=${entityRole(this.entry, f.key)}
         @change=${(e: CustomEvent<{ value: string }>) => this.set(f.key, e.detail.value)}></yaac-entity-picker>`;
     }
     if (f.kind === "bool") {
       return html`<label class="check"><input type="checkbox" .checked=${!!v} ?disabled=${disabled}
         @change=${(e: Event) => this.set(f.key, (e.target as HTMLInputElement).checked)} />${v ? "1 (an)" : "0 (aus)"}</label>`;
+    }
+    if (f.kind === "choice") {
+      return html`<select .value=${String(v)} @change=${text}>
+        ${f.meta.options!.map((o) => html`<option value=${o} ?selected=${o === String(v)}>${o}</option>`)}</select>`;
     }
     if (f.kind === "optional" && f.type === "BOOL") {
       return html`<select .value=${String(v)} @change=${text}>

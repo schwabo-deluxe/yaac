@@ -26,6 +26,7 @@ export const GLYPHS: Record<string, Glyph> = {
   TP: { thin: "M1 6H5V1H8V6H14V1H16V6H23", main: "M1 15H5V10H11V15H14V10H20V15H23" },
   // analog
   RAMP: { axes: true, main: "M3 13H7L16 4H23" },
+  FORECAST: { axes: true, main: "M3 11C6 6 9 6 12 9S18 12 23 6", thin: "M12 1V15M3 8.5H23" },
   PT1: { axes: true, main: "M3 14C6 6 10 4 23 3.5" },
   PID: { axes: true, main: "M3 14C5 2 8 1.5 10.5 5.5S15 7 23 5.5", thin: "M3 5.5H23" },
   HYST: { axes: true, main: "M3 12H15V4H22M22 4H10V12", thin: "M13.6 9.2 15 7.4l1.4 1.8M8.6 6.8 10 8.6l1.4-1.8" },

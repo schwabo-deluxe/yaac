@@ -9,7 +9,7 @@ import { Batch, ChangeWires, driverOf } from "./wiring";
  * ``entity``: entity picker, ``bool``/``number``/``text``: plain inputs,
  * ``optional``: value or empty (= null), typed by ``type`` (e.g. OUT fallback).
  */
-export type FieldKind = "entity" | "bool" | "number" | "text" | "optional";
+export type FieldKind = "entity" | "bool" | "number" | "text" | "optional" | "choice";
 
 export interface ParamField {
   key: string;
@@ -29,6 +29,7 @@ export function typeDefault(t: PortType): Value {
 
 function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kind" | "type"> {
   if (meta.kind === "entity" || key === "entity_id") return { kind: "entity" };
+  if (meta.options?.length) return { kind: "choice" };
   if (typeof def === "boolean") return { kind: "bool", type: "BOOL" };
   if (typeof def === "number") return { kind: "number", type: "REAL" };
   if (def === null) return { kind: "optional" };
@@ -83,6 +84,10 @@ export function parseField(f: ParamField, raw: string | boolean): Parsed {
   let value: Value;
   if (f.kind === "bool") value = !!raw;
   else if (f.kind === "entity" || f.kind === "text") value = String(raw).trim();
+  else if (f.kind === "choice") {
+    value = String(raw);
+    if (!f.meta.options!.includes(value)) return { ok: false, error: "Ungültige Auswahl" };
+  }
   else {
     const s = String(raw).trim();
     if (f.kind === "optional" && !s) return { ok: true, value: undefined };

@@ -136,8 +136,7 @@ class Runtime:
         block = self.blocks[block_id]
         if not isinstance(block, _In):
             raise EngineError(f"{block_id!r} is not an input block")
-        port_type = type(block).outputs["OUT"]
-        block.value = coerce(port_type, value)
+        block.accept(value)
         if not self.cycle_mode:  # cycle mode samples inputs at the next cycle
             self._run({block_id})
 

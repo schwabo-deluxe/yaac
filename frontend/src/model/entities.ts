@@ -26,11 +26,17 @@ const BOOL_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan"
   "device_tracker", "automation", "siren"];
 const REAL_DOMAINS = ["sensor", "number", "input_number", "counter"];
 
-export type EntityRole = { dir: "in" | "out"; type: PortType };
+export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[] };
 
-/** Direction and value type of a block that has an ``entity_id`` param, else null. */
-export function entityRole(entry: CatalogEntry): EntityRole | null {
-  if (!("entity_id" in entry.params)) return null;
+/**
+ * Direction and value type for an entity param (default ``entity_id``), else null.
+ * ``meta.domains`` restricts the domains; other entity params read numbers.
+ */
+export function entityRole(entry: CatalogEntry, key = "entity_id"): EntityRole | null {
+  if (!(key in entry.params)) return null;
+  const domains = entry.meta[key]?.domains;
+  if (domains?.length) return { dir: "in", type: "REAL", domains };
+  if (key !== "entity_id") return { dir: "in", type: "REAL" };
   const outs = Object.values(entry.outputs);
   const ins = Object.values(entry.inputs);
   if (!ins.length && outs.length) return { dir: "in", type: outs[0] };
@@ -41,6 +47,7 @@ export function entityRole(entry: CatalogEntry): EntityRole | null {
 /** True if the entity is a plausible source/target for the role (ignoring attributes and service overrides). */
 export function matches(id: string, st: HassState, role: EntityRole): boolean {
   const domain = id.split(".")[0];
+  if (role.domains) return role.domains.includes(domain);
   if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : SET_VALUE_DOMAINS).includes(domain);
   const s = st.state;
   const unknown = s === "unavailable" || s === "unknown";

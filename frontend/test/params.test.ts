@@ -311,3 +311,19 @@ describe("deleteWire", () => {
     expect(ed.model.plan.wires.length).toBe(n);
   });
 });
+
+describe("FORECAST fields", () => {
+  it("offers function as a choice and validates it", () => {
+    const f = field("FORECAST", "function");
+    expect(f.kind).toBe("choice");
+    expect(parseField(f, "max")).toEqual({ ok: true, value: "max" });
+    expect(parseField(f, "median").ok).toBe(false);
+  });
+
+  it("filters weather entities for entity_id and numeric ones for history_entity", () => {
+    const states: HassStates = { ...STATES, "weather.dwd": { state: "cloudy", attributes: { temperature: 4 } } };
+    const fc = cat.get("FORECAST")!;
+    expect(ids(entityOptions(states, entityRole(fc)))).toEqual(["weather.dwd"]);
+    expect(ids(entityOptions(states, entityRole(fc, "history_entity")))).toContain("sensor.temp");
+  });
+});

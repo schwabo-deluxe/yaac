@@ -284,6 +284,8 @@ def validate(plan: Plan) -> list[str]:
                     errors.append(f"block {b.id!r}: {N_INPUTS} must be an integer {lo}..{hi}")
             elif key not in cls.params:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
+            elif (opts := cls.meta.get(key, {}).get("options")) and val not in opts:
+                errors.append(f"block {b.id!r}: {key!r} must be one of {', '.join(map(str, opts))}")
         for port in b.neg:
             if ins.get(port) is not PortType.BOOL:
                 errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")

@@ -48,6 +48,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
         "ports": {},
     },
+    "FORECAST": {
+        "title": "Wetter-Vorhersage",
+        "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
+        "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage einer "
+        "Wetter-Entität (z. B. DWD). Wird alle refresh_min Minuten neu abgerufen.",
+        "ports": {
+            "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+            "N": "Anzahl der verwendeten Stundenwerte",
+            "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+            "entity_id": "Wetter-Entität (weather.*) mit stündlicher Vorhersage",
+            "field": "Größe aus der Vorhersage, z. B. temperature, humidity",
+            "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
+            "hours_back": "Stunden zurück, 0 = keine",
+            "hours_ahead": "Stunden voraus, 0 = keine",
+            "function": "mean = Mittelwert, min, max",
+            "refresh_min": "Abrufintervall in Minuten",
+        },
+    },
     "IN_BOOL": {
         "title": "Eingang Binär",
         "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
@@ -135,6 +153,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     # -- math -----------------------------------------------------------------
     "ADD": {"title": "Addition", "text": "Summe aller Eingänge.", "ports": {}},
+    "AVG": {"title": "Mittelwert", "text": "Arithmetisches Mittel aller Eingänge.", "ports": {}},
     "SUB": {"title": "Subtraktion", "text": "OUT = IN1 − IN2.", "ports": {}},
     "MUL": {
         "title": "Multiplikation",

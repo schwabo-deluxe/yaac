@@ -10,11 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from ..blocks.inout import _In, _Out
+from ..blocks.inout import Forecast, _In, _Out
 from .clock import Clock
 from .graph import Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
+from .series import SeriesRequest
 from .types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,6 +25,10 @@ class PlanIO(Protocol):
     def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value: ...
     def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
     def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None: ...
+    def fetch_hourly(
+        self, request: SeriesRequest, done: Callable[[list[float] | None], None]
+    ) -> None:
+        """Fetch hourly values (history + forecast) asynchronously; ``done(None)`` on failure."""
 
 
 class ConflictError(Exception):
@@ -139,6 +144,9 @@ class Manager:
                     fallback=p.get("fallback"),
                     current=self.io.read(entity, "", port_type) if entity else None,
                 )
+            elif isinstance(block, Forecast):
+                if entity:
+                    state.unsubs.append(self._start_forecast(state, rt, spec.id, block))
             elif isinstance(block, _In) and entity:
                 attr = str(spec.params.get("attribute", ""))
                 port_type = type(block).outputs["OUT"]
@@ -190,6 +198,45 @@ class Manager:
                 self._fail(state, err)
 
         return changed
+
+    def _start_forecast(
+        self, state: PlanState, rt: Runtime, bid: str, block: Forecast
+    ) -> Callable[[], None]:
+        """Fetch now and every ``refresh_min``; returns the cancel function."""
+        p = block.p
+        request = SeriesRequest(
+            entity_id=str(p["entity_id"]),
+            field=str(p["field"] or "temperature"),
+            history_entity=str(p["history_entity"] or ""),
+            hours_back=max(int(float(p["hours_back"] or 0)), 0),
+            hours_ahead=max(int(float(p["hours_ahead"] or 0)), 0),
+        )
+        interval = max(float(p["refresh_min"] or 60), 1.0) * 60
+        timer: list[Any] = [None]
+        active = [True]
+
+        def done(values: list[float] | None) -> None:
+            if not active[0] or state.runtime is not rt:
+                return
+            try:
+                rt.set_input(bid, values)
+            except EngineError as err:
+                self._fail(state, err)
+
+        def fetch() -> None:
+            if not active[0]:
+                return
+            timer[0] = self.clock.call_later(interval, fetch)
+            self.io.fetch_hourly(request, done)
+
+        timer[0] = self.clock.call_later(0, fetch)  # after rt.start()
+
+        def cancel() -> None:
+            active[0] = False
+            if timer[0] is not None:
+                timer[0].cancel()
+
+        return cancel
 
     def _on_output(self, state: PlanState, bid: str, value: Value) -> None:
         gate = state.gates.get(bid)

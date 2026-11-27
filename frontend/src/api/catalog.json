@@ -89,6 +89,46 @@
   }
  },
  {
+  "type": "AVG",
+  "category": "math",
+  "symbol": "Ø",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Mittelwert",
+  "desc": "Arithmetisches Mittel aller Eingänge.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL",
+   "IN8": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
+ },
+ {
   "type": "B2R",
   "category": "convert",
   "symbol": "B→R",
@@ -207,6 +247,84 @@
   },
   "input_defaults": {},
   "meta": {}
+ },
+ {
+  "type": "FORECAST",
+  "category": "io",
+  "symbol": "FC",
+  "color": "#4caf50",
+  "doc": "Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``",
+  "title": "Wetter-Vorhersage",
+  "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage einer Wetter-Entität (z. B. DWD). Wird alle refresh_min Minuten neu abgerufen.",
+  "port_desc": {
+   "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+   "N": "Anzahl der verwendeten Stundenwerte",
+   "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+   "entity_id": "Wetter-Entität (weather.*) mit stündlicher Vorhersage",
+   "field": "Größe aus der Vorhersage, z. B. temperature, humidity",
+   "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
+   "hours_back": "Stunden zurück, 0 = keine",
+   "hours_ahead": "Stunden voraus, 0 = keine",
+   "function": "mean = Mittelwert, min, max",
+   "refresh_min": "Abrufintervall in Minuten"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL",
+   "N": "REAL",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "entity_id": "",
+   "field": "temperature",
+   "history_entity": "",
+   "hours_back": 24.0,
+   "hours_ahead": 24.0,
+   "function": "mean",
+   "refresh_min": 60.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "weather entity",
+    "domains": [
+     "weather"
+    ]
+   },
+   "field": {
+    "desc": "forecast field, e.g. temperature"
+   },
+   "history_entity": {
+    "kind": "entity",
+    "desc": "sensor for the past, empty = weather attribute"
+   },
+   "hours_back": {
+    "unit": "h",
+    "min": 0,
+    "max": 168,
+    "desc": "hours of history, 0 = none"
+   },
+   "hours_ahead": {
+    "unit": "h",
+    "min": 0,
+    "max": 168,
+    "desc": "hours of forecast, 0 = none"
+   },
+   "function": {
+    "options": [
+     "mean",
+     "min",
+     "max"
+    ],
+    "desc": "aggregation"
+   },
+   "refresh_min": {
+    "unit": "min",
+    "min": 1,
+    "desc": "fetch interval"
+   }
+  }
  },
  {
   "type": "F_TRIG",

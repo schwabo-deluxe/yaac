@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from ..engine.series import FUNCTIONS, aggregate
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -39,6 +40,10 @@ class _In(Block):
         super().__init__(*args, **kwargs)
         self.value: Value = None
 
+    def accept(self, value: Any) -> None:
+        """Take an external value (from HA) before the next execution."""
+        self.value = coerce(type(self).outputs["OUT"], value)
+
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {"OUT": self.value}
 
@@ -51,6 +56,51 @@ class InReal(_In):
 @register("IN_BOOL", "io", "IN")
 class InBool(_In):
     outputs = {"OUT": B}
+
+
+@register("FORECAST", "io", "FC")
+class Forecast(_In):
+    """Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``
+    from the hourly weather forecast. The manager fetches the values every
+    ``refresh_min`` minutes; ``None`` (fetch failed) -> VALID false, OUT holds."""
+
+    outputs = {"OUT": R, "N": R, "VALID": B}
+    params = {
+        "entity_id": "",
+        "field": "temperature",
+        "history_entity": "",
+        "hours_back": 24.0,
+        "hours_ahead": 24.0,
+        "function": "mean",
+        "refresh_min": 60.0,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "entity_id": {"kind": "entity", "domains": ["weather"], "desc": "weather entity"},
+        "field": {"desc": "forecast field, e.g. temperature"},
+        "history_entity": {
+            "kind": "entity",
+            "desc": "sensor for the past, empty = weather attribute",
+        },
+        "hours_back": {"unit": "h", "min": 0, "max": 168, "desc": "hours of history, 0 = none"},
+        "hours_ahead": {"unit": "h", "min": 0, "max": 168, "desc": "hours of forecast, 0 = none"},
+        "function": {"options": list(FUNCTIONS), "desc": "aggregation"},
+        "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.values: list[float] | None = None
+        self.last: float | None = None
+
+    def accept(self, value: Any) -> None:
+        self.values = None if value is None else [float(v) for v in value]
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        res = aggregate(self.values or [], str(self.p["function"]))
+        if res is None:
+            return {"OUT": self.last, "N": 0.0, "VALID": False}
+        self.last = res
+        return {"OUT": res, "N": float(len(self.values or [])), "VALID": True}
 
 
 class _Out(Block):

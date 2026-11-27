@@ -9,6 +9,10 @@ export interface ParamMeta {
   max?: number;
   desc?: string;
   kind?: string;
+  /** Allowed values (select field). */
+  options?: string[];
+  /** Entity picker: only these domains. */
+  domains?: string[];
 }
 
 export interface CatalogEntry {
