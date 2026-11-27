@@ -1174,6 +1174,43 @@
   }
  },
  {
+  "type": "ROUND",
+  "category": "math",
+  "symbol": "ROUND",
+  "color": "#ff9800",
+  "doc": "Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged.",
+  "title": "Runden",
+  "desc": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+  "port_desc": {
+   "IN": "Eingang",
+   "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+   "OUT": "Ergebnis",
+   "MODE": "nearest, up oder down"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "STEP": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "MODE": "nearest"
+  },
+  "input_defaults": {
+   "STEP": 1.0
+  },
+  "meta": {
+   "MODE": {
+    "options": [
+     "nearest",
+     "up",
+     "down"
+    ]
+   }
+  }
+ },
+ {
   "type": "RS",
   "category": "logic",
   "symbol": "RS",

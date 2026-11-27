@@ -251,6 +251,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
         "ports": {"MIN": "Untere Grenze", "MAX": "Obere Grenze"},
     },
+    "ROUND": {
+        "title": "Runden",
+        "text": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, "
+        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+        "ports": {
+            "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+            "MODE": "nearest, up oder down",
+        },
+    },
     # -- analog ---------------------------------------------------------------
     "HYST": {
         "title": "Hysterese (Zweipunkt)",

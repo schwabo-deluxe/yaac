@@ -102,3 +102,29 @@ class Limit(Block):
         if lo > hi:
             return {"OUT": None}
         return {"OUT": min(max(_f(inp, "IN"), lo), hi)}
+
+
+@register("ROUND", "math", "ROUND")
+class Round(Block):
+    """Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged."""
+
+    inputs = {"IN": R, "STEP": R}
+    outputs = {"OUT": R}
+    input_defaults = {"STEP": 1.0}
+    params = {"MODE": "nearest"}
+    meta = {"MODE": {"options": ["nearest", "up", "down"]}}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        x, step = _f(inp, "IN"), _f(inp, "STEP")
+        if step <= 0:
+            return {"OUT": x}
+        q = x / step
+        mode = self.p.get("MODE", "nearest")
+        if mode == "up":
+            n = math.ceil(q - 1e-9)
+        elif mode == "down":
+            n = math.floor(q + 1e-9)
+        else:  # half away from zero (2.5 -> 3, -2.5 -> -3)
+            n = int(math.copysign(math.floor(abs(q) + 0.5 + 1e-9), q))
+        digits = max(0, -math.floor(math.log10(step)) + 3)
+        return {"OUT": round(n * step, digits) + 0.0}
