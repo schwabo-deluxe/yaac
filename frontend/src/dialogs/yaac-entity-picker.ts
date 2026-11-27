@@ -19,7 +19,7 @@ export class YaacEntityPicker extends LitElement {
       font: 13.5px var(--yaac-font, system-ui, sans-serif); outline: none; }
     input:focus { border-color: var(--yaac-accent); }
     input.missing { border-color: var(--yaac-real); }
-    .list { position: absolute; left: 0; right: 0; top: 38px; z-index: 5; max-height: 260px; overflow: auto;
+    .list { position: fixed; left: 0; top: 0; z-index: 20; width: max-content; max-height: 260px; overflow: auto;
       border-radius: 10px; background: var(--yaac-surface); box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
     .opt { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 10px; cursor: pointer; }
     .opt.active, .opt:hover { background: var(--yaac-surface-hover); }
@@ -73,6 +73,34 @@ export class YaacEntityPicker extends LitElement {
       e.stopPropagation();
       this.open = false;
     }
+  }
+
+  /** The list is fixed (escapes the dialog body's scroll clipping) and as wide as its longest entry. */
+  private place = () => {
+    const list = this.renderRoot.querySelector<HTMLElement>(".list");
+    const input = this.renderRoot.querySelector<HTMLElement>("input[type=text]");
+    if (!list || !input) return;
+    const r = input.getBoundingClientRect();
+    list.style.left = list.style.top = "0px";
+    const o = list.getBoundingClientRect(); // origin of the containing block (dialog may be transformed)
+    list.style.left = `${r.left - o.left}px`;
+    list.style.top = `${r.bottom + 4 - o.top}px`;
+    list.style.minWidth = `${r.width}px`;
+    list.style.maxWidth = `${Math.max(r.width, window.innerWidth - r.left - 12)}px`;
+  };
+
+  updated(): void {
+    if (this.open) this.place();
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("scroll", this.place, true);
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("scroll", this.place, true);
+    super.disconnectedCallback();
   }
 
   render() {

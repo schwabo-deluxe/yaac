@@ -3,7 +3,7 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Xt = globalThis, xe = Xt.ShadowRoot && (Xt.ShadyCSS === void 0 || Xt.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, be = Symbol(), We = /* @__PURE__ */ new WeakMap();
+const Xt = globalThis, $e = Xt.ShadowRoot && (Xt.ShadyCSS === void 0 || Xt.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, be = Symbol(), We = /* @__PURE__ */ new WeakMap();
 let Os = class {
   constructor(t, e, s) {
     if (this._$cssResult$ = !0, s !== be) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
@@ -12,7 +12,7 @@ let Os = class {
   get styleSheet() {
     let t = this.o;
     const e = this.t;
-    if (xe && t === void 0) {
+    if ($e && t === void 0) {
       const s = e !== void 0 && e.length === 1;
       s && (t = We.get(e)), t === void 0 && ((this.o = t = new CSSStyleSheet()).replaceSync(this.cssText), s && We.set(e, t));
     }
@@ -22,7 +22,7 @@ let Os = class {
     return this.cssText;
   }
 };
-const ii = (n) => new Os(typeof n == "string" ? n : n + "", void 0, be), xt = (n, ...t) => {
+const ii = (n) => new Os(typeof n == "string" ? n : n + "", void 0, be), $t = (n, ...t) => {
   const e = n.length === 1 ? n[0] : t.reduce((s, i, o) => s + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
@@ -30,12 +30,12 @@ const ii = (n) => new Os(typeof n == "string" ? n : n + "", void 0, be), xt = (n
   })(i) + n[o + 1], n[0]);
   return new Os(e, n, be);
 }, ni = (n, t) => {
-  if (xe) n.adoptedStyleSheets = t.map((e) => e instanceof CSSStyleSheet ? e : e.styleSheet);
+  if ($e) n.adoptedStyleSheets = t.map((e) => e instanceof CSSStyleSheet ? e : e.styleSheet);
   else for (const e of t) {
     const s = document.createElement("style"), i = Xt.litNonce;
     i !== void 0 && s.setAttribute("nonce", i), s.textContent = e.cssText, n.appendChild(s);
   }
-}, qe = xe ? (n) => n : (n) => n instanceof CSSStyleSheet ? ((t) => {
+}, qe = $e ? (n) => n : (n) => n instanceof CSSStyleSheet ? ((t) => {
   let e = "";
   for (const s of t.cssRules) e += s.cssText;
   return ii(e);
@@ -284,9 +284,9 @@ kt.elementStyles = [], kt.shadowRootOptions = { mode: "open" }, kt[jt("elementPr
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Bt = globalThis, Je = (n) => n, te = Bt.trustedTypes, Ze = te ? te.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, Cs = "$lit$", st = `lit$${Math.random().toFixed(9).slice(2)}$`, Ps = "?" + st, pi = `<${Ps}>`, $t = document, Ut = () => $t.createComment(""), Dt = (n) => n === null || typeof n != "object" && typeof n != "function", we = Array.isArray, ui = (n) => we(n) || typeof (n == null ? void 0 : n[Symbol.iterator]) == "function", re = `[ 	
+const Bt = globalThis, Je = (n) => n, te = Bt.trustedTypes, Ze = te ? te.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, Cs = "$lit$", st = `lit$${Math.random().toFixed(9).slice(2)}$`, Ps = "?" + st, pi = `<${Ps}>`, xt = document, Ut = () => xt.createComment(""), Dt = (n) => n === null || typeof n != "object" && typeof n != "function", we = Array.isArray, ui = (n) => we(n) || typeof (n == null ? void 0 : n[Symbol.iterator]) == "function", re = `[ 	
 \f\r]`, Ct = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Ye = /-->/g, Qe = />/g, ht = RegExp(`>|${re}(?:([^\\s"'>=/]+)(${re}*=${re}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ts = /'/g, es = /"/g, Ls = /^(?:script|style|textarea|title)$/i, zs = (n) => (t, ...e) => ({ _$litType$: n, strings: t, values: e }), m = zs(1), $ = zs(2), Z = Symbol.for("lit-noChange"), k = Symbol.for("lit-nothing"), ss = /* @__PURE__ */ new WeakMap(), ft = $t.createTreeWalker($t, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ts = /'/g, es = /"/g, Ls = /^(?:script|style|textarea|title)$/i, zs = (n) => (t, ...e) => ({ _$litType$: n, strings: t, values: e }), m = zs(1), x = zs(2), Z = Symbol.for("lit-noChange"), k = Symbol.for("lit-nothing"), ss = /* @__PURE__ */ new WeakMap(), ft = xt.createTreeWalker(xt, 129);
 function Ns(n, t) {
   if (!we(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return Ze !== void 0 ? Ze.createHTML(t) : t;
@@ -336,7 +336,7 @@ class Ft {
     }
   }
   static createElement(t, e) {
-    const s = $t.createElement("template");
+    const s = xt.createElement("template");
     return s.innerHTML = t, s;
   }
 }
@@ -358,17 +358,17 @@ let yi = class {
     return this._$AM._$AU;
   }
   u(t) {
-    const { el: { content: e }, parts: s } = this._$AD, i = ((t == null ? void 0 : t.creationScope) ?? $t).importNode(e, !0);
+    const { el: { content: e }, parts: s } = this._$AD, i = ((t == null ? void 0 : t.creationScope) ?? xt).importNode(e, !0);
     ft.currentNode = i;
     let o = ft.nextNode(), r = 0, a = 0, l = s[0];
     for (; l !== void 0; ) {
       if (r === l.index) {
         let c;
-        l.type === 2 ? c = new Et(o, o.nextSibling, this, t) : l.type === 1 ? c = new l.ctor(o, l.name, l.strings, this, t) : l.type === 6 && (c = new $i(o, this, t)), this._$AV.push(c), l = s[++a];
+        l.type === 2 ? c = new Et(o, o.nextSibling, this, t) : l.type === 1 ? c = new l.ctor(o, l.name, l.strings, this, t) : l.type === 6 && (c = new xi(o, this, t)), this._$AV.push(c), l = s[++a];
       }
       r !== (l == null ? void 0 : l.index) && (o = ft.nextNode(), r++);
     }
-    return ft.currentNode = $t, i;
+    return ft.currentNode = xt, i;
   }
   p(t) {
     let e = 0;
@@ -404,7 +404,7 @@ class Et {
     this._$AH !== t && (this._$AR(), this._$AH = this.O(t));
   }
   _(t) {
-    this._$AH !== k && Dt(this._$AH) ? this._$AA.nextSibling.data = t : this.T($t.createTextNode(t)), this._$AH = t;
+    this._$AH !== k && Dt(this._$AH) ? this._$AA.nextSibling.data = t : this.T(xt.createTextNode(t)), this._$AH = t;
   }
   $(t) {
     var o;
@@ -493,7 +493,7 @@ class vi extends ie {
     typeof this._$AH == "function" ? this._$AH.call(((e = this.options) == null ? void 0 : e.host) ?? this.element, t) : this._$AH.handleEvent(t);
   }
 }
-class $i {
+class xi {
   constructor(t, e, s) {
     this.element = t, this.type = 6, this._$AN = void 0, this._$AM = e, this.options = s;
   }
@@ -504,7 +504,7 @@ class $i {
     St(this, t);
   }
 }
-const xi = { I: Et }, ae = Bt.litHtmlPolyfillSupport;
+const $i = { I: Et }, ae = Bt.litHtmlPolyfillSupport;
 ae == null || ae(Ft, Et), (Bt.litHtmlVersions ?? (Bt.litHtmlVersions = [])).push("3.3.3");
 const bi = (n, t, e) => {
   const s = (e == null ? void 0 : e.renderBefore) ?? t;
@@ -819,7 +819,7 @@ const Bi = {}, qt = Ts(class extends js {
  * Copyright 2020 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { I: Ri } = xi, ns = (n) => n, os = () => document.createComment(""), Lt = (n, t, e) => {
+const { I: Ri } = $i, ns = (n) => n, os = () => document.createComment(""), Lt = (n, t, e) => {
   var o;
   const s = n._$AA.parentNode, i = t === void 0 ? n._$AB : t._$AA;
   if (e === void 0) {
@@ -881,8 +881,8 @@ const rs = (n, t, e) => {
     else if (c === void 0 && (c = rs(r, p, f), d = rs(a, h, u)), c.has(a[h])) if (c.has(a[u])) {
       const g = d.get(r[p]), v = g !== void 0 ? i[g] : null;
       if (v === null) {
-        const x = Lt(n, i[h]);
-        dt(x, o[p]), l[p] = x;
+        const $ = Lt(n, i[h]);
+        dt($, o[p]), l[p] = $;
       } else l[p] = dt(v, o[p]), Lt(n, i[h], v), i[g] = null;
       p++;
     } else he(i[u]), u--;
@@ -1022,15 +1022,15 @@ function Ji(n, t = 15) {
   };
   for (const [a, l] of o) {
     const c = n[l[0]].a, d = Math.min(...l.map((b) => n[b].b.x)), h = l.map((b) => n[b].b.y), u = Math.min(c.y, ...h), p = Math.max(c.y, ...h), f = c.x + t / 2, g = d - t / 2, v = l.map((b) => n[b].x).find((b) => b !== void 0);
-    let x;
+    let $;
     if (v !== void 0)
-      x = Math.min(Math.max(v, f), g);
+      $ = Math.min(Math.max(v, f), g);
     else {
       const b = N((c.x + d) / 2);
-      x = ps.map((L) => b + L).find((L) => L > f && L < g && !ds(e, L, u, p, a)) ?? b;
+      $ = ps.map((L) => b + L).find((L) => L > f && L < g && !ds(e, L, u, p, a)) ?? b;
     }
     for (const b of l)
-      i[b] = se([c, { x, y: c.y }, { x, y: n[b].b.y }, n[b].b]), r(i[b], a);
+      i[b] = se([c, { x: $, y: c.y }, { x: $, y: n[b].b.y }, n[b].b]), r(i[b], a);
   }
   return n.forEach(({ a, b: l, net: c }, d) => {
     if (i[d]) return;
@@ -1129,8 +1129,8 @@ function fs(n, t = Vs, e, s = Me) {
       o += `L${d.x} ${d.y}`;
       continue;
     }
-    const g = d.x - Math.sign(d.x - c.x) * f, v = d.y - Math.sign(d.y - c.y) * f, x = d.x + Math.sign(h.x - d.x) * f, b = d.y + Math.sign(h.y - d.y) * f;
-    o += `L${g} ${v}Q${d.x} ${d.y} ${x} ${b}`;
+    const g = d.x - Math.sign(d.x - c.x) * f, v = d.y - Math.sign(d.y - c.y) * f, $ = d.x + Math.sign(h.x - d.x) * f, b = d.y + Math.sign(h.y - d.y) * f;
+    o += `L${g} ${v}Q${d.x} ${d.y} ${$} ${b}`;
   }
   r(i.length - 2);
   const a = i[i.length - 1];
@@ -1157,17 +1157,17 @@ function Ks(n, t, e, s, i = 1) {
   const o = ne(n);
   if (!o) return "";
   const r = t - gt * i / 2, a = e - wt * i / 2;
-  return $`<g class="glyph" transform="translate(${r} ${a}) scale(${i})" fill="none" stroke-linecap="round"
+  return x`<g class="glyph" transform="translate(${r} ${a}) scale(${i})" fill="none" stroke-linecap="round"
       stroke-linejoin="round" pointer-events="none" style="--glyph-color:${s}">
-    ${o.axes ? $`<path class="axes" d=${Fi} stroke="currentColor" stroke-width=${0.9 / i} opacity="0.45"></path>` : ""}
-    ${o.thin ? $`<path class="thin" d=${o.thin} stroke="currentColor" stroke-width=${1 / i} opacity="0.6"></path>` : ""}
+    ${o.axes ? x`<path class="axes" d=${Fi} stroke="currentColor" stroke-width=${0.9 / i} opacity="0.45"></path>` : ""}
+    ${o.thin ? x`<path class="thin" d=${o.thin} stroke="currentColor" stroke-width=${1 / i} opacity="0.6"></path>` : ""}
     <path class="main" d=${o.main} stroke=${s} stroke-width=${1.6 / Math.sqrt(i)}></path>
   </g>`;
 }
 function en(n, t = 26) {
   if (!ne(n)) return "";
   const e = t * wt / gt;
-  return $`<svg width=${t} height=${e} viewBox="-1 -1 ${gt + 2} ${wt + 2}" aria-hidden="true">
+  return x`<svg width=${t} height=${e} viewBox="-1 -1 ${gt + 2} ${wt + 2}" aria-hidden="true">
     ${Ks(n, gt / 2, wt / 2, "currentColor")}</svg>`;
 }
 function de(n) {
@@ -1536,41 +1536,41 @@ function vn(n) {
   const t = n.split(/\r?\n/).map((e) => e.length > 40 ? `${e.slice(0, 39)}…` : e);
   return t.length > 3 ? [...t.slice(0, 2), `${t[2]} …`] : t;
 }
-function $n(n) {
+function xn(n) {
   return `M0 ${Y}V${j}a${j} ${j} 0 0 1 ${j} -${j}H${n - j}a${j} ${j} 0 0 1 ${j} ${j}V${Y}Z`;
 }
-function xn(n, t, e) {
-  const s = e - Bs + 2, i = (o, r, a, l) => $`
+function $n(n, t, e) {
+  const s = e - Bs + 2, i = (o, r, a, l) => x`
     <g class="vbtn" data-inputs=${r} transform="translate(${o} ${s})">
       <title>${l}</title>
       <rect width="11" height="10" rx="3"></rect>
       <path d=${a ? "M3 5h5M5.5 2.5v5" : "M3 5h5"}></path>
     </g>`;
-  return $`${t < n.max ? i(5, t + 1, !0, `Eingang hinzufügen (max. ${n.max})`) : ""}${t > n.min ? i(t < n.max ? 19 : 5, t - 1, !1, "Letzten Eingang entfernen") : ""}`;
+  return x`${t < n.max ? i(5, t + 1, !0, `Eingang hinzufügen (max. ${n.max})`) : ""}${t > n.min ? i(t < n.max ? 19 : 5, t - 1, !1, "Letzten Eingang entfernen") : ""}`;
 }
 function bn(n, t) {
   const { w: e, h: s } = Us(n.params, n.comment), i = n.comment ? Is(n.comment, e) : ["Notiz – Doppelklick zum Bearbeiten"];
-  return $`
+  return x`
     <g class="block note ${t ? "selected" : ""} ${n.comment ? "" : "empty-note"}" data-id=${n.id} transform="translate(${n.x} ${n.y})">
-      ${t ? $`<rect class="halo" x="-4" y="-4" width=${e + 8} height=${s + 8} rx="8"></rect>` : ""}
+      ${t ? x`<rect class="halo" x="-4" y="-4" width=${e + 8} height=${s + 8} rx="8"></rect>` : ""}
       <rect class="note-bg" width=${e} height=${s} rx="4"></rect>
-      <text class="note-text">${i.map((o, r) => $`<tspan x="10" y=${20 + r * 14}>${o}</tspan>`)}</text>
+      <text class="note-text">${i.map((o, r) => x`<tspan x="10" y=${20 + r * 14}>${o}</tspan>`)}</text>
     </g>`;
 }
 function kn(n, t, e, s) {
   const { w: i, h: o } = rt(t, n.params), r = Object.keys(t.inputs).length > 0, a = o / 2, l = 16, c = r ? i - l - 4 : 4, d = `M${c} ${a - 9} L${c + l} ${a} L${c} ${a + 9} Z`, h = r ? `M0 ${a} H${c}` : `M${c + l} ${a} H${i}`, u = `M${c} ${a - 11} V${a + 11}`, [p, f] = Object.entries(r ? t.inputs : t.outputs)[0], g = r ? 0 : i, v = String(n.params.name ?? "") || "?";
-  return $`
+  return x`
     <g class="block ref ${e ? "selected" : ""}" data-id=${n.id} transform="translate(${n.x} ${n.y})">
       <title>${t.title} (${n.type}) – ${n.id}
 ${t.desc}
 Doppelklick: Name ändern · Klick auf Ziel: springen</title>
-      ${e ? $`<rect class="halo" x="-4" y="2" width=${i + 8} height=${o - 4} rx="6"></rect>` : ""}
+      ${e ? x`<rect class="halo" x="-4" y="2" width=${i + 8} height=${o - 4} rx="6"></rect>` : ""}
       <rect class="ref-hit" x="0" y="4" width=${i} height=${o - 8} fill="transparent"></rect>
       <path class="ref-line" d=${h} style="stroke:${t.color}"></path>
       <path class="ref-line" d=${u} style="stroke:${t.color}"></path>
       <path class="body ref-body" d=${d} style="stroke:${t.color};fill:${t.color}"></path>
       <text class="ref-name" x=${r ? 0 : i} y=${a - 12} style="text-anchor:${r ? "start" : "end"}">${v}</text>
-      ${s ? $`<g class="ref-jump ${s.ok ? "" : "bad"}" data-refjump="1"><text x=${r ? 0 : i} y=${a + 22} style="text-anchor:${r ? "start" : "end"}">${s.label}</text></g>` : ""}
+      ${s ? x`<g class="ref-jump ${s.ok ? "" : "bad"}" data-refjump="1"><text x=${r ? 0 : i} y=${a + 22} style="text-anchor:${r ? "start" : "end"}">${s.label}</text></g>` : ""}
       <g class="port ${r ? "in" : "out"} ${f}" data-port=${p} data-dir=${r ? "in" : "out"}>
         <title>${p} (${f})</title>
         <circle class="hit" cx=${g} cy=${a} r="8"></circle>
@@ -1578,54 +1578,54 @@ Doppelklick: Name ändern · Klick auf Ziel: springen</title>
       </g>
     </g>`;
 }
-function $s(n, t, e, s = /* @__PURE__ */ new Set(), i) {
+function xs(n, t, e, s = /* @__PURE__ */ new Set(), i) {
   if (n.type === Se) return bn(n, e);
   if ((t == null ? void 0 : t.category) === "ref") return kn(n, t, e, i);
   const { w: o, h: r } = rt(t, n.params), a = (t == null ? void 0 : t.color) ?? "#9e9e9e", l = Object.entries(lt(t, n.params)), c = Object.entries((t == null ? void 0 : t.outputs) ?? {}), d = new Set(n.neg ?? []), h = gn(n), u = t ? `${t.title} (${n.type})
 ${t.desc}` : `Unbekannter Typ ${n.type}`, p = (v) => Y + v * q + q / 2, f = vn(n.comment), g = r + (h ? 26 : 13);
-  return $`
+  return x`
     <g class="block ${e ? "selected" : ""} ${t ? "" : "unknown"}" data-id=${n.id} data-type=${n.type}
        transform="translate(${n.x} ${n.y})">
       <title>${u}</title>
-      ${e ? $`<rect class="halo" x="-4" y="-4" width=${o + 8} height=${r + 8} rx=${j + 4}></rect>` : ""}
+      ${e ? x`<rect class="halo" x="-4" y="-4" width=${o + 8} height=${r + 8} rx=${j + 4}></rect>` : ""}
       <rect class="shadow" y="2" width=${o} height=${r} rx=${j}></rect>
       <rect class="body" width=${o} height=${r} rx=${j}></rect>
-      <path class="header" d=${$n(o)} fill=${a}></path>
+      <path class="header" d=${xn(o)} fill=${a}></path>
       <text class="symbol" x=${o / 2} y="14.5">${(t == null ? void 0 : t.symbol) ?? n.type}</text>
       ${t ? (() => {
     const v = Ds(t);
     return Ks(n.type, v.x, v.y, a, v.scale);
   })() : ""}
       <text class="id" x="2" y="-5">${n.id}</text>
-      ${t != null && t.variadic ? xn(t.variadic, ee(t, n.params), r) : ""}
-      ${h ? $`<text class="sub" x=${o / 2} y=${r + 13}>${h}</text>` : ""}
-      ${f.length ? $`<text class="comment" x=${o / 2} y=${g}>${f.map(
-    (v, x) => $`<tspan x=${o / 2} dy=${x ? 12 : 0}>${v}</tspan>`
+      ${t != null && t.variadic ? $n(t.variadic, ee(t, n.params), r) : ""}
+      ${h ? x`<text class="sub" x=${o / 2} y=${r + 13}>${h}</text>` : ""}
+      ${f.length ? x`<text class="comment" x=${o / 2} y=${g}>${f.map(
+    (v, $) => x`<tspan x=${o / 2} dy=${$ ? 12 : 0}>${v}</tspan>`
   )}</text>` : ""}
-      ${l.map(([v, x], b) => {
+      ${l.map(([v, $], b) => {
     if (!s.has(v)) return "";
-    const L = Object.prototype.hasOwnProperty.call(n.params, v), R = L ? n.params[v] : (t == null ? void 0 : t.input_defaults[v]) ?? _e(x), D = It(R), tt = d.has(v) ? -11 : -7;
-    return $`<g class="const ${x} ${L ? "explicit" : ""}" data-const=${v}>
+    const L = Object.prototype.hasOwnProperty.call(n.params, v), R = L ? n.params[v] : (t == null ? void 0 : t.input_defaults[v]) ?? _e($), D = It(R), tt = d.has(v) ? -11 : -7;
+    return x`<g class="const ${$} ${L ? "explicit" : ""}" data-const=${v}>
             <title>Konstante ${v} = ${D}${L ? "" : " (Standard)"}
-${x === "BOOL" ? "Klicken: umschalten" : "Klicken: ändern"}</title>
+${$ === "BOOL" ? "Klicken: umschalten" : "Klicken: ändern"}</title>
             <rect x=${tt - D.length * 6 - 6} y=${p(b) - 7} width=${D.length * 6 + 6} height="14" rx="4"></rect>
             <text x=${tt - 3} y=${p(b) + 3.5} text-anchor="end">${D}</text>
           </g>`;
   })}
       ${l.map(
-    ([v, x], b) => $`
-          <g class="port in ${x}" data-port=${v} data-dir="in">
-            <title>${v} (${x}): ${(t == null ? void 0 : t.port_desc[v]) ?? ""}${x === "BOOL" ? `
+    ([v, $], b) => x`
+          <g class="port in ${$}" data-port=${v} data-dir="in">
+            <title>${v} (${$}): ${(t == null ? void 0 : t.port_desc[v]) ?? ""}${$ === "BOOL" ? `
 Doppelklick: negieren` : ""}</title>
             <circle class="hit" cx="0" cy=${p(b)} r="8"></circle>
-            ${d.has(v) ? $`<circle class="neg" cx=${-Ht - 1} cy=${p(b)} r=${Ht + 0.5}></circle>` : $`<circle class="dot" cx="0" cy=${p(b)} r=${Ht}></circle>`}
+            ${d.has(v) ? x`<circle class="neg" cx=${-Ht - 1} cy=${p(b)} r=${Ht + 0.5}></circle>` : x`<circle class="dot" cx="0" cy=${p(b)} r=${Ht}></circle>`}
             <text x="8" y=${p(b) + 3.5}>${v}</text>
           </g>`
   )}
       ${c.map(
-    ([v, x], b) => $`
-          <g class="port out ${x}" data-port=${v} data-dir="out">
-            <title>${v} (${x}): ${(t == null ? void 0 : t.port_desc[v]) ?? ""}</title>
+    ([v, $], b) => x`
+          <g class="port out ${$}" data-port=${v} data-dir="out">
+            <title>${v} (${$}): ${(t == null ? void 0 : t.port_desc[v]) ?? ""}</title>
             <circle class="hit" cx=${o} cy=${p(b)} r="8"></circle>
             <circle class="dot" cx=${o} cy=${p(b)} r=${Ht}></circle>
             <text x=${o - 8} y=${p(b) + 3.5} text-anchor="end">${v}</text>
@@ -1679,7 +1679,7 @@ function Tt(n, t) {
 function Gt(n) {
   return n === !0 ? "on" : n === !1 ? "off" : "";
 }
-function xs(n, t) {
+function $s(n, t) {
   const e = n.trim().toLowerCase();
   if (t === "BOOL")
     return ["1", "true", "an", "on", "ein"].includes(e) ? !0 : ["0", "false", "aus", "off"].includes(e) ? !1 : null;
@@ -1716,7 +1716,7 @@ const Mn = {
   logo: "M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5v7H14"
 };
 function O(n, t = 18) {
-  return $`<svg class="icon" width=${t} height=${t} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  return x`<svg class="icon" width=${t} height=${t} viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${Mn[n] ?? ""}></path></svg>`;
 }
 var _n = Object.defineProperty, Kt = (n, t, e, s) => {
@@ -1877,13 +1877,13 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
   renderBusArrows() {
     const t = this.editor, e = t.busHandle();
     if (!e) return "";
-    const s = (i) => $`<g class="bus-arrow" transform="translate(${e.x + i * 16} ${e.y})"
+    const s = (i) => x`<g class="bus-arrow" transform="translate(${e.x + i * 16} ${e.y})"
       @pointerdown=${(o) => {
       o.stopPropagation(), o.preventDefault(), t.shiftBus(i * E * (o.shiftKey ? 5 : 1)), this.focus();
     }}>
       <title>Senkrechte Strecke nach ${i < 0 ? "links" : "rechts"} (Pfeiltaste ${i < 0 ? "←" : "→"}, Umschalt = 5 Raster)</title>
       <circle r="9"></circle><path d=${i < 0 ? "M2.5,-4 L-2.5,0 L2.5,4" : "M-2.5,-4 L2.5,0 L-2.5,4"}></path></g>`;
-    return $`<g class="bus-arrows">${s(-1)}${s(1)}</g>`;
+    return x`<g class="bus-arrows">${s(-1)}${s(1)}</g>`;
   }
   /** Ask the panel to open the parameter dialog of a block. */
   requestEdit(t) {
@@ -1955,17 +1955,17 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
   /** "HAND" pill above blocks with an output in manual mode (edit and online). */
   renderHandBadges() {
     const t = this.editor;
-    return $`${t.blocks.map((e) => {
+    return x`${t.blocks.map((e) => {
       const s = Object.entries(e.hand ?? {}).filter(([, r]) => r.on).map(([r]) => r);
       if (!s.length) return "";
       const { w: i } = rt(t.model.catalog.get(e.type), e.params);
-      return $`<g class="hand-badge" pointer-events="none" transform="translate(${e.x + i - 40} ${e.y - 16})">
+      return x`<g class="hand-badge" pointer-events="none" transform="translate(${e.x + i - 40} ${e.y - 16})">
         <title>Handbetrieb: ${s.join(", ")}</title>
         <rect width="40" height="13" rx="6.5"></rect><text x="20" y="9.5" text-anchor="middle">${"HAND"}</text></g>`;
     })}`;
   }
   applyForceText() {
-    const t = this.forceEdit, e = xs(t.text, t.type);
+    const t = this.forceEdit, e = $s(t.text, t.type);
     e === null ? this.forceEdit = { ...t, error: !0 } : this.sendForce(e);
   }
   renderForcePop() {
@@ -1973,7 +1973,7 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
     const t = this.forceEdit, e = this.editor, s = t && (e == null ? void 0 : e.model.block(t.id)), i = s && T(s, e.model.catalog.get(s.type)).find((p) => p.dir === "out" && p.name === t.port);
     if (!t || !i) return "";
     const o = e.viewport.toScreen(i), r = (d = this.live) == null ? void 0 : d.forced(t.id, t.port), a = (h = s.hand) == null ? void 0 : h[t.port], l = `${t.id}.${t.port} = ${Tt((u = this.live) == null ? void 0 : u.value(t.id, t.port), t.type)}`, c = () => {
-      const p = xs(t.text, t.type);
+      const p = $s(t.text, t.type);
       p === null ? this.forceEdit = { ...t, error: !0 } : this.sendHand({ on: !0, value: p });
     };
     return m`<div class="force-pop" style="left:${o.x + 12}px;top:${o.y + 10}px" @pointerdown=${(p) => p.stopPropagation()}
@@ -1996,15 +1996,15 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
   /** Live values at outputs, force markers and block status outlines. */
   renderLive(t) {
     const e = this.editor, s = new Map(e.blocks.map((o) => [o.id, o])), i = new Map(e.wires.map((o) => [`${o.to[0]}.${o.to[1]}`, o.from]));
-    return $`${e.blocks.map((o) => {
+    return x`${e.blocks.map((o) => {
       const r = e.model.catalog.get(o.type);
       if (!r) return "";
       const { w: a, h: l } = rt(r, o.params), c = t.blockStatus(o.id), h = Object.keys(r.outputs).some((p) => t.forced(o.id, p)) ? "forced" : c === "invalid" || c === "error" ? c : "", u = h === "forced" ? "Ausgang geforct" : h === "invalid" ? "Ungültig: Eingang oder Ausgang ohne gültigen Wert" : h === "error" ? "Fehler im Baustein" : "";
-      return $`<g class="live">
-        ${h ? $`<rect class="bstat ${h}" x=${o.x - 3} y=${o.y - 3} width=${a + 6} height=${l + 6} rx="10"><title>${u}</title></rect>` : ""}
+      return x`<g class="live">
+        ${h ? x`<rect class="bstat ${h}" x=${o.x - 3} y=${o.y - 3} width=${a + 6} height=${l + 6} rx="10"><title>${u}</title></rect>` : ""}
         ${T(o, r).filter((p) => p.dir === "out").map((p) => {
-        const f = r.outputs[p.name], g = t.value(o.id, p.name), v = t.forced(o.id, p.name), x = t.hand(o.id, p.name), b = `${v ? "F " : x ? "H " : ""}${Tt(g, f)}`, L = b.length * 5.8 + 8, R = `${f} ${f === "BOOL" ? Gt(g) : ""} ${g == null ? "invalid" : ""} ${v ? "forced" : x ? "hand" : ""}`;
-        return $`<g class="live-val ${R}" pointer-events="none">
+        const f = r.outputs[p.name], g = t.value(o.id, p.name), v = t.forced(o.id, p.name), $ = t.hand(o.id, p.name), b = `${v ? "F " : $ ? "H " : ""}${Tt(g, f)}`, L = b.length * 5.8 + 8, R = `${f} ${f === "BOOL" ? Gt(g) : ""} ${g == null ? "invalid" : ""} ${v ? "forced" : $ ? "hand" : ""}`;
+        return x`<g class="live-val ${R}" pointer-events="none">
             <rect x=${p.x + 6} y=${p.y - 17} width=${L} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5}>${b}</text></g>`;
       })}
@@ -2016,12 +2016,12 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
         const g = r.inputs[p.name] ?? "REAL";
         let v = t.value(f[0], f[1]);
         g === "BOOL" && ((tt = o.neg) != null && tt.includes(p.name)) && typeof v == "boolean" && (v = !v);
-        const x = Tt(v, g), b = x.length * 5.8 + 8, L = s.get(f[0]), R = L && T(L, e.model.catalog.get(L.type)).find((F) => F.dir === "out" && F.name === f[1]);
+        const $ = Tt(v, g), b = $.length * 5.8 + 8, L = s.get(f[0]), R = L && T(L, e.model.catalog.get(L.type)).find((F) => F.dir === "out" && F.name === f[1]);
         if (R && Math.abs(R.y - p.y) < 1 && p.x - R.x < b + 70) return "";
         const D = `in ${g} ${g === "BOOL" ? Gt(v) : ""} ${v == null ? "invalid" : ""}`;
-        return $`<g class="live-val ${D}" pointer-events="none">
+        return x`<g class="live-val ${D}" pointer-events="none">
             <rect x=${p.x - 6 - b} y=${p.y - 17} width=${b} height="13" rx="4"></rect>
-            <text x=${p.x - 2 - b} y=${p.y - 7.5}>${x}</text></g>`;
+            <text x=${p.x - 2 - b} y=${p.y - 7.5}>${$}</text></g>`;
       })}</g>`;
     })}`;
   }
@@ -2030,7 +2030,7 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
     const o = T(t, e).filter((f) => f.dir === "in" && /^IN\d+$/.test(f.name));
     if (!o.length) return "";
     const r = i.get(`${t.id}.K`), a = r ? s.value(r[0], r[1]) : t.params.K ?? e.input_defaults.K ?? 0, l = Sn(a, o.length), c = o[l], d = Ds(e), h = t.x + d.x - gt * d.scale / 2, u = t.y + d.y - wt * d.scale / 2, p = o.length > 1 ? 4 + 8 * l / (o.length - 1) : 4;
-    return $`<g class="sel-live" pointer-events="none">
+    return x`<g class="sel-live" pointer-events="none">
       <text x=${c.x + 8} y=${c.y + 3.5}>${c.name}</text>
       <circle cx=${c.x} cy=${c.y} r="4"></circle>
       <g transform="translate(${h} ${u}) scale(${d.scale})">
@@ -2040,12 +2040,12 @@ const ge = "application/x-yaac-block", ve = "application/x-yaac-snippet", Le = c
   }
   renderWires(t) {
     const e = this.editor, s = this.live, i = Yi(t.lines), o = t.lines.map((r, a) => ({ l: r, d: Qi(r.pts, i[a]) })).filter((r) => r.d);
-    return $`${as(
+    return x`${as(
       t.lines,
       (r) => r.key,
       (r, a) => {
         const l = fs(r.pts, void 0, i[a]), c = e.wireSelection.has(r.key), d = !!r.wire.delay, h = s && r.type === "BOOL" ? Gt(s.value(r.wire.from[0], r.wire.from[1])) : "";
-        return $`<g class="wire-g ${r.type ?? ""} ${c ? "selected" : ""} ${d ? "delay" : ""} ${h}" data-wire=${r.key}>
+        return x`<g class="wire-g ${r.type ?? ""} ${c ? "selected" : ""} ${d ? "delay" : ""} ${h}" data-wire=${r.key}>
           <title>${r.key.replace(">", " → ")}${d ? " (Rückkopplung, 1 Takt verzögert)" : ""}
 Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</title>
           <path class="wire-hit" d=${l}></path><path class="wire" d=${l}></path></g>`;
@@ -2054,20 +2054,20 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
     <g class="bridges" pointer-events="none">
       <path class="bridge-shadow" transform="translate(0 1.6)" d=${o.map((r) => r.d).join("")}></path>${o.map(({ l: r, d: a }) => {
       const l = s && r.type === "BOOL" ? Gt(s.value(r.wire.from[0], r.wire.from[1])) : "", c = e.wireSelection.has(r.key);
-      return $`<g class="wire-g ${r.type ?? ""} ${c ? "selected" : ""} ${r.wire.delay ? "delay" : ""} ${l}"><path class="wire bridge" d=${a}></path></g>`;
+      return x`<g class="wire-g ${r.type ?? ""} ${c ? "selected" : ""} ${r.wire.delay ? "delay" : ""} ${l}"><path class="wire bridge" d=${a}></path></g>`;
     })}</g>
     ${t.junctions.map(
-      (r) => $`<g class="junction ${r.type ?? ""}" data-junction=${r.net}>
+      (r) => x`<g class="junction ${r.type ?? ""}" data-junction=${r.net}>
         <title>Abzweigung von ${r.net} – ziehen zum Verschieben, Doppelklick: automatisch</title>
         <circle class="hit" cx=${r.x} cy=${r.y} r="7"></circle><circle class="dot" cx=${r.x} cy=${r.y} r="3.5"></circle></g>`
     )}`;
   }
   renderPreview(t, e) {
     const s = t.b.x >= t.a.x ? Fs(t.a, t.b) : [t.a, t.b];
-    return $`
+    return x`
       <g class="targets">
         ${t.targets.map(
-      (i) => $`<circle class="target ${i.ok ? "ok" : "bad"}" cx=${i.x} cy=${i.y} r=${7 / Math.min(e, 1.5)}></circle>`
+      (i) => x`<circle class="target ${i.ok ? "ok" : "bad"}" cx=${i.x} cy=${i.y} r=${7 / Math.min(e, 1.5)}></circle>`
     )}
       </g>
       <path class="preview ${t.type ?? ""} ${t.ok ? "ok" : ""}" d=${fs(s)}></path>`;
@@ -2098,17 +2098,17 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
       () => as(
         t.blocks,
         (p) => p.id,
-        (p) => $s(p, t.model.catalog.get(p.type), t.selection.has(p.id), u(p), h.get(p.id))
+        (p) => xs(p, t.model.catalog.get(p.type), t.selection.has(p.id), u(p), h.get(p.id))
       )
     )}
           </g>
           ${qt([this.live, this.liveVersion, t.model, t.model.version, t.sheet], () => this.live ? this.renderLive(this.live) : "")}
           ${qt([t.model, t.model.version, t.sheet], () => this.renderHandBadges())}
-          ${s ? $`<g class="drag" transform="translate(${s.dx} ${s.dy})" opacity="0.6">
-                ${t.blocks.filter((p) => s.ids.has(p.id)).map((p) => $s(p, t.model.catalog.get(p.type), !0))}
+          ${s ? x`<g class="drag" transform="translate(${s.dx} ${s.dy})" opacity="0.6">
+                ${t.blocks.filter((p) => s.ids.has(p.id)).map((p) => xs(p, t.model.catalog.get(p.type), !0))}
               </g>` : ""}
           ${c ? this.renderPreview(c, e.scale) : ""}
-          ${i ? $`<rect class="marquee" x=${i.x} y=${i.y} width=${i.w} height=${i.h}
+          ${i ? x`<rect class="marquee" x=${i.x} y=${i.y} width=${i.w} height=${i.h}
                    stroke-width=${1 / e.scale}></rect>` : ""}
         </g>
       </svg>
@@ -2131,7 +2131,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
     (s = this.editor) == null || s.zoomBy(t, { x: e.width / 2, y: e.height / 2 });
   }
 };
-Le.styles = xt`
+Le.styles = $t`
     /* Colors come from theme tokens (theme.ts) set on the panel host. */
     :host { display: block; position: relative; overflow: hidden; outline: none; touch-action: none;
       background: var(--yaac-bg); }
@@ -2286,7 +2286,7 @@ var En = Object.defineProperty, Oe = (n, t, e, s) => {
     (r = n[o]) && (i = r(t, e, i) || i);
   return i && En(t, e, i), i;
 };
-const $e = {
+const xe = {
   io: "Ein-/Ausgänge",
   logic: "Logik",
   timer: "Zeit & Flanken",
@@ -2300,9 +2300,9 @@ const $e = {
 };
 function An(n, t = "") {
   const e = t.trim().toLowerCase(), s = /* @__PURE__ */ new Map();
-  for (const i of Object.keys($e)) s.set(i, []);
+  for (const i of Object.keys(xe)) s.set(i, []);
   for (const i of n) {
-    const o = `${i.type} ${i.symbol} ${i.title} ${i.desc} ${$e[i.category] ?? ""}`;
+    const o = `${i.type} ${i.symbol} ${i.title} ${i.desc} ${xe[i.category] ?? ""}`;
     e && !o.toLowerCase().includes(e) || (s.has(i.category) || s.set(i.category, []), s.get(i.category).push(i));
   }
   return [...s].filter(([, i]) => i.length);
@@ -2342,7 +2342,7 @@ ${i.blocks.length} Bausteine – ziehen oder klicken zum Einfügen`}
         ${t.length || s.length ? "" : m`<div class="none">Nichts gefunden</div>`}
         ${t.map(
       ([i, o]) => m`
-            <h4>${$e[i] ?? i}<span>${o.length}</span></h4>
+            <h4>${xe[i] ?? i}<span>${o.length}</span></h4>
             ${o.map(
         (r) => m`
                 <div class="item" draggable="true" title=${`${r.title} (${r.type})
@@ -2358,7 +2358,7 @@ ${r.desc}`}
       </div>`;
   }
 };
-ze.styles = xt`
+ze.styles = $t`
     :host { display: flex; flex-direction: column; width: 236px; flex-shrink: 0;
       background: var(--yaac-surface); color: var(--yaac-text);
       border-right: 1px solid var(--yaac-border);
@@ -2474,7 +2474,7 @@ function Bn(n, t) {
   var e;
   return Object.keys(((e = n[t]) == null ? void 0 : e.attributes) ?? {}).filter((s) => s !== "friendly_name").sort();
 }
-const Js = xt`
+const Js = $t`
   :host { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
     background: color-mix(in srgb, #000 35%, transparent); animation: fade 0.12s ease-out;
     font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -2582,7 +2582,14 @@ var In = Object.defineProperty, At = (n, t, e, s) => {
 };
 const Ne = class Ne extends G {
   constructor() {
-    super(...arguments), this.value = "", this.states = {}, this.entityRole = null, this.open = !1, this.all = !1, this.active = 0, this.typed = !1;
+    super(...arguments), this.value = "", this.states = {}, this.entityRole = null, this.open = !1, this.all = !1, this.active = 0, this.typed = !1, this.place = () => {
+      const t = this.renderRoot.querySelector(".list"), e = this.renderRoot.querySelector("input[type=text]");
+      if (!t || !e) return;
+      const s = e.getBoundingClientRect();
+      t.style.left = t.style.top = "0px";
+      const i = t.getBoundingClientRect();
+      t.style.left = `${s.left - i.left}px`, t.style.top = `${s.bottom + 4 - i.top}px`, t.style.minWidth = `${s.width}px`, t.style.maxWidth = `${Math.max(s.width, window.innerWidth - s.left - 12)}px`;
+    };
   }
   get options() {
     const t = this.value && this.states[this.value] && !this.typed ? "" : this.value;
@@ -2597,6 +2604,15 @@ const Ne = class Ne extends G {
   onKey(t) {
     const e = this.options;
     t.key === "ArrowDown" || t.key === "ArrowUp" ? (t.preventDefault(), this.open = !0, this.active = Math.max(0, Math.min(e.length - 1, this.active + (t.key === "ArrowDown" ? 1 : -1)))) : t.key === "Enter" && this.open && e[this.active] ? (t.preventDefault(), t.stopPropagation(), this.choose(e[this.active].id)) : t.key === "Escape" && this.open && (t.stopPropagation(), this.open = !1);
+  }
+  updated() {
+    this.open && this.place();
+  }
+  connectedCallback() {
+    super.connectedCallback(), window.addEventListener("scroll", this.place, !0);
+  }
+  disconnectedCallback() {
+    window.removeEventListener("scroll", this.place, !0), super.disconnectedCallback();
   }
   render() {
     const t = this.open ? this.options : [], e = !this.value || !!this.states[this.value] || !Object.keys(this.states).length;
@@ -2621,14 +2637,14 @@ const Ne = class Ne extends G {
           </div>` : ""}`;
   }
 };
-Ne.styles = xt`
+Ne.styles = $t`
     :host { display: block; position: relative; }
     input[type="text"] { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px;
       border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
       font: 13.5px var(--yaac-font, system-ui, sans-serif); outline: none; }
     input:focus { border-color: var(--yaac-accent); }
     input.missing { border-color: var(--yaac-real); }
-    .list { position: absolute; left: 0; right: 0; top: 38px; z-index: 5; max-height: 260px; overflow: auto;
+    .list { position: fixed; left: 0; top: 0; z-index: 20; width: max-content; max-height: 260px; overflow: auto;
       border-radius: 10px; background: var(--yaac-surface); box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
     .opt { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 10px; cursor: pointer; }
     .opt.active, .opt:hover { background: var(--yaac-surface-hover); }
@@ -2696,8 +2712,8 @@ const W = 460, J = 230, I = 44, et = 12, pt = 10, ut = 26, He = class He extends
     const t = this.cfg;
     if (!t || t.x0 === t.x1) return m`<div class="none">IN_MIN und IN_MAX müssen verschieden sein.</div>`;
     const e = Un(t, this.live), s = (u) => I + (u - e.xmin) / (e.xmax - e.xmin) * (W - I - et), i = (u) => pt + (1 - (u - e.ymin) / (e.ymax - e.ymin)) * (J - pt - ut), r = [e.xmin, Math.min(t.x0, t.x1), Math.max(t.x0, t.x1), e.xmax].map((u) => `${s(u)},${i(Zt(t, u))}`).join(" "), a = (u) => Tt(u, "REAL"), l = (u, p, f) => {
-      const g = f.length * 6.2 + 10, v = Math.min(Math.max(u + 8, I), W - et - g), x = Math.max(p - 22, pt);
-      return $`<g class="lbl"><rect x=${v} y=${x} width=${g} height="17" rx="5"></rect><text x=${v + 5} y=${x + 12.5}>${f}</text></g>`;
+      const g = f.length * 6.2 + 10, v = Math.min(Math.max(u + 8, I), W - et - g), $ = Math.max(p - 22, pt);
+      return x`<g class="lbl"><rect x=${v} y=${$} width=${g} height="17" rx="5"></rect><text x=${v + 5} y=${$ + 12.5}>${f}</text></g>`;
     }, c = this.hoverX, d = c === null ? null : Zt(t, c), h = this.live === void 0 ? null : Zt(t, this.live);
     return m`<svg viewBox="0 0 ${W} ${J}"
       @pointermove=${(u) => {
@@ -2705,9 +2721,9 @@ const W = 460, J = 230, I = 44, et = 12, pt = 10, ut = 26, He = class He extends
       this.hoverX = f < I || f > W - et ? null : e.xmin + (f - I) / (W - I - et) * (e.xmax - e.xmin);
     }}
       @pointerleave=${() => this.hoverX = null}>
-      ${ks(e.xmin, e.xmax, 6).map((u) => $`<line class="grid" x1=${s(u)} x2=${s(u)} y1=${pt} y2=${J - ut}></line>
+      ${ks(e.xmin, e.xmax, 6).map((u) => x`<line class="grid" x1=${s(u)} x2=${s(u)} y1=${pt} y2=${J - ut}></line>
         <text class="tick" x=${s(u)} y=${J - ut + 14} text-anchor="middle">${a(u)}</text>`)}
-      ${ks(e.ymin, e.ymax, 5).map((u) => $`<line class="grid" x1=${I} x2=${W - et} y1=${i(u)} y2=${i(u)}></line>
+      ${ks(e.ymin, e.ymax, 5).map((u) => x`<line class="grid" x1=${I} x2=${W - et} y1=${i(u)} y2=${i(u)}></line>
         <text class="tick" x=${I - 5} y=${i(u) + 3.5} text-anchor="end">${a(u)}</text>`)}
       <line class="axis" x1=${I} x2=${W - et} y1=${J - ut} y2=${J - ut}></line>
       <line class="axis" x1=${I} x2=${I} y1=${pt} y2=${J - ut}></line>
@@ -2716,16 +2732,16 @@ const W = 460, J = 230, I = 44, et = 12, pt = 10, ut = 26, He = class He extends
       <polyline class="curve" points=${r}></polyline>
       <circle class="pt" cx=${s(t.x0)} cy=${i(t.y0)} r="4"></circle>
       <circle class="pt" cx=${s(t.x1)} cy=${i(t.y1)} r="4"></circle>
-      ${h !== null && this.live !== void 0 ? $`<circle class="live" cx=${s(this.live)} cy=${i(h)} r="5.5"><title>aktuell</title></circle>
+      ${h !== null && this.live !== void 0 ? x`<circle class="live" cx=${s(this.live)} cy=${i(h)} r="5.5"><title>aktuell</title></circle>
             ${c === null ? l(s(this.live), i(h), `IN ${a(this.live)} → ${a(h)}`) : ""}` : ""}
-      ${c !== null && d !== null ? $`<line class="cross" x1=${s(c)} x2=${s(c)} y1=${pt} y2=${J - ut}></line>
+      ${c !== null && d !== null ? x`<line class="cross" x1=${s(c)} x2=${s(c)} y1=${pt} y2=${J - ut}></line>
             <line class="cross" x1=${I} x2=${W - et} y1=${i(d)} y2=${i(d)}></line>
             <circle class="hit" cx=${s(c)} cy=${i(d)} r="3.5"></circle>
             ${l(s(c), i(d), `${a(c)} → ${a(d)}`)}` : ""}
     </svg>`;
   }
 };
-He.styles = xt`
+He.styles = $t`
     :host { display: block; }
     svg { width: 100%; height: auto; display: block; border-radius: 10px; background: var(--yaac-surface-2); cursor: crosshair; touch-action: none; }
     .grid { stroke: var(--yaac-border); stroke-width: 1; }
@@ -3172,15 +3188,15 @@ function Yn(n, t, e, s) {
   const f = new Map(n.map((y) => [y.id, /* @__PURE__ */ new Set()]));
   for (const [y, w] of d) for (const A of w) f.get(A).add(y);
   const g = /* @__PURE__ */ new Map(), v = /* @__PURE__ */ new Map();
-  let x = 0;
+  let $ = 0;
   const b = (y, w) => {
     g.set(y, w);
     const A = a.get(y).filter((C) => f.get(y).has(C.from[0])), V = A.filter((C) => !g.has(C.from[0])), K = (C) => !(s.skipControl && Zn.has(C.to[1])), Ot = V.find((C) => K(C) && !c(C.from[0])) ?? V.find(K) ?? V.find((C) => !c(C.from[0]));
     Ot && (v.set(y, Ot), b(Ot.from[0], w));
-    for (const C of A) g.has(C.from[0]) || b(C.from[0], x++);
+    for (const C of A) g.has(C.from[0]) || b(C.from[0], $++);
   }, L = p.filter((y) => Ss.test(y.type) || !l.get(y.id).length && !c(y.id));
-  for (const y of L) g.has(y.id) || b(y.id, x++);
-  for (const y of p) g.has(y.id) || b(y.id, x++);
+  for (const y of L) g.has(y.id) || b(y.id, $++);
+  for (const y of p) g.has(y.id) || b(y.id, $++);
   const R = [], D = /* @__PURE__ */ new Set(), tt = (y) => {
     D.add(y), d.get(y).forEach((w) => !D.has(w) && tt(w)), R.push(y);
   };
@@ -3194,7 +3210,7 @@ function Yn(n, t, e, s) {
     return ((V = T({ ...i.get(y), x: 0, y: 0 }, e.catalog.get(i.get(y).type)).find((K) => K.dir === w && K.name === A)) == null ? void 0 : V.y) ?? 0;
   }, Ue = /* @__PURE__ */ new Map(), De = [];
   let Fe = 0;
-  for (let y = 0; y < x; y++) {
+  for (let y = 0; y < $; y++) {
     const w = R.filter((_) => g.get(_) === y);
     if (!w.length) continue;
     const A = /* @__PURE__ */ new Map();
@@ -3457,7 +3473,7 @@ class me {
       if (s && ot(h, s)) continue;
       const u = r(h.from[0]), p = r(h.to[0]);
       if (!u || !p) continue;
-      const f = T(u, this.model.catalog.get(u.type)).find((x) => x.dir === "out" && x.name === h.from[1]), g = T(p, this.model.catalog.get(p.type)).find((x) => x.dir === "in" && x.name === h.to[1]);
+      const f = T(u, this.model.catalog.get(u.type)).find(($) => $.dir === "out" && $.name === h.from[1]), g = T(p, this.model.catalog.get(p.type)).find(($) => $.dir === "in" && $.name === h.to[1]);
       if (!f || !g) continue;
       const v = Vt(h.from);
       a.push({
@@ -3793,7 +3809,7 @@ function uo(n) {
   } catch {
   }
 }
-const fo = xt`
+const fo = $t`
   :host {
     --yaac-font: Inter, Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
     --yaac-bg: #f3f4f7;
@@ -4301,7 +4317,7 @@ const mo = {
 };
 Be.styles = [
   fo,
-  xt`
+  $t`
       :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; box-sizing: border-box; overflow: hidden; color: var(--yaac-text);
         font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased; }
       .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex-shrink: 0;
