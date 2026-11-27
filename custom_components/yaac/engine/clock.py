@@ -1,0 +1,68 @@
+"""Clock abstraction: real (asyncio) and fake (tests)."""
+
+from __future__ import annotations
+
+import asyncio
+import heapq
+import itertools
+import time
+from collections.abc import Callable
+from typing import Protocol
+
+
+class Timer(Protocol):
+    def cancel(self) -> None: ...
+
+
+class Clock(Protocol):
+    def now(self) -> float: ...
+    def call_later(self, delay: float, callback: Callable[[], None]) -> Timer: ...
+
+
+class SystemClock:
+    """Monotonic clock; timers run on the running asyncio loop."""
+
+    def now(self) -> float:
+        return time.monotonic()
+
+    def call_later(self, delay: float, callback: Callable[[], None]) -> Timer:
+        return asyncio.get_running_loop().call_later(max(delay, 0.0), callback)
+
+
+class _FakeTimer:
+    def __init__(self) -> None:
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+
+class FakeClock:
+    """Deterministic clock; ``advance`` fires due timers in order."""
+
+    def __init__(self, start: float = 0.0) -> None:
+        self._now = start
+        self._heap: list[tuple[float, int, Callable[[], None], _FakeTimer]] = []
+        self._seq = itertools.count()
+
+    def now(self) -> float:
+        return self._now
+
+    def call_later(self, delay: float, callback: Callable[[], None]) -> Timer:
+        timer = _FakeTimer()
+        due = self._now + max(delay, 0.0)
+        heapq.heappush(self._heap, (due, next(self._seq), callback, timer))
+        return timer
+
+    def advance(self, seconds: float) -> None:
+        target = self._now + seconds
+        while self._heap and self._heap[0][0] <= target:
+            when, _, callback, timer = heapq.heappop(self._heap)
+            self._now = when
+            if not timer.cancelled:
+                callback()
+        self._now = target
+
+    @property
+    def pending(self) -> int:
+        return sum(1 for entry in self._heap if not entry[3].cancelled)
