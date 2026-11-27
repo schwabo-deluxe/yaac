@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..blocks.base import get_block_class
-from .types import coerce, compatible
+from .types import PortType, coerce, compatible
 
 MODES = ("event", "cycle")
 
@@ -26,6 +26,7 @@ class BlockSpec:
     x: float = 0.0
     y: float = 0.0
     params: dict[str, Any] = field(default_factory=dict)
+    neg: list[str] = field(default_factory=list)  # negated BOOL inputs
 
 
 @dataclass
@@ -65,6 +66,7 @@ class Plan:
                         x=float(b.get("x", 0)),
                         y=float(b.get("y", 0)),
                         params=dict(b.get("params", {})),
+                        neg=[str(n) for n in b.get("neg", [])],
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -96,12 +98,16 @@ class Plan:
             "mode": self.mode,
             "cycle_ms": self.cycle_ms,
             "enabled": self.enabled,
-            "blocks": [
-                {"id": b.id, "type": b.type, "x": b.x, "y": b.y, "params": dict(b.params)}
-                for b in self.blocks
-            ],
+            "blocks": [_block_dict(b) for b in self.blocks],
             "wires": wires,
         }
+
+
+def _block_dict(b: BlockSpec) -> dict[str, Any]:
+    out: dict[str, Any] = {"id": b.id, "type": b.type, "x": b.x, "y": b.y, "params": dict(b.params)}
+    if b.neg:
+        out["neg"] = list(b.neg)
+    return out
 
 
 def topo_sort(ids: list[str], edges: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
@@ -149,6 +155,9 @@ def validate(plan: Plan) -> list[str]:
                     errors.append(f"block {b.id!r}: bad constant for {key!r}: {val!r}")
             elif key not in cls.params:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
+        for port in b.neg:
+            if cls.inputs.get(port) is not PortType.BOOL:
+                errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")
 
     drivers: set[tuple[str, str]] = set()
     edges: list[tuple[str, str]] = []

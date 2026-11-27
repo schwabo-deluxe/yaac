@@ -1,0 +1,153 @@
+"""Analog blocks: HYST, SCALE, RAMP, PT1, conversions B2R/R2B."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, cast
+
+from ..engine.types import PortType
+from .base import Block, Inputs, Outputs, register
+
+B = PortType.BOOL
+R = PortType.REAL
+EPS = 1e-9
+
+
+def _f(inp: Inputs, port: str) -> float:
+    return cast(float, inp[port])
+
+
+@register("B2R")
+class B2R(Block):
+    inputs = {"IN": B}
+    outputs = {"OUT": R}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        return {"OUT": 1.0 if inp["IN"] else 0.0}
+
+
+@register("R2B")
+class R2B(Block):
+    """True when IN is not 0."""
+
+    inputs = {"IN": R}
+    outputs = {"OUT": B}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        return {"OUT": _f(inp, "IN") != 0.0}
+
+
+@register("HYST")
+class Hyst(Block):
+    """Q on at IN >= HIGH, off at IN <= LOW, else hold. LOW > HIGH -> invalid."""
+
+    inputs = {"IN": R, "HIGH": R, "LOW": R}
+    outputs = {"Q": B}
+    input_defaults = {"HIGH": 1.0, "LOW": 0.0}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.q = False
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        x, hi, lo = _f(inp, "IN"), _f(inp, "HIGH"), _f(inp, "LOW")
+        if lo > hi:
+            return {"Q": None}
+        if x >= hi:
+            self.q = True
+        elif x <= lo:
+            self.q = False
+        return {"Q": self.q}
+
+
+@register("SCALE")
+class Scale(Block):
+    """Linear map [IN_MIN, IN_MAX] -> [OUT_MIN, OUT_MAX]; IN_MIN == IN_MAX -> invalid."""
+
+    inputs = {"IN": R, "IN_MIN": R, "IN_MAX": R, "OUT_MIN": R, "OUT_MAX": R}
+    outputs = {"OUT": R}
+    input_defaults = {"IN_MIN": 0.0, "IN_MAX": 100.0, "OUT_MIN": 0.0, "OUT_MAX": 100.0}
+    params = {"clamp": False}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        x0, x1 = _f(inp, "IN_MIN"), _f(inp, "IN_MAX")
+        y0, y1 = _f(inp, "OUT_MIN"), _f(inp, "OUT_MAX")
+        if x0 == x1:
+            return {"OUT": None}
+        y = y0 + (_f(inp, "IN") - x0) * (y1 - y0) / (x1 - x0)
+        if self.p["clamp"]:
+            y = min(max(y, min(y0, y1)), max(y0, y1))
+        return {"OUT": y}
+
+
+@register("RAMP")
+class Ramp(Block):
+    """OUT follows IN with at most RATE_UP / RATE_DOWN units per second.
+
+    Starts at the first IN value. RESET or a rate <= 0 jumps to IN. While moving,
+    the block wakes every ``step_s`` seconds (or earlier, when it reaches IN).
+    """
+
+    inputs = {"IN": R, "RATE_UP": R, "RATE_DOWN": R, "RESET": B}
+    outputs = {"OUT": R, "BUSY": B}
+    input_defaults = {"RATE_UP": 1.0, "RATE_DOWN": 1.0}
+    params = {"step_s": 1.0}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.out: float | None = None
+        self.busy = False
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        if not self.busy:
+            dt = 0.0  # time spent at rest must not count as ramp time
+        target = _f(inp, "IN")
+        up, down = _f(inp, "RATE_UP"), _f(inp, "RATE_DOWN")
+        out = self.out
+        if out is None or inp["RESET"]:
+            out = target
+        elif out < target:
+            out = target if up <= 0 else min(out + up * dt, target)
+        elif out > target:
+            out = target if down <= 0 else max(out - down * dt, target)
+        if abs(out - target) <= EPS:
+            out = target
+        self.out = out
+        busy = self.busy = out != target
+        if busy:
+            rate = up if out < target else down
+            self.schedule(min(float(self.p["step_s"]), abs(target - out) / rate))
+        return {"OUT": out, "BUSY": busy}
+
+
+@register("PT1")
+class Pt1(Block):
+    """First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.
+
+    The previous IN is applied over the elapsed interval. While not settled the
+    block wakes every ``step_s`` seconds. T <= 0 passes K*IN through.
+    """
+
+    inputs = {"IN": R, "K": R, "T": R}
+    outputs = {"OUT": R}
+    input_defaults = {"K": 1.0, "T": 10.0}
+    params = {"step_s": 1.0, "init": 0.0}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.y = float(self.p["init"])
+        self.target: float | None = None
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        k, t = _f(inp, "K"), _f(inp, "T")
+        if self.target is not None and dt > 0:
+            if t <= 0:
+                self.y = self.target
+            else:
+                self.y += (self.target - self.y) * (1.0 - math.exp(-dt / t))
+        self.target = k * _f(inp, "IN")
+        if t <= 0 or abs(self.target - self.y) <= 1e-6 * max(1.0, abs(self.target)):
+            self.y = self.target
+        else:
+            self.schedule(float(self.p["step_s"]))
+        return {"OUT": self.y}

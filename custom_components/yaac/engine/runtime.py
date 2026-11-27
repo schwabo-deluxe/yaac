@@ -27,9 +27,7 @@ class EngineError(Exception):
 class Runtime:
     """Executes a validated plan. ``on_output(block_id, value)`` fires when an OUT input changes."""
 
-    def __init__(
-        self, plan: Plan, clock: Clock, on_output: OutputCallback | None = None
-    ) -> None:
+    def __init__(self, plan: Plan, clock: Clock, on_output: OutputCallback | None = None) -> None:
         check(plan)
         self.plan = plan
         self.clock = clock
@@ -46,6 +44,11 @@ class Runtime:
         self._timers: dict[str, Timer] = {}
         self._running = False
         self._pending: set[str] = set()
+        self._neg: dict[str, set[str]] = {}
+        self._forces: dict[tuple[str, str], Value] = {}
+        self._cycle_timer: Timer | None = None
+        self._cycle_n = 0
+        self._cycle_t0 = 0.0
         self._build()
 
     def _build(self) -> None:
@@ -60,6 +63,7 @@ class Runtime:
                 raw = spec.params.get(port, cls.input_defaults.get(port))
                 consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
             self._consts[bid] = consts
+            self._neg[bid] = set(spec.neg)
             self.status[bid] = "ok"
         edges: list[tuple[str, str]] = []
         for w in self.plan.wires:
@@ -78,14 +82,44 @@ class Runtime:
         self.rank = {bid: i for i, bid in enumerate(order)}
 
     # -- public API -------------------------------------------------------
+    @property
+    def cycle_mode(self) -> bool:
+        return self.plan.mode == "cycle"
+
     def start(self) -> None:
-        """Compute every block once to establish the initial state."""
+        """Compute every block once; in cycle mode also start the periodic cycle."""
         self._run(set(self.blocks))
+        if self.cycle_mode:
+            self._cycle_t0, self._cycle_n = self.clock.now(), 0
+            self._schedule_cycle()
 
     def stop(self) -> None:
         for timer in self._timers.values():
             timer.cancel()
         self._timers.clear()
+        if self._cycle_timer is not None:
+            self._cycle_timer.cancel()
+            self._cycle_timer = None
+
+    def force(self, block_id: str, port: str, value: Any) -> None:
+        """Hold an output at ``value`` until ``release``; the block keeps computing."""
+        block = self.blocks.get(block_id)
+        if block is None or port not in type(block).outputs:
+            raise EngineError(f"{block_id}.{port} is not an output")
+        self._forces[(block_id, port)] = coerce(type(block).outputs[port], value)
+        self._run({block_id})
+
+    def release(self, block_id: str, port: str | None = None) -> None:
+        """Release one forced output, or all outputs of the block when ``port`` is None."""
+        keys = [k for k in self._forces if k[0] == block_id and port in (None, k[1])]
+        for key in keys:
+            del self._forces[key]
+        if keys:
+            self._run({block_id})
+
+    @property
+    def forces(self) -> dict[tuple[str, str], Value]:
+        return dict(self._forces)
 
     def set_input(self, block_id: str, value: Any) -> None:
         """Feed an external value (None = unavailable) into an IN block."""
@@ -94,7 +128,8 @@ class Runtime:
             raise EngineError(f"{block_id!r} is not an input block")
         port_type = type(block).outputs["OUT"]
         block.value = coerce(port_type, value)
-        self._run({block_id})
+        if not self.cycle_mode:  # cycle mode samples inputs at the next cycle
+            self._run({block_id})
 
     def get_output(self, block_id: str, port: str = "OUT") -> Value:
         return self.values.get((block_id, port))
@@ -108,6 +143,15 @@ class Runtime:
             self._timers[bid] = self.clock.call_later(seconds, lambda: self._wake(bid))
 
         return schedule
+
+    def _schedule_cycle(self) -> None:
+        self._cycle_n += 1
+        due = self._cycle_t0 + self._cycle_n * self.plan.cycle_ms / 1000.0
+        self._cycle_timer = self.clock.call_later(due - self.clock.now(), self._cycle)
+
+    def _cycle(self) -> None:
+        self._run(set(self.blocks))
+        self._schedule_cycle()
 
     def _wake(self, bid: str) -> None:
         self._timers.pop(bid, None)
@@ -127,9 +171,19 @@ class Runtime:
             else:
                 value = self.values.get((src, src_port))
             inp[port] = coerce(ptype, value)
+        for port in self._neg[bid]:
+            if inp[port] is not None:
+                inp[port] = not inp[port]
         return inp
 
     def _execute(self, bid: str) -> dict[str, Value]:
+        out = self._compute(bid)
+        for port in out:
+            if (bid, port) in self._forces:
+                out[port] = self._forces[(bid, port)]
+        return out
+
+    def _compute(self, bid: str) -> dict[str, Value]:
         block = self.blocks[bid]
         cls = type(block)
         inp = self._gather(bid)

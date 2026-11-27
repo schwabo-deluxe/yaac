@@ -1,0 +1,227 @@
+from __future__ import annotations
+
+import pytest
+
+from custom_components.yaac.blocks import REGISTRY
+
+from .helpers import Rig, calc, plan
+
+PHASE2 = {
+    "RAMP", "TON", "TOF", "TP", "R_TRIG", "F_TRIG", "SR", "RS", "HYST", "SCALE",
+    "PID", "PT1", "B2R", "R2B",
+}  # fmt: skip
+
+
+def test_registry_phase2() -> None:
+    assert PHASE2 <= set(REGISTRY)
+
+
+def timer_rig(kind: str, pt: float = 5.0) -> Rig:
+    return Rig(plan([("i", "IN_BOOL"), ("t", kind, {"PT": pt})], ["i.OUT>t.IN"]))
+
+
+# -- TON / TOF / TP ---------------------------------------------------------
+def test_ton() -> None:
+    rig = timer_rig("TON")
+    rig.set(i=True)
+    assert rig.out("t", "Q") is False
+    rig.clock.advance(4.9)
+    assert rig.out("t", "Q") is False
+    rig.clock.advance(0.1)
+    assert rig.out("t", "Q") is True
+    assert rig.out("t", "ET") == 5.0
+    rig.set(i=False)
+    assert rig.out("t", "Q") is False
+    assert rig.out("t", "ET") == 0.0
+
+
+def test_ton_interrupted_restarts() -> None:
+    rig = timer_rig("TON")
+    rig.set(i=True)
+    rig.clock.advance(3)
+    rig.set(i=False)
+    rig.clock.advance(1)
+    rig.set(i=True)
+    rig.clock.advance(4.9)
+    assert rig.out("t", "Q") is False
+    rig.clock.advance(0.1)
+    assert rig.out("t", "Q") is True
+    assert rig.clock.pending <= 1
+
+
+def test_ton_zero_time() -> None:
+    rig = timer_rig("TON", 0)
+    rig.set(i=True)
+    assert rig.out("t", "Q") is True
+
+
+def test_tof() -> None:
+    rig = timer_rig("TOF")
+    rig.set(i=False)
+    assert rig.out("t", "Q") is False
+    rig.set(i=True)
+    assert rig.out("t", "Q") is True
+    rig.set(i=False)
+    rig.clock.advance(4.9)
+    assert rig.out("t", "Q") is True
+    rig.set(i=True)  # retrigger
+    rig.set(i=False)
+    rig.clock.advance(4.9)
+    assert rig.out("t", "Q") is True
+    rig.clock.advance(0.1)
+    assert rig.out("t", "Q") is False
+    assert rig.out("t", "ET") == 5.0
+
+
+def test_tp() -> None:
+    rig = timer_rig("TP")
+    rig.set(i=False)
+    rig.set(i=True)
+    assert rig.out("t", "Q") is True
+    rig.set(i=False)
+    rig.set(i=True)  # not retriggerable
+    rig.clock.advance(5)
+    assert rig.out("t", "Q") is False
+    assert rig.out("t", "ET") == 5.0  # held while IN true
+    rig.set(i=False)
+    assert rig.out("t", "ET") == 0.0
+
+
+def test_tp_no_pulse_on_first_value() -> None:
+    rig = timer_rig("TP")
+    rig.set(i=True)  # first valid value (e.g. after HA restart) is no edge
+    assert rig.out("t", "Q") is False
+
+
+def test_tp_zero_time() -> None:
+    rig = timer_rig("TP", 0)
+    rig.set(i=False)
+    rig.set(i=True)
+    assert rig.out("t", "Q") is False
+
+
+# -- edges / flip-flops -----------------------------------------------------
+@pytest.mark.parametrize(("kind", "edge"), [("R_TRIG", (False, True)), ("F_TRIG", (True, False))])
+def test_edge_pulse(kind: str, edge: tuple[bool, bool]) -> None:
+    rig = Rig(plan([("i", "IN_BOOL"), ("e", kind), ("o", "OUT_BOOL")], ["i.OUT>e.IN", "e.Q>o.IN"]))
+    rig.set(i=edge[1])  # first value: reference only
+    assert rig.out("e", "Q") is False
+    rig.set(i=edge[0])
+    rig.set(i=edge[1])
+    assert rig.out("e", "Q") is True
+    rig.clock.advance(0)
+    assert rig.out("e", "Q") is False
+    assert [v for _, v in rig.writes[-2:]] == [True, False]
+
+
+def test_sr_set_dominant() -> None:
+    rig = Rig(plan([("s", "IN_BOOL"), ("r", "IN_BOOL"), ("f", "SR")], ["s.OUT>f.S1", "r.OUT>f.R"]))
+    rig.set(s=False, r=False)
+    assert rig.out("f", "Q1") is False
+    rig.set(s=True)
+    rig.set(s=False)
+    assert rig.out("f", "Q1") is True
+    rig.set(s=True, r=True)
+    assert rig.out("f", "Q1") is True
+    rig.set(s=False)
+    assert rig.out("f", "Q1") is False
+
+
+def test_rs_reset_dominant() -> None:
+    rig = Rig(plan([("s", "IN_BOOL"), ("r", "IN_BOOL"), ("f", "RS")], ["s.OUT>f.S", "r.OUT>f.R1"]))
+    rig.set(s=True, r=False)
+    assert rig.out("f", "Q1") is True
+    rig.set(r=True)
+    assert rig.out("f", "Q1") is False
+    rig.set(r=False)
+    assert rig.out("f", "Q1") is True  # S still set
+
+
+# -- analog -----------------------------------------------------------------
+def test_hyst() -> None:
+    rig = Rig(plan([("i", "IN_REAL"), ("h", "HYST", {"HIGH": 22, "LOW": 20})], ["i.OUT>h.IN"]))
+    seq = [(21, False), (22, True), (21, True), (20, False), (21, False)]
+    for value, expected in seq:
+        rig.set(i=value)
+        assert rig.out("h", "Q") is expected, value
+    assert calc("HYST", {"HIGH": 1, "LOW": 2}, "Q") is None
+
+
+def test_scale() -> None:
+    assert calc("SCALE", {"IN": 2, "IN_MIN": 0, "IN_MAX": 10, "OUT_MIN": 4, "OUT_MAX": 20}) == 7.2
+    assert calc("SCALE", {"IN": 150}) == 150.0
+    assert calc("SCALE", {"IN": 150, "clamp": True}) == 100.0
+    assert calc("SCALE", {"IN": 150, "OUT_MIN": 100, "OUT_MAX": 0, "clamp": True}) == 0.0
+    assert calc("SCALE", {"IN_MAX": 0}) is None
+
+
+def test_conversions() -> None:
+    assert calc("B2R", {"IN": True}) == 1.0
+    assert calc("B2R", {}) == 0.0
+    assert calc("R2B", {"IN": 0.2}) is True
+    assert calc("R2B", {}) is False
+
+
+def ramp_rig(**params: float) -> Rig:
+    p = plan([("i", "IN_REAL"), ("r", "RAMP", params)], ["i.OUT>r.IN"])
+    return Rig(p)
+
+
+def test_ramp_step_response() -> None:
+    rig = ramp_rig(RATE_UP=2, RATE_DOWN=5)
+    rig.set(i=10)
+    assert rig.out("r") == 10.0  # starts at first value
+    rig.clock.advance(100)  # idle time must not count
+    assert rig.clock.pending == 0
+    rig.set(i=20)
+    assert rig.out("r") == 10.0
+    assert rig.out("r", "BUSY") is True
+    rig.clock.advance(1)
+    assert rig.out("r") == pytest.approx(12.0)
+    rig.clock.advance(4)
+    assert rig.out("r") == pytest.approx(20.0)
+    assert rig.out("r", "BUSY") is False
+    assert rig.clock.pending == 0  # no load at rest
+    rig.set(i=0)
+    rig.clock.advance(2)
+    assert rig.out("r") == pytest.approx(10.0)
+    rig.clock.advance(10)
+    assert rig.out("r") == 0.0
+
+
+def test_ramp_reaches_target_between_steps() -> None:
+    rig = ramp_rig(RATE_UP=4, step_s=1)
+    rig.set(i=0)
+    rig.set(i=10)
+    rig.clock.advance(2.5)
+    assert rig.out("r") == 10.0
+    assert rig.clock.now() == 2.5
+
+
+def test_ramp_reset_and_zero_rate() -> None:
+    p = plan(
+        [("i", "IN_REAL"), ("x", "IN_BOOL"), ("r", "RAMP")],
+        ["i.OUT>r.IN", "x.OUT>r.RESET"],
+    )
+    rig = Rig(p)
+    rig.set(x=False, i=0)
+    rig.set(i=50)
+    rig.set(x=True)
+    assert rig.out("r") == 50.0
+    assert calc("RAMP", {"IN": 5, "RATE_UP": 0}) == 5.0
+
+
+def test_pt1_step() -> None:
+    rig = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 10, "K": 2})], ["i.OUT>s.IN"]))
+    rig.set(i=0)
+    assert rig.clock.pending == 0
+    rig.set(i=1)
+    rig.clock.advance(10)
+    assert rig.out("s") == pytest.approx(2 * (1 - 2.718281828**-1), rel=1e-6)
+    rig.clock.advance(500)
+    assert rig.out("s") == 2.0
+    assert rig.clock.pending == 0
+
+
+def test_pt1_zero_time_constant() -> None:
+    assert calc("PT1", {"IN": 3, "T": 0}) == 3.0

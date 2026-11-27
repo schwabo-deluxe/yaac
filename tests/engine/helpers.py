@@ -8,15 +8,26 @@ from custom_components.yaac.engine.runtime import Runtime
 from custom_components.yaac.engine.types import Value
 
 
-def plan(blocks: list[tuple[str, str] | tuple[str, str, dict[str, Any]]], wires: list[Any]) -> Plan:
-    """blocks: (id, type[, params]); wires: "a.OUT>b.IN1" (suffix "~" = delayed)."""
-    bl = [{"id": b[0], "type": b[1], "params": b[2] if len(b) > 2 else {}} for b in blocks]
+def plan(
+    blocks: list[tuple[str, str] | tuple[str, str, dict[str, Any]]],
+    wires: list[Any],
+    **extra: Any,
+) -> Plan:
+    """blocks: (id, type[, params]); wires: "a.OUT>b.IN1" (suffix "~" = delayed).
+
+    A param ``neg`` is moved to the block's ``neg`` field; ``extra`` goes to the plan.
+    """
+    bl = []
+    for b in blocks:
+        params = dict(b[2]) if len(b) > 2 else {}  # type: ignore[misc]
+        neg = params.pop("neg", [])
+        bl.append({"id": b[0], "type": b[1], "params": params, "neg": neg})
     wl = []
     for w in wires:
         delay = w.endswith("~")
         src, dst = w.rstrip("~").split(">")
         wl.append({"from": src.split("."), "to": dst.split("."), "delay": delay})
-    return Plan.from_dict({"id": "t", "name": "t", "blocks": bl, "wires": wl})
+    return Plan.from_dict({"id": "t", "name": "t", "blocks": bl, "wires": wl, **extra})
 
 
 class Rig:
