@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..engine.series import FUNCTIONS, aggregate
+from ..engine.series import FORECAST_FIELDS, FUNCTIONS, aggregate
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -75,8 +75,15 @@ class Forecast(_In):
         "refresh_min": 60.0,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
-        "entity_id": {"kind": "entity", "domains": ["weather"], "desc": "weather entity"},
-        "field": {"desc": "forecast field, e.g. temperature"},
+        "entity_id": {
+            "kind": "entity",
+            "filter": "forecast",
+            "desc": "weather entity or forecast sensor",
+        },
+        "field": {
+            "suggest": list(FORECAST_FIELDS),
+            "desc": "forecast field (weather entities only)",
+        },
         "history_entity": {
             "kind": "entity",
             "desc": "sensor for the past, empty = weather attribute",

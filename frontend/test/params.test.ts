@@ -4,7 +4,7 @@ import { blockSize as sizeOf, glyphCenter, inputsOf, ports } from "../src/model/
 import { describe, expect, it } from "vitest";
 import { CATALOG, MockApi } from "../src/api/mock";
 import { Editor } from "../src/model/editor";
-import { attributeNames, entityOptions, entityRole, type HassStates } from "../src/model/entities";
+import { attributeNames, entityOptions, entityRole, forecastWarning, type HassStates } from "../src/model/entities";
 import {
   constantOf,
   formatValue,
@@ -320,10 +320,26 @@ describe("FORECAST fields", () => {
     expect(parseField(f, "median").ok).toBe(false);
   });
 
-  it("filters weather entities for entity_id and numeric ones for history_entity", () => {
-    const states: HassStates = { ...STATES, "weather.dwd": { state: "cloudy", attributes: { temperature: 4 } } };
+  const fcStates: HassStates = {
+    ...STATES,
+    "weather.dwd": { state: "cloudy", attributes: { temperature: 4 } },
+    "sensor.dwd_strahlung": { state: "100", attributes: { data: [{ datetime: "2026-11-27T13:00:00Z", value: 100 }] } },
+  };
+
+  it("offers weather entities and forecast sensors for entity_id, numeric ones for history_entity", () => {
     const fc = cat.get("FORECAST")!;
-    expect(ids(entityOptions(states, entityRole(fc)))).toEqual(["weather.dwd"]);
-    expect(ids(entityOptions(states, entityRole(fc, "history_entity")))).toContain("sensor.temp");
+    expect(ids(entityOptions(fcStates, entityRole(fc)))).toEqual(["sensor.dwd_strahlung", "weather.dwd"]);
+    expect(ids(entityOptions(fcStates, entityRole(fc, "history_entity")))).toContain("sensor.temp");
+    expect(field("FORECAST", "field").meta.suggest).toContain("dew_point");
+  });
+
+  it("warns when the history source lacks the field", () => {
+    const w = (p: Record<string, unknown>) => forecastWarning(fcStates, p);
+    expect(w({ entity_id: "weather.dwd" })).toBeNull();
+    expect(w({ entity_id: "weather.dwd", field: "dew_point", hours_back: "" })).toContain("history_entity");
+    expect(w({ entity_id: "weather.dwd", field: "dew_point", hours_back: "0" })).toBeNull();
+    expect(w({ entity_id: "weather.dwd", field: "dew_point", history_entity: "sensor.temp" })).toBeNull();
+    expect(w({ entity_id: "sensor.dwd_strahlung", field: "dew_point" })).toBeNull();
+    expect(w({ entity_id: "sensor.temp" })).toContain("keine Stundenvorhersage");
   });
 });

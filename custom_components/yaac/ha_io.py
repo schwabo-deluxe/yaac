@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine.io import parse_state
-from .engine.series import HOUR, SeriesRequest, hourly_means
+from .engine.series import HOUR, SeriesRequest, hourly_means, is_weather
 from .engine.types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ class HassIO:
         from homeassistant.components.recorder import get_instance, history
 
         entity = req.history_entity or req.entity_id
-        attr = "" if req.history_entity else req.field
+        attr = req.field if not req.history_entity and is_weather(req.entity_id) else ""
         states = await get_instance(self.hass).async_add_executor_job(
             history.state_changes_during_period,
             self.hass,
@@ -98,19 +98,27 @@ class HassIO:
         return hourly_means(samples, start, end)
 
     async def _forecast(self, req: SeriesRequest, now: float) -> list[float]:
-        resp = await self.hass.services.async_call(
-            "weather",
-            "get_forecasts",
-            {"entity_id": req.entity_id, "type": "hourly"},
-            blocking=True,
-            return_response=True,
-        )
-        entries = ((resp or {}).get(req.entity_id) or {}).get("forecast") or []
+        key = req.field
+        if is_weather(req.entity_id):
+            resp = await self.hass.services.async_call(
+                "weather",
+                "get_forecasts",
+                {"entity_id": req.entity_id, "type": "hourly"},
+                blocking=True,
+                return_response=True,
+            )
+            entries = ((resp or {}).get(req.entity_id) or {}).get("forecast") or []
+        else:
+            state = self.hass.states.get(req.entity_id)
+            entries = (state.attributes.get("data") if state else None) or []
+            key = "value"
         end = now + req.hours_ahead * HOUR
         out: list[float] = []
         for e in entries:
-            when = dt_util.parse_datetime(str(e.get("datetime", "")))
-            v = parse_state(e.get(req.field), PortType.REAL)
+            when = (
+                dt_util.parse_datetime(str(e.get("datetime", ""))) if isinstance(e, dict) else None
+            )
+            v = parse_state(e.get(key), PortType.REAL) if isinstance(e, dict) else None
             # the current hour's entry starts up to an hour before now
             if when is None or v is None or not now - HOUR < when.timestamp() < end:
                 continue

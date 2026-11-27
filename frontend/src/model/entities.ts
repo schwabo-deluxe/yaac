@@ -26,7 +26,31 @@ const BOOL_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan"
   "device_tracker", "automation", "siren"];
 const REAL_DOMAINS = ["sensor", "number", "input_number", "counter"];
 
-export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[] };
+export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[]; forecast?: boolean };
+
+/** Weather entity or sensor carrying an hourly forecast in ``attributes.data`` (e.g. DWD). */
+export function isForecastSource(id: string, st: HassState | undefined): boolean {
+  if (id.startsWith("weather.")) return true;
+  const data = st?.attributes?.data;
+  return Array.isArray(data) && data.length > 0 && typeof data[0] === "object" && data[0] !== null && "datetime" in data[0];
+}
+
+/**
+ * Hint for a FORECAST block whose history source lacks the field: weather entity,
+ * hours_back > 0, no history_entity and the attribute ``field`` missing on the entity.
+ */
+export function forecastWarning(states: HassStates, params: Record<string, unknown>): string | null {
+  const id = String(params.entity_id ?? "");
+  const st = states[id];
+  if (!id) return null;
+  if (st && !isForecastSource(id, st)) return `${id} hat keine Stundenvorhersage (weder weather.* noch Attribut data).`;
+  const rb = params.hours_back;
+  const back = rb === undefined || rb === "" ? 24 : Number(rb);
+  const field = String(params.field || "temperature");
+  if (!id.startsWith("weather.") || !st || !(back > 0) || params.history_entity) return null;
+  if (field in (st.attributes ?? {})) return null;
+  return `${id} liefert „${field}“ nur als Vorhersage, nicht als Zustand: für hours_back eine history_entity wählen oder hours_back = 0.`;
+}
 
 /**
  * Direction and value type for an entity param (default ``entity_id``), else null.
@@ -34,6 +58,7 @@ export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[]
  */
 export function entityRole(entry: CatalogEntry, key = "entity_id"): EntityRole | null {
   if (!(key in entry.params)) return null;
+  if (entry.meta[key]?.filter === "forecast") return { dir: "in", type: "REAL", forecast: true };
   const domains = entry.meta[key]?.domains;
   if (domains?.length) return { dir: "in", type: "REAL", domains };
   if (key !== "entity_id") return { dir: "in", type: "REAL" };
@@ -47,6 +72,7 @@ export function entityRole(entry: CatalogEntry, key = "entity_id"): EntityRole |
 /** True if the entity is a plausible source/target for the role (ignoring attributes and service overrides). */
 export function matches(id: string, st: HassState, role: EntityRole): boolean {
   const domain = id.split(".")[0];
+  if (role.forecast) return isForecastSource(id, st);
   if (role.domains) return role.domains.includes(domain);
   if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : SET_VALUE_DOMAINS).includes(domain);
   const s = st.state;

@@ -22,6 +22,8 @@ export const dialogStyles = css`
   .row .unit { color: var(--yaac-muted); font-weight: 400; }
   .help { margin-top: 4px; font-size: 12px; color: var(--yaac-muted); line-height: 1.35; }
   .err { margin-top: 4px; font-size: 12px; color: var(--yaac-error); }
+  .warn { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.35;
+    background: color-mix(in srgb, var(--yaac-real) 16%, transparent); color: var(--yaac-text); }
   input[type="text"], select, textarea { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px;
     border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
     font: 13.5px var(--yaac-font, system-ui, sans-serif); outline: none; }

@@ -255,13 +255,13 @@
   "color": "#4caf50",
   "doc": "Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``",
   "title": "Wetter-Vorhersage",
-  "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage einer Wetter-Entität (z. B. DWD). Wird alle refresh_min Minuten neu abgerufen.",
+  "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Wird alle refresh_min Minuten neu abgerufen.",
   "port_desc": {
    "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
    "N": "Anzahl der verwendeten Stundenwerte",
    "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
-   "entity_id": "Wetter-Entität (weather.*) mit stündlicher Vorhersage",
-   "field": "Größe aus der Vorhersage, z. B. temperature, humidity",
+   "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
+   "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
    "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
    "hours_back": "Stunden zurück, 0 = keine",
    "hours_ahead": "Stunden voraus, 0 = keine",
@@ -287,13 +287,25 @@
   "meta": {
    "entity_id": {
     "kind": "entity",
-    "desc": "weather entity",
-    "domains": [
-     "weather"
-    ]
+    "desc": "weather entity or forecast sensor",
+    "filter": "forecast"
    },
    "field": {
-    "desc": "forecast field, e.g. temperature"
+    "suggest": [
+     "temperature",
+     "apparent_temperature",
+     "dew_point",
+     "humidity",
+     "pressure",
+     "wind_speed",
+     "wind_gust_speed",
+     "wind_bearing",
+     "cloud_coverage",
+     "uv_index",
+     "precipitation",
+     "precipitation_probability"
+    ],
+    "desc": "forecast field (weather entities only)"
    },
    "history_entity": {
     "kind": "entity",

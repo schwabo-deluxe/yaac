@@ -222,3 +222,22 @@ def test_service_for() -> None:
         == "set_temperature"
     )  # type: ignore[index]
     assert service_for("x.y", "bad", PortType.REAL, 1) is None
+
+
+async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
+    from custom_components.yaac.engine.series import SeriesRequest
+    from custom_components.yaac.ha_io import HassIO
+
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    data = [{"datetime": (now + timedelta(hours=h)).isoformat(), "value": float(h)} for h in range(-2, 30)]
+    hass.states.async_set("sensor.dwd_strahlung", "0", {"data": data})
+    got: list[Any] = []
+    req = SeriesRequest("sensor.dwd_strahlung", "temperature", "", 0, 24)
+    HassIO(hass).fetch_hourly(req, got.append)
+    await hass.async_block_till_done()
+    assert got == [[float(h) for h in range(24)]]
+
+    got.clear()
+    HassIO(hass).fetch_hourly(SeriesRequest("sensor.missing", "", "", 0, 24), got.append)
+    await hass.async_block_till_done()
+    assert got == [None]

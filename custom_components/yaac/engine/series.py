@@ -8,13 +8,36 @@ from dataclasses import dataclass
 
 HOUR = 3600.0
 FUNCTIONS = ("mean", "min", "max")
+# Numeric fields of HA's weather forecast entries (weather.get_forecasts).
+FORECAST_FIELDS = (
+    "temperature",
+    "apparent_temperature",
+    "dew_point",
+    "humidity",
+    "pressure",
+    "wind_speed",
+    "wind_gust_speed",
+    "wind_bearing",
+    "cloud_coverage",
+    "uv_index",
+    "precipitation",
+    "precipitation_probability",
+)
+
+
+def is_weather(entity_id: str) -> bool:
+    """Weather entity (forecast via service) vs. sensor with an hourly ``data`` attribute."""
+    return entity_id.partition(".")[0] == "weather"
 
 
 @dataclass(frozen=True)
 class SeriesRequest:
-    """Hourly values of ``field`` of a weather entity: ``hours_back`` from the recorder
-    (``history_entity`` state if set, else the weather entity's attribute ``field``),
-    ``hours_ahead`` from the hourly forecast."""
+    """Hourly values: ``hours_back`` from the recorder, ``hours_ahead`` from the forecast.
+
+    Weather entity: forecast field ``field`` via ``weather.get_forecasts``; history from
+    its attribute ``field``. Sensor (e.g. DWD): forecast from its attribute ``data``
+    (``[{datetime, value}]``), history from its state; ``field`` is ignored.
+    ``history_entity`` (state) overrides the history source in both cases."""
 
     entity_id: str
     field: str

@@ -13,6 +13,10 @@ export interface ParamMeta {
   options?: string[];
   /** Entity picker: only these domains. */
   domains?: string[];
+  /** Entity picker: special filter ("forecast": weather entities and sensors with hourly ``data``). */
+  filter?: string;
+  /** Suggested values for a text field. */
+  suggest?: string[];
 }
 
 export interface CatalogEntry {

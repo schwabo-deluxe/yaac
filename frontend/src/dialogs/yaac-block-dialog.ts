@@ -2,7 +2,7 @@
 
 import { html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
-import { attributeNames, entityRole, type HassStates } from "../model/entities";
+import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
 import { N_INPUTS, type BlockData, type CatalogEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
@@ -107,6 +107,11 @@ export class YaacBlockDialog extends LitElement {
         <option value="false" ?selected=${v === "false"}>0 (aus)</option>
         <option value="true" ?selected=${v === "true"}>1 (an)</option></select>`;
     }
+    if (f.kind === "text" && f.meta.suggest?.length) {
+      const list = `sg-${f.key}`;
+      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list=${list} .value=${String(v)} @input=${text} />
+        <datalist id=${list}>${f.meta.suggest.map((a) => html`<option value=${a}></option>`)}</datalist>`;
+    }
     if (f.kind === "text" && f.key === "attribute") {
       const entity = String(this.raw.entity_id ?? "");
       return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="attrs" .value=${String(v)} placeholder="leer = Zustand" @input=${text} />
@@ -130,6 +135,10 @@ export class YaacBlockDialog extends LitElement {
     </div>`;
   }
 
+  private warning(): string | null {
+    return this.entry.type === "FORECAST" ? forecastWarning(this.states, this.raw) : null;
+  }
+
   render() {
     const e = this.entry;
     const res = this.parsed();
@@ -145,6 +154,7 @@ export class YaacBlockDialog extends LitElement {
         </header>
         <div class="body">
           ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
+          ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           <h3>Kommentar</h3>
