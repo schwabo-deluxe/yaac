@@ -7,7 +7,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 ## Features
 
 - **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo, copy/paste, constants directly at inputs.
-- **Blocks:** logic, comparison, math, selection, timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun), edges, latches (RS/SR), ramp, PT1, PID, average, weather forecast (hourly history + forecast), entity inputs/outputs, notes, page references.
+- **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection, timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun), edges, latches (RS/SR), ramp, PT1, PID, average, weather forecast (hourly history + forecast), entity inputs/outputs, notes, page references.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted. Outputs can be forced (held) and released; forces are not saved.
 - **Online tuning:** in online mode a double click opens a block's properties, input constants can be clicked directly. Changes to logic blocks are applied without restart (timers, ramps and latches keep their state) and saved immediately; I/O blocks restart the plan.
 - **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "HAND"). Optionally controllable from HA: `switch` "… Hand" and `number`/`switch` "… Handwert". A force takes precedence over manual mode.

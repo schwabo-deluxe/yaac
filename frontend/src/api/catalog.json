@@ -1,5 +1,27 @@
 [
  {
+  "type": "ABS",
+  "category": "math",
+  "symbol": "|x|",
+  "color": "#ff9800",
+  "doc": "Absolute value of IN.",
+  "title": "Betrag",
+  "desc": "Betrag von IN (Vorzeichen entfernt).",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
   "type": "ADD",
   "category": "math",
   "symbol": "+",
@@ -87,6 +109,30 @@
    "min": 2,
    "max": 8
   }
+ },
+ {
+  "type": "ATAN2",
+  "category": "math_adv",
+  "symbol": "ATAN2",
+  "color": "#f57c00",
+  "doc": "Angle of the vector (X, Y) in degrees 0..360 (0 = +X, 90 = +Y); (0, 0) -> invalid.",
+  "title": "Winkel",
+  "desc": "Winkel des Vektors (X, Y) in Grad 0…360 (0 = +X, 90 = +Y). X = Y = 0 → ungültig.",
+  "port_desc": {
+   "Y": "Y-Komponente",
+   "X": "X-Komponente",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "Y": "REAL",
+   "X": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
  },
  {
   "type": "AVG",
@@ -227,6 +273,61 @@
   "meta": {}
  },
  {
+  "type": "COS",
+  "category": "math_adv",
+  "symbol": "COS",
+  "color": "#f57c00",
+  "doc": "Cosine of IN in degrees.",
+  "title": "Kosinus",
+  "desc": "Kosinus von IN in Grad.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "DEWPOINT",
+  "category": "math_adv",
+  "symbol": "TAU",
+  "color": "#f57c00",
+  "doc": "Dew point in °C from temperature T (°C) and relative humidity RH (%), Magnus formula.",
+  "title": "Taupunkt",
+  "desc": "Taupunkt in °C aus Temperatur und relativer Feuchte (Magnus-Formel). RH außerhalb 0…100 % → ungültig.",
+  "port_desc": {
+   "T": "Temperatur in °C",
+   "RH": "Relative Feuchte in %",
+   "OUT": "Taupunkt in °C"
+  },
+  "inputs": {
+   "T": "REAL",
+   "RH": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "T": 20.0,
+   "RH": 50.0
+  },
+  "meta": {
+   "T": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time constant"
+   }
+  }
+ },
+ {
   "type": "DIV",
   "category": "math",
   "symbol": "÷",
@@ -277,6 +378,28 @@
   "params": {
    "eps": 0.0
   },
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "EXP",
+  "category": "math_adv",
+  "symbol": "eˣ",
+  "color": "#f57c00",
+  "doc": "e to the power of IN.",
+  "title": "Exponentialfunktion",
+  "desc": "e hoch IN.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
   "input_defaults": {},
   "meta": {}
  },
@@ -417,6 +540,30 @@
   "meta": {}
  },
  {
+  "type": "HYPOT",
+  "category": "math_adv",
+  "symbol": "HYP",
+  "color": "#f57c00",
+  "doc": "Vector length sqrt(IN1² + IN2²).",
+  "title": "Vektorlänge",
+  "desc": "√(IN1² + IN2²), z. B. Windgeschwindigkeit aus zwei Komponenten.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
   "type": "HYST",
   "category": "analog",
   "symbol": "HYST",
@@ -443,6 +590,31 @@
    "HIGH": 1.0,
    "LOW": 0.0
   },
+  "meta": {}
+ },
+ {
+  "type": "INTERP",
+  "category": "math_adv",
+  "symbol": "INTERP",
+  "color": "#f57c00",
+  "doc": "Characteristic curve: linear between points x:y, constant outside (e.g. heating curve).",
+  "title": "Kennlinie",
+  "desc": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis",
+   "POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "POINTS": "-10:55; 0:45; 10:35; 20:25"
+  },
+  "input_defaults": {},
   "meta": {}
  },
  {
@@ -538,6 +710,50 @@
    "MIN": 0.0,
    "MAX": 100.0
   },
+  "meta": {}
+ },
+ {
+  "type": "LN",
+  "category": "math_adv",
+  "symbol": "LN",
+  "color": "#f57c00",
+  "doc": "Natural logarithm; IN <= 0 -> invalid.",
+  "title": "Natürlicher Logarithmus",
+  "desc": "ln(IN). IN ≤ 0 → ungültig.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "LOG10",
+  "category": "math_adv",
+  "symbol": "LOG",
+  "color": "#f57c00",
+  "doc": "Base-10 logarithm; IN <= 0 -> invalid.",
+  "title": "Zehnerlogarithmus",
+  "desc": "log₁₀(IN). IN ≤ 0 → ungültig.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
   "meta": {}
  },
  {
@@ -643,6 +859,30 @@
    "min": 2,
    "max": 8
   }
+ },
+ {
+  "type": "MOD",
+  "category": "math_adv",
+  "symbol": "MOD",
+  "color": "#f57c00",
+  "doc": "Remainder of IN1 / IN2 with the sign of IN2; IN2 = 0 -> invalid.",
+  "title": "Modulo (Rest)",
+  "desc": "Rest von IN1 / IN2 mit dem Vorzeichen von IN2 (−1 mod 24 = 23). IN2 = 0 → ungültig.",
+  "port_desc": {
+   "IN1": "Dividend",
+   "IN2": "Divisor",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
  },
  {
   "type": "MUL",
@@ -931,6 +1171,30 @@
     "desc": "sample interval"
    }
   }
+ },
+ {
+  "type": "POW",
+  "category": "math_adv",
+  "symbol": "xʸ",
+  "color": "#f57c00",
+  "doc": "IN1 to the power of IN2.",
+  "title": "Potenz",
+  "desc": "IN1 hoch IN2. Ungültig, wenn nicht definiert (z. B. negative Basis mit gebrochenem Exponenten).",
+  "port_desc": {
+   "IN1": "Basis",
+   "IN2": "Exponent",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
  },
  {
   "type": "PT1",
@@ -1359,6 +1623,72 @@
    "min": 3,
    "max": 9
   }
+ },
+ {
+  "type": "SIGN",
+  "category": "math_adv",
+  "symbol": "SGN",
+  "color": "#f57c00",
+  "doc": "-1, 0 or 1 by the sign of IN.",
+  "title": "Vorzeichen",
+  "desc": "−1, 0 oder 1 je nach Vorzeichen von IN.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SIN",
+  "category": "math_adv",
+  "symbol": "SIN",
+  "color": "#f57c00",
+  "doc": "Sine of IN in degrees.",
+  "title": "Sinus",
+  "desc": "Sinus von IN in Grad.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SQRT",
+  "category": "math_adv",
+  "symbol": "√",
+  "color": "#f57c00",
+  "doc": "Square root; IN < 0 -> invalid.",
+  "title": "Wurzel",
+  "desc": "Quadratwurzel von IN. IN < 0 → ungültig.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
  },
  {
   "type": "SR",

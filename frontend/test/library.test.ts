@@ -12,3 +12,16 @@ describe("library grouping", () => {
     expect(groupCatalog(CATALOG, "xyz123")).toEqual([]);
   });
 });
+
+describe("library sections", () => {
+  it("has basic and advanced math, advanced collapsed unless searching", async () => {
+    const { COLLAPSED_BY_DEFAULT, isCollapsed } = await import("../src/canvas/yaac-library");
+    const cats = groupCatalog(CATALOG).map(([c]) => c);
+    expect(cats).toEqual(expect.arrayContaining(["math", "math_adv"]));
+    const shut = new Set(COLLAPSED_BY_DEFAULT);
+    expect(isCollapsed("math_adv", shut, "")).toBe(true);
+    expect(isCollapsed("math_adv", shut, "wurzel")).toBe(false);
+    expect(isCollapsed("math", shut, "")).toBe(false);
+    expect(groupCatalog(CATALOG, "taupunkt").map(([c]) => c)).toEqual(["math_adv"]);
+  });
+});

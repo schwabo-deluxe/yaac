@@ -14,6 +14,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   timer: "Zeit & Flanken",
   compare: "Vergleich",
   math: "Mathe",
+  math_adv: "Mathe erweitert",
   analog: "Analog",
   control: "Regler",
   note: "Notizen",
@@ -34,7 +35,15 @@ export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, Cat
   return [...groups].filter(([, list]) => list.length);
 }
 
+/** Sections collapsed until the user opens them (a search always shows every hit). */
+export const COLLAPSED_BY_DEFAULT = ["math_adv"];
+
+export function isCollapsed(cat: string, collapsed: ReadonlySet<string>, filter: string): boolean {
+  return !filter.trim() && collapsed.has(cat);
+}
+
 export class YaacLibrary extends LitElement {
+  @state() private collapsed = new Set(COLLAPSED_BY_DEFAULT);
   @property({ attribute: false }) catalog: CatalogEntry[] = [];
   @property({ attribute: false }) snippets: SnippetData[] = [];
   @state() private filter = "";
@@ -55,6 +64,10 @@ export class YaacLibrary extends LitElement {
       color: var(--yaac-text); font: inherit; outline: none; transition: border-color 0.15s; }
     input:focus { border-color: var(--yaac-accent); background: var(--yaac-surface); }
     .list { overflow-y: auto; flex: 1; padding: 4px 8px 16px; scrollbar-width: thin; }
+    h4.fold { justify-content: flex-start; cursor: pointer; user-select: none; }
+    h4.fold > span:last-child { margin-left: auto; }
+    .caret { display: inline-block; width: 12px; transition: transform 0.15s; }
+    .caret.shut { transform: rotate(-90deg); }
     h4 { display: flex; justify-content: space-between; margin: 14px 6px 6px; font-size: 11px; font-weight: 600;
       letter-spacing: 0.06em; text-transform: uppercase; color: var(--yaac-muted); }
     h4 span { font-weight: 400; opacity: 0.7; }
@@ -73,6 +86,12 @@ export class YaacLibrary extends LitElement {
     .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
     .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
   `;
+
+  private toggle(cat: string): void {
+    const next = new Set(this.collapsed);
+    if (!next.delete(cat)) next.add(cat);
+    this.collapsed = next;
+  }
 
   render() {
     const groups = groupCatalog(this.catalog, this.filter);
@@ -107,8 +126,10 @@ export class YaacLibrary extends LitElement {
         ${groups.length || snips.length ? "" : html`<div class="none">Nichts gefunden</div>`}
         ${groups.map(
           ([cat, list]) => html`
-            <h4>${CATEGORY_LABELS[cat] ?? cat}<span>${list.length}</span></h4>
-            ${list.map(
+            <h4 class="fold" @click=${() => this.toggle(cat)}>
+              <span class="caret ${isCollapsed(cat, this.collapsed, this.filter) ? "shut" : ""}">▾</span>${CATEGORY_LABELS[cat] ?? cat}<span>${list.length}</span>
+            </h4>
+            ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`
                 <div class="item" draggable="true" title=${`${e.title} (${e.type})\n${e.desc}`}
                      @dragstart=${(ev: DragEvent) => {

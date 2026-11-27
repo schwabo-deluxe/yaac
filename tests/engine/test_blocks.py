@@ -65,6 +65,25 @@ def test_base_execute_not_implemented() -> None:
         ("EQ", {"IN1": 1, "IN2": 1.05, "eps": 0.1}, True),
         ("MIN", {"IN1": 3, "IN2": -1}, -1.0),
         ("MAX", {"IN1": 3, "IN2": -1}, 3.0),
+        ("ABS", {"IN": -3}, 3.0),
+        ("SIGN", {"IN": -0.2}, -1.0),
+        ("SQRT", {"IN": 9}, 3.0),
+        ("SQRT", {"IN": -1}, None),
+        ("LN", {"IN": 0}, None),
+        ("LOG10", {"IN": 1000}, 3.0),
+        ("EXP", {"IN": 1000}, None),
+        ("SIN", {"IN": 90}, 1.0),
+        ("POW", {"IN1": 2, "IN2": 10}, 1024.0),
+        ("POW", {"IN1": -8, "IN2": 0.5}, None),
+        ("MOD", {"IN1": -1, "IN2": 24}, 23.0),
+        ("MOD", {"IN1": 5, "IN2": 0}, None),
+        ("HYPOT", {"IN1": 3, "IN2": 4}, 5.0),
+        ("ATAN2", {"Y": 1, "X": 0}, 90.0),
+        ("ATAN2", {"Y": -1, "X": 0}, 270.0),
+        ("ATAN2", {"Y": 0, "X": 0}, None),
+        ("INTERP", {"IN": -20}, 55.0),
+        ("INTERP", {"IN": 5}, 40.0),
+        ("INTERP", {"IN": 30}, 25.0),
         ("ROUND", {"IN": 2.5}, 3.0),
         ("ROUND", {"IN": -2.5}, -3.0),
         ("ROUND", {"IN": 21.26, "STEP": 0.5}, 21.5),
@@ -142,3 +161,14 @@ def test_note_block_is_inert() -> None:
     assert rt.status == {"n1": "ok"}
     entry = next(c for c in catalog() if c["type"] == "NOTE")
     assert (entry["inputs"], entry["outputs"], entry["category"]) == ({}, {}, "note")
+
+
+def test_dewpoint_and_interp_params() -> None:
+    from custom_components.yaac.engine.graph import Plan, validate
+
+    assert abs(calc("DEWPOINT", {"T": 20, "RH": 50}) - 9.26) < 0.05  # type: ignore[operator]
+    assert calc("DEWPOINT", {"T": 20, "RH": 0}) is None
+    bad = Plan.from_dict(
+        {"id": "p", "blocks": [{"id": "k", "type": "INTERP", "params": {"POINTS": "1:2; 0:3"}}]}
+    )
+    assert any("increase" in e for e in validate(bad))

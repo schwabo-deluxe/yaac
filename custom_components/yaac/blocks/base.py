@@ -21,6 +21,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "logic": "#2196f3",
     "compare": "#00bcd4",
     "math": "#ff9800",
+    "math_adv": "#f57c00",
     "select": "#9c27b0",
     "convert": "#607d8b",
     "timer": "#e91e63",
