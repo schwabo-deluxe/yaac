@@ -19,6 +19,7 @@ from .clock import FakeClock
 from .graph import Plan
 from .io import OutputGate
 from .runtime import EngineError, Runtime
+from .series import HOUR, hourly_means
 from .types import Value
 
 Sample = tuple[float, Any]
@@ -191,4 +192,29 @@ def thin(
             current = b
         bucket.append(pt)
     flush()
+    return out
+
+
+def forecast_inputs(
+    samples: Sequence[tuple[float, float | None]],
+    t0: float,
+    t1: float,
+    hours_back: float,
+    hours_ahead: float,
+    refresh_s: float,
+    known_until: float,
+) -> list[Sample]:
+    """FORECAST input for a backtest with "perfect foresight": at every refresh the block gets
+    the hourly means of the *measured* values ``hours_back`` before and ``hours_ahead`` after,
+    the future limited to ``known_until`` (end of the recorded data)."""
+    out: list[Sample] = []
+    t = t0
+    step = max(refresh_s, 60.0)
+    while t <= t1:
+        past = hourly_means(samples, t - hours_back * HOUR, t) if hours_back > 0 else []
+        end = min(t + hours_ahead * HOUR, known_until)
+        ahead = hourly_means(samples, t, end) if hours_ahead > 0 and end > t else []
+        values = past + ahead
+        out.append((t, values or None))
+        t += step
     return out

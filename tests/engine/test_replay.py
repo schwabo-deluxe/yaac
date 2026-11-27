@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from custom_components.yaac.engine.replay import replay, thin
+from custom_components.yaac.engine.replay import forecast_inputs, replay, thin
 
 from .helpers import plan
 
@@ -87,3 +87,15 @@ def test_thin_keeps_shape_and_ends() -> None:
     assert out[0] == pts[0] and out[-1] == pts[-1]
     assert max(v for _, v in out) == 9.0 and min(v for _, v in out) == 0.0
     assert thin(pts[:50], 0, 50, 100) == pts[:50]
+
+
+def test_forecast_inputs_perfect_foresight() -> None:
+    hour = 3600.0
+    samples = [(-48 * hour, 10.0), (0.0, 20.0)]  # 10 °C until t=0, then 20 °C
+    pts = forecast_inputs(samples, 0, 2 * hour, 2, 2, 3600, known_until=3 * hour)
+    assert [t for t, _ in pts] == [0, hour, 2 * hour]
+    assert pts[0][1] == [10.0, 10.0, 20.0, 20.0]
+    assert pts[2][1] == [20.0, 20.0, 20.0]  # only 1 h known ahead
+    p = plan([("f", "FORECAST", {"hours_back": 2, "hours_ahead": 2})], [])
+    r = replay(p, {"f": pts}, 0, 2 * hour)
+    assert r.series["f.OUT"] == [(0, 15.0), (hour, 17.5), (2 * hour, 20.0)]

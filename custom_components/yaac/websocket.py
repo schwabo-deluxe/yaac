@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from .blocks import catalog
 from .blocks.base import get_block_class
@@ -17,8 +18,10 @@ from .blocks.refs import RefIn
 from .const import DOMAIN
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, UnknownPlanError
-from .engine.replay import replay, thin
+from .engine.replay import forecast_inputs, replay, thin
 from .engine.runtime import EngineError
+from .engine.series import HOUR, is_weather
+from .engine.types import PortType
 from .ha_io import HassIO
 
 LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
@@ -211,26 +214,10 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     t0, t1 = msg["t0"], msg["t1"]
     io: HassIO = hass.data[DOMAIN]["io"]
-    inputs: dict[str, list[tuple[float, Any]]] = {
+    given = {
         bid: [(float(p[0]), p[1]) for p in pts if len(p) == 2] for bid, pts in msg["inputs"].items()
     }
-    missing: list[str] = []
-    for spec in plan.blocks:
-        cls = get_block_class(spec.type)
-        if spec.id in inputs or cls is None or not issubclass(cls, _In):
-            continue
-        entity = str(spec.params.get("entity_id", "") or "")
-        if issubclass(cls, RefIn | Forecast) or not entity:
-            missing.append(spec.id)
-            continue
-        inputs[spec.id] = await io.samples(
-            entity,
-            str(spec.params.get("attribute", "") or ""),
-            cls.outputs["OUT"],
-            str(spec.params.get("match", "") or ""),
-            t0,
-            t1,
-        )
+    inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
     try:
         res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1)
     except (ValueError, EngineError) as err:
@@ -238,7 +225,85 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     n = msg["points"]
     res.series = {k: thin(v, t0, t1, n) for k, v in res.series.items()}
-    conn.send_result(msg["id"], {**res.as_dict(), "missing": missing})
+    conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
+
+
+def _ref_source(mgr: Manager, name: str, skip: set[str]) -> tuple[Plan, str] | None:
+    """Saved plan and block id of the REF_OUT that publishes ``name``."""
+    for pid, state in mgr.plans.items():
+        if pid in skip or state.plan is None:
+            continue
+        for spec in state.plan.blocks:
+            if spec.type.startswith("REF_OUT_") and str(spec.params.get("name", "")) == name:
+                return state.plan, spec.id
+    return None
+
+
+async def _replay_inputs(
+    hass: HomeAssistant,
+    mgr: Manager,
+    io: HassIO,
+    plan: Plan,
+    t0: float,
+    t1: float,
+    given: dict[str, list[tuple[float, Any]]],
+    seen: set[str],
+) -> tuple[dict[str, list[tuple[float, Any]]], list[str], dict[str, str]]:
+    """Input series per input block: given > recorder history; page references by replaying
+    their source plan; forecasts from the measured values ("perfect foresight")."""
+    inputs = dict(given)
+    missing: list[str] = []
+    assumed: dict[str, str] = {}
+    for spec in plan.blocks:
+        cls = get_block_class(spec.type)
+        if spec.id in inputs or cls is None or not issubclass(cls, _In):
+            continue
+        p = spec.params
+        if issubclass(cls, RefIn):
+            src = _ref_source(mgr, str(p.get("name", "")), seen)
+            if src is None or len(seen) > 4:
+                missing.append(spec.id)
+                continue
+            src_plan, out_id = src
+            sub, _, _ = await _replay_inputs(
+                hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}
+            )
+            try:
+                res = await hass.async_add_executor_job(replay, src_plan, sub, t0, t1)
+            except (ValueError, EngineError):
+                missing.append(spec.id)
+                continue
+            inputs[spec.id] = list(res.series.get(f"{out_id}.IN", []))
+            assumed[spec.id] = f"ref:{src_plan.id}"
+            continue
+        entity = str(p.get("entity_id", "") or "")
+        if not entity:
+            missing.append(spec.id)
+            continue
+        if issubclass(cls, Forecast):
+            hist = str(p.get("history_entity", "") or "")
+            src_entity = hist or entity
+            attr = str(p.get("field") or "temperature") if not hist and is_weather(entity) else ""
+            back = max(float(p.get("hours_back") or 0), 0.0)
+            ahead = max(float(p.get("hours_ahead") or 0), 0.0)
+            now = dt_util.utcnow().timestamp()
+            end = min(t1 + ahead * HOUR, now)
+            raw = await io.samples(src_entity, attr, PortType.REAL, "", t0 - back * HOUR, end)
+            nums = [(t, None if v is None else float(v)) for t, v in raw]
+            inputs[spec.id] = forecast_inputs(
+                nums, t0, t1, back, ahead, float(p.get("refresh_min") or 60) * 60, end
+            )
+            assumed[spec.id] = "perfect_forecast"
+            continue
+        inputs[spec.id] = await io.samples(
+            entity,
+            str(p.get("attribute", "") or ""),
+            cls.outputs["OUT"],
+            str(p.get("match", "") or ""),
+            t0,
+            t1,
+        )
+    return inputs, missing, assumed
 
 
 @websocket_api.websocket_command({vol.Required("type"): "yaac/blocks/catalog"})
