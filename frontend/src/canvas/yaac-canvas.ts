@@ -105,7 +105,9 @@ export class YaacCanvas extends LitElement {
     .wire-g.BOOL .wire, .preview.BOOL { stroke: var(--yaac-bool); }
     .wire-g.REAL .wire, .wire-g.INT .wire, .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
-    .wire.bridge { stroke-dasharray: none; filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.55)); }
+    .wire.bridge { stroke-dasharray: none; }
+    /* one offset stroke for all bridges instead of a per-path drop-shadow filter (filters force slow repaints) */
+    .bridge-shadow { fill: none; stroke: rgba(0, 0, 0, 0.4); stroke-width: 2.6; stroke-linecap: round; }
     .junction { cursor: ew-resize; }
     .junction .hit { fill: transparent; }
     .junction.BOOL .dot { fill: var(--yaac-bool); }
@@ -691,7 +693,8 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
       },
     )}
-    <g class="bridges" pointer-events="none">${bridges.map(({ l, d }) => {
+    <g class="bridges" pointer-events="none">
+      <path class="bridge-shadow" transform="translate(0 1.6)" d=${bridges.map((x) => x.d).join("")}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
       return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}"><path class="wire bridge" d=${d}></path></g>`;
@@ -754,8 +757,8 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
               ),
             )}
           </g>
-          ${this.live ? this.renderLive(this.live) : ""}
-          ${this.renderHandBadges()}
+          ${guard([this.live, this.liveVersion, ed.model, ed.model.version, ed.sheet], () => (this.live ? this.renderLive(this.live) : ""))}
+          ${guard([ed.model, ed.model.version, ed.sheet], () => this.renderHandBadges())}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
                 ${ed.blocks
