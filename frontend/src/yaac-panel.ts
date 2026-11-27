@@ -564,6 +564,13 @@ export class YaacPanel extends LitElement {
     this.requestUpdate();
   }
 
+  private arrange(): void {
+    const r = this.editor?.arrange();
+    if (!r) return this.notify("Nichts anzuordnen", "error");
+    this.notify(`Anordnung ${r.i + 1}/${r.n}: ${r.name}`);
+    this.fitSoon();
+  }
+
   private sheetOp(e: Event, fn: () => unknown): void {
     e.stopPropagation();
     fn();
@@ -619,6 +626,8 @@ export class YaacPanel extends LitElement {
           <button title="Wiederholen (Strg+Y)" ?disabled=${online || !ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
           <button title="Eigenschaften (Doppelklick, Enter)" ?disabled=${online || !ed?.singleBlock}
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
+          <button title="Anordnen (A): Auswahl oder ganzes Blatt; erneut klicken = nächste Variante" ?disabled=${online || !ed}
+            @click=${() => this.arrange()}>${icon("layout")}<span class="label">Anordnen</span></button>
           <button title="Auswahl löschen (Entf)" ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
@@ -651,6 +660,7 @@ export class YaacPanel extends LitElement {
       </div>
       <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
+        @yaac-arrange=${() => this.arrange()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string }>) => this.jumpRef(e.detail.id)}
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>

@@ -64,8 +64,7 @@ export class YaacCanvas extends LitElement {
     .block .vbtn:hover path { stroke: #fff; }
     .block .glyph .main { stroke: color-mix(in srgb, var(--glyph-color), #fff var(--yaac-glyph-lift, 0%)); }
     .block.note .note-bg { fill: var(--yaac-note-bg); stroke: var(--yaac-note-border); stroke-width: 1; }
-    .sel-live rect { fill: color-mix(in srgb, var(--yaac-ok) 22%, var(--yaac-surface)); stroke: var(--yaac-ok); }
-    .sel-live text { font: 700 10px var(--yaac-font, system-ui, sans-serif); fill: var(--yaac-ok); }
+    .sel-live text { font-size: 10px; font-weight: 700; fill: var(--yaac-ok); stroke: var(--yaac-surface); stroke-width: 3px; paint-order: stroke; }
     .sel-live circle { fill: var(--yaac-ok); }
     .sel-live .lever { fill: none; stroke: var(--yaac-ok); stroke-linecap: round; stroke-linejoin: round; transition: d 0.35s ease; }
     :host(.online) .block[data-type="SEL"] .glyph .main { opacity: 0; }
@@ -386,6 +385,7 @@ export class YaacCanvas extends LitElement {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]!;
       ed.nudge(d[0] * step, d[1] * step);
     } else if (k === "f" && !mod) this.fit();
+    else if (k === "a" && !mod && !this.live) this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
     else if (e.key === "Enter" && ed.singleBlock) this.requestEdit(ed.singleBlock);
     else handled = false;
     if (handled) e.preventDefault();
@@ -649,7 +649,6 @@ export class YaacCanvas extends LitElement {
     const gy = b.y + c.y - (GLYPH_H * c.scale) / 2;
     const yk = ins.length > 1 ? 4 + (8 * k) / (ins.length - 1) : 4;
     return svg`<g class="sel-live" pointer-events="none">
-      <rect x=${p.x + 4} y=${p.y - 7} width=${p.name.length * 6.5 + 8} height="14" rx="4"></rect>
       <text x=${p.x + 8} y=${p.y + 3.5}>${p.name}</text>
       <circle cx=${p.x} cy=${p.y} r="4"></circle>
       <g transform="translate(${gx} ${gy}) scale(${c.scale})">

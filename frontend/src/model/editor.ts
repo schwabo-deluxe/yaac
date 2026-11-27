@@ -17,6 +17,7 @@ import {
 } from "./geometry";
 import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type Catalog } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
+import { arrangeVariants, SetPositions, type Variant } from "./layout";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, SetSheets, sheetOf, sheetsOf } from "./sheets";
 import type { PlanData, PortType, RefInfo, Value, WireData } from "./types";
@@ -206,6 +207,34 @@ export class Editor {
     this.wireSelection.clear();
     this.layoutKey = "";
     this.emit();
+  }
+
+  private arrangeState: { key: string; variants: Variant[]; i: number } | null = null;
+
+  private posKey(ids: string[]): string {
+    return ids.map((id) => { const b = this.model.block(id); return `${id}:${b?.x},${b?.y}`; }).join(";");
+  }
+
+  /**
+   * Arrange the selection (2+ blocks) or the whole sheet. Clicking again right after tries the next
+   * variant (best first); returns its name and position, or null when nothing to arrange.
+   */
+  arrange(): { name: string; i: number; n: number } | null {
+    const sel = this.selection.list();
+    const blocks = sel.length >= 2 ? this.blocks.filter((b) => this.selection.has(b.id)) : this.blocks;
+    const ids = blocks.map((b) => b.id);
+    let st = this.arrangeState;
+    if (!st || st.key !== this.posKey(ids)) {
+      const variants = arrangeVariants(blocks, this.wires, this.model);
+      if (!variants.length) return null;
+      st = { key: "", variants, i: -1 };
+    }
+    st.i = (st.i + 1) % st.variants.length;
+    const v = st.variants[st.i];
+    this.history.run(new SetPositions(v.pos, `Anordnen (${v.name})`));
+    st.key = this.posKey(ids);
+    this.arrangeState = st;
+    return { name: v.name, i: st.i, n: st.variants.length };
   }
 
   /** Give every block an explicit sheet, so reordering sheets does not move blocks. */
