@@ -121,7 +121,11 @@ export class YaacPanel extends LitElement {
       .work yaac-canvas { flex: 1; min-height: 0; }
       .nav { width: 210px; flex-shrink: 0; overflow: auto; padding: 8px 6px; font-size: 13px;
         border-right: 1px solid var(--yaac-border); background: var(--yaac-surface); }
-      .nav.closed { width: 0; padding: 0; border: 0; }
+      .nav.closed { width: 28px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
+      .navlabel { writing-mode: vertical-rl; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+        color: var(--yaac-muted); cursor: default; }
+      .navhead { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 6px; font-weight: 700; }
+      .navbtn { height: 24px; min-width: 24px; padding: 0 4px; font-size: 14px; }
       .nav details { margin-bottom: 4px; }
       .nav summary { cursor: pointer; padding: 4px 6px; font-weight: 600; color: var(--yaac-muted); font-size: 12px;
         text-transform: uppercase; letter-spacing: 0.04em; list-style: none; }
@@ -479,7 +483,11 @@ export class YaacPanel extends LitElement {
     const list = [...this.plans];
     if (ed && !list.some((p) => p.id === cur))
       list.push({ id: cur!, name: `${ed.model.plan.name} (neu)`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
-    return html`<nav class="nav ${this.navOpen ? "" : "closed"}">
+    if (!this.navOpen)
+      return html`<nav class="nav closed"><button class="navbtn" title="Navigator einblenden" @click=${() => this.toggleNav()}>»</button>
+        <span class="navlabel">Pläne</span></nav>`;
+    return html`<nav class="nav">
+      <div class="navhead"><span>Pläne</span><button class="navbtn" title="Navigator einklappen" @click=${() => this.toggleNav()}>«</button></div>
       ${planTree(list).map(
         (g) => html`<details open><summary>${g.group}</summary>
           ${g.plans.map((p) => {
@@ -496,6 +504,11 @@ export class YaacPanel extends LitElement {
           })}</details>`,
       )}
     </nav>`;
+  }
+
+  private toggleNav(): void {
+    this.navOpen = !this.navOpen;
+    localStorage.setItem("yaac-nav", this.navOpen ? "1" : "0");
   }
 
   private async gotoSheet(plan: string, sheet: string, block?: string): Promise<void> {
@@ -516,10 +529,6 @@ export class YaacPanel extends LitElement {
     const counts = new Map<string, number>();
     for (const b of ed.model.plan.blocks) counts.set(sheetOf(ed.model.plan, b), (counts.get(sheetOf(ed.model.plan, b)) ?? 0) + 1);
     return html`<div class="tabs">
-      <button title=${this.navOpen ? "Navigator ausblenden" : "Navigator einblenden"} @click=${() => {
-        this.navOpen = !this.navOpen;
-        localStorage.setItem("yaac-nav", this.navOpen ? "1" : "0");
-      }}>☰</button>
       ${ed.sheets.map(
         (s, i) => html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
           title=${online ? s.name : "Klick: anzeigen · Doppelklick: umbenennen"}
