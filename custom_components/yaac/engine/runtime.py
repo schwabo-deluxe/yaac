@@ -55,6 +55,7 @@ class Runtime:
         self._pending: set[str] = set()
         self._neg: dict[str, set[str]] = {}
         self._forces: dict[tuple[str, str], Value] = {}
+        self._hand: dict[tuple[str, str], Value] = {}
         self._cycle_timer: Timer | None = None
         self._cycle_n = 0
         self._cycle_t0 = 0.0
@@ -73,6 +74,9 @@ class Runtime:
                 raw = spec.params.get(port, cls.input_defaults.get(port))
                 consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
             self._consts[bid] = consts
+            for port, h in spec.hand.items():
+                if h.get("on") and port in cls.outputs:
+                    self._hand[(bid, port)] = coerce(cls.outputs[port], h.get("value"))
             self._neg[bid] = set(spec.neg)
             self.status[bid] = "ok"
         edges: list[tuple[str, str]] = []
@@ -126,6 +130,21 @@ class Runtime:
             del self._forces[key]
         if keys:
             self._run({block_id})
+
+    def set_hand(self, block_id: str, port: str, value: Any, on: bool) -> None:
+        """Switch manual mode of an output (persisted by the manager, not here)."""
+        block = self.blocks.get(block_id)
+        if block is None or port not in type(block).outputs:
+            raise EngineError(f"{block_id}.{port} is not an output")
+        if on:
+            self._hand[(block_id, port)] = coerce(type(block).outputs[port], value)
+        else:
+            self._hand.pop((block_id, port), None)
+        self._run({block_id})
+
+    @property
+    def hands(self) -> dict[tuple[str, str], Value]:
+        return dict(self._hand)
 
     @property
     def forces(self) -> dict[tuple[str, str], Value]:
@@ -202,6 +221,8 @@ class Runtime:
         for port in out:
             if (bid, port) in self._forces:
                 out[port] = self._forces[(bid, port)]
+            elif (bid, port) in self._hand:
+                out[port] = self._hand[(bid, port)]
         return out
 
     def _compute(self, bid: str) -> dict[str, Value]:

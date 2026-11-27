@@ -4,7 +4,7 @@ import { html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
-import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type Value } from "../model/types";
+import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import "./yaac-entity-picker";
 
@@ -12,6 +12,7 @@ export interface BlockDialogResult {
   params: Record<string, Value>;
   comment: string;
   expose: Record<string, ExposeMeta>;
+  hand: Record<string, HandEntry>;
 }
 
 export class YaacBlockDialog extends LitElement {
@@ -24,6 +25,7 @@ export class YaacBlockDialog extends LitElement {
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
   @state() private expose: Record<string, ExposeMeta> = {};
+  @state() private hand: Record<string, HandEntry> = {};
   private fields: ParamField[] = [];
 
   static styles = dialogStyles;
@@ -44,6 +46,7 @@ export class YaacBlockDialog extends LitElement {
     this.raw = raw;
     this.comment = this.block.comment ?? "";
     this.expose = structuredClone(this.block.expose ?? {});
+    this.hand = structuredClone(this.block.hand ?? {});
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -83,7 +86,9 @@ export class YaacBlockDialog extends LitElement {
       if (m.unit?.trim()) meta.unit = m.unit.trim();
       expose[port] = meta;
     }
-    const detail: BlockDialogResult = { params, comment: this.comment.trim(), expose };
+    const hand: Record<string, HandEntry> = {};
+    for (const [port, h] of Object.entries(this.hand)) if (h.on || h.ha) hand[port] = { on: h.on, value: h.value, ha: !!h.ha };
+    const detail: BlockDialogResult = { params, comment: this.comment.trim(), expose, hand };
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
 
@@ -176,6 +181,42 @@ export class YaacBlockDialog extends LitElement {
       })}`;
   }
 
+  private setHand(port: string, change: Partial<HandEntry>): void {
+    const type = this.entry.outputs[port];
+    const cur: HandEntry = this.hand[port] ?? { on: false, value: type === "BOOL" ? false : 0, ha: false };
+    this.hand = { ...this.hand, [port]: { ...cur, ...change } };
+  }
+
+  /** Manual mode per output: on/off, value and HA control (switch + number/switch). */
+  private renderHand() {
+    const outs = Object.entries(this.entry.outputs);
+    if (!outs.length) return nothing;
+    return html`<h3>Handbetrieb</h3>
+      ${outs.map(([port, type]) => {
+        const h = this.hand[port];
+        const value =
+          type === "BOOL"
+            ? html`<label class="check"><input type="checkbox" .checked=${!!h?.value}
+                @change=${(ev: Event) => this.setHand(port, { value: (ev.target as HTMLInputElement).checked })} />Handwert 1</label>`
+            : html`<input type="number" step="any" autocomplete="off" data-1p-ignore data-lpignore="true"
+                .value=${h?.value === null || h?.value === undefined ? "" : String(h.value)} placeholder="Handwert"
+                @input=${(ev: Event) => {
+                  const n = parseFloat((ev.target as HTMLInputElement).value);
+                  this.setHand(port, { value: Number.isFinite(n) ? n : 0 });
+                }} />`;
+        return html`<div class="row">
+          <label class="check"><input type="checkbox" .checked=${!!h?.on}
+            @change=${(ev: Event) => this.setHand(port, { on: (ev.target as HTMLInputElement).checked })} />${port}</label>
+          <div>
+            ${value}
+            <label class="check"><input type="checkbox" .checked=${!!h?.ha}
+              @change=${(ev: Event) => this.setHand(port, { ha: (ev.target as HTMLInputElement).checked })} />In HA bedienbar</label>
+            <div class="help">${h?.on ? "Ausgang steht auf dem Handwert" : "Automatik"}${h?.ha ? ` · switch „… Hand“ + ${type === "BOOL" ? "switch" : "number"} „… Handwert“` : ""}</div>
+          </div>
+        </div>`;
+      })}`;
+  }
+
   private warning(): string | null {
     return this.entry.type === "FORECAST" ? forecastWarning(this.states, this.raw) : null;
   }
@@ -199,6 +240,7 @@ export class YaacBlockDialog extends LitElement {
           ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${this.renderExpose()}
+          ${this.renderHand()}
           <h3>${e.type === "NOTE" ? "Text" : "Kommentar"}</h3>
           <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? "Text der Notiz" : "Wird unter dem Baustein angezeigt"} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>

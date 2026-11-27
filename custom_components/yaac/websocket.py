@@ -129,6 +129,31 @@ def ws_force(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 
 
 @websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/hand",
+        vol.Required("plan_id"): str,
+        vol.Required("block_id"): str,
+        vol.Required("port"): str,
+        vol.Optional("on"): bool,
+        vol.Optional("value"): vol.Any(bool, int, float),
+        vol.Optional("ha"): bool,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_hand(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    kw = {k: msg[k] for k in ("on", "value", "ha") if k in msg}
+    state = mgr.set_hand(msg["plan_id"], msg["block_id"], msg["port"], **kw)
+    conn.send_result(
+        msg["id"],
+        {
+            "rev": state.data["rev"],
+            "hand": mgr.hand_state(msg["plan_id"], msg["block_id"], msg["port"]),
+        },
+    )
+
+
+@websocket_api.websocket_command(
     {vol.Required("type"): "yaac/live/subscribe", vol.Required("plan_id"): str}
 )
 @websocket_api.require_admin
@@ -159,7 +184,7 @@ def ws_live(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 def _diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in new.items():
-        if isinstance(value, dict) and key in ("values", "blocks", "forces"):
+        if isinstance(value, dict) and key in ("values", "blocks", "forces", "hands"):
             prev = old.get(key, {})
             changed = {k: v for k, v in value.items() if prev.get(k, ...) != v}
             removed = [k for k in prev if k not in value]
@@ -174,5 +199,15 @@ def _diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for cmd in (ws_list, ws_get, ws_save, ws_delete, ws_enable, ws_catalog, ws_force, ws_live):
+    for cmd in (
+        ws_list,
+        ws_get,
+        ws_save,
+        ws_delete,
+        ws_enable,
+        ws_catalog,
+        ws_force,
+        ws_hand,
+        ws_live,
+    ):
         websocket_api.async_register_command(hass, cmd)

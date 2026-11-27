@@ -31,6 +31,9 @@ class BlockSpec:
     comment: str = ""  # editor note shown under the block, ignored by the engine
     # outputs published as HA sensors: {port: {"name": str, "unit": str}}
     expose: dict[str, dict[str, str]] = field(default_factory=dict)
+    # manual mode per output: {port: {"on": bool, "value": Value, "ha": bool}}; persisted,
+    # an active hand value replaces the computed output (a live force still wins)
+    hand: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -83,6 +86,11 @@ class Plan:
                             }
                             for port, meta in (b.get("expose") or {}).items()
                         },
+                        hand={
+                            str(port): _hand_entry(h)
+                            for port, h in (b.get("hand") or {}).items()
+                            if isinstance(h, dict)
+                        },
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -131,7 +139,16 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
         out["comment"] = b.comment
     if b.expose:
         out["expose"] = {p: dict(m) for p, m in b.expose.items()}
+    if b.hand:
+        out["hand"] = {p: dict(h) for p, h in b.hand.items()}
     return out
+
+
+def _hand_entry(h: dict[str, Any]) -> dict[str, Any]:
+    value = h.get("value")
+    if not (value is None or isinstance(value, bool | int | float)):
+        raise ValueError(f"hand value {value!r}")
+    return {"on": bool(h.get("on", False)), "value": value, "ha": bool(h.get("ha", False))}
 
 
 def migrate(data: dict[str, Any]) -> dict[str, Any]:
@@ -301,6 +318,9 @@ def validate(plan: Plan) -> list[str]:
         for port in b.expose:
             if port not in cls.outputs:
                 errors.append(f"block {b.id!r}: cannot expose {port!r} (no output)")
+        for port in b.hand:
+            if port not in cls.outputs:
+                errors.append(f"block {b.id!r}: no hand value for {port!r} (no output)")
         for port in b.neg:
             if ins.get(port) is not PortType.BOOL:
                 errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")

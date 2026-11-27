@@ -279,3 +279,52 @@ async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert hass.states.get("sensor.yaac_rampe") is None
     assert hass.states.get("binary_sensor.yaac_busy") is None
+
+
+async def test_hand_controls_as_switch_and_number(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    plan = ramp_plan()
+    plan["blocks"][1]["hand"] = {"OUT": {"on": False, "value": 5, "ha": True}}
+    plan["blocks"][1]["hand"]["BUSY"] = {"on": False, "value": None, "ha": True}
+    mgr.save(plan)
+    mgr.set_enabled("ramp", True)
+    await _set(hass, IN, 42)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.ramp_r_out_hand").state == "off"
+    assert float(hass.states.get("number.ramp_r_out_handwert").state) == 5.0
+    assert hass.states.get("switch.ramp_r_busy_handwert").state == "off"
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.ramp_r_out_handwert", "value": 17}, True
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.ramp_r_out_hand"}, True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.ramp_r_out_hand").state == "on"
+    assert float(hass.states.get(OUT).state) == 17.0
+    assert mgr.hand_state("ramp", "r", "OUT") == {"on": True, "value": 17.0, "ha": True}
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.ramp_r_out_hand"}, True
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get(OUT).state) == 42.0
+
+
+async def test_ws_hand(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save(ramp_plan())
+    mgr.set_enabled("ramp", True)
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "yaac/hand", "plan_id": "ramp", "block_id": "r", "port": "OUT",
+         "on": True, "value": 33}
+    )  # fmt: skip
+    res = await client.receive_json()
+    assert res["success"], res
+    assert res["result"] == {"rev": 2, "hand": {"on": True, "value": 33.0, "ha": False}}
+    await hass.async_block_till_done()
+    assert float(hass.states.get(OUT).state) == 33.0

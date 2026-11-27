@@ -57,6 +57,7 @@ export const themeStyles = css`
     --yaac-ok: #22c55e;
     --yaac-error: #ef4444;
     --yaac-warn: #f59e0b;
+    --yaac-hand: #0d9488;
     --yaac-note-bg: #fef9c3;
     --yaac-note-border: #e6c34a;
     --yaac-note-text: #3f3a1d;
@@ -85,6 +86,7 @@ export const themeStyles = css`
     --yaac-ok: #4ade80;
     --yaac-error: #f87171;
     --yaac-warn: #fbbf24;
+    --yaac-hand: #14b8a6;
     --yaac-note-bg: #3b3520;
     --yaac-note-border: #8a7530;
     --yaac-note-text: #f3e8b5;

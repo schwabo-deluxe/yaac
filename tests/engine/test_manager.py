@@ -365,3 +365,48 @@ def test_parse_state_match() -> None:
     assert parse_state("auto", B, "heat") is False
     assert parse_state(None, B, "heat") is None
     assert parse_state("3", R, "heat") == 3.0  # match only applies to BOOL
+
+
+def test_hand_mode_persists_and_survives_restart() -> None:
+    mgr, io, _, changes = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True, "rev": 4}])
+    mgr.start()
+    state = mgr.set_hand("p", "r", "OUT", on=True, value=20)
+    assert io.writes[-1] == (DST, "", 20.0)
+    assert state.data["rev"] == 5 and state.data["enabled"] is True
+    assert state.data["blocks"][1]["hand"] == {"OUT": {"on": True, "value": 20.0, "ha": False}}
+    assert mgr.snapshot("p")["hands"] == {"r.OUT": 20.0}
+    mgr.force("p", "r", "OUT", 7)  # live force wins over hand
+    assert io.writes[-1] == (DST, "", 7.0)
+    mgr.force("p", "r", "OUT", None)
+    assert io.writes[-1] == (DST, "", 20.0)
+    # stored plan restarts in hand mode
+    mgr.reload(mgr.dump())
+    assert mgr.value("p", "r", "OUT") == 20.0
+    mgr.set_hand("p", "r", "OUT", on=False)
+    assert io.writes[-1] == (DST, "", 3.0)
+    assert "hand" not in mgr.get("p").data["blocks"][1]
+    assert changes
+
+
+def test_hand_takes_current_value_and_ha_controls() -> None:
+    mgr, io, _, _ = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True}])
+    mgr.start()
+    mgr.set_hand("p", "r", "OUT", ha=True)
+    assert mgr.hand_state("p", "r", "OUT") == {"on": False, "value": None, "ha": True}
+    assert [c["key"] for c in mgr.hand_controls()] == ["p.r.OUT"]
+    mgr.set_hand("p", "r", "OUT", on=True)
+    assert mgr.hand_state("p", "r", "OUT") == {"on": True, "value": 3.0, "ha": True}
+    with pytest.raises(ValidationError):
+        mgr.set_hand("p", "o", "IN", on=True)
+
+
+def test_hand_validation() -> None:
+    plan = ramp_plan()
+    plan["blocks"][1]["hand"] = {"NOPE": {"on": True, "value": 1}}
+    mgr, _, _, _ = setup()
+    with pytest.raises(ValidationError):
+        mgr.save(plan)

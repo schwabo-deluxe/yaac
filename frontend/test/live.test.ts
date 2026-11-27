@@ -83,3 +83,31 @@ describe("MockApi live", () => {
     unsub();
   });
 });
+
+describe("hand mode", () => {
+  it("LiveState tracks hands, force wins", () => {
+    const s = new LiveState();
+    s.apply({ hands: { "c.Q": true } });
+    expect(s.hand("c", "Q")).toBe(true);
+    s.apply({ forces: { "c.Q": false } });
+    expect(s.hand("c", "Q")).toBe(false);
+    s.apply({ removed: { forces: ["c.Q"], hands: ["c.Q"] } });
+    expect(s.hand("c", "Q")).toBe(false);
+  });
+
+  it("mock persists hand, bumps rev and overrides value", async () => {
+    const api = new MockApi([structuredClone(plan)]);
+    const res = await api.hand("p", "c", "OUT", { on: true });
+    expect(res).toEqual({ rev: 2, hand: { on: true, value: false, ha: false } });
+    let snap = api.snapshot("p");
+    expect(snap.values!["c.OUT"]).toBe(false);
+    expect(snap.hands).toEqual({ "c.OUT": false });
+    await api.hand("p", "c", "OUT", { value: true, ha: true });
+    expect(api.snapshot("p").values!["c.OUT"]).toBe(true);
+    const off = await api.hand("p", "c", "OUT", { on: false, ha: false });
+    expect(off.hand).toBeNull();
+    snap = api.snapshot("p");
+    expect(snap.hands).toEqual({});
+    await expect(api.hand("p", "c", "NOPE", { on: true })).rejects.toThrow();
+  });
+});

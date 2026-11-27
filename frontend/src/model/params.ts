@@ -2,7 +2,7 @@
 
 import type { Command, PlanModel } from "./plan-model";
 import { inputCount, inputsOf } from "./geometry";
-import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta } from "./types";
+import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta, type HandEntry } from "./types";
 import { Batch, ChangeWires, driverOf } from "./wiring";
 
 /**
@@ -136,6 +136,7 @@ export interface BlockPatch {
   comment?: string;
   neg?: string[];
   expose?: Record<string, ExposeMeta>;
+  hand?: Record<string, HandEntry>;
 }
 
 /** Replace params and/or comment of one block. */
@@ -164,6 +165,10 @@ export class UpdateBlock implements Command {
       if (Object.keys(p.expose).length) b.expose = structuredClone(p.expose);
       else delete b.expose;
     }
+    if (p.hand) {
+      if (Object.keys(p.hand).length) b.hand = structuredClone(p.hand);
+      else delete b.hand;
+    }
   }
 
   do(m: PlanModel): void {
@@ -174,6 +179,7 @@ export class UpdateBlock implements Command {
     if (this.patch.comment !== undefined) this.before.comment = b.comment ?? "";
     if (this.patch.neg) this.before.neg = [...(b.neg ?? [])];
     if (this.patch.expose) this.before.expose = structuredClone(b.expose ?? {});
+    if (this.patch.hand) this.before.hand = structuredClone(b.hand ?? {});
     this.apply(m, this.patch);
   }
 

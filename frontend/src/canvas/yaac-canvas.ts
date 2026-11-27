@@ -128,6 +128,10 @@ export class YaacCanvas extends LitElement {
     .live-val.invalid text { fill: var(--yaac-muted); }
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
     .live-val.forced text { fill: #fff; }
+    .live-val.hand rect { fill: var(--yaac-hand); stroke: var(--yaac-hand); }
+    .live-val.hand text { fill: #fff; }
+    .hand-badge rect { fill: var(--yaac-hand); }
+    .hand-badge text { font: 700 9px var(--yaac-font, system-ui, sans-serif); fill: #fff; letter-spacing: 0.06em; }
     .bstat { fill: none; stroke-width: 2; pointer-events: none; }
     .bstat.invalid { stroke: var(--yaac-warn); stroke-dasharray: 5 3; }
     .bstat.error { stroke: var(--yaac-error); }
@@ -448,6 +452,28 @@ export class YaacCanvas extends LitElement {
     this.focus();
   }
 
+  private sendHand(change: { on?: boolean; value?: boolean | number }): void {
+    const fe = this.forceEdit;
+    if (!fe) return;
+    this.forceEdit = null;
+    this.dispatchEvent(new CustomEvent("yaac-hand", { detail: { id: fe.id, port: fe.port, change }, bubbles: true, composed: true }));
+    this.focus();
+  }
+
+  /** "HAND" pill above blocks with an output in manual mode (edit and online). */
+  private renderHandBadges() {
+    const ed = this.editor!;
+    return svg`${ed.model.plan.blocks.map((b) => {
+      const ports = Object.entries(b.hand ?? {}).filter(([, h]) => h.on).map(([p]) => p);
+      if (!ports.length) return "";
+      const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
+      const label = "HAND";
+      return svg`<g class="hand-badge" pointer-events="none" transform="translate(${b.x + w - 40} ${b.y - 16})">
+        <title>Handbetrieb: ${ports.join(", ")}</title>
+        <rect width="40" height="13" rx="6.5"></rect><text x="20" y="9.5" text-anchor="middle">${label}</text></g>`;
+    })}`;
+  }
+
   private applyForceText(): void {
     const fe = this.forceEdit!;
     const v = parseForce(fe.text, fe.type);
@@ -463,7 +489,13 @@ export class YaacCanvas extends LitElement {
     if (!fe || !p) return "";
     const s = ed!.viewport.toScreen(p);
     const forced = this.live?.forced(fe.id, fe.port);
+    const hand = b.hand?.[fe.port];
     const title = `${fe.id}.${fe.port} = ${formatLive(this.live?.value(fe.id, fe.port), fe.type)}`;
+    const handText = () => {
+      const v = parseForce(fe.text, fe.type);
+      if (v === null) this.forceEdit = { ...fe, error: true };
+      else this.sendHand({ on: true, value: v as number });
+    };
     return html`<div class="force-pop" style="left:${s.x + 12}px;top:${s.y + 10}px" @pointerdown=${(e: Event) => e.stopPropagation()}
       @keydown=${(e: KeyboardEvent) => {
         e.stopPropagation();
@@ -481,6 +513,12 @@ export class YaacCanvas extends LitElement {
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.applyForceText()} />
             <button class="f" title="Wert festhalten" @click=${() => this.applyForceText()}>Forcen</button>`}
       ${forced ? html`<button title="Force aufheben" @click=${() => this.sendForce(null)}>Freigeben</button>` : ""}
+      <span class="sep"></span>
+      ${fe.type === "BOOL"
+        ? html`<button class="h" title="Handbetrieb mit 1 (wird gespeichert)" @click=${() => this.sendHand({ on: true, value: true })}>Hand 1</button>
+            <button class="h" title="Handbetrieb mit 0 (wird gespeichert)" @click=${() => this.sendHand({ on: true, value: false })}>Hand 0</button>`
+        : html`<button class="h" title="Handbetrieb mit dem eingegebenen Wert (wird gespeichert)" @click=${handText}>Hand</button>`}
+      ${hand?.on ? html`<button title="Handbetrieb beenden (Automatik)" @click=${() => this.sendHand({ on: false })}>Automatik</button>` : ""}
     </div>`;
   }
 
@@ -503,9 +541,10 @@ export class YaacCanvas extends LitElement {
           const type = entry.outputs[p.name];
           const v = live.value(b.id, p.name);
           const forced = live.forced(b.id, p.name);
-          const text = `${forced ? "F " : ""}${formatLive(v, type)}`;
+          const hand = live.hand(b.id, p.name);
+          const text = `${forced ? "F " : hand ? "H " : ""}${formatLive(v, type)}`;
           const tw = text.length * 5.8 + 8;
-          const cls = `${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""} ${forced ? "forced" : ""}`;
+          const cls = `${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""} ${forced ? "forced" : hand ? "hand" : ""}`;
           return svg`<g class="live-val ${cls}" pointer-events="none">
             <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
@@ -612,6 +651,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
             )}
           </g>
           ${this.live ? this.renderLive(this.live) : ""}
+          ${this.renderHandBadges()}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
                 ${ed.model.plan.blocks

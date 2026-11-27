@@ -17,7 +17,7 @@ from .graph import Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
-from .types import PortType, Value
+from .types import PortType, Value, coerce
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -353,6 +353,84 @@ class Manager:
                 self._fail(self.plans[plan_id], err)
             raise
 
+    def set_hand(
+        self,
+        plan_id: str,
+        block_id: str,
+        port: str,
+        *,
+        on: bool | None = None,
+        value: Any = ...,
+        ha: bool | None = None,
+    ) -> PlanState:
+        """Change the manual mode of an output and persist it (rev + 1, no restart).
+
+        Only the given fields change; the entry is created on first use. Switching hand on
+        without a value takes the current output value.
+        """
+        state = self.get(plan_id)
+        plan = state.plan
+        spec = next((b for b in plan.blocks if b.id == block_id), None) if plan else None
+        cls = get_block_class(spec.type) if spec else None
+        if plan is None or spec is None or cls is None or port not in cls.outputs:
+            raise ValidationError([f"{block_id}.{port} is not an output"])
+        ptype = cls.outputs[port]
+        h = dict(spec.hand.get(port) or {"on": False, "value": None, "ha": False})
+        if on is not None:
+            h["on"] = on
+        if value is not ...:
+            h["value"] = coerce(ptype, value)
+        if ha is not None:
+            h["ha"] = ha
+        if h["on"] and h["value"] is None:
+            current = self.value(plan_id, block_id, port)
+            h["value"] = coerce(ptype, current if current is not None else 0)
+        if not h["on"] and not h["ha"]:
+            spec.hand.pop(port, None)
+        else:
+            spec.hand[port] = h
+        plan.rev += 1
+        state.data = plan.to_dict()
+        if state.runtime is not None:
+            try:
+                state.runtime.set_hand(block_id, port, h["value"], bool(h["on"]))
+            except EngineError as err:
+                self._fail(state, err)
+        self._changed(state)
+        return state
+
+    def hand_controls(self) -> list[dict[str, Any]]:
+        """Outputs whose manual mode is controllable from HA (``hand[port].ha``)."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                for port, h in spec.hand.items():
+                    if not h.get("ha") or cls is None or port not in cls.outputs:
+                        continue
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.{port}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": port,
+                            "type": cls.outputs[port].value,
+                            "name": f"{plan.name or plan.id} {spec.id} {port}",
+                        }
+                    )
+        return out
+
+    def hand_state(self, plan_id: str, block_id: str, port: str) -> dict[str, Any] | None:
+        """Stored manual-mode entry of an output (None = never configured)."""
+        state = self.plans.get(plan_id)
+        if state is None or state.plan is None:
+            return None
+        spec = next((b for b in state.plan.blocks if b.id == block_id), None)
+        return None if spec is None else spec.hand.get(port)
+
     def _runtime(self, plan_id: str) -> Runtime:
         rt = self.get(plan_id).runtime
         if rt is None:
@@ -399,9 +477,16 @@ class Manager:
         """Live values (``"block.port": value``), block status and forces of a plan."""
         state = self.get(plan_id)
         rt = state.runtime
-        out: dict[str, Any] = {**state.summary(), "values": {}, "blocks": {}, "forces": {}}
+        out: dict[str, Any] = {
+            **state.summary(),
+            "values": {},
+            "blocks": {},
+            "forces": {},
+            "hands": {},
+        }
         if rt is not None:
             out["values"] = {f"{b}.{p}": v for (b, p), v in rt.values.items()}
             out["blocks"] = dict(rt.status)
             out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}
+            out["hands"] = {f"{b}.{p}": v for (b, p), v in rt.hands.items()}
         return out

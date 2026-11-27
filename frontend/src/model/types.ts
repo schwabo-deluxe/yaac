@@ -53,6 +53,15 @@ export interface BlockData {
   comment?: string;
   /** Outputs published as HA sensors (port -> optional name/unit). */
   expose?: Record<string, ExposeMeta>;
+  /** Manual mode per output (persisted; live force still wins). */
+  hand?: Record<string, HandEntry>;
+}
+
+export interface HandEntry {
+  on: boolean;
+  value: Value;
+  /** Controllable from HA (switch "… Hand" + number/switch "… Handwert"). */
+  ha?: boolean;
 }
 
 export interface ExposeMeta {

@@ -1,7 +1,14 @@
 /** Backend interface: real (hass.callWS) and in-memory mock share this contract. */
+import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
 import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
+
+export interface HandChange {
+  on?: boolean;
+  value?: boolean | number;
+  ha?: boolean;
+}
 
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
@@ -15,6 +22,8 @@ export interface YaacApi {
   subscribeLive(id: string, cb: (msg: LiveMessage) => void): Promise<() => void>;
   /** Hold an output at ``value``; ``null`` releases it. Resolves to the active forces. */
   force(id: string, block: string, port: string, value: Value): Promise<Record<string, Value>>;
+  /** Change the persisted manual mode of an output (only the given fields). Bumps the plan rev. */
+  hand(id: string, block: string, port: string, change: HandChange): Promise<{ rev: number; hand: HandEntry | null }>;
 }
 
 export class ApiError extends Error {
@@ -76,5 +85,8 @@ export class HassApi implements YaacApi {
   }
   force(id: string, block: string, port: string, value: Value) {
     return this.ws<Record<string, Value>>({ type: "yaac/force", plan_id: id, block_id: block, port, value });
+  }
+  hand(id: string, block: string, port: string, change: HandChange) {
+    return this.ws<{ rev: number; hand: HandEntry | null }>({ type: "yaac/hand", plan_id: id, block_id: block, port, ...change });
   }
 }

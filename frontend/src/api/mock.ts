@@ -1,5 +1,7 @@
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
+import type { HandChange } from "./api";
+import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { ApiError, type YaacApi } from "./api";
@@ -87,20 +89,44 @@ export class MockApi implements YaacApi {
       blocks[b.id] = entry ? "ok" : "error";
       for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
         const key = `${b.id}.${port}`;
+        const hand = b.hand?.[port];
         values[key] = forces.has(key)
           ? forces.get(key)!
-          : type === "BOOL"
+          : hand?.on
+            ? hand.value
+            : type === "BOOL"
             ? Math.floor(t / (1 + (i % 3))) % 2 === 0
             : Math.round((50 + 40 * Math.sin(t / 4 + i)) * 100) / 100;
       }
     });
-    return { ...this.summary(p), values, blocks, forces: Object.fromEntries(forces) };
+    const hands: Record<string, Value> = {};
+    for (const b of p.blocks) for (const [port, h] of Object.entries(b.hand ?? {})) if (h.on) hands[`${b.id}.${port}`] = h.value;
+    return { ...this.summary(p), values, blocks, forces: Object.fromEntries(forces), hands };
   }
 
   async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
     cb(this.snapshot(id));
     const timer = this.liveInterval ? setInterval(() => (this.plans.has(id) ? cb(this.snapshot(id)) : cb({ deleted: true })), this.liveInterval) : 0;
     return () => clearInterval(timer);
+  }
+
+  async hand(id: string, block: string, port: string, change: HandChange) {
+    const p = this.find(id);
+    const b = p.blocks.find((x) => x.id === block);
+    const entry = this.entries.find((e) => e.type === b?.type);
+    if (!b || !entry || !(port in entry.outputs)) throw new ApiError("invalid_plan", `${block}.${port} is not an output`);
+    const h: HandEntry = { on: false, value: null, ha: false, ...b.hand?.[port] };
+    if (change.on !== undefined) h.on = change.on;
+    if (change.value !== undefined) h.value = change.value;
+    if (change.ha !== undefined) h.ha = change.ha;
+    if (h.on && h.value === null) h.value = entry.outputs[port] === "BOOL" ? false : 0;
+    const hands = { ...b.hand };
+    if (!h.on && !h.ha) delete hands[port];
+    else hands[port] = h;
+    if (Object.keys(hands).length) b.hand = hands;
+    else delete b.hand;
+    p.rev++;
+    return { rev: p.rev, hand: b.hand?.[port] ?? null };
   }
 
   async force(id: string, block: string, port: string, value: Value) {

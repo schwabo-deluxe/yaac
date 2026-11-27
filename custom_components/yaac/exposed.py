@@ -1,7 +1,8 @@
-"""Block outputs published as HA sensor / binary_sensor entities.
+"""Block outputs published as HA entities: sensors (``Manager.exposures()``) and the
+hand-mode controls (``Manager.hand_controls()``: switch / number).
 
-The set of entities follows ``Manager.exposures()`` (re-synced on every plan change);
-values are polled from the runtimes once per second and written only when they change.
+The set of entities follows the manager (re-synced on every plan change); values are
+polled once per second and written only when they change.
 """
 
 from __future__ import annotations
@@ -20,6 +21,9 @@ from .const import DOMAIN
 
 SIGNAL_PLANS_CHANGED = f"{DOMAIN}_plans_changed"
 POLL = timedelta(seconds=1)
+
+
+_SUFFIX_NAMES = {".hand": " Hand", ".hand_value": " Handwert"}
 
 
 def unique_id(key: str) -> str:
@@ -51,17 +55,17 @@ class ExposedMixin(Entity):
     def apply(self, value: Any) -> None:
         raise NotImplementedError
 
+    def current(self, mgr: Any) -> Any:
+        """Value shown by the entity (default: the live output value)."""
+        return mgr.value(self.info["plan_id"], self.info["block_id"], self.info["port"])
+
     async def async_added_to_hass(self) -> None:
         self.refresh()
 
     @callback
     def refresh(self) -> None:
         mgr = self.hass.data.get(DOMAIN, {}).get("manager")
-        value = (
-            None
-            if mgr is None
-            else mgr.value(self.info["plan_id"], self.info["block_id"], self.info["port"])
-        )
+        value = None if mgr is None else self.current(mgr)
         if value == self._last and type(value) is type(self._last):
             return
         self._last = value
@@ -77,14 +81,28 @@ def setup_platform(
     add: AddEntitiesCallback,
     types: tuple[str, ...],
     factory: Any,
+    source: str = "exposures",
+    suffix: str = "",
 ) -> None:
-    """Keep the entities of one platform in sync with the manager's exposures."""
+    """Keep one kind of entity in sync with ``getattr(manager, source)()``.
+
+    ``suffix`` is appended to the key (unique id) and to the name.
+    """
     entities: dict[str, ExposedMixin] = {}
 
     @callback
     def sync() -> None:
         mgr = hass.data.get(DOMAIN, {}).get("manager")
-        wanted = {e["key"]: e for e in (mgr.exposures() if mgr else []) if e["type"] in types}
+        items = getattr(mgr, source)() if mgr else []
+        wanted = {
+            e["key"] + suffix: {
+                **e,
+                "key": e["key"] + suffix,
+                "name": e["name"] + _SUFFIX_NAMES.get(suffix, ""),
+            }
+            for e in items
+            if e["type"] in types
+        }
         registry = er.async_get(hass)
         for key in [k for k in entities if k not in wanted]:
             ent = entities.pop(key)

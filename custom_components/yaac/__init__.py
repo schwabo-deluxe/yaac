@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
-PLATFORMS = ["sensor", "binary_sensor"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "number"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 
 

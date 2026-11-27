@@ -2,7 +2,7 @@
 
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
-import { ApiError, HassApi, type YaacApi } from "./api/api";
+import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
 import "./canvas/yaac-canvas";
 import type { YaacCanvas } from "./canvas/yaac-canvas";
 import "./canvas/yaac-library";
@@ -305,6 +305,31 @@ export class YaacPanel extends LitElement {
     }
   }
 
+  /** Persisted manual mode from the online popup; updates the local plan without dirtying it. */
+  private async setHand(block: string, port: string, change: HandChange): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    if (ed.history.dirty) return this.notify("Erst speichern: Handbetrieb ändert den gespeicherten Plan", "error");
+    try {
+      const res = await this.api!.hand(ed.model.plan.id, block, port, change);
+      const b = ed.model.block(block);
+      ed.model.plan.rev = res.rev;
+      if (b) {
+        const hands = { ...b.hand };
+        if (res.hand) hands[port] = res.hand;
+        else delete hands[port];
+        if (Object.keys(hands).length) b.hand = hands;
+        else delete b.hand;
+      }
+      this.requestUpdate();
+      (this.shadowRoot?.querySelector("yaac-canvas") as LitElement | null)?.requestUpdate();
+      this.notify(res.hand?.on ? `${block}.${port} im Handbetrieb` : `${block}.${port} wieder Automatik`);
+      await this.refresh();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
   private async releaseAll(): Promise<void> {
     const live = this.live;
     if (!live) return;
@@ -441,7 +466,9 @@ export class YaacPanel extends LitElement {
         </button>
       </div>
       <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
-          this.setForce(e.detail.id, e.detail.port, e.detail.value)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
+          this.setForce(e.detail.id, e.detail.port, e.detail.value)}
+        @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
+          this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
         @keydown=${(e: KeyboardEvent) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !online) {
           e.preventDefault();

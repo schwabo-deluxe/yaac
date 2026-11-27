@@ -11,7 +11,8 @@ export interface LiveMessage {
   values?: Record<string, Value>;
   blocks?: Record<string, string>;
   forces?: Record<string, Value>;
-  removed?: { values?: string[]; blocks?: string[]; forces?: string[] };
+  hands?: Record<string, Value>;
+  removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[] };
   deleted?: boolean;
   [key: string]: unknown;
 }
@@ -22,6 +23,7 @@ export class LiveState {
   values = new Map<string, Value>();
   blocks = new Map<string, string>();
   forces = new Map<string, Value>();
+  hands = new Map<string, Value>();
   status = "";
   error: string | null = null;
   deleted = false;
@@ -38,6 +40,8 @@ export class LiveState {
     for (const k of msg.removed?.values ?? []) this.values.delete(k);
     for (const k of msg.removed?.blocks ?? []) this.blocks.delete(k);
     for (const k of msg.removed?.forces ?? []) this.forces.delete(k);
+    for (const [k, v] of Object.entries(msg.hands ?? {})) this.hands.set(k, v);
+    for (const k of msg.removed?.hands ?? []) this.hands.delete(k);
     this.version++;
   }
 
@@ -47,6 +51,11 @@ export class LiveState {
 
   forced(block: string, port: string): boolean {
     return this.forces.has(portKey(block, port));
+  }
+
+  /** Output in persisted manual mode (and not overridden by a live force). */
+  hand(block: string, port: string): boolean {
+    return this.hands.has(portKey(block, port)) && !this.forced(block, port);
   }
 
   blockStatus(block: string): BlockStatus | undefined {
