@@ -1,4 +1,4 @@
-/** Automatic arrangement ("Anordnen"): layered left-to-right layouts, several variants ranked by quality. */
+/** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { blockSize, GRID, NOTE, ports, snap } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
@@ -14,46 +14,90 @@ export interface Variant {
 
 interface Options {
   name: string;
+  /** Horizontal gap between connected blocks. */
   gap: number;
-  /** Initial order inside a layer. */
-  order: "y" | "id" | "reverse";
-  /** Place sinks (no outputs used) in the last layer. */
-  sinksRight: boolean;
-  /** Align a block with its sources (straight wires) or stack compactly. */
-  align: boolean;
-  sweeps: number;
+  /** Vertical gap between lanes. */
+  vgap: number;
+  /** Skip control inputs (selector, reset, …) when choosing the straight-through input. */
+  skipControl: boolean;
 }
 
 const VARIANTS: Options[] = [
-  { name: "ausgerichtet", gap: 80, order: "y", sinksRight: true, align: true, sweeps: 4 },
-  { name: "kompakt", gap: 50, order: "y", sinksRight: false, align: false, sweeps: 4 },
-  { name: "weit", gap: 130, order: "y", sinksRight: true, align: true, sweeps: 8 },
-  { name: "ausgerichtet, Ausgänge mittig", gap: 80, order: "y", sinksRight: false, align: true, sweeps: 4 },
-  { name: "nach Namen", gap: 80, order: "id", sinksRight: true, align: true, sweeps: 2 },
-  { name: "umgekehrt", gap: 80, order: "reverse", sinksRight: true, align: true, sweeps: 6 },
-  { name: "kompakt, Ausgänge rechts", gap: 50, order: "id", sinksRight: true, align: false, sweeps: 6 },
+  { name: "Signalfluss", gap: 60, vgap: 30, skipControl: true },
+  { name: "Signalfluss, weit", gap: 100, vgap: 50, skipControl: true },
+  { name: "Signalfluss, eng", gap: 40, vgap: 20, skipControl: true },
+  { name: "erster Eingang durchgehend", gap: 60, vgap: 30, skipControl: false },
 ];
 
-const VGAP = 30;
+/** Inputs that steer a block rather than carry its main signal. */
+const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
+const SINK_TYPES = /^(OUT_|REF_OUT_)/;
 
-/** Layer per block: longest path from sources, cycles broken by DFS order. */
-function layers(ids: string[], wires: WireData[], sinksRight: boolean): Map<string, number> {
-  const succ = new Map(ids.map((id) => [id, [] as string[]]));
-  for (const w of wires) if (w.from[0] !== w.to[0]) succ.get(w.from[0])?.push(w.to[0]);
-  // remove back edges
+/**
+ * Signal-flow layout like a hand-drawn FBD sheet: the chain into each output runs straight on one lane
+ * (main path on top), side logic gets lanes below, sources sit in the left column, outputs on the right.
+ */
+function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options): Positions {
+  const byId = new Map(blocks.map((b) => [b.id, b] as const));
+  const size = (id: string) => {
+    const b = byId.get(id)!;
+    return blockSize(m.catalog.get(b.type), b.params, b.comment);
+  };
+  const inPorts = (id: string) => Object.keys(m.catalog.get(byId.get(id)!.type)?.inputs ?? {});
+  const incoming = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
+  const outgoing = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
+  for (const w of wires) {
+    if (w.from[0] === w.to[0]) continue;
+    incoming.get(w.to[0])?.push(w);
+    outgoing.get(w.from[0])?.push(w);
+  }
+  for (const [id, list] of incoming) {
+    const order = inPorts(id);
+    list.sort((a, b) => order.indexOf(a.to[1]) - order.indexOf(b.to[1]));
+  }
+  const isSource = (id: string) => !incoming.get(id)!.length;
+
+  // DAG without back edges (feedback loops), so x follows the signal direction
+  const dag = new Map(blocks.map((b) => [b.id, [] as string[]]));
   const state = new Map<string, number>();
-  const dag = new Map(ids.map((id) => [id, [] as string[]]));
   const visit = (id: string) => {
     state.set(id, 1);
-    for (const n of succ.get(id)!) {
+    for (const w of outgoing.get(id)!) {
+      const n = w.to[0];
       if (state.get(n) === 1) continue;
-      dag.get(id)!.push(n);
+      if (!dag.get(id)!.includes(n)) dag.get(id)!.push(n);
       if (!state.has(n)) visit(n);
     }
     state.set(id, 2);
   };
-  ids.forEach((id) => !state.has(id) && visit(id));
-  const layer = new Map(ids.map((id) => [id, 0]));
+  const byPos = [...blocks].sort((a, b) => a.y - b.y || a.x - b.x);
+  byPos.forEach((b) => isSource(b.id) && !state.has(b.id) && visit(b.id));
+  byPos.forEach((b) => !state.has(b.id) && visit(b.id));
+  const preds = new Map(blocks.map((b) => [b.id, new Set<string>()]));
+  for (const [id, ns] of dag) for (const n of ns) preds.get(n)!.add(id);
+
+  // lanes: walk back from each output; the straight-through input continues the lane, other inputs open new lanes
+  const lane = new Map<string, number>();
+  const primary = new Map<string, WireData>();
+  let lanes = 0;
+  const assign = (id: string, l: number) => {
+    lane.set(id, l);
+    const ins = incoming.get(id)!.filter((w) => preds.get(id)!.has(w.from[0]));
+    const free = ins.filter((w) => !lane.has(w.from[0]));
+    const main = (w: WireData) => !(o.skipControl && CONTROL.has(w.to[1]));
+    const pick =
+      free.find((w) => main(w) && !isSource(w.from[0])) ?? free.find(main) ?? free.find((w) => !isSource(w.from[0]));
+    if (pick) {
+      primary.set(id, pick);
+      assign(pick.from[0], l);
+    }
+    for (const w of ins) if (!lane.has(w.from[0])) assign(w.from[0], lanes++);
+  };
+  const sinks = byPos.filter((b) => SINK_TYPES.test(b.type) || (!outgoing.get(b.id)!.length && !isSource(b.id)));
+  for (const s of sinks) if (!lane.has(s.id)) assign(s.id, lanes++);
+  for (const b of byPos) if (!lane.has(b.id)) assign(b.id, lanes++);
+
+  // x: longest path in pixels; sources left, explicit outputs right-aligned
   const topo: string[] = [];
   const seen = new Set<string>();
   const post = (id: string) => {
@@ -61,76 +105,45 @@ function layers(ids: string[], wires: WireData[], sinksRight: boolean): Map<stri
     dag.get(id)!.forEach((n) => !seen.has(n) && post(n));
     topo.push(id);
   };
-  ids.forEach((id) => !seen.has(id) && post(id));
+  byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
-  for (const id of topo) for (const n of dag.get(id)!) layer.set(n, Math.max(layer.get(n)!, layer.get(id)! + 1));
-  if (sinksRight) {
-    const max = Math.max(0, ...layer.values());
-    for (const id of ids) if (!dag.get(id)!.length && [...dag.values()].some((s) => s.includes(id))) layer.set(id, max);
-  }
-  return layer;
-}
+  const x = new Map(blocks.map((b) => [b.id, 0]));
+  for (const id of topo) for (const n of dag.get(id)!) x.set(n, Math.max(x.get(n)!, x.get(id)! + size(id).w + o.gap));
+  const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
+  const right = Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap));
+  for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
 
-function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options): Positions {
-  const ids = blocks.map((b) => b.id);
-  const byId = new Map(blocks.map((b) => [b.id, b] as const));
-  const layer = layers(ids, wires, o.sinksRight);
-  const n = Math.max(0, ...layer.values()) + 1;
-  const cols: string[][] = Array.from({ length: n }, () => []);
-  const init = [...blocks].sort((a, b) =>
-    o.order === "id" ? a.id.localeCompare(b.id) : o.order === "reverse" ? b.y - a.y || b.x - a.x : a.y - b.y || a.x - b.x,
-  );
-  for (const b of init) cols[layer.get(b.id)!].push(b.id);
-  const preds = new Map(ids.map((id) => [id, [] as string[]]));
-  const succs = new Map(ids.map((id) => [id, [] as string[]]));
-  for (const w of wires) {
-    preds.get(w.to[0])?.push(w.from[0]);
-    succs.get(w.from[0])?.push(w.to[0]);
-  }
-  // barycenter sweeps
-  const index = () => new Map(cols.flatMap((c) => c.map((id, i) => [id, i] as const)));
-  for (let s = 0; s < o.sweeps; s++) {
-    const down = s % 2 === 0;
-    const order = down ? cols.slice(1) : cols.slice(0, -1).reverse();
-    for (const col of order) {
-      const idx = index();
-      const bary = (id: string) => {
-        const ns = (down ? preds : succs).get(id)!.filter((x) => idx.has(x));
-        return ns.length ? ns.reduce((a, x) => a + idx.get(x)!, 0) / ns.length : idx.get(id)!;
-      };
-      const val = new Map(col.map((id) => [id, bary(id)] as const));
-      col.sort((a, b) => val.get(a)! - val.get(b)!);
-    }
-  }
-  // coordinates
-  const size = (id: string) => {
-    const b = byId.get(id)!;
-    return blockSize(m.catalog.get(b.type), b.params, b.comment);
-  };
+  // y: inside a lane, line up each straight input with its predecessor's output; then drop the lane
+  // as high as it fits below the lanes already placed
+  const portY = (id: string, dir: "in" | "out", name: string) =>
+    ports({ ...byId.get(id)!, x: 0, y: 0 }, m.catalog.get(byId.get(id)!.type)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
   const pos: Positions = new Map();
-  let x = 0;
-  for (const col of cols) {
-    const w = Math.max(0, ...col.map((id) => size(id).w));
-    let y = 0;
-    for (const id of col) {
-      const b = byId.get(id)!;
-      let want = y;
-      if (o.align) {
-        // first wired input lines up with its source port (straight wire)
-        const w0 = wires.find((wi) => wi.to[0] === id && pos.has(wi.from[0]));
-        if (w0) {
-          const src = byId.get(w0.from[0])!;
-          const sp = pos.get(src.id)!;
-          const so = ports({ ...src, ...sp }, m.catalog.get(src.type)).find((p) => p.dir === "out" && p.name === w0.from[1]);
-          const ti = ports({ ...b, x: 0, y: 0 }, m.catalog.get(b.type)).find((p) => p.dir === "in" && p.name === w0.to[1]);
-          if (so && ti) want = Math.max(y, so.y - ti.y);
-        }
-      }
-      const yy = snap(want);
-      pos.set(id, { x: snap(x), y: yy });
-      y = yy + size(id).h + VGAP + (b.comment ? 30 : 14);
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  let minBase = 0;
+  for (let l = 0; l < lanes; l++) {
+    const ids = topo.filter((id) => lane.get(id) === l);
+    if (!ids.length) continue;
+    const rel = new Map<string, number>();
+    for (const id of ids) {
+      const w = primary.get(id);
+      rel.set(id, w && rel.has(w.from[0]) ? rel.get(w.from[0])! + portY(w.from[0], "out", w.from[1]) - portY(id, "in", w.to[1]) : 0);
     }
-    x += w + o.gap;
+    const top = Math.min(...rel.values());
+    const rects = ids.map((id) => {
+      const s = size(id);
+      return { id, x: x.get(id)!, dy: rel.get(id)! - top, w: s.w, h: s.h + (byId.get(id)!.comment ? 30 : 14) };
+    });
+    const hits = (base: number) =>
+      rects.some((r) =>
+        placed.some((p) => r.x < p.x + p.w + 20 && p.x < r.x + r.w + 20 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
+      );
+    let base = minBase;
+    while (hits(base)) base += GRID;
+    for (const r of rects) {
+      pos.set(r.id, { x: r.x, y: base + r.dy });
+      placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16 + o.vgap });
+    }
+    minBase = base;
   }
   return pos;
 }
@@ -165,7 +178,7 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
   return cross * 1000 + back * 500 + bends * 40 + len / 10;
 }
 
-/** Distinct variants for the blocks, best first, anchored at the blocks' current top-left. */
+/** Distinct variants for the blocks, in a fixed order, anchored at the blocks' current top-left. */
 export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
@@ -183,7 +196,7 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
     seen.add(key);
     out.push({ name: o.name, pos, score: score(movable, inner, m, pos) });
   }
-  return out.sort((a, b) => a.score - b.score);
+  return out; // fixed order: the signal-flow layout first
 }
 
 /** Set absolute positions (one undo step). */
