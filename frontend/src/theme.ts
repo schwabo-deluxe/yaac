@@ -44,6 +44,7 @@ export const themeStyles = css`
     --yaac-border: rgba(15, 23, 42, 0.1);
     --yaac-text: #111827;
     --yaac-muted: #6b7280;
+    --yaac-glyph-lift: 0%;
     --yaac-accent: #3b82f6;
     --yaac-accent-2: #8b5cf6;
     --yaac-accent-text: #ffffff;
@@ -58,18 +59,21 @@ export const themeStyles = css`
     color-scheme: light;
   }
   :host([theme="dark"]) {
-    --yaac-bg: #0d0f14;
+    --yaac-bg: #2b2f37;
     --yaac-surface: #171a21;
     --yaac-surface-2: #1f232c;
     --yaac-surface-hover: #2a2f3a;
     --yaac-border: rgba(255, 255, 255, 0.08);
     --yaac-text: #e6e8ee;
     --yaac-muted: #8b93a3;
+    --yaac-glyph-lift: 45%;
     --yaac-accent: #6366f1;
     --yaac-accent-2: #a855f7;
-    --yaac-grid: rgba(255, 255, 255, 0.11);
+    --yaac-grid: rgba(255, 255, 255, 0.14);
     --yaac-shadow: rgba(0, 0, 0, 0.45);
-    --yaac-block-shadow: rgba(0, 0, 0, 0.5);
+    --yaac-block-shadow: rgba(0, 0, 0, 0.6);
+    --yaac-block-body: #1b1e25;
+    --yaac-block-border: rgba(255, 255, 255, 0.17);
     --yaac-toast: #2a2f3a;
     --yaac-bool: #60a5fa;
     --yaac-real: #fbbf24;

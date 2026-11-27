@@ -168,7 +168,7 @@ def ramp_rig(**params: float) -> Rig:
 
 
 def test_ramp_step_response() -> None:
-    rig = ramp_rig(RATE_UP=2, RATE_DOWN=5)
+    rig = ramp_rig(UP=2, DOWN=5)
     rig.set(i=10)
     assert rig.out("r") == 10.0  # starts at first value
     rig.clock.advance(100)  # idle time must not count
@@ -190,7 +190,7 @@ def test_ramp_step_response() -> None:
 
 
 def test_ramp_reaches_target_between_steps() -> None:
-    rig = ramp_rig(RATE_UP=4, step_s=1)
+    rig = ramp_rig(UP=4, step_s=1)
     rig.set(i=0)
     rig.set(i=10)
     rig.clock.advance(2.5)
@@ -208,7 +208,7 @@ def test_ramp_reset_and_zero_rate() -> None:
     rig.set(i=50)
     rig.set(x=True)
     assert rig.out("r") == 50.0
-    assert calc("RAMP", {"IN": 5, "RATE_UP": 0}) == 5.0
+    assert calc("RAMP", {"IN": 5, "UP": 0}) == 5.0
 
 
 def test_pt1_step() -> None:

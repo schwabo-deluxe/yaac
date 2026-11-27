@@ -1,7 +1,9 @@
 /** SVG rendering of a block from catalog metadata. */
 
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, HEADER, ROW } from "../model/geometry";
+import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, ROW, VAR_BAR } from "../model/geometry";
+import { renderGlyph } from "./glyph-view";
+import { formatValue, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 
 const R = 8;
@@ -15,20 +17,50 @@ function subtitle(b: BlockData): string {
   return v === undefined || v === null ? "" : String(v);
 }
 
+/** Comment lines under the block (at most 3, shortened). */
+function commentLines(c: string | undefined): string[] {
+  if (!c) return [];
+  const lines = c.split(/\r?\n/).map((l) => (l.length > 40 ? `${l.slice(0, 39)}…` : l));
+  return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2]} …`] : lines;
+}
+
 /** Rectangle path with rounded top corners only (block header). */
 function headerPath(w: number): string {
   return `M0 ${HEADER}V${R}a${R} ${R} 0 0 1 ${R} -${R}H${w - R}a${R} ${R} 0 0 1 ${R} ${R}V${HEADER}Z`;
 }
 
-export function renderBlock(b: BlockData, entry: CatalogEntry | undefined, selected: boolean): SVGTemplateResult {
-  const { w, h } = blockSize(entry);
+/** Small +/− buttons at the bottom left of variadic blocks (``data-inputs`` = new count). */
+function inputButtons(v: { min: number; max: number }, n: number, h: number): SVGTemplateResult {
+  const y = h - VAR_BAR + 2;
+  const btn = (x: number, to: number, plus: boolean, tip: string) => svg`
+    <g class="vbtn" data-inputs=${to} transform="translate(${x} ${y})">
+      <title>${tip}</title>
+      <rect width="11" height="10" rx="3"></rect>
+      <path d=${plus ? "M3 5h5M5.5 2.5v5" : "M3 5h5"}></path>
+    </g>`;
+  return svg`${n < v.max ? btn(5, n + 1, true, `Eingang hinzufügen (max. ${v.max})`) : ""}${
+    n > v.min ? btn(n < v.max ? 19 : 5, n - 1, false, "Letzten Eingang entfernen") : ""}`;
+}
+
+/**
+ * ``open``: unwired inputs, which show their constant left of the port (click to edit).
+ */
+export function renderBlock(
+  b: BlockData,
+  entry: CatalogEntry | undefined,
+  selected: boolean,
+  open: Set<string> = new Set(),
+): SVGTemplateResult {
+  const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";
-  const ins = Object.entries(entry?.inputs ?? {});
+  const ins = Object.entries(inputsOf(entry, b.params));
   const outs = Object.entries(entry?.outputs ?? {});
   const neg = new Set(b.neg ?? []);
   const sub = subtitle(b);
   const tip = entry ? `${entry.title} (${b.type})\n${entry.desc}` : `Unbekannter Typ ${b.type}`;
   const py = (i: number) => HEADER + i * ROW + ROW / 2;
+  const notes = commentLines(b.comment);
+  const noteY = h + (sub ? 26 : 13);
   return svg`
     <g class="block ${selected ? "selected" : ""} ${entry ? "" : "unknown"}" data-id=${b.id}
        transform="translate(${b.x} ${b.y})">
@@ -38,8 +70,28 @@ export function renderBlock(b: BlockData, entry: CatalogEntry | undefined, selec
       <rect class="body" width=${w} height=${h} rx=${R}></rect>
       <path class="header" d=${headerPath(w)} fill=${color}></path>
       <text class="symbol" x=${w / 2} y="14.5">${entry?.symbol ?? b.type}</text>
+      ${entry ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale); })() : ""}
       <text class="id" x="2" y="-5">${b.id}</text>
+      ${entry?.variadic ? inputButtons(entry.variadic, inputCount(entry, b.params), h) : ""}
       ${sub ? svg`<text class="sub" x=${w / 2} y=${h + 13}>${sub}</text>` : ""}
+      ${notes.length
+        ? svg`<text class="comment" x=${w / 2} y=${noteY}>${notes.map(
+            (l, i) => svg`<tspan x=${w / 2} dy=${i ? 12 : 0}>${l}</tspan>`,
+          )}</text>`
+        : ""}
+      ${ins.map(([name, type], i) => {
+        if (!open.has(name)) return "";
+        const explicit = Object.prototype.hasOwnProperty.call(b.params, name);
+        const v = explicit ? b.params[name] : (entry?.input_defaults[name] ?? typeDefault(type));
+        const text = formatValue(v);
+        const x = neg.has(name) ? -11 : -7;
+        return svg`<g class="const ${type} ${explicit ? "explicit" : ""}" data-const=${name}>
+            <title>Konstante ${name} = ${text}${explicit ? "" : " (Standard)"}
+${type === "BOOL" ? "Klicken: umschalten" : "Klicken: ändern"}</title>
+            <rect x=${x - text.length * 6 - 6} y=${py(i) - 7} width=${text.length * 6 + 6} height="14" rx="4"></rect>
+            <text x=${x - 3} y=${py(i) + 3.5} text-anchor="end">${text}</text>
+          </g>`;
+      })}
       ${ins.map(
         ([name, type], i) => svg`
           <g class="port in ${type}" data-port=${name} data-dir="in">

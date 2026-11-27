@@ -1,6 +1,6 @@
 /** Wire rules and commands: type check, one driver per input, cycles, negation. Pure, no DOM. */
 
-import { ports, type PortPos, type XY } from "./geometry";
+import { inputsOf, ports, type PortPos, type XY } from "./geometry";
 import { sameWire, type Command, type PlanModel } from "./plan-model";
 import type { PortType, WireData } from "./types";
 
@@ -18,7 +18,7 @@ export function compatible(src: PortType, dst: PortType): boolean {
 export function portType(m: PlanModel, id: string, port: string, dir: PortDir): PortType | undefined {
   const b = m.block(id);
   const e = b && m.catalog.get(b.type);
-  return dir === "in" ? e?.inputs[port] : e?.outputs[port];
+  return dir === "in" ? (b && inputsOf(e, b.params)[port]) : e?.outputs[port];
 }
 
 export function wireKey(w: WireData): string {

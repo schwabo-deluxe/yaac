@@ -1,6 +1,7 @@
 /** Block layout derived from catalog metadata (pure, no DOM). */
 
-import type { BlockData, CatalogEntry } from "./types";
+import { glyphOf, GLYPH_H, GLYPH_W } from "./glyphs";
+import { N_INPUTS, type BlockData, type CatalogEntry, type PortType, type Value } from "./types";
 
 export const GRID = 10;
 export const HEADER = 20;
@@ -25,26 +26,58 @@ export function snap(v: number, grid = GRID): number {
   return Math.round(v / grid) * grid;
 }
 
-export function blockSize(entry: CatalogEntry | undefined): { w: number; h: number } {
+/** Number of inputs of an instance (variadic blocks: ``params.n_inputs``, clamped). */
+export function inputCount(entry: CatalogEntry, params: Record<string, Value> = {}): number {
+  const v = entry.variadic;
+  if (!v) return Object.keys(entry.inputs).length;
+  const n = params[N_INPUTS];
+  return typeof n === "number" && Number.isInteger(n) ? Math.min(Math.max(n, v.min), v.max) : v.min;
+}
+
+/** Inputs of an instance with these params. */
+export function inputsOf(entry: CatalogEntry | undefined, params: Record<string, Value> = {}): Record<string, PortType> {
+  if (!entry) return {};
+  if (!entry.variadic) return entry.inputs;
+  return Object.fromEntries(Object.entries(entry.inputs).slice(0, inputCount(entry, params)));
+}
+
+/** Height of the +/− bar at the bottom of variadic blocks. */
+export const VAR_BAR = 14;
+
+export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
-  const rows = Math.max(Object.keys(entry.inputs).length, Object.keys(entry.outputs).length, 1);
-  const longest = Math.max(0, ...Object.keys(entry.inputs).map((p) => p.length)) +
+  const ins = inputsOf(entry, params);
+  const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
+  const longest = Math.max(0, ...Object.keys(ins).map((p) => p.length)) +
     Math.max(0, ...Object.keys(entry.outputs).map((p) => p.length));
-  const w = Math.max(MIN_WIDTH, snap(longest * 7 + 30, GRID * 2));
-  return { w, h: HEADER + rows * ROW };
+  // blocks with a pictogram get room for it between the port labels
+  const extra = glyphOf(entry.type) ? GLYPH_W + 8 : 0;
+  const w = Math.max(MIN_WIDTH, snap(longest * 7 + 30 + extra, GRID * 2));
+  return { w, h: HEADER + rows * ROW + (entry.variadic ? VAR_BAR : 0) };
+}
+
+/** Center of the free area between input and output labels (block-local), where a pictogram goes. */
+export function glyphCenter(entry: CatalogEntry): { x: number; y: number; scale: number } {
+  const { w, h } = blockSize(entry);
+  const len = (names: string[]) => (names.length ? Math.max(...names.map((n) => n.length)) * 6.2 + 8 : 0);
+  const left = len(Object.keys(entry.inputs));
+  const right = w - len(Object.keys(entry.outputs));
+  // grow the pictogram in tall blocks, up to 1.6x, as far as the free area allows
+  const scale = Math.max(1, Math.min(1.6, (right - left - 8) / GLYPH_W, (h - HEADER - 8) / GLYPH_H));
+  return { x: (left + right) / 2, y: (HEADER + h) / 2, scale };
 }
 
 export function blockRect(b: BlockData, entry: CatalogEntry | undefined): Rect {
-  const { w, h } = blockSize(entry);
+  const { w, h } = blockSize(entry, b.params);
   return { x: b.x, y: b.y, w, h };
 }
 
 /** Port anchor points in world coordinates. */
 export function ports(b: BlockData, entry: CatalogEntry | undefined): PortPos[] {
   if (!entry) return [];
-  const { w } = blockSize(entry);
+  const { w } = blockSize(entry, b.params);
   const out: PortPos[] = [];
-  Object.keys(entry.inputs).forEach((name, i) =>
+  Object.keys(inputsOf(entry, b.params)).forEach((name, i) =>
     out.push({ name, x: b.x, y: b.y + HEADER + i * ROW + ROW / 2, dir: "in" }),
   );
   Object.keys(entry.outputs).forEach((name, i) =>

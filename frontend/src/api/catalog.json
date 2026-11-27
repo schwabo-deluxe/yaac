@@ -6,22 +6,38 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Addition",
-  "desc": "OUT = IN1 + IN2.",
+  "desc": "Summe aller Eingänge.",
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "REAL",
-   "IN2": "REAL"
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL",
+   "IN8": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "AND",
@@ -34,15 +50,23 @@
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
-   "IN3": "Eingang 3 (offen = neutral)",
-   "IN4": "Eingang 4 (offen = neutral)",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "BOOL",
    "IN2": "BOOL",
    "IN3": "BOOL",
-   "IN4": "BOOL"
+   "IN4": "BOOL",
+   "IN5": "BOOL",
+   "IN6": "BOOL",
+   "IN7": "BOOL",
+   "IN8": "BOOL"
   },
   "outputs": {
    "OUT": "BOOL"
@@ -52,9 +76,17 @@
    "IN1": true,
    "IN2": true,
    "IN3": true,
-   "IN4": true
+   "IN4": true,
+   "IN5": true,
+   "IN6": true,
+   "IN7": true,
+   "IN8": true
   },
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "B2R",
@@ -375,22 +407,38 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Maximum",
-  "desc": "Der größere der beiden Eingänge.",
+  "desc": "Der größte aller Eingänge.",
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "REAL",
-   "IN2": "REAL"
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL",
+   "IN8": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "MIN",
@@ -399,22 +447,38 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Minimum",
-  "desc": "Der kleinere der beiden Eingänge.",
+  "desc": "Der kleinste aller Eingänge.",
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "REAL",
-   "IN2": "REAL"
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL",
+   "IN8": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "MUL",
@@ -423,15 +487,27 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Multiplikation",
-  "desc": "OUT = IN1 × IN2.",
+  "desc": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "REAL",
-   "IN2": "REAL"
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL",
+   "IN8": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
@@ -439,9 +515,19 @@
   "params": {},
   "input_defaults": {
    "IN1": 1.0,
-   "IN2": 1.0
+   "IN2": 1.0,
+   "IN3": 1.0,
+   "IN4": 1.0,
+   "IN5": 1.0,
+   "IN6": 1.0,
+   "IN7": 1.0,
+   "IN8": 1.0
   },
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "NOT",
@@ -476,22 +562,34 @@
   "port_desc": {
    "IN1": "Eingang 1",
    "IN2": "Eingang 2",
-   "IN3": "Eingang 3 (offen = neutral)",
-   "IN4": "Eingang 4 (offen = neutral)",
+   "IN3": "Eingang 3",
+   "IN4": "Eingang 4",
+   "IN5": "Eingang 5",
+   "IN6": "Eingang 6",
+   "IN7": "Eingang 7",
+   "IN8": "Eingang 8",
    "OUT": "Ergebnis"
   },
   "inputs": {
    "IN1": "BOOL",
    "IN2": "BOOL",
    "IN3": "BOOL",
-   "IN4": "BOOL"
+   "IN4": "BOOL",
+   "IN5": "BOOL",
+   "IN6": "BOOL",
+   "IN7": "BOOL",
+   "IN8": "BOOL"
   },
   "outputs": {
    "OUT": "BOOL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  },
  {
   "type": "OUT_BOOL",
@@ -715,15 +813,17 @@
  {
   "type": "RAMP",
   "category": "analog",
-  "symbol": "RAMP",
+  "symbol": "TIMERAMP",
   "color": "#795548",
-  "doc": "OUT follows IN with at most RATE_UP / RATE_DOWN units per second.",
-  "title": "Rampe",
-  "desc": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher, z. B. für sanftes Dimmen oder Sollwertrampen.",
+  "doc": "Time ramp: OUT follows IN, rising at most UP per T_UP seconds, falling DOWN per T_DOWN.",
+  "title": "Zeitrampe",
+  "desc": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes Dimmen oder Sollwertrampen. 0 = springt sofort.",
   "port_desc": {
    "IN": "Zielwert",
-   "RATE_UP": "Max. Anstieg pro Sekunde",
-   "RATE_DOWN": "Max. Abfall pro Sekunde",
+   "UP": "Max. Anstieg innerhalb von T_UP",
+   "T_UP": "Zeit für den Anstieg UP in Sekunden",
+   "DOWN": "Max. Abfall innerhalb von T_DOWN",
+   "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
    "RESET": "Springt sofort auf den Zielwert",
    "OUT": "Aktueller Rampenwert",
    "BUSY": "Wahr, solange die Rampe läuft",
@@ -731,8 +831,10 @@
   },
   "inputs": {
    "IN": "REAL",
-   "RATE_UP": "REAL",
-   "RATE_DOWN": "REAL",
+   "UP": "REAL",
+   "T_UP": "REAL",
+   "DOWN": "REAL",
+   "T_DOWN": "REAL",
    "RESET": "BOOL"
   },
   "outputs": {
@@ -743,19 +845,29 @@
    "step_s": 1.0
   },
   "input_defaults": {
-   "RATE_UP": 1.0,
-   "RATE_DOWN": 1.0
+   "UP": 1.0,
+   "T_UP": 1.0,
+   "DOWN": 1.0,
+   "T_DOWN": 1.0
   },
   "meta": {
-   "RATE_UP": {
-    "unit": "1/s",
+   "UP": {
     "min": 0,
-    "desc": "max rise per second, 0 = jump"
+    "desc": "max rise within T_UP, 0 = jump"
    },
-   "RATE_DOWN": {
-    "unit": "1/s",
+   "T_UP": {
+    "unit": "s",
     "min": 0,
-    "desc": "max fall per second, 0 = jump"
+    "desc": "time for UP, 0 = jump"
+   },
+   "DOWN": {
+    "min": 0,
+    "desc": "max fall within T_DOWN, 0 = jump"
+   },
+   "T_DOWN": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time for DOWN, 0 = jump"
    },
    "step_s": {
     "unit": "s",
@@ -853,26 +965,42 @@
   "category": "select",
   "symbol": "SEL",
   "color": "#9c27b0",
-  "doc": "OUT = IN1 if G else IN0.",
+  "doc": "OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0).",
   "title": "Auswahl",
-  "desc": "OUT = IN1, wenn G wahr ist, sonst IN0.",
+  "desc": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
   "port_desc": {
-   "G": "Umschalter",
-   "IN0": "Wert bei G = falsch",
-   "IN1": "Wert bei G = wahr",
+   "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
+   "IN0": "Wert bei K = 0",
+   "IN1": "Wert bei K = 1",
+   "IN2": "Wert bei K = 2",
+   "IN3": "Wert bei K = 3",
+   "IN4": "Wert bei K = 4",
+   "IN5": "Wert bei K = 5",
+   "IN6": "Wert bei K = 6",
+   "IN7": "Wert bei K = 7",
    "OUT": "Ergebnis"
   },
   "inputs": {
-   "G": "BOOL",
+   "K": "REAL",
    "IN0": "REAL",
-   "IN1": "REAL"
+   "IN1": "REAL",
+   "IN2": "REAL",
+   "IN3": "REAL",
+   "IN4": "REAL",
+   "IN5": "REAL",
+   "IN6": "REAL",
+   "IN7": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 3,
+   "max": 9
+  }
  },
  {
   "type": "SR",

@@ -50,7 +50,7 @@ def ramp_plan(**extra: Any) -> dict[str, Any]:
         "name": "Ramp",
         "blocks": [
             {"id": "i", "type": "IN_REAL", "params": {"entity_id": SRC}},
-            {"id": "r", "type": "RAMP", "params": {"RATE_UP": 2, "RATE_DOWN": 2}},
+            {"id": "r", "type": "RAMP", "params": {"UP": 2, "DOWN": 2}},
             {"id": "o", "type": "OUT_REAL", "params": {"entity_id": DST}},
         ],
         "wires": [
@@ -202,7 +202,7 @@ def test_rev_conflict_and_reload_without_restart() -> None:
         mgr.save(ramp_plan())
     mgr.set_enabled("p", True)
     changed = ramp_plan(enabled=True)
-    changed["blocks"][1]["params"]["RATE_UP"] = 0
+    changed["blocks"][1]["params"]["UP"] = 0
     state = mgr.save(changed, rev=1)
     assert (state.data["rev"], state.status) == (2, "running")
     assert len(io.subs[SRC]) == 1  # old subscription removed
@@ -322,7 +322,7 @@ def test_attribute_input() -> None:
 
 
 def test_migrate_and_catalog_meta() -> None:
-    assert migrate({"id": "a"})["version"] == 1
+    assert migrate({"id": "a"})["version"] == 3
     entry = next(c for c in catalog() if c["type"] == "TON")
     assert (entry["category"], entry["symbol"], entry["color"]) == ("timer", "TON", "#e91e63")
     assert entry["meta"]["PT"]["unit"] == "s"

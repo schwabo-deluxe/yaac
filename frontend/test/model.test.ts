@@ -35,7 +35,7 @@ describe("geometry", () => {
   it("sizes blocks by port count and puts ports on the edges", () => {
     const ramp = cat.get("RAMP")!;
     const { w, h } = blockSize(ramp);
-    expect(h).toBe(20 + 4 * 20);
+    expect(h).toBe(20 + 6 * 20);
     const ps = ports({ id: "r", type: "RAMP", x: 100, y: 50, params: {} }, ramp);
     expect(ps.filter((p) => p.dir === "in").every((p) => p.x === 100)).toBe(true);
     expect(ps.filter((p) => p.dir === "out").every((p) => p.x === 100 + w)).toBe(true);

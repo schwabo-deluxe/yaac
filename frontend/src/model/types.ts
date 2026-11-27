@@ -27,7 +27,12 @@ export interface CatalogEntry {
   params: Record<string, Value>;
   input_defaults: Record<string, Value>;
   meta: Record<string, ParamMeta>;
+  /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
+  variadic?: { min: number; max: number };
 }
+
+/** Param holding the input count of a variadic block. */
+export const N_INPUTS = "n_inputs";
 
 export interface BlockData {
   id: string;
@@ -36,6 +41,8 @@ export interface BlockData {
   y: number;
   params: Record<string, Value>;
   neg?: string[];
+  /** Editor note shown under the block; the engine ignores it. */
+  comment?: string;
 }
 
 export interface WireData {
@@ -69,5 +76,5 @@ export interface PlanSummary {
 }
 
 export function emptyPlan(id: string, name = ""): PlanData {
-  return { id, name, version: 1, mode: "event", cycle_ms: 1000, enabled: false, rev: 0, blocks: [], wires: [] };
+  return { id, name, version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 0, blocks: [], wires: [] };
 }

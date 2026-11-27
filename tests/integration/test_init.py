@@ -41,7 +41,7 @@ def ramp_plan(out: str = OUT, rate: float = 0) -> dict[str, Any]:
         "name": "Ramp",
         "blocks": [
             {"id": "i", "type": "IN_REAL", "params": {"entity_id": IN}},
-            {"id": "r", "type": "RAMP", "params": {"RATE_UP": rate, "RATE_DOWN": rate}},
+            {"id": "r", "type": "RAMP", "params": {"UP": rate, "DOWN": rate}},
             {"id": "o", "type": "OUT_REAL", "params": {"entity_id": out}},
         ],
         "wires": [

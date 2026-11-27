@@ -1,0 +1,43 @@
+/** Shared modal styles for dialogs (colors from theme tokens). */
+
+import { css } from "lit";
+
+export const dialogStyles = css`
+  :host { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, #000 35%, transparent); animation: fade 0.12s ease-out;
+    font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+  @keyframes fade { from { opacity: 0; } }
+  .card { display: flex; flex-direction: column; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 48px);
+    border-radius: 16px; background: var(--yaac-surface); box-shadow: 0 24px 64px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
+  header { display: flex; align-items: center; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--yaac-border); }
+  header .badge { padding: 3px 8px; border-radius: 6px; color: #fff; font-size: 12px; font-weight: 600; }
+  header h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  header .sub { color: var(--yaac-muted); font-size: 12px; }
+  .body { min-height: 0; padding: 14px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  .desc { margin: 0; color: var(--yaac-muted); font-size: 13px; line-height: 1.45; }
+  h3 { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--yaac-muted); }
+  .row { display: grid; grid-template-columns: 130px 1fr; align-items: start; gap: 10px; }
+  .row > label { padding-top: 8px; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+  .row .unit { color: var(--yaac-muted); font-weight: 400; }
+  .help { margin-top: 4px; font-size: 12px; color: var(--yaac-muted); line-height: 1.35; }
+  .err { margin-top: 4px; font-size: 12px; color: var(--yaac-error); }
+  input[type="text"], select, textarea { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
+    font: 13.5px var(--yaac-font, system-ui, sans-serif); outline: none; }
+  textarea { height: auto; min-height: 56px; padding: 8px 10px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: var(--yaac-accent); }
+  input.bad { border-color: var(--yaac-error); }
+  input:disabled { opacity: 0.55; }
+  .check { display: flex; align-items: center; gap: 8px; height: 34px; font-size: 13px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--yaac-accent); margin: 0; }
+  footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--yaac-border); }
+  button { all: unset; box-sizing: border-box; height: 34px; padding: 0 14px; border-radius: 9px; cursor: pointer;
+    font: 500 13px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface-2); }
+  button:hover:not(:disabled) { background: var(--yaac-surface-hover); }
+  button:focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
+  button.primary { color: var(--yaac-accent-text); background: var(--yaac-accent); }
+  button.primary:hover:not(:disabled) { background: var(--yaac-accent); filter: brightness(1.1); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .link { all: unset; cursor: pointer; font-size: 12px; color: var(--yaac-accent); }
+`;

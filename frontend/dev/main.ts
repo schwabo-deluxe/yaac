@@ -6,11 +6,29 @@ import type { PlanData } from "../src/model/types";
 import "../src/yaac-panel";
 import type { YaacPanel } from "../src/yaac-panel";
 
+/** A few entities for the entity picker. */
+const st = (state: string, name: string, unit = "", extra: Record<string, unknown> = {}) => ({
+  state, attributes: { friendly_name: name, ...(unit ? { unit_of_measurement: unit } : {}), ...extra },
+});
+const MOCK_STATES = {
+  "input_number.yaac_test_in": st("10.0", "YAAC Test In", "", { min: 0, max: 100, step: 1 }),
+  "input_number.yaac_test_out": st("20.0", "YAAC Test Out", "", { min: 0, max: 100, step: 1 }),
+  "input_boolean.yaac_test_bool": st("off", "YAAC Test Bool"),
+  "sensor.wohnzimmer_temperatur": st("21.4", "Wohnzimmer Temperatur", "°C"),
+  "sensor.aussen_temperatur": st("6.2", "Außentemperatur", "°C"),
+  "sensor.wetter_zustand": st("cloudy", "Wetter"),
+  "binary_sensor.fenster_wz": st("off", "Fenster Wohnzimmer"),
+  "switch.heizung_pumpe": st("on", "Heizungspumpe"),
+  "light.kueche": st("off", "Küche"),
+  "number.ventil_wz": st("35", "Ventil Wohnzimmer", "%"),
+  "climate.wohnzimmer": st("heat", "Thermostat WZ", "", { current_temperature: 21.4, temperature: 22 }),
+};
+
 const params = new URLSearchParams(location.search);
 const count = Number(params.get("n") ?? 50);
 
 const ramp: PlanData = {
-  id: "example_ramp", name: "Beispiel: Rampe", version: 1, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
+  id: "example_ramp", name: "Beispiel: Rampe", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
   blocks: [
     { id: "in", type: "IN_REAL", x: 40, y: 80, params: { entity_id: "input_number.yaac_test_in" } },
     { id: "ramp", type: "RAMP", x: 200, y: 80, params: {} },
@@ -29,6 +47,7 @@ const themeParam = theme === "dark" || theme === "light" || theme === "auto" ? t
 const api = new MockApi([demo, ramp]);
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
+panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES };
 if (themeParam) panel.themeMode = themeParam;
 (window as unknown as { yaac: unknown }).yaac = { api, panel };
 

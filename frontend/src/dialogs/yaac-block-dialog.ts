@@ -1,0 +1,162 @@
+/** Parameter dialog generated from the catalog: params, input constants, entity picker and comment. */
+
+import { html, LitElement, nothing } from "lit";
+import { property, state } from "lit/decorators.js";
+import { attributeNames, entityRole, type HassStates } from "../model/entities";
+import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
+import { N_INPUTS, type BlockData, type CatalogEntry, type Value } from "../model/types";
+import { dialogStyles } from "./dialog-styles";
+import "./yaac-entity-picker";
+
+export interface BlockDialogResult {
+  params: Record<string, Value>;
+  comment: string;
+}
+
+export class YaacBlockDialog extends LitElement {
+  @property({ attribute: false }) block!: BlockData;
+  @property({ attribute: false }) entry!: CatalogEntry;
+  /** Inputs driven by a wire (their constant is shown disabled). */
+  @property({ attribute: false }) wired: Set<string> = new Set();
+  @property({ attribute: false }) states: HassStates = {};
+
+  @state() private raw: Record<string, string | boolean> = {};
+  @state() private comment = "";
+  private fields: ParamField[] = [];
+
+  static styles = dialogStyles;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.fields = paramFields(this.entry, this.block.params);
+    const p = this.block.params;
+    const raw: Record<string, string | boolean> = {};
+    for (const f of this.fields) {
+      const has = Object.prototype.hasOwnProperty.call(p, f.key);
+      const v = has ? p[f.key] : f.default;
+      if (f.kind === "bool") raw[f.key] = !!v;
+      else if (f.kind === "optional") raw[f.key] = v === null || v === undefined ? "" : f.type === "BOOL" ? String(!!v) : formatValue(v);
+      else if (f.kind === "number") raw[f.key] = has ? formatValue(v) : "";
+      else raw[f.key] = String(v ?? "");
+    }
+    this.raw = raw;
+    this.comment = this.block.comment ?? "";
+    this.addEventListener("keydown", this.onKey);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.removeEventListener("keydown", this.onKey);
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Escape") this.close();
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !(e.composedPath()[0] instanceof HTMLTextAreaElement))) {
+      e.preventDefault();
+      this.apply();
+    }
+  };
+
+  private parsed() {
+    return this.fields.map((f) => ({ f, r: parseField(f, this.raw[f.key]) }));
+  }
+
+  private apply(): void {
+    const res = this.parsed();
+    if (res.some(({ r }) => !r.ok)) return;
+    // input count of variadic blocks is changed on the canvas, not here
+    const params: Record<string, Value> = N_INPUTS in this.block.params ? { [N_INPUTS]: this.block.params[N_INPUTS] } : {};
+    for (const { f, r } of res) {
+      if (f.input && this.wired.has(f.key)) {
+        // keep a constant hidden by a wire as it was
+        if (f.key in this.block.params) params[f.key] = this.block.params[f.key];
+      } else if (r.ok && r.value !== undefined) params[f.key] = r.value;
+    }
+    const detail: BlockDialogResult = { params, comment: this.comment.trim() };
+    this.dispatchEvent(new CustomEvent("apply", { detail }));
+  }
+
+  private close(): void {
+    this.dispatchEvent(new CustomEvent("close"));
+  }
+
+  private set(key: string, v: string | boolean): void {
+    this.raw = { ...this.raw, [key]: v };
+  }
+
+  private renderInput(f: ParamField, error: string | undefined) {
+    const v = this.raw[f.key];
+    const disabled = f.input && this.wired.has(f.key);
+    const text = (e: Event) => this.set(f.key, (e.target as HTMLInputElement).value);
+    if (f.kind === "entity") {
+      return html`<yaac-entity-picker .value=${String(v)} .states=${this.states} .entityRole=${entityRole(this.entry)}
+        @change=${(e: CustomEvent<{ value: string }>) => this.set(f.key, e.detail.value)}></yaac-entity-picker>`;
+    }
+    if (f.kind === "bool") {
+      return html`<label class="check"><input type="checkbox" .checked=${!!v} ?disabled=${disabled}
+        @change=${(e: Event) => this.set(f.key, (e.target as HTMLInputElement).checked)} />${v ? "1 (an)" : "0 (aus)"}</label>`;
+    }
+    if (f.kind === "optional" && f.type === "BOOL") {
+      return html`<select .value=${String(v)} @change=${text}>
+        <option value="" ?selected=${v === ""}>leer: letzten Wert halten</option>
+        <option value="false" ?selected=${v === "false"}>0 (aus)</option>
+        <option value="true" ?selected=${v === "true"}>1 (an)</option></select>`;
+    }
+    if (f.kind === "text" && f.key === "attribute") {
+      const entity = String(this.raw.entity_id ?? "");
+      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="attrs" .value=${String(v)} placeholder="leer = Zustand" @input=${text} />
+        <datalist id="attrs">${attributeNames(this.states, entity).map((a) => html`<option value=${a}></option>`)}</datalist>`;
+    }
+    const placeholder =
+      f.kind === "optional" ? "leer: letzten Wert halten" : f.kind === "number" ? `Standard ${formatValue(f.default)}` : "";
+    return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${error ? "bad" : ""} inputmode=${f.kind === "text" ? "text" : "decimal"}
+      .value=${String(v)} placeholder=${disabled ? "verdrahtet" : placeholder} ?disabled=${disabled} @input=${text} />`;
+  }
+
+  private renderField(f: ParamField, error: string | undefined) {
+    const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
+    return html`<div class="row">
+      <label title=${f.key}>${f.key}${unit}</label>
+      <div>
+        ${this.renderInput(f, error)}
+        ${error ? html`<div class="err">${error}</div>` : nothing}
+        ${f.desc ? html`<div class="help">${f.desc}${f.input && this.wired.has(f.key) ? " · verdrahtet" : ""}</div>` : nothing}
+      </div>
+    </div>`;
+  }
+
+  render() {
+    const e = this.entry;
+    const res = this.parsed();
+    const err = new Map(res.map(({ f, r }) => [f.key, r.ok ? undefined : r.error]));
+    const params = this.fields.filter((f) => !f.input);
+    const inputs = this.fields.filter((f) => f.input);
+    const invalid = res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
+    return html`
+      <div class="card" tabindex="-1" role="dialog" aria-label="Eigenschaften ${this.block.id}" @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+        <header>
+          <span class="badge" style="background:${e.color}">${e.symbol}</span>
+          <div><h2>${e.title}</h2><div class="sub">${this.block.id} · ${e.type}</div></div>
+        </header>
+        <div class="body">
+          ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
+          ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          <h3>Kommentar</h3>
+          <textarea rows="2" placeholder="Wird unter dem Baustein angezeigt" .value=${this.comment}
+            @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
+        </div>
+        <footer>
+          <button @click=${() => this.close()}>Abbrechen</button>
+          <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>Übernehmen</button>
+        </footer>
+      </div>`;
+  }
+
+  protected firstUpdated(): void {
+    this.renderRoot.querySelector<HTMLElement>(".card")?.focus();
+  }
+}
+
+customElements.define("yaac-block-dialog", YaacBlockDialog);

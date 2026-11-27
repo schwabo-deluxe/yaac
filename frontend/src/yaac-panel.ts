@@ -6,8 +6,13 @@ import { ApiError, HassApi, type YaacApi } from "./api/api";
 import "./canvas/yaac-canvas";
 import type { YaacCanvas } from "./canvas/yaac-canvas";
 import "./canvas/yaac-library";
+import "./dialogs/yaac-block-dialog";
+import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
+import "./dialogs/yaac-plan-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
+import type { HassStates } from "./model/entities";
+import type { PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
 import { emptyPlan, type CatalogEntry, type PlanSummary } from "./model/types";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
@@ -15,7 +20,10 @@ import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMod
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
   themes?: { darkMode?: boolean };
+  states?: HassStates;
 }
+
+type Dialog = { kind: "block"; id: string } | { kind: "plan" } | null;
 
 const STATUS_TEXT: Record<string, string> = {
   running: "Läuft",
@@ -36,6 +44,7 @@ export class YaacPanel extends LitElement {
   @state() private editor?: Editor;
   @state() private message = "";
   @state() private messageKind: "ok" | "error" = "ok";
+  @state() private dialog: Dialog = null;
   @property({ attribute: false }) themeMode: ThemeMode = loadMode();
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private loaded = false;
@@ -47,7 +56,7 @@ export class YaacPanel extends LitElement {
   static styles = [
     themeStyles,
     css`
-      :host { display: flex; flex-direction: column; height: 100%; color: var(--yaac-text);
+      :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; box-sizing: border-box; overflow: hidden; color: var(--yaac-text);
         font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased; }
       .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex-shrink: 0;
         position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
@@ -88,7 +97,7 @@ export class YaacPanel extends LitElement {
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
       .toast.error { background: #b91c1c; }
       @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } }
-      .main { display: flex; flex: 1; min-height: 0; position: relative; }
+      .main { display: flex; flex: 1; min-height: 0; position: relative; overflow: hidden; }
       yaac-canvas { flex: 1; }
       @media (max-width: 760px) {
         yaac-library { display: none; }
@@ -138,6 +147,7 @@ export class YaacPanel extends LitElement {
 
   private setEditor(ed: Editor): void {
     this.unsub?.();
+    this.dialog = null;
     this.editor = ed;
     this.unsub = ed.onChange(() => this.requestUpdate());
     void this.updateComplete.then(() => this.canvas?.fit());
@@ -171,6 +181,39 @@ export class YaacPanel extends LitElement {
     }
   }
 
+  private editBlock(id: string | null): void {
+    if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
+  }
+
+  private closeDialog(): void {
+    this.dialog = null;
+    this.canvas?.focus();
+  }
+
+  private renderDialog() {
+    const ed = this.editor;
+    const d = this.dialog;
+    if (!ed || !d) return "";
+    if (d.kind === "plan") {
+      return html`<yaac-plan-dialog .plan=${ed.model.plan} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
+        @close=${() => this.closeDialog()}
+        @apply=${(e: CustomEvent<PlanSettings>) => {
+          ed.setPlanSettings(e.detail);
+          this.closeDialog();
+        }}></yaac-plan-dialog>`;
+    }
+    const b = ed.model.block(d.id);
+    const entry = b && ed.model.catalog.get(b.type);
+    if (!b || !entry) return "";
+    const wired = new Set(ed.model.plan.wires.filter((w) => w.to[0] === b.id).map((w) => w.to[1]));
+    return html`<yaac-block-dialog .block=${b} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}}
+      @close=${() => this.closeDialog()}
+      @apply=${(e: CustomEvent<BlockDialogResult>) => {
+        ed.updateBlock(b.id, e.detail);
+        this.closeDialog();
+      }}></yaac-block-dialog>`;
+  }
+
   private notify(text: string, kind: "ok" | "error" = "ok"): void {
     this.message = text;
     this.messageKind = kind;
@@ -198,16 +241,21 @@ export class YaacPanel extends LitElement {
         <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC</span></div>
         <div class="select">
           <select title="Plan wählen" @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
-            ${this.plans.map((p) => html`<option value=${p.id} ?selected=${p.id === id}>${p.name || p.id}</option>`)}
+            ${this.plans.map(
+              (p) => html`<option value=${p.id} ?selected=${p.id === id}>${(p.id === id ? ed!.model.plan.name : p.name) || p.id}</option>`,
+            )}
             ${ed && !summary ? html`<option selected value="">${ed.model.plan.name} (neu)</option>` : ""}
           </select>
         </div>
         <div class="group">
           <button title="Neuer Plan" @click=${() => this.newPlan()}>${icon("file")}<span class="label">Neu</span></button>
+          <button title="Planeinstellungen" ?disabled=${!ed} @click=${() => (this.dialog = { kind: "plan" })}>${icon("gear")}</button>
         </div>
         <div class="group">
           <button title="Rückgängig (Strg+Z)" ?disabled=${!ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
           <button title="Wiederholen (Strg+Y)" ?disabled=${!ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
+          <button title="Eigenschaften (Doppelklick, Enter)" ?disabled=${!ed?.singleBlock}
+            @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
           <button title="Auswahl löschen (Entf)" ?disabled=${!ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
@@ -223,7 +271,8 @@ export class YaacPanel extends LitElement {
           ${icon("save")}<span class="label">Speichern</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
         </button>
       </div>
-      <div class="main" @keydown=${(e: KeyboardEvent) => {
+      <div class="main" @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
+        @keydown=${(e: KeyboardEvent) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
           void this.save();
@@ -231,6 +280,7 @@ export class YaacPanel extends LitElement {
       }}>
         <yaac-library .catalog=${this.catalog}></yaac-library>
         <yaac-canvas .editor=${ed}></yaac-canvas>
+        ${this.renderDialog()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;
   }

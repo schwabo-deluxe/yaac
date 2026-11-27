@@ -13,8 +13,12 @@ COMMON_PORTS: dict[str, str] = {
     "IN": "Eingang",
     "IN1": "Eingang 1",
     "IN2": "Eingang 2",
-    "IN3": "Eingang 3 (offen = neutral)",
-    "IN4": "Eingang 4 (offen = neutral)",
+    "IN3": "Eingang 3",
+    "IN4": "Eingang 4",
+    "IN5": "Eingang 5",
+    "IN6": "Eingang 6",
+    "IN7": "Eingang 7",
+    "IN8": "Eingang 8",
     "OUT": "Ergebnis",
     "Q": "Ausgang",
     "ET": "Abgelaufene Zeit in Sekunden",
@@ -130,16 +134,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {"eps": "Erlaubte Abweichung (0 = exakt gleich)"},
     },
     # -- math -----------------------------------------------------------------
-    "ADD": {"title": "Addition", "text": "OUT = IN1 + IN2.", "ports": {}},
+    "ADD": {"title": "Addition", "text": "Summe aller Eingänge.", "ports": {}},
     "SUB": {"title": "Subtraktion", "text": "OUT = IN1 − IN2.", "ports": {}},
-    "MUL": {"title": "Multiplikation", "text": "OUT = IN1 × IN2.", "ports": {}},
+    "MUL": {
+        "title": "Multiplikation",
+        "text": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
+        "ports": {},
+    },
     "DIV": {
         "title": "Division",
         "text": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
         "ports": {"IN1": "Dividend", "IN2": "Divisor"},
     },
-    "MIN": {"title": "Minimum", "text": "Der kleinere der beiden Eingänge.", "ports": {}},
-    "MAX": {"title": "Maximum", "text": "Der größere der beiden Eingänge.", "ports": {}},
+    "MIN": {"title": "Minimum", "text": "Der kleinste aller Eingänge.", "ports": {}},
+    "MAX": {"title": "Maximum", "text": "Der größte aller Eingänge.", "ports": {}},
     "LIMIT": {
         "title": "Begrenzer",
         "text": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
@@ -165,13 +173,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         },
     },
     "RAMP": {
-        "title": "Rampe",
-        "text": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher, "
-        "z. B. für sanftes Dimmen oder Sollwertrampen.",
+        "title": "Zeitrampe",
+        "text": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens "
+        "UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes "
+        "Dimmen oder Sollwertrampen. 0 = springt sofort.",
         "ports": {
             "IN": "Zielwert",
-            "RATE_UP": "Max. Anstieg pro Sekunde",
-            "RATE_DOWN": "Max. Abfall pro Sekunde",
+            "UP": "Max. Anstieg innerhalb von T_UP",
+            "T_UP": "Zeit für den Anstieg UP in Sekunden",
+            "DOWN": "Max. Abfall innerhalb von T_DOWN",
+            "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
             "RESET": "Springt sofort auf den Zielwert",
             "OUT": "Aktueller Rampenwert",
             "BUSY": "Wahr, solange die Rampe läuft",
@@ -212,8 +223,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- select ---------------------------------------------------------------
     "SEL": {
         "title": "Auswahl",
-        "text": "OUT = IN1, wenn G wahr ist, sonst IN0.",
-        "ports": {"G": "Umschalter", "IN0": "Wert bei G = falsch", "IN1": "Wert bei G = wahr"},
+        "text": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen "
+        "Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+        "ports": {
+            "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
+            **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},
+        },
     },
 }
 

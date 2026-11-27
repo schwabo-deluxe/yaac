@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import math
 from typing import cast
 
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
 
 R = PortType.REAL
+MAX_INPUTS = 8
+INS = [f"IN{i}" for i in range(1, MAX_INPUTS + 1)]
 
 
 def _f(inp: Inputs, port: str) -> float:
@@ -14,11 +17,12 @@ def _f(inp: Inputs, port: str) -> float:
 
 @register("ADD", "math", "+")
 class Add(Block):
-    inputs = {"IN1": R, "IN2": R}
+    inputs = dict.fromkeys(INS, R)
+    variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": _f(inp, "IN1") + _f(inp, "IN2")}
+        return {"OUT": math.fsum(cast(list[float], list(inp.values())))}
 
 
 @register("SUB", "math", "−")
@@ -32,12 +36,13 @@ class Sub(Block):
 
 @register("MUL", "math", "×")
 class Mul(Block):
-    inputs = {"IN1": R, "IN2": R}
+    inputs = dict.fromkeys(INS, R)
+    variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
-    input_defaults = {"IN1": 1.0, "IN2": 1.0}
+    input_defaults = dict.fromkeys(INS, 1.0)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": _f(inp, "IN1") * _f(inp, "IN2")}
+        return {"OUT": math.prod(cast(list[float], list(inp.values())))}
 
 
 @register("DIV", "math", "÷")
@@ -55,20 +60,22 @@ class Div(Block):
 
 @register("MIN", "math", "MIN")
 class Min(Block):
-    inputs = {"IN1": R, "IN2": R}
+    inputs = dict.fromkeys(INS, R)
+    variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": min(_f(inp, "IN1"), _f(inp, "IN2"))}
+        return {"OUT": min(cast(list[float], list(inp.values())))}
 
 
 @register("MAX", "math", "MAX")
 class Max(Block):
-    inputs = {"IN1": R, "IN2": R}
+    inputs = dict.fromkeys(INS, R)
+    variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": max(_f(inp, "IN1"), _f(inp, "IN2"))}
+        return {"OUT": max(cast(list[float], list(inp.values())))}
 
 
 @register("LIMIT", "math", "LIMIT")

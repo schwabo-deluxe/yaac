@@ -13,6 +13,9 @@ Outputs = dict[str, Value]
 
 REGISTRY: dict[str, type[Block]] = {}
 
+# Param holding the number of used inputs of a variadic block.
+N_INPUTS = "n_inputs"
+
 CATEGORY_COLORS: dict[str, str] = {
     "io": "#4caf50",
     "logic": "#2196f3",
@@ -31,8 +34,10 @@ COMMON_META: dict[str, dict[str, Any]] = {
     "TI": {"unit": "s", "min": 0, "desc": "integral time, 0 = off"},
     "TD": {"unit": "s", "min": 0, "desc": "derivative time"},
     "T": {"unit": "s", "min": 0, "desc": "time constant"},
-    "RATE_UP": {"unit": "1/s", "min": 0, "desc": "max rise per second, 0 = jump"},
-    "RATE_DOWN": {"unit": "1/s", "min": 0, "desc": "max fall per second, 0 = jump"},
+    "UP": {"min": 0, "desc": "max rise within T_UP, 0 = jump"},
+    "T_UP": {"unit": "s", "min": 0, "desc": "time for UP, 0 = jump"},
+    "DOWN": {"min": 0, "desc": "max fall within T_DOWN, 0 = jump"},
+    "T_DOWN": {"unit": "s", "min": 0, "desc": "time for DOWN, 0 = jump"},
     "cycle_s": {"unit": "s", "min": 0.01, "desc": "sample interval"},
     "step_s": {"unit": "s", "min": 0.01, "desc": "update interval while moving"},
     "entity_id": {"kind": "entity", "desc": "Home Assistant entity"},
@@ -50,6 +55,9 @@ class Block:
     ``params`` holds non-port parameters with defaults. Unwired inputs take
     ``params[<port>]`` from the plan, else ``input_defaults``, else the type default.
     With ``handles_invalid`` False, any invalid (None) input makes all outputs invalid.
+
+    ``variadic = (min, max)``: only the first ``params["n_inputs"]`` (default ``min``)
+    of the declared ``inputs`` exist on an instance; ``execute`` sees only those.
     """
 
     type_name: ClassVar[str] = ""
@@ -62,6 +70,7 @@ class Block:
     input_defaults: ClassVar[dict[str, Value]] = {}
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
+    variadic: ClassVar[tuple[int, int] | None] = None
 
     def __init__(
         self,
@@ -71,7 +80,25 @@ class Block:
     ) -> None:
         self.id = block_id
         self.p: dict[str, Any] = {**self.params, **(params or {})}
+        self.in_ports = type(self).input_ports(self.p)
         self._scheduler = scheduler
+
+    @classmethod
+    def input_count(cls, params: dict[str, Any]) -> int:
+        """Number of used inputs (clamped; ``validate`` reports bad values)."""
+        if cls.variadic is None:
+            return len(cls.inputs)
+        lo, hi = cls.variadic
+        raw = params.get(N_INPUTS, lo)
+        n = raw if isinstance(raw, int) and not isinstance(raw, bool) else lo
+        return min(max(n, lo), hi)
+
+    @classmethod
+    def input_ports(cls, params: dict[str, Any]) -> dict[str, PortType]:
+        """Inputs of an instance with these params."""
+        if cls.variadic is None:
+            return cls.inputs
+        return dict(list(cls.inputs.items())[: cls.input_count(params)])
 
     def schedule(self, seconds: float) -> None:
         """Wake this block (re-execute) after ``seconds``; replaces a pending wake-up."""
@@ -100,6 +127,11 @@ class Block:
             "params": dict(cls.params),
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},
+            **(
+                {"variadic": {"min": cls.variadic[0], "max": cls.variadic[1]}}
+                if cls.variadic
+                else {}
+            ),
         }
 
 

@@ -43,9 +43,9 @@ def test_base_execute_not_implemented() -> None:
     [
         ("AND", {}, True),  # unwired inputs are neutral
         ("AND", {"IN1": True, "IN2": False}, False),
-        ("AND", {"IN1": True, "IN2": True, "IN3": True, "IN4": True}, True),
+        ("AND", {"IN1": True, "IN2": True, "IN3": True, "IN4": True, "n_inputs": 4}, True),
         ("OR", {}, False),
-        ("OR", {"IN3": True}, True),
+        ("OR", {"IN3": True, "n_inputs": 3}, True),
         ("NOT", {}, True),
         ("NOT", {"IN": True}, False),
         ("XOR", {"IN1": True}, True),
@@ -70,8 +70,9 @@ def test_base_execute_not_implemented() -> None:
         ("LIMIT", {"IN": 5, "MIN": 10, "MAX": 20}, 10.0),
         ("LIMIT", {"IN": 15, "MIN": 10, "MAX": 20}, 15.0),
         ("LIMIT", {"IN": 5, "MIN": 20, "MAX": 10}, None),
-        ("SEL", {"G": False, "IN0": 1, "IN1": 2}, 1.0),
-        ("SEL", {"G": True, "IN0": 1, "IN1": 2}, 2.0),
+        ("SEL", {"K": 0, "IN0": 1, "IN1": 2}, 1.0),
+        ("SEL", {"K": 1, "IN0": 1, "IN1": 2}, 2.0),
+        ("SEL", {"K": 7, "IN0": 1, "IN1": 2}, 2.0),
         ("CONST", {"value": 7}, 7.0),
         ("CONST", {}, 0.0),
         ("CONST_BOOL", {"value": True}, True),
@@ -81,3 +82,33 @@ def test_block_truth_table(block: str, params: dict[str, Any], expected: Any) ->
     result = calc(block, params)
     assert result == expected
     assert type(result) is type(expected)
+
+
+@pytest.mark.parametrize(
+    ("block", "params", "expected"),
+    [
+        ("ADD", {"n_inputs": 4, "IN1": 1, "IN2": 2, "IN3": 3, "IN4": 4}, 10.0),
+        ("ADD", {"n_inputs": 3, "IN1": 1, "IN2": 2}, 3.0),  # open IN3 counts 0
+        ("MUL", {"n_inputs": 3, "IN1": 2, "IN2": 3, "IN3": 4}, 24.0),
+        ("MUL", {"n_inputs": 3, "IN1": 2, "IN2": 3}, 6.0),  # open IN3 counts 1
+        ("MIN", {"n_inputs": 3, "IN1": 5, "IN2": 7, "IN3": -2}, -2.0),
+        ("MAX", {"n_inputs": 5, "IN1": 5, "IN2": 7, "IN5": 9}, 9.0),
+        ("MAX", {"IN1": -5, "IN2": -7}, -5.0),  # default: two inputs, no hidden 0
+        ("AND", {"n_inputs": 3, "IN3": False}, False),
+        ("OR", {"n_inputs": 8, "IN8": True}, True),
+    ],
+)
+def test_variadic_blocks(block: str, params: dict[str, Any], expected: Any) -> None:
+    assert calc(block, params) == expected
+
+
+def test_variadic_ports_and_catalog() -> None:
+    cls = REGISTRY["MIN"]
+    assert list(cls.input_ports({})) == ["IN1", "IN2"]
+    assert list(cls.input_ports({"n_inputs": 4})) == ["IN1", "IN2", "IN3", "IN4"]
+    assert cls.input_count({"n_inputs": 99}) == 8  # clamped, validate reports it
+    assert cls.input_count({"n_inputs": "x"}) == 2
+    entry = next(c for c in catalog() if c["type"] == "ADD")
+    assert entry["variadic"] == {"min": 2, "max": 8}
+    assert "variadic" not in next(c for c in catalog() if c["type"] == "SUB")
+    assert "n_inputs" not in entry["params"]

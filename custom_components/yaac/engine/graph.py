@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..blocks.base import get_block_class
+from ..blocks.base import N_INPUTS, get_block_class
 from .types import PortType, coerce, compatible
 
 MODES = ("event", "cycle")
-FORMAT_VERSION = 1
+FORMAT_VERSION = 3
 
 
 class ValidationError(Exception):
@@ -28,6 +28,7 @@ class BlockSpec:
     y: float = 0.0
     params: dict[str, Any] = field(default_factory=dict)
     neg: list[str] = field(default_factory=list)  # negated BOOL inputs
+    comment: str = ""  # editor note shown under the block, ignored by the engine
 
 
 @dataclass
@@ -71,6 +72,7 @@ class Plan:
                         y=float(b.get("y", 0)),
                         params=dict(b.get("params", {})),
                         neg=[str(n) for n in b.get("neg", [])],
+                        comment=str(b.get("comment") or ""),
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -115,15 +117,121 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
     out: dict[str, Any] = {"id": b.id, "type": b.type, "x": b.x, "y": b.y, "params": dict(b.params)}
     if b.neg:
         out["neg"] = list(b.neg)
+    if b.comment:
+        out["comment"] = b.comment
     return out
 
 
 def migrate(data: dict[str, Any]) -> dict[str, Any]:
-    """Upgrade a stored plan dict to FORMAT_VERSION (no migrations exist yet)."""
+    """Upgrade a stored plan dict to FORMAT_VERSION."""
     version = int(data.get("version", 1))
     if version > FORMAT_VERSION:
         raise ValidationError([f"plan format {version} is newer than supported {FORMAT_VERSION}"])
+    if version < 2:
+        data = _migrate_v2(data)
+    if version < 3:
+        data = _migrate_v3(data)
     return {**data, "version": FORMAT_VERSION}
+
+
+_V3_RAMP = {"RATE_UP": ("UP", "T_UP"), "RATE_DOWN": ("DOWN", "T_DOWN")}
+
+
+def _migrate_v3(data: dict[str, Any]) -> dict[str, Any]:
+    """v3: RAMP rates "per second" became "UP in T_UP seconds" (T defaults to 1 s);
+    SEL's BOOL switch G became the REAL index K (a wired G gets a B2R in between)."""
+    data = _migrate_v3_sel(data)
+    ramps = {
+        str(b.get("id"))
+        for b in data.get("blocks", [])
+        if isinstance(b, dict) and b.get("type") == "RAMP"
+    }
+    blocks = []
+    for b in data.get("blocks", []):
+        if isinstance(b, dict) and str(b.get("id")) in ramps:
+            params = dict(b.get("params") or {})
+            for old, (new, _) in _V3_RAMP.items():
+                if old in params:
+                    params[new] = params.pop(old)
+            b = {**b, "params": params}
+        blocks.append(b)
+    wires = []
+    for w in data.get("wires", []):
+        try:
+            if str(w["to"][0]) in ramps and w["to"][1] in _V3_RAMP:
+                w = {**w, "to": [w["to"][0], _V3_RAMP[w["to"][1]][0]]}
+        except (KeyError, TypeError, IndexError):
+            pass  # malformed, reported by from_dict
+        wires.append(w)
+    return {**data, "blocks": blocks, "wires": wires}
+
+
+def _migrate_v3_sel(data: dict[str, Any]) -> dict[str, Any]:
+    raw = [b for b in data.get("blocks", []) if isinstance(b, dict)]
+    sels = {str(b.get("id")): b for b in raw if b.get("type") == "SEL"}
+    if not sels:
+        return data
+    ids = {str(b.get("id")) for b in raw}
+    blocks = [
+        {
+            **b,
+            "params": {
+                ("K" if k == "G" else k): (1.0 if v is True else 0.0 if v is False else v)
+                for k, v in (b.get("params") or {}).items()
+            },
+        }
+        if str(b.get("id")) in sels
+        else b
+        for b in data.get("blocks", [])
+    ]
+    wires = []
+    for w in data.get("wires", []):
+        try:
+            sid, port = str(w["to"][0]), w["to"][1]
+        except (KeyError, TypeError, IndexError):
+            wires.append(w)  # malformed, reported by from_dict
+            continue
+        if sid in sels and port == "G":
+            conv = f"{sid}_g"
+            while conv in ids:
+                conv += "_"
+            ids.add(conv)
+            s = sels[sid]
+            blocks.append(
+                {
+                    "id": conv,
+                    "type": "B2R",
+                    "x": s.get("x", 0) - 80,
+                    "y": s.get("y", 0),
+                    "params": {},
+                }
+            )
+            wires.append({**w, "to": [conv, "IN"]})
+            wires.append({"from": [conv, "OUT"], "to": [sid, "K"]})
+        else:
+            wires.append(w)
+    return {**data, "blocks": blocks, "wires": wires}
+
+
+def _migrate_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2: AND/OR had four fixed inputs and now start with two; keep the used ones."""
+    blocks = [dict(b) if isinstance(b, dict) else b for b in data.get("blocks", [])]
+    used: dict[str, set[str]] = {}
+    for w in data.get("wires", []):
+        try:
+            used.setdefault(str(w["to"][0]), set()).add(str(w["to"][1]))
+        except (KeyError, TypeError, IndexError):
+            continue  # malformed, reported by from_dict
+    for b in blocks:
+        if not isinstance(b, dict) or b.get("type") not in ("AND", "OR"):
+            continue
+        params = dict(b.get("params") or {})
+        ports = used.get(str(b.get("id")), set()) | set(params) | set(b.get("neg") or [])
+        n = max([2] + [int(p[2:]) for p in ports if p in ("IN3", "IN4")])
+        if n > 2:
+            params[N_INPUTS] = n
+            b["params"] = params
+    return {**data, "blocks": blocks}
 
 
 def topo_sort(ids: list[str], edges: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
@@ -163,16 +271,21 @@ def validate(plan: Plan) -> list[str]:
         if cls is None:
             errors.append(f"block {b.id!r}: unknown type {b.type!r}")
             continue
+        ins = cls.input_ports(b.params)
         for key, val in b.params.items():
-            if key in cls.inputs:
+            if key in ins:
                 try:
-                    coerce(cls.inputs[key], val)
+                    coerce(ins[key], val)
                 except (TypeError, ValueError):
                     errors.append(f"block {b.id!r}: bad constant for {key!r}: {val!r}")
+            elif key == N_INPUTS and cls.variadic is not None:
+                lo, hi = cls.variadic
+                if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
+                    errors.append(f"block {b.id!r}: {N_INPUTS} must be an integer {lo}..{hi}")
             elif key not in cls.params:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
         for port in b.neg:
-            if cls.inputs.get(port) is not PortType.BOOL:
+            if ins.get(port) is not PortType.BOOL:
                 errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")
 
     drivers: set[tuple[str, str]] = set()
@@ -189,13 +302,14 @@ def validate(plan: Plan) -> list[str]:
         if w.src_port not in src_cls.outputs:
             errors.append(f"{label}: {w.src_port!r} is not an output of {src.type}")
             continue
-        if w.dst_port not in dst_cls.inputs:
+        dst_ins = dst_cls.input_ports(dst.params)
+        if w.dst_port not in dst_ins:
             errors.append(f"{label}: {w.dst_port!r} is not an input of {dst.type}")
             continue
-        if not compatible(src_cls.outputs[w.src_port], dst_cls.inputs[w.dst_port]):
+        if not compatible(src_cls.outputs[w.src_port], dst_ins[w.dst_port]):
             errors.append(
                 f"{label}: type mismatch {src_cls.outputs[w.src_port].value}"
-                f" -> {dst_cls.inputs[w.dst_port].value}"
+                f" -> {dst_ins[w.dst_port].value}"
             )
             continue
         if (w.dst, w.dst_port) in drivers:

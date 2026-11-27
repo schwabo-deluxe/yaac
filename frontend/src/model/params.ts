@@ -1,0 +1,233 @@
+/** Generic parameter editing from catalog metadata: fields, parsing, constants, commands. Pure, no DOM. */
+
+import type { Command, PlanModel } from "./plan-model";
+import { inputCount, inputsOf } from "./geometry";
+import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value } from "./types";
+import { Batch, ChangeWires, driverOf } from "./wiring";
+
+/**
+ * ``entity``: entity picker, ``bool``/``number``/``text``: plain inputs,
+ * ``optional``: value or empty (= null), typed by ``type`` (e.g. OUT fallback).
+ */
+export type FieldKind = "entity" | "bool" | "number" | "text" | "optional";
+
+export interface ParamField {
+  key: string;
+  kind: FieldKind;
+  /** Value type for bool/number/optional fields. */
+  type?: PortType;
+  default: Value;
+  meta: ParamMeta;
+  desc: string;
+  /** Constant of an input port (only used while the input is unwired). */
+  input: boolean;
+}
+
+export function typeDefault(t: PortType): Value {
+  return t === "BOOL" ? false : 0;
+}
+
+function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kind" | "type"> {
+  if (meta.kind === "entity" || key === "entity_id") return { kind: "entity" };
+  if (typeof def === "boolean") return { kind: "bool", type: "BOOL" };
+  if (typeof def === "number") return { kind: "number", type: "REAL" };
+  if (def === null) return { kind: "optional" };
+  return { kind: "text" };
+}
+
+/** Editable fields of a block: parameters first, then constants of its inputs. */
+export function paramFields(entry: CatalogEntry, params: Record<string, Value> = {}): ParamField[] {
+  const valueType = (Object.values(entry.inputs)[0] ?? "REAL") as PortType;
+  const fields: ParamField[] = Object.entries(entry.params).map(([key, def]) => {
+    const meta = entry.meta[key] ?? {};
+    const k = kindOf(key, def, meta);
+    return {
+      key,
+      ...k,
+      type: k.kind === "optional" ? valueType : k.type,
+      default: def,
+      meta,
+      desc: entry.port_desc[key] ?? meta.desc ?? "",
+      input: false,
+    };
+  });
+  for (const [key, type] of Object.entries(inputsOf(entry, params))) {
+    fields.push({
+      key,
+      kind: type === "BOOL" ? "bool" : "number",
+      type,
+      default: entry.input_defaults[key] ?? typeDefault(type),
+      meta: entry.meta[key] ?? {},
+      desc: entry.port_desc[key] ?? "",
+      input: true,
+    });
+  }
+  return fields;
+}
+
+/** Parse a German or English number ("1,5" or "1.5"); null if not a finite number. */
+export function parseNumber(raw: string): number | null {
+  const s = raw.trim().replace(",", ".");
+  if (!s || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+export type Parsed = { ok: true; value: Value | undefined } | { ok: false; error: string };
+
+/**
+ * Convert raw dialog input to a stored value. ``undefined`` means "use the default"
+ * (the key is dropped from ``params``), so plans only store what differs.
+ */
+export function parseField(f: ParamField, raw: string | boolean): Parsed {
+  let value: Value;
+  if (f.kind === "bool") value = !!raw;
+  else if (f.kind === "entity" || f.kind === "text") value = String(raw).trim();
+  else {
+    const s = String(raw).trim();
+    if (f.kind === "optional" && !s) return { ok: true, value: undefined };
+    if (f.kind === "optional" && f.type === "BOOL") value = s === "true" || s === "1";
+    else {
+      if (!s && f.kind === "number") return { ok: true, value: undefined };
+      const n = parseNumber(s);
+      if (n === null) return { ok: false, error: "Keine Zahl" };
+      if (f.meta.min !== undefined && n < f.meta.min) return { ok: false, error: `Mindestens ${f.meta.min}` };
+      if (f.meta.max !== undefined && n > f.meta.max) return { ok: false, error: `Höchstens ${f.meta.max}` };
+      value = n;
+    }
+  }
+  return { ok: true, value: value === f.default ? undefined : value };
+}
+
+/** Display text of a value in an input (German decimal comma is accepted on input, dot shown). */
+export function formatValue(v: Value | undefined): string {
+  if (v === undefined || v === null) return "";
+  if (typeof v === "boolean") return v ? "1" : "0";
+  if (typeof v === "number") return String(Number(v.toPrecision(6)));
+  return v;
+}
+
+/** Effective constant of an input port and whether it is set explicitly on the block. */
+export function constantOf(m: PlanModel, id: string, port: string): { value: Value; explicit: boolean; type: PortType } | null {
+  const b = m.block(id);
+  const e = b && m.catalog.get(b.type);
+  const type = b && inputsOf(e, b.params)[port];
+  if (!b || !e || !type) return null;
+  const explicit = Object.prototype.hasOwnProperty.call(b.params, port);
+  const value = explicit ? b.params[port] : (e.input_defaults[port] ?? typeDefault(type));
+  return { value, explicit, type };
+}
+
+/** Unwired inputs of a block (where a constant applies). */
+export function openInputs(m: PlanModel, b: BlockData): string[] {
+  const e = m.catalog.get(b.type);
+  return Object.keys(inputsOf(e, b.params)).filter((p) => !driverOf(m, b.id, p));
+}
+
+// -- commands ---------------------------------------------------------------
+
+export interface BlockPatch {
+  params?: Record<string, Value>;
+  comment?: string;
+  neg?: string[];
+}
+
+/** Replace params and/or comment of one block. */
+export class UpdateBlock implements Command {
+  label = "Eigenschaften";
+  private before: BlockPatch = {};
+
+  constructor(
+    readonly id: string,
+    readonly patch: BlockPatch,
+  ) {}
+
+  private apply(m: PlanModel, p: BlockPatch): void {
+    const b = m.block(this.id);
+    if (!b) return;
+    if (p.params) b.params = structuredClone(p.params);
+    if (p.comment !== undefined) {
+      if (p.comment) b.comment = p.comment;
+      else delete b.comment;
+    }
+    if (p.neg) {
+      if (p.neg.length) b.neg = [...p.neg];
+      else delete b.neg;
+    }
+  }
+
+  do(m: PlanModel): void {
+    const b = m.block(this.id);
+    if (!b) return;
+    this.before = {};
+    if (this.patch.params) this.before.params = structuredClone(b.params);
+    if (this.patch.comment !== undefined) this.before.comment = b.comment ?? "";
+    if (this.patch.neg) this.before.neg = [...(b.neg ?? [])];
+    this.apply(m, this.patch);
+  }
+
+  undo(m: PlanModel): void {
+    this.apply(m, this.before);
+  }
+}
+
+/** Set (``value``) or reset (``undefined``) the constant of an input port. */
+export function constantCommand(m: PlanModel, id: string, port: string, value: Value | undefined): UpdateBlock | null {
+  const b = m.block(id);
+  if (!b) return null;
+  const params = { ...b.params };
+  if (value === undefined) delete params[port];
+  else params[port] = value;
+  const cmd = new UpdateBlock(id, { params });
+  cmd.label = "Konstante";
+  return cmd;
+}
+
+/**
+ * Change the input count of a variadic block; removed inputs lose their wire, constant and
+ * negation (one undo step). Null if the block is not variadic or ``n`` is out of range.
+ */
+export function inputCountCommand(m: PlanModel, id: string, n: number): Batch | null {
+  const b = m.block(id);
+  const e = b && m.catalog.get(b.type);
+  const v = e?.variadic;
+  if (!b || !e || !v || n < v.min || n > v.max || n === inputCount(e, b.params)) return null;
+  const keep = new Set(Object.keys(inputsOf(e, { [N_INPUTS]: n })));
+  const gone = (p: string) => p in e.inputs && !keep.has(p);
+  const params = Object.fromEntries(Object.entries(b.params).filter(([k]) => !gone(k)));
+  if (n === v.min) delete params[N_INPUTS];
+  else params[N_INPUTS] = n;
+  const cmds = [];
+  const wires = m.plan.wires.filter((w) => w.to[0] === id && gone(w.to[1]));
+  if (wires.length) cmds.push(new ChangeWires(wires, []));
+  cmds.push(new UpdateBlock(id, { params, neg: (b.neg ?? []).filter((p) => !gone(p)) }));
+  return new Batch(cmds, n > inputCount(e, b.params) ? "Eingang hinzufügen" : "Eingang entfernen");
+}
+
+export type PlanSettings = Pick<PlanData, "name" | "mode" | "cycle_ms" | "enabled">;
+
+export class SetPlanSettings implements Command {
+  label = "Planeinstellungen";
+  private before: Partial<PlanSettings> = {};
+
+  constructor(readonly patch: Partial<PlanSettings>) {}
+
+  do(m: PlanModel): void {
+    const p = m.plan as unknown as Record<string, unknown>;
+    this.before = Object.fromEntries(Object.keys(this.patch).map((k) => [k, p[k]]));
+    Object.assign(m.plan, this.patch);
+  }
+
+  undo(m: PlanModel): void {
+    Object.assign(m.plan, this.before);
+  }
+}
+
+/** Check plan settings; returns German error per field. */
+export function validateSettings(s: { name: string; mode: string; cycle_ms: number }): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!s.name.trim()) errors.name = "Name fehlt";
+  if (s.mode !== "event" && s.mode !== "cycle") errors.mode = "Unbekannter Modus";
+  if (!Number.isInteger(s.cycle_ms) || s.cycle_ms < 10) errors.cycle_ms = "Ganze Zahl ab 10 ms";
+  return errors;
+}

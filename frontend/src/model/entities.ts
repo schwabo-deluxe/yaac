@@ -1,0 +1,81 @@
+/** Entity choices for IN/OUT blocks from ``hass.states`` (pure). Domain rules mirror ha_io.py / engine/io.py. */
+
+import type { CatalogEntry, PortType } from "./types";
+
+export interface HassState {
+  entity_id?: string;
+  state: string;
+  attributes?: Record<string, unknown>;
+}
+
+export type HassStates = Record<string, HassState>;
+
+export interface EntityOption {
+  id: string;
+  name: string;
+  state: string;
+  unit: string;
+}
+
+/** Same domains ha_io.py writes to. */
+export const SET_VALUE_DOMAINS = ["number", "input_number"];
+export const ON_OFF_DOMAINS = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"];
+const BOOL_STATES = new Set(["on", "off", "true", "false", "home", "not_home", "open", "closed", "locked", "unlocked",
+  "detected", "clear", "active", "inactive"]);
+const BOOL_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan", "lock", "cover", "person",
+  "device_tracker", "automation", "siren"];
+const REAL_DOMAINS = ["sensor", "number", "input_number", "counter"];
+
+export type EntityRole = { dir: "in" | "out"; type: PortType };
+
+/** Direction and value type of a block that has an ``entity_id`` param, else null. */
+export function entityRole(entry: CatalogEntry): EntityRole | null {
+  if (!("entity_id" in entry.params)) return null;
+  const outs = Object.values(entry.outputs);
+  const ins = Object.values(entry.inputs);
+  if (!ins.length && outs.length) return { dir: "in", type: outs[0] };
+  if (ins.length) return { dir: "out", type: ins[0] };
+  return null;
+}
+
+/** True if the entity is a plausible source/target for the role (ignoring attributes and service overrides). */
+export function matches(id: string, st: HassState, role: EntityRole): boolean {
+  const domain = id.split(".")[0];
+  if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : SET_VALUE_DOMAINS).includes(domain);
+  const s = st.state;
+  const unknown = s === "unavailable" || s === "unknown";
+  if (role.type === "BOOL") return BOOL_DOMAINS.includes(domain) || BOOL_STATES.has(s);
+  return (REAL_DOMAINS.includes(domain) && unknown) || (s.trim() !== "" && Number.isFinite(Number(s)));
+}
+
+/**
+ * Entities for a picker: filtered by role (unless ``all``) and query (id or friendly name, all words),
+ * sorted by id, at most ``limit``.
+ */
+export function entityOptions(
+  states: HassStates,
+  role: EntityRole | null,
+  query = "",
+  all = false,
+  limit = 100,
+): EntityOption[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const res: EntityOption[] = [];
+  for (const id of Object.keys(states).sort()) {
+    const st = states[id];
+    if (role && !all && !matches(id, st, role)) continue;
+    const name = String(st.attributes?.friendly_name ?? "");
+    const hay = `${id} ${name}`.toLowerCase();
+    if (!words.every((w) => hay.includes(w))) continue;
+    res.push({ id, name, state: st.state, unit: String(st.attributes?.unit_of_measurement ?? "") });
+    if (res.length >= limit) break;
+  }
+  return res;
+}
+
+/** Attribute names of an entity (for IN blocks reading an attribute). */
+export function attributeNames(states: HassStates, id: string): string[] {
+  return Object.keys(states[id]?.attributes ?? {})
+    .filter((a) => a !== "friendly_name")
+    .sort();
+}

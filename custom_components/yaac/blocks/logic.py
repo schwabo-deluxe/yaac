@@ -4,13 +4,16 @@ from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
 
 B = PortType.BOOL
+MAX_INPUTS = 8
+INS = [f"IN{i}" for i in range(1, MAX_INPUTS + 1)]
 
 
 @register("AND", "logic", "&")
 class And(Block):
-    inputs = {"IN1": B, "IN2": B, "IN3": B, "IN4": B}
+    inputs = dict.fromkeys(INS, B)
     outputs = {"OUT": B}
-    input_defaults = {"IN1": True, "IN2": True, "IN3": True, "IN4": True}
+    input_defaults = dict.fromkeys(INS, True)
+    variadic = (2, MAX_INPUTS)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {"OUT": all(inp.values())}
@@ -18,8 +21,9 @@ class And(Block):
 
 @register("OR", "logic", "≥1")
 class Or(Block):
-    inputs = {"IN1": B, "IN2": B, "IN3": B, "IN4": B}
+    inputs = dict.fromkeys(INS, B)
     outputs = {"OUT": B}
+    variadic = (2, MAX_INPUTS)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {"OUT": any(inp.values())}

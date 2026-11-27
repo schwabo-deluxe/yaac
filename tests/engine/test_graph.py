@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.yaac.engine.graph import Plan, ValidationError, check, topo_sort, validate
+from custom_components.yaac.engine.graph import (
+    Plan,
+    ValidationError,
+    check,
+    migrate,
+    topo_sort,
+    validate,
+)
 from custom_components.yaac.engine.types import PortType, coerce, compatible, default_for
 
 from .helpers import plan
@@ -43,6 +50,21 @@ def test_roundtrip_keeps_wire_layout_x() -> None:
     assert p.wires[0].x == 130.0
     assert p.to_dict()["wires"][0]["x"] == 130.0
     assert validate(p) == []
+
+
+def test_roundtrip_keeps_block_comment() -> None:
+    data = {
+        "id": "x",
+        "blocks": [
+            {"id": "a", "type": "OR", "comment": "Fenster offen?"},
+            {"id": "n", "type": "NOT"},
+        ],
+    }
+    p = Plan.from_dict(data)
+    assert validate(p) == []
+    blocks = p.to_dict()["blocks"]
+    assert blocks[0]["comment"] == "Fenster offen?"
+    assert "comment" not in blocks[1]
 
 
 def test_defaults_disabled() -> None:
@@ -135,3 +157,81 @@ def test_types() -> None:
     assert compatible(PortType.INT, PortType.REAL)
     assert not compatible(PortType.REAL, PortType.INT)
     assert not compatible(PortType.BOOL, PortType.REAL)
+
+
+def test_variadic_inputs_validated() -> None:
+    from custom_components.yaac.engine.graph import migrate
+
+    ok = plan([("c", "CONST"), ("m", "MAX", {"n_inputs": 3})], ["c.OUT>m.IN3"])
+    assert validate(ok) == []
+    errs = validate(plan([("c", "CONST"), ("m", "MAX")], ["c.OUT>m.IN3"]))
+    assert errs == ["wire c.OUT -> m.IN3: 'IN3' is not an input of MAX"]
+    assert validate(plan([("m", "MAX", {"IN3": 1})], [])) == ["block 'm': unknown param 'IN3'"]
+    for bad in (1, 9, 2.5, True, "3"):
+        assert validate(plan([("m", "ADD", {"n_inputs": bad})], [])) == [
+            "block 'm': n_inputs must be an integer 2..8"
+        ]
+    assert validate(plan([("s", "SUB", {"n_inputs": 3})], [])) == [
+        "block 's': unknown param 'n_inputs'"
+    ]
+    # v1 AND/OR had four inputs: migration keeps the used ones
+    v1 = {
+        "id": "p",
+        "blocks": [
+            {"id": "a", "type": "AND", "params": {}},
+            {"id": "o", "type": "OR", "params": {"IN4": True}},
+            {"id": "c", "type": "CONST_BOOL"},
+        ],
+        "wires": [{"from": ["c", "OUT"], "to": ["a", "IN3"]}],
+    }
+    data = migrate(v1)
+    assert data["version"] == 3
+    assert [b.get("params") for b in data["blocks"]] == [
+        {"n_inputs": 3},
+        {"IN4": True, "n_inputs": 4},
+        None,
+    ]
+    assert validate(Plan.from_dict(data)) == []
+    assert v1["blocks"][0]["params"] == {}  # input not mutated
+
+
+def test_migrate_v3_ramp_rates_become_step_per_time() -> None:
+    data = migrate(
+        {
+            "id": "p",
+            "version": 2,
+            "blocks": [
+                {"id": "c", "type": "CONST", "params": {"value": 3}},
+                {"id": "r", "type": "RAMP", "params": {"RATE_UP": 2, "RATE_DOWN": 5}},
+            ],
+            "wires": [{"from": ["c", "OUT"], "to": ["r", "RATE_UP"]}],
+        }
+    )
+    assert data["version"] == 3
+    assert data["blocks"][1]["params"] == {"UP": 2, "DOWN": 5}
+    assert data["wires"][0]["to"] == ["r", "UP"]
+
+
+def test_migrate_v3_sel_switch_becomes_index() -> None:
+    data = migrate(
+        {
+            "id": "p",
+            "version": 2,
+            "blocks": [
+                {"id": "b", "type": "CONST_BOOL", "params": {"value": True}},
+                {"id": "s", "type": "SEL", "x": 200, "y": 0, "params": {"IN0": 1}},
+            ],
+            "wires": [{"from": ["b", "OUT"], "to": ["s", "G"]}],
+        }
+    )
+    assert data["blocks"][2]["type"] == "B2R"
+    assert {"from": ["s_g", "OUT"], "to": ["s", "K"]} in data["wires"]
+    assert {"from": ["b", "OUT"], "to": ["s_g", "IN"]} in data["wires"]
+    assert validate(Plan.from_dict(data)) == []
+
+
+def test_sel_variadic_picks_index() -> None:
+    from custom_components.yaac.blocks.base import REGISTRY
+
+    sel = REGISTRY["SEL"]
+    assert list(sel.input_ports({"n_inputs": 4})) == ["K", "IN0", "IN1", "IN2"]

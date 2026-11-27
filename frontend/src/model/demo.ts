@@ -1,6 +1,6 @@
 /** Synthetic plans for the dev page and performance checks. */
 
-import { blockSize } from "./geometry";
+import { blockSize, inputsOf } from "./geometry";
 import type { CatalogEntry, PlanData } from "./types";
 import { emptyPlan } from "./types";
 
@@ -30,7 +30,7 @@ export function demoPlan(catalog: CatalogEntry[], count = 50, wireRatio = 1.6, s
     const b = plan.blocks[Math.floor(rand() * count)];
     if (plan.blocks.indexOf(a) >= plan.blocks.indexOf(b)) continue;
     const outs = Object.entries(byType.get(a.type)!.outputs);
-    const ins = Object.entries(byType.get(b.type)!.inputs);
+    const ins = Object.entries(inputsOf(byType.get(b.type), b.params));
     if (!outs.length || !ins.length) continue;
     const [op, ot] = outs[Math.floor(rand() * outs.length)];
     const [ip, it] = ins[Math.floor(rand() * ins.length)];

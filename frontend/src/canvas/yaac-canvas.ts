@@ -1,13 +1,15 @@
 /** SVG canvas: renders an Editor and forwards pointer/keyboard/drop events to it. */
 
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
-import { property } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { findHops, GRID, roundedPath, wirePoints } from "../model/geometry";
+import { findHops, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import type { BlockData } from "../model/types";
+import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 
 export const DRAG_MIME = "application/x-yaac-block";
@@ -19,7 +21,14 @@ export class YaacCanvas extends LitElement {
   private frame = 0;
   private spaceDown = false;
   private pointerId: number | null = null;
+  /** Keep the plan fitted while the size settles (HA layout), until the user moves the view. */
+  private autoFit = false;
+  private resizer = new ResizeObserver(() => {
+    if (this.autoFit) this.fitNow();
+  });
   private lastPortClick: { key: string; t: number } | null = null;
+  /** Inline editor for the constant of an unwired numeric input. */
+  @state() private constEdit: { id: string; port: string; text: string; error: boolean } | null = null;
 
   static styles = css`
     /* Colors come from theme tokens (theme.ts) set on the panel host. */
@@ -31,7 +40,7 @@ export class YaacCanvas extends LitElement {
     .grid-dot { fill: var(--yaac-grid); }
     .block { cursor: pointer; }
     .block .shadow { fill: var(--yaac-block-shadow); }
-    .block .body { fill: var(--yaac-surface); stroke: var(--yaac-border); stroke-width: 1; }
+    .block .body { fill: var(--yaac-block-body, var(--yaac-surface)); stroke: var(--yaac-block-border, var(--yaac-border)); stroke-width: 1; }
     .block:hover .body { stroke: var(--yaac-muted); }
     .block .halo { fill: none; stroke: var(--yaac-accent); stroke-width: 2; opacity: 0.9; }
     .block.unknown .body { stroke: var(--yaac-error); stroke-dasharray: 4 3; }
@@ -39,6 +48,26 @@ export class YaacCanvas extends LitElement {
     .block .symbol { fill: #fff; font-weight: 600; text-anchor: middle; font-size: 11.5px; letter-spacing: 0.3px; }
     .block .id { font-size: 9px; opacity: 0.8; }
     .block .sub { text-anchor: middle; font-size: 9.5px; }
+    .block .glyph { color: var(--yaac-text); }
+    .block .vbtn { cursor: pointer; }
+    .block .vbtn rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
+    .block .vbtn path { stroke: var(--yaac-muted); stroke-width: 1.4; stroke-linecap: round; }
+    .block .vbtn:hover rect { fill: var(--yaac-accent); stroke: var(--yaac-accent); }
+    .block .vbtn:hover path { stroke: #fff; }
+    .block .glyph .main { stroke: color-mix(in srgb, var(--glyph-color), #fff var(--yaac-glyph-lift, 0%)); }
+    .block .comment { text-anchor: middle; font-size: 9.5px; font-style: italic; fill: var(--yaac-text); opacity: 0.75; }
+    .const { cursor: text; }
+    .const.BOOL { cursor: pointer; }
+    .const rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
+    .const text { font-size: 9.5px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+    .const.explicit text { fill: var(--yaac-text); opacity: 1; font-weight: 600; }
+    .const.explicit rect { stroke: var(--yaac-muted); }
+    .const:hover rect { stroke: var(--yaac-accent); }
+    .const-edit { position: absolute; box-sizing: border-box; margin: 0; padding: 0 5px; border-radius: 5px;
+      border: 1.5px solid var(--yaac-accent); background: var(--yaac-block-body, var(--yaac-surface)); color: var(--yaac-text);
+      outline: none; font-family: var(--yaac-font, system-ui, sans-serif); font-weight: 600; line-height: 1; text-align: right;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-accent) 30%, transparent); z-index: 2; }
+    .const-edit.error { border-color: var(--yaac-error); }
     .port .dot { stroke: var(--yaac-surface); stroke-width: 1.5; }
     .port.BOOL .dot { fill: var(--yaac-bool); }
     .port.REAL .dot, .port.INT .dot { fill: var(--yaac-real); }
@@ -87,6 +116,7 @@ export class YaacCanvas extends LitElement {
     this.tabIndex = 0;
     this.addEventListener("keydown", this.onKeyDown);
     this.addEventListener("keyup", this.onKeyUp);
+    this.resizer.observe(this);
   }
 
   disconnectedCallback(): void {
@@ -94,6 +124,7 @@ export class YaacCanvas extends LitElement {
     this.unsub?.();
     this.removeEventListener("keydown", this.onKeyDown);
     this.removeEventListener("keyup", this.onKeyUp);
+    this.resizer.disconnect();
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -119,11 +150,17 @@ export class YaacCanvas extends LitElement {
 
   private targetOf(e: Event): Target {
     let port: { port: string; dir: "in" | "out" } | null = null;
+    let constPort: string | null = null;
+    let count: number | null = null;
     for (const el of e.composedPath()) {
+      if (el instanceof SVGGElement && el.dataset.inputs) count = Number(el.dataset.inputs);
+      if (el instanceof SVGGElement && el.dataset.const) constPort = el.dataset.const;
       if (el instanceof SVGGElement && el.dataset.port) port = { port: el.dataset.port, dir: el.dataset.dir as "in" | "out" };
       if (el instanceof SVGGElement && el.dataset.wire) return { kind: "wire", key: el.dataset.wire };
       if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
       if (el instanceof SVGGElement && el.dataset.id) {
+        if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
+        if (count !== null) return { kind: "inputs", id: el.dataset.id, n: count };
         return port ? { kind: "port", id: el.dataset.id, ...port } : { kind: "block", id: el.dataset.id };
       }
       if (el === this) break;
@@ -133,6 +170,7 @@ export class YaacCanvas extends LitElement {
 
   private onPointerDown = (e: PointerEvent) => {
     if (!this.editor || this.pointerId !== null) return;
+    this.autoFit = false;
     if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
     this.focus();
@@ -140,9 +178,12 @@ export class YaacCanvas extends LitElement {
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const target = this.targetOf(e);
     // double-clicks (dblclick events go to the capture target, so detect here):
-    // input port -> toggle negation, junction -> automatic bus position
+    // input port -> toggle negation, junction -> automatic bus position, wire -> delete
+    if (this.constEdit) this.commitConst();
     const dblKey = target.kind === "port" && target.dir === "in" ? `p:${target.id}.${target.port}`
-      : target.kind === "junction" ? `j:${target.net}` : null;
+      : target.kind === "junction" ? `j:${target.net}`
+      : target.kind === "block" ? `b:${target.id}`
+      : target.kind === "wire" ? `w:${target.key}` : null;
     if (dblKey && e.button === 0) {
       const key = dblKey;
       const now = performance.now();
@@ -151,9 +192,22 @@ export class YaacCanvas extends LitElement {
         this.pointerId = null;
         if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
         else if (target.kind === "junction") this.editor.resetBus(target.net);
+        else if (target.kind === "block") this.requestEdit(target.id);
+        else if (target.kind === "wire") this.editor.deleteWire(target.key);
         return;
       }
       this.lastPortClick = { key, t: now };
+    }
+    if (target.kind === "inputs" && e.button === 0 && !this.spaceDown) {
+      this.pointerId = null;
+      this.editor.pointerDown(target, this.local(e));
+      return;
+    }
+    if (target.kind === "const" && e.button === 0 && !this.spaceDown) {
+      this.pointerId = null;
+      this.editor.pointerDown(target, this.local(e));
+      this.startConstEdit(target.id, target.port);
+      return;
     }
     const pan = e.button === 1 || this.spaceDown;
     this.classList.toggle("panning", pan);
@@ -173,6 +227,7 @@ export class YaacCanvas extends LitElement {
 
   private onWheel = (e: WheelEvent) => {
     if (!this.editor) return;
+    this.autoFit = false;
     e.preventDefault();
     if (e.ctrlKey || !e.shiftKey) this.editor.wheel(this.local(e), e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY);
   };
@@ -194,7 +249,8 @@ export class YaacCanvas extends LitElement {
 
   private onKeyDown = (e: KeyboardEvent) => {
     const ed = this.editor;
-    if (!ed) return;
+    if (!ed || e.composedPath()[0] instanceof HTMLInputElement) return;
+    this.autoFit = false;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     let handled = true;
@@ -224,6 +280,7 @@ export class YaacCanvas extends LitElement {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]!;
       ed.nudge(d[0] * step, d[1] * step);
     } else if (k === "f" && !mod) this.fit();
+    else if (e.key === "Enter" && ed.singleBlock) this.requestEdit(ed.singleBlock);
     else handled = false;
     if (handled) e.preventDefault();
   };
@@ -238,8 +295,80 @@ export class YaacCanvas extends LitElement {
     }
   };
 
+  /** Ask the panel to open the parameter dialog of a block. */
+  private requestEdit(id: string): void {
+    this.dispatchEvent(new CustomEvent("yaac-edit-block", { detail: { id }, bubbles: true, composed: true }));
+  }
+
+  /** BOOL constants toggle on click, numeric ones open an inline input over the label. */
+  private startConstEdit(id: string, port: string): void {
+    const ed = this.editor!;
+    const c = constantOf(ed.model, id, port);
+    if (!c) return;
+    if (c.type === "BOOL") {
+      ed.setConstant(id, port, !c.value);
+      return;
+    }
+    this.constEdit = { id, port, text: formatValue(c.value), error: false };
+    void this.updateComplete.then(() => {
+      const input = this.renderRoot.querySelector<HTMLInputElement>(".const-edit");
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  /** Apply the inline constant; empty resets to the default. Stays open on invalid input. */
+  private commitConst(): boolean {
+    const ce = this.constEdit;
+    if (!ce || !this.editor) return true;
+    const text = ce.text.trim();
+    const n = parseNumber(text);
+    if (text && n === null) {
+      this.constEdit = { ...ce, error: true };
+      return false;
+    }
+    this.constEdit = null;
+    this.editor.setConstant(ce.id, ce.port, text ? n! : undefined);
+    this.focus();
+    return true;
+  }
+
+  private renderConstEdit() {
+    const ce = this.constEdit;
+    const ed = this.editor;
+    const b = ce && ed?.model.block(ce.id);
+    const p = b && ports(b, ed!.model.catalog.get(b.type)).find((x) => x.dir === "in" && x.name === ce!.port);
+    if (!ce || !p) return "";
+    // sits exactly on the constant box (right edge left of the port), scaled with the zoom
+    const sc = ed!.viewport.scale;
+    const s = ed!.viewport.toScreen({ x: p.x + (b.neg?.includes(ce.port) ? -11 : -7), y: p.y });
+    const h = Math.max(18, Math.round(16 * sc));
+    const w = Math.max(56, Math.round(64 * sc));
+    const style = `left:${s.x - w}px;top:${s.y - h / 2}px;width:${w}px;height:${h}px;font-size:${Math.max(11, 10 * sc)}px`;
+    return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" class="const-edit ${ce.error ? "error" : ""}" style=${style}
+      title="Konstante ${ce.port}: leer = Standardwert, Enter übernimmt, Esc bricht ab" .value=${ce.text}
+      @input=${(e: Event) => (this.constEdit = { ...ce, text: (e.target as HTMLInputElement).value, error: false })}
+      @keydown=${(e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Enter") this.commitConst();
+        else if (e.key === "Escape") {
+          this.constEdit = null;
+          this.focus();
+        }
+      }}
+      @blur=${() => this.constEdit && this.commitConst()}
+      @pointerdown=${(e: Event) => e.stopPropagation()} />`;
+  }
+
+  /** Fit the plan into view; refits on resize until the user pans or zooms. */
   fit(): void {
+    this.autoFit = true;
+    this.fitNow();
+  }
+
+  private fitNow(): void {
     const r = this.getBoundingClientRect();
+    if (r.width < 50 || r.height < 50) return; // not laid out yet, the observer retries
     this.editor?.fit(r.width, r.height);
   }
 
@@ -288,7 +417,9 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
     const wsel = ed.wireSelection.list().join(",");
     const layout = ed.layout();
     const preview = ed.wirePreview;
-    const blocks = new Map(ed.model.plan.blocks.map((b) => [b.id, b]));
+    const wired = new Set(ed.model.plan.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
+    const open = (b: BlockData) =>
+      new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
     return html`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}
@@ -305,11 +436,11 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
             ${guard([layout, wsel], () => this.renderWires(layout))}
           </g>
           <g class="blocks">
-            ${guard([ed.model.version, sel], () =>
+            ${guard([ed.model, ed.model.version, sel], () =>
               repeat(
                 ed.model.plan.blocks,
                 (b) => b.id,
-                (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id)),
+                (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id), open(b)),
               ),
             )}
           </g>
@@ -331,6 +462,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
         ? ""
         : html`<div class="empty"><div><b>Leerer Plan</b>Bausteine aus der Bibliothek hierher ziehen</div></div>`}
       ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}
+      ${this.renderConstEdit()}
       <div class="zoom">
         <button title="Verkleinern" @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
         <span class="pct">${Math.round(v.scale * 100)} %</span>
@@ -341,6 +473,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
   }
 
   private zoomStep(factor: number): void {
+    this.autoFit = false;
     const r = this.getBoundingClientRect();
     this.editor?.zoomBy(factor, { x: r.width / 2, y: r.height / 2 });
   }

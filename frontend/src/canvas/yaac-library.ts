@@ -2,7 +2,9 @@
 
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
+import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
+import { glyphOf } from "../model/glyphs";
 import type { CatalogEntry } from "../model/types";
 import { DRAG_MIME } from "./yaac-canvas";
 
@@ -67,7 +69,7 @@ export class YaacLibrary extends LitElement {
     return html`
       <label class="search">
         ${icon("search", 16)}
-        <input type="search" placeholder="Baustein suchen" .value=${this.filter}
+        <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="search" placeholder="Baustein suchen" .value=${this.filter}
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
       </label>
       <div class="list">
@@ -82,7 +84,7 @@ export class YaacLibrary extends LitElement {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);
                        ev.dataTransfer!.effectAllowed = "copy";
                      }}>
-                  <span class="sym" style="background:${e.color}">${e.symbol}</span>
+                  <span class="sym" style="background:${e.color}">${glyphOf(e.type) ? glyphIcon(e.type) : e.symbol}</span>
                   <span class="text"><span class="name">${e.title || e.type}</span><span class="type">${e.type}</span></span>
                 </div>`,
             )}`,

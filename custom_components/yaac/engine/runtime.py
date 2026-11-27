@@ -66,9 +66,10 @@ class Runtime:
             cls = get_block_class(spec.type)
             assert cls is not None  # checked by validate
             bid = spec.id
-            self.blocks[bid] = cls(bid, spec.params, self._scheduler_for(bid))
+            block = cls(bid, spec.params, self._scheduler_for(bid))
+            self.blocks[bid] = block
             consts: dict[str, Value] = {}
-            for port, ptype in cls.inputs.items():
+            for port, ptype in block.in_ports.items():
                 raw = spec.params.get(port, cls.input_defaults.get(port))
                 consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
             self._consts[bid] = consts
@@ -80,7 +81,7 @@ class Runtime:
             self._consumers.setdefault((w.src, w.src_port), []).append((w.dst, w.dst_port, w.delay))
             if w.delay:
                 # initial feedback value: explicit constant, else the type default
-                ptype = type(self.blocks[w.dst]).inputs[w.dst_port]
+                ptype = self.blocks[w.dst].in_ports[w.dst_port]
                 raw = specs[w.dst].params.get(w.dst_port)
                 init = default_for(ptype) if raw is None else coerce(ptype, raw)
                 self._delayed[(w.dst, w.dst_port)] = init
@@ -181,7 +182,7 @@ class Runtime:
     def _gather(self, bid: str) -> dict[str, Value]:
         block = self.blocks[bid]
         inp: dict[str, Value] = {}
-        for port, ptype in type(block).inputs.items():
+        for port, ptype in block.in_ports.items():
             drv = self._driver.get((bid, port))
             if drv is None:
                 inp[port] = self._consts[bid][port]

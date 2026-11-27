@@ -17,6 +17,12 @@ def _f(inp: Inputs, port: str) -> float:
     return cast(float, inp[port])
 
 
+def _rate(inp: Inputs, step: str, time: str) -> float:
+    """Change per second from "``step`` in ``time`` seconds"; 0 = jump."""
+    s, t = _f(inp, step), _f(inp, time)
+    return s / t if s > 0 and t > 0 else 0.0
+
+
 @register("B2R", "convert", "B→R")
 class B2R(Block):
     inputs = {"IN": B}
@@ -80,17 +86,17 @@ class Scale(Block):
         return {"OUT": y}
 
 
-@register("RAMP", "analog", "RAMP")
+@register("RAMP", "analog", "TIMERAMP")
 class Ramp(Block):
-    """OUT follows IN with at most RATE_UP / RATE_DOWN units per second.
+    """Time ramp: OUT follows IN, rising at most UP per T_UP seconds, falling DOWN per T_DOWN.
 
-    Starts at the first IN value. RESET or a rate <= 0 jumps to IN. While moving,
-    the block wakes every ``step_s`` seconds (or earlier, when it reaches IN).
+    Starts at the first IN value. RESET, a step <= 0 or a time <= 0 jumps to IN. While
+    moving, the block wakes every ``step_s`` seconds (or earlier, when it reaches IN).
     """
 
-    inputs = {"IN": R, "RATE_UP": R, "RATE_DOWN": R, "RESET": B}
+    inputs = {"IN": R, "UP": R, "T_UP": R, "DOWN": R, "T_DOWN": R, "RESET": B}
     outputs = {"OUT": R, "BUSY": B}
-    input_defaults = {"RATE_UP": 1.0, "RATE_DOWN": 1.0}
+    input_defaults = {"UP": 1.0, "T_UP": 1.0, "DOWN": 1.0, "T_DOWN": 1.0}
     params = {"step_s": 1.0}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -102,7 +108,7 @@ class Ramp(Block):
         if not self.busy:
             dt = 0.0  # time spent at rest must not count as ramp time
         target = _f(inp, "IN")
-        up, down = _f(inp, "RATE_UP"), _f(inp, "RATE_DOWN")
+        up, down = _rate(inp, "UP", "T_UP"), _rate(inp, "DOWN", "T_DOWN")
         out = self.out
         if out is None or inp["RESET"]:
             out = target

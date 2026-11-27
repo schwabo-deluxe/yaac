@@ -16,8 +16,9 @@ import {
   type XY,
 } from "./geometry";
 import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type Catalog } from "./plan-model";
+import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { Selection } from "./selection";
-import type { PlanData, PortType, WireData } from "./types";
+import type { PlanData, PortType, Value, WireData } from "./types";
 import {
   Batch,
   ChangeWires,
@@ -39,6 +40,10 @@ export type Target =
   | { kind: "port"; id: string; port: string; dir: PortDir }
   | { kind: "wire"; key: string }
   | { kind: "junction"; net: string }
+  /** Constant label at an unwired input (edited by the canvas, no gesture). */
+  | { kind: "const"; id: string; port: string }
+  /** +/− button of a variadic block: set the input count to ``n``. */
+  | { kind: "inputs"; id: string; n: number }
   | { kind: "canvas" };
 
 export interface LayoutLine {
@@ -284,6 +289,13 @@ export class Editor {
       this.emit();
       return;
     }
+    if (target.kind === "const" || target.kind === "inputs") {
+      this.selection.set([target.id]);
+      this.wireSelection.clear();
+      if (target.kind === "inputs") this.setInputCount(target.id, target.n);
+      this.emit();
+      return;
+    }
     if (target.kind === "junction") {
       const j = this.layout().junctions.find((x) => x.net === target.net);
       if (j) this.gesture = { kind: "bus", net: target.net, start: p, x0: j.x, x: j.x };
@@ -449,6 +461,58 @@ export class Editor {
     if (this.selection.size) cmds.push(new RemoveBlocks(this.selection.list()));
     this.history.run(cmds.length === 1 ? cmds[0] : new Batch(cmds, "Löschen"));
     this.wireSelection.clear();
+  }
+
+  /** Delete one wire (double-click on a line), undoable. */
+  deleteWire(key: string): void {
+    const w = this.model.plan.wires.filter((x) => wireKey(x) === key);
+    if (!w.length) return;
+    this.history.run(new ChangeWires(w, [], "Draht löschen"));
+    this.wireSelection.clear();
+  }
+
+  /** Change params and/or comment of a block as one undo step (no-op if nothing changes). */
+  updateBlock(id: string, patch: BlockPatch): boolean {
+    const b = this.model.block(id);
+    if (!b) return false;
+    const same =
+      (patch.params === undefined || JSON.stringify(patch.params) === JSON.stringify(b.params)) &&
+      (patch.comment === undefined || patch.comment === (b.comment ?? ""));
+    if (same) return false;
+    this.history.run(new UpdateBlock(id, patch));
+    return true;
+  }
+
+  /** Set (or with ``undefined`` reset to default) the constant of an unwired input. */
+  setConstant(id: string, port: string, value: Value | undefined): boolean {
+    const b = this.model.block(id);
+    if (!b || (value === undefined ? !(port in b.params) : b.params[port] === value)) return false;
+    const cmd = constantCommand(this.model, id, port, value);
+    if (!cmd) return false;
+    this.history.run(cmd);
+    return true;
+  }
+
+  /** Change the input count of a variadic block (removed inputs lose wire, constant, negation). */
+  setInputCount(id: string, n: number): boolean {
+    const cmd = inputCountCommand(this.model, id, n);
+    if (!cmd) return false;
+    this.history.run(cmd);
+    return true;
+  }
+
+  /** Change plan name, mode, cycle or enabled flag as one undo step. */
+  setPlanSettings(patch: Partial<PlanSettings>): boolean {
+    const plan = this.model.plan as unknown as Record<string, unknown>;
+    const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => plan[k] !== v));
+    if (!Object.keys(changed).length) return false;
+    this.history.run(new SetPlanSettings(changed));
+    return true;
+  }
+
+  /** The only selected block, if exactly one is selected. */
+  get singleBlock(): string | null {
+    return this.selection.size === 1 ? this.selection.list()[0] : null;
   }
 
   selectAll(): void {
