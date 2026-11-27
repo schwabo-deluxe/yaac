@@ -32,6 +32,11 @@ COMMON_PORTS: dict[str, str] = {
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
+    "NOTE": {
+        "title": "Notiz",
+        "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
+        "ports": {"width": "Breite der Notiz in Pixel"},
+    },
     "CONST": {
         "title": "Konstante (Zahl)",
         "text": "Liefert einen festen Zahlenwert.",

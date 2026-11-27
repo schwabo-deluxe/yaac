@@ -682,6 +682,31 @@
   "meta": {}
  },
  {
+  "type": "NOTE",
+  "category": "note",
+  "symbol": "✎",
+  "color": "#e6c34a",
+  "doc": "The note text is the block's ``comment``; ``width`` is the box width in px.",
+  "title": "Notiz",
+  "desc": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
+  "port_desc": {
+   "width": "Breite der Notiz in Pixel"
+  },
+  "inputs": {},
+  "outputs": {},
+  "params": {
+   "width": 200
+  },
+  "input_defaults": {},
+  "meta": {
+   "width": {
+    "unit": "px",
+    "min": 80,
+    "max": 800
+   }
+  }
+ },
+ {
   "type": "OR",
   "category": "logic",
   "symbol": "≥1",

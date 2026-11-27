@@ -61,6 +61,9 @@ export class YaacCanvas extends LitElement {
     .block .vbtn:hover rect { fill: var(--yaac-accent); stroke: var(--yaac-accent); }
     .block .vbtn:hover path { stroke: #fff; }
     .block .glyph .main { stroke: color-mix(in srgb, var(--glyph-color), #fff var(--yaac-glyph-lift, 0%)); }
+    .block.note .note-bg { fill: var(--yaac-note-bg); stroke: var(--yaac-note-border); stroke-width: 1; }
+    .block.note .note-text { font-size: 12px; fill: var(--yaac-note-text); }
+    .block.note.empty-note .note-text { font-style: italic; opacity: 0.6; }
     .block .comment { text-anchor: middle; font-size: 9.5px; font-style: italic; fill: var(--yaac-text); opacity: 0.75; }
     .const { cursor: text; }
     .const.BOOL { cursor: pointer; }

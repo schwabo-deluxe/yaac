@@ -44,8 +44,53 @@ export function inputsOf(entry: CatalogEntry | undefined, params: Record<string,
 /** Height of the +/− bar at the bottom of variadic blocks. */
 export const VAR_BAR = 14;
 
-export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}): { w: number; h: number } {
+export const NOTE = "NOTE";
+const NOTE_PAD = 10;
+const NOTE_LINE = 14;
+const NOTE_CHAR = 6.4;
+
+/** Note width from its ``width`` param, snapped to the grid and clamped to 80..800. */
+export function noteWidth(params: Record<string, Value>): number {
+  const w = typeof params.width === "number" ? params.width : 200;
+  return snap(Math.min(800, Math.max(80, w)), GRID);
+}
+
+/** Word-wrapped lines of a note text for a box of width ``w``. */
+export function noteLines(text: string | undefined, w: number): string[] {
+  const max = Math.max(4, Math.floor((w - 2 * NOTE_PAD) / NOTE_CHAR));
+  const out: string[] = [];
+  for (const para of (text ?? "").split(/\r?\n/)) {
+    let line = "";
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      let wd = word;
+      while (wd.length > max) {
+        if (line) out.push(line);
+        out.push(wd.slice(0, max));
+        wd = wd.slice(max);
+        line = "";
+      }
+      if (!line) line = wd;
+      else if (line.length + 1 + wd.length <= max) line += ` ${wd}`;
+      else {
+        out.push(line);
+        line = wd;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Size of a note box (text = block comment). */
+export function noteSize(params: Record<string, Value>, text: string | undefined): { w: number; h: number } {
+  const w = noteWidth(params);
+  const lines = text ? noteLines(text, w).length : 1;
+  return { w, h: snap(lines * NOTE_LINE + 2 * NOTE_PAD, GRID) };
+}
+
+export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
+  if (entry.type === NOTE) return noteSize(params, text);
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
   const longest = Math.max(0, ...Object.keys(ins).map((p) => p.length)) +
@@ -68,7 +113,7 @@ export function glyphCenter(entry: CatalogEntry): { x: number; y: number; scale:
 }
 
 export function blockRect(b: BlockData, entry: CatalogEntry | undefined): Rect {
-  const { w, h } = blockSize(entry, b.params);
+  const { w, h } = blockSize(entry, b.params, b.comment);
   return { x: b.x, y: b.y, w, h };
 }
 

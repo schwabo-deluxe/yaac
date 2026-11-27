@@ -199,8 +199,8 @@ export class YaacBlockDialog extends LitElement {
           ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${this.renderExpose()}
-          <h3>Kommentar</h3>
-          <textarea rows="2" placeholder="Wird unter dem Baustein angezeigt" .value=${this.comment}
+          <h3>${e.type === "NOTE" ? "Text" : "Kommentar"}</h3>
+          <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? "Text der Notiz" : "Wird unter dem Baustein angezeigt"} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
         </div>
         <footer>

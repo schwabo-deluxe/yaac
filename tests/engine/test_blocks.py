@@ -112,3 +112,21 @@ def test_variadic_ports_and_catalog() -> None:
     assert entry["variadic"] == {"min": 2, "max": 8}
     assert "variadic" not in next(c for c in catalog() if c["type"] == "SUB")
     assert "n_inputs" not in entry["params"]
+
+
+def test_note_block_is_inert() -> None:
+    from custom_components.yaac.engine.clock import FakeClock
+    from custom_components.yaac.engine.graph import Plan
+    from custom_components.yaac.engine.runtime import Runtime
+
+    plan = Plan.from_dict(
+        {"id": "n", "blocks": [{"id": "n1", "type": "NOTE", "params": {"width": 300}, "comment": "Hallo"}], "wires": []}
+    )
+    clock = FakeClock()
+    rt = Runtime(plan, clock)
+    rt.start()
+    clock.advance(10)
+    assert rt.values == {}
+    assert rt.status == {"n1": "ok"}
+    entry = next(c for c in catalog() if c["type"] == "NOTE")
+    assert (entry["inputs"], entry["outputs"], entry["category"]) == ({}, {}, "note")

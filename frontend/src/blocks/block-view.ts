@@ -1,7 +1,7 @@
 /** SVG rendering of a block from catalog metadata. */
 
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, ROW, VAR_BAR } from "../model/geometry";
+import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { formatValue, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
@@ -45,12 +45,25 @@ function inputButtons(v: { min: number; max: number }, n: number, h: number): SV
 /**
  * ``open``: unwired inputs, which show their constant left of the port (click to edit).
  */
+/** Sticky note: comment text, word-wrapped, no ports. */
+function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
+  const { w, h } = noteSize(b.params, b.comment);
+  const lines = b.comment ? noteLines(b.comment, w) : ["Notiz – Doppelklick zum Bearbeiten"];
+  return svg`
+    <g class="block note ${selected ? "selected" : ""} ${b.comment ? "" : "empty-note"}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
+      ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
+      <rect class="note-bg" width=${w} height=${h} rx="4"></rect>
+      <text class="note-text">${lines.map((l, i) => svg`<tspan x="10" y=${20 + i * 14}>${l}</tspan>`)}</text>
+    </g>`;
+}
+
 export function renderBlock(
   b: BlockData,
   entry: CatalogEntry | undefined,
   selected: boolean,
   open: Set<string> = new Set(),
 ): SVGTemplateResult {
+  if (b.type === NOTE) return renderNote(b, selected);
   const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";
   const ins = Object.entries(inputsOf(entry, b.params));
