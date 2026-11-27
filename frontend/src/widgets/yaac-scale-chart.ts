@@ -1,5 +1,6 @@
 /** SCALE characteristic: axes, curve, support points, crosshair with x → y, live point. */
 
+import { t } from "../i18n";
 import { css, html, LitElement, svg } from "lit";
 import { property, state } from "lit/decorators.js";
 import { formatLive } from "../model/live";
@@ -36,7 +37,7 @@ export class YaacScaleChart extends LitElement {
 
   render() {
     const c = this.cfg;
-    if (!c || c.x0 === c.x1) return html`<div class="none">IN_MIN und IN_MAX müssen verschieden sein.</div>`;
+    if (!c || c.x0 === c.x1) return html`<div class="none">${t("IN_MIN and IN_MAX must differ.")}</div>`;
     const v = scaleView(c, this.live);
     const px = (x: number) => L + ((x - v.xmin) / (v.xmax - v.xmin)) * (W - L - R);
     const py = (y: number) => T + (1 - (y - v.ymin) / (v.ymax - v.ymin)) * (H - T - B);
@@ -71,7 +72,7 @@ export class YaacScaleChart extends LitElement {
       <circle class="pt" cx=${px(c.x0)} cy=${py(c.y0)} r="4"></circle>
       <circle class="pt" cx=${px(c.x1)} cy=${py(c.y1)} r="4"></circle>
       ${ly !== null && this.live !== undefined
-        ? svg`<circle class="live" cx=${px(this.live)} cy=${py(ly)} r="5.5"><title>aktuell</title></circle>
+        ? svg`<circle class="live" cx=${px(this.live)} cy=${py(ly)} r="5.5"><title>${t("current")}</title></circle>
             ${hx === null ? label(px(this.live), py(ly), `IN ${fmt(this.live)} → ${fmt(ly)}`) : ""}`
         : ""}
       ${hx !== null && hy !== null

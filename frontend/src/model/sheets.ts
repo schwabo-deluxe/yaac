@@ -1,10 +1,11 @@
 /** Sheets (pages) of a plan, plan groups and page references - pure logic + undo commands. */
 
+import { t } from "../i18n";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, PlanData, PlanSummary, RefInfo, SheetData, WireData } from "./types";
 
-export const DEFAULT_SHEET: SheetData = { id: "1", name: "Blatt 1" };
-export const DEFAULT_GROUP = "Allgemein";
+export const DEFAULT_SHEET: SheetData = { id: "1", name: "Sheet 1" };
+export const DEFAULT_GROUP = "General";
 
 export const REF_TYPES = ["REF_IN_REAL", "REF_IN_BOOL", "REF_OUT_REAL", "REF_OUT_BOOL"];
 export const isRef = (type: string) => REF_TYPES.includes(type);
@@ -51,7 +52,7 @@ export class SetSheets implements Command {
   private prev: SheetData[] | undefined;
   constructor(
     readonly sheets: SheetData[],
-    public label = "Blätter ändern",
+    public label = t("Change sheets"),
   ) {}
   do(m: PlanModel): void {
     this.prev = m.plan.sheets && structuredClone(m.plan.sheets);
@@ -65,7 +66,7 @@ export class SetSheets implements Command {
 
 /** Move blocks to another sheet. */
 export class MoveToSheet implements Command {
-  label = "Auf anderes Blatt";
+  label = t("Move to other sheet");
   private prev = new Map<string, string | undefined>();
   constructor(
     readonly ids: string[],
@@ -132,10 +133,10 @@ export function refLinks(refs: RefInfo[], p: PlanData): Map<string, RefLink> {
     const others = refs.filter((x) => x.name === r.name && x.dir !== r.dir && r.name);
     const arrow = r.dir === "out" ? "→" : "←";
     let label: string;
-    if (!r.name) label = "kein Name";
-    else if (!others.length) label = r.dir === "out" ? "→ (unbenutzt)" : "← keine Quelle!";
+    if (!r.name) label = t("no name");
+    else if (!others.length) label = r.dir === "out" ? t("→ (unused)") : t("← no source!");
     else if (others.length === 1) label = `${arrow} ${where(others[0])}`;
-    else label = `${arrow} ${others.length} Ziele`;
+    else label = t("{arrow} {n} targets", { arrow, n: others.length });
     out.set(r.block_id, { label, targets: others, ok: !!others.length || r.dir === "out" });
   }
   return out;

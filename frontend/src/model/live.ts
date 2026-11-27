@@ -116,7 +116,7 @@ export function boolClass(v: Value | undefined): string {
 export function parseForce(text: string, type: PortType): Value {
   const t = text.trim().toLowerCase();
   if (type === "BOOL") {
-    if (["1", "true", "an", "on", "ein"].includes(t)) return true;
+    if (["1", "true", "on", "an", "ein"].includes(t)) return true;
     if (["0", "false", "aus", "off"].includes(t)) return false;
     return null;
   }

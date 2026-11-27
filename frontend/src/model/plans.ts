@@ -1,5 +1,6 @@
 /** Plan list operations: new ids, duplicate, export/import as JSON. Pure, no rendering. */
 
+import { t } from "../i18n";
 import type { PlanData } from "./types";
 
 /** Slug of a name usable as plan id: lowercase a–z, 0–9 and "_". */
@@ -50,12 +51,12 @@ export function importPlan(text: string, taken: Iterable<string>): PlanData {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("Keine gültige JSON-Datei");
+    throw new Error(t("Not a valid JSON file"));
   }
   const obj = data as Record<string, unknown> | null;
   const raw = (obj && typeof obj === "object" && obj.kind === EXPORT_KIND ? obj.plan : obj) as Record<string, unknown> | null;
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.blocks) || !Array.isArray(raw.wires)) {
-    throw new Error("Datei enthält keinen YAAC-Plan");
+    throw new Error(t("File contains no YAAC plan"));
   }
   const id = slug(typeof raw.id === "string" && raw.id ? raw.id : String(raw.name ?? "plan"));
   const defaults: Partial<PlanData> = { mode: "event", cycle_ms: 1000, version: 3 };

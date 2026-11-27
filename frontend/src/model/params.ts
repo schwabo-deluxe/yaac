@@ -1,5 +1,6 @@
 /** Generic parameter editing from catalog metadata: fields, parsing, constants, commands. Pure, no DOM. */
 
+import { t } from "../i18n";
 import type { Command, PlanModel } from "./plan-model";
 import { inputCount, inputsOf } from "./geometry";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta, type HandEntry } from "./types";
@@ -86,7 +87,7 @@ export function parseField(f: ParamField, raw: string | boolean): Parsed {
   else if (f.kind === "entity" || f.kind === "text") value = String(raw).trim();
   else if (f.kind === "choice") {
     value = String(raw);
-    if (!f.meta.options!.includes(value)) return { ok: false, error: "Ungültige Auswahl" };
+    if (!f.meta.options!.includes(value)) return { ok: false, error: t("Invalid choice") };
   }
   else {
     const s = String(raw).trim();
@@ -95,9 +96,9 @@ export function parseField(f: ParamField, raw: string | boolean): Parsed {
     else {
       if (!s && f.kind === "number") return { ok: true, value: undefined };
       const n = parseNumber(s);
-      if (n === null) return { ok: false, error: "Keine Zahl" };
-      if (f.meta.min !== undefined && n < f.meta.min) return { ok: false, error: `Mindestens ${f.meta.min}` };
-      if (f.meta.max !== undefined && n > f.meta.max) return { ok: false, error: `Höchstens ${f.meta.max}` };
+      if (n === null) return { ok: false, error: t("Not a number") };
+      if (f.meta.min !== undefined && n < f.meta.min) return { ok: false, error: t("At least {n}", { n: f.meta.min }) };
+      if (f.meta.max !== undefined && n > f.meta.max) return { ok: false, error: t("At most {n}", { n: f.meta.max }) };
       value = n;
     }
   }
@@ -141,7 +142,7 @@ export interface BlockPatch {
 
 /** Replace params and/or comment of one block. */
 export class UpdateBlock implements Command {
-  label = "Eigenschaften";
+  label = t("Properties");
   private before: BlockPatch = {};
 
   constructor(
@@ -196,7 +197,7 @@ export function constantCommand(m: PlanModel, id: string, port: string, value: V
   if (value === undefined) delete params[port];
   else params[port] = value;
   const cmd = new UpdateBlock(id, { params });
-  cmd.label = "Konstante";
+  cmd.label = t("Constant");
   return cmd;
 }
 
@@ -218,7 +219,7 @@ export function inputCountCommand(m: PlanModel, id: string, n: number): Batch | 
   const wires = m.plan.wires.filter((w) => w.to[0] === id && gone(w.to[1]));
   if (wires.length) cmds.push(new ChangeWires(wires, []));
   cmds.push(new UpdateBlock(id, { params, neg: (b.neg ?? []).filter((p) => !gone(p)) }));
-  return new Batch(cmds, n > inputCount(e, b.params) ? "Eingang hinzufügen" : "Eingang entfernen");
+  return new Batch(cmds, n > inputCount(e, b.params) ? t("Add input") : t("Remove input"));
 }
 
 export type PlanSettings = Pick<PlanData, "name" | "mode" | "cycle_ms" | "enabled"> & { group?: string };
@@ -243,8 +244,8 @@ export class SetPlanSettings implements Command {
 /** Check plan settings; returns German error per field. */
 export function validateSettings(s: { name: string; mode: string; cycle_ms: number }): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (!s.name.trim()) errors.name = "Name fehlt";
-  if (s.mode !== "event" && s.mode !== "cycle") errors.mode = "Unbekannter Modus";
+  if (!s.name.trim()) errors.name = t("Name missing");
+  if (s.mode !== "event" && s.mode !== "cycle") errors.mode = t("Unknown mode");
   if (!Number.isInteger(s.cycle_ms) || s.cycle_ms < 10) errors.cycle_ms = "Ganze Zahl ab 10 ms";
   return errors;
 }

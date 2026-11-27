@@ -1,5 +1,6 @@
 /** Block library sidebar: catalog grouped by category, drag onto the canvas. */
 
+import { t } from "../i18n";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
 import { glyphIcon } from "../blocks/glyph-view";
@@ -9,17 +10,17 @@ import type { CatalogEntry, SnippetData } from "../model/types";
 import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 
 const CATEGORY_LABELS: Record<string, string> = {
-  io: "Ein-/Ausgänge",
-  logic: "Logik",
-  timer: "Zeit & Flanken",
-  compare: "Vergleich",
-  math: "Mathe",
-  math_adv: "Mathe erweitert",
+  io: "Inputs/outputs",
+  logic: "Logic",
+  timer: "Time & edges",
+  compare: "Compare",
+  math: "Math",
+  math_adv: "Advanced math",
   analog: "Analog",
-  control: "Regler",
-  note: "Notizen",
-  select: "Auswahl",
-  convert: "Umwandlung",
+  control: "Control",
+  note: "Notes",
+  select: "Selection",
+  convert: "Conversion",
 };
 
 export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, CatalogEntry[]][] {
@@ -27,7 +28,7 @@ export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, Cat
   const groups = new Map<string, CatalogEntry[]>();
   for (const cat of Object.keys(CATEGORY_LABELS)) groups.set(cat, []);
   for (const e of entries) {
-    const text = `${e.type} ${e.symbol} ${e.title} ${e.desc} ${CATEGORY_LABELS[e.category] ?? ""}`;
+    const text = `${e.type} ${e.symbol} ${e.title} ${e.desc} ${t(CATEGORY_LABELS[e.category] ?? "")}`;
     if (f && !text.toLowerCase().includes(f)) continue;
     if (!groups.has(e.category)) groups.set(e.category, []);
     groups.get(e.category)!.push(e);
@@ -100,7 +101,7 @@ export class YaacLibrary extends LitElement {
     return html`
       <label class="search">
         ${icon("search", 16)}
-        <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="search" placeholder="Baustein suchen" .value=${this.filter}
+        <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="search" placeholder=${t("Search blocks")} .value=${this.filter}
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
       </label>
       <div class="list">
@@ -108,7 +109,7 @@ export class YaacLibrary extends LitElement {
           ? html`<h4>Snippets<span>${snips.length}</span></h4>
             ${snips.map(
               (s) => html`<div class="item snip" draggable="true"
-                  title=${`${s.name}\n${s.blocks.length} Bausteine – ziehen oder klicken zum Einfügen`}
+                  title=${`${s.name}\n${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
                   @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
                   @dragstart=${(ev: DragEvent) => {
                     ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
@@ -116,18 +117,18 @@ export class YaacLibrary extends LitElement {
                   }}>
                   <span class="sym snipsym">${s.blocks.length}</span>
                   <span class="text"><span class="name">${s.name}</span><span class="type">${s.desc || "Snippet"}</span></span>
-                  <span class="del" title="Snippet löschen" @click=${(ev: Event) => {
+                  <span class="del" title=${t("Delete snippet")} @click=${(ev: Event) => {
                     ev.stopPropagation();
                     this.emit("yaac-snippet-delete", { id: s.id });
                   }}>×</span>
                 </div>`,
             )}`
           : ""}
-        ${groups.length || snips.length ? "" : html`<div class="none">Nichts gefunden</div>`}
+        ${groups.length || snips.length ? "" : html`<div class="none">${t("Nothing found")}</div>`}
         ${groups.map(
           ([cat, list]) => html`
             <h4 class="fold" @click=${() => this.toggle(cat)}>
-              <span class="caret ${isCollapsed(cat, this.collapsed, this.filter) ? "shut" : ""}">▾</span>${CATEGORY_LABELS[cat] ?? cat}<span>${list.length}</span>
+              <span class="caret ${isCollapsed(cat, this.collapsed, this.filter) ? "shut" : ""}">▾</span>${t(CATEGORY_LABELS[cat] ?? cat)}<span>${list.length}</span>
             </h4>
             ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`

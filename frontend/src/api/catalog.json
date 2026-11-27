@@ -5,11 +5,21 @@
   "symbol": "|x|",
   "color": "#ff9800",
   "doc": "Absolute value of IN.",
-  "title": "Betrag",
-  "desc": "Betrag von IN (Vorzeichen entfernt).",
+  "title": "Absolute value",
+  "desc": "Absolute value of IN (sign removed).",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Betrag",
+    "desc": "Betrag von IN (Vorzeichen entfernt).",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -28,17 +38,34 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Addition",
-  "desc": "Summe aller Eingänge.",
+  "desc": "Sum of all inputs.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Addition",
+    "desc": "Summe aller Eingänge.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -67,18 +94,35 @@
   "symbol": "&",
   "color": "#2196f3",
   "doc": "",
-  "title": "UND",
-  "desc": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+  "title": "AND",
+  "desc": "True if all inputs are true. Open inputs count as true.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "UND",
+    "desc": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "BOOL",
@@ -116,12 +160,23 @@
   "symbol": "ATAN2",
   "color": "#f57c00",
   "doc": "Angle of the vector (X, Y) in degrees 0..360 (0 = +X, 90 = +Y); (0, 0) -> invalid.",
-  "title": "Winkel",
-  "desc": "Winkel des Vektors (X, Y) in Grad 0…360 (0 = +X, 90 = +Y). X = Y = 0 → ungültig.",
+  "title": "Angle",
+  "desc": "Angle of the vector (X, Y) in degrees 0…360 (0 = +X, 90 = +Y). X = Y = 0 → invalid.",
   "port_desc": {
-   "Y": "Y-Komponente",
-   "X": "X-Komponente",
-   "OUT": "Ergebnis"
+   "Y": "Y component",
+   "X": "X component",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Winkel",
+    "desc": "Winkel des Vektors (X, Y) in Grad 0…360 (0 = +X, 90 = +Y). X = Y = 0 → ungültig.",
+    "port_desc": {
+     "Y": "Y-Komponente",
+     "X": "X-Komponente",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "Y": "REAL",
@@ -140,18 +195,35 @@
   "symbol": "Ø",
   "color": "#ff9800",
   "doc": "",
-  "title": "Mittelwert",
-  "desc": "Arithmetisches Mittel aller Eingänge.",
+  "title": "Average",
+  "desc": "Arithmetic mean of all inputs.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Mittelwert",
+    "desc": "Arithmetisches Mittel aller Eingänge.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -180,11 +252,21 @@
   "symbol": "B→R",
   "color": "#607d8b",
   "doc": "",
-  "title": "Binär → Zahl",
-  "desc": "Wahr wird 1, falsch wird 0.",
+  "title": "Binary → number",
+  "desc": "True becomes 1, false becomes 0.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Binär → Zahl",
+    "desc": "Wahr wird 1, falsch wird 0.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -202,13 +284,25 @@
   "symbol": "UHR",
   "color": "#e91e63",
   "doc": "Local time: HOUR as decimal hours (6.5 = 06:30), WDAY 1 = Monday … 7 = Sunday.",
-  "title": "Uhrzeit",
-  "desc": "Aktuelle Ortszeit (Zeitzone aus Home Assistant) als Zahlen für eigene Vergleiche.",
+  "title": "Clock",
+  "desc": "Current local time (time zone from Home Assistant) as numbers for your own comparisons.",
   "port_desc": {
-   "HOUR": "Uhrzeit in Stunden mit Nachkommastellen, 6,5 = 06:30",
-   "WDAY": "Wochentag, 1 = Montag … 7 = Sonntag",
-   "WEEKEND": "Wahr am Samstag und Sonntag",
-   "step_s": "Aktualisierung in Sekunden"
+   "HOUR": "Time of day in hours with decimals, 6.5 = 06:30",
+   "WDAY": "Weekday, 1 = Monday … 7 = Sunday",
+   "WEEKEND": "True on Saturday and Sunday",
+   "step_s": "Update interval in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Uhrzeit",
+    "desc": "Aktuelle Ortszeit (Zeitzone aus Home Assistant) als Zahlen für eigene Vergleiche.",
+    "port_desc": {
+     "HOUR": "Uhrzeit in Stunden mit Nachkommastellen, 6,5 = 06:30",
+     "WDAY": "Wochentag, 1 = Montag … 7 = Sonntag",
+     "WEEKEND": "Wahr am Samstag und Sonntag",
+     "step_s": "Aktualisierung in Sekunden"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -234,11 +328,21 @@
   "symbol": "K",
   "color": "#4caf50",
   "doc": "",
-  "title": "Konstante (Zahl)",
-  "desc": "Liefert einen festen Zahlenwert.",
+  "title": "Constant (number)",
+  "desc": "Delivers a fixed number.",
   "port_desc": {
-   "OUT": "Ergebnis",
-   "value": "Ausgegebener Wert"
+   "OUT": "Result",
+   "value": "Output value"
+  },
+  "i18n": {
+   "de": {
+    "title": "Konstante (Zahl)",
+    "desc": "Liefert einen festen Zahlenwert.",
+    "port_desc": {
+     "OUT": "Ergebnis",
+     "value": "Ausgegebener Wert"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -256,11 +360,21 @@
   "symbol": "K",
   "color": "#4caf50",
   "doc": "",
-  "title": "Konstante (Binär)",
-  "desc": "Liefert einen festen Wahrheitswert.",
+  "title": "Constant (binary)",
+  "desc": "Delivers a fixed truth value.",
   "port_desc": {
-   "OUT": "Ergebnis",
-   "value": "Ausgegebener Wert (an/aus)"
+   "OUT": "Result",
+   "value": "Output value (on/off)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Konstante (Binär)",
+    "desc": "Liefert einen festen Wahrheitswert.",
+    "port_desc": {
+     "OUT": "Ergebnis",
+     "value": "Ausgegebener Wert (an/aus)"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -278,11 +392,21 @@
   "symbol": "COS",
   "color": "#f57c00",
   "doc": "Cosine of IN in degrees.",
-  "title": "Kosinus",
-  "desc": "Kosinus von IN in Grad.",
+  "title": "Cosine",
+  "desc": "Cosine of IN in degrees.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Kosinus",
+    "desc": "Kosinus von IN in Grad.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -300,12 +424,23 @@
   "symbol": "TAU",
   "color": "#f57c00",
   "doc": "Dew point in °C from temperature T (°C) and relative humidity RH (%), Magnus formula.",
-  "title": "Taupunkt",
-  "desc": "Taupunkt in °C aus Temperatur und relativer Feuchte (Magnus-Formel). RH außerhalb 0…100 % → ungültig.",
+  "title": "Dew point",
+  "desc": "Dew point in °C from temperature and relative humidity (Magnus formula). RH outside 0…100 % → invalid.",
   "port_desc": {
-   "T": "Temperatur in °C",
-   "RH": "Relative Feuchte in %",
-   "OUT": "Taupunkt in °C"
+   "T": "Temperature in °C",
+   "RH": "Relative humidity in %",
+   "OUT": "Dew point in °C"
+  },
+  "i18n": {
+   "de": {
+    "title": "Taupunkt",
+    "desc": "Taupunkt in °C aus Temperatur und relativer Feuchte (Magnus-Formel). RH außerhalb 0…100 % → ungültig.",
+    "port_desc": {
+     "T": "Temperatur in °C",
+     "RH": "Relative Feuchte in %",
+     "OUT": "Taupunkt in °C"
+    }
+   }
   },
   "inputs": {
    "T": "REAL",
@@ -334,11 +469,22 @@
   "color": "#ff9800",
   "doc": "Division; divisor 0 yields an invalid output.",
   "title": "Division",
-  "desc": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+  "desc": "OUT = IN1 ÷ IN2. Division by 0 makes the output invalid.",
   "port_desc": {
    "IN1": "Dividend",
    "IN2": "Divisor",
-   "OUT": "Ergebnis"
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Division",
+    "desc": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+    "port_desc": {
+     "IN1": "Dividend",
+     "IN2": "Divisor",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -360,13 +506,25 @@
   "symbol": "=",
   "color": "#00bcd4",
   "doc": "Equal within eps (default exact).",
-  "title": "Gleich",
-  "desc": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
+  "title": "Equal",
+  "desc": "True if IN1 and IN2 differ by at most eps.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis",
-   "eps": "Erlaubte Abweichung (0 = exakt gleich)"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result",
+   "eps": "Allowed difference (0 = exactly equal)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Gleich",
+    "desc": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis",
+     "eps": "Erlaubte Abweichung (0 = exakt gleich)"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -387,11 +545,21 @@
   "symbol": "eˣ",
   "color": "#f57c00",
   "doc": "e to the power of IN.",
-  "title": "Exponentialfunktion",
-  "desc": "e hoch IN.",
+  "title": "Exponential",
+  "desc": "e to the power of IN.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Exponentialfunktion",
+    "desc": "e hoch IN.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -409,19 +577,37 @@
   "symbol": "FC",
   "color": "#4caf50",
   "doc": "Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``",
-  "title": "Wetter-Vorhersage",
-  "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+  "title": "Weather forecast",
+  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor with a data attribute, e.g. DWD solar radiation or humidity. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
   "port_desc": {
-   "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
-   "N": "Anzahl der verwendeten Stundenwerte",
-   "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
-   "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
-   "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
-   "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
-   "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
-   "hours_ahead": "Stunden voraus, 0 = keine",
-   "function": "mean = Mittelwert, min, max",
-   "refresh_min": "Abrufintervall in Minuten"
+   "OUT": "Result (holds the last value when fetching fails)",
+   "N": "Number of hourly values used",
+   "VALID": "True if the last fetch delivered values",
+   "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
+   "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors",
+   "history_entity": "Sensor for the history; empty = attribute of the weather entity",
+   "hours_back": "Hours back, 0 = none (both 0 = current value)",
+   "hours_ahead": "Hours ahead, 0 = none",
+   "function": "mean, min or max",
+   "refresh_min": "Refresh interval in minutes"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wetter-Vorhersage",
+    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+    "port_desc": {
+     "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+     "N": "Anzahl der verwendeten Stundenwerte",
+     "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+     "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
+     "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
+     "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
+     "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
+     "hours_ahead": "Stunden voraus, 0 = keine",
+     "function": "mean = Mittelwert, min, max",
+     "refresh_min": "Abrufintervall in Minuten"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -499,11 +685,21 @@
   "symbol": "F_TRIG",
   "color": "#e91e63",
   "doc": "",
-  "title": "Fallende Flanke",
-  "desc": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+  "title": "Falling edge",
+  "desc": "Q is true for one evaluation when IN changes from true to false.",
   "port_desc": {
-   "IN": "Eingang",
-   "Q": "Ausgang"
+   "IN": "Input",
+   "Q": "Output"
+  },
+  "i18n": {
+   "de": {
+    "title": "Fallende Flanke",
+    "desc": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+    "port_desc": {
+     "IN": "Eingang",
+     "Q": "Ausgang"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -521,12 +717,23 @@
   "symbol": ">",
   "color": "#00bcd4",
   "doc": "",
-  "title": "Größer",
-  "desc": "Wahr, wenn IN1 > IN2.",
+  "title": "Greater than",
+  "desc": "True if IN1 > IN2.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Größer",
+    "desc": "Wahr, wenn IN1 > IN2.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -545,12 +752,23 @@
   "symbol": "HYP",
   "color": "#f57c00",
   "doc": "Vector length sqrt(IN1² + IN2²).",
-  "title": "Vektorlänge",
-  "desc": "√(IN1² + IN2²), z. B. Windgeschwindigkeit aus zwei Komponenten.",
+  "title": "Vector length",
+  "desc": "√(IN1² + IN2²), e.g. wind speed from two components.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Vektorlänge",
+    "desc": "√(IN1² + IN2²), z. B. Windgeschwindigkeit aus zwei Komponenten.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -569,13 +787,25 @@
   "symbol": "HYST",
   "color": "#795548",
   "doc": "Q on at IN >= HIGH, off at IN <= LOW, else hold. LOW > HIGH -> invalid.",
-  "title": "Hysterese (Zweipunkt)",
-  "desc": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
+  "title": "Hysteresis (on/off)",
+  "desc": "Q switches on at IN ≥ HIGH and off at IN ≤ LOW, in between it keeps its state. Typical for heating or fans.",
   "port_desc": {
-   "IN": "Eingang",
-   "HIGH": "Einschaltschwelle",
-   "LOW": "Ausschaltschwelle",
-   "Q": "Ausgang"
+   "IN": "Input",
+   "HIGH": "Switch-on threshold",
+   "LOW": "Switch-off threshold",
+   "Q": "Output"
+  },
+  "i18n": {
+   "de": {
+    "title": "Hysterese (Zweipunkt)",
+    "desc": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
+    "port_desc": {
+     "IN": "Eingang",
+     "HIGH": "Einschaltschwelle",
+     "LOW": "Ausschaltschwelle",
+     "Q": "Ausgang"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -598,12 +828,23 @@
   "symbol": "INTERP",
   "color": "#f57c00",
   "doc": "Characteristic curve: linear between points x:y, constant outside (e.g. heating curve).",
-  "title": "Kennlinie",
-  "desc": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+  "title": "Characteristic curve",
+  "desc": "Linear interpolation between points x:y, constant outside. Heating curve example: -10:55; 0:45; 10:35; 20:25.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis",
-   "POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"
+   "IN": "Input",
+   "OUT": "Result",
+   "POINTS": "Points x:y separated by ;, x ascending"
+  },
+  "i18n": {
+   "de": {
+    "title": "Kennlinie",
+    "desc": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis",
+     "POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -623,13 +864,25 @@
   "symbol": "IN",
   "color": "#4caf50",
   "doc": "",
-  "title": "Eingang Binär",
-  "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.).",
+  "title": "Binary input",
+  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.).",
   "port_desc": {
-   "OUT": "Ergebnis",
-   "entity_id": "Home-Assistant-Entität",
-   "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
-   "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
+   "OUT": "Result",
+   "entity_id": "Home Assistant entity",
+   "attribute": "Read this attribute instead of the state (empty = state)",
+   "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal"
+  },
+  "i18n": {
+   "de": {
+    "title": "Eingang Binär",
+    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.).",
+    "port_desc": {
+     "OUT": "Ergebnis",
+     "entity_id": "Home-Assistant-Entität",
+     "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+     "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -657,12 +910,23 @@
   "symbol": "IN",
   "color": "#4caf50",
   "doc": "",
-  "title": "Eingang Zahl",
-  "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+  "title": "Number input",
+  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value.",
   "port_desc": {
-   "OUT": "Ergebnis",
-   "entity_id": "Home-Assistant-Entität",
-   "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+   "OUT": "Result",
+   "entity_id": "Home Assistant entity",
+   "attribute": "Read this attribute instead of the state (empty = state)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Eingang Zahl",
+    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+    "port_desc": {
+     "OUT": "Ergebnis",
+     "entity_id": "Home-Assistant-Entität",
+     "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -689,13 +953,25 @@
   "symbol": "LIMIT",
   "color": "#ff9800",
   "doc": "Clamp IN to [MIN, MAX]; MIN > MAX is an invalid configuration -> invalid.",
-  "title": "Begrenzer",
-  "desc": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
+  "title": "Limiter",
+  "desc": "Limits IN to the range MIN … MAX. If MIN > MAX, the output is invalid.",
   "port_desc": {
-   "IN": "Eingang",
-   "MIN": "Untere Grenze",
-   "MAX": "Obere Grenze",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "MIN": "Lower limit",
+   "MAX": "Upper limit",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Begrenzer",
+    "desc": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
+    "port_desc": {
+     "IN": "Eingang",
+     "MIN": "Untere Grenze",
+     "MAX": "Obere Grenze",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -718,11 +994,21 @@
   "symbol": "LN",
   "color": "#f57c00",
   "doc": "Natural logarithm; IN <= 0 -> invalid.",
-  "title": "Natürlicher Logarithmus",
-  "desc": "ln(IN). IN ≤ 0 → ungültig.",
+  "title": "Natural logarithm",
+  "desc": "ln(IN). IN ≤ 0 → invalid.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Natürlicher Logarithmus",
+    "desc": "ln(IN). IN ≤ 0 → ungültig.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -740,11 +1026,21 @@
   "symbol": "LOG",
   "color": "#f57c00",
   "doc": "Base-10 logarithm; IN <= 0 -> invalid.",
-  "title": "Zehnerlogarithmus",
-  "desc": "log₁₀(IN). IN ≤ 0 → ungültig.",
+  "title": "Common logarithm",
+  "desc": "log₁₀(IN). IN ≤ 0 → invalid.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zehnerlogarithmus",
+    "desc": "log₁₀(IN). IN ≤ 0 → ungültig.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -762,12 +1058,23 @@
   "symbol": "<",
   "color": "#00bcd4",
   "doc": "",
-  "title": "Kleiner",
-  "desc": "Wahr, wenn IN1 < IN2.",
+  "title": "Less than",
+  "desc": "True if IN1 < IN2.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Kleiner",
+    "desc": "Wahr, wenn IN1 < IN2.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -787,17 +1094,34 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Maximum",
-  "desc": "Der größte aller Eingänge.",
+  "desc": "The largest of all inputs.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Maximum",
+    "desc": "Der größte aller Eingänge.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -827,17 +1151,34 @@
   "color": "#ff9800",
   "doc": "",
   "title": "Minimum",
-  "desc": "Der kleinste aller Eingänge.",
+  "desc": "The smallest of all inputs.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Minimum",
+    "desc": "Der kleinste aller Eingänge.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -866,12 +1207,23 @@
   "symbol": "MOD",
   "color": "#f57c00",
   "doc": "Remainder of IN1 / IN2 with the sign of IN2; IN2 = 0 -> invalid.",
-  "title": "Modulo (Rest)",
-  "desc": "Rest von IN1 / IN2 mit dem Vorzeichen von IN2 (−1 mod 24 = 23). IN2 = 0 → ungültig.",
+  "title": "Modulo (remainder)",
+  "desc": "Remainder of IN1 / IN2 with the sign of IN2 (−1 mod 24 = 23). IN2 = 0 → invalid.",
   "port_desc": {
    "IN1": "Dividend",
    "IN2": "Divisor",
-   "OUT": "Ergebnis"
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Modulo (Rest)",
+    "desc": "Rest von IN1 / IN2 mit dem Vorzeichen von IN2 (−1 mod 24 = 23). IN2 = 0 → ungültig.",
+    "port_desc": {
+     "IN1": "Dividend",
+     "IN2": "Divisor",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -890,18 +1242,35 @@
   "symbol": "×",
   "color": "#ff9800",
   "doc": "",
-  "title": "Multiplikation",
-  "desc": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
+  "title": "Multiplication",
+  "desc": "Product of all inputs. Open inputs count as 1.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Multiplikation",
+    "desc": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -939,11 +1308,21 @@
   "symbol": "1",
   "color": "#2196f3",
   "doc": "",
-  "title": "NICHT",
-  "desc": "Kehrt den Eingang um.",
+  "title": "NOT",
+  "desc": "Inverts the input.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "NICHT",
+    "desc": "Kehrt den Eingang um.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -961,10 +1340,19 @@
   "symbol": "✎",
   "color": "#e6c34a",
   "doc": "The note text is the block's ``comment``; ``width`` is the box width in px.",
-  "title": "Notiz",
-  "desc": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
+  "title": "Note",
+  "desc": "Comment on the canvas. The text is the block's comment field; the engine ignores the block.",
   "port_desc": {
-   "width": "Breite der Notiz in Pixel"
+   "width": "Width of the note in pixels"
+  },
+  "i18n": {
+   "de": {
+    "title": "Notiz",
+    "desc": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
+    "port_desc": {
+     "width": "Breite der Notiz in Pixel"
+    }
+   }
   },
   "inputs": {},
   "outputs": {},
@@ -986,18 +1374,35 @@
   "symbol": "≥1",
   "color": "#2196f3",
   "doc": "",
-  "title": "ODER",
-  "desc": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+  "title": "OR",
+  "desc": "True if at least one input is true. Open inputs count as false.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "IN3": "Eingang 3",
-   "IN4": "Eingang 4",
-   "IN5": "Eingang 5",
-   "IN6": "Eingang 6",
-   "IN7": "Eingang 7",
-   "IN8": "Eingang 8",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "ODER",
+    "desc": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "BOOL",
@@ -1026,13 +1431,25 @@
   "symbol": "OUT",
   "color": "#4caf50",
   "doc": "",
-  "title": "Ausgang Binär",
-  "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+  "title": "Binary output",
+  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once.",
   "port_desc": {
-   "IN": "Eingang",
-   "entity_id": "Home-Assistant-Entität",
-   "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
-   "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)"
+   "IN": "Input",
+   "entity_id": "Home Assistant entity",
+   "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
+   "fallback": "Value written when the input turns invalid (empty = hold the last value)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ausgang Binär",
+    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+    "port_desc": {
+     "IN": "Eingang",
+     "entity_id": "Home-Assistant-Entität",
+     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -1063,15 +1480,29 @@
   "symbol": "OUT",
   "color": "#4caf50",
   "doc": "",
-  "title": "Ausgang Zahl",
-  "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+  "title": "Number output",
+  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once.",
   "port_desc": {
-   "IN": "Eingang",
-   "entity_id": "Home-Assistant-Entität",
-   "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
-   "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
-   "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
-   "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden"
+   "IN": "Input",
+   "entity_id": "Home Assistant entity",
+   "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
+   "fallback": "Value written when the input turns invalid (empty = hold the last value)",
+   "deadband": "Changes smaller than this are not written",
+   "min_interval_s": "Minimum time between two writes in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ausgang Zahl",
+    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+    "port_desc": {
+     "IN": "Eingang",
+     "entity_id": "Home-Assistant-Entität",
+     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+     "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+     "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1113,21 +1544,41 @@
   "symbol": "PID",
   "color": "#f44336",
   "doc": "PID with clamping anti-windup, bumpless MAN/AUTO and selectable direction.",
-  "title": "PID-Regler",
-  "desc": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+  "title": "PID controller",
+  "desc": "Controls the process value PV to the setpoint SP. With anti-windup, bumpless manual/auto switching and derivative on PV only.",
   "port_desc": {
-   "SP": "Sollwert",
-   "PV": "Istwert",
-   "KP": "Verstärkung",
-   "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
-   "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
-   "OUT_MIN": "Untere Stellgrenze",
-   "OUT_MAX": "Obere Stellgrenze",
-   "MAN": "Handbetrieb: Ausgang = MAN_VAL",
-   "MAN_VAL": "Stellwert im Handbetrieb",
-   "OUT": "Stellgröße",
-   "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
-   "cycle_s": "Rechentakt in Sekunden"
+   "SP": "Setpoint",
+   "PV": "Process value",
+   "KP": "Gain",
+   "TI": "Integral time in seconds (0 = no I term)",
+   "TD": "Derivative time in seconds (0 = no D term)",
+   "OUT_MIN": "Lower output limit",
+   "OUT_MAX": "Upper output limit",
+   "MAN": "Manual mode: output = MAN_VAL",
+   "MAN_VAL": "Output value in manual mode",
+   "OUT": "Manipulated variable",
+   "reverse": "Reverse action (e.g. cooling: output rises when PV is above SP)",
+   "cycle_s": "Calculation interval in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "PID-Regler",
+    "desc": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+    "port_desc": {
+     "SP": "Sollwert",
+     "PV": "Istwert",
+     "KP": "Verstärkung",
+     "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
+     "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
+     "OUT_MIN": "Untere Stellgrenze",
+     "OUT_MAX": "Obere Stellgrenze",
+     "MAN": "Handbetrieb: Ausgang = MAN_VAL",
+     "MAN_VAL": "Stellwert im Handbetrieb",
+     "OUT": "Stellgröße",
+     "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
+     "cycle_s": "Rechentakt in Sekunden"
+    }
+   }
   },
   "inputs": {
    "SP": "REAL",
@@ -1178,12 +1629,23 @@
   "symbol": "xʸ",
   "color": "#f57c00",
   "doc": "IN1 to the power of IN2.",
-  "title": "Potenz",
-  "desc": "IN1 hoch IN2. Ungültig, wenn nicht definiert (z. B. negative Basis mit gebrochenem Exponenten).",
+  "title": "Power",
+  "desc": "IN1 to the power of IN2. Invalid if undefined (e.g. negative base with a fractional exponent).",
   "port_desc": {
-   "IN1": "Basis",
+   "IN1": "Base",
    "IN2": "Exponent",
-   "OUT": "Ergebnis"
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Potenz",
+    "desc": "IN1 hoch IN2. Ungültig, wenn nicht definiert (z. B. negative Basis mit gebrochenem Exponenten).",
+    "port_desc": {
+     "IN1": "Basis",
+     "IN2": "Exponent",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -1202,15 +1664,29 @@
   "symbol": "PT1",
   "color": "#795548",
   "doc": "First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.",
-  "title": "Verzögerung 1. Ordnung (PT1)",
-  "desc": "Glättet IN mit der Zeitkonstante T und dem Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+  "title": "First-order lag (PT1)",
+  "desc": "Smooths IN with time constant T and gain K. Also useful as a simple process model, e.g. room temperature.",
   "port_desc": {
-   "IN": "Eingang",
-   "K": "Verstärkung",
-   "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
-   "OUT": "Ergebnis",
-   "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
-   "init": "Startwert des Ausgangs (leer = erster Eingangswert)"
+   "IN": "Input",
+   "K": "Gain",
+   "T": "Time constant in seconds (63 % reached after T)",
+   "OUT": "Result",
+   "step_s": "Calculation step in seconds while the output is moving",
+   "init": "Initial output value (empty = first input value)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Verzögerung 1. Ordnung (PT1)",
+    "desc": "Glättet IN mit der Zeitkonstante T und dem Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+    "port_desc": {
+     "IN": "Eingang",
+     "K": "Verstärkung",
+     "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
+     "OUT": "Ergebnis",
+     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+     "init": "Startwert des Ausgangs (leer = erster Eingangswert)"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -1247,11 +1723,21 @@
   "symbol": "R→B",
   "color": "#607d8b",
   "doc": "True when IN is not 0.",
-  "title": "Zahl → Binär",
-  "desc": "Wahr, wenn IN ungleich 0 ist.",
+  "title": "Number → binary",
+  "desc": "True if IN is not 0.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zahl → Binär",
+    "desc": "Wahr, wenn IN ungleich 0 ist.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1269,18 +1755,35 @@
   "symbol": "TIMERAMP",
   "color": "#795548",
   "doc": "Time ramp: OUT follows IN, rising at most UP per T_UP seconds, falling DOWN per T_DOWN.",
-  "title": "Zeitrampe",
-  "desc": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes Dimmen oder Sollwertrampen. 0 = springt sofort.",
+  "title": "Time ramp",
+  "desc": "OUT follows IN at a limited speed: rising at most UP within T_UP seconds, falling at most DOWN within T_DOWN seconds, e.g. for smooth dimming or setpoint ramps. 0 = jump immediately.",
   "port_desc": {
-   "IN": "Zielwert",
-   "UP": "Max. Anstieg innerhalb von T_UP",
-   "T_UP": "Zeit für den Anstieg UP in Sekunden",
-   "DOWN": "Max. Abfall innerhalb von T_DOWN",
-   "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
-   "RESET": "Springt sofort auf den Zielwert",
-   "OUT": "Aktueller Rampenwert",
-   "BUSY": "Wahr, solange die Rampe läuft",
-   "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt"
+   "IN": "Target value",
+   "UP": "Max. rise within T_UP",
+   "T_UP": "Time for the rise UP in seconds",
+   "DOWN": "Max. fall within T_DOWN",
+   "T_DOWN": "Time for the fall DOWN in seconds",
+   "RESET": "Jump to the target value immediately",
+   "OUT": "Current ramp value",
+   "BUSY": "True while the ramp is moving",
+   "step_s": "Calculation step in seconds while the output is moving"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zeitrampe",
+    "desc": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes Dimmen oder Sollwertrampen. 0 = springt sofort.",
+    "port_desc": {
+     "IN": "Zielwert",
+     "UP": "Max. Anstieg innerhalb von T_UP",
+     "T_UP": "Zeit für den Anstieg UP in Sekunden",
+     "DOWN": "Max. Abfall innerhalb von T_DOWN",
+     "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
+     "RESET": "Springt sofort auf den Zielwert",
+     "OUT": "Aktueller Rampenwert",
+     "BUSY": "Wahr, solange die Rampe läuft",
+     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -1335,11 +1838,21 @@
   "symbol": "|>",
   "color": "#3f51b5",
   "doc": "",
-  "title": "Seitenverweis Eingang (Binär)",
-  "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+  "title": "Page reference in (binary)",
+  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
   "port_desc": {
-   "OUT": "Wert des Verweises",
-   "name": "Name des Verweises"
+   "OUT": "Value of the reference",
+   "name": "Name of the reference"
+  },
+  "i18n": {
+   "de": {
+    "title": "Seitenverweis Eingang (Binär)",
+    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+    "port_desc": {
+     "OUT": "Wert des Verweises",
+     "name": "Name des Verweises"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -1362,11 +1875,21 @@
   "symbol": "|>",
   "color": "#3f51b5",
   "doc": "",
-  "title": "Seitenverweis Eingang (Zahl)",
-  "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+  "title": "Page reference in (number)",
+  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
   "port_desc": {
-   "OUT": "Wert des Verweises",
-   "name": "Name des Verweises"
+   "OUT": "Value of the reference",
+   "name": "Name of the reference"
+  },
+  "i18n": {
+   "de": {
+    "title": "Seitenverweis Eingang (Zahl)",
+    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+    "port_desc": {
+     "OUT": "Wert des Verweises",
+     "name": "Name des Verweises"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -1389,11 +1912,21 @@
   "symbol": "|>",
   "color": "#3f51b5",
   "doc": "",
-  "title": "Seitenverweis Ausgang (Binär)",
-  "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+  "title": "Page reference out (binary)",
+  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
   "port_desc": {
-   "IN": "Bereitgestellter Wert",
-   "name": "Name des Verweises, planübergreifend eindeutig"
+   "IN": "Published value",
+   "name": "Name of the reference, unique across plans"
+  },
+  "i18n": {
+   "de": {
+    "title": "Seitenverweis Ausgang (Binär)",
+    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+    "port_desc": {
+     "IN": "Bereitgestellter Wert",
+     "name": "Name des Verweises, planübergreifend eindeutig"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -1416,11 +1949,21 @@
   "symbol": "|>",
   "color": "#3f51b5",
   "doc": "",
-  "title": "Seitenverweis Ausgang (Zahl)",
-  "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+  "title": "Page reference out (number)",
+  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
   "port_desc": {
-   "IN": "Bereitgestellter Wert",
-   "name": "Name des Verweises, planübergreifend eindeutig"
+   "IN": "Published value",
+   "name": "Name of the reference, unique across plans"
+  },
+  "i18n": {
+   "de": {
+    "title": "Seitenverweis Ausgang (Zahl)",
+    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+    "port_desc": {
+     "IN": "Bereitgestellter Wert",
+     "name": "Name des Verweises, planübergreifend eindeutig"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1443,13 +1986,25 @@
   "symbol": "ROUND",
   "color": "#ff9800",
   "doc": "Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged.",
-  "title": "Runden",
-  "desc": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+  "title": "Round",
+  "desc": "Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, 0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down.",
   "port_desc": {
-   "IN": "Eingang",
-   "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
-   "OUT": "Ergebnis",
-   "MODE": "nearest, up oder down"
+   "IN": "Input",
+   "STEP": "Step, e.g. 1, 0.5 or 0.1 (≤ 0 = no rounding)",
+   "OUT": "Result",
+   "MODE": "nearest, up or down"
+  },
+  "i18n": {
+   "de": {
+    "title": "Runden",
+    "desc": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+    "port_desc": {
+     "IN": "Eingang",
+     "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+     "OUT": "Ergebnis",
+     "MODE": "nearest, up oder down"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -1480,12 +2035,23 @@
   "symbol": "RS",
   "color": "#2196f3",
   "doc": "Reset-dominant flip-flop.",
-  "title": "Speicher, Rücksetzen dominant",
-  "desc": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
+  "title": "Latch, reset dominant",
+  "desc": "S sets Q1, R1 resets it. If both are true, reset wins.",
   "port_desc": {
-   "S": "Setzen",
-   "R1": "Rücksetzen (dominant)",
-   "Q1": "Gespeicherter Zustand"
+   "S": "Set",
+   "R1": "Reset (dominant)",
+   "Q1": "Stored state"
+  },
+  "i18n": {
+   "de": {
+    "title": "Speicher, Rücksetzen dominant",
+    "desc": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
+    "port_desc": {
+     "S": "Setzen",
+     "R1": "Rücksetzen (dominant)",
+     "Q1": "Gespeicherter Zustand"
+    }
+   }
   },
   "inputs": {
    "S": "BOOL",
@@ -1504,11 +2070,21 @@
   "symbol": "R_TRIG",
   "color": "#e91e63",
   "doc": "",
-  "title": "Steigende Flanke",
-  "desc": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+  "title": "Rising edge",
+  "desc": "Q is true for one evaluation when IN changes from false to true.",
   "port_desc": {
-   "IN": "Eingang",
-   "Q": "Ausgang"
+   "IN": "Input",
+   "Q": "Output"
+  },
+  "i18n": {
+   "de": {
+    "title": "Steigende Flanke",
+    "desc": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+    "port_desc": {
+     "IN": "Eingang",
+     "Q": "Ausgang"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL"
@@ -1526,16 +2102,31 @@
   "symbol": "SCALE",
   "color": "#795548",
   "doc": "Linear map [IN_MIN, IN_MAX] -> [OUT_MIN, OUT_MAX]; IN_MIN == IN_MAX -> invalid.",
-  "title": "Skalierung",
-  "desc": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+  "title": "Scaling",
+  "desc": "Maps IN linearly from the range IN_MIN … IN_MAX to OUT_MIN … OUT_MAX (e.g. 0–255 → 0–100 %).",
   "port_desc": {
-   "IN": "Eingang",
-   "IN_MIN": "Eingangsbereich unten",
-   "IN_MAX": "Eingangsbereich oben",
-   "OUT_MIN": "Ausgangsbereich unten",
-   "OUT_MAX": "Ausgangsbereich oben",
-   "OUT": "Ergebnis",
-   "clamp": "Ausgang auf den Ausgangsbereich begrenzen"
+   "IN": "Input",
+   "IN_MIN": "Input range low",
+   "IN_MAX": "Input range high",
+   "OUT_MIN": "Output range low",
+   "OUT_MAX": "Output range high",
+   "OUT": "Result",
+   "clamp": "Limit the output to the output range"
+  },
+  "i18n": {
+   "de": {
+    "title": "Skalierung",
+    "desc": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+    "port_desc": {
+     "IN": "Eingang",
+     "IN_MIN": "Eingangsbereich unten",
+     "IN_MAX": "Eingangsbereich oben",
+     "OUT_MIN": "Ausgangsbereich unten",
+     "OUT_MAX": "Ausgangsbereich oben",
+     "OUT": "Ergebnis",
+     "clamp": "Ausgang auf den Ausgangsbereich begrenzen"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL",
@@ -1564,12 +2155,23 @@
   "symbol": "PROG",
   "color": "#e91e63",
   "doc": "Weekly program: each switching point sets OUT from its time on, e.g. ``Mo-Fr 06:30=21``.",
-  "title": "Wochenprogramm",
-  "desc": "Schaltpunkte „Tage Uhrzeit=Wert“, durch ; getrennt, z. B. Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,So 08:00=21. OUT hat den Wert des zuletzt erreichten Schaltpunkts, Q ist wahr bei Wert ≠ 0.",
+  "title": "Weekly schedule",
+  "desc": "Switch points “days time=value”, separated by ;, e.g. Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,Su 08:00=21. OUT has the value of the last switch point reached, Q is true when the value ≠ 0.",
   "port_desc": {
-   "OUT": "Wert des zuletzt erreichten Schaltpunkts",
-   "Q": "Wahr, wenn OUT ≠ 0",
-   "PROGRAM": "Schaltpunkte, z. B. Mo-Fr 06:30=21; 22:00=18 (ohne Tage = täglich)"
+   "OUT": "Value of the last switch point reached",
+   "Q": "True if OUT ≠ 0",
+   "PROGRAM": "Switch points, e.g. Mo-Fr 06:30=21; 22:00=18 (without days = daily)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wochenprogramm",
+    "desc": "Schaltpunkte „Tage Uhrzeit=Wert“, durch ; getrennt, z. B. Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,So 08:00=21. OUT hat den Wert des zuletzt erreichten Schaltpunkts, Q ist wahr bei Wert ≠ 0.",
+    "port_desc": {
+     "OUT": "Wert des zuletzt erreichten Schaltpunkts",
+     "Q": "Wahr, wenn OUT ≠ 0",
+     "PROGRAM": "Schaltpunkte, z. B. Mo-Fr 06:30=21; 22:00=18 (ohne Tage = täglich)"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -1588,19 +2190,37 @@
   "symbol": "SEL",
   "color": "#9c27b0",
   "doc": "OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0).",
-  "title": "Auswahl",
-  "desc": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+  "title": "Selector",
+  "desc": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing inputs. Add more inputs with +.",
   "port_desc": {
-   "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
-   "IN0": "Wert bei K = 0",
-   "IN1": "Wert bei K = 1",
-   "IN2": "Wert bei K = 2",
-   "IN3": "Wert bei K = 3",
-   "IN4": "Wert bei K = 4",
-   "IN5": "Wert bei K = 5",
-   "IN6": "Wert bei K = 6",
-   "IN7": "Wert bei K = 7",
-   "OUT": "Ergebnis"
+   "K": "Index of the selected input (0 = IN0); connect a binary value via B→R",
+   "IN0": "Value at K = 0",
+   "IN1": "Value at K = 1",
+   "IN2": "Value at K = 2",
+   "IN3": "Value at K = 3",
+   "IN4": "Value at K = 4",
+   "IN5": "Value at K = 5",
+   "IN6": "Value at K = 6",
+   "IN7": "Value at K = 7",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Auswahl",
+    "desc": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+    "port_desc": {
+     "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
+     "IN0": "Wert bei K = 0",
+     "IN1": "Wert bei K = 1",
+     "IN2": "Wert bei K = 2",
+     "IN3": "Wert bei K = 3",
+     "IN4": "Wert bei K = 4",
+     "IN5": "Wert bei K = 5",
+     "IN6": "Wert bei K = 6",
+     "IN7": "Wert bei K = 7",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "K": "REAL",
@@ -1630,11 +2250,21 @@
   "symbol": "SGN",
   "color": "#f57c00",
   "doc": "-1, 0 or 1 by the sign of IN.",
-  "title": "Vorzeichen",
-  "desc": "−1, 0 oder 1 je nach Vorzeichen von IN.",
+  "title": "Sign",
+  "desc": "−1, 0 or 1 depending on the sign of IN.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Vorzeichen",
+    "desc": "−1, 0 oder 1 je nach Vorzeichen von IN.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1652,11 +2282,21 @@
   "symbol": "SIN",
   "color": "#f57c00",
   "doc": "Sine of IN in degrees.",
-  "title": "Sinus",
-  "desc": "Sinus von IN in Grad.",
+  "title": "Sine",
+  "desc": "Sine of IN in degrees.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sinus",
+    "desc": "Sinus von IN in Grad.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1674,11 +2314,21 @@
   "symbol": "√",
   "color": "#f57c00",
   "doc": "Square root; IN < 0 -> invalid.",
-  "title": "Wurzel",
-  "desc": "Quadratwurzel von IN. IN < 0 → ungültig.",
+  "title": "Square root",
+  "desc": "Square root of IN. IN < 0 → invalid.",
   "port_desc": {
-   "IN": "Eingang",
-   "OUT": "Ergebnis"
+   "IN": "Input",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wurzel",
+    "desc": "Quadratwurzel von IN. IN < 0 → ungültig.",
+    "port_desc": {
+     "IN": "Eingang",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN": "REAL"
@@ -1696,12 +2346,23 @@
   "symbol": "SR",
   "color": "#2196f3",
   "doc": "Set-dominant flip-flop.",
-  "title": "Speicher, Setzen dominant",
-  "desc": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
+  "title": "Latch, set dominant",
+  "desc": "S1 sets Q1, R resets it. If both are true, set wins.",
   "port_desc": {
-   "S1": "Setzen (dominant)",
-   "R": "Rücksetzen",
-   "Q1": "Gespeicherter Zustand"
+   "S1": "Set (dominant)",
+   "R": "Reset",
+   "Q1": "Stored state"
+  },
+  "i18n": {
+   "de": {
+    "title": "Speicher, Setzen dominant",
+    "desc": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
+    "port_desc": {
+     "S1": "Setzen (dominant)",
+     "R": "Rücksetzen",
+     "Q1": "Gespeicherter Zustand"
+    }
+   }
   },
   "inputs": {
    "S1": "BOOL",
@@ -1720,12 +2381,23 @@
   "symbol": "−",
   "color": "#ff9800",
   "doc": "",
-  "title": "Subtraktion",
+  "title": "Subtraction",
   "desc": "OUT = IN1 − IN2.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Subtraktion",
+    "desc": "OUT = IN1 − IN2.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "REAL",
@@ -1744,16 +2416,31 @@
   "symbol": "SONNE",
   "color": "#e91e63",
   "doc": "DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation.",
-  "title": "Sonne",
-  "desc": "Sonnenstand am Home-Assistant-Standort. DAY ist zwischen Sonnenaufgang und -untergang wahr, jeweils um den Versatz verschoben (negativ = früher).",
+  "title": "Sun",
+  "desc": "Position of the sun at the Home Assistant location. DAY is true between sunrise and sunset, each shifted by its offset (negative = earlier).",
   "port_desc": {
-   "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
-   "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
-   "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
-   "SET": "Sonnenuntergang heute in Stunden",
-   "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
-   "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
-   "step_s": "Aktualisierung von ELEV in Sekunden"
+   "DAY": "True between sunrise and sunset (with offsets)",
+   "ELEV": "Sun elevation in degrees (negative = below the horizon)",
+   "RISE": "Today's sunrise in hours (6.5 = 06:30)",
+   "SET": "Today's sunset in hours",
+   "RISE_OFFSET_MIN": "Sunrise offset in minutes",
+   "SET_OFFSET_MIN": "Sunset offset in minutes",
+   "step_s": "Update interval of ELEV in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sonne",
+    "desc": "Sonnenstand am Home-Assistant-Standort. DAY ist zwischen Sonnenaufgang und -untergang wahr, jeweils um den Versatz verschoben (negativ = früher).",
+    "port_desc": {
+     "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
+     "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
+     "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
+     "SET": "Sonnenuntergang heute in Stunden",
+     "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
+     "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
+     "step_s": "Aktualisierung von ELEV in Sekunden"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -1782,13 +2469,25 @@
   "symbol": "ZEIT",
   "color": "#e91e63",
   "doc": "Q is true from ON to OFF on the given days; OFF before ON runs over midnight.",
-  "title": "Zeitfenster",
-  "desc": "Q ist von EIN bis AUS wahr, nur an den gewählten Tagen. Liegt AUS vor EIN (z. B. 22:00–06:00), läuft das Fenster über Mitternacht; der Tag zählt ab EIN. EIN = AUS: ganzer Tag.",
+  "title": "Time window",
+  "desc": "Q is true from ON to OFF, only on the selected days. If OFF is before ON (e.g. 22:00–06:00) the window spans midnight; the day counts from ON. ON = OFF: whole day.",
   "port_desc": {
-   "Q": "Ausgang",
-   "ON": "Einschaltzeit, z. B. 06:00",
-   "OFF": "Ausschaltzeit, z. B. 22:00",
-   "DAYS": "Tage, z. B. Mo-Fr oder Sa,So; leer = täglich"
+   "Q": "Output",
+   "ON": "Switch-on time, e.g. 06:00",
+   "OFF": "Switch-off time, e.g. 22:00",
+   "DAYS": "Days, e.g. Mo-Fr or Sa,Su; empty = daily"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zeitfenster",
+    "desc": "Q ist von EIN bis AUS wahr, nur an den gewählten Tagen. Liegt AUS vor EIN (z. B. 22:00–06:00), läuft das Fenster über Mitternacht; der Tag zählt ab EIN. EIN = AUS: ganzer Tag.",
+    "port_desc": {
+     "Q": "Ausgang",
+     "ON": "Einschaltzeit, z. B. 06:00",
+     "OFF": "Ausschaltzeit, z. B. 22:00",
+     "DAYS": "Tage, z. B. Mo-Fr oder Sa,So; leer = täglich"
+    }
+   }
   },
   "inputs": {},
   "outputs": {
@@ -1808,13 +2507,25 @@
   "symbol": "TOF",
   "color": "#e91e63",
   "doc": "Off-delay: Q follows a rising IN at once and stays true PT seconds after IN falls.",
-  "title": "Ausschaltverzögerung",
-  "desc": "Q folgt einem steigenden IN sofort und bleibt nach dem Abfallen von IN noch PT Sekunden wahr.",
+  "title": "Off delay",
+  "desc": "Q follows a rising IN immediately and stays true for PT seconds after IN has dropped.",
   "port_desc": {
-   "IN": "Eingang",
-   "PT": "Zeitvorgabe in Sekunden",
-   "Q": "Ausgang",
-   "ET": "Abgelaufene Zeit in Sekunden"
+   "IN": "Input",
+   "PT": "Preset time in seconds",
+   "Q": "Output",
+   "ET": "Elapsed time in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ausschaltverzögerung",
+    "desc": "Q folgt einem steigenden IN sofort und bleibt nach dem Abfallen von IN noch PT Sekunden wahr.",
+    "port_desc": {
+     "IN": "Eingang",
+     "PT": "Zeitvorgabe in Sekunden",
+     "Q": "Ausgang",
+     "ET": "Abgelaufene Zeit in Sekunden"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL",
@@ -1842,13 +2553,25 @@
   "symbol": "TON",
   "color": "#e91e63",
   "doc": "On-delay: Q becomes true after IN has been true for PT seconds.",
-  "title": "Einschaltverzögerung",
-  "desc": "Q wird wahr, wenn IN ununterbrochen PT Sekunden wahr war. Fällt IN ab, wird Q sofort falsch.",
+  "title": "On delay",
+  "desc": "Q turns true once IN has been true for PT seconds without interruption. When IN drops, Q is false immediately.",
   "port_desc": {
-   "IN": "Eingang",
-   "PT": "Zeitvorgabe in Sekunden",
-   "Q": "Ausgang",
-   "ET": "Abgelaufene Zeit in Sekunden"
+   "IN": "Input",
+   "PT": "Preset time in seconds",
+   "Q": "Output",
+   "ET": "Elapsed time in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Einschaltverzögerung",
+    "desc": "Q wird wahr, wenn IN ununterbrochen PT Sekunden wahr war. Fällt IN ab, wird Q sofort falsch.",
+    "port_desc": {
+     "IN": "Eingang",
+     "PT": "Zeitvorgabe in Sekunden",
+     "Q": "Ausgang",
+     "ET": "Abgelaufene Zeit in Sekunden"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL",
@@ -1876,13 +2599,25 @@
   "symbol": "TP",
   "color": "#e91e63",
   "doc": "Pulse: a rising IN starts a PT-long pulse; not retriggerable while running.",
-  "title": "Impuls",
-  "desc": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. Während des Impulses wird nicht neu gestartet.",
+  "title": "Pulse",
+  "desc": "A rising edge at IN produces a pulse of PT seconds. It does not restart during the pulse.",
   "port_desc": {
-   "IN": "Eingang",
-   "PT": "Zeitvorgabe in Sekunden",
-   "Q": "Ausgang",
-   "ET": "Abgelaufene Zeit in Sekunden"
+   "IN": "Input",
+   "PT": "Preset time in seconds",
+   "Q": "Output",
+   "ET": "Elapsed time in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Impuls",
+    "desc": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. Während des Impulses wird nicht neu gestartet.",
+    "port_desc": {
+     "IN": "Eingang",
+     "PT": "Zeitvorgabe in Sekunden",
+     "Q": "Ausgang",
+     "ET": "Abgelaufene Zeit in Sekunden"
+    }
+   }
   },
   "inputs": {
    "IN": "BOOL",
@@ -1910,12 +2645,23 @@
   "symbol": "=1",
   "color": "#2196f3",
   "doc": "",
-  "title": "Exklusiv-ODER",
-  "desc": "Wahr, wenn genau ein Eingang wahr ist.",
+  "title": "Exclusive OR",
+  "desc": "True if exactly one input is true.",
   "port_desc": {
-   "IN1": "Eingang 1",
-   "IN2": "Eingang 2",
-   "OUT": "Ergebnis"
+   "IN1": "Input 1",
+   "IN2": "Input 2",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Exklusiv-ODER",
+    "desc": "Wahr, wenn genau ein Eingang wahr ist.",
+    "port_desc": {
+     "IN1": "Eingang 1",
+     "IN2": "Eingang 2",
+     "OUT": "Ergebnis"
+    }
+   }
   },
   "inputs": {
    "IN1": "BOOL",

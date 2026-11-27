@@ -1,5 +1,6 @@
 /** Mutable plan state + undoable commands. No DOM, no rendering. */
 
+import { t } from "../i18n";
 import { blockRect, intersects, type Rect } from "./geometry";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
 
@@ -88,7 +89,7 @@ export interface Command {
 }
 
 export class AddBlocks implements Command {
-  label = "Bausteine hinzufügen";
+  label = t("Add blocks");
   constructor(
     readonly blocks: BlockData[],
     readonly wires: WireData[] = [],
@@ -107,7 +108,7 @@ export class AddBlocks implements Command {
 }
 
 export class RemoveBlocks implements Command {
-  label = "Bausteine löschen";
+  label = t("Delete blocks");
   private removed: { index: number; block: BlockData }[] = [];
   private removedWires: { index: number; wire: WireData }[] = [];
 
@@ -132,7 +133,7 @@ export class RemoveBlocks implements Command {
 }
 
 export class MoveBlocks implements Command {
-  label = "Verschieben";
+  label = t("Move");
   constructor(
     readonly ids: string[],
     readonly dx: number,

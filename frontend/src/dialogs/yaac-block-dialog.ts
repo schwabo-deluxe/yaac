@@ -1,5 +1,6 @@
 /** Parameter dialog generated from the catalog: params, input constants, entity picker and comment. */
 
+import { t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
@@ -118,7 +119,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     if (f.kind === "bool") {
       return html`<label class="check"><input type="checkbox" .checked=${!!v} ?disabled=${disabled}
-        @change=${(e: Event) => this.set(f.key, (e.target as HTMLInputElement).checked)} />${v ? "1 (an)" : "0 (aus)"}</label>`;
+        @change=${(e: Event) => this.set(f.key, (e.target as HTMLInputElement).checked)} />${v ? t("1 (on)") : t("0 (off)")}</label>`;
     }
     if (f.kind === "choice") {
       return html`<select .value=${String(v)} @change=${text}>
@@ -126,13 +127,13 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     if (f.kind === "optional" && f.type === "BOOL") {
       return html`<select .value=${String(v)} @change=${text}>
-        <option value="" ?selected=${v === ""}>leer: letzten Wert halten</option>
-        <option value="false" ?selected=${v === "false"}>0 (aus)</option>
-        <option value="true" ?selected=${v === "true"}>1 (an)</option></select>`;
+        <option value="" ?selected=${v === ""}>${t("empty: hold last value")}</option>
+        <option value="false" ?selected=${v === "false"}>${t("0 (off)")}</option>
+        <option value="true" ?selected=${v === "true"}>${t("1 (on)")}</option></select>`;
     }
     if (this.entry.category === "ref" && f.key === "name") {
       return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="refnames"
-          placeholder="z.B. sollwert_wohnen" .value=${String(v)} @input=${text} />
+          placeholder=${t("e.g. setpoint_living")} .value=${String(v)} @input=${text} />
         <datalist id="refnames">${this.refNames.map((a) => html`<option value=${a}></option>`)}</datalist>`;
     }
     if (f.kind === "text" && f.meta.suggest?.length) {
@@ -149,23 +150,23 @@ export class YaacBlockDialog extends YaacDialogBase {
       return html`<div class="program">
         ${rows.map(
           (_, i) => html`<div class="prow">
-            ${cell(i, "days", "täglich", "7em")} ${cell(i, "time", "06:00", "4.5em")} = ${cell(i, "value", "0", "4em")}
-            <button type="button" title="Zeile löschen" @click=${() => this.set(f.key, formatProgram(rows.filter((_, j) => j !== i)))}>✕</button>
+            ${cell(i, "days", t("daily"), "7em")} ${cell(i, "time", "06:00", "4.5em")} = ${cell(i, "value", "0", "4em")}
+            <button type="button" title=${t("Delete row")} @click=${() => this.set(f.key, formatProgram(rows.filter((_, j) => j !== i)))}>✕</button>
           </div>`,
         )}
-        <button type="button" @click=${() => this.set(f.key, formatProgram([...rows, { days: "Mo-Fr", time: "12:00", value: "0" }]))}>+ Schaltpunkt</button>
+        <button type="button" @click=${() => this.set(f.key, formatProgram([...rows, { days: "Mo-Fr", time: "12:00", value: "0" }]))}>+ ${t("Switch point")}</button>
         ${error ? html`<input type="text" class="bad" .value=${String(v)} @input=${text} />` : nothing}
       </div>`;
     }
     if (f.kind === "text" && f.key === "attribute") {
       const entity = String(this.raw.entity_id ?? "");
-      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="attrs" .value=${String(v)} placeholder="leer = Zustand" @input=${text} />
+      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="attrs" .value=${String(v)} placeholder=${t("empty = state")} @input=${text} />
         <datalist id="attrs">${attributeNames(this.states, entity).map((a) => html`<option value=${a}></option>`)}</datalist>`;
     }
     const placeholder =
-      f.kind === "optional" ? "leer: letzten Wert halten" : f.kind === "number" ? `Standard ${formatValue(f.default)}` : "";
+      f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" ? t("Default {value}", { value: formatValue(f.default) }) : "";
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${error ? "bad" : ""} inputmode=${f.kind === "text" ? "text" : "decimal"}
-      .value=${String(v)} placeholder=${disabled ? "verdrahtet" : placeholder} ?disabled=${disabled} @input=${text} />`;
+      .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} />`;
   }
 
   private renderField(f: ParamField, error: string | undefined) {
@@ -175,7 +176,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       <div>
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}
-        ${f.desc ? html`<div class="help">${f.desc}${f.input && this.wired.has(f.key) ? " · verdrahtet" : ""}</div>` : nothing}
+        ${f.desc ? html`<div class="help">${f.desc}${f.input && this.wired.has(f.key) ? ` · ${t("wired")}` : ""}</div>` : nothing}
       </div>
     </div>`;
   }
@@ -194,7 +195,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const field = (port: string, key: "name" | "unit", ph: string) => html`<input autocomplete="off" data-1p-ignore data-lpignore="true"
       type="text" .value=${this.expose[port]?.[key] ?? ""} placeholder=${ph}
       @input=${(ev: Event) => this.setExpose(port, { ...this.expose[port], [key]: (ev.target as HTMLInputElement).value })} />`;
-    return html`<h3>Als HA-Sensor freigeben</h3>
+    return html`<h3>${t("Expose as HA sensor")}</h3>
       ${outs.map(([port, type]) => {
         const on = port in this.expose;
         return html`<div class="row">
@@ -202,9 +203,9 @@ export class YaacBlockDialog extends YaacDialogBase {
             @change=${(ev: Event) => this.setExpose(port, (ev.target as HTMLInputElement).checked ? {} : null)} />${port}</label>
           <div>
             ${on
-              ? html`${field(port, "name", "Name (leer = Plan, Baustein, Ausgang)")}
-                  ${type === "BOOL" ? nothing : field(port, "unit", "Einheit, z. B. °C")}
-                  <div class="help">${type === "BOOL" ? "binary_sensor" : "sensor"}, Entität-ID folgt dem Namen</div>`
+              ? html`${field(port, "name", t("Name (empty = plan, block, output)"))}
+                  ${type === "BOOL" ? nothing : field(port, "unit", t("Unit, e.g. °C"))}
+                  <div class="help">${type === "BOOL" ? "binary_sensor" : "sensor"}, ${t("entity ID follows the name")}</div>`
               : html`<div class="help">${type}</div>`}
           </div>
         </div>`;
@@ -221,15 +222,15 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderHand() {
     const outs = Object.entries(this.entry.outputs);
     if (!outs.length) return nothing;
-    return html`<h3>Handbetrieb</h3>
+    return html`<h3>${t("Manual mode")}</h3>
       ${outs.map(([port, type]) => {
         const h = this.hand[port];
         const value =
           type === "BOOL"
             ? html`<label class="check"><input type="checkbox" .checked=${!!h?.value}
-                @change=${(ev: Event) => this.setHand(port, { value: (ev.target as HTMLInputElement).checked })} />Handwert 1</label>`
+                @change=${(ev: Event) => this.setHand(port, { value: (ev.target as HTMLInputElement).checked })} />${t("Manual value 1")}</label>`
             : html`<input type="number" step="any" autocomplete="off" data-1p-ignore data-lpignore="true"
-                .value=${h?.value === null || h?.value === undefined ? "" : String(h.value)} placeholder="Handwert"
+                .value=${h?.value === null || h?.value === undefined ? "" : String(h.value)} placeholder=${t("Manual value")}
                 @input=${(ev: Event) => {
                   const n = parseFloat((ev.target as HTMLInputElement).value);
                   this.setHand(port, { value: Number.isFinite(n) ? n : 0 });
@@ -240,8 +241,8 @@ export class YaacBlockDialog extends YaacDialogBase {
           <div>
             ${value}
             <label class="check"><input type="checkbox" .checked=${!!h?.ha}
-              @change=${(ev: Event) => this.setHand(port, { ha: (ev.target as HTMLInputElement).checked })} />In HA bedienbar</label>
-            <div class="help">${h?.on ? "Ausgang steht auf dem Handwert" : "Automatik"}${h?.ha ? ` · switch „… Hand“ + ${type === "BOOL" ? "switch" : "number"} „… Handwert“` : ""}</div>
+              @change=${(ev: Event) => this.setHand(port, { ha: (ev.target as HTMLInputElement).checked })} />${t("Controllable in HA")}</label>
+            <div class="help">${h?.on ? t("Output is at the manual value") : t("Automatic")}${h?.ha ? ` · ${t("switch “… Manual” + {kind} “… Manual value”", { kind: type === "BOOL" ? "switch" : "number" })}` : ""}</div>
           </div>
         </div>`;
       })}`;
@@ -262,9 +263,9 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private renderScale() {
     const live = this.liveInputs.IN;
-    return html`<h3>Kennlinie</h3>
+    return html`<h3>${t("Characteristic")}</h3>
       <yaac-scale-chart .cfg=${this.scaleCfg()} .live=${typeof live === "number" ? live : undefined}></yaac-scale-chart>
-      <div class="help">Maus über das Diagramm: IN → OUT. ${typeof live === "number" ? "Grüner Punkt: aktueller Wert." : ""}</div>`;
+      <div class="help">${t("Hover over the chart: IN → OUT.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
   }
 
   private warning(): string | null {
@@ -279,7 +280,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const inputs = this.fields.filter((f) => f.input);
     const invalid = res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
     return html`
-      <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label="Eigenschaften ${this.block.id}" @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.block.id} · ${e.type}</div></div>
@@ -287,18 +288,18 @@ export class YaacBlockDialog extends YaacDialogBase {
         <div class="body">
           ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
-          ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
-          ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${params.length ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${inputs.length ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}
           ${this.renderExpose()}
           ${this.renderHand()}
-          <h3>${e.type === "NOTE" ? "Text" : "Kommentar"}</h3>
-          <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? "Text der Notiz" : "Wird unter dem Baustein angezeigt"} .value=${this.comment}
+          <h3>${e.type === "NOTE" ? t("Text") : t("Comment")}</h3>
+          <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? t("Text of the note") : t("Shown below the block")} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
         </div>
         <footer>
-          <button @click=${() => this.close()}>Abbrechen</button>
-          <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>Übernehmen</button>
+          <button @click=${() => this.close()}>${t("Cancel")}</button>
+          <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>
         </footer>
       </div>`;
   }

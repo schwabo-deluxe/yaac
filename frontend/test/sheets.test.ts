@@ -45,7 +45,7 @@ describe("sheets", () => {
     const s2 = ed.addSheet();
     ed.setSheet("1");
     ed.selection.set(["a"]);
-    expect(ed.moveSelectionToSheet(s2)).toMatch(/1 Draht/);
+    expect(ed.moveSelectionToSheet(s2)).toMatch(/1 wire/);
     ed.selection.set(["c"]);
     expect(ed.moveSelectionToSheet(s2)).toBeNull();
     expect(sheetOf(ed.model.plan, ed.model.block("c")!)).toBe(s2);
@@ -58,17 +58,17 @@ describe("sheets", () => {
     const s2 = ed.addSheet();
     expect(ed.renameSheet(s2, "Jalousie")).toBe(true);
     ed.moveSheet(s2, -1);
-    expect(ed.sheets.map((s) => s.name)).toEqual(["Jalousie", "Blatt 1"]);
-    expect(ed.removeSheet("1")).toBe("Blatt ist nicht leer");
+    expect(ed.sheets.map((s) => s.name)).toEqual(["Jalousie", "Sheet 1"]);
+    expect(ed.removeSheet("1")).toBe("Sheet is not empty");
     expect(ed.removeSheet(s2)).toBeNull();
-    expect(ed.removeSheet("1")).toMatch(/letzte/);
+    expect(ed.removeSheet("1")).toMatch(/last sheet/);
   });
 
   it("groups plans for the navigator", () => {
     const s = (id: string, name: string, group?: string) =>
       ({ id, name, group, enabled: true, rev: 1, status: "running", error: null, warnings: [] }) as PlanSummary;
     const t = planTree([s("1", "Wohnzimmer", "Raumregelung"), s("2", "Sollwert AT", "Globale Regelungen"), s("3", "Test"), s("4", "Bad", "Raumregelung")]);
-    expect(t.map((g) => g.group)).toEqual(["Allgemein", "Globale Regelungen", "Raumregelung"]);
+    expect(t.map((g) => g.group)).toEqual(["General", "Globale Regelungen", "Raumregelung"]);
     expect(t[2].plans.map((p) => p.name)).toEqual(["Bad", "Wohnzimmer"]);
   });
 });
@@ -85,8 +85,8 @@ describe("page references", () => {
     const refs = [...planRefs(src), ...planRefs(dst)];
     const links = refLinks(refs, dst);
     expect(links.get("c")).toMatchObject({ label: "← Global / Sollwert", ok: true });
-    expect(links.get("d")).toMatchObject({ label: "← keine Quelle!", ok: false });
-    expect(refLinks(refs, src).get("o")?.label).toBe("→ P / Blatt 1");
+    expect(links.get("d")).toMatchObject({ label: "← no source!", ok: false });
+    expect(refLinks(refs, src).get("o")?.label).toBe("→ P / Sheet 1");
     expect(refNames(refs)).toEqual(["nope", "sw"]);
   });
 });

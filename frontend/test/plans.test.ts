@@ -38,6 +38,6 @@ describe("plans", () => {
   it("imports bare plans and rejects junk", () => {
     expect(importPlan(JSON.stringify({ name: "X Y", blocks: [], wires: [] }), []).id).toBe("x_y");
     expect(() => importPlan("{", [])).toThrow("JSON");
-    expect(() => importPlan('{"a":1}', [])).toThrow("keinen YAAC-Plan");
+    expect(() => importPlan('{"a":1}', [])).toThrow("no YAAC plan");
   });
 });

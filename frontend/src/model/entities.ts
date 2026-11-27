@@ -1,5 +1,6 @@
 /** Entity choices for IN/OUT blocks from ``hass.states`` (pure). Domain rules mirror ha_io.py / engine/io.py. */
 
+import { t } from "../i18n";
 import type { CatalogEntry, PortType } from "./types";
 
 export interface HassState {
@@ -43,13 +44,13 @@ export function forecastWarning(states: HassStates, params: Record<string, unkno
   const id = String(params.entity_id ?? "");
   const st = states[id];
   if (!id) return null;
-  if (st && !isForecastSource(id, st)) return `${id} hat keine Stundenvorhersage (weder weather.* noch Attribut data).`;
+  if (st && !isForecastSource(id, st)) return t("{id} has no hourly forecast (neither weather.* nor a data attribute).", { id });
   const rb = params.hours_back;
   const back = rb === undefined || rb === "" ? 24 : Number(rb);
   const field = String(params.field || "temperature");
   if (!id.startsWith("weather.") || !st || !(back > 0) || params.history_entity) return null;
   if (field in (st.attributes ?? {})) return null;
-  return `${id} liefert „${field}“ nur als Vorhersage, nicht als Zustand: für hours_back eine history_entity wählen oder hours_back = 0.`;
+  return t("{id} provides “{field}” only as a forecast, not as a state: choose a history_entity for hours_back or set hours_back = 0.", { id, field });
 }
 
 /**

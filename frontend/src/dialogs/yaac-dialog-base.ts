@@ -1,5 +1,6 @@
 /** Shared dialog behavior: close on outside click, drag by the header, 50 % see-through mode. */
 
+import { t } from "../i18n";
 import { html, LitElement } from "lit";
 import { state } from "lit/decorators.js";
 import { ghostKey } from "../model/dialog-pos";
@@ -58,7 +59,7 @@ export class YaacDialogBase extends LitElement {
   };
 
   protected ghostButton() {
-    return html`<button class="ghost-btn ${this.ghost ? "on" : ""}" title="Transparenz 50 % (Plan dahinter sichtbar)"
+    return html`<button class="ghost-btn ${this.ghost ? "on" : ""}" title=${t("Transparency 50 % (plan visible behind)")}
       @click=${() => {
         this.ghost = !this.ghost;
         localStorage.setItem(ghostKey, this.ghost ? "1" : "0");

@@ -1,385 +1,399 @@
 # ruff: noqa: E501  (text data)
-"""German user-facing descriptions per block type (shown in the editor).
+"""User-facing block descriptions shown in the editor.
 
+English is the primary language (this file), German the secondary one (``descriptions_de``).
 ``ports`` covers inputs, outputs and params; COMMON_PORTS fills generic names.
-A test checks that every registered type and every port/param is described.
+A test checks that every registered type and every port/param is described in both languages.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from . import descriptions_de
+
+LANGUAGES = ("en", "de")
+
 COMMON_PORTS: dict[str, str] = {
-    "IN": "Eingang",
-    "IN1": "Eingang 1",
-    "IN2": "Eingang 2",
-    "IN3": "Eingang 3",
-    "IN4": "Eingang 4",
-    "IN5": "Eingang 5",
-    "IN6": "Eingang 6",
-    "IN7": "Eingang 7",
-    "IN8": "Eingang 8",
-    "OUT": "Ergebnis",
-    "Q": "Ausgang",
-    "ET": "Abgelaufene Zeit in Sekunden",
-    "PT": "Zeitvorgabe in Sekunden",
-    "entity_id": "Home-Assistant-Entität",
-    "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
-    "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
-    "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
-    "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
-    "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+    "IN": "Input",
+    "IN1": "Input 1",
+    "IN2": "Input 2",
+    "IN3": "Input 3",
+    "IN4": "Input 4",
+    "IN5": "Input 5",
+    "IN6": "Input 6",
+    "IN7": "Input 7",
+    "IN8": "Input 8",
+    "OUT": "Result",
+    "Q": "Output",
+    "ET": "Elapsed time in seconds",
+    "PT": "Preset time in seconds",
+    "entity_id": "Home Assistant entity",
+    "attribute": "Read this attribute instead of the state (empty = state)",
+    "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal",
+    "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
+    "fallback": "Value written when the input turns invalid (empty = hold the last value)",
+    "step_s": "Calculation step in seconds while the output is moving",
 }
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
     "NOTE": {
-        "title": "Notiz",
-        "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
-        "ports": {"width": "Breite der Notiz in Pixel"},
+        "title": "Note",
+        "text": "Comment on the canvas. The text is the block's comment field; the engine ignores the block.",
+        "ports": {"width": "Width of the note in pixels"},
     },
     "REF_OUT_REAL": {
-        "title": "Seitenverweis Ausgang (Zahl)",
-        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "title": "Page reference out (number)",
+        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
         "ports": {
-            "IN": "Bereitgestellter Wert",
-            "name": "Name des Verweises, planübergreifend eindeutig",
+            "IN": "Published value",
+            "name": "Name of the reference, unique across plans",
         },
     },
     "REF_OUT_BOOL": {
-        "title": "Seitenverweis Ausgang (Binär)",
-        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "title": "Page reference out (binary)",
+        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
         "ports": {
-            "IN": "Bereitgestellter Wert",
-            "name": "Name des Verweises, planübergreifend eindeutig",
+            "IN": "Published value",
+            "name": "Name of the reference, unique across plans",
         },
     },
     "REF_IN_REAL": {
-        "title": "Seitenverweis Eingang (Zahl)",
-        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
-        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+        "title": "Page reference in (number)",
+        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
+        "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
     },
     "REF_IN_BOOL": {
-        "title": "Seitenverweis Eingang (Binär)",
-        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
-        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+        "title": "Page reference in (binary)",
+        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
+        "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
     },
     "CONST": {
-        "title": "Konstante (Zahl)",
-        "text": "Liefert einen festen Zahlenwert.",
-        "ports": {"value": "Ausgegebener Wert"},
+        "title": "Constant (number)",
+        "text": "Delivers a fixed number.",
+        "ports": {"value": "Output value"},
     },
     "CONST_BOOL": {
-        "title": "Konstante (Binär)",
-        "text": "Liefert einen festen Wahrheitswert.",
-        "ports": {"value": "Ausgegebener Wert (an/aus)"},
+        "title": "Constant (binary)",
+        "text": "Delivers a fixed truth value.",
+        "ports": {"value": "Output value (on/off)"},
     },
     "IN_REAL": {
-        "title": "Eingang Zahl",
-        "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
-        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+        "title": "Number input",
+        "text": "Reads a number from an entity (e.g. a temperature). "
+        "Unreadable states such as `unavailable` give an invalid value.",
         "ports": {},
     },
     "FORECAST": {
-        "title": "Wetter-Vorhersage",
-        "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
-        "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
-        "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, "
-        "z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+        "title": "Weather forecast",
+        "text": "Mean, minimum or maximum of hourly values: hours_back hours of history "
+        "(recorder) and hours_ahead hours of hourly forecast. The source is a weather entity "
+        "(quantity via field) or a forecast sensor with a data attribute, e.g. DWD solar "
+        "radiation or humidity. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
         "ports": {
-            "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
-            "N": "Anzahl der verwendeten Stundenwerte",
-            "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
-            "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
-            "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
-            "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
-            "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
-            "hours_ahead": "Stunden voraus, 0 = keine",
-            "function": "mean = Mittelwert, min, max",
-            "refresh_min": "Abrufintervall in Minuten",
+            "OUT": "Result (holds the last value when fetching fails)",
+            "N": "Number of hourly values used",
+            "VALID": "True if the last fetch delivered values",
+            "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
+            "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors",
+            "history_entity": "Sensor for the history; empty = attribute of the weather entity",
+            "hours_back": "Hours back, 0 = none (both 0 = current value)",
+            "hours_ahead": "Hours ahead, 0 = none",
+            "function": "mean, min or max",
+            "refresh_min": "Refresh interval in minutes",
         },
     },
     "IN_BOOL": {
-        "title": "Eingang Binär",
-        "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
-        "(on/off, true/false, home/not_home usw.).",
+        "title": "Binary input",
+        "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.).",
         "ports": {},
     },
     "OUT_REAL": {
-        "title": "Ausgang Zahl",
-        "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "title": "Number output",
+        "text": "Writes a number to an entity, only on change. "
+        "Writes only after the value has been valid once.",
         "ports": {
-            "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
-            "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
+            "deadband": "Changes smaller than this are not written",
+            "min_interval_s": "Minimum time between two writes in seconds",
         },
     },
     "OUT_BOOL": {
-        "title": "Ausgang Binär",
-        "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "title": "Binary output",
+        "text": "Switches an entity on or off, only on change. "
+        "Writes only after the value has been valid once.",
         "ports": {},
     },
     # -- logic ----------------------------------------------------------------
     "AND": {
-        "title": "UND",
-        "text": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+        "title": "AND",
+        "text": "True if all inputs are true. Open inputs count as true.",
         "ports": {},
     },
     "OR": {
-        "title": "ODER",
-        "text": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+        "title": "OR",
+        "text": "True if at least one input is true. Open inputs count as false.",
         "ports": {},
     },
-    "NOT": {"title": "NICHT", "text": "Kehrt den Eingang um.", "ports": {}},
+    "NOT": {"title": "NOT", "text": "Inverts the input.", "ports": {}},
     "XOR": {
-        "title": "Exklusiv-ODER",
-        "text": "Wahr, wenn genau ein Eingang wahr ist.",
+        "title": "Exclusive OR",
+        "text": "True if exactly one input is true.",
         "ports": {},
     },
     "SR": {
-        "title": "Speicher, Setzen dominant",
-        "text": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
-        "ports": {"S1": "Setzen (dominant)", "R": "Rücksetzen", "Q1": "Gespeicherter Zustand"},
+        "title": "Latch, set dominant",
+        "text": "S1 sets Q1, R resets it. If both are true, set wins.",
+        "ports": {"S1": "Set (dominant)", "R": "Reset", "Q1": "Stored state"},
     },
     "RS": {
-        "title": "Speicher, Rücksetzen dominant",
-        "text": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
-        "ports": {"S": "Setzen", "R1": "Rücksetzen (dominant)", "Q1": "Gespeicherter Zustand"},
+        "title": "Latch, reset dominant",
+        "text": "S sets Q1, R1 resets it. If both are true, reset wins.",
+        "ports": {"S": "Set", "R1": "Reset (dominant)", "Q1": "Stored state"},
     },
     # -- timer ----------------------------------------------------------------
     "CLOCK": {
-        "title": "Uhrzeit",
-        "text": "Aktuelle Ortszeit (Zeitzone aus Home Assistant) als Zahlen für eigene Vergleiche.",
+        "title": "Clock",
+        "text": "Current local time (time zone from Home Assistant) as numbers for your own comparisons.",
         "ports": {
-            "HOUR": "Uhrzeit in Stunden mit Nachkommastellen, 6,5 = 06:30",
-            "WDAY": "Wochentag, 1 = Montag … 7 = Sonntag",
-            "WEEKEND": "Wahr am Samstag und Sonntag",
-            "step_s": "Aktualisierung in Sekunden",
+            "HOUR": "Time of day in hours with decimals, 6.5 = 06:30",
+            "WDAY": "Weekday, 1 = Monday … 7 = Sunday",
+            "WEEKEND": "True on Saturday and Sunday",
+            "step_s": "Update interval in seconds",
         },
     },
     "TIME_WINDOW": {
-        "title": "Zeitfenster",
-        "text": "Q ist von EIN bis AUS wahr, nur an den gewählten Tagen. Liegt AUS vor EIN "
-        "(z. B. 22:00–06:00), läuft das Fenster über Mitternacht; der Tag zählt ab EIN. "
-        "EIN = AUS: ganzer Tag.",
+        "title": "Time window",
+        "text": "Q is true from ON to OFF, only on the selected days. If OFF is before ON "
+        "(e.g. 22:00–06:00) the window spans midnight; the day counts from ON. "
+        "ON = OFF: whole day.",
         "ports": {
-            "ON": "Einschaltzeit, z. B. 06:00",
-            "OFF": "Ausschaltzeit, z. B. 22:00",
-            "DAYS": "Tage, z. B. Mo-Fr oder Sa,So; leer = täglich",
+            "ON": "Switch-on time, e.g. 06:00",
+            "OFF": "Switch-off time, e.g. 22:00",
+            "DAYS": "Days, e.g. Mo-Fr or Sa,Su; empty = daily",
         },
     },
     "SCHEDULE": {
-        "title": "Wochenprogramm",
-        "text": "Schaltpunkte „Tage Uhrzeit=Wert“, durch ; getrennt, z. B. "
-        "Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,So 08:00=21. OUT hat den Wert des "
-        "zuletzt erreichten Schaltpunkts, Q ist wahr bei Wert ≠ 0.",
+        "title": "Weekly schedule",
+        "text": "Switch points “days time=value”, separated by ;, e.g. "
+        "Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,Su 08:00=21. OUT has the value of the "
+        "last switch point reached, Q is true when the value ≠ 0.",
         "ports": {
-            "PROGRAM": "Schaltpunkte, z. B. Mo-Fr 06:30=21; 22:00=18 (ohne Tage = täglich)",
-            "OUT": "Wert des zuletzt erreichten Schaltpunkts",
-            "Q": "Wahr, wenn OUT ≠ 0",
+            "PROGRAM": "Switch points, e.g. Mo-Fr 06:30=21; 22:00=18 (without days = daily)",
+            "OUT": "Value of the last switch point reached",
+            "Q": "True if OUT ≠ 0",
         },
     },
     "SUN": {
-        "title": "Sonne",
-        "text": "Sonnenstand am Home-Assistant-Standort. DAY ist zwischen Sonnenaufgang "
-        "und -untergang wahr, jeweils um den Versatz verschoben (negativ = früher).",
+        "title": "Sun",
+        "text": "Position of the sun at the Home Assistant location. DAY is true between sunrise "
+        "and sunset, each shifted by its offset (negative = earlier).",
         "ports": {
-            "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
-            "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
-            "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
-            "SET": "Sonnenuntergang heute in Stunden",
-            "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
-            "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
-            "step_s": "Aktualisierung von ELEV in Sekunden",
+            "DAY": "True between sunrise and sunset (with offsets)",
+            "ELEV": "Sun elevation in degrees (negative = below the horizon)",
+            "RISE": "Today's sunrise in hours (6.5 = 06:30)",
+            "SET": "Today's sunset in hours",
+            "RISE_OFFSET_MIN": "Sunrise offset in minutes",
+            "SET_OFFSET_MIN": "Sunset offset in minutes",
+            "step_s": "Update interval of ELEV in seconds",
         },
     },
     "TON": {
-        "title": "Einschaltverzögerung",
-        "text": "Q wird wahr, wenn IN ununterbrochen PT Sekunden "
-        "wahr war. Fällt IN ab, wird Q sofort falsch.",
+        "title": "On delay",
+        "text": "Q turns true once IN has been true for PT seconds without interruption. "
+        "When IN drops, Q is false immediately.",
         "ports": {},
     },
     "TOF": {
-        "title": "Ausschaltverzögerung",
-        "text": "Q folgt einem steigenden IN sofort und bleibt nach "
-        "dem Abfallen von IN noch PT Sekunden wahr.",
+        "title": "Off delay",
+        "text": "Q follows a rising IN immediately and stays true for PT seconds "
+        "after IN has dropped.",
         "ports": {},
     },
     "TP": {
-        "title": "Impuls",
-        "text": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. "
-        "Während des Impulses wird nicht neu gestartet.",
+        "title": "Pulse",
+        "text": "A rising edge at IN produces a pulse of PT seconds. "
+        "It does not restart during the pulse.",
         "ports": {},
     },
     "R_TRIG": {
-        "title": "Steigende Flanke",
-        "text": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+        "title": "Rising edge",
+        "text": "Q is true for one evaluation when IN changes from false to true.",
         "ports": {},
     },
     "F_TRIG": {
-        "title": "Fallende Flanke",
-        "text": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+        "title": "Falling edge",
+        "text": "Q is true for one evaluation when IN changes from true to false.",
         "ports": {},
     },
     # -- compare --------------------------------------------------------------
-    "GT": {"title": "Größer", "text": "Wahr, wenn IN1 > IN2.", "ports": {}},
-    "LT": {"title": "Kleiner", "text": "Wahr, wenn IN1 < IN2.", "ports": {}},
+    "GT": {"title": "Greater than", "text": "True if IN1 > IN2.", "ports": {}},
+    "LT": {"title": "Less than", "text": "True if IN1 < IN2.", "ports": {}},
     "EQ": {
-        "title": "Gleich",
-        "text": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
-        "ports": {"eps": "Erlaubte Abweichung (0 = exakt gleich)"},
+        "title": "Equal",
+        "text": "True if IN1 and IN2 differ by at most eps.",
+        "ports": {"eps": "Allowed difference (0 = exactly equal)"},
     },
     # -- math -----------------------------------------------------------------
-    "ADD": {"title": "Addition", "text": "Summe aller Eingänge.", "ports": {}},
-    "AVG": {"title": "Mittelwert", "text": "Arithmetisches Mittel aller Eingänge.", "ports": {}},
-    "SUB": {"title": "Subtraktion", "text": "OUT = IN1 − IN2.", "ports": {}},
+    "ADD": {"title": "Addition", "text": "Sum of all inputs.", "ports": {}},
+    "AVG": {"title": "Average", "text": "Arithmetic mean of all inputs.", "ports": {}},
+    "SUB": {"title": "Subtraction", "text": "OUT = IN1 − IN2.", "ports": {}},
     "MUL": {
-        "title": "Multiplikation",
-        "text": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
+        "title": "Multiplication",
+        "text": "Product of all inputs. Open inputs count as 1.",
         "ports": {},
     },
     "DIV": {
         "title": "Division",
-        "text": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+        "text": "OUT = IN1 ÷ IN2. Division by 0 makes the output invalid.",
         "ports": {"IN1": "Dividend", "IN2": "Divisor"},
     },
-    "MIN": {"title": "Minimum", "text": "Der kleinste aller Eingänge.", "ports": {}},
-    "MAX": {"title": "Maximum", "text": "Der größte aller Eingänge.", "ports": {}},
+    "MIN": {"title": "Minimum", "text": "The smallest of all inputs.", "ports": {}},
+    "MAX": {"title": "Maximum", "text": "The largest of all inputs.", "ports": {}},
     "LIMIT": {
-        "title": "Begrenzer",
-        "text": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
-        "ports": {"MIN": "Untere Grenze", "MAX": "Obere Grenze"},
+        "title": "Limiter",
+        "text": "Limits IN to the range MIN … MAX. If MIN > MAX, the output is invalid.",
+        "ports": {"MIN": "Lower limit", "MAX": "Upper limit"},
     },
     "ROUND": {
-        "title": "Runden",
-        "text": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, "
-        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+        "title": "Round",
+        "text": "Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, "
+        "0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down.",
         "ports": {
-            "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
-            "MODE": "nearest, up oder down",
+            "STEP": "Step, e.g. 1, 0.5 or 0.1 (≤ 0 = no rounding)",
+            "MODE": "nearest, up or down",
         },
     },
-    "ABS": {"title": "Betrag", "text": "Betrag von IN (Vorzeichen entfernt).", "ports": {}},
-    "SIGN": {"title": "Vorzeichen", "text": "−1, 0 oder 1 je nach Vorzeichen von IN.", "ports": {}},
-    "SQRT": {"title": "Wurzel", "text": "Quadratwurzel von IN. IN < 0 → ungültig.", "ports": {}},
-    "EXP": {"title": "Exponentialfunktion", "text": "e hoch IN.", "ports": {}},
-    "LN": {"title": "Natürlicher Logarithmus", "text": "ln(IN). IN ≤ 0 → ungültig.", "ports": {}},
-    "LOG10": {"title": "Zehnerlogarithmus", "text": "log₁₀(IN). IN ≤ 0 → ungültig.", "ports": {}},
-    "SIN": {"title": "Sinus", "text": "Sinus von IN in Grad.", "ports": {}},
-    "COS": {"title": "Kosinus", "text": "Kosinus von IN in Grad.", "ports": {}},
+    "ABS": {"title": "Absolute value", "text": "Absolute value of IN (sign removed).", "ports": {}},
+    "SIGN": {"title": "Sign", "text": "−1, 0 or 1 depending on the sign of IN.", "ports": {}},
+    "SQRT": {"title": "Square root", "text": "Square root of IN. IN < 0 → invalid.", "ports": {}},
+    "EXP": {"title": "Exponential", "text": "e to the power of IN.", "ports": {}},
+    "LN": {"title": "Natural logarithm", "text": "ln(IN). IN ≤ 0 → invalid.", "ports": {}},
+    "LOG10": {"title": "Common logarithm", "text": "log₁₀(IN). IN ≤ 0 → invalid.", "ports": {}},
+    "SIN": {"title": "Sine", "text": "Sine of IN in degrees.", "ports": {}},
+    "COS": {"title": "Cosine", "text": "Cosine of IN in degrees.", "ports": {}},
     "POW": {
-        "title": "Potenz",
-        "text": "IN1 hoch IN2. Ungültig, wenn nicht definiert (z. B. negative Basis mit gebrochenem Exponenten).",
-        "ports": {"IN1": "Basis", "IN2": "Exponent"},
+        "title": "Power",
+        "text": "IN1 to the power of IN2. Invalid if undefined (e.g. negative base with a fractional exponent).",
+        "ports": {"IN1": "Base", "IN2": "Exponent"},
     },
     "MOD": {
-        "title": "Modulo (Rest)",
-        "text": "Rest von IN1 / IN2 mit dem Vorzeichen von IN2 (−1 mod 24 = 23). IN2 = 0 → ungültig.",
+        "title": "Modulo (remainder)",
+        "text": "Remainder of IN1 / IN2 with the sign of IN2 (−1 mod 24 = 23). IN2 = 0 → invalid.",
         "ports": {"IN1": "Dividend", "IN2": "Divisor"},
     },
     "HYPOT": {
-        "title": "Vektorlänge",
-        "text": "√(IN1² + IN2²), z. B. Windgeschwindigkeit aus zwei Komponenten.",
+        "title": "Vector length",
+        "text": "√(IN1² + IN2²), e.g. wind speed from two components.",
         "ports": {},
     },
     "ATAN2": {
-        "title": "Winkel",
-        "text": "Winkel des Vektors (X, Y) in Grad 0…360 (0 = +X, 90 = +Y). X = Y = 0 → ungültig.",
-        "ports": {"Y": "Y-Komponente", "X": "X-Komponente"},
+        "title": "Angle",
+        "text": "Angle of the vector (X, Y) in degrees 0…360 (0 = +X, 90 = +Y). X = Y = 0 → invalid.",
+        "ports": {"Y": "Y component", "X": "X component"},
     },
     "INTERP": {
-        "title": "Kennlinie",
-        "text": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
-        "ports": {"POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"},
+        "title": "Characteristic curve",
+        "text": "Linear interpolation between points x:y, constant outside. Heating curve example: -10:55; 0:45; 10:35; 20:25.",
+        "ports": {"POINTS": "Points x:y separated by ;, x ascending"},
     },
     "DEWPOINT": {
-        "title": "Taupunkt",
-        "text": "Taupunkt in °C aus Temperatur und relativer Feuchte (Magnus-Formel). RH außerhalb 0…100 % → ungültig.",
-        "ports": {"T": "Temperatur in °C", "RH": "Relative Feuchte in %", "OUT": "Taupunkt in °C"},
+        "title": "Dew point",
+        "text": "Dew point in °C from temperature and relative humidity (Magnus formula). RH outside 0…100 % → invalid.",
+        "ports": {
+            "T": "Temperature in °C",
+            "RH": "Relative humidity in %",
+            "OUT": "Dew point in °C",
+        },
     },
     # -- analog ---------------------------------------------------------------
     "HYST": {
-        "title": "Hysterese (Zweipunkt)",
-        "text": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, "
-        "dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
-        "ports": {"HIGH": "Einschaltschwelle", "LOW": "Ausschaltschwelle"},
+        "title": "Hysteresis (on/off)",
+        "text": "Q switches on at IN ≥ HIGH and off at IN ≤ LOW, "
+        "in between it keeps its state. Typical for heating or fans.",
+        "ports": {"HIGH": "Switch-on threshold", "LOW": "Switch-off threshold"},
     },
     "SCALE": {
-        "title": "Skalierung",
-        "text": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf "
-        "OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+        "title": "Scaling",
+        "text": "Maps IN linearly from the range IN_MIN … IN_MAX to "
+        "OUT_MIN … OUT_MAX (e.g. 0–255 → 0–100 %).",
         "ports": {
-            "IN_MIN": "Eingangsbereich unten",
-            "IN_MAX": "Eingangsbereich oben",
-            "OUT_MIN": "Ausgangsbereich unten",
-            "OUT_MAX": "Ausgangsbereich oben",
-            "clamp": "Ausgang auf den Ausgangsbereich begrenzen",
+            "IN_MIN": "Input range low",
+            "IN_MAX": "Input range high",
+            "OUT_MIN": "Output range low",
+            "OUT_MAX": "Output range high",
+            "clamp": "Limit the output to the output range",
         },
     },
     "RAMP": {
-        "title": "Zeitrampe",
-        "text": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens "
-        "UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes "
-        "Dimmen oder Sollwertrampen. 0 = springt sofort.",
+        "title": "Time ramp",
+        "text": "OUT follows IN at a limited speed: rising at most UP within T_UP seconds, "
+        "falling at most DOWN within T_DOWN seconds, e.g. for smooth dimming or setpoint "
+        "ramps. 0 = jump immediately.",
         "ports": {
-            "IN": "Zielwert",
-            "UP": "Max. Anstieg innerhalb von T_UP",
-            "T_UP": "Zeit für den Anstieg UP in Sekunden",
-            "DOWN": "Max. Abfall innerhalb von T_DOWN",
-            "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
-            "RESET": "Springt sofort auf den Zielwert",
-            "OUT": "Aktueller Rampenwert",
-            "BUSY": "Wahr, solange die Rampe läuft",
+            "IN": "Target value",
+            "UP": "Max. rise within T_UP",
+            "T_UP": "Time for the rise UP in seconds",
+            "DOWN": "Max. fall within T_DOWN",
+            "T_DOWN": "Time for the fall DOWN in seconds",
+            "RESET": "Jump to the target value immediately",
+            "OUT": "Current ramp value",
+            "BUSY": "True while the ramp is moving",
         },
     },
     "PT1": {
-        "title": "Verzögerung 1. Ordnung (PT1)",
-        "text": "Glättet IN mit der Zeitkonstante T und dem "
-        "Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+        "title": "First-order lag (PT1)",
+        "text": "Smooths IN with time constant T and gain K. "
+        "Also useful as a simple process model, e.g. room temperature.",
         "ports": {
-            "K": "Verstärkung",
-            "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
-            "init": "Startwert des Ausgangs (leer = erster Eingangswert)",
+            "K": "Gain",
+            "T": "Time constant in seconds (63 % reached after T)",
+            "init": "Initial output value (empty = first input value)",
         },
     },
-    "B2R": {"title": "Binär → Zahl", "text": "Wahr wird 1, falsch wird 0.", "ports": {}},
-    "R2B": {"title": "Zahl → Binär", "text": "Wahr, wenn IN ungleich 0 ist.", "ports": {}},
+    "B2R": {"title": "Binary → number", "text": "True becomes 1, false becomes 0.", "ports": {}},
+    "R2B": {"title": "Number → binary", "text": "True if IN is not 0.", "ports": {}},
     # -- control --------------------------------------------------------------
     "PID": {
-        "title": "PID-Regler",
-        "text": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, "
-        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+        "title": "PID controller",
+        "text": "Controls the process value PV to the setpoint SP. With anti-windup, "
+        "bumpless manual/auto switching and derivative on PV only.",
         "ports": {
-            "SP": "Sollwert",
-            "PV": "Istwert",
-            "KP": "Verstärkung",
-            "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
-            "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
-            "OUT_MIN": "Untere Stellgrenze",
-            "OUT_MAX": "Obere Stellgrenze",
-            "MAN": "Handbetrieb: Ausgang = MAN_VAL",
-            "MAN_VAL": "Stellwert im Handbetrieb",
-            "OUT": "Stellgröße",
-            "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
-            "cycle_s": "Rechentakt in Sekunden",
+            "SP": "Setpoint",
+            "PV": "Process value",
+            "KP": "Gain",
+            "TI": "Integral time in seconds (0 = no I term)",
+            "TD": "Derivative time in seconds (0 = no D term)",
+            "OUT_MIN": "Lower output limit",
+            "OUT_MAX": "Upper output limit",
+            "MAN": "Manual mode: output = MAN_VAL",
+            "MAN_VAL": "Output value in manual mode",
+            "OUT": "Manipulated variable",
+            "reverse": "Reverse action (e.g. cooling: output rises when PV is above SP)",
+            "cycle_s": "Calculation interval in seconds",
         },
     },
     # -- select ---------------------------------------------------------------
     "SEL": {
-        "title": "Auswahl",
-        "text": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen "
-        "Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+        "title": "Selector",
+        "text": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing "
+        "inputs. Add more inputs with +.",
         "ports": {
-            "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
-            **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},
+            "K": "Index of the selected input (0 = IN0); connect a binary value via B→R",
+            **{f"IN{i}": f"Value at K = {i}" for i in range(8)},
         },
     },
 }
 
+_TABLES = {
+    "en": (DESCRIPTIONS, COMMON_PORTS),
+    "de": (descriptions_de.DESCRIPTIONS, descriptions_de.COMMON_PORTS),
+}
 
-def describe(type_name: str, names: list[str]) -> tuple[str, str, dict[str, str]]:
-    """(title, text, port descriptions) for a block type; unknown types get empty texts."""
-    d = DESCRIPTIONS.get(type_name, {})
-    ports = {n: d.get("ports", {}).get(n) or COMMON_PORTS.get(n, "") for n in names}
+
+def describe(type_name: str, names: list[str], lang: str = "en") -> tuple[str, str, dict[str, str]]:
+    """(title, text, port descriptions) for a block type in ``lang``; unknown types get empty texts."""
+    descriptions, common = _TABLES.get(lang, _TABLES["en"])
+    d = descriptions.get(type_name, {})
+    ports = {n: d.get("ports", {}).get(n) or common.get(n, "") for n in names}
     return d.get("title", ""), d.get("text", ""), {k: v for k, v in ports.items() if v}

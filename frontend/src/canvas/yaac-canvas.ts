@@ -1,5 +1,6 @@
 /** SVG canvas: renders an Editor and forwards pointer/keyboard/drop events to it. */
 
+import { t } from "../i18n";
 import { refLinks } from "../model/sheets";
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -433,7 +434,7 @@ export class YaacCanvas extends LitElement {
         ed.shiftBus(dir * GRID * (e.shiftKey ? 5 : 1));
         this.focus();
       }}>
-      <title>Senkrechte Strecke nach ${dir < 0 ? "links" : "rechts"} (Pfeiltaste ${dir < 0 ? "←" : "→"}, Umschalt = 5 Raster)</title>
+      <title>${dir < 0 ? t("Move vertical segment left (arrow key ←, Shift = 5 grid steps)") : t("Move vertical segment right (arrow key →, Shift = 5 grid steps)")}</title>
       <circle r="9"></circle><path d=${dir < 0 ? "M2.5,-4 L-2.5,0 L2.5,4" : "M-2.5,-4 L2.5,0 L-2.5,4"}></path></g>`;
     return svg`<g class="bus-arrows">${btn(-1)}${btn(1)}</g>`;
   }
@@ -489,7 +490,7 @@ export class YaacCanvas extends LitElement {
     const w = Math.max(56, Math.round(64 * sc));
     const style = `left:${s.x - w}px;top:${s.y - h / 2}px;width:${w}px;height:${h}px;font-size:${Math.max(11, 10 * sc)}px`;
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" class="const-edit ${ce.error ? "error" : ""}" style=${style}
-      title="Konstante ${ce.port}: leer = Standardwert, Enter übernimmt, Esc bricht ab" .value=${ce.text}
+      title=${t("Constant {port}: empty = default, Enter applies, Esc cancels", { port: ce.port })} .value=${ce.text}
       @input=${(e: Event) => (this.constEdit = { ...ce, text: (e.target as HTMLInputElement).value, error: false })}
       @keydown=${(e: KeyboardEvent) => {
         e.stopPropagation();
@@ -551,7 +552,7 @@ export class YaacCanvas extends LitElement {
       const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
       const label = "HAND";
       return svg`<g class="hand-badge" pointer-events="none" transform="translate(${b.x + w - 40} ${b.y - 16})">
-        <title>Handbetrieb: ${ports.join(", ")}</title>
+        <title>${t("Manual mode: {ports}", { ports: ports.join(", ") })}</title>
         <rect width="40" height="13" rx="6.5"></rect><text x="20" y="9.5" text-anchor="middle">${label}</text></g>`;
     })}`;
   }
@@ -588,19 +589,19 @@ export class YaacCanvas extends LitElement {
       }}>
       <span class="t">${title}</span>
       ${fe.type === "BOOL"
-        ? html`<button class="f" title="Auf 1 (true) festhalten" @click=${() => this.sendForce(true)}>1</button>
-            <button class="f" title="Auf 0 (false) festhalten" @click=${() => this.sendForce(false)}>0</button>`
+        ? html`<button class="f" title=${t("Force to 1 (true)")} @click=${() => this.sendForce(true)}>1</button>
+            <button class="f" title=${t("Force to 0 (false)")} @click=${() => this.sendForce(false)}>0</button>`
         : html`<input class=${fe.error ? "error" : ""} .value=${fe.text} autocomplete="off" data-1p-ignore data-lpignore="true"
               @input=${(e: Event) => (this.forceEdit = { ...fe, text: (e.target as HTMLInputElement).value, error: false })}
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.applyForceText()} />
-            <button class="f" title="Wert festhalten" @click=${() => this.applyForceText()}>Forcen</button>`}
-      ${forced ? html`<button title="Force aufheben" @click=${() => this.sendForce(null)}>Freigeben</button>` : ""}
+            <button class="f" title=${t("Force this value")} @click=${() => this.applyForceText()}>${t("Force")}</button>`}
+      ${forced ? html`<button title=${t("Remove force")} @click=${() => this.sendForce(null)}>${t("Release")}</button>` : ""}
       <span class="sep"></span>
       ${fe.type === "BOOL"
-        ? html`<button class="h" title="Handbetrieb mit 1 (wird gespeichert)" @click=${() => this.sendHand({ on: true, value: true })}>Hand 1</button>
-            <button class="h" title="Handbetrieb mit 0 (wird gespeichert)" @click=${() => this.sendHand({ on: true, value: false })}>Hand 0</button>`
-        : html`<button class="h" title="Handbetrieb mit dem eingegebenen Wert (wird gespeichert)" @click=${handText}>Hand</button>`}
-      ${hand?.on ? html`<button title="Handbetrieb beenden (Automatik)" @click=${() => this.sendHand({ on: false })}>Automatik</button>` : ""}
+        ? html`<button class="h" title=${t("Manual mode with 1 (saved)")} @click=${() => this.sendHand({ on: true, value: true })}>${t("Manual 1")}</button>
+            <button class="h" title=${t("Manual mode with 0 (saved)")} @click=${() => this.sendHand({ on: true, value: false })}>${t("Manual 0")}</button>`
+        : html`<button class="h" title=${t("Manual mode with the entered value (saved)")} @click=${handText}>${t("Manual")}</button>`}
+      ${hand?.on ? html`<button title=${t("End manual mode (automatic)")} @click=${() => this.sendHand({ on: false })}>${t("Automatic")}</button>` : ""}
     </div>`;
   }
 
@@ -616,7 +617,7 @@ export class YaacCanvas extends LitElement {
       const st = live.blockStatus(b.id);
       const anyForced = Object.keys(entry.outputs).some((p) => live.forced(b.id, p));
       const ring = anyForced ? "forced" : st === "invalid" || st === "error" ? st : "";
-      const tip = ring === "forced" ? "Ausgang geforct" : ring === "invalid" ? "Ungültig: Eingang oder Ausgang ohne gültigen Wert" : ring === "error" ? "Fehler im Baustein" : "";
+      const tip = ring === "forced" ? t("Output forced") : ring === "invalid" ? t("Invalid: input or output without a valid value") : ring === "error" ? t("Error in block") : "";
       return svg`<g class="live">
         ${ring ? svg`<rect class="bstat ${ring}" x=${b.x - 3} y=${b.y - 3} width=${w + 6} height=${h + 6} rx="10"><title>${tip}</title></rect>` : ""}
         ${ports(b, entry).filter((p) => p.dir === "out").map((p) => {
@@ -688,8 +689,8 @@ export class YaacCanvas extends LitElement {
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
         return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on}" data-wire=${l.key}>
-          <title>${l.key.replace(">", " → ")}${delay ? " (Rückkopplung, 1 Takt verzögert)" : ""}
-Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</title>
+          <title>${l.key.replace(">", " → ")}${delay ? ` (${t("feedback, delayed by 1 step")})` : ""}
+${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
       },
     )}
@@ -701,7 +702,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
     })}</g>
     ${layout.junctions.map(
       (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>
-        <title>Abzweigung von ${j.net} – ziehen zum Verschieben, Doppelklick: automatisch</title>
+        <title>${t("Junction of {net} – drag to move, double-click: automatic", { net: j.net })}</title>
         <circle class="hit" cx=${j.x} cy=${j.y} r="7"></circle><circle class="dot" cx=${j.x} cy=${j.y} r="3.5"></circle></g>`,
     )}`;
   }
@@ -775,16 +776,16 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
       </svg>
       ${ed.blocks.length
         ? ""
-        : html`<div class="empty"><div><b>Leerer Plan</b>Bausteine aus der Bibliothek hierher ziehen</div></div>`}
+        : html`<div class="empty"><div><b>${t("Empty plan")}</b>${t("Drag blocks here from the library")}</div></div>`}
       ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}
       ${this.renderConstEdit()}
       ${this.live ? this.renderForcePop() : ""}
       <div class="zoom">
-        <button title="Verkleinern" @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
+        <button title=${t("Zoom out")} @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
         <span class="pct">${Math.round(v.scale * 100)} %</span>
-        <button title="Vergrößern" @click=${() => this.zoomStep(1.25)}>${icon("plus", 16)}</button>
+        <button title=${t("Zoom in")} @click=${() => this.zoomStep(1.25)}>${icon("plus", 16)}</button>
         <span class="sep"></span>
-        <button title="Einpassen (F)" @click=${() => this.fit()}>${icon("fit", 16)}</button>
+        <button title=${t("Fit (F)")} @click=${() => this.fit()}>${icon("fit", 16)}</button>
       </div>`;
   }
 

@@ -1,5 +1,6 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
+import { t } from "../i18n";
 import { blockSize, GRID, NOTE, ports, snap } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
@@ -23,10 +24,10 @@ interface Options {
 }
 
 const VARIANTS: Options[] = [
-  { name: "Signalfluss", gap: 60, vgap: 30, skipControl: true },
-  { name: "Signalfluss, weit", gap: 100, vgap: 50, skipControl: true },
-  { name: "Signalfluss, eng", gap: 40, vgap: 20, skipControl: true },
-  { name: "erster Eingang durchgehend", gap: 60, vgap: 30, skipControl: false },
+  { name: "Signal flow", gap: 60, vgap: 30, skipControl: true },
+  { name: "Signal flow, wide", gap: 100, vgap: 50, skipControl: true },
+  { name: "Signal flow, compact", gap: 40, vgap: 20, skipControl: true },
+  { name: "first input straight", gap: 60, vgap: 30, skipControl: false },
 ];
 
 /** Inputs that steer a block rather than carry its main signal. */
@@ -204,7 +205,7 @@ export class SetPositions implements Command {
   private prev: Positions = new Map();
   constructor(
     readonly pos: Positions,
-    public label = "Anordnen",
+    public label = t("Arrange"),
   ) {}
   do(m: PlanModel): void {
     for (const [id, p] of this.pos) {

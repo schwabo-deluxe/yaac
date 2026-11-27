@@ -1,5 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
+import { localizeCatalog, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
@@ -26,17 +27,19 @@ interface Hass {
   connection?: { subscribeMessage<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void> | void> };
   themes?: { darkMode?: boolean };
   states?: HassStates;
+  language?: string;
+  locale?: { language?: string };
 }
 
 type Dialog = { kind: "block"; id: string } | { kind: "plan" } | null;
 
 const STATUS_TEXT: Record<string, string> = {
-  running: "Läuft",
-  stopped: "Gestoppt",
-  error: "Fehler",
-  new: "Nicht gespeichert",
+  running: "Running",
+  stopped: "Stopped",
+  error: "Error",
+  new: "Not saved",
 };
-const MODE_TEXT: Record<ThemeMode, string> = { auto: "Design: automatisch", light: "Design: hell", dark: "Design: dunkel" };
+const MODE_TEXT: Record<ThemeMode, string> = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" };
 
 export class YaacPanel extends LitElement {
   @property({ attribute: false }) hass?: Hass;
@@ -183,12 +186,19 @@ export class YaacPanel extends LitElement {
   }
 
   protected willUpdate(_changed: PropertyValues<this>): void {
+    if (this.hass && setLang(this.hass.locale?.language ?? this.hass.language)) this.relocalize();
     if (!this.api && this.hass) this.api = new HassApi(this.hass);
     if (this.api && !this.loaded) {
       this.loaded = true;
       void this.init();
     }
     this.setAttribute("theme", resolveTheme(this.themeMode, this.hass?.themes?.darkMode, !!this.media?.matches));
+  }
+
+  /** Language changed: catalog texts follow (static UI texts follow on the next render). */
+  private relocalize(): void {
+    this.catalog = localizeCatalog(this.catalog);
+    for (const e of this.catalog) this.editor?.model.catalog.set(e.type, e);
   }
 
   private toggleTheme(): void {
@@ -198,7 +208,7 @@ export class YaacPanel extends LitElement {
 
   private async init(): Promise<void> {
     try {
-      this.catalog = await this.api!.catalog();
+      this.catalog = localizeCatalog(await this.api!.catalog());
       await this.refresh();
       if (this.plans.length) await this.open(this.plans[0].id);
       else this.newPlan();
@@ -226,16 +236,16 @@ export class YaacPanel extends LitElement {
   private async saveSnippet(): Promise<void> {
     const ed = this.editor;
     const ids = ed?.selection.list() ?? [];
-    if (!ed || !ids.length) return this.notify("Erst Bausteine auswählen", "error");
-    const name = prompt(`Snippet aus ${ids.length} Bausteinen – Name:`, "")?.trim();
+    if (!ed || !ids.length) return this.notify(t("Select blocks first"), "error");
+    const name = prompt(t("Snippet from {n} blocks – name:", { n: ids.length }), "")?.trim();
     if (!name) return;
     const same = this.snippets.find((s) => s.name.toLowerCase() === name.toLowerCase());
-    if (same && !confirm(`Snippet „${same.name}“ überschreiben?`)) return;
+    if (same && !confirm(t("Overwrite snippet “{name}”?", { name: same.name }))) return;
     const snip = snippetFrom(ed.model, ids, name, same?.id ?? snippetId(name, this.snippets.map((s) => s.id)));
     try {
       await this.api!.saveSnippet(snip);
       this.snippets = await this.api!.snippets();
-      this.notify(`Snippet „${name}“ gespeichert`);
+      this.notify(t("Snippet “{name}” saved", { name }));
     } catch (err) {
       this.fail(err);
     }
@@ -247,12 +257,12 @@ export class YaacPanel extends LitElement {
     if (!ed || !snip || this.live) return;
     const r = this.renderRoot.querySelector("yaac-canvas")?.getBoundingClientRect();
     ed.insertSnippet(snip, r ? { x: r.width / 3, y: r.height / 3 } : undefined);
-    this.notify(`Snippet „${snip.name}“ eingefügt – Eingänge/Ausgänge noch verdrahten`);
+    this.notify(t("Snippet “{name}” inserted – wire its inputs/outputs", { name: snip.name }));
   }
 
   private async deleteSnippet(id: string): Promise<void> {
     const snip = this.snippets.find((s) => s.id === id);
-    if (!snip || !confirm(`Snippet „${snip.name}“ endgültig löschen?`)) return;
+    if (!snip || !confirm(t("Delete snippet “{name}” permanently?", { name: snip.name }))) return;
     try {
       await this.api!.deleteSnippet(id);
       this.snippets = await this.api!.snippets();
@@ -265,12 +275,12 @@ export class YaacPanel extends LitElement {
   private async jumpRef(id: string): Promise<void> {
     const ed = this.editor;
     const link = ed && refLinks(ed.refs, ed.model.plan).get(id);
-    const t = link?.targets[0];
-    if (!ed || !t) return this.notify("Kein Gegenstück zu diesem Verweis", "error");
-    if (t.plan_id !== ed.model.plan.id && ed.history.dirty && !this.live)
-      return this.notify("Ungespeicherte Änderungen: erst speichern", "error");
+    const tgt = link?.targets[0];
+    if (!ed || !tgt) return this.notify(t("No counterpart for this reference"), "error");
+    if (tgt.plan_id !== ed.model.plan.id && ed.history.dirty && !this.live)
+      return this.notify(t("Unsaved changes: save first"), "error");
     const wasLive = !!this.live;
-    await this.gotoSheet(t.plan_id, t.sheet, t.block_id);
+    await this.gotoSheet(tgt.plan_id, tgt.sheet, tgt.block_id);
     if (wasLive && !this.live) await this.goOnline();
   }
 
@@ -285,21 +295,21 @@ export class YaacPanel extends LitElement {
   }
 
   private async open(id: string): Promise<void> {
-    if (this.editor?.history.dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
     const plan = await this.api!.getPlan(id);
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
     this.notify("");
   }
 
   private loadUnsaved(plan: ReturnType<typeof duplicatePlan>, text: string): void {
-    if (this.editor?.history.dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
     this.notify(text);
   }
 
   private duplicate(): void {
     const ed = this.editor;
-    if (ed) this.loadUnsaved(duplicatePlan(ed.model.toJSON(), this.plans.map((p) => p.id)), "Kopie erstellt – zum Anlegen speichern");
+    if (ed) this.loadUnsaved(duplicatePlan(ed.model.toJSON(), this.plans.map((p) => p.id)), t("Copy created – save to create it"));
   }
 
   private exportCurrent(): void {
@@ -323,7 +333,7 @@ export class YaacPanel extends LitElement {
       if (!file) return;
       try {
         const plan = importPlan(await file.text(), this.plans.map((p) => p.id));
-        this.loadUnsaved(plan, `„${plan.name}“ importiert – zum Anlegen speichern`);
+        this.loadUnsaved(plan, t("“{name}” imported – save to create it", { name: plan.name }));
       } catch (err) {
         this.notify((err as Error).message, "error");
       }
@@ -336,14 +346,14 @@ export class YaacPanel extends LitElement {
     if (!ed) return;
     const id = ed.model.plan.id;
     const saved = this.plans.some((p) => p.id === id);
-    if (!confirm(saved ? `Plan „${ed.model.plan.name || id}“ endgültig löschen?` : "Ungespeicherten Plan verwerfen?")) return;
+    if (!confirm(saved ? t("Delete plan “{name}” permanently?", { name: ed.model.plan.name || id }) : t("Discard unsaved plan?"))) return;
     try {
       if (saved) await this.api!.deletePlan(id);
       ed.history.markSaved();
       await this.refresh();
       if (this.plans.length) await this.open(this.plans[0].id);
       else this.newPlan();
-      this.notify(saved ? "Plan gelöscht" : "");
+      this.notify(saved ? t("Plan deleted") : "");
     } catch (err) {
       this.fail(err);
     }
@@ -351,7 +361,7 @@ export class YaacPanel extends LitElement {
 
   private newPlan(): void {
     const id = `plan_${Date.now().toString(36)}`;
-    this.setEditor(new Editor(emptyPlan(id, "Neuer Plan"), catalogMap(this.catalog)));
+    this.setEditor(new Editor(emptyPlan(id, t("New plan")), catalogMap(this.catalog)));
   }
 
   private async save(): Promise<void> {
@@ -363,7 +373,7 @@ export class YaacPanel extends LitElement {
       ed.model.plan.rev = res.rev;
       ed.model.plan.enabled = res.enabled;
       ed.history.markSaved();
-      this.notify(`Gespeichert (Revision ${res.rev})`);
+      this.notify(t("Saved (revision {rev})", { rev: res.rev }));
       await this.refresh();
     } catch (err) {
       this.fail(err);
@@ -375,7 +385,7 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     if (!ed || this.live) return;
     const id = ed.model.plan.id;
-    if (!this.plans.some((p) => p.id === id)) return this.notify("Plan zuerst speichern", "error");
+    if (!this.plans.some((p) => p.id === id)) return this.notify(t("Save the plan first"), "error");
     const live = new LiveState();
     this.dialog = null;
     try {
@@ -385,15 +395,15 @@ export class YaacPanel extends LitElement {
         this.liveVersion = live.version;
         if (live.deleted) {
           this.stopLive();
-          this.notify("Plan wurde gelöscht", "error");
+          this.notify(t("Plan was deleted"), "error");
         }
       });
       if (this.editor !== ed) return unsub();
       this.liveUnsub = unsub;
       this.live = live;
       this.liveVersion = live.version;
-      if (ed.history.dirty) this.notify("Ungespeicherte Änderungen: Live-Werte zeigen den gespeicherten Stand", "error");
-      else if (live.status !== "running") this.notify("Plan läuft nicht – keine Live-Werte");
+      if (ed.history.dirty) this.notify(t("Unsaved changes: live values show the saved version"), "error");
+      else if (live.status !== "running") this.notify(t("Plan is not running – no live values"));
     } catch (err) {
       this.fail(err);
     }
@@ -424,7 +434,7 @@ export class YaacPanel extends LitElement {
   private async setHand(block: string, port: string, change: HandChange): Promise<void> {
     const ed = this.editor;
     if (!ed) return;
-    if (ed.history.dirty) return this.notify("Erst speichern: Handbetrieb ändert den gespeicherten Plan", "error");
+    if (ed.history.dirty) return this.notify(t("Save first: manual mode changes the saved plan"), "error");
     try {
       const res = await this.api!.hand(ed.model.plan.id, block, port, change);
       const b = ed.model.block(block);
@@ -438,7 +448,7 @@ export class YaacPanel extends LitElement {
       }
       this.requestUpdate();
       (this.shadowRoot?.querySelector("yaac-canvas") as LitElement | null)?.requestUpdate();
-      this.notify(res.hand?.on ? `${block}.${port} im Handbetrieb` : `${block}.${port} wieder Automatik`);
+      this.notify(res.hand?.on ? t("{port} in manual mode", { port: `${block}.${port}` }) : t("{port} back to automatic", { port: `${block}.${port}` }));
       await this.refresh();
     } catch (err) {
       this.fail(err);
@@ -481,7 +491,7 @@ export class YaacPanel extends LitElement {
       );
       ed.model.plan.rev = res.rev;
       ed.history.markSaved();
-      this.notify(res.live ? `${id}: übernommen (live)` : `${id}: übernommen, Plan neu gestartet`);
+      this.notify(res.live ? t("{id}: applied (live)", { id }) : t("{id}: applied, plan restarted", { id }));
       await this.refresh();
     } catch (err) {
       ed.undo();
@@ -492,7 +502,7 @@ export class YaacPanel extends LitElement {
   }
 
   private editBlock(id: string | null): void {
-    if (this.live && this.editor?.history.dirty) return this.notify("Ungespeicherte Änderungen: erst in den Bearbeiten-Modus und speichern", "error");
+    if (this.live && this.editor?.history.dirty) return this.notify(t("Unsaved changes: switch to edit mode and save first"), "error");
     if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
   }
 
@@ -539,14 +549,14 @@ export class YaacPanel extends LitElement {
     const cur = ed?.model.plan.id;
     const list = [...this.plans];
     if (ed && !list.some((p) => p.id === cur))
-      list.push({ id: cur!, name: `${ed.model.plan.name} (neu)`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
+      list.push({ id: cur!, name: `${ed.model.plan.name} (${t("new")})`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
     if (!this.navOpen)
-      return html`<nav class="nav closed"><button class="navbtn" title="Navigator einblenden" @click=${() => this.toggleNav()}>»</button>
-        <span class="navlabel">Pläne</span></nav>`;
+      return html`<nav class="nav closed"><button class="navbtn" title=${t("Show navigator")} @click=${() => this.toggleNav()}>»</button>
+        <span class="navlabel">${t("Plans")}</span></nav>`;
     return html`<nav class="nav">
-      <div class="navhead"><span>Pläne</span><button class="navbtn" title="Navigator einklappen" @click=${() => this.toggleNav()}>«</button></div>
+      <div class="navhead"><span>${t("Plans")}</span><button class="navbtn" title=${t("Collapse navigator")} @click=${() => this.toggleNav()}>«</button></div>
       ${planTree(list).map(
-        (g) => html`<details open><summary>${g.group}</summary>
+        (g) => html`<details open><summary>${t(g.group)}</summary>
           ${g.plans.map((p) => {
             const on = p.id === cur;
             const sheets = on ? ed!.sheets : sheetsOf(p);
@@ -588,7 +598,7 @@ export class YaacPanel extends LitElement {
     return html`<div class="tabs">
       ${ed.sheets.map(
         (s, i) => html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
-          title=${online ? s.name : "Klick: anzeigen · Doppelklick: umbenennen"}
+          title=${online ? s.name : t("Click: show · double-click: rename")}
           @click=${() => {
             ed.setSheet(s.id);
             this.fitSoon();
@@ -596,27 +606,27 @@ export class YaacPanel extends LitElement {
           @dblclick=${() => !online && this.renameSheet(ed, s.id)}>
           ${s.name}<span class="n">${counts.get(s.id) ?? 0}</span>
           ${!online && ed.sheet === s.id && ed.sheets.length > 1
-            ? html`<span class="tb" title="Nach links" @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
-                <span class="tb" title="Nach rechts" @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>
-                <span class="tb" title="Leeres Blatt löschen" @click=${(e: Event) => this.sheetOp(e, () => {
+            ? html`<span class="tb" title=${t("Move left")} @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
+                <span class="tb" title=${t("Move right")} @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>
+                <span class="tb" title=${t("Delete empty sheet")} @click=${(e: Event) => this.sheetOp(e, () => {
                   const err = ed.removeSheet(s.id);
                   if (err) this.notify(err, "error");
                 })}>×</span>`
             : ""}</div>`,
       )}
-      ${online ? "" : html`<button title="Blatt hinzufügen" @click=${() => {
+      ${online ? "" : html`<button title=${t("Add sheet")} @click=${() => {
         ed.addSheet();
         this.requestUpdate();
       }}>+</button>`}
       ${!online && ed.selection.size && ed.sheets.length > 1
-        ? html`<select title="Auswahl auf anderes Blatt verschieben" @change=${(e: Event) => {
+        ? html`<select title=${t("Move selection to another sheet")} @change=${(e: Event) => {
             const t = (e.target as HTMLSelectElement).value;
             (e.target as HTMLSelectElement).value = "";
             const err = t && ed.moveSelectionToSheet(t);
             if (err) this.notify(err, "error");
             this.requestUpdate();
           }}>
-            <option value="">Auswahl verschieben nach …</option>
+            <option value="">${t("Move selection to …")}</option>
             ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
           </select>`
         : ""}
@@ -625,15 +635,15 @@ export class YaacPanel extends LitElement {
 
   private renameSheet(ed: Editor, id: string): void {
     const cur = ed.sheets.find((s) => s.id === id);
-    const name = prompt("Blattname", cur?.name ?? "");
+    const name = prompt(t("Sheet name"), cur?.name ?? "");
     if (name !== null) ed.renameSheet(id, name);
     this.requestUpdate();
   }
 
   private arrange(): void {
     const r = this.editor?.arrange();
-    if (!r) return this.notify("Nichts anzuordnen", "error");
-    this.notify(`Anordnung ${r.i + 1}/${r.n}: ${r.name}`);
+    if (!r) return this.notify(t("Nothing to arrange"), "error");
+    this.notify(t("Arrangement {i}/{n}: {name}", { i: r.i + 1, n: r.n, name: t(r.name) }));
     this.fitSoon();
   }
 
@@ -654,7 +664,7 @@ export class YaacPanel extends LitElement {
     if (!(err instanceof ApiError)) return this.notify(String(err), "error");
     const text =
       err.code === "conflict"
-        ? "Konflikt: Plan wurde anderswo geändert – bitte neu laden"
+        ? t("Conflict: the plan was changed elsewhere – please reload")
         : `${err.message}${err.errors.length ? `: ${err.errors.join("; ")}` : ""}`;
     this.notify(text, "error");
   }
@@ -672,61 +682,61 @@ export class YaacPanel extends LitElement {
       <div class="toolbar">
         <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC</span></div>
         <div class="select">
-          <select title="Plan wählen" @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
+          <select title=${t("Choose plan")} @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
             ${this.plans.map(
               (p) => html`<option value=${p.id} ?selected=${p.id === id}>${(p.id === id ? ed!.model.plan.name : p.name) || p.id}</option>`,
             )}
-            ${ed && !summary ? html`<option selected value="">${ed.model.plan.name} (neu)</option>` : ""}
+            ${ed && !summary ? html`<option selected value="">${ed.model.plan.name} (${t("new")})</option>` : ""}
           </select>
         </div>
         <div class="group">
-          <button title="Neuer Plan" ?disabled=${online} @click=${() => this.newPlan()}>${icon("file")}<span class="label">Neu</span></button>
-          <button title="Duplizieren" ?disabled=${!ed || online} @click=${() => this.duplicate()}>${icon("copy")}</button>
-          <button title="Als JSON exportieren" ?disabled=${!ed} @click=${() => this.exportCurrent()}>${icon("download")}</button>
-          <button title="JSON importieren" ?disabled=${online} @click=${() => this.importFile()}>${icon("upload")}</button>
-          <button title="Plan löschen" ?disabled=${!ed || online} @click=${() => this.deleteCurrent()}>${icon("trash")}</button>
-          <button title="Planeinstellungen" ?disabled=${!ed || online} @click=${() => (this.dialog = { kind: "plan" })}>${icon("gear")}</button>
+          <button title=${t("New plan")} ?disabled=${online} @click=${() => this.newPlan()}>${icon("file")}<span class="label">${t("New")}</span></button>
+          <button title=${t("Duplicate")} ?disabled=${!ed || online} @click=${() => this.duplicate()}>${icon("copy")}</button>
+          <button title=${t("Export as JSON")} ?disabled=${!ed} @click=${() => this.exportCurrent()}>${icon("download")}</button>
+          <button title=${t("Import JSON")} ?disabled=${online} @click=${() => this.importFile()}>${icon("upload")}</button>
+          <button title=${t("Delete plan")} ?disabled=${!ed || online} @click=${() => this.deleteCurrent()}>${icon("trash")}</button>
+          <button title=${t("Plan settings")} ?disabled=${!ed || online} @click=${() => (this.dialog = { kind: "plan" })}>${icon("gear")}</button>
         </div>
         <div class="group">
-          <button title="Rückgängig (Strg+Z)" ?disabled=${online || !ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
-          <button title="Wiederholen (Strg+Y)" ?disabled=${online || !ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
-          <button title="Eigenschaften (Doppelklick, Enter)" ?disabled=${online || !ed?.singleBlock}
+          <button title=${t("Undo (Ctrl+Z)")} ?disabled=${online || !ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
+          <button title=${t("Redo (Ctrl+Y)")} ?disabled=${online || !ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
+          <button title=${t("Properties (double-click, Enter)")} ?disabled=${online || !ed?.singleBlock}
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
-          <button title="Anordnen (A): Auswahl oder ganzes Blatt; erneut klicken = nächste Variante" ?disabled=${online || !ed}
-            @click=${() => this.arrange()}>${icon("layout")}<span class="label">Anordnen</span></button>
-          <button title="Auswahl als Snippet speichern" ?disabled=${online || !ed?.selection.size}
+          <button title=${t("Arrange (A): selection or whole sheet; click again = next variant")} ?disabled=${online || !ed}
+            @click=${() => this.arrange()}>${icon("layout")}<span class="label">${t("Arrange")}</span></button>
+          <button title=${t("Save selection as snippet")} ?disabled=${online || !ed?.selection.size}
             @click=${() => this.saveSnippet()}>${icon("snippet")}</button>
-          <button title="Auswahl löschen (Entf)" ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
+          <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
         </div>
         <div class="mode">
-          <button class=${online ? "" : "on"} title="Bearbeiten" ?disabled=${!ed} @click=${() => this.stopLive()}>
+          <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => this.stopLive()}>
             ${icon("edit")}<span class="label">Edit</span></button>
           <button class="${online ? "on online" : ""}" ?disabled=${!ed || !summary}
-            title=${summary ? "Online: Live-Werte, Ausgang anklicken zum Forcen" : "Plan zuerst speichern"}
+            title=${summary ? t("Online: live values, click an output to force it") : t("Save the plan first")}
             @click=${() => this.goOnline()}>${icon("play")}<span class="label">Online</span></button>
         </div>
         ${online && summary
-          ? html`<button title=${summary.enabled ? "Plan stoppen" : "Plan starten"} @click=${() => this.toggleEnabled()}>
-              ${summary.enabled ? "Stoppen" : "Starten"}</button>`
+          ? html`<button title=${summary.enabled ? t("Stop plan") : t("Start plan")} @click=${() => this.toggleEnabled()}>
+              ${summary.enabled ? t("Stop") : t("Start")}</button>`
           : ""}
         <span class="spacer"></span>
         ${nForces
-          ? html`<span class="chip forces" title="${forceList}\nKlicken: alle freigeben" @click=${() => this.releaseAll()}>
-              F ${nForces} ${nForces === 1 ? "Force" : "Forces"} aktiv</span>`
+          ? html`<span class="chip forces" title="${forceList}\n${t("Click: release all")}" @click=${() => this.releaseAll()}>
+              F ${nForces === 1 ? t("1 force active") : t("{n} forces active", { n: nForces })}</span>`
           : ""}
         ${ed
-          ? html`<span class="chip ${status}" title=${summary?.error ?? ""}><span class="led"></span>${STATUS_TEXT[status] ?? status}</span>
+          ? html`<span class="chip ${status}" title=${summary?.error ?? ""}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>
               ${online && this.live?.load
                 ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
                 : ""}
-              <span class="chip count">${ed.model.plan.blocks.length} Bausteine</span>`
+              <span class="chip count">${t("{n} blocks", { n: ed.model.plan.blocks.length })}</span>`
           : ""}
-        <button title=${MODE_TEXT[this.themeMode]} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
+        <button title=${t(MODE_TEXT[this.themeMode])} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
         <span class="divider"></span>
-        <button class="primary" title="Speichern (Strg+S)" ?disabled=${!ed} @click=${() => this.save()}>
-          ${icon("save")}<span class="label">Speichern</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
+        <button class="primary" title=${t("Save (Ctrl+S)")} ?disabled=${!ed} @click=${() => this.save()}>
+          ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
         </button>
       </div>
       <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>

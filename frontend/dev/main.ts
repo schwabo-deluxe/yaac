@@ -28,7 +28,7 @@ const params = new URLSearchParams(location.search);
 const count = Number(params.get("n") ?? 50);
 
 const ramp: PlanData = {
-  id: "example_ramp", name: "Beispiel: Rampe", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
+  id: "example_ramp", name: "Example: ramp", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
   blocks: [
     { id: "in", type: "IN_REAL", x: 40, y: 80, params: { entity_id: "input_number.yaac_test_in" } },
     { id: "ramp", type: "RAMP", x: 200, y: 80, params: {} },
@@ -45,29 +45,29 @@ const theme = params.get("theme");
 const themeParam = theme === "dark" || theme === "light" || theme === "auto" ? theme : null;
 
 const global: PlanData = {
-  id: "global_sw", name: "Sollwert von AT", group: "Globale Regelungen", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
-  sheets: [{ id: "1", name: "Sollwert" }],
+  id: "global_sw", name: "Setpoint from outdoor temp", group: "Global control", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
+  sheets: [{ id: "1", name: "Setpoint" }],
   blocks: [
     { id: "at", type: "IN_REAL", x: 40, y: 80, params: { entity_id: "input_number.yaac_test_in" }, sheet: "1" },
-    { id: "sw", type: "REF_OUT_REAL", x: 240, y: 80, params: { name: "sollwert" }, sheet: "1" },
+    { id: "sw", type: "REF_OUT_REAL", x: 240, y: 80, params: { name: "setpoint" }, sheet: "1" },
   ],
   wires: [{ from: ["at", "OUT"], to: ["sw", "IN"] }],
 };
 const room: PlanData = {
-  id: "room_wz", name: "Wohnzimmer", group: "Raumregelung", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
-  sheets: [{ id: "1", name: "Temperatur" }, { id: "2", name: "Jalousie" }, { id: "3", name: "Beleuchtung" }],
+  id: "room_wz", name: "Living room", group: "Room control", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
+  sheets: [{ id: "1", name: "Temperature" }, { id: "2", name: "Blinds" }, { id: "3", name: "Lighting" }],
   blocks: [
-    { id: "ref", type: "REF_IN_REAL", x: 40, y: 80, params: { name: "sollwert" }, sheet: "1" },
+    { id: "ref", type: "REF_IN_REAL", x: 40, y: 80, params: { name: "setpoint" }, sheet: "1" },
     { id: "sel", type: "SEL", x: 240, y: 60, params: { K: 1 }, sheet: "1" },
     { id: "out", type: "OUT_REAL", x: 420, y: 60, params: { entity_id: "input_number.yaac_test_out" }, sheet: "1" },
-    { id: "nix", type: "REF_IN_BOOL", x: 40, y: 200, params: { name: "fehlt" }, sheet: "1" },
+    { id: "nix", type: "REF_IN_BOOL", x: 40, y: 200, params: { name: "missing" }, sheet: "1" },
   ],
   wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
 };
 const api = new MockApi([room, global, demo, ramp]);
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
-panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES };
+panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES, language: params.get("lang") ?? navigator.language };
 if (themeParam) panel.themeMode = themeParam;
 (window as unknown as { yaac: unknown }).yaac = { api, panel };
 

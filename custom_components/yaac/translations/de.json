@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": { "user": { "title": "YAAC", "description": "YAAC – Yet Another Automation Canvas hinzufügen." } },
+    "abort": { "single_instance_allowed": "Es ist nur eine YAAC-Instanz erlaubt." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "YAAC",
+        "data": { "dev_only_test_entities": "Nur auf *.yaac_test_*-Entitäten schreiben (Entwicklungsschutz)" }
+      }
+    }
+  },
+  "services": {
+    "reload": { "name": "Neu laden", "description": "Alle Pläne neu aus dem Speicher laden." }
+  }
+}

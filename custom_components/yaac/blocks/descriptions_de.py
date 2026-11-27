@@ -1,0 +1,377 @@
+# ruff: noqa: E501  (text data)
+"""German (secondary language) block descriptions; same keys as ``descriptions.py``.
+
+A test checks that both languages describe every registered type and every port/param.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+COMMON_PORTS: dict[str, str] = {
+    "IN": "Eingang",
+    "IN1": "Eingang 1",
+    "IN2": "Eingang 2",
+    "IN3": "Eingang 3",
+    "IN4": "Eingang 4",
+    "IN5": "Eingang 5",
+    "IN6": "Eingang 6",
+    "IN7": "Eingang 7",
+    "IN8": "Eingang 8",
+    "OUT": "Ergebnis",
+    "Q": "Ausgang",
+    "ET": "Abgelaufene Zeit in Sekunden",
+    "PT": "Zeitvorgabe in Sekunden",
+    "entity_id": "Home-Assistant-Entität",
+    "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+    "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
+    "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+    "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+    "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+}
+
+DESCRIPTIONS: dict[str, dict[str, Any]] = {
+    # -- io -------------------------------------------------------------------
+    "NOTE": {
+        "title": "Notiz",
+        "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
+        "ports": {"width": "Breite der Notiz in Pixel"},
+    },
+    "REF_OUT_REAL": {
+        "title": "Seitenverweis Ausgang (Zahl)",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "ports": {
+            "IN": "Bereitgestellter Wert",
+            "name": "Name des Verweises, planübergreifend eindeutig",
+        },
+    },
+    "REF_OUT_BOOL": {
+        "title": "Seitenverweis Ausgang (Binär)",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "ports": {
+            "IN": "Bereitgestellter Wert",
+            "name": "Name des Verweises, planübergreifend eindeutig",
+        },
+    },
+    "REF_IN_REAL": {
+        "title": "Seitenverweis Eingang (Zahl)",
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+    },
+    "REF_IN_BOOL": {
+        "title": "Seitenverweis Eingang (Binär)",
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+    },
+    "CONST": {
+        "title": "Konstante (Zahl)",
+        "text": "Liefert einen festen Zahlenwert.",
+        "ports": {"value": "Ausgegebener Wert"},
+    },
+    "CONST_BOOL": {
+        "title": "Konstante (Binär)",
+        "text": "Liefert einen festen Wahrheitswert.",
+        "ports": {"value": "Ausgegebener Wert (an/aus)"},
+    },
+    "IN_REAL": {
+        "title": "Eingang Zahl",
+        "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
+        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+        "ports": {},
+    },
+    "FORECAST": {
+        "title": "Wetter-Vorhersage",
+        "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
+        "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
+        "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, "
+        "z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+        "ports": {
+            "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+            "N": "Anzahl der verwendeten Stundenwerte",
+            "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+            "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
+            "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
+            "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
+            "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
+            "hours_ahead": "Stunden voraus, 0 = keine",
+            "function": "mean = Mittelwert, min, max",
+            "refresh_min": "Abrufintervall in Minuten",
+        },
+    },
+    "IN_BOOL": {
+        "title": "Eingang Binär",
+        "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
+        "(on/off, true/false, home/not_home usw.).",
+        "ports": {},
+    },
+    "OUT_REAL": {
+        "title": "Ausgang Zahl",
+        "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
+        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "ports": {
+            "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+            "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
+        },
+    },
+    "OUT_BOOL": {
+        "title": "Ausgang Binär",
+        "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
+        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "ports": {},
+    },
+    # -- logic ----------------------------------------------------------------
+    "AND": {
+        "title": "UND",
+        "text": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+        "ports": {},
+    },
+    "OR": {
+        "title": "ODER",
+        "text": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+        "ports": {},
+    },
+    "NOT": {"title": "NICHT", "text": "Kehrt den Eingang um.", "ports": {}},
+    "XOR": {
+        "title": "Exklusiv-ODER",
+        "text": "Wahr, wenn genau ein Eingang wahr ist.",
+        "ports": {},
+    },
+    "SR": {
+        "title": "Speicher, Setzen dominant",
+        "text": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
+        "ports": {"S1": "Setzen (dominant)", "R": "Rücksetzen", "Q1": "Gespeicherter Zustand"},
+    },
+    "RS": {
+        "title": "Speicher, Rücksetzen dominant",
+        "text": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
+        "ports": {"S": "Setzen", "R1": "Rücksetzen (dominant)", "Q1": "Gespeicherter Zustand"},
+    },
+    # -- timer ----------------------------------------------------------------
+    "CLOCK": {
+        "title": "Uhrzeit",
+        "text": "Aktuelle Ortszeit (Zeitzone aus Home Assistant) als Zahlen für eigene Vergleiche.",
+        "ports": {
+            "HOUR": "Uhrzeit in Stunden mit Nachkommastellen, 6,5 = 06:30",
+            "WDAY": "Wochentag, 1 = Montag … 7 = Sonntag",
+            "WEEKEND": "Wahr am Samstag und Sonntag",
+            "step_s": "Aktualisierung in Sekunden",
+        },
+    },
+    "TIME_WINDOW": {
+        "title": "Zeitfenster",
+        "text": "Q ist von EIN bis AUS wahr, nur an den gewählten Tagen. Liegt AUS vor EIN "
+        "(z. B. 22:00–06:00), läuft das Fenster über Mitternacht; der Tag zählt ab EIN. "
+        "EIN = AUS: ganzer Tag.",
+        "ports": {
+            "ON": "Einschaltzeit, z. B. 06:00",
+            "OFF": "Ausschaltzeit, z. B. 22:00",
+            "DAYS": "Tage, z. B. Mo-Fr oder Sa,So; leer = täglich",
+        },
+    },
+    "SCHEDULE": {
+        "title": "Wochenprogramm",
+        "text": "Schaltpunkte „Tage Uhrzeit=Wert“, durch ; getrennt, z. B. "
+        "Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,So 08:00=21. OUT hat den Wert des "
+        "zuletzt erreichten Schaltpunkts, Q ist wahr bei Wert ≠ 0.",
+        "ports": {
+            "PROGRAM": "Schaltpunkte, z. B. Mo-Fr 06:30=21; 22:00=18 (ohne Tage = täglich)",
+            "OUT": "Wert des zuletzt erreichten Schaltpunkts",
+            "Q": "Wahr, wenn OUT ≠ 0",
+        },
+    },
+    "SUN": {
+        "title": "Sonne",
+        "text": "Sonnenstand am Home-Assistant-Standort. DAY ist zwischen Sonnenaufgang "
+        "und -untergang wahr, jeweils um den Versatz verschoben (negativ = früher).",
+        "ports": {
+            "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
+            "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
+            "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
+            "SET": "Sonnenuntergang heute in Stunden",
+            "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
+            "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
+            "step_s": "Aktualisierung von ELEV in Sekunden",
+        },
+    },
+    "TON": {
+        "title": "Einschaltverzögerung",
+        "text": "Q wird wahr, wenn IN ununterbrochen PT Sekunden "
+        "wahr war. Fällt IN ab, wird Q sofort falsch.",
+        "ports": {},
+    },
+    "TOF": {
+        "title": "Ausschaltverzögerung",
+        "text": "Q folgt einem steigenden IN sofort und bleibt nach "
+        "dem Abfallen von IN noch PT Sekunden wahr.",
+        "ports": {},
+    },
+    "TP": {
+        "title": "Impuls",
+        "text": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. "
+        "Während des Impulses wird nicht neu gestartet.",
+        "ports": {},
+    },
+    "R_TRIG": {
+        "title": "Steigende Flanke",
+        "text": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+        "ports": {},
+    },
+    "F_TRIG": {
+        "title": "Fallende Flanke",
+        "text": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+        "ports": {},
+    },
+    # -- compare --------------------------------------------------------------
+    "GT": {"title": "Größer", "text": "Wahr, wenn IN1 > IN2.", "ports": {}},
+    "LT": {"title": "Kleiner", "text": "Wahr, wenn IN1 < IN2.", "ports": {}},
+    "EQ": {
+        "title": "Gleich",
+        "text": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
+        "ports": {"eps": "Erlaubte Abweichung (0 = exakt gleich)"},
+    },
+    # -- math -----------------------------------------------------------------
+    "ADD": {"title": "Addition", "text": "Summe aller Eingänge.", "ports": {}},
+    "AVG": {"title": "Mittelwert", "text": "Arithmetisches Mittel aller Eingänge.", "ports": {}},
+    "SUB": {"title": "Subtraktion", "text": "OUT = IN1 − IN2.", "ports": {}},
+    "MUL": {
+        "title": "Multiplikation",
+        "text": "Produkt aller Eingänge. Offene Eingänge zählen als 1.",
+        "ports": {},
+    },
+    "DIV": {
+        "title": "Division",
+        "text": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+        "ports": {"IN1": "Dividend", "IN2": "Divisor"},
+    },
+    "MIN": {"title": "Minimum", "text": "Der kleinste aller Eingänge.", "ports": {}},
+    "MAX": {"title": "Maximum", "text": "Der größte aller Eingänge.", "ports": {}},
+    "LIMIT": {
+        "title": "Begrenzer",
+        "text": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
+        "ports": {"MIN": "Untere Grenze", "MAX": "Obere Grenze"},
+    },
+    "ROUND": {
+        "title": "Runden",
+        "text": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, "
+        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+        "ports": {
+            "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+            "MODE": "nearest, up oder down",
+        },
+    },
+    "ABS": {"title": "Betrag", "text": "Betrag von IN (Vorzeichen entfernt).", "ports": {}},
+    "SIGN": {"title": "Vorzeichen", "text": "−1, 0 oder 1 je nach Vorzeichen von IN.", "ports": {}},
+    "SQRT": {"title": "Wurzel", "text": "Quadratwurzel von IN. IN < 0 → ungültig.", "ports": {}},
+    "EXP": {"title": "Exponentialfunktion", "text": "e hoch IN.", "ports": {}},
+    "LN": {"title": "Natürlicher Logarithmus", "text": "ln(IN). IN ≤ 0 → ungültig.", "ports": {}},
+    "LOG10": {"title": "Zehnerlogarithmus", "text": "log₁₀(IN). IN ≤ 0 → ungültig.", "ports": {}},
+    "SIN": {"title": "Sinus", "text": "Sinus von IN in Grad.", "ports": {}},
+    "COS": {"title": "Kosinus", "text": "Kosinus von IN in Grad.", "ports": {}},
+    "POW": {
+        "title": "Potenz",
+        "text": "IN1 hoch IN2. Ungültig, wenn nicht definiert (z. B. negative Basis mit gebrochenem Exponenten).",
+        "ports": {"IN1": "Basis", "IN2": "Exponent"},
+    },
+    "MOD": {
+        "title": "Modulo (Rest)",
+        "text": "Rest von IN1 / IN2 mit dem Vorzeichen von IN2 (−1 mod 24 = 23). IN2 = 0 → ungültig.",
+        "ports": {"IN1": "Dividend", "IN2": "Divisor"},
+    },
+    "HYPOT": {
+        "title": "Vektorlänge",
+        "text": "√(IN1² + IN2²), z. B. Windgeschwindigkeit aus zwei Komponenten.",
+        "ports": {},
+    },
+    "ATAN2": {
+        "title": "Winkel",
+        "text": "Winkel des Vektors (X, Y) in Grad 0…360 (0 = +X, 90 = +Y). X = Y = 0 → ungültig.",
+        "ports": {"Y": "Y-Komponente", "X": "X-Komponente"},
+    },
+    "INTERP": {
+        "title": "Kennlinie",
+        "text": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+        "ports": {"POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"},
+    },
+    "DEWPOINT": {
+        "title": "Taupunkt",
+        "text": "Taupunkt in °C aus Temperatur und relativer Feuchte (Magnus-Formel). RH außerhalb 0…100 % → ungültig.",
+        "ports": {"T": "Temperatur in °C", "RH": "Relative Feuchte in %", "OUT": "Taupunkt in °C"},
+    },
+    # -- analog ---------------------------------------------------------------
+    "HYST": {
+        "title": "Hysterese (Zweipunkt)",
+        "text": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, "
+        "dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
+        "ports": {"HIGH": "Einschaltschwelle", "LOW": "Ausschaltschwelle"},
+    },
+    "SCALE": {
+        "title": "Skalierung",
+        "text": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf "
+        "OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+        "ports": {
+            "IN_MIN": "Eingangsbereich unten",
+            "IN_MAX": "Eingangsbereich oben",
+            "OUT_MIN": "Ausgangsbereich unten",
+            "OUT_MAX": "Ausgangsbereich oben",
+            "clamp": "Ausgang auf den Ausgangsbereich begrenzen",
+        },
+    },
+    "RAMP": {
+        "title": "Zeitrampe",
+        "text": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher: aufwärts höchstens "
+        "UP in T_UP Sekunden, abwärts höchstens DOWN in T_DOWN Sekunden, z. B. für sanftes "
+        "Dimmen oder Sollwertrampen. 0 = springt sofort.",
+        "ports": {
+            "IN": "Zielwert",
+            "UP": "Max. Anstieg innerhalb von T_UP",
+            "T_UP": "Zeit für den Anstieg UP in Sekunden",
+            "DOWN": "Max. Abfall innerhalb von T_DOWN",
+            "T_DOWN": "Zeit für den Abfall DOWN in Sekunden",
+            "RESET": "Springt sofort auf den Zielwert",
+            "OUT": "Aktueller Rampenwert",
+            "BUSY": "Wahr, solange die Rampe läuft",
+        },
+    },
+    "PT1": {
+        "title": "Verzögerung 1. Ordnung (PT1)",
+        "text": "Glättet IN mit der Zeitkonstante T und dem "
+        "Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+        "ports": {
+            "K": "Verstärkung",
+            "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
+            "init": "Startwert des Ausgangs (leer = erster Eingangswert)",
+        },
+    },
+    "B2R": {"title": "Binär → Zahl", "text": "Wahr wird 1, falsch wird 0.", "ports": {}},
+    "R2B": {"title": "Zahl → Binär", "text": "Wahr, wenn IN ungleich 0 ist.", "ports": {}},
+    # -- control --------------------------------------------------------------
+    "PID": {
+        "title": "PID-Regler",
+        "text": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, "
+        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+        "ports": {
+            "SP": "Sollwert",
+            "PV": "Istwert",
+            "KP": "Verstärkung",
+            "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
+            "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
+            "OUT_MIN": "Untere Stellgrenze",
+            "OUT_MAX": "Obere Stellgrenze",
+            "MAN": "Handbetrieb: Ausgang = MAN_VAL",
+            "MAN_VAL": "Stellwert im Handbetrieb",
+            "OUT": "Stellgröße",
+            "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
+            "cycle_s": "Rechentakt in Sekunden",
+        },
+    },
+    # -- select ---------------------------------------------------------------
+    "SEL": {
+        "title": "Auswahl",
+        "text": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen "
+        "Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+        "ports": {
+            "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
+            **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},
+        },
+    },
+}

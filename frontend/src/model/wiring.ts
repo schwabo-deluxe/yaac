@@ -1,5 +1,6 @@
 /** Wire rules and commands: type check, one driver per input, cycles, negation. Pure, no DOM. */
 
+import { t } from "../i18n";
 import { inputsOf, ports, type PortPos, type XY } from "./geometry";
 import { sameWire, type Command, type PlanModel } from "./plan-model";
 import type { PortType, WireData } from "./types";
@@ -67,16 +68,16 @@ export type Check =
  * ``ignore`` is a wire being re-routed (treated as absent).
  */
 export function checkConnection(m: PlanModel, a: PortHit, b: PortHit, ignore?: WireData): Check {
-  if (a.dir === b.dir) return { ok: false, reason: a.dir === "in" ? "Zwei Eingänge" : "Zwei Ausgänge" };
+  if (a.dir === b.dir) return { ok: false, reason: a.dir === "in" ? t("Two inputs") : t("Two outputs") };
   const [src, dst] = a.dir === "out" ? [a, b] : [b, a];
   const st = portType(m, src.id, src.name, "out");
   const dt = portType(m, dst.id, dst.name, "in");
-  if (!st || !dt) return { ok: false, reason: "Unbekannter Anschluss" };
-  if (!compatible(st, dt)) return { ok: false, reason: `${st} → ${dt} braucht einen Umwandlungsbaustein` };
+  if (!st || !dt) return { ok: false, reason: t("Unknown port") };
+  if (!compatible(st, dt)) return { ok: false, reason: t("{a} → {b} needs a conversion block", { a: st, b: dt }) };
   const wire: WireData = { from: [src.id, src.name], to: [dst.id, dst.name] };
   const existing = driverOf(m, dst.id, dst.name);
   const replaces = existing && !(ignore && sameWire(existing, ignore)) ? existing : undefined;
-  if (replaces && sameWire(replaces, wire)) return { ok: false, reason: "Bereits verbunden" };
+  if (replaces && sameWire(replaces, wire)) return { ok: false, reason: t("Already connected") };
   if (createsCycle(m, src.id, dst.id, replaces ?? ignore)) wire.delay = true;
   const x = netX(m, netKey(wire.from));
   if (x !== undefined) wire.x = x;
@@ -109,7 +110,7 @@ export class ChangeWires implements Command {
   constructor(
     readonly remove: WireData[],
     readonly add: WireData[],
-    readonly label = "Drähte ändern",
+    readonly label = t("Change wires"),
   ) {}
 
   do(m: PlanModel): void {
@@ -129,7 +130,7 @@ export class ChangeWires implements Command {
 
 /** Set (or clear with ``undefined``) the manual bus x of all wires of a net. */
 export class SetNetX implements Command {
-  label = "Abzweigung verschieben";
+  label = t("Move junction");
   private prev: (number | undefined)[] = [];
 
   constructor(
@@ -160,7 +161,7 @@ export class SetNetX implements Command {
 
 /** Toggle the negation circle on a BOOL input. */
 export class ToggleNegation implements Command {
-  label = "Negieren";
+  label = t("Negate");
   constructor(
     readonly id: string,
     readonly port: string,
@@ -189,7 +190,7 @@ export class ToggleNegation implements Command {
 export class Batch implements Command {
   constructor(
     readonly cmds: Command[],
-    readonly label = "Ändern",
+    readonly label = t("Change"),
   ) {}
 
   do(m: PlanModel): void {

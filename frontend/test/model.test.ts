@@ -310,13 +310,15 @@ describe("demo plan", () => {
 });
 
 describe("catalog descriptions", () => {
-  it("has a German title, description and port texts for every block", () => {
+  it("has English and German titles, descriptions and port texts for every block", () => {
     for (const e of CATALOG) {
       expect(e.title, e.type).toBeTruthy();
       expect(e.desc, e.type).toBeTruthy();
       for (const p of [...Object.keys(e.inputs), ...Object.keys(e.outputs), ...Object.keys(e.params)]) {
         expect(e.port_desc[p], `${e.type}.${p}`).toBeTruthy();
+        expect(e.i18n?.de?.port_desc[p], `de ${e.type}.${p}`).toBeTruthy();
       }
+      expect(e.i18n?.de?.title, e.type).toBeTruthy();
     }
   });
 });

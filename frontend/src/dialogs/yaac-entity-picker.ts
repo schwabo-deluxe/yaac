@@ -1,5 +1,6 @@
 /** Combobox for a Home Assistant entity: free text plus a filtered suggestion list from ``hass.states``. */
 
+import { t } from "../i18n";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
 import { entityOptions, type EntityRole, type HassStates } from "../model/entities";
@@ -107,12 +108,12 @@ export class YaacEntityPicker extends LitElement {
     const opts = this.open ? this.options : [];
     const known = !this.value || !!this.states[this.value] || !Object.keys(this.states).length;
     return html`
-      <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${known ? "" : "missing"} .value=${this.value} placeholder="z. B. sensor.temperatur"
+      <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${known ? "" : "missing"} .value=${this.value} placeholder=${t("e.g. sensor.temperature")}
         spellcheck="false" autocomplete="off"
         @focus=${() => { this.open = true; this.typed = false; }}
         @blur=${() => setTimeout(() => (this.open = false), 150)}
         @input=${this.onInput} @keydown=${this.onKey} />
-      ${known ? "" : html`<div class="warn">Entität existiert in Home Assistant nicht</div>`}
+      ${known ? "" : html`<div class="warn">${t("Entity does not exist in Home Assistant")}</div>`}
       ${this.open
         ? html`<div class="list" @pointerdown=${(e: Event) => e.preventDefault()}>
             ${opts.length
@@ -121,11 +122,11 @@ export class YaacEntityPicker extends LitElement {
                     <span class="id">${o.id}</span><span class="state">${o.state}${o.unit ? ` ${o.unit}` : ""}</span>
                     <span class="name">${o.name}</span></div>`,
                 )
-              : html`<div class="empty">Keine passende Entität</div>`}
+              : html`<div class="empty">${t("No matching entity")}</div>`}
             ${this.entityRole
-              ? html`<div class="foot"><span>${opts.length >= 100 ? "Erste 100 Treffer" : `${opts.length} Treffer`}</span>
+              ? html`<div class="foot"><span>${opts.length >= 100 ? t("First 100 matches") : t("{n} matches", { n: opts.length })}</span>
                   <label><input type="checkbox" .checked=${this.all} @change=${(e: Event) => (this.all = (e.target as HTMLInputElement).checked)} />
-                    alle Entitäten</label></div>`
+                    ${t("all entities")}</label></div>`
               : ""}
           </div>`
         : ""}`;

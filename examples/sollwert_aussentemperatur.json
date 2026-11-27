@@ -2,7 +2,7 @@
   "kind": "yaac-plan",
   "plan": {
     "id": "sollwert_wohnzimmer",
-    "name": "Sollwert Wohnzimmer (Außentemperatur)",
+    "name": "Living room setpoint (outdoor temperature)",
     "enabled": false,
     "mode": "event",
     "blocks": [
@@ -14,7 +14,7 @@
         "params": {
           "width": 520
         },
-        "comment": "Sollwert Wohnzimmer aus gedämpfter Außentemperatur: ≤6 °C → 23 °C, ≥26 °C → 19 °C, dazwischen linear, Rampe 0,5 K/h.\nAutomatik pausiert, wenn das Thermostat nicht auf 'heat' steht oder der Sollwert von Hand geändert wurde (Pause 4 h).\nTEST: schreibt auf input_number.yaac_test_out; später auf climate.wohnzimmer_wandthermostat umstellen."
+        "comment": "Living room setpoint from damped outdoor temperature: ≤6 °C → 23 °C, ≥26 °C → 19 °C, linear in between, ramp 0.5 K/h.\nAutomatic pauses when the thermostat is not in 'heat' or the setpoint was changed by hand (pause 4 h).\nTEST: writes to input_number.yaac_test_out; switch to climate.wohnzimmer_wandthermostat later."
       },
       {
         "id": "at",
@@ -29,7 +29,7 @@
           "function": "mean",
           "refresh_min": 30.0
         },
-        "comment": "Außentemp. Mittel 12 h zurück + 12 h voraus"
+        "comment": "Outdoor temp. mean 12 h back + 12 h ahead"
       },
       {
         "id": "curve",
@@ -45,7 +45,7 @@
         },
         "expose": {
           "OUT": {
-            "name": "YAAC Wohnzimmer Sollwert Kennlinie",
+            "name": "YAAC living room setpoint curve",
             "unit": "°C"
           }
         }
@@ -72,7 +72,7 @@
           "entity_id": "input_number.yaac_test_out",
           "attribute": ""
         },
-        "comment": "Ist-Sollwert (später climate … Attribut temperature)"
+        "comment": "Actual setpoint (later climate … attribute temperature)"
       },
       {
         "id": "mode",
@@ -84,7 +84,7 @@
           "attribute": "",
           "match": "heat"
         },
-        "comment": "Thermostat im Handmodus (heat)?"
+        "comment": "Thermostat in manual mode (heat)?"
       },
       {
         "id": "dev",
@@ -126,7 +126,7 @@
         "params": {
           "PT": 900.0
         },
-        "comment": "Abweichung 15 min stabil (> Schreibabstand)"
+        "comment": "Deviation stable for 15 min (> write interval)"
       },
       {
         "id": "trg",
@@ -141,10 +141,10 @@
         "x": 1080,
         "y": 300,
         "params": {},
-        "comment": "Handeingriff → Pause",
+        "comment": "Manual change → pause",
         "expose": {
           "Q1": {
-            "name": "YAAC Wohnzimmer Handeingriff"
+            "name": "YAAC living room manual change"
           }
         }
       },
@@ -181,7 +181,7 @@
         "x": 1560,
         "y": 160,
         "params": {},
-        "comment": "Pause → Ist-Wert halten"
+        "comment": "Pause → hold actual value"
       },
       {
         "id": "out",
@@ -200,7 +200,7 @@
         "x": 680,
         "y": 420,
         "params": {},
-        "comment": "nur im Modus heat"
+        "comment": "only in heat mode"
       },
       {
         "id": "mtrg",
@@ -208,7 +208,7 @@
         "x": 440,
         "y": 560,
         "params": {},
-        "comment": "Wechsel auf heat"
+        "comment": "Switch to heat"
       },
       {
         "id": "rst",

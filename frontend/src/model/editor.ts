@@ -3,6 +3,7 @@
  * Works in screen coordinates relative to the canvas; no DOM access, fully testable.
  */
 
+import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
   GRID,
@@ -231,7 +232,7 @@ export class Editor {
     }
     st.i = (st.i + 1) % st.variants.length;
     const v = st.variants[st.i];
-    this.history.run(new SetPositions(v.pos, `Anordnen (${v.name})`));
+    this.history.run(new SetPositions(v.pos, t("Arrange ({name})", { name: t(v.name) })));
     st.key = this.posKey(ids);
     this.arrangeState = st;
     return { name: v.name, i: st.i, n: st.variants.length };
@@ -248,8 +249,8 @@ export class Editor {
   addSheet(name?: string): string {
     this.pinSheets();
     const id = newSheetId(this.model.plan);
-    const sheets = [...this.sheets, { id, name: name || `Blatt ${this.sheets.length + 1}` }];
-    this.history.run(new SetSheets(sheets, "Blatt hinzufügen"));
+    const sheets = [...this.sheets, { id, name: name || t("Sheet {n}", { n: this.sheets.length + 1 }) }];
+    this.history.run(new SetSheets(sheets, t("Add sheet")));
     this.setSheet(id);
     return id;
   }
@@ -257,17 +258,17 @@ export class Editor {
   renameSheet(id: string, name: string): boolean {
     const n = name.trim();
     if (!n || this.sheets.find((s) => s.id === id)?.name === n) return false;
-    this.history.run(new SetSheets(this.sheets.map((s) => (s.id === id ? { ...s, name: n } : s)), "Blatt umbenennen"));
+    this.history.run(new SetSheets(this.sheets.map((s) => (s.id === id ? { ...s, name: n } : s)), t("Rename sheet")));
     return true;
   }
 
   /** Remove an empty sheet; returns a reason when it is not possible. */
   removeSheet(id: string): string | null {
     const p = this.model.plan;
-    if (this.sheets.length < 2) return "Das letzte Blatt kann nicht gelöscht werden";
-    if (p.blocks.some((b) => sheetOf(p, b) === id)) return "Blatt ist nicht leer";
+    if (this.sheets.length < 2) return t("The last sheet cannot be deleted");
+    if (p.blocks.some((b) => sheetOf(p, b) === id)) return t("Sheet is not empty");
     const first = this.sheets[0].id;
-    this.history.run(new SetSheets(this.sheets.filter((s) => s.id !== id), "Blatt löschen"));
+    this.history.run(new SetSheets(this.sheets.filter((s) => s.id !== id), t("Delete sheet")));
     if (this.sheet === id) this.setSheet(this.sheets[0]?.id ?? first);
     return null;
   }
@@ -280,7 +281,7 @@ export class Editor {
     if (i < 0 || j < 0 || j >= s.length) return;
     [s[i], s[j]] = [s[j], s[i]];
     this.pinSheets();
-    this.history.run(new SetSheets(s, "Blatt verschieben"));
+    this.history.run(new SetSheets(s, t("Move sheet")));
   }
 
   /** Move the selected blocks to another sheet; refuses when wires would cross sheets. */
@@ -289,7 +290,7 @@ export class Editor {
     if (!ids.size || target === this.sheet) return null;
     const cross = crossingWires(this.model.plan, ids, target);
     if (cross.length)
-      return `${cross.length} Draht/Drähte würden Blätter verbinden: erst durch Seitenverweise ersetzen oder mitverschieben`;
+      return t("{n} wire(s) would connect sheets: replace them with page references first or move the other blocks too", { n: cross.length });
     this.pinSheets();
     this.history.run(new MoveToSheet([...ids], target));
     this.setSheet(target);
@@ -558,7 +559,7 @@ export class Editor {
     const target = this.wireTarget(g);
     if (!target) {
       // dropped on empty canvas: a picked-up wire is removed
-      if (g.detached) this.history.run(new ChangeWires([g.detached], [], "Draht löschen"));
+      if (g.detached) this.history.run(new ChangeWires([g.detached], [], t("Delete wire")));
       return;
     }
     const res = checkConnection(this.model, g.fixed, target.port, g.detached);
@@ -612,9 +613,9 @@ export class Editor {
     const wires = this.model.plan.wires.filter((w) => keys.has(wireKey(w)));
     if (!this.selection.size && !wires.length) return;
     const cmds = [];
-    if (wires.length) cmds.push(new ChangeWires(wires, [], "Drähte löschen"));
+    if (wires.length) cmds.push(new ChangeWires(wires, [], t("Delete wires")));
     if (this.selection.size) cmds.push(new RemoveBlocks(this.selection.list()));
-    this.history.run(cmds.length === 1 ? cmds[0] : new Batch(cmds, "Löschen"));
+    this.history.run(cmds.length === 1 ? cmds[0] : new Batch(cmds, t("Delete")));
     this.wireSelection.clear();
   }
 
@@ -622,7 +623,7 @@ export class Editor {
   deleteWire(key: string): void {
     const w = this.model.plan.wires.filter((x) => wireKey(x) === key);
     if (!w.length) return;
-    this.history.run(new ChangeWires(w, [], "Draht löschen"));
+    this.history.run(new ChangeWires(w, [], t("Delete wire")));
     this.wireSelection.clear();
   }
 
@@ -708,7 +709,7 @@ export class Editor {
     const at = this.viewport.toWorld(p ?? { x: 200, y: 150 });
     const cmd = pasteCommand(this.model, { yaac: 1, blocks: snip.blocks, wires: snip.wires }, snap(at.x), snap(at.y));
     if (!cmd.blocks.length) return [];
-    cmd.label = `Snippet „${snip.name}“`;
+    cmd.label = t("Snippet “{name}”", { name: snip.name });
     this.placeOnSheet(cmd.blocks);
     this.history.run(cmd);
     const ids = cmd.blocks.map((b) => b.id);

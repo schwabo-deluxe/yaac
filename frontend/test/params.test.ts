@@ -48,8 +48,8 @@ describe("param fields from catalog", () => {
     expect(parseNumber("")).toBeNull();
     const step = field("RAMP", "step_s");
     expect(parseField(step, "0,5")).toEqual({ ok: true, value: 0.5 });
-    expect(parseField(step, "0")).toEqual({ ok: false, error: "Mindestens 0.01" });
-    expect(parseField(step, "x")).toEqual({ ok: false, error: "Keine Zahl" });
+    expect(parseField(step, "0")).toEqual({ ok: false, error: "At least 0.01" });
+    expect(parseField(step, "x")).toEqual({ ok: false, error: "Not a number" });
   });
 
   it("drops values equal to the default (undefined = use default)", () => {
@@ -353,6 +353,6 @@ describe("FORECAST fields", () => {
     expect(w({ entity_id: "weather.dwd", field: "dew_point", hours_back: "0" })).toBeNull();
     expect(w({ entity_id: "weather.dwd", field: "dew_point", history_entity: "sensor.temp" })).toBeNull();
     expect(w({ entity_id: "sensor.dwd_strahlung", field: "dew_point" })).toBeNull();
-    expect(w({ entity_id: "sensor.temp" })).toContain("keine Stundenvorhersage");
+    expect(w({ entity_id: "sensor.temp" })).toContain("no hourly forecast");
   });
 });

@@ -46,7 +46,7 @@ describe("wire rules", () => {
     const m = new PlanModel(plan(), cat);
     const bad = checkConnection(m, port(m, "r", "OUT", "out"), port(m, "n", "IN2", "in"));
     expect(bad.ok).toBe(false);
-    expect(!bad.ok && bad.reason).toContain("Umwandlungsbaustein");
+    expect(!bad.ok && bad.reason).toContain("conversion block");
     expect(checkConnection(m, port(m, "n", "IN2", "in"), port(m, "n", "IN1", "in")).ok).toBe(false);
     const ok = checkConnection(m, port(m, "n", "IN2", "in"), port(m, "a", "OUT", "out"));
     expect(ok.ok && ok.wire).toEqual({ from: ["a", "OUT"], to: ["n", "IN2"] });

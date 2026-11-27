@@ -1,5 +1,6 @@
 /** Synthetic plans for the dev page and performance checks. */
 
+import { t } from "../i18n";
 import { blockSize, inputsOf } from "./geometry";
 import type { CatalogEntry, PlanData } from "./types";
 import { emptyPlan } from "./types";
@@ -8,7 +9,7 @@ import { emptyPlan } from "./types";
 export function demoPlan(catalog: CatalogEntry[], count = 50, wireRatio = 1.6, seed = 1): PlanData {
   let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const plan = emptyPlan("demo", `Demo (${count} Bausteine)`);
+  const plan = emptyPlan("demo", t("Demo ({n} blocks)", { n: count }));
   const usable = catalog.filter((e) => Object.keys(e.inputs).length || Object.keys(e.outputs).length);
   const cols = Math.ceil(Math.sqrt(count * 1.5));
   let y = 0;

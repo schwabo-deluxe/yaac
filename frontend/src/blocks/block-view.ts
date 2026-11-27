@@ -1,5 +1,6 @@
 /** SVG rendering of a block from catalog metadata. */
 
+import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
@@ -38,8 +39,8 @@ function inputButtons(v: { min: number; max: number }, n: number, h: number): SV
       <rect width="11" height="10" rx="3"></rect>
       <path d=${plus ? "M3 5h5M5.5 2.5v5" : "M3 5h5"}></path>
     </g>`;
-  return svg`${n < v.max ? btn(5, n + 1, true, `Eingang hinzufügen (max. ${v.max})`) : ""}${
-    n > v.min ? btn(n < v.max ? 19 : 5, n - 1, false, "Letzten Eingang entfernen") : ""}`;
+  return svg`${n < v.max ? btn(5, n + 1, true, t("Add input (max. {n})", { n: v.max })) : ""}${
+    n > v.min ? btn(n < v.max ? 19 : 5, n - 1, false, t("Remove last input")) : ""}`;
 }
 
 /**
@@ -48,7 +49,7 @@ function inputButtons(v: { min: number; max: number }, n: number, h: number): SV
 /** Sticky note: comment text, word-wrapped, no ports. */
 function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
   const { w, h } = noteSize(b.params, b.comment);
-  const lines = b.comment ? noteLines(b.comment, w) : ["Notiz – Doppelklick zum Bearbeiten"];
+  const lines = b.comment ? noteLines(b.comment, w) : [t("Note – double-click to edit")];
   return svg`
     <g class="block note ${selected ? "selected" : ""} ${b.comment ? "" : "empty-note"}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
       ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
@@ -62,10 +63,10 @@ function renderRef(b: BlockData, entry: CatalogEntry, selected: boolean, link?: 
   const { w, h } = blockSize(entry, b.params);
   const out = Object.keys(entry.inputs).length > 0;
   const y = h / 2;
-  const t = 16; // triangle length
-  const tx = out ? w - t - 4 : 4;
-  const tri = `M${tx} ${y - 9} L${tx + t} ${y} L${tx} ${y + 9} Z`;
-  const line = out ? `M0 ${y} H${tx}` : `M${tx + t} ${y} H${w}`;
+  const tl = 16; // triangle length
+  const tx = out ? w - tl - 4 : 4;
+  const tri = `M${tx} ${y - 9} L${tx + tl} ${y} L${tx} ${y + 9} Z`;
+  const line = out ? `M0 ${y} H${tx}` : `M${tx + tl} ${y} H${w}`;
   const bar = `M${tx} ${y - 11} V${y + 11}`;
   const [port, type] = Object.entries(out ? entry.inputs : entry.outputs)[0];
   const px = out ? 0 : w;
@@ -74,7 +75,7 @@ function renderRef(b: BlockData, entry: CatalogEntry, selected: boolean, link?: 
     <g class="block ref ${selected ? "selected" : ""}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
       <title>${entry.title} (${b.type}) – ${b.id}
 ${entry.desc}
-Doppelklick: Name ändern · Klick auf Ziel: springen</title>
+${t("Double-click: rename · click target: jump")}</title>
       ${selected ? svg`<rect class="halo" x="-4" y="2" width=${w + 8} height=${h - 4} rx="6"></rect>` : ""}
       <rect class="ref-hit" x="0" y="4" width=${w} height=${h - 8} fill="transparent"></rect>
       <path class="ref-line" d=${line} style="stroke:${entry.color}"></path>
@@ -107,7 +108,7 @@ export function renderBlock(
   const outs = Object.entries(entry?.outputs ?? {});
   const neg = new Set(b.neg ?? []);
   const sub = subtitle(b);
-  const tip = entry ? `${entry.title} (${b.type})\n${entry.desc}` : `Unbekannter Typ ${b.type}`;
+  const tip = entry ? `${entry.title} (${b.type})\n${entry.desc}` : t("Unknown type {type}", { type: b.type });
   const py = (i: number) => HEADER + i * ROW + ROW / 2;
   const notes = commentLines(b.comment);
   const noteY = h + (sub ? 26 : 13);
@@ -136,8 +137,8 @@ export function renderBlock(
         const text = formatValue(v);
         const x = neg.has(name) ? -11 : -7;
         return svg`<g class="const ${type} ${explicit ? "explicit" : ""}" data-const=${name}>
-            <title>Konstante ${name} = ${text}${explicit ? "" : " (Standard)"}
-${type === "BOOL" ? "Klicken: umschalten" : "Klicken: ändern"}</title>
+            <title>${t("Constant {name} = {value}", { name, value: text })}${explicit ? "" : ` (${t("default")})`}
+${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
             <rect x=${x - text.length * 6 - 6} y=${py(i) - 7} width=${text.length * 6 + 6} height="14" rx="4"></rect>
             <text x=${x - 3} y=${py(i) + 3.5} text-anchor="end">${text}</text>
           </g>`;
@@ -145,7 +146,7 @@ ${type === "BOOL" ? "Klicken: umschalten" : "Klicken: ändern"}</title>
       ${ins.map(
         ([name, type], i) => svg`
           <g class="port in ${type}" data-port=${name} data-dir="in">
-            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? "\nDoppelklick: negieren" : ""}</title>
+            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}</title>
             <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`

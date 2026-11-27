@@ -25,11 +25,13 @@ export interface CatalogEntry {
   symbol: string;
   color: string;
   doc: string;
-  /** German UI title and description. */
+  /** UI title and description (English from the backend, localized by ``localizeCatalog``). */
   title: string;
   desc: string;
   /** Description per input, output and param. */
   port_desc: Record<string, string>;
+  /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */
+  i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string> }>;
   inputs: Record<string, PortType>;
   outputs: Record<string, PortType>;
   params: Record<string, Value>;

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 
 from ..engine.types import PortType, Value
-from .descriptions import describe
+from .descriptions import LANGUAGES, describe
 
 Inputs = dict[str, Value]
 Outputs = dict[str, Value]
@@ -132,6 +132,18 @@ class Block:
             "title": title,
             "desc": text,
             "port_desc": port_desc,
+            # secondary languages; the frontend falls back to the English fields above
+            "i18n": {
+                lang: dict(
+                    zip(
+                        ("title", "desc", "port_desc"),
+                        describe(cls.type_name, names, lang),
+                        strict=True,
+                    )
+                )
+                for lang in LANGUAGES
+                if lang != "en"
+            },
             "inputs": {k: v.value for k, v in cls.inputs.items()},
             "outputs": {k: v.value for k, v in cls.outputs.items()},
             "params": dict(cls.params),

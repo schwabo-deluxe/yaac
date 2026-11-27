@@ -17,6 +17,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
 - **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
 - **Event or cycle mode** per plan, deadband and minimum interval when writing, substitute value on invalid input.
+- **English and German:** the editor and block texts follow the HA user language (German, otherwise English).
 - **Climate:** `OUT_REAL` on `climate.*` sets the target temperature; `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
 
 ![Online mode](docs/online.png)
@@ -95,7 +96,7 @@ tests/integration      HA integration tests  → scripts/test-ha.ps1
 - Python: `pytest`, `ruff check .`, `mypy`.
 - Regenerate the catalog for frontend tests: `python scripts/export_catalog.py`.
 
-Architecture and phases: [PROJECT_PLAN.md](PROJECT_PLAN.md) (German), changes: [CHANGELOG.md](CHANGELOG.md).
+Architecture and phases: [PROJECT_PLAN.md](PROJECT_PLAN.md), changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 

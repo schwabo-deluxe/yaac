@@ -1,5 +1,6 @@
 /** Copy/paste of block selections with id remapping (pure). */
 
+import { t } from "../i18n";
 import { AddBlocks, type PlanModel } from "./plan-model";
 import type { BlockData, SnippetData, WireData } from "./types";
 
@@ -44,7 +45,7 @@ export function pasteCommand(model: PlanModel, data: ClipboardData, dx: number, 
     .filter((w) => map.has(w.from[0]) && map.has(w.to[0]))
     .map((w) => ({ ...w, from: [map.get(w.from[0])!, w.from[1]] as [string, string], to: [map.get(w.to[0])!, w.to[1]] as [string, string] }));
   const cmd = new AddBlocks(blocks, wires);
-  cmd.label = "Einfügen";
+  cmd.label = t("Paste");
   return cmd;
 }
 
