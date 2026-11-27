@@ -69,7 +69,8 @@ export class YaacCanvas extends LitElement {
     .sel-live circle { fill: var(--yaac-ok); }
     .sel-live .lever { fill: none; stroke: var(--yaac-ok); stroke-linecap: round; stroke-linejoin: round; transition: d 0.35s ease; }
     :host(.online) .block[data-type="SEL"] .glyph .main { opacity: 0; }
-    .block.ref .ref-body { fill: var(--yaac-surface); stroke-width: 2; }
+    .block.ref .ref-body { stroke-width: 1.5; stroke-linejoin: round; }
+    .block.ref .ref-line { fill: none; stroke-width: 2; }
     .block.ref .ref-name { font: 600 12px var(--yaac-font, system-ui, sans-serif); text-anchor: middle; fill: var(--yaac-text); }
     .sel-live .stub { stroke: currentColor; opacity: 0.6; }
     .ref-jump text { font-size: 10.5px; text-anchor: middle; fill: var(--yaac-accent); cursor: pointer; }

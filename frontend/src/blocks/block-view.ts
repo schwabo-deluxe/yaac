@@ -57,30 +57,37 @@ function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
     </g>`;
 }
 
-/** Page reference: a flag pointing right; REF_OUT  ---|>  , REF_IN  |>---. */
+/** Page reference, compact: REF_OUT  ---|>  , REF_IN  |>---; name above, jump target below. */
 function renderRef(b: BlockData, entry: CatalogEntry, selected: boolean, link?: { label: string; ok: boolean }): SVGTemplateResult {
   const { w, h } = blockSize(entry, b.params);
   const out = Object.keys(entry.inputs).length > 0;
-  const tip = 14;
-  const body = out ? `M0 0 H${w - tip} L${w} ${h / 2} L${w - tip} ${h} H0 Z` : `M0 0 H${w - tip} L${w} ${h / 2} L${w - tip} ${h} H0 L${tip} ${h / 2} Z`;
+  const y = h / 2;
+  const t = 16; // triangle length
+  const tx = out ? w - t - 4 : 4;
+  const tri = `M${tx} ${y - 9} L${tx + t} ${y} L${tx} ${y + 9} Z`;
+  const line = out ? `M0 ${y} H${tx}` : `M${tx + t} ${y} H${w}`;
+  const bar = `M${tx} ${y - 11} V${y + 11}`;
   const [port, type] = Object.entries(out ? entry.inputs : entry.outputs)[0];
   const px = out ? 0 : w;
   const name = String(b.params.name ?? "") || "?";
   return svg`
     <g class="block ref ${selected ? "selected" : ""}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
-      <title>${entry.title} (${b.type})\n${entry.desc}\nDoppelklick: Name ändern · Klick auf Ziel: springen</title>
-      ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
-      <path class="shadow" transform="translate(0 2)" d=${body}></path>
-      <path class="body ref-body" d=${body} style="stroke:${entry.color}"></path>
-      <text class="ref-name" x=${out ? (w - tip) / 2 + 4 : (w + tip) / 2 - 2} y=${h / 2 + 4}>${name}</text>
-      <text class="id" x="2" y="-5">${b.id}</text>
+      <title>${entry.title} (${b.type}) – ${b.id}
+${entry.desc}
+Doppelklick: Name ändern · Klick auf Ziel: springen</title>
+      ${selected ? svg`<rect class="halo" x="-4" y="2" width=${w + 8} height=${h - 4} rx="6"></rect>` : ""}
+      <rect class="ref-hit" x="0" y="4" width=${w} height=${h - 8} fill="transparent"></rect>
+      <path class="ref-line" d=${line} style="stroke:${entry.color}"></path>
+      <path class="ref-line" d=${bar} style="stroke:${entry.color}"></path>
+      <path class="body ref-body" d=${tri} style="stroke:${entry.color};fill:${entry.color}"></path>
+      <text class="ref-name" x=${out ? 0 : w} y=${y - 12} style="text-anchor:${out ? "start" : "end"}">${name}</text>
       ${link
-        ? svg`<g class="ref-jump ${link.ok ? "" : "bad"}" data-refjump="1"><text x=${w / 2} y=${h + 13}>${link.label}</text></g>`
+        ? svg`<g class="ref-jump ${link.ok ? "" : "bad"}" data-refjump="1"><text x=${out ? 0 : w} y=${y + 22} style="text-anchor:${out ? "start" : "end"}">${link.label}</text></g>`
         : ""}
       <g class="port ${out ? "in" : "out"} ${type}" data-port=${port} data-dir=${out ? "in" : "out"}>
         <title>${port} (${type})</title>
-        <circle class="hit" cx=${px} cy=${h / 2} r="8"></circle>
-        <circle class="dot" cx=${px} cy=${h / 2} r=${PORT_R}></circle>
+        <circle class="hit" cx=${px} cy=${y} r="8"></circle>
+        <circle class="dot" cx=${px} cy=${y} r=${PORT_R}></circle>
       </g>
     </g>`;
 }

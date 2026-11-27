@@ -91,7 +91,7 @@ export function noteSize(params: Record<string, Value>, text: string | undefined
 export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
   if (entry.type === NOTE) return noteSize(params, text);
-  if (entry.category === "ref") return { w: Math.max(100, snap(String(params.name ?? "").length * 7 + 44, GRID * 2)), h: 2 * ROW };
+  if (entry.category === "ref") return { w: 6 * GRID, h: 2 * ROW };
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
   const longest = Math.max(0, ...Object.keys(ins).map((p) => p.length)) +
