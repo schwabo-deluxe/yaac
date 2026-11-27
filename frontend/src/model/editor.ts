@@ -135,6 +135,12 @@ export class Editor {
     this.emit();
   }
 
+  /** Zoom around a screen point by a factor (toolbar buttons). */
+  zoomBy(factor: number, center: Point): void {
+    this.viewport.zoomAt(center, factor);
+    this.emit();
+  }
+
   // -- commands --------------------------------------------------------------------
 
   /** Drop a new block from the library at a screen point (snapped). */

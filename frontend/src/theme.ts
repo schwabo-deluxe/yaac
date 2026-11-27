@@ -1,0 +1,80 @@
+/** Light/dark theme tokens and mode resolution (pure apart from storage helpers). */
+
+import { css } from "lit";
+
+export type ThemeMode = "auto" | "light" | "dark";
+export const THEME_MODES: ThemeMode[] = ["auto", "light", "dark"];
+const KEY = "yaac-theme";
+
+/** Effective theme: explicit choice wins, else HA's dark mode, else the OS preference. */
+export function resolveTheme(mode: ThemeMode, haDark: boolean | undefined, systemDark: boolean): "light" | "dark" {
+  if (mode !== "auto") return mode;
+  return (haDark ?? systemDark) ? "dark" : "light";
+}
+
+export function nextMode(mode: ThemeMode): ThemeMode {
+  return THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length];
+}
+
+export function loadMode(): ThemeMode {
+  try {
+    const v = localStorage.getItem(KEY);
+    return THEME_MODES.includes(v as ThemeMode) ? (v as ThemeMode) : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function storeMode(mode: ThemeMode): void {
+  try {
+    localStorage.setItem(KEY, mode);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Design tokens; set on the panel host and inherited into all child shadow roots. */
+export const themeStyles = css`
+  :host {
+    --yaac-font: Inter, Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --yaac-bg: #f3f4f7;
+    --yaac-surface: #ffffff;
+    --yaac-surface-2: #f1f3f6;
+    --yaac-surface-hover: #e8ebf0;
+    --yaac-border: rgba(15, 23, 42, 0.1);
+    --yaac-text: #111827;
+    --yaac-muted: #6b7280;
+    --yaac-accent: #3b82f6;
+    --yaac-accent-2: #8b5cf6;
+    --yaac-accent-text: #ffffff;
+    --yaac-grid: rgba(15, 23, 42, 0.16);
+    --yaac-shadow: rgba(15, 23, 42, 0.08);
+    --yaac-block-shadow: rgba(15, 23, 42, 0.08);
+    --yaac-toast: #111827;
+    --yaac-bool: #3b82f6;
+    --yaac-real: #f59e0b;
+    --yaac-ok: #22c55e;
+    --yaac-error: #ef4444;
+    color-scheme: light;
+  }
+  :host([theme="dark"]) {
+    --yaac-bg: #0d0f14;
+    --yaac-surface: #171a21;
+    --yaac-surface-2: #1f232c;
+    --yaac-surface-hover: #2a2f3a;
+    --yaac-border: rgba(255, 255, 255, 0.08);
+    --yaac-text: #e6e8ee;
+    --yaac-muted: #8b93a3;
+    --yaac-accent: #6366f1;
+    --yaac-accent-2: #a855f7;
+    --yaac-grid: rgba(255, 255, 255, 0.11);
+    --yaac-shadow: rgba(0, 0, 0, 0.45);
+    --yaac-block-shadow: rgba(0, 0, 0, 0.5);
+    --yaac-toast: #2a2f3a;
+    --yaac-bool: #60a5fa;
+    --yaac-real: #fbbf24;
+    --yaac-ok: #4ade80;
+    --yaac-error: #f87171;
+    color-scheme: dark;
+  }
+`;

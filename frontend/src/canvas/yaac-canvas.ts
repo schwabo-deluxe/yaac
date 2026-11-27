@@ -6,18 +6,11 @@ import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Editor, Target } from "../model/editor";
-import { GRID, ports } from "../model/geometry";
+import { GRID, ports, roundedPath, wirePoints } from "../model/geometry";
+import { icon } from "../icons";
 import type { BlockData, WireData } from "../model/types";
 
 export const DRAG_MIME = "application/x-yaac-block";
-
-/** Simple orthogonal path (proper routing comes in phase 5). */
-function wirePath(x1: number, y1: number, x2: number, y2: number): string {
-  const mx = x2 > x1 + 20 ? Math.round((x1 + x2) / 2 / GRID) * GRID : x1 + 10;
-  if (x2 > x1 + 20) return `M${x1 + 6} ${y1}H${mx}V${y2}H${x2 - 6}`;
-  const my = Math.round((y1 + y2) / 2);
-  return `M${x1 + 6} ${y1}H${mx}V${my}H${x2 - 16}V${y2}H${x2 - 6}`;
-}
 
 export class YaacCanvas extends LitElement {
   @property({ attribute: false }) editor?: Editor;
@@ -28,27 +21,42 @@ export class YaacCanvas extends LitElement {
   private pointerId: number | null = null;
 
   static styles = css`
-    :host { display: block; position: relative; overflow: hidden; outline: none;
-      background: var(--yaac-canvas-bg, var(--primary-background-color, #fafafa)); touch-action: none; }
-    svg { width: 100%; height: 100%; display: block; user-select: none; }
-    :host(.panning) svg, :host(.space) svg { cursor: grab; }
-    .grid-dot { fill: var(--divider-color, #ccc); }
-    .block .body { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color, #888); stroke-width: 1; }
-    .block.selected .body { stroke: var(--primary-color, #03a9f4); stroke-width: 2.5; }
-    .block.unknown .body { stroke: var(--error-color, #db4437); stroke-dasharray: 4 2; }
-    .block { cursor: move; }
-    .block text { font: 11px var(--paper-font-body1_-_font-family, sans-serif); fill: var(--primary-text-color, #222); }
-    .block .symbol { fill: #fff; font-weight: 600; text-anchor: middle; font-size: 12px; }
-    .block .id { text-anchor: end; font-size: 9px; fill: var(--secondary-text-color, #888); }
-    .block .sub { text-anchor: middle; font-size: 9px; fill: var(--secondary-text-color, #888); }
-    .port line { stroke-width: 2; }
-    .port.BOOL line { stroke: #2196f3; }
-    .port.REAL line, .port.INT line { stroke: #ff9800; }
-    .port .neg { fill: var(--card-background-color, #fff); stroke: #2196f3; stroke-width: 1.5; }
-    .wire { fill: none; stroke: var(--secondary-text-color, #777); stroke-width: 1.5; }
-    .wire.BOOL { stroke: #2196f3; }
-    .wire.REAL, .wire.INT { stroke: #ff9800; }
-    .marquee { fill: rgba(3, 169, 244, 0.08); stroke: var(--primary-color, #03a9f4); stroke-dasharray: 4 3; }
+    /* Colors come from theme tokens (theme.ts) set on the panel host. */
+    :host { display: block; position: relative; overflow: hidden; outline: none; touch-action: none;
+      background: var(--yaac-bg); }
+    svg.canvas { width: 100%; height: 100%; display: block; user-select: none; }
+    :host(.panning) svg.canvas, :host(.space) svg.canvas { cursor: grab; }
+    :host(.panning) svg.canvas { cursor: grabbing; }
+    .grid-dot { fill: var(--yaac-grid); }
+    .block { cursor: pointer; }
+    .block .shadow { fill: var(--yaac-block-shadow); }
+    .block .body { fill: var(--yaac-surface); stroke: var(--yaac-border); stroke-width: 1; }
+    .block:hover .body { stroke: var(--yaac-muted); }
+    .block .halo { fill: none; stroke: var(--yaac-accent); stroke-width: 2; opacity: 0.9; }
+    .block.unknown .body { stroke: var(--yaac-error); stroke-dasharray: 4 3; }
+    .block text { font: 10.5px var(--yaac-font, system-ui, sans-serif); fill: var(--yaac-muted); }
+    .block .symbol { fill: #fff; font-weight: 600; text-anchor: middle; font-size: 11.5px; letter-spacing: 0.3px; }
+    .block .id { font-size: 9px; opacity: 0.8; }
+    .block .sub { text-anchor: middle; font-size: 9.5px; }
+    .port .dot { stroke: var(--yaac-surface); stroke-width: 1.5; }
+    .port.BOOL .dot { fill: var(--yaac-bool); }
+    .port.REAL .dot, .port.INT .dot { fill: var(--yaac-real); }
+    .port .neg { fill: var(--yaac-surface); stroke: var(--yaac-bool); stroke-width: 1.5; }
+    .wire { fill: none; stroke-width: 1.75; stroke-linecap: round; opacity: 0.8; }
+    .wire.BOOL { stroke: var(--yaac-bool); }
+    .wire.REAL, .wire.INT { stroke: var(--yaac-real); }
+    .marquee { fill: var(--yaac-accent); fill-opacity: 0.08; stroke: var(--yaac-accent); stroke-dasharray: 5 4; }
+    .zoom { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 2px;
+      padding: 4px; border-radius: 12px; background: var(--yaac-surface); color: var(--yaac-text);
+      box-shadow: 0 4px 16px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
+    .zoom button { all: unset; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px;
+      cursor: pointer; color: var(--yaac-muted); }
+    .zoom button:hover { background: var(--yaac-surface-hover); color: var(--yaac-text); }
+    .zoom .pct { min-width: 46px; text-align: center; font: 12px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+    .zoom .sep { width: 1px; height: 18px; background: var(--yaac-border); margin: 0 2px; }
+    .empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+      color: var(--yaac-muted); font: 14px var(--yaac-font, system-ui, sans-serif); text-align: center; }
+    .empty b { display: block; color: var(--yaac-text); font-size: 16px; margin-bottom: 4px; }
   `;
 
   connectedCallback(): void {
@@ -201,7 +209,7 @@ export class YaacCanvas extends LitElement {
       const b = anchor(w.to[0], w.to[1]);
       if (!a || !b) return "";
       const type = ed.model.catalog.get(blocks.get(w.from[0])!.type)?.outputs[w.from[1]] ?? "";
-      return svg`<path class="wire ${type}" d=${wirePath(a.x, a.y, b.x, b.y)}></path>`;
+      return svg`<path class="wire ${type}" d=${roundedPath(wirePoints(a, b))}></path>`;
     });
   }
 
@@ -215,13 +223,13 @@ export class YaacCanvas extends LitElement {
     const sel = ed.selection.list().join(",");
     const blocks = new Map(ed.model.plan.blocks.map((b) => [b.id, b]));
     return html`
-      <svg @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
+      <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}
            @contextmenu=${(e: Event) => e.preventDefault()}>
         <defs>
           <pattern id="grid" width=${g} height=${g} patternUnits="userSpaceOnUse"
                    x=${((v.x % g) + g) % g} y=${((v.y % g) + g) % g}>
-            <circle class="grid-dot" cx="0.75" cy="0.75" r=${v.scale > 0.5 ? 0.9 : 0.6}></circle>
+            <circle class="grid-dot" cx="1" cy="1" r=${v.scale > 0.5 ? 1 : 0.7}></circle>
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)"></rect>
@@ -250,7 +258,22 @@ export class YaacCanvas extends LitElement {
                    stroke-width=${1 / v.scale}></rect>`
             : ""}
         </g>
-      </svg>`;
+      </svg>
+      ${ed.model.plan.blocks.length
+        ? ""
+        : html`<div class="empty"><div><b>Leerer Plan</b>Bausteine aus der Bibliothek hierher ziehen</div></div>`}
+      <div class="zoom">
+        <button title="Verkleinern" @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
+        <span class="pct">${Math.round(v.scale * 100)} %</span>
+        <button title="Vergrößern" @click=${() => this.zoomStep(1.25)}>${icon("plus", 16)}</button>
+        <span class="sep"></span>
+        <button title="Einpassen (F)" @click=${() => this.fit()}>${icon("fit", 16)}</button>
+      </div>`;
+  }
+
+  private zoomStep(factor: number): void {
+    const r = this.getBoundingClientRect();
+    this.editor?.zoomBy(factor, { x: r.width / 2, y: r.height / 2 });
   }
 }
 

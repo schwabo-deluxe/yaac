@@ -2,6 +2,7 @@
 
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
+import { icon } from "../icons";
 import type { CatalogEntry } from "../model/types";
 import { DRAG_MIME } from "./yaac-canvas";
 
@@ -22,7 +23,8 @@ export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, Cat
   const groups = new Map<string, CatalogEntry[]>();
   for (const cat of Object.keys(CATEGORY_LABELS)) groups.set(cat, []);
   for (const e of entries) {
-    if (f && !`${e.type} ${e.symbol} ${e.title} ${e.desc} ${CATEGORY_LABELS[e.category] ?? ""}`.toLowerCase().includes(f)) continue;
+    const text = `${e.type} ${e.symbol} ${e.title} ${e.desc} ${CATEGORY_LABELS[e.category] ?? ""}`;
+    if (f && !text.toLowerCase().includes(f)) continue;
     if (!groups.has(e.category)) groups.set(e.category, []);
     groups.get(e.category)!.push(e);
   }
@@ -34,36 +36,54 @@ export class YaacLibrary extends LitElement {
   @state() private filter = "";
 
   static styles = css`
-    :host { display: flex; flex-direction: column; width: 220px; border-right: 1px solid var(--divider-color, #ddd);
-      background: var(--card-background-color, #fff); font: 13px var(--paper-font-body1_-_font-family, sans-serif);
-      color: var(--primary-text-color, #222); }
-    input { margin: 8px; padding: 6px; border: 1px solid var(--divider-color, #ccc); border-radius: 4px;
-      background: transparent; color: inherit; }
-    .list { overflow-y: auto; flex: 1; padding-bottom: 8px; }
-    h4 { margin: 10px 8px 4px; font-size: 11px; text-transform: uppercase; color: var(--secondary-text-color, #777); }
-    .item { display: flex; align-items: center; gap: 6px; padding: 3px 8px; cursor: grab; }
-    .item:hover { background: var(--secondary-background-color, #f0f0f0); }
+    :host { display: flex; flex-direction: column; width: 236px; flex-shrink: 0;
+      background: var(--yaac-surface); color: var(--yaac-text);
+      border-right: 1px solid var(--yaac-border);
+      font: 13px var(--yaac-font, system-ui, sans-serif); }
+    .search { position: relative; margin: 12px 12px 4px; color: var(--yaac-muted); }
+    .search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
+    input { width: 100%; box-sizing: border-box; padding: 8px 10px 8px 34px; border-radius: 10px;
+      border: 1px solid transparent; background: var(--yaac-surface-2);
+      color: var(--yaac-text); font: inherit; outline: none; transition: border-color 0.15s; }
+    input:focus { border-color: var(--yaac-accent); background: var(--yaac-surface); }
+    .list { overflow-y: auto; flex: 1; padding: 4px 8px 16px; scrollbar-width: thin; }
+    h4 { display: flex; justify-content: space-between; margin: 14px 6px 6px; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.06em; text-transform: uppercase; color: var(--yaac-muted); }
+    h4 span { font-weight: 400; opacity: 0.7; }
+    .item { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; cursor: grab;
+      transition: background 0.12s; }
+    .item:hover { background: var(--yaac-surface-hover); }
+    .item:active { cursor: grabbing; }
+    .sym { flex: 0 0 auto; display: grid; place-items: center; min-width: 34px; height: 26px; padding: 0 4px;
+      box-sizing: border-box; border-radius: 7px; color: #fff; font-size: 11px; font-weight: 600; }
+    .text { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
     .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sym { min-width: 30px; text-align: center; border-radius: 3px; color: #fff; font-size: 11px; padding: 2px 3px; }
+    .type { font-size: 10.5px; color: var(--yaac-muted); }
+    .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
   `;
 
   render() {
+    const groups = groupCatalog(this.catalog, this.filter);
     return html`
-      <input type="search" placeholder="Baustein suchen…" .value=${this.filter}
-             @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
+      <label class="search">
+        ${icon("search", 16)}
+        <input type="search" placeholder="Baustein suchen" .value=${this.filter}
+               @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
+      </label>
       <div class="list">
-        ${groupCatalog(this.catalog, this.filter).map(
+        ${groups.length ? "" : html`<div class="none">Nichts gefunden</div>`}
+        ${groups.map(
           ([cat, list]) => html`
-            <h4>${CATEGORY_LABELS[cat] ?? cat}</h4>
+            <h4>${CATEGORY_LABELS[cat] ?? cat}<span>${list.length}</span></h4>
             ${list.map(
               (e) => html`
-                <div class="item" draggable="true" title=${`${e.title} (${e.type})
-${e.desc}`}
+                <div class="item" draggable="true" title=${`${e.title} (${e.type})\n${e.desc}`}
                      @dragstart=${(ev: DragEvent) => {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);
                        ev.dataTransfer!.effectAllowed = "copy";
                      }}>
-                  <span class="sym" style="background:${e.color}">${e.symbol}</span><span class="name">${e.title || e.type}</span>
+                  <span class="sym" style="background:${e.color}">${e.symbol}</span>
+                  <span class="text"><span class="name">${e.title || e.type}</span><span class="type">${e.type}</span></span>
                 </div>`,
             )}`,
         )}

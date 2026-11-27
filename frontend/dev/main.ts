@@ -23,9 +23,13 @@ const ramp: PlanData = {
 };
 const demo = { ...demoPlan(CATALOG, count), rev: 1 };
 
+const theme = params.get("theme");
+const themeParam = theme === "dark" || theme === "light" || theme === "auto" ? theme : null;
+
 const api = new MockApi([demo, ramp]);
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
+if (themeParam) panel.themeMode = themeParam;
 (window as unknown as { yaac: unknown }).yaac = { api, panel };
 
 // FPS meter: frames rendered in the last second.

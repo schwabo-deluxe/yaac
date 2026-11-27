@@ -319,3 +319,38 @@ describe("catalog descriptions", () => {
     }
   });
 });
+
+describe("wire geometry", () => {
+  it("routes forward wires with one vertical segment", async () => {
+    const { wirePoints, roundedPath } = await import("../src/model/geometry");
+    const pts = wirePoints({ x: 0, y: 0 }, { x: 100, y: 40 });
+    expect(pts).toEqual([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 40 }, { x: 100, y: 40 }]);
+    expect(roundedPath(pts, 6)).toBe("M0 0L44 0Q50 0 50 6L50 34Q50 40 56 40L100 40");
+  });
+
+  it("routes backward wires around and handles straight lines", async () => {
+    const { wirePoints, roundedPath } = await import("../src/model/geometry");
+    expect(wirePoints({ x: 100, y: 0 }, { x: 0, y: 40 })).toHaveLength(6);
+    expect(roundedPath(wirePoints({ x: 0, y: 10 }, { x: 100, y: 10 }))).toBe("M0 10L50 10L100 10");
+    expect(roundedPath([{ x: 0, y: 0 }])).toBe("");
+  });
+
+  it("zoomBy keeps the center fixed", () => {
+    const ed = new Editor(samplePlan(), cat);
+    ed.zoomBy(2, { x: 200, y: 100 });
+    expect(ed.viewport.scale).toBe(2);
+    expect(ed.viewport.toWorld({ x: 200, y: 100 })).toEqual({ x: 200, y: 100 });
+  });
+});
+
+describe("theme", () => {
+  it("resolves explicit, HA and system preference in that order", async () => {
+    const { resolveTheme, nextMode } = await import("../src/theme");
+    expect(resolveTheme("dark", false, false)).toBe("dark");
+    expect(resolveTheme("light", true, true)).toBe("light");
+    expect(resolveTheme("auto", true, false)).toBe("dark");
+    expect(resolveTheme("auto", false, true)).toBe("light");
+    expect(resolveTheme("auto", undefined, true)).toBe("dark");
+    expect([nextMode("auto"), nextMode("light"), nextMode("dark")]).toEqual(["light", "dark", "auto"]);
+  });
+});

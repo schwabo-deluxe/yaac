@@ -6,12 +6,27 @@ import { ApiError, HassApi, type YaacApi } from "./api/api";
 import "./canvas/yaac-canvas";
 import type { YaacCanvas } from "./canvas/yaac-canvas";
 import "./canvas/yaac-library";
+import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import { catalogMap } from "./model/plan-model";
 import { emptyPlan, type CatalogEntry, type PlanSummary } from "./model/types";
+import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
+
+interface Hass {
+  callWS<T>(msg: Record<string, unknown>): Promise<T>;
+  themes?: { darkMode?: boolean };
+}
+
+const STATUS_TEXT: Record<string, string> = {
+  running: "Läuft",
+  stopped: "Gestoppt",
+  error: "Fehler",
+  new: "Nicht gespeichert",
+};
+const MODE_TEXT: Record<ThemeMode, string> = { auto: "Design: automatisch", light: "Design: hell", dark: "Design: dunkel" };
 
 export class YaacPanel extends LitElement {
-  @property({ attribute: false }) hass?: { callWS<T>(msg: Record<string, unknown>): Promise<T> };
+  @property({ attribute: false }) hass?: Hass;
   @property({ type: Boolean }) narrow = false;
   /** Injected backend (dev page uses the mock); defaults to HassApi once ``hass`` is set. */
   @property({ attribute: false }) api?: YaacApi;
@@ -20,33 +35,90 @@ export class YaacPanel extends LitElement {
   @state() private plans: PlanSummary[] = [];
   @state() private editor?: Editor;
   @state() private message = "";
+  @state() private messageKind: "ok" | "error" = "ok";
+  @property({ attribute: false }) themeMode: ThemeMode = loadMode();
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private loaded = false;
   private unsub?: () => void;
+  private messageTimer = 0;
+  private media = window.matchMedia?.("(prefers-color-scheme: dark)");
+  private onMedia = () => this.requestUpdate();
 
-  static styles = css`
-    :host { display: flex; flex-direction: column; height: 100%; color: var(--primary-text-color, #222);
-      font: 14px var(--paper-font-body1_-_font-family, sans-serif); background: var(--primary-background-color); }
-    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; flex-wrap: wrap;
-      border-bottom: 1px solid var(--divider-color, #ddd); background: var(--app-header-background-color, #03a9f4);
-      color: var(--app-header-text-color, #fff); }
-    .toolbar .title { font-weight: 500; margin-right: 8px; }
-    button, select { font: inherit; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,.5);
-      background: rgba(255,255,255,.15); color: inherit; cursor: pointer; }
-    select option { color: #222; }
-    button:disabled { opacity: 0.4; cursor: default; }
-    .spacer { flex: 1; }
-    .msg { font-size: 12px; opacity: .9; }
-    .main { display: flex; flex: 1; min-height: 0; }
-    yaac-canvas { flex: 1; }
-  `;
+  static styles = [
+    themeStyles,
+    css`
+      :host { display: flex; flex-direction: column; height: 100%; color: var(--yaac-text);
+        font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased; }
+      .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex-shrink: 0;
+        position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
+        box-shadow: 0 1px 3px var(--yaac-shadow); }
+      .brand { display: flex; align-items: center; gap: 10px; padding-right: 6px; font-weight: 650; letter-spacing: 0.02em; }
+      .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff;
+        background: linear-gradient(135deg, var(--yaac-accent), var(--yaac-accent-2));
+        box-shadow: 0 2px 8px color-mix(in srgb, var(--yaac-accent) 35%, transparent); }
+      .group { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background: var(--yaac-surface-2); }
+      .divider { width: 1px; height: 24px; background: var(--yaac-border); margin: 0 4px; }
+      button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+        gap: 6px; height: 32px; min-width: 32px; padding: 0 8px; border-radius: 8px; cursor: pointer;
+        color: var(--yaac-muted); font: 500 13px var(--yaac-font); transition: background 0.12s, color 0.12s; }
+      button:hover:not(:disabled) { background: var(--yaac-surface-hover); color: var(--yaac-text); }
+      button:focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
+      button:disabled { opacity: 0.35; cursor: default; }
+      button.primary { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--yaac-accent-text);
+        background: var(--yaac-accent); box-shadow: 0 1px 2px var(--yaac-shadow); }
+      button.primary:hover:not(:disabled) { background: var(--yaac-accent); color: var(--yaac-accent-text); filter: brightness(1.1); }
+      .dirty { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .select { position: relative; display: flex; align-items: center; }
+      select { appearance: none; height: 36px; max-width: 260px; padding: 0 32px 0 12px; border-radius: 10px;
+        border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
+        font: 500 14px var(--yaac-font); cursor: pointer; outline: none; }
+      select:focus { border-color: var(--yaac-accent); }
+      option { background: var(--yaac-surface); color: var(--yaac-text); }
+      .select::after { content: ""; position: absolute; right: 13px; top: 13px; width: 6px; height: 6px; pointer-events: none;
+        border-right: 2px solid var(--yaac-muted); border-bottom: 2px solid var(--yaac-muted); transform: rotate(45deg); }
+      .spacer { flex: 1; }
+      .chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 14px;
+        font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--yaac-muted); background: var(--yaac-surface-2); }
+      .chip .led { width: 8px; height: 8px; border-radius: 50%; background: var(--yaac-muted); }
+      .chip.running .led { background: var(--yaac-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-ok) 25%, transparent); }
+      .chip.error { color: var(--yaac-error); }
+      .chip.error .led { background: var(--yaac-error); }
+      .toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; max-width: 70%;
+        padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
+        box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
+      .toast.error { background: #b91c1c; }
+      @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } }
+      .main { display: flex; flex: 1; min-height: 0; position: relative; }
+      yaac-canvas { flex: 1; }
+      @media (max-width: 760px) {
+        yaac-library { display: none; }
+        .brand span:last-child, .label, .count { display: none; }
+      }
+    `,
+  ];
 
-  protected willUpdate(changed: PropertyValues<this>): void {
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.media?.addEventListener("change", this.onMedia);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.media?.removeEventListener("change", this.onMedia);
+  }
+
+  protected willUpdate(_changed: PropertyValues<this>): void {
     if (!this.api && this.hass) this.api = new HassApi(this.hass);
     if (this.api && !this.loaded) {
       this.loaded = true;
       void this.init();
     }
+    this.setAttribute("theme", resolveTheme(this.themeMode, this.hass?.themes?.darkMode, !!this.media?.matches));
+  }
+
+  private toggleTheme(): void {
+    this.themeMode = nextMode(this.themeMode);
+    storeMode(this.themeMode);
   }
 
   private async init(): Promise<void> {
@@ -75,7 +147,7 @@ export class YaacPanel extends LitElement {
     if (this.editor?.history.dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
     const plan = await this.api!.getPlan(id);
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
-    this.message = "";
+    this.notify("");
   }
 
   private newPlan(): void {
@@ -92,48 +164,74 @@ export class YaacPanel extends LitElement {
       ed.model.plan.rev = res.rev;
       ed.model.plan.enabled = res.enabled;
       ed.history.markSaved();
-      this.message = `Gespeichert (rev ${res.rev})`;
+      this.notify(`Gespeichert (Revision ${res.rev})`);
       await this.refresh();
     } catch (err) {
       this.fail(err);
     }
   }
 
+  private notify(text: string, kind: "ok" | "error" = "ok"): void {
+    this.message = text;
+    this.messageKind = kind;
+    clearTimeout(this.messageTimer);
+    if (text) this.messageTimer = window.setTimeout(() => (this.message = ""), kind === "error" ? 8000 : 3000);
+  }
+
   private fail(err: unknown): void {
-    if (err instanceof ApiError) {
-      this.message = err.code === "conflict"
-        ? "Konflikt: Plan wurde anderswo geändert – neu laden"
+    if (!(err instanceof ApiError)) return this.notify(String(err), "error");
+    const text =
+      err.code === "conflict"
+        ? "Konflikt: Plan wurde anderswo geändert – bitte neu laden"
         : `${err.message}${err.errors.length ? `: ${err.errors.join("; ")}` : ""}`;
-    } else {
-      this.message = String(err);
-    }
+    this.notify(text, "error");
   }
 
   render() {
     const ed = this.editor;
     const id = ed?.model.plan.id;
+    const summary = this.plans.find((p) => p.id === id);
+    const status = summary?.status ?? "new";
+    const themeIcon = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
     return html`
       <div class="toolbar">
-        <span class="title">YAAC</span>
-        <select @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
-          ${this.plans.map((p) => html`<option value=${p.id} ?selected=${p.id === id}>${p.name || p.id}</option>`)}
-          ${ed && !this.plans.some((p) => p.id === id)
-            ? html`<option selected value="">${ed.model.plan.name} (neu)</option>`
-            : ""}
-        </select>
-        <button @click=${() => this.newPlan()}>Neu</button>
-        <button @click=${() => this.save()} ?disabled=${!ed}>Speichern${ed?.history.dirty ? " *" : ""}</button>
-        <button @click=${() => ed?.undo()} ?disabled=${!ed?.history.canUndo} title="Strg+Z">↶</button>
-        <button @click=${() => ed?.redo()} ?disabled=${!ed?.history.canRedo} title="Strg+Y">↷</button>
-        <button @click=${() => ed?.deleteSelection()} ?disabled=${!ed?.selection.size} title="Entf">Löschen</button>
-        <button @click=${() => this.canvas?.fit()} title="F">Einpassen</button>
+        <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC</span></div>
+        <div class="select">
+          <select title="Plan wählen" @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
+            ${this.plans.map((p) => html`<option value=${p.id} ?selected=${p.id === id}>${p.name || p.id}</option>`)}
+            ${ed && !summary ? html`<option selected value="">${ed.model.plan.name} (neu)</option>` : ""}
+          </select>
+        </div>
+        <div class="group">
+          <button title="Neuer Plan" @click=${() => this.newPlan()}>${icon("file")}<span class="label">Neu</span></button>
+        </div>
+        <div class="group">
+          <button title="Rückgängig (Strg+Z)" ?disabled=${!ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
+          <button title="Wiederholen (Strg+Y)" ?disabled=${!ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
+          <button title="Auswahl löschen (Entf)" ?disabled=${!ed?.selection.size} @click=${() => ed?.deleteSelection()}>
+            ${icon("trash")}
+          </button>
+        </div>
         <span class="spacer"></span>
-        <span class="msg">${this.message}</span>
-        <span class="msg">${ed ? `${ed.model.plan.blocks.length} Bausteine · ${Math.round(ed.viewport.scale * 100)} %` : ""}</span>
+        ${ed
+          ? html`<span class="chip ${status}" title=${summary?.error ?? ""}><span class="led"></span>${STATUS_TEXT[status] ?? status}</span>
+              <span class="chip count">${ed.model.plan.blocks.length} Bausteine</span>`
+          : ""}
+        <button title=${MODE_TEXT[this.themeMode]} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
+        <span class="divider"></span>
+        <button class="primary" title="Speichern (Strg+S)" ?disabled=${!ed} @click=${() => this.save()}>
+          ${icon("save")}<span class="label">Speichern</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
+        </button>
       </div>
-      <div class="main">
+      <div class="main" @keydown=${(e: KeyboardEvent) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          void this.save();
+        }
+      }}>
         <yaac-library .catalog=${this.catalog}></yaac-library>
         <yaac-canvas .editor=${ed}></yaac-canvas>
+        ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;
   }
 }
