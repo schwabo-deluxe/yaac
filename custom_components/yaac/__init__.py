@@ -124,5 +124,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if "unsub_start" in data and not data["manager"].started:
             data["unsub_start"]()
         data["manager"].stop()
-        await data["store"].async_save({"plans": data["manager"].dump(), "snippets": data.get("snippets", [])})
+        await data["store"].async_save(
+            {"plans": data["manager"].dump(), "snippets": data.get("snippets", [])}
+        )
     return True

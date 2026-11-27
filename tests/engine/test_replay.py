@@ -1,0 +1,80 @@
+"""Backtest runner (engine/replay.py)."""
+
+from __future__ import annotations
+
+import math
+import time
+
+import pytest
+
+from custom_components.yaac.engine.replay import replay
+
+from .helpers import plan
+
+
+def test_records_change_points_and_timers() -> None:
+    p = plan(
+        [("i", "IN_BOOL"), ("t", "TON", {"PT": 10}), ("o", "OUT_BOOL")], ["i.OUT>t.IN", "t.Q>o.IN"]
+    )
+    r = replay(p, {"i": [(-5, False), (100, True), (200, False)]}, 0, 300)
+    assert r.error is None
+    assert r.series["i.OUT"] == [(0, False), (100, True), (200, False)]
+    assert r.series["t.Q"] == [(0, False), (110, True), (200, False)]
+    assert r.series["o.IN"] == [(0, False), (110, True), (200, False)]
+    assert r.writes["o"] == [(0, False), (110, True), (200, False)]
+
+
+def test_initial_value_is_last_sample_before_t0_and_missing_input_invalid() -> None:
+    p = plan([("a", "IN_REAL"), ("b", "IN_REAL"), ("s", "ADD")], ["a.OUT>s.IN1", "b.OUT>s.IN2"])
+    r = replay(p, {"a": [(-100, 1.0), (-10, 2.0), (50, 3.0)]}, 0, 100)
+    assert r.series["a.OUT"] == [(0, 2.0), (50, 3.0)]
+    assert r.series["s.OUT"] == [(0, None)]
+    assert r.status["s"] == "invalid"
+
+
+def test_output_gate_deadband_and_interval() -> None:
+    p = plan(
+        [("i", "IN_REAL"), ("o", "OUT_REAL", {"deadband": 0.5, "min_interval_s": 60})],
+        ["i.OUT>o.IN"],
+    )
+    r = replay(p, {"i": [(0, 20.0), (10, 20.2), (20, 21.0), (30, 22.0)]}, 0, 200)
+    assert r.writes["o"] == [(0, 20.0), (60, 22.0)]
+
+
+def test_hand_values_apply_and_plan_dict_accepted() -> None:
+    p = plan([("i", "IN_REAL"), ("g", "GT", {"IN2": 5})], ["i.OUT>g.IN1"]).to_dict()
+    p["blocks"][1]["hand"] = {"OUT": {"on": True, "value": True}}
+    r = replay(p, {"i": [(0, 1.0)]}, 0, 10)
+    assert r.series["g.OUT"] == [(0, True)]
+
+
+def test_rejects_bad_arguments() -> None:
+    p = plan([("i", "IN_REAL"), ("s", "ADD")], ["i.OUT>s.IN1"])
+    with pytest.raises(ValueError):
+        replay(p, {}, 10, 10)
+    with pytest.raises(ValueError):
+        replay(p, {"s": [(0, 1)]}, 0, 10)
+    with pytest.raises(ValueError):
+        replay(p, {}, 0, 40 * 86400)
+
+
+def test_pid_24h_real_profile_under_2s() -> None:
+    """Acceptance: PID over 24 h of a temperature profile (1-min samples), cycle mode 1 s."""
+    p = plan(
+        [
+            ("pv", "IN_REAL"),
+            ("c", "PID", {"SP": 21, "KP": 2, "TI": 600}),
+            ("o", "OUT_REAL", {"deadband": 0.1}),
+        ],
+        ["pv.OUT>c.PV", "c.OUT>o.IN"],
+        mode="cycle",
+        cycle_ms=1000,
+    )
+    temps = [(m * 60.0, 20 + 1.5 * math.sin(m / 180)) for m in range(-1, 24 * 60)]
+    start = time.perf_counter()
+    r = replay(p, {"pv": temps}, 0, 86400)
+    took = time.perf_counter() - start
+    assert r.error is None
+    assert len(r.series["pv.OUT"]) == 24 * 60
+    assert r.writes["o"]
+    assert took < 2.0, took
