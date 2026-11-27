@@ -6,7 +6,7 @@ import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Editor, Target } from "../model/editor";
-import { GRID, ports, roundedPath, wirePoints } from "../model/geometry";
+import { cleanPoints, findHops, GRID, ports, roundedPath, wirePoints, type XY } from "../model/geometry";
 import { icon } from "../icons";
 import type { BlockData, WireData } from "../model/types";
 
@@ -204,13 +204,16 @@ export class YaacCanvas extends LitElement {
       const off = drag && drag.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
       return ports(off, ed.model.catalog.get(b.type)).find((p) => p.name === port) ?? null;
     };
-    return ed.model.plan.wires.map((w: WireData) => {
+    const lines: { pts: XY[]; net: string; type: string }[] = [];
+    for (const w of ed.model.plan.wires as WireData[]) {
       const a = anchor(w.from[0], w.from[1]);
       const b = anchor(w.to[0], w.to[1]);
-      if (!a || !b) return "";
+      if (!a || !b) continue;
       const type = ed.model.catalog.get(blocks.get(w.from[0])!.type)?.outputs[w.from[1]] ?? "";
-      return svg`<path class="wire ${type}" d=${roundedPath(wirePoints(a, b))}></path>`;
-    });
+      lines.push({ pts: cleanPoints(wirePoints(a, b)), net: `${w.from[0]}.${w.from[1]}`, type });
+    }
+    const hops = findHops(lines);
+    return lines.map((l, i) => svg`<path class="wire ${l.type}" d=${roundedPath(l.pts, undefined, hops[i])}></path>`);
   }
 
   render() {

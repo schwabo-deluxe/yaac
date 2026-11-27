@@ -68,12 +68,58 @@ export function wirePoints(a: XY, b: XY, stub = 15): XY[] {
   return [a, { x: a.x + stub, y: a.y }, { x: a.x + stub, y: my }, { x: b.x - stub, y: my }, { x: b.x - stub, y: b.y }, b];
 }
 
-/** SVG path through ``pts`` with rounded corners (radius limited by segment lengths). */
-export function roundedPath(pts: XY[], r = 6): string {
-  const clean = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y);
+/** Drop consecutive duplicate points. */
+export function cleanPoints(pts: XY[]): XY[] {
+  return pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y);
+}
+
+export const HOP = 5;
+const CORNER = 6;
+
+/**
+ * Line jumps: where a horizontal segment crosses a vertical segment of a wire from another
+ * net (different source), the horizontal one hops over. Result: hops[line][segment] = x list.
+ * Lines must be cleaned (see ``cleanPoints``); same-net crossings are connected, no hop.
+ */
+export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNER): number[][][] {
+  const verts: { x: number; y1: number; y2: number; net: string }[] = [];
+  for (const { pts, net } of lines) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [a, b] = [pts[i], pts[i + 1]];
+      if (a.x === b.x) verts.push({ x: a.x, y1: Math.min(a.y, b.y), y2: Math.max(a.y, b.y), net });
+    }
+  }
+  return lines.map(({ pts, net }) =>
+    pts.slice(0, -1).map((a, i) => {
+      const b = pts[i + 1];
+      if (a.y !== b.y) return [];
+      const lo = Math.min(a.x, b.x) + r + h;
+      const hi = Math.max(a.x, b.x) - r - h;
+      const xs: number[] = [];
+      for (const v of verts) {
+        if (v.net !== net && v.x > lo && v.x < hi && a.y > v.y1 + 1 && a.y < v.y2 - 1) xs.push(v.x);
+      }
+      xs.sort((p, q) => (b.x > a.x ? p - q : q - p));
+      // drop hops that would overlap the previous one
+      return xs.filter((x, k) => k === 0 || Math.abs(x - xs[k - 1]) > 2 * h);
+    }),
+  );
+}
+
+/** SVG path through ``pts`` with rounded corners (radius limited by segment lengths) and optional hops. */
+export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP): string {
+  const clean = cleanPoints(pts);
   if (clean.length < 2) return "";
   let d = `M${clean[0].x} ${clean[0].y}`;
+  const jump = (seg: number) => {
+    const xs = hops?.[seg];
+    if (!xs?.length) return;
+    const [a, b] = [clean[seg], clean[seg + 1]];
+    const dir = Math.sign(b.x - a.x);
+    for (const x of xs) d += `L${x - dir * h} ${a.y}A${h} ${h} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * h} ${a.y}`;
+  };
   for (let i = 1; i < clean.length - 1; i++) {
+    jump(i - 1);
     const [p, c, n] = [clean[i - 1], clean[i], clean[i + 1]];
     const lin = Math.hypot(c.x - p.x, c.y - p.y);
     const lout = Math.hypot(n.x - c.x, n.y - c.y);
@@ -86,6 +132,7 @@ export function roundedPath(pts: XY[], r = 6): string {
     const bx = c.x + (Math.sign(n.x - c.x) * rr), by = c.y + (Math.sign(n.y - c.y) * rr);
     d += `L${ax} ${ay}Q${c.x} ${c.y} ${bx} ${by}`;
   }
+  jump(clean.length - 2);
   const last = clean[clean.length - 1];
   return `${d}L${last.x} ${last.y}`;
 }

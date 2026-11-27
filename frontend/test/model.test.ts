@@ -354,3 +354,23 @@ describe("theme", () => {
     expect([nextMode("auto"), nextMode("light"), nextMode("dark")]).toEqual(["light", "dark", "auto"]);
   });
 });
+
+describe("wire hops", () => {
+  it("horizontal segment hops over a foreign vertical segment, not over its own net", async () => {
+    const { findHops, roundedPath } = await import("../src/model/geometry");
+    const h = { pts: [{ x: 0, y: 50 }, { x: 200, y: 50 }], net: "a.OUT" };
+    const v = { pts: [{ x: 100, y: 0 }, { x: 100, y: 100 }], net: "b.OUT" };
+    const same = { pts: [{ x: 60, y: 0 }, { x: 60, y: 100 }], net: "a.OUT" };
+    const hops = findHops([h, v, same]);
+    expect(hops[0]).toEqual([[100]]);
+    expect(hops[1]).toEqual([[]]);
+    expect(roundedPath(h.pts, 6, hops[0])).toBe("M0 50L95 50A5 5 0 0 1 105 50L200 50");
+  });
+  it("ignores crossings at segment ends and corners", async () => {
+    const { findHops } = await import("../src/model/geometry");
+    const h = { pts: [{ x: 0, y: 50 }, { x: 200, y: 50 }], net: "a" };
+    const touch = { pts: [{ x: 100, y: 50 }, { x: 100, y: 100 }], net: "b" };
+    const nearEnd = { pts: [{ x: 5, y: 0 }, { x: 5, y: 100 }], net: "c" };
+    expect(findHops([h, touch, nearEnd])[0]).toEqual([[]]);
+  });
+});
