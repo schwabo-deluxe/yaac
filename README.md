@@ -90,3 +90,7 @@ Details zu Architektur und Phasen: [PROJECT_PLAN.md](PROJECT_PLAN.md), Änderung
 ## Status
 
 Entwurf / Vorabversion (0.x). Formate und Bausteine können sich noch ändern; Pläne vor Updates exportieren.
+
+## Lizenz
+
+[MIT](LICENSE)

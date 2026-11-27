@@ -2,11 +2,16 @@
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-11-27
+
+Erste veröffentlichte Version (0.8.0 wurde nie getaggt). Lizenz: MIT.
+
 ### Neu
 - Online parametrieren: Bausteineigenschaften und Eingangskonstanten im Online-Modus ändern, Logikbausteine ohne Neustart (`yaac/tune`).
 - Handbetrieb je Ausgang: im Plan gespeichert, Markierung „HAND“, optional als HA-`switch`/`number` bedienbar (`yaac/hand`).
 - Klima: `OUT_REAL` → `climate.set_temperature`, `IN_BOOL` mit `match`; Beispiel Sollwert nach Außentemperatur.
-- Canvas: Schatten an Drahtbrücken, Live-Werte an verdrahteten Eingängen.
+- Canvas: Schatten an Drahtbrücken, Live-Werte an verdrahteten Eingängen, Pfeile und Pfeiltasten verschieben die Senkrechte des gewählten Drahts.
+- Dialoge: verschiebbar, halbtransparent, schließen bei Klick daneben; SCALE-Kennlinie mit Fadenkreuz und Live-Punkt.
 
 ## [0.8.0]
 
