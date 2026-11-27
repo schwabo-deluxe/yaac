@@ -5,6 +5,7 @@ No homeassistant imports; ``ha_io`` provides the adapter.
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -398,6 +399,49 @@ class Manager:
                 self._fail(state, err)
         self._changed(state)
         return state
+
+    def tune(
+        self, plan_id: str, block_id: str, patch: dict[str, Any], rev: int
+    ) -> tuple[PlanState, bool]:
+        """Change one block of a saved plan (params/comment/expose/hand) and persist it.
+
+        Parameter changes of logic blocks are applied to the running plan without a
+        restart (timers, ramps, memories keep their state). IN/OUT blocks, changed
+        inputs, exposures or hand settings fall back to a normal save (restart).
+        Returns ``(state, live)``.
+        """
+        state = self.get(plan_id)
+        if rev != int(state.data.get("rev", 0)):
+            raise ConflictError(plan_id)
+        data = copy.deepcopy(state.data)
+        raw = next((b for b in data.get("blocks", []) if b.get("id") == block_id), None)
+        if raw is None:
+            raise ValidationError([f"unknown block {block_id}"])
+        old = dict(raw)
+        for key in ("params", "comment", "expose", "hand"):
+            if key in patch:
+                if patch[key] in (None, {}, "") and key != "params":
+                    raw.pop(key, None)
+                else:
+                    raw[key] = copy.deepcopy(patch[key])
+        same = all(old.get(k) == raw.get(k) for k in ("expose", "hand"))
+        rt = state.runtime
+        block = rt.blocks.get(block_id) if rt else None
+        if not same or rt is None or block is None or isinstance(block, _Out | _In):
+            return self.save(data, rev), False
+        plan = Plan.from_dict(migrate(data))
+        check(plan)
+        spec = next(b for b in plan.blocks if b.id == block_id)
+        try:
+            rt.set_params(block_id, spec.params)
+        except EngineError:
+            return self.save(data, rev), False
+        plan.rev = rev + 1
+        rt.plan = plan
+        state.plan = plan
+        state.data = plan.to_dict()
+        self._changed(state)
+        return state, True
 
     def hand_controls(self) -> list[dict[str, Any]]:
         """Outputs whose manual mode is controllable from HA (``hand[port].ha``)."""

@@ -154,6 +154,26 @@ def ws_hand(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 
 
 @websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/tune",
+        vol.Required("plan_id"): str,
+        vol.Required("block_id"): str,
+        vol.Required("rev"): int,
+        vol.Optional("params"): dict,
+        vol.Optional("comment"): str,
+        vol.Optional("expose"): dict,
+        vol.Optional("hand"): dict,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_tune(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    patch = {k: msg[k] for k in ("params", "comment", "expose", "hand") if k in msg}
+    state, live = mgr.tune(msg["plan_id"], msg["block_id"], patch, msg["rev"])
+    conn.send_result(msg["id"], {"rev": state.data["rev"], "live": live})
+
+
+@websocket_api.websocket_command(
     {vol.Required("type"): "yaac/live/subscribe", vol.Required("plan_id"): str}
 )
 @websocket_api.require_admin
@@ -208,6 +228,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_catalog,
         ws_force,
         ws_hand,
+        ws_tune,
         ws_live,
     ):
         websocket_api.async_register_command(hass, cmd)

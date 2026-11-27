@@ -142,6 +142,26 @@ class Runtime:
             self._hand.pop((block_id, port), None)
         self._run({block_id})
 
+    def set_params(self, block_id: str, params: dict[str, Any]) -> None:
+        """Change parameters of a running block in place (state is kept).
+
+        Raises EngineError when the input ports would change (needs a rebuild).
+        """
+        block = self.blocks.get(block_id)
+        if block is None:
+            raise EngineError(f"unknown block {block_id}")
+        cls = type(block)
+        new_p = {**cls.params, **params}
+        if cls.input_ports(new_p) != block.in_ports:
+            raise EngineError(f"{block_id}: inputs change, restart needed")
+        block.p = new_p
+        consts: dict[str, Value] = {}
+        for port, ptype in block.in_ports.items():
+            raw = params.get(port, cls.input_defaults.get(port))
+            consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
+        self._consts[block_id] = consts
+        self._run({block_id})
+
     @property
     def hands(self) -> dict[tuple[str, str], Value]:
         return dict(self._hand)

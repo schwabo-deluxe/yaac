@@ -111,3 +111,13 @@ describe("hand mode", () => {
     await expect(api.hand("p", "c", "NOPE", { on: true })).rejects.toThrow();
   });
 });
+
+describe("tune", () => {
+  it("mock tunes params with rev check", async () => {
+    const api = new MockApi([structuredClone(plan)]);
+    const res = await api.tune("p", "c", { params: { IN2: 5 }, comment: "x", expose: {}, hand: {} }, 1);
+    expect(res).toEqual({ rev: 2, live: true });
+    expect((await api.getPlan("p")).blocks[1].params).toEqual({ IN2: 5 });
+    await expect(api.tune("p", "c", { params: {}, comment: "", expose: {}, hand: {} }, 1)).rejects.toThrow();
+  });
+});

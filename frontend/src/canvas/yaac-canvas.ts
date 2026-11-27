@@ -139,6 +139,7 @@ export class YaacCanvas extends LitElement {
     :host(.online) .block, :host(.online) .wire-g, :host(.online) .const, :host(.online) .junction { cursor: default; }
     :host(.online) .port.out { cursor: pointer; }
     :host(.online) .port.in, :host(.online) .vbtn { pointer-events: none; }
+    :host(.online) .const { cursor: pointer; }
     .force-pop { position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 10px;
       background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
       font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -230,6 +231,23 @@ export class YaacCanvas extends LitElement {
         this.pointerId = null;
         this.openForce(target.id, target.port);
         return;
+      }
+      if (this.constEdit) this.commitConst();
+      if (target.kind === "const" && e.button === 0 && !this.spaceDown) {
+        this.pointerId = null;
+        this.startConstEdit(target.id, target.port);
+        return;
+      }
+      if (target.kind === "block" && e.button === 0) {
+        const key = `b:${target.id}`;
+        const now = performance.now();
+        if (this.lastPortClick?.key === key && now - this.lastPortClick.t < 400) {
+          this.lastPortClick = null;
+          this.pointerId = null;
+          this.requestEdit(target.id);
+          return;
+        }
+        this.lastPortClick = { key, t: now };
       }
       this.classList.add("panning");
       this.editor.pointerDown({ kind: "canvas" }, this.local(e), { shift: false, ctrl: false, alt: false, pan: true });
@@ -356,6 +374,11 @@ export class YaacCanvas extends LitElement {
     }
   };
 
+  /** Online: ask the panel to send a changed block to the running plan. */
+  private requestTune(id: string): void {
+    if (this.live) this.dispatchEvent(new CustomEvent("yaac-tune", { detail: { id }, bubbles: true, composed: true }));
+  }
+
   /** Ask the panel to open the parameter dialog of a block. */
   private requestEdit(id: string): void {
     this.dispatchEvent(new CustomEvent("yaac-edit-block", { detail: { id }, bubbles: true, composed: true }));
@@ -367,7 +390,7 @@ export class YaacCanvas extends LitElement {
     const c = constantOf(ed.model, id, port);
     if (!c) return;
     if (c.type === "BOOL") {
-      ed.setConstant(id, port, !c.value);
+      if (ed.setConstant(id, port, !c.value)) this.requestTune(id);
       return;
     }
     this.constEdit = { id, port, text: formatValue(c.value), error: false };
@@ -389,7 +412,7 @@ export class YaacCanvas extends LitElement {
       return false;
     }
     this.constEdit = null;
-    this.editor.setConstant(ce.id, ce.port, text ? n! : undefined);
+    if (this.editor.setConstant(ce.id, ce.port, text ? n! : undefined)) this.requestTune(ce.id);
     this.focus();
     return true;
   }

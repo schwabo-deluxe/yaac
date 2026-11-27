@@ -1,6 +1,6 @@
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
-import type { HandChange } from "./api";
+import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
@@ -108,6 +108,18 @@ export class MockApi implements YaacApi {
     cb(this.snapshot(id));
     const timer = this.liveInterval ? setInterval(() => (this.plans.has(id) ? cb(this.snapshot(id)) : cb({ deleted: true })), this.liveInterval) : 0;
     return () => clearInterval(timer);
+  }
+
+  async tune(id: string, block: string, patch: BlockTune, rev: number) {
+    const p = this.find(id);
+    if (p.rev !== rev) throw new ApiError("conflict", "plan changed");
+    const b = p.blocks.find((x) => x.id === block);
+    if (!b) throw new ApiError("invalid_plan", `unknown block ${block}`);
+    b.params = structuredClone(patch.params) as typeof b.params;
+    if (patch.comment) b.comment = patch.comment;
+    else delete b.comment;
+    p.rev++;
+    return { rev: p.rev, live: true };
   }
 
   async hand(id: string, block: string, port: string, change: HandChange) {

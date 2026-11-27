@@ -352,8 +352,32 @@ export class YaacPanel extends LitElement {
     }
   }
 
+  /** Online: send the edited block to the running plan (live when possible), undo on error. */
+  private async tuneBlock(id: string): Promise<void> {
+    const ed = this.editor;
+    const b = ed?.model.block(id);
+    if (!ed || !b || !this.live) return;
+    try {
+      const res = await this.api!.tune(
+        ed.model.plan.id,
+        id,
+        { params: b.params, comment: b.comment ?? "", expose: b.expose ?? {}, hand: b.hand ?? {} },
+        ed.model.plan.rev,
+      );
+      ed.model.plan.rev = res.rev;
+      ed.history.markSaved();
+      this.notify(res.live ? `${id}: übernommen (live)` : `${id}: übernommen, Plan neu gestartet`);
+      await this.refresh();
+    } catch (err) {
+      ed.undo();
+      ed.history.markSaved();
+      this.fail(err);
+    }
+    this.requestUpdate();
+  }
+
   private editBlock(id: string | null): void {
-    if (this.live) return;
+    if (this.live && this.editor?.history.dirty) return this.notify("Ungespeicherte Änderungen: erst in den Bearbeiten-Modus und speichern", "error");
     if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
   }
 
@@ -381,8 +405,9 @@ export class YaacPanel extends LitElement {
     return html`<yaac-block-dialog .block=${b} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
-        ed.updateBlock(b.id, e.detail);
+        const changed = ed.updateBlock(b.id, e.detail);
         this.closeDialog();
+        if (changed && this.live) void this.tuneBlock(b.id);
       }}></yaac-block-dialog>`;
   }
 
@@ -467,6 +492,7 @@ export class YaacPanel extends LitElement {
       </div>
       <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
+        @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
         @keydown=${(e: KeyboardEvent) => {

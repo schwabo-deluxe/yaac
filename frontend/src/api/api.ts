@@ -10,6 +10,13 @@ export interface HandChange {
   ha?: boolean;
 }
 
+export interface BlockTune {
+  params: Record<string, unknown>;
+  comment: string;
+  expose: Record<string, unknown>;
+  hand: Record<string, unknown>;
+}
+
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
   listPlans(): Promise<PlanSummary[]>;
@@ -24,6 +31,8 @@ export interface YaacApi {
   force(id: string, block: string, port: string, value: Value): Promise<Record<string, Value>>;
   /** Change the persisted manual mode of an output (only the given fields). Bumps the plan rev. */
   hand(id: string, block: string, port: string, change: HandChange): Promise<{ rev: number; hand: HandEntry | null }>;
+  /** Change one block of the saved, running plan; ``live`` = applied without restart. */
+  tune(id: string, block: string, patch: BlockTune, rev: number): Promise<{ rev: number; live: boolean }>;
 }
 
 export class ApiError extends Error {
@@ -85,6 +94,9 @@ export class HassApi implements YaacApi {
   }
   force(id: string, block: string, port: string, value: Value) {
     return this.ws<Record<string, Value>>({ type: "yaac/force", plan_id: id, block_id: block, port, value });
+  }
+  tune(id: string, block: string, patch: BlockTune, rev: number) {
+    return this.ws<{ rev: number; live: boolean }>({ type: "yaac/tune", plan_id: id, block_id: block, rev, ...patch });
   }
   hand(id: string, block: string, port: string, change: HandChange) {
     return this.ws<{ rev: number; hand: HandEntry | null }>({ type: "yaac/hand", plan_id: id, block_id: block, port, ...change });

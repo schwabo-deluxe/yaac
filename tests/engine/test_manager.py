@@ -410,3 +410,25 @@ def test_hand_validation() -> None:
     mgr, _, _, _ = setup()
     with pytest.raises(ValidationError):
         mgr.save(plan)
+
+
+def test_tune_live_without_restart() -> None:
+    mgr, io, _, changes = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True, "rev": 2}])
+    mgr.start()
+    rt = mgr.get("p").runtime
+    rt.blocks["r"].marker = 1  # type: ignore[attr-defined]
+    state, live = mgr.tune("p", "r", {"params": {"UP": 5, "DOWN": 1}, "comment": "x"}, 2)
+    assert live and state.runtime is rt and rt.blocks["r"].marker == 1  # type: ignore[attr-defined]
+    assert rt.blocks["r"].p["UP"] == 5
+    assert state.data["rev"] == 3 and state.data["blocks"][1]["comment"] == "x"
+    assert mgr.dump()[0]["blocks"][1]["params"] == {"UP": 5, "DOWN": 1}
+    assert changes
+    # IO blocks and stale revs: normal save path
+    state, live = mgr.tune("p", "o", {"params": {"entity_id": DST, "deadband": 1}}, 3)
+    assert not live and state.runtime is not rt and state.data["rev"] == 4
+    with pytest.raises(ConflictError):
+        mgr.tune("p", "r", {"params": {}}, 3)
+    with pytest.raises(ValidationError):
+        mgr.tune("p", "r", {"params": {"UP": "abc"}}, 4)
