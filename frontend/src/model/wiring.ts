@@ -1,0 +1,159 @@
+/** Wire rules and commands: type check, one driver per input, cycles, negation. Pure, no DOM. */
+
+import { ports, type PortPos, type XY } from "./geometry";
+import { sameWire, type Command, type PlanModel } from "./plan-model";
+import type { PortType, WireData } from "./types";
+
+export type PortDir = "in" | "out";
+
+export interface PortHit extends PortPos {
+  id: string;
+}
+
+/** Same rule as the engine: identical types, INT widens to REAL; BOOL<->REAL needs a converter. */
+export function compatible(src: PortType, dst: PortType): boolean {
+  return src === dst || (src === "INT" && dst === "REAL");
+}
+
+export function portType(m: PlanModel, id: string, port: string, dir: PortDir): PortType | undefined {
+  const b = m.block(id);
+  const e = b && m.catalog.get(b.type);
+  return dir === "in" ? e?.inputs[port] : e?.outputs[port];
+}
+
+export function wireKey(w: WireData): string {
+  return `${w.from[0]}.${w.from[1]}>${w.to[0]}.${w.to[1]}`;
+}
+
+export function driverOf(m: PlanModel, id: string, port: string): WireData | undefined {
+  return m.plan.wires.find((w) => w.to[0] === id && w.to[1] === port);
+}
+
+/** True if a wire src -> dst closes a loop over existing undelayed wires (``ignore`` excluded). */
+export function createsCycle(m: PlanModel, src: string, dst: string, ignore?: WireData): boolean {
+  const next = new Map<string, string[]>();
+  for (const w of m.plan.wires) {
+    if (w.delay || (ignore && sameWire(w, ignore))) continue;
+    (next.get(w.from[0]) ?? next.set(w.from[0], []).get(w.from[0])!).push(w.to[0]);
+  }
+  const seen = new Set<string>();
+  const stack = [dst];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id === src) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(next.get(id) ?? []));
+  }
+  return false;
+}
+
+export type Check =
+  | { ok: true; wire: WireData; replaces?: WireData }
+  | { ok: false; reason: string };
+
+/**
+ * Validate a connection between two ports given in any order (one in, one out).
+ * ``ignore`` is a wire being re-routed (treated as absent).
+ */
+export function checkConnection(m: PlanModel, a: PortHit, b: PortHit, ignore?: WireData): Check {
+  if (a.dir === b.dir) return { ok: false, reason: a.dir === "in" ? "Zwei Eingänge" : "Zwei Ausgänge" };
+  const [src, dst] = a.dir === "out" ? [a, b] : [b, a];
+  const st = portType(m, src.id, src.name, "out");
+  const dt = portType(m, dst.id, dst.name, "in");
+  if (!st || !dt) return { ok: false, reason: "Unbekannter Anschluss" };
+  if (!compatible(st, dt)) return { ok: false, reason: `${st} → ${dt} braucht einen Umwandlungsbaustein` };
+  const wire: WireData = { from: [src.id, src.name], to: [dst.id, dst.name] };
+  const existing = driverOf(m, dst.id, dst.name);
+  const replaces = existing && !(ignore && sameWire(existing, ignore)) ? existing : undefined;
+  if (replaces && sameWire(replaces, wire)) return { ok: false, reason: "Bereits verbunden" };
+  if (createsCycle(m, src.id, dst.id, replaces ?? ignore)) wire.delay = true;
+  return { ok: true, wire, replaces };
+}
+
+/** Nearest port of the given direction within ``radius`` (world units) of ``p``. */
+export function portAt(m: PlanModel, p: XY, radius: number, dir?: PortDir): PortHit | null {
+  let best: PortHit | null = null;
+  let bestD = radius;
+  for (const b of m.plan.blocks) {
+    for (const pp of ports(b, m.catalog.get(b.type))) {
+      if (dir && pp.dir !== dir) continue;
+      const d = Math.hypot(pp.x - p.x, pp.y - p.y);
+      if (d <= bestD) {
+        bestD = d;
+        best = { ...pp, id: b.id };
+      }
+    }
+  }
+  return best;
+}
+
+// -- commands -------------------------------------------------------------------
+
+/** Replace a set of wires by another set (covers connect, re-route, delete). */
+export class ChangeWires implements Command {
+  private removedAt: { index: number; wire: WireData }[] = [];
+
+  constructor(
+    readonly remove: WireData[],
+    readonly add: WireData[],
+    readonly label = "Drähte ändern",
+  ) {}
+
+  do(m: PlanModel): void {
+    this.removedAt = [];
+    m.plan.wires.forEach((wire, index) => {
+      if (this.remove.some((r) => sameWire(r, wire))) this.removedAt.push({ index, wire });
+    });
+    m.plan.wires = m.plan.wires.filter((w) => !this.remove.some((r) => sameWire(r, w)));
+    m.plan.wires.push(...structuredClone(this.add));
+  }
+
+  undo(m: PlanModel): void {
+    m.plan.wires = m.plan.wires.filter((w) => !this.add.some((a) => sameWire(a, w)));
+    for (const { index, wire } of this.removedAt) m.plan.wires.splice(index, 0, wire);
+  }
+}
+
+/** Toggle the negation circle on a BOOL input. */
+export class ToggleNegation implements Command {
+  label = "Negieren";
+  constructor(
+    readonly id: string,
+    readonly port: string,
+  ) {}
+
+  private flip(m: PlanModel): void {
+    const b = m.block(this.id);
+    if (!b) return;
+    const neg = new Set(b.neg ?? []);
+    if (neg.has(this.port)) neg.delete(this.port);
+    else neg.add(this.port);
+    if (neg.size) b.neg = [...neg].sort();
+    else delete b.neg;
+  }
+
+  do(m: PlanModel): void {
+    this.flip(m);
+  }
+
+  undo(m: PlanModel): void {
+    this.flip(m);
+  }
+}
+
+/** Run several commands as one undo step. */
+export class Batch implements Command {
+  constructor(
+    readonly cmds: Command[],
+    readonly label = "Ändern",
+  ) {}
+
+  do(m: PlanModel): void {
+    for (const c of this.cmds) c.do(m);
+  }
+
+  undo(m: PlanModel): void {
+    for (const c of [...this.cmds].reverse()) c.undo(m);
+  }
+}

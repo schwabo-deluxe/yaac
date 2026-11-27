@@ -374,3 +374,17 @@ describe("wire hops", () => {
     expect(findHops([h, touch, nearEnd])[0]).toEqual([[]]);
   });
 });
+
+describe("wire lanes", () => {
+  it("moves the middle segment of a foreign net to a free lane, same net may share", async () => {
+    const { routeWires } = await import("../src/model/geometry");
+    const r = routeWires([
+      { a: { x: 0, y: 0 }, b: { x: 200, y: 100 }, net: "a" },
+      { a: { x: 0, y: 50 }, b: { x: 200, y: 150 }, net: "b" },
+      { a: { x: 0, y: 0 }, b: { x: 200, y: 120 }, net: "a" },
+    ]);
+    expect(r[0][1].x).toBe(100);
+    expect(r[1][1].x).toBe(110);
+    expect(r[2][1].x).toBe(100);
+  });
+});

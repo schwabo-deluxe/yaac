@@ -42,8 +42,9 @@ export function renderBlock(b: BlockData, entry: CatalogEntry | undefined, selec
       ${sub ? svg`<text class="sub" x=${w / 2} y=${h + 13}>${sub}</text>` : ""}
       ${ins.map(
         ([name, type], i) => svg`
-          <g class="port in ${type}" data-port=${name}>
-            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}</title>
+          <g class="port in ${type}" data-port=${name} data-dir="in">
+            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? "\nDoppelklick: negieren" : ""}</title>
+            <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`
               : svg`<circle class="dot" cx="0" cy=${py(i)} r=${PORT_R}></circle>`}
@@ -52,8 +53,9 @@ export function renderBlock(b: BlockData, entry: CatalogEntry | undefined, selec
       )}
       ${outs.map(
         ([name, type], i) => svg`
-          <g class="port out ${type}" data-port=${name}>
+          <g class="port out ${type}" data-port=${name} data-dir="out">
             <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}</title>
+            <circle class="hit" cx=${w} cy=${py(i)} r="8"></circle>
             <circle class="dot" cx=${w} cy=${py(i)} r=${PORT_R}></circle>
             <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${name}</text>
           </g>`,
