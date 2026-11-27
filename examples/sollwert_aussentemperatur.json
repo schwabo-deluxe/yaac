@@ -124,9 +124,9 @@
         "x": 800,
         "y": 320,
         "params": {
-          "PT": 120.0
+          "PT": 900.0
         },
-        "comment": "Abweichung 2 min stabil"
+        "comment": "Abweichung 15 min stabil (> Schreibabstand)"
       },
       {
         "id": "trg",
@@ -190,8 +190,8 @@
         "y": 160,
         "params": {
           "entity_id": "input_number.yaac_test_out",
-          "deadband": 0.1,
-          "min_interval_s": 60.0
+          "deadband": 0.2,
+          "min_interval_s": 600.0
         }
       },
       {

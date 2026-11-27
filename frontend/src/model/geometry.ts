@@ -377,6 +377,20 @@ export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP): 
   return `${d}L${last.x} ${last.y}`;
 }
 
+/** Only the hop arcs of a wire (same geometry as in ``roundedPath``), for the bridge overlay. */
+export function hopArcs(pts: XY[], hops?: number[][], h = HOP): string {
+  if (!hops?.some((xs) => xs?.length)) return "";
+  const clean = cleanPoints(pts);
+  let d = "";
+  hops.forEach((xs, seg) => {
+    const [a, b] = [clean[seg], clean[seg + 1]];
+    if (!xs?.length || !a || !b) return;
+    const dir = Math.sign(b.x - a.x);
+    for (const x of xs) d += `M${x - dir * h} ${a.y}A${h} ${h} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * h} ${a.y}`;
+  });
+  return d;
+}
+
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
   return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
 }

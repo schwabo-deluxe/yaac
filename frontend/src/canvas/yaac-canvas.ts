@@ -7,7 +7,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { blockSize, findHops, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { blockSize, findHops, GRID, hopArcs, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { boolClass, formatLive, parseForce, type LiveState } from "../model/live";
 import type { BlockData, PortType, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
@@ -91,6 +91,7 @@ export class YaacCanvas extends LitElement {
     .wire-g.BOOL .wire, .preview.BOOL { stroke: var(--yaac-bool); }
     .wire-g.REAL .wire, .wire-g.INT .wire, .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
+    .wire.bridge { stroke-dasharray: none; filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.55)); }
     .junction { cursor: ew-resize; }
     .junction .hit { fill: transparent; }
     .junction.BOOL .dot { fill: var(--yaac-bool); }
@@ -123,6 +124,7 @@ export class YaacCanvas extends LitElement {
     .live-val text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; fill: var(--yaac-text); }
     .live-val.BOOL.on rect { fill: var(--yaac-ok); stroke: var(--yaac-ok); }
     .live-val.BOOL.on text { fill: #fff; }
+    .live-val.in rect { opacity: 0.85; }
     .live-val.invalid text { fill: var(--yaac-muted); }
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
     .live-val.forced text { fill: #fff; }
@@ -485,6 +487,8 @@ export class YaacCanvas extends LitElement {
   /** Live values at outputs, force markers and block status outlines. */
   private renderLive(live: LiveState) {
     const ed = this.editor!;
+    const blocks = new Map(ed.model.plan.blocks.map((b) => [b.id, b] as const));
+    const wired = new Map(ed.model.plan.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
     return svg`${ed.model.plan.blocks.map((b) => {
       const entry = ed.model.catalog.get(b.type);
       if (!entry) return "";
@@ -505,6 +509,22 @@ export class YaacCanvas extends LitElement {
           return svg`<g class="live-val ${cls}" pointer-events="none">
             <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
+        })}
+        ${ports(b, entry).filter((p) => p.dir === "in").map((p) => {
+          const src = wired.get(`${b.id}.${p.name}`);
+          if (!src) return "";
+          const type = entry.inputs[p.name] ?? "REAL";
+          let v = live.value(src[0], src[1]);
+          if (type === "BOOL" && b.neg?.includes(p.name) && typeof v === "boolean") v = !v;
+          const text = formatLive(v, type);
+          const tw = text.length * 5.8 + 8;
+          const sb = blocks.get(src[0]);
+          const sp = sb && ports(sb, ed.model.catalog.get(sb.type)).find((q) => q.dir === "out" && q.name === src[1]);
+          if (sp && Math.abs(sp.y - p.y) < 1 && p.x - sp.x < tw + 70) return ""; // source label right next to it
+          const cls = `in ${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""}`;
+          return svg`<g class="live-val ${cls}" pointer-events="none">
+            <rect x=${p.x - 6 - tw} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
+            <text x=${p.x - 2 - tw} y=${p.y - 7.5}>${text}</text></g>`;
         })}</g>`;
     })}`;
   }
@@ -513,6 +533,9 @@ export class YaacCanvas extends LitElement {
     const ed = this.editor!;
     const live = this.live;
     const hops = findHops(layout.lines);
+    const bridges = layout.lines
+      .map((l, i) => ({ l, d: hopArcs(l.pts, hops[i]) }))
+      .filter((x) => x.d);
     return svg`${repeat(
       layout.lines,
       (l) => l.key,
@@ -527,6 +550,11 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
       },
     )}
+    <g class="bridges" pointer-events="none">${bridges.map(({ l, d }) => {
+      const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
+      const sel = ed.wireSelection.has(l.key);
+      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}"><path class="wire bridge" d=${d}></path></g>`;
+    })}</g>
     ${layout.junctions.map(
       (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>
         <title>Abzweigung von ${j.net} – ziehen zum Verschieben, Doppelklick: automatisch</title>
