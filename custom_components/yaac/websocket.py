@@ -306,6 +306,14 @@ async def _replay_inputs(
     return inputs, missing, assumed
 
 
+@websocket_api.websocket_command({vol.Required("type"): "yaac/load"})
+@websocket_api.require_admin
+@_guard
+def ws_load(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Compute time per running plan and in total (last minute)."""
+    conn.send_result(msg["id"], mgr.compute_load())
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/blocks/catalog"})
 @websocket_api.require_admin
 @callback
@@ -435,6 +443,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_snippets_save,
         ws_snippets_delete,
         ws_replay,
+        ws_load,
         ws_live,
     ):
         websocket_api.async_register_command(hass, cmd)

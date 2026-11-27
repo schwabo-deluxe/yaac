@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -23,6 +24,55 @@ ErrorCallback = Callable[["EngineError"], None]
 
 class EngineError(Exception):
     """Runtime failure (e.g. non-converging feedback)."""
+
+
+class LoadStats:
+    """Compute time of a runtime (wall time of each outer evaluation, ``perf_counter``).
+
+    Reports the last complete minute (or the running one until a minute has passed)."""
+
+    WINDOW = 60.0
+
+    def __init__(self) -> None:
+        self.runs = 0
+        self.busy = 0.0
+        self.max = 0.0
+        self._t0 = time.monotonic()
+        self._cur = [0, 0.0, 0.0]  # runs, busy, max
+        self._prev: list[float] | None = None
+
+    def add(self, seconds: float) -> None:
+        now = time.monotonic()
+        if now - self._t0 >= self.WINDOW:
+            self._prev = self._cur if now - self._t0 < 2 * self.WINDOW else [0, 0.0, 0.0]
+            self._cur, self._t0 = [0, 0.0, 0.0], now
+        self.runs += 1
+        self.busy += seconds
+        self.max = max(self.max, seconds)
+        self._cur[0] += 1
+        self._cur[1] += seconds
+        self._cur[2] = max(self._cur[2], seconds)
+
+    def as_dict(self) -> dict[str, float]:
+        now = time.monotonic()
+        if now - self._t0 >= 2 * self.WINDOW:
+            runs, busy, mx, span = 0.0, 0.0, 0.0, self.WINDOW
+        elif now - self._t0 >= self.WINDOW:
+            runs, busy, mx = self._cur
+            span = now - self._t0
+        elif self._prev is not None:
+            (runs, busy, mx), span = self._prev, self.WINDOW
+        else:
+            runs, busy, mx = self._cur
+            span = max(now - self._t0, 1.0)
+        return {
+            "runs_per_min": round(runs * 60 / span, 1),
+            "ms_per_min": round(busy * 1000 * 60 / span, 2),
+            "avg_ms": round(busy * 1000 / runs, 3) if runs else 0.0,
+            "max_ms": round(mx * 1000, 2),
+            "cpu_pct": round(busy * 100 / span, 3),
+            "total_runs": float(self.runs),
+        }
 
 
 class Runtime:
@@ -59,6 +109,7 @@ class Runtime:
         self._cycle_timer: Timer | None = None
         self._cycle_n = 0
         self._cycle_t0 = 0.0
+        self.load = LoadStats()
         self._build()
 
     def _build(self) -> None:
@@ -281,6 +332,7 @@ class Runtime:
             self._pending |= dirty
             return
         self._running = True
+        t_start = time.perf_counter()
         try:
             waves = 0
             while dirty:
@@ -292,6 +344,7 @@ class Runtime:
                 self._pending = set()
         finally:
             self._running = False
+            self.load.add(time.perf_counter() - t_start)
 
     def _wave(self, dirty: set[str]) -> set[str]:
         heap = [(self.rank[b], b) for b in dirty]

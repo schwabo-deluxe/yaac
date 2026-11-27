@@ -651,6 +651,19 @@ class Manager:
             return None
         return state.runtime.values.get((block_id, port))
 
+    def compute_load(self) -> dict[str, Any]:
+        """Compute load of every running plan and the sum (``cpu_pct`` of one core)."""
+        plans = {
+            pid: st.runtime.load.as_dict()
+            for pid, st in self.plans.items()
+            if st.runtime is not None
+        }
+        total = {
+            k: round(sum(p[k] for p in plans.values()), 3)
+            for k in ("runs_per_min", "ms_per_min", "cpu_pct")
+        }
+        return {"plans": plans, "total": total}
+
     def snapshot(self, plan_id: str) -> dict[str, Any]:
         """Live values (``"block.port": value``), block status and forces of a plan."""
         state = self.get(plan_id)
@@ -661,8 +674,10 @@ class Manager:
             "blocks": {},
             "forces": {},
             "hands": {},
+            "load": None,
         }
         if rt is not None:
+            out["load"] = rt.load.as_dict()
             out["values"] = {f"{b}.{p}": v for (b, p), v in rt.values.items()}
             out["blocks"] = dict(rt.status)
             out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}

@@ -281,3 +281,13 @@ def test_system_clock() -> None:
         return fired
 
     assert asyncio.run(run()) == [1]
+
+
+def test_load_stats() -> None:
+    from custom_components.yaac.engine.runtime import LoadStats
+
+    s = LoadStats()
+    s.add(0.002)
+    s.add(0.004)
+    d = s.as_dict()
+    assert d["total_runs"] == 2 and d["max_ms"] == 4.0 and d["avg_ms"] == 3.0

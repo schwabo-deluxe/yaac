@@ -12,7 +12,7 @@ import "./dialogs/yaac-plan-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
-import { LiveState, type LiveMessage } from "./model/live";
+import { LiveState, formatLoad, loadTooltip, type LiveMessage } from "./model/live";
 import type { PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
 import { planTree, refLinks, refNames, sheetOf, sheetsOf } from "./model/sheets";
@@ -718,6 +718,9 @@ export class YaacPanel extends LitElement {
           : ""}
         ${ed
           ? html`<span class="chip ${status}" title=${summary?.error ?? ""}><span class="led"></span>${STATUS_TEXT[status] ?? status}</span>
+              ${online && this.live?.load
+                ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
+                : ""}
               <span class="chip count">${ed.model.plan.blocks.length} Bausteine</span>`
           : ""}
         <button title=${MODE_TEXT[this.themeMode]} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>

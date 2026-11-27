@@ -14,7 +14,34 @@ export interface LiveMessage {
   hands?: Record<string, Value>;
   removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[] };
   deleted?: boolean;
+  load?: PlanLoad | null;
   [key: string]: unknown;
+}
+
+/** Compute time of a running plan over the last minute (``LoadStats.as_dict``). */
+export interface PlanLoad {
+  runs_per_min: number;
+  ms_per_min: number;
+  avg_ms: number;
+  max_ms: number;
+  cpu_pct: number;
+  total_runs: number;
+}
+
+/** Short chip text, e.g. "0.012 % CPU". */
+export function formatLoad(l: PlanLoad): string {
+  const p = l.cpu_pct;
+  const txt = p >= 1 ? p.toFixed(1) : p >= 0.01 ? p.toFixed(3) : p > 0 ? "<0.01" : "0";
+  return `${txt} % CPU`;
+}
+
+/** Tooltip with all figures. */
+export function loadTooltip(l: PlanLoad): string {
+  return [
+    "Rechenzeit dieses Plans (letzte Minute, Anteil eines CPU-Kerns)",
+    `${l.runs_per_min} Auswertungen/min, ${l.ms_per_min} ms/min`,
+    `Ø ${l.avg_ms} ms, max ${l.max_ms} ms je Auswertung`,
+  ].join(String.fromCharCode(10));
 }
 
 export const portKey = (block: string, port: string) => `${block}.${port}`;
@@ -27,6 +54,7 @@ export class LiveState {
   status = "";
   error: string | null = null;
   deleted = false;
+  load: PlanLoad | null = null;
   /** Bumped on every change, for render guards. */
   version = 0;
 
@@ -34,6 +62,7 @@ export class LiveState {
     if (msg.deleted) this.deleted = true;
     if (typeof msg.status === "string") this.status = msg.status;
     if (msg.error !== undefined) this.error = msg.error ?? null;
+    if (msg.load !== undefined) this.load = msg.load ?? null;
     for (const [k, v] of Object.entries(msg.values ?? {})) this.values.set(k, v);
     for (const [k, v] of Object.entries(msg.blocks ?? {})) this.blocks.set(k, v);
     for (const [k, v] of Object.entries(msg.forces ?? {})) this.forces.set(k, v);
