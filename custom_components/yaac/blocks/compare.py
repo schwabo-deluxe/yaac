@@ -9,7 +9,7 @@ R = PortType.REAL
 B = PortType.BOOL
 
 
-@register("GT")
+@register("GT", "compare", ">")
 class Gt(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}
@@ -18,7 +18,7 @@ class Gt(Block):
         return {"OUT": cast(float, inp["IN1"]) > cast(float, inp["IN2"])}
 
 
-@register("LT")
+@register("LT", "compare", "<")
 class Lt(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}
@@ -27,7 +27,7 @@ class Lt(Block):
         return {"OUT": cast(float, inp["IN1"]) < cast(float, inp["IN2"])}
 
 
-@register("EQ")
+@register("EQ", "compare", "=")
 class Eq(Block):
     """Equal within eps (default exact)."""
 

@@ -20,10 +20,13 @@ class Clock(Protocol):
 
 
 class SystemClock:
-    """Monotonic clock; timers run on the running asyncio loop."""
+    """Event-loop clock (monotonic); timers run on the running asyncio loop."""
 
     def now(self) -> float:
-        return time.monotonic()
+        try:
+            return asyncio.get_running_loop().time()
+        except RuntimeError:
+            return time.monotonic()
 
     def call_later(self, delay: float, callback: Callable[[], None]) -> Timer:
         return asyncio.get_running_loop().call_later(max(delay, 0.0), callback)

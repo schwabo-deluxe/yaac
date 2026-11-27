@@ -21,7 +21,7 @@ def _pt(inp: Inputs) -> float:
     return max(cast(float, inp["PT"]), 0.0)
 
 
-@register("TON")
+@register("TON", "timer", "TON")
 class Ton(Block):
     """On-delay: Q becomes true after IN has been true for PT seconds."""
 
@@ -50,7 +50,7 @@ class Ton(Block):
         return {"Q": False, "ET": self.et}
 
 
-@register("TOF")
+@register("TOF", "timer", "TOF")
 class Tof(Block):
     """Off-delay: Q follows a rising IN at once and stays true PT seconds after IN falls."""
 
@@ -82,7 +82,7 @@ class Tof(Block):
         return {"Q": True, "ET": self.et}
 
 
-@register("TP")
+@register("TP", "timer", "TP")
 class Tp(Block):
     """Pulse: a rising IN starts a PT-long pulse; not retriggerable while running."""
 
@@ -138,17 +138,17 @@ class _Edge(Block):
         return {"Q": q}
 
 
-@register("R_TRIG")
+@register("R_TRIG", "timer", "R_TRIG")
 class RTrig(_Edge):
     rising = True
 
 
-@register("F_TRIG")
+@register("F_TRIG", "timer", "F_TRIG")
 class FTrig(_Edge):
     rising = False
 
 
-@register("SR")
+@register("SR", "logic", "SR")
 class Sr(Block):
     """Set-dominant flip-flop."""
 
@@ -164,7 +164,7 @@ class Sr(Block):
         return {"Q1": self.q}
 
 
-@register("RS")
+@register("RS", "logic", "RS")
 class Rs(Block):
     """Reset-dominant flip-flop."""
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
@@ -11,7 +11,7 @@ R = PortType.REAL
 B = PortType.BOOL
 
 
-@register("CONST")
+@register("CONST", "io", "K")
 class Const(Block):
     outputs = {"OUT": R}
     params = {"value": 0.0}
@@ -20,7 +20,7 @@ class Const(Block):
         return {"OUT": coerce(R, self.p["value"])}
 
 
-@register("CONST_BOOL")
+@register("CONST_BOOL", "io", "K")
 class ConstBool(Block):
     outputs = {"OUT": B}
     params = {"value": False}
@@ -33,7 +33,7 @@ class _In(Block):
     """External input; the runtime sets ``value`` (None = invalid/unavailable)."""
 
     handles_invalid = True
-    params = {"entity_id": ""}
+    params = {"entity_id": "", "attribute": ""}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -43,12 +43,12 @@ class _In(Block):
         return {"OUT": self.value}
 
 
-@register("IN_REAL")
+@register("IN_REAL", "io", "IN")
 class InReal(_In):
     outputs = {"OUT": R}
 
 
-@register("IN_BOOL")
+@register("IN_BOOL", "io", "IN")
 class InBool(_In):
     outputs = {"OUT": B}
 
@@ -58,17 +58,18 @@ class _Out(Block):
 
     handles_invalid = True
     is_output = True
-    params = {"entity_id": ""}
+    params: ClassVar[dict[str, Any]] = {"entity_id": "", "service": "", "fallback": None}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {}
 
 
-@register("OUT_REAL")
+@register("OUT_REAL", "io", "OUT")
 class OutReal(_Out):
     inputs = {"IN": R}
+    params = {**_Out.params, "deadband": 0.0, "min_interval_s": 0.0}
 
 
-@register("OUT_BOOL")
+@register("OUT_BOOL", "io", "OUT")
 class OutBool(_Out):
     inputs = {"IN": B}

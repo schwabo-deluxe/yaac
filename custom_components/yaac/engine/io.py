@@ -1,0 +1,119 @@
+"""HA-independent I/O helpers: state parsing, write gate, dev write guard."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from .clock import Clock, Timer
+from .types import PortType, Value, coerce
+
+TRUE_STATES = {"on", "true", "home", "open", "unlocked", "detected", "active", "1"}
+FALSE_STATES = {"off", "false", "not_home", "closed", "locked", "clear", "idle", "0"}
+TEST_PREFIX = "yaac_test_"
+
+
+def parse_state(raw: Any, port_type: PortType) -> Value:
+    """Convert a HA state or attribute value; unknown/unavailable/garbage -> None."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool | int | float):
+        return coerce(port_type, raw)
+    text = str(raw).strip().lower()
+    if port_type is PortType.BOOL:
+        if text in TRUE_STATES:
+            return True
+        if text in FALSE_STATES:
+            return False
+    try:
+        return coerce(port_type, float(text))
+    except ValueError:
+        return None
+
+
+def is_test_entity(entity_id: str) -> bool:
+    """True for ``<domain>.yaac_test_*`` (the only targets allowed in dev mode)."""
+    _, _, object_id = entity_id.partition(".")
+    return object_id.startswith(TEST_PREFIX)
+
+
+class OutputGate:
+    """Decides when an OUT block writes.
+
+    - Writes only on change; REAL changes smaller than ``deadband`` are skipped.
+    - ``min_interval`` defers writes; the latest value is written when it expires.
+    - Invalid (None): hold, or write ``fallback`` - but never before the first
+      valid value, so a HA restart does not toggle actuators.
+    """
+
+    def __init__(
+        self,
+        clock: Clock,
+        write: Callable[[Value], None],
+        port_type: PortType,
+        *,
+        deadband: float = 0.0,
+        min_interval: float = 0.0,
+        fallback: Any = None,
+        current: Value = None,
+    ) -> None:
+        self._clock = clock
+        self._write = write
+        self._type = port_type
+        self._deadband = max(float(deadband or 0), 0.0)
+        self._min_interval = max(float(min_interval or 0), 0.0)
+        self._fallback = None if fallback in (None, "") else coerce(port_type, fallback)
+        self.last: Value = current  # last written (or current entity state)
+        self._last_time: float | None = None
+        self._ever_valid = False
+        self._pending: Value = None
+        self._timer: Timer | None = None
+
+    def update(self, value: Value) -> None:
+        exact = False
+        if value is None:
+            if self._fallback is None or not self._ever_valid:
+                self._cancel()
+                return
+            value, exact = self._fallback, True
+        else:
+            self._ever_valid = True
+        if value == self.last:
+            self._cancel()
+            return
+        if (
+            not exact
+            and self._type is not PortType.BOOL
+            and isinstance(self.last, int | float)
+            and abs(float(value) - float(self.last)) < self._deadband
+        ):
+            return
+        now = self._clock.now()
+        if self._last_time is not None and now - self._last_time < self._min_interval:
+            self._pending = value
+            if self._timer is None:
+                due = self._last_time + self._min_interval - now
+                self._timer = self._clock.call_later(due, self._flush)
+            return
+        self._emit(value)
+
+    def _flush(self) -> None:
+        self._timer = None
+        if self._pending is not None and self._pending != self.last:
+            self._emit(self._pending)
+        self._pending = None
+
+    def _emit(self, value: Value) -> None:
+        self._cancel()
+        self.last = value
+        self._last_time = self._clock.now()
+        self._write(value)
+
+    def _cancel(self) -> None:
+        self._pending = None
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def close(self) -> None:
+        self._cancel()

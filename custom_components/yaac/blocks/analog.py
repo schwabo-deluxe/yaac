@@ -17,7 +17,7 @@ def _f(inp: Inputs, port: str) -> float:
     return cast(float, inp[port])
 
 
-@register("B2R")
+@register("B2R", "convert", "B→R")
 class B2R(Block):
     inputs = {"IN": B}
     outputs = {"OUT": R}
@@ -26,7 +26,7 @@ class B2R(Block):
         return {"OUT": 1.0 if inp["IN"] else 0.0}
 
 
-@register("R2B")
+@register("R2B", "convert", "R→B")
 class R2B(Block):
     """True when IN is not 0."""
 
@@ -37,7 +37,7 @@ class R2B(Block):
         return {"OUT": _f(inp, "IN") != 0.0}
 
 
-@register("HYST")
+@register("HYST", "analog", "HYST")
 class Hyst(Block):
     """Q on at IN >= HIGH, off at IN <= LOW, else hold. LOW > HIGH -> invalid."""
 
@@ -60,7 +60,7 @@ class Hyst(Block):
         return {"Q": self.q}
 
 
-@register("SCALE")
+@register("SCALE", "analog", "SCALE")
 class Scale(Block):
     """Linear map [IN_MIN, IN_MAX] -> [OUT_MIN, OUT_MAX]; IN_MIN == IN_MAX -> invalid."""
 
@@ -80,7 +80,7 @@ class Scale(Block):
         return {"OUT": y}
 
 
-@register("RAMP")
+@register("RAMP", "analog", "RAMP")
 class Ramp(Block):
     """OUT follows IN with at most RATE_UP / RATE_DOWN units per second.
 
@@ -120,7 +120,7 @@ class Ramp(Block):
         return {"OUT": out, "BUSY": busy}
 
 
-@register("PT1")
+@register("PT1", "analog", "PT1")
 class Pt1(Block):
     """First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.
 

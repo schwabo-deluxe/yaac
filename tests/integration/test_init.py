@@ -1,0 +1,224 @@
+"""Integration tests against a real (test) Home Assistant core."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.yaac.const import CONF_DEV_ONLY, DOMAIN
+from custom_components.yaac.engine.types import PortType
+from custom_components.yaac.ha_io import service_for
+
+IN = "input_number.yaac_test_in"
+OUT = "input_number.yaac_test_out"
+SW = "input_boolean.yaac_test_sw"
+
+
+async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None) -> MockConfigEntry:
+    await async_setup_component(hass, "http", {})
+    num = {"min": 0, "max": 100, "step": 0.1}
+    await async_setup_component(
+        hass,
+        "input_number",
+        {"input_number": {"yaac_test_in": num, "yaac_test_out": num, "real_out": num}},
+    )
+    await async_setup_component(hass, "input_boolean", {"input_boolean": {"yaac_test_sw": {}}})
+    entry = MockConfigEntry(domain=DOMAIN, options=options or {})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def ramp_plan(out: str = OUT, rate: float = 0) -> dict[str, Any]:
+    return {
+        "id": "ramp",
+        "name": "Ramp",
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": IN}},
+            {"id": "r", "type": "RAMP", "params": {"RATE_UP": rate, "RATE_DOWN": rate}},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": out}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["r", "IN"]},
+            {"from": ["r", "OUT"], "to": ["o", "IN"]},
+        ],
+    }
+
+
+async def _set(hass: HomeAssistant, entity: str, value: float) -> None:
+    await hass.services.async_call(
+        "input_number", "set_value", {"entity_id": entity, "value": value}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_plan_via_websocket_runs(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    await _setup(hass)
+    ws = await hass_ws_client(hass)
+
+    await ws.send_json({"id": 1, "type": "yaac/blocks/catalog"})
+    msg = await ws.receive_json()
+    assert any(b["type"] == "PID" for b in msg["result"])
+
+    await ws.send_json({"id": 2, "type": "yaac/plans/save", "plan": ramp_plan(rate=10)})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert (msg["result"]["enabled"], msg["result"]["rev"]) == (False, 1)
+
+    await ws.send_json({"id": 3, "type": "yaac/plans/enable", "plan_id": "ramp", "enabled": True})
+    msg = await ws.receive_json()
+    assert msg["result"]["status"] == "running"
+
+    await _set(hass, IN, 40)
+    for _ in range(5):
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert 0 < float(hass.states.get(OUT).state) <= 40.0  # rate 10/s: still moving or done
+    freezer.tick(timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert float(hass.states.get(OUT).state) == 40.0
+
+    await ws.send_json({"id": 4, "type": "yaac/plans/list"})
+    msg = await ws.receive_json()
+    assert msg["result"][0]["id"] == "ramp"
+
+    # rev conflict
+    await ws.send_json({"id": 5, "type": "yaac/plans/save", "plan": ramp_plan(), "rev": 0})
+    msg = await ws.receive_json()
+    assert msg["error"]["code"] == "conflict"
+
+    # invalid plan
+    bad = {"id": "bad", "blocks": [{"id": "a", "type": "NOPE"}]}
+    await ws.send_json({"id": 6, "type": "yaac/plans/save", "plan": bad})
+    msg = await ws.receive_json()
+    assert msg["error"]["code"] == "invalid_plan"
+
+
+async def test_live_and_force(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save(ramp_plan())
+    mgr.set_enabled("ramp", True)
+    await _set(hass, IN, 5)
+    ws = await hass_ws_client(hass)
+
+    await ws.send_json({"id": 1, "type": "yaac/live/subscribe", "plan_id": "ramp"})
+    assert (await ws.receive_json())["success"]
+    first = await ws.receive_json()
+    assert first["event"]["values"]["r.OUT"] == 5.0
+
+    await ws.send_json(
+        {
+            "id": 2,
+            "type": "yaac/force",
+            "plan_id": "ramp",
+            "block_id": "r",
+            "port": "OUT",
+            "value": 77,
+        }
+    )
+    msg = await ws.receive_json()
+    assert msg["result"] == {"r.OUT": 77.0}
+    await hass.async_block_till_done()
+    assert float(hass.states.get(OUT).state) == 77.0
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    diff = await ws.receive_json()
+    assert diff["event"]["values"] == {"r.OUT": 77.0}
+    assert diff["event"]["forces"] == {"r.OUT": 77.0}
+
+    await ws.send_json({"id": 3, "type": "yaac/force", "plan_id": "nope", "block_id": "r",
+                        "port": "OUT", "value": None})  # fmt: skip
+    msg = await ws.receive_json()
+    assert msg["error"]["code"] == "not_found"
+
+
+async def test_dev_guard_and_persistence(hass: HomeAssistant, hass_storage: dict) -> None:
+    entry = await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save(ramp_plan(out="input_number.real_out"))
+    mgr.set_enabled("ramp", True)
+    await _set(hass, IN, 30)
+    assert float(hass.states.get("input_number.real_out").state) == 0.0  # blocked
+    assert any("blocked" in w for w in mgr.get("ramp").warnings)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass_storage["yaac.plans"]["data"]["plans"][0]["enabled"] is True
+
+    hass.config_entries.async_update_entry(entry, options={CONF_DEV_ONLY: False})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN]["manager"].get("ramp").status == "running"
+    assert float(hass.states.get("input_number.real_out").state) == 30.0
+
+
+async def test_reload_service(hass: HomeAssistant, hass_storage: dict) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save(ramp_plan())
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))  # flush delayed save
+    await hass.async_block_till_done()
+    assert hass_storage["yaac.plans"]["data"]["plans"][0]["id"] == "ramp"
+    hass_storage["yaac.plans"] = {"version": 1, "key": "yaac.plans", "data": {"plans": []}}
+    await hass.services.async_call(DOMAIN, "reload", {}, blocking=True)
+    assert mgr.plans == {}
+
+
+async def test_options_flow(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_DEV_ONLY: False}
+    )
+    await hass.async_block_till_done()
+    assert entry.options == {CONF_DEV_ONLY: False}
+    assert hass.data[DOMAIN]["manager"].dev_only is False
+
+
+async def test_bool_output_turns_switch(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save({
+        "id": "sw",
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": IN}},
+            {"id": "g", "type": "GT", "params": {"IN2": 50}},
+            {"id": "o", "type": "OUT_BOOL", "params": {"entity_id": SW}},
+        ],
+        "wires": [{"from": ["i", "OUT"], "to": ["g", "IN1"]}, {"from": ["g", "OUT"], "to": ["o", "IN"]}],
+    })  # fmt: skip
+    mgr.set_enabled("sw", True)
+    await _set(hass, IN, 60)
+    assert hass.states.get(SW).state == "on"
+    await _set(hass, IN, 10)
+    assert hass.states.get(SW).state == "off"
+
+
+def test_service_for() -> None:
+    assert service_for("light.x", "", PortType.BOOL, True) == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.x"},
+    )
+    assert service_for("number.x", "", PortType.REAL, 2) == (
+        "number",
+        "set_value",
+        {"entity_id": "number.x", "value": 2.0},
+    )
+    assert service_for("climate.x", "", PortType.REAL, 2) is None
+    assert (
+        service_for("climate.x", "climate.set_temperature", PortType.REAL, 21)[1]
+        == "set_temperature"
+    )  # type: ignore[index]
+    assert service_for("x.y", "bad", PortType.REAL, 1) is None

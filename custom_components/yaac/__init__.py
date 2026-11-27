@@ -4,36 +4,82 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .const import (
+    CONF_DEV_ONLY,
     DOMAIN,
     PANEL_ELEMENT,
     PANEL_ICON,
     PANEL_TITLE,
     PANEL_URL,
     STATIC_URL,
+    STORE_KEY,
+    STORE_VERSION,
 )
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import HomeAssistant, ServiceCall
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Register the sidebar panel."""
+    """Register panel, websocket API and start the plan manager after HA has started."""
     from homeassistant.components import panel_custom
     from homeassistant.components.http import StaticPathConfig
+    from homeassistant.core import CoreState, callback
+    from homeassistant.helpers.storage import Store
 
-    version = "0"
-    if _FRONTEND.exists():
-        version = hashlib.md5(_FRONTEND.read_bytes()).hexdigest()[:8]  # noqa: S324
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC_URL, str(_FRONTEND.parent), cache_headers=False)]
+    from . import websocket
+    from .engine.clock import SystemClock
+    from .engine.manager import Manager
+    from .ha_io import HassIO
+
+    store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
+    stored = await store.async_load() or {}
+    data: dict[str, Any] = {"store": store}
+
+    @callback
+    def save_later(_plan_id: str) -> None:
+        store.async_delay_save(lambda: {"plans": manager.dump()}, 1)
+
+    manager = Manager(
+        SystemClock(),
+        HassIO(hass),
+        dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
+        on_change=save_later,
     )
+    manager.load(stored.get("plans", []))
+    data["manager"] = manager
+    hass.data[DOMAIN] = data
+
+    @callback
+    def start(_event: Any = None) -> None:
+        if hass.data.get(DOMAIN, {}).get("manager") is manager:
+            manager.start()
+
+    if hass.state is CoreState.running:
+        start()
+    else:
+        data["unsub_start"] = hass.bus.async_listen_once("homeassistant_started", start)
+
+    async def reload_service(_call: ServiceCall) -> None:
+        stored = await store.async_load() or {}
+        manager.reload(stored.get("plans", []))
+
+    hass.services.async_register(DOMAIN, "reload", reload_service)
+    websocket.async_register(hass)
+    entry.async_on_unload(entry.add_update_listener(_options_updated))
+
+    version = await hass.async_add_executor_job(_frontend_hash)
+    if not hass.data.get(f"{DOMAIN}_static"):
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(_FRONTEND.parent), cache_headers=False)]
+        )
+        hass.data[f"{DOMAIN}_static"] = True
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name=PANEL_ELEMENT,
@@ -43,14 +89,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sidebar_icon=PANEL_ICON,
         require_admin=True,
     )
-    hass.data.setdefault(DOMAIN, {})
     return True
 
 
+def _frontend_hash() -> str:
+    if not _FRONTEND.exists():
+        return "0"
+    return hashlib.md5(_FRONTEND.read_bytes()).hexdigest()[:8]  # noqa: S324
+
+
+async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Remove the panel."""
+    """Stop all plans and timers, flush the store, remove the panel."""
     from homeassistant.components import frontend
 
     frontend.async_remove_panel(hass, PANEL_URL)
-    hass.data.pop(DOMAIN, None)
+    hass.services.async_remove(DOMAIN, "reload")
+    data = hass.data.pop(DOMAIN, None)
+    if data:
+        if "unsub_start" in data and not data["manager"].started:
+            data["unsub_start"]()
+        data["manager"].stop()
+        await data["store"].async_save({"plans": data["manager"].dump()})
     return True

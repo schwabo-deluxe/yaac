@@ -12,7 +12,7 @@ def _f(inp: Inputs, port: str) -> float:
     return cast(float, inp[port])
 
 
-@register("ADD")
+@register("ADD", "math", "+")
 class Add(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
@@ -21,7 +21,7 @@ class Add(Block):
         return {"OUT": _f(inp, "IN1") + _f(inp, "IN2")}
 
 
-@register("SUB")
+@register("SUB", "math", "−")
 class Sub(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
@@ -30,7 +30,7 @@ class Sub(Block):
         return {"OUT": _f(inp, "IN1") - _f(inp, "IN2")}
 
 
-@register("MUL")
+@register("MUL", "math", "×")
 class Mul(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
@@ -40,7 +40,7 @@ class Mul(Block):
         return {"OUT": _f(inp, "IN1") * _f(inp, "IN2")}
 
 
-@register("DIV")
+@register("DIV", "math", "÷")
 class Div(Block):
     """Division; divisor 0 yields an invalid output."""
 
@@ -53,7 +53,7 @@ class Div(Block):
         return {"OUT": None if divisor == 0 else _f(inp, "IN1") / divisor}
 
 
-@register("MIN")
+@register("MIN", "math", "MIN")
 class Min(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
@@ -62,7 +62,7 @@ class Min(Block):
         return {"OUT": min(_f(inp, "IN1"), _f(inp, "IN2"))}
 
 
-@register("MAX")
+@register("MAX", "math", "MAX")
 class Max(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
@@ -71,7 +71,7 @@ class Max(Block):
         return {"OUT": max(_f(inp, "IN1"), _f(inp, "IN2"))}
 
 
-@register("LIMIT")
+@register("LIMIT", "math", "LIMIT")
 class Limit(Block):
     """Clamp IN to [MIN, MAX]; MIN > MAX is an invalid configuration -> invalid."""
 

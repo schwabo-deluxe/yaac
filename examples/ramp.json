@@ -1,0 +1,13 @@
+{
+  "id": "example_ramp",
+  "name": "Beispiel: Rampe",
+  "blocks": [
+    {"id": "in", "type": "IN_REAL", "x": 40, "y": 80, "params": {"entity_id": "input_number.yaac_test_in"}},
+    {"id": "ramp", "type": "RAMP", "x": 200, "y": 80, "params": {"RATE_UP": 2, "RATE_DOWN": 5, "step_s": 1}},
+    {"id": "out", "type": "OUT_REAL", "x": 360, "y": 80, "params": {"entity_id": "input_number.yaac_test_out"}}
+  ],
+  "wires": [
+    {"from": ["in", "OUT"], "to": ["ramp", "IN"]},
+    {"from": ["ramp", "OUT"], "to": ["out", "IN"]}
+  ]
+}

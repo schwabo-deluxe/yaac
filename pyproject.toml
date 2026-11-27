@@ -14,11 +14,18 @@ line-length = 100
 target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 files = ["custom_components/yaac/engine", "custom_components/yaac/blocks"]
+
+[[tool.mypy.overrides]]
+# HA layer: checked by the integration tests in .venv-ha, homeassistant is not installed in .venv
+module = ["yaac", "yaac.websocket", "yaac.ha_io", "yaac.config_flow", "custom_components.yaac", "custom_components.yaac.websocket", "custom_components.yaac.ha_io", "custom_components.yaac.config_flow"]
+ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = "homeassistant.*"

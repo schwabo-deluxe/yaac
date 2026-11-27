@@ -8,7 +8,7 @@ from custom_components.yaac.engine.types import PortType, coerce, compatible, de
 from .helpers import plan
 
 EXAMPLE = {
-    "id": "p1", "name": "Demo", "version": 1, "mode": "event", "cycle_ms": 1000, "enabled": True,
+    "id": "p1", "name": "Demo", "version": 1, "mode": "event", "cycle_ms": 1000, "enabled": True, "rev": 3,
     "blocks": [
         {"id": "b1", "type": "IN_REAL", "x": 40.0, "y": 80.0, "params": {"entity_id": "sensor.t"}},
         {"id": "b2", "type": "ADD", "x": 240.0, "y": 80.0, "params": {"IN2": 1.5}},

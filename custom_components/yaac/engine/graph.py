@@ -9,6 +9,7 @@ from ..blocks.base import get_block_class
 from .types import PortType, coerce, compatible
 
 MODES = ("event", "cycle")
+FORMAT_VERSION = 1
 
 
 class ValidationError(Exception):
@@ -46,6 +47,7 @@ class Plan:
     mode: str = "event"
     cycle_ms: int = 1000
     enabled: bool = False
+    rev: int = 0  # save counter for conflict detection (not the format version)
     blocks: list[BlockSpec] = field(default_factory=list)
     wires: list[WireSpec] = field(default_factory=list)
 
@@ -59,6 +61,7 @@ class Plan:
                 mode=str(data.get("mode", "event")),
                 cycle_ms=int(data.get("cycle_ms", 1000)),
                 enabled=bool(data.get("enabled", False)),
+                rev=int(data.get("rev", 0)),
                 blocks=[
                     BlockSpec(
                         id=str(b["id"]),
@@ -98,6 +101,7 @@ class Plan:
             "mode": self.mode,
             "cycle_ms": self.cycle_ms,
             "enabled": self.enabled,
+            "rev": self.rev,
             "blocks": [_block_dict(b) for b in self.blocks],
             "wires": wires,
         }
@@ -108,6 +112,14 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
     if b.neg:
         out["neg"] = list(b.neg)
     return out
+
+
+def migrate(data: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade a stored plan dict to FORMAT_VERSION (no migrations exist yet)."""
+    version = int(data.get("version", 1))
+    if version > FORMAT_VERSION:
+        raise ValidationError([f"plan format {version} is newer than supported {FORMAT_VERSION}"])
+    return {**data, "version": FORMAT_VERSION}
 
 
 def topo_sort(ids: list[str], edges: list[tuple[str, str]]) -> tuple[list[str], list[str]]:

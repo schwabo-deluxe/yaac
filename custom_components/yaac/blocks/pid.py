@@ -12,7 +12,7 @@ R = PortType.REAL
 EPS = 1e-9
 
 
-@register("PID")
+@register("PID", "control", "PID")
 class Pid(Block):
     """PID with clamping anti-windup, bumpless MAN/AUTO and selectable direction.
 

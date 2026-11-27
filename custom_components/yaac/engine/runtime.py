@@ -18,6 +18,7 @@ MAX_WAVES = 1000
 _UNSET: Any = object()
 
 OutputCallback = Callable[[str, Value], None]
+ErrorCallback = Callable[["EngineError"], None]
 
 
 class EngineError(Exception):
@@ -27,8 +28,16 @@ class EngineError(Exception):
 class Runtime:
     """Executes a validated plan. ``on_output(block_id, value)`` fires when an OUT input changes."""
 
-    def __init__(self, plan: Plan, clock: Clock, on_output: OutputCallback | None = None) -> None:
+    def __init__(
+        self,
+        plan: Plan,
+        clock: Clock,
+        on_output: OutputCallback | None = None,
+        on_error: ErrorCallback | None = None,
+    ) -> None:
+        """``on_error`` receives an EngineError raised from a timer; the runtime is stopped."""
         check(plan)
+        self._on_error = on_error
         self.plan = plan
         self.clock = clock
         self._on_output = on_output
@@ -150,12 +159,24 @@ class Runtime:
         self._cycle_timer = self.clock.call_later(due - self.clock.now(), self._cycle)
 
     def _cycle(self) -> None:
-        self._run(set(self.blocks))
-        self._schedule_cycle()
+        if self._guarded(set(self.blocks)):
+            self._schedule_cycle()
 
     def _wake(self, bid: str) -> None:
         self._timers.pop(bid, None)
-        self._run({bid})
+        self._guarded({bid})
+
+    def _guarded(self, dirty: set[str]) -> bool:
+        """Run from a timer: an EngineError stops the runtime and goes to ``on_error``."""
+        try:
+            self._run(dirty)
+        except EngineError as err:
+            self.stop()
+            if self._on_error is None:
+                raise
+            self._on_error(err)
+            return False
+        return True
 
     def _gather(self, bid: str) -> dict[str, Value]:
         block = self.blocks[bid]

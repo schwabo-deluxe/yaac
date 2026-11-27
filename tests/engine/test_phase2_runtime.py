@@ -99,3 +99,26 @@ def test_cycle_mode_timers_still_work() -> None:
     rig.clock.advance(1)
     rig.clock.advance(2.3)
     assert rig.out("t", "Q") is True
+
+
+def _osc(on_error: object = None) -> Rig:
+    p = plan([("i", "IN_BOOL"), ("x", "XOR")], ["i.OUT>x.IN1", "x.OUT>x.IN2~"],
+             mode="cycle", cycle_ms=100)  # fmt: skip
+    rig = Rig(p)
+    rig.rt._on_error = on_error  # type: ignore[assignment]
+    rig.set(i=True)  # cycle mode: only stored
+    return rig
+
+
+def test_timer_engine_error_goes_to_on_error() -> None:
+    errors: list[EngineError] = []
+    rig = _osc(errors.append)
+    rig.clock.advance(0.1)
+    assert len(errors) == 1
+    assert rig.clock.pending == 0  # runtime stopped
+
+
+def test_timer_engine_error_without_handler_raises() -> None:
+    rig = _osc()
+    with pytest.raises(EngineError):
+        rig.clock.advance(0.1)

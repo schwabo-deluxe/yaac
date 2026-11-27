@@ -4,7 +4,7 @@ from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
 
 
-@register("SEL")
+@register("SEL", "select", "SEL")
 class Sel(Block):
     """OUT = IN1 if G else IN0."""
 

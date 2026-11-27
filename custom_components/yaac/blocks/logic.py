@@ -6,7 +6,7 @@ from .base import Block, Inputs, Outputs, register
 B = PortType.BOOL
 
 
-@register("AND")
+@register("AND", "logic", "&")
 class And(Block):
     inputs = {"IN1": B, "IN2": B, "IN3": B, "IN4": B}
     outputs = {"OUT": B}
@@ -16,7 +16,7 @@ class And(Block):
         return {"OUT": all(inp.values())}
 
 
-@register("OR")
+@register("OR", "logic", "≥1")
 class Or(Block):
     inputs = {"IN1": B, "IN2": B, "IN3": B, "IN4": B}
     outputs = {"OUT": B}
@@ -25,7 +25,7 @@ class Or(Block):
         return {"OUT": any(inp.values())}
 
 
-@register("NOT")
+@register("NOT", "logic", "1")
 class Not(Block):
     inputs = {"IN": B}
     outputs = {"OUT": B}
@@ -34,7 +34,7 @@ class Not(Block):
         return {"OUT": not inp["IN"]}
 
 
-@register("XOR")
+@register("XOR", "logic", "=1")
 class Xor(Block):
     inputs = {"IN1": B, "IN2": B}
     outputs = {"OUT": B}

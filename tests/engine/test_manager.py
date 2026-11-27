@@ -1,0 +1,331 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from custom_components.yaac.blocks import catalog
+from custom_components.yaac.engine.clock import FakeClock
+from custom_components.yaac.engine.graph import ValidationError, migrate
+from custom_components.yaac.engine.io import OutputGate, is_test_entity, parse_state
+from custom_components.yaac.engine.manager import ConflictError, Manager, UnknownPlanError
+from custom_components.yaac.engine.runtime import EngineError
+from custom_components.yaac.engine.types import PortType, Value
+
+R, B = PortType.REAL, PortType.BOOL
+
+
+class FakeIO:
+    def __init__(self) -> None:
+        self.states: dict[str, Any] = {}
+        self.subs: dict[str, list[Callable[[], None]]] = {}
+        self.writes: list[tuple[str, str, Value]] = []
+
+    def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value:
+        raw = self.states.get(f"{entity_id}#{attribute}" if attribute else entity_id)
+        return parse_state(raw, port_type)
+
+    def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]:
+        self.subs.setdefault(entity_id, []).append(callback)
+        return lambda: self.subs[entity_id].remove(callback)
+
+    def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None:
+        self.writes.append((entity_id, service, value))
+        self.set(entity_id, value)
+
+    def set(self, entity_id: str, raw: Any) -> None:
+        self.states[entity_id] = raw
+        for cb in list(self.subs.get(entity_id, [])):
+            cb()
+
+
+SRC = "input_number.yaac_test_in"
+DST = "input_number.yaac_test_out"
+
+
+def ramp_plan(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "p",
+        "name": "Ramp",
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": SRC}},
+            {"id": "r", "type": "RAMP", "params": {"RATE_UP": 2, "RATE_DOWN": 2}},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": DST}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["r", "IN"]},
+            {"from": ["r", "OUT"], "to": ["o", "IN"]},
+        ],
+        **extra,
+    }
+
+
+def setup(**kw: Any) -> tuple[Manager, FakeIO, FakeClock, list[str]]:
+    clock, io, changes = FakeClock(), FakeIO(), []
+    mgr = Manager(clock, io, on_change=changes.append, **kw)
+    return mgr, io, clock, changes
+
+
+# -- io helpers -----------------------------------------------------------
+@pytest.mark.parametrize(
+    ("raw", "ptype", "expected"),
+    [("on", B, True), ("off", B, False), ("closed", B, False), ("1", B, True), ("2.5", B, True),
+     ("12.5", R, 12.5), (" 3 ", R, 3.0), ("unavailable", R, None), ("unknown", B, None),
+     (None, R, None), (True, R, 1.0), (7, R, 7.0), ("nan", R, None), ("abc", R, None)],
+)  # fmt: skip
+def test_parse_state(raw: Any, ptype: PortType, expected: Value) -> None:
+    assert parse_state(raw, ptype) == expected
+
+
+def test_is_test_entity() -> None:
+    assert is_test_entity("input_boolean.yaac_test_x")
+    assert not is_test_entity("switch.heater")
+    assert not is_test_entity("yaac_test_x")
+
+
+def gate(clock: FakeClock, **kw: Any) -> tuple[OutputGate, list[Value]]:
+    out: list[Value] = []
+    return OutputGate(clock, out.append, kw.pop("ptype", R), **kw), out
+
+
+def test_gate_change_only_and_deadband() -> None:
+    clock = FakeClock()
+    g, out = gate(clock, deadband=0.5, current=10.0)
+    g.update(10.0)
+    g.update(10.3)
+    assert out == []
+    g.update(10.6)
+    g.update(10.6)
+    assert out == [10.6]
+
+
+def test_gate_min_interval() -> None:
+    clock = FakeClock()
+    g, out = gate(clock, min_interval=5)
+    g.update(1.0)
+    g.update(2.0)
+    g.update(3.0)
+    assert out == [1.0]
+    clock.advance(5)
+    assert out == [1.0, 3.0]
+    clock.advance(1)
+    g.update(4.0)
+    g.update(3.0)  # back to written value before the deferred write: nothing pending
+    clock.advance(10)
+    assert out == [1.0, 3.0]
+
+
+def test_gate_invalid_hold_and_fallback() -> None:
+    clock = FakeClock()
+    g, out = gate(clock, ptype=B, fallback=False)
+    g.update(None)  # invalid before the first valid value: never write (HA restart)
+    assert out == []
+    g.update(True)
+    g.update(None)
+    assert out == [True, False]
+    h, out2 = gate(clock)
+    h.update(5.0)
+    h.update(None)  # no fallback: hold
+    assert out2 == [5.0]
+    h.close()
+
+
+# -- manager --------------------------------------------------------------
+def test_new_plan_starts_disabled_and_runs_when_enabled() -> None:
+    mgr, io, clock, changes = setup()
+    io.states[SRC] = "10"
+    mgr.start()
+    state = mgr.save(ramp_plan(enabled=True))
+    assert (state.plan and state.plan.enabled, state.status, state.data["rev"]) == (
+        False,
+        "stopped",
+        1,
+    )
+    mgr.set_enabled("p", True)
+    assert mgr.get("p").status == "running"
+    assert io.writes == [(DST, "", 10.0)]
+    io.set(SRC, "20")
+    clock.advance(5)
+    assert io.writes[-1] == (DST, "", 20.0)
+    assert len(io.writes) == 6  # 10, 12, 14, 16, 18, 20
+    assert "p" in changes
+
+
+def test_no_write_while_input_unavailable_at_start() -> None:
+    mgr, io, clock, _ = setup()
+    mgr.load([{**ramp_plan(), "enabled": True}])
+    io.states[SRC] = "unavailable"
+    io.states[DST] = "5"
+    mgr.start()
+    assert io.writes == []
+    io.set(SRC, "5")  # equals the current output state: still nothing to write
+    assert io.writes == []
+
+
+def test_dev_guard_blocks_real_entities() -> None:
+    mgr, io, _, _ = setup()
+    data = ramp_plan()
+    data["blocks"][2]["params"]["entity_id"] = "light.kitchen"
+    mgr.load([{**data, "enabled": True}])
+    io.states[SRC] = "1"
+    mgr.start()
+    assert io.writes == []
+    assert any("blocked" in w for w in mgr.get("p").warnings)
+    mgr2, io2, _, _ = setup(dev_only_test_entities=False)
+    mgr2.load([{**data, "enabled": True}])
+    io2.states[SRC] = "1"
+    mgr2.start()
+    assert io2.writes == [("light.kitchen", "", 1.0)]
+
+
+def test_warnings_loop_and_missing_entity() -> None:
+    mgr, io, _, _ = setup()
+    data = ramp_plan()
+    data["blocks"][2]["params"]["entity_id"] = SRC
+    data["blocks"].append({"id": "x", "type": "IN_BOOL"})
+    mgr.load([{**data, "enabled": True}])
+    mgr.start()
+    warnings = mgr.get("p").warnings
+    assert any("input and output" in w for w in warnings)
+    assert any("x: no entity" in w for w in warnings)
+
+
+def test_rev_conflict_and_reload_without_restart() -> None:
+    mgr, io, _, _ = setup()
+    io.states[SRC] = "1"
+    mgr.start()
+    mgr.save(ramp_plan())
+    with pytest.raises(ConflictError):
+        mgr.save(ramp_plan(), rev=0)
+    with pytest.raises(ConflictError):
+        mgr.save(ramp_plan())
+    mgr.set_enabled("p", True)
+    changed = ramp_plan(enabled=True)
+    changed["blocks"][1]["params"]["RATE_UP"] = 0
+    state = mgr.save(changed, rev=1)
+    assert (state.data["rev"], state.status) == (2, "running")
+    assert len(io.subs[SRC]) == 1  # old subscription removed
+
+
+def test_save_invalid_plan_rejected() -> None:
+    mgr, _, _, _ = setup()
+    with pytest.raises(ValidationError):
+        mgr.save({"id": "bad", "blocks": [{"id": "a", "type": "NOPE"}]})
+    assert "bad" not in mgr.plans
+
+
+def test_broken_stored_plan_kept() -> None:
+    mgr, _, _, _ = setup()
+    mgr.load([{"id": "old", "version": 99}, {"id": "bad", "blocks": [{"id": "a", "type": "NOPE"}],
+                                              "enabled": True}])  # fmt: skip
+    mgr.start()
+    assert mgr.get("old").status == "error"
+    assert mgr.get("bad").status == "error"
+    assert mgr.dump()[0] == {"id": "old", "version": 99}
+    with pytest.raises(ValidationError):
+        mgr.set_enabled("old", True)
+
+
+def loop_plan() -> dict[str, Any]:
+    """NOT with delayed self-feedback: oscillates forever once IN_BOOL turns true."""
+    return {
+        "id": "loop",
+        "enabled": True,
+        "blocks": [
+            {"id": "i", "type": "IN_BOOL", "params": {"entity_id": "input_boolean.yaac_test_a"}},
+            {"id": "x", "type": "XOR"},
+        ],
+        "wires": [{"from": ["i", "OUT"], "to": ["x", "IN1"]},
+                  {"from": ["x", "OUT"], "to": ["x", "IN2"], "delay": True}],
+    }  # fmt: skip
+
+
+def test_engine_error_stops_plan() -> None:
+    mgr, io, _, changes = setup()
+    io.states["input_boolean.yaac_test_a"] = "off"
+    mgr.load([loop_plan()])
+    mgr.start()
+    assert mgr.get("loop").status == "running"
+    io.set("input_boolean.yaac_test_a", "on")
+    state = mgr.get("loop")
+    assert (state.status, state.runtime) == ("error", None)
+    assert "converge" in (state.error or "")
+    assert io.subs["input_boolean.yaac_test_a"] == []
+    assert changes[-1] == "loop"
+
+
+def test_engine_error_at_start() -> None:
+    mgr, io, _, _ = setup()
+    io.states["input_boolean.yaac_test_a"] = "on"
+    mgr.load([loop_plan()])
+    mgr.start()
+    assert mgr.get("loop").status == "error"
+
+
+def test_force_snapshot_delete() -> None:
+    mgr, io, _, _ = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True}])
+    mgr.start()
+    mgr.force("p", "r", "OUT", 50)
+    assert io.writes[-1] == (DST, "", 50.0)
+    snap = mgr.snapshot("p")
+    assert snap["values"]["r.OUT"] == 50.0
+    assert snap["forces"] == {"r.OUT": 50.0}
+    assert snap["blocks"]["r"] == "ok"
+    mgr.force("p", "r", "OUT", None)
+    assert io.writes[-1] == (DST, "", 3.0)
+    with pytest.raises(EngineError):
+        mgr.force("p", "r", "NOPE", 1)
+    mgr.set_enabled("p", False)
+    with pytest.raises(EngineError):
+        mgr.force("p", "r", "OUT", 1)
+    assert mgr.snapshot("p")["values"] == {}
+    mgr.delete("p")
+    with pytest.raises(UnknownPlanError):
+        mgr.get("p")
+
+
+def test_force_non_converging_fails_plan() -> None:
+    mgr, io, _, _ = setup()
+    io.states["input_boolean.yaac_test_a"] = "off"
+    mgr.load([loop_plan()])
+    mgr.start()
+    with pytest.raises(EngineError):
+        mgr.force("loop", "i", "OUT", True)
+    assert mgr.get("loop").status == "error"
+
+
+def test_reload_and_stop() -> None:
+    mgr, io, clock, _ = setup()
+    io.states[SRC] = "1"
+    mgr.load([{**ramp_plan(), "enabled": True}])
+    mgr.start()
+    io.set(SRC, "9")
+    assert clock.pending > 0
+    mgr.reload(mgr.dump())
+    assert mgr.get("p").status == "running"
+    mgr.stop()
+    assert clock.pending == 0
+    assert mgr.get("p").status == "stopped"
+
+
+def test_attribute_input() -> None:
+    mgr, io, _, _ = setup()
+    data = ramp_plan()
+    data["blocks"][0]["params"]["attribute"] = "temperature"
+    io.states[f"{SRC}#temperature"] = 21.5
+    mgr.load([{**data, "enabled": True}])
+    mgr.start()
+    assert io.writes == [(DST, "", 21.5)]
+
+
+def test_migrate_and_catalog_meta() -> None:
+    assert migrate({"id": "a"})["version"] == 1
+    entry = next(c for c in catalog() if c["type"] == "TON")
+    assert (entry["category"], entry["symbol"], entry["color"]) == ("timer", "TON", "#e91e63")
+    assert entry["meta"]["PT"]["unit"] == "s"
+    assert entry["doc"].startswith("On-delay")
+    out = next(c for c in catalog() if c["type"] == "OUT_REAL")
+    assert {"deadband", "min_interval_s", "fallback", "service"} <= set(out["params"])

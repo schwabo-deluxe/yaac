@@ -1,0 +1,318 @@
+"""Plan manager: owns plans and their runtimes, wires them to an I/O adapter.
+
+No homeassistant imports; ``ha_io`` provides the adapter.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from ..blocks.inout import _In, _Out
+from .clock import Clock
+from .graph import Plan, ValidationError, check, migrate
+from .io import OutputGate, is_test_entity
+from .runtime import EngineError, Runtime
+from .types import PortType, Value
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class PlanIO(Protocol):
+    def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value: ...
+    def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
+    def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None: ...
+
+
+class ConflictError(Exception):
+    """Plan was saved by someone else since it was loaded (rev mismatch)."""
+
+
+class UnknownPlanError(KeyError):
+    pass
+
+
+@dataclass
+class PlanState:
+    data: dict[str, Any]
+    plan: Plan | None = None
+    runtime: Runtime | None = None
+    status: str = "stopped"  # stopped | running | error
+    error: str | None = None
+    warnings: list[str] = field(default_factory=list)
+    gates: dict[str, OutputGate] = field(default_factory=dict)
+    unsubs: list[Callable[[], None]] = field(default_factory=list)
+
+    @property
+    def id(self) -> str:
+        return str(self.data.get("id", ""))
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.data.get("name", ""),
+            "enabled": bool(self.data.get("enabled", False)),
+            "rev": int(self.data.get("rev", 0)),
+            "status": self.status,
+            "error": self.error,
+            "warnings": list(self.warnings),
+        }
+
+
+class Manager:
+    """``on_change(plan_id)`` fires after status/plan changes (store save, live push)."""
+
+    def __init__(
+        self,
+        clock: Clock,
+        io: PlanIO,
+        *,
+        dev_only_test_entities: bool = True,
+        on_change: Callable[[str], None] | None = None,
+    ) -> None:
+        self.clock = clock
+        self.io = io
+        self.dev_only = dev_only_test_entities
+        self.on_change = on_change
+        self.plans: dict[str, PlanState] = {}
+        self.started = False
+
+    # -- persistence --------------------------------------------------------
+    def load(self, plans: list[dict[str, Any]]) -> None:
+        """Load stored plans. Broken plans are kept (status error) so no data is lost."""
+        for data in plans:
+            state = PlanState(data=dict(data))
+            try:
+                state.data = migrate(state.data)
+                state.plan = Plan.from_dict(state.data)
+            except ValidationError as err:
+                state.status, state.error = "error", str(err)
+            self.plans[state.id] = state
+
+    def dump(self) -> list[dict[str, Any]]:
+        return [s.data for s in self.plans.values()]
+
+    # -- lifecycle ----------------------------------------------------------
+    def start(self) -> None:
+        self.started = True
+        for state in self.plans.values():
+            self._start_plan(state)
+
+    def stop(self) -> None:
+        self.started = False
+        for state in self.plans.values():
+            self._stop_plan(state)
+
+    def _start_plan(self, state: PlanState) -> None:
+        self._stop_plan(state)
+        plan = state.plan
+        if plan is None or not plan.enabled or not self.started:
+            return
+        state.error = None
+        try:
+            rt = Runtime(
+                plan,
+                self.clock,
+                on_output=lambda bid, v: self._on_output(state, bid, v),
+                on_error=lambda err: self._fail(state, err),
+            )
+        except ValidationError as err:
+            state.status, state.error = "error", str(err)
+            self._changed(state)
+            return
+        state.runtime = rt
+        state.warnings = self._warnings(plan)
+        for spec in plan.blocks:
+            block = rt.blocks[spec.id]
+            entity = str(spec.params.get("entity_id", ""))
+            if isinstance(block, _Out):
+                port_type = type(block).inputs["IN"]
+                p = block.p
+                state.gates[spec.id] = OutputGate(
+                    self.clock,
+                    self._writer(state, entity, str(p.get("service", "")), port_type),
+                    port_type,
+                    deadband=float(p.get("deadband", 0) or 0),
+                    min_interval=float(p.get("min_interval_s", 0) or 0),
+                    fallback=p.get("fallback"),
+                    current=self.io.read(entity, "", port_type) if entity else None,
+                )
+            elif isinstance(block, _In) and entity:
+                attr = str(spec.params.get("attribute", ""))
+                port_type = type(block).outputs["OUT"]
+                block.value = self.io.read(entity, attr, port_type)
+                state.unsubs.append(
+                    self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr))
+                )
+        state.status = "running"
+        try:
+            rt.start()
+        except EngineError as err:
+            self._fail(state, err)
+            return
+        self._changed(state)
+
+    def _stop_plan(self, state: PlanState) -> None:
+        for unsub in state.unsubs:
+            unsub()
+        state.unsubs.clear()
+        for gate in state.gates.values():
+            gate.close()
+        state.gates.clear()
+        if state.runtime is not None:
+            state.runtime.stop()
+            state.runtime = None
+        if state.status == "running":
+            state.status = "stopped"
+
+    def _fail(self, state: PlanState, err: EngineError) -> None:
+        _LOGGER.error("plan %s stopped: %s", state.id, err)
+        self._stop_plan(state)
+        state.status, state.error = "error", str(err)
+        self._changed(state)
+
+    def _changed(self, state: PlanState) -> None:
+        if self.on_change is not None:
+            self.on_change(state.id)
+
+    # -- I/O ----------------------------------------------------------------
+    def _input_cb(self, state: PlanState, bid: str, entity: str, attr: str) -> Callable[[], None]:
+        def changed() -> None:
+            rt = state.runtime
+            if rt is None:
+                return
+            port_type = type(rt.blocks[bid]).outputs["OUT"]
+            try:
+                rt.set_input(bid, self.io.read(entity, attr, port_type))
+            except EngineError as err:
+                self._fail(state, err)
+
+        return changed
+
+    def _on_output(self, state: PlanState, bid: str, value: Value) -> None:
+        gate = state.gates.get(bid)
+        if gate is not None:
+            gate.update(value)
+
+    def _writer(
+        self, state: PlanState, entity: str, service: str, port_type: PortType
+    ) -> Callable[[Value], None]:
+        def write(value: Value) -> None:
+            if not entity or not self._allowed(entity):
+                return
+            self.io.write(entity, service, port_type, value)
+
+        return write
+
+    def _allowed(self, entity: str) -> bool:
+        return not self.dev_only or is_test_entity(entity)
+
+    def _warnings(self, plan: Plan) -> list[str]:
+        ins: set[str] = set()
+        outs: list[tuple[str, str]] = []
+        warnings: list[str] = []
+        for spec in plan.blocks:
+            entity = str(spec.params.get("entity_id", ""))
+            if spec.type.startswith("IN_"):
+                if not entity:
+                    warnings.append(f"{spec.id}: no entity")
+                ins.add(entity)
+            elif spec.type.startswith("OUT_"):
+                if not entity:
+                    warnings.append(f"{spec.id}: no entity")
+                outs.append((spec.id, entity))
+        for bid, entity in outs:
+            if entity and entity in ins:
+                warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
+            if entity and not self._allowed(entity):
+                warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")
+        return warnings
+
+    # -- API ----------------------------------------------------------------
+    def get(self, plan_id: str) -> PlanState:
+        try:
+            return self.plans[plan_id]
+        except KeyError:
+            raise UnknownPlanError(plan_id) from None
+
+    def save(self, data: dict[str, Any], rev: int | None = None) -> PlanState:
+        """Validate and store a plan; ``rev`` must match the stored rev of an existing plan.
+
+        New plans start disabled. Raises ValidationError or ConflictError.
+        """
+        data = migrate(dict(data))
+        plan = Plan.from_dict(data)
+        old = self.plans.get(plan.id)
+        if old is not None:
+            if rev is None or rev != int(old.data.get("rev", 0)):
+                raise ConflictError(plan.id)
+            plan.rev = rev + 1
+        else:
+            plan.rev, plan.enabled = 1, False  # new plans always start disabled
+        check(plan)
+        if old is not None:
+            self._stop_plan(old)
+        state = PlanState(data=plan.to_dict(), plan=plan)
+        self.plans[plan.id] = state
+        self._start_plan(state)
+        self._changed(state)
+        return state
+
+    def delete(self, plan_id: str) -> None:
+        state = self.get(plan_id)
+        self._stop_plan(state)
+        del self.plans[plan_id]
+        self._changed(state)
+
+    def set_enabled(self, plan_id: str, enabled: bool) -> PlanState:
+        state = self.get(plan_id)
+        if state.plan is None:
+            raise ValidationError([state.error or "plan is broken"])
+        state.plan.enabled = enabled
+        state.data["enabled"] = enabled
+        if enabled:
+            state.status, state.error = "stopped", None
+            self._start_plan(state)
+        else:
+            self._stop_plan(state)
+            state.status = "stopped"
+        self._changed(state)
+        return state
+
+    def reload(self, plans: list[dict[str, Any]]) -> None:
+        self.stop()
+        self.plans.clear()
+        self.load(plans)
+        self.start()
+
+    def force(self, plan_id: str, block_id: str, port: str, value: Any) -> None:
+        """Force an output; ``value`` None releases it."""
+        rt = self._runtime(plan_id)
+        try:
+            if value is None:
+                rt.release(block_id, port)
+            else:
+                rt.force(block_id, port, value)
+        except EngineError as err:
+            if block_id in rt.blocks and port in type(rt.blocks[block_id]).outputs:
+                self._fail(self.plans[plan_id], err)
+            raise
+
+    def _runtime(self, plan_id: str) -> Runtime:
+        rt = self.get(plan_id).runtime
+        if rt is None:
+            raise EngineError(f"plan {plan_id!r} is not running")
+        return rt
+
+    def snapshot(self, plan_id: str) -> dict[str, Any]:
+        """Live values (``"block.port": value``), block status and forces of a plan."""
+        state = self.get(plan_id)
+        rt = state.runtime
+        out: dict[str, Any] = {**state.summary(), "values": {}, "blocks": {}, "forces": {}}
+        if rt is not None:
+            out["values"] = {f"{b}.{p}": v for (b, p), v in rt.values.items()}
+            out["blocks"] = dict(rt.status)
+            out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}
+        return out
