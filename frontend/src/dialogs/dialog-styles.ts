@@ -6,6 +6,12 @@ export const dialogStyles = css`
   :host { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
     background: color-mix(in srgb, #000 35%, transparent); animation: fade 0.12s ease-out;
     font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+  :host(.ghost) { background: transparent; }
+  :host(.ghost) .card { opacity: 0.5; }
+  header { cursor: move; user-select: none; }
+  header .grow { flex: 1; }
+  header .ghost-btn { height: 28px; padding: 0 9px; font-size: 15px; }
+  header .ghost-btn.on { background: var(--yaac-accent); color: #fff; }
   @keyframes fade { from { opacity: 0; } }
   .card { display: flex; flex-direction: column; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 48px);
     border-radius: 16px; background: var(--yaac-surface); box-shadow: 0 24px 64px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }

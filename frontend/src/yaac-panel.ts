@@ -402,7 +402,14 @@ export class YaacPanel extends LitElement {
     const entry = b && ed.model.catalog.get(b.type);
     if (!b || !entry) return "";
     const wired = new Set(ed.model.plan.wires.filter((w) => w.to[0] === b.id).map((w) => w.to[1]));
-    return html`<yaac-block-dialog .block=${b} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}}
+    const liveInputs: Record<string, number | undefined> = {};
+    if (this.live) {
+      for (const w of ed.model.plan.wires.filter((x) => x.to[0] === b.id)) {
+        const v = this.live.value(w.from[0], w.from[1]);
+        if (typeof v === "number") liveInputs[w.to[1]] = v;
+      }
+    }
+    return html`<yaac-block-dialog .block=${b} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
         const changed = ed.updateBlock(b.id, e.detail);

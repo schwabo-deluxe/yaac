@@ -1,12 +1,15 @@
 /** Parameter dialog generated from the catalog: params, input constants, entity picker and comment. */
 
-import { html, LitElement, nothing } from "lit";
+import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
+import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
+import "../widgets/yaac-scale-chart";
+import type { ScaleCfg } from "../model/scale";
 
 export interface BlockDialogResult {
   params: Record<string, Value>;
@@ -15,12 +18,14 @@ export interface BlockDialogResult {
   hand: Record<string, HandEntry>;
 }
 
-export class YaacBlockDialog extends LitElement {
+export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) block!: BlockData;
   @property({ attribute: false }) entry!: CatalogEntry;
   /** Inputs driven by a wire (their constant is shown disabled). */
   @property({ attribute: false }) wired: Set<string> = new Set();
   @property({ attribute: false }) states: HassStates = {};
+  /** Live values of the block inputs (online mode). */
+  @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
 
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
@@ -217,6 +222,26 @@ export class YaacBlockDialog extends LitElement {
       })}`;
   }
 
+  /** Current (unsaved) SCALE settings; wired limits use their live value if known. */
+  private scaleCfg(): ScaleCfg {
+    const num = (k: string): number => {
+      const live = this.liveInputs[k];
+      if (this.wired.has(k) && typeof live === "number") return live;
+      const f = this.fields.find((x) => x.key === k);
+      const r = f ? parseField(f, this.raw[k]) : null;
+      const v = r?.ok && typeof r.value === "number" ? r.value : Number(f?.default ?? 0);
+      return Number.isFinite(v) ? v : 0;
+    };
+    return { x0: num("IN_MIN"), x1: num("IN_MAX"), y0: num("OUT_MIN"), y1: num("OUT_MAX"), clamp: !!this.raw.clamp };
+  }
+
+  private renderScale() {
+    const live = this.liveInputs.IN;
+    return html`<h3>Kennlinie</h3>
+      <yaac-scale-chart .cfg=${this.scaleCfg()} .live=${typeof live === "number" ? live : undefined}></yaac-scale-chart>
+      <div class="help">Maus über das Diagramm: IN → OUT. ${typeof live === "number" ? "Grüner Punkt: aktueller Wert." : ""}</div>`;
+  }
+
   private warning(): string | null {
     return this.entry.type === "FORECAST" ? forecastWarning(this.states, this.raw) : null;
   }
@@ -229,16 +254,17 @@ export class YaacBlockDialog extends LitElement {
     const inputs = this.fields.filter((f) => f.input);
     const invalid = res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
     return html`
-      <div class="card" tabindex="-1" role="dialog" aria-label="Eigenschaften ${this.block.id}" @pointerdown=${(ev: Event) => ev.stopPropagation()}>
-        <header>
+      <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label="Eigenschaften ${this.block.id}" @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+        <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.block.id} · ${e.type}</div></div>
-        </header>
+        <span class="grow"></span>${this.ghostButton()}</header>
         <div class="body">
           ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${e.type === "SCALE" ? this.renderScale() : nothing}
           ${this.renderExpose()}
           ${this.renderHand()}
           <h3>${e.type === "NOTE" ? "Text" : "Kommentar"}</h3>

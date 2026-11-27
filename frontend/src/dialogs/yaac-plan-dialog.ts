@@ -1,12 +1,13 @@
 /** Plan settings: name, mode, cycle time, enabled. */
 
-import { html, LitElement, nothing } from "lit";
+import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { parseNumber, validateSettings, type PlanSettings } from "../model/params";
 import type { PlanData } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
+import { YaacDialogBase } from "./yaac-dialog-base";
 
-export class YaacPlanDialog extends LitElement {
+export class YaacPlanDialog extends YaacDialogBase {
   @property({ attribute: false }) plan!: PlanData;
   /** Plan exists in the backend (new plans always start disabled). */
   @property({ type: Boolean }) saved = false;
@@ -56,8 +57,8 @@ export class YaacPlanDialog extends LitElement {
     const errors = validateSettings(this.values);
     const text = (set: (v: string) => void) => (e: Event) => set((e.target as HTMLInputElement).value);
     return html`
-      <div class="card" tabindex="-1" role="dialog" aria-label="Planeinstellungen" @pointerdown=${(e: Event) => e.stopPropagation()}>
-        <header><div><h2>Planeinstellungen</h2><div class="sub">${this.plan.id}</div></div></header>
+      <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label="Planeinstellungen" @pointerdown=${(e: Event) => e.stopPropagation()}>
+        <header @pointerdown=${this.onHeaderDown}><div><h2>Planeinstellungen</h2><div class="sub">${this.plan.id}</div></div><span class="grow"></span>${this.ghostButton()}</header>
         <div class="body">
           <div class="row"><label>Name</label><div>
             <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${errors.name ? "bad" : ""} .value=${this.name} @input=${text((v) => (this.name = v))} />
