@@ -73,6 +73,8 @@ class Block:
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
+    #: set by the runtime; time-of-day blocks read the wall clock from it
+    clock: Any = None
 
     def __init__(
         self,
@@ -101,6 +103,11 @@ class Block:
         if cls.variadic is None:
             return cls.inputs
         return dict(list(cls.inputs.items())[: cls.input_count(params)])
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        """Extra parameter checks (messages without block id); default none."""
+        return []
 
     def schedule(self, seconds: float) -> None:
         """Wake this block (re-execute) after ``seconds``; replaces a pending wake-up."""

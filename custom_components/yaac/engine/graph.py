@@ -329,6 +329,9 @@ def validate(plan: Plan) -> list[str]:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
             elif (opts := cls.meta.get(key, {}).get("options")) and val not in opts:
                 errors.append(f"block {b.id!r}: {key!r} must be one of {', '.join(map(str, opts))}")
+        errors.extend(
+            f"block {b.id!r}: {msg}" for msg in cls.check_params({**cls.params, **b.params})
+        )
         for port in b.expose:
             if port not in cls.outputs:
                 errors.append(f"block {b.id!r}: cannot expose {port!r} (no output)")

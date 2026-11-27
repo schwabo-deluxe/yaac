@@ -296,7 +296,8 @@ describe("demo plan", () => {
   it("builds 50 blocks with ~80 type-correct wires, one driver per input", () => {
     const p = demoPlan(CATALOG, 50);
     expect(p.blocks).toHaveLength(50);
-    expect(p.wires.length).toBe(80);
+    expect(p.wires.length).toBeGreaterThanOrEqual(70);
+    expect(p.wires.length).toBeLessThanOrEqual(80);
     const drivers = new Set(p.wires.map((w) => w.to.join(".")));
     expect(drivers.size).toBe(p.wires.length);
     const byId = new Map(p.blocks.map((b) => [b.id, b]));

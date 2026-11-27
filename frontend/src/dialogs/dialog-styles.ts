@@ -27,6 +27,8 @@ export const dialogStyles = css`
   .row > label { padding-top: 8px; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
   .row .unit { color: var(--yaac-muted); font-weight: 400; }
   .help { margin-top: 4px; font-size: 12px; color: var(--yaac-muted); line-height: 1.35; }
+  .program .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+  .program .prow input { min-width: 0; }
   .err { margin-top: 4px; font-size: 12px; color: var(--yaac-error); }
   .warn { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.35;
     background: color-mix(in srgb, var(--yaac-real) 16%, transparent); color: var(--yaac-text); }

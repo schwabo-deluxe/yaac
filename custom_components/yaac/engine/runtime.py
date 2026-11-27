@@ -68,6 +68,7 @@ class Runtime:
             assert cls is not None  # checked by validate
             bid = spec.id
             block = cls(bid, spec.params, self._scheduler_for(bid))
+            block.clock = self.clock
             self.blocks[bid] = block
             consts: dict[str, Value] = {}
             for port, ptype in block.in_ports.items():

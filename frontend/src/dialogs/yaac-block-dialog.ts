@@ -10,6 +10,7 @@ import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
 import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
+import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 
 export interface BlockDialogResult {
   params: Record<string, Value>;
@@ -138,6 +139,23 @@ export class YaacBlockDialog extends YaacDialogBase {
       const list = `sg-${f.key}`;
       return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list=${list} .value=${String(v)} @input=${text} />
         <datalist id=${list}>${f.meta.suggest.map((a) => html`<option value=${a}></option>`)}</datalist>`;
+    }
+    if (f.kind === "text" && f.key === "PROGRAM") {
+      const rows = parseProgram(String(v));
+      const put = (i: number, k: keyof ProgramRow, val: string) =>
+        this.set(f.key, formatProgram(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r))));
+      const cell = (i: number, k: keyof ProgramRow, ph: string, w: string) => html`<input autocomplete="off" data-1p-ignore data-lpignore="true"
+        type="text" style="width:${w}" placeholder=${ph} .value=${rows[i][k]} @change=${(e: Event) => put(i, k, (e.target as HTMLInputElement).value)} />`;
+      return html`<div class="program">
+        ${rows.map(
+          (_, i) => html`<div class="prow">
+            ${cell(i, "days", "täglich", "7em")} ${cell(i, "time", "06:00", "4.5em")} = ${cell(i, "value", "0", "4em")}
+            <button type="button" title="Zeile löschen" @click=${() => this.set(f.key, formatProgram(rows.filter((_, j) => j !== i)))}>✕</button>
+          </div>`,
+        )}
+        <button type="button" @click=${() => this.set(f.key, formatProgram([...rows, { days: "Mo-Fr", time: "12:00", value: "0" }]))}>+ Schaltpunkt</button>
+        ${error ? html`<input type="text" class="bad" .value=${String(v)} @input=${text} />` : nothing}
+      </div>`;
     }
     if (f.kind === "text" && f.key === "attribute") {
       const entity = String(this.raw.entity_id ?? "");

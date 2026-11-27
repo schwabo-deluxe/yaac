@@ -151,6 +151,38 @@
   "meta": {}
  },
  {
+  "type": "CLOCK",
+  "category": "timer",
+  "symbol": "UHR",
+  "color": "#e91e63",
+  "doc": "Local time: HOUR as decimal hours (6.5 = 06:30), WDAY 1 = Monday … 7 = Sunday.",
+  "title": "Uhrzeit",
+  "desc": "Aktuelle Ortszeit (Zeitzone aus Home Assistant) als Zahlen für eigene Vergleiche.",
+  "port_desc": {
+   "HOUR": "Uhrzeit in Stunden mit Nachkommastellen, 6,5 = 06:30",
+   "WDAY": "Wochentag, 1 = Montag … 7 = Sonntag",
+   "WEEKEND": "Wahr am Samstag und Sonntag",
+   "step_s": "Aktualisierung in Sekunden"
+  },
+  "inputs": {},
+  "outputs": {
+   "HOUR": "REAL",
+   "WDAY": "REAL",
+   "WEEKEND": "BOOL"
+  },
+  "params": {
+   "step_s": 60.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "step_s": {
+    "unit": "s",
+    "min": 0.01,
+    "desc": "update interval while moving"
+   }
+  }
+ },
+ {
   "type": "CONST",
   "category": "io",
   "symbol": "K",
@@ -1226,6 +1258,30 @@
   "meta": {}
  },
  {
+  "type": "SCHEDULE",
+  "category": "timer",
+  "symbol": "PROG",
+  "color": "#e91e63",
+  "doc": "Weekly program: each switching point sets OUT from its time on, e.g. ``Mo-Fr 06:30=21``.",
+  "title": "Wochenprogramm",
+  "desc": "Schaltpunkte „Tage Uhrzeit=Wert“, durch ; getrennt, z. B. Mo-Fr 06:30=21; Mo-Fr 22:00=18; Sa,So 08:00=21. OUT hat den Wert des zuletzt erreichten Schaltpunkts, Q ist wahr bei Wert ≠ 0.",
+  "port_desc": {
+   "OUT": "Wert des zuletzt erreichten Schaltpunkts",
+   "Q": "Wahr, wenn OUT ≠ 0",
+   "PROGRAM": "Schaltpunkte, z. B. Mo-Fr 06:30=21; 22:00=18 (ohne Tage = täglich)"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL",
+   "Q": "BOOL"
+  },
+  "params": {
+   "PROGRAM": "Mo-Fr 06:00=1; Mo-Fr 22:00=0; Sa-So 08:00=1; Sa-So 23:00=0"
+  },
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
   "type": "SEL",
   "category": "select",
   "symbol": "SEL",
@@ -1312,6 +1368,70 @@
    "OUT": "REAL"
   },
   "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SUN",
+  "category": "timer",
+  "symbol": "SONNE",
+  "color": "#e91e63",
+  "doc": "DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation.",
+  "title": "Sonne",
+  "desc": "Sonnenstand am Home-Assistant-Standort. DAY ist zwischen Sonnenaufgang und -untergang wahr, jeweils um den Versatz verschoben (negativ = früher).",
+  "port_desc": {
+   "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
+   "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
+   "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
+   "SET": "Sonnenuntergang heute in Stunden",
+   "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
+   "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
+   "step_s": "Aktualisierung von ELEV in Sekunden"
+  },
+  "inputs": {},
+  "outputs": {
+   "DAY": "BOOL",
+   "ELEV": "REAL",
+   "RISE": "REAL",
+   "SET": "REAL"
+  },
+  "params": {
+   "RISE_OFFSET_MIN": 0.0,
+   "SET_OFFSET_MIN": 0.0,
+   "step_s": 300.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "step_s": {
+    "unit": "s",
+    "min": 0.01,
+    "desc": "update interval while moving"
+   }
+  }
+ },
+ {
+  "type": "TIME_WINDOW",
+  "category": "timer",
+  "symbol": "ZEIT",
+  "color": "#e91e63",
+  "doc": "Q is true from ON to OFF on the given days; OFF before ON runs over midnight.",
+  "title": "Zeitfenster",
+  "desc": "Q ist von EIN bis AUS wahr, nur an den gewählten Tagen. Liegt AUS vor EIN (z. B. 22:00–06:00), läuft das Fenster über Mitternacht; der Tag zählt ab EIN. EIN = AUS: ganzer Tag.",
+  "port_desc": {
+   "Q": "Ausgang",
+   "ON": "Einschaltzeit, z. B. 06:00",
+   "OFF": "Ausschaltzeit, z. B. 22:00",
+   "DAYS": "Tage, z. B. Mo-Fr oder Sa,So; leer = täglich"
+  },
+  "inputs": {},
+  "outputs": {
+   "Q": "BOOL"
+  },
+  "params": {
+   "ON": "06:00",
+   "OFF": "22:00",
+   "DAYS": ""
+  },
   "input_defaults": {},
   "meta": {}
  },

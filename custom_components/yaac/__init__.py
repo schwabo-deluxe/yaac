@@ -34,13 +34,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.core import CoreState, callback
     from homeassistant.helpers.dispatcher import async_dispatcher_send
     from homeassistant.helpers.storage import Store
+    from homeassistant.util import dt as dt_util
 
     from . import websocket
+    from .engine import calendar
     from .engine.clock import SystemClock
     from .engine.manager import Manager
     from .exposed import SIGNAL_PLANS_CHANGED
     from .ha_io import HassIO
 
+    calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
     stored = await store.async_load() or {}
     data: dict[str, Any] = {"store": store, "snippets": list(stored.get("snippets", []))}

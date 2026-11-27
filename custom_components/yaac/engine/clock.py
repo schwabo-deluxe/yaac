@@ -28,6 +28,10 @@ class SystemClock:
         except RuntimeError:
             return time.monotonic()
 
+    def wall(self) -> float:
+        """Epoch seconds (for time-of-day blocks)."""
+        return time.time()
+
     def call_later(self, delay: float, callback: Callable[[], None]) -> Timer:
         return asyncio.get_running_loop().call_later(max(delay, 0.0), callback)
 
@@ -49,6 +53,10 @@ class FakeClock:
         self._seq = itertools.count()
 
     def now(self) -> float:
+        return self._now
+
+    def wall(self) -> float:
+        """Fake time doubles as epoch seconds (replay starts at the real ``t0``)."""
         return self._now
 
     def call_later(self, delay: float, callback: Callable[[], None]) -> Timer:

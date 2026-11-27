@@ -4,7 +4,7 @@ version = "0.9.0"
 requires-python = ">=3.12"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "ruff", "mypy", "pytest-homeassistant-custom-component"]
+dev = ["pytest", "pytest-cov", "ruff", "mypy", "pytest-homeassistant-custom-component", "tzdata"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
