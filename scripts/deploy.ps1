@@ -1,4 +1,4 @@
-# Deploy YAAC to the test HA via SSH/SCP. Usage: .\scripts\deploy.ps1 [-NoBuild] [-Restart]
+﻿# Deploy YAAC to the test HA via SSH/SCP. Usage: .\scripts\deploy.ps1 [-NoBuild] [-Restart]
 param([switch]$NoBuild, [switch]$Restart)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -11,7 +11,7 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object {
 }
 $key = $cfg.HA_SSH_KEY -replace '^~', $env:USERPROFILE
 $target = "$($cfg.HA_SSH_USER)@$($cfg.HA_HOST)"
-$sshOpts = @("-i", $key, "-p", $cfg.HA_SSH_PORT, "-o", "StrictHostKeyChecking=accept-new")
+$sshOpts = @("-i", $key, "-p", $cfg.HA_SSH_PORT, "-o", "StrictHostKeyChecking=accept-new", "-o", "Ciphers=aes256-gcm@openssh.com")
 $dest = "$($cfg.HA_CONFIG_DIR)/custom_components/yaac"
 
 if (-not $NoBuild) {
@@ -27,16 +27,20 @@ $pyHash = [BitConverter]::ToString([Security.Cryptography.SHA1]::Create().Comput
 $stateFile = Join-Path $root ".deploy-pyhash"
 $pyChanged = (-not (Test-Path $stateFile)) -or ((Get-Content $stateFile) -ne $pyHash)
 
-# tar over ssh: replaces the target dir contents (mirror)
+# scp: replaces the target dir contents (mirror)
 ssh @sshOpts $target "rm -rf '$dest' && mkdir -p '$dest'"
-tar -C custom_components/yaac --exclude=__pycache__ -cf - . | ssh @sshOpts $target "tar -C '$dest' -xf -"
+Get-ChildItem custom_components\yaac -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+$scpOpts = @("-i", $key, "-P", $cfg.HA_SSH_PORT, "-o", "Ciphers=aes256-gcm@openssh.com", "-r")
+$items = Get-ChildItem custom_components\yaac | ForEach-Object FullName
+scp @scpOpts @items "${target}:${dest}/"
 if ($LASTEXITCODE) { throw "Upload fehlgeschlagen" }
 Write-Host "Deploy ok -> $target`:$dest"
 
 if ($pyChanged -or $Restart) {
   $pyHash | Set-Content $stateFile
-  if ($cfg.HA_TOKEN) {
-    Invoke-RestMethod -Method Post -Uri "$($cfg.HA_URL)/api/services/homeassistant/restart" -Headers @{Authorization = "Bearer $($cfg.HA_TOKEN)"} | Out-Null
-    Write-Host "HA-Neustart ausgelöst (Python geändert)"
-  } else { Write-Host "Python geändert: HA bitte manuell neu starten (HA_TOKEN fehlt)" }
-} else { Write-Host "Nur Frontend geändert: Panel im Browser neu laden" }
+  ssh @sshOpts $target 'ha core restart'
+  Write-Host 'HA-Neustart ausgeloest (Python geaendert)'
+} else { Write-Host "Nur Frontend geÃ¤ndert: Panel im Browser neu laden" }
+
+
+
