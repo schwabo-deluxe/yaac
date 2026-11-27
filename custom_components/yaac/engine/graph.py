@@ -29,6 +29,8 @@ class BlockSpec:
     params: dict[str, Any] = field(default_factory=dict)
     neg: list[str] = field(default_factory=list)  # negated BOOL inputs
     comment: str = ""  # editor note shown under the block, ignored by the engine
+    # outputs published as HA sensors: {port: {"name": str, "unit": str}}
+    expose: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -73,6 +75,10 @@ class Plan:
                         params=dict(b.get("params", {})),
                         neg=[str(n) for n in b.get("neg", [])],
                         comment=str(b.get("comment") or ""),
+                        expose={
+                            str(port): {k: str(v) for k, v in (meta or {}).items() if k in ("name", "unit") and v}
+                            for port, meta in (b.get("expose") or {}).items()
+                        },
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -119,6 +125,8 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
         out["neg"] = list(b.neg)
     if b.comment:
         out["comment"] = b.comment
+    if b.expose:
+        out["expose"] = {p: dict(m) for p, m in b.expose.items()}
     return out
 
 
@@ -286,6 +294,9 @@ def validate(plan: Plan) -> list[str]:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
             elif (opts := cls.meta.get(key, {}).get("options")) and val not in opts:
                 errors.append(f"block {b.id!r}: {key!r} must be one of {', '.join(map(str, opts))}")
+        for port in b.expose:
+            if port not in cls.outputs:
+                errors.append(f"block {b.id!r}: cannot expose {port!r} (no output)")
         for port in b.neg:
             if ins.get(port) is not PortType.BOOL:
                 errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")

@@ -477,7 +477,8 @@ export class Editor {
     if (!b) return false;
     const same =
       (patch.params === undefined || JSON.stringify(patch.params) === JSON.stringify(b.params)) &&
-      (patch.comment === undefined || patch.comment === (b.comment ?? ""));
+      (patch.comment === undefined || patch.comment === (b.comment ?? "")) &&
+      (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {}));
     if (same) return false;
     this.history.run(new UpdateBlock(id, patch));
     return true;

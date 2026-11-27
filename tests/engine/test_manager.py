@@ -329,3 +329,28 @@ def test_migrate_and_catalog_meta() -> None:
     assert entry["doc"].startswith("On-delay")
     out = next(c for c in catalog() if c["type"] == "OUT_REAL")
     assert {"deadband", "min_interval_s", "fallback", "service"} <= set(out["params"])
+
+
+def test_exposures_and_values() -> None:
+    mgr, io, clock, _ = setup()
+    io.states[SRC] = "10"
+    plan = ramp_plan()
+    plan["blocks"][1]["expose"] = {"OUT": {"name": "Rampe", "unit": "°C"}, "BUSY": {}}
+    mgr.start()
+    mgr.save(plan)
+    exp = {e["key"]: e for e in mgr.exposures()}
+    assert set(exp) == {"p.r.OUT", "p.r.BUSY"}
+    assert (exp["p.r.OUT"]["name"], exp["p.r.OUT"]["unit"], exp["p.r.OUT"]["type"]) == ("Rampe", "°C", "REAL")
+    assert (exp["p.r.BUSY"]["name"], exp["p.r.BUSY"]["type"]) == ("Ramp r BUSY", "BOOL")
+    assert mgr.value("p", "r", "OUT") is None  # stopped
+    mgr.set_enabled("p", True)
+    assert mgr.value("p", "r", "OUT") == 10.0
+    assert mgr.get("p").data["blocks"][1]["expose"]["OUT"] == {"name": "Rampe", "unit": "°C"}
+
+
+def test_expose_unknown_port_rejected() -> None:
+    mgr, *_ = setup()
+    plan = ramp_plan()
+    plan["blocks"][1]["expose"] = {"NOPE": {}}
+    with pytest.raises(ValidationError, match="cannot expose"):
+        mgr.save(plan)

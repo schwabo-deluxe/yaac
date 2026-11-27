@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
+PLATFORMS = ["sensor", "binary_sensor"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 
 
@@ -31,11 +32,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.components import panel_custom
     from homeassistant.components.http import StaticPathConfig
     from homeassistant.core import CoreState, callback
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
     from homeassistant.helpers.storage import Store
 
     from . import websocket
     from .engine.clock import SystemClock
     from .engine.manager import Manager
+    from .exposed import SIGNAL_PLANS_CHANGED
     from .ha_io import HassIO
 
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
@@ -45,6 +48,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @callback
     def save_later(_plan_id: str) -> None:
         store.async_delay_save(lambda: {"plans": manager.dump()}, 1)
+        async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
     manager = Manager(
         SystemClock(),
@@ -72,6 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.services.async_register(DOMAIN, "reload", reload_service)
     websocket.async_register(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_updated))
 
     version = await hass.async_add_executor_job(_frontend_hash)
@@ -108,6 +113,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     frontend.async_remove_panel(hass, PANEL_URL)
     hass.services.async_remove(DOMAIN, "reload")
+    await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     data = hass.data.pop(DOMAIN, None)
     if data:
         if "unsub_start" in data and not data["manager"].started:

@@ -51,6 +51,13 @@ export interface BlockData {
   neg?: string[];
   /** Editor note shown under the block; the engine ignores it. */
   comment?: string;
+  /** Outputs published as HA sensors (port -> optional name/unit). */
+  expose?: Record<string, ExposeMeta>;
+}
+
+export interface ExposeMeta {
+  name?: string;
+  unit?: string;
 }
 
 export interface WireData {

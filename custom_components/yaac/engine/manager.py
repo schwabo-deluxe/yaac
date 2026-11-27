@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, _In, _Out
 from .clock import Clock
 from .graph import Plan, ValidationError, check, migrate
@@ -352,6 +353,42 @@ class Manager:
         if rt is None:
             raise EngineError(f"plan {plan_id!r} is not running")
         return rt
+
+    def exposures(self) -> list[dict[str, Any]]:
+        """Outputs published as HA sensors, over all valid plans (also stopped ones).
+
+        Each item: ``key`` (stable, ``plan.block.port``), ``plan_id``, ``block_id``, ``port``,
+        ``type`` ("BOOL"/"REAL"/"INT"), ``name`` and ``unit``.
+        """
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                for port, meta in spec.expose.items():
+                    if cls is None or port not in cls.outputs:
+                        continue
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.{port}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": port,
+                            "type": cls.outputs[port].value,
+                            "name": meta.get("name") or f"{plan.name or plan.id} {spec.id} {port}",
+                            "unit": meta.get("unit", ""),
+                        }
+                    )
+        return out
+
+    def value(self, plan_id: str, block_id: str, port: str) -> Value:
+        """Current output value; None when the plan is not running or unknown."""
+        state = self.plans.get(plan_id)
+        if state is None or state.runtime is None:
+            return None
+        return state.runtime.values.get((block_id, port))
 
     def snapshot(self, plan_id: str) -> dict[str, Any]:
         """Live values (``"block.port": value``), block status and forces of a plan."""

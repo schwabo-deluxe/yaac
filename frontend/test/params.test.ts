@@ -109,9 +109,22 @@ describe("block properties and constants", () => {
     expect("comment" in ed.model.block("ton")!).toBe(false);
   });
 
+  it("sets and undoes sensor exposure", () => {
+    const ed = editor();
+    expect(ed.updateBlock("ton", { expose: { Q: { name: "Nachlauf aktiv" } } })).toBe(true);
+    expect(ed.model.block("ton")!.expose).toEqual({ Q: { name: "Nachlauf aktiv" } });
+    expect(ed.updateBlock("ton", { expose: { Q: { name: "Nachlauf aktiv" } } })).toBe(false);
+    ed.updateBlock("ton", { expose: {} });
+    expect("expose" in ed.model.block("ton")!).toBe(false);
+    ed.undo();
+    expect(ed.model.block("ton")!.expose).toEqual({ Q: { name: "Nachlauf aktiv" } });
+    ed.undo();
+    expect(ed.model.block("ton")!.expose).toBeUndefined();
+  });
+
   it("ignores updates that change nothing", () => {
     const ed = editor();
-    expect(ed.updateBlock("ton", { params: {}, comment: "" })).toBe(false);
+    expect(ed.updateBlock("ton", { params: {}, comment: "", expose: {} })).toBe(false);
     expect(ed.history.canUndo).toBe(false);
   });
 

@@ -4,13 +4,14 @@ import { html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
-import { N_INPUTS, type BlockData, type CatalogEntry, type Value } from "../model/types";
+import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import "./yaac-entity-picker";
 
 export interface BlockDialogResult {
   params: Record<string, Value>;
   comment: string;
+  expose: Record<string, ExposeMeta>;
 }
 
 export class YaacBlockDialog extends LitElement {
@@ -22,6 +23,7 @@ export class YaacBlockDialog extends LitElement {
 
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
+  @state() private expose: Record<string, ExposeMeta> = {};
   private fields: ParamField[] = [];
 
   static styles = dialogStyles;
@@ -41,6 +43,7 @@ export class YaacBlockDialog extends LitElement {
     }
     this.raw = raw;
     this.comment = this.block.comment ?? "";
+    this.expose = structuredClone(this.block.expose ?? {});
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -73,7 +76,14 @@ export class YaacBlockDialog extends LitElement {
         if (f.key in this.block.params) params[f.key] = this.block.params[f.key];
       } else if (r.ok && r.value !== undefined) params[f.key] = r.value;
     }
-    const detail: BlockDialogResult = { params, comment: this.comment.trim() };
+    const expose: Record<string, ExposeMeta> = {};
+    for (const [port, m] of Object.entries(this.expose)) {
+      const meta: ExposeMeta = {};
+      if (m.name?.trim()) meta.name = m.name.trim();
+      if (m.unit?.trim()) meta.unit = m.unit.trim();
+      expose[port] = meta;
+    }
+    const detail: BlockDialogResult = { params, comment: this.comment.trim(), expose };
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
 
@@ -135,6 +145,37 @@ export class YaacBlockDialog extends LitElement {
     </div>`;
   }
 
+  private setExpose(port: string, meta: ExposeMeta | null): void {
+    const next = { ...this.expose };
+    if (meta) next[port] = meta;
+    else delete next[port];
+    this.expose = next;
+  }
+
+  /** Outputs published as HA sensors: checkbox, optional name and unit (unit only for numbers). */
+  private renderExpose() {
+    const outs = Object.entries(this.entry.outputs);
+    if (!outs.length || this.entry.type.startsWith("OUT_")) return nothing;
+    const field = (port: string, key: "name" | "unit", ph: string) => html`<input autocomplete="off" data-1p-ignore data-lpignore="true"
+      type="text" .value=${this.expose[port]?.[key] ?? ""} placeholder=${ph}
+      @input=${(ev: Event) => this.setExpose(port, { ...this.expose[port], [key]: (ev.target as HTMLInputElement).value })} />`;
+    return html`<h3>Als HA-Sensor freigeben</h3>
+      ${outs.map(([port, type]) => {
+        const on = port in this.expose;
+        return html`<div class="row">
+          <label class="check"><input type="checkbox" .checked=${on}
+            @change=${(ev: Event) => this.setExpose(port, (ev.target as HTMLInputElement).checked ? {} : null)} />${port}</label>
+          <div>
+            ${on
+              ? html`${field(port, "name", "Name (leer = Plan, Baustein, Ausgang)")}
+                  ${type === "BOOL" ? nothing : field(port, "unit", "Einheit, z. B. °C")}
+                  <div class="help">${type === "BOOL" ? "binary_sensor" : "sensor"}, Entität-ID folgt dem Namen</div>`
+              : html`<div class="help">${type}</div>`}
+          </div>
+        </div>`;
+      })}`;
+  }
+
   private warning(): string | null {
     return this.entry.type === "FORECAST" ? forecastWarning(this.states, this.raw) : null;
   }
@@ -157,6 +198,7 @@ export class YaacBlockDialog extends LitElement {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${params.length ? html`<h3>Parameter</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>Konstanten an Eingängen</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${this.renderExpose()}
           <h3>Kommentar</h3>
           <textarea rows="2" placeholder="Wird unter dem Baustein angezeigt" .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
