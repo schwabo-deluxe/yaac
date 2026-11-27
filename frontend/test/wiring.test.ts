@@ -173,6 +173,78 @@ describe("wire gestures", () => {
   });
 });
 
+describe("branches (Abzweigungen)", () => {
+  it("routes one net over a shared bus with a junction; manual x is clamped", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    const w = [
+      { a: { x: 0, y: 0 }, b: { x: 200, y: 0 }, net: "a" },
+      { a: { x: 0, y: 0 }, b: { x: 300, y: 100 }, net: "a" },
+    ];
+    const r = routeNets(w);
+    expect(r.routes[1][1].x).toBe(r.routes[0][1]?.x ?? r.routes[1][1].x);
+    expect(r.junctions).toEqual([{ x: r.routes[1][1].x, y: 0, net: "a" }]);
+    const m = routeNets(w.map((x) => ({ ...x, x: 500 })));
+    expect(m.routes[1][1].x).toBeLessThan(200);
+  });
+
+  it("click on a wire selects it, dragging it branches from its source", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "o")!.y = 150;
+    const ed = new Editor(p, cat);
+    const line = ed.layout().lines[0];
+    const mid = ed.viewport.toScreen({ x: line.pts[1].x, y: (line.pts[1].y + line.pts[2].y) / 2 });
+    ed.pointerDown({ kind: "wire", key: line.key }, mid);
+    ed.pointerUp();
+    expect(ed.wireSelection.has(line.key)).toBe(true);
+    expect(ed.model.plan.wires).toHaveLength(1);
+
+    ed.pointerDown({ kind: "wire", key: line.key }, mid);
+    const dst = at(ed, "o", "IN", "in");
+    ed.pointerMove({ x: mid.x + 20, y: mid.y });
+    ed.pointerMove(dst);
+    expect(ed.wirePreview?.ok).toBe(true);
+    ed.pointerUp();
+    expect(ed.model.plan.wires.map(wireKey)).toEqual(["a.OUT>n.IN1", "a.OUT>o.IN"]);
+    expect(ed.layout().junctions.length).toBeGreaterThan(0);
+  });
+
+  it("dragging from a free input onto a wire branches that wire's net", () => {
+    const ed = new Editor(plan(), cat);
+    const line = ed.layout().lines[0];
+    const onWire = ed.viewport.toScreen(line.pts[1]);
+    ed.pointerDown({ kind: "port", id: "o", port: "IN", dir: "in" }, at(ed, "o", "IN", "in"));
+    ed.pointerMove({ x: onWire.x + 30, y: onWire.y + 30 });
+    ed.pointerMove({ x: onWire.x + 2, y: onWire.y });
+    expect(ed.wirePreview?.ok).toBe(true);
+    ed.pointerUp();
+    expect(ed.model.plan.wires.map(wireKey)).toContain("a.OUT>o.IN");
+  });
+
+  it("dragging a junction moves the bus of the whole net, undo and reset work", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "o")!.y = 150;
+    p.wires.push({ from: ["a", "OUT"], to: ["o", "IN"] });
+    const ed = new Editor(p, cat);
+    const j = ed.layout().junctions[0];
+    expect(j).toBeDefined();
+    const s = ed.viewport.toScreen(j);
+    ed.pointerDown({ kind: "junction", net: "a.OUT" }, s);
+    ed.pointerMove({ x: s.x + 40, y: s.y });
+    expect(ed.layout().junctions[0].x).toBe(j.x + 40);
+    ed.pointerUp();
+    expect(ed.model.plan.wires.every((w) => w.x === j.x + 40)).toBe(true);
+    // a new wire of that net inherits the bus position
+    ed.model.plan.blocks.push({ id: "o2", type: "OUT_BOOL", x: 600, y: 200, params: {} });
+    const res = checkConnection(ed.model, port(ed.model, "a", "OUT", "out"), port(ed.model, "o2", "IN", "in"));
+    expect(res.ok && res.wire.x).toBe(j.x + 40);
+    ed.history.undo();
+    expect(ed.model.plan.wires.some((w) => w.x !== undefined)).toBe(false);
+    ed.history.redo();
+    ed.resetBus("a.OUT");
+    expect(ed.model.plan.wires.some((w) => w.x !== undefined)).toBe(false);
+  });
+});
+
 describe("acceptance: save and reload through the mock is identical", () => {
   it("round-trips a plan built with the editor", async () => {
     const api = new MockApi([]);

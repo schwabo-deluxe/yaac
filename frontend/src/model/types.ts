@@ -42,6 +42,8 @@ export interface WireData {
   from: [string, string];
   to: [string, string];
   delay?: boolean;
+  /** Editor layout: x of the shared vertical bus of this net (all wires of a net carry the same value). */
+  x?: number;
 }
 
 export interface PlanData {

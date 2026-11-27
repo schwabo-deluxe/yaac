@@ -4,8 +4,18 @@
  */
 
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
-import { GRID, normalizeRect, ports, snap, type Rect, type XY } from "./geometry";
-import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, type Catalog } from "./plan-model";
+import {
+  GRID,
+  nearestOnPolyline,
+  normalizeRect,
+  ports,
+  routeNets,
+  snap,
+  type Junction,
+  type Rect,
+  type XY,
+} from "./geometry";
+import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type Catalog } from "./plan-model";
 import { Selection } from "./selection";
 import type { PlanData, PortType, WireData } from "./types";
 import {
@@ -13,8 +23,10 @@ import {
   ChangeWires,
   checkConnection,
   driverOf,
+  netKey,
   portAt,
   portType,
+  SetNetX,
   ToggleNegation,
   wireKey,
   type PortDir,
@@ -26,7 +38,23 @@ export type Target =
   | { kind: "block"; id: string }
   | { kind: "port"; id: string; port: string; dir: PortDir }
   | { kind: "wire"; key: string }
+  | { kind: "junction"; net: string }
   | { kind: "canvas" };
+
+export interface LayoutLine {
+  wire: WireData;
+  key: string;
+  net: string;
+  type: PortType | undefined;
+  pts: XY[];
+  /** Source output port (position includes a pending drag). */
+  from: PortHit;
+}
+
+export interface Layout {
+  lines: LayoutLine[];
+  junctions: (Junction & { type: PortType | undefined })[];
+}
 
 /** Wire being drawn: fixed end, free end (snapped to a target port if valid). */
 export interface WirePreview {
@@ -47,6 +75,8 @@ export interface Modifiers {
   ctrl?: boolean;
   /** Middle button or space held: pan instead of select. */
   pan?: boolean;
+  /** Alt-drag on a wire moves its bus instead of branching. */
+  alt?: boolean;
 }
 
 type Gesture =
@@ -54,9 +84,22 @@ type Gesture =
   | { kind: "pan"; last: Point }
   | { kind: "move"; start: Point; dx: number; dy: number; ids: string[] }
   | { kind: "marquee"; start: Point; end: Point; additive: boolean }
+  | { kind: "wirePress"; key: string; start: Point; alt: boolean }
+  | { kind: "bus"; net: string; start: Point; x0: number; x: number }
   | WireGesture;
 
-type WireGesture = { kind: "wire"; fixed: PortHit; detached?: WireData; start: Point; cursor: Point; moved: boolean };
+type WireGesture = {
+  kind: "wire";
+  fixed: PortHit;
+  detached?: WireData;
+  start: Point;
+  cursor: Point;
+  moved: boolean;
+  /** Branch start on an existing wire (preview only). */
+  anchor?: XY;
+};
+
+type DropTarget = { port: PortHit; at: XY };
 
 const PASTE_OFFSET = 2 * GRID;
 
@@ -71,6 +114,8 @@ export class Editor {
   readonly viewport = new Viewport();
   private gesture: Gesture = { kind: "none" };
   private pasteCount = 0;
+  private layoutKey = "";
+  private layoutCache: Layout = { lines: [], junctions: [] };
   private listeners = new Set<() => void>();
 
   constructor(plan: PlanData, catalog: Catalog) {
@@ -115,14 +160,66 @@ export class Editor {
     return g.kind === "wire" && g.moved && g.detached ? g.detached : null;
   }
 
+  /**
+   * Routed wires and junctions for rendering and hit testing, including a pending block drag,
+   * a wire being re-routed (hidden) and a bus being moved. Cached until one of them changes.
+   */
+  layout(): Layout {
+    const g = this.gesture;
+    const drag = this.dragOffset;
+    const hidden = this.detachedWire;
+    const bus = g.kind === "bus" ? g : null;
+    const key = [
+      this.model.version,
+      drag ? `${[...drag.ids].join(",")}:${drag.dx}:${drag.dy}` : "",
+      hidden ? wireKey(hidden) : "",
+      bus ? `${bus.net}:${bus.x}` : "",
+    ].join("|");
+    if (key === this.layoutKey) return this.layoutCache;
+    const at = (id: string) => {
+      const b = this.model.block(id);
+      if (!b) return null;
+      return drag?.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
+    };
+    const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number })[] = [];
+    for (const w of this.model.plan.wires) {
+      if (hidden && sameWire(w, hidden)) continue;
+      const src = at(w.from[0]);
+      const dst = at(w.to[0]);
+      if (!src || !dst) continue;
+      const sp = ports(src, this.model.catalog.get(src.type)).find((p) => p.dir === "out" && p.name === w.from[1]);
+      const dp = ports(dst, this.model.catalog.get(dst.type)).find((p) => p.dir === "in" && p.name === w.to[1]);
+      if (!sp || !dp) continue;
+      const net = netKey(w.from);
+      items.push({
+        wire: w,
+        key: wireKey(w),
+        net,
+        type: portType(this.model, w.from[0], w.from[1], "out"),
+        from: { ...sp, id: src.id },
+        a: sp,
+        b: dp,
+        x: bus && bus.net === net ? bus.x : w.x,
+      });
+    }
+    const { routes, junctions } = routeNets(items);
+    const types = new Map(items.map((it) => [it.net, it.type]));
+    this.layoutKey = key;
+    this.layoutCache = {
+      lines: items.map(({ wire, key, net, type, from }, i) => ({ wire, key, net, type, from, pts: routes[i] })),
+      junctions: junctions.map((j) => ({ ...j, type: types.get(j.net) })),
+    };
+    return this.layoutCache;
+  }
+
   get wirePreview(): WirePreview | null {
     const g = this.gesture;
     if (g.kind !== "wire" || !g.moved) return null;
     const target = this.wireTarget(g);
-    const res = target ? checkConnection(this.model, g.fixed, target, g.detached) : null;
+    const res = target ? checkConnection(this.model, g.fixed, target.port, g.detached) : null;
     return {
-      a: g.fixed,
-      b: target ?? this.viewport.toWorld(g.cursor),
+      a: g.anchor ?? g.fixed,
+      b: target?.at ?? this.viewport.toWorld(g.cursor),
       type: portType(this.model, g.fixed.id, g.fixed.name, g.fixed.dir),
       ok: !!res?.ok,
       reason: res && !res.ok ? res.reason : undefined,
@@ -130,9 +227,24 @@ export class Editor {
     };
   }
 
-  private wireTarget(g: WireGesture): PortHit | null {
+  /** Port under the cursor; for a wire started at an input also an existing wire (= branch of its net). */
+  private wireTarget(g: WireGesture): DropTarget | null {
     const want: PortDir = g.fixed.dir === "out" ? "in" : "out";
-    return portAt(this.model, this.viewport.toWorld(g.cursor), SNAP_PX / this.viewport.scale, want);
+    const p = this.viewport.toWorld(g.cursor);
+    const r = SNAP_PX / this.viewport.scale;
+    const port = portAt(this.model, p, r, want);
+    if (port) return { port, at: port };
+    if (want !== "out") return null;
+    let best: DropTarget | null = null;
+    let bestD = r / 2;
+    for (const l of this.layout().lines) {
+      const { d, q } = nearestOnPolyline(p, l.pts);
+      if (d <= bestD) {
+        bestD = d;
+        best = { port: l.from, at: q };
+      }
+    }
+    return best;
   }
 
   private candidates(g: WireGesture): WirePreview["targets"] {
@@ -168,6 +280,13 @@ export class Editor {
     if (target.kind === "wire") {
       if (!additive) this.selection.clear();
       this.wireSelection.click(target.key, additive);
+      this.gesture = { kind: "wirePress", key: target.key, start: p, alt: !!mod.alt };
+      this.emit();
+      return;
+    }
+    if (target.kind === "junction") {
+      const j = this.layout().junctions.find((x) => x.net === target.net);
+      if (j) this.gesture = { kind: "bus", net: target.net, start: p, x0: j.x, x: j.x };
       this.emit();
       return;
     }
@@ -197,6 +316,11 @@ export class Editor {
     } else if (g.kind === "wire") {
       g.cursor = p;
       g.moved ||= Math.hypot(p.x - g.start.x, p.y - g.start.y) > 3;
+    } else if (g.kind === "wirePress") {
+      if (Math.hypot(p.x - g.start.x, p.y - g.start.y) <= 3) return;
+      this.dragFromWire(g, p);
+    } else if (g.kind === "bus") {
+      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale);
     } else {
       return;
     }
@@ -208,6 +332,8 @@ export class Editor {
     this.gesture = { kind: "none" };
     if (g.kind === "wire") {
       this.finishWire(g);
+    } else if (g.kind === "bus") {
+      if (g.x !== g.x0) this.history.run(new SetNetX(g.net, g.x));
     } else if (g.kind === "move" && (g.dx || g.dy)) {
       this.history.run(new MoveBlocks(g.ids, g.dx, g.dy));
     } else if (g.kind === "marquee") {
@@ -236,6 +362,31 @@ export class Editor {
     this.emit();
   }
 
+  /** Dragging a wire: branch a new wire from its source (Alt: move the net's bus instead). */
+  private dragFromWire(g: Extract<Gesture, { kind: "wirePress" }>, p: Point): void {
+    const line = this.layout().lines.find((l) => l.key === g.key);
+    if (!line) {
+      this.gesture = { kind: "none" };
+      return;
+    }
+    if (g.alt) {
+      const x0 = line.pts.length === 4 ? line.pts[1].x : null;
+      this.gesture = x0 === null ? { kind: "none" } : { kind: "bus", net: line.net, start: g.start, x0, x: x0 };
+      if (this.gesture.kind === "bus") this.gesture.x = snap(x0! + (p.x - g.start.x) / this.viewport.scale);
+      return;
+    }
+    this.wireSelection.clear();
+    const anchor = nearestOnPolyline(this.viewport.toWorld(g.start), line.pts).q;
+    this.gesture = { kind: "wire", fixed: line.from, start: g.start, cursor: p, moved: true, anchor };
+  }
+
+  /** Reset a net's bus to automatic placement. */
+  resetBus(net: string): void {
+    if (this.model.plan.wires.some((w) => netKey(w.from) === net && w.x !== undefined)) {
+      this.history.run(new SetNetX(net, undefined));
+    }
+  }
+
   private finishWire(g: WireGesture): void {
     if (!g.moved) return;
     const target = this.wireTarget(g);
@@ -244,7 +395,7 @@ export class Editor {
       if (g.detached) this.history.run(new ChangeWires([g.detached], [], "Draht löschen"));
       return;
     }
-    const res = checkConnection(this.model, g.fixed, target, g.detached);
+    const res = checkConnection(this.model, g.fixed, target.port, g.detached);
     if (!res.ok) {
       this.hint = res.reason;
       return;

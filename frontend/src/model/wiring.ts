@@ -25,6 +25,16 @@ export function wireKey(w: WireData): string {
   return `${w.from[0]}.${w.from[1]}>${w.to[0]}.${w.to[1]}`;
 }
 
+/** Net id of a source port (all wires from one output form a net). */
+export function netKey(from: [string, string]): string {
+  return `${from[0]}.${from[1]}`;
+}
+
+/** Manual bus x of a net, if set. */
+export function netX(m: PlanModel, net: string): number | undefined {
+  return m.plan.wires.find((w) => netKey(w.from) === net && w.x !== undefined)?.x;
+}
+
 export function driverOf(m: PlanModel, id: string, port: string): WireData | undefined {
   return m.plan.wires.find((w) => w.to[0] === id && w.to[1] === port);
 }
@@ -68,6 +78,8 @@ export function checkConnection(m: PlanModel, a: PortHit, b: PortHit, ignore?: W
   const replaces = existing && !(ignore && sameWire(existing, ignore)) ? existing : undefined;
   if (replaces && sameWire(replaces, wire)) return { ok: false, reason: "Bereits verbunden" };
   if (createsCycle(m, src.id, dst.id, replaces ?? ignore)) wire.delay = true;
+  const x = netX(m, netKey(wire.from));
+  if (x !== undefined) wire.x = x;
   return { ok: true, wire, replaces };
 }
 
@@ -112,6 +124,37 @@ export class ChangeWires implements Command {
   undo(m: PlanModel): void {
     m.plan.wires = m.plan.wires.filter((w) => !this.add.some((a) => sameWire(a, w)));
     for (const { index, wire } of this.removedAt) m.plan.wires.splice(index, 0, wire);
+  }
+}
+
+/** Set (or clear with ``undefined``) the manual bus x of all wires of a net. */
+export class SetNetX implements Command {
+  label = "Abzweigung verschieben";
+  private prev: (number | undefined)[] = [];
+
+  constructor(
+    readonly net: string,
+    readonly x: number | undefined,
+  ) {}
+
+  private wires(m: PlanModel): WireData[] {
+    return m.plan.wires.filter((w) => netKey(w.from) === this.net);
+  }
+
+  do(m: PlanModel): void {
+    const ws = this.wires(m);
+    this.prev = ws.map((w) => w.x);
+    for (const w of ws) {
+      if (this.x === undefined) delete w.x;
+      else w.x = this.x;
+    }
+  }
+
+  undo(m: PlanModel): void {
+    this.wires(m).forEach((w, i) => {
+      if (this.prev[i] === undefined) delete w.x;
+      else w.x = this.prev[i];
+    });
   }
 }
 

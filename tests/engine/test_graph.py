@@ -33,6 +33,18 @@ def test_roundtrip_keeps_delay_flag() -> None:
     assert "delay" not in p.to_dict()["wires"][0]
 
 
+def test_roundtrip_keeps_wire_layout_x() -> None:
+    data = {
+        "id": "x",
+        "blocks": [{"id": "a", "type": "OR"}, {"id": "n", "type": "NOT"}],
+        "wires": [{"from": ["a", "OUT"], "to": ["n", "IN"], "x": 130.0}],
+    }
+    p = Plan.from_dict(data)
+    assert p.wires[0].x == 130.0
+    assert p.to_dict()["wires"][0]["x"] == 130.0
+    assert validate(p) == []
+
+
 def test_defaults_disabled() -> None:
     p = Plan.from_dict({"id": "x"})
     assert (p.enabled, p.mode, p.cycle_ms, p.blocks, p.wires) == (False, "event", 1000, [], [])

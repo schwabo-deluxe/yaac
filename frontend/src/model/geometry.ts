@@ -88,42 +88,135 @@ function blocked(lanes: Lanes, c: number, lo: number, hi: number, net: string): 
   return !!list?.some((l) => l.net !== net && l.lo < hi - 0.5 && lo < l.hi - 0.5);
 }
 
+const LANE_OFFSETS = [0, GRID, -GRID, 2 * GRID, -2 * GRID, 3 * GRID, -3 * GRID, 4 * GRID, -4 * GRID];
+
+export interface RouteIn {
+  a: XY;
+  b: XY;
+  /** Wires with the same net (source port) share one vertical bus. */
+  net: string;
+  /** Manual bus x (stored on the wire), else automatic. */
+  x?: number;
+}
+
+export interface Junction extends XY {
+  net: string;
+}
+
+/** True if wire goes forward (left to right) and can use a single vertical bus. */
+export function isForward(a: XY, b: XY, stub = 15): boolean {
+  return b.x >= a.x + 2 * stub;
+}
+
 /**
- * Route all wires and move their free middle segment to a free lane (in GRID steps) so that
- * wires of different nets never run on top of each other. Wires of the same net may share lanes.
+ * Route all wires. Forward wires of one net share a vertical bus (manual ``x`` or an automatic
+ * free lane); backward wires loop around with a free horizontal lane. Wires of different nets never
+ * run on top of each other. Junction dots mark where a net splits.
  */
-export function routeWires(wires: { a: XY; b: XY; net: string }[], stub = 15): XY[][] {
+export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; junctions: Junction[] } {
   const vert: Lanes = new Map();
   const horiz: Lanes = new Map();
-  const offsets = [0, GRID, -GRID, 2 * GRID, -2 * GRID, 3 * GRID, -3 * GRID, 4 * GRID, -4 * GRID];
-  return wires.map(({ a, b, net }) => {
-    const pts = cleanPoints(wirePoints(a, b, stub));
-    if (pts.length === 4 && pts[1].x === pts[2].x) {
-      const lo = Math.min(pts[1].y, pts[2].y), hi = Math.max(pts[1].y, pts[2].y);
-      const x0 = pts[1].x;
-      const x = offsets.map((o) => x0 + o).find(
-        (x) => x > a.x + stub / 2 && x < b.x - stub / 2 && !blocked(vert, x, lo, hi, net),
-      );
-      if (x !== undefined) {
-        pts[1] = { x, y: pts[1].y };
-        pts[2] = { x, y: pts[2].y };
-      }
-    } else if (pts.length === 6) {
-      const lo = Math.min(pts[2].x, pts[3].x), hi = Math.max(pts[2].x, pts[3].x);
-      const y0 = pts[2].y;
-      const y = offsets.map((o) => y0 + o).find((y) => !blocked(horiz, y, lo, hi, net));
-      if (y !== undefined) {
-        pts[2] = { x: pts[2].x, y };
-        pts[3] = { x: pts[3].x, y };
-      }
-    }
+  const routes: XY[][] = new Array(wires.length);
+  const nets = new Map<string, number[]>();
+  wires.forEach((w, i) => {
+    if (isForward(w.a, w.b, stub)) (nets.get(w.net) ?? nets.set(w.net, []).get(w.net)!).push(i);
+  });
+  const lane = (pts: XY[], net: string) => {
     for (let i = 0; i < pts.length - 1; i++) {
       const [p, q] = [pts[i], pts[i + 1]];
       if (p.x === q.x) addLane(vert, { c: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y), net });
       else addLane(horiz, { c: p.y, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x), net });
     }
-    return pts;
+  };
+  for (const [net, idx] of nets) {
+    const a = wires[idx[0]].a;
+    const minB = Math.min(...idx.map((i) => wires[i].b.x));
+    const ys = idx.map((i) => wires[i].b.y);
+    const lo = Math.min(a.y, ...ys);
+    const hi = Math.max(a.y, ...ys);
+    const minX = a.x + stub / 2;
+    const maxX = minB - stub / 2;
+    const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
+    let bx: number;
+    if (manual !== undefined) {
+      bx = Math.min(Math.max(manual, minX), maxX);
+    } else {
+      const x0 = snap((a.x + minB) / 2);
+      bx = LANE_OFFSETS.map((o) => x0 + o).find((x) => x > minX && x < maxX && !blocked(vert, x, lo, hi, net)) ?? x0;
+    }
+    for (const i of idx) {
+      routes[i] = cleanPoints([a, { x: bx, y: a.y }, { x: bx, y: wires[i].b.y }, wires[i].b]);
+      lane(routes[i], net);
+    }
+  }
+  wires.forEach(({ a, b, net }, i) => {
+    if (routes[i]) return;
+    const pts = cleanPoints(wirePoints(a, b, stub));
+    if (pts.length === 6) {
+      const lo = Math.min(pts[2].x, pts[3].x), hi = Math.max(pts[2].x, pts[3].x);
+      const y = LANE_OFFSETS.map((o) => pts[2].y + o).find((y) => !blocked(horiz, y, lo, hi, net));
+      if (y !== undefined) {
+        pts[2] = { x: pts[2].x, y };
+        pts[3] = { x: pts[3].x, y };
+      }
+    }
+    routes[i] = pts;
+    lane(pts, net);
   });
+  return { routes, junctions: findJunctions(wires.map((w) => w.net), routes) };
+}
+
+/** Points where three or more directions of the same net meet. */
+export function findJunctions(nets: string[], routes: XY[][]): Junction[] {
+  const byNet = new Map<string, XY[][]>();
+  nets.forEach((n, i) => (byNet.get(n) ?? byNet.set(n, []).get(n)!).push(routes[i]));
+  const out: Junction[] = [];
+  for (const [net, lines] of byNet) {
+    if (lines.length < 2) continue;
+    const segs: [XY, XY][] = [];
+    for (const pts of lines) for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
+    const seen = new Set<string>();
+    for (const pts of lines) {
+      for (const p of pts.slice(1, -1)) {
+        const key = `${p.x},${p.y}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const dirs = new Set<string>();
+        for (const [s, t] of segs) {
+          if (s.x === t.x && Math.abs(s.x - p.x) < 0.5) {
+            const lo = Math.min(s.y, t.y), hi = Math.max(s.y, t.y);
+            if (p.y >= lo - 0.5 && p.y <= hi + 0.5) {
+              if (lo < p.y - 0.5) dirs.add("u");
+              if (hi > p.y + 0.5) dirs.add("d");
+            }
+          } else if (s.y === t.y && Math.abs(s.y - p.y) < 0.5) {
+            const lo = Math.min(s.x, t.x), hi = Math.max(s.x, t.x);
+            if (p.x >= lo - 0.5 && p.x <= hi + 0.5) {
+              if (lo < p.x - 0.5) dirs.add("l");
+              if (hi > p.x + 0.5) dirs.add("r");
+            }
+          }
+        }
+        if (dirs.size >= 3) out.push({ x: p.x, y: p.y, net });
+      }
+    }
+  }
+  return out;
+}
+
+/** Distance from ``p`` to an orthogonal polyline and the nearest point on it. */
+export function nearestOnPolyline(p: XY, pts: XY[]): { d: number; q: XY } {
+  let best = { d: Infinity, q: pts[0] };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [s, t] = [pts[i], pts[i + 1]];
+    const q = {
+      x: Math.min(Math.max(p.x, Math.min(s.x, t.x)), Math.max(s.x, t.x)),
+      y: Math.min(Math.max(p.y, Math.min(s.y, t.y)), Math.max(s.y, t.y)),
+    };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < best.d) best = { d, q };
+  }
+  return best;
 }
 
 /** Drop consecutive duplicate points. */

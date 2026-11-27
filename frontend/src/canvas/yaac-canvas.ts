@@ -5,12 +5,10 @@ import { property } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
-import type { Editor, Target, WirePreview } from "../model/editor";
-import { sameWire } from "../model/plan-model";
-import { wireKey } from "../model/wiring";
-import { findHops, GRID, ports, roundedPath, routeWires, wirePoints, type XY } from "../model/geometry";
+import type { Layout, Target, WirePreview } from "../model/editor";
+import type { Editor } from "../model/editor";
+import { findHops, GRID, roundedPath, wirePoints } from "../model/geometry";
 import { icon } from "../icons";
-import type { BlockData, WireData } from "../model/types";
 
 export const DRAG_MIME = "application/x-yaac-block";
 
@@ -55,6 +53,11 @@ export class YaacCanvas extends LitElement {
     .wire-g.BOOL .wire, .preview.BOOL { stroke: var(--yaac-bool); }
     .wire-g.REAL .wire, .wire-g.INT .wire, .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
+    .junction { cursor: ew-resize; }
+    .junction .hit { fill: transparent; }
+    .junction.BOOL .dot { fill: var(--yaac-bool); }
+    .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
+    .junction:hover .dot { r: 5px; }
     .wire-g:hover .wire { stroke-width: 3; opacity: 1; }
     .wire-g.selected .wire { stroke: var(--yaac-accent); stroke-width: 3; opacity: 1; }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
@@ -119,6 +122,7 @@ export class YaacCanvas extends LitElement {
     for (const el of e.composedPath()) {
       if (el instanceof SVGGElement && el.dataset.port) port = { port: el.dataset.port, dir: el.dataset.dir as "in" | "out" };
       if (el instanceof SVGGElement && el.dataset.wire) return { kind: "wire", key: el.dataset.wire };
+      if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
       if (el instanceof SVGGElement && el.dataset.id) {
         return port ? { kind: "port", id: el.dataset.id, ...port } : { kind: "block", id: el.dataset.id };
       }
@@ -135,21 +139,25 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const target = this.targetOf(e);
-    // double-click on an input toggles negation (dblclick events go to the capture target, so detect here)
-    if (target.kind === "port" && target.dir === "in" && e.button === 0) {
-      const key = target.id + "." + target.port;
+    // double-clicks (dblclick events go to the capture target, so detect here):
+    // input port -> toggle negation, junction -> automatic bus position
+    const dblKey = target.kind === "port" && target.dir === "in" ? `p:${target.id}.${target.port}`
+      : target.kind === "junction" ? `j:${target.net}` : null;
+    if (dblKey && e.button === 0) {
+      const key = dblKey;
       const now = performance.now();
       if (this.lastPortClick?.key === key && now - this.lastPortClick.t < 400) {
         this.lastPortClick = null;
         this.pointerId = null;
-        this.editor.toggleNegation(target.id, target.port);
+        if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
+        else if (target.kind === "junction") this.editor.resetBus(target.net);
         return;
       }
       this.lastPortClick = { key, t: now };
     }
     const pan = e.button === 1 || this.spaceDown;
     this.classList.toggle("panning", pan);
-    this.editor.pointerDown(target, this.local(e), { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, pan });
+    this.editor.pointerDown(target, this.local(e), { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pan });
   };
 
   private onPointerMove = (e: PointerEvent) => {
@@ -235,38 +243,27 @@ export class YaacCanvas extends LitElement {
     this.editor?.fit(r.width, r.height);
   }
 
-  private renderWires(blocks: Map<string, BlockData>, drag: Editor["dragOffset"], hidden: WireData | null) {
+  private renderWires(layout: Layout) {
     const ed = this.editor!;
-    const anchor = (id: string, port: string, dir: "in" | "out") => {
-      const b = blocks.get(id);
-      if (!b) return null;
-      const off = drag && drag.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
-      return ports(off, ed.model.catalog.get(b.type)).find((p) => p.name === port && p.dir === dir) ?? null;
-    };
-    const items: { a: XY; b: XY; net: string; type: string; key: string; delay: boolean }[] = [];
-    for (const w of ed.model.plan.wires as WireData[]) {
-      if (hidden && sameWire(w, hidden)) continue;
-      const a = anchor(w.from[0], w.from[1], "out");
-      const b = anchor(w.to[0], w.to[1], "in");
-      if (!a || !b) continue;
-      const type = ed.model.catalog.get(blocks.get(w.from[0])!.type)?.outputs[w.from[1]] ?? "";
-      const net = `${w.from[0]}.${w.from[1]}`;
-      items.push({ a, b, net, type, key: wireKey(w), delay: !!w.delay });
-    }
-    const routes = routeWires(items);
-    const lines = items.map((it, i) => ({ ...it, pts: routes[i] }));
-    const hops = findHops(lines);
-    return repeat(
-      lines,
+    const hops = findHops(layout.lines);
+    return svg`${repeat(
+      layout.lines,
       (l) => l.key,
       (l, i) => {
         const d = roundedPath(l.pts, undefined, hops[i]);
         const sel = ed.wireSelection.has(l.key);
-        return svg`<g class="wire-g ${l.type} ${sel ? "selected" : ""} ${l.delay ? "delay" : ""}" data-wire=${l.key}>
-          <title>${l.key.replace(">", " → ")}${l.delay ? " (Rückkopplung, 1 Takt verzögert)" : ""}</title>
+        const delay = !!l.wire.delay;
+        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""}" data-wire=${l.key}>
+          <title>${l.key.replace(">", " → ")}${delay ? " (Rückkopplung, 1 Takt verzögert)" : ""}
+Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</title>
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
       },
-    );
+    )}
+    ${layout.junctions.map(
+      (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>
+        <title>Abzweigung von ${j.net} – ziehen zum Verschieben, Doppelklick: automatisch</title>
+        <circle class="hit" cx=${j.x} cy=${j.y} r="7"></circle><circle class="dot" cx=${j.x} cy=${j.y} r="3.5"></circle></g>`,
+    )}`;
   }
 
   private renderPreview(pv: WirePreview, scale: number) {
@@ -289,7 +286,7 @@ export class YaacCanvas extends LitElement {
     const g = GRID * 2 * v.scale;
     const sel = ed.selection.list().join(",");
     const wsel = ed.wireSelection.list().join(",");
-    const hidden = ed.detachedWire;
+    const layout = ed.layout();
     const preview = ed.wirePreview;
     const blocks = new Map(ed.model.plan.blocks.map((b) => [b.id, b]));
     return html`
@@ -305,9 +302,7 @@ export class YaacCanvas extends LitElement {
         <rect width="100%" height="100%" fill="url(#grid)"></rect>
         <g transform=${v.transform}>
           <g class="wires">
-            ${guard([ed.model.version, drag?.dx, drag?.dy, drag && sel, wsel, hidden], () =>
-              this.renderWires(blocks, drag, hidden),
-            )}
+            ${guard([layout, wsel], () => this.renderWires(layout))}
           </g>
           <g class="blocks">
             ${guard([ed.model.version, sel], () =>
