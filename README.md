@@ -1,105 +1,106 @@
 # YAAC – Yet Another Automation Canvas
 
-Grafischer Funktionsplan-Editor (FUP/FBD) für Home Assistant. Bausteine wie UND, Vergleicher, Zeitglieder, Rampe oder PID-Regler werden auf einer Zeichenfläche verdrahtet und laufen als eigene Engine direkt in Home Assistant – ohne YAML-Automationen.
+Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as AND, comparators, timers, ramps or PID controllers are wired on a canvas and run in their own engine directly inside Home Assistant – no YAML automations needed.
 
 ![Editor](docs/editor.png)
 
-## Funktionen
+## Features
 
-- **Editor im HA-Seitenmenü:** Bausteine aus der Bibliothek ziehen, verdrahten (mit Typprüfung BOOL/REAL), Abzweigungen, Negation an BOOL-Eingängen, Rückkopplung mit einem Takt Verzögerung, Undo/Redo, Kopieren/Einfügen, Konstanten direkt am Eingang.
-- **Bausteine:** Logik, Vergleich, Mathematik, Auswahl, Zeitglieder (TON/TOF/TP), Flanken, Speicher (RS/SR), Rampe, PT1, PID, Mittelwert, Wetter-Vorhersage (stündliche Historie + Forecast), Ein-/Ausgänge für Entitäten, Notizen.
-- **Online-Modus:** Live-Werte an allen Ausgängen, BOOL-Drähte grün bei 1, Status pro Baustein. Ausgänge lassen sich forcen (festhalten) und wieder freigeben; Forces werden nicht gespeichert. Live-Werte auch an verdrahteten Eingängen.
-- **Online parametrieren:** Im Online-Modus öffnet ein Doppelklick auf einen Baustein seine Eigenschaften, Konstanten an Eingängen lassen sich direkt anklicken. Änderungen an Logikbausteinen werden ohne Neustart übernommen (Zeitglieder, Rampen und Speicher behalten ihren Zustand) und sofort gespeichert; bei Ein-/Ausgängen startet der Plan neu.
-- **Handbetrieb:** Jeder Bausteinausgang kann auf Hand gestellt werden (Wert fest vorgeben, im Plan gespeichert, übersteht Neustarts; Markierung „HAND“). Optional in HA bedienbar: `switch` „… Hand“ und `number`/`switch` „… Handwert“. Ein Force hat Vorrang vor Hand.
-- **Ausgänge als Sensoren:** Jeder Bausteinausgang kann als `sensor` bzw. `binary_sensor` in HA freigegeben werden (Name und Einheit frei wählbar).
-- **Planverwaltung:** Anlegen, Duplizieren, Löschen, Export/Import als JSON. Neue Pläne starten immer deaktiviert.
-- **Ereignis- oder Zyklusbetrieb** pro Plan, Totband und Mindestabstand beim Schreiben, Ersatzwert bei ungültigem Eingang.
-- **Klima:** `OUT_REAL` auf `climate.*` setzt die Solltemperatur; `IN_BOOL` mit `match` vergleicht Zustände (z. B. `heat`). Beispiel: `examples/sollwert_aussentemperatur.json` (Sollwert nach Außentemperatur mit Rampe und Erkennung manueller Änderungen).
+- **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo, copy/paste, constants directly at inputs.
+- **Blocks:** logic, comparison, math, selection, timers (TON/TOF/TP), edges, latches (RS/SR), ramp, PT1, PID, average, weather forecast (hourly history + forecast), entity inputs/outputs, notes, page references.
+- **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted. Outputs can be forced (held) and released; forces are not saved.
+- **Online tuning:** in online mode a double click opens a block's properties, input constants can be clicked directly. Changes to logic blocks are applied without restart (timers, ramps and latches keep their state) and saved immediately; I/O blocks restart the plan.
+- **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "HAND"). Optionally controllable from HA: `switch` "… Hand" and `number`/`switch` "… Handwert". A force takes precedence over manual mode.
+- **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
+- **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
+- **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible); signals cross sheets and plans via named page references.
+- **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
+- **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
+- **Event or cycle mode** per plan, deadband and minimum interval when writing, substitute value on invalid input.
+- **Climate:** `OUT_REAL` on `climate.*` sets the target temperature; `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
 
-![Online-Modus](docs/online.png)
+![Online mode](docs/online.png)
 
-### Vorrang der Werte
+### Value precedence
 
-| Priorität | Quelle | gespeichert |
+| Priority | Source | saved |
 | --- | --- | --- |
-| 1 | Force (Online-Modus) | nein |
-| 2 | Hand (Editor, Online-Popup oder HA-Entität) | ja |
-| 3 | Automatik (berechneter Wert) | – |
+| 1 | Force (online mode) | no |
+| 2 | Manual (editor, online popup or HA entity) | yes |
+| 3 | Automatic (computed value) | – |
 
-## Beispiele
+## Examples
 
-Unter `examples/` liegen importierbare Pläne (Plan-Liste → JSON importieren):
+`examples/` contains importable plans (plan list → import JSON):
 
-- `ramp.json` – einfache Rampe auf eine Test-Entität.
-- `sollwert_aussentemperatur.json` – Raumsollwert 23 °C bei ≤ 6 °C bis 19 °C bei ≥ 26 °C Außentemperatur (Mittel aus 12 h Historie + 12 h Vorhersage), mit Rampe; manuelle Änderungen am Thermostat pausieren die Automatik für 4 h, geschrieben wird nur im Modus `heat`.
+- `ramp.json` – simple ramp on a test entity.
+- `sollwert_aussentemperatur.json` – room setpoint 23 °C at ≤ 6 °C down to 19 °C at ≥ 26 °C outdoor temperature (mean of 12 h history + 12 h forecast), with ramp; manual changes at the thermostat pause the automation for 4 h, writes only in mode `heat`.
 
 ## Installation
 
-### HACS (Custom Repository)
+### HACS (custom repository)
 
-1. HACS → Integrationen → Menü → *Benutzerdefinierte Repositories* → `https://github.com/schwabo-deluxe/yaac`, Kategorie *Integration*.
-2. *YAAC* installieren und Home Assistant neu starten.
-3. Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **YAAC**.
+1. HACS → Integrations → menu → *Custom repositories* → `https://github.com/schwabo-deluxe/yaac`, category *Integration*.
+2. Install *YAAC* and restart Home Assistant.
+3. Settings → Devices & services → *Add integration* → **YAAC**.
 
-### Manuell
+### Manual
 
-Den Ordner `custom_components/yaac` nach `<config>/custom_components/yaac` kopieren, HA neu starten, Integration hinzufügen.
+Copy `custom_components/yaac` to `<config>/custom_components/yaac`, restart HA, add the integration.
 
-Danach erscheint **YAAC** im Seitenmenü (nur für Administratoren).
+**YAAC** then appears in the sidebar (administrators only).
 
-## Schreibschutz für Tests
+## Write protection for testing
 
-Die Integrationsoption **„Only write to *.yaac_test_* entities“** (`dev_only_test_entities`, Standard: an) lässt Pläne nur auf Entitäten schreiben, deren ID `yaac_test_` enthält, z. B. `input_number.yaac_test_out`. Andere Ziele werden blockiert und als Warnung am Plan angezeigt. Für den produktiven Betrieb die Option in den Integrationsoptionen abschalten.
+The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_test_entities`, default: on) lets plans write only to entities whose ID contains `yaac_test_`, e.g. `input_number.yaac_test_out`. Other targets are blocked and shown as a warning on the plan. Turn the option off in the integration options for production use.
 
-## Bedienung (Kurzfassung)
+## Usage (short)
 
-| Aktion | Bedienung |
+| Action | How |
 | --- | --- |
-| Baustein einfügen | aus der Bibliothek ziehen |
-| Verdrahten | von Ausgang zu Eingang ziehen (oder umgekehrt) |
-| Eigenschaften | Doppelklick oder Enter |
-| BOOL-Eingang negieren | Doppelklick auf den Eingang |
-| Verschieben der Ansicht | mittlere Maustaste oder Leertaste + Ziehen |
-| Einpassen | `F` |
-| Speichern | `Strg+S` |
-| Forcen / Hand (Online) | Ausgang anklicken |
-| Hand (Editor) | Eigenschaften → Handbetrieb |
-| Blatt anlegen / umbenennen | `+` in der Reiterleiste / Doppelklick auf den Reiter |
-| Auswahl auf anderes Blatt | Reiterleiste → „Auswahl verschieben nach …“ |
-| Zum Verweisziel springen | Beschriftung unter dem Seitenverweis anklicken |
+| Insert block | drag from the library |
+| Wire | drag from output to input (or vice versa) |
+| Properties | double click or Enter |
+| Negate BOOL input | double click on the input |
+| Pan | middle mouse button or Space + drag |
+| Fit | `F` |
+| Arrange | `A` or "Anordnen" (click again for the next variant) |
+| Save | `Ctrl+S` |
+| Force / manual (online) | click an output |
+| Manual (editor) | properties → manual mode |
+| Add / rename sheet | `+` in the tab bar / double click the tab |
+| Move selection to another sheet | tab bar → "Auswahl verschieben nach …" |
+| Jump to reference target | click the label below the page reference |
+| Save snippet | select blocks → snippet button in the toolbar |
+| Insert snippet | library → "Snippets", drag or click |
 
-### Gruppen, Pläne, Blätter, Seitenverweise
+### Groups, plans, sheets, page references
 
-Links steht der Navigator: **Gruppe ▸ Plan ▸ Blätter**. Die Gruppe wird in den Planeinstellungen gesetzt (z. B. „Globale Regelungen“, „Raumregelung“). Ein Plan läuft eigenständig, seine Blätter sind nur Seiten zur Gliederung.
+The navigator on the left shows **group ▸ plan ▸ sheets**. The group is set in the plan settings (e.g. "Globale Regelungen", "Raumregelung"). A plan runs on its own; its sheets are just pages for structure.
 
-Seitenverweise verbinden Signale über Blätter und Pläne hinweg: `REF_OUT` (`---|>`) veröffentlicht einen Wert unter einem Namen, jeder `REF_IN` (`|>---`) mit gleichem Namen erhält ihn. Ein Name darf nur einen `REF_OUT` haben. Läuft keine Quelle, ist der Eingang ungültig.
+Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) publishes a value under a name, every `REF_IN` (`|>---`) with the same name receives it. A name may have only one `REF_OUT`. If no source is running, the input is invalid.
 
-## Geplant
-
-- **Seitenverweise:** Signale zwischen Blättern verbinden (Ausgang `---|>`, Eingang `|>---`), z. B. Sollwertverschiebung einmal global berechnen und in mehreren Raum-Blättern nutzen.
-- **Blätter, Seiten und Gruppen** in der Planliste, z. B. *Globale Regelungen* (Sollwert von Außentemperatur, Jalousie nach Einstrahlung) und *Raumregelung* (je Raum Blätter für Temperatur, Jalousie, Beleuchtung).
-
-## Entwicklung
+## Development
 
 ```
-frontend/              Lit + TypeScript, Vite (Build nach custom_components/yaac/frontend/)
+frontend/              Lit + TypeScript, Vite (builds into custom_components/yaac/frontend/)
 custom_components/yaac/
-  engine/, blocks/     HA-freie Engine und Bausteine (pytest, FakeClock)
-  websocket.py, ...    dünne HA-Schicht
-tests/engine           Engine-Tests        → pytest
-tests/integration      HA-Integrationstests → scripts/test-ha.ps1
+  engine/, blocks/     HA-free engine and blocks (pytest, FakeClock)
+  websocket.py, ...    thin HA layer
+tests/engine           engine tests          → pytest
+tests/integration      HA integration tests  → scripts/test-ha.ps1
 ```
 
-- Frontend: `cd frontend && npm ci && npm test && npm run build`, Dev-Seite mit Mock-Backend: `npm run dev`.
+- Frontend: `cd frontend && npm ci && npm test && npm run build`, dev page with mock backend: `npm run dev`.
 - Python: `pytest`, `ruff check .`, `mypy`.
-- Katalog für Frontend-Tests neu erzeugen: `python scripts/export_catalog.py`.
+- Regenerate the catalog for frontend tests: `python scripts/export_catalog.py`.
 
-Details zu Architektur und Phasen: [PROJECT_PLAN.md](PROJECT_PLAN.md), Änderungen: [CHANGELOG.md](CHANGELOG.md).
+Architecture and phases: [PROJECT_PLAN.md](PROJECT_PLAN.md) (German), changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-Entwurf / Vorabversion (0.x). Formate und Bausteine können sich noch ändern; Pläne vor Updates exportieren.
+Draft / pre-release (0.x). Formats and blocks may still change; export plans before updating.
 
-## Lizenz
+## License
 
 [MIT](LICENSE)
