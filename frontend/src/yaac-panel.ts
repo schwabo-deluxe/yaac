@@ -15,6 +15,7 @@ import type { HassStates } from "./model/entities";
 import { LiveState, type LiveMessage } from "./model/live";
 import type { PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
+import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
 import { emptyPlan, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
@@ -173,6 +174,64 @@ export class YaacPanel extends LitElement {
     const plan = await this.api!.getPlan(id);
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
     this.notify("");
+  }
+
+  private loadUnsaved(plan: ReturnType<typeof duplicatePlan>, text: string): void {
+    if (this.editor?.history.dirty && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    this.setEditor(new Editor(plan, catalogMap(this.catalog)));
+    this.notify(text);
+  }
+
+  private duplicate(): void {
+    const ed = this.editor;
+    if (ed) this.loadUnsaved(duplicatePlan(ed.model.toJSON(), this.plans.map((p) => p.id)), "Kopie erstellt – zum Anlegen speichern");
+  }
+
+  private exportCurrent(): void {
+    const ed = this.editor;
+    if (!ed) return;
+    const plan = ed.model.toJSON();
+    const url = URL.createObjectURL(new Blob([exportPlan(plan)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = exportFileName(plan);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private importFile(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const plan = importPlan(await file.text(), this.plans.map((p) => p.id));
+        this.loadUnsaved(plan, `„${plan.name}“ importiert – zum Anlegen speichern`);
+      } catch (err) {
+        this.notify((err as Error).message, "error");
+      }
+    };
+    input.click();
+  }
+
+  private async deleteCurrent(): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    const id = ed.model.plan.id;
+    const saved = this.plans.some((p) => p.id === id);
+    if (!confirm(saved ? `Plan „${ed.model.plan.name || id}“ endgültig löschen?` : "Ungespeicherten Plan verwerfen?")) return;
+    try {
+      if (saved) await this.api!.deletePlan(id);
+      ed.history.markSaved();
+      await this.refresh();
+      if (this.plans.length) await this.open(this.plans[0].id);
+      else this.newPlan();
+      this.notify(saved ? "Plan gelöscht" : "");
+    } catch (err) {
+      this.fail(err);
+    }
   }
 
   private newPlan(): void {
@@ -340,6 +399,10 @@ export class YaacPanel extends LitElement {
         </div>
         <div class="group">
           <button title="Neuer Plan" ?disabled=${online} @click=${() => this.newPlan()}>${icon("file")}<span class="label">Neu</span></button>
+          <button title="Duplizieren" ?disabled=${!ed || online} @click=${() => this.duplicate()}>${icon("copy")}</button>
+          <button title="Als JSON exportieren" ?disabled=${!ed} @click=${() => this.exportCurrent()}>${icon("download")}</button>
+          <button title="JSON importieren" ?disabled=${online} @click=${() => this.importFile()}>${icon("upload")}</button>
+          <button title="Plan löschen" ?disabled=${!ed || online} @click=${() => this.deleteCurrent()}>${icon("trash")}</button>
           <button title="Planeinstellungen" ?disabled=${!ed || online} @click=${() => (this.dialog = { kind: "plan" })}>${icon("gear")}</button>
         </div>
         <div class="group">
