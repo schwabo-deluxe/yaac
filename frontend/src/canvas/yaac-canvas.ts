@@ -7,8 +7,9 @@ import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { findHops, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
-import type { BlockData } from "../model/types";
+import { blockSize, findHops, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { boolClass, formatLive, parseForce, type LiveState } from "../model/live";
+import type { BlockData, PortType, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 
@@ -16,6 +17,11 @@ export const DRAG_MIME = "application/x-yaac-block";
 
 export class YaacCanvas extends LitElement {
   @property({ attribute: false }) editor?: Editor;
+  /** Online mode: live values instead of editing; clicking an output opens the force popup. */
+  @property({ attribute: false }) live?: LiveState;
+  /** Bumped by the panel on every live message (LiveState is mutated in place). */
+  @property({ type: Number }) liveVersion = 0;
+  @state() private forceEdit: { id: string; port: string; type: PortType; text: string; error: boolean } | null = null;
 
   private unsub?: () => void;
   private frame = 0;
@@ -108,6 +114,32 @@ export class YaacCanvas extends LitElement {
     .zoom .sep { width: 1px; height: 18px; background: var(--yaac-border); margin: 0 2px; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
       color: var(--yaac-muted); font: 14px var(--yaac-font, system-ui, sans-serif); text-align: center; }
+    .wire-g.BOOL.on .wire { stroke: var(--yaac-ok); stroke-width: 2.5; opacity: 1; }
+    .wire-g.BOOL.off .wire { opacity: 0.45; }
+    .live-val rect { fill: var(--yaac-surface); stroke: var(--yaac-border); }
+    .live-val text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; fill: var(--yaac-text); }
+    .live-val.BOOL.on rect { fill: var(--yaac-ok); stroke: var(--yaac-ok); }
+    .live-val.BOOL.on text { fill: #fff; }
+    .live-val.invalid text { fill: var(--yaac-muted); }
+    .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
+    .live-val.forced text { fill: #fff; }
+    .bstat { fill: none; stroke-width: 2; pointer-events: none; }
+    .bstat.invalid { stroke: var(--yaac-warn); stroke-dasharray: 5 3; }
+    .bstat.error { stroke: var(--yaac-error); }
+    .bstat.forced { stroke: var(--yaac-force); }
+    :host(.online) .block, :host(.online) .wire-g, :host(.online) .const, :host(.online) .junction { cursor: default; }
+    :host(.online) .port.out { cursor: pointer; }
+    :host(.online) .port.in, :host(.online) .vbtn { pointer-events: none; }
+    .force-pop { position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 10px;
+      background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
+      font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+    .force-pop .t { padding: 0 4px; color: var(--yaac-muted); white-space: nowrap; }
+    .force-pop button { all: unset; padding: 4px 9px; border-radius: 7px; cursor: pointer; background: var(--yaac-surface-2); }
+    .force-pop button:hover { background: var(--yaac-surface-hover); }
+    .force-pop button.f { background: var(--yaac-force); color: #fff; }
+    .force-pop input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
+    .force-pop input.error { border-color: var(--yaac-error); }
     .empty b { display: block; color: var(--yaac-text); font-size: 16px; margin-bottom: 4px; }
   `;
 
@@ -128,6 +160,12 @@ export class YaacCanvas extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has("live")) {
+      this.classList.toggle("online", !!this.live);
+      this.constEdit = null;
+      if (!this.live) this.forceEdit = null;
+      this.editor?.cancelGesture();
+    }
     if (changed.has("editor")) {
       this.unsub?.();
       this.unsub = this.editor?.onChange(() => this.schedule());
@@ -177,6 +215,17 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const target = this.targetOf(e);
+    if (this.live) {
+      this.forceEdit = null;
+      if (target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
+        this.pointerId = null;
+        this.openForce(target.id, target.port);
+        return;
+      }
+      this.classList.add("panning");
+      this.editor.pointerDown({ kind: "canvas" }, this.local(e), { shift: false, ctrl: false, alt: false, pan: true });
+      return;
+    }
     // double-clicks (dblclick events go to the capture target, so detect here):
     // input port -> toggle negation, junction -> automatic bus position, wire -> delete
     if (this.constEdit) this.commitConst();
@@ -233,6 +282,7 @@ export class YaacCanvas extends LitElement {
   };
 
   private onDragOver = (e: DragEvent) => {
+    if (this.live) return;
     if (e.dataTransfer?.types.includes(DRAG_MIME)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
@@ -241,7 +291,7 @@ export class YaacCanvas extends LitElement {
 
   private onDrop = (e: DragEvent) => {
     const type = e.dataTransfer?.getData(DRAG_MIME);
-    if (!type || !this.editor) return;
+    if (!type || !this.editor || this.live) return;
     e.preventDefault();
     this.editor.addBlock(type, this.local(e));
     this.focus();
@@ -254,6 +304,8 @@ export class YaacCanvas extends LitElement {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     let handled = true;
+    if (this.live && e.key !== " " && k !== "f" && e.key !== "Escape") return;
+    if (this.live && e.key === "Escape") this.forceEdit = null;
     if (e.key === " ") {
       this.spaceDown = true;
       this.classList.add("space");
@@ -372,8 +424,91 @@ export class YaacCanvas extends LitElement {
     this.editor?.fit(r.width, r.height);
   }
 
+  private openForce(id: string, port: string): void {
+    const b = this.editor!.model.block(id);
+    const type = b && this.editor!.model.catalog.get(b.type)?.outputs[port];
+    if (!type) return;
+    const cur = this.live?.forces.get(`${id}.${port}`) ?? this.live?.value(id, port);
+    const text = type === "BOOL" || cur === null || cur === undefined ? "" : formatLive(cur, type);
+    this.forceEdit = { id, port, type, text, error: false };
+    if (type !== "BOOL") void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".force-pop input")?.select());
+  }
+
+  /** Ask the panel to force (value) or release (null) an output. */
+  private sendForce(value: Value): void {
+    const fe = this.forceEdit;
+    if (!fe) return;
+    this.forceEdit = null;
+    this.dispatchEvent(new CustomEvent("yaac-force", { detail: { id: fe.id, port: fe.port, value }, bubbles: true, composed: true }));
+    this.focus();
+  }
+
+  private applyForceText(): void {
+    const fe = this.forceEdit!;
+    const v = parseForce(fe.text, fe.type);
+    if (v === null) this.forceEdit = { ...fe, error: true };
+    else this.sendForce(v);
+  }
+
+  private renderForcePop() {
+    const fe = this.forceEdit;
+    const ed = this.editor;
+    const b = fe && ed?.model.block(fe.id);
+    const p = b && ports(b, ed!.model.catalog.get(b.type)).find((x) => x.dir === "out" && x.name === fe!.port);
+    if (!fe || !p) return "";
+    const s = ed!.viewport.toScreen(p);
+    const forced = this.live?.forced(fe.id, fe.port);
+    const title = `${fe.id}.${fe.port} = ${formatLive(this.live?.value(fe.id, fe.port), fe.type)}`;
+    return html`<div class="force-pop" style="left:${s.x + 12}px;top:${s.y + 10}px" @pointerdown=${(e: Event) => e.stopPropagation()}
+      @keydown=${(e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          this.forceEdit = null;
+          this.focus();
+        }
+      }}>
+      <span class="t">${title}</span>
+      ${fe.type === "BOOL"
+        ? html`<button class="f" title="Auf 1 (true) festhalten" @click=${() => this.sendForce(true)}>1</button>
+            <button class="f" title="Auf 0 (false) festhalten" @click=${() => this.sendForce(false)}>0</button>`
+        : html`<input class=${fe.error ? "error" : ""} .value=${fe.text} autocomplete="off" data-1p-ignore data-lpignore="true"
+              @input=${(e: Event) => (this.forceEdit = { ...fe, text: (e.target as HTMLInputElement).value, error: false })}
+              @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.applyForceText()} />
+            <button class="f" title="Wert festhalten" @click=${() => this.applyForceText()}>Forcen</button>`}
+      ${forced ? html`<button title="Force aufheben" @click=${() => this.sendForce(null)}>Freigeben</button>` : ""}
+    </div>`;
+  }
+
+  /** Live values at outputs, force markers and block status outlines. */
+  private renderLive(live: LiveState) {
+    const ed = this.editor!;
+    return svg`${ed.model.plan.blocks.map((b) => {
+      const entry = ed.model.catalog.get(b.type);
+      if (!entry) return "";
+      const { w, h } = blockSize(entry, b.params);
+      const st = live.blockStatus(b.id);
+      const anyForced = Object.keys(entry.outputs).some((p) => live.forced(b.id, p));
+      const ring = anyForced ? "forced" : st === "invalid" || st === "error" ? st : "";
+      const tip = ring === "forced" ? "Ausgang geforct" : ring === "invalid" ? "Ungültig: Eingang oder Ausgang ohne gültigen Wert" : ring === "error" ? "Fehler im Baustein" : "";
+      return svg`<g class="live">
+        ${ring ? svg`<rect class="bstat ${ring}" x=${b.x - 3} y=${b.y - 3} width=${w + 6} height=${h + 6} rx="10"><title>${tip}</title></rect>` : ""}
+        ${ports(b, entry).filter((p) => p.dir === "out").map((p) => {
+          const type = entry.outputs[p.name];
+          const v = live.value(b.id, p.name);
+          const forced = live.forced(b.id, p.name);
+          const text = `${forced ? "F " : ""}${formatLive(v, type)}`;
+          const tw = text.length * 5.8 + 8;
+          const cls = `${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""} ${forced ? "forced" : ""}`;
+          return svg`<g class="live-val ${cls}" pointer-events="none">
+            <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
+            <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
+        })}</g>`;
+    })}`;
+  }
+
   private renderWires(layout: Layout) {
     const ed = this.editor!;
+    const live = this.live;
     const hops = findHops(layout.lines);
     return svg`${repeat(
       layout.lines,
@@ -382,7 +517,8 @@ export class YaacCanvas extends LitElement {
         const d = roundedPath(l.pts, undefined, hops[i]);
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
-        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""}" data-wire=${l.key}>
+        const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
+        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on}" data-wire=${l.key}>
           <title>${l.key.replace(">", " → ")}${delay ? " (Rückkopplung, 1 Takt verzögert)" : ""}
 Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</title>
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
@@ -433,7 +569,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
         <rect width="100%" height="100%" fill="url(#grid)"></rect>
         <g transform=${v.transform}>
           <g class="wires">
-            ${guard([layout, wsel], () => this.renderWires(layout))}
+            ${guard([layout, wsel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
           <g class="blocks">
             ${guard([ed.model, ed.model.version, sel], () =>
@@ -444,6 +580,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
               ),
             )}
           </g>
+          ${this.live ? this.renderLive(this.live) : ""}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
                 ${ed.model.plan.blocks
@@ -463,6 +600,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
         : html`<div class="empty"><div><b>Leerer Plan</b>Bausteine aus der Bibliothek hierher ziehen</div></div>`}
       ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}
       ${this.renderConstEdit()}
+      ${this.live ? this.renderForcePop() : ""}
       <div class="zoom">
         <button title="Verkleinern" @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
         <span class="pct">${Math.round(v.scale * 100)} %</span>

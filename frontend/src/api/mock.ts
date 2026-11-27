@@ -1,6 +1,7 @@
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
-import type { CatalogEntry, PlanData, PlanSummary } from "../model/types";
+import type { LiveMessage } from "../model/live";
+import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { ApiError, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
 
@@ -8,6 +9,12 @@ export const CATALOG = catalogJson as unknown as CatalogEntry[];
 
 export class MockApi implements YaacApi {
   plans = new Map<string, PlanData>();
+  /** Forces per plan (``"block.port"`` -> value), not persisted like in the engine. */
+  forces = new Map<string, Map<string, Value>>();
+  /** Live update interval in ms (tests use 0 = only the initial snapshot). */
+  liveInterval = 250;
+  /** Simulated time source for live values. */
+  now = () => Date.now() / 1000;
 
   constructor(
     plans: PlanData[] = [],
@@ -64,5 +71,47 @@ export class MockApi implements YaacApi {
     const p = this.find(id);
     p.enabled = enabled;
     return this.summary(p);
+  }
+
+  /** Simulated snapshot: BOOL outputs blink, numbers follow a sine; forces override. */
+  snapshot(id: string): LiveMessage {
+    const p = this.find(id);
+    const cat = new Map(this.entries.map((e) => [e.type, e]));
+    const forces = this.forces.get(id) ?? new Map<string, Value>();
+    const values: Record<string, Value> = {};
+    const blocks: Record<string, string> = {};
+    const t = this.now();
+    if (!p.enabled) return { ...this.summary(p), values, blocks, forces: {} };
+    p.blocks.forEach((b, i) => {
+      const entry = cat.get(b.type);
+      blocks[b.id] = entry ? "ok" : "error";
+      for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
+        const key = `${b.id}.${port}`;
+        values[key] = forces.has(key)
+          ? forces.get(key)!
+          : type === "BOOL"
+            ? Math.floor(t / (1 + (i % 3))) % 2 === 0
+            : Math.round((50 + 40 * Math.sin(t / 4 + i)) * 100) / 100;
+      }
+    });
+    return { ...this.summary(p), values, blocks, forces: Object.fromEntries(forces) };
+  }
+
+  async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
+    cb(this.snapshot(id));
+    const timer = this.liveInterval ? setInterval(() => (this.plans.has(id) ? cb(this.snapshot(id)) : cb({ deleted: true })), this.liveInterval) : 0;
+    return () => clearInterval(timer);
+  }
+
+  async force(id: string, block: string, port: string, value: Value) {
+    const p = this.find(id);
+    if (!p.enabled) throw new ApiError("engine_error", `plan ${id} is not running`);
+    const entry = this.entries.find((e) => e.type === p.blocks.find((b) => b.id === block)?.type);
+    if (!entry || !(port in entry.outputs)) throw new ApiError("engine_error", `${block}.${port} is not an output`);
+    const f = this.forces.get(id) ?? new Map<string, Value>();
+    this.forces.set(id, f);
+    if (value === null) f.delete(`${block}.${port}`);
+    else f.set(`${block}.${port}`, value);
+    return Object.fromEntries(f);
   }
 }

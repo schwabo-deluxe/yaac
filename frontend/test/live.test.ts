@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { MockApi } from "../src/api/mock";
+import { boolClass, formatLive, LiveState, parseForce, type LiveMessage } from "../src/model/live";
+import type { PlanData } from "../src/model/types";
+
+const plan: PlanData = {
+  id: "p", name: "P", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
+  blocks: [
+    { id: "in", type: "IN_REAL", x: 0, y: 0, params: {} },
+    { id: "c", type: "GT", x: 100, y: 0, params: {} },
+  ],
+  wires: [{ from: ["in", "OUT"], to: ["c", "IN1"] }],
+};
+
+describe("LiveState", () => {
+  it("applies snapshot, diffs and removals", () => {
+    const s = new LiveState();
+    s.apply({ status: "running", values: { "a.OUT": 1, "b.Q": true }, blocks: { a: "ok", b: "invalid" }, forces: { "b.Q": true } });
+    expect(s.value("a", "OUT")).toBe(1);
+    expect(s.forced("b", "Q")).toBe(true);
+    expect(s.blockStatus("b")).toBe("invalid");
+    const v = s.version;
+    s.apply({ values: { "a.OUT": 2 }, removed: { forces: ["b.Q"], values: ["b.Q"] } });
+    expect(s.value("a", "OUT")).toBe(2);
+    expect(s.value("b", "Q")).toBeUndefined();
+    expect(s.forced("b", "Q")).toBe(false);
+    expect(s.status).toBe("running");
+    expect(s.version).toBe(v + 1);
+    s.apply({ deleted: true });
+    expect(s.deleted).toBe(true);
+  });
+
+  it("ignores unknown block status", () => {
+    const s = new LiveState();
+    s.apply({ blocks: { a: "weird" } });
+    expect(s.blockStatus("a")).toBeUndefined();
+  });
+});
+
+describe("formatting and parsing", () => {
+  it("formats values", () => {
+    expect(formatLive(true)).toBe("1");
+    expect(formatLive(false)).toBe("0");
+    expect(formatLive(null)).toBe("?");
+    expect(formatLive(undefined)).toBe("?");
+    expect(formatLive(21.456)).toBe("21.46");
+    expect(formatLive(0.12345)).toBe("0.123");
+    expect(formatLive(1234.56)).toBe("1234.6");
+    expect(formatLive(7, "INT")).toBe("7");
+  });
+
+  it("classifies BOOL wires", () => {
+    expect(boolClass(true)).toBe("on");
+    expect(boolClass(false)).toBe("off");
+    expect(boolClass(null)).toBe("");
+  });
+
+  it("parses force input", () => {
+    expect(parseForce("1", "BOOL")).toBe(true);
+    expect(parseForce("aus", "BOOL")).toBe(false);
+    expect(parseForce("x", "BOOL")).toBeNull();
+    expect(parseForce("2,5", "REAL")).toBe(2.5);
+    expect(parseForce("2.6", "INT")).toBe(3);
+    expect(parseForce("", "REAL")).toBeNull();
+    expect(parseForce("abc", "REAL")).toBeNull();
+  });
+});
+
+describe("MockApi live", () => {
+  it("sends a snapshot and applies forces", async () => {
+    const api = new MockApi([plan]);
+    api.liveInterval = 0;
+    const msgs: LiveMessage[] = [];
+    const unsub = await api.subscribeLive("p", (m) => msgs.push(m));
+    expect(Object.keys(msgs[0].values!)).toEqual(["in.OUT", "c.OUT"]);
+    expect(await api.force("p", "c", "OUT", true)).toEqual({ "c.OUT": true });
+    expect(api.snapshot("p").values!["c.OUT"]).toBe(true);
+    expect(await api.force("p", "c", "OUT", null)).toEqual({});
+    await expect(api.force("p", "c", "IN1", 1)).rejects.toThrow();
+    await api.enablePlan("p", false);
+    expect(api.snapshot("p").values).toEqual({});
+    await expect(api.force("p", "c", "OUT", true)).rejects.toThrow("not running");
+    unsub();
+  });
+});

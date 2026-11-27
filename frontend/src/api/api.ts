@@ -1,6 +1,7 @@
 /** Backend interface: real (hass.callWS) and in-memory mock share this contract. */
 
-import type { CatalogEntry, PlanData, PlanSummary } from "../model/types";
+import type { LiveMessage } from "../model/live";
+import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
@@ -10,6 +11,10 @@ export interface YaacApi {
   savePlan(plan: PlanData, rev: number): Promise<PlanSummary & { plan: PlanData }>;
   deletePlan(id: string): Promise<void>;
   enablePlan(id: string, enabled: boolean): Promise<PlanSummary>;
+  /** Live values of a running plan; resolves to the unsubscribe function. */
+  subscribeLive(id: string, cb: (msg: LiveMessage) => void): Promise<() => void>;
+  /** Hold an output at ``value``; ``null`` releases it. Resolves to the active forces. */
+  force(id: string, block: string, port: string, value: Value): Promise<Record<string, Value>>;
 }
 
 export class ApiError extends Error {
@@ -24,6 +29,9 @@ export class ApiError extends Error {
 
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
+  connection?: {
+    subscribeMessage<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void> | void>;
+  };
 }
 
 export class HassApi implements YaacApi {
@@ -55,5 +63,18 @@ export class HassApi implements YaacApi {
   }
   enablePlan(id: string, enabled: boolean) {
     return this.ws<PlanSummary>({ type: "yaac/plans/enable", plan_id: id, enabled });
+  }
+  async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
+    if (!this.hass.connection) throw new ApiError("unsupported", "Keine Websocket-Verbindung");
+    try {
+      const unsub = await this.hass.connection.subscribeMessage<LiveMessage>(cb, { type: "yaac/live/subscribe", plan_id: id });
+      return () => void Promise.resolve(unsub()).catch(() => undefined);
+    } catch (err) {
+      const e = err as { code?: string; message?: string };
+      throw new ApiError(e.code ?? "unknown", e.message ?? String(err));
+    }
+  }
+  force(id: string, block: string, port: string, value: Value) {
+    return this.ws<Record<string, Value>>({ type: "yaac/force", plan_id: id, block_id: block, port, value });
   }
 }

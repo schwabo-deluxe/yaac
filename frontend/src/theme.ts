@@ -56,6 +56,8 @@ export const themeStyles = css`
     --yaac-real: #f59e0b;
     --yaac-ok: #22c55e;
     --yaac-error: #ef4444;
+    --yaac-warn: #f59e0b;
+    --yaac-force: #ea580c;
     color-scheme: light;
   }
   :host([theme="dark"]) {
@@ -79,6 +81,8 @@ export const themeStyles = css`
     --yaac-real: #fbbf24;
     --yaac-ok: #4ade80;
     --yaac-error: #f87171;
+    --yaac-warn: #fbbf24;
+    --yaac-force: #f97316;
     color-scheme: dark;
   }
 `;
