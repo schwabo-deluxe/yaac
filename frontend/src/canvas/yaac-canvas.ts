@@ -128,6 +128,10 @@ export class YaacCanvas extends LitElement {
     .live-val.invalid text { fill: var(--yaac-muted); }
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
     .live-val.forced text { fill: #fff; }
+    .bus-arrow { cursor: pointer; }
+    .bus-arrow circle { fill: var(--yaac-accent); stroke: var(--yaac-surface); stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+    .bus-arrow:hover circle { fill: color-mix(in srgb, var(--yaac-accent) 80%, #fff); }
+    .bus-arrow path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .live-val.hand rect { fill: var(--yaac-hand); stroke: var(--yaac-hand); }
     .live-val.hand text { fill: #fff; }
     .hand-badge rect { fill: var(--yaac-hand); }
@@ -354,6 +358,8 @@ export class YaacCanvas extends LitElement {
       void (navigator.clipboard?.readText() ?? Promise.reject())
         .then((t) => ed.paste(t) || (fallback ? ed.paste(fallback) : false))
         .catch(() => fallback && ed.paste(fallback));
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !ed.selection.size && ed.busHandle()) {
+      ed.shiftBus((e.key === "ArrowLeft" ? -1 : 1) * GRID * (e.shiftKey ? 5 : 1));
     } else if (e.key.startsWith("Arrow") && !mod) {
       const step = e.shiftKey ? 5 : 1;
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]!;
@@ -377,6 +383,23 @@ export class YaacCanvas extends LitElement {
   /** Online: ask the panel to send a changed block to the running plan. */
   private requestTune(id: string): void {
     if (this.live) this.dispatchEvent(new CustomEvent("yaac-tune", { detail: { id }, bubbles: true, composed: true }));
+  }
+
+  /** Left/right arrows on the vertical segment of the selected wire. */
+  private renderBusArrows() {
+    const ed = this.editor!;
+    const h = ed.busHandle();
+    if (!h) return "";
+    const btn = (dir: -1 | 1) => svg`<g class="bus-arrow" transform="translate(${h.x + dir * 16} ${h.y})"
+      @pointerdown=${(e: PointerEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        ed.shiftBus(dir * GRID * (e.shiftKey ? 5 : 1));
+        this.focus();
+      }}>
+      <title>Senkrechte Strecke nach ${dir < 0 ? "links" : "rechts"} (Pfeiltaste ${dir < 0 ? "←" : "→"}, Umschalt = 5 Raster)</title>
+      <circle r="9"></circle><path d=${dir < 0 ? "M2.5,-4 L-2.5,0 L2.5,4" : "M-2.5,-4 L2.5,0 L-2.5,4"}></path></g>`;
+    return svg`<g class="bus-arrows">${btn(-1)}${btn(1)}</g>`;
   }
 
   /** Ask the panel to open the parameter dialog of a block. */
@@ -664,6 +687,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
           <g class="wires">
             ${guard([layout, wsel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
+          ${this.live ? "" : this.renderBusArrows()}
           <g class="blocks">
             ${guard([ed.model, ed.model.version, sel], () =>
               repeat(

@@ -392,6 +392,23 @@ export class Editor {
     this.gesture = { kind: "wire", fixed: line.from, start: g.start, cursor: p, moved: true, anchor };
   }
 
+  /** Handle position for the left/right arrows: vertical segment of the single selected wire. */
+  busHandle(): { net: string; x: number; y: number } | null {
+    const keys = this.wireSelection.list();
+    if (keys.length !== 1) return null;
+    const line = this.layout().lines.find((l) => l.key === keys[0]);
+    if (!line || line.pts.length !== 4 || line.pts[1].x !== line.pts[2].x) return null;
+    return { net: line.net, x: line.pts[1].x, y: (line.pts[1].y + line.pts[2].y) / 2 };
+  }
+
+  /** Move the vertical segment (bus) of the selected wire's net by ``dx`` (one undo step). */
+  shiftBus(dx: number): boolean {
+    const h = this.busHandle();
+    if (!h || !dx) return false;
+    this.history.run(new SetNetX(h.net, snap(h.x + dx)));
+    return true;
+  }
+
   /** Reset a net's bus to automatic placement. */
   resetBus(net: string): void {
     if (this.model.plan.wires.some((w) => netKey(w.from) === net && w.x !== undefined)) {

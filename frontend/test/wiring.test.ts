@@ -245,6 +245,24 @@ describe("branches (Abzweigungen)", () => {
   });
 });
 
+describe("bus arrows", () => {
+  it("selected wire shows a handle and shifts its vertical segment", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "o")!.y = 150;
+    p.wires.push({ from: ["a", "OUT"], to: ["o", "IN"] });
+    const ed = new Editor(p, cat);
+    expect(ed.busHandle()).toBeNull();
+    const line = ed.layout().lines.find((l) => l.pts.length === 4)!;
+    ed.wireSelection.set([line.key]);
+    const h = ed.busHandle()!;
+    expect(h.x).toBe(line.pts[1].x);
+    expect(ed.shiftBus(-20)).toBe(true);
+    expect(ed.busHandle()!.x).toBe(h.x - 20);
+    ed.history.undo();
+    expect(ed.busHandle()!.x).toBe(h.x);
+  });
+});
+
 describe("acceptance: save and reload through the mock is identical", () => {
   it("round-trips a plan built with the editor", async () => {
     const api = new MockApi([]);
