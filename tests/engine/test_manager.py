@@ -340,7 +340,11 @@ def test_exposures_and_values() -> None:
     mgr.save(plan)
     exp = {e["key"]: e for e in mgr.exposures()}
     assert set(exp) == {"p.r.OUT", "p.r.BUSY"}
-    assert (exp["p.r.OUT"]["name"], exp["p.r.OUT"]["unit"], exp["p.r.OUT"]["type"]) == ("Rampe", "°C", "REAL")
+    assert (exp["p.r.OUT"]["name"], exp["p.r.OUT"]["unit"], exp["p.r.OUT"]["type"]) == (
+        "Rampe",
+        "°C",
+        "REAL",
+    )
     assert (exp["p.r.BUSY"]["name"], exp["p.r.BUSY"]["type"]) == ("Ramp r BUSY", "BOOL")
     assert mgr.value("p", "r", "OUT") is None  # stopped
     mgr.set_enabled("p", True)

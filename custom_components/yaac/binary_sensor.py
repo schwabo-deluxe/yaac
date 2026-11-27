@@ -17,5 +17,7 @@ class YaacBinarySensor(ExposedMixin, BinarySensorEntity):
         self._attr_is_on = None if value is None else bool(value)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback
+) -> None:
     setup_platform(hass, entry, add, ("BOOL",), YaacBinarySensor)

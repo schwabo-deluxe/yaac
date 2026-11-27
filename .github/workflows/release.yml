@@ -1,0 +1,24 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check manifest version matches tag
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('custom_components/yaac/manifest.json'))['version'])")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "manifest $v != tag $GITHUB_REF_NAME"; exit 1; }
+      - name: Zip integration
+        run: cd custom_components/yaac && zip -r ../../yaac.zip . -x '__pycache__/*' '*/__pycache__/*'
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: yaac.zip
+          generate_release_notes: true

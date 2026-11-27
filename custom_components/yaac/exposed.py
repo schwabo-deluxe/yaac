@@ -57,7 +57,11 @@ class ExposedMixin(Entity):
     @callback
     def refresh(self) -> None:
         mgr = self.hass.data.get(DOMAIN, {}).get("manager")
-        value = None if mgr is None else mgr.value(self.info["plan_id"], self.info["block_id"], self.info["port"])
+        value = (
+            None
+            if mgr is None
+            else mgr.value(self.info["plan_id"], self.info["block_id"], self.info["port"])
+        )
         if value == self._last and type(value) is type(self._last):
             return
         self._last = value

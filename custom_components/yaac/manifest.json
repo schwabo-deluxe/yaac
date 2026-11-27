@@ -1,15 +1,25 @@
 {
   "domain": "yaac",
   "name": "YAAC",
-  "codeowners": [],
+  "after_dependencies": [
+    "recorder",
+    "weather"
+  ],
+  "codeowners": [
+    "@schwabo-deluxe"
+  ],
   "config_flow": true,
-  "after_dependencies": ["recorder", "weather"],
-  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
-  "documentation": "https://github.com/",
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/schwabo-deluxe/yaac",
   "integration_type": "service",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/",
+  "issue_tracker": "https://github.com/schwabo-deluxe/yaac/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.0.1"
+  "version": "0.8.0"
 }

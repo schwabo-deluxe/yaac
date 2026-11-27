@@ -76,7 +76,11 @@ class Plan:
                         neg=[str(n) for n in b.get("neg", [])],
                         comment=str(b.get("comment") or ""),
                         expose={
-                            str(port): {k: str(v) for k, v in (meta or {}).items() if k in ("name", "unit") and v}
+                            str(port): {
+                                k: str(v)
+                                for k, v in (meta or {}).items()
+                                if k in ("name", "unit") and v
+                            }
                             for port, meta in (b.get("expose") or {}).items()
                         },
                     )

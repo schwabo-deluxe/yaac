@@ -120,7 +120,11 @@ def test_note_block_is_inert() -> None:
     from custom_components.yaac.engine.runtime import Runtime
 
     plan = Plan.from_dict(
-        {"id": "n", "blocks": [{"id": "n1", "type": "NOTE", "params": {"width": 300}, "comment": "Hallo"}], "wires": []}
+        {
+            "id": "n",
+            "blocks": [{"id": "n1", "type": "NOTE", "params": {"width": 300}, "comment": "Hallo"}],
+            "wires": [],
+        }
     )
     clock = FakeClock()
     rt = Runtime(plan, clock)

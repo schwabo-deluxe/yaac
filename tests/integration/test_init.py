@@ -229,7 +229,10 @@ async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     from custom_components.yaac.ha_io import HassIO
 
     now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
-    data = [{"datetime": (now + timedelta(hours=h)).isoformat(), "value": float(h)} for h in range(-2, 30)]
+    data = [
+        {"datetime": (now + timedelta(hours=h)).isoformat(), "value": float(h)}
+        for h in range(-2, 30)
+    ]
     hass.states.async_set("sensor.dwd_strahlung", "0", {"data": data})
     got: list[Any] = []
     req = SeriesRequest("sensor.dwd_strahlung", "temperature", "", 0, 24)
@@ -247,7 +250,10 @@ async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
     await _setup(hass)
     mgr = hass.data[DOMAIN]["manager"]
     plan = ramp_plan()
-    plan["blocks"][1]["expose"] = {"OUT": {"name": "YAAC Rampe", "unit": "°C"}, "BUSY": {"name": "YAAC Busy"}}
+    plan["blocks"][1]["expose"] = {
+        "OUT": {"name": "YAAC Rampe", "unit": "°C"},
+        "BUSY": {"name": "YAAC Busy"},
+    }
     mgr.save(plan)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.yaac_rampe").state == "unavailable"  # plan stopped
@@ -256,7 +262,11 @@ async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
     await hass.async_block_till_done()
     st = hass.states.get("sensor.yaac_rampe")
-    assert (float(st.state), st.attributes["unit_of_measurement"], st.attributes["block_id"]) == (42.0, "°C", "r")
+    assert (float(st.state), st.attributes["unit_of_measurement"], st.attributes["block_id"]) == (
+        42.0,
+        "°C",
+        "r",
+    )
     assert hass.states.get("binary_sensor.yaac_busy").state == "off"
 
     plan = {**ramp_plan(), "rev": mgr.get("ramp").data["rev"]}

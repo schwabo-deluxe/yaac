@@ -27,5 +27,7 @@ class YaacSensor(ExposedMixin, SensorEntity):
         self._attr_native_value = value
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback
+) -> None:
     setup_platform(hass, entry, add, ("REAL", "INT"), YaacSensor)
