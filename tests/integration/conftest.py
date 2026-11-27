@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-from typing import Any
 
 import pytest
 
@@ -15,5 +14,8 @@ if sys.platform == "win32":
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: Any) -> None:
-    """Allow loading custom_components/yaac."""
+def auto_enable_custom_integrations(request: pytest.FixtureRequest) -> None:
+    """Allow loading custom_components/yaac (recorder first when a test uses it)."""
+    if "recorder_mock" in request.fixturenames:
+        request.getfixturevalue("recorder_mock")
+    request.getfixturevalue("enable_custom_integrations")

@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from custom_components.yaac.engine.replay import replay
+from custom_components.yaac.engine.replay import replay, thin
 
 from .helpers import plan
 
@@ -78,3 +78,12 @@ def test_pid_24h_real_profile_under_2s() -> None:
     assert len(r.series["pv.OUT"]) == 24 * 60
     assert r.writes["o"]
     assert took < 2.0, took
+
+
+def test_thin_keeps_shape_and_ends() -> None:
+    pts = [(float(t), float(t % 10)) for t in range(10000)]
+    out = thin(pts, 0, 10000, 100)
+    assert len(out) <= 400
+    assert out[0] == pts[0] and out[-1] == pts[-1]
+    assert max(v for _, v in out) == 9.0 and min(v for _, v in out) == 0.0
+    assert thin(pts[:50], 0, 50, 100) == pts[:50]

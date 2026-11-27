@@ -11,10 +11,15 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .blocks import catalog
+from .blocks.base import get_block_class
+from .blocks.inout import Forecast, _In
+from .blocks.refs import RefIn
 from .const import DOMAIN
-from .engine.graph import ValidationError
+from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, UnknownPlanError
+from .engine.replay import replay, thin
 from .engine.runtime import EngineError
+from .ha_io import HassIO
 
 LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
 
@@ -164,6 +169,78 @@ def ws_snippets_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) 
     conn.send_result(msg["id"], None)
 
 
+# -- backtest ----------------------------------------------------------------
+
+REPLAY_POINTS = 1500
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/replay",
+        vol.Exclusive("plan_id", "plan"): str,
+        vol.Exclusive("plan", "plan"): dict,
+        vol.Required("t0"): vol.Coerce(float),
+        vol.Required("t1"): vol.Coerce(float),
+        vol.Optional("inputs", default={}): {str: [[vol.Any(int, float, bool, str, None, list)]]},
+        vol.Optional("points", default=REPLAY_POINTS): vol.All(int, vol.Range(min=10, max=20000)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """Run a saved or unsaved plan on recorder history (or given series). Writes nothing."""
+    mgr = _manager(hass)
+    if mgr is None:
+        conn.send_error(msg["id"], "not_loaded", "YAAC is not loaded")
+        return
+    try:
+        if "plan" in msg:
+            plan = Plan.from_dict(migrate(dict(msg["plan"])))
+        elif "plan_id" in msg:
+            plan = Plan.from_dict(mgr.get(msg["plan_id"]).data)
+        else:
+            conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
+            return
+    except UnknownPlanError as err:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
+        return
+    except ValidationError as err:
+        conn.send_message(
+            websocket_api.error_message(msg["id"], "invalid_plan", str(err), {"errors": err.errors})
+        )
+        return
+    t0, t1 = msg["t0"], msg["t1"]
+    io: HassIO = hass.data[DOMAIN]["io"]
+    inputs: dict[str, list[tuple[float, Any]]] = {
+        bid: [(float(p[0]), p[1]) for p in pts if len(p) == 2] for bid, pts in msg["inputs"].items()
+    }
+    missing: list[str] = []
+    for spec in plan.blocks:
+        cls = get_block_class(spec.type)
+        if spec.id in inputs or cls is None or not issubclass(cls, _In):
+            continue
+        entity = str(spec.params.get("entity_id", "") or "")
+        if issubclass(cls, RefIn | Forecast) or not entity:
+            missing.append(spec.id)
+            continue
+        inputs[spec.id] = await io.samples(
+            entity,
+            str(spec.params.get("attribute", "") or ""),
+            cls.outputs["OUT"],
+            str(spec.params.get("match", "") or ""),
+            t0,
+            t1,
+        )
+    try:
+        res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1)
+    except (ValueError, EngineError) as err:
+        conn.send_error(msg["id"], "replay_failed", str(err))
+        return
+    n = msg["points"]
+    res.series = {k: thin(v, t0, t1, n) for k, v in res.series.items()}
+    conn.send_result(msg["id"], {**res.as_dict(), "missing": missing})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/blocks/catalog"})
 @websocket_api.require_admin
 @callback
@@ -292,6 +369,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_snippets_list,
         ws_snippets_save,
         ws_snippets_delete,
+        ws_replay,
         ws_live,
     ):
         websocket_api.async_register_command(hass, cmd)

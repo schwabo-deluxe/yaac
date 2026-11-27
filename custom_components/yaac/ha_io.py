@@ -78,6 +78,46 @@ class HassIO:
             values += ahead
         return values
 
+    async def samples(
+        self,
+        entity_id: str,
+        attribute: str,
+        port_type: PortType,
+        match: str,
+        start: float,
+        end: float,
+    ) -> list[tuple[float, Value]]:
+        """Recorded state/attribute values from ``start`` to ``end``, incl. the value at start."""
+        from homeassistant.components.recorder import get_instance, history
+
+        states = await get_instance(self.hass).async_add_executor_job(
+            lambda: history.get_significant_states(
+                self.hass,
+                dt_util.utc_from_timestamp(start),
+                dt_util.utc_from_timestamp(end),
+                [entity_id],
+                include_start_time_state=True,
+                significant_changes_only=False,
+                minimal_response=False,
+                no_attributes=False,
+            )
+        )
+        out: list[tuple[float, Value]] = []
+        for st in states.get(entity_id, []):
+            if not hasattr(st, "attributes"):
+                continue
+            if attribute:
+                v = parse_state(st.attributes.get(attribute), port_type, match)
+            elif st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                v = None
+            else:
+                v = parse_state(st.state, port_type, match)
+            t = max(st.last_updated.timestamp(), start)
+            if out and out[-1][1] == v:
+                continue
+            out.append((t, v))
+        return out
+
     async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float]:
         from homeassistant.components.recorder import get_instance, history
 

@@ -55,9 +55,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         persist()
         async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
+    io = HassIO(hass)
+    data["io"] = io
     manager = Manager(
         SystemClock(),
-        HassIO(hass),
+        io,
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
         on_change=save_later,
     )

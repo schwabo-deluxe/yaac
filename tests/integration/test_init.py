@@ -358,3 +358,39 @@ async def test_snippets_crud_and_persist(
     assert (await ws.receive_json())["success"]
     await ws.send_json({"id": 5, "type": "yaac/snippets/list"})
     assert (await ws.receive_json())["result"] == []
+
+
+async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any) -> None:
+    """History comes from HassIO.samples (recorder); stubbed here, real path checked on the test HA."""
+    from custom_components.yaac.ha_io import HassIO
+
+    calls: list[tuple] = []
+
+    async def fake_samples(
+        self: Any, entity: str, attr: str, pt: Any, match: str, a: float, b: float
+    ):
+        calls.append((entity, attr, a, b))
+        return [(a, 5.0), (a + 10, 15.0)]
+
+    monkeypatch.setattr(HassIO, "samples", fake_samples)
+    await _setup(hass)
+    ws = await hass_ws_client(hass)
+    plan = ramp_plan()
+    await ws.send_json({"id": 1, "type": "yaac/replay", "plan": plan, "t0": 1000, "t1": 1100})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert calls == [(IN, "", 1000.0, 1100.0)]
+    assert res["result"]["series"]["i.OUT"] == [[1000.0, 5.0], [1010.0, 15.0]]
+    assert res["result"]["writes"]["o"] == [[1000.0, 5.0], [1010.0, 15.0]]
+    assert res["result"]["missing"] == []
+    msg = {"id": 2, "type": "yaac/replay", "plan": plan, "t0": 1000, "t1": 1100}
+    await ws.send_json({**msg, "inputs": {"i": [[900, 42]]}})
+    res = await ws.receive_json()
+    assert res["result"]["series"]["i.OUT"] == [[1000.0, 42.0]]
+    assert len(calls) == 1
+    await ws.send_json({"id": 3, "type": "yaac/replay", "plan_id": "nope", "t0": 0, "t1": 10})
+    assert (await ws.receive_json())["error"]["code"] == "not_found"
+    await ws.send_json({"id": 4, "type": "yaac/replay", "plan": plan, "t0": 10, "t1": 10})
+    assert (await ws.receive_json())["error"]["code"] == "replay_failed"
+    hass.data["yaac"]["manager"].save(plan)
+    assert not hass.states.get(OUT) or hass.states.get(OUT).state == "0.0"
