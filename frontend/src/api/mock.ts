@@ -1,3 +1,4 @@
+import { planRefs } from "../model/sheets";
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
 import type { BlockTune, HandChange } from "./api";
@@ -26,7 +27,7 @@ export class MockApi implements YaacApi {
   }
 
   private summary(p: PlanData): PlanSummary {
-    return { id: p.id, name: p.name, enabled: p.enabled, rev: p.rev, status: p.enabled ? "running" : "stopped", error: null, warnings: [] };
+    return { id: p.id, name: p.name, group: p.group, sheets: p.sheets, enabled: p.enabled, rev: p.rev, status: p.enabled ? "running" : "stopped", error: null, warnings: [] };
   }
 
   private find(id: string): PlanData {
@@ -41,6 +42,10 @@ export class MockApi implements YaacApi {
 
   async listPlans() {
     return [...this.plans.values()].map((p) => this.summary(p));
+  }
+
+  async refs() {
+    return [...this.plans.values()].flatMap((p) => planRefs(p));
   }
 
   async getPlan(id: string) {

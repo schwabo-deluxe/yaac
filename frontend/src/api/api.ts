@@ -2,7 +2,7 @@
 import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
-import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
+import type { CatalogEntry, PlanData, PlanSummary, RefInfo, Value } from "../model/types";
 
 export interface HandChange {
   on?: boolean;
@@ -20,6 +20,8 @@ export interface BlockTune {
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
   listPlans(): Promise<PlanSummary[]>;
+  /** Page references of all saved plans. */
+  refs(): Promise<RefInfo[]>;
   getPlan(id: string): Promise<PlanData>;
   /** Saves with optimistic locking: ``rev`` must match the stored revision (0 for new plans). */
   savePlan(plan: PlanData, rev: number): Promise<PlanSummary & { plan: PlanData }>;
@@ -69,6 +71,9 @@ export class HassApi implements YaacApi {
   }
   listPlans() {
     return this.ws<PlanSummary[]>({ type: "yaac/plans/list" });
+  }
+  refs() {
+    return this.ws<RefInfo[]>({ type: "yaac/refs" });
   }
   async getPlan(id: string) {
     return (await this.ws<{ plan: PlanData }>({ type: "yaac/plans/get", plan_id: id })).plan;

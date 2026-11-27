@@ -18,7 +18,8 @@ import {
 import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type Catalog } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { Selection } from "./selection";
-import type { PlanData, PortType, Value, WireData } from "./types";
+import { crossingWires, mergeRefs, MoveToSheet, newSheetId, SetSheets, sheetOf, sheetsOf } from "./sheets";
+import type { PlanData, PortType, RefInfo, Value, WireData } from "./types";
 import {
   Batch,
   ChangeWires,
@@ -42,6 +43,7 @@ export type Target =
   | { kind: "junction"; net: string }
   /** Constant label at an unwired input (edited by the canvas, no gesture). */
   | { kind: "const"; id: string; port: string }
+  | { kind: "refjump"; id: string }
   /** +/− button of a variadic block: set the input count to ``n``. */
   | { kind: "inputs"; id: string; n: number }
   | { kind: "canvas" };
@@ -117,6 +119,10 @@ export class Editor {
   /** Last rejected connection reason, shown by the panel. */
   hint = "";
   readonly viewport = new Viewport();
+  /** Page references of all plans (server), set by the panel. */
+  serverRefs: RefInfo[] = [];
+  /** Sheet (page) shown in the canvas. */
+  sheet: string;
   private gesture: Gesture = { kind: "none" };
   private pasteCount = 0;
   private layoutKey = "";
@@ -126,7 +132,9 @@ export class Editor {
   constructor(plan: PlanData, catalog: Catalog) {
     this.model = new PlanModel(plan, catalog);
     this.history = new History(this.model);
+    this.sheet = sheetsOf(this.model.plan)[0].id;
     this.model.onChange(() => {
+      if (!sheetsOf(this.model.plan).some((x) => x.id === this.sheet)) this.sheet = sheetsOf(this.model.plan)[0].id;
       this.selection.prune(this.model.plan.blocks.map((b) => b.id));
       this.wireSelection.prune(this.model.plan.wires.map(wireKey));
       this.emit();
@@ -169,6 +177,102 @@ export class Editor {
    * Routed wires and junctions for rendering and hit testing, including a pending block drag,
    * a wire being re-routed (hidden) and a bus being moved. Cached until one of them changes.
    */
+  /** Blocks on the current sheet. */
+  get blocks(): PlanData["blocks"] {
+    const p = this.model.plan;
+    return p.blocks.filter((b) => sheetOf(p, b) === this.sheet);
+  }
+
+  /** Wires between blocks of the current sheet. */
+  get wires(): WireData[] {
+    const ids = new Set(this.blocks.map((b) => b.id));
+    return this.model.plan.wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
+  }
+
+  /** References with this plan's unsaved state merged in. */
+  get refs(): RefInfo[] {
+    return mergeRefs(this.serverRefs, this.model.plan);
+  }
+
+  get sheets() {
+    return sheetsOf(this.model.plan);
+  }
+
+  /** Show another sheet (selection is cleared). */
+  setSheet(id: string): void {
+    if (id === this.sheet || !this.sheets.some((s) => s.id === id)) return;
+    this.sheet = id;
+    this.selection.clear();
+    this.wireSelection.clear();
+    this.layoutKey = "";
+    this.emit();
+  }
+
+  /** Give every block an explicit sheet, so reordering sheets does not move blocks. */
+  private pinSheets(): void {
+    const p = this.model.plan;
+    const loose = p.blocks.filter((b) => b.sheet !== sheetOf(p, b));
+    if (!p.sheets?.length) this.history.run(new SetSheets(this.sheets));
+    if (loose.length) this.history.run(new MoveToSheet(loose.map((b) => b.id), this.sheets[0].id));
+  }
+
+  addSheet(name?: string): string {
+    this.pinSheets();
+    const id = newSheetId(this.model.plan);
+    const sheets = [...this.sheets, { id, name: name || `Blatt ${this.sheets.length + 1}` }];
+    this.history.run(new SetSheets(sheets, "Blatt hinzufügen"));
+    this.setSheet(id);
+    return id;
+  }
+
+  renameSheet(id: string, name: string): boolean {
+    const n = name.trim();
+    if (!n || this.sheets.find((s) => s.id === id)?.name === n) return false;
+    this.history.run(new SetSheets(this.sheets.map((s) => (s.id === id ? { ...s, name: n } : s)), "Blatt umbenennen"));
+    return true;
+  }
+
+  /** Remove an empty sheet; returns a reason when it is not possible. */
+  removeSheet(id: string): string | null {
+    const p = this.model.plan;
+    if (this.sheets.length < 2) return "Das letzte Blatt kann nicht gelöscht werden";
+    if (p.blocks.some((b) => sheetOf(p, b) === id)) return "Blatt ist nicht leer";
+    const first = this.sheets[0].id;
+    this.history.run(new SetSheets(this.sheets.filter((s) => s.id !== id), "Blatt löschen"));
+    if (this.sheet === id) this.setSheet(this.sheets[0]?.id ?? first);
+    return null;
+  }
+
+  /** Move a sheet one step left (-1) or right (+1). */
+  moveSheet(id: string, dir: -1 | 1): void {
+    const s = [...this.sheets];
+    const i = s.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= s.length) return;
+    [s[i], s[j]] = [s[j], s[i]];
+    this.pinSheets();
+    this.history.run(new SetSheets(s, "Blatt verschieben"));
+  }
+
+  /** Move the selected blocks to another sheet; refuses when wires would cross sheets. */
+  moveSelectionToSheet(target: string): string | null {
+    const ids = new Set(this.selection.list());
+    if (!ids.size || target === this.sheet) return null;
+    const cross = crossingWires(this.model.plan, ids, target);
+    if (cross.length)
+      return `${cross.length} Draht/Drähte würden Blätter verbinden: erst durch Seitenverweise ersetzen oder mitverschieben`;
+    this.pinSheets();
+    this.history.run(new MoveToSheet([...ids], target));
+    this.setSheet(target);
+    this.selection.set([...ids]);
+    this.emit();
+    return null;
+  }
+
+  private placeOnSheet(blocks: PlanData["blocks"]): void {
+    if (this.model.plan.sheets?.length) for (const b of blocks) b.sheet = this.sheet;
+  }
+
   layout(): Layout {
     const g = this.gesture;
     const drag = this.dragOffset;
@@ -179,6 +283,7 @@ export class Editor {
       drag ? `${[...drag.ids].join(",")}:${drag.dx}:${drag.dy}` : "",
       hidden ? wireKey(hidden) : "",
       bus ? `${bus.net}:${bus.x}` : "",
+      this.sheet,
     ].join("|");
     if (key === this.layoutKey) return this.layoutCache;
     const at = (id: string) => {
@@ -187,7 +292,7 @@ export class Editor {
       return drag?.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
     };
     const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number })[] = [];
-    for (const w of this.model.plan.wires) {
+    for (const w of this.wires) {
       if (hidden && sameWire(w, hidden)) continue;
       const src = at(w.from[0]);
       const dst = at(w.to[0]);
@@ -255,7 +360,7 @@ export class Editor {
   private candidates(g: WireGesture): WirePreview["targets"] {
     const want: PortDir = g.fixed.dir === "out" ? "in" : "out";
     const res: WirePreview["targets"] = [];
-    for (const b of this.model.plan.blocks) {
+    for (const b of this.blocks) {
       for (const p of ports(b, this.model.catalog.get(b.type))) {
         if (p.dir !== want) continue;
         const hit = { ...p, id: b.id };
@@ -352,7 +457,10 @@ export class Editor {
       const a = this.viewport.toWorld(g.start);
       const b = this.viewport.toWorld(g.end);
       const rect = normalizeRect(a.x, a.y, b.x, b.y);
-      if (rect.w > 0 || rect.h > 0) this.selection.set(this.model.blocksIn(rect), g.additive);
+      if (rect.w > 0 || rect.h > 0) {
+        const visible = new Set(this.blocks.map((b) => b.id));
+        this.selection.set(this.model.blocksIn(rect).filter((id) => visible.has(id)), g.additive);
+      }
     }
     this.emit();
   }
@@ -463,6 +571,7 @@ export class Editor {
   addBlock(type: string, p: Point): string {
     const w = this.viewport.toWorld(p);
     const block = this.model.createBlock(type, snap(w.x), snap(w.y));
+    this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);
     this.emit();
@@ -523,7 +632,7 @@ export class Editor {
   /** Change plan name, mode, cycle or enabled flag as one undo step. */
   setPlanSettings(patch: Partial<PlanSettings>): boolean {
     const plan = this.model.plan as unknown as Record<string, unknown>;
-    const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => plan[k] !== v));
+    const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => (k === "group" ? (plan[k] ?? "") !== v : plan[k] !== v)));
     if (!Object.keys(changed).length) return false;
     this.history.run(new SetPlanSettings(changed));
     return true;
@@ -535,7 +644,7 @@ export class Editor {
   }
 
   selectAll(): void {
-    this.selection.set(this.model.plan.blocks.map((b) => b.id));
+    this.selection.set(this.blocks.map((b) => b.id));
     this.emit();
   }
 
@@ -572,6 +681,7 @@ export class Editor {
     const off = PASTE_OFFSET * this.pasteCount;
     const cmd = pasteCommand(this.model, clip, off, off);
     if (!cmd.blocks.length) return false;
+    this.placeOnSheet(cmd.blocks);
     this.history.run(cmd);
     this.selection.set(cmd.blocks.map((b) => b.id));
     this.emit();

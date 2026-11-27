@@ -1,5 +1,6 @@
 /** SVG canvas: renders an Editor and forwards pointer/keyboard/drop events to it. */
 
+import { refLinks } from "../model/sheets";
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
@@ -7,9 +8,10 @@ import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { blockSize, findHops, GRID, hopArcs, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
-import { boolClass, formatLive, parseForce, type LiveState } from "../model/live";
-import type { BlockData, PortType, Value } from "../model/types";
+import { blockSize, findHops, glyphCenter, GRID, hopArcs, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { GLYPH_H, GLYPH_W } from "../model/glyphs";
+import { boolClass, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
+import type { BlockData, CatalogEntry, PortType, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 
@@ -62,6 +64,17 @@ export class YaacCanvas extends LitElement {
     .block .vbtn:hover path { stroke: #fff; }
     .block .glyph .main { stroke: color-mix(in srgb, var(--glyph-color), #fff var(--yaac-glyph-lift, 0%)); }
     .block.note .note-bg { fill: var(--yaac-note-bg); stroke: var(--yaac-note-border); stroke-width: 1; }
+    .sel-live rect { fill: color-mix(in srgb, var(--yaac-ok) 22%, var(--yaac-surface)); stroke: var(--yaac-ok); }
+    .sel-live text { font: 700 10px var(--yaac-font, system-ui, sans-serif); fill: var(--yaac-ok); }
+    .sel-live circle { fill: var(--yaac-ok); }
+    .sel-live .lever { fill: none; stroke: var(--yaac-ok); stroke-linecap: round; stroke-linejoin: round; transition: d 0.35s ease; }
+    :host(.online) .block[data-type="SEL"] .glyph .main { opacity: 0; }
+    .block.ref .ref-body { fill: var(--yaac-surface); stroke-width: 2; }
+    .block.ref .ref-name { font: 600 12px var(--yaac-font, system-ui, sans-serif); text-anchor: middle; fill: var(--yaac-text); }
+    .sel-live .stub { stroke: currentColor; opacity: 0.6; }
+    .ref-jump text { font-size: 10.5px; text-anchor: middle; fill: var(--yaac-accent); cursor: pointer; }
+    .ref-jump:hover text { text-decoration: underline; }
+    .ref-jump.bad text { fill: var(--yaac-error); }
     .block.note .note-text { font-size: 12px; fill: var(--yaac-note-text); }
     .block.note.empty-note .note-text { font-style: italic; opacity: 0.6; }
     .block .comment { text-anchor: middle; font-size: 9.5px; font-style: italic; fill: var(--yaac-text); opacity: 0.75; }
@@ -204,14 +217,17 @@ export class YaacCanvas extends LitElement {
     let port: { port: string; dir: "in" | "out" } | null = null;
     let constPort: string | null = null;
     let count: number | null = null;
+    let jump = false;
     for (const el of e.composedPath()) {
       if (el instanceof SVGGElement && el.dataset.inputs) count = Number(el.dataset.inputs);
       if (el instanceof SVGGElement && el.dataset.const) constPort = el.dataset.const;
+      if (el instanceof SVGGElement && el.dataset.refjump) jump = true;
       if (el instanceof SVGGElement && el.dataset.port) port = { port: el.dataset.port, dir: el.dataset.dir as "in" | "out" };
       if (el instanceof SVGGElement && el.dataset.wire) return { kind: "wire", key: el.dataset.wire };
       if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
+        if (jump) return { kind: "refjump", id: el.dataset.id };
         if (count !== null) return { kind: "inputs", id: el.dataset.id, n: count };
         return port ? { kind: "port", id: el.dataset.id, ...port } : { kind: "block", id: el.dataset.id };
       }
@@ -229,6 +245,11 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const target = this.targetOf(e);
+    if (target.kind === "refjump" && e.button === 0) {
+      this.pointerId = null;
+      this.dispatchEvent(new CustomEvent("yaac-ref-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
+      return;
+    }
     if (this.live) {
       this.forceEdit = null;
       if (target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
@@ -509,7 +530,7 @@ export class YaacCanvas extends LitElement {
   /** "HAND" pill above blocks with an output in manual mode (edit and online). */
   private renderHandBadges() {
     const ed = this.editor!;
-    return svg`${ed.model.plan.blocks.map((b) => {
+    return svg`${ed.blocks.map((b) => {
       const ports = Object.entries(b.hand ?? {}).filter(([, h]) => h.on).map(([p]) => p);
       if (!ports.length) return "";
       const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
@@ -571,9 +592,9 @@ export class YaacCanvas extends LitElement {
   /** Live values at outputs, force markers and block status outlines. */
   private renderLive(live: LiveState) {
     const ed = this.editor!;
-    const blocks = new Map(ed.model.plan.blocks.map((b) => [b.id, b] as const));
-    const wired = new Map(ed.model.plan.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
-    return svg`${ed.model.plan.blocks.map((b) => {
+    const blocks = new Map(ed.blocks.map((b) => [b.id, b] as const));
+    const wired = new Map(ed.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
+    return svg`${ed.blocks.map((b) => {
       const entry = ed.model.catalog.get(b.type);
       if (!entry) return "";
       const { w, h } = blockSize(entry, b.params);
@@ -595,6 +616,7 @@ export class YaacCanvas extends LitElement {
             <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
         })}
+        ${b.type === "SEL" ? this.renderSelLive(b, entry, live, wired) : ""}
         ${ports(b, entry).filter((p) => p.dir === "in").map((p) => {
           const src = wired.get(`${b.id}.${p.name}`);
           if (!src) return "";
@@ -612,6 +634,28 @@ export class YaacCanvas extends LitElement {
             <text x=${p.x - 2 - tw} y=${p.y - 7.5}>${text}</text></g>`;
         })}</g>`;
     })}`;
+  }
+
+  /** SEL online: lever of the pictogram points to the selected input, its label lights up green. */
+  private renderSelLive(b: BlockData, entry: CatalogEntry, live: LiveState, wired: Map<string, [string, string]>) {
+    const ins = ports(b, entry).filter((p) => p.dir === "in" && /^IN\d+$/.test(p.name));
+    if (!ins.length) return "";
+    const src = wired.get(`${b.id}.K`);
+    const raw = src ? live.value(src[0], src[1]) : (b.params.K ?? entry.input_defaults.K ?? 0);
+    const k = selIndex(raw as Value, ins.length);
+    const p = ins[k];
+    const c = glyphCenter(entry);
+    const gx = b.x + c.x - (GLYPH_W * c.scale) / 2;
+    const gy = b.y + c.y - (GLYPH_H * c.scale) / 2;
+    const yk = ins.length > 1 ? 4 + (8 * k) / (ins.length - 1) : 4;
+    return svg`<g class="sel-live" pointer-events="none">
+      <rect x=${p.x + 4} y=${p.y - 7} width=${p.name.length * 6.5 + 8} height="14" rx="4"></rect>
+      <text x=${p.x + 8} y=${p.y + 3.5}>${p.name}</text>
+      <circle cx=${p.x} cy=${p.y} r="4"></circle>
+      <g transform="translate(${gx} ${gy}) scale(${c.scale})">
+        <path class="stub" d="M1 4H7" stroke-width=${1 / c.scale}></path>
+        <path class="lever" style="d: path('M1 ${yk}H7L16 8H23')" stroke-width=${1.8 / Math.sqrt(c.scale)}></path>
+      </g></g>`;
   }
 
   private renderWires(layout: Layout) {
@@ -669,7 +713,8 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
     const wsel = ed.wireSelection.list().join(",");
     const layout = ed.layout();
     const preview = ed.wirePreview;
-    const wired = new Set(ed.model.plan.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
+    const wired = new Set(ed.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
+    const links = refLinks(ed.refs, ed.model.plan);
     const open = (b: BlockData) =>
       new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
     return html`
@@ -689,11 +734,11 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
           </g>
           ${this.live ? "" : this.renderBusArrows()}
           <g class="blocks">
-            ${guard([ed.model, ed.model.version, sel], () =>
+            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs], () =>
               repeat(
-                ed.model.plan.blocks,
+                ed.blocks,
                 (b) => b.id,
-                (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id), open(b)),
+                (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id), open(b), links.get(b.id)),
               ),
             )}
           </g>
@@ -701,7 +746,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
           ${this.renderHandBadges()}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
-                ${ed.model.plan.blocks
+                ${ed.blocks
                   .filter((b) => drag.ids.has(b.id))
                   .map((b) => renderBlock(b, ed.model.catalog.get(b.type), true))}
               </g>`
@@ -713,7 +758,7 @@ Klicken: auswählen · Ziehen: abzweigen · Alt+Ziehen: Abzweigung verschieben</
             : ""}
         </g>
       </svg>
-      ${ed.model.plan.blocks.length
+      ${ed.blocks.length
         ? ""
         : html`<div class="empty"><div><b>Leerer Plan</b>Bausteine aus der Bibliothek hierher ziehen</div></div>`}
       ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}

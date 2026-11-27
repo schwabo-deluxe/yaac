@@ -91,6 +91,7 @@ export function noteSize(params: Record<string, Value>, text: string | undefined
 export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
   if (entry.type === NOTE) return noteSize(params, text);
+  if (entry.category === "ref") return { w: Math.max(100, snap(String(params.name ?? "").length * 7 + 44, GRID * 2)), h: 2 * ROW };
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
   const longest = Math.max(0, ...Object.keys(ins).map((p) => p.length)) +
@@ -122,6 +123,12 @@ export function ports(b: BlockData, entry: CatalogEntry | undefined): PortPos[] 
   if (!entry) return [];
   const { w } = blockSize(entry, b.params);
   const out: PortPos[] = [];
+  if (entry.category === "ref") {
+    const y = b.y + ROW;
+    for (const name of Object.keys(entry.inputs)) out.push({ name, x: b.x, y, dir: "in" });
+    for (const name of Object.keys(entry.outputs)) out.push({ name, x: b.x + w, y, dir: "out" });
+    return out;
+  }
   Object.keys(inputsOf(entry, b.params)).forEach((name, i) =>
     out.push({ name, x: b.x, y: b.y + HEADER + i * ROW + ROW / 2, dir: "in" }),
   );

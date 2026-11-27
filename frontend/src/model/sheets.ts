@@ -1,0 +1,148 @@
+/** Sheets (pages) of a plan, plan groups and page references - pure logic + undo commands. */
+
+import type { Command, PlanModel } from "./plan-model";
+import type { BlockData, PlanData, PlanSummary, RefInfo, SheetData, WireData } from "./types";
+
+export const DEFAULT_SHEET: SheetData = { id: "1", name: "Blatt 1" };
+export const DEFAULT_GROUP = "Allgemein";
+
+export const REF_TYPES = ["REF_IN_REAL", "REF_IN_BOOL", "REF_OUT_REAL", "REF_OUT_BOOL"];
+export const isRef = (type: string) => REF_TYPES.includes(type);
+export const isRefOut = (type: string) => type.startsWith("REF_OUT_");
+
+export function sheetsOf(p: Pick<PlanData, "sheets">): SheetData[] {
+  return p.sheets?.length ? p.sheets : [DEFAULT_SHEET];
+}
+
+/** Sheet id a block is shown on (unknown/missing sheet = first sheet). */
+export function sheetOf(p: Pick<PlanData, "sheets">, b: BlockData): string {
+  const s = sheetsOf(p);
+  return b.sheet && s.some((x) => x.id === b.sheet) ? b.sheet : s[0].id;
+}
+
+export function newSheetId(p: Pick<PlanData, "sheets">): string {
+  const ids = new Set(sheetsOf(p).map((s) => s.id));
+  let n = ids.size + 1;
+  while (ids.has(String(n))) n++;
+  return String(n);
+}
+
+/** Wires that would cross sheets if ``ids`` moved to ``target``. */
+export function crossingWires(p: PlanData, ids: Set<string>, target: string): WireData[] {
+  const sheet = new Map(p.blocks.map((b) => [b.id, ids.has(b.id) ? target : sheetOf(p, b)] as const));
+  return p.wires.filter((w) => sheet.get(w.from[0]) !== sheet.get(w.to[0]));
+}
+
+/** Plans grouped for the navigator: groups sorted (Allgemein first), plans by name. */
+export function planTree(plans: PlanSummary[]): { group: string; plans: PlanSummary[] }[] {
+  const groups = new Map<string, PlanSummary[]>();
+  for (const p of plans) {
+    const g = p.group?.trim() || DEFAULT_GROUP;
+    (groups.get(g) ?? groups.set(g, []).get(g)!).push(p);
+  }
+  const name = (p: PlanSummary) => (p.name || p.id).toLocaleLowerCase();
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === DEFAULT_GROUP ? -1 : b === DEFAULT_GROUP ? 1 : a.localeCompare(b)))
+    .map(([group, ps]) => ({ group, plans: ps.sort((a, b) => name(a).localeCompare(name(b))) }));
+}
+
+/** Replace the sheet list (add, rename, reorder, remove empty). */
+export class SetSheets implements Command {
+  private prev: SheetData[] | undefined;
+  constructor(
+    readonly sheets: SheetData[],
+    public label = "Blätter ändern",
+  ) {}
+  do(m: PlanModel): void {
+    this.prev = m.plan.sheets && structuredClone(m.plan.sheets);
+    m.plan.sheets = structuredClone(this.sheets);
+  }
+  undo(m: PlanModel): void {
+    if (this.prev) m.plan.sheets = this.prev;
+    else delete m.plan.sheets;
+  }
+}
+
+/** Move blocks to another sheet. */
+export class MoveToSheet implements Command {
+  label = "Auf anderes Blatt";
+  private prev = new Map<string, string | undefined>();
+  constructor(
+    readonly ids: string[],
+    readonly sheet: string,
+  ) {}
+  do(m: PlanModel): void {
+    for (const id of this.ids) {
+      const b = m.block(id);
+      if (!b) continue;
+      this.prev.set(id, b.sheet);
+      b.sheet = this.sheet;
+    }
+  }
+  undo(m: PlanModel): void {
+    for (const [id, s] of this.prev) {
+      const b = m.block(id);
+      if (!b) continue;
+      if (s === undefined) delete b.sheet;
+      else b.sheet = s;
+    }
+  }
+}
+
+/** References of one (possibly unsaved) plan, in the shape the server reports. */
+export function planRefs(p: PlanData): RefInfo[] {
+  const sheets = sheetsOf(p);
+  return p.blocks
+    .filter((b) => isRef(b.type))
+    .map((b) => {
+      const sheet = sheetOf(p, b);
+      return {
+        name: String(b.params.name ?? ""),
+        dir: isRefOut(b.type) ? "out" : "in",
+        type: b.type.endsWith("_BOOL") ? "BOOL" : "REAL",
+        plan_id: p.id,
+        plan_name: p.name || p.id,
+        group: p.group ?? "",
+        sheet,
+        sheet_name: sheets.find((s) => s.id === sheet)?.name ?? "",
+        block_id: b.id,
+      };
+    });
+}
+
+/** Server refs with the open plan replaced by its current (edited) state. */
+export function mergeRefs(server: RefInfo[], p: PlanData): RefInfo[] {
+  return [...server.filter((r) => r.plan_id !== p.id), ...planRefs(p)];
+}
+
+export interface RefLink {
+  /** Short text under the block, e.g. "→ Raum / Jalousie". */
+  label: string;
+  targets: RefInfo[];
+  ok: boolean;
+}
+
+/** Where each reference block of plan ``p`` points to (counterpart(s) by name). */
+export function refLinks(refs: RefInfo[], p: PlanData): Map<string, RefLink> {
+  const out = new Map<string, RefLink>();
+  const where = (r: RefInfo) =>
+    r.plan_id === p.id ? (r.sheet_name || r.sheet) : `${r.plan_name} / ${r.sheet_name || r.sheet}`;
+  for (const r of refs) {
+    if (r.plan_id !== p.id) continue;
+    const others = refs.filter((x) => x.name === r.name && x.dir !== r.dir && r.name);
+    const arrow = r.dir === "out" ? "→" : "←";
+    let label: string;
+    if (!r.name) label = "kein Name";
+    else if (!others.length) label = r.dir === "out" ? "→ (unbenutzt)" : "← keine Quelle!";
+    else if (others.length === 1) label = `${arrow} ${where(others[0])}`;
+    else label = `${arrow} ${others.length} Ziele`;
+    out.set(r.block_id, { label, targets: others, ok: !!others.length || r.dir === "out" });
+  }
+  return out;
+}
+
+/** Known reference names (for the name picker): sources first. */
+export function refNames(refs: RefInfo[]): string[] {
+  const outs = refs.filter((r) => r.dir === "out").map((r) => r.name);
+  return [...new Set([...outs, ...refs.map((r) => r.name)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+}

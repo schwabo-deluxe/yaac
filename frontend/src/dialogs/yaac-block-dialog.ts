@@ -23,6 +23,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) entry!: CatalogEntry;
   /** Inputs driven by a wire (their constant is shown disabled). */
   @property({ attribute: false }) wired: Set<string> = new Set();
+  /** Known page reference names (suggestions for REF blocks). */
+  @property({ attribute: false }) refNames: string[] = [];
   @property({ attribute: false }) states: HassStates = {};
   /** Live values of the block inputs (online mode). */
   @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
@@ -126,6 +128,11 @@ export class YaacBlockDialog extends YaacDialogBase {
         <option value="" ?selected=${v === ""}>leer: letzten Wert halten</option>
         <option value="false" ?selected=${v === "false"}>0 (aus)</option>
         <option value="true" ?selected=${v === "true"}>1 (an)</option></select>`;
+    }
+    if (this.entry.category === "ref" && f.key === "name") {
+      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="refnames"
+          placeholder="z.B. sollwert_wohnen" .value=${String(v)} @input=${text} />
+        <datalist id="refnames">${this.refNames.map((a) => html`<option value=${a}></option>`)}</datalist>`;
     }
     if (f.kind === "text" && f.meta.suggest?.length) {
       const list = `sg-${f.key}`;

@@ -57,13 +57,43 @@ function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
     </g>`;
 }
 
+/** Page reference: a flag pointing right; REF_OUT  ---|>  , REF_IN  |>---. */
+function renderRef(b: BlockData, entry: CatalogEntry, selected: boolean, link?: { label: string; ok: boolean }): SVGTemplateResult {
+  const { w, h } = blockSize(entry, b.params);
+  const out = Object.keys(entry.inputs).length > 0;
+  const tip = 14;
+  const body = out ? `M0 0 H${w - tip} L${w} ${h / 2} L${w - tip} ${h} H0 Z` : `M0 0 H${w - tip} L${w} ${h / 2} L${w - tip} ${h} H0 L${tip} ${h / 2} Z`;
+  const [port, type] = Object.entries(out ? entry.inputs : entry.outputs)[0];
+  const px = out ? 0 : w;
+  const name = String(b.params.name ?? "") || "?";
+  return svg`
+    <g class="block ref ${selected ? "selected" : ""}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
+      <title>${entry.title} (${b.type})\n${entry.desc}\nDoppelklick: Name ändern · Klick auf Ziel: springen</title>
+      ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
+      <path class="shadow" transform="translate(0 2)" d=${body}></path>
+      <path class="body ref-body" d=${body} style="stroke:${entry.color}"></path>
+      <text class="ref-name" x=${out ? (w - tip) / 2 + 4 : (w + tip) / 2 - 2} y=${h / 2 + 4}>${name}</text>
+      <text class="id" x="2" y="-5">${b.id}</text>
+      ${link
+        ? svg`<g class="ref-jump ${link.ok ? "" : "bad"}" data-refjump="1"><text x=${w / 2} y=${h + 13}>${link.label}</text></g>`
+        : ""}
+      <g class="port ${out ? "in" : "out"} ${type}" data-port=${port} data-dir=${out ? "in" : "out"}>
+        <title>${port} (${type})</title>
+        <circle class="hit" cx=${px} cy=${h / 2} r="8"></circle>
+        <circle class="dot" cx=${px} cy=${h / 2} r=${PORT_R}></circle>
+      </g>
+    </g>`;
+}
+
 export function renderBlock(
   b: BlockData,
   entry: CatalogEntry | undefined,
   selected: boolean,
   open: Set<string> = new Set(),
+  link?: { label: string; ok: boolean },
 ): SVGTemplateResult {
   if (b.type === NOTE) return renderNote(b, selected);
+  if (entry?.category === "ref") return renderRef(b, entry, selected, link);
   const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";
   const ins = Object.entries(inputsOf(entry, b.params));
@@ -75,7 +105,7 @@ export function renderBlock(
   const notes = commentLines(b.comment);
   const noteY = h + (sub ? 26 : 13);
   return svg`
-    <g class="block ${selected ? "selected" : ""} ${entry ? "" : "unknown"}" data-id=${b.id}
+    <g class="block ${selected ? "selected" : ""} ${entry ? "" : "unknown"}" data-id=${b.id} data-type=${b.type}
        transform="translate(${b.x} ${b.y})">
       <title>${tip}</title>
       ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx=${R + 4}></rect>` : ""}

@@ -1034,6 +1034,114 @@
   }
  },
  {
+  "type": "REF_IN_BOOL",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "doc": "",
+  "title": "Seitenverweis Eingang (Binär)",
+  "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+  "port_desc": {
+   "OUT": "Wert des Verweises",
+   "name": "Name des Verweises"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
+  "type": "REF_IN_REAL",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "doc": "",
+  "title": "Seitenverweis Eingang (Zahl)",
+  "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+  "port_desc": {
+   "OUT": "Wert des Verweises",
+   "name": "Name des Verweises"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
+  "type": "REF_OUT_BOOL",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "doc": "",
+  "title": "Seitenverweis Ausgang (Binär)",
+  "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+  "port_desc": {
+   "IN": "Bereitgestellter Wert",
+   "name": "Name des Verweises, planübergreifend eindeutig"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
+  "type": "REF_OUT_REAL",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "doc": "",
+  "title": "Seitenverweis Ausgang (Zahl)",
+  "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+  "port_desc": {
+   "IN": "Bereitgestellter Wert",
+   "name": "Name des Verweises, planübergreifend eindeutig"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
   "type": "RS",
   "category": "logic",
   "symbol": "RS",

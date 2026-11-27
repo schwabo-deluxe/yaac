@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, _In, _Out
+from ..blocks.refs import RefIn, RefOut
 from .clock import Clock
 from .graph import Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
@@ -62,6 +63,8 @@ class PlanState:
         return {
             "id": self.id,
             "name": self.data.get("name", ""),
+            "group": self.data.get("group", "") or "",
+            "sheets": list(self.data.get("sheets") or []),
             "enabled": bool(self.data.get("enabled", False)),
             "rev": int(self.data.get("rev", 0)),
             "status": self.status,
@@ -87,6 +90,10 @@ class Manager:
         self.on_change = on_change
         self.plans: dict[str, PlanState] = {}
         self.started = False
+        # page references: last published value per name, delivery queue
+        self.ref_values: dict[str, Value] = {}
+        self._ref_queue: list[str] = []
+        self._ref_busy = False
 
     # -- persistence --------------------------------------------------------
     def load(self, plans: list[dict[str, Any]]) -> None:
@@ -148,6 +155,8 @@ class Manager:
                     fallback=p.get("fallback"),
                     current=self.io.read(entity, "", port_type) if entity else None,
                 )
+            elif isinstance(block, RefIn):
+                block.value = self.ref_values.get(str(block.p["name"]))
             elif isinstance(block, Forecast):
                 if entity:
                     state.unsubs.append(self._start_forecast(state, rt, spec.id, block))
@@ -168,6 +177,10 @@ class Manager:
         self._changed(state)
 
     def _stop_plan(self, state: PlanState) -> None:
+        rt = state.runtime
+        names = (
+            [str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)] if rt else []
+        )
         for unsub in state.unsubs:
             unsub()
         state.unsubs.clear()
@@ -179,6 +192,15 @@ class Manager:
             state.runtime = None
         if state.status == "running":
             state.status = "stopped"
+        if names:
+            # a restart (save) publishes again right away; only a real stop invalidates
+            self.clock.call_later(0, lambda: self._orphan_refs(names))
+
+    def _orphan_refs(self, names: list[str]) -> None:
+        live = self._ref_sources()
+        for name in names:
+            if name not in live and self.ref_values.get(name) is not None:
+                self._publish(name, None)
 
     def _fail(self, state: PlanState, err: EngineError) -> None:
         _LOGGER.error("plan %s stopped: %s", state.id, err)
@@ -245,7 +267,112 @@ class Manager:
 
         return cancel
 
+    # -- page references ----------------------------------------------------
+    def _ref_sources(self) -> dict[str, tuple[str, str]]:
+        """Running REF_OUT blocks: name -> (plan_id, block_id)."""
+        out: dict[str, tuple[str, str]] = {}
+        for state in self.plans.values():
+            if state.runtime is None:
+                continue
+            for bid, block in state.runtime.blocks.items():
+                if isinstance(block, RefOut):
+                    out[str(block.p["name"])] = (state.id, bid)
+        return out
+
+    def _publish(self, name: str, value: Value) -> None:
+        """Deliver a reference value to every running REF_IN of that name (queued, so
+        references between plans cannot recurse)."""
+        self.ref_values[name] = value
+        self._ref_queue.append(name)
+        if self._ref_busy:
+            return
+        self._ref_busy = True
+        try:
+            rounds = 0
+            while self._ref_queue:
+                rounds += 1
+                if rounds > 1000:
+                    _LOGGER.error("page references do not settle (loop?): %s", self._ref_queue)
+                    self._ref_queue.clear()
+                    break
+                ref = self._ref_queue.pop(0)
+                for state in list(self.plans.values()):
+                    rt = state.runtime
+                    if rt is None:
+                        continue
+                    for bid, block in list(rt.blocks.items()):
+                        if isinstance(block, RefIn) and str(block.p["name"]) == ref:
+                            try:
+                                rt.set_input(bid, self.ref_values.get(ref))
+                            except EngineError as err:
+                                self._fail(state, err)
+                                break
+        finally:
+            self._ref_busy = False
+
+    def refs(self) -> list[dict[str, Any]]:
+        """All references of all plans (for the editor: targets, jump links)."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            sheets = {s["id"]: s.get("name", "") for s in plan.sheets}
+            first = plan.sheets[0]["id"] if plan.sheets else ""
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if cls is None or not issubclass(cls, RefIn | RefOut):
+                    continue
+                sheet = spec.sheet or first
+                out.append(
+                    {
+                        "name": str(spec.params.get("name", "")),
+                        "dir": "out" if issubclass(cls, RefOut) else "in",
+                        "type": (cls.inputs if issubclass(cls, RefOut) else cls.outputs)[
+                            "IN" if issubclass(cls, RefOut) else "OUT"
+                        ].value,
+                        "plan_id": plan.id,
+                        "plan_name": plan.name or plan.id,
+                        "group": plan.group,
+                        "sheet": sheet,
+                        "sheet_name": sheets.get(sheet, ""),
+                        "block_id": spec.id,
+                        "value": self.ref_values.get(str(spec.params.get("name", ""))),
+                    }
+                )
+        return out
+
+    def _check_refs(self, plan: Plan) -> None:
+        """Names must be set; a REF_OUT name is unique across all plans; types match."""
+        errors: list[str] = []
+        own: dict[str, str] = {}
+        for spec in plan.blocks:
+            cls = get_block_class(spec.type)
+            if cls is None or not issubclass(cls, RefIn | RefOut):
+                continue
+            name = str(spec.params.get("name", "")).strip()
+            if not name:
+                errors.append(f"{spec.id}: reference name missing")
+            elif issubclass(cls, RefOut):
+                if name in own:
+                    errors.append(f"{spec.id}: reference {name!r} already used by {own[name]}")
+                own[name] = spec.id
+        for ref in self.refs():
+            if ref["plan_id"] == plan.id:
+                continue
+            if ref["dir"] == "out" and ref["name"] in own:
+                errors.append(
+                    f"reference {ref['name']!r} already defined in plan {ref['plan_name']!r}"
+                )
+        if errors:
+            raise ValidationError(errors)
+
     def _on_output(self, state: PlanState, bid: str, value: Value) -> None:
+        rt = state.runtime
+        block = rt.blocks.get(bid) if rt else None
+        if isinstance(block, RefOut):
+            self._publish(str(block.p["name"]), value)
+            return
         gate = state.gates.get(bid)
         if gate is not None:
             gate.update(value)
@@ -282,6 +409,12 @@ class Manager:
                 warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
             if entity and not self._allowed(entity):
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")
+        ref_outs = {r["name"] for r in self.refs() if r["dir"] == "out"}
+        for spec in plan.blocks:
+            cls = get_block_class(spec.type)
+            name = str(spec.params.get("name", ""))
+            if cls is not None and issubclass(cls, RefIn) and name and name not in ref_outs:
+                warnings.append(f"{spec.id}: no REF_OUT named {name!r}")
         return warnings
 
     # -- API ----------------------------------------------------------------
@@ -306,6 +439,7 @@ class Manager:
         else:
             plan.rev, plan.enabled = 1, False  # new plans always start disabled
         check(plan)
+        self._check_refs(plan)
         if old is not None:
             self._stop_plan(old)
         state = PlanState(data=plan.to_dict(), plan=plan)

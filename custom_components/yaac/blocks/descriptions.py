@@ -38,6 +38,32 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
         "ports": {"width": "Breite der Notiz in Pixel"},
     },
+    "REF_OUT_REAL": {
+        "title": "Seitenverweis Ausgang (Zahl)",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "ports": {
+            "IN": "Bereitgestellter Wert",
+            "name": "Name des Verweises, planübergreifend eindeutig",
+        },
+    },
+    "REF_OUT_BOOL": {
+        "title": "Seitenverweis Ausgang (Binär)",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "ports": {
+            "IN": "Bereitgestellter Wert",
+            "name": "Name des Verweises, planübergreifend eindeutig",
+        },
+    },
+    "REF_IN_REAL": {
+        "title": "Seitenverweis Eingang (Zahl)",
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+    },
+    "REF_IN_BOOL": {
+        "title": "Seitenverweis Eingang (Binär)",
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+    },
     "CONST": {
         "title": "Konstante (Zahl)",
         "text": "Liefert einen festen Zahlenwert.",

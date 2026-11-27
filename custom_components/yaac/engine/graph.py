@@ -34,6 +34,7 @@ class BlockSpec:
     # manual mode per output: {port: {"on": bool, "value": Value, "ha": bool}}; persisted,
     # an active hand value replaces the computed output (a live force still wins)
     hand: dict[str, dict[str, Any]] = field(default_factory=dict)
+    sheet: str = ""  # sheet (page) id inside the plan, "" = first sheet
 
 
 @dataclass
@@ -57,6 +58,9 @@ class Plan:
     rev: int = 0  # save counter for conflict detection (not the format version)
     blocks: list[BlockSpec] = field(default_factory=list)
     wires: list[WireSpec] = field(default_factory=list)
+    group: str = ""  # folder in the plan list
+    # sheets (pages) of the plan: [{"id": str, "name": str}], editor layout only
+    sheets: list[dict[str, str]] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Plan:
@@ -91,6 +95,7 @@ class Plan:
                             for port, h in (b.get("hand") or {}).items()
                             if isinstance(h, dict)
                         },
+                        sheet=str(b.get("sheet") or ""),
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -104,6 +109,11 @@ class Plan:
                         x=None if w.get("x") is None else float(w["x"]),
                     )
                     for w in data.get("wires", [])
+                ],
+                group=str(data.get("group") or ""),
+                sheets=[
+                    {"id": str(s["id"]), "name": str(s.get("name") or "")}
+                    for s in data.get("sheets") or []
                 ],
             )
         except (KeyError, TypeError, ValueError, IndexError) as err:
@@ -128,6 +138,8 @@ class Plan:
             "rev": self.rev,
             "blocks": [_block_dict(b) for b in self.blocks],
             "wires": wires,
+            **({"group": self.group} if self.group else {}),
+            **({"sheets": [dict(s) for s in self.sheets]} if self.sheets else {}),
         }
 
 
@@ -141,6 +153,8 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
         out["expose"] = {p: dict(m) for p, m in b.expose.items()}
     if b.hand:
         out["hand"] = {p: dict(h) for p, h in b.hand.items()}
+    if b.sheet:
+        out["sheet"] = b.sheet
     return out
 
 

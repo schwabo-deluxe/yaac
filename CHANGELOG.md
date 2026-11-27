@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Neu
+- Blätter (Seiten) je Plan mit Reiterleiste; Gruppen für Pläne; Navigator links (Gruppe ▸ Plan ▸ Blätter).
+- Seitenverweise `REF_OUT_*` / `REF_IN_*` über Blätter und Pläne, Zielanzeige mit Sprung, ws `yaac/refs`.
+- SEL online: Schalterhebel zeigt auf den gewählten Eingang, Eingang grün hervorgehoben.
+
 ## [0.9.0] – 2026-11-27
 
 Erste veröffentlichte Version (0.8.0 wurde nie getaggt). Lizenz: MIT.

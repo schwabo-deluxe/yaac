@@ -96,3 +96,9 @@ export function parseForce(text: string, type: PortType): Value {
   if (!Number.isFinite(n)) return null;
   return type === "INT" ? Math.round(n) : n;
 }
+
+/** Input chosen by SEL for selector value ``k`` with ``n`` inputs (rounded, clamped, invalid -> 0). */
+export function selIndex(k: Value | undefined, n: number): number {
+  const v = typeof k === "boolean" ? Number(k) : typeof k === "number" ? k : Number(k);
+  return Number.isFinite(v) ? Math.min(n - 1, Math.max(0, Math.round(v))) : 0;
+}

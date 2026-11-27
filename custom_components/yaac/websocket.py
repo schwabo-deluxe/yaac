@@ -105,6 +105,13 @@ def ws_enable(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], mgr.set_enabled(msg["plan_id"], msg["enabled"]).summary())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "yaac/refs"})
+@websocket_api.require_admin
+@_guard
+def ws_refs(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    conn.send_result(msg["id"], mgr.refs())
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/blocks/catalog"})
 @websocket_api.require_admin
 @callback
@@ -229,6 +236,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_force,
         ws_hand,
         ws_tune,
+        ws_refs,
         ws_live,
     ):
         websocket_api.async_register_command(hass, cmd)

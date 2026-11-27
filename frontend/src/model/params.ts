@@ -221,7 +221,7 @@ export function inputCountCommand(m: PlanModel, id: string, n: number): Batch | 
   return new Batch(cmds, n > inputCount(e, b.params) ? "Eingang hinzufügen" : "Eingang entfernen");
 }
 
-export type PlanSettings = Pick<PlanData, "name" | "mode" | "cycle_ms" | "enabled">;
+export type PlanSettings = Pick<PlanData, "name" | "mode" | "cycle_ms" | "enabled"> & { group?: string };
 
 export class SetPlanSettings implements Command {
   label = "Planeinstellungen";

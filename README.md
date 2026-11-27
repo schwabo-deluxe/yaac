@@ -64,6 +64,15 @@ Die Integrationsoption **„Only write to *.yaac_test_* entities“** (`dev_only
 | Speichern | `Strg+S` |
 | Forcen / Hand (Online) | Ausgang anklicken |
 | Hand (Editor) | Eigenschaften → Handbetrieb |
+| Blatt anlegen / umbenennen | `+` in der Reiterleiste / Doppelklick auf den Reiter |
+| Auswahl auf anderes Blatt | Reiterleiste → „Auswahl verschieben nach …“ |
+| Zum Verweisziel springen | Beschriftung unter dem Seitenverweis anklicken |
+
+### Gruppen, Pläne, Blätter, Seitenverweise
+
+Links steht der Navigator: **Gruppe ▸ Plan ▸ Blätter**. Die Gruppe wird in den Planeinstellungen gesetzt (z. B. „Globale Regelungen“, „Raumregelung“). Ein Plan läuft eigenständig, seine Blätter sind nur Seiten zur Gliederung.
+
+Seitenverweise verbinden Signale über Blätter und Pläne hinweg: `REF_OUT` (`---|>`) veröffentlicht einen Wert unter einem Namen, jeder `REF_IN` (`|>---`) mit gleichem Namen erhält ihn. Ein Name darf nur einen `REF_OUT` haben. Läuft keine Quelle, ist der Eingang ungültig.
 
 ## Geplant
 

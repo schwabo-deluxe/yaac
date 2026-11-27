@@ -16,6 +16,9 @@ export class YaacPlanDialog extends YaacDialogBase {
   @state() private mode: PlanData["mode"] = "event";
   @state() private cycle = "";
   @state() private enabled = false;
+  @state() private group = "";
+  /** Existing group names for suggestions. */
+  @property({ attribute: false }) groups: string[] = [];
 
   static styles = dialogStyles;
 
@@ -25,6 +28,7 @@ export class YaacPlanDialog extends YaacDialogBase {
     this.mode = this.plan.mode;
     this.cycle = String(this.plan.cycle_ms);
     this.enabled = this.plan.enabled;
+    this.group = this.plan.group ?? "";
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -43,7 +47,7 @@ export class YaacPlanDialog extends YaacDialogBase {
   };
 
   private get values() {
-    return { name: this.name.trim(), mode: this.mode, cycle_ms: parseNumber(this.cycle) ?? NaN, enabled: this.enabled };
+    return { name: this.name.trim(), mode: this.mode, cycle_ms: parseNumber(this.cycle) ?? NaN, enabled: this.enabled, group: this.group.trim() };
   }
 
   private apply(): void {
@@ -63,6 +67,10 @@ export class YaacPlanDialog extends YaacDialogBase {
           <div class="row"><label>Name</label><div>
             <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${errors.name ? "bad" : ""} .value=${this.name} @input=${text((v) => (this.name = v))} />
             ${errors.name ? html`<div class="err">${errors.name}</div>` : nothing}</div></div>
+          <div class="row"><label>Gruppe</label><div>
+            <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="yaac-groups"
+              placeholder="Allgemein" .value=${this.group} @input=${text((v) => (this.group = v))} />
+            <datalist id="yaac-groups">${this.groups.map((g) => html`<option value=${g}></option>`)}</datalist></div></div>
           <div class="row"><label>Modus</label><div>
             <select .value=${this.mode} @change=${text((v) => (this.mode = v as PlanData["mode"]))}>
               <option value="event" ?selected=${this.mode === "event"}>Ereignis</option>

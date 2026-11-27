@@ -44,7 +44,27 @@ const demo = { ...demoPlan(CATALOG, count), rev: 1 };
 const theme = params.get("theme");
 const themeParam = theme === "dark" || theme === "light" || theme === "auto" ? theme : null;
 
-const api = new MockApi([demo, ramp]);
+const global: PlanData = {
+  id: "global_sw", name: "Sollwert von AT", group: "Globale Regelungen", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
+  sheets: [{ id: "1", name: "Sollwert" }],
+  blocks: [
+    { id: "at", type: "IN_REAL", x: 40, y: 80, params: { entity_id: "input_number.yaac_test_in" }, sheet: "1" },
+    { id: "sw", type: "REF_OUT_REAL", x: 240, y: 80, params: { name: "sollwert" }, sheet: "1" },
+  ],
+  wires: [{ from: ["at", "OUT"], to: ["sw", "IN"] }],
+};
+const room: PlanData = {
+  id: "room_wz", name: "Wohnzimmer", group: "Raumregelung", version: 3, mode: "event", cycle_ms: 1000, enabled: true, rev: 1,
+  sheets: [{ id: "1", name: "Temperatur" }, { id: "2", name: "Jalousie" }, { id: "3", name: "Beleuchtung" }],
+  blocks: [
+    { id: "ref", type: "REF_IN_REAL", x: 40, y: 80, params: { name: "sollwert" }, sheet: "1" },
+    { id: "sel", type: "SEL", x: 240, y: 60, params: { K: 1 }, sheet: "1" },
+    { id: "out", type: "OUT_REAL", x: 420, y: 60, params: { entity_id: "input_number.yaac_test_out" }, sheet: "1" },
+    { id: "nix", type: "REF_IN_BOOL", x: 40, y: 200, params: { name: "fehlt" }, sheet: "1" },
+  ],
+  wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
+};
+const api = new MockApi([room, global, demo, ramp]);
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
 panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES };

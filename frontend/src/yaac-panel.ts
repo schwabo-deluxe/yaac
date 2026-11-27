@@ -15,8 +15,9 @@ import type { HassStates } from "./model/entities";
 import { LiveState, type LiveMessage } from "./model/live";
 import type { PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
+import { planTree, refLinks, refNames, sheetOf, sheetsOf } from "./model/sheets";
 import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
-import { emptyPlan, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
+import { emptyPlan, type RefInfo, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
 interface Hass {
@@ -52,6 +53,9 @@ export class YaacPanel extends LitElement {
   /** Online mode: live state of the open plan (undefined = edit mode). */
   @state() private live?: LiveState;
   @state() private liveVersion = 0;
+  @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
+  @state() private dropSheet = "";
+  private refs: RefInfo[] = [];
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private liveUnsub?: () => void;
   private loaded = false;
@@ -113,8 +117,38 @@ export class YaacPanel extends LitElement {
       .main.online { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-ok) 55%, transparent); }
       .main { display: flex; flex: 1; min-height: 0; position: relative; overflow: hidden; }
       yaac-canvas { flex: 1; }
+      .work { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+      .work yaac-canvas { flex: 1; min-height: 0; }
+      .nav { width: 210px; flex-shrink: 0; overflow: auto; padding: 8px 6px; font-size: 13px;
+        border-right: 1px solid var(--yaac-border); background: var(--yaac-surface); }
+      .nav.closed { width: 0; padding: 0; border: 0; }
+      .nav details { margin-bottom: 4px; }
+      .nav summary { cursor: pointer; padding: 4px 6px; font-weight: 600; color: var(--yaac-muted); font-size: 12px;
+        text-transform: uppercase; letter-spacing: 0.04em; list-style: none; }
+      .nav summary::before { content: "▸ "; }
+      .nav details[open] > summary::before { content: "▾ "; }
+      .nav .plan { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
+      .nav .plan:hover { background: var(--yaac-surface-2); }
+      .nav .plan.on { background: color-mix(in srgb, var(--yaac-accent) 15%, transparent); font-weight: 600; }
+      .nav .led { width: 7px; height: 7px; border-radius: 50%; background: var(--yaac-muted); flex-shrink: 0; }
+      .nav .led.running { background: var(--yaac-ok); }
+      .nav .led.error { background: var(--yaac-error); }
+      .nav .sheet { padding: 3px 8px 3px 26px; border-radius: 6px; cursor: pointer; color: var(--yaac-muted); }
+      .nav .sheet:hover { background: var(--yaac-surface-2); }
+      .nav .sheet.on { color: var(--yaac-accent); font-weight: 600; }
+      .tabs { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; flex-shrink: 0; overflow-x: auto;
+        border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); font-size: 13px; }
+      .tab { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+        white-space: nowrap; color: var(--yaac-muted); user-select: none; }
+      .tab:hover { background: var(--yaac-surface-2); }
+      .tab.on { background: var(--yaac-surface-2); color: var(--yaac-text); font-weight: 600; }
+      .tab.drop { outline: 2px dashed var(--yaac-accent); }
+      .tab .n { font-size: 11px; opacity: 0.6; }
+      .tab .tb { padding: 0 3px; border-radius: 4px; opacity: 0.6; }
+      .tab .tb:hover { opacity: 1; background: var(--yaac-surface); }
+      .tabs button { height: 26px; min-width: 26px; padding: 0 6px; }
       @media (max-width: 760px) {
-        yaac-library { display: none; }
+        yaac-library, .nav { display: none; }
         .brand span:last-child, .label, .count { display: none; }
       }
     `,
@@ -158,12 +192,32 @@ export class YaacPanel extends LitElement {
 
   private async refresh(): Promise<void> {
     this.plans = await this.api!.listPlans();
+    try {
+      this.refs = await this.api!.refs();
+    } catch {
+      this.refs = [];
+    }
+    if (this.editor) this.editor.serverRefs = this.refs;
+  }
+
+  /** Click on a reference target label: open the counterpart (another sheet or plan). */
+  private async jumpRef(id: string): Promise<void> {
+    const ed = this.editor;
+    const link = ed && refLinks(ed.refs, ed.model.plan).get(id);
+    const t = link?.targets[0];
+    if (!ed || !t) return this.notify("Kein Gegenstück zu diesem Verweis", "error");
+    if (t.plan_id !== ed.model.plan.id && ed.history.dirty && !this.live)
+      return this.notify("Ungespeicherte Änderungen: erst speichern", "error");
+    const wasLive = !!this.live;
+    await this.gotoSheet(t.plan_id, t.sheet, t.block_id);
+    if (wasLive && !this.live) await this.goOnline();
   }
 
   private setEditor(ed: Editor): void {
     this.stopLive();
     this.unsub?.();
     this.dialog = null;
+    ed.serverRefs = this.refs;
     this.editor = ed;
     this.unsub = ed.onChange(() => this.requestUpdate());
     void this.updateComplete.then(() => this.canvas?.fit());
@@ -391,7 +445,7 @@ export class YaacPanel extends LitElement {
     const d = this.dialog;
     if (!ed || !d) return "";
     if (d.kind === "plan") {
-      return html`<yaac-plan-dialog .plan=${ed.model.plan} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
+      return html`<yaac-plan-dialog .plan=${ed.model.plan} .groups=${[...new Set(this.plans.map((p) => p.group ?? "").filter(Boolean))]} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
         @close=${() => this.closeDialog()}
         @apply=${(e: CustomEvent<PlanSettings>) => {
           ed.setPlanSettings(e.detail);
@@ -409,13 +463,111 @@ export class YaacPanel extends LitElement {
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
+    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
         const changed = ed.updateBlock(b.id, e.detail);
         this.closeDialog();
         if (changed && this.live) void this.tuneBlock(b.id);
       }}></yaac-block-dialog>`;
+  }
+
+  /** Left navigator: Gruppe > Plan > Blätter. */
+  private renderNav() {
+    const ed = this.editor;
+    const cur = ed?.model.plan.id;
+    const list = [...this.plans];
+    if (ed && !list.some((p) => p.id === cur))
+      list.push({ id: cur!, name: `${ed.model.plan.name} (neu)`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
+    return html`<nav class="nav ${this.navOpen ? "" : "closed"}">
+      ${planTree(list).map(
+        (g) => html`<details open><summary>${g.group}</summary>
+          ${g.plans.map((p) => {
+            const on = p.id === cur;
+            const sheets = on ? ed!.sheets : sheetsOf(p);
+            return html`<div class="plan ${on ? "on" : ""}" title=${p.error ?? p.status} @click=${() => !on && this.open(p.id)}>
+                <span class="led ${p.status}"></span>${(on ? ed!.model.plan.name : p.name) || p.id}</div>
+              ${sheets.length > 1 || on
+                ? sheets.map(
+                    (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""}"
+                      @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}</div>`,
+                  )
+                : ""}`;
+          })}</details>`,
+      )}
+    </nav>`;
+  }
+
+  private async gotoSheet(plan: string, sheet: string, block?: string): Promise<void> {
+    if (this.editor?.model.plan.id !== plan) await this.open(plan);
+    const ed = this.editor;
+    if (!ed || ed.model.plan.id !== plan) return;
+    ed.setSheet(sheet);
+    if (block) ed.selection.set([block]);
+    this.fitSoon();
+  }
+
+  private fitSoon(): void {
+    requestAnimationFrame(() => this.renderRoot.querySelector<YaacCanvas>("yaac-canvas")?.fit());
+  }
+
+  /** Sheet tabs under the canvas; drop selected blocks on a tab to move them. */
+  private renderTabs(ed: Editor, online: boolean) {
+    const counts = new Map<string, number>();
+    for (const b of ed.model.plan.blocks) counts.set(sheetOf(ed.model.plan, b), (counts.get(sheetOf(ed.model.plan, b)) ?? 0) + 1);
+    return html`<div class="tabs">
+      <button title=${this.navOpen ? "Navigator ausblenden" : "Navigator einblenden"} @click=${() => {
+        this.navOpen = !this.navOpen;
+        localStorage.setItem("yaac-nav", this.navOpen ? "1" : "0");
+      }}>☰</button>
+      ${ed.sheets.map(
+        (s, i) => html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
+          title=${online ? s.name : "Klick: anzeigen · Doppelklick: umbenennen"}
+          @click=${() => {
+            ed.setSheet(s.id);
+            this.fitSoon();
+          }}
+          @dblclick=${() => !online && this.renameSheet(ed, s.id)}>
+          ${s.name}<span class="n">${counts.get(s.id) ?? 0}</span>
+          ${!online && ed.sheet === s.id && ed.sheets.length > 1
+            ? html`<span class="tb" title="Nach links" @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
+                <span class="tb" title="Nach rechts" @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>
+                <span class="tb" title="Leeres Blatt löschen" @click=${(e: Event) => this.sheetOp(e, () => {
+                  const err = ed.removeSheet(s.id);
+                  if (err) this.notify(err, "error");
+                })}>×</span>`
+            : ""}</div>`,
+      )}
+      ${online ? "" : html`<button title="Blatt hinzufügen" @click=${() => {
+        ed.addSheet();
+        this.requestUpdate();
+      }}>+</button>`}
+      ${!online && ed.selection.size && ed.sheets.length > 1
+        ? html`<select title="Auswahl auf anderes Blatt verschieben" @change=${(e: Event) => {
+            const t = (e.target as HTMLSelectElement).value;
+            (e.target as HTMLSelectElement).value = "";
+            const err = t && ed.moveSelectionToSheet(t);
+            if (err) this.notify(err, "error");
+            this.requestUpdate();
+          }}>
+            <option value="">Auswahl verschieben nach …</option>
+            ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
+          </select>`
+        : ""}
+    </div>`;
+  }
+
+  private renameSheet(ed: Editor, id: string): void {
+    const cur = ed.sheets.find((s) => s.id === id);
+    const name = prompt("Blattname", cur?.name ?? "");
+    if (name !== null) ed.renameSheet(id, name);
+    this.requestUpdate();
+  }
+
+  private sheetOp(e: Event, fn: () => unknown): void {
+    e.stopPropagation();
+    fn();
+    this.requestUpdate();
   }
 
   private notify(text: string, kind: "ok" | "error" = "ok"): void {
@@ -499,6 +651,7 @@ export class YaacPanel extends LitElement {
       </div>
       <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
+        @yaac-ref-jump=${(e: CustomEvent<{ id: string }>) => this.jumpRef(e.detail.id)}
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
@@ -508,8 +661,12 @@ export class YaacPanel extends LitElement {
           void this.save();
         }
       }}>
+        ${this.renderNav()}
         ${online ? "" : html`<yaac-library .catalog=${this.catalog}></yaac-library>`}
-        <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}></yaac-canvas>
+        <div class="work">
+          <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}></yaac-canvas>
+          ${ed ? this.renderTabs(ed, online) : ""}
+        </div>
         ${this.renderDialog()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;

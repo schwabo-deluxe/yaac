@@ -432,3 +432,70 @@ def test_tune_live_without_restart() -> None:
         mgr.tune("p", "r", {"params": {}}, 3)
     with pytest.raises(ValidationError):
         mgr.tune("p", "r", {"params": {"UP": "abc"}}, 4)
+
+
+def ref_plans() -> list[dict[str, Any]]:
+    src = {
+        "id": "g",
+        "name": "Global",
+        "group": "Globale Regelungen",
+        "enabled": True,
+        "rev": 1,
+        "sheets": [{"id": "s1", "name": "Sollwert"}],
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": SRC}},
+            {"id": "ro", "type": "REF_OUT_REAL", "params": {"name": "sollwert"}, "sheet": "s1"},
+        ],
+        "wires": [{"from": ["i", "OUT"], "to": ["ro", "IN"]}],
+    }
+    dst = {
+        "id": "r", "name": "Raum", "group": "Raumregelung", "enabled": True, "rev": 1,
+        "sheets": [{"id": "a", "name": "Temperatur"}, {"id": "b", "name": "Jalousie"}],
+        "blocks": [
+            {"id": "ri", "type": "REF_IN_REAL", "params": {"name": "sollwert"}, "sheet": "b"},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": DST}, "sheet": "b"},
+        ],
+        "wires": [{"from": ["ri", "OUT"], "to": ["o", "IN"]}],
+    }  # fmt: skip
+    return [src, dst]
+
+
+def test_page_references_between_plans() -> None:
+    mgr, io, clock, _ = setup()
+    io.states[SRC] = "21.5"
+    mgr.load(ref_plans())
+    mgr.start()
+    assert io.writes[-1] == (DST, "", 21.5)
+    io.set(SRC, "22")
+    assert io.writes[-1] == (DST, "", 22.0)
+    refs = {(r["dir"], r["plan_id"]): r for r in mgr.refs()}
+    assert refs[("out", "g")]["sheet_name"] == "Sollwert"
+    assert refs[("in", "r")]["sheet_name"] == "Jalousie" and refs[("in", "r")]["value"] == 22.0
+    # saving the source (restart) keeps the target valid, disabling invalidates it
+    data = mgr.get("g").data
+    mgr.save(data, data["rev"])
+    clock.advance(0)
+    assert mgr.value("r", "ri", "OUT") == 22.0
+    mgr.set_enabled("g", False)
+    clock.advance(0)
+    assert mgr.value("r", "ri", "OUT") is None
+    # group and sheets round-trip
+    assert mgr.get("r").data["group"] == "Raumregelung"
+    assert mgr.get("r").data["blocks"][0]["sheet"] == "b"
+
+
+def test_page_reference_names_unique_and_required() -> None:
+    mgr, _, _, _ = setup()
+    src, dst = ref_plans()
+    mgr.load([src])
+    dup = {
+        **dst,
+        "id": "x",
+        "blocks": [{"id": "z", "type": "REF_OUT_REAL", "params": {"name": "sollwert"}}],
+        "wires": [],
+    }
+    with pytest.raises(ValidationError, match="already defined"):
+        mgr.save(dup)
+    empty = {**dup, "blocks": [{"id": "z", "type": "REF_IN_BOOL", "params": {"name": ""}}]}
+    with pytest.raises(ValidationError, match="name missing"):
+        mgr.save(empty)

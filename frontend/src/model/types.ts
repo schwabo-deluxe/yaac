@@ -55,6 +55,8 @@ export interface BlockData {
   expose?: Record<string, ExposeMeta>;
   /** Manual mode per output (persisted; live force still wins). */
   hand?: Record<string, HandEntry>;
+  /** Sheet id inside the plan ("" / missing = first sheet). */
+  sheet?: string;
 }
 
 export interface HandEntry {
@@ -87,9 +89,34 @@ export interface PlanData {
   rev: number;
   blocks: BlockData[];
   wires: WireData[];
+  /** Folder in the plan list ("" = Allgemein). */
+  group?: string;
+  /** Sheets (pages) of the plan; missing = one default sheet. */
+  sheets?: SheetData[];
+}
+
+/** One page reference block in some plan (yaac/refs). */
+export interface RefInfo {
+  name: string;
+  dir: "in" | "out";
+  type: string;
+  plan_id: string;
+  plan_name: string;
+  group: string;
+  sheet: string;
+  sheet_name: string;
+  block_id: string;
+  value?: Value;
+}
+
+export interface SheetData {
+  id: string;
+  name: string;
 }
 
 export interface PlanSummary {
+  group?: string;
+  sheets?: SheetData[];
   id: string;
   name: string;
   enabled: boolean;

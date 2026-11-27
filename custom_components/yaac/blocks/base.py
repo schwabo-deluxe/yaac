@@ -27,6 +27,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "analog": "#795548",
     "control": "#f44336",
     "note": "#e6c34a",
+    "ref": "#3f51b5",
 }
 
 # Metadata shared by ports/params of the same name; ``Block.meta`` overrides per class.
