@@ -16,8 +16,9 @@ import { LiveState, type LiveMessage } from "./model/live";
 import type { PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
 import { planTree, refLinks, refNames, sheetOf, sheetsOf } from "./model/sheets";
+import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
-import { emptyPlan, type RefInfo, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
+import { emptyPlan, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
 interface Hass {
@@ -56,6 +57,7 @@ export class YaacPanel extends LitElement {
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
   @state() private dropSheet = "";
   private refs: RefInfo[] = [];
+  @state() private snippets: SnippetData[] = [];
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private liveUnsub?: () => void;
   private loaded = false;
@@ -202,6 +204,50 @@ export class YaacPanel extends LitElement {
       this.refs = [];
     }
     if (this.editor) this.editor.serverRefs = this.refs;
+    try {
+      this.snippets = await this.api!.snippets();
+    } catch {
+      this.snippets = [];
+    }
+  }
+
+  /** Save the selected blocks as a snippet (same name = overwrite after confirm). */
+  private async saveSnippet(): Promise<void> {
+    const ed = this.editor;
+    const ids = ed?.selection.list() ?? [];
+    if (!ed || !ids.length) return this.notify("Erst Bausteine auswählen", "error");
+    const name = prompt(`Snippet aus ${ids.length} Bausteinen – Name:`, "")?.trim();
+    if (!name) return;
+    const same = this.snippets.find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (same && !confirm(`Snippet „${same.name}“ überschreiben?`)) return;
+    const snip = snippetFrom(ed.model, ids, name, same?.id ?? snippetId(name, this.snippets.map((s) => s.id)));
+    try {
+      await this.api!.saveSnippet(snip);
+      this.snippets = await this.api!.snippets();
+      this.notify(`Snippet „${name}“ gespeichert`);
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private insertSnippet(id: string): void {
+    const ed = this.editor;
+    const snip = this.snippets.find((s) => s.id === id);
+    if (!ed || !snip || this.live) return;
+    const r = this.renderRoot.querySelector("yaac-canvas")?.getBoundingClientRect();
+    ed.insertSnippet(snip, r ? { x: r.width / 3, y: r.height / 3 } : undefined);
+    this.notify(`Snippet „${snip.name}“ eingefügt – Eingänge/Ausgänge noch verdrahten`);
+  }
+
+  private async deleteSnippet(id: string): Promise<void> {
+    const snip = this.snippets.find((s) => s.id === id);
+    if (!snip || !confirm(`Snippet „${snip.name}“ endgültig löschen?`)) return;
+    try {
+      await this.api!.deleteSnippet(id);
+      this.snippets = await this.api!.snippets();
+    } catch (err) {
+      this.fail(err);
+    }
   }
 
   /** Click on a reference target label: open the counterpart (another sheet or plan). */
@@ -637,6 +683,8 @@ export class YaacPanel extends LitElement {
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
           <button title="Anordnen (A): Auswahl oder ganzes Blatt; erneut klicken = nächste Variante" ?disabled=${online || !ed}
             @click=${() => this.arrange()}>${icon("layout")}<span class="label">Anordnen</span></button>
+          <button title="Auswahl als Snippet speichern" ?disabled=${online || !ed?.selection.size}
+            @click=${() => this.saveSnippet()}>${icon("snippet")}</button>
           <button title="Auswahl löschen (Entf)" ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
@@ -681,7 +729,9 @@ export class YaacPanel extends LitElement {
         }
       }}>
         ${this.renderNav()}
-        ${online ? "" : html`<yaac-library .catalog=${this.catalog}></yaac-library>`}
+        ${online ? "" : html`<yaac-library .catalog=${this.catalog} .snippets=${this.snippets}
+          @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => this.insertSnippet(e.detail.id)}
+          @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}></yaac-library>`}
         <div class="work">
           <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}></yaac-canvas>
           ${ed ? this.renderTabs(ed, online) : ""}

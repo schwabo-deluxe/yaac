@@ -1,7 +1,7 @@
 /** Copy/paste of block selections with id remapping (pure). */
 
 import { AddBlocks, type PlanModel } from "./plan-model";
-import type { BlockData, WireData } from "./types";
+import type { BlockData, SnippetData, WireData } from "./types";
 
 export interface ClipboardData {
   yaac: 1;
@@ -46,4 +46,27 @@ export function pasteCommand(model: PlanModel, data: ClipboardData, dx: number, 
   const cmd = new AddBlocks(blocks, wires);
   cmd.label = "Einfügen";
   return cmd;
+}
+
+/** Snippet from selected blocks: wires between them, positions moved to start at 0/0. */
+export function snippetFrom(model: PlanModel, ids: Iterable<string>, name: string, id: string): SnippetData {
+  const c = copy(model, ids);
+  const x0 = Math.min(...c.blocks.map((b) => b.x));
+  const y0 = Math.min(...c.blocks.map((b) => b.y));
+  for (const b of c.blocks) {
+    b.x -= x0;
+    b.y -= y0;
+    delete b.sheet;
+    delete b.hand;
+  }
+  return { id, name: name.trim(), blocks: c.blocks, wires: c.wires };
+}
+
+/** Free snippet id derived from the name. */
+export function snippetId(name: string, taken: Iterable<string>): string {
+  const base = `snip_${name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "x"}`;
+  const t = new Set(taken);
+  let id = base;
+  for (let i = 2; t.has(id); i++) id = `${base}_${i}`;
+  return id;
 }

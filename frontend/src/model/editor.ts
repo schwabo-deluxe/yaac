@@ -20,7 +20,7 @@ import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type Pl
 import { arrangeVariants, SetPositions, type Variant } from "./layout";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, SetSheets, sheetOf, sheetsOf } from "./sheets";
-import type { PlanData, PortType, RefInfo, Value, WireData } from "./types";
+import type { PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
   Batch,
   ChangeWires,
@@ -701,6 +701,20 @@ export class Editor {
     const data = this.copySelection();
     if (data) this.deleteSelection();
     return data;
+  }
+
+  /** Insert a snippet with fresh ids; top-left at screen point ``p`` (default: view center). */
+  insertSnippet(snip: SnippetData, p?: Point): string[] {
+    const at = this.viewport.toWorld(p ?? { x: 200, y: 150 });
+    const cmd = pasteCommand(this.model, { yaac: 1, blocks: snip.blocks, wires: snip.wires }, snap(at.x), snap(at.y));
+    if (!cmd.blocks.length) return [];
+    cmd.label = `Snippet „${snip.name}“`;
+    this.placeOnSheet(cmd.blocks);
+    this.history.run(cmd);
+    const ids = cmd.blocks.map((b) => b.id);
+    this.selection.set(ids);
+    this.emit();
+    return ids;
   }
 
   paste(data: ClipboardData | string): boolean {

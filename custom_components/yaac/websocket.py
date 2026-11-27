@@ -112,6 +112,58 @@ def ws_refs(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], mgr.refs())
 
 
+# -- snippets: reusable block groups (editor data only, stored next to the plans) --
+
+
+def _snippets(hass: HomeAssistant) -> list[dict[str, Any]]:
+    return hass.data[DOMAIN].setdefault("snippets", [])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/snippets/list"})
+@websocket_api.require_admin
+@_guard
+def ws_snippets_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    conn.send_result(msg["id"], _snippets(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/snippets/save",
+        vol.Required("snippet"): {
+            vol.Required("id"): vol.All(str, vol.Length(min=1, max=64)),
+            vol.Required("name"): vol.All(str, vol.Length(min=1, max=100)),
+            vol.Optional("desc", default=""): str,
+            vol.Required("blocks"): [dict],
+            vol.Optional("wires", default=[]): [dict],
+        },
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_snippets_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    snip = dict(msg["snippet"])
+    if not snip["blocks"]:
+        conn.send_error(msg["id"], "invalid_snippet", "snippet has no blocks")
+        return
+    items = [s for s in _snippets(hass) if s["id"] != snip["id"]]
+    items.append(snip)
+    items.sort(key=lambda s: str(s["name"]).lower())
+    hass.data[DOMAIN]["snippets"] = items
+    hass.data[DOMAIN]["persist"]()
+    conn.send_result(msg["id"], snip)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/snippets/delete", vol.Required("snippet_id"): str}
+)
+@websocket_api.require_admin
+@_guard
+def ws_snippets_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    hass.data[DOMAIN]["snippets"] = [s for s in _snippets(hass) if s["id"] != msg["snippet_id"]]
+    hass.data[DOMAIN]["persist"]()
+    conn.send_result(msg["id"], None)
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/blocks/catalog"})
 @websocket_api.require_admin
 @callback
@@ -237,6 +289,9 @@ def async_register(hass: HomeAssistant) -> None:
         ws_hand,
         ws_tune,
         ws_refs,
+        ws_snippets_list,
+        ws_snippets_save,
+        ws_snippets_delete,
         ws_live,
     ):
         websocket_api.async_register_command(hass, cmd)

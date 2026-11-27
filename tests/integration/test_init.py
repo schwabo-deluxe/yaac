@@ -328,3 +328,33 @@ async def test_ws_hand(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert res["result"] == {"rev": 2, "hand": {"on": True, "value": 33.0, "ha": False}}
     await hass.async_block_till_done()
     assert float(hass.states.get(OUT).state) == 33.0
+
+
+async def test_snippets_crud_and_persist(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict
+) -> None:
+    entry = await _setup(hass)
+    ws = await hass_ws_client(hass)
+    snip = {
+        "id": "s1",
+        "name": "Manueller Eingriff",
+        "blocks": [{"id": "a", "type": "TON", "x": 0, "y": 0, "params": {}}],
+    }
+    await ws.send_json({"id": 1, "type": "yaac/snippets/save", "snippet": snip})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 2, "type": "yaac/snippets/list"})
+    res = (await ws.receive_json())["result"]
+    assert [s["name"] for s in res] == ["Manueller Eingriff"] and res[0]["wires"] == []
+    await ws.send_json(
+        {"id": 3, "type": "yaac/snippets/save", "snippet": {**snip, "id": "s2", "blocks": []}}
+    )
+    assert not (await ws.receive_json())["success"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass_storage["yaac.plans"]["data"]["snippets"][0]["id"] == "s1"
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 4, "type": "yaac/snippets/delete", "snippet_id": "s1"})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 5, "type": "yaac/snippets/list"})
+    assert (await ws.receive_json())["result"] == []

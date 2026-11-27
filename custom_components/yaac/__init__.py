@@ -43,11 +43,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
     stored = await store.async_load() or {}
-    data: dict[str, Any] = {"store": store}
+    data: dict[str, Any] = {"store": store, "snippets": list(stored.get("snippets", []))}
+
+    def persist() -> None:
+        store.async_delay_save(lambda: {"plans": manager.dump(), "snippets": data["snippets"]}, 1)
+
+    data["persist"] = persist
 
     @callback
     def save_later(_plan_id: str) -> None:
-        store.async_delay_save(lambda: {"plans": manager.dump()}, 1)
+        persist()
         async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
     manager = Manager(
@@ -119,5 +124,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if "unsub_start" in data and not data["manager"].started:
             data["unsub_start"]()
         data["manager"].stop()
-        await data["store"].async_save({"plans": data["manager"].dump()})
+        await data["store"].async_save({"plans": data["manager"].dump(), "snippets": data.get("snippets", [])})
     return True

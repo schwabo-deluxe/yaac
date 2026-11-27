@@ -11,11 +11,12 @@ import type { Editor } from "../model/editor";
 import { blockSize, findHops, glyphCenter, GRID, hopArcs, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { boolClass, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
-import type { BlockData, CatalogEntry, PortType, Value } from "../model/types";
+import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 
 export const DRAG_MIME = "application/x-yaac-block";
+export const SNIPPET_MIME = "application/x-yaac-snippet";
 
 export class YaacCanvas extends LitElement {
   @property({ attribute: false }) editor?: Editor;
@@ -334,13 +335,24 @@ export class YaacCanvas extends LitElement {
 
   private onDragOver = (e: DragEvent) => {
     if (this.live) return;
-    if (e.dataTransfer?.types.includes(DRAG_MIME)) {
+    if (e.dataTransfer?.types.includes(DRAG_MIME) || e.dataTransfer?.types.includes(SNIPPET_MIME)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
     }
   };
 
   private onDrop = (e: DragEvent) => {
+    const snip = e.dataTransfer?.getData(SNIPPET_MIME);
+    if (snip && this.editor && !this.live) {
+      e.preventDefault();
+      try {
+        this.editor.insertSnippet(JSON.parse(snip) as SnippetData, this.local(e));
+      } catch {
+        /* foreign drop data */
+      }
+      this.focus();
+      return;
+    }
     const type = e.dataTransfer?.getData(DRAG_MIME);
     if (!type || !this.editor || this.live) return;
     e.preventDefault();

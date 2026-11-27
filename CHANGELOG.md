@@ -6,6 +6,7 @@
 - Blätter (Seiten) je Plan mit Reiterleiste; Gruppen für Pläne; Navigator links (Gruppe ▸ Plan ▸ Blätter).
 - Seitenverweise `REF_OUT_*` / `REF_IN_*` über Blätter und Pläne, Zielanzeige mit Sprung, ws `yaac/refs`.
 - SEL online: Schalterhebel zeigt auf den gewählten Eingang, dessen Beschriftung grün.
+- Snippets: Auswahl als Snippet speichern (in HA), in der Bibliothek ziehen oder klicken zum Einfügen; ws `yaac/snippets/*`.
 - „Anordnen“ (Taste A): ordnet Auswahl oder Blatt automatisch an, erneut klicken probiert die nächste Variante (Strg+Z zurück).
 
 ## [0.9.0] – 2026-11-27

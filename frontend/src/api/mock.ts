@@ -1,3 +1,4 @@
+import type { SnippetData } from "../model/types";
 import { planRefs } from "../model/sheets";
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
@@ -42,6 +43,18 @@ export class MockApi implements YaacApi {
 
   async listPlans() {
     return [...this.plans.values()].map((p) => this.summary(p));
+  }
+
+  private snips = new Map<string, SnippetData>();
+  async snippets() {
+    return [...this.snips.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async saveSnippet(s: SnippetData) {
+    this.snips.set(s.id, structuredClone(s));
+    return s;
+  }
+  async deleteSnippet(id: string) {
+    this.snips.delete(id);
   }
 
   async refs() {

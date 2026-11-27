@@ -5,8 +5,8 @@ import { property, state } from "lit/decorators.js";
 import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
 import { glyphOf } from "../model/glyphs";
-import type { CatalogEntry } from "../model/types";
-import { DRAG_MIME } from "./yaac-canvas";
+import type { CatalogEntry, SnippetData } from "../model/types";
+import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 
 const CATEGORY_LABELS: Record<string, string> = {
   io: "Ein-/Ausgänge",
@@ -36,7 +36,12 @@ export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, Cat
 
 export class YaacLibrary extends LitElement {
   @property({ attribute: false }) catalog: CatalogEntry[] = [];
+  @property({ attribute: false }) snippets: SnippetData[] = [];
   @state() private filter = "";
+
+  private emit(name: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+  }
 
   static styles = css`
     :host { display: flex; flex-direction: column; width: 236px; flex-shrink: 0;
@@ -62,11 +67,17 @@ export class YaacLibrary extends LitElement {
     .text { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
     .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .type { font-size: 10.5px; color: var(--yaac-muted); }
+    .snipsym { background: var(--yaac-surface-2); color: var(--yaac-text); border: 1px dashed var(--yaac-muted); }
+    .item .del { margin-left: auto; padding: 0 6px; border-radius: 6px; opacity: 0; color: var(--yaac-muted); cursor: pointer; }
+    .item:hover .del { opacity: 1; }
+    .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
     .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
   `;
 
   render() {
     const groups = groupCatalog(this.catalog, this.filter);
+    const f = this.filter.trim().toLowerCase();
+    const snips = this.snippets.filter((s) => !f || `${s.name} ${s.desc ?? ""}`.toLowerCase().includes(f));
     return html`
       <label class="search">
         ${icon("search", 16)}
@@ -74,7 +85,26 @@ export class YaacLibrary extends LitElement {
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
       </label>
       <div class="list">
-        ${groups.length ? "" : html`<div class="none">Nichts gefunden</div>`}
+        ${snips.length
+          ? html`<h4>Snippets<span>${snips.length}</span></h4>
+            ${snips.map(
+              (s) => html`<div class="item snip" draggable="true"
+                  title=${`${s.name}\n${s.blocks.length} Bausteine – ziehen oder klicken zum Einfügen`}
+                  @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
+                  @dragstart=${(ev: DragEvent) => {
+                    ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
+                    ev.dataTransfer!.effectAllowed = "copy";
+                  }}>
+                  <span class="sym snipsym">${s.blocks.length}</span>
+                  <span class="text"><span class="name">${s.name}</span><span class="type">${s.desc || "Snippet"}</span></span>
+                  <span class="del" title="Snippet löschen" @click=${(ev: Event) => {
+                    ev.stopPropagation();
+                    this.emit("yaac-snippet-delete", { id: s.id });
+                  }}>×</span>
+                </div>`,
+            )}`
+          : ""}
+        ${groups.length || snips.length ? "" : html`<div class="none">Nichts gefunden</div>`}
         ${groups.map(
           ([cat, list]) => html`
             <h4>${CATEGORY_LABELS[cat] ?? cat}<span>${list.length}</span></h4>

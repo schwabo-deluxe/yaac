@@ -95,6 +95,15 @@ export interface PlanData {
   sheets?: SheetData[];
 }
 
+/** Reusable group of blocks (wires between them included), positions relative to 0/0. */
+export interface SnippetData {
+  id: string;
+  name: string;
+  desc?: string;
+  blocks: BlockData[];
+  wires: WireData[];
+}
+
 /** One page reference block in some plan (yaac/refs). */
 export interface RefInfo {
   name: string;
