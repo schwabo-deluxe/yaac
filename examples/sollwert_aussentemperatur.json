@@ -1,0 +1,475 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "sollwert_wohnzimmer",
+    "name": "Sollwert Wohnzimmer (Außentemperatur)",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -120,
+        "params": {
+          "width": 520
+        },
+        "comment": "Sollwert Wohnzimmer aus gedämpfter Außentemperatur: ≤6 °C → 23 °C, ≥26 °C → 19 °C, dazwischen linear, Rampe 0,5 K/h.\nAutomatik pausiert, wenn das Thermostat nicht auf 'heat' steht oder der Sollwert von Hand geändert wurde (Pause 4 h).\nTEST: schreibt auf input_number.yaac_test_out; später auf climate.wohnzimmer_wandthermostat umstellen."
+      },
+      {
+        "id": "at",
+        "type": "FORECAST",
+        "x": 40,
+        "y": 40,
+        "params": {
+          "entity_id": "weather.forecast_home",
+          "field": "temperature",
+          "hours_back": 12.0,
+          "hours_ahead": 12.0,
+          "function": "mean",
+          "refresh_min": 30.0
+        },
+        "comment": "Außentemp. Mittel 12 h zurück + 12 h voraus"
+      },
+      {
+        "id": "curve",
+        "type": "SCALE",
+        "x": 280,
+        "y": 40,
+        "params": {
+          "IN_MIN": 6.0,
+          "IN_MAX": 26.0,
+          "OUT_MIN": 23.0,
+          "OUT_MAX": 19.0,
+          "clamp": true
+        },
+        "expose": {
+          "OUT": {
+            "name": "YAAC Wohnzimmer Sollwert Kennlinie",
+            "unit": "°C"
+          }
+        }
+      },
+      {
+        "id": "ramp",
+        "type": "RAMP",
+        "x": 520,
+        "y": 40,
+        "params": {
+          "UP": 0.5,
+          "T_UP": 3600.0,
+          "DOWN": 0.5,
+          "T_DOWN": 3600.0,
+          "step_s": 60.0
+        }
+      },
+      {
+        "id": "act",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 360,
+        "params": {
+          "entity_id": "input_number.yaac_test_out",
+          "attribute": ""
+        },
+        "comment": "Ist-Sollwert (später climate … Attribut temperature)"
+      },
+      {
+        "id": "mode",
+        "type": "IN_BOOL",
+        "x": 40,
+        "y": 520,
+        "params": {
+          "entity_id": "climate.wohnzimmer_wandthermostat",
+          "attribute": "",
+          "match": "heat"
+        },
+        "comment": "Thermostat im Handmodus (heat)?"
+      },
+      {
+        "id": "dev",
+        "type": "SUB",
+        "x": 280,
+        "y": 300,
+        "params": {}
+      },
+      {
+        "id": "hi",
+        "type": "GT",
+        "x": 440,
+        "y": 260,
+        "params": {
+          "IN2": 0.3
+        }
+      },
+      {
+        "id": "lo",
+        "type": "LT",
+        "x": 440,
+        "y": 360,
+        "params": {
+          "IN2": -0.3
+        }
+      },
+      {
+        "id": "dif",
+        "type": "OR",
+        "x": 600,
+        "y": 300,
+        "params": {}
+      },
+      {
+        "id": "ton",
+        "type": "TON",
+        "x": 800,
+        "y": 320,
+        "params": {
+          "PT": 120.0
+        },
+        "comment": "Abweichung 2 min stabil"
+      },
+      {
+        "id": "trg",
+        "type": "R_TRIG",
+        "x": 920,
+        "y": 300,
+        "params": {}
+      },
+      {
+        "id": "hold",
+        "type": "RS",
+        "x": 1080,
+        "y": 300,
+        "params": {},
+        "comment": "Handeingriff → Pause",
+        "expose": {
+          "Q1": {
+            "name": "YAAC Wohnzimmer Handeingriff"
+          }
+        }
+      },
+      {
+        "id": "tout",
+        "type": "TON",
+        "x": 1080,
+        "y": 460,
+        "params": {
+          "PT": 14400.0
+        },
+        "comment": "Pause 4 h"
+      },
+      {
+        "id": "pause",
+        "type": "OR",
+        "x": 1240,
+        "y": 380,
+        "params": {},
+        "neg": [
+          "IN2"
+        ]
+      },
+      {
+        "id": "k",
+        "type": "B2R",
+        "x": 1400,
+        "y": 380,
+        "params": {}
+      },
+      {
+        "id": "sel",
+        "type": "SEL",
+        "x": 1560,
+        "y": 160,
+        "params": {},
+        "comment": "Pause → Ist-Wert halten"
+      },
+      {
+        "id": "out",
+        "type": "OUT_REAL",
+        "x": 1760,
+        "y": 160,
+        "params": {
+          "entity_id": "input_number.yaac_test_out",
+          "deadband": 0.1,
+          "min_interval_s": 60.0
+        }
+      },
+      {
+        "id": "det",
+        "type": "AND",
+        "x": 680,
+        "y": 420,
+        "params": {},
+        "comment": "nur im Modus heat"
+      },
+      {
+        "id": "mtrg",
+        "type": "R_TRIG",
+        "x": 440,
+        "y": 560,
+        "params": {},
+        "comment": "Wechsel auf heat"
+      },
+      {
+        "id": "rst",
+        "type": "OR",
+        "x": 920,
+        "y": 480,
+        "params": {}
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "at",
+          "OUT"
+        ],
+        "to": [
+          "curve",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "curve",
+          "OUT"
+        ],
+        "to": [
+          "ramp",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "act",
+          "OUT"
+        ],
+        "to": [
+          "dev",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "ramp",
+          "OUT"
+        ],
+        "to": [
+          "dev",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "dev",
+          "OUT"
+        ],
+        "to": [
+          "hi",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "dev",
+          "OUT"
+        ],
+        "to": [
+          "lo",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "hi",
+          "OUT"
+        ],
+        "to": [
+          "dif",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "lo",
+          "OUT"
+        ],
+        "to": [
+          "dif",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "ton",
+          "Q"
+        ],
+        "to": [
+          "trg",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "trg",
+          "Q"
+        ],
+        "to": [
+          "hold",
+          "S"
+        ]
+      },
+      {
+        "from": [
+          "hold",
+          "Q1"
+        ],
+        "to": [
+          "tout",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "hold",
+          "Q1"
+        ],
+        "to": [
+          "pause",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "mode",
+          "OUT"
+        ],
+        "to": [
+          "pause",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "pause",
+          "OUT"
+        ],
+        "to": [
+          "k",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "k",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "K"
+        ]
+      },
+      {
+        "from": [
+          "ramp",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN0"
+        ]
+      },
+      {
+        "from": [
+          "act",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "sel",
+          "OUT"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "dif",
+          "OUT"
+        ],
+        "to": [
+          "det",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "mode",
+          "OUT"
+        ],
+        "to": [
+          "det",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "det",
+          "OUT"
+        ],
+        "to": [
+          "ton",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "mode",
+          "OUT"
+        ],
+        "to": [
+          "mtrg",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "tout",
+          "Q"
+        ],
+        "to": [
+          "rst",
+          "IN1"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "mtrg",
+          "Q"
+        ],
+        "to": [
+          "rst",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "rst",
+          "OUT"
+        ],
+        "to": [
+          "hold",
+          "R1"
+        ]
+      }
+    ]
+  }
+}

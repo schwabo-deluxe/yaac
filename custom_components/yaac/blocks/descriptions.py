@@ -25,6 +25,7 @@ COMMON_PORTS: dict[str, str] = {
     "PT": "Zeitvorgabe in Sekunden",
     "entity_id": "Home-Assistant-Entität",
     "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+    "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",

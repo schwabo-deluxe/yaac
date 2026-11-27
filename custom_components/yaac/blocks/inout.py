@@ -56,6 +56,7 @@ class InReal(_In):
 @register("IN_BOOL", "io", "IN")
 class InBool(_In):
     outputs = {"OUT": B}
+    params = {**_In.params, "match": ""}
 
 
 @register("FORECAST", "io", "FC")

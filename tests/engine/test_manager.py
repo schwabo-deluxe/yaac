@@ -22,9 +22,9 @@ class FakeIO:
         self.subs: dict[str, list[Callable[[], None]]] = {}
         self.writes: list[tuple[str, str, Value]] = []
 
-    def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value:
+    def read(self, entity_id: str, attribute: str, port_type: PortType, match: str = "") -> Value:
         raw = self.states.get(f"{entity_id}#{attribute}" if attribute else entity_id)
-        return parse_state(raw, port_type)
+        return parse_state(raw, port_type, match)
 
     def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]:
         self.subs.setdefault(entity_id, []).append(callback)
@@ -358,3 +358,10 @@ def test_expose_unknown_port_rejected() -> None:
     plan["blocks"][1]["expose"] = {"NOPE": {}}
     with pytest.raises(ValidationError, match="cannot expose"):
         mgr.save(plan)
+
+
+def test_parse_state_match() -> None:
+    assert parse_state("heat", B, "HEAT") is True
+    assert parse_state("auto", B, "heat") is False
+    assert parse_state(None, B, "heat") is None
+    assert parse_state("3", R, "heat") == 3.0  # match only applies to BOOL

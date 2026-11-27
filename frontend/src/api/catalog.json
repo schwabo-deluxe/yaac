@@ -424,7 +424,8 @@
   "port_desc": {
    "OUT": "Ergebnis",
    "entity_id": "Home-Assistant-Entität",
-   "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+   "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+   "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
   },
   "inputs": {},
   "outputs": {
@@ -432,7 +433,8 @@
   },
   "params": {
    "entity_id": "",
-   "attribute": ""
+   "attribute": "",
+   "match": ""
   },
   "input_defaults": {},
   "meta": {

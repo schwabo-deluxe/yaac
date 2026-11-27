@@ -25,15 +25,15 @@ class HassIO:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
 
-    def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value:
+    def read(self, entity_id: str, attribute: str, port_type: PortType, match: str = "") -> Value:
         state = self.hass.states.get(entity_id)
         if state is None:
             return None
         if attribute:
-            return parse_state(state.attributes.get(attribute), port_type)
+            return parse_state(state.attributes.get(attribute), port_type, match)
         if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
-        return parse_state(state.state, port_type)
+        return parse_state(state.state, port_type, match)
 
     def subscribe(self, entity_id: str, cb: Callable[[], None]) -> Callable[[], None]:
         @callback
@@ -143,6 +143,8 @@ def service_for(
             return None
         return domain, name, {**data, "value": value}
     domain = entity_id.partition(".")[0]
+    if domain == "climate" and port_type is PortType.REAL:
+        return domain, "set_temperature", {**data, "temperature": float(value or 0)}
     if domain in SET_VALUE_DOMAINS:
         return domain, "set_value", {**data, "value": float(value or 0)}
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:

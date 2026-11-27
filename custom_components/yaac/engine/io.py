@@ -13,10 +13,16 @@ FALSE_STATES = {"off", "false", "not_home", "closed", "locked", "clear", "idle",
 TEST_PREFIX = "yaac_test_"
 
 
-def parse_state(raw: Any, port_type: PortType) -> Value:
-    """Convert a HA state or attribute value; unknown/unavailable/garbage -> None."""
+def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
+    """Convert a HA state or attribute value; unknown/unavailable/garbage -> None.
+
+    With ``match`` (BOOL only) the result is True when the text equals it (case-insensitive),
+    e.g. ``match="heat"`` for a climate's hvac mode.
+    """
     if raw is None:
         return None
+    if match and port_type is PortType.BOOL:
+        return str(raw).strip().lower() == match.strip().lower()
     if isinstance(raw, bool | int | float):
         return coerce(port_type, raw)
     text = str(raw).strip().lower()

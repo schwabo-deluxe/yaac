@@ -23,7 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class PlanIO(Protocol):
-    def read(self, entity_id: str, attribute: str, port_type: PortType) -> Value: ...
+    def read(
+        self, entity_id: str, attribute: str, port_type: PortType, match: str = ""
+    ) -> Value: ...
     def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
     def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None: ...
     def fetch_hourly(
@@ -151,9 +153,10 @@ class Manager:
             elif isinstance(block, _In) and entity:
                 attr = str(spec.params.get("attribute", ""))
                 port_type = type(block).outputs["OUT"]
-                block.value = self.io.read(entity, attr, port_type)
+                match = str(spec.params.get("match", "") or "")
+                block.value = self.io.read(entity, attr, port_type, match)
                 state.unsubs.append(
-                    self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr))
+                    self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
                 )
         state.status = "running"
         try:
@@ -187,14 +190,16 @@ class Manager:
             self.on_change(state.id)
 
     # -- I/O ----------------------------------------------------------------
-    def _input_cb(self, state: PlanState, bid: str, entity: str, attr: str) -> Callable[[], None]:
+    def _input_cb(
+        self, state: PlanState, bid: str, entity: str, attr: str, match: str = ""
+    ) -> Callable[[], None]:
         def changed() -> None:
             rt = state.runtime
             if rt is None:
                 return
             port_type = type(rt.blocks[bid]).outputs["OUT"]
             try:
-                rt.set_input(bid, self.io.read(entity, attr, port_type))
+                rt.set_input(bid, self.io.read(entity, attr, port_type, match))
             except EngineError as err:
                 self._fail(state, err)
 

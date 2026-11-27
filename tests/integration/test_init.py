@@ -216,7 +216,12 @@ def test_service_for() -> None:
         "set_value",
         {"entity_id": "number.x", "value": 2.0},
     )
-    assert service_for("climate.x", "", PortType.REAL, 2) is None
+    assert service_for("climate.x", "", PortType.REAL, 21) == (
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.x", "temperature": 21.0},
+    )
+    assert service_for("climate.x", "", PortType.BOOL, True) is None
     assert (
         service_for("climate.x", "climate.set_temperature", PortType.REAL, 21)[1]
         == "set_temperature"
