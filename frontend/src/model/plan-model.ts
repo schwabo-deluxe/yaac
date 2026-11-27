@@ -1,0 +1,220 @@
+/** Mutable plan state + undoable commands. No DOM, no rendering. */
+
+import { blockRect, intersects, type Rect } from "./geometry";
+import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
+
+export type Catalog = Map<string, CatalogEntry>;
+
+export function catalogMap(entries: CatalogEntry[]): Catalog {
+  return new Map(entries.map((e) => [e.type, e]));
+}
+
+export class PlanModel {
+  plan: PlanData;
+  /** Bumped on every change; views compare it to decide re-rendering. */
+  version = 0;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    plan: PlanData,
+    readonly catalog: Catalog,
+  ) {
+    this.plan = structuredClone(plan);
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  changed(): void {
+    this.version++;
+    for (const fn of this.listeners) fn();
+  }
+
+  block(id: string): BlockData | undefined {
+    return this.plan.blocks.find((b) => b.id === id);
+  }
+
+  /** New unique id like ``ton3`` for the given block type. */
+  newId(type: string, taken: Set<string> = new Set()): string {
+    const base = type.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const used = new Set([...this.plan.blocks.map((b) => b.id), ...taken]);
+    let n = 1;
+    while (used.has(`${base}${n}`)) n++;
+    return `${base}${n}`;
+  }
+
+  /** Default block for a catalog type at a position (params from catalog defaults). */
+  createBlock(type: string, x: number, y: number, taken?: Set<string>): BlockData {
+    const entry = this.catalog.get(type);
+    if (!entry) throw new Error(`unknown block type ${type}`);
+    return { id: this.newId(type, taken), type, x, y, params: {} };
+  }
+
+  wiresOf(ids: Set<string>): WireData[] {
+    return this.plan.wires.filter((w) => ids.has(w.from[0]) || ids.has(w.to[0]));
+  }
+
+  blocksIn(rect: Rect): string[] {
+    return this.plan.blocks
+      .filter((b) => intersects(rect, blockRect(b, this.catalog.get(b.type))))
+      .map((b) => b.id);
+  }
+
+  bounds(ids?: Set<string>): Rect {
+    const blocks = ids ? this.plan.blocks.filter((b) => ids.has(b.id)) : this.plan.blocks;
+    if (!blocks.length) return { x: 0, y: 0, w: 0, h: 0 };
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const b of blocks) {
+      const r = blockRect(b, this.catalog.get(b.type));
+      x1 = Math.min(x1, r.x); y1 = Math.min(y1, r.y);
+      x2 = Math.max(x2, r.x + r.w); y2 = Math.max(y2, r.y + r.h);
+    }
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+
+  toJSON(): PlanData {
+    return structuredClone(this.plan);
+  }
+}
+
+// -- commands ---------------------------------------------------------------
+
+export interface Command {
+  label: string;
+  do(m: PlanModel): void;
+  undo(m: PlanModel): void;
+}
+
+export class AddBlocks implements Command {
+  label = "Bausteine hinzufügen";
+  constructor(
+    readonly blocks: BlockData[],
+    readonly wires: WireData[] = [],
+  ) {}
+
+  do(m: PlanModel): void {
+    m.plan.blocks.push(...structuredClone(this.blocks));
+    m.plan.wires.push(...structuredClone(this.wires));
+  }
+
+  undo(m: PlanModel): void {
+    const ids = new Set(this.blocks.map((b) => b.id));
+    m.plan.blocks = m.plan.blocks.filter((b) => !ids.has(b.id));
+    m.plan.wires = m.plan.wires.filter((w) => !this.wires.some((x) => sameWire(x, w)));
+  }
+}
+
+export class RemoveBlocks implements Command {
+  label = "Bausteine löschen";
+  private removed: { index: number; block: BlockData }[] = [];
+  private removedWires: { index: number; wire: WireData }[] = [];
+
+  constructor(readonly ids: string[]) {}
+
+  do(m: PlanModel): void {
+    const ids = new Set(this.ids);
+    this.removed = [];
+    this.removedWires = [];
+    m.plan.blocks.forEach((block, index) => ids.has(block.id) && this.removed.push({ index, block }));
+    m.plan.wires.forEach(
+      (wire, index) => (ids.has(wire.from[0]) || ids.has(wire.to[0])) && this.removedWires.push({ index, wire }),
+    );
+    m.plan.blocks = m.plan.blocks.filter((b) => !ids.has(b.id));
+    m.plan.wires = m.plan.wires.filter((w) => !ids.has(w.from[0]) && !ids.has(w.to[0]));
+  }
+
+  undo(m: PlanModel): void {
+    for (const { index, block } of this.removed) m.plan.blocks.splice(index, 0, block);
+    for (const { index, wire } of this.removedWires) m.plan.wires.splice(index, 0, wire);
+  }
+}
+
+export class MoveBlocks implements Command {
+  label = "Verschieben";
+  constructor(
+    readonly ids: string[],
+    readonly dx: number,
+    readonly dy: number,
+  ) {}
+
+  private shift(m: PlanModel, dx: number, dy: number): void {
+    const ids = new Set(this.ids);
+    for (const b of m.plan.blocks) {
+      if (ids.has(b.id)) {
+        b.x += dx;
+        b.y += dy;
+      }
+    }
+  }
+
+  do(m: PlanModel): void {
+    this.shift(m, this.dx, this.dy);
+  }
+
+  undo(m: PlanModel): void {
+    this.shift(m, -this.dx, -this.dy);
+  }
+}
+
+export function sameWire(a: WireData, b: WireData): boolean {
+  return a.from[0] === b.from[0] && a.from[1] === b.from[1] && a.to[0] === b.to[0] && a.to[1] === b.to[1];
+}
+
+// -- history ----------------------------------------------------------------
+
+export class History {
+  private done: Command[] = [];
+  private undone: Command[] = [];
+
+  constructor(
+    readonly model: PlanModel,
+    readonly limit = 200,
+  ) {}
+
+  run(cmd: Command): void {
+    cmd.do(this.model);
+    this.done.push(cmd);
+    if (this.done.length > this.limit) this.done.shift();
+    this.undone = [];
+    this.model.changed();
+  }
+
+  undo(): boolean {
+    const cmd = this.done.pop();
+    if (!cmd) return false;
+    cmd.undo(this.model);
+    this.undone.push(cmd);
+    this.model.changed();
+    return true;
+  }
+
+  redo(): boolean {
+    const cmd = this.undone.pop();
+    if (!cmd) return false;
+    cmd.do(this.model);
+    this.done.push(cmd);
+    this.model.changed();
+    return true;
+  }
+
+  get canUndo(): boolean {
+    return this.done.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.undone.length > 0;
+  }
+
+  /** True when there are changes since the last ``markSaved``. */
+  get dirty(): boolean {
+    return this.done.at(-1) !== this.savedAt;
+  }
+
+  private savedAt: Command | undefined;
+
+  markSaved(): void {
+    this.savedAt = this.done.at(-1);
+  }
+}

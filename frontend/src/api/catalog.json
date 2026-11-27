@@ -1,0 +1,1051 @@
+[
+ {
+  "type": "ADD",
+  "category": "math",
+  "symbol": "+",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Addition",
+  "desc": "OUT = IN1 + IN2.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "AND",
+  "category": "logic",
+  "symbol": "&",
+  "color": "#2196f3",
+  "doc": "",
+  "title": "UND",
+  "desc": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "IN3": "Eingang 3 (offen = neutral)",
+   "IN4": "Eingang 4 (offen = neutral)",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "BOOL",
+   "IN2": "BOOL",
+   "IN3": "BOOL",
+   "IN4": "BOOL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {
+   "IN1": true,
+   "IN2": true,
+   "IN3": true,
+   "IN4": true
+  },
+  "meta": {}
+ },
+ {
+  "type": "B2R",
+  "category": "convert",
+  "symbol": "B→R",
+  "color": "#607d8b",
+  "doc": "",
+  "title": "Binär → Zahl",
+  "desc": "Wahr wird 1, falsch wird 0.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "CONST",
+  "category": "io",
+  "symbol": "K",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Konstante (Zahl)",
+  "desc": "Liefert einen festen Zahlenwert.",
+  "port_desc": {
+   "OUT": "Ergebnis",
+   "value": "Ausgegebener Wert"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "value": 0.0
+  },
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "CONST_BOOL",
+  "category": "io",
+  "symbol": "K",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Konstante (Binär)",
+  "desc": "Liefert einen festen Wahrheitswert.",
+  "port_desc": {
+   "OUT": "Ergebnis",
+   "value": "Ausgegebener Wert (an/aus)"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {
+   "value": false
+  },
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "DIV",
+  "category": "math",
+  "symbol": "÷",
+  "color": "#ff9800",
+  "doc": "Division; divisor 0 yields an invalid output.",
+  "title": "Division",
+  "desc": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+  "port_desc": {
+   "IN1": "Dividend",
+   "IN2": "Divisor",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "IN1": 0.0,
+   "IN2": 1.0
+  },
+  "meta": {}
+ },
+ {
+  "type": "EQ",
+  "category": "compare",
+  "symbol": "=",
+  "color": "#00bcd4",
+  "doc": "Equal within eps (default exact).",
+  "title": "Gleich",
+  "desc": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis",
+   "eps": "Erlaubte Abweichung (0 = exakt gleich)"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {
+   "eps": 0.0
+  },
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "F_TRIG",
+  "category": "timer",
+  "symbol": "F_TRIG",
+  "color": "#e91e63",
+  "doc": "",
+  "title": "Fallende Flanke",
+  "desc": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+  "port_desc": {
+   "IN": "Eingang",
+   "Q": "Ausgang"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {
+   "Q": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "GT",
+  "category": "compare",
+  "symbol": ">",
+  "color": "#00bcd4",
+  "doc": "",
+  "title": "Größer",
+  "desc": "Wahr, wenn IN1 > IN2.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "HYST",
+  "category": "analog",
+  "symbol": "HYST",
+  "color": "#795548",
+  "doc": "Q on at IN >= HIGH, off at IN <= LOW, else hold. LOW > HIGH -> invalid.",
+  "title": "Hysterese (Zweipunkt)",
+  "desc": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
+  "port_desc": {
+   "IN": "Eingang",
+   "HIGH": "Einschaltschwelle",
+   "LOW": "Ausschaltschwelle",
+   "Q": "Ausgang"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "HIGH": "REAL",
+   "LOW": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {
+   "HIGH": 1.0,
+   "LOW": 0.0
+  },
+  "meta": {}
+ },
+ {
+  "type": "IN_BOOL",
+  "category": "io",
+  "symbol": "IN",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Eingang Binär",
+  "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.).",
+  "port_desc": {
+   "OUT": "Ergebnis",
+   "entity_id": "Home-Assistant-Entität",
+   "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {
+   "entity_id": "",
+   "attribute": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "Home Assistant entity"
+   },
+   "attribute": {
+    "desc": "read this attribute instead of the state"
+   }
+  }
+ },
+ {
+  "type": "IN_REAL",
+  "category": "io",
+  "symbol": "IN",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Eingang Zahl",
+  "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+  "port_desc": {
+   "OUT": "Ergebnis",
+   "entity_id": "Home-Assistant-Entität",
+   "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "entity_id": "",
+   "attribute": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "Home Assistant entity"
+   },
+   "attribute": {
+    "desc": "read this attribute instead of the state"
+   }
+  }
+ },
+ {
+  "type": "LIMIT",
+  "category": "math",
+  "symbol": "LIMIT",
+  "color": "#ff9800",
+  "doc": "Clamp IN to [MIN, MAX]; MIN > MAX is an invalid configuration -> invalid.",
+  "title": "Begrenzer",
+  "desc": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
+  "port_desc": {
+   "IN": "Eingang",
+   "MIN": "Untere Grenze",
+   "MAX": "Obere Grenze",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "MIN": "REAL",
+   "MAX": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "MIN": 0.0,
+   "MAX": 100.0
+  },
+  "meta": {}
+ },
+ {
+  "type": "LT",
+  "category": "compare",
+  "symbol": "<",
+  "color": "#00bcd4",
+  "doc": "",
+  "title": "Kleiner",
+  "desc": "Wahr, wenn IN1 < IN2.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "MAX",
+  "category": "math",
+  "symbol": "MAX",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Maximum",
+  "desc": "Der größere der beiden Eingänge.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "MIN",
+  "category": "math",
+  "symbol": "MIN",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Minimum",
+  "desc": "Der kleinere der beiden Eingänge.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "MUL",
+  "category": "math",
+  "symbol": "×",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Multiplikation",
+  "desc": "OUT = IN1 × IN2.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "IN1": 1.0,
+   "IN2": 1.0
+  },
+  "meta": {}
+ },
+ {
+  "type": "NOT",
+  "category": "logic",
+  "symbol": "1",
+  "color": "#2196f3",
+  "doc": "",
+  "title": "NICHT",
+  "desc": "Kehrt den Eingang um.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "OR",
+  "category": "logic",
+  "symbol": "≥1",
+  "color": "#2196f3",
+  "doc": "",
+  "title": "ODER",
+  "desc": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "IN3": "Eingang 3 (offen = neutral)",
+   "IN4": "Eingang 4 (offen = neutral)",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "BOOL",
+   "IN2": "BOOL",
+   "IN3": "BOOL",
+   "IN4": "BOOL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "OUT_BOOL",
+  "category": "io",
+  "symbol": "OUT",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Ausgang Binär",
+  "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+  "port_desc": {
+   "IN": "Eingang",
+   "entity_id": "Home-Assistant-Entität",
+   "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+   "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {},
+  "params": {
+   "entity_id": "",
+   "service": "",
+   "fallback": null
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "Home Assistant entity"
+   },
+   "service": {
+    "desc": "domain.service override, empty = by domain"
+   },
+   "fallback": {
+    "desc": "written when the value turns invalid, empty = hold"
+   }
+  }
+ },
+ {
+  "type": "OUT_REAL",
+  "category": "io",
+  "symbol": "OUT",
+  "color": "#4caf50",
+  "doc": "",
+  "title": "Ausgang Zahl",
+  "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+  "port_desc": {
+   "IN": "Eingang",
+   "entity_id": "Home-Assistant-Entität",
+   "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+   "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+   "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+   "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {},
+  "params": {
+   "entity_id": "",
+   "service": "",
+   "fallback": null,
+   "deadband": 0.0,
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "Home Assistant entity"
+   },
+   "service": {
+    "desc": "domain.service override, empty = by domain"
+   },
+   "fallback": {
+    "desc": "written when the value turns invalid, empty = hold"
+   },
+   "deadband": {
+    "min": 0,
+    "desc": "write only if the change exceeds this"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between writes"
+   }
+  }
+ },
+ {
+  "type": "PID",
+  "category": "control",
+  "symbol": "PID",
+  "color": "#f44336",
+  "doc": "PID with clamping anti-windup, bumpless MAN/AUTO and selectable direction.",
+  "title": "PID-Regler",
+  "desc": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+  "port_desc": {
+   "SP": "Sollwert",
+   "PV": "Istwert",
+   "KP": "Verstärkung",
+   "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
+   "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
+   "OUT_MIN": "Untere Stellgrenze",
+   "OUT_MAX": "Obere Stellgrenze",
+   "MAN": "Handbetrieb: Ausgang = MAN_VAL",
+   "MAN_VAL": "Stellwert im Handbetrieb",
+   "OUT": "Stellgröße",
+   "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
+   "cycle_s": "Rechentakt in Sekunden"
+  },
+  "inputs": {
+   "SP": "REAL",
+   "PV": "REAL",
+   "KP": "REAL",
+   "TI": "REAL",
+   "TD": "REAL",
+   "OUT_MIN": "REAL",
+   "OUT_MAX": "REAL",
+   "MAN": "BOOL",
+   "MAN_VAL": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "reverse": false,
+   "cycle_s": 1.0
+  },
+  "input_defaults": {
+   "KP": 1.0,
+   "TI": 0.0,
+   "TD": 0.0,
+   "OUT_MIN": 0.0,
+   "OUT_MAX": 100.0
+  },
+  "meta": {
+   "TI": {
+    "unit": "s",
+    "min": 0,
+    "desc": "integral time, 0 = off"
+   },
+   "TD": {
+    "unit": "s",
+    "min": 0,
+    "desc": "derivative time"
+   },
+   "cycle_s": {
+    "unit": "s",
+    "min": 0.01,
+    "desc": "sample interval"
+   }
+  }
+ },
+ {
+  "type": "PT1",
+  "category": "analog",
+  "symbol": "PT1",
+  "color": "#795548",
+  "doc": "First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.",
+  "title": "Verzögerung 1. Ordnung (PT1)",
+  "desc": "Glättet IN mit der Zeitkonstante T und dem Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+  "port_desc": {
+   "IN": "Eingang",
+   "K": "Verstärkung",
+   "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
+   "OUT": "Ergebnis",
+   "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+   "init": "Startwert des Ausgangs (leer = erster Eingangswert)"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "K": "REAL",
+   "T": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "step_s": 1.0,
+   "init": 0.0
+  },
+  "input_defaults": {
+   "K": 1.0,
+   "T": 10.0
+  },
+  "meta": {
+   "T": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time constant"
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 0.01,
+    "desc": "update interval while moving"
+   }
+  }
+ },
+ {
+  "type": "R2B",
+  "category": "convert",
+  "symbol": "R→B",
+  "color": "#607d8b",
+  "doc": "True when IN is not 0.",
+  "title": "Zahl → Binär",
+  "desc": "Wahr, wenn IN ungleich 0 ist.",
+  "port_desc": {
+   "IN": "Eingang",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "RAMP",
+  "category": "analog",
+  "symbol": "RAMP",
+  "color": "#795548",
+  "doc": "OUT follows IN with at most RATE_UP / RATE_DOWN units per second.",
+  "title": "Rampe",
+  "desc": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher, z. B. für sanftes Dimmen oder Sollwertrampen.",
+  "port_desc": {
+   "IN": "Zielwert",
+   "RATE_UP": "Max. Anstieg pro Sekunde",
+   "RATE_DOWN": "Max. Abfall pro Sekunde",
+   "RESET": "Springt sofort auf den Zielwert",
+   "OUT": "Aktueller Rampenwert",
+   "BUSY": "Wahr, solange die Rampe läuft",
+   "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "RATE_UP": "REAL",
+   "RATE_DOWN": "REAL",
+   "RESET": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "BUSY": "BOOL"
+  },
+  "params": {
+   "step_s": 1.0
+  },
+  "input_defaults": {
+   "RATE_UP": 1.0,
+   "RATE_DOWN": 1.0
+  },
+  "meta": {
+   "RATE_UP": {
+    "unit": "1/s",
+    "min": 0,
+    "desc": "max rise per second, 0 = jump"
+   },
+   "RATE_DOWN": {
+    "unit": "1/s",
+    "min": 0,
+    "desc": "max fall per second, 0 = jump"
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 0.01,
+    "desc": "update interval while moving"
+   }
+  }
+ },
+ {
+  "type": "RS",
+  "category": "logic",
+  "symbol": "RS",
+  "color": "#2196f3",
+  "doc": "Reset-dominant flip-flop.",
+  "title": "Speicher, Rücksetzen dominant",
+  "desc": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
+  "port_desc": {
+   "S": "Setzen",
+   "R1": "Rücksetzen (dominant)",
+   "Q1": "Gespeicherter Zustand"
+  },
+  "inputs": {
+   "S": "BOOL",
+   "R1": "BOOL"
+  },
+  "outputs": {
+   "Q1": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "R_TRIG",
+  "category": "timer",
+  "symbol": "R_TRIG",
+  "color": "#e91e63",
+  "doc": "",
+  "title": "Steigende Flanke",
+  "desc": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+  "port_desc": {
+   "IN": "Eingang",
+   "Q": "Ausgang"
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {
+   "Q": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SCALE",
+  "category": "analog",
+  "symbol": "SCALE",
+  "color": "#795548",
+  "doc": "Linear map [IN_MIN, IN_MAX] -> [OUT_MIN, OUT_MAX]; IN_MIN == IN_MAX -> invalid.",
+  "title": "Skalierung",
+  "desc": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+  "port_desc": {
+   "IN": "Eingang",
+   "IN_MIN": "Eingangsbereich unten",
+   "IN_MAX": "Eingangsbereich oben",
+   "OUT_MIN": "Ausgangsbereich unten",
+   "OUT_MAX": "Ausgangsbereich oben",
+   "OUT": "Ergebnis",
+   "clamp": "Ausgang auf den Ausgangsbereich begrenzen"
+  },
+  "inputs": {
+   "IN": "REAL",
+   "IN_MIN": "REAL",
+   "IN_MAX": "REAL",
+   "OUT_MIN": "REAL",
+   "OUT_MAX": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "clamp": false
+  },
+  "input_defaults": {
+   "IN_MIN": 0.0,
+   "IN_MAX": 100.0,
+   "OUT_MIN": 0.0,
+   "OUT_MAX": 100.0
+  },
+  "meta": {}
+ },
+ {
+  "type": "SEL",
+  "category": "select",
+  "symbol": "SEL",
+  "color": "#9c27b0",
+  "doc": "OUT = IN1 if G else IN0.",
+  "title": "Auswahl",
+  "desc": "OUT = IN1, wenn G wahr ist, sonst IN0.",
+  "port_desc": {
+   "G": "Umschalter",
+   "IN0": "Wert bei G = falsch",
+   "IN1": "Wert bei G = wahr",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "G": "BOOL",
+   "IN0": "REAL",
+   "IN1": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SR",
+  "category": "logic",
+  "symbol": "SR",
+  "color": "#2196f3",
+  "doc": "Set-dominant flip-flop.",
+  "title": "Speicher, Setzen dominant",
+  "desc": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
+  "port_desc": {
+   "S1": "Setzen (dominant)",
+   "R": "Rücksetzen",
+   "Q1": "Gespeicherter Zustand"
+  },
+  "inputs": {
+   "S1": "BOOL",
+   "R": "BOOL"
+  },
+  "outputs": {
+   "Q1": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SUB",
+  "category": "math",
+  "symbol": "−",
+  "color": "#ff9800",
+  "doc": "",
+  "title": "Subtraktion",
+  "desc": "OUT = IN1 − IN2.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "REAL",
+   "IN2": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "TOF",
+  "category": "timer",
+  "symbol": "TOF",
+  "color": "#e91e63",
+  "doc": "Off-delay: Q follows a rising IN at once and stays true PT seconds after IN falls.",
+  "title": "Ausschaltverzögerung",
+  "desc": "Q folgt einem steigenden IN sofort und bleibt nach dem Abfallen von IN noch PT Sekunden wahr.",
+  "port_desc": {
+   "IN": "Eingang",
+   "PT": "Zeitvorgabe in Sekunden",
+   "Q": "Ausgang",
+   "ET": "Abgelaufene Zeit in Sekunden"
+  },
+  "inputs": {
+   "IN": "BOOL",
+   "PT": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "ET": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "PT": 1.0
+  },
+  "meta": {
+   "PT": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time"
+   }
+  }
+ },
+ {
+  "type": "TON",
+  "category": "timer",
+  "symbol": "TON",
+  "color": "#e91e63",
+  "doc": "On-delay: Q becomes true after IN has been true for PT seconds.",
+  "title": "Einschaltverzögerung",
+  "desc": "Q wird wahr, wenn IN ununterbrochen PT Sekunden wahr war. Fällt IN ab, wird Q sofort falsch.",
+  "port_desc": {
+   "IN": "Eingang",
+   "PT": "Zeitvorgabe in Sekunden",
+   "Q": "Ausgang",
+   "ET": "Abgelaufene Zeit in Sekunden"
+  },
+  "inputs": {
+   "IN": "BOOL",
+   "PT": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "ET": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "PT": 1.0
+  },
+  "meta": {
+   "PT": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time"
+   }
+  }
+ },
+ {
+  "type": "TP",
+  "category": "timer",
+  "symbol": "TP",
+  "color": "#e91e63",
+  "doc": "Pulse: a rising IN starts a PT-long pulse; not retriggerable while running.",
+  "title": "Impuls",
+  "desc": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. Während des Impulses wird nicht neu gestartet.",
+  "port_desc": {
+   "IN": "Eingang",
+   "PT": "Zeitvorgabe in Sekunden",
+   "Q": "Ausgang",
+   "ET": "Abgelaufene Zeit in Sekunden"
+  },
+  "inputs": {
+   "IN": "BOOL",
+   "PT": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "ET": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "PT": 1.0
+  },
+  "meta": {
+   "PT": {
+    "unit": "s",
+    "min": 0,
+    "desc": "time"
+   }
+  }
+ },
+ {
+  "type": "XOR",
+  "category": "logic",
+  "symbol": "=1",
+  "color": "#2196f3",
+  "doc": "",
+  "title": "Exklusiv-ODER",
+  "desc": "Wahr, wenn genau ein Eingang wahr ist.",
+  "port_desc": {
+   "IN1": "Eingang 1",
+   "IN2": "Eingang 2",
+   "OUT": "Ergebnis"
+  },
+  "inputs": {
+   "IN1": "BOOL",
+   "IN2": "BOOL"
+  },
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {}
+ }
+]

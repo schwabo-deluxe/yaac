@@ -1,0 +1,71 @@
+/** Plan and catalog types; mirror engine/graph.py and blocks/base.py. */
+
+export type PortType = "BOOL" | "REAL" | "INT";
+export type Value = boolean | number | string | null;
+
+export interface ParamMeta {
+  unit?: string;
+  min?: number;
+  max?: number;
+  desc?: string;
+  kind?: string;
+}
+
+export interface CatalogEntry {
+  type: string;
+  category: string;
+  symbol: string;
+  color: string;
+  doc: string;
+  /** German UI title and description. */
+  title: string;
+  desc: string;
+  /** Description per input, output and param. */
+  port_desc: Record<string, string>;
+  inputs: Record<string, PortType>;
+  outputs: Record<string, PortType>;
+  params: Record<string, Value>;
+  input_defaults: Record<string, Value>;
+  meta: Record<string, ParamMeta>;
+}
+
+export interface BlockData {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  params: Record<string, Value>;
+  neg?: string[];
+}
+
+export interface WireData {
+  from: [string, string];
+  to: [string, string];
+  delay?: boolean;
+}
+
+export interface PlanData {
+  id: string;
+  name: string;
+  version: number;
+  mode: "event" | "cycle";
+  cycle_ms: number;
+  enabled: boolean;
+  rev: number;
+  blocks: BlockData[];
+  wires: WireData[];
+}
+
+export interface PlanSummary {
+  id: string;
+  name: string;
+  enabled: boolean;
+  rev: number;
+  status: string;
+  error: string | null;
+  warnings: string[];
+}
+
+export function emptyPlan(id: string, name = ""): PlanData {
+  return { id, name, version: 1, mode: "event", cycle_ms: 1000, enabled: false, rev: 0, blocks: [], wires: [] };
+}

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 
 from ..engine.types import PortType, Value
+from .descriptions import describe
 
 Inputs = dict[str, Value]
 Outputs = dict[str, Value]
@@ -84,12 +85,16 @@ class Block:
     def catalog(cls) -> dict[str, Any]:
         names = [*cls.inputs, *cls.outputs, *cls.params]
         meta = {n: {**COMMON_META.get(n, {}), **cls.meta.get(n, {})} for n in names}
+        title, text, port_desc = describe(cls.type_name, names)
         return {
             "type": cls.type_name,
             "category": cls.category,
             "symbol": cls.symbol or cls.type_name,
             "color": CATEGORY_COLORS.get(cls.category, "#9e9e9e"),
             "doc": (cls.__doc__ or "").strip().split("\n")[0],
+            "title": title,
+            "desc": text,
+            "port_desc": port_desc,
             "inputs": {k: v.value for k, v in cls.inputs.items()},
             "outputs": {k: v.value for k, v in cls.outputs.items()},
             "params": dict(cls.params),

@@ -1,0 +1,225 @@
+# ruff: noqa: E501  (text data)
+"""German user-facing descriptions per block type (shown in the editor).
+
+``ports`` covers inputs, outputs and params; COMMON_PORTS fills generic names.
+A test checks that every registered type and every port/param is described.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+COMMON_PORTS: dict[str, str] = {
+    "IN": "Eingang",
+    "IN1": "Eingang 1",
+    "IN2": "Eingang 2",
+    "IN3": "Eingang 3 (offen = neutral)",
+    "IN4": "Eingang 4 (offen = neutral)",
+    "OUT": "Ergebnis",
+    "Q": "Ausgang",
+    "ET": "Abgelaufene Zeit in Sekunden",
+    "PT": "Zeitvorgabe in Sekunden",
+    "entity_id": "Home-Assistant-Entität",
+    "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+    "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
+    "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+    "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+}
+
+DESCRIPTIONS: dict[str, dict[str, Any]] = {
+    # -- io -------------------------------------------------------------------
+    "CONST": {
+        "title": "Konstante (Zahl)",
+        "text": "Liefert einen festen Zahlenwert.",
+        "ports": {"value": "Ausgegebener Wert"},
+    },
+    "CONST_BOOL": {
+        "title": "Konstante (Binär)",
+        "text": "Liefert einen festen Wahrheitswert.",
+        "ports": {"value": "Ausgegebener Wert (an/aus)"},
+    },
+    "IN_REAL": {
+        "title": "Eingang Zahl",
+        "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
+        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+        "ports": {},
+    },
+    "IN_BOOL": {
+        "title": "Eingang Binär",
+        "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
+        "(on/off, true/false, home/not_home usw.).",
+        "ports": {},
+    },
+    "OUT_REAL": {
+        "title": "Ausgang Zahl",
+        "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
+        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "ports": {
+            "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+            "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
+        },
+    },
+    "OUT_BOOL": {
+        "title": "Ausgang Binär",
+        "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
+        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "ports": {},
+    },
+    # -- logic ----------------------------------------------------------------
+    "AND": {
+        "title": "UND",
+        "text": "Wahr, wenn alle Eingänge wahr sind. Offene Eingänge zählen als wahr.",
+        "ports": {},
+    },
+    "OR": {
+        "title": "ODER",
+        "text": "Wahr, wenn mindestens ein Eingang wahr ist. Offene Eingänge zählen als falsch.",
+        "ports": {},
+    },
+    "NOT": {"title": "NICHT", "text": "Kehrt den Eingang um.", "ports": {}},
+    "XOR": {
+        "title": "Exklusiv-ODER",
+        "text": "Wahr, wenn genau ein Eingang wahr ist.",
+        "ports": {},
+    },
+    "SR": {
+        "title": "Speicher, Setzen dominant",
+        "text": "S1 setzt Q1, R setzt zurück. Sind beide wahr, gewinnt Setzen.",
+        "ports": {"S1": "Setzen (dominant)", "R": "Rücksetzen", "Q1": "Gespeicherter Zustand"},
+    },
+    "RS": {
+        "title": "Speicher, Rücksetzen dominant",
+        "text": "S setzt Q1, R1 setzt zurück. Sind beide wahr, gewinnt Rücksetzen.",
+        "ports": {"S": "Setzen", "R1": "Rücksetzen (dominant)", "Q1": "Gespeicherter Zustand"},
+    },
+    # -- timer ----------------------------------------------------------------
+    "TON": {
+        "title": "Einschaltverzögerung",
+        "text": "Q wird wahr, wenn IN ununterbrochen PT Sekunden "
+        "wahr war. Fällt IN ab, wird Q sofort falsch.",
+        "ports": {},
+    },
+    "TOF": {
+        "title": "Ausschaltverzögerung",
+        "text": "Q folgt einem steigenden IN sofort und bleibt nach "
+        "dem Abfallen von IN noch PT Sekunden wahr.",
+        "ports": {},
+    },
+    "TP": {
+        "title": "Impuls",
+        "text": "Eine steigende Flanke an IN erzeugt einen Impuls von PT Sekunden. "
+        "Während des Impulses wird nicht neu gestartet.",
+        "ports": {},
+    },
+    "R_TRIG": {
+        "title": "Steigende Flanke",
+        "text": "Q ist für einen Rechenschritt wahr, wenn IN von falsch auf wahr wechselt.",
+        "ports": {},
+    },
+    "F_TRIG": {
+        "title": "Fallende Flanke",
+        "text": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
+        "ports": {},
+    },
+    # -- compare --------------------------------------------------------------
+    "GT": {"title": "Größer", "text": "Wahr, wenn IN1 > IN2.", "ports": {}},
+    "LT": {"title": "Kleiner", "text": "Wahr, wenn IN1 < IN2.", "ports": {}},
+    "EQ": {
+        "title": "Gleich",
+        "text": "Wahr, wenn IN1 und IN2 höchstens um eps voneinander abweichen.",
+        "ports": {"eps": "Erlaubte Abweichung (0 = exakt gleich)"},
+    },
+    # -- math -----------------------------------------------------------------
+    "ADD": {"title": "Addition", "text": "OUT = IN1 + IN2.", "ports": {}},
+    "SUB": {"title": "Subtraktion", "text": "OUT = IN1 − IN2.", "ports": {}},
+    "MUL": {"title": "Multiplikation", "text": "OUT = IN1 × IN2.", "ports": {}},
+    "DIV": {
+        "title": "Division",
+        "text": "OUT = IN1 ÷ IN2. Bei Division durch 0 ist der Ausgang ungültig.",
+        "ports": {"IN1": "Dividend", "IN2": "Divisor"},
+    },
+    "MIN": {"title": "Minimum", "text": "Der kleinere der beiden Eingänge.", "ports": {}},
+    "MAX": {"title": "Maximum", "text": "Der größere der beiden Eingänge.", "ports": {}},
+    "LIMIT": {
+        "title": "Begrenzer",
+        "text": "Begrenzt IN auf den Bereich MIN … MAX. Ist MIN > MAX, ist der Ausgang ungültig.",
+        "ports": {"MIN": "Untere Grenze", "MAX": "Obere Grenze"},
+    },
+    # -- analog ---------------------------------------------------------------
+    "HYST": {
+        "title": "Hysterese (Zweipunkt)",
+        "text": "Q schaltet ein bei IN ≥ HIGH und aus bei IN ≤ LOW, "
+        "dazwischen bleibt der Zustand. Typisch für Heizung/Lüfter.",
+        "ports": {"HIGH": "Einschaltschwelle", "LOW": "Ausschaltschwelle"},
+    },
+    "SCALE": {
+        "title": "Skalierung",
+        "text": "Rechnet IN linear vom Bereich IN_MIN … IN_MAX auf "
+        "OUT_MIN … OUT_MAX um (z. B. 0–255 → 0–100 %).",
+        "ports": {
+            "IN_MIN": "Eingangsbereich unten",
+            "IN_MAX": "Eingangsbereich oben",
+            "OUT_MIN": "Ausgangsbereich unten",
+            "OUT_MAX": "Ausgangsbereich oben",
+            "clamp": "Ausgang auf den Ausgangsbereich begrenzen",
+        },
+    },
+    "RAMP": {
+        "title": "Rampe",
+        "text": "OUT läuft IN mit begrenzter Geschwindigkeit hinterher, "
+        "z. B. für sanftes Dimmen oder Sollwertrampen.",
+        "ports": {
+            "IN": "Zielwert",
+            "RATE_UP": "Max. Anstieg pro Sekunde",
+            "RATE_DOWN": "Max. Abfall pro Sekunde",
+            "RESET": "Springt sofort auf den Zielwert",
+            "OUT": "Aktueller Rampenwert",
+            "BUSY": "Wahr, solange die Rampe läuft",
+        },
+    },
+    "PT1": {
+        "title": "Verzögerung 1. Ordnung (PT1)",
+        "text": "Glättet IN mit der Zeitkonstante T und dem "
+        "Faktor K. Eignet sich auch als einfaches Streckenmodell, z. B. Raumtemperatur.",
+        "ports": {
+            "K": "Verstärkung",
+            "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
+            "init": "Startwert des Ausgangs (leer = erster Eingangswert)",
+        },
+    },
+    "B2R": {"title": "Binär → Zahl", "text": "Wahr wird 1, falsch wird 0.", "ports": {}},
+    "R2B": {"title": "Zahl → Binär", "text": "Wahr, wenn IN ungleich 0 ist.", "ports": {}},
+    # -- control --------------------------------------------------------------
+    "PID": {
+        "title": "PID-Regler",
+        "text": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, "
+        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+        "ports": {
+            "SP": "Sollwert",
+            "PV": "Istwert",
+            "KP": "Verstärkung",
+            "TI": "Nachstellzeit in Sekunden (0 = kein I-Anteil)",
+            "TD": "Vorhaltezeit in Sekunden (0 = kein D-Anteil)",
+            "OUT_MIN": "Untere Stellgrenze",
+            "OUT_MAX": "Obere Stellgrenze",
+            "MAN": "Handbetrieb: Ausgang = MAN_VAL",
+            "MAN_VAL": "Stellwert im Handbetrieb",
+            "OUT": "Stellgröße",
+            "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
+            "cycle_s": "Rechentakt in Sekunden",
+        },
+    },
+    # -- select ---------------------------------------------------------------
+    "SEL": {
+        "title": "Auswahl",
+        "text": "OUT = IN1, wenn G wahr ist, sonst IN0.",
+        "ports": {"G": "Umschalter", "IN0": "Wert bei G = falsch", "IN1": "Wert bei G = wahr"},
+    },
+}
+
+
+def describe(type_name: str, names: list[str]) -> tuple[str, str, dict[str, str]]:
+    """(title, text, port descriptions) for a block type; unknown types get empty texts."""
+    d = DESCRIPTIONS.get(type_name, {})
+    ports = {n: d.get("ports", {}).get(n) or COMMON_PORTS.get(n, "") for n in names}
+    return d.get("title", ""), d.get("text", ""), {k: v for k, v in ports.items() if v}
