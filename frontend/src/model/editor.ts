@@ -316,7 +316,8 @@ export class Editor {
     return ids
       .map((id) => {
         const b = this.model.block(id);
-        return `${id}:${b?.x},${b?.y}` + (b?.type === FRAME ? `,${b.params.width}x${b.params.height}` : "");
+        // collapsing an area changes the arrangement too
+        return `${id}:${b?.x},${b?.y}` + (b?.type === FRAME ? `,${b.params.width}x${b.params.height}${isCollapsed(b) ? "c" : ""}` : "");
       })
       .join(";");
   }

@@ -94,6 +94,16 @@ describe("collapsed area", () => {
     expect(ed.model.block("b")).toMatchObject({ x: 400, y: 100 });
   });
 
+  it("arrange after collapsing starts over (no variant of the open area) and keeps the insides", () => {
+    const ed = new Editor(plan(false), cat);
+    ed.arrange();
+    ed.toggleCollapse("F");
+    const rel = (id: string) => ed.model.block(id)!.x - ed.model.block("F")!.x;
+    const before = ["ai", "b", "ao"].map(rel);
+    expect(ed.arrange()!.i).toBe(0);
+    expect(["ai", "b", "ao"].map(rel)).toEqual(before);
+  });
+
   it("arrange keeps its insides and places it like one block", () => {
     const ed = new Editor(plan(), cat);
     const rel = (id: string) => {

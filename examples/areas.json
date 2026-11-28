@@ -1,0 +1,252 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_areas",
+    "name": "Areas: smoothing, limit and alarm",
+    "version": 3,
+    "mode": "event",
+    "cycle_ms": 1000,
+    "enabled": false,
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 0,
+        "y": -260,
+        "params": {
+          "width": 640
+        },
+        "comment": "Areas – how they work:\nAn area (library → Notes → Area) groups blocks under a title. Area inputs (AREA_IN) and area outputs (AREA_OUT) are its named connections: they pass the value through unchanged and show where signals enter and leave.\n1. \"Smoothing\" (open): the raw value of input_number.yaac_test_in enters at \"raw\", PT1 smooths it (time constant 60 s) and it leaves at \"smooth\".\n2. \"Limit & alarm\" (collapsed): shown as one block with the ports \"value\", \"limited\" and \"too high\". Click the arrow left of its title to open it: LIMIT keeps the value between 10 and 80, HYST switches the alarm on above 70 and off below 65.\nArrange places each area like one block and arranges the blocks inside it; a collapsed area keeps its insides. Dragging an area takes its blocks along.\nTEST: writes input_number.yaac_test_out and input_boolean.yaac_test_sw."
+      },
+      {
+        "id": "inp",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 50,
+        "params": {
+          "entity_id": "input_number.yaac_test_in",
+          "attribute": ""
+        }
+      },
+      {
+        "id": "A1",
+        "type": "FRAME",
+        "x": 180,
+        "y": -20,
+        "params": {
+          "width": 560,
+          "height": 200,
+          "collapsed": false
+        },
+        "comment": "Smoothing"
+      },
+      {
+        "id": "raw",
+        "type": "AREA_IN_REAL",
+        "x": 220,
+        "y": 50,
+        "params": {
+          "name": "raw"
+        }
+      },
+      {
+        "id": "pt1",
+        "type": "PT1",
+        "x": 400,
+        "y": 50,
+        "params": {
+          "K": 1,
+          "T": 60
+        }
+      },
+      {
+        "id": "smooth",
+        "type": "AREA_OUT_REAL",
+        "x": 600,
+        "y": 50,
+        "params": {
+          "name": "smooth"
+        }
+      },
+      {
+        "id": "A2",
+        "type": "FRAME",
+        "x": 840,
+        "y": 50,
+        "params": {
+          "width": 560,
+          "height": 360,
+          "collapsed": true
+        },
+        "comment": "Limit & alarm"
+      },
+      {
+        "id": "val",
+        "type": "AREA_IN_REAL",
+        "x": 880,
+        "y": 120,
+        "params": {
+          "name": "value"
+        }
+      },
+      {
+        "id": "lim",
+        "type": "LIMIT",
+        "x": 1060,
+        "y": 120,
+        "params": {
+          "MIN": 10,
+          "MAX": 80
+        }
+      },
+      {
+        "id": "hyst",
+        "type": "HYST",
+        "x": 1060,
+        "y": 280,
+        "params": {
+          "HIGH": 70,
+          "LOW": 65
+        }
+      },
+      {
+        "id": "limited",
+        "type": "AREA_OUT_REAL",
+        "x": 1260,
+        "y": 120,
+        "params": {
+          "name": "limited"
+        }
+      },
+      {
+        "id": "high",
+        "type": "AREA_OUT_BOOL",
+        "x": 1260,
+        "y": 280,
+        "params": {
+          "name": "too high"
+        }
+      },
+      {
+        "id": "out",
+        "type": "OUT_REAL",
+        "x": 1500,
+        "y": 50,
+        "params": {
+          "entity_id": "input_number.yaac_test_out"
+        }
+      },
+      {
+        "id": "alarm",
+        "type": "OUT_BOOL",
+        "x": 1500,
+        "y": 170,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_sw"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "inp",
+          "OUT"
+        ],
+        "to": [
+          "raw",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "raw",
+          "OUT"
+        ],
+        "to": [
+          "pt1",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "pt1",
+          "OUT"
+        ],
+        "to": [
+          "smooth",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "smooth",
+          "OUT"
+        ],
+        "to": [
+          "val",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "val",
+          "OUT"
+        ],
+        "to": [
+          "lim",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "val",
+          "OUT"
+        ],
+        "to": [
+          "hyst",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "lim",
+          "OUT"
+        ],
+        "to": [
+          "limited",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "hyst",
+          "Q"
+        ],
+        "to": [
+          "high",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "limited",
+          "OUT"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "high",
+          "OUT"
+        ],
+        "to": [
+          "alarm",
+          "IN"
+        ]
+      }
+    ]
+  }
+}
