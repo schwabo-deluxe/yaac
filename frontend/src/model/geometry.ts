@@ -297,14 +297,17 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
     const minX = a.x + stub / 2;
     const maxX = minB - stub / 2;
     const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
+    // each wire's vertical stays left of its own input: past a nearer target the net runs on
+    // horizontally along the output row and that target branches off at a junction
     const bus = (bx: number) => {
       for (const i of idx) {
-        routes[i] = cleanPoints([a, { x: bx, y: a.y }, { x: bx, y: wires[i].b.y }, wires[i].b]);
+        const x = Math.max(minX, Math.min(bx, Math.floor((wires[i].b.x - stub / 2) / GRID) * GRID));
+        routes[i] = cleanPoints([a, { x, y: a.y }, { x, y: wires[i].b.y }, wires[i].b]);
         lane(routes[i], net);
       }
     };
     if (manual !== undefined) {
-      bus(Math.min(Math.max(manual, minX), maxX));
+      bus(Math.max(manual, minX));
       continue;
     }
     // one shared bus whose horizontals do not run on top of other nets

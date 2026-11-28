@@ -174,7 +174,7 @@ describe("wire gestures", () => {
 });
 
 describe("branches (Abzweigungen)", () => {
-  it("routes one net over a shared bus with a junction; manual x is clamped", async () => {
+  it("routes one net over a shared bus with a junction; manual x may pass nearer targets", async () => {
     const { routeNets } = await import("../src/model/geometry");
     const w = [
       { a: { x: 0, y: 0 }, b: { x: 200, y: 0 }, net: "a" },
@@ -184,7 +184,16 @@ describe("branches (Abzweigungen)", () => {
     expect(r.routes[1][1].x).toBe(r.routes[0][1]?.x ?? r.routes[1][1].x);
     expect(r.junctions).toEqual([{ x: r.routes[1][1].x, y: 0, net: "a" }]);
     const m = routeNets(w.map((x) => ({ ...x, x: 500 })));
-    expect(m.routes[1][1].x).toBeLessThan(200);
+    expect(m.routes[1][1].x).toBeLessThan(300);
+    // a bus dragged past a nearer target: the far wire runs on along the output row
+    const far = [
+      { a: { x: 0, y: 100 }, b: { x: 100, y: 200 }, net: "a", x: 250 },
+      { a: { x: 0, y: 100 }, b: { x: 400, y: 0 }, net: "a", x: 250 },
+    ];
+    const f = routeNets(far);
+    expect(f.routes[1]).toEqual([{ x: 0, y: 100 }, { x: 250, y: 100 }, { x: 250, y: 0 }, { x: 400, y: 0 }]);
+    expect(f.routes[0][1].x).toBeLessThan(100);
+    expect(f.junctions.some((j) => j.y === 100 && j.x === f.routes[0][1].x)).toBe(true);
   });
 
   it("click on a wire selects it, dragging it branches from its source", () => {

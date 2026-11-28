@@ -93,7 +93,7 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | --- | --- |
 | Insert block | drag from the library |
 | Wire | drag from output to input (or vice versa) |
-| Move a wire segment | select the wire, drag the grip on the segment (double-click = automatic) |
+| Move a wire segment | select the wire, drag the grip on the segment (double-click = automatic); a branched wire can be dragged past nearer targets, they branch off along the way |
 | Properties | double click or Enter |
 | Rename block id | properties → click the id below the title |
 | Negate BOOL input | double click on the input |
