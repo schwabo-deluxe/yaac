@@ -16,6 +16,7 @@
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
 - Automatic wires prefer the raster, and among free bus positions the one with the fewest crossings.
 - Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
+- Dragging snaps to the visible raster like Arrange: the block under the pointer lands with its ports on raster lines, the others keep their offset; new blocks and snippets land on the raster too, wire grips move by raster steps. Hold `Alt` while dragging for the fine grid.
 
 ### Fixed
 

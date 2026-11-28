@@ -382,7 +382,7 @@ export class YaacCanvas extends LitElement {
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    if (e.pointerId === this.pointerId) this.editor?.pointerMove(this.local(e));
+    if (e.pointerId === this.pointerId) this.editor?.pointerMove(this.local(e), { alt: e.altKey });
   };
 
   private onPointerUp = (e: PointerEvent) => {

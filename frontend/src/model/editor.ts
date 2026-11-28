@@ -14,7 +14,9 @@ import {
   GRID,
   nearestOnPolyline,
   normalizeRect,
+  NOTE,
   ports,
+  RASTER,
   routeNets,
   snap,
   textRects,
@@ -24,7 +26,7 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
-import { bestFirst, clearOf, fitFrame, frameAnchor, lazyVariants, posKey, SetPositions, type Positions } from "./layout";
+import { bestFirst, clearOf, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
 import { frameContents, frameOwners } from "./frames";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
@@ -102,14 +104,15 @@ export interface Modifiers {
   ctrl?: boolean;
   /** Middle button or space held: pan instead of select. */
   pan?: boolean;
-  /** Alt-drag on a wire moves its bus instead of branching. */
+  /** Alt-drag on a wire moves its bus instead of branching; while dragging: the fine grid instead of the raster. */
   alt?: boolean;
 }
 
 type Gesture =
   | { kind: "none" }
   | { kind: "pan"; last: Point }
-  | { kind: "move"; start: Point; dx: number; dy: number; ids: string[] }
+  /** ``grab``: the block under the pointer, it snaps its ports onto the raster. */
+  | { kind: "move"; start: Point; dx: number; dy: number; ids: string[]; grab: string }
   | { kind: "marquee"; start: Point; end: Point; additive: boolean }
   | { kind: "resize"; id: string; start: Point; w0: number; h0: number; w: number; h: number }
   | { kind: "wirePress"; key: string; start: Point; alt: boolean }
@@ -582,7 +585,7 @@ export class Editor {
         // an area (FRAME) takes the blocks inside it along
         const ids = this.selection.list();
         const inside = [...frameContents(this.blocks, this.model.catalog, ids)].filter((id) => !this.selection.has(id));
-        this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: [...ids, ...inside] };
+        this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: [...ids, ...inside], grab: target.id };
       }
     } else {
       if (!additive) this.selection.clear();
@@ -591,14 +594,23 @@ export class Editor {
     this.emit();
   }
 
-  pointerMove(p: Point): void {
+  /**
+   * Pointer moved. Blocks snap their ports onto the raster, wire grips snap to raster lines; with
+   * ``alt`` both use the fine grid.
+   */
+  pointerMove(p: Point, mod: Modifiers = {}): void {
     const g = this.gesture;
+    const step = mod.alt ? GRID : RASTER;
     if (g.kind === "pan") {
       this.viewport.pan(p.x - g.last.x, p.y - g.last.y);
       g.last = p;
     } else if (g.kind === "move") {
-      g.dx = snap((p.x - g.start.x) / this.viewport.scale);
-      g.dy = snap((p.y - g.start.y) / this.viewport.scale);
+      const dx = (p.x - g.start.x) / this.viewport.scale;
+      const dy = (p.y - g.start.y) / this.viewport.scale;
+      const b = this.model.block(g.grab);
+      const at = b && !mod.alt ? onRaster(b, b.x + dx, b.y + dy, this.model) : null;
+      g.dx = at ? at.x - b!.x : snap(dx);
+      g.dy = at ? at.y - b!.y : snap(dy);
     } else if (g.kind === "marquee") {
       g.end = p;
     } else if (g.kind === "resize") {
@@ -611,11 +623,11 @@ export class Editor {
       if (Math.hypot(p.x - g.start.x, p.y - g.start.y) <= 3) return;
       this.dragFromWire(g, p);
     } else if (g.kind === "bus") {
-      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale);
+      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale, step);
     } else if (g.kind === "lane") {
-      g.y = snap(g.y0 + (p.y - g.start.y) / this.viewport.scale);
+      g.y = snap(g.y0 + (p.y - g.start.y) / this.viewport.scale, step);
     } else if (g.kind === "side") {
-      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale);
+      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale, step);
     } else {
       return;
     }
@@ -677,7 +689,7 @@ export class Editor {
     if (g.alt) {
       const x0 = line.pts.length === 4 ? line.pts[1].x : null;
       this.gesture = x0 === null ? { kind: "none" } : { kind: "bus", net: line.net, start: g.start, x0, x: x0 };
-      if (this.gesture.kind === "bus") this.gesture.x = snap(x0! + (p.x - g.start.x) / this.viewport.scale);
+      if (this.gesture.kind === "bus") this.gesture.x = snap(x0! + (p.x - g.start.x) / this.viewport.scale, RASTER);
       return;
     }
     this.wireSelection.clear();
@@ -699,7 +711,7 @@ export class Editor {
   shiftBus(dx: number): boolean {
     const h = this.busHandle();
     if (!h || !dx) return false;
-    this.history.run(new SetNetX(h.net, snap(h.x + dx)));
+    this.history.run(new SetNetX(h.net, snap(h.x + dx, Math.abs(dx) < RASTER ? GRID : RASTER)));
     return true;
   }
 
@@ -717,7 +729,7 @@ export class Editor {
   shiftLane(dy: number): boolean {
     const h = this.laneHandle();
     if (!h || !dy) return false;
-    this.history.run(new SetWireCoord(h.key, "y", snap(h.y + dy)));
+    this.history.run(new SetWireCoord(h.key, "y", snap(h.y + dy, Math.abs(dy) < RASTER ? GRID : RASTER)));
     return true;
   }
 
@@ -855,7 +867,8 @@ export class Editor {
   /** Drop a new block from the library at a screen point (snapped). */
   addBlock(type: string, p: Point): string {
     const w = this.viewport.toWorld(p);
-    const block = this.model.createBlock(type, snap(w.x), snap(w.y));
+    const block = this.model.createBlock(type, 0, 0);
+    Object.assign(block, onRaster(block, w.x, w.y, this.model));
     this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);
@@ -984,6 +997,13 @@ export class Editor {
     const at = this.viewport.toWorld(p ?? { x: 200, y: 150 });
     const cmd = pasteCommand(this.model, { yaac: 1, blocks: snip.blocks, wires: snip.wires }, snap(at.x), snap(at.y));
     if (!cmd.blocks.length) return [];
+    // the first block with ports lands with them on the raster, the others keep their offsets
+    const lead = cmd.blocks.find((b) => b.type !== FRAME && b.type !== NOTE) ?? cmd.blocks[0];
+    const r = onRaster(lead, lead.x, lead.y, this.model);
+    for (const b of cmd.blocks) {
+      b.x += r.x - lead.x;
+      b.y += r.y - lead.y;
+    }
     cmd.label = t("Snippet “{name}”", { name: snip.name });
     this.placeOnSheet(cmd.blocks);
     this.history.run(cmd);

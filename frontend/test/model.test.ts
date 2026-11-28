@@ -190,6 +190,23 @@ describe("editor gestures", () => {
     expect(ed.model.block("b")).toMatchObject({ x: 200, y: 0 });
   });
 
+  it("the grabbed block snaps its ports onto the raster, the others keep their offset; Alt: fine grid", () => {
+    const ed = new Editor(samplePlan(), cat);
+    ed.model.block("a")!.y = 0;
+    ed.model.block("b")!.y = 20; // its ports between the raster lines
+    ed.pointerDown({ kind: "block", id: "a" }, { x: 5, y: 5 });
+    ed.pointerDown({ kind: "block", id: "b" }, { x: 5, y: 5 }, { shift: true });
+    ed.pointerMove({ x: 37, y: 22 });
+    // b is grabbed: it lands at y = 30 (y ≡ 10 mod 20, its ports on raster lines), x on the raster
+    expect(ed.dragOffset).toMatchObject({ dx: 40, dy: 10 });
+    ed.pointerMove({ x: 37, y: 22 }, { alt: true });
+    expect(ed.dragOffset).toMatchObject({ dx: 30, dy: 20 });
+    ed.pointerMove({ x: 37, y: 22 });
+    ed.pointerUp();
+    expect(ed.model.block("a")).toMatchObject({ x: 40, y: 10 });
+    expect(ed.model.block("b")).toMatchObject({ x: 240, y: 30 });
+  });
+
   it("click without movement creates no history entry", () => {
     const ed = new Editor(samplePlan(), cat);
     ed.pointerDown({ kind: "block", id: "a" }, { x: 5, y: 5 });
@@ -244,10 +261,10 @@ describe("editor gestures", () => {
     const ed = new Editor(samplePlan(), cat);
     ed.viewport.pan(100, 0);
     const id = ed.addBlock("TON", { x: 213, y: 47 });
-    expect(ed.model.block(id)).toMatchObject({ x: 110, y: 50 });
+    expect(ed.model.block(id)).toMatchObject({ x: 120, y: 50 }); // ports on the raster
     expect(ed.selection.list()).toEqual([id]);
     ed.nudge(1, -1);
-    expect(ed.model.block(id)).toMatchObject({ x: 120, y: 40 });
+    expect(ed.model.block(id)).toMatchObject({ x: 130, y: 40 });
     ed.deleteSelection();
     expect(ed.model.block(id)).toBeUndefined();
     expect(ed.selection.size).toBe(0);

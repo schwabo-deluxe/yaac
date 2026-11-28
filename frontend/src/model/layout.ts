@@ -431,7 +431,8 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
 }
 
 /** Raster position near (x, y): left edge and ports on the raster lines (the block body sits between them). */
-function onRaster(b: BlockData, x: number, y: number, m: PlanModel): { x: number; y: number } {
+/** Raster position near (x, y) for ``b``: its ports on raster lines. */
+export function onRaster(b: BlockData, x: number, y: number, m: PlanModel): { x: number; y: number } {
   const p = ports({ ...b, x: 0, y: 0 }, m.catalog.get(b.type))[0];
   const off = p ? ((p.y % RASTER) + RASTER) % RASTER : 0;
   return { x: snap(x, RASTER), y: snap(y + off, RASTER) - off };
