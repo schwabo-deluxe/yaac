@@ -196,7 +196,36 @@ function blocked(lanes: Lanes, c: number, lo: number, hi: number, net: string): 
   return !!list?.some((l) => l.net !== net && l.lo < hi - 0.5 && lo < l.hi - 0.5);
 }
 
+/** Cost of other nets' lanes overlapping ``lo..hi`` at coordinate ``c``: OVERLAP_HIT plus length each. */
+function overlap(lanes: Lanes, c: number, lo: number, hi: number, net: string): number {
+  const list = lanes.get(Math.round(c));
+  if (!list) return 0;
+  let sum = 0;
+  for (const l of list) {
+    const len = Math.min(hi, l.hi) - Math.max(lo, l.lo);
+    if (l.net !== net && len > 0.5) sum += OVERLAP_HIT + len;
+  }
+  return sum;
+}
+
+/** Cost of a vertical at ``x`` from ``y1`` to ``y2`` (VERT_HIT when another net runs there). */
+function vspan(vert: Lanes, x: number, y1: number, y2: number, net: string): number {
+  return blocked(vert, x, Math.min(y1, y2), Math.max(y1, y2), net) ? VERT_HIT : 0;
+}
+
 const LANE_OFFSETS = [0, GRID, -GRID, 2 * GRID, -2 * GRID, 3 * GRID, -3 * GRID, 4 * GRID, -4 * GRID];
+const VERT_HIT = 1000; // a vertical on top of another net weighs like a long horizontal overlap
+/** Lane offsets for detours: the near ones first, then further out. */
+const WIDE_OFFSETS = [...LANE_OFFSETS, 5, -5, 6, -6, 7, -7, 8, -8].map((o, i) => (i < LANE_OFFSETS.length ? o : o * GRID));
+const OVERLAP_HIT = 100; // any shared horizontal costs more than a detour
+const DOGLEG = 30; // extra cost of a wire with a detour lane
+
+/** Grid x positions in ``lo..hi``, nearest to ``pref`` first. */
+function columnsNear(lo: number, hi: number, pref: number): number[] {
+  const out: number[] = [];
+  for (let x = Math.ceil(lo / GRID) * GRID; x <= hi; x += GRID) out.push(x);
+  return out.sort((p, q) => Math.abs(p - pref) - Math.abs(q - pref) || q - p);
+}
 
 export interface RouteIn {
   a: XY;
@@ -241,7 +270,15 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
       else addLane(horiz, { c: p.y, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x), net });
     }
   };
-  for (const [net, idx] of nets) {
+  // the short stubs at every port are fixed, other nets must not run over them
+  for (const w of wires) {
+    addLane(horiz, { c: w.a.y, lo: w.a.x, hi: w.a.x + stub / 2, net: w.net });
+    addLane(horiz, { c: w.b.y, lo: w.b.x - stub / 2, hi: w.b.x, net: w.net });
+  }
+  // nets with the least room between output and first target choose their bus first
+  const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
+  const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
+  for (const [net, idx] of order) {
     const a = wires[idx[0]].a;
     const minB = Math.min(...idx.map((i) => wires[i].b.x));
     const ys = idx.map((i) => wires[i].b.y);
@@ -250,44 +287,125 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
     const minX = a.x + stub / 2;
     const maxX = minB - stub / 2;
     const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
-    let bx: number;
+    const bus = (bx: number) => {
+      for (const i of idx) {
+        routes[i] = cleanPoints([a, { x: bx, y: a.y }, { x: bx, y: wires[i].b.y }, wires[i].b]);
+        lane(routes[i], net);
+      }
+    };
     if (manual !== undefined) {
-      bx = Math.min(Math.max(manual, minX), maxX);
-    } else {
-      const x0 = snap((a.x + minB) / 2);
-      bx = LANE_OFFSETS.map((o) => x0 + o).find((x) => x > minX && x < maxX && !blocked(vert, x, lo, hi, net)) ?? x0;
+      bus(Math.min(Math.max(manual, minX), maxX));
+      continue;
     }
+    // one shared bus whose horizontals do not run on top of other nets
+    const x0 = snap((a.x + minB) / 2);
+    const busCost = (x: number) =>
+      (blocked(vert, x, lo, hi, net) ? VERT_HIT : 0) +
+      overlap(horiz, a.y, a.x, x, net) +
+      idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net), 0);
+    const free = columnsNear(minX + 0.5, maxX - 0.5, x0).find((x) => busCost(x) === 0);
+    if (free !== undefined || idx.length === 0) {
+      bus(free ?? x0);
+      continue;
+    }
+    // otherwise each wire on its own: trunk along the output row, drop near the target,
+    // or a detour lane when both rows are taken
     for (const i of idx) {
-      routes[i] = cleanPoints([a, { x: bx, y: a.y }, { x: bx, y: wires[i].b.y }, wires[i].b]);
+      const b = wires[i].b;
+      const xi = snap((a.x + b.x) / 2);
+      const cols = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, xi);
+      const ySpan = (x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net);
+      let best: { cost: number; pts: XY[] } = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
+      for (const x of cols) {
+        const cost = overlap(horiz, a.y, a.x, x, net) + ySpan(x, a.y, b.y) + overlap(horiz, b.y, x, b.x, net);
+        if (cost < best.cost) best = { cost, pts: [a, { x, y: a.y }, { x, y: b.y }, b] };
+        if (cost === 0) break;
+      }
+      if (best.cost > 0) {
+        const near = cols.slice().sort((p, q) => p - q);
+        const x1s = near.slice(0, 6);
+        const x2s = near.slice(-6).reverse();
+        const mid = Math.round((a.y + b.y) / 2 / GRID) * GRID;
+        const ys = WIDE_OFFSETS.map((o) => mid + o);
+        for (const y of ys)
+          for (const x1 of x1s)
+            for (const x2 of x2s) {
+              if (x2 <= x1) continue;
+              const cost =
+                DOGLEG +
+                overlap(horiz, a.y, a.x, x1, net) +
+                ySpan(x1, a.y, y) +
+                overlap(horiz, y, x1, x2, net) +
+                ySpan(x2, y, b.y) +
+                overlap(horiz, b.y, x2, b.x, net);
+              if (cost < best.cost)
+                best = { cost, pts: [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b] };
+            }
+      }
+      routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
     }
   }
   wires.forEach(({ a, b, net, y: manualY, xa, xb }, i) => {
     if (routes[i]) return;
-    const pts = cleanPoints(wirePoints(a, b, stub));
+    const pts = wirePoints(a, b, stub);
     if (pts.length === 6) {
       // manual verticals: source side stays right of the output, target side left of the input
-      if (xa !== undefined) {
-        const x = Math.max(xa, a.x + stub / 2);
-        pts[1] = { x, y: pts[1].y };
-        pts[2] = { x, y: pts[2].y };
-      }
-      if (xb !== undefined) {
-        const x = Math.min(xb, b.x - stub / 2);
-        pts[3] = { x, y: pts[3].y };
-        pts[4] = { x, y: pts[4].y };
-      }
-      const lo = Math.min(pts[2].x, pts[3].x), hi = Math.max(pts[2].x, pts[3].x);
-      const y = manualY ?? LANE_OFFSETS.map((o) => pts[2].y + o).find((y) => !blocked(horiz, y, lo, hi, net));
-      if (y !== undefined) {
-        pts[2] = { x: pts[2].x, y };
-        pts[3] = { x: pts[3].x, y };
-      }
+      // automatic ones move a little outwards when another net already runs there
+      const shifts = [0, 1, 2, 3];
+      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => pts[1].x + k * GRID);
+      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => pts[3].x - k * GRID);
+      const ys = manualY !== undefined ? [manualY] : WIDE_OFFSETS.map((o) => pts[2].y + o);
+      let best = { cost: Infinity, x1: x1s[0], x2: x2s[0], y: ys[0] };
+      search: for (const y of ys)
+        for (const x1 of x1s)
+          for (const x2 of x2s) {
+            const cost =
+              overlap(horiz, a.y, a.x, x1, net) +
+              vspan(vert, x1, a.y, y, net) +
+              overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) +
+              vspan(vert, x2, y, b.y, net) +
+              overlap(horiz, b.y, x2, b.x, net);
+            if (cost < best.cost) best = { cost, x1, x2, y };
+            if (cost === 0) break search;
+          }
+      pts[1] = { x: best.x1, y: a.y };
+      pts[2] = { x: best.x1, y: best.y };
+      pts[3] = { x: best.x2, y: best.y };
+      pts[4] = { x: best.x2, y: b.y };
     }
-    routes[i] = pts;
-    lane(pts, net);
+    routes[i] = cleanPoints(pts);
+    lane(routes[i], net);
   });
   return { routes, junctions: findJunctions(wires.map((w) => w.net), routes) };
+}
+
+export interface WireOverlap {
+  /** "h": horizontal segments on the same y, "v": verticals on the same x. */
+  dir: "h" | "v";
+  /** Fixed coordinate and overlapping range. */
+  c: number;
+  lo: number;
+  hi: number;
+}
+
+/** Segments of different nets that run on top of each other. */
+export function wireOverlaps(routes: XY[][], nets: string[]): WireOverlap[] {
+  const segs = routes.flatMap((pts, n) => pts.slice(1).map((q, i) => ({ net: nets[n], p: pts[i], q })));
+  const out: WireOverlap[] = [];
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++) {
+      const [s, t] = [segs[i], segs[j]];
+      if (s.net === t.net) continue;
+      const h = s.p.y === s.q.y && t.p.y === t.q.y && s.p.y === t.p.y;
+      const v = !h && s.p.x === s.q.x && t.p.x === t.q.x && s.p.x === t.p.x;
+      if (!h && !v) continue;
+      const k = h ? "x" : "y";
+      const lo = Math.max(Math.min(s.p[k], s.q[k]), Math.min(t.p[k], t.q[k]));
+      const hi = Math.min(Math.max(s.p[k], s.q[k]), Math.max(t.p[k], t.q[k]));
+      if (hi - lo > 0.5) out.push({ dir: h ? "h" : "v", c: h ? s.p.y : s.p.x, lo, hi });
+    }
+  return out;
 }
 
 /** Points where three or more directions of the same net meet. */

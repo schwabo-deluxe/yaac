@@ -3,7 +3,7 @@ import { CATALOG, MockApi } from "../src/api/mock";
 import { copy, parseClipboard, pasteCommand } from "../src/model/clipboard";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { blockSize, ports, snap } from "../src/model/geometry";
+import { blockSize, ports, snap, wireOverlaps } from "../src/model/geometry";
 import { AddBlocks, catalogMap, History, MoveBlocks, PlanModel, RemoveBlocks } from "../src/model/plan-model";
 import { Selection } from "../src/model/selection";
 import { emptyPlan, type PlanData } from "../src/model/types";
@@ -400,5 +400,32 @@ describe("wire lanes", () => {
     expect(r[0][1].x).toBe(100);
     expect(r[1][1].x).toBe(110);
     expect(r[2][1].x).toBe(100);
+  });
+
+  const overlaps = (routes: { x: number; y: number }[][], nets: string[]) =>
+    wireOverlaps(routes, nets).map((o) => `${o.dir} ${o.c} ${o.lo}..${o.hi}`);
+
+  it("keeps horizontals of different nets apart (long wire along an input row, backward wire in one row)", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    const w = [
+      { a: { x: 200, y: 0 }, b: { x: 240, y: 50 }, net: "r" },
+      { a: { x: 0, y: 100 }, b: { x: 400, y: 50 }, net: "m" }, // default bus at 200: would run along y=50 over r
+      { a: { x: 300, y: 50 }, b: { x: 340, y: 100 }, net: "s" },
+      { a: { x: 480, y: 250 }, b: { x: 140, y: 250 }, net: "back" }, // same row: needs its own lane
+      { a: { x: 220, y: 250 }, b: { x: 300, y: 300 }, net: "q" },
+    ];
+    const r = routeNets(w).routes;
+    expect(overlaps(r, w.map((x) => x.net))).toEqual([]);
+    expect(r[3].length).toBe(6);
+  });
+
+  it("arranged demo plans have no wires on top of each other", () => {
+    const ed = new Editor(demoPlan(CATALOG, 50), cat);
+    const first = ed.arrange()!;
+    for (let k = 0; k < first.n; k++) {
+      if (k) ed.arrange();
+      const lines = ed.layout().lines;
+      expect(overlaps(lines.map((l) => l.pts), lines.map((l) => l.net))).toEqual([]);
+    }
   });
 });

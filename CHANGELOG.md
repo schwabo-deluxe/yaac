@@ -11,6 +11,7 @@
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 
 ### Fixed
+- Wires of different signals no longer run on top of each other: forward wires check their horizontal runs too (a long wire takes its own vertical near the target or a detour lane), backward wires in one row get their own lane, port stubs are kept free, and Arrange widens a gap where the router finds no free lane.
 - Online: switching manual mode (hand) in a block's properties dialog restarted the plan, so running timers lost their state (a TOF dropped at once instead of holding). Hand changes are now applied live, also on IN/OUT blocks.
 
 ## [0.11.1] – 2026-11-28
