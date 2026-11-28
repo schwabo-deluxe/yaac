@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install pytest-homeassistant-custom-component
+      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend
       - name: Integration tests
         run: pytest tests/integration -p no:cacheprovider -o asyncio_mode=auto
 
@@ -57,6 +57,8 @@ jobs:
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
+    # the HACS action can only validate public repositories
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
