@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine.io import parse_state
-from .engine.series import HOUR, SeriesRequest, hourly_means, is_weather
+from .engine.series import HOUR, SeriesRequest, forecast_values, hourly_means, is_weather
 from .engine.types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
@@ -166,18 +166,12 @@ class HassIO:
             state = self.hass.states.get(req.entity_id)
             entries = (state.attributes.get("data") if state else None) or []
             key = "value"
-        end = now + req.hours_ahead * HOUR
-        out: list[float] = []
-        for e in entries:
-            when = (
-                dt_util.parse_datetime(str(e.get("datetime", ""))) if isinstance(e, dict) else None
-            )
-            v = parse_state(e.get(key), PortType.REAL) if isinstance(e, dict) else None
-            # the current hour's entry starts up to an hour before now
-            if when is None or v is None or not now - HOUR < when.timestamp() < end:
-                continue
-            out.append(float(v))
-        return out[: req.hours_ahead]
+
+        def ts(raw: str) -> float | None:
+            when = dt_util.parse_datetime(raw)
+            return None if when is None else when.timestamp()
+
+        return forecast_values(entries, req, now, key, ts, solar=is_weather(req.entity_id))
 
     async def _call(self, domain: str, name: str, data: dict[str, Any]) -> None:
         try:

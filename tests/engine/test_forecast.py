@@ -62,7 +62,7 @@ def test_forecast_fetches_periodically_and_holds_on_failure() -> None:
     mgr.load([forecast_plan(hours_back=12, hours_ahead=6, refresh_min=30)])
     mgr.start()
     clock.advance(0)
-    assert io.requests == [SeriesRequest("weather.dwd", "temperature", "", 12, 6)]
+    assert io.requests == [SeriesRequest("weather.dwd", "temperature", "", 12, 6, "sun_irradiance")]
     rt = mgr.get("f").runtime
     assert rt is not None
     assert (rt.get_output("fc"), rt.get_output("fc", "N"), rt.get_output("fc", "VALID")) == (
@@ -105,3 +105,36 @@ def test_avg(n: int, vals: list[float], expected: float) -> None:
     cls = REGISTRY["AVG"]
     block = cls("a", {"n_inputs": n}, lambda s: None)
     assert block.execute({f"IN{i + 1}": v for i, v in enumerate(vals)}, 0.0) == {"OUT": expected}
+
+
+def test_forecast_values_solar_correction() -> None:
+    from custom_components.yaac.engine.series import forecast_values
+
+    now = 10 * HOUR
+    entries = [
+        {"datetime": str(9 * HOUR), "temperature": 18.0, "sun_irradiance": 0},  # before now
+        {"datetime": str(now - 1800), "temperature": 20.0, "sun_irradiance": 800},  # current
+        {"datetime": str(now + HOUR), "temperature": 22.0},  # no irradiance -> 0 W/m²
+        {"datetime": str(now + 2 * HOUR), "temperature": 24.0, "sun_irradiance": "x"},
+        {"datetime": str(now + 3 * HOUR), "temperature": None, "sun_irradiance": 500},
+        {"datetime": str(now + 9 * HOUR), "temperature": 1.0, "sun_irradiance": 500},  # too far
+        "junk",
+    ]
+    ts = lambda raw: float(raw) if raw else None  # noqa: E731
+    req = SeriesRequest("weather.dwd", "temperature", "", 0, 4, "sun_irradiance", 0.0125)
+    assert forecast_values(entries, req, now, "temperature", ts, solar=True) == [30.0, 22.0, 24.0]
+    assert forecast_values(entries, req, now, "temperature", ts, solar=False) == [20.0, 22.0, 24.0]
+    off = SeriesRequest("weather.dwd", "temperature", "", 0, 4, "sun_irradiance", 0.0)
+    assert forecast_values(entries, off, now, "temperature", ts, solar=True) == [20.0, 22.0, 24.0]
+    assert forecast_values(entries, SeriesRequest("w", "temperature", "", 0, 1, "", 0.0), now,
+                           "temperature", ts, solar=True) == [20.0]  # fmt: skip
+
+
+def test_forecast_request_carries_solar_params() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    mgr.load([forecast_plan(solar_factor=0.01, solar_field="sun_irradiance")])
+    mgr.start()
+    clock.advance(0)
+    assert io.requests[-1].solar_factor == 0.01
+    assert io.requests[-1].solar_field == "sun_irradiance"

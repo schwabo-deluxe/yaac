@@ -589,7 +589,9 @@
    "hours_back": "Hours back, 0 = none (both 0 = current value)",
    "hours_ahead": "Hours ahead, 0 = none",
    "function": "mean, min or max",
-   "refresh_min": "Refresh interval in minutes"
+   "refresh_min": "Refresh interval in minutes",
+   "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
+   "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected"
   },
   "i18n": {
    "de": {
@@ -605,7 +607,9 @@
      "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
      "hours_ahead": "Stunden voraus, 0 = keine",
      "function": "mean = Mittelwert, min, max",
-     "refresh_min": "Abrufintervall in Minuten"
+     "refresh_min": "Abrufintervall in Minuten",
+     "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
+     "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert"
     }
    }
   },
@@ -622,7 +626,9 @@
    "hours_back": 24.0,
    "hours_ahead": 24.0,
    "function": "mean",
-   "refresh_min": 60.0
+   "refresh_min": 60.0,
+   "solar_field": "sun_irradiance",
+   "solar_factor": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -676,6 +682,16 @@
     "unit": "min",
     "min": 1,
     "desc": "fetch interval"
+   },
+   "solar_field": {
+    "suggest": [
+     "sun_irradiance"
+    ],
+    "desc": "irradiance field (W/m²) of the forecast"
+   },
+   "solar_factor": {
+    "unit": "K/(W/m²)",
+    "desc": "irradiance correction, 0 = off"
    }
   }
  },

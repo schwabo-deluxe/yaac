@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..engine.series import FORECAST_FIELDS, FUNCTIONS, aggregate
+from ..engine.series import FORECAST_FIELDS, FUNCTIONS, SOLAR_FIELDS, aggregate
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -74,6 +74,8 @@ class Forecast(_In):
         "hours_ahead": 24.0,
         "function": "mean",
         "refresh_min": 60.0,
+        "solar_field": "sun_irradiance",
+        "solar_factor": 0.0,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "entity_id": {
@@ -98,6 +100,11 @@ class Forecast(_In):
         "hours_ahead": {"unit": "h", "min": 0, "max": 168, "desc": "hours of forecast, 0 = none"},
         "function": {"options": list(FUNCTIONS), "desc": "aggregation"},
         "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval"},
+        "solar_field": {
+            "suggest": list(SOLAR_FIELDS),
+            "desc": "irradiance field (W/m²) of the forecast",
+        },
+        "solar_factor": {"unit": "K/(W/m²)", "desc": "irradiance correction, 0 = off"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

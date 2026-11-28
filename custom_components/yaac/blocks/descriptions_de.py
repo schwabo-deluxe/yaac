@@ -96,6 +96,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hours_ahead": "Stunden voraus, 0 = keine",
             "function": "mean = Mittelwert, min, max",
             "refresh_min": "Abrufintervall in Minuten",
+            "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
+            "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "
+            "addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden "
+            "bleiben unkorrigiert",
         },
     },
     "IN_BOOL": {

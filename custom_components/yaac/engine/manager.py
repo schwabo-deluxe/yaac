@@ -264,6 +264,8 @@ class Manager:
             history_entity=str(p["history_entity"] or ""),
             hours_back=max(int(float(p["hours_back"] or 0)), 0),
             hours_ahead=max(int(float(p["hours_ahead"] or 0)), 0),
+            solar_field=str(p.get("solar_field") or ""),
+            solar_factor=float(p.get("solar_factor") or 0),
         )
         interval = max(float(p["refresh_min"] or 60), 1.0) * 60
         timer: list[Any] = [None]

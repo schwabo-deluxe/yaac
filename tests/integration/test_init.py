@@ -293,6 +293,32 @@ async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     assert got == [None]
 
 
+async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
+    from homeassistant.core import SupportsResponse
+
+    from custom_components.yaac.engine.series import SeriesRequest
+    from custom_components.yaac.ha_io import HassIO
+
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    fc = [
+        {"datetime": (now + timedelta(hours=h)).isoformat(), "temperature": 20.0,
+         "sun_irradiance": 100.0 * h}
+        for h in range(0, 4)
+    ]  # fmt: skip
+
+    async def get_forecasts(call: Any) -> dict[str, Any]:
+        return {"weather.dwd": {"forecast": fc}}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", get_forecasts, supports_response=SupportsResponse.ONLY
+    )
+    got: list[Any] = []
+    req = SeriesRequest("weather.dwd", "temperature", "", 0, 3, "sun_irradiance", 0.0125)
+    HassIO(hass).fetch_hourly(req, got.append)
+    await hass.async_block_till_done()
+    assert got == [[20.0, 21.25, 22.5]]
+
+
 async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
     await _setup(hass)
     mgr = hass.data[DOMAIN]["manager"]

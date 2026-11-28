@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `FORECAST` solar correction: `solar_factor` (K per W/m²) adds the forecast irradiance (`solar_field`, default `sun_irradiance`, e.g. DWD) to every forecast hour, so 20 °C at 800 W/m² with 0.0125 counts as 30 °C. History hours stay uncorrected.
 - `MOVE` block (sample and hold): copies IN to OUT on a rising edge of EN (mode `edge`) or while EN is on (mode `level`) and holds it; until the first copy OUT follows IN. The stored value survives a Home Assistant restart (own store `yaac.plans.retain`).
 - Template "Window open → frost protection" remembers the thermostat's setpoint with `MOVE` when the setback starts and restores it after closing (no more feedback of the setback value).
 - English and German UI: the editor follows the Home Assistant user language (German → German, everything else → English). Block titles, descriptions and port texts come in both languages from the backend (`i18n` in the catalog); `translations/de.json` for the integration.

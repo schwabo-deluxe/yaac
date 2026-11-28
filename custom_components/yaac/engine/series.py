@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 HOUR = 3600.0
 FUNCTIONS = ("mean", "min", "max")
@@ -23,6 +24,8 @@ FORECAST_FIELDS = (
     "precipitation",
     "precipitation_probability",
 )
+# Irradiance fields (W/m²) of forecast entries, for the solar correction (e.g. DWD).
+SOLAR_FIELDS = ("sun_irradiance",)
 
 
 def is_weather(entity_id: str) -> bool:
@@ -37,13 +40,19 @@ class SeriesRequest:
     Weather entity: forecast field ``field`` via ``weather.get_forecasts``; history from
     its attribute ``field``. Sensor (e.g. DWD): forecast from its attribute ``data``
     (``[{datetime, value}]``), history from its state; ``field`` is ignored.
-    ``history_entity`` (state) overrides the history source in both cases."""
+    ``history_entity`` (state) overrides the history source in both cases.
+
+    ``solar_factor`` != 0 adds ``solar_factor * <solar_field>`` (irradiance in W/m²) to each
+    forecast hour of a weather entity, e.g. 0.0125 K per W/m² turns 20 °C at 800 W/m² into
+    30 °C. History hours and sensors stay uncorrected."""
 
     entity_id: str
     field: str
     history_entity: str
     hours_back: int
     hours_ahead: int
+    solar_field: str = ""
+    solar_factor: float = 0.0
 
 
 def hourly_means(
@@ -70,6 +79,45 @@ def hourly_means(
         if covered > 0:
             out.append(area / covered)
     return out
+
+
+def forecast_values(
+    entries: Sequence[Any],
+    req: SeriesRequest,
+    now: float,
+    key: str,
+    parse_time: Callable[[str], float | None],
+    solar: bool,
+) -> list[float]:
+    """Hourly forecast values from ``now`` (current hour included) for ``hours_ahead`` hours.
+
+    ``solar``: apply the irradiance correction of ``req`` (weather entities only); an entry
+    without the irradiance field counts as 0 W/m².
+    """
+    end = now + req.hours_ahead * HOUR
+    out: list[float] = []
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        when = parse_time(str(e.get("datetime", "")))
+        v = _num(e.get(key))
+        # the current hour's entry starts up to an hour before now
+        if when is None or v is None or not now - HOUR < when < end:
+            continue
+        if solar and req.solar_factor and req.solar_field:
+            v += req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
+        out.append(v)
+    return out[: req.hours_ahead]
+
+
+def _num(raw: Any) -> float | None:
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) or math.isinf(v) else v
 
 
 def aggregate(values: Sequence[float], function: str) -> float | None:

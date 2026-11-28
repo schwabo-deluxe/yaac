@@ -102,6 +102,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hours_ahead": "Hours ahead, 0 = none",
             "function": "mean, min or max",
             "refresh_min": "Refresh interval in minutes",
+            "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
+            "solar_factor": "Solar correction in K per W/m², added to every forecast hour "
+            "(0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay "
+            "uncorrected",
         },
     },
     "IN_BOOL": {
