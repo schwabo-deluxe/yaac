@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `MOVE` block (sample and hold): copies IN to OUT on a rising edge of EN (mode `edge`) or while EN is on (mode `level`) and holds it; until the first copy OUT follows IN.
+- Template "Window open → frost protection" remembers the thermostat's setpoint with `MOVE` when the setback starts and restores it after closing (no more feedback of the setback value).
 - English and German UI: the editor follows the Home Assistant user language (German → German, everything else → English). Block titles, descriptions and port texts come in both languages from the backend (`i18n` in the catalog); `translations/de.json` for the integration.
 - **Templates** (built-in snippets, read-only): presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally plus falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation. Library section "Templates", texts and comments in English/German.
 - Blocks with an `entity_id` parameter but no entity are marked red ("no entity"); the insert message counts them.

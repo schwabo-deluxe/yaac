@@ -32,6 +32,8 @@ export const GLYPHS: Record<string, Glyph> = {
   HYST: { axes: true, main: "M3 12H15V4H22M22 4H10V12", thin: "M13.6 9.2 15 7.4l1.4 1.8M8.6 6.8 10 8.6l1.4-1.8" },
   SCALE: { axes: true, main: "M4 12.5 21 3.5", thin: "M4 12.5V15M21 3.5V15M2 12.5H4M2 3.5H21" },
   LIMIT: { axes: true, main: "M3 12H8L15 4H23", thin: "M3 4H23M3 12H23" },
+  // sample and hold: input trace (thin), output steps to the value at the edge and holds it
+  MOVE: { thin: "M1 13C5 3 10 3 14 9S20 13 23 4M9 1V3", main: "M1 13H9V5.2H23" },
   // selection switch: two inputs, lever to the output
   SEL: { main: "M1 4H7l9 4H23", thin: "M1 8H7M1 12H7" },
 };

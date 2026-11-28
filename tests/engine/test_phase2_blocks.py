@@ -243,3 +243,68 @@ def test_pt1_explicit_init() -> None:
 
 def test_pt1_zero_time_constant() -> None:
     assert calc("PT1", {"IN": 3, "T": 0}) == 3.0
+
+
+# -- MOVE (sample and hold) -------------------------------------------------
+def move_rig(mode: str = "edge") -> Rig:
+    return Rig(
+        plan(
+            [("x", "IN_REAL"), ("e", "IN_BOOL"), ("m", "MOVE", {"mode": mode}), ("o", "OUT_REAL")],
+            ["x.OUT>m.IN", "e.OUT>m.EN", "m.OUT>o.IN"],
+        )
+    )
+
+
+def test_move_edge_copies_on_rising_edge() -> None:
+    rig = move_rig()
+    rig.set(x=21.0, e=False)
+    assert rig.out("m") == 21.0  # nothing copied yet: follows IN
+    rig.set(e=True)
+    rig.set(x=7.0)
+    assert rig.out("m") == 21.0  # held from the edge
+    rig.clock.advance(3600)
+    rig.set(e=False)
+    assert rig.out("m") == 21.0
+    rig.set(x=22.0)
+    assert rig.out("m") == 21.0
+    rig.set(e=True)
+    assert rig.out("m") == 22.0
+    assert [v for _, v in rig.writes] == [None, 21.0, 22.0]  # None: start before inputs arrive
+
+
+def test_move_edge_no_copy_when_en_true_at_start() -> None:
+    rig = move_rig()
+    rig.set(x=7.0, e=True)  # restart while EN is on: reference only
+    rig.set(x=8.0)
+    assert rig.out("m") == 8.0  # still follows IN, nothing copied
+    rig.set(e=False)
+    rig.set(e=True)
+    rig.set(x=9.0)
+    assert rig.out("m") == 8.0
+
+
+def test_move_level_follows_while_enabled() -> None:
+    rig = move_rig("level")
+    rig.set(x=1.0, e=True)
+    rig.set(x=2.0)
+    assert rig.out("m") == 2.0
+    rig.set(e=False)
+    rig.set(x=3.0)
+    assert rig.out("m") == 2.0
+    rig.set(e=True)
+    assert rig.out("m") == 3.0
+
+
+def test_move_invalid_inputs() -> None:
+    rig = move_rig()
+    rig.set(e=False)
+    assert rig.out("m") is None  # IN invalid, nothing held
+    rig.set(e=True)  # edge with invalid IN: no copy
+    rig.set(x=5.0)
+    assert rig.out("m") == 5.0
+    rig.set(e=False)
+    rig.set(e=True)
+    rig.set(x=None)
+    assert rig.out("m") == 5.0  # held value survives an invalid IN
+    rig.rt.set_input("e", None)
+    assert rig.out("m") == 5.0

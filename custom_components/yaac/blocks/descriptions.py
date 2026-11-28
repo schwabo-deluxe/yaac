@@ -375,6 +375,18 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         },
     },
     # -- select ---------------------------------------------------------------
+    "MOVE": {
+        "title": "Move (sample and hold)",
+        "text": "Copies IN to OUT and keeps it there. Mode edge: copy on a rising edge of EN "
+        "(the moment EN turns on). Mode level: follow IN while EN is on, hold while it is off. "
+        "Until the first copy OUT follows IN. Not kept across a Home Assistant restart.",
+        "ports": {
+            "IN": "Value to store",
+            "EN": "Copy trigger (edge) or enable (level)",
+            "OUT": "Stored value",
+            "mode": "edge = copy when EN turns on, level = follow IN while EN is on",
+        },
+    },
     "SEL": {
         "title": "Selector",
         "text": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing "

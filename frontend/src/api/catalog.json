@@ -1237,6 +1237,53 @@
   "meta": {}
  },
  {
+  "type": "MOVE",
+  "category": "select",
+  "symbol": "MOVE",
+  "color": "#9c27b0",
+  "doc": "Sample and hold: copies IN to OUT on a rising edge of EN (or while EN is true).",
+  "title": "Move (sample and hold)",
+  "desc": "Copies IN to OUT and keeps it there. Mode edge: copy on a rising edge of EN (the moment EN turns on). Mode level: follow IN while EN is on, hold while it is off. Until the first copy OUT follows IN. Not kept across a Home Assistant restart.",
+  "port_desc": {
+   "IN": "Value to store",
+   "EN": "Copy trigger (edge) or enable (level)",
+   "OUT": "Stored value",
+   "mode": "edge = copy when EN turns on, level = follow IN while EN is on"
+  },
+  "i18n": {
+   "de": {
+    "title": "Übernehmen (Speicher)",
+    "desc": "Kopiert IN nach OUT und hält den Wert dort. Modus edge: bei steigender Flanke von EN kopieren (Moment, in dem EN einschaltet). Modus level: IN folgen, solange EN an ist, halten, solange es aus ist. Bis zur ersten Übernahme folgt OUT dem Eingang IN. Bleibt über einen Home-Assistant-Neustart nicht erhalten.",
+    "port_desc": {
+     "IN": "Zu speichernder Wert",
+     "EN": "Auslöser (edge) bzw. Freigabe (level)",
+     "OUT": "Gespeicherter Wert",
+     "mode": "edge = kopieren, wenn EN einschaltet; level = IN folgen, solange EN an ist"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "mode": "edge"
+  },
+  "input_defaults": {},
+  "meta": {
+   "mode": {
+    "options": [
+     "edge",
+     "level"
+    ],
+    "desc": "when to copy"
+   }
+  }
+ },
+ {
   "type": "MUL",
   "category": "math",
   "symbol": "×",

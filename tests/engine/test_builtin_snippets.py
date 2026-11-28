@@ -80,6 +80,7 @@ def test_presence() -> None:
 
 def test_window_setback() -> None:
     rt, clock = start("window_setback")
+    rt.set_input("act", 21.0)
     rt.set_input("win", False)
     assert rt.get_output("sel") == 21
     rt.set_input("win", True)
@@ -90,11 +91,21 @@ def test_window_setback() -> None:
     rt.set_input("win", True)
     clock.advance(31)
     assert rt.get_output("sel") == 7
+    rt.set_input("act", 10.0)  # thermostat now reports the (clamped) setback
     rt.set_input("win", False)
     clock.advance(119)
     assert rt.get_output("sel") == 7
     clock.advance(2)
+    assert rt.get_output("sel") == 21  # setpoint from before the setback, not the 10
+    rt.set_input("act", 21.0)
+    rt.set_input("act", 22.5)  # user turns it up later: no write back
     assert rt.get_output("sel") == 21
+    rt.set_input("win", True)
+    clock.advance(31)
+    rt.set_input("act", 10.0)
+    rt.set_input("win", False)
+    clock.advance(121)
+    assert rt.get_output("sel") == 22.5
 
 
 def test_manual_override() -> None:
