@@ -15,7 +15,8 @@ from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, _In, _Out
 from ..blocks.refs import RefIn, RefOut
 from .clock import Clock
-from .graph import Plan, ValidationError, check, migrate
+from .composite import SEP, Expansion, TypeDef, expand, interface, is_instance, type_of
+from .graph import BlockSpec, Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
@@ -65,6 +66,8 @@ class PlanState:
     warnings: list[str] = field(default_factory=list)
     gates: dict[str, OutputGate] = field(default_factory=dict)
     unsubs: list[Callable[[], None]] = field(default_factory=list)
+    #: the running plan with its block type instances expanded
+    flat: Expansion | None = None
 
     @property
     def id(self) -> str:
@@ -106,6 +109,10 @@ class Manager:
         self.dev_only = dev_only_test_entities
         self.on_change = on_change
         self.plans: dict[str, PlanState] = {}
+        #: reusable block types by id
+        self.types: dict[str, TypeDef] = {}
+        #: stored types that cannot be read (kept so no data is lost)
+        self._broken_types: list[dict[str, Any]] = []
         #: plan id -> data of the last version that ran GOOD_AFTER without an error (persisted)
         self.last_good: dict[str, dict[str, Any]] = {}
         self.started = False
@@ -115,8 +122,15 @@ class Manager:
         self._ref_busy = False
 
     # -- persistence --------------------------------------------------------
-    def load(self, plans: list[dict[str, Any]]) -> None:
-        """Load stored plans. Broken plans are kept (status error) so no data is lost."""
+    def load(self, plans: list[dict[str, Any]], types: list[dict[str, Any]] | None = None) -> None:
+        """Load stored plans and block types. Broken ones are kept so no data is lost."""
+        for raw in types or []:
+            try:
+                t = TypeDef.from_dict(raw)
+                self.types[t.id] = t
+            except ValidationError as err:
+                _LOGGER.error("block type %s cannot be read: %s", raw.get("id"), err)
+                self._broken_types.append(dict(raw))
         for data in plans:
             state = PlanState(data=dict(data))
             try:
@@ -128,6 +142,13 @@ class Manager:
 
     def dump(self) -> list[dict[str, Any]]:
         return [s.data for s in self.plans.values()]
+
+    def dump_types(self) -> list[dict[str, Any]]:
+        return [t.to_dict() for t in self.types.values()] + self._broken_types
+
+    def expand(self, plan: Plan, types: dict[str, TypeDef] | None = None) -> Expansion:
+        """``plan`` with its block type instances expanded (raises ValidationError)."""
+        return expand(plan, self.types if types is None else types)
 
     # -- lifecycle ----------------------------------------------------------
     def start(self) -> None:
@@ -152,13 +173,18 @@ class Manager:
             self._fail(state, err)
             return
         rt = state.runtime
+        used = state.flat.used if state.flat else {}
 
         def promote() -> None:
             if state.runtime is rt and state.status == "running":
-                self.last_good[state.id] = copy.deepcopy(state.data)
+                # the types are frozen with it: a later type edit does not change the fallback
+                good = copy.deepcopy(state.data)
+                if used:
+                    good["types"] = {tid: t.to_dict() for tid, t in used.items()}
+                self.last_good[state.id] = good
                 self._changed(state)
 
-        if self.last_good.get(state.id, {}).get("rev") != plan.rev:
+        if not _same_version(self.last_good.get(state.id), plan.rev, used):
             timer = self.clock.call_later(GOOD_AFTER, promote)
             state.unsubs.append(timer.cancel)
         self._changed(state)
@@ -166,21 +192,42 @@ class Manager:
     def _start_fallback(self, state: PlanState) -> bool:
         """Run the last working version of a failing plan; False if none (or it fails too)."""
         good = self.last_good.get(state.id)
-        if good is None or state.plan is None or int(good.get("rev", 0)) == state.plan.rev:
+        if good is None or state.plan is None:
             return False
+        if _same_version(good, state.plan.rev, self._used(state.plan)):
+            return False  # the failing version is the last working one
         try:
-            plan = Plan.from_dict(migrate(copy.deepcopy(good)))
+            frozen = {tid: TypeDef.from_dict(t) for tid, t in (good.get("types") or {}).items()}
+            data = copy.deepcopy(good)
+            data.pop("types", None)
+            plan = Plan.from_dict(migrate(data))
             plan.enabled = True
             state.fallback_rev = plan.rev
-            self._run(state, plan, fallback=True)
+            self._run(state, plan, fallback=True, types=frozen)
         except (ValidationError, EngineError) as err:
             _LOGGER.error("plan %s: last working version fails too: %s", state.id, err)
             self._stop_plan(state)
             return False
         return True
 
-    def _run(self, state: PlanState, plan: Plan, fallback: bool = False) -> None:
-        """Build and start the runtime of ``plan`` for ``state``; raises on errors."""
+    def _used(self, plan: Plan) -> dict[str, TypeDef]:
+        """Types ``plan`` uses now (empty when it cannot be expanded)."""
+        try:
+            return self.expand(plan).used
+        except ValidationError:
+            return {}
+
+    def _run(
+        self,
+        state: PlanState,
+        authored: Plan,
+        fallback: bool = False,
+        types: dict[str, TypeDef] | None = None,
+    ) -> None:
+        """Build and start the runtime of a plan for ``state`` (its block type instances
+        expanded with ``types``, default: the current ones); raises on errors."""
+        state.flat = self.expand(authored, types)
+        plan = state.flat.flat
         rt = Runtime(
             plan,
             self.clock,
@@ -226,6 +273,7 @@ class Manager:
         rt.start()
 
     def _stop_plan(self, state: PlanState) -> None:
+        state.flat = None
         rt = state.runtime
         names = (
             [str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)] if rt else []
@@ -518,7 +566,7 @@ class Manager:
             plan.rev = rev + 1
         else:
             plan.rev, plan.enabled = 1, False  # new plans always start disabled
-        check(plan)
+        check(self.expand(plan).flat)
         self._check_refs(plan)
         if old is not None:
             self._stop_plan(old)
@@ -587,6 +635,7 @@ class Manager:
     def force(self, plan_id: str, block_id: str, port: str, value: Any) -> None:
         """Force an output; ``value`` None releases it."""
         rt = self._runtime(plan_id)
+        block_id, port = self._resolve(plan_id, block_id, port, "out")
         try:
             if value is None:
                 rt.release(block_id, port)
@@ -615,10 +664,10 @@ class Manager:
         state = self.get(plan_id)
         plan = state.plan
         spec = next((b for b in plan.blocks if b.id == block_id), None) if plan else None
-        cls = get_block_class(spec.type) if spec else None
-        if plan is None or spec is None or cls is None or port not in cls.outputs:
+        outs = self._outputs(spec) if spec else None
+        if plan is None or spec is None or outs is None or port not in outs:
             raise ValidationError([f"{block_id}.{port} is not an output"])
-        ptype = cls.outputs[port]
+        ptype = outs[port]
         h = dict(spec.hand.get(port) or {"on": False, "value": None, "ha": False})
         if on is not None:
             h["on"] = on
@@ -637,7 +686,9 @@ class Manager:
         state.data = plan.to_dict()
         if state.runtime is not None:
             try:
-                state.runtime.set_hand(block_id, port, h["value"], bool(h["on"]))
+                state.runtime.set_hand(
+                    *self._resolve(plan_id, block_id, port, "out"), h["value"], bool(h["on"])
+                )
             except EngineError as err:
                 self._fail(state, err)
         self._changed(state)
@@ -683,7 +734,8 @@ class Manager:
         ):
             return self.save(data, rev), False
         plan = Plan.from_dict(migrate(data))
-        check(plan)
+        flat = self.expand(plan)
+        check(flat.flat)
         spec = next(b for b in plan.blocks if b.id == block_id)
         if params_changed:
             try:
@@ -707,7 +759,9 @@ class Manager:
                 kept.pop(block_id)
                 self._set_retained(plan_id, kept)
         plan.rev = rev + 1
-        rt.plan = plan
+        flat.flat.rev = plan.rev
+        rt.plan = flat.flat
+        state.flat = flat
         state.plan = plan
         state.data = plan.to_dict()
         self._changed(state)
@@ -721,9 +775,9 @@ class Manager:
             if plan is None:
                 continue
             for spec in plan.blocks:
-                cls = get_block_class(spec.type)
+                outs = self._outputs(spec)
                 for port, h in spec.hand.items():
-                    if not h.get("ha") or cls is None or port not in cls.outputs:
+                    if not h.get("ha") or outs is None or port not in outs:
                         continue
                     out.append(
                         {
@@ -731,7 +785,7 @@ class Manager:
                             "plan_id": plan.id,
                             "block_id": spec.id,
                             "port": port,
-                            "type": cls.outputs[port].value,
+                            "type": outs[port].value,
                             "name": f"{plan.name or plan.id} {spec.id} {port}",
                         }
                     )
@@ -763,9 +817,9 @@ class Manager:
             if plan is None:
                 continue
             for spec in plan.blocks:
-                cls = get_block_class(spec.type)
+                outs = self._outputs(spec)
                 for port, meta in spec.expose.items():
-                    if cls is None or port not in cls.outputs:
+                    if outs is None or port not in outs:
                         continue
                     out.append(
                         {
@@ -773,7 +827,7 @@ class Manager:
                             "plan_id": plan.id,
                             "block_id": spec.id,
                             "port": port,
-                            "type": cls.outputs[port].value,
+                            "type": outs[port].value,
                             "name": meta.get("name") or f"{plan.name or plan.id} {spec.id} {port}",
                             "unit": meta.get("unit", ""),
                         }
@@ -785,7 +839,21 @@ class Manager:
         state = self.plans.get(plan_id)
         if state is None or state.runtime is None:
             return None
-        return state.runtime.values.get((block_id, port))
+        return state.runtime.values.get(self._resolve(plan_id, block_id, port, "out"))
+
+    def _resolve(self, plan_id: str, block_id: str, port: str, direction: str) -> tuple[str, str]:
+        """The running block port behind ``block_id.port`` (through block type instances)."""
+        state = self.plans.get(plan_id)
+        flat = state.flat if state else None
+        return flat.resolve(block_id, port, direction) if flat else (block_id, port)
+
+    def _outputs(self, spec: BlockSpec) -> dict[str, PortType] | None:
+        """Output ports of a block of a plan (None = unknown type)."""
+        if is_instance(spec):
+            t = self.types.get(type_of(spec))
+            return None if t is None else interface(t)[0].outputs
+        cls = get_block_class(spec.type)
+        return None if cls is None else dict(cls.outputs)
 
     def compute_load(self) -> dict[str, Any]:
         """Compute load of every running plan and the sum (``cpu_pct`` of one core)."""
@@ -822,4 +890,34 @@ class Manager:
             out["timers"] = {
                 b: {"due": round(due, 3), "pt": pt} for b, (due, pt) in rt.timers().items()
             }
+            if state.flat is not None and state.flat.ports:
+                _instance_aliases(out, state.flat)
         return out
+
+
+#: block status from worst to best (an instance shows the worst of its blocks)
+_STATUS_ORDER = ("error", "invalid", "ok")
+
+
+def _instance_aliases(out: dict[str, Any], flat: Expansion) -> None:
+    """Live values, forces, hands and status of instance outputs under the instance's id."""
+    for part in ("values", "forces", "hands"):
+        flat.add_aliases(out[part])
+    worst: dict[str, str] = {}
+    for bid, status in out["blocks"].items():
+        if SEP not in bid or status not in _STATUS_ORDER:
+            continue
+        owner = Expansion.owner(bid)
+        prev = worst.get(owner, "ok")
+        worst[owner] = min(prev, status, key=_STATUS_ORDER.index)
+    out["blocks"].update(worst)
+
+
+def _same_version(good: dict[str, Any] | None, rev: int, used: dict[str, TypeDef]) -> bool:
+    """Whether the stored last working version is plan ``rev`` with these type versions."""
+    if good is None or int(good.get("rev", 0)) != rev:
+        return False
+    frozen = good.get("types") or {}
+    return {tid: int(t.get("rev", 0)) for tid, t in frozen.items()} == {
+        tid: t.rev for tid, t in used.items()
+    }

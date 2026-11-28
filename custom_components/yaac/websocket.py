@@ -222,12 +222,14 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     try:
         if "plan" in msg:
-            plan = Plan.from_dict(migrate(dict(msg["plan"])))
+            authored = Plan.from_dict(migrate(dict(msg["plan"])))
         elif "plan_id" in msg:
-            plan = Plan.from_dict(mgr.get(msg["plan_id"]).data)
+            authored = Plan.from_dict(mgr.get(msg["plan_id"]).data)
         else:
             conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
             return
+        flat = mgr.expand(authored)  # block type instances run as their blocks
+        plan = flat.flat
     except UnknownPlanError as err:
         conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         return
@@ -248,6 +250,7 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         conn.send_error(msg["id"], "replay_failed", str(err))
         return
     n = msg["points"]
+    flat.add_aliases(res.series)
     res.series = {k: thin(v, t0, t1, n) for k, v in res.series.items()}
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
@@ -288,7 +291,11 @@ async def _replay_inputs(
             if src is None or len(seen) > 4:
                 missing.append(spec.id)
                 continue
-            src_plan, out_id = src
+            try:
+                src_plan, out_id = mgr.expand(src[0]).flat, src[1]
+            except ValidationError:
+                missing.append(spec.id)
+                continue
             sub, _, _ = await _replay_inputs(
                 hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}
             )

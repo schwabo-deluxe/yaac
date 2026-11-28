@@ -522,7 +522,37 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
     assert (await ws.receive_json())["error"]["code"] == "not_found"
     await ws.send_json({"id": 4, "type": "yaac/replay", "plan": plan, "t0": 10, "t1": 10})
     assert (await ws.receive_json())["error"]["code"] == "replay_failed"
-    hass.data["yaac"]["manager"].save(plan)
+    # block type instances are replayed as their blocks; their outputs keep their names
+    from custom_components.yaac.engine.composite import TypeDef
+
+    mgr = hass.data["yaac"]["manager"]
+    mgr.types["pass"] = TypeDef.from_dict(
+        {
+            "id": "pass",
+            "name": "Pass",
+            "inputs": ["a"],
+            "outputs": ["b"],
+            "blocks": [
+                {"id": "a", "type": "AREA_IN_REAL", "params": {"name": "a"}},
+                {"id": "b", "type": "AREA_OUT_REAL", "params": {"name": "b"}},
+            ],
+            "wires": [{"from": ["a", "OUT"], "to": ["b", "IN"]}],
+        }
+    )
+    inst = {
+        **plan,
+        "blocks": [plan["blocks"][0], {"id": "u", "type": "USER:pass"}, plan["blocks"][-1]],
+        "wires": [
+            {"from": [plan["blocks"][0]["id"], "OUT"], "to": ["u", "a"]},
+            {"from": ["u", "b"], "to": [plan["blocks"][-1]["id"], "IN"]},
+        ],
+    }
+    await ws.send_json({"id": 5, "type": "yaac/replay", "plan": inst, "t0": 1000, "t1": 1100})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["series"]["u.b"] == [[1000.0, 5.0], [1010.0, 15.0]]
+    assert res["result"]["writes"]["o"] == [[1000.0, 5.0], [1010.0, 15.0]]
+    mgr.save(plan)
     assert not hass.states.get(OUT) or hass.states.get(OUT).state == "0.0"
 
 
