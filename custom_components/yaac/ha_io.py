@@ -252,6 +252,7 @@ def service_for(
 
     Numbers written to climate/number/input_number are clamped to ``limits`` (the entity's
     accepted range), so e.g. a frost setpoint of 7 °C becomes the thermostat's minimum.
+    Numbers written to a light set its brightness in % (rounded, 0 = off).
     """
     data: dict[str, Any] = {"entity_id": entity_id}
     if service:
@@ -262,6 +263,11 @@ def service_for(
     domain = entity_id.partition(".")[0]
     if domain == "climate" and port_type is PortType.REAL:
         return domain, "set_temperature", {**data, "temperature": clamp(float(value or 0), limits)}
+    if domain == "light" and port_type is PortType.REAL:
+        pct = round(clamp(float(value or 0), (0.0, 100.0)))
+        if pct <= 0:
+            return domain, "turn_off", data
+        return domain, "turn_on", {**data, "brightness_pct": pct}
     if domain in SET_VALUE_DOMAINS:
         return domain, "set_value", {**data, "value": clamp(float(value or 0), limits)}
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:

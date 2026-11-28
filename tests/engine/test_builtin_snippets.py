@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -41,6 +42,9 @@ def test_builtins_present() -> None:
             "ventilation",
             "window_detect",
             "window_detect_rh",
+            "light_evening_dim",
+            "light_wake_up",
+            "light_motion_night",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -221,3 +225,58 @@ def test_window_detect_rh() -> None:
     rt.set_input("t", 21.0)
     clock.advance(1200 + 1800)
     assert rt.get_output("sel") == 21
+
+
+@pytest.fixture
+def berlin() -> Iterator[None]:
+    old = (cal.SITE.tz, cal.SITE.lat, cal.SITE.lon)
+    cal.configure(BERLIN, 48.14, 11.58)
+    yield
+    cal.SITE.tz, cal.SITE.lat, cal.SITE.lon = old
+
+
+def at(*args: int) -> float:
+    return datetime(*args, tzinfo=BERLIN).timestamp()  # type: ignore[misc]
+
+
+def test_light_evening_dim(berlin: None) -> None:
+    rt, clock = start("light_evening_dim", at(2026, 11, 30, 16, 0))
+    assert rt.get_output("ramp") == 0
+    clock.advance(at(2026, 11, 30, 17, 0, 1) - clock.now())
+    assert rt.get_output("ramp") == 80  # on at once
+    clock.advance(at(2026, 11, 30, 21, 50) - clock.now())
+    assert rt.get_output("ramp") == pytest.approx(40, abs=1.5)  # 1 % per 30 s
+    clock.advance(20 * 60 + 60)
+    assert rt.get_output("ramp") == 0
+    assert rt.get_output("ramp", "BUSY") is False
+
+
+def test_light_wake_up(berlin: None) -> None:
+    rt, clock = start("light_wake_up", at(2026, 11, 30, 6, 0))  # Monday
+    assert rt.get_output("ramp") == 0
+    clock.advance(at(2026, 11, 30, 6, 45) - clock.now())
+    assert rt.get_output("ramp") == pytest.approx(50, abs=1.5)
+    clock.advance(20 * 60)
+    assert rt.get_output("ramp") == 100
+    clock.advance(at(2026, 11, 30, 7, 30, 1) - clock.now())
+    assert rt.get_output("ramp") == 0  # off at once
+    clock.advance(at(2026, 12, 5, 6, 45) - clock.now())  # Saturday
+    assert rt.get_output("ramp") == 0
+
+
+def test_light_motion_night(berlin: None) -> None:
+    rt, clock = start("light_motion_night", at(2026, 6, 21, 13, 0))
+    rt.set_input("mot", False)
+    assert rt.get_output("ramp") == 0
+    rt.set_input("mot", True)
+    assert rt.get_output("ramp") == 100  # day: full brightness at once
+    rt.set_input("mot", False)
+    clock.advance(119)
+    assert rt.get_output("ramp") == 100
+    clock.advance(2 + 15)
+    assert 0 < rt.get_output("ramp") < 100  # fading out
+    clock.advance(20)
+    assert rt.get_output("ramp") == 0
+    clock.advance(at(2026, 6, 21, 23, 30) - clock.now())
+    rt.set_input("mot", True)
+    assert rt.get_output("ramp") == 15  # night: dimmed

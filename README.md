@@ -22,11 +22,12 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
 - **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references.
 - **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
-- **Templates:** ready-made snippets shipped with YAAC (see [Templates in action](#templates-in-action)) (presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally confirmed by falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
+- **Templates:** ready-made snippets shipped with YAAC (see [Templates in action](#templates-in-action)) (presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally confirmed by falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation, evening light dimmed down slowly, wake-up light, motion light dimmed at night), with comments in English or German. Blocks without an entity are marked red after inserting.
 - **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
 - **Event or cycle mode** per plan, deadband and minimum interval when writing, substitute value on invalid input.
 - **English and German:** the editor and block texts follow the HA user language (German, otherwise English).
 - **Climate:** `OUT_REAL` on `climate.*` sets the target temperature (clamped to the entity's range); `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
+- **Lights:** `OUT_REAL` on `light.*` sets the brightness in % (0 = off); together with `RAMP` lights fade in or out slowly (see the light templates). `OUT_BOOL` switches them on/off.
 - **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 
 ## Templates in action

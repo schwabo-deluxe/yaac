@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- Lights: `OUT_REAL` on `light.*` sets the brightness in % (`light.turn_on` with `brightness_pct`, rounded, limited to 0–100; 0 = `light.turn_off`); the entity picker offers `light.*` for number outputs.
+- Light templates: evening light dimmed down slowly (`SCHEDULE` → `RAMP`), wake-up light (sunrise, `TIME_WINDOW` → `RAMP`), motion light dimmed at night (`TOF`, `SUN`, fade-out with `RAMP`).
 - Brand images (icon, logo, dark logo) in `custom_components/yaac/brand/` for Home Assistant 2026.3+ and HACS; SVG sources in `docs/brand/`.
 - README: logo, badges, My Home Assistant buttons and a "Templates in action" section with screenshots of the window detection, manual override and sun shading templates.
 - `FORECAST`: new outputs `BASE` (forecast without the solar correction) and `SUN` (solar offset in K, OUT − BASE) next to `OUT` (with correction).

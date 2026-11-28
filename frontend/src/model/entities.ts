@@ -20,8 +20,8 @@ export interface EntityOption {
 
 /** Same domains ha_io.py writes to. */
 export const SET_VALUE_DOMAINS = ["number", "input_number"];
-/** Targets of a REAL output: set_value domains plus climate (set_temperature). */
-export const OUT_REAL_DOMAINS = [...SET_VALUE_DOMAINS, "climate"];
+/** Targets of a REAL output: set_value domains, climate (set_temperature) and light (brightness in %). */
+export const OUT_REAL_DOMAINS = [...SET_VALUE_DOMAINS, "climate", "light"];
 export const ON_OFF_DOMAINS = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"];
 const BOOL_STATES = new Set(["on", "off", "true", "false", "home", "not_home", "open", "closed", "locked", "unlocked",
   "detected", "clear", "active", "inactive"]);

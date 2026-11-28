@@ -228,6 +228,21 @@ def test_service_for() -> None:
         "set_value",
         {"entity_id": "number.x", "value": 2.0},
     )
+    assert service_for("light.x", "", PortType.REAL, 42.6) == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.x", "brightness_pct": 43},
+    )
+    assert service_for("light.x", "", PortType.REAL, 140) == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.x", "brightness_pct": 100},
+    )
+    assert service_for("light.x", "", PortType.REAL, 0.4) == (
+        "light",
+        "turn_off",
+        {"entity_id": "light.x"},
+    )
     assert service_for("climate.x", "", PortType.REAL, 21) == (
         "climate",
         "set_temperature",

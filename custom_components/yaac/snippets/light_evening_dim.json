@@ -1,0 +1,72 @@
+{
+  "name": "Evening light, dimmed down slowly",
+  "desc": "On at 80 % from 17:00, from 21:30 it fades out slowly (1 % per 30 s, 40 min)",
+  "i18n": {
+    "de": {
+      "name": "Abendlicht, langsam herunterdimmen",
+      "desc": "Ab 17:00 mit 80 % an, ab 21:30 langsam ausdimmen (1 % pro 30 s, 40 min)",
+      "comments": {
+        "sch": "Helligkeitsprogramm in %: ab 17:00 80 %, ab 21:30 aus",
+        "ramp": "Hoch sofort (UP = 0), runter 1 % pro 30 s: 80 % → aus in 40 min",
+        "out": "Leuchte (light.*): Helligkeit in %, 0 = aus"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "sch",
+      "type": "SCHEDULE",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "PROGRAM": "17:00=80; 21:30=0"
+      },
+      "comment": "Brightness program in %: 80 % from 17:00, off from 21:30"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 240,
+      "y": 0,
+      "params": {
+        "UP": 0,
+        "DOWN": 1,
+        "T_DOWN": 30,
+        "step_s": 30
+      },
+      "comment": "Up at once (UP = 0), down 1 % per 30 s: 80 % → off in 40 min"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 480,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Light (light.*): brightness in %, 0 = off"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "sch",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

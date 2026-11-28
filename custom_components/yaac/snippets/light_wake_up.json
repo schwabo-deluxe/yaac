@@ -1,0 +1,113 @@
+{
+  "name": "Wake-up light (sunrise)",
+  "desc": "Mon–Fri from 06:30 the light brightens slowly to 100 % in 30 min, off at 07:30",
+  "i18n": {
+    "de": {
+      "name": "Lichtwecker (Sonnenaufgang)",
+      "desc": "Mo–Fr ab 06:30 wird die Leuchte in 30 min langsam auf 100 % heller, um 07:30 aus",
+      "comments": {
+        "win": "Weckzeit: Mo–Fr 06:30–07:30",
+        "sel": "IN0 = aus, IN1 = volle Helligkeit (%)",
+        "ramp": "Hoch 1 % pro 18 s: volle Helligkeit nach 30 min; aus sofort (DOWN = 0)",
+        "out": "Leuchte (light.*): Helligkeit in %, 0 = aus"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "win",
+      "type": "TIME_WINDOW",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "ON": "06:30",
+        "OFF": "07:30",
+        "DAYS": "Mo-Fr"
+      },
+      "comment": "Wake-up time: Mon–Fri 06:30–07:30"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 240,
+      "y": 0,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 460,
+      "y": 0,
+      "params": {
+        "IN0": 0,
+        "IN1": 100
+      },
+      "comment": "IN0 = off, IN1 = full brightness (%)"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 700,
+      "y": 0,
+      "params": {
+        "UP": 1,
+        "T_UP": 18,
+        "DOWN": 0,
+        "step_s": 18
+      },
+      "comment": "Up 1 % per 18 s: full brightness after 30 min; off at once (DOWN = 0)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 940,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Light (light.*): brightness in %, 0 = off"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "win",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

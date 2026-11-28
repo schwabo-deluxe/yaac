@@ -129,7 +129,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_REAL": {
         "title": "Number output",
         "text": "Writes a number to an entity, only on change. "
-        "Writes only after the value has been valid once.",
+        "Writes only after the value has been valid once. "
+        "climate.*: target temperature; light.*: brightness in % (0 = off).",
         "ports": {
             "deadband": "Changes smaller than this are not written",
             "min_interval_s": "Minimum time between two writes in seconds",

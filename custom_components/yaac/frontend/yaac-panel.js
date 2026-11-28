@@ -2811,7 +2811,7 @@ fe([
   k()
 ], Mt.prototype, "filter");
 customElements.define("yaac-library", Mt);
-const Qi = ["number", "input_number"], to = [...Qi, "climate"], eo = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"], so = /* @__PURE__ */ new Set([
+const Qi = ["number", "input_number"], to = [...Qi, "climate", "light"], eo = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"], so = /* @__PURE__ */ new Set([
   "on",
   "off",
   "true",

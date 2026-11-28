@@ -124,7 +124,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_REAL": {
         "title": "Ausgang Zahl",
         "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "Schreibt erst, nachdem der Wert einmal gültig war. "
+        "climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
         "ports": {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",

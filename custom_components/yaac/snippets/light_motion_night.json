@@ -1,0 +1,189 @@
+{
+  "name": "Motion light, dimmed at night",
+  "desc": "Motion switches the light on (100 % by day, 15 % at night); 2 min after the last motion it fades out in 30 s",
+  "i18n": {
+    "de": {
+      "name": "Bewegungslicht, nachts gedimmt",
+      "desc": "Bewegung schaltet die Leuchte ein (tagsüber 100 %, nachts 15 %); 2 min nach der letzten Bewegung in 30 s ausdimmen",
+      "comments": {
+        "mot": "Bewegungsmelder (binary_sensor.*)",
+        "run": "Bleibt 2 min nach der letzten Bewegung an",
+        "sun": "Tag/Nacht aus Sonnenaufgang/-untergang",
+        "lvl": "Helligkeit: IN0 = nachts (gedimmt), IN1 = tagsüber (%)",
+        "sel": "IN0 = aus, IN1 = Helligkeit je nach Tag/Nacht",
+        "ramp": "Ein sofort (UP = 0), aus 10 % pro 3 s (100 % → aus in 30 s)",
+        "out": "Leuchte (light.*): Helligkeit in %, 0 = aus"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "mot",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Motion sensor (binary_sensor.*)"
+    },
+    {
+      "id": "run",
+      "type": "TOF",
+      "x": 240,
+      "y": 0,
+      "params": {
+        "PT": 120
+      },
+      "comment": "Stays on 2 min after the last motion"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 460,
+      "y": 0,
+      "params": {}
+    },
+    {
+      "id": "sun",
+      "type": "SUN",
+      "x": 0,
+      "y": 200,
+      "params": {},
+      "comment": "Day/night from sunrise/sunset"
+    },
+    {
+      "id": "dk",
+      "type": "B2R",
+      "x": 240,
+      "y": 200,
+      "params": {}
+    },
+    {
+      "id": "lvl",
+      "type": "SEL",
+      "x": 460,
+      "y": 180,
+      "params": {
+        "IN0": 15,
+        "IN1": 100
+      },
+      "comment": "Brightness: IN0 = night (dimmed), IN1 = day (%)"
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 700,
+      "y": 0,
+      "params": {
+        "IN0": 0
+      },
+      "comment": "IN0 = off, IN1 = brightness by day/night"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 940,
+      "y": 0,
+      "params": {
+        "UP": 0,
+        "DOWN": 10,
+        "T_DOWN": 3,
+        "step_s": 3
+      },
+      "comment": "On at once (UP = 0), off 10 % per 3 s (100 % → off in 30 s)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 1180,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Light (light.*): brightness in %, 0 = off"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "mot",
+        "OUT"
+      ],
+      "to": [
+        "run",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "run",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sun",
+        "DAY"
+      ],
+      "to": [
+        "dk",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "dk",
+        "OUT"
+      ],
+      "to": [
+        "lvl",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "lvl",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}
