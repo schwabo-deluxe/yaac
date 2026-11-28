@@ -24,10 +24,11 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
-import { lazyVariants, posKey, SetPositions, type LazyVariant } from "./layout";
+import { bestFirst, clearOf, fitFrame, frameAnchor, lazyVariants, posKey, SetPositions, type Positions } from "./layout";
+import { frameContents, frameOwners } from "./frames";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
-import type { PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
+import type { BlockData, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
   Batch,
   ChangeWires,
@@ -238,53 +239,102 @@ export class Editor {
     this.emit();
   }
 
-  private arrangeState: { key: string; variants: LazyVariant[]; i: number; shown: Set<string> } | null = null;
+  private arrangeState: { key: string; variants: Arranged[]; i: number; shown: Set<string> } | null = null;
 
   private posKey(ids: string[]): string {
-    return ids.map((id) => { const b = this.model.block(id); return `${id}:${b?.x},${b?.y}`; }).join(";");
+    return ids
+      .map((id) => {
+        const b = this.model.block(id);
+        return `${id}:${b?.x},${b?.y}` + (b?.type === FRAME ? `,${b.params.width}x${b.params.height}` : "");
+      })
+      .join(";");
   }
 
   /**
-   * Arrange the selection (2+ blocks) or the whole sheet. Clicking again right after tries the next
-   * variant (best first); returns its name and position, or null when nothing to arrange.
+   * Arrange the selection (2+ blocks), the selected areas (FRAME) or the whole sheet. The blocks of an
+   * area are arranged inside it and the area fits itself around them; on the whole sheet the blocks
+   * outside areas keep clear of the areas. Clicking again right after tries the next variant (best
+   * first); returns its name and position, or null when nothing to arrange.
    */
   arrange(): { name: string; i: number; n: number } | null {
-    const sel = this.selection.list();
-    // areas (FRAME) stay where they are
     const picked = this.blocks.filter((b) => b.type !== FRAME && this.selection.has(b.id));
-    const blocks = picked.length >= 2 ? picked : this.blocks.filter((b) => b.type !== FRAME);
-    const ids = blocks.map((b) => b.id);
+    const pickedFrames = this.blocks.filter((b) => b.type === FRAME && this.selection.has(b.id));
+    const owners = frameOwners(this.blocks, this.model.catalog);
+    let groups: { blocks: BlockData[]; frame?: BlockData; others?: BlockData[] }[];
+    if (picked.length >= 2) {
+      // a selection keeps clear of the blocks around it
+      groups = [{ blocks: picked, others: this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id)) }];
+    } else {
+      const frames = pickedFrames.length ? pickedFrames : this.blocks.filter((b) => b.type === FRAME);
+      groups = frames.map((f) => ({ blocks: this.blocks.filter((b) => b.type !== FRAME && owners.get(b.id) === f.id), frame: f }));
+      if (!pickedFrames.length) groups.push({ blocks: this.blocks.filter((b) => b.type !== FRAME && !owners.has(b.id)) });
+    }
+    const ids = groups.flatMap((g) => [...g.blocks.map((b) => b.id), ...(g.frame ? [g.frame.id] : [])]);
     let st = this.arrangeState;
     if (!st || st.key !== this.posKey(ids)) {
-      // a selection keeps clear of the blocks around it
-      const others = blocks === picked ? this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id)) : [];
-      const variants = lazyVariants(blocks, this.wires, this.model, others);
-      if (!variants.length) return null;
-      // the first clean variant goes first, else the one with the fewest problems left (the others are
-      // only cleaned up when the first one is not clean; the costly compact one only on small sheets)
-      if (variants[0].result().left) {
-        const cand = variants.filter((v) => blocks.length <= 60 || !v.name.endsWith("compact"));
-        let best = cand[0];
-        for (const v of cand) {
-          if (v.result().left < best.result().left) best = v;
-          if (!best.result().left) break;
-        }
-        variants.unshift(...variants.splice(variants.indexOf(best), 1));
-      }
+      const lists = groups
+        .map((g) => ({
+          g,
+          vs: bestFirst(lazyVariants(g.blocks, this.wires, this.model, g.others, g.frame && frameAnchor(g.frame)), g.blocks.length),
+        }))
+        .filter((l) => l.vs.length);
+      if (!lists.length) return null;
+      const n = Math.max(...lists.map((l) => l.vs.length));
+      const main = lists.reduce((a, b) => (b.g.blocks.length > a.g.blocks.length ? b : a));
+      const variants: Arranged[] = Array.from({ length: n }, (_, i) => {
+        let done: ArrangedResult | undefined;
+        const parts = () => lists.map((l) => ({ ...l.g, v: l.vs[i % l.vs.length].result() }));
+        return { result: () => (done ??= this.combine(parts(), main.vs[i % main.vs.length].name)) };
+      });
       st = { key: "", variants, i: -1, shown: new Set() };
     }
     // each variant is cleaned up when it is first shown; one that ends like an earlier one is dropped
     let v = st.variants[(st.i + 1) % st.variants.length].result();
-    while (st.variants.length > 1 && st.i + 1 < st.variants.length && st.shown.has(posKey(v.pos))) {
+    while (st.variants.length > 1 && st.i + 1 < st.variants.length && st.shown.has(v.key)) {
       st.variants.splice(st.i + 1, 1);
       v = st.variants[(st.i + 1) % st.variants.length].result();
     }
     st.i = (st.i + 1) % st.variants.length;
-    st.shown.add(posKey(v.pos));
-    this.history.run(new SetPositions(v.pos, t("Arrange ({name})", { name: t(v.name) })));
+    st.shown.add(v.key);
+    const label = t("Arrange ({name})", { name: t(v.name) });
+    const resize: Command[] = [];
+    for (const [id, size] of v.sizes) {
+      const b = this.model.block(id);
+      if (b && (b.params.width !== size.width || b.params.height !== size.height))
+        resize.push(new UpdateBlock(id, { params: { ...b.params, ...size } }));
+    }
+    const move = new SetPositions(v.pos, label);
+    this.history.run(resize.length ? new Batch([move, ...resize], label) : move);
     st.key = this.posKey(ids);
     this.arrangeState = st;
     return { name: v.name, i: st.i, n: st.variants.length };
+  }
+
+  /** One arrangement out of a variant of each group: areas fitted, loose blocks clear of the areas. */
+  private combine(parts: { blocks: BlockData[]; frame?: BlockData; v: { pos: Positions } }[], name: string): ArrangedResult {
+    const pos: Positions = new Map();
+    const sizes = new Map<string, { width: number; height: number }>();
+    for (const part of parts) {
+      if (!part.frame) continue;
+      for (const [id, p] of part.v.pos) pos.set(id, { ...p });
+      sizes.set(part.frame.id, fitFrame(part.frame, part.blocks, part.v.pos, this.model));
+    }
+    const loose = parts.find((part) => !part.frame);
+    if (loose) {
+      const lp: Positions = new Map([...loose.v.pos].map(([id, p]) => [id, { ...p }]));
+      if (sizes.size) {
+        // the areas (at their new size) and their blocks (at their new place) stay put
+        const placed = this.blocks
+          .filter((b) => !lp.has(b.id))
+          .map((b) => {
+            const size = sizes.get(b.id);
+            return { ...b, ...pos.get(b.id), params: size ? { ...b.params, ...size } : b.params };
+          });
+        clearOf(lp, loose.blocks, placed, this.model);
+      }
+      for (const [id, p] of lp) pos.set(id, p);
+    }
+    return { name, pos, sizes, key: posKey(pos) + [...sizes].map(([id, z]) => `;${id}=${z.width}x${z.height}`).join("") };
   }
 
   /** Give every block an explicit sheet, so reordering sheets does not move blocks. */
@@ -529,7 +579,10 @@ export class Editor {
     if (target.kind === "block") {
       this.selection.click(target.id, additive);
       if (this.selection.has(target.id)) {
-        this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: this.selection.list() };
+        // an area (FRAME) takes the blocks inside it along
+        const ids = this.selection.list();
+        const inside = [...frameContents(this.blocks, this.model.catalog, ids)].filter((id) => !this.selection.has(id));
+        this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: [...ids, ...inside] };
       }
     } else {
       if (!additive) this.selection.clear();
@@ -958,4 +1011,16 @@ export class Editor {
     this.viewport.fit(this.model.bounds(), width, height);
     this.emit();
   }
+}
+
+interface ArrangedResult {
+  name: string;
+  pos: Positions;
+  /** New size of each arranged area (FRAME). */
+  sizes: Map<string, { width: number; height: number }>;
+  key: string;
+}
+
+interface Arranged {
+  result(): ArrangedResult;
 }

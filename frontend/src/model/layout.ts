@@ -5,6 +5,7 @@ import {
   blockObstacles,
   blockRect,
   blockSize,
+  FRAME_TITLE,
   GRID,
   intersects,
   labelBox,
@@ -290,18 +291,24 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
  * computed at once (variants with the same raw layout only once), the clean-up of each on first use.
  * Notes go on top, one below the other in their current order, and the blocks below them. With
  * ``others`` (the blocks around a selection) the arranged blocks move down or right until they keep
- * clear of them.
+ * clear of them. ``at`` sets the top-left instead of the blocks' current one.
  */
-export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanModel, others: BlockData[] = []): LazyVariant[] {
+export function lazyVariants(
+  blocks: BlockData[],
+  wires: WireData[],
+  m: PlanModel,
+  others: BlockData[] = [],
+  at?: { x: number; y: number },
+): LazyVariant[] {
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
   const byId = new Map(movable.map((b) => [b.id, b] as const));
   const inner = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
-  const x0 = Math.min(...blocks.map((b) => b.x));
+  const x0 = at?.x ?? Math.min(...blocks.map((b) => b.x));
   const notes = blocks.filter((b) => b.type === NOTE).sort((a, b) => a.y - b.y || a.x - b.x);
   const notePos: Positions = new Map();
-  let y0 = Math.min(...blocks.map((b) => b.y));
+  let y0 = at?.y ?? Math.min(...blocks.map((b) => b.y));
   for (const n of notes) {
     notePos.set(n.id, { x: snap(x0, RASTER), y: snap(y0, RASTER) });
     y0 += blockSize(m.catalog.get(n.type), n.params, n.comment).h + 2 * GRID;
@@ -334,16 +341,55 @@ export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanMode
   return out;
 }
 
+/**
+ * The variants with the first clean one first, or else the one with the fewest problems left (the
+ * others are only cleaned up when the first one is not clean; the costly compact one only for up to
+ * 60 blocks).
+ */
+export function bestFirst(variants: LazyVariant[], count: number): LazyVariant[] {
+  if (!variants.length || !variants[0].result().left) return variants;
+  const cand = variants.filter((v) => count <= 60 || !v.name.endsWith("compact"));
+  let best = cand[0];
+  for (const v of cand) {
+    if (v.result().left < best.result().left) best = v;
+    if (!best.result().left) break;
+  }
+  return [best, ...variants.filter((v) => v !== best)];
+}
+
 export const posKey = (pos: Positions) => [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
 
 /** Room kept between arranged blocks and the blocks around them (wires may run there). */
 const CLEAR = 2 * RASTER;
 
+/** Where the blocks of an area (FRAME) start: below its title band, a margin in from its edge. */
+export function frameAnchor(frame: BlockData): { x: number; y: number } {
+  return { x: Math.ceil((frame.x + CLEAR) / RASTER) * RASTER, y: frame.y + FRAME_TITLE + RASTER };
+}
+
+/** Size of the area (FRAME) that holds the blocks at ``pos`` (bodies and texts) with a margin, on the raster. */
+export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, m: PlanModel): { width: number; height: number } {
+  const rects = blocks.flatMap((b) => {
+    const p = pos.get(b.id);
+    if (!p) return [];
+    const at = { ...b, ...p };
+    const e = m.catalog.get(b.type);
+    return [blockRect(at, e), ...textRects(at, e)].filter((r): r is Rect => !!r);
+  });
+  if (!rects.length) return { width: frame.params.width as number, height: frame.params.height as number };
+  const right = Math.max(...rects.map((r) => r.x + r.w)) + CLEAR;
+  const bottom = Math.max(...rects.map((r) => r.y + r.h)) + CLEAR;
+  return {
+    width: Math.max(80, Math.ceil((right - frame.x) / RASTER) * RASTER),
+    height: Math.max(60, Math.ceil((bottom - frame.y) / RASTER) * RASTER),
+  };
+}
+
 /**
  * Move the blocks at ``pos`` as a whole by the shortest raster offset (in any direction) that keeps
  * each of their bodies and texts CLEAR away from ``others``.
  */
-function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: PlanModel): void {
+export function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: PlanModel): void {
   const rects = (b: BlockData) => {
     const e = m.catalog.get(b.type);
     return [blockRect(b, e), ...textRects(b, e)].filter((r): r is Rect => !!r);

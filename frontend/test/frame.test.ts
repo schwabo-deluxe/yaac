@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { blockObstacles, blockSize, frameSize } from "../src/model/geometry";
+import { frameContents, frameOwners } from "../src/model/frames";
+import { blockObstacles, blockRect, blockSize, containsRect, frameSize, intersects } from "../src/model/geometry";
 import { catalogMap } from "../src/model/plan-model";
+import { emptyPlan, type BlockData } from "../src/model/types";
 
 const cat = catalogMap(CATALOG);
 
@@ -47,5 +49,93 @@ describe("area (FRAME)", () => {
     const ed = withFrame();
     ed.arrange();
     expect(ed.model.block("area")).toMatchObject({ x: -100, y: -100 });
+  });
+});
+
+describe("arranging with areas (FRAME)", () => {
+  /** Two areas with a chain each, and a loose chain below them. */
+  function twoAreas() {
+    const plan = emptyPlan("f", "F");
+    plan.blocks = [
+      { id: "F1", type: "FRAME", x: 0, y: 0, params: { width: 420, height: 200 } },
+      { id: "a", type: "IN_REAL", x: 20, y: 60, params: {} },
+      { id: "b", type: "PT1", x: 160, y: 50, params: {} },
+      { id: "c", type: "OUT_REAL", x: 300, y: 60, params: {} },
+      { id: "F2", type: "FRAME", x: 0, y: 300, params: { width: 420, height: 200 } },
+      { id: "d", type: "IN_REAL", x: 20, y: 360, params: {} },
+      { id: "e", type: "LIMIT", x: 160, y: 350, params: {} },
+      { id: "f", type: "OUT_REAL", x: 300, y: 360, params: {} },
+      { id: "g", type: "IN_REAL", x: 0, y: 560, params: {} },
+      { id: "h", type: "OUT_REAL", x: 100, y: 560, params: {} },
+    ];
+    plan.wires = [
+      { from: ["a", "OUT"], to: ["b", "IN"] },
+      { from: ["b", "OUT"], to: ["c", "IN"] },
+      { from: ["d", "OUT"], to: ["e", "IN"] },
+      { from: ["e", "OUT"], to: ["f", "IN"] },
+      { from: ["g", "OUT"], to: ["h", "IN"] },
+    ];
+    return new Editor(plan, cat);
+  }
+  const rect = (ed: Editor, id: string) => {
+    const b = ed.model.block(id)!;
+    return blockRect(b, cat.get(b.type));
+  };
+  const inside = (ed: Editor, frame: string, ids: string[]) => {
+    for (const id of ids) expect(containsRect(rect(ed, frame), rect(ed, id)), `${id} in ${frame}`).toBe(true);
+  };
+
+  it("the sheet: each area's blocks stay inside it, the area fits them, the loose blocks keep clear", () => {
+    const ed = twoAreas();
+    ed.arrange();
+    inside(ed, "F1", ["a", "b", "c"]);
+    inside(ed, "F2", ["d", "e", "f"]);
+    expect(ed.model.block("F1")).toMatchObject({ x: 0, y: 0 });
+    expect(ed.model.block("F2")).toMatchObject({ x: 0, y: 300 });
+    // fitted on the raster: wider than the 420 the chain did not fit in
+    const p1 = ed.model.block("F1")!.params;
+    expect((p1.width as number) % 20).toBe(0);
+    expect(p1.width).toBeGreaterThan(420);
+    for (const id of ["g", "h"]) for (const f of ["F1", "F2"]) expect(intersects(rect(ed, id), rect(ed, f)), `${id}/${f}`).toBe(false);
+    // one undo step brings positions and sizes back
+    ed.undo();
+    expect(ed.model.block("F1")!.params).toEqual({ width: 420, height: 200 });
+    expect(ed.model.block("c")).toMatchObject({ x: 300, y: 60 });
+  });
+
+  it("a selected area: only its blocks are arranged", () => {
+    const ed = twoAreas();
+    ed.selection.set(["F2"]);
+    ed.arrange();
+    inside(ed, "F2", ["d", "e", "f"]);
+    expect(ed.model.block("a")).toMatchObject({ x: 20, y: 60 });
+    expect(ed.model.block("F1")!.params).toEqual({ width: 420, height: 200 });
+    expect(ed.model.block("g")).toMatchObject({ x: 0, y: 560 });
+  });
+
+  it("dragging an area takes the blocks inside it along, one undo step", () => {
+    const ed = twoAreas();
+    expect([...frameContents(ed.blocks, cat, ["F1"])].sort()).toEqual(["a", "b", "c"]);
+    ed.selection.set(["F1"]);
+    ed.pointerDown({ kind: "block", id: "F1" }, { x: 10, y: 10 });
+    ed.pointerMove({ x: 110, y: 50 });
+    ed.pointerUp();
+    expect(ed.model.block("F1")).toMatchObject({ x: 100, y: 40 });
+    expect(ed.model.block("a")).toMatchObject({ x: 120, y: 100 });
+    expect(ed.model.block("d")).toMatchObject({ x: 20, y: 360 });
+    ed.undo();
+    expect(ed.model.block("a")).toMatchObject({ x: 20, y: 60 });
+  });
+
+  it("a block belongs to the smallest area it lies completely inside", () => {
+    const blocks: BlockData[] = [
+      { id: "big", type: "FRAME", x: 0, y: 0, params: { width: 1000, height: 1000 } },
+      { id: "small", type: "FRAME", x: 100, y: 100, params: { width: 300, height: 200 } },
+      { id: "in", type: "IN_REAL", x: 150, y: 150, params: {} },
+      { id: "out", type: "OUT_REAL", x: 600, y: 600, params: {} },
+      { id: "half", type: "OUT_REAL", x: 380, y: 150, params: {} },
+    ];
+    const owners = frameOwners(blocks, cat);
+    expect(Object.fromEntries(owners)).toEqual({ small: "big", in: "small", out: "big", half: "big" });
   });
 });

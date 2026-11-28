@@ -10,6 +10,7 @@
 - Template "Light: manual change pauses the fading": evening light (or wake-up light) that fades with `RAMP`; dimmed or switched by hand, the light stays as set until the next switch point of the program (at most 4 h), then it fades on from where it is instead of jumping back.
 - Every template has a note explaining how it works and what to wire (English and German).
 - `IN_REAL` on a `light.*` reads the brightness in % (0 = off), the same scale `OUT_REAL` writes.
+- Areas: Arrange keeps the blocks of an area inside it and fits the area around them (select an area to arrange only its blocks); the blocks outside areas keep clear of them. Dragging an area takes the blocks inside it along.
 
 ### Changed
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
