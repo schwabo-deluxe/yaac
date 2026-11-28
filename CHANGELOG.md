@@ -10,6 +10,9 @@
 - Arrange: new first variant "Signal flow, rows" for sheets wider than about 1600 px: the group of blocks that makes the chain too long (a lane plus the lanes feeding it) starts its own row on the left and feeds the rest with backward wires, like a hand-drawn sheet.
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 
+### Fixed
+- Online: switching manual mode (hand) in a block's properties dialog restarted the plan, so running timers lost their state (a TOF dropped at once instead of holding). Hand changes are now applied live, also on IN/OUT blocks.
+
 ## [0.11.1] – 2026-11-28
 
 ### Added

@@ -456,6 +456,23 @@ def test_tune_live_without_restart() -> None:
         mgr.tune("p", "r", {"params": {"UP": "abc"}}, 4)
 
 
+def test_tune_hand_live_keeps_timers() -> None:
+    """Hand set in the properties dialog must not restart the plan (TOF keeps running)."""
+    mgr, io, _, _ = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True, "rev": 1}])
+    mgr.start()
+    rt = mgr.get("p").runtime
+    hand = {"OUT": {"on": True, "value": 9.0, "ha": False}}
+    state, live = mgr.tune("p", "i", {"hand": hand}, 1)  # IN block: still live
+    assert live and state.runtime is rt and rt.get_output("i") == 9.0
+    assert state.data["blocks"][0]["hand"] == hand and state.data["rev"] == 2
+    state, live = mgr.tune("p", "i", {"hand": None}, 2)
+    assert live and state.runtime is rt and rt.get_output("i") == 3.0
+    state, live = mgr.tune("p", "r", {"hand": {"OUT": {"on": True, "value": None}}}, 3)
+    assert live and state.runtime is rt and rt.get_output("r") == 3.0
+
+
 def ref_plans() -> list[dict[str, Any]]:
     src = {
         "id": "g",

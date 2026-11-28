@@ -604,10 +604,10 @@ class Manager:
     ) -> tuple[PlanState, bool]:
         """Change one block of a saved plan (params/comment/expose/hand) and persist it.
 
-        Parameter changes of logic blocks are applied to the running plan without a
-        restart (timers, ramps, memories keep their state). IN/OUT blocks, changed
-        inputs, exposures or hand settings fall back to a normal save (restart).
-        Returns ``(state, live)``.
+        Parameter changes of logic blocks and hand settings of any block are applied to
+        the running plan without a restart (timers, ramps, memories keep their state).
+        Parameters of IN/OUT blocks, changed inputs or exposures fall back to a normal
+        save (restart). Returns ``(state, live)``.
         """
         state = self.get(plan_id)
         if rev != int(state.data.get("rev", 0)):
@@ -623,18 +623,34 @@ class Manager:
                     raw.pop(key, None)
                 else:
                     raw[key] = copy.deepcopy(patch[key])
-        same = all(old.get(k) == raw.get(k) for k in ("expose", "hand"))
+        params_changed = old.get("params") != raw.get("params")
         rt = state.runtime
         block = rt.blocks.get(block_id) if rt else None
-        if not same or rt is None or block is None or isinstance(block, _Out | _In):
+        if (
+            old.get("expose") != raw.get("expose")
+            or rt is None
+            or block is None
+            or (params_changed and isinstance(block, _Out | _In))
+        ):
             return self.save(data, rev), False
         plan = Plan.from_dict(migrate(data))
         check(plan)
         spec = next(b for b in plan.blocks if b.id == block_id)
-        try:
-            rt.set_params(block_id, spec.params)
-        except EngineError:
-            return self.save(data, rev), False
+        if params_changed:
+            try:
+                rt.set_params(block_id, spec.params)
+            except EngineError:
+                return self.save(data, rev), False
+        before, after = old.get("hand") or {}, raw.get("hand") or {}
+        for port in type(block).outputs:
+            if before.get(port) == after.get(port):
+                continue
+            h = spec.hand.get(port)
+            on = bool(h and h.get("on"))
+            value = h.get("value") if h else None
+            if on and value is None:
+                value = rt.values.get((block_id, port))
+            rt.set_hand(block_id, port, value, on)
         plan.rev = rev + 1
         rt.plan = plan
         state.plan = plan
