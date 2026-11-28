@@ -45,7 +45,8 @@ class YaacLoadSensor(SensorEntity):
         self.hass = hass
         self._attr_unique_id = f"{entry.entry_id}_load"
 
-    def update(self) -> None:
+    async def async_update(self) -> None:
+        """Runs on the event loop, so the plans cannot change while they are read."""
         from .const import DOMAIN
 
         mgr = self.hass.data.get(DOMAIN, {}).get("manager")

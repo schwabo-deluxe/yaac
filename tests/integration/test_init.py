@@ -524,3 +524,16 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
     assert (await ws.receive_json())["error"]["code"] == "replay_failed"
     hass.data["yaac"]["manager"].save(plan)
     assert not hass.states.get(OUT) or hass.states.get(OUT).state == "0.0"
+
+
+async def test_load_sensor_updates_on_the_event_loop(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    mgr = hass.data[DOMAIN]["manager"]
+    mgr.save(ramp_plan())
+    mgr.set_enabled("ramp", True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    ent = next(e for e in hass.states.async_entity_ids("sensor") if "rechenlast" in e or "load" in e)
+    state = hass.states.get(ent)
+    assert state is not None and state.state not in ("unknown", "unavailable")
+    assert "ramp" in state.attributes["plans"]

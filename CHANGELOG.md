@@ -23,6 +23,7 @@
 - Dragging snaps to the visible raster like Arrange: the block under the pointer lands with its ports on raster lines, the others keep their offset; new blocks and snippets land on the raster too, wire grips move by raster steps. Hold `Alt` while dragging for the fine grid.
 
 ### Fixed
+- The load sensor ("YAAC Rechenlast") updates on the event loop instead of the executor, so reading the plans can no longer fail with "dictionary changed size during iteration" (HACS review).
 
 - Arrange / wire routing: automatic wires keep a full raster step from blocks (was half a step), so arranged sheets no longer end with wires hugging blocks.
 - Arrange: a branch running past another target of its own net now counts as too close (it was ignored and could even cross that block).
