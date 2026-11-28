@@ -6,6 +6,7 @@
       "name": "Beschattung nach Sonneneinstrahlung",
       "desc": "Starke Sonne auf der Fassade (Einstrahlung, Sonnenhöhe, Azimut-Fenster) → beschatten; Wolken werden entprellt",
       "comments": {
+        "note": "Funktion: die Strahlung muss 10 min über 300 W/m² liegen (HYST + TON), ein TOF hält die Beschattung 20 min über Wolkenlücken. SUN liefert den Sonnenstand: höher als 10° und Azimut im Bereich der Fassade (90°–270° = Südfassade). Alle vier → beschatten.\nVerdrahten: rad = Strahlungssensor (W/m²), out = input_boolean/switch/script, das die Jalousie herunterfährt. Azimutbereich an die Fassade anpassen.",
         "rad": "Sonneneinstrahlung in W/m² (sensor.*)",
         "hyst": "Sonnig über 300 W/m², aus unter 200",
         "ton": "10 min sonnig",
@@ -18,6 +19,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -180,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: the radiation must stay above 300 W/m² for 10 min (HYST + TON), a TOF keeps the blind down through passing clouds for 20 min. SUN adds the sun position: higher than 10° and the azimuth inside the facade's range (90°–270° = south facade). All four → shade.\nWire: rad = radiation sensor (W/m²), out = input_boolean/switch/script that lowers the blind. Adjust the azimuth range to your facade."
+    },
     {
       "id": "rad",
       "type": "IN_REAL",

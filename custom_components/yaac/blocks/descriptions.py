@@ -87,7 +87,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "IN_REAL": {
         "title": "Number input",
         "text": "Reads a number from an entity (e.g. a temperature). "
-        "Unreadable states such as `unavailable` give an invalid value.",
+        "Unreadable states such as `unavailable` give an invalid value. "
+        "light.*: brightness in % (0 = off), as `OUT_REAL` writes it.",
         "ports": {},
     },
     "FORECAST": {

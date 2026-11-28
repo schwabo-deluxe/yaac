@@ -11,7 +11,7 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .engine.io import parse_state
+from .engine.io import light_percent, parse_state
 from .engine.series import (
     HOUR,
     SeriesRequest,
@@ -43,6 +43,8 @@ class HassIO:
             return parse_state(state.attributes.get(attribute), port_type, match)
         if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
+        if port_type is PortType.REAL and entity_id.startswith("light."):
+            return light_percent(state.state, dict(state.attributes))
         return parse_state(state.state, port_type, match)
 
     def subscribe(self, entity_id: str, cb: Callable[[], None]) -> Callable[[], None]:
@@ -132,6 +134,8 @@ class HassIO:
                 v = parse_state(st.attributes.get(attribute), port_type, match)
             elif st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 v = None
+            elif port_type is PortType.REAL and entity_id.startswith("light."):
+                v = light_percent(st.state, dict(st.attributes))
             else:
                 v = parse_state(st.state, port_type, match)
             t = max(st.last_updated.timestamp(), start)

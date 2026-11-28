@@ -8,7 +8,7 @@ import pytest
 from custom_components.yaac.blocks import catalog
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import ValidationError, migrate
-from custom_components.yaac.engine.io import OutputGate, is_test_entity, parse_state
+from custom_components.yaac.engine.io import OutputGate, is_test_entity, light_percent, parse_state
 from custom_components.yaac.engine.manager import ConflictError, Manager, UnknownPlanError
 from custom_components.yaac.engine.runtime import EngineError
 from custom_components.yaac.engine.types import PortType, Value
@@ -76,6 +76,14 @@ def setup(**kw: Any) -> tuple[Manager, FakeIO, FakeClock, list[str]]:
 )  # fmt: skip
 def test_parse_state(raw: Any, ptype: PortType, expected: Value) -> None:
     assert parse_state(raw, ptype) == expected
+
+
+def test_light_percent() -> None:
+    assert light_percent("off", {}) == 0
+    assert light_percent("on", {"brightness": 255}) == 100
+    assert light_percent("on", {"brightness": 128}) == pytest.approx(50.2)
+    assert light_percent("on", {}) == 100  # on/off light without brightness
+    assert light_percent("unavailable", {"brightness": 10}) is None
 
 
 def test_is_test_entity() -> None:

@@ -6,6 +6,7 @@
       "name": "Anwesenheit → Komfort/Eco",
       "desc": "Jemand zu Hause → Komfort-Sollwert, 30 min nachdem die letzte Person gegangen ist → Eco",
       "comments": {
+        "note": "Funktion: jemand zu Hause (ODER der Personen) → Komfort-Sollwert; ein TOF hält Komfort 30 min, nachdem die letzte Person gegangen ist, dann Eco.\nVerdrahten: p1/p2 = person.* (match home; weitere Personen über ODER-Eingänge), out = climate.* oder input_number.*. Sollwerte: IN0 (Eco) / IN1 (Komfort) von sel.",
         "p1": "Person 1 (person.*), zu Hause = wahr",
         "p2": "Person 2 (person.*), zu Hause = wahr",
         "run": "Nachlauf 30 min, nachdem die letzte Person gegangen ist",
@@ -15,6 +16,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -140,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: someone home (OR of the persons) → comfort setpoint; a TOF keeps comfort for 30 min after the last person left, then eco.\nWire: p1/p2 = person.* (match home; more persons via OR inputs), out = climate.* or input_number.*. Setpoints: IN0 (eco) / IN1 (comfort) of sel."
+    },
     {
       "id": "p1",
       "type": "IN_BOOL",

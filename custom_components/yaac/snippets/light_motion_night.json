@@ -6,6 +6,7 @@
       "name": "Bewegungslicht, nachts gedimmt",
       "desc": "Bewegung schaltet die Leuchte ein (tagsüber 100 %, nachts 15 %); 2 min nach der letzten Bewegung in 30 s ausdimmen",
       "comments": {
+        "note": "Funktion: Bewegung schaltet ein, ein TOF hält das Licht 2 min nach der letzten Bewegung. SUN wählt die Stufe (tags 100 %, nachts 15 %). RAMP schaltet sofort ein und dimmt mit 10 % pro 3 s aus.\nVerdrahten: mot = Bewegungsmelder (binary_sensor.*), out = die Leuchte (light.*, Helligkeit in %). Stufen: IN0/IN1 von lvl.",
         "mot": "Bewegungsmelder (binary_sensor.*)",
         "run": "Bleibt 2 min nach der letzten Bewegung an",
         "sun": "Tag/Nacht aus Sonnenaufgang/-untergang",
@@ -17,6 +18,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -160,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: motion switches the light on, a TOF keeps it on 2 min after the last motion. SUN decides the level (100 % by day, 15 % at night). RAMP switches on at once and fades out at 10 % per 3 s.\nWire: mot = motion sensor (binary_sensor.*), out = the light (light.*, brightness in %). Levels: IN0/IN1 of lvl."
+    },
     {
       "id": "mot",
       "type": "IN_BOOL",

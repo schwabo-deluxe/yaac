@@ -1018,7 +1018,7 @@
   "retain": false,
   "doc": "",
   "title": "Number input",
-  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value.",
+  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value. light.*: brightness in % (0 = off), as `OUT_REAL` writes it.",
   "port_desc": {
    "OUT": "Result",
    "entity_id": "Home Assistant entity",
@@ -1027,7 +1027,7 @@
   "i18n": {
    "de": {
     "title": "Eingang Zahl",
-    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt.",
     "port_desc": {
      "OUT": "Ergebnis",
      "entity_id": "Home-Assistant-Entität",

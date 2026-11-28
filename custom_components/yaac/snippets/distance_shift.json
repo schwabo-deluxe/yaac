@@ -6,6 +6,7 @@
       "name": "Sollwertverschiebung nach Entfernung",
       "desc": "Nächste Person < 5 km → 0 K, > 50 km → −3 K, langsam nachgeführt",
       "comments": {
+        "note": "Funktion: die nächste Person zählt (MIN). SCALE bildet 5 km → 0 K und 50 km → −3 K ab, RAMP ändert die Absenkung um höchstens 1 K pro 30 min, ADD addiert sie auf den Grundsollwert (IN1 von sum, 21 °C).\nVerdrahten: d1/d2 = Entfernungssensoren in km (Proximity-Integration, weitere über MIN-Eingänge), out = Sollwert climate.* oder input_number.*.",
         "d1": "Entfernung Person 1 in km (Proximity-Sensor)",
         "d2": "Entfernung Person 2 in km",
         "near": "Die nächste Person zählt",
@@ -17,6 +18,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -160,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: the nearest person counts (MIN). SCALE maps 5 km → 0 K and 50 km → −3 K, RAMP changes the shift by at most 1 K per 30 min, ADD puts it on the base setpoint (IN1 of sum, 21 °C).\nWire: d1/d2 = distance sensors in km (proximity integration, more via MIN inputs), out = climate.* or input_number.* setpoint."
+    },
     {
       "id": "d1",
       "type": "IN_REAL",

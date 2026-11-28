@@ -81,7 +81,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "IN_REAL": {
         "title": "Eingang Zahl",
         "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
-        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert.",
+        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. "
+        "light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt.",
         "ports": {},
     },
     "FORECAST": {

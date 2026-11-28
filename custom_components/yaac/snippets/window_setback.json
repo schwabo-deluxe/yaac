@@ -6,6 +6,7 @@
       "name": "Fenster offen → Frostschutz",
       "desc": "Fenster 30 s offen → Frostschutz-Sollwert; 2 min nach dem Schließen wird der Sollwert von vorher wiederhergestellt",
       "comments": {
+        "note": "Funktion: Fenster 30 s offen (TON ignoriert kurzes Lüften) → Frostschutz; ein TOF hält das 2 min nach dem Schließen. Beim Start der Absenkung merkt sich MOVE den Sollwert des Thermostats, danach wird der vorherige Sollwert wiederhergestellt. k (0/1) ist als Sensor freigegeben.\nVerdrahten: win = Fensterkontakt (binary_sensor.*, on = offen), act = dasselbe climate.* wie out (Attribut temperature), out = climate.* oder input_number.*.",
         "win": "Fensterkontakt (binary_sensor.*), an = offen",
         "ton": "30 s offen (kurzes Lüften ignorieren)",
         "tof": "Absenkung 2 min nach dem Schließen halten",
@@ -21,6 +22,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -340,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: window open for 30 s (TON ignores short airing) → frost protection; a TOF keeps it 2 min after closing. When the setback starts, MOVE remembers the thermostat's setpoint, so the setpoint from before is restored afterwards. k (0/1) is exposed as a sensor.\nWire: win = window contact (binary_sensor.*, on = open), act = the same climate.* as out (attribute temperature), out = climate.* or input_number.*."
+    },
     {
       "id": "win",
       "type": "IN_BOOL",

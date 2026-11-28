@@ -6,6 +6,7 @@
       "name": "Lichtwecker (Sonnenaufgang)",
       "desc": "Mo–Fr ab 06:30 wird die Leuchte in 30 min langsam auf 100 % heller, um 07:30 aus",
       "comments": {
+        "note": "Funktion: das Zeitfenster (Mo–Fr 06:30–07:30) wählt volle Helligkeit, RAMP erhöht um 1 % pro 18 s (voll nach 30 min) und schaltet am Ende des Fensters sofort aus.\nVerdrahten: out = die Leuchte (light.*, Helligkeit in %). Weckzeit: ON/OFF/DAYS von win. Von Hand dimmen während des Weckens: Vorlage „Licht: Handeingriff pausiert das Dimmen“.",
         "win": "Weckzeit: Mo–Fr 06:30–07:30",
         "sel": "IN0 = aus, IN1 = volle Helligkeit (%)",
         "ramp": "Hoch 1 % pro 18 s: volle Helligkeit nach 30 min; aus sofort (DOWN = 0)",
@@ -14,6 +15,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -180,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: the time window (Mon–Fri 06:30–07:30) selects full brightness, RAMP raises it by 1 % per 18 s (full after 30 min) and switches off at once at the end of the window.\nWire: out = the light (light.*, brightness in %). Wake-up time: ON/OFF/DAYS of win. Manual dimming during the wake-up: see the template \"Light: manual change pauses the fading\"."
+    },
     {
       "id": "win",
       "type": "TIME_WINDOW",

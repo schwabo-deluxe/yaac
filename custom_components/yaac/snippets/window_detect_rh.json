@@ -6,6 +6,7 @@
       "name": "Temperatur- + Feuchtesturz → Fenster offen",
       "desc": "Temperatur > 0,5 K und Luftfeuchte > 2 % unter ihrem 15-min-Trend → Fenster offen → Frostschutz; weniger Fehlalarme, übersieht sehr kurzes Lüften",
       "comments": {
+        "note": "Funktion: wie „Temperaturabfall → Fenster offen“, zum Start muss aber auch die Feuchte mehr als 2 % unter ihren Trend fallen (Außenluft ist trockener) → weniger Fehlalarme. RS hält die Erkennung, solange der Temperaturabfall dauert, ein TOF 20 min länger; dann Frostschutz. k (0/1) ist als Sensor freigegeben.\nVerdrahten: t = Raumtemperatur, h = Raumfeuchte (gleicher Raum), out = climate.* oder input_number.*. IN0 von sel = normaler Sollwert oder eigene Automatik.",
         "t": "Raumtemperatur °C (schneller Sensor, 0,1 K Auflösung)",
         "trend": "Temperatur-Trend (15 min)",
         "drop": "Temperatur unter ihrem Trend",
@@ -27,6 +28,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -300,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: like \"Temperature drop → window open\", but the start also needs the humidity to fall more than 2 % below its trend (outside air is drier) → fewer false alarms. RS holds the detection while the temperature drop lasts, a TOF 20 min more; then frost protection. k (0/1) is exposed as a sensor.\nWire: t = room temperature, h = room humidity (same room), out = climate.* or input_number.*. IN0 of sel = your normal setpoint or automatic."
+    },
     {
       "id": "t",
       "type": "IN_REAL",

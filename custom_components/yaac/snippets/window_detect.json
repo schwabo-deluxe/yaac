@@ -6,6 +6,7 @@
       "name": "Temperatursturz → Fenster offen",
       "desc": "Raumtemperatur fällt > 0,5 K unter ihren 15-min-Trend → Fenster offen → Frostschutz (ohne Kontakt)",
       "comments": {
+        "note": "Funktion: ohne Fensterkontakt. PT1 folgt der Raumtemperatur langsam (Trend über 15 min); fällt die Temperatur mehr als 0,5 K unter ihren Trend, ist ein Fenster offen (HYST). Ein TOF hält das 20 min nach dem Abfall, SEL schaltet dann auf Frostschutz. k (0/1) ist als Sensor freigegeben.\nVerdrahten: t = schneller Raumtemperatursensor (0,1 K), out = climate.* oder input_number.*. IN0 von sel = normaler Sollwert oder eigene Automatik.",
         "t": "Raumtemperatur °C (schneller Sensor, 0,1 K Auflösung)",
         "trend": "Langsamer Trend (15 min), startet beim ersten Wert",
         "drop": "Wie weit die Temperatur unter ihrem Trend liegt",
@@ -21,6 +22,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -260,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: without a window contact. PT1 follows the room temperature slowly (15 min trend); if the temperature falls more than 0.5 K below its trend, a window is open (HYST). A TOF holds it 20 min after the drop ends, SEL then switches to frost protection. k (0/1) is exposed as a sensor.\nWire: t = fast room temperature sensor (0.1 K), out = climate.* or input_number.*. IN0 of sel = your normal setpoint or automatic."
+    },
     {
       "id": "t",
       "type": "IN_REAL",

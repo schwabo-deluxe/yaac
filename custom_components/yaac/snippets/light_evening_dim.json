@@ -6,6 +6,7 @@
       "name": "Abendlicht, langsam herunterdimmen",
       "desc": "Ab 17:00 mit 80 % an, ab 21:30 langsam ausdimmen (1 % pro 30 s, 40 min)",
       "comments": {
+        "note": "Funktion: das Wochenprogramm (SCHEDULE) liefert die Helligkeit in % (ab 17:00 80 %, ab 21:30 0). RAMP gibt ein Ansteigen sofort weiter und lässt ein Absinken mit 1 % pro 30 s laufen, so dimmt die Leuchte in 40 min aus.\nVerdrahten: out = die Leuchte (light.*), OUT_REAL schreibt die Helligkeit in %, 0 = aus. Zeiten und Stufen: Programm von sch bearbeiten.",
         "sch": "Helligkeitsprogramm in %: ab 17:00 80 %, ab 21:30 aus",
         "ramp": "Hoch sofort (UP = 0), runter 1 % pro 30 s: 80 % → aus in 40 min",
         "out": "Leuchte (light.*): Helligkeit in %, 0 = aus"
@@ -13,6 +14,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -160,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: the weekly program (SCHEDULE) gives the brightness in % (80 % from 17:00, 0 from 21:30). RAMP passes a rise on at once and lets a fall run at 1 % per 30 s, so the light fades out over 40 min.\nWire: out = the light (light.*), OUT_REAL writes the brightness in %, 0 = off. Times and levels: edit the program of sch."
+    },
     {
       "id": "sch",
       "type": "SCHEDULE",

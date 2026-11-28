@@ -37,6 +37,8 @@ def test_builtins_present() -> None:
             "presence",
             "window_setback",
             "manual_override",
+            "manual_override_general",
+            "light_manual_override",
             "blind_sun",
             "distance_shift",
             "ventilation",
@@ -62,6 +64,16 @@ def test_snippet_valid_and_translated(sid: str) -> None:
     assert all(de["comments"][k] for k in commented)
     exposed = {b["id"] for b in s["blocks"] if b.get("expose")}
     assert set(de.get("expose", {})) == exposed, "German name for every exposed output"
+
+
+@pytest.mark.parametrize("sid", sorted(SNIPPETS))
+def test_snippet_has_note(sid: str) -> None:
+    """A note explains how the template works and what to wire, in both languages."""
+    note = next(b for b in SNIPPETS[sid]["blocks"] if b["type"] == "NOTE")
+    assert "Wire:" in note["comment"] and len(note["comment"]) > 150
+    assert "Verdrahten:" in SNIPPETS[sid]["i18n"]["de"]["comments"][note["id"]]
+    others = [b for b in SNIPPETS[sid]["blocks"] if b is not note]
+    assert note["y"] < min(b["y"] for b in others), "note above the blocks"
 
 
 @pytest.mark.parametrize("sid", sorted(SNIPPETS))
@@ -288,3 +300,67 @@ def test_light_motion_night(berlin: None) -> None:
     clock.advance(at(2026, 6, 21, 23, 30) - clock.now())
     rt.set_input("mot", True)
     assert rt.get_output("ramp") == 15  # night: dimmed
+
+
+def test_manual_override_general() -> None:
+    rt, clock = start("manual_override_general")
+    rt.set_input("auto", 20.0)
+    rt.set_input("act", 20.0)
+    assert rt.get_output("sel") == 20
+    rt.set_input("act", 20.8)  # within the tolerance
+    clock.advance(300)
+    assert rt.get_output("sel") == 20
+    rt.set_input("act", 25.0)  # changed by hand
+    clock.advance(119)
+    assert rt.get_output("sel") == 20
+    clock.advance(2)
+    assert rt.get_output("sel") == 25  # pause: keep the manual value
+    rt.set_input("auto", 22.0)  # automatic value changes → pause ends
+    assert rt.get_output("sel") == 22
+    rt.set_input("act", 22.0)
+    rt.set_input("act", 30.0)
+    clock.advance(121)
+    assert rt.get_output("sel") == 30
+    clock.advance(2 * 3600)
+    assert rt.get_output("sel") == 22  # at most 2 h
+
+
+def follow(rt: Runtime, clock: FakeClock, until: float, lag: float = 1.0) -> None:
+    """Let the light report what was written (``lag`` s later) until ``until``."""
+    while clock.now() < until:
+        clock.advance(lag)
+        rt.set_input("act", round(float(rt.get_output("ramp")), 1))
+        clock.advance(min(29.0, until - clock.now()))
+
+
+def test_light_manual_override(berlin: None) -> None:
+    rt, clock = start("light_manual_override", at(2026, 11, 30, 16, 0))
+    rt.set_input("act", 0.0)
+    follow(rt, clock, at(2026, 11, 30, 19, 0))
+    assert rt.get_output("ramp") == 80
+    assert rt.get_output("hold", "Q1") is False  # own changes are no manual change
+    rt.set_input("act", 30.0)  # dimmed by hand
+    clock.advance(4)
+    assert rt.get_output("hold", "Q1") is True
+    assert rt.get_output("ramp") == 30  # stays as set
+    clock.advance(at(2026, 11, 30, 21, 29) - clock.now())
+    assert rt.get_output("ramp") == 30
+    follow(rt, clock, at(2026, 11, 30, 21, 40))  # switch point 21:30 → fades from 30
+    assert rt.get_output("hold", "Q1") is False
+    assert rt.get_output("ramp") == pytest.approx(10, abs=1.5)
+    follow(rt, clock, at(2026, 11, 30, 22, 0))
+    assert rt.get_output("ramp") == 0
+    rt.set_input("act", 60.0)  # switched on by hand late in the evening
+    clock.advance(4)
+    assert rt.get_output("ramp") == 60
+    clock.advance(4 * 3600)  # forgotten: after 4 h it fades out
+    follow(rt, clock, clock.now() + 35 * 60)
+    assert rt.get_output("ramp") == 0
+
+
+def test_light_manual_override_fading_is_no_manual_change(berlin: None) -> None:
+    rt, clock = start("light_manual_override", at(2026, 11, 30, 21, 0))
+    rt.set_input("act", 80.0)
+    follow(rt, clock, at(2026, 11, 30, 22, 20), lag=2.0)
+    assert rt.get_output("hold", "Q1") is False
+    assert rt.get_output("ramp") == 0

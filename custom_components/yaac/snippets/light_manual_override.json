@@ -1,0 +1,442 @@
+{
+  "name": "Light: manual change pauses the fading",
+  "desc": "Evening light (80 % from 17:00, fades out from 21:30); dimmed or switched by hand → it stays as set until the next switch point (at most 4 h), then fades from there",
+  "i18n": {
+    "de": {
+      "name": "Licht: Handeingriff pausiert das Dimmen",
+      "desc": "Abendlicht (ab 17:00 80 %, ab 21:30 ausdimmen); von Hand gedimmt oder geschaltet → bleibt so bis zum nächsten Schaltpunkt (höchstens 4 h), dann dimmt es von dort weiter",
+      "comments": {
+        "note": "Funktion: wie das Abendlicht (SCHEDULE → RAMP → Leuchte), dazu Handeingriff. act liest die Ist-Helligkeit zurück; weicht sie 3 s um mehr als 5 % vom geschriebenen Wert ab, wurde von Hand gedimmt oder geschaltet → Pause (RS). In der Pause wird die Rampe auf die Ist-Helligkeit gesetzt, es wird also nichts geschrieben. Die Pause endet am nächsten Schaltpunkt des Programms (MOVE merkt sich dessen Wert) oder nach 4 h, dann dimmt die Leuchte von dort weiter statt zurückzuspringen.\nVerdrahten: act und out = dieselbe Leuchte (light.*). Für einen Lichtwecker ein Programm wie 06:30=100; 07:30=0 nehmen, UP/T_UP der Rampe setzen (z. B. 1 % pro 18 s) und DOWN = 0. IN3 von rst: optionaler Reset (z. B. ein Taster).",
+        "sch": "Helligkeitsprogramm in %: ab 17:00 80 %, ab 21:30 aus",
+        "act": "Dieselbe Leuchte (light.*): Ist-Helligkeit in %, 0 = aus",
+        "src": "Pause → die Rampe folgt der Ist-Helligkeit",
+        "ramp": "Hoch sofort, runter 1 % pro 30 s; RESET während der Pause (springt auf den Istwert)",
+        "out": "Leuchte (light.*): Helligkeit in %, 0 = aus",
+        "big": "Ist weicht > 5 % vom geschriebenen Wert ab",
+        "ton": "3 s stabil (eigene Änderungen meldet die Leuchte schneller)",
+        "hold": "Handeingriff → Pause",
+        "smp": "Merkt sich den Programmwert beim Handeingriff",
+        "cgt": "Nächster Schaltpunkt → Pause endet",
+        "rst": "Pause-Ende: Zeit um, Schaltpunkt, IN3 = optionaler externer Reset",
+        "tout": "Pause höchstens 4 h (ein vergessenes Licht dimmt dann aus)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -220,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: like the evening light (SCHEDULE → RAMP → light), plus manual override. act reads the actual brightness back; if it differs from the written value by more than 5 % for 3 s, someone dimmed or switched the light by hand → pause (RS). During the pause the ramp is reset to the actual brightness, so nothing is written. The pause ends at the next switch point of the program (MOVE remembers its value) or after 4 h, then the light fades on from where it is instead of jumping back.\nWire: act and out = the same light (light.*). For a wake-up light use a program like 06:30=100; 07:30=0 and set UP/T_UP of the ramp (e.g. 1 % per 18 s) and DOWN = 0. IN3 of rst: optional reset (e.g. a button)."
+    },
+    {
+      "id": "sch",
+      "type": "SCHEDULE",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "PROGRAM": "17:00=80; 21:30=0"
+      },
+      "comment": "Brightness program in %: 80 % from 17:00, off from 21:30"
+    },
+    {
+      "id": "act",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 240,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Same light (light.*): actual brightness in %, 0 = off"
+    },
+    {
+      "id": "src",
+      "type": "SEL",
+      "x": 480,
+      "y": 0,
+      "params": {},
+      "comment": "Pause → the ramp follows the actual brightness"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 720,
+      "y": 0,
+      "params": {
+        "UP": 0,
+        "DOWN": 1,
+        "T_DOWN": 30,
+        "step_s": 30
+      },
+      "comment": "Up at once, down 1 % per 30 s; RESET during the pause (jumps to the actual value)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 980,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Light (light.*): brightness in %, 0 = off"
+    },
+    {
+      "id": "dev",
+      "type": "SUB",
+      "x": 260,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "dabs",
+      "type": "ABS",
+      "x": 480,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "big",
+      "type": "GT",
+      "x": 700,
+      "y": 240,
+      "params": {
+        "IN2": 5
+      },
+      "comment": "Actual differs > 5 % from the written value"
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 920,
+      "y": 240,
+      "params": {
+        "PT": 3
+      },
+      "comment": "Stable for 3 s (the light reports our own changes faster)"
+    },
+    {
+      "id": "trg",
+      "type": "R_TRIG",
+      "x": 1140,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "hold",
+      "type": "RS",
+      "x": 1380,
+      "y": 240,
+      "params": {},
+      "comment": "Manual change → pause"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 1600,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "smp",
+      "type": "MOVE",
+      "x": 1380,
+      "y": 600,
+      "params": {
+        "mode": "edge"
+      },
+      "comment": "Remembers the program value at the manual change"
+    },
+    {
+      "id": "chg",
+      "type": "SUB",
+      "x": 1600,
+      "y": 560,
+      "params": {}
+    },
+    {
+      "id": "cabs",
+      "type": "ABS",
+      "x": 1820,
+      "y": 560,
+      "params": {}
+    },
+    {
+      "id": "cgt",
+      "type": "GT",
+      "x": 2040,
+      "y": 560,
+      "params": {
+        "IN2": 0.5
+      },
+      "comment": "Next switch point → pause ends"
+    },
+    {
+      "id": "rst",
+      "type": "OR",
+      "x": 1140,
+      "y": 420,
+      "params": {
+        "n_inputs": 3
+      },
+      "comment": "End of the pause: time over, switch point, IN3 = optional external reset"
+    },
+    {
+      "id": "tout",
+      "type": "TON",
+      "x": 1380,
+      "y": 420,
+      "params": {
+        "PT": 14400
+      },
+      "comment": "Pause at most 4 h (a forgotten light then fades out)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "sch",
+        "OUT"
+      ],
+      "to": [
+        "src",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "src",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "src",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN2"
+      ],
+      "delay": true
+    },
+    {
+      "from": [
+        "dev",
+        "OUT"
+      ],
+      "to": [
+        "dabs",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "dabs",
+        "OUT"
+      ],
+      "to": [
+        "big",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "big",
+        "OUT"
+      ],
+      "to": [
+        "ton",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ton",
+        "Q"
+      ],
+      "to": [
+        "trg",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "trg",
+        "Q"
+      ],
+      "to": [
+        "hold",
+        "S"
+      ]
+    },
+    {
+      "from": [
+        "hold",
+        "Q1"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "src",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "hold",
+        "Q1"
+      ],
+      "to": [
+        "ramp",
+        "RESET"
+      ]
+    },
+    {
+      "from": [
+        "sch",
+        "OUT"
+      ],
+      "to": [
+        "smp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "trg",
+        "Q"
+      ],
+      "to": [
+        "smp",
+        "EN"
+      ]
+    },
+    {
+      "from": [
+        "sch",
+        "OUT"
+      ],
+      "to": [
+        "chg",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "smp",
+        "OUT"
+      ],
+      "to": [
+        "chg",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "chg",
+        "OUT"
+      ],
+      "to": [
+        "cabs",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "cabs",
+        "OUT"
+      ],
+      "to": [
+        "cgt",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "cgt",
+        "OUT"
+      ],
+      "to": [
+        "rst",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "hold",
+        "Q1"
+      ],
+      "to": [
+        "tout",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tout",
+        "Q"
+      ],
+      "to": [
+        "rst",
+        "IN1"
+      ],
+      "delay": true
+    },
+    {
+      "from": [
+        "rst",
+        "OUT"
+      ],
+      "to": [
+        "hold",
+        "R1"
+      ]
+    }
+  ]
+}

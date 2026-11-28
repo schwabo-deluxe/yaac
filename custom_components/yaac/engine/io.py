@@ -37,6 +37,22 @@ def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
         return None
 
 
+def light_percent(state: str, attributes: dict[str, Any]) -> float | None:
+    """Brightness of a ``light.*`` in % as it is written (0 = off; on without brightness = 100)."""
+    text = state.strip().lower()
+    if text == "off":
+        return 0.0
+    if text != "on":
+        return None
+    raw = attributes.get("brightness")
+    if raw is None:
+        return 100.0
+    try:
+        return round(float(raw) * 100 / 255, 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def is_test_entity(entity_id: str) -> bool:
     """True for ``<domain>.yaac_test_*`` (the only targets allowed in dev mode)."""
     _, _, object_id = entity_id.partition(".")

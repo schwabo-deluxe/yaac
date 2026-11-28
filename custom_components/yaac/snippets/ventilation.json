@@ -6,6 +6,7 @@
       "name": "Lüftungsfreigabe (Taupunkt)",
       "desc": "Taupunkt außen 2 K unter innen → Lüften trocknet (aus bei 1 K)",
       "comments": {
+        "note": "Funktion: DEWPOINT berechnet den Taupunkt innen und außen. Ist die Außenluft um mehr als 2 K Taupunkt trockener, trocknet Lüften den Raum → Freigabe; unter 1 K wieder aus (HYST).\nVerdrahten: ti/hi = Innentemperatur °C und Feuchte %, to/ho = Außentemperatur und -feuchte, out = Lüfter oder Freigabe (switch.*, input_boolean.*).",
         "ti": "Innentemperatur °C",
         "hi": "Luftfeuchte innen %",
         "to": "Außentemperatur °C",
@@ -17,6 +18,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -160,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: DEWPOINT computes the dew point inside and outside. If the outside air is drier by more than 2 K dew point, ventilating dries the room → release; off again below 1 K (HYST).\nWire: ti/hi = inside temperature °C and humidity %, to/ho = outside temperature and humidity, out = fan or release (switch.*, input_boolean.*)."
+    },
     {
       "id": "ti",
       "type": "IN_REAL",

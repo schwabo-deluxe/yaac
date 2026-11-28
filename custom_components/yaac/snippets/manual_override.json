@@ -6,6 +6,7 @@
       "name": "Manuelle Änderung → Automatik pausieren",
       "desc": "Thermostat-Sollwert weicht 15 min um > 0,3 K von der Automatik ab → 4 h halten",
       "comments": {
+        "note": "Funktion: vergleicht den Sollwert des Thermostats (act) mit dem der Automatik (auto). Eine Abweichung von mehr als 0,3 K über 15 min ist ein Handeingriff (länger als der Schreibabstand, eigenes Schreiben zählt also nie) → RS hält eine Pause und SEL behält den Hand-Sollwert. Nach 4 h (tout) übernimmt wieder die Automatik.\nVerdrahten: act = climate.*, Attribut temperature; auto = eigener Automatik-Sollwert (oder durch eigene Logik ersetzen); out = dasselbe climate.*. IN2 von rst: optionaler Reset. Andere Ziele: „Handeingriff → Automatik pausieren (allgemein)“.",
         "act": "Aktueller Sollwert des Thermostats (climate.*, Attribut temperature)",
         "auto": "Automatik-Sollwert (input_number.* oder durch eigene Logik ersetzen)",
         "ton": "Abweichung 15 min stabil (länger als der Schreibabstand)",
@@ -18,6 +19,16 @@
     }
   },
   "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -180,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: compares the thermostat's setpoint (act) with the automatic one (auto). A deviation of more than 0.3 K for 15 min is a manual change (the delay is longer than the write interval, so our own writes never count) → RS holds a pause and SEL keeps the manual setpoint. After 4 h (tout) the automatic takes over again.\nWire: act = climate.*, attribute temperature; auto = your automatic setpoint (or replace it with your logic); out = the same climate.*. IN2 of rst: optional reset. Other targets: see \"Manual change → pause automatic (general)\"."
+    },
     {
       "id": "act",
       "type": "IN_REAL",
