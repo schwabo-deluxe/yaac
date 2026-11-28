@@ -256,7 +256,9 @@ export class Editor {
     const ids = blocks.map((b) => b.id);
     let st = this.arrangeState;
     if (!st || st.key !== this.posKey(ids)) {
-      const variants = lazyVariants(blocks, this.wires, this.model);
+      // a selection keeps clear of the blocks around it
+      const others = blocks === picked ? this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id)) : [];
+      const variants = lazyVariants(blocks, this.wires, this.model, others);
       if (!variants.length) return null;
       // the first clean variant goes first (only computed when the first one is not clean)
       const clean = variants[0].result().left ? variants.findIndex((v) => !v.result().left) : 0;

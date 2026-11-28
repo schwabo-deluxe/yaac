@@ -3,7 +3,7 @@ import { BUILTIN_SNIPPETS, CATALOG, MockApi } from "../src/api/mock";
 import { copy, parseClipboard, pasteCommand } from "../src/model/clipboard";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { blockSize, ports, RASTER, snap, wireOverlaps, wiresNearBlocks } from "../src/model/geometry";
+import { blockSize, intersects, ports, RASTER, snap, wireOverlaps, wiresNearBlocks } from "../src/model/geometry";
 import { arrangeVariants, lazyVariants, posKey, problems } from "../src/model/layout";
 import { AddBlocks, catalogMap, History, MoveBlocks, PlanModel, RemoveBlocks } from "../src/model/plan-model";
 import { Selection } from "../src/model/selection";
@@ -489,6 +489,33 @@ describe("wire lanes", () => {
     }
     expect(seen.size).toBe(first.n);
     expect(ed.arrange()!.i).toBe(0); // back to the first
+  });
+
+  it("an arranged selection keeps clear of the blocks around it", () => {
+    const p = emptyPlan("s", "S");
+    p.blocks = [
+      { id: "a", type: "IN_REAL", x: 0, y: 0, params: {} },
+      { id: "b", type: "PT1", x: 0, y: 0, params: {} },
+      { id: "c", type: "OUT_REAL", x: 0, y: 0, params: {} },
+      { id: "pid", type: "PID", x: 100, y: 0, params: {} },
+      { id: "sun", type: "SUN", x: 300, y: 0, params: {} },
+    ];
+    p.wires = [
+      { from: ["a", "OUT"], to: ["b", "IN"] },
+      { from: ["b", "OUT"], to: ["c", "IN"] },
+    ];
+    const ed = new Editor(p, cat);
+    ed.selection.set(["a", "b", "c"]);
+    ed.arrange();
+    const rect = (id: string) => {
+      const b = ed.model.block(id)!;
+      return { x: b.x, y: b.y, ...blockSize(cat.get(b.type), b.params, b.comment) };
+    };
+    for (const id of ["a", "b", "c"]) for (const o of ["pid", "sun"]) expect(intersects(rect(id), rect(o)), `${id}/${o}`).toBe(false);
+    expect(ed.model.block("pid")).toMatchObject({ x: 100, y: 0 });
+    const lines = ed.layout().lines;
+    const hits = wiresNearBlocks(lines.map((l) => l.pts), lines.map((_, i) => `w${i}`), lines.map((l) => [l.wire.from[0], l.wire.to[0]] as [string, string]), ["pid", "sun"].map((id) => ({ id, r: rect(id) })), 0);
+    expect(hits).toEqual([]);
   });
 
   it("a branch running past another target of its own net still counts as near that block", () => {

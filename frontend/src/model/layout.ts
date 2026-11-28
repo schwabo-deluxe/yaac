@@ -3,8 +3,10 @@
 import { t } from "../i18n";
 import {
   blockObstacles,
+  blockRect,
   blockSize,
   GRID,
+  intersects,
   labelBox,
   NOTE,
   offRasterSegments,
@@ -286,9 +288,11 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
 /**
  * The variants for the blocks, in a fixed order, anchored at the current top-left; the raw layouts are
  * computed at once (variants with the same raw layout only once), the clean-up of each on first use.
- * Notes go on top, one below the other in their current order, and the blocks below them.
+ * Notes go on top, one below the other in their current order, and the blocks below them. With
+ * ``others`` (the blocks around a selection) the arranged blocks move down or right until they keep
+ * clear of them.
  */
-export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): LazyVariant[] {
+export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanModel, others: BlockData[] = []): LazyVariant[] {
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
@@ -320,6 +324,7 @@ export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanMode
         if (!done) {
           const left = widenForWires(pos, movable, inner, m);
           for (const [id, p] of notePos) pos.set(id, p);
+          if (others.length) clearOf(pos, blocks, others, m);
           done = { name: o.name, pos, score: score(movable, inner, m, pos), left };
         }
         return done;
@@ -330,6 +335,36 @@ export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanMode
 }
 
 export const posKey = (pos: Positions) => [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
+
+/** Room kept between arranged blocks and the blocks around them (wires may run there). */
+const CLEAR = 2 * RASTER;
+
+/**
+ * Move the blocks at ``pos`` as a whole, down or right by the fewest raster steps, until their area
+ * (bodies and texts, plus CLEAR) is free of ``others``.
+ */
+function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: PlanModel): void {
+  const rects = (b: BlockData) => {
+    const e = m.catalog.get(b.type);
+    return [blockRect(b, e), ...textRects(b, e)].filter((r): r is Rect => !!r);
+  };
+  const mine = blocks.flatMap((b) => (pos.has(b.id) ? rects({ ...b, ...pos.get(b.id)! }) : []));
+  if (!mine.length) return;
+  const x0 = Math.min(...mine.map((r) => r.x)) - CLEAR;
+  const y0 = Math.min(...mine.map((r) => r.y)) - CLEAR;
+  const area = { x: x0, y: y0, w: Math.max(...mine.map((r) => r.x + r.w)) + CLEAR - x0, h: Math.max(...mine.map((r) => r.y + r.h)) + CLEAR - y0 };
+  const theirs = others.flatMap(rects);
+  const free = (dx: number, dy: number) => !theirs.some((r) => intersects({ ...area, x: area.x + dx, y: area.y + dy }, r));
+  for (let d = 0; d < 500; d++)
+    for (const [dx, dy] of [[0, d * RASTER], [d * RASTER, 0]])
+      if (free(dx, dy)) {
+        for (const p of pos.values()) {
+          p.x += dx;
+          p.y += dy;
+        }
+        return;
+      }
+}
 
 /** Distinct variants for the blocks, in a fixed order (all cleaned up; see ``lazyVariants``). */
 export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
