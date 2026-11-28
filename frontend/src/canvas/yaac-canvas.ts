@@ -11,6 +11,7 @@ import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
 import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
+import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
 import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
@@ -26,6 +27,9 @@ export class YaacCanvas extends LitElement {
   @property({ attribute: false }) live?: LiveState;
   /** Bumped by the panel on every live message (LiveState is mutated in place). */
   @property({ type: Number }) liveVersion = 0;
+  @state() private qaText = "";
+  @state() private qaIndex = 0;
+  private qaKey = "";
   @state() private forceEdit: { id: string; port: string; type: PortType; text: string; error: boolean } | null = null;
 
   private unsub?: () => void;
@@ -197,6 +201,18 @@ export class YaacCanvas extends LitElement {
     .force-pop input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
     .force-pop input.error { border-color: var(--yaac-error); }
+    .quick-add { position: absolute; z-index: 3; width: 240px; padding: 6px; border-radius: 10px;
+      background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
+      font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+    .quick-add input { box-sizing: border-box; width: 100%; padding: 5px 8px; margin-bottom: 4px; border-radius: 6px;
+      border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
+    .quick-add input:focus { border-color: var(--yaac-accent); }
+    .qa-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+    .qa-item.sel { background: var(--yaac-surface-hover); }
+    .qa-item b { min-width: 26px; padding: 2px 4px; border-radius: 4px; color: #fff; font-size: 10px; text-align: center; }
+    .qa-item span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .qa-item small { color: var(--yaac-muted); }
+    .qa-none { padding: 4px 6px; color: var(--yaac-muted); }
     .empty b { display: block; color: var(--yaac-text); font-size: 16px; margin-bottom: 4px; }
   `;
 
@@ -630,6 +646,62 @@ export class YaacCanvas extends LitElement {
     else this.sendForce(v);
   }
 
+  /** Search under an output that was clicked (not dragged): Enter adds the block right of it, wired. */
+  private renderQuickAdd() {
+    const ed = this.editor!;
+    const q = ed.quickAdd;
+    const b = q && ed.model.block(q.id);
+    const entry = b && ed.model.catalog.get(b.type);
+    const p = entry && ports(b, entry).find((x) => x.dir === "out" && x.name === q!.port);
+    const type = entry?.outputs[q!.port];
+    if (!q || !p || !type) {
+      this.qaKey = "";
+      return "";
+    }
+    const key = `${q.id}.${q.port}`;
+    if (this.qaKey !== key) {
+      this.qaKey = key;
+      this.qaText = "";
+      this.qaIndex = 0;
+      void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".quick-add input")?.focus());
+    }
+    const list = quickMatches([...ed.model.catalog.values()], type, this.qaText);
+    const sel = Math.min(this.qaIndex, list.length - 1);
+    const add = (e: CatalogEntry | undefined) => {
+      if (!e) return;
+      ed.addAfter(e.type);
+      this.focus();
+    };
+    const close = () => {
+      ed.closeQuickAdd();
+      this.focus();
+    };
+    const s = ed.viewport.toScreen(p);
+    return html`<div class="quick-add" style="left:${s.x + 12}px;top:${s.y + 10}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
+      <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
+        placeholder=${t("Next block…")} .value=${this.qaText}
+        @input=${(e: Event) => {
+          this.qaText = (e.target as HTMLInputElement).value;
+          this.qaIndex = 0;
+        }}
+        @blur=${() => ed.quickAdd && close()}
+        @keydown=${(e: KeyboardEvent) => {
+          e.stopPropagation();
+          if (e.key === "Escape") close();
+          else if (e.key === "Enter") add(list[sel]);
+          else if (e.key === "ArrowDown") this.qaIndex = Math.min(sel + 1, list.length - 1);
+          else if (e.key === "ArrowUp") this.qaIndex = Math.max(sel - 1, 0);
+          else return;
+          e.preventDefault();
+        }} />
+      ${list.length
+        ? list.map((e, i) => html`<div class="qa-item ${i === sel ? "sel" : ""}" @pointerdown=${(ev: Event) => ev.preventDefault()}
+              @click=${() => add(e)} @pointerenter=${() => (this.qaIndex = i)}>
+              <b style="background:${e.color}">${e.symbol}</b><span>${e.title}</span><small>${e.type}</small></div>`)
+        : html`<div class="qa-none">${t("No block takes {type}", { type })}</div>`}
+    </div>`;
+  }
+
   private renderForcePop() {
     const fe = this.forceEdit;
     const ed = this.editor;
@@ -889,7 +961,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
         : html`<div class="empty"><div><b>${t("Empty plan")}</b>${t("Drag blocks here from the library")}</div></div>`}
       ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}
       ${this.renderConstEdit()}
-      ${this.live ? this.renderForcePop() : ""}
+      ${this.live ? this.renderForcePop() : this.renderQuickAdd()}
       <div class="zoom">
         <button title=${t("Zoom out")} @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
         <span class="pct">${Math.round(v.scale * 100)} %</span>

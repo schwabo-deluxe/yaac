@@ -94,6 +94,7 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | Action | How |
 | --- | --- |
 | Insert block | drag from the library |
+| Insert next block | click an output (edit mode), type to search, Enter (or click) adds it right of the output, wired; arrow keys pick, Esc closes |
 | Wire | drag from output to input (or vice versa) |
 | Move a wire segment | select the wire, drag the grip on the segment (double-click = automatic); a branched wire can be dragged past nearer targets, they branch off along the way |
 | Properties | double click or Enter |

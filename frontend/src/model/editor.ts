@@ -7,6 +7,8 @@ import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
   blockObstacles,
+  blockRect,
+  blockSize,
   FRAME,
   frameSize,
   GRID,
@@ -15,6 +17,7 @@ import {
   ports,
   routeNets,
   snap,
+  textRects,
   type Junction,
   type Rect,
   type XY,
@@ -31,6 +34,7 @@ import {
   checkConnection,
   driverOf,
   netKey,
+  netX,
   portAt,
   portType,
   SetNetX,
@@ -41,6 +45,7 @@ import {
   type PortHit,
 } from "./wiring";
 import { Viewport, type Point } from "./viewport";
+import { firstInput, placeAfter } from "./quick-add";
 
 export type Target =
   | { kind: "block"; id: string }
@@ -135,6 +140,8 @@ export class Editor {
   readonly wireSelection = new Selection();
   /** Last rejected connection reason, shown by the panel. */
   hint = "";
+  /** Output clicked without dragging: the canvas shows the quick-add search there. */
+  quickAdd: { id: string; port: string } | null = null;
   readonly viewport = new Viewport();
   /** Page references of all plans (server), set by the panel. */
   serverRefs: RefInfo[] = [];
@@ -442,6 +449,7 @@ export class Editor {
 
   pointerDown(target: Target, p: Point, mod: Modifiers = {}): void {
     this.hint = "";
+    this.quickAdd = null;
     if (mod.pan) {
       this.gesture = { kind: "pan", last: p };
       return;
@@ -674,7 +682,11 @@ export class Editor {
   }
 
   private finishWire(g: WireGesture): void {
-    if (!g.moved) return;
+    if (!g.moved) {
+      // a short click on an output: search for the next block
+      if (!g.detached && g.fixed.dir === "out") this.quickAdd = { id: g.fixed.id, port: g.fixed.name };
+      return;
+    }
     const target = this.wireTarget(g);
     if (!target) {
       // dropped on empty canvas: a picked-up wire is removed
@@ -721,6 +733,45 @@ export class Editor {
   }
 
   // -- commands --------------------------------------------------------------------
+
+  /**
+   * Quick add: a new block of ``type`` right of the output in ``quickAdd``, its first fitting input
+   * wired to it (one undo step), selected. Returns its id.
+   */
+  addAfter(type: string): string | undefined {
+    const q = this.quickAdd;
+    this.quickAdd = null;
+    const src = q && this.model.block(q.id);
+    const entry = this.model.catalog.get(type);
+    const out = src && ports(src, this.model.catalog.get(src.type)).find((x) => x.dir === "out" && x.name === q.port);
+    const st = src && portType(this.model, src.id, q.port, "out");
+    const input = entry && st && firstInput(entry, {}, st);
+    if (!out || !entry || !input) {
+      this.emit();
+      return undefined;
+    }
+    const block = this.model.createBlock(type, 0, 0);
+    const taken = this.blocks
+      .filter((b) => b.type !== FRAME)
+      .flatMap((b) => [blockRect(b, this.model.catalog.get(b.type)), ...textRects(b, this.model.catalog.get(b.type))])
+      .filter((r): r is Rect => !!r);
+    Object.assign(block, placeAfter(block, entry, input, out, blockSize(entry, block.params), taken));
+    this.placeOnSheet([block]);
+    const wire: WireData = { from: [src.id, q.port], to: [block.id, input] };
+    const x = netX(this.model, netKey(wire.from));
+    if (x !== undefined) wire.x = x;
+    this.history.run(new Batch([new AddBlocks([block]), new ChangeWires([], [wire])], t("Add block")));
+    this.selection.set([block.id]);
+    this.wireSelection.clear();
+    this.emit();
+    return block.id;
+  }
+
+  closeQuickAdd(): void {
+    if (!this.quickAdd) return;
+    this.quickAdd = null;
+    this.emit();
+  }
 
   /** Drop a new block from the library at a screen point (snapped). */
   addBlock(type: string, p: Point): string {
