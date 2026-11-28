@@ -1,7 +1,7 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { t } from "../i18n";
-import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, wireNearBlock, wireOverlaps, type RouteIn } from "./geometry";
+import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, tightCrossings, wireNearBlock, wireOverlaps, type RouteIn } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
 
@@ -311,8 +311,10 @@ function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Pla
 /**
  * Wires must never run on top of each other nor closer than one grid step past other blocks: where
  * the router finds no free lane in a gap, shift everything right of (or below) it a little and route again.
+ * Crossings right next to a corner get a little room too, when that is all that is left.
  */
 function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): void {
+  let tightRounds = 3;
   for (let round = 0; round < 12; round++) {
     const { routes, nets, ends, bodies } = routesAt(pos, blocks, wires, m);
     const hit = wireOverlaps(routes, nets)[0];
@@ -323,7 +325,14 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     }
     // keep wires one grid step away from blocks they do not connect: open the gap the wire runs in
     const near = wireNearBlock(routes, nets, ends, bodies);
-    if (!near) return;
+    if (!near) {
+      // last: a crossing right next to a corner gets more room (a few times at most, it is only cosmetic)
+      const tc = tightRounds-- > 0 ? tightCrossings(routes, nets)[0] : undefined;
+      if (!tc) return;
+      const at = Math.min(tc.corner, tc.x) - 0.5;
+      for (const p of pos.values()) if (p.x > at) p.x += 2 * GRID;
+      continue;
+    }
     // the block beyond the wire moves away; a block before it stays and the rest moves on
     const { r, c } = near;
     const from = (near.dir === "v" ? r.x + r.w / 2 > c ? c : r.x + 1 : r.y + r.h / 2 > c ? c : r.y + 1) - 0.5;

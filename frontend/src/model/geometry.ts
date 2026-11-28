@@ -322,6 +322,7 @@ const VERT_HIT = 1000; // a vertical on top of another net weighs like a long ho
 const WIDE_OFFSETS = [...LANE_OFFSETS, 5, -5, 6, -6, 7, -7, 8, -8].map((o, i) => (i < LANE_OFFSETS.length ? o : o * GRID));
 const OVERLAP_HIT = 100; // any shared horizontal costs more than a detour
 const DOGLEG = 30; // extra cost of a wire with a detour lane
+const TIGHT = 25; // a crossing right next to a corner (its bridge has to merge with the corner): avoid if free, but no detour for it
 
 /** Grid x positions in ``lo..hi``, nearest to ``pref`` first. */
 function columnsNear(lo: number, hi: number, pref: number): number[] {
@@ -367,7 +368,41 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   wires.forEach((w, i) => {
     if (isForward(w.a, w.b, stub)) (nets.get(w.net) ?? nets.set(w.net, []).get(w.net)!).push(i);
   });
+  // corners of routed wires by rounded x, with the direction of their horizontal (s = ±1)
+  const corners = new Map<number, { x: number; y: number; s: number; net: string }[]>();
+  const tightReach = CORNER + HOP - 1;
+  const crosses = (y: number, lo: number, hi: number) => y > lo + 1 && y < hi - 1;
+  /** Crossings of ``pts`` with other nets right next to a corner (either wire's), times TIGHT. */
+  const tight = (net: string, pts: XY[]) => {
+    let n = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const c = pts[i];
+      for (const o of [pts[i - 1], pts[i + 1]]) {
+        if (o.y !== c.y || o.x === c.x) continue;
+        const sg = Math.sign(o.x - c.x);
+        for (let d = 1; d <= tightReach; d++)
+          for (const l of vert.get(Math.round(c.x) + sg * d) ?? []) if (l.net !== net && crosses(c.y, l.lo, l.hi)) n++;
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      if (p.x !== q.x) continue;
+      const [lo, hi] = [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+      for (let d = -tightReach; d <= tightReach; d++)
+        for (const c of corners.get(Math.round(p.x) + d) ?? [])
+          if (c.net !== net && c.s === Math.sign(p.x - c.x) && crosses(c.y, lo, hi)) n++;
+    }
+    return n * TIGHT;
+  };
   const lane = (pts: XY[], net: string) => {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const c = pts[i];
+      for (const o of [pts[i - 1], pts[i + 1]])
+        if (o.y === c.y && o.x !== c.x) {
+          const k = Math.round(c.x);
+          (corners.get(k) ?? corners.set(k, []).get(k)!).push({ x: c.x, y: c.y, s: Math.sign(o.x - c.x), net });
+        }
+    }
     for (let i = 0; i < pts.length - 1; i++) {
       const [p, q] = [pts[i], pts[i + 1]];
       if (p.x === q.x) addLane(vert, { c: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y), net });
@@ -395,8 +430,11 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       x1s.forEach((x1, j1) =>
         x2s.forEach((x2, j2) => {
           if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-          const cost = up[j1] + down[j2] + xSpan(net, y, x1, x2);
-          if (cost < best.cost) best = { cost, pts: [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b] };
+          let cost = up[j1] + down[j2] + xSpan(net, y, x1, x2);
+          if (cost >= best.cost) return;
+          const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
+          cost += tight(net, pts);
+          if (cost < best.cost) best = { cost, pts };
         }),
       );
     }
@@ -431,12 +469,16 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
     // each wire's vertical stays left of its own input: past a nearer target the net runs on
     // horizontally along the output row and that target branches off at a junction
-    const bus = (bx: number) => {
-      for (const i of idx) {
+    const busPts = (bx: number) =>
+      idx.map((i) => {
         const x = Math.max(minX, Math.min(bx, Math.floor((wires[i].b.x - stub / 2) / GRID) * GRID));
-        routes[i] = cleanPoints([a, { x, y: a.y }, { x, y: wires[i].b.y }, wires[i].b]);
-        lane(routes[i], net);
-      }
+        return cleanPoints([a, { x, y: a.y }, { x, y: wires[i].b.y }, wires[i].b]);
+      });
+    const bus = (bx: number) => {
+      busPts(bx).forEach((pts, k) => {
+        routes[idx[k]] = pts;
+        lane(pts, net);
+      });
     };
     if (manual !== undefined) {
       bus(Math.max(manual, minX));
@@ -450,7 +492,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       obs.h(a.y, a.x, x) +
       obs.v(x, lo, hi) +
       idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
-    const free = columnsNear(minX + 0.5, maxX - 0.5, x0).find((x) => busCost(x) === 0);
+    const frees = columnsNear(minX + 0.5, maxX - 0.5, x0).filter((x) => busCost(x) === 0);
+    const free = frees.find((x) => busPts(x).every((pts) => tight(net, pts) === 0)) ?? frees[0];
     if (free !== undefined) {
       bus(free);
       continue;
@@ -463,8 +506,10 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       const cols = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, xi);
       let best: { cost: number; pts: XY[] } = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
       for (const x of cols) {
-        const cost = xSpan(net, a.y, a.x, x) + ySpan(net, x, a.y, b.y) + xSpan(net, b.y, x, b.x);
-        if (cost < best.cost) best = { cost, pts: [a, { x, y: a.y }, { x, y: b.y }, b] };
+        let cost = xSpan(net, a.y, a.x, x) + ySpan(net, x, a.y, b.y) + xSpan(net, b.y, x, b.x);
+        const pts = [a, { x, y: a.y }, { x, y: b.y }, b];
+        if (cost < best.cost) cost += tight(net, pts);
+        if (cost < best.cost) best = { cost, pts };
         if (cost === 0) break;
       }
       if (best.cost > 0) {
@@ -506,7 +551,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
               obs.v(x1, a.y, y) +
               obs.h(y, x1, x2) +
               obs.v(x2, y, b.y) +
-              obs.h(b.y, x2, b.x);
+              obs.h(b.y, x2, b.x) +
+              tight(net, [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b]);
             if (cost < best.cost) best = { cost, x1, x2, y };
             if (cost === 0) break search;
           }
@@ -689,6 +735,22 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
   );
 }
 
+/** Crossings so close to a corner that the bridge has to merge with it: corner x and crossing x. */
+export function tightCrossings(routes: XY[][], nets: string[], h = HOP, r = CORNER): { corner: number; x: number }[] {
+  const lines = routes.map((pts, i) => ({ pts, net: nets[i] }));
+  const hops = findHops(lines, h, r);
+  const out: { corner: number; x: number }[] = [];
+  lines.forEach(({ pts }, i) =>
+    hops[i].forEach((xs, s) => {
+      const [a, b] = [pts[s], pts[s + 1]];
+      for (const x of xs)
+        if (s > 0 && Math.abs(x - a.x) < r + h) out.push({ corner: a.x, x });
+        else if (s + 1 < pts.length - 1 && Math.abs(b.x - x) < r + h) out.push({ corner: b.x, x });
+    }),
+  );
+  return out;
+}
+
 /**
  * SVG path through ``pts`` with rounded corners (radius limited by segment lengths) and optional hops.
  * Corners at points in ``sharp`` (``"x,y"``, e.g. junction dots) stay square so branches meet the dot exactly.
@@ -738,7 +800,7 @@ interface HopDraw {
 
 /**
  * How each hop is drawn. A hop closer than ``r + h`` to a corner merges with it: the arc starts
- * (or ends) right at the corner, as a half ellipse that continues the vertical smoothly, bulging the
+ * (or ends) right at the corner, as a half circle that continues the vertical smoothly, bulging the
  * way the vertical runs. Such corners (``merged``, point index) are not rounded.
  */
 function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number): { segs: HopDraw[][]; merged: Set<number> } {
@@ -757,15 +819,14 @@ function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number
         const up = clean[seg - 1].y > a.y; // the vertical comes up into the corner
         const to = x + dir * h;
         merged.add(seg);
-        out.push({ x, lead: `L${a.x} ${a.y}`, from: a, rx: Math.abs(to - a.x) / 2, ry: h, sweep: sweepFor(up), arc: "" });
-        const o = out[out.length - 1];
-        o.arc = `A${o.rx} ${h} 0 0 ${o.sweep} ${to} ${a.y}`;
+        const rx = Math.abs(to - a.x) / 2;
+        out.push({ x, lead: `L${a.x} ${a.y}`, from: a, rx, ry: rx, sweep: sweepFor(up), arc: `A${rx} ${rx} 0 0 ${sweepFor(up)} ${to} ${a.y}` });
       } else if (atEnd) {
         const up = clean[seg + 2].y < b.y; // the vertical leaves the corner upwards
         const from = { x: x - dir * h, y: a.y };
         merged.add(seg + 1);
         const rx = Math.abs(b.x - from.x) / 2;
-        out.push({ x, lead: `L${from.x} ${from.y}`, from, rx, ry: h, sweep: sweepFor(up), arc: `A${rx} ${h} 0 0 ${sweepFor(up)} ${b.x} ${b.y}` });
+        out.push({ x, lead: `L${from.x} ${from.y}`, from, rx, ry: rx, sweep: sweepFor(up), arc: `A${rx} ${rx} 0 0 ${sweepFor(up)} ${b.x} ${b.y}` });
       } else {
         const from = { x: x - dir * h, y: a.y };
         out.push({ x, lead: `L${from.x} ${from.y}`, from, rx: h, ry: h, sweep: sweepFor(true), arc: `A${h} ${h} 0 0 ${sweepFor(true)} ${x + dir * h} ${a.y}` });

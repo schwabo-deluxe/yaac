@@ -383,8 +383,8 @@ describe("wire hops", () => {
     const hops = findHops([w, v]);
     expect(hops[0]).toEqual([[], [], [108]]);
     const d = roundedPath(w.pts, 6, hops[0]);
-    expect(d).toContain("L100 50L100 50A6.5 5 0 0 1 113 50L200 50");
-    expect(hopArcs(w.pts, hops[0])).toBe("M100 50A6.5 5 0 0 1 113 50");
+    expect(d).toContain("L100 50L100 50A6.5 6.5 0 0 1 113 50L200 50");
+    expect(hopArcs(w.pts, hops[0])).toBe("M100 50A6.5 6.5 0 0 1 113 50");
   });
   it("keeps corners at junction points square", async () => {
     const { roundedPath } = await import("../src/model/geometry");
@@ -409,7 +409,7 @@ describe("wire lanes", () => {
       { a: { x: 0, y: 0 }, b: { x: 200, y: 120 }, net: "a" },
     ]).routes;
     expect(r[0][1].x).toBe(100);
-    expect(r[1][1].x).toBe(110);
+    expect(r[1][1].x).toBe(90) // left of net a: no crossing at all (110 would cross right next to its corners);
     expect(r[2][1].x).toBe(100);
   });
 

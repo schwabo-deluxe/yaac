@@ -20,7 +20,7 @@
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 
 ### Fixed
-- A wire crossing another one right next to a corner now gets its bridge too: the bridge merges with the corner and continues the vertical as one arc.
+- A wire crossing another one right next to a corner now gets its bridge too: the bridge merges with the corner and continues the vertical as a half circle. Automatic routing avoids such crossings where another lane is free, and Arrange opens a little room for them.
 - A highlighted (hovered) wire is drawn thick across its bridges too, and the shadow under a bridge no longer cuts notches into the highlighted wire.
 - The grips of a selected wire that detours forward around blocks move it again (middle segment and both verticals).
 - Comments under blocks are word-wrapped (up to 6 lines of about 34 characters) instead of being cut off after 40 characters.
