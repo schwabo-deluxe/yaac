@@ -9,6 +9,7 @@ import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type Hand
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
+import "../widgets/yaac-combo";
 import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
@@ -113,6 +114,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const v = this.raw[f.key];
     const disabled = f.input && this.wired.has(f.key);
     const text = (e: Event) => this.set(f.key, (e.target as HTMLInputElement).value);
+    const combo = (e: CustomEvent<{ value: string }>) => this.set(f.key, e.detail.value);
     if (f.kind === "entity") {
       return html`<yaac-entity-picker .value=${String(v)} .states=${this.states} .entityRole=${entityRole(this.entry, f.key)}
         @change=${(e: CustomEvent<{ value: string }>) => this.set(f.key, e.detail.value)}></yaac-entity-picker>`;
@@ -132,14 +134,10 @@ export class YaacBlockDialog extends YaacDialogBase {
         <option value="true" ?selected=${v === "true"}>${t("1 (on)")}</option></select>`;
     }
     if (this.entry.category === "ref" && f.key === "name") {
-      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="refnames"
-          placeholder=${t("e.g. setpoint_living")} .value=${String(v)} @input=${text} />
-        <datalist id="refnames">${this.refNames.map((a) => html`<option value=${a}></option>`)}</datalist>`;
+      return html`<yaac-combo placeholder=${t("e.g. setpoint_living")} .value=${String(v)} .options=${this.refNames} @change=${combo}></yaac-combo>`;
     }
     if (f.kind === "text" && f.meta.suggest?.length) {
-      const list = `sg-${f.key}`;
-      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list=${list} .value=${String(v)} @input=${text} />
-        <datalist id=${list}>${f.meta.suggest.map((a) => html`<option value=${a}></option>`)}</datalist>`;
+      return html`<yaac-combo .value=${String(v)} .options=${f.meta.suggest} @change=${combo}></yaac-combo>`;
     }
     if (f.kind === "text" && f.key === "PROGRAM") {
       const rows = parseProgram(String(v));
@@ -160,8 +158,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     if (f.kind === "text" && f.key === "attribute") {
       const entity = String(this.raw.entity_id ?? "");
-      return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="attrs" .value=${String(v)} placeholder=${t("empty = state")} @input=${text} />
-        <datalist id="attrs">${attributeNames(this.states, entity).map((a) => html`<option value=${a}></option>`)}</datalist>`;
+      return html`<yaac-combo .value=${String(v)} placeholder=${t("empty = state")} .options=${attributeNames(this.states, entity)} @change=${combo}></yaac-combo>`;
     }
     const placeholder =
       f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" ? t("Default {value}", { value: formatValue(f.default) }) : "";

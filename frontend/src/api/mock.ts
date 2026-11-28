@@ -106,6 +106,16 @@ export class MockApi implements YaacApi {
     p.enabled = enabled;
     return this.summary(p);
   }
+  async setPlanMeta(id: string, meta: { name?: string; group?: string }) {
+    const p = this.find(id);
+    if (meta.name !== undefined) {
+      if (!meta.name.trim()) throw new ApiError("invalid_plan", "name must not be empty");
+      p.name = meta.name.trim();
+    }
+    if (meta.group !== undefined) p.group = meta.group.trim() || undefined;
+    p.rev += 1;
+    return this.summary(p);
+  }
 
   /** Simulated snapshot: BOOL outputs blink, numbers follow a sine; forces override. */
   snapshot(id: string): LiveMessage {

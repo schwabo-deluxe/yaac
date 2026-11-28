@@ -114,6 +114,21 @@ def ws_enable(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], mgr.set_enabled(msg["plan_id"], msg["enabled"]).summary())
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/plans/meta",
+        vol.Required("plan_id"): str,
+        vol.Optional("name"): str,
+        vol.Optional("group"): str,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_meta(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    state = mgr.set_meta(msg["plan_id"], msg.get("name"), msg.get("group"))
+    conn.send_result(msg["id"], state.summary())
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/refs"})
 @websocket_api.require_admin
 @_guard
@@ -442,6 +457,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_save,
         ws_delete,
         ws_enable,
+        ws_meta,
         ws_catalog,
         ws_force,
         ws_hand,

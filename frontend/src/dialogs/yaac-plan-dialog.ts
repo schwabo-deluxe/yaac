@@ -8,6 +8,7 @@ import { DEFAULT_GROUP } from "../model/sheets";
 import type { PlanData } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
+import "../widgets/yaac-combo";
 
 export class YaacPlanDialog extends YaacDialogBase {
   @property({ attribute: false }) plan!: PlanData;
@@ -70,9 +71,8 @@ export class YaacPlanDialog extends YaacDialogBase {
             <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${errors.name ? "bad" : ""} .value=${this.name} @input=${text((v) => (this.name = v))} />
             ${errors.name ? html`<div class="err">${errors.name}</div>` : nothing}</div></div>
           <div class="row"><label>${t("Group")}</label><div>
-            <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" list="yaac-groups"
-              placeholder=${t(DEFAULT_GROUP)} .value=${this.group} @input=${text((v) => (this.group = v))} />
-            <datalist id="yaac-groups">${this.groups.map((g) => html`<option value=${g}></option>`)}</datalist></div></div>
+            <yaac-combo placeholder=${t(DEFAULT_GROUP)} .value=${this.group} .options=${this.groups}
+              @change=${(e: CustomEvent<{ value: string }>) => (this.group = e.detail.value)}></yaac-combo></div></div>
           <div class="row"><label>${t("Mode")}</label><div>
             <select .value=${this.mode} @change=${text((v) => (this.mode = v as PlanData["mode"]))}>
               <option value="event" ?selected=${this.mode === "event"}>${t("Event")}</option>

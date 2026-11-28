@@ -152,6 +152,27 @@ def test_new_plan_starts_disabled_and_runs_when_enabled() -> None:
     assert "p" in changes
 
 
+def test_set_meta_renames_and_moves_without_restart() -> None:
+    mgr, io, clock, changes = setup()
+    io.states[SRC] = "10"
+    mgr.start()
+    mgr.save(ramp_plan())
+    mgr.set_enabled("p", True)
+    rt = mgr.get("p").runtime
+    changes.clear()
+    state = mgr.set_meta("p", name=" Neu ", group="Räume")
+    assert state.runtime is rt and state.status == "running"
+    assert (state.data["name"], state.data["group"], state.data["rev"]) == ("Neu", "Räume", 2)
+    assert state.summary()["group"] == "Räume" and "p" in changes
+    state = mgr.set_meta("p", group="")
+    assert "group" not in state.data and state.data["name"] == "Neu"
+    with pytest.raises(ValidationError):
+        mgr.set_meta("p", name="  ")
+    with pytest.raises(ConflictError):
+        mgr.save({**ramp_plan(), "name": "old"}, rev=2)  # an editor holding rev 2 must reload
+    assert mgr.save(ramp_plan(), rev=3).data["rev"] == 4
+
+
 def test_no_write_while_input_unavailable_at_start() -> None:
     mgr, io, clock, _ = setup()
     mgr.load([{**ramp_plan(), "enabled": True}])

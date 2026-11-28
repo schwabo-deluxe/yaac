@@ -103,6 +103,18 @@ async def test_plan_via_websocket_runs(
     msg = await ws.receive_json()
     assert msg["error"]["code"] == "invalid_plan"
 
+    await ws.send_json(
+        {"id": 7, "type": "yaac/plans/meta", "plan_id": "ramp", "name": "Rampe", "group": "Test"}
+    )
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert (msg["result"]["name"], msg["result"]["group"], msg["result"]["rev"]) == (
+        "Rampe",
+        "Test",
+        2,
+    )
+    assert msg["result"]["status"] == "running"
+
 
 async def test_live_and_force(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)

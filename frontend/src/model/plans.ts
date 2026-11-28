@@ -23,8 +23,8 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
 /** Copy of a plan under a new id/name; unsaved (rev 0) and disabled. */
 export function duplicatePlan(plan: PlanData, taken: Iterable<string>): PlanData {
   const copy = structuredClone(plan);
-  copy.id = uniqueId(`${plan.id}_kopie`, taken);
-  copy.name = `${plan.name || plan.id} (Kopie)`;
+  copy.id = uniqueId(`${plan.id}_copy`, taken);
+  copy.name = t("{name} (copy)", { name: plan.name || plan.id });
   copy.rev = 0;
   copy.enabled = false;
   return copy;

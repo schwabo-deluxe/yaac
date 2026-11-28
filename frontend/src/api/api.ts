@@ -30,6 +30,8 @@ export interface YaacApi {
   savePlan(plan: PlanData, rev: number): Promise<PlanSummary & { plan: PlanData }>;
   deletePlan(id: string): Promise<void>;
   enablePlan(id: string, enabled: boolean): Promise<PlanSummary>;
+  /** Rename or move a saved plan to another group without restarting it (bumps rev). */
+  setPlanMeta(id: string, meta: { name?: string; group?: string }): Promise<PlanSummary>;
   /** Live values of a running plan; resolves to the unsubscribe function. */
   subscribeLive(id: string, cb: (msg: LiveMessage) => void): Promise<() => void>;
   /** Hold an output at ``value``; ``null`` releases it. Resolves to the active forces. */
@@ -98,6 +100,9 @@ export class HassApi implements YaacApi {
   }
   enablePlan(id: string, enabled: boolean) {
     return this.ws<PlanSummary>({ type: "yaac/plans/enable", plan_id: id, enabled });
+  }
+  setPlanMeta(id: string, meta: { name?: string; group?: string }) {
+    return this.ws<PlanSummary>({ type: "yaac/plans/meta", plan_id: id, ...meta });
   }
   async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
     if (!this.hass.connection) throw new ApiError("unsupported", "Keine Websocket-Verbindung");

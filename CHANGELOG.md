@@ -7,8 +7,11 @@
 - **Templates** (built-in snippets, read-only): presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally plus falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation. Library section "Templates", texts and comments in English/German.
 - Blocks with an `entity_id` parameter but no entity are marked red ("no entity"); the insert message counts them.
 - `SUN` block: new `AZ` output (sun azimuth, ° from north).
+- Navigator: drag plans between groups (or onto a new group); context menu for plans (open, rename, settings, copy, export, enable/disable, delete), groups (new plan here, rename group) and the empty area (new plan, import); double-click renames. ws `yaac/plans/meta` renames/moves without restarting the plan.
 
 ### Changed
+- Suggestion fields (group, reference name, attribute, text suggestions) use a styled, filterable dropdown instead of the browser datalist.
+- Plan copies are named “… (copy)” / id `…_copy` (German UI: “(Kopie)”).
 - `PT1`: without `init` the output now starts at the first input value (as documented) instead of 0; set `init` explicitly for a start value.
 - English is now the primary language of the UI, block texts and docs; German is the secondary language.
 

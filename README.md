@@ -13,7 +13,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "HAND"). Optionally controllable from HA: `switch` "… Hand" and `number`/`switch` "… Handwert". A force takes precedence over manual mode.
 - **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
-- **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible); signals cross sheets and plans via named page references.
+- **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references.
 - **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
 - **Templates:** ready-made snippets shipped with YAAC (presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally confirmed by falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
 - **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
@@ -80,6 +80,8 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 ### Groups, plans, sheets, page references
 
 The navigator on the left shows **group ▸ plan ▸ sheets**. The group is set in the plan settings (e.g. "Globale Regelungen", "Raumregelung"). A plan runs on its own; its sheets are just pages for structure.
+
+Drag a plan onto another group to move it (or onto "new group" at the bottom). Right-click a plan for open, rename (also double-click), settings, copy, export, enable/disable and delete; right-click a group for a new plan in it or to rename the group; right-click the empty area for a new plan or import. Renaming and moving do not restart a running plan.
 
 Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) publishes a value under a name, every `REF_IN` (`|>---`) with the same name receives it. A name may have only one `REF_OUT`. If no source is running, the input is invalid.
 

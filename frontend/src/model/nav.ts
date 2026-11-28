@@ -1,0 +1,69 @@
+/** Navigator operations (move between groups, rename, context menu entries). Pure, no rendering. */
+
+import { DEFAULT_GROUP } from "./sheets";
+import type { PlanSummary } from "./types";
+
+/** Stored group value of a navigator group: the default group is stored as "". */
+export function storedGroup(group: string): string {
+  const g = group.trim();
+  return g === DEFAULT_GROUP ? "" : g;
+}
+
+/** Group a plan is shown in. */
+export function shownGroup(p: Pick<PlanSummary, "group">): string {
+  return p.group?.trim() || DEFAULT_GROUP;
+}
+
+/** New stored group when ``plan`` is dropped on ``target``, or null if nothing changes. */
+export function dropTarget(plan: Pick<PlanSummary, "group">, target: string): string | null {
+  return shownGroup(plan) === (target.trim() || DEFAULT_GROUP) ? null : storedGroup(target);
+}
+
+/** Ids of the plans to move when group ``from`` is renamed to ``to`` (empty if no change). */
+export function groupRenameIds(plans: PlanSummary[], from: string, to: string): string[] {
+  if (!to.trim() || shownGroup({ group: to }) === from) return [];
+  return plans.filter((p) => shownGroup(p) === from).map((p) => p.id);
+}
+
+export type NavAction = "open" | "rename" | "settings" | "duplicate" | "export" | "enable" | "disable" | "delete"
+  | "new" | "import" | "rename-group";
+
+export interface NavMenuItem {
+  action: NavAction;
+  label: string;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+export type NavTarget =
+  | { kind: "plan"; plan: PlanSummary; current: boolean; saved: boolean; online: boolean }
+  | { kind: "group"; group: string }
+  | { kind: "empty" };
+
+/** Context menu entries (English labels; translate with ``t``). ``null`` = separator. */
+export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
+  if (target.kind === "plan") {
+    const { plan, current, saved, online } = target;
+    return [
+      { action: "open", label: "Open", disabled: current },
+      { action: "rename", label: "Rename" },
+      { action: "settings", label: "Plan settings…", disabled: online && current },
+      null,
+      { action: "duplicate", label: "Create copy" },
+      { action: "export", label: "Export as JSON", disabled: !saved && !current },
+      saved ? (plan.enabled ? { action: "disable", label: "Disable" } : { action: "enable", label: "Enable" }) : null,
+      null,
+      { action: "delete", label: saved ? "Delete" : "Discard", danger: true, disabled: online && current },
+    ].filter((x, i, a) => x !== null || (i > 0 && a[i - 1] !== null)) as (NavMenuItem | null)[];
+  }
+  if (target.kind === "group") {
+    return [
+      { action: "new", label: "New plan in this group" },
+      { action: "rename-group", label: "Rename group", disabled: target.group === DEFAULT_GROUP },
+    ];
+  }
+  return [
+    { action: "new", label: "New plan" },
+    { action: "import", label: "Import JSON…" },
+  ];
+}

@@ -469,6 +469,32 @@ class Manager:
         self._changed(state)
         return state
 
+    def set_meta(
+        self, plan_id: str, name: str | None = None, group: str | None = None
+    ) -> PlanState:
+        """Rename a plan or move it to another group without restarting it (rev + 1)."""
+        state = self.get(plan_id)
+        if name is not None:
+            if not name.strip():
+                raise ValidationError(["name must not be empty"])
+            state.data["name"] = name.strip()
+            if state.plan is not None:
+                state.plan.name = name.strip()
+        if group is not None:
+            g = group.strip()
+            if g:
+                state.data["group"] = g
+            else:
+                state.data.pop("group", None)
+            if state.plan is not None:
+                state.plan.group = g
+        rev = int(state.data.get("rev", 0)) + 1
+        state.data["rev"] = rev
+        if state.plan is not None:
+            state.plan.rev = rev
+        self._changed(state)
+        return state
+
     def reload(self, plans: list[dict[str, Any]]) -> None:
         self.stop()
         self.plans.clear()

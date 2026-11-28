@@ -17,9 +17,9 @@ describe("plans", () => {
   });
 
   it("duplicates as new disabled plan", () => {
-    const d = duplicatePlan(plan, ["heizung", "heizung_kopie"]);
-    expect(d.id).toBe("heizung_kopie_2");
-    expect(d.name).toBe("Heizung WZ (Kopie)");
+    const d = duplicatePlan(plan, ["heizung", "heizung_copy"]);
+    expect(d.id).toBe("heizung_copy_2");
+    expect(d.name).toBe("Heizung WZ (copy)");
     expect([d.rev, d.enabled]).toEqual([0, false]);
     d.blocks[0].x = 99;
     expect(plan.blocks[0].x).toBe(0);
