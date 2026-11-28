@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { catalogMap } from "../src/model/plan-model";
+import { catalogMap, PlanModel } from "../src/model/plan-model";
+import { arrangeVariants } from "../src/model/layout";
 import { blockRect, labelBox, ports } from "../src/model/geometry";
 import { emptyPlan } from "../src/model/types";
 
@@ -84,5 +85,33 @@ describe("arrange with notes and comments", () => {
       const R = box(r);
       expect(R.x - R.ext).toBeGreaterThanOrEqual(L.x + L.w + L.ext);
     }
+  });
+});
+
+describe("arrange in rows", () => {
+  it("breaks a too wide chain: the feeding group starts a new row on the left", () => {
+    const p = emptyPlan("p", "P");
+    const B = (id: string, type: string) => ({ id, type, x: 0, y: 0, params: {} });
+    p.blocks = [B("s1", "IN_REAL"), B("s2", "IN_REAL"), B("s3", "IN_REAL"), B("sel", "SEL"), B("out", "OUT_REAL")];
+    for (let i = 1; i <= 7; i++) p.blocks.push(B(`p${i}`, "PT1"), B(`a${i}`, i === 1 ? "SEL" : "ADD"));
+    p.wires = [
+      { from: ["s1", "OUT"], to: ["sel", "IN0"] },
+      { from: ["sel", "OUT"], to: ["out", "IN"] },
+      { from: ["a7", "OUT"], to: ["sel", "K"] },
+      { from: ["s2", "OUT"], to: ["p1", "IN"] },
+      { from: ["s3", "OUT"], to: ["a1", "IN0"] },
+      { from: ["p7", "OUT"], to: ["a1", "K"] }, // control input: the p chain is its own group
+    ];
+    for (let i = 2; i <= 7; i++)
+      p.wires.push({ from: [`p${i - 1}`, "OUT"], to: [`p${i}`, "IN"] }, { from: [`a${i - 1}`, "OUT"], to: [`a${i}`, "IN1"] });
+    const m = new PlanModel(p, cat);
+    const [rows, flat] = arrangeVariants(p.blocks, p.wires, m);
+    expect(rows.name).toBe("Signal flow, rows");
+    expect(flat.name).toBe("Signal flow");
+    const right = (v: typeof rows) => Math.max(...[...v.pos.values()].map((q) => q.x));
+    expect(right(rows)).toBeLessThan(right(flat) * 0.75);
+    expect(rows.pos.get("p7")!.x).toBeGreaterThan(rows.pos.get("a1")!.x); // backward wire into the a-row
+    expect(rows.pos.get("p1")!.y).toBeGreaterThan(rows.pos.get("a1")!.y); // own row below
+    expect(flat.pos.get("p7")!.x).toBeLessThan(flat.pos.get("a1")!.x);
   });
 });

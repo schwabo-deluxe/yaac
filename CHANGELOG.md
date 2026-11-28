@@ -6,6 +6,7 @@
 - Backward wires: both vertical segments (next to the output and next to the input) get a grip as well and can be dragged sideways; double-click = automatic. Stored per wire as `xa` / `xb`; the segment next to the output stays right of it, the one next to the input left of it.
 
 ### Changed
+- Arrange: new first variant "Signal flow, rows" for sheets wider than about 1600 px: the group of blocks that makes the chain too long (a lane plus the lanes feeding it) starts its own row on the left and feeds the rest with backward wires, like a hand-drawn sheet.
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 
 ## [0.11.1] – 2026-11-28

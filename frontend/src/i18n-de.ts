@@ -197,6 +197,7 @@ export const DE: Record<string, string> = {
   "Shown below the block": "Wird unter dem Baustein angezeigt",
   "Signal flow": "Signalfluss",
   "Signal flow, compact": "Signalfluss, eng",
+  "Signal flow, rows": "Signalfluss, in Reihen",
   "Signal flow, wide": "Signalfluss, weit",
   "Snippet from {n} blocks – name:": "Snippet aus {n} Bausteinen – Name:",
   "Snippet “{name}”": "Snippet „{name}“",

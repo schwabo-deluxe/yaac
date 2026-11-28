@@ -21,9 +21,15 @@ interface Options {
   vgap: number;
   /** Skip control inputs (selector, reset, …) when choosing the straight-through input. */
   skipControl: boolean;
+  /** Break chains that get too wide: the next group of blocks starts a new row on the left. */
+  wrap?: boolean;
 }
 
+/** Sheets wider than this get wrapped into rows (``wrap`` variant). */
+const WRAP_WIDTH = 1600;
+
 const VARIANTS: Options[] = [
+  { name: "Signal flow, rows", gap: 60, vgap: 40, skipControl: true, wrap: true },
   { name: "Signal flow", gap: 60, vgap: 40, skipControl: true },
   { name: "Signal flow, wide", gap: 100, vgap: 60, skipControl: true },
   { name: "Signal flow, compact", gap: 40, vgap: 20, skipControl: true },
@@ -111,12 +117,52 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
   };
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
-  const x = new Map(blocks.map((b) => [b.id, 0]));
   const step = (id: string, n: string) => size(id).w + Math.max(o.gap, ext(id) + ext(n) + 20);
-  for (const id of topo) for (const n of dag.get(id)!) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
-  const right = Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap));
-  for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
+  /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
+  const columns = (cut: Set<string>) => {
+    const x = new Map(blocks.map((b) => [b.id, 0]));
+    for (const id of topo)
+      for (const n of dag.get(id)!) if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
+    const right = Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap));
+    for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
+    return { x, width: Math.max(0, ...blocks.map((b) => x.get(b.id)! + size(b.id).w)) };
+  };
+  let cols = columns(new Set());
+  if (o.wrap && cols.width > WRAP_WIDTH) {
+    // a group = one lane plus the lanes that feed it; cutting the group's links to the rest lets the
+    // group start on the left in its own rows (it feeds the rest with backward wires). Greedy: cut the
+    // group that narrows the sheet most, while the sheet is too wide.
+    const ancestors = (id: string, acc: Set<string>) => {
+      for (const p of preds.get(id)!) if (!acc.has(p)) { acc.add(p); ancestors(p, acc); }
+      return acc;
+    };
+    const groups = new Map<string, string[]>();
+    for (let l = 0; l < lanes; l++) {
+      const anc = new Set<string>();
+      for (const b of blocks) if (lane.get(b.id) === l) ancestors(b.id, anc);
+      const ls = new Set([l, ...[...anc].filter((a) => !isSource(a)).map((a) => lane.get(a)!)]);
+      const links: string[] = [];
+      for (const [id, ns] of dag) for (const n of ns) if (ls.has(lane.get(id)!) && !ls.has(lane.get(n)!)) links.push(`${id}>${n}`);
+      if (links.length) groups.set([...ls].sort().join(","), links);
+    }
+    const cut = new Set<string>();
+    for (let k = 0; k < 6 && cols.width > WRAP_WIDTH; k++) {
+      let best: { links: string[]; c: typeof cols } | null = null;
+      for (const links of groups.values()) {
+        if (links.every((e) => cut.has(e))) continue;
+        const next = new Set([...cut, ...links]);
+        // never cut every input of a block: it would lose its place in the flow
+        if (blocks.some((b) => preds.get(b.id)!.size && [...preds.get(b.id)!].every((p) => next.has(`${p}>${b.id}`)))) continue;
+        const c = columns(next);
+        if (!best || c.width < best.c.width) best = { links, c };
+      }
+      if (!best || best.c.width > cols.width * 0.9) break;
+      best.links.forEach((e) => cut.add(e));
+      cols = best.c;
+    }
+  }
+  const x = cols.x;
 
   // y: inside a lane, line up each straight input with its predecessor's output; then drop the lane
   // as high as it fits below the lanes already placed
