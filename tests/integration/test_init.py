@@ -283,12 +283,14 @@ async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.dwd_strahlung", "0", {"data": data})
     got: list[Any] = []
     req = SeriesRequest("sensor.dwd_strahlung", "temperature", "", 0, 24)
-    HassIO(hass).fetch_hourly(req, got.append)
+    HassIO(hass).fetch_hourly(req, lambda v, o: got.append(v))
     await hass.async_block_till_done()
     assert got == [[float(h) for h in range(24)]]
 
     got.clear()
-    HassIO(hass).fetch_hourly(SeriesRequest("sensor.missing", "", "", 0, 24), got.append)
+    HassIO(hass).fetch_hourly(
+        SeriesRequest("sensor.missing", "", "", 0, 24), lambda v, o: got.append(v)
+    )
     await hass.async_block_till_done()
     assert got == [None]
 
@@ -320,13 +322,13 @@ async def test_forecast_from_solar_sensors(hass: HomeAssistant) -> None:
         SeriesRequest(
             "sensor.solcast_today", "", "", 0, 4, more_entities=("sensor.solcast_tomorrow",)
         ),
-        got.append,
+        lambda v, o: got.append(v),
     )
     io.fetch_hourly(
         SeriesRequest("sensor.solcast_today", "", "", 0, 4, attribute="detailedForecast"),
-        got.append,
+        lambda v, o: got.append(v),
     )
-    io.fetch_hourly(SeriesRequest("sensor.om_today", "", "", 0, 3), got.append)
+    io.fetch_hourly(SeriesRequest("sensor.om_today", "", "", 0, 3), lambda v, o: got.append(v))
     await hass.async_block_till_done()
     assert got == [[0.0, 1.0, 2.0, 3.0], [1.0, 1.0], [150.0, 550.0]]
 
@@ -352,9 +354,9 @@ async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
     )
     got: list[Any] = []
     req = SeriesRequest("weather.dwd", "temperature", "", 0, 3, "sun_irradiance", 0.0125)
-    HassIO(hass).fetch_hourly(req, got.append)
+    HassIO(hass).fetch_hourly(req, lambda v, o: got.append((v, o)))
     await hass.async_block_till_done()
-    assert got == [[20.0, 21.25, 22.5]]
+    assert got == [([20.0, 20.0, 20.0], [0.0, 1.25, 2.5])]
 
 
 async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:

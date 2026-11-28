@@ -20,12 +20,15 @@ class ForecastIO(FakeIO):
         super().__init__()
         self.requests: list[SeriesRequest] = []
         self.reply: list[float] | None = None
+        self.offsets: list[float] | None = None
 
     def fetch_hourly(
-        self, request: SeriesRequest, done: Callable[[list[float] | None], None]
+        self,
+        request: SeriesRequest,
+        done: Callable[[list[float] | None, list[float] | None], None],
     ) -> None:
         self.requests.append(request)
-        done(self.reply)
+        done(self.reply, self.offsets)
 
 
 def forecast_plan(**params: Any) -> dict[str, Any]:
@@ -130,12 +133,16 @@ def test_forecast_values_solar_correction() -> None:
     ]
     ts = lambda raw: float(raw) if raw else None  # noqa: E731
     req = SeriesRequest("weather.dwd", "temperature", "", 0, 4, "sun_irradiance", 0.0125)
-    assert forecast_values(entries, req, now, "temperature", ts, solar=True) == [30.0, 22.0, 24.0]
-    assert forecast_values(entries, req, now, "temperature", ts, solar=False) == [20.0, 22.0, 24.0]
+    base = [20.0, 22.0, 24.0]
+    assert forecast_values(entries, req, now, "temperature", ts, solar=True) == (
+        base,
+        [10.0, 0.0, 0.0],
+    )
+    assert forecast_values(entries, req, now, "temperature", ts, solar=False) == (base, [0.0] * 3)
     off = SeriesRequest("weather.dwd", "temperature", "", 0, 4, "sun_irradiance", 0.0)
-    assert forecast_values(entries, off, now, "temperature", ts, solar=True) == [20.0, 22.0, 24.0]
+    assert forecast_values(entries, off, now, "temperature", ts, solar=True) == (base, [0.0] * 3)
     assert forecast_values(entries, SeriesRequest("w", "temperature", "", 0, 1, "", 0.0), now,
-                           "temperature", ts, solar=True) == [20.0]  # fmt: skip
+                           "temperature", ts, solar=True) == ([20.0], [0.0])  # fmt: skip
 
 
 def test_forecast_request_carries_solar_params() -> None:
@@ -161,7 +168,7 @@ def test_compass_directions_and_circular_mean() -> None:
         for h, v in enumerate(("NW", 350.0, "10", "N", "x"))
     ]
     req = SeriesRequest("weather.dwd", "wind_bearing", "", 0, 5)
-    vals = forecast_values(entries, req, now, "wind_bearing", float, solar=False)
+    vals, _ = forecast_values(entries, req, now, "wind_bearing", float, solar=False)
     assert vals == [315.0, 350.0, 10.0, 0.0]
     assert aggregate([350.0, 10.0], "mean", angle=True) == 0.0
     assert aggregate([80.0, 100.0], "mean", angle=True) == 90.0
@@ -212,3 +219,32 @@ def test_forecast_request_carries_sensor_params() -> None:
     clock.advance(0)
     assert io.requests[-1].attribute == "detailedHourly"
     assert io.requests[-1].more_entities == ("sensor.b", "sensor.c")
+
+
+def test_forecast_outputs_with_and_without_sun() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    io.reply, io.offsets = [10.0, 20.0, 30.0, 0.0], [0.0, 3.0, 6.0, 1.0]
+    mgr.load([forecast_plan(solar_factor=0.01)])
+    mgr.start()
+    clock.advance(0)
+    rt = mgr.get("f").runtime
+    assert rt is not None
+    out = {p: rt.get_output("fc", p) for p in ("OUT", "BASE", "SUN")}
+    assert out == {"OUT": 17.5, "BASE": 15.0, "SUN": 2.5}
+    io.reply = None  # failure: all three hold
+    clock.advance(3600)
+    assert {p: rt.get_output("fc", p) for p in ("OUT", "BASE", "SUN")} == out
+    assert rt.get_output("fc", "VALID") is False
+    # median: SUN is the shift of the result, not the median of the offsets
+    io.reply, io.offsets = [10.0, 11.0, 30.0], [0.0, 0.0, 5.0]
+    mgr.load([forecast_plan(function="median")])
+    mgr.start()
+    clock.advance(0)
+    rt = mgr.get("f").runtime
+    assert rt is not None
+    assert [rt.get_output("fc", p) for p in ("OUT", "BASE", "SUN")] == [11.0, 11.0, 0.0]
+    # no offsets (plain list, e.g. replay): SUN 0
+    io.reply, io.offsets = [4.0, 6.0], None
+    clock.advance(3600)
+    assert [rt.get_output("fc", p) for p in ("OUT", "BASE", "SUN")] == [5.0, 5.0, 0.0]

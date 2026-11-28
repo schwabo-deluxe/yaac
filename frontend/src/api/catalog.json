@@ -576,11 +576,13 @@
   "category": "io",
   "symbol": "FC",
   "color": "#4caf50",
-  "doc": "Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``",
+  "doc": "Mean/median/min/max of hourly values: ``hours_back`` from history plus",
   "title": "Weather forecast",
   "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
   "port_desc": {
-   "OUT": "Result (holds the last value when fetching fails)",
+   "OUT": "Result including the solar correction (holds the last value when fetching fails)",
+   "BASE": "Result without the solar correction (forecast only)",
+   "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
    "N": "Number of hourly values used",
    "VALID": "True if the last fetch delivered values",
    "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute (data, detailedHourly, wh_period …)",
@@ -600,7 +602,9 @@
     "title": "Wetter-Vorhersage",
     "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
     "port_desc": {
-     "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+     "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+     "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
+     "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
      "N": "Anzahl der verwendeten Stundenwerte",
      "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
      "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut (data, detailedHourly, wh_period …)",
@@ -620,6 +624,8 @@
   "inputs": {},
   "outputs": {
    "OUT": "REAL",
+   "BASE": "REAL",
+   "SUN": "REAL",
    "N": "REAL",
    "VALID": "BOOL"
   },

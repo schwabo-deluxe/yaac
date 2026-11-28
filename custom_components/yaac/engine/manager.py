@@ -31,9 +31,15 @@ class PlanIO(Protocol):
     def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
     def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None: ...
     def fetch_hourly(
-        self, request: SeriesRequest, done: Callable[[list[float] | None], None]
+        self,
+        request: SeriesRequest,
+        done: Callable[[list[float] | None, list[float] | None], None],
     ) -> None:
-        """Fetch hourly values (history + forecast) asynchronously; ``done(None)`` on failure."""
+        """Fetch hourly values (history + forecast) asynchronously.
+
+        ``done(values, offsets)``: uncorrected values and their solar offsets (K, same
+        length; None = none); ``done(None, None)`` on failure.
+        """
 
 
 class ConflictError(Exception):
@@ -275,11 +281,11 @@ class Manager:
         timer: list[Any] = [None]
         active = [True]
 
-        def done(values: list[float] | None) -> None:
+        def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
             if not active[0] or state.runtime is not rt:
                 return
             try:
-                rt.set_input(bid, values)
+                rt.set_input(bid, None if values is None else (values, offsets))
             except EngineError as err:
                 self._fail(state, err)
 

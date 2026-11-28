@@ -93,7 +93,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly "
         "values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
         "ports": {
-            "OUT": "Result (holds the last value when fetching fails)",
+            "OUT": "Result including the solar correction (holds the last value when "
+            "fetching fails)",
+            "BASE": "Result without the solar correction (forecast only)",
+            "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
             "N": "Number of hourly values used",
             "VALID": "True if the last fetch delivered values",
             "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute "

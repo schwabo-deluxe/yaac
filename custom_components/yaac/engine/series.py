@@ -116,14 +116,16 @@ def forecast_values(
     key: str,
     parse_time: Callable[[str], float | None],
     solar: bool,
-) -> list[float]:
+) -> tuple[list[float], list[float]]:
     """Hourly forecast values from ``now`` (current hour included) for ``hours_ahead`` hours.
 
-    ``solar``: apply the irradiance correction of ``req`` (weather entities only); an entry
-    without the irradiance field counts as 0 W/m².
+    Returns ``(values, offsets)``: the uncorrected values and per hour the solar offset
+    ``solar_factor * irradiance`` (0 without ``solar`` or factor; an entry without the
+    irradiance field counts as 0 W/m²). ``solar``: weather entities only.
     """
     end = now + req.hours_ahead * HOUR
     out: list[float] = []
+    offsets: list[float] = []
     for e in entries:
         if not isinstance(e, dict):
             continue
@@ -132,10 +134,12 @@ def forecast_values(
         # the current hour's entry starts up to an hour before now
         if when is None or v is None or not now - HOUR < when < end:
             continue
+        off = 0.0
         if solar and req.solar_factor and req.solar_field:
-            v += req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
+            off = req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
         out.append(v)
-    return out[: req.hours_ahead]
+        offsets.append(off)
+    return out[: req.hours_ahead], offsets[: req.hours_ahead]
 
 
 def sensor_series(attributes: Mapping[str, Any], name: str) -> Any:

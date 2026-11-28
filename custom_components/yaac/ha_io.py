@@ -63,34 +63,42 @@ class HassIO:
         self.hass.async_create_task(self._call(domain, name, data), eager_start=True)
 
     def fetch_hourly(
-        self, request: SeriesRequest, done: Callable[[list[float] | None], None]
+        self,
+        request: SeriesRequest,
+        done: Callable[[list[float] | None, list[float] | None], None],
     ) -> None:
         async def run() -> None:
+            result: tuple[list[float], list[float]] | None
             try:
-                values = await self._hourly(request)
+                result = await self._hourly(request)
             except Exception as err:  # noqa: BLE001 - a failed fetch only invalidates the block
                 _LOGGER.warning("yaac: forecast %s failed: %s", request.entity_id, err)
-                values = None
-            done(values)
+                result = None
+            done(*(result or (None, None)))
 
         self.hass.async_create_task(run(), eager_start=True)
 
-    async def _hourly(self, req: SeriesRequest) -> list[float] | None:
+    async def _hourly(self, req: SeriesRequest) -> tuple[list[float], list[float]] | None:
+        """``(values, solar offsets)``; history hours have offset 0."""
         now = dt_util.utcnow().timestamp()
         values: list[float] = []
+        offsets: list[float] = []
         if req.hours_back <= 0 and req.hours_ahead <= 0:
-            return self._current(req)
+            cur = self._current(req)
+            return None if cur is None else (cur, [0.0])
         if req.hours_back > 0:
             past = await self._history(req, now - req.hours_back * HOUR, now)
             if not past:
                 return None
             values += past
+            offsets += [0.0] * len(past)
         if req.hours_ahead > 0:
-            ahead = await self._forecast(req, now)
+            ahead, ahead_off = await self._forecast(req, now)
             if not ahead:
                 return None
             values += ahead
-        return values
+            offsets += ahead_off
+        return values, offsets
 
     async def samples(
         self,
@@ -166,7 +174,7 @@ class HassIO:
             samples.append((st.last_updated.timestamp(), None if v is None else float(v)))
         return hourly_means(samples, start, end)
 
-    async def _forecast(self, req: SeriesRequest, now: float) -> list[float]:
+    async def _forecast(self, req: SeriesRequest, now: float) -> tuple[list[float], list[float]]:
         key = req.field
         if is_weather(req.entity_id):
             resp = await self.hass.services.async_call(
@@ -184,7 +192,8 @@ class HassIO:
             if state is not None:
                 raw = sensor_series(state.attributes, req.attribute)
                 points += series_points(raw, _timestamp)
-        return hourly_buckets(sorted(points), now, req.hours_ahead)
+        values = hourly_buckets(sorted(points), now, req.hours_ahead)
+        return values, [0.0] * len(values)
 
     async def _call(self, domain: str, name: str, data: dict[str, Any]) -> None:
         try:

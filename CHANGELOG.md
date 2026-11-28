@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `FORECAST`: new outputs `BASE` (forecast without the solar correction) and `SUN` (solar offset in K, OUT − BASE) next to `OUT` (with correction).
 - `FORECAST` reads PV forecast sensors of the Solcast and Open-Meteo Solar Forecast integrations (attributes `detailedHourly`/`detailedForecast`, `wh_period`/`watts`; dicts keyed by time as well as lists) besides DWD `data`. New params `attribute` (empty = first known one present) and `more_entities` (further sensors, e.g. the tomorrow sensor, merged by time). Sub-hourly values are averaged per hour.
 - `FORECAST`: function `median`.
 - `SOLAR_TEMP` block: temperature with solar gain, OUT = IN + K × RAD (W/m²), offset limited by MAX; unavailable RAD means no correction. For setups without a weather entity that forecasts irradiance (e.g. a radiation sensor or a second FORECAST block).

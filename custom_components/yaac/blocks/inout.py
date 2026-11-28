@@ -68,11 +68,15 @@ class InBool(_In):
 
 @register("FORECAST", "io", "FC")
 class Forecast(_In):
-    """Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``
-    from the hourly weather forecast. The manager fetches the values every
-    ``refresh_min`` minutes; ``None`` (fetch failed) -> VALID false, OUT holds."""
+    """Mean/median/min/max of hourly values: ``hours_back`` from history plus
+    ``hours_ahead`` from the hourly weather forecast. The manager fetches the values every
+    ``refresh_min`` minutes; ``None`` (fetch failed) -> VALID false, outputs hold.
 
-    outputs = {"OUT": R, "N": R, "VALID": B}
+    OUT includes the solar correction, BASE is the same aggregate without it and
+    SUN = OUT - BASE (the solar offset in K, 0 without ``solar_factor``).
+    The input is a list of values or ``(values, offsets)``."""
+
+    outputs = {"OUT": R, "BASE": R, "SUN": R, "N": R, "VALID": B}
     params = {
         "entity_id": "",
         "field": "temperature",
@@ -124,18 +128,33 @@ class Forecast(_In):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.values: list[float] | None = None
-        self.last: float | None = None
+        self.offsets: list[float] = []
+        self.last: dict[str, float | None] = {"OUT": None, "BASE": None, "SUN": None}
 
     def accept(self, value: Any) -> None:
+        offsets: Any = None
+        if isinstance(value, tuple):
+            value, offsets = value
         self.values = None if value is None else [float(v) for v in value]
+        n = len(self.values or [])
+        self.offsets = [float(o) for o in (offsets or [])][:n]
+        self.offsets += [0.0] * (n - len(self.offsets))
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
+        values = self.values or []
+        function = str(self.p["function"])
         angle = str(self.p["field"]) in ANGLE_FIELDS
-        res = aggregate(self.values or [], str(self.p["function"]), angle)
-        if res is None:
-            return {"OUT": self.last, "N": 0.0, "VALID": False}
-        self.last = res
-        return {"OUT": res, "N": float(len(self.values or [])), "VALID": True}
+        base = aggregate(values, function, angle)
+        if base is None:
+            return {**self.last, "N": 0.0, "VALID": False}
+        out = base
+        if not angle and any(self.offsets):
+            corrected = aggregate(
+                [v + o for v, o in zip(values, self.offsets, strict=True)], function
+            )
+            out = base if corrected is None else corrected
+        self.last = {"OUT": out, "BASE": base, "SUN": out - base}
+        return {**self.last, "N": float(len(values)), "VALID": True}
 
 
 class _Out(Block):

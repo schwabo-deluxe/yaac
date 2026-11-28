@@ -87,7 +87,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast "
         "(wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
         "ports": {
-            "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
+            "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn "
+            "der Abruf fehlschlägt)",
+            "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
+            "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
             "N": "Anzahl der verwendeten Stundenwerte",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
             "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut "
