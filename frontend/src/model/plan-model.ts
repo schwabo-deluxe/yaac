@@ -3,6 +3,7 @@
 import { t } from "../i18n";
 import { blockRect, intersects, type Rect } from "./geometry";
 import type { RefRename } from "./sheets";
+import { planDiff, planHash, StoredCommand, type StoredStep, type UndoStore } from "./undo-store";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
 
 export type Catalog = Map<string, CatalogEntry>;
@@ -209,17 +210,35 @@ export function sameWire(a: WireData, b: WireData): boolean {
 export class History {
   private done: Command[] = [];
   private undone: Command[] = [];
+  private store?: UndoStore;
+  private steps = new WeakMap<Command, StoredStep>();
+  private savedRev?: number;
 
   constructor(
     readonly model: PlanModel,
     readonly limit = 200,
   ) {}
 
+  /** Keep the undo steps in ``store`` and restore the ones that lead to the current plan. */
+  persist(store: UndoStore): void {
+    for (const step of store.load(this.model.plan)) {
+      const cmd = new StoredCommand(step);
+      this.steps.set(cmd, step);
+      this.done.push(cmd);
+    }
+    this.store = store;
+    this.markSaved();
+  }
+
   run(cmd: Command): void {
+    const before = this.store ? structuredClone(this.model.plan) : null;
     cmd.do(this.model);
+    if (before)
+      this.steps.set(cmd, { label: cmd.label, d: planDiff(before, this.model.plan), h: planHash(this.model.plan), t: Date.now() });
     this.done.push(cmd);
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
+    this.flush();
     this.model.changed();
   }
 
@@ -228,6 +247,7 @@ export class History {
     if (!cmd) return false;
     cmd.undo(this.model);
     this.undone.push(cmd);
+    this.flush();
     this.model.changed();
     return true;
   }
@@ -237,8 +257,22 @@ export class History {
     if (!cmd) return false;
     cmd.do(this.model);
     this.done.push(cmd);
+    this.flush();
     this.model.changed();
     return true;
+  }
+
+  /** Write the steps that lead to the current plan to the store. */
+  private flush(): void {
+    if (!this.store) return;
+    let start = this.done.length;
+    while (start > 0 && this.steps.has(this.done[start - 1])) start--;
+    const cmds = this.done.slice(start);
+    const n = this.savedAt ? cmds.indexOf(this.savedAt) + 1 : 0;
+    this.store.save(
+      cmds.map((c) => this.steps.get(c)!),
+      this.savedRev !== undefined && n ? { rev: this.savedRev, n } : undefined,
+    );
   }
 
   get canUndo(): boolean {
@@ -258,5 +292,7 @@ export class History {
 
   markSaved(): void {
     this.savedAt = this.done.at(-1);
+    this.savedRev = this.model.plan.rev;
+    this.flush();
   }
 }

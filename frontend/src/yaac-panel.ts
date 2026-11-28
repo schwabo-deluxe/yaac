@@ -1,5 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
+import { UndoStore } from "./model/undo-store";
 import { localizeCatalog, localizeSnippets, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
@@ -377,6 +378,12 @@ export class YaacPanel extends LitElement {
     this.unsub?.();
     this.dialog = null;
     ed.serverRefs = this.refs;
+    // undo survives a reload (browser storage, per plan)
+    try {
+      ed.history.persist(new UndoStore(ed.model.plan.id, localStorage));
+    } catch {
+      // no storage (private mode): undo stays in memory
+    }
     this.editor = ed;
     this.unsub = ed.onChange(() => this.requestUpdate());
     void this.updateComplete.then(() => this.canvas?.fit());

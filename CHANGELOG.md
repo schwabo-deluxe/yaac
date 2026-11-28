@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Undo survives a reload: the undo steps of each plan are kept in the browser (up to 200 steps, 30 days, the 20 most recently edited plans), so Ctrl+Z still works the next day. They are restored only if the plan was not changed elsewhere since.
 - Backward wires: both vertical segments (next to the output and next to the input) get a grip as well and can be dragged sideways; double-click = automatic. Stored per wire as `xa` / `xb`; the segment next to the output stays right of it, the one next to the input left of it.
 - Online mode: running timers (TON, TOF, TP) show their remaining time above the block and a progress bar along its bottom edge, counting down every second; the tooltip shows "remaining of PT".
 

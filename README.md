@@ -12,7 +12,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 
 ## Features
 
-- **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo, copy/paste, constants directly at inputs.
+- **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo (kept across reloads in the browser), copy/paste, constants directly at inputs.
 - **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection and sample-and-hold (`MOVE`, survives restarts), timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun with elevation/azimuth), edges, latches (RS/SR), ramp, PT1, PID, average, solar gain (`SOLAR_TEMP`), entity inputs/outputs, notes, page references.
 - **Weather forecast block (`FORECAST`):** mean / min / max / median of the hourly history plus the forecast of a weather entity, or of PV forecast sensors (Solcast, Open-Meteo Solar Forecast). Optional solar correction (K per W/m² of forecast irradiance) with separate outputs: `OUT` (with sun), `BASE` (forecast only) and `SUN` (solar offset). Wind direction accepts compass points and is averaged on the circle.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted, running timers (TON/TOF/TP) with a countdown and progress bar. Outputs can be forced (held) and released; forces are not saved.
