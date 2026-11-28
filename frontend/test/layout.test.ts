@@ -191,3 +191,18 @@ describe("wire spacing", () => {
     expect(pair(GRID / 2)).toBe(0);
   });
 });
+
+describe("dragging a forward detour", () => {
+  it("keeps the dragged middle segment and both verticals", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    // a block sits on the straight path, so the wire takes a detour
+    const obstacles = [{ x: 100, y: 0, w: 200, h: 200, hit: 300 }];
+    const w = { a: { x: 50, y: 100 }, b: { x: 400, y: 120 }, net: "n" };
+    const auto = routeNets([w], undefined, obstacles).routes[0];
+    expect(auto.length).toBe(6);
+    const moved = routeNets([{ ...w, y: auto[2].y + 20, xa: auto[1].x + 10, xb: auto[3].x - 10 }], undefined, obstacles).routes[0];
+    expect(moved[2].y).toBe(auto[2].y + 20);
+    expect(moved[1].x).toBe(auto[1].x + 10);
+    expect(moved[3].x).toBe(auto[3].x - 10);
+  });
+});

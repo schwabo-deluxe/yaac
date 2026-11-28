@@ -371,13 +371,51 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   // nets with the least room between output and first target choose their bus first
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
   const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
-  for (const [net, idx] of order) {
-    const a = wires[idx[0]].a;
+  const ySpan = (net: string, x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
+  const xSpan = (net: string, y: number, x1: number, x2: number) =>
+    overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2);
+  /** Cheapest forward detour a → (x1, a.y) → (x1, y) → (x2, y) → (x2, b.y) → b. */
+  const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }) => {
+    const head = x1s.map((x1) => xSpan(net, a.y, a.x, x1));
+    const tail = x2s.map((x2) => xSpan(net, b.y, x2, b.x));
+    for (const y of ys) {
+      const up = x1s.map((x1, j) => DOGLEG + head[j] + ySpan(net, x1, a.y, y));
+      const down = x2s.map((x2, j) => tail[j] + ySpan(net, x2, y, b.y));
+      x1s.forEach((x1, j1) =>
+        x2s.forEach((x2, j2) => {
+          if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
+          const cost = up[j1] + down[j2] + xSpan(net, y, x1, x2);
+          if (cost < best.cost) best = { cost, pts: [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b] };
+        }),
+      );
+    }
+    return best;
+  };
+  const detourYs = (a: XY, b: XY) => {
+    const mid = Math.round((a.y + b.y) / 2 / GRID) * GRID;
+    return [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
+  };
+  for (const [net, all] of order) {
+    const a = wires[all[0]].a;
+    const minX = a.x + stub / 2;
+    // wires with a dragged detour segment (y, xa, xb) keep it
+    const pinned = all.filter((i) => wires[i].y !== undefined || wires[i].xa !== undefined || wires[i].xb !== undefined);
+    for (const i of pinned) {
+      const { b, y, xa, xb } = wires[i];
+      const near = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, a.x).sort((p, q) => p - q);
+      const x1s = xa !== undefined ? [Math.max(xa, minX)] : near.slice(0, 6);
+      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : near.slice(-6).reverse();
+      const xi = snap((a.x + b.x) / 2);
+      const fallback = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
+      routes[i] = cleanPoints(dogleg(a, b, net, x1s, x2s, y !== undefined ? [y] : detourYs(a, b), fallback).pts);
+      lane(routes[i], net);
+    }
+    const idx = all.filter((i) => !pinned.includes(i));
+    if (!idx.length) continue;
     const minB = Math.min(...idx.map((i) => wires[i].b.x));
     const ys = idx.map((i) => wires[i].b.y);
     const lo = Math.min(a.y, ...ys);
     const hi = Math.max(a.y, ...ys);
-    const minX = a.x + stub / 2;
     const maxX = minB - stub / 2;
     const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
     // each wire's vertical stays left of its own input: past a nearer target the net runs on
@@ -402,8 +440,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       obs.v(x, lo, hi) +
       idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
     const free = columnsNear(minX + 0.5, maxX - 0.5, x0).find((x) => busCost(x) === 0);
-    if (free !== undefined || idx.length === 0) {
-      bus(free ?? x0);
+    if (free !== undefined) {
+      bus(free);
       continue;
     }
     // otherwise each wire on its own: trunk along the output row, drop near the target,
@@ -412,34 +450,15 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       const b = wires[i].b;
       const xi = snap((a.x + b.x) / 2);
       const cols = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, xi);
-      const ySpan = (x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
-      const xSpan = (y: number, x1: number, x2: number) => overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2);
       let best: { cost: number; pts: XY[] } = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
       for (const x of cols) {
-        const cost = xSpan(a.y, a.x, x) + ySpan(x, a.y, b.y) + xSpan(b.y, x, b.x);
+        const cost = xSpan(net, a.y, a.x, x) + ySpan(net, x, a.y, b.y) + xSpan(net, b.y, x, b.x);
         if (cost < best.cost) best = { cost, pts: [a, { x, y: a.y }, { x, y: b.y }, b] };
         if (cost === 0) break;
       }
       if (best.cost > 0) {
         const near = cols.slice().sort((p, q) => p - q);
-        const x1s = near.slice(0, 6);
-        const x2s = near.slice(-6).reverse();
-        const mid = Math.round((a.y + b.y) / 2 / GRID) * GRID;
-        const ys = [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
-        const head = x1s.map((x1) => xSpan(a.y, a.x, x1));
-        const tail = x2s.map((x2) => xSpan(b.y, x2, b.x));
-        for (const y of ys) {
-          const up = x1s.map((x1, j) => DOGLEG + head[j] + ySpan(x1, a.y, y));
-          const down = x2s.map((x2, j) => tail[j] + ySpan(x2, y, b.y));
-          x1s.forEach((x1, j1) =>
-            x2s.forEach((x2, j2) => {
-              if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-              const cost = up[j1] + down[j2] + xSpan(y, x1, x2);
-              if (cost < best.cost)
-                best = { cost, pts: [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b] };
-            }),
-          );
-        }
+        best = dogleg(a, b, net, near.slice(0, 6), near.slice(-6).reverse(), detourYs(a, b), best);
       }
       routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
