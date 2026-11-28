@@ -15,6 +15,7 @@ import type { ScaleCfg } from "../model/scale";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 
 export interface BlockDialogResult {
+  id: string;
   params: Record<string, Value>;
   comment: string;
   expose: Record<string, ExposeMeta>;
@@ -29,11 +30,14 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** Known page reference names (suggestions for REF blocks). */
   @property({ attribute: false }) refNames: string[] = [];
   @property({ attribute: false }) states: HassStates = {};
+  /** Checks a new block id (null = ok); missing = id not editable (online mode). */
+  @property({ attribute: false }) idError?: (id: string) => string | null;
   /** Live values of the block inputs (online mode). */
   @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
 
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
+  @state() private blockId = "";
   @state() private expose: Record<string, ExposeMeta> = {};
   @state() private hand: Record<string, HandEntry> = {};
   private fields: ParamField[] = [];
@@ -55,6 +59,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     this.raw = raw;
     this.comment = this.block.comment ?? "";
+    this.blockId = this.block.id;
     this.expose = structuredClone(this.block.expose ?? {});
     this.hand = structuredClone(this.block.hand ?? {});
     this.addEventListener("keydown", this.onKey);
@@ -80,7 +85,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private apply(): void {
     const res = this.parsed();
-    if (res.some(({ r }) => !r.ok)) return;
+    if (res.some(({ r }) => !r.ok) || this.idProblem()) return;
     // input count of variadic blocks is changed on the canvas, not here
     const params: Record<string, Value> = N_INPUTS in this.block.params ? { [N_INPUTS]: this.block.params[N_INPUTS] } : {};
     for (const { f, r } of res) {
@@ -98,8 +103,21 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     const hand: Record<string, HandEntry> = {};
     for (const [port, h] of Object.entries(this.hand)) if (h.on || h.ha) hand[port] = { on: h.on, value: h.value, ha: !!h.ha };
-    const detail: BlockDialogResult = { params, comment: this.comment.trim(), expose, hand };
+    const detail: BlockDialogResult = { id: this.blockId.trim(), params, comment: this.comment.trim(), expose, hand };
     this.dispatchEvent(new CustomEvent("apply", { detail }));
+  }
+
+  private idProblem(): string | null {
+    const id = this.blockId.trim();
+    return id === this.block.id || !this.idError ? null : this.idError(id);
+  }
+
+  private renderId() {
+    if (!this.idError) return html`${this.block.id}`;
+    const err = this.idProblem();
+    return html`<input type="text" class="id ${err ? "bad" : ""}" .value=${this.blockId} size=${Math.max(4, this.blockId.length)}
+      spellcheck="false" title=${err ?? t("Block id (click to rename)")} aria-label=${t("Block id (click to rename)")}
+      @pointerdown=${(ev: Event) => ev.stopPropagation()} @input=${(ev: Event) => (this.blockId = (ev.target as HTMLInputElement).value)} />`;
   }
 
   private close(): void {
@@ -275,15 +293,20 @@ export class YaacBlockDialog extends YaacDialogBase {
     const err = new Map(res.map(({ f, r }) => [f.key, r.ok ? undefined : r.error]));
     const params = this.fields.filter((f) => !f.input);
     const inputs = this.fields.filter((f) => f.input);
-    const invalid = res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
+    const idErr = this.idProblem();
+    const invalid = !!idErr || res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
     return html`
       <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
-          <div><h2>${e.title}</h2><div class="sub">${this.block.id} · ${e.type}</div></div>
+          <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
         <span class="grow"></span>${this.ghostButton()}</header>
         <div class="body">
           ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
+          ${idErr ? html`<p class="err">${idErr}</p>` : nothing}
+          ${this.blockId.trim() !== this.block.id && !idErr && Object.keys(this.block.expose ?? {}).length
+            ? html`<p class="warn">${t("Exposed outputs of this block become new HA entities after renaming.")}</p>`
+            : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${params.length ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}

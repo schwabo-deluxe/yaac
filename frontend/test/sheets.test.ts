@@ -133,3 +133,21 @@ describe("SEL live", () => {
     expect([selIndex(1.4, 3), selIndex(7, 3), selIndex(-2, 3), selIndex(null as never, 3), selIndex(true, 2)]).toEqual([1, 2, 0, 0, 1]);
   });
 });
+
+describe("block id", () => {
+  it("renames a block with its wires and selection, one undo step", async () => {
+    const { blockIdError } = await import("../src/model/plan-model");
+    const ed = new Editor(plan(), cat);
+    expect(blockIdError(ed.model, "a", "b")).toMatch(/already/);
+    expect(blockIdError(ed.model, "a", "x y")).toMatch(/letters/);
+    expect(ed.updateBlock("a", { id: "b" })).toBe(false);
+    ed.selection.set(["a"]);
+    expect(ed.updateBlock("a", { id: "temp_in", comment: "Room" })).toBe(true);
+    expect(ed.model.block("temp_in")?.comment).toBe("Room");
+    expect(ed.model.plan.wires[0].from).toEqual(["temp_in", "OUT"]);
+    expect(ed.selection.list()).toEqual(["temp_in"]);
+    ed.undo();
+    expect(ed.model.block("a")?.comment).toBeUndefined();
+    expect(ed.model.plan.wires[0].from).toEqual(["a", "OUT"]);
+  });
+});

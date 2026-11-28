@@ -94,6 +94,7 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | Insert block | drag from the library |
 | Wire | drag from output to input (or vice versa) |
 | Properties | double click or Enter |
+| Rename block id | properties → click the id below the title |
 | Negate BOOL input | double click on the input |
 | Pan | middle mouse button or Space + drag |
 | Fit | `F` |

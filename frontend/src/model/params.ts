@@ -133,6 +133,8 @@ export function openInputs(m: PlanModel, b: BlockData): string[] {
 // -- commands ---------------------------------------------------------------
 
 export interface BlockPatch {
+  /** New block id (wires follow); ignored by ``UpdateBlock``. */
+  id?: string;
   params?: Record<string, Value>;
   comment?: string;
   neg?: string[];

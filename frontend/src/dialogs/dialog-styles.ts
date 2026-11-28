@@ -19,6 +19,11 @@ export const dialogStyles = css`
   header .badge { padding: 3px 8px; border-radius: 6px; color: #fff; font-size: 12px; font-weight: 600; }
   header h2 { margin: 0; font-size: 16px; font-weight: 650; }
   header .sub { color: var(--yaac-muted); font-size: 12px; }
+  header .sub input.id { width: auto; field-sizing: content; min-width: 4ch; height: 20px; padding: 0 4px; margin-left: -5px; border-radius: 5px; font-size: 12px;
+    border-color: transparent; background: transparent; color: inherit; cursor: text; user-select: text; }
+  header .sub input.id:hover { border-color: var(--yaac-border); }
+  header .sub input.id:focus { border-color: var(--yaac-accent); background: var(--yaac-surface-2); color: var(--yaac-text); }
+  header .sub input.id.bad { border-color: var(--yaac-error); }
   .body { min-height: 0; padding: 14px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
   .desc { margin: 0; color: var(--yaac-muted); font-size: 13px; line-height: 1.45; }
   h3 { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;

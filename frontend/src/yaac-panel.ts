@@ -16,7 +16,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, type LiveMessage } from "./model/live";
 import { countMissingEntities, type PlanSettings } from "./model/params";
-import { catalogMap } from "./model/plan-model";
+import { blockIdError, catalogMap } from "./model/plan-model";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
@@ -654,6 +654,7 @@ export class YaacPanel extends LitElement {
       }
     }
     return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
+      .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
         const from = String(b.params.name ?? "");

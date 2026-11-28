@@ -16,7 +16,7 @@ import {
   type Rect,
   type XY,
 } from "./geometry";
-import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type Catalog } from "./plan-model";
+import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { arrangeVariants, SetPositions, type Variant } from "./layout";
 import { Selection } from "./selection";
@@ -678,18 +678,28 @@ export class Editor {
     this.wireSelection.clear();
   }
 
-  /** Change params and/or comment of a block as one undo step (no-op if nothing changes). */
+  /**
+   * Change params, comment, id (``patch.id``, wires follow) of a block and rename linked
+   * references, all as one undo step (no-op if nothing changes).
+   */
   updateBlock(id: string, patch: BlockPatch, renames: RefRename[] = []): boolean {
     const b = this.model.block(id);
     if (!b) return false;
+    const newId = patch.id !== undefined && patch.id !== id ? patch.id : undefined;
+    if (newId !== undefined && blockIdError(this.model, id, newId)) return false;
     const same =
       (patch.params === undefined || JSON.stringify(patch.params) === JSON.stringify(b.params)) &&
       (patch.comment === undefined || patch.comment === (b.comment ?? "")) &&
       (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {})) &&
       (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {}));
-    if (same) return false;
-    const cmd = new UpdateBlock(id, patch);
-    this.history.run(renames.length ? new Batch([cmd, new RenameRefs(renames)], t("Rename reference")) : cmd);
+    const cmds: Command[] = [];
+    if (!same) cmds.push(new UpdateBlock(id, patch));
+    if (newId !== undefined) cmds.push(new RenameBlock(id, newId));
+    if (renames.length) cmds.push(new RenameRefs(renames));
+    if (!cmds.length) return false;
+    const reselect = newId !== undefined && this.selection.has(id);
+    this.history.run(cmds.length === 1 ? cmds[0] : new Batch(cmds, renames.length ? t("Rename reference") : t("Properties")));
+    if (reselect) this.selection.set([newId!], true);
     return true;
   }
 

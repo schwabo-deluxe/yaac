@@ -83,12 +83,50 @@ export class PlanModel {
   }
 }
 
+/** Allowed block ids: letters, digits, underscore. */
+export const BLOCK_ID_RE = /^[A-Za-z0-9_]+$/;
+
+/** Why ``to`` cannot replace the id ``from`` (null = ok). */
+export function blockIdError(m: PlanModel, from: string, to: string): string | null {
+  if (!BLOCK_ID_RE.test(to)) return t("Only letters, digits and _");
+  if (to !== from && m.block(to)) return t("Block id already used");
+  return null;
+}
+
 // -- commands ---------------------------------------------------------------
 
 export interface Command {
   label: string;
   do(m: PlanModel): void;
   undo(m: PlanModel): void;
+}
+
+/** Change a block id; its wires follow. */
+export class RenameBlock implements Command {
+  label = t("Rename block");
+
+  constructor(
+    readonly from: string,
+    readonly to: string,
+  ) {}
+
+  private swap(m: PlanModel, a: string, b: string): void {
+    const blk = m.block(a);
+    if (!blk) return;
+    blk.id = b;
+    for (const w of m.plan.wires) {
+      if (w.from[0] === a) w.from = [b, w.from[1]];
+      if (w.to[0] === a) w.to = [b, w.to[1]];
+    }
+  }
+
+  do(m: PlanModel): void {
+    this.swap(m, this.from, this.to);
+  }
+
+  undo(m: PlanModel): void {
+    this.swap(m, this.to, this.from);
+  }
 }
 
 export class AddBlocks implements Command {
