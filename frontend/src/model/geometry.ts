@@ -57,7 +57,11 @@ export function noteWidth(params: Record<string, Value>): number {
 
 /** Word-wrapped lines of a note text for a box of width ``w``. */
 export function noteLines(text: string | undefined, w: number): string[] {
-  const max = Math.max(4, Math.floor((w - 2 * NOTE_PAD) / NOTE_CHAR));
+  return wrapText(text, Math.max(4, Math.floor((w - 2 * NOTE_PAD) / NOTE_CHAR)));
+}
+
+/** Word-wrap ``text`` at ``max`` characters per line; line breaks are kept, overlong words split. */
+export function wrapText(text: string | undefined, max: number): string[] {
   const out: string[] = [];
   for (const para of (text ?? "").split(/\r?\n/)) {
     let line = "";
@@ -121,11 +125,17 @@ export function subtitle(b: BlockData): string {
   return v === undefined || v === null ? "" : String(v);
 }
 
-/** Comment lines under the block (at most 3, shortened). */
+/** Characters per line and maximum lines of a comment under a block. */
+const COMMENT_CHARS = 34;
+const COMMENT_MAX_LINES = 6;
+
+/** Comment lines under the block: word-wrapped, at most COMMENT_MAX_LINES (the last ends with "…" if more). */
 export function commentLines(c: string | undefined): string[] {
   if (!c) return [];
-  const lines = c.split(/\r?\n/).map((l) => (l.length > 40 ? `${l.slice(0, 39)}…` : l));
-  return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2]} …`] : lines;
+  const lines = wrapText(c, COMMENT_CHARS);
+  if (lines.length <= COMMENT_MAX_LINES) return lines;
+  const last = lines[COMMENT_MAX_LINES - 1].slice(0, COMMENT_CHARS - 2);
+  return [...lines.slice(0, COMMENT_MAX_LINES - 1), `${last} …`];
 }
 
 /** Room the centered texts under a block need: overhang on each side of the body and height below it. */

@@ -24,3 +24,18 @@ describe("note block", () => {
     expect(blockRect(b, entry)).toMatchObject({ x: 10, y: 20, w: 240 });
   });
 });
+
+describe("block comments", () => {
+  it("wrap instead of being cut off", async () => {
+    const { commentLines } = await import("../src/model/geometry");
+    const c = "Fenster offen → gemerkten Sollwert statt aktuellem verwenden";
+    const lines = commentLines(c);
+    expect(lines.length).toBe(2);
+    expect(lines.join(" ")).toBe(c);
+    expect(lines.every((l) => l.length <= 34)).toBe(true);
+    expect(commentLines("a\nb")).toEqual(["a", "b"]);
+    const many = commentLines(Array.from({ length: 10 }, (_, i) => `line ${i}`).join("\n"));
+    expect(many.length).toBe(6);
+    expect(many[5]).toBe("line 5 …");
+  });
+});
