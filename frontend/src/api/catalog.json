@@ -281,7 +281,7 @@
  {
   "type": "CLOCK",
   "category": "timer",
-  "symbol": "UHR",
+  "symbol": "CLOCK",
   "color": "#e91e63",
   "doc": "Local time: HOUR as decimal hours (6.5 = 06:30), WDAY 1 = Monday … 7 = Sunday.",
   "title": "Clock",
@@ -421,7 +421,7 @@
  {
   "type": "DEWPOINT",
   "category": "math_adv",
-  "symbol": "TAU",
+  "symbol": "DEW",
   "color": "#f57c00",
   "doc": "Dew point in °C from temperature T (°C) and relative humidity RH (%), Magnus formula.",
   "title": "Dew point",
@@ -2546,7 +2546,7 @@
  {
   "type": "SUN",
   "category": "timer",
-  "symbol": "SONNE",
+  "symbol": "SUN",
   "color": "#e91e63",
   "doc": "DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation,",
   "title": "Sun",
@@ -2602,7 +2602,7 @@
  {
   "type": "TIME_WINDOW",
   "category": "timer",
-  "symbol": "ZEIT",
+  "symbol": "TIME",
   "color": "#e91e63",
   "doc": "Q is true from ON to OFF on the given days; OFF before ON runs over midnight.",
   "title": "Time window",

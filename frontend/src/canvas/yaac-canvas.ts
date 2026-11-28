@@ -547,17 +547,17 @@ export class YaacCanvas extends LitElement {
     this.focus();
   }
 
-  /** "HAND" pill above blocks with an output in manual mode (edit and online). */
+  /** "MANUAL" pill (German "HAND") above blocks with an output in manual mode (edit and online). */
   private renderHandBadges() {
     const ed = this.editor!;
     return svg`${ed.blocks.map((b) => {
       const ports = Object.entries(b.hand ?? {}).filter(([, h]) => h.on).map(([p]) => p);
       if (!ports.length) return "";
       const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
-      const label = "HAND";
-      return svg`<g class="hand-badge" pointer-events="none" transform="translate(${b.x + w - 40} ${b.y - 16})">
+      const label = t("MANUAL");
+      return svg`<g class="hand-badge" pointer-events="none" transform="translate(${b.x + w - 46} ${b.y - 16})">
         <title>${t("Manual mode: {ports}", { ports: ports.join(", ") })}</title>
-        <rect width="40" height="13" rx="6.5"></rect><text x="20" y="9.5" text-anchor="middle">${label}</text></g>`;
+        <rect width="46" height="13" rx="6.5"></rect><text x="23" y="9.5" text-anchor="middle">${label}</text></g>`;
     })}`;
   }
 

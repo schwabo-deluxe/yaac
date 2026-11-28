@@ -105,6 +105,7 @@ export const DE: Record<string, string> = {
   "Invalid: input or output without a valid value": "Ungültig: Eingang oder Ausgang ohne gültigen Wert",
   "Junction of {net} – drag to move, double-click: automatic": "Abzweigung von {net} – ziehen zum Verschieben, Doppelklick: automatisch",
   "Logic": "Logik",
+  "MANUAL": "HAND",
   "Manual": "Hand",
   "Manual 0": "Hand 0",
   "Manual 1": "Hand 1",

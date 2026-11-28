@@ -138,7 +138,7 @@ class Interp(Block):
         return {"OUT": pts[-1][1]}
 
 
-@register("DEWPOINT", ADV, "TAU")
+@register("DEWPOINT", ADV, "DEW")
 class Dewpoint(Block):
     """Dew point in °C from temperature T (°C) and relative humidity RH (%), Magnus formula."""
 

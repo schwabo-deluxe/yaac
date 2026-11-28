@@ -54,7 +54,7 @@ def _hours(ts: float | None) -> float | None:
     return round(t.hour + t.minute / 60 + t.second / 3600, 4)
 
 
-@register("CLOCK", "timer", "UHR")
+@register("CLOCK", "timer", "CLOCK")
 class Clock(_Daytime):
     """Local time: HOUR as decimal hours (6.5 = 06:30), WDAY 1 = Monday … 7 = Sunday."""
 
@@ -69,7 +69,7 @@ class Clock(_Daytime):
         return {"HOUR": _hours(now), "WDAY": float(t.isoweekday()), "WEEKEND": t.weekday() >= 5}
 
 
-@register("TIME_WINDOW", "timer", "ZEIT")
+@register("TIME_WINDOW", "timer", "TIME")
 class TimeWindow(_Daytime):
     """Q is true from ON to OFF on the given days; OFF before ON runs over midnight."""
 
@@ -115,7 +115,7 @@ class Schedule(_Daytime):
         return {"OUT": value, "Q": value != 0}
 
 
-@register("SUN", "timer", "SONNE")
+@register("SUN", "timer", "SUN")
 class Sun(_Daytime):
     """DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation,
     AZ = azimuth (0 = north, 90 = east, 180 = south, 270 = west)."""

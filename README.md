@@ -1,27 +1,49 @@
+<p align="center"><img src="custom_components/yaac/brand/logo@2x.png" alt="YAAC" width="360"></p>
+
 # YAAC – Yet Another Automation Canvas
+
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![CI](https://github.com/schwabo-deluxe/yaac/actions/workflows/ci.yml/badge.svg)](https://github.com/schwabo-deluxe/yaac/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as AND, comparators, timers, ramps or PID controllers are wired on a canvas and run in their own engine directly inside Home Assistant – no YAML automations needed.
 
-![Editor](docs/editor.png)
+![Editor with the template library](docs/editor.png)
 
 ## Features
 
 - **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo, copy/paste, constants directly at inputs.
-- **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection, timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun), edges, latches (RS/SR), ramp, PT1, PID, average, weather forecast (hourly history + forecast), entity inputs/outputs, notes, page references.
+- **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection and sample-and-hold (`MOVE`, survives restarts), timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun with elevation/azimuth), edges, latches (RS/SR), ramp, PT1, PID, average, solar gain (`SOLAR_TEMP`), entity inputs/outputs, notes, page references.
+- **Weather forecast block (`FORECAST`):** mean / min / max / median of the hourly history plus the forecast of a weather entity, or of PV forecast sensors (Solcast, Open-Meteo Solar Forecast). Optional solar correction (K per W/m² of forecast irradiance) with separate outputs: `OUT` (with sun), `BASE` (forecast only) and `SUN` (solar offset). Wind direction accepts compass points and is averaged on the circle.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted. Outputs can be forced (held) and released; forces are not saved.
 - **Online tuning:** in online mode a double click opens a block's properties, input constants can be clicked directly. Changes to logic blocks are applied without restart (timers, ramps and latches keep their state) and saved immediately; I/O blocks restart the plan.
-- **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "HAND"). Optionally controllable from HA: `switch` "… Hand" and `number`/`switch` "… Handwert". A force takes precedence over manual mode.
+- **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "MANUAL"). Optionally controllable from HA: `switch` "… Manual" and `number`/`switch` "… Manual value". A force takes precedence over manual mode.
 - **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
 - **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references.
 - **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
-- **Templates:** ready-made snippets shipped with YAAC (presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally confirmed by falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
+- **Templates:** ready-made snippets shipped with YAAC (see [Templates in action](#templates-in-action)) (presence → comfort/eco, window open → frost protection, window open detection without contact (temperature drop, optionally confirmed by falling humidity), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
 - **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
 - **Event or cycle mode** per plan, deadband and minimum interval when writing, substitute value on invalid input.
 - **English and German:** the editor and block texts follow the HA user language (German, otherwise English).
-- **Climate:** `OUT_REAL` on `climate.*` sets the target temperature; `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
+- **Climate:** `OUT_REAL` on `climate.*` sets the target temperature (clamped to the entity's range); `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
+- **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 
-![Online mode](docs/online.png)
+## Templates in action
+
+All screenshots show the editor in online mode on a real Home Assistant: live values on every output, active BOOL wires in green.
+
+**Window open detection without a contact** – temperature *and* humidity drop below their 15-minute trend (`PT1`), confirmed by both, held by a latch and a 20-minute off delay, then `SEL` switches the setpoint to frost protection.
+
+![Window detection template](docs/template-window-detection.png)
+
+**Manual change → pause automation** – if the thermostat setpoint differs from the automatic one by more than 0.3 K for 15 minutes, the manual value is kept for 4 hours (`TON`, `R_TRIG`, `RS`, `SEL`); a reset input ends the pause early.
+
+![Manual override template](docs/template-manual-override.png)
+
+**Sun shading** – measured radiation above 300 W/m² for 10 minutes (hysteresis + `TON`/`TOF` against passing clouds), sun higher than 10° and the azimuth in the facade's range.
+
+![Sun shading template](docs/template-sun-shading.png)
 
 ### Value precedence
 
@@ -40,11 +62,15 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 
 ## Installation
 
-### HACS (custom repository)
+### HACS
 
-1. HACS → Integrations → menu → *Custom repositories* → `https://github.com/schwabo-deluxe/yaac`, category *Integration*.
-2. Install *YAAC* and restart Home Assistant.
+[![Open your Home Assistant instance and open the repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=schwabo-deluxe&repository=yaac&category=integration)
+
+1. Click the button above, or in HACS → menu → *Custom repositories* add `https://github.com/schwabo-deluxe/yaac` with type *Integration*.
+2. Download *YAAC* and restart Home Assistant.
 3. Settings → Devices & services → *Add integration* → **YAAC**.
+
+[![Open your Home Assistant instance and start setting up YAAC.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=yaac)
 
 ### Manual
 
@@ -66,12 +92,12 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | Negate BOOL input | double click on the input |
 | Pan | middle mouse button or Space + drag |
 | Fit | `F` |
-| Arrange | `A` or "Anordnen" (click again for the next variant) |
+| Arrange | `A` or "Arrange" (click again for the next variant) |
 | Save | `Ctrl+S` |
 | Force / manual (online) | click an output |
 | Manual (editor) | properties → manual mode |
 | Add / rename sheet | `+` in the tab bar / double click the tab |
-| Move selection to another sheet | tab bar → "Auswahl verschieben nach …" |
+| Move selection to another sheet | tab bar → "Move selection to …" |
 | Jump to reference target | click the label below the page reference |
 | Save snippet | select blocks → snippet button in the toolbar |
 | Insert snippet | library → "Snippets", drag or click |

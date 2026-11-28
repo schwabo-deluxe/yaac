@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- Brand images (icon, logo, dark logo) in `custom_components/yaac/brand/` for Home Assistant 2026.3+ and HACS; SVG sources in `docs/brand/`.
+- README: logo, badges, My Home Assistant buttons and a "Templates in action" section with screenshots of the window detection, manual override and sun shading templates.
 - `FORECAST`: new outputs `BASE` (forecast without the solar correction) and `SUN` (solar offset in K, OUT − BASE) next to `OUT` (with correction).
 - `FORECAST` reads PV forecast sensors of the Solcast and Open-Meteo Solar Forecast integrations (attributes `detailedHourly`/`detailedForecast`, `wh_period`/`watts`; dicts keyed by time as well as lists) besides DWD `data`. New params `attribute` (empty = first known one present) and `more_entities` (further sensors, e.g. the tomorrow sensor, merged by time). Sub-hourly values are averaged per hour.
 - `FORECAST`: function `median`.
@@ -21,6 +23,7 @@
 - Navigator: drag plans between groups (or onto a new group); context menu for plans (open, rename, settings, copy, export, enable/disable, delete), groups (new plan here, rename group) and the empty area (new plan, import); double-click renames. ws `yaac/plans/meta` renames/moves without restarting the plan.
 
 ### Changed
+- Block symbols in English: `CLOCK`, `TIME`, `SUN`, `DEW` (were `UHR`, `ZEIT`, `SONNE`, `TAU`); the manual-mode pill reads "MANUAL" (German UI: "HAND").
 - Entity picker: number outputs (`OUT_REAL`) also offer `climate.*` (written via `climate.set_temperature`).
 - Suggestion fields (group, reference name, attribute, text suggestions) use a styled, filterable dropdown instead of the browser datalist.
 - Plan copies are named “… (copy)” / id `…_copy` (German UI: “(Kopie)”).
