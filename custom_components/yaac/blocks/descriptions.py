@@ -48,6 +48,42 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": 'Transparent frame with a large title to label a part of a sheet (e.g. "Outdoor temperature"). The title is the block\'s comment field; drag the frame by its title or border, resize it at the bottom right corner. The engine ignores the block.',
         "ports": {"width": "Width of the area in pixels", "height": "Height of the area in pixels"},
     },
+    "AREA_IN_REAL": {
+        "title": "Area input (number)",
+        "text": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from outside the area",
+            "OUT": "Same value for the blocks inside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_IN_BOOL": {
+        "title": "Area input (binary)",
+        "text": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from outside the area",
+            "OUT": "Same value for the blocks inside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_OUT_REAL": {
+        "title": "Area output (number)",
+        "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from inside the area",
+            "OUT": "Same value for the outside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_OUT_BOOL": {
+        "title": "Area output (binary)",
+        "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from inside the area",
+            "OUT": "Same value for the outside",
+            "name": "Name of the connection",
+        },
+    },
     "REF_OUT_REAL": {
         "title": "Page reference out (number)",
         "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",

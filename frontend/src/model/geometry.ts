@@ -132,8 +132,13 @@ export function glyphCenter(entry: CatalogEntry): { x: number; y: number; scale:
   return { x: (left + right) / 2, y: (HEADER + h) / 2, scale };
 }
 
-/** Short label shown under the block, e.g. the entity of IN/OUT blocks. */
+/** Area connections (inputs and outputs at the edge of an area). */
+export const AREA_IN = /^AREA_IN_/;
+export const AREA_OUT = /^AREA_OUT_/;
+
+/** Short label shown under the block, e.g. the entity of IN/OUT blocks or the name of an area connection. */
 export function subtitle(b: BlockData): string {
+  if (AREA_IN.test(b.type) || AREA_OUT.test(b.type)) return String(b.params.name ?? "");
   const e = b.params.entity_id;
   if (typeof e === "string" && e) return e.length > 26 ? `…${e.slice(-25)}` : e;
   const v = b.params.value;

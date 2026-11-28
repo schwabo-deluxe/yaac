@@ -3,7 +3,7 @@ import { CATALOG } from "../src/api/mock";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
 import { frameContents, frameOwners } from "../src/model/frames";
-import { blockObstacles, blockRect, blockSize, containsRect, frameSize, intersects } from "../src/model/geometry";
+import { blockObstacles, blockRect, blockSize, containsRect, frameSize, intersects, subtitle } from "../src/model/geometry";
 import { catalogMap } from "../src/model/plan-model";
 import { emptyPlan, type BlockData } from "../src/model/types";
 
@@ -111,6 +111,41 @@ describe("arranging with areas (FRAME)", () => {
     expect(ed.model.block("a")).toMatchObject({ x: 20, y: 60 });
     expect(ed.model.block("F1")!.params).toEqual({ width: 420, height: 200 });
     expect(ed.model.block("g")).toMatchObject({ x: 0, y: 560 });
+  });
+
+  it("area connections: inputs in the left column, outputs at the right edge of their area", () => {
+    const plan = emptyPlan("f", "F");
+    plan.blocks = [
+      { id: "src", type: "IN_REAL", x: -300, y: 60, params: {} },
+      { id: "F", type: "FRAME", x: 0, y: 0, params: { width: 300, height: 200 } },
+      { id: "ai", type: "AREA_IN_REAL", x: 140, y: 140, params: { name: "temp" } },
+      { id: "k", type: "IN_REAL", x: 20, y: 60, params: {} },
+      { id: "b", type: "ADD", x: 60, y: 60, params: {} },
+      { id: "c", type: "PT1", x: 120, y: 60, params: {} },
+      { id: "ao", type: "AREA_OUT_REAL", x: 20, y: 140, params: { name: "out" } },
+      { id: "o2", type: "OUT_REAL", x: 600, y: 60, params: {} },
+    ];
+    plan.wires = [
+      { from: ["src", "OUT"], to: ["ai", "IN"] },
+      { from: ["ai", "OUT"], to: ["b", "IN1"] },
+      { from: ["k", "OUT"], to: ["b", "IN2"] },
+      { from: ["b", "OUT"], to: ["ao", "IN"] },
+      { from: ["b", "OUT"], to: ["c", "IN"] },
+      { from: ["ao", "OUT"], to: ["o2", "IN"] },
+    ];
+    const ed = new Editor(plan, cat);
+    ed.selection.set(["F"]);
+    ed.arrange();
+    inside(ed, "F", ["ai", "k", "b", "c", "ao"]);
+    const x = (id: string) => ed.model.block(id)!.x;
+    const right = (id: string) => rect(ed, id).x + rect(ed, id).w;
+    expect(x("ai")).toBe(Math.min(...["ai", "k", "b", "c", "ao"].map(x)));
+    expect(right("ao")).toBe(Math.max(...["ai", "k", "b", "c", "ao"].map(right)));
+    expect(x("ao")).toBeGreaterThan(x("c"));
+  });
+
+  it("an area connection shows its name under the block", () => {
+    expect(subtitle({ id: "a", type: "AREA_IN_BOOL", x: 0, y: 0, params: { name: "window open" } })).toBe("window open");
   });
 
   it("dragging an area takes the blocks inside it along, one undo step", () => {

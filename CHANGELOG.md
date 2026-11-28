@@ -11,6 +11,7 @@
 - Every template has a note explaining how it works and what to wire (English and German).
 - `IN_REAL` on a `light.*` reads the brightness in % (0 = off), the same scale `OUT_REAL` writes.
 - Areas: Arrange keeps the blocks of an area inside it and fits the area around them (select an area to arrange only its blocks); the blocks outside areas keep clear of them. Dragging an area takes the blocks inside it along.
+- Area connections `AREA_IN_REAL`/`AREA_IN_BOOL`/`AREA_OUT_REAL`/`AREA_OUT_BOOL`: named inputs and outputs of an area that pass their value through. Arrange puts the inputs in the left column of their area and the outputs at its right edge, so an area reads like one block.
 
 ### Changed
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).

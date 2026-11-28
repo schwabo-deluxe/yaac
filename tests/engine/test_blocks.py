@@ -204,3 +204,28 @@ def test_dewpoint_and_interp_params() -> None:
         {"id": "p", "blocks": [{"id": "k", "type": "INTERP", "params": {"POINTS": "1:2; 0:3"}}]}
     )
     assert any("increase" in e for e in validate(bad))
+
+
+@pytest.mark.parametrize("kind", ["AREA_IN", "AREA_OUT"])
+def test_area_connections_pass_the_value_through(kind: str) -> None:
+    from .helpers import Rig, plan
+
+    rig = Rig(
+        plan(
+            [("i", "IN_REAL"), ("a", f"{kind}_REAL", {"name": "temp"}), ("o", "OUT_REAL"),
+             ("ib", "IN_BOOL"), ("ab", f"{kind}_BOOL"), ("ob", "OUT_BOOL")],
+            ["i.OUT>a.IN", "a.OUT>o.IN", "ib.OUT>ab.IN", "ab.OUT>ob.IN"],
+        )
+    )  # fmt: skip
+    rig.set(i=21.5, ib=True)
+    rig.clock.advance(1)
+    assert (rig.out("a"), rig.out("ab")) == (21.5, True)
+    rig.set(i=None)
+    rig.clock.advance(1)
+    assert rig.out("a") is None  # invalid stays invalid
+    entry = next(c for c in catalog() if c["type"] == f"{kind}_REAL")
+    assert (entry["inputs"], entry["outputs"], entry["params"]) == (
+        {"IN": "REAL"},
+        {"OUT": "REAL"},
+        {"name": ""},
+    )

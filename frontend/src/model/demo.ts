@@ -10,7 +10,8 @@ export function demoPlan(catalog: CatalogEntry[], count = 50, wireRatio = 1.6, s
   let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const plan = emptyPlan("demo", t("Demo ({n} blocks)", { n: count }));
-  const usable = catalog.filter((e) => Object.keys(e.inputs).length || Object.keys(e.outputs).length);
+  // area connections belong into areas, not on a random sheet
+  const usable = catalog.filter((e) => (Object.keys(e.inputs).length || Object.keys(e.outputs).length) && !/^AREA_/.test(e.type));
   const cols = Math.ceil(Math.sqrt(count * 1.5));
   let y = 0;
   let rowHeight = 0;
