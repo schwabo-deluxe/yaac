@@ -83,13 +83,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Wetter-Vorhersage",
         "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
         "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
-        "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, "
-        "z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+        "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD "
+        "(Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast "
+        "(wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
         "ports": {
             "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
             "N": "Anzahl der verwendeten Stundenwerte",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
-            "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
+            "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut "
+            "(data, detailedHourly, wh_period …)",
             "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne "
             "Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und "
             "wird als Richtung gemittelt",
@@ -102,6 +104,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "
             "addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden "
             "bleiben unkorrigiert",
+            "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder "
+            "detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); "
+            "leer = das erste vorhandene",
+            "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, "
+            "nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für "
+            "ein Fenster über Mitternacht",
         },
     },
     "IN_BOOL": {

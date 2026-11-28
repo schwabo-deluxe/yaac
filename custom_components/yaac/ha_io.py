@@ -17,8 +17,11 @@ from .engine.series import (
     SeriesRequest,
     compass_degrees,
     forecast_values,
+    hourly_buckets,
     hourly_means,
     is_weather,
+    sensor_series,
+    series_points,
 )
 from .engine.types import PortType, Value
 
@@ -174,16 +177,14 @@ class HassIO:
                 return_response=True,
             )
             entries = ((resp or {}).get(req.entity_id) or {}).get("forecast") or []
-        else:
-            state = self.hass.states.get(req.entity_id)
-            entries = (state.attributes.get("data") if state else None) or []
-            key = "value"
-
-        def ts(raw: str) -> float | None:
-            when = dt_util.parse_datetime(raw)
-            return None if when is None else when.timestamp()
-
-        return forecast_values(entries, req, now, key, ts, solar=is_weather(req.entity_id))
+            return forecast_values(entries, req, now, key, _timestamp, solar=True)
+        points: list[tuple[float, float]] = []
+        for entity in (req.entity_id, *req.more_entities):
+            state = self.hass.states.get(entity)
+            if state is not None:
+                raw = sensor_series(state.attributes, req.attribute)
+                points += series_points(raw, _timestamp)
+        return hourly_buckets(sorted(points), now, req.hours_ahead)
 
     async def _call(self, domain: str, name: str, data: dict[str, Any]) -> None:
         try:
@@ -200,6 +201,11 @@ LIMIT_ATTRS = {
     "number": ("min", "max"),
     "input_number": ("min", "max"),
 }
+
+
+def _timestamp(raw: str) -> float | None:
+    when = dt_util.parse_datetime(raw)
+    return None if when is None else when.timestamp()
 
 
 def value_limits(entity_id: str, attributes: dict[str, Any]) -> Limits:

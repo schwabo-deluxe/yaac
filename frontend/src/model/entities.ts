@@ -31,11 +31,27 @@ const REAL_DOMAINS = ["sensor", "number", "input_number", "counter"];
 
 export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[]; forecast?: boolean };
 
-/** Weather entity or sensor carrying an hourly forecast in ``attributes.data`` (e.g. DWD). */
-export function isForecastSource(id: string, st: HassState | undefined): boolean {
+/** Sensor attributes with a forecast series (DWD, Solcast, Open-Meteo Solar Forecast), as in the backend. */
+export const SERIES_ATTRIBUTES = ["data", "detailedHourly", "detailedForecast", "wh_period", "watts"];
+
+/** A forecast series: list of dicts with a time key, or a dict keyed by ISO time. */
+function isSeries(raw: unknown): boolean {
+  if (Array.isArray(raw)) {
+    const e = raw[0] as Record<string, unknown> | undefined;
+    return typeof e === "object" && e !== null && ("datetime" in e || "period_start" in e);
+  }
+  if (typeof raw === "object" && raw !== null) {
+    const keys = Object.keys(raw);
+    return keys.length > 0 && !Number.isNaN(Date.parse(keys[0]));
+  }
+  return false;
+}
+
+/** Weather entity or sensor carrying a forecast series (``attribute`` or any known one). */
+export function isForecastSource(id: string, st: HassState | undefined, attribute = ""): boolean {
   if (id.startsWith("weather.")) return true;
-  const data = st?.attributes?.data;
-  return Array.isArray(data) && data.length > 0 && typeof data[0] === "object" && data[0] !== null && "datetime" in data[0];
+  const attrs = st?.attributes ?? {};
+  return (attribute ? [attribute] : SERIES_ATTRIBUTES).some((a) => isSeries(attrs[a]));
 }
 
 /**
@@ -46,7 +62,7 @@ export function forecastWarning(states: HassStates, params: Record<string, unkno
   const id = String(params.entity_id ?? "");
   const st = states[id];
   if (!id) return null;
-  if (st && !isForecastSource(id, st)) return t("{id} has no hourly forecast (neither weather.* nor a data attribute).", { id });
+  if (st && !isForecastSource(id, st, String(params.attribute ?? ""))) return t("{id} has no hourly forecast (neither weather.* nor a forecast attribute such as data, detailedHourly or wh_period).", { id });
   const rb = params.hours_back;
   const back = rb === undefined || rb === "" ? 24 : Number(rb);
   const field = String(params.field || "temperature");

@@ -178,3 +178,37 @@ def test_forecast_wind_bearing_mean_on_the_circle() -> None:
     clock.advance(0)
     rt = mgr.get("f").runtime
     assert rt is not None and rt.get_output("fc") == 0.0
+
+
+def test_sensor_series_formats_and_hourly_buckets() -> None:
+    from custom_components.yaac.engine.series import hourly_buckets, sensor_series, series_points
+
+    ts = lambda raw: float(raw) if raw.replace(".", "").isdigit() else None  # noqa: E731
+    dwd = {"data": [{"datetime": "3600", "value": 5}, {"datetime": "x", "value": 1}]}
+    solcast = {
+        "detailedForecast": [{"period_start": "0", "pv_estimate": 9}],
+        "detailedHourly": [
+            {"period_start": "3600", "pv_estimate": 1.5, "pv_estimate10": 0.5},
+            {"period_start": "0", "pv_estimate": "0.5"},
+        ],
+    }
+    om = {"wh_period": {"0": 100, "1800": 300, "3600": None}, "watts": {"0": 1}}
+    assert series_points(sensor_series(dwd, ""), ts) == [(3600.0, 5.0)]
+    assert series_points(sensor_series(solcast, ""), ts) == [(0.0, 0.5), (3600.0, 1.5)]
+    assert series_points(sensor_series(solcast, "detailedForecast"), ts) == [(0.0, 9.0)]
+    assert series_points(sensor_series(om, ""), ts) == [(0.0, 100.0), (1800.0, 300.0)]
+    assert sensor_series({"other": 1}, "") is None and series_points(None, ts) == []
+    # 15-minute values -> hourly means from the start of the current hour; empty hours skipped
+    pts = [(0.0, 1.0), (900.0, 3.0), (HOUR, 5.0), (3 * HOUR, 7.0), (9 * HOUR, 1.0)]
+    assert hourly_buckets(pts, 1800.0, 4) == [2.0, 5.0, 7.0]
+    assert hourly_buckets(pts, HOUR + 10, 1) == [5.0]
+
+
+def test_forecast_request_carries_sensor_params() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    mgr.load([forecast_plan(attribute="detailedHourly", more_entities=" sensor.b , ,sensor.c")])
+    mgr.start()
+    clock.advance(0)
+    assert io.requests[-1].attribute == "detailedHourly"
+    assert io.requests[-1].more_entities == ("sensor.b", "sensor.c")

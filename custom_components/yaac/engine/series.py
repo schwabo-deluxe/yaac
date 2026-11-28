@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,6 +41,13 @@ def compass_degrees(raw: Any) -> float | None:
     return _COMPASS.index(text) * 22.5 if text in _COMPASS else None
 
 
+#: sensor attributes holding a forecast series, tried in this order when none is set:
+#: DWD (``data``), Solcast (``detailedHourly``/``detailedForecast``, kW),
+#: Open-Meteo Solar Forecast (``wh_period`` Wh, ``watts`` W)
+SERIES_ATTRIBUTES = ("data", "detailedHourly", "detailedForecast", "wh_period", "watts")
+_TIME_KEYS = ("datetime", "period_start", "time", "start")
+_VALUE_KEYS = ("value", "pv_estimate")
+
 # Irradiance fields (W/m²) of forecast entries, for the solar correction (e.g. DWD).
 SOLAR_FIELDS = ("sun_irradiance",)
 
@@ -55,8 +62,10 @@ class SeriesRequest:
     """Hourly values: ``hours_back`` from the recorder, ``hours_ahead`` from the forecast.
 
     Weather entity: forecast field ``field`` via ``weather.get_forecasts``; history from
-    its attribute ``field``. Sensor (e.g. DWD): forecast from its attribute ``data``
-    (``[{datetime, value}]``), history from its state; ``field`` is ignored.
+    its attribute ``field``. Sensor: forecast from its attribute ``attribute`` (empty = the
+    first of SERIES_ATTRIBUTES present), merged with the same attribute of ``more_entities``
+    (e.g. Solcast/Open-Meteo split the days over several sensors), averaged per hour;
+    history from its state; ``field`` is ignored.
     ``history_entity`` (state) overrides the history source in both cases.
 
     ``solar_factor`` != 0 adds ``solar_factor * <solar_field>`` (irradiance in W/m²) to each
@@ -70,6 +79,8 @@ class SeriesRequest:
     hours_ahead: int
     solar_field: str = ""
     solar_factor: float = 0.0
+    attribute: str = ""
+    more_entities: tuple[str, ...] = ()
 
 
 def hourly_means(
@@ -125,6 +136,54 @@ def forecast_values(
             v += req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
         out.append(v)
     return out[: req.hours_ahead]
+
+
+def sensor_series(attributes: Mapping[str, Any], name: str) -> Any:
+    """The forecast series of a sensor: attribute ``name`` or the first known one present."""
+    if name:
+        return attributes.get(name)
+    return next((attributes[k] for k in SERIES_ATTRIBUTES if attributes.get(k)), None)
+
+
+def series_points(raw: Any, parse_time: Callable[[str], float | None]) -> list[tuple[float, float]]:
+    """Forecast series -> ``(timestamp, value)`` points sorted by time.
+
+    A list of dicts takes the time from datetime/period_start/time/start and the value from
+    value/pv_estimate (DWD, Solcast); a dict maps ISO times to values (Open-Meteo Solar
+    Forecast). Unparsable entries are skipped.
+    """
+    items: list[tuple[Any, Any]] = []
+    if isinstance(raw, Mapping):
+        items = list(raw.items())
+    elif isinstance(raw, list):
+        for e in raw:
+            if isinstance(e, Mapping):
+                t = next((e[k] for k in _TIME_KEYS if k in e), None)
+                v = next((e[k] for k in _VALUE_KEYS if k in e), None)
+                items.append((t, v))
+    points: list[tuple[float, float]] = []
+    for t, v in items:
+        when = parse_time(str(t)) if t is not None else None
+        x = _num(v)
+        if when is not None and x is not None:
+            points.append((when, x))
+    return sorted(points)
+
+
+def hourly_buckets(points: Sequence[tuple[float, float]], now: float, hours: int) -> list[float]:
+    """Mean of the points per hour from the start of the current hour, ``hours`` hours.
+
+    Points are labelled with their period start, so 15-/30-minute series are averaged to
+    hours and hourly series pass through; hours without points are skipped.
+    """
+    start = now - now % HOUR
+    out: list[float] = []
+    for h in range(hours):
+        a = start + h * HOUR
+        vals = [v for t, v in points if a <= t < a + HOUR]
+        if vals:
+            out.append(math.fsum(vals) / len(vals))
+    return out
 
 
 def _num(raw: Any) -> float | None:

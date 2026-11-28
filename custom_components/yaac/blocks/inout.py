@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..engine.series import ANGLE_FIELDS, FORECAST_FIELDS, FUNCTIONS, SOLAR_FIELDS, aggregate
+from ..engine.series import (
+    ANGLE_FIELDS,
+    FORECAST_FIELDS,
+    FUNCTIONS,
+    SERIES_ATTRIBUTES,
+    SOLAR_FIELDS,
+    aggregate,
+)
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -76,6 +83,8 @@ class Forecast(_In):
         "refresh_min": 60.0,
         "solar_field": "sun_irradiance",
         "solar_factor": 0.0,
+        "attribute": "",
+        "more_entities": "",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "entity_id": {
@@ -105,6 +114,11 @@ class Forecast(_In):
             "desc": "irradiance field (W/m²) of the forecast",
         },
         "solar_factor": {"unit": "K/(W/m²)", "desc": "irradiance correction, 0 = off"},
+        "attribute": {
+            "suggest": list(SERIES_ATTRIBUTES),
+            "desc": "forecast attribute of a sensor, empty = auto",
+        },
+        "more_entities": {"desc": "further forecast sensors, comma-separated"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

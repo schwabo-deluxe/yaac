@@ -266,6 +266,10 @@ class Manager:
             hours_ahead=max(int(float(p["hours_ahead"] or 0)), 0),
             solar_field=str(p.get("solar_field") or ""),
             solar_factor=float(p.get("solar_factor") or 0),
+            attribute=str(p.get("attribute") or ""),
+            more_entities=tuple(
+                e.strip() for e in str(p.get("more_entities") or "").split(",") if e.strip()
+            ),
         )
         interval = max(float(p["refresh_min"] or 60), 1.0) * 60
         timer: list[Any] = [None]

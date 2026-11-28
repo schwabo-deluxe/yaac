@@ -330,18 +330,29 @@ describe("FORECAST fields", () => {
     const f = field("FORECAST", "function");
     expect(f.kind).toBe("choice");
     expect(parseField(f, "max")).toEqual({ ok: true, value: "max" });
-    expect(parseField(f, "median").ok).toBe(false);
+    expect(parseField(f, "median")).toEqual({ ok: true, value: "median" });
+    expect(parseField(f, "mode").ok).toBe(false);
   });
 
   const fcStates: HassStates = {
     ...STATES,
     "weather.dwd": { state: "cloudy", attributes: { temperature: 4 } },
     "sensor.dwd_strahlung": { state: "100", attributes: { data: [{ datetime: "2026-11-27T13:00:00Z", value: 100 }] } },
+    "sensor.solcast_today": {
+      state: "12.3",
+      attributes: { detailedHourly: [{ period_start: "2026-11-27T13:00:00+01:00", pv_estimate: 1.2 }] },
+    },
+    "sensor.om_today": { state: "8000", attributes: { wh_period: { "2026-11-27T13:00:00+01:00": 900 } } },
   };
 
   it("offers weather entities and forecast sensors for entity_id, numeric ones for history_entity", () => {
     const fc = cat.get("FORECAST")!;
-    expect(ids(entityOptions(fcStates, entityRole(fc)))).toEqual(["sensor.dwd_strahlung", "weather.dwd"]);
+    expect(ids(entityOptions(fcStates, entityRole(fc)))).toEqual([
+      "sensor.dwd_strahlung",
+      "sensor.om_today",
+      "sensor.solcast_today",
+      "weather.dwd",
+    ]);
     expect(ids(entityOptions(fcStates, entityRole(fc, "history_entity")))).toContain("sensor.temp");
     expect(field("FORECAST", "field").meta.suggest).toContain("dew_point");
   });
@@ -354,5 +365,7 @@ describe("FORECAST fields", () => {
     expect(w({ entity_id: "weather.dwd", field: "dew_point", history_entity: "sensor.temp" })).toBeNull();
     expect(w({ entity_id: "sensor.dwd_strahlung", field: "dew_point" })).toBeNull();
     expect(w({ entity_id: "sensor.temp" })).toContain("no hourly forecast");
+    expect(w({ entity_id: "sensor.solcast_today" })).toBeNull();
+    expect(w({ entity_id: "sensor.om_today", attribute: "watts" })).toContain("no hourly forecast");
   });
 });

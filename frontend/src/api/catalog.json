@@ -578,12 +578,12 @@
   "color": "#4caf50",
   "doc": "Mean/min/max of hourly values: ``hours_back`` from history plus ``hours_ahead``",
   "title": "Weather forecast",
-  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor with a data attribute, e.g. DWD solar radiation or humidity. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
+  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
   "port_desc": {
    "OUT": "Result (holds the last value when fetching fails)",
    "N": "Number of hourly values used",
    "VALID": "True if the last fetch delivered values",
-   "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
+   "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute (data, detailedHourly, wh_period …)",
    "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged on the circle",
    "history_entity": "Sensor for the history; empty = attribute of the weather entity",
    "hours_back": "Hours back, 0 = none (both 0 = current value)",
@@ -591,17 +591,19 @@
    "function": "mean, median, min or max",
    "refresh_min": "Refresh interval in minutes",
    "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
-   "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected"
+   "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected",
+   "attribute": "Forecast attribute of a sensor: data (DWD), detailedHourly or detailedForecast (Solcast), wh_period or watts (Open-Meteo Solar Forecast); empty = first one present",
+   "more_entities": "Further sensors with the same attribute, comma-separated, merged by time, e.g. the tomorrow sensor of Solcast or Open-Meteo for a window past midnight"
   },
   "i18n": {
    "de": {
     "title": "Wetter-Vorhersage",
-    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor mit Attribut data, z. B. DWD-Sonneneinstrahlung oder -Luftfeuchte. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
     "port_desc": {
      "OUT": "Ergebnis (hält den letzten Wert, wenn der Abruf fehlschlägt)",
      "N": "Anzahl der verwendeten Stundenwerte",
      "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
-     "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
+     "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut (data, detailedHourly, wh_period …)",
      "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und wird als Richtung gemittelt",
      "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
      "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
@@ -609,7 +611,9 @@
      "function": "mean = Mittelwert, median = Median, min, max",
      "refresh_min": "Abrufintervall in Minuten",
      "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
-     "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert"
+     "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert",
+     "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); leer = das erste vorhandene",
+     "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für ein Fenster über Mitternacht"
     }
    }
   },
@@ -628,7 +632,9 @@
    "function": "mean",
    "refresh_min": 60.0,
    "solar_field": "sun_irradiance",
-   "solar_factor": 0.0
+   "solar_factor": 0.0,
+   "attribute": "",
+   "more_entities": ""
   },
   "input_defaults": {},
   "meta": {
@@ -693,6 +699,19 @@
    "solar_factor": {
     "unit": "K/(W/m²)",
     "desc": "irradiance correction, 0 = off"
+   },
+   "attribute": {
+    "desc": "forecast attribute of a sensor, empty = auto",
+    "suggest": [
+     "data",
+     "detailedHourly",
+     "detailedForecast",
+     "wh_period",
+     "watts"
+    ]
+   },
+   "more_entities": {
+    "desc": "further forecast sensors, comma-separated"
    }
   }
  },

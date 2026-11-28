@@ -293,6 +293,44 @@ async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     assert got == [None]
 
 
+async def test_forecast_from_solar_sensors(hass: HomeAssistant) -> None:
+    from custom_components.yaac.engine.series import SeriesRequest
+    from custom_components.yaac.ha_io import HassIO
+
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+
+    def iso(h: float) -> str:
+        return (now + timedelta(hours=h)).isoformat()
+
+    # Solcast: today + tomorrow sensors, half-hourly kW estimates
+    hass.states.async_set("sensor.solcast_today", "5", {
+        "detailedForecast": [{"period_start": iso(h / 2), "pv_estimate": 1.0} for h in range(4)],
+        "detailedHourly": [{"period_start": iso(h), "pv_estimate": float(h)} for h in range(2)],
+    })  # fmt: skip
+    hass.states.async_set("sensor.solcast_tomorrow", "7", {
+        "detailedHourly": [{"period_start": iso(h), "pv_estimate": float(h)} for h in range(2, 5)],
+    })  # fmt: skip
+    # Open-Meteo Solar Forecast: dict ISO time -> Wh per period (15 min)
+    hass.states.async_set("sensor.om_today", "8000", {
+        "wh_period": {iso(q / 4): 100.0 * q for q in range(8)},
+    })  # fmt: skip
+    got: list[Any] = []
+    io = HassIO(hass)
+    io.fetch_hourly(
+        SeriesRequest(
+            "sensor.solcast_today", "", "", 0, 4, more_entities=("sensor.solcast_tomorrow",)
+        ),
+        got.append,
+    )
+    io.fetch_hourly(
+        SeriesRequest("sensor.solcast_today", "", "", 0, 4, attribute="detailedForecast"),
+        got.append,
+    )
+    io.fetch_hourly(SeriesRequest("sensor.om_today", "", "", 0, 3), got.append)
+    await hass.async_block_till_done()
+    assert got == [[0.0, 1.0, 2.0, 3.0], [1.0, 1.0], [150.0, 550.0]]
+
+
 async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
     from homeassistant.core import SupportsResponse
 

@@ -89,13 +89,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Weather forecast",
         "text": "Mean, minimum or maximum of hourly values: hours_back hours of history "
         "(recorder) and hours_ahead hours of hourly forecast. The source is a weather entity "
-        "(quantity via field) or a forecast sensor with a data attribute, e.g. DWD solar "
-        "radiation or humidity. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
+        "(quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast "
+        "(detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly "
+        "values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
         "ports": {
             "OUT": "Result (holds the last value when fetching fails)",
             "N": "Number of hourly values used",
             "VALID": "True if the last fetch delivered values",
-            "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
+            "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute "
+            "(data, detailedHourly, wh_period …)",
             "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. "
             "wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged "
             "on the circle",
@@ -108,6 +110,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "solar_factor": "Solar correction in K per W/m², added to every forecast hour "
             "(0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay "
             "uncorrected",
+            "attribute": "Forecast attribute of a sensor: data (DWD), detailedHourly or "
+            "detailedForecast (Solcast), wh_period or watts (Open-Meteo Solar Forecast); "
+            "empty = first one present",
+            "more_entities": "Further sensors with the same attribute, comma-separated, merged "
+            "by time, e.g. the tomorrow sensor of Solcast or Open-Meteo for a window past "
+            "midnight",
         },
     },
     "IN_BOOL": {
