@@ -518,6 +518,35 @@ describe("wire lanes", () => {
     expect(hits).toEqual([]);
   });
 
+  it("an arranged selection takes the nearest free place, not one past the blocks below or right of it", () => {
+    const p = emptyPlan("s", "S");
+    p.blocks = [
+      { id: "a", type: "IN_REAL", x: 200, y: 200, params: {} },
+      { id: "b", type: "PT1", x: 240, y: 260, params: {} },
+      { id: "c", type: "OUT_REAL", x: 280, y: 320, params: {} },
+    ];
+    // blocks fill the sheet right of the selection's place and below it, the room on the left is free
+    for (let x = 0; x < 1000; x += 120)
+      for (let y = 0; y < 1000; y += 80)
+        if (y >= 440 || x >= 560) p.blocks.push({ id: `o${x}_${y}`, type: "IN_REAL", x, y, params: {} });
+    p.wires = [
+      { from: ["a", "OUT"], to: ["b", "IN"] },
+      { from: ["b", "OUT"], to: ["c", "IN"] },
+    ];
+    const ed = new Editor(p, cat);
+    ed.selection.set(["a", "b", "c"]);
+    ed.arrange();
+    const rect = (id: string) => {
+      const b = ed.model.block(id)!;
+      return { x: b.x, y: b.y, ...blockSize(cat.get(b.type), b.params, b.comment) };
+    };
+    for (const id of ["a", "b", "c"]) {
+      for (const o of ed.blocks) if (!["a", "b", "c"].includes(o.id)) expect(intersects(rect(id), rect(o.id)), `${id}/${o.id}`).toBe(false);
+      expect(rect(id).x + rect(id).w, id).toBeLessThan(560);
+      expect(rect(id).y + rect(id).h, id).toBeLessThan(440);
+    }
+  });
+
   it("a branch running past another target of its own net still counts as near that block", () => {
     const body = { x: 140, y: 80, w: 60, h: 60 };
     const routes = [

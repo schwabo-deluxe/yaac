@@ -4736,19 +4736,23 @@ function dr(o, t, e, s = []) {
 }
 const Es = (o) => [...o].map(([t, e]) => `${t}:${e.x},${e.y}`).join(";"), Te = 2 * P;
 function pr(o, t, e, s) {
-  const n = (p) => {
-    const u = s.catalog.get(p.type);
-    return [Ge(p, u), ...Qe(p, u)].filter((m) => !!m);
-  }, i = t.flatMap((p) => o.has(p.id) ? n({ ...p, ...o.get(p.id) }) : []);
-  if (!i.length) return;
-  const a = Math.min(...i.map((p) => p.x)) - Te, r = Math.min(...i.map((p) => p.y)) - Te, l = { x: a, y: r, w: Math.max(...i.map((p) => p.x + p.w)) + Te - a, h: Math.max(...i.map((p) => p.y + p.h)) + Te - r }, c = e.flatMap(n), h = (p, u) => !c.some((m) => mi({ ...l, x: l.x + p, y: l.y + u }, m));
-  for (let p = 0; p < 500; p++)
-    for (const [u, m] of [[0, p * P], [p * P, 0]])
-      if (h(u, m)) {
-        for (const y of o.values())
-          y.x += u, y.y += m;
-        return;
-      }
+  const n = (l) => {
+    const c = s.catalog.get(l.type);
+    return [Ge(l, c), ...Qe(l, c)].filter((h) => !!h);
+  }, i = t.flatMap((l) => o.has(l.id) ? n({ ...l, ...o.get(l.id) }) : []).map((l) => ({ x: l.x - Te, y: l.y - Te, w: l.w + 2 * Te, h: l.h + 2 * Te })), a = e.flatMap(n);
+  if (!i.length || !a.length) return;
+  const r = (l, c) => !i.some((h) => a.some((p) => mi({ ...h, x: h.x + l, y: h.y + c }, p)));
+  for (let l = 0; l < 400; l++) {
+    let c = null;
+    for (let h = -l; h <= l; h++)
+      for (const [p, u] of [[h, -l], [h, l], [-l, h], [l, h]])
+        c && Math.hypot(p, u) >= Math.hypot(...c) || r(p * P, u * P) && (c = [p, u]);
+    if (c) {
+      for (const h of o.values())
+        h.x += c[0] * P, h.y += c[1] * P;
+      return;
+    }
+  }
 }
 function ur(o, t, e, s) {
   const n = et({ ...o, x: 0, y: 0 }, s.catalog.get(o.type))[0], i = n ? (n.y % P + P) % P : 0;

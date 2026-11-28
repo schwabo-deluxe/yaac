@@ -340,30 +340,37 @@ export const posKey = (pos: Positions) => [...pos].map(([id, p]) => `${id}:${p.x
 const CLEAR = 2 * RASTER;
 
 /**
- * Move the blocks at ``pos`` as a whole, down or right by the fewest raster steps, until their area
- * (bodies and texts, plus CLEAR) is free of ``others``.
+ * Move the blocks at ``pos`` as a whole by the shortest raster offset (in any direction) that keeps
+ * each of their bodies and texts CLEAR away from ``others``.
  */
 function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: PlanModel): void {
   const rects = (b: BlockData) => {
     const e = m.catalog.get(b.type);
     return [blockRect(b, e), ...textRects(b, e)].filter((r): r is Rect => !!r);
   };
-  const mine = blocks.flatMap((b) => (pos.has(b.id) ? rects({ ...b, ...pos.get(b.id)! }) : []));
-  if (!mine.length) return;
-  const x0 = Math.min(...mine.map((r) => r.x)) - CLEAR;
-  const y0 = Math.min(...mine.map((r) => r.y)) - CLEAR;
-  const area = { x: x0, y: y0, w: Math.max(...mine.map((r) => r.x + r.w)) + CLEAR - x0, h: Math.max(...mine.map((r) => r.y + r.h)) + CLEAR - y0 };
+  const mine = blocks
+    .flatMap((b) => (pos.has(b.id) ? rects({ ...b, ...pos.get(b.id)! }) : []))
+    .map((r) => ({ x: r.x - CLEAR, y: r.y - CLEAR, w: r.w + 2 * CLEAR, h: r.h + 2 * CLEAR }));
   const theirs = others.flatMap(rects);
-  const free = (dx: number, dy: number) => !theirs.some((r) => intersects({ ...area, x: area.x + dx, y: area.y + dy }, r));
-  for (let d = 0; d < 500; d++)
-    for (const [dx, dy] of [[0, d * RASTER], [d * RASTER, 0]])
-      if (free(dx, dy)) {
-        for (const p of pos.values()) {
-          p.x += dx;
-          p.y += dy;
-        }
-        return;
+  if (!mine.length || !theirs.length) return;
+  const free = (dx: number, dy: number) =>
+    !mine.some((a) => theirs.some((r) => intersects({ ...a, x: a.x + dx, y: a.y + dy }, r)));
+  // ring by ring (in raster steps), the nearest free offset of the first ring that has one
+  for (let d = 0; d < 400; d++) {
+    let best: [number, number] | null = null;
+    for (let i = -d; i <= d; i++)
+      for (const [kx, ky] of [[i, -d], [i, d], [-d, i], [d, i]]) {
+        if (best && Math.hypot(kx, ky) >= Math.hypot(...best)) continue;
+        if (free(kx * RASTER, ky * RASTER)) best = [kx, ky];
       }
+    if (best) {
+      for (const p of pos.values()) {
+        p.x += best[0] * RASTER;
+        p.y += best[1] * RASTER;
+      }
+      return;
+    }
+  }
 }
 
 /** Distinct variants for the blocks, in a fixed order (all cleaned up; see ``lazyVariants``). */
