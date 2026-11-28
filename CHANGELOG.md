@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.1] – 2026-11-28
+
 ### Added
 - Renaming a page reference output (`REF_OUT_*`) asks whether its linked reference inputs (same old name, in any plan) get the new name too: one checkbox per link, all selected by default, "Only this block" keeps them. Inputs in the open plan change at once (one undo step), inputs in other plans are renamed when the plan is saved.
 - Block id editable in the properties dialog (header, below the title): letters, digits and `_`, unique in the plan; wires follow, one undo step. Locked in online mode. Exposed outputs of a renamed block become new HA entities.
