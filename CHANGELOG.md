@@ -4,11 +4,12 @@
 
 ### Added
 - English and German UI: the editor follows the Home Assistant user language (German → German, everything else → English). Block titles, descriptions and port texts come in both languages from the backend (`i18n` in the catalog); `translations/de.json` for the integration.
-- **Templates** (built-in snippets, read-only): presence → comfort/eco, window open → frost protection, manual change → pause automation, sun shading, distance-based setback, dew-point ventilation. Library section "Templates", texts and comments in English/German.
+- **Templates** (built-in snippets, read-only): presence → comfort/eco, window open → frost protection, window open detection by temperature drop, manual change → pause automation, sun shading, distance-based setback, dew-point ventilation. Library section "Templates", texts and comments in English/German.
 - Blocks with an `entity_id` parameter but no entity are marked red ("no entity"); the insert message counts them.
 - `SUN` block: new `AZ` output (sun azimuth, ° from north).
 
 ### Changed
+- `PT1`: without `init` the output now starts at the first input value (as documented) instead of 0; set `init` explicitly for a start value.
 - English is now the primary language of the UI, block texts and docs; German is the secondary language.
 
 ## [0.10.0] – 2026-11-27

@@ -15,7 +15,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
 - **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible); signals cross sheets and plans via named page references.
 - **Snippets:** save a selection as a reusable block group (stored in HA), insert it from the library by drag or click.
-- **Templates:** ready-made snippets shipped with YAAC (presence → comfort/eco, window open → frost protection, manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
+- **Templates:** ready-made snippets shipped with YAAC (presence → comfort/eco, window open → frost protection, window open detection by temperature drop (no contact), manual change → pause automation, sun shading, distance-based setback, dew-point ventilation), with comments in English or German. Blocks without an entity are marked red after inserting.
 - **Arrange:** automatic layout of the selection or sheet; each click tries the next variant.
 - **Event or cycle mode** per plan, deadband and minimum interval when writing, substitute value on invalid input.
 - **English and German:** the editor and block texts follow the HA user language (German, otherwise English).

@@ -29,7 +29,7 @@ def start(name: str, t0: float = 0.0) -> tuple[Runtime, FakeClock]:
     return rt, clock
 
 
-def test_first_batch_present() -> None:
+def test_builtins_present() -> None:
     assert set(SNIPPETS) == {
         f"builtin_{n}"
         for n in (
@@ -39,6 +39,7 @@ def test_first_batch_present() -> None:
             "blind_sun",
             "distance_shift",
             "ventilation",
+            "window_detect",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -158,3 +159,24 @@ def test_ventilation() -> None:
     rt.set_input("to", 20.0)
     rt.set_input("ho", 60.0)  # dew point ~12 °C: difference < 1 K
     assert rt.get_output("hyst", "Q") is False
+
+
+def test_window_detect() -> None:
+    rt, clock = start("window_detect")
+    rt.set_input("t", 21.0)
+    assert rt.get_output("sel") == 21
+    for _ in range(12):  # heating drift 0.5 K/h: no detection
+        clock.advance(300)
+        rt.set_input("t", rt.get_output("t") + 0.05)
+    assert rt.get_output("sel") == 21
+    t0 = rt.get_output("t")
+    for i in range(1, 7):  # window open: -0.2 K/min
+        clock.advance(60)
+        rt.set_input("t", t0 - 0.2 * i)
+    assert rt.get_output("sel") == 7
+    clock.advance(600)  # closed again, temperature recovers
+    rt.set_input("t", t0)
+    clock.advance(1100)
+    assert rt.get_output("sel") == 7  # held by TOF
+    clock.advance(1800)
+    assert rt.get_output("sel") == 21

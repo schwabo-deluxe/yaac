@@ -1698,7 +1698,7 @@
   },
   "params": {
    "step_s": 1.0,
-   "init": 0.0
+   "init": null
   },
   "input_defaults": {
    "K": 1.0,

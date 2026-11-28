@@ -223,5 +223,23 @@ def test_pt1_step() -> None:
     assert rig.clock.pending == 0
 
 
+def test_pt1_starts_at_first_value_without_init() -> None:
+    rig = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 600})], ["i.OUT>s.IN"]))
+    rig.set(i=21.5)
+    assert rig.out("s") == 21.5
+    assert rig.clock.pending == 0
+    rig.set(i=20.5)
+    rig.clock.advance(600)
+    assert rig.out("s") == pytest.approx(20.5 + 2.718281828**-1, rel=1e-6)
+
+
+def test_pt1_explicit_init() -> None:
+    rig = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 10, "init": 0})], ["i.OUT>s.IN"]))
+    rig.set(i=1)
+    assert rig.out("s") == 0.0
+    rig.clock.advance(10)
+    assert rig.out("s") == pytest.approx(1 - 2.718281828**-1, rel=1e-6)
+
+
 def test_pt1_zero_time_constant() -> None:
     assert calc("PT1", {"IN": 3, "T": 0}) == 3.0

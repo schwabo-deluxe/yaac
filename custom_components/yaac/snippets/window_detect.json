@@ -1,0 +1,180 @@
+{
+  "name": "Window open detection (temperature drop)",
+  "desc": "Room temperature falls > 0.5 K below its 15 min trend → window open → frost protection (no contact needed)",
+  "i18n": {
+    "de": {
+      "name": "Fenster-offen-Erkennung (Temperatursturz)",
+      "desc": "Raumtemperatur fällt > 0,5 K unter ihren 15-min-Trend → Fenster offen → Frostschutz (ohne Kontakt)",
+      "comments": {
+        "t": "Raumtemperatur °C (schneller Sensor, 0,1 K Auflösung)",
+        "trend": "Langsamer Trend (15 min), startet beim ersten Wert",
+        "drop": "Wie weit die Temperatur unter ihrem Trend liegt",
+        "det": "Sturz > 0,5 K → Fenster offen, aus unter 0,1 K",
+        "tof": "20 min nach Ende des Sturzes halten",
+        "sel": "IN0 = normaler Sollwert (hier die Automatik anschließen), IN1 = Frostschutz 7 °C",
+        "out": "Sollwert (climate.* oder input_number.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "t",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room temperature °C (fast sensor, 0.1 K resolution)"
+    },
+    {
+      "id": "trend",
+      "type": "PT1",
+      "x": 180,
+      "y": 0,
+      "params": {
+        "T": 900
+      },
+      "comment": "Slow trend (15 min), starts at the first value"
+    },
+    {
+      "id": "drop",
+      "type": "SUB",
+      "x": 340,
+      "y": 40,
+      "params": {},
+      "comment": "How far the temperature is below its trend"
+    },
+    {
+      "id": "det",
+      "type": "HYST",
+      "x": 500,
+      "y": 40,
+      "params": {
+        "HIGH": 0.5,
+        "LOW": 0.1
+      },
+      "comment": "Drop > 0.5 K → window open, off below 0.1 K"
+    },
+    {
+      "id": "tof",
+      "type": "TOF",
+      "x": 660,
+      "y": 40,
+      "params": {
+        "PT": 1200
+      },
+      "comment": "Hold 20 min after the drop ends"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 820,
+      "y": 40,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 980,
+      "y": 0,
+      "params": {
+        "IN0": 21,
+        "IN1": 7
+      },
+      "comment": "IN0 = normal setpoint (wire your automatic here), IN1 = frost protection 7 °C"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 1180,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Setpoint (climate.* or input_number.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "t",
+        "OUT"
+      ],
+      "to": [
+        "trend",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "trend",
+        "OUT"
+      ],
+      "to": [
+        "drop",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "t",
+        "OUT"
+      ],
+      "to": [
+        "drop",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "drop",
+        "OUT"
+      ],
+      "to": [
+        "det",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "det",
+        "Q"
+      ],
+      "to": [
+        "tof",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tof",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

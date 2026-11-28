@@ -131,21 +131,25 @@ class Pt1(Block):
     """First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.
 
     The previous IN is applied over the elapsed interval. While not settled the
-    block wakes every ``step_s`` seconds. T <= 0 passes K*IN through.
+    block wakes every ``step_s`` seconds. T <= 0 passes K*IN through. Without
+    ``init`` the output starts at the first K*IN (no start-up transient).
     """
 
     inputs = {"IN": R, "K": R, "T": R}
     outputs = {"OUT": R}
     input_defaults = {"K": 1.0, "T": 10.0}
-    params = {"step_s": 1.0, "init": 0.0}
+    params = {"step_s": 1.0, "init": None}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.y = float(self.p["init"])
+        init = self.p["init"]
+        self.y: float | None = None if init is None or init == "" else float(init)
         self.target: float | None = None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         k, t = _f(inp, "K"), _f(inp, "T")
+        if self.y is None:
+            self.y = k * _f(inp, "IN")
         if self.target is not None and dt > 0:
             if t <= 0:
                 self.y = self.target
