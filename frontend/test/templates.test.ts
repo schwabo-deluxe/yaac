@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { BUILTIN_SNIPPETS, CATALOG, MockApi } from "../src/api/mock";
+import { localizeSnippets, setLang } from "../src/i18n";
+import { Editor } from "../src/model/editor";
+import { countMissingEntities, missingEntity } from "../src/model/params";
+import { catalogMap } from "../src/model/plan-model";
+import { emptyPlan } from "../src/model/types";
+
+const cat = catalogMap(CATALOG);
+
+afterEach(() => setLang("en"));
+
+describe("built-in templates", () => {
+  it("are loaded as read-only builtin_* snippets", async () => {
+    expect(BUILTIN_SNIPPETS.map((s) => s.id)).toContain("builtin_presence");
+    const api = new MockApi();
+    const list = await api.snippets();
+    expect(list.filter((s) => s.builtin)).toHaveLength(BUILTIN_SNIPPETS.length);
+    await expect(api.deleteSnippet("builtin_presence")).rejects.toThrow();
+    await expect(api.saveSnippet(BUILTIN_SNIPPETS[0])).rejects.toThrow();
+  });
+
+  it("use only known block types and ports", () => {
+    for (const s of BUILTIN_SNIPPETS) {
+      for (const b of s.blocks) expect(cat.has(b.type), `${s.id}/${b.type}`).toBe(true);
+      const byId = new Map(s.blocks.map((b) => [b.id, b]));
+      for (const w of s.wires) {
+        expect(cat.get(byId.get(w.from[0])!.type)!.outputs, `${s.id} ${w.from}`).toHaveProperty(w.from[1]);
+      }
+    }
+  });
+
+  it("localize name, description and comments, and switch back", () => {
+    const de = localizeSnippets(BUILTIN_SNIPPETS, "de");
+    const p = de.find((s) => s.id === "builtin_presence")!;
+    expect(p.name).toBe("Anwesenheit → Komfort/Eco");
+    expect(p.blocks.find((b) => b.id === "run")!.comment).toMatch(/Nachlauf/);
+    const en = localizeSnippets(de, "en").find((s) => s.id === "builtin_presence")!;
+    expect(en.name).toBe("Presence → comfort/eco");
+    expect(en.blocks.find((b) => b.id === "run")!.comment).toMatch(/Run-on/);
+  });
+
+  it("leave user snippets without i18n untouched", () => {
+    const own = { id: "snip_x", name: "Mein", blocks: [], wires: [] };
+    expect(localizeSnippets([own], "de")[0]).toBe(own);
+  });
+
+  it("insert with entity blocks marked as missing", () => {
+    const ed = new Editor(emptyPlan("p", "P"), cat);
+    const snip = localizeSnippets(BUILTIN_SNIPPETS, "de").find((s) => s.id === "builtin_ventilation")!;
+    const ids = ed.insertSnippet(snip);
+    expect(ids).toHaveLength(snip.blocks.length);
+    const blocks = ids.map((id) => ed.model.block(id)!);
+    expect(countMissingEntities(blocks, cat)).toBe(5);
+    expect(blocks.some((b) => b.comment === "Taupunkt innen minus außen")).toBe(true);
+    const inp = blocks.find((b) => b.type === "IN_REAL")!;
+    expect(missingEntity(inp, cat.get("IN_REAL"))).toBe(true);
+    expect(missingEntity({ ...inp, params: { ...inp.params, entity_id: "sensor.t" } }, cat.get("IN_REAL"))).toBe(false);
+    expect(missingEntity(blocks.find((b) => b.type === "SUB")!, cat.get("SUB"))).toBe(false);
+  });
+
+  it("library: templates section collapsed by default, own snippets separate", async () => {
+    const { COLLAPSED_BY_DEFAULT, splitSnippets } = await import("../src/canvas/yaac-library");
+    expect(COLLAPSED_BY_DEFAULT).toContain("templates");
+    const own = { id: "snip_a", name: "Lüftung Keller", blocks: [], wires: [] };
+    const { templates, own: mine } = splitSnippets([...BUILTIN_SNIPPETS, own], "");
+    expect(templates).toHaveLength(BUILTIN_SNIPPETS.length);
+    expect(mine).toEqual([own]);
+    expect(splitSnippets([...BUILTIN_SNIPPETS, own], "dew point").templates.map((s) => s.id)).toEqual(["builtin_ventilation"]);
+  });
+});

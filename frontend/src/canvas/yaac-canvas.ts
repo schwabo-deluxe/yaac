@@ -54,6 +54,8 @@ export class YaacCanvas extends LitElement {
     .block:hover .body { stroke: var(--yaac-muted); }
     .block .halo { fill: none; stroke: var(--yaac-accent); stroke-width: 2; opacity: 0.9; }
     .block.unknown .body { stroke: var(--yaac-error); stroke-dasharray: 4 3; }
+    .block.noentity .body { stroke: var(--yaac-error); stroke-width: 1.5; }
+    .block.noentity .sub { fill: var(--yaac-error); }
     .block text { font: 10.5px var(--yaac-font, system-ui, sans-serif); fill: var(--yaac-muted); }
     .block .symbol { fill: #fff; font-weight: 600; text-anchor: middle; font-size: 11.5px; letter-spacing: 0.3px; }
     .block .id { font-size: 9px; opacity: 0.8; }
@@ -350,7 +352,9 @@ export class YaacCanvas extends LitElement {
     if (snip && this.editor && !this.live) {
       e.preventDefault();
       try {
-        this.editor.insertSnippet(JSON.parse(snip) as SnippetData, this.local(e));
+        const data = JSON.parse(snip) as SnippetData;
+        const ids = this.editor.insertSnippet(data, this.local(e));
+        this.dispatchEvent(new CustomEvent("yaac-snippet-inserted", { detail: { name: data.name, ids }, bubbles: true, composed: true }));
       } catch {
         /* foreign drop data */
       }

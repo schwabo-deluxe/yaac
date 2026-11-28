@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
-import { formatValue, typeDefault } from "../model/params";
+import { formatValue, missingEntity, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 
 const R = 8;
@@ -107,13 +107,16 @@ export function renderBlock(
   const ins = Object.entries(inputsOf(entry, b.params));
   const outs = Object.entries(entry?.outputs ?? {});
   const neg = new Set(b.neg ?? []);
-  const sub = subtitle(b);
-  const tip = entry ? `${entry.title} (${b.type})\n${entry.desc}` : t("Unknown type {type}", { type: b.type });
+  const noEntity = missingEntity(b, entry);
+  const sub = noEntity ? t("no entity") : subtitle(b);
+  const tip = entry
+    ? `${entry.title} (${b.type})\n${entry.desc}${noEntity ? `\n${t("No entity chosen yet – double-click to pick one")}` : ""}`
+    : t("Unknown type {type}", { type: b.type });
   const py = (i: number) => HEADER + i * ROW + ROW / 2;
   const notes = commentLines(b.comment);
   const noteY = h + (sub ? 26 : 13);
   return svg`
-    <g class="block ${selected ? "selected" : ""} ${entry ? "" : "unknown"}" data-id=${b.id} data-type=${b.type}
+    <g class="block ${selected ? "selected" : ""} ${entry ? "" : "unknown"} ${noEntity ? "noentity" : ""}" data-id=${b.id} data-type=${b.type}
        transform="translate(${b.x} ${b.y})">
       <title>${tip}</title>
       ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx=${R + 4}></rect>` : ""}

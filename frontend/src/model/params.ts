@@ -249,3 +249,15 @@ export function validateSettings(s: { name: string; mode: string; cycle_ms: numb
   if (!Number.isInteger(s.cycle_ms) || s.cycle_ms < 10) errors.cycle_ms = "Ganze Zahl ab 10 ms";
   return errors;
 }
+
+/** Block that reads or writes an HA entity (``entity_id`` param) but has none chosen yet. */
+export function missingEntity(b: BlockData, entry: CatalogEntry | undefined): boolean {
+  if (!entry || !("entity_id" in entry.params)) return false;
+  const e = b.params.entity_id;
+  return typeof e !== "string" || !e.trim();
+}
+
+/** Number of blocks still waiting for an entity. */
+export function countMissingEntities(blocks: BlockData[], catalog: ReadonlyMap<string, CatalogEntry>): number {
+  return blocks.filter((b) => missingEntity(b, catalog.get(b.type))).length;
+}

@@ -1,6 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
-import { localizeCatalog, setLang, t } from "./i18n";
+import { localizeCatalog, localizeSnippets, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
@@ -14,7 +14,7 @@ import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, type LiveMessage } from "./model/live";
-import type { PlanSettings } from "./model/params";
+import { countMissingEntities, type PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
 import { planTree, refLinks, refNames, sheetOf, sheetsOf } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
@@ -199,6 +199,7 @@ export class YaacPanel extends LitElement {
   private relocalize(): void {
     this.catalog = localizeCatalog(this.catalog);
     for (const e of this.catalog) this.editor?.model.catalog.set(e.type, e);
+    this.snippets = localizeSnippets(this.snippets);
   }
 
   private toggleTheme(): void {
@@ -226,7 +227,7 @@ export class YaacPanel extends LitElement {
     }
     if (this.editor) this.editor.serverRefs = this.refs;
     try {
-      this.snippets = await this.api!.snippets();
+      this.snippets = localizeSnippets(await this.api!.snippets());
     } catch {
       this.snippets = [];
     }
@@ -239,12 +240,12 @@ export class YaacPanel extends LitElement {
     if (!ed || !ids.length) return this.notify(t("Select blocks first"), "error");
     const name = prompt(t("Snippet from {n} blocks – name:", { n: ids.length }), "")?.trim();
     if (!name) return;
-    const same = this.snippets.find((s) => s.name.toLowerCase() === name.toLowerCase());
+    const same = this.snippets.find((s) => !s.builtin && s.name.toLowerCase() === name.toLowerCase());
     if (same && !confirm(t("Overwrite snippet “{name}”?", { name: same.name }))) return;
     const snip = snippetFrom(ed.model, ids, name, same?.id ?? snippetId(name, this.snippets.map((s) => s.id)));
     try {
       await this.api!.saveSnippet(snip);
-      this.snippets = await this.api!.snippets();
+      this.snippets = localizeSnippets(await this.api!.snippets());
       this.notify(t("Snippet “{name}” saved", { name }));
     } catch (err) {
       this.fail(err);
@@ -256,8 +257,21 @@ export class YaacPanel extends LitElement {
     const snip = this.snippets.find((s) => s.id === id);
     if (!ed || !snip || this.live) return;
     const r = this.renderRoot.querySelector("yaac-canvas")?.getBoundingClientRect();
-    ed.insertSnippet(snip, r ? { x: r.width / 3, y: r.height / 3 } : undefined);
-    this.notify(t("Snippet “{name}” inserted – wire its inputs/outputs", { name: snip.name }));
+    const ids = ed.insertSnippet(snip, r ? { x: r.width / 3, y: r.height / 3 } : undefined);
+    this.snippetInserted(snip.name, ids);
+  }
+
+  /** Toast after inserting a snippet: how many blocks still need an entity. */
+  private snippetInserted(name: string, ids: string[]): void {
+    const ed = this.editor;
+    if (!ed || !ids.length) return;
+    const blocks = ids.map((id) => ed.model.block(id)).filter((b) => b !== undefined);
+    const n = countMissingEntities(blocks, ed.model.catalog);
+    this.notify(
+      n
+        ? t("Snippet “{name}” inserted – pick entities for {n} marked blocks", { name, n })
+        : t("Snippet “{name}” inserted – wire its inputs/outputs", { name }),
+    );
   }
 
   private async deleteSnippet(id: string): Promise<void> {
@@ -757,7 +771,8 @@ export class YaacPanel extends LitElement {
           @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => this.insertSnippet(e.detail.id)}
           @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}></yaac-library>`}
         <div class="work">
-          <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}></yaac-canvas>
+          <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}
+            @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${ed ? this.renderTabs(ed, online) : ""}
         </div>
         ${this.renderDialog()}

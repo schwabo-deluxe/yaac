@@ -6,7 +6,7 @@
  * A Vitest test checks that every ``t("…")`` literal in ``src/`` has a German entry.
  */
 
-import type { CatalogEntry } from "./model/types";
+import type { CatalogEntry, SnippetData } from "./model/types";
 import { DE } from "./i18n-de";
 
 export type Lang = "en" | "de";
@@ -34,6 +34,30 @@ export function t(text: string, vars?: Record<string, string | number>): string 
 /** Locale for number formatting. */
 export function locale(): string {
   return current === "de" ? "de-DE" : "en-US";
+}
+
+/**
+ * Snippet texts (name, description, block comments) in the current language. Like the catalog,
+ * the English original is kept in ``i18n.en`` so the list can be localized again.
+ */
+export function localizeSnippets(list: SnippetData[], l: Lang = current): SnippetData[] {
+  return list.map((s) => {
+    if (!s.i18n) return s;
+    const en = s.i18n.en ?? {
+      name: s.name,
+      desc: s.desc,
+      comments: Object.fromEntries(s.blocks.filter((b) => b.comment).map((b) => [b.id, b.comment!])),
+    };
+    const tr = l === "en" ? undefined : s.i18n[l];
+    const comments = { ...en.comments, ...(tr?.comments ?? {}) };
+    return {
+      ...s,
+      name: tr?.name || en.name || s.name,
+      desc: tr?.desc || en.desc,
+      blocks: s.blocks.map((b) => (comments[b.id] ? { ...b, comment: comments[b.id] } : b)),
+      i18n: { ...s.i18n, en },
+    };
+  });
 }
 
 /**

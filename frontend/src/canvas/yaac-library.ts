@@ -37,7 +37,15 @@ export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, Cat
 }
 
 /** Sections collapsed until the user opens them (a search always shows every hit). */
-export const COLLAPSED_BY_DEFAULT = ["math_adv"];
+export const COLLAPSED_BY_DEFAULT = ["math_adv", "templates"];
+
+/** Snippets matching the search text, split into shipped templates and the user's own. */
+export function splitSnippets(snippets: SnippetData[], filter: string): { templates: SnippetData[]; own: SnippetData[] } {
+  const f = filter.trim().toLowerCase();
+  const hit = snippets.filter((s) => !f || `${s.name} ${s.desc ?? ""}`.toLowerCase().includes(f));
+  const byName = (a: SnippetData, b: SnippetData) => a.name.localeCompare(b.name);
+  return { templates: hit.filter((s) => s.builtin).sort(byName), own: hit.filter((s) => !s.builtin) };
+}
 
 export function isCollapsed(cat: string, collapsed: ReadonlySet<string>, filter: string): boolean {
   return !filter.trim() && collapsed.has(cat);
@@ -82,6 +90,8 @@ export class YaacLibrary extends LitElement {
     .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .type { font-size: 10.5px; color: var(--yaac-muted); }
     .snipsym { background: var(--yaac-surface-2); color: var(--yaac-text); border: 1px dashed var(--yaac-muted); }
+    .snipsym.tpl { border-style: solid; border-color: var(--yaac-accent); }
+    .snip .type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .item .del { margin-left: auto; padding: 0 6px; border-radius: 6px; opacity: 0; color: var(--yaac-muted); cursor: pointer; }
     .item:hover .del { opacity: 1; }
     .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
@@ -94,10 +104,30 @@ export class YaacLibrary extends LitElement {
     this.collapsed = next;
   }
 
+  /** Library row of a snippet; shipped templates cannot be deleted. */
+  private snippetItem(s: SnippetData) {
+    return html`<div class="item snip" draggable="true"
+        title=${`${s.name}\n${s.desc ?? ""}\n${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
+        @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
+        @dragstart=${(ev: DragEvent) => {
+          ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
+          ev.dataTransfer!.effectAllowed = "copy";
+        }}>
+        <span class="sym snipsym ${s.builtin ? "tpl" : ""}">${s.blocks.length}</span>
+        <span class="text"><span class="name">${s.name}</span><span class="type">${s.desc || "Snippet"}</span></span>
+        ${s.builtin
+          ? ""
+          : html`<span class="del" title=${t("Delete snippet")} @click=${(ev: Event) => {
+              ev.stopPropagation();
+              this.emit("yaac-snippet-delete", { id: s.id });
+            }}>×</span>`}
+      </div>`;
+  }
+
   render() {
     const groups = groupCatalog(this.catalog, this.filter);
-    const f = this.filter.trim().toLowerCase();
-    const snips = this.snippets.filter((s) => !f || `${s.name} ${s.desc ?? ""}`.toLowerCase().includes(f));
+    const { templates, own: snips } = splitSnippets(this.snippets, this.filter);
+    const tplShut = isCollapsed("templates", this.collapsed, this.filter);
     return html`
       <label class="search">
         ${icon("search", 16)}
@@ -105,26 +135,17 @@ export class YaacLibrary extends LitElement {
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
       </label>
       <div class="list">
+        ${templates.length
+          ? html`<h4 class="fold" @click=${() => this.toggle("templates")}>
+              <span class="caret ${tplShut ? "shut" : ""}">▾</span>${t("Templates")}<span>${templates.length}</span>
+            </h4>
+            ${(tplShut ? [] : templates).map((s) => this.snippetItem(s))}`
+          : ""}
         ${snips.length
           ? html`<h4>Snippets<span>${snips.length}</span></h4>
-            ${snips.map(
-              (s) => html`<div class="item snip" draggable="true"
-                  title=${`${s.name}\n${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
-                  @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
-                  @dragstart=${(ev: DragEvent) => {
-                    ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
-                    ev.dataTransfer!.effectAllowed = "copy";
-                  }}>
-                  <span class="sym snipsym">${s.blocks.length}</span>
-                  <span class="text"><span class="name">${s.name}</span><span class="type">${s.desc || "Snippet"}</span></span>
-                  <span class="del" title=${t("Delete snippet")} @click=${(ev: Event) => {
-                    ev.stopPropagation();
-                    this.emit("yaac-snippet-delete", { id: s.id });
-                  }}>×</span>
-                </div>`,
-            )}`
+            ${snips.map((s) => this.snippetItem(s))}`
           : ""}
-        ${groups.length || snips.length ? "" : html`<div class="none">${t("Nothing found")}</div>`}
+        ${groups.length || snips.length || templates.length ? "" : html`<div class="none">${t("Nothing found")}</div>`}
         ${groups.map(
           ([cat, list]) => html`
             <h4 class="fold" @click=${() => this.toggle(cat)}>

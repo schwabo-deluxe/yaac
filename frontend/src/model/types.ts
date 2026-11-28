@@ -104,6 +104,16 @@ export interface SnippetData {
   desc?: string;
   blocks: BlockData[];
   wires: WireData[];
+  /** Shipped template (read-only, ``builtin_*`` id). */
+  builtin?: boolean;
+  /** Other languages of name, description and block comments (built-ins); ``en`` = original. */
+  i18n?: Record<string, SnippetTexts>;
+}
+
+export interface SnippetTexts {
+  name?: string;
+  desc?: string;
+  comments?: Record<string, string>;
 }
 
 /** One page reference block in some plan (yaac/refs). */

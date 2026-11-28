@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { SnippetData } from "../model/types";
 import { planRefs } from "../model/sheets";
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
@@ -8,6 +9,16 @@ import type { LiveMessage } from "../model/live";
 import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { ApiError, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
+
+/** Shipped templates, read like the backend does (``builtin_<file stem>``). */
+const snippetFiles = import.meta.glob("../../../custom_components/yaac/snippets/*.json", { eager: true, import: "default" });
+export const BUILTIN_SNIPPETS: SnippetData[] = Object.entries(snippetFiles)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([path, data]) => ({
+    ...(data as Omit<SnippetData, "id">),
+    id: `builtin_${path.split("/").pop()!.replace(/\.json$/, "")}`,
+    builtin: true,
+  }));
 
 export const CATALOG = catalogJson as unknown as CatalogEntry[];
 
@@ -47,13 +58,16 @@ export class MockApi implements YaacApi {
 
   private snips = new Map<string, SnippetData>();
   async snippets() {
-    return [...this.snips.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const own = [...this.snips.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [...structuredClone(BUILTIN_SNIPPETS), ...own];
   }
   async saveSnippet(s: SnippetData) {
+    if (s.id.startsWith("builtin_")) throw new ApiError("builtin_snippet", "built-in snippets cannot be overwritten");
     this.snips.set(s.id, structuredClone(s));
     return s;
   }
   async deleteSnippet(id: string) {
+    if (id.startsWith("builtin_")) throw new ApiError("builtin_snippet", "built-in snippets cannot be deleted");
     this.snips.delete(id);
   }
 
