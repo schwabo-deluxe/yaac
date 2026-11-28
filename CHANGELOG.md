@@ -23,6 +23,7 @@
 - Navigator: drag plans between groups (or onto a new group); context menu for plans (open, rename, settings, copy, export, enable/disable, delete), groups (new plan here, rename group) and the empty area (new plan, import); double-click renames. ws `yaac/plans/meta` renames/moves without restarting the plan.
 
 ### Changed
+- Selected wire: the two arrow buttons on its vertical segment are replaced by a grip that is dragged sideways (double-click = automatic position; arrow keys still work).
 - Block symbols in English: `CLOCK`, `TIME`, `SUN`, `DEW` (were `UHR`, `ZEIT`, `SONNE`, `TAU`); the manual-mode pill reads "MANUAL" (German UI: "HAND").
 - Entity picker: number outputs (`OUT_REAL`) also offer `climate.*` (written via `climate.set_temperature`).
 - Suggestion fields (group, reference name, attribute, text suggestions) use a styled, filterable dropdown instead of the browser datalist.

@@ -147,10 +147,11 @@ export class YaacCanvas extends LitElement {
     .live-val.invalid text { fill: var(--yaac-muted); }
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
     .live-val.forced text { fill: #fff; }
-    .bus-arrow { cursor: pointer; }
-    .bus-arrow circle { fill: var(--yaac-accent); stroke: var(--yaac-surface); stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
-    .bus-arrow:hover circle { fill: color-mix(in srgb, var(--yaac-accent) 80%, #fff); }
-    .bus-arrow path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .bus-grip { cursor: ew-resize; }
+    .bus-grip .hit { fill: transparent; }
+    .bus-grip .pill { fill: var(--yaac-accent); stroke: var(--yaac-surface); stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+    .bus-grip:hover .pill { fill: color-mix(in srgb, var(--yaac-accent) 80%, #fff); }
+    .bus-grip path { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }
     .live-val.hand rect { fill: var(--yaac-hand); stroke: var(--yaac-hand); }
     .live-val.hand text { fill: #fff; }
     .hand-badge rect { fill: var(--yaac-hand); }
@@ -231,6 +232,7 @@ export class YaacCanvas extends LitElement {
       if (el instanceof SVGGElement && el.dataset.port) port = { port: el.dataset.port, dir: el.dataset.dir as "in" | "out" };
       if (el instanceof SVGGElement && el.dataset.wire) return { kind: "wire", key: el.dataset.wire };
       if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
+      if (el instanceof SVGGElement && el.dataset.busgrip) return { kind: "busgrip", net: el.dataset.busgrip };
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
@@ -288,7 +290,7 @@ export class YaacCanvas extends LitElement {
     // input port -> toggle negation, junction -> automatic bus position, wire -> delete
     if (this.constEdit) this.commitConst();
     const dblKey = target.kind === "port" && target.dir === "in" ? `p:${target.id}.${target.port}`
-      : target.kind === "junction" ? `j:${target.net}`
+      : target.kind === "junction" || target.kind === "busgrip" ? `j:${target.net}`
       : target.kind === "block" ? `b:${target.id}`
       : target.kind === "wire" ? `w:${target.key}` : null;
     if (dblKey && e.button === 0) {
@@ -298,7 +300,7 @@ export class YaacCanvas extends LitElement {
         this.lastPortClick = null;
         this.pointerId = null;
         if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
-        else if (target.kind === "junction") this.editor.resetBus(target.net);
+        else if (target.kind === "junction" || target.kind === "busgrip") this.editor.resetBus(target.net);
         else if (target.kind === "block") this.requestEdit(target.id);
         else if (target.kind === "wire") this.editor.deleteWire(target.key);
         return;
@@ -426,21 +428,16 @@ export class YaacCanvas extends LitElement {
     if (this.live) this.dispatchEvent(new CustomEvent("yaac-tune", { detail: { id }, bubbles: true, composed: true }));
   }
 
-  /** Left/right arrows on the vertical segment of the selected wire. */
-  private renderBusArrows() {
-    const ed = this.editor!;
-    const h = ed.busHandle();
+  /** Drag grip on the vertical segment of the selected wire (drag sideways moves it, double-click = automatic). */
+  private renderBusGrip() {
+    const h = this.editor!.busHandle();
     if (!h) return "";
-    const btn = (dir: -1 | 1) => svg`<g class="bus-arrow" transform="translate(${h.x + dir * 16} ${h.y})"
-      @pointerdown=${(e: PointerEvent) => {
-        e.stopPropagation();
-        e.preventDefault();
-        ed.shiftBus(dir * GRID * (e.shiftKey ? 5 : 1));
-        this.focus();
-      }}>
-      <title>${dir < 0 ? t("Move vertical segment left (arrow key ←, Shift = 5 grid steps)") : t("Move vertical segment right (arrow key →, Shift = 5 grid steps)")}</title>
-      <circle r="9"></circle><path d=${dir < 0 ? "M2.5,-4 L-2.5,0 L2.5,4" : "M-2.5,-4 L2.5,0 L-2.5,4"}></path></g>`;
-    return svg`<g class="bus-arrows">${btn(-1)}${btn(1)}</g>`;
+    const len = Math.max(14, Math.min(36, h.len - 8));
+    return svg`<g class="bus-grip" data-busgrip=${h.net} transform="translate(${h.x} ${h.y})">
+      <title>${t("Drag sideways to move the vertical segment (arrow keys ←/→, Shift = 5 grid steps; double-click = automatic)")}</title>
+      <rect class="hit" x="-9" y=${-len / 2 - 4} width="18" height=${len + 8}></rect>
+      <rect class="pill" x="-4.5" y=${-len / 2} width="9" height=${len} rx="4.5"></rect>
+      <path d="M-1.5,-4 V4 M1.5,-4 V4"></path></g>`;
   }
 
   /** Ask the panel to open the parameter dialog of a block. */
@@ -753,7 +750,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <g class="wires">
             ${guard([layout, wsel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
-          ${this.live ? "" : this.renderBusArrows()}
+          ${this.live ? "" : this.renderBusGrip()}
           <g class="blocks">
             ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs], () =>
               repeat(

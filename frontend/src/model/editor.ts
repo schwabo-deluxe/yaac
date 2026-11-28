@@ -43,6 +43,8 @@ export type Target =
   | { kind: "port"; id: string; port: string; dir: PortDir }
   | { kind: "wire"; key: string }
   | { kind: "junction"; net: string }
+  /** Grip on the vertical segment of the selected wire: drag moves the net's bus. */
+  | { kind: "busgrip"; net: string }
   /** Constant label at an unwired input (edited by the canvas, no gesture). */
   | { kind: "const"; id: string; port: string }
   | { kind: "refjump"; id: string }
@@ -431,6 +433,12 @@ export class Editor {
       this.emit();
       return;
     }
+    if (target.kind === "busgrip") {
+      const h = this.busHandle();
+      if (h && h.net === target.net) this.gesture = { kind: "bus", net: h.net, start: p, x0: h.x, x: h.x };
+      this.emit();
+      return;
+    }
     if (target.kind === "junction") {
       const j = this.layout().junctions.find((x) => x.net === target.net);
       if (j) this.gesture = { kind: "bus", net: target.net, start: p, x0: j.x, x: j.x };
@@ -530,13 +538,14 @@ export class Editor {
     this.gesture = { kind: "wire", fixed: line.from, start: g.start, cursor: p, moved: true, anchor };
   }
 
-  /** Handle position for the left/right arrows: vertical segment of the single selected wire. */
-  busHandle(): { net: string; x: number; y: number } | null {
+  /** Grip position: middle of the vertical segment of the single selected wire (``len`` = segment length). */
+  busHandle(): { net: string; x: number; y: number; len: number } | null {
     const keys = this.wireSelection.list();
     if (keys.length !== 1) return null;
     const line = this.layout().lines.find((l) => l.key === keys[0]);
     if (!line || line.pts.length !== 4 || line.pts[1].x !== line.pts[2].x) return null;
-    return { net: line.net, x: line.pts[1].x, y: (line.pts[1].y + line.pts[2].y) / 2 };
+    const [a, b] = [line.pts[1].y, line.pts[2].y];
+    return { net: line.net, x: line.pts[1].x, y: (a + b) / 2, len: Math.abs(b - a) };
   }
 
   /** Move the vertical segment (bus) of the selected wire's net by ``dx`` (one undo step). */

@@ -261,6 +261,25 @@ describe("bus arrows", () => {
     ed.history.undo();
     expect(ed.busHandle()!.x).toBe(h.x);
   });
+
+  it("dragging the grip moves the vertical segment and keeps the wire selected", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "o")!.y = 150;
+    p.wires.push({ from: ["a", "OUT"], to: ["o", "IN"] });
+    const ed = new Editor(p, cat);
+    const line = ed.layout().lines.find((l) => l.pts.length === 4)!;
+    ed.wireSelection.set([line.key]);
+    const h = ed.busHandle()!;
+    expect(h.len).toBeGreaterThan(0);
+    ed.pointerDown({ kind: "busgrip", net: h.net }, { x: 100, y: 100 });
+    ed.pointerMove({ x: 100 + 40 * ed.viewport.scale, y: 120 });
+    expect(ed.busHandle()!.x).toBe(h.x + 40); // follows live during the drag
+    ed.pointerUp();
+    expect(ed.wireSelection.list()).toEqual([line.key]);
+    expect(ed.busHandle()!.x).toBe(h.x + 40);
+    ed.history.undo();
+    expect(ed.busHandle()!.x).toBe(h.x);
+  });
 });
 
 describe("acceptance: save and reload through the mock is identical", () => {
