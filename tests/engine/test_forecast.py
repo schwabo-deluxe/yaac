@@ -51,8 +51,10 @@ def test_aggregate() -> None:
     assert aggregate([1.0, 2.0, 6.0], "mean") == 3.0
     assert aggregate([1.0, 2.0, 6.0], "min") == 1.0
     assert aggregate([1.0, 2.0, 6.0], "max") == 6.0
+    assert aggregate([1.0, 2.0, 6.0], "median") == 2.0
+    assert aggregate([6.0, 1.0, 2.0, 10.0], "median") == 4.0
     assert aggregate([], "mean") is None
-    assert aggregate([1.0], "median") is None
+    assert aggregate([1.0], "mode") is None
 
 
 def test_forecast_fetches_periodically_and_holds_on_failure() -> None:
@@ -91,10 +93,16 @@ def test_forecast_function_param() -> None:
     clock.advance(0)
     rt = mgr.get("f").runtime
     assert rt is not None and rt.get_output("fc") == 30.0
+    io.reply = [10.0, 11.0, 30.0]
+    mgr.load([forecast_plan(function="median")])
+    mgr.start()
+    clock.advance(0)
+    rt = mgr.get("f").runtime
+    assert rt is not None and rt.get_output("fc") == 11.0
 
 
 def test_forecast_rejects_unknown_function() -> None:
-    errors = validate(Plan.from_dict(forecast_plan(function="median")))
+    errors = validate(Plan.from_dict(forecast_plan(function="mode")))
     assert any("function" in e for e in errors)
 
 

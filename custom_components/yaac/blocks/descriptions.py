@@ -102,7 +102,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "history_entity": "Sensor for the history; empty = attribute of the weather entity",
             "hours_back": "Hours back, 0 = none (both 0 = current value)",
             "hours_ahead": "Hours ahead, 0 = none",
-            "function": "mean, min or max",
+            "function": "mean, median, min or max",
             "refresh_min": "Refresh interval in minutes",
             "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
             "solar_factor": "Solar correction in K per W/m², added to every forecast hour "

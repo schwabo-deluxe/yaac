@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 HOUR = 3600.0
-FUNCTIONS = ("mean", "min", "max")
+FUNCTIONS = ("mean", "median", "min", "max")
 # Numeric fields of HA's weather forecast entries (weather.get_forecasts).
 FORECAST_FIELDS = (
     "temperature",
@@ -139,7 +139,7 @@ def _num(raw: Any) -> float | None:
 
 
 def aggregate(values: Sequence[float], function: str, angle: bool = False) -> float | None:
-    """mean/min/max of ``values``; empty or unknown function -> None.
+    """mean/median/min/max of ``values``; empty or unknown function -> None.
 
     ``angle``: values are directions in degrees; mean is the circular mean in [0, 360)
     (350° and 10° -> 0°), calm/opposite directions that cancel out -> None.
@@ -154,6 +154,10 @@ def aggregate(values: Sequence[float], function: str, angle: bool = False) -> fl
         return round(math.degrees(math.atan2(y, x)), 9) % 360.0
     if function == "mean":
         return math.fsum(values) / len(values)
+    if function == "median":
+        ordered = sorted(values)
+        mid = len(ordered) // 2
+        return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
     if function == "min":
         return min(values)
     if function == "max":

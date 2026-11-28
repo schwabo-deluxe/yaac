@@ -96,7 +96,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
             "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
-            "function": "mean = Mittelwert, min, max",
+            "function": "mean = Mittelwert, median = Median, min, max",
             "refresh_min": "Abrufintervall in Minuten",
             "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
             "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "
