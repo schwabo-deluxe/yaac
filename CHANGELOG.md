@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] – 2026-11-28
+
 ### Added
 - Quick add: a short click on an output (edit mode) opens a search; Enter adds the chosen block right of the output, on the raster, with its first fitting input wired (one undo step). Only blocks that accept the output's type are listed; arrow keys pick, Esc closes.
 - Quick add chains: after adding a block (also when dropped from the library) the search opens at its first output, so Enter, type, Enter builds a chain; `Shift+Enter` opens it for the selected block. The popup stays inside the canvas.
@@ -16,7 +18,6 @@
 - Collapsible areas: the button left of an area's title collapses it into one block with its area connections as ports (inputs left, outputs right, named after the connections); wires to the connections end at these ports, wires inside are hidden, new wires can be drawn from them. The area keeps its space (outlined) and its contents; dragging it takes them along, Arrange keeps them as they are. Stored as the `collapsed` parameter of `FRAME`.
 - Example `examples/areas.json`: one open and one collapsed area with area inputs and outputs.
 - Arrange: a lone second source of a block (e.g. of an area input) lines up with its input when there is room; an area moved by Arrange keeps its ports on the raster; Arrange after collapsing or expanding an area starts over instead of showing a variant computed for the old state.
-- Arrange: notes count as obstacles when the clean-up checks the wires, so it checks the routes the editor shows; only wires really on top of each other are fixed first (a merely close pair on the same line no longer is); when the last cosmetic steps do not help, the best state is kept.
 
 ### Changed
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
@@ -26,7 +27,7 @@
 
 ### Fixed
 - The load sensor ("YAAC Rechenlast") updates on the event loop instead of the executor, so reading the plans can no longer fail with "dictionary changed size during iteration" (HACS review).
-
+- Arrange: notes count as obstacles when the clean-up checks the wires, so it checks the routes the editor shows; only wires really on top of each other are fixed first (a merely close pair on the same line no longer is); when the last cosmetic steps do not help, the best state is kept.
 - Arrange / wire routing: automatic wires keep a full raster step from blocks (was half a step), so arranged sheets no longer end with wires hugging blocks.
 - Arrange: a branch running past another target of its own net now counts as too close (it was ignored and could even cross that block).
 - Wire routing: a detour no longer takes a port row another net still needs, so dense sheets no longer end with wires on top of each other.
