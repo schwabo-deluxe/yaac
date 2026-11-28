@@ -108,6 +108,7 @@ export function noteSize(params: Record<string, Value>, text: string | undefined
 
 export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
+  if (entry.box) return { w: entry.box.w, h: entry.box.h };
   if (entry.type === NOTE) return noteSize(params, text);
   if (entry.type === FRAME) return frameSize(params);
   if (entry.category === "ref") return { w: 6 * GRID, h: 2 * ROW };
@@ -175,6 +176,7 @@ export function blockRect(b: BlockData, entry: CatalogEntry | undefined): Rect {
 export function ports(b: BlockData, entry: CatalogEntry | undefined): PortPos[] {
   if (!entry) return [];
   const { w } = blockSize(entry, b.params);
+  if (entry.box) return entry.box.ports.map((p) => ({ ...p, x: b.x + p.x, y: b.y + p.y }));
   const out: PortPos[] = [];
   if (entry.category === "ref") {
     const y = b.y + ROW;

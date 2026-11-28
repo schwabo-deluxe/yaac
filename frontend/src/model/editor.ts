@@ -6,6 +6,8 @@
 import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
+  AREA_IN,
+  AREA_OUT,
   blockObstacles,
   blockRect,
   blockSize,
@@ -26,8 +28,8 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
-import { bestFirst, clearOf, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
-import { frameContents, frameOwners } from "./frames";
+import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
+import { frameContents, frameOwners, standIn } from "./frames";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
 import type { BlockData, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
@@ -254,41 +256,34 @@ export class Editor {
   }
 
   /**
-   * Arrange the selection (2+ blocks), the selected areas (FRAME) or the whole sheet. The blocks of an
-   * area are arranged inside it and the area fits itself around them; on the whole sheet the blocks
-   * outside areas keep clear of the areas. Clicking again right after tries the next variant (best
-   * first); returns its name and position, or null when nothing to arrange.
+   * Arrange the selection (2+ blocks), the selected areas (FRAME) or the whole sheet. An area is
+   * arranged inside itself and fits itself around its blocks; around it, it is placed like one block
+   * with its area connections as its ports, and takes everything inside it along. Clicking again right
+   * after tries the next variant (best first); returns its name and position, or null when nothing to
+   * arrange.
    */
   arrange(): { name: string; i: number; n: number } | null {
     const picked = this.blocks.filter((b) => b.type !== FRAME && this.selection.has(b.id));
     const pickedFrames = this.blocks.filter((b) => b.type === FRAME && this.selection.has(b.id));
     const owners = frameOwners(this.blocks, this.model.catalog);
-    let groups: { blocks: BlockData[]; frame?: BlockData; others?: BlockData[] }[];
+    let ids: string[];
+    let make: () => Arranged[];
     if (picked.length >= 2) {
       // a selection keeps clear of the blocks around it
-      groups = [{ blocks: picked, others: this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id)) }];
+      const others = this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id));
+      ids = picked.map((b) => b.id);
+      make = () => this.groupVariants(picked, others);
+    } else if (pickedFrames.length) {
+      ids = [...pickedFrames.map((f) => f.id), ...frameContents(this.blocks, this.model.catalog, pickedFrames.map((f) => f.id))];
+      make = () => this.areasArranged(pickedFrames, owners);
     } else {
-      const frames = pickedFrames.length ? pickedFrames : this.blocks.filter((b) => b.type === FRAME);
-      groups = frames.map((f) => ({ blocks: this.blocks.filter((b) => b.type !== FRAME && owners.get(b.id) === f.id), frame: f }));
-      if (!pickedFrames.length) groups.push({ blocks: this.blocks.filter((b) => b.type !== FRAME && !owners.has(b.id)) });
+      ids = this.blocks.map((b) => b.id);
+      make = () => this.areasArranged([undefined], owners);
     }
-    const ids = groups.flatMap((g) => [...g.blocks.map((b) => b.id), ...(g.frame ? [g.frame.id] : [])]);
     let st = this.arrangeState;
     if (!st || st.key !== this.posKey(ids)) {
-      const lists = groups
-        .map((g) => ({
-          g,
-          vs: bestFirst(lazyVariants(g.blocks, this.wires, this.model, g.others, g.frame && frameAnchor(g.frame)), g.blocks.length),
-        }))
-        .filter((l) => l.vs.length);
-      if (!lists.length) return null;
-      const n = Math.max(...lists.map((l) => l.vs.length));
-      const main = lists.reduce((a, b) => (b.g.blocks.length > a.g.blocks.length ? b : a));
-      const variants: Arranged[] = Array.from({ length: n }, (_, i) => {
-        let done: ArrangedResult | undefined;
-        const parts = () => lists.map((l) => ({ ...l.g, v: l.vs[i % l.vs.length].result() }));
-        return { result: () => (done ??= this.combine(parts(), main.vs[i % main.vs.length].name)) };
-      });
+      const variants = make();
+      if (!variants.length) return null;
       st = { key: "", variants, i: -1, shown: new Set() };
     }
     // each variant is cleaned up when it is first shown; one that ends like an earlier one is dropped
@@ -313,31 +308,117 @@ export class Editor {
     return { name: v.name, i: st.i, n: st.variants.length };
   }
 
-  /** One arrangement out of a variant of each group: areas fitted, loose blocks clear of the areas. */
-  private combine(parts: { blocks: BlockData[]; frame?: BlockData; v: { pos: Positions } }[], name: string): ArrangedResult {
-    const pos: Positions = new Map();
-    const sizes = new Map<string, { width: number; height: number }>();
-    for (const part of parts) {
-      if (!part.frame) continue;
-      for (const [id, p] of part.v.pos) pos.set(id, { ...p });
-      sizes.set(part.frame.id, fitFrame(part.frame, part.blocks, part.v.pos, this.model));
+  /** Variants of a selection, kept clear of ``others``. */
+  private groupVariants(blocks: BlockData[], others: BlockData[]): Arranged[] {
+    return bestFirst(lazyVariants(blocks, this.wires, this.model, others), blocks.length).map((v) => {
+      let done: ArrangedResult | undefined;
+      return {
+        result: () => {
+          if (!done) {
+            const pos = v.result().pos;
+            done = { name: v.name, pos, sizes: new Map(), key: resultKey(pos, new Map()) };
+          }
+          return done;
+        },
+      };
+    });
+  }
+
+  /** Variants of the areas ``roots`` (undefined: the whole sheet); variant i is variant i of each. */
+  private areasArranged(roots: (BlockData | undefined)[], owners: Map<string, string>): Arranged[] {
+    const lists = roots.map((r) => this.areaVariants(r, owners)).filter((l) => l.length);
+    if (!lists.length) return [];
+    const n = Math.max(...lists.map((l) => l.length));
+    return Array.from({ length: n }, (_, i) => {
+      let done: ArrangedResult | undefined;
+      return {
+        result: () => {
+          if (!done) {
+            const pos: Positions = new Map();
+            const sizes: AreaSizes = new Map();
+            for (const l of lists) {
+              const r = l[i % l.length].result();
+              r.pos.forEach((p, id) => pos.set(id, p));
+              r.sizes.forEach((z, id) => sizes.set(id, z));
+            }
+            done = { name: lists[0][i % lists[0].length].name, pos, sizes, key: resultKey(pos, sizes) };
+          }
+          return done;
+        },
+      };
+    });
+  }
+
+  /**
+   * Variants for the blocks directly inside ``frame`` (undefined: the sheet). Each area in it is first
+   * arranged inside itself (its best variant) and fitted, then stands in as one block (``standIn``)
+   * with its area connections as its ports, and takes everything inside it along. An area fits itself
+   * around the result. Each variant gives the places of everything inside and the new area sizes.
+   */
+  private areaVariants(frame: BlockData | undefined, owners: Map<string, string>): { name: string; result: () => { pos: Positions; sizes: AreaSizes } }[] {
+    const cat = this.model.catalog;
+    const own = (b: BlockData) => owners.get(b.id) === frame?.id;
+    const direct = this.blocks.filter((b) => b.type !== FRAME && own(b));
+    const children = this.blocks.filter((b) => b.type === FRAME && own(b));
+    const inner: Positions = new Map();
+    const sizes: AreaSizes = new Map();
+    for (const c of children) {
+      const r = this.areaVariants(c, owners)[0].result();
+      r.pos.forEach((p, id) => inner.set(id, p));
+      r.sizes.forEach((z, id) => sizes.set(id, z));
     }
-    const loose = parts.find((part) => !part.frame);
-    if (loose) {
-      const lp: Positions = new Map([...loose.v.pos].map(([id, p]) => [id, { ...p }]));
-      if (sizes.size) {
-        // the areas (at their new size) and their blocks (at their new place) stay put
-        const placed = this.blocks
-          .filter((b) => !lp.has(b.id))
-          .map((b) => {
-            const size = sizes.get(b.id);
-            return { ...b, ...pos.get(b.id), params: size ? { ...b.params, ...size } : b.params };
-          });
-        clearOf(lp, loose.blocks, placed, this.model);
+    const memberOf = new Map<string, string>();
+    for (const c of children) for (const id of frameContents(this.blocks, cat, [c.id])) memberOf.set(id, c.id);
+    const catalog = new Map(cat);
+    const stand = children.map((c) => {
+      const conns = this.blocks
+        .filter((b) => owners.get(b.id) === c.id && (AREA_IN.test(b.type) || AREA_OUT.test(b.type)))
+        .map((b) => ({ ...b, ...inner.get(b.id) }));
+      const s = standIn(c, sizes.get(c.id)!, conns, cat);
+      catalog.set(s.entry.type, s.entry);
+      return s.block;
+    });
+    // wires into and out of an inner area end at its stand-in: at the port of an area connection, else at none
+    const port = (id: string, re: RegExp) =>
+      re.test(this.model.block(id)?.type ?? "") && owners.get(id) === memberOf.get(id) ? id : "";
+    const wires: WireData[] = [];
+    for (const w of this.wires) {
+      const a = memberOf.get(w.from[0]);
+      const b = memberOf.get(w.to[0]);
+      if (a && a === b) continue;
+      wires.push({ ...w, from: a ? [a, port(w.from[0], AREA_OUT)] : w.from, to: b ? [b, port(w.to[0], AREA_IN)] : w.to });
+    }
+    const place = (pos?: Positions) => {
+      const out: Positions = new Map();
+      for (const b of direct) {
+        const p = pos?.get(b.id) ?? b;
+        out.set(b.id, { x: p.x, y: p.y });
       }
-      for (const [id, p] of lp) pos.set(id, p);
-    }
-    return { name, pos, sizes, key: posKey(pos) + [...sizes].map(([id, z]) => `;${id}=${z.width}x${z.height}`).join("") };
+      for (const c of children) {
+        const p = pos?.get(c.id) ?? c;
+        const dx = snap(p.x - c.x, RASTER);
+        const dy = snap(p.y - c.y, RASTER);
+        out.set(c.id, { x: c.x + dx, y: c.y + dy });
+        for (const [id, owner] of memberOf) {
+          if (owner !== c.id) continue;
+          const q = inner.get(id) ?? this.model.block(id)!;
+          out.set(id, { x: q.x + dx, y: q.y + dy });
+        }
+      }
+      const sz: AreaSizes = new Map(sizes);
+      if (frame) {
+        const resized = children.map((c) => ({ ...c, params: { ...c.params, ...sizes.get(c.id) } }));
+        sz.set(frame.id, fitFrame(frame, [...direct, ...resized], out, this.model));
+      }
+      return { pos: out, sizes: sz };
+    };
+    const all = [...direct, ...stand];
+    const vs = bestFirst(lazyVariants(all, wires, { catalog }, [], frame && frameAnchor(frame)), all.length);
+    if (!vs.length) return [{ name: "Signal flow", result: () => place() }];
+    return vs.map((v) => {
+      let done: { pos: Positions; sizes: AreaSizes } | undefined;
+      return { name: v.name, result: () => (done ??= place(v.result().pos)) };
+    });
   }
 
   /** Give every block an explicit sheet, so reordering sheets does not move blocks. */
@@ -1033,11 +1114,17 @@ export class Editor {
   }
 }
 
+/** New sizes of areas (FRAME) by id. */
+type AreaSizes = Map<string, { width: number; height: number }>;
+
+const resultKey = (pos: Positions, sizes: AreaSizes) =>
+  posKey(pos) + [...sizes].map(([id, z]) => `;${id}=${z.width}x${z.height}`).join("");
+
 interface ArrangedResult {
   name: string;
   pos: Positions;
   /** New size of each arranged area (FRAME). */
-  sizes: Map<string, { width: number; height: number }>;
+  sizes: AreaSizes;
   key: string;
 }
 

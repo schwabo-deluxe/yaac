@@ -3,7 +3,7 @@ import { CATALOG } from "../src/api/mock";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
 import { frameContents, frameOwners } from "../src/model/frames";
-import { blockObstacles, blockRect, blockSize, containsRect, frameSize, intersects, subtitle } from "../src/model/geometry";
+import { blockObstacles, blockRect, blockSize, containsRect, frameSize, intersects, ports, subtitle } from "../src/model/geometry";
 import { catalogMap } from "../src/model/plan-model";
 import { emptyPlan, type BlockData } from "../src/model/types";
 
@@ -90,8 +90,7 @@ describe("arranging with areas (FRAME)", () => {
     ed.arrange();
     inside(ed, "F1", ["a", "b", "c"]);
     inside(ed, "F2", ["d", "e", "f"]);
-    expect(ed.model.block("F1")).toMatchObject({ x: 0, y: 0 });
-    expect(ed.model.block("F2")).toMatchObject({ x: 0, y: 300 });
+    expect(intersects(rect(ed, "F1"), rect(ed, "F2"))).toBe(false);
     // fitted on the raster: wider than the 420 the chain did not fit in
     const p1 = ed.model.block("F1")!.params;
     expect((p1.width as number) % 20).toBe(0);
@@ -160,6 +159,66 @@ describe("arranging with areas (FRAME)", () => {
     expect(ed.model.block("d")).toMatchObject({ x: 20, y: 360 });
     ed.undo();
     expect(ed.model.block("a")).toMatchObject({ x: 20, y: 60 });
+  });
+
+  it("the sheet: an area is placed like one block, its connections as its ports", () => {
+    const plan = emptyPlan("f", "F");
+    plan.blocks = [
+      { id: "src", type: "IN_REAL", x: 0, y: 300, params: {} },
+      { id: "F", type: "FRAME", x: 200, y: 0, params: { width: 300, height: 200 } },
+      { id: "ai", type: "AREA_IN_REAL", x: 340, y: 140, params: { name: "temp" } },
+      { id: "b", type: "PT1", x: 260, y: 60, params: {} },
+      { id: "ao", type: "AREA_OUT_REAL", x: 220, y: 140, params: { name: "out" } },
+      { id: "o", type: "OUT_REAL", x: 600, y: 400, params: {} },
+      { id: "x", type: "IN_REAL", x: 0, y: 500, params: {} },
+      { id: "y", type: "OUT_REAL", x: 300, y: 500, params: {} },
+    ];
+    plan.wires = [
+      { from: ["src", "OUT"], to: ["ai", "IN"] },
+      { from: ["ai", "OUT"], to: ["b", "IN"] },
+      { from: ["b", "OUT"], to: ["ao", "IN"] },
+      { from: ["ao", "OUT"], to: ["o", "IN"] },
+      { from: ["x", "OUT"], to: ["y", "IN"] },
+    ];
+    const ed = new Editor(plan, cat);
+    ed.arrange();
+    inside(ed, "F", ["ai", "b", "ao"]);
+    const right = (id: string) => rect(ed, id).x + rect(ed, id).w;
+    // signal flow: source, area, output from left to right
+    expect(right("src")).toBeLessThan(rect(ed, "F").x);
+    expect(right("F")).toBeLessThan(rect(ed, "o").x);
+    // the wires into and out of the area run straight
+    const port = (id: string, dir: "in" | "out") => {
+      const b = ed.model.block(id)!;
+      return ports(b, cat.get(b.type)).find((p) => p.dir === dir)!.y;
+    };
+    expect(port("src", "out")).toBe(port("ai", "in"));
+    expect(port("ao", "out")).toBe(port("o", "in"));
+    for (const id of ["src", "o", "x", "y"]) expect(intersects(rect(ed, id), rect(ed, "F")), id).toBe(false);
+    ed.undo();
+    expect(ed.model.block("F")).toMatchObject({ x: 200, y: 0, params: { width: 300, height: 200 } });
+  });
+
+  it("the sheet with an area inside an area: the outer one takes the inner one along", () => {
+    const plan = emptyPlan("f", "F");
+    plan.blocks = [
+      { id: "src", type: "IN_REAL", x: 0, y: 900, params: {} },
+      { id: "outer", type: "FRAME", x: 100, y: 0, params: { width: 800, height: 600 } },
+      { id: "ai", type: "AREA_IN_REAL", x: 140, y: 60, params: {} },
+      { id: "inner", type: "FRAME", x: 300, y: 200, params: { width: 400, height: 300 } },
+      { id: "p", type: "PT1", x: 340, y: 300, params: {} },
+      { id: "q", type: "PT1", x: 500, y: 300, params: {} },
+    ];
+    plan.wires = [
+      { from: ["src", "OUT"], to: ["ai", "IN"] },
+      { from: ["ai", "OUT"], to: ["p", "IN"] },
+      { from: ["p", "OUT"], to: ["q", "IN"] },
+    ];
+    const ed = new Editor(plan, cat);
+    ed.arrange();
+    inside(ed, "inner", ["p", "q"]);
+    inside(ed, "outer", ["ai", "inner"]);
+    expect(intersects(rect(ed, "src"), rect(ed, "outer"))).toBe(false);
   });
 
   it("a block belongs to the smallest area it lies completely inside", () => {

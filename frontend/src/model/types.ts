@@ -41,6 +41,8 @@ export interface CatalogEntry {
   meta: Record<string, ParamMeta>;
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
+  /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */
+  box?: { w: number; h: number; ports: { name: string; dir: "in" | "out"; x: number; y: number }[] };
 }
 
 /** Param holding the input count of a variadic block. */

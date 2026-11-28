@@ -25,6 +25,9 @@ import {
   type WireHit,
 } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
+
+/** What the layout needs of a model: the catalog (an area stands in as a block with an entry of its own). */
+export type Cat = Pick<PlanModel, "catalog">;
 import type { BlockData, WireData } from "./types";
 
 export type Positions = Map<string, { x: number; y: number }>;
@@ -74,7 +77,7 @@ const SINK_TYPES = /^(OUT_|REF_OUT_|AREA_OUT_)/;
  * Signal-flow layout like a hand-drawn FBD sheet: the chain into each output runs straight on one lane
  * (main path on top), side logic gets lanes below, sources sit in the left column, outputs on the right.
  */
-function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options): Positions {
+function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Positions {
   const byId = new Map(blocks.map((b) => [b.id, b] as const));
   const size = (id: string) => {
     const b = byId.get(id)!;
@@ -257,7 +260,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
 }
 
 /** Crossings + bends + total wire length (lower is better). */
-export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos: Positions): number {
+export function score(blocks: BlockData[], wires: WireData[], m: Cat, pos: Positions): number {
   const at = new Map(blocks.map((b) => [b.id, { ...b, ...(pos.get(b.id) ?? {}) }] as const));
   const segs: { x1: number; y1: number; x2: number; y2: number }[] = [];
   let len = 0;
@@ -296,7 +299,7 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
 export function lazyVariants(
   blocks: BlockData[],
   wires: WireData[],
-  m: PlanModel,
+  m: Cat,
   others: BlockData[] = [],
   at?: { x: number; y: number },
 ): LazyVariant[] {
@@ -368,7 +371,7 @@ export function frameAnchor(frame: BlockData): { x: number; y: number } {
 }
 
 /** Size of the area (FRAME) that holds the blocks at ``pos`` (bodies and texts) with a margin, on the raster. */
-export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, m: PlanModel): { width: number; height: number } {
+export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, m: Cat): { width: number; height: number } {
   const rects = blocks.flatMap((b) => {
     const p = pos.get(b.id);
     if (!p) return [];
@@ -389,7 +392,7 @@ export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, 
  * Move the blocks at ``pos`` as a whole by the shortest raster offset (in any direction) that keeps
  * each of their bodies and texts CLEAR away from ``others``.
  */
-export function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: PlanModel): void {
+export function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: Cat): void {
   const rects = (b: BlockData) => {
     const e = m.catalog.get(b.type);
     return [blockRect(b, e), ...textRects(b, e)].filter((r): r is Rect => !!r);
@@ -420,7 +423,7 @@ export function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[]
 }
 
 /** Distinct variants for the blocks, in a fixed order (all cleaned up; see ``lazyVariants``). */
-export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
+export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: Cat): Variant[] {
   const seen = new Set<string>();
   return lazyVariants(blocks, wires, m)
     .map((v) => v.result())
@@ -430,16 +433,15 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
     });
 }
 
-/** Raster position near (x, y): left edge and ports on the raster lines (the block body sits between them). */
 /** Raster position near (x, y) for ``b``: its ports on raster lines. */
-export function onRaster(b: BlockData, x: number, y: number, m: PlanModel): { x: number; y: number } {
+export function onRaster(b: BlockData, x: number, y: number, m: Cat): { x: number; y: number } {
   const p = ports({ ...b, x: 0, y: 0 }, m.catalog.get(b.type))[0];
   const off = p ? ((p.y % RASTER) + RASTER) % RASTER : 0;
   return { x: snap(x, RASTER), y: snap(y + off, RASTER) - off };
 }
 
 /** Routes of ``wires`` with blocks at ``pos`` (net = source port). */
-function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel) {
+function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat) {
   const byId = new Map(blocks.map((b) => [b.id, { ...b, ...pos.get(b.id) }] as const));
   const items: RouteIn[] = [];
   const ends: [string, string][] = [];
@@ -484,7 +486,7 @@ interface Shift {
  * step to blocks they do not connect, wires through texts (half a step around them), wires of different
  * nets closer than one step, wires between the raster lines.
  */
-export function problems(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): Shift[] {
+export function problems(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat): Shift[] {
   const { routes, nets, ends, bodies, texts } = routesAt(pos, blocks, wires, m);
   const body = new Map(bodies.map((b) => [b.id, b.r] as const));
   const out: Shift[] = [];
@@ -554,7 +556,7 @@ const MAX_TRIES = 10;
  * everything below it down one raster step), then left to right (everything right of a tight column
  * moves right), routing again after every step, until nothing is left. Returns the problems left.
  */
-function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): number {
+function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat): number {
   let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
   // a problem is given up by the shift it asks for: other problems asking for the same one go with it
   const key = (s: Shift) => `${s.axis}|${s.from}|${s.xr ?? ""}`;
