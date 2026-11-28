@@ -40,7 +40,7 @@
     {
       "id": "near",
       "type": "MIN",
-      "x": 180,
+      "x": 260,
       "y": 40,
       "params": {},
       "comment": "Nearest person counts"
@@ -48,7 +48,7 @@
     {
       "id": "scale",
       "type": "SCALE",
-      "x": 340,
+      "x": 480,
       "y": 40,
       "params": {
         "IN_MIN": 5,
@@ -62,7 +62,7 @@
     {
       "id": "ramp",
       "type": "RAMP",
-      "x": 520,
+      "x": 720,
       "y": 40,
       "params": {
         "UP": 1,
@@ -75,7 +75,7 @@
     {
       "id": "sum",
       "type": "ADD",
-      "x": 700,
+      "x": 980,
       "y": 0,
       "params": {
         "IN1": 21
@@ -85,7 +85,7 @@
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 860,
+      "x": 1200,
       "y": 0,
       "params": {
         "entity_id": "",

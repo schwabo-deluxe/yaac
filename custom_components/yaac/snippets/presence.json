@@ -40,14 +40,14 @@
     {
       "id": "any",
       "type": "OR",
-      "x": 200,
+      "x": 280,
       "y": 40,
       "params": {}
     },
     {
       "id": "run",
       "type": "TOF",
-      "x": 360,
+      "x": 500,
       "y": 40,
       "params": {
         "PT": 1800
@@ -57,14 +57,14 @@
     {
       "id": "k",
       "type": "B2R",
-      "x": 520,
+      "x": 720,
       "y": 40,
       "params": {}
     },
     {
       "id": "sel",
       "type": "SEL",
-      "x": 680,
+      "x": 960,
       "y": 0,
       "params": {
         "IN0": 18,
@@ -75,7 +75,7 @@
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 880,
+      "x": 1240,
       "y": 0,
       "params": {
         "entity_id": ""

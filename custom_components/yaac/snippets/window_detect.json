@@ -30,7 +30,7 @@
     {
       "id": "trend",
       "type": "PT1",
-      "x": 180,
+      "x": 260,
       "y": 0,
       "params": {
         "T": 900
@@ -40,7 +40,7 @@
     {
       "id": "drop",
       "type": "SUB",
-      "x": 340,
+      "x": 480,
       "y": 40,
       "params": {},
       "comment": "How far the temperature is below its trend"
@@ -48,7 +48,7 @@
     {
       "id": "det",
       "type": "HYST",
-      "x": 500,
+      "x": 700,
       "y": 40,
       "params": {
         "HIGH": 0.5,
@@ -59,7 +59,7 @@
     {
       "id": "tof",
       "type": "TOF",
-      "x": 660,
+      "x": 920,
       "y": 40,
       "params": {
         "PT": 1200
@@ -69,14 +69,14 @@
     {
       "id": "k",
       "type": "B2R",
-      "x": 820,
+      "x": 1140,
       "y": 40,
       "params": {}
     },
     {
       "id": "sel",
       "type": "SEL",
-      "x": 980,
+      "x": 1380,
       "y": 0,
       "params": {
         "IN0": 21,
@@ -87,7 +87,7 @@
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 1180,
+      "x": 1660,
       "y": 0,
       "params": {
         "entity_id": ""

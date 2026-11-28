@@ -42,14 +42,14 @@
     {
       "id": "dev",
       "type": "SUB",
-      "x": 180,
+      "x": 260,
       "y": 60,
       "params": {}
     },
     {
       "id": "hi",
       "type": "GT",
-      "x": 340,
+      "x": 480,
       "y": 20,
       "params": {
         "IN2": 0.3
@@ -58,7 +58,7 @@
     {
       "id": "lo",
       "type": "LT",
-      "x": 340,
+      "x": 480,
       "y": 120,
       "params": {
         "IN2": -0.3
@@ -67,14 +67,14 @@
     {
       "id": "dif",
       "type": "OR",
-      "x": 500,
+      "x": 700,
       "y": 60,
       "params": {}
     },
     {
       "id": "ton",
       "type": "TON",
-      "x": 660,
+      "x": 920,
       "y": 60,
       "params": {
         "PT": 900
@@ -84,14 +84,14 @@
     {
       "id": "trg",
       "type": "R_TRIG",
-      "x": 820,
+      "x": 1140,
       "y": 60,
       "params": {}
     },
     {
       "id": "hold",
       "type": "RS",
-      "x": 980,
+      "x": 1380,
       "y": 60,
       "params": {},
       "comment": "Manual change → pause"
@@ -99,7 +99,7 @@
     {
       "id": "tout",
       "type": "TON",
-      "x": 980,
+      "x": 1380,
       "y": 220,
       "params": {
         "PT": 14400
@@ -109,7 +109,7 @@
     {
       "id": "rst",
       "type": "OR",
-      "x": 820,
+      "x": 1140,
       "y": 220,
       "params": {},
       "comment": "Reset: end of the pause, IN2 = optional external reset"
@@ -117,14 +117,14 @@
     {
       "id": "k",
       "type": "B2R",
-      "x": 1140,
+      "x": 1600,
       "y": 60,
       "params": {}
     },
     {
       "id": "sel",
       "type": "SEL",
-      "x": 1300,
+      "x": 1820,
       "y": 0,
       "params": {},
       "comment": "Pause → keep the manual setpoint"
@@ -132,7 +132,7 @@
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 1500,
+      "x": 2100,
       "y": 0,
       "params": {
         "entity_id": "",
