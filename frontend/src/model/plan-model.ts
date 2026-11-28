@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { blockRect, intersects, type Rect } from "./geometry";
+import type { RefRename } from "./sheets";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
 
 export type Catalog = Map<string, CatalogEntry>;
@@ -14,6 +15,8 @@ export class PlanModel {
   plan: PlanData;
   /** Bumped on every change; views compare it to decide re-rendering. */
   version = 0;
+  /** Renames of linked reference inputs in other plans, written on the next save. */
+  pendingRefRenames: RefRename[] = [];
   private listeners = new Set<() => void>();
 
   constructor(

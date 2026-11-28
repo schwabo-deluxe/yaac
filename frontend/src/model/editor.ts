@@ -20,7 +20,7 @@ import { AddBlocks, History, MoveBlocks, PlanModel, RemoveBlocks, sameWire, type
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { arrangeVariants, SetPositions, type Variant } from "./layout";
 import { Selection } from "./selection";
-import { crossingWires, mergeRefs, MoveToSheet, newSheetId, SetSheets, sheetOf, sheetsOf } from "./sheets";
+import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
 import type { PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
   Batch,
@@ -679,7 +679,7 @@ export class Editor {
   }
 
   /** Change params and/or comment of a block as one undo step (no-op if nothing changes). */
-  updateBlock(id: string, patch: BlockPatch): boolean {
+  updateBlock(id: string, patch: BlockPatch, renames: RefRename[] = []): boolean {
     const b = this.model.block(id);
     if (!b) return false;
     const same =
@@ -688,7 +688,8 @@ export class Editor {
       (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {})) &&
       (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {}));
     if (same) return false;
-    this.history.run(new UpdateBlock(id, patch));
+    const cmd = new UpdateBlock(id, patch);
+    this.history.run(renames.length ? new Batch([cmd, new RenameRefs(renames)], t("Rename reference")) : cmd);
     return true;
   }
 

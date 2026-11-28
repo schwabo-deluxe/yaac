@@ -142,6 +142,73 @@ export function refLinks(refs: RefInfo[], p: PlanData): Map<string, RefLink> {
   return out;
 }
 
+/** Rename of a linked page reference input (``plan_id`` may be another plan). */
+export interface RefRename {
+  plan_id: string;
+  block_id: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * Reference inputs (in any plan) linked to the reference output ``blockId`` of ``p`` by its
+ * current name ``from`` - the candidates to rename along when the output gets a new name.
+ */
+export function linkedRefInputs(refs: RefInfo[], p: PlanData, blockId: string, from: string): RefInfo[] {
+  const b = p.blocks.find((x) => x.id === blockId);
+  if (!b || !isRefOut(b.type) || !from) return [];
+  return mergeRefs(refs, p).filter((r) => r.dir === "in" && r.name === from);
+}
+
+/**
+ * Rename linked reference inputs: blocks of the open plan directly, other plans are queued in
+ * ``m.pendingRefRenames`` and written when the open plan is saved (one undo step with the output).
+ */
+export class RenameRefs implements Command {
+  label = t("Rename reference");
+  private before = new Map<string, unknown>();
+
+  constructor(readonly renames: RefRename[]) {}
+
+  do(m: PlanModel): void {
+    this.before.clear();
+    for (const r of this.renames) {
+      if (r.plan_id !== m.plan.id) {
+        m.pendingRefRenames.push(r);
+        continue;
+      }
+      const b = m.block(r.block_id);
+      if (!b) continue;
+      this.before.set(b.id, b.params.name);
+      b.params = { ...b.params, name: r.to };
+    }
+  }
+
+  undo(m: PlanModel): void {
+    m.pendingRefRenames = m.pendingRefRenames.filter((p) => !this.renames.includes(p));
+    for (const [id, name] of this.before) {
+      const b = m.block(id);
+      if (!b) continue;
+      const params = { ...b.params };
+      if (name === undefined) delete params.name;
+      else params.name = name as string;
+      b.params = params;
+    }
+  }
+}
+
+/** Apply queued renames to another plan's data; returns the number of renamed blocks. */
+export function applyRefRenames(p: PlanData, renames: RefRename[]): number {
+  let n = 0;
+  for (const r of renames) {
+    const b = p.blocks.find((x) => x.id === r.block_id && x.params.name === r.from);
+    if (!b) continue;
+    b.params = { ...b.params, name: r.to };
+    n++;
+  }
+  return n;
+}
+
 /** Known reference names (for the name picker): sources first. */
 export function refNames(refs: RefInfo[]): string[] {
   const outs = refs.filter((r) => r.dir === "out").map((r) => r.name);

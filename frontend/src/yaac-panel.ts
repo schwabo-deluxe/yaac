@@ -10,13 +10,14 @@ import "./canvas/yaac-library";
 import "./dialogs/yaac-block-dialog";
 import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
+import "./dialogs/yaac-ref-rename-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, type LiveMessage } from "./model/live";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { catalogMap } from "./model/plan-model";
-import { DEFAULT_GROUP, planTree, refLinks, refNames, sheetOf, sheetsOf } from "./model/sheets";
+import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
@@ -33,7 +34,11 @@ interface Hass {
   locale?: { language?: string };
 }
 
-type Dialog = { kind: "block"; id: string } | { kind: "plan" } | null;
+type Dialog =
+  | { kind: "block"; id: string }
+  | { kind: "plan" }
+  | { kind: "refRename"; id: string; patch: BlockDialogResult; from: string; to: string; links: RefInfo[] }
+  | null;
 /** Navigator drop zone for "move to a new group" (not a valid group name). */
 const NEW_GROUP = "\u0000new";
 
@@ -460,11 +465,29 @@ export class YaacPanel extends LitElement {
       ed.model.plan.rev = res.rev;
       ed.model.plan.enabled = res.enabled;
       ed.history.markSaved();
-      this.notify(t("Saved (revision {rev})", { rev: res.rev }));
+      const renamed = await this.saveRefRenames(ed.model.pendingRefRenames);
+      ed.model.pendingRefRenames = [];
+      this.notify(
+        renamed
+          ? t("Saved (revision {rev}), {n} linked references renamed in other plans", { rev: res.rev, n: renamed })
+          : t("Saved (revision {rev})", { rev: res.rev }),
+      );
       await this.refresh();
     } catch (err) {
       this.fail(err);
     }
+  }
+
+  /** Write queued reference renames into the other plans (each plan saved once). */
+  private async saveRefRenames(renames: RefRename[]): Promise<number> {
+    let n = 0;
+    for (const id of new Set(renames.map((r) => r.plan_id))) {
+      const plan = await this.api!.getPlan(id);
+      const changed = applyRefRenames(plan, renames.filter((r) => r.plan_id === id));
+      if (changed) await this.api!.savePlan(plan, plan.rev ?? 0);
+      n += changed;
+    }
+    return n;
   }
 
   /** Switch to online mode: subscribe to live values of the saved plan. */
@@ -602,6 +625,15 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     const d = this.dialog;
     if (!ed || !d) return "";
+    if (d.kind === "refRename") {
+      return html`<yaac-ref-rename-dialog .from=${d.from} .to=${d.to} .links=${d.links} .planId=${ed.model.plan.id}
+        @close=${() => this.closeDialog()}
+        @apply=${(e: CustomEvent<RefInfo[]>) => {
+          const renames = e.detail.map((r) => ({ plan_id: r.plan_id, block_id: r.block_id, from: d.from, to: d.to }));
+          ed.updateBlock(d.id, d.patch, renames);
+          this.closeDialog();
+        }}></yaac-ref-rename-dialog>`;
+    }
     if (d.kind === "plan") {
       return html`<yaac-plan-dialog .plan=${ed.model.plan} .groups=${[...new Set(this.plans.map((p) => p.group ?? "").filter(Boolean))]} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
         @close=${() => this.closeDialog()}
@@ -624,6 +656,13 @@ export class YaacPanel extends LitElement {
     return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
+        const from = String(b.params.name ?? "");
+        const to = String(e.detail.params?.name ?? from);
+        const links = to !== from ? linkedRefInputs(ed.refs, ed.model.plan, b.id, from) : [];
+        if (links.length) {
+          this.dialog = { kind: "refRename", id: b.id, patch: e.detail, from, to, links };
+          return;
+        }
         const changed = ed.updateBlock(b.id, e.detail);
         this.closeDialog();
         if (changed && this.live) void this.tuneBlock(b.id);

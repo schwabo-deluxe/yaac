@@ -89,6 +89,42 @@ describe("page references", () => {
     expect(refLinks(refs, src).get("o")?.label).toBe("→ P / Sheet 1");
     expect(refNames(refs)).toEqual(["nope", "sw"]);
   });
+
+  it("renaming an output renames the picked linked inputs, other plans on save", async () => {
+    const { applyRefRenames, linkedRefInputs, planRefs } = await import("../src/model/sheets");
+    const other = emptyPlan("o", "Other");
+    other.blocks = [
+      { id: "i1", type: "REF_IN_REAL", x: 0, y: 0, params: { name: "x" } },
+      { id: "i2", type: "REF_IN_REAL", x: 0, y: 0, params: { name: "y" } },
+    ];
+    const p = plan();
+    p.blocks.push(
+      { id: "r", type: "REF_OUT_REAL", x: 0, y: 200, params: { name: "x" } },
+      { id: "c2", type: "REF_IN_REAL", x: 0, y: 300, params: { name: "x" } },
+    );
+    const ed = new Editor(p, cat);
+    ed.serverRefs = planRefs(other);
+    const links = linkedRefInputs(ed.refs, ed.model.plan, "r", "x");
+    expect(links.map((l) => `${l.plan_id}/${l.block_id}`).sort()).toEqual(["o/i1", "p/c", "p/c2"]);
+    expect(linkedRefInputs(ed.refs, ed.model.plan, "c", "x")).toEqual([]); // inputs do not propagate
+
+    const picked = links.filter((l) => l.block_id !== "c2");
+    const renames = picked.map((l) => ({ plan_id: l.plan_id, block_id: l.block_id, from: "x", to: "z" }));
+    expect(ed.updateBlock("r", { params: { name: "z" } }, renames)).toBe(true);
+    const name = (id: string) => ed.model.block(id)?.params.name;
+    expect([name("r"), name("c"), name("c2")]).toEqual(["z", "z", "x"]);
+    expect(ed.model.pendingRefRenames).toEqual([{ plan_id: "o", block_id: "i1", from: "x", to: "z" }]);
+
+    ed.undo(); // one step: output, local inputs and the queued renames
+    expect([name("r"), name("c")]).toEqual(["x", "x"]);
+    expect(ed.model.pendingRefRenames).toEqual([]);
+    ed.redo();
+    expect(ed.model.pendingRefRenames).toHaveLength(1);
+
+    expect(applyRefRenames(other, ed.model.pendingRefRenames)).toBe(1);
+    expect(other.blocks.map((b) => b.params.name)).toEqual(["z", "y"]);
+    expect(applyRefRenames(other, ed.model.pendingRefRenames)).toBe(0); // already renamed
+  });
 });
 
 describe("SEL live", () => {

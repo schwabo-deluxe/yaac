@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Renaming a page reference output (`REF_OUT_*`) asks whether its linked reference inputs (same old name, in any plan) get the new name too: one checkbox per link, all selected by default, "Only this block" keeps them. Inputs in the open plan change at once (one undo step), inputs in other plans are renamed when the plan is saved.
+
 ## [0.11.0] – 2026-11-28
 
 ### Added
