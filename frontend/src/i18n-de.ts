@@ -193,6 +193,7 @@ export const DE: Record<string, string> = {
   "Search blocks": "Baustein suchen",
   "Next block…": "Nächster Baustein…",
   "No block takes {type}": "Kein Baustein nimmt {type}",
+  "No block for {type} matches “{text}”": "Kein Baustein für {type} passt zu „{text}“",
   "Add block": "Baustein einfügen",
   "Select blocks first": "Erst Bausteine auswählen",
   "Selection": "Auswahl",
