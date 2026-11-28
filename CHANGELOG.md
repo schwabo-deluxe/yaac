@@ -8,6 +8,9 @@
 
 ### Changed
 - Arrange: new first variant "Signal flow, rows" for sheets wider than about 1600 px: the group of blocks that makes the chain too long (a lane plus the lanes feeding it) starts its own row on the left and feeds the rest with backward wires, like a hand-drawn sheet.
+- Wires go around blocks and the texts under them instead of running behind them.
+- Arrange: a block whose side input comes from further back on the same lane is moved down, so that wire runs below the blocks in between instead of behind them; the rest of the lane follows.
+- Arrange: 50 % more minimum spacing between blocks and lanes; manual wire positions between the arranged blocks are reset (undo restores them).
 - Wires: the vertical segment of a branched wire can be dragged past a nearer target; the wire then runs on horizontally along the output row and the nearer target branches off at a junction.
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 

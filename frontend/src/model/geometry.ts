@@ -223,6 +223,78 @@ function vspan(vert: Lanes, x: number, y1: number, y2: number, net: string): num
   return blocked(vert, x, Math.min(y1, y2), Math.max(y1, y2), net) ? VERT_HIT : 0;
 }
 
+/** Area a wire should not cross: a block body (``hit`` = BLOCK_HIT) or the texts under it. */
+export interface Obstacle extends Rect {
+  hit: number;
+}
+
+const BLOCK_HIT = 300; // crossing a block costs more than a short detour, less than running on another wire
+const LABEL_HIT = 120; // crossing the texts under a block
+
+/** Body and label area of a block as obstacles for the router. */
+export function blockObstacles(b: BlockData, entry: CatalogEntry | undefined): Obstacle[] {
+  const { w, h } = blockSize(entry, b.params, b.comment);
+  const out: Obstacle[] = [{ x: b.x, y: b.y, w, h, hit: BLOCK_HIT }];
+  if (b.type === NOTE) return out;
+  const lb = labelBox(b, w);
+  if (lb.h > 8) out.push({ x: b.x - lb.ext, y: b.y + h, w: w + 2 * lb.ext, h: lb.h - 8, hit: LABEL_HIT });
+  // the id label above the block
+  out.push({ x: b.x, y: b.y - 14, w: Math.min(w, 60), h: 12, hit: LABEL_HIT / 2 });
+  return out;
+}
+
+const CELL = 100;
+
+/** Obstacles in a grid of CELL-sized cells for fast lookups. */
+class Obstacles {
+  private cells = new Map<number, Obstacle[]>();
+  constructor(readonly list: Obstacle[]) {
+    for (const o of list)
+      for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++)
+        for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) {
+          const key = i * 100003 + k;
+          (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(o);
+        }
+  }
+  /** Cost of a horizontal at ``y`` from ``x1`` to ``x2`` crossing obstacles. */
+  h(y: number, x1: number, x2: number): number {
+    if (!this.list.length) return 0;
+    const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
+    const k = Math.floor(y / CELL);
+    const i0 = Math.floor(lo / CELL);
+    let sum = 0;
+    for (let i = i0; i <= Math.floor(hi / CELL); i++)
+      for (const o of this.cells.get(i * 100003 + k) ?? [])
+        if (Math.max(Math.floor(o.x / CELL), i0) === i && o.y + 0.5 < y && y < o.y + o.h - 0.5 && o.x + 0.5 < hi && lo < o.x + o.w - 0.5)
+          sum += o.hit;
+    return sum;
+  }
+  /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
+  v(x: number, y1: number, y2: number): number {
+    if (!this.list.length) return 0;
+    const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
+    const i = Math.floor(x / CELL);
+    const k0 = Math.floor(lo / CELL);
+    let sum = 0;
+    for (let k = k0; k <= Math.floor(hi / CELL); k++)
+      for (const o of this.cells.get(i * 100003 + k) ?? [])
+        if (Math.max(Math.floor(o.y / CELL), k0) === k && o.x + 0.5 < x && x < o.x + o.w - 0.5 && o.y + 0.5 < hi && lo < o.y + o.h - 0.5)
+          sum += o.hit;
+    return sum;
+  }
+  /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
+  around(x1: number, x2: number, y1: number, y2: number): number[] {
+    const out = new Set<number>();
+    const [lo, hi] = [Math.min(y1, y2) - 200, Math.max(y1, y2) + 200];
+    for (const o of this.list)
+      if (o.hit >= LABEL_HIT && o.x < x2 && x1 < o.x + o.w && o.y < hi && lo < o.y + o.h) {
+        out.add(Math.floor(o.y / GRID) * GRID - GRID);
+        out.add(Math.ceil((o.y + o.h) / GRID) * GRID + GRID);
+      }
+    return [...out].sort((p, q) => Math.abs(p - (y1 + y2) / 2) - Math.abs(q - (y1 + y2) / 2)).slice(0, 12);
+  }
+}
+
 const LANE_OFFSETS = [0, GRID, -GRID, 2 * GRID, -2 * GRID, 3 * GRID, -3 * GRID, 4 * GRID, -4 * GRID];
 const VERT_HIT = 1000; // a vertical on top of another net weighs like a long horizontal overlap
 /** Lane offsets for detours: the near ones first, then further out. */
@@ -265,7 +337,8 @@ export function isForward(a: XY, b: XY, stub = 15): boolean {
  * free lane); backward wires loop around with a free horizontal lane. Wires of different nets never
  * run on top of each other. Junction dots mark where a net splits.
  */
-export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; junctions: Junction[] } {
+export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = []): { routes: XY[][]; junctions: Junction[] } {
+  const obs = new Obstacles(obstacles);
   const vert: Lanes = new Map();
   const horiz: Lanes = new Map();
   const routes: XY[][] = new Array(wires.length);
@@ -315,7 +388,9 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
     const busCost = (x: number) =>
       (blocked(vert, x, lo, hi, net) ? VERT_HIT : 0) +
       overlap(horiz, a.y, a.x, x, net) +
-      idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net), 0);
+      obs.h(a.y, a.x, x) +
+      obs.v(x, lo, hi) +
+      idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
     const free = columnsNear(minX + 0.5, maxX - 0.5, x0).find((x) => busCost(x) === 0);
     if (free !== undefined || idx.length === 0) {
       bus(free ?? x0);
@@ -327,10 +402,11 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
       const b = wires[i].b;
       const xi = snap((a.x + b.x) / 2);
       const cols = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, xi);
-      const ySpan = (x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net);
+      const ySpan = (x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
+      const xSpan = (y: number, x1: number, x2: number) => overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2);
       let best: { cost: number; pts: XY[] } = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
       for (const x of cols) {
-        const cost = overlap(horiz, a.y, a.x, x, net) + ySpan(x, a.y, b.y) + overlap(horiz, b.y, x, b.x, net);
+        const cost = xSpan(a.y, a.x, x) + ySpan(x, a.y, b.y) + xSpan(b.y, x, b.x);
         if (cost < best.cost) best = { cost, pts: [a, { x, y: a.y }, { x, y: b.y }, b] };
         if (cost === 0) break;
       }
@@ -339,21 +415,21 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
         const x1s = near.slice(0, 6);
         const x2s = near.slice(-6).reverse();
         const mid = Math.round((a.y + b.y) / 2 / GRID) * GRID;
-        const ys = WIDE_OFFSETS.map((o) => mid + o);
-        for (const y of ys)
-          for (const x1 of x1s)
-            for (const x2 of x2s) {
-              if (x2 <= x1) continue;
-              const cost =
-                DOGLEG +
-                overlap(horiz, a.y, a.x, x1, net) +
-                ySpan(x1, a.y, y) +
-                overlap(horiz, y, x1, x2, net) +
-                ySpan(x2, y, b.y) +
-                overlap(horiz, b.y, x2, b.x, net);
+        const ys = [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
+        const head = x1s.map((x1) => xSpan(a.y, a.x, x1));
+        const tail = x2s.map((x2) => xSpan(b.y, x2, b.x));
+        for (const y of ys) {
+          const up = x1s.map((x1, j) => DOGLEG + head[j] + ySpan(x1, a.y, y));
+          const down = x2s.map((x2, j) => tail[j] + ySpan(x2, y, b.y));
+          x1s.forEach((x1, j1) =>
+            x2s.forEach((x2, j2) => {
+              if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
+              const cost = up[j1] + down[j2] + xSpan(y, x1, x2);
               if (cost < best.cost)
                 best = { cost, pts: [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b] };
-            }
+            }),
+          );
+        }
       }
       routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
@@ -368,7 +444,10 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
       const shifts = [0, 1, 2, 3];
       const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => pts[1].x + k * GRID);
       const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => pts[3].x - k * GRID);
-      const ys = manualY !== undefined ? [manualY] : WIDE_OFFSETS.map((o) => pts[2].y + o);
+      const ys =
+        manualY !== undefined
+          ? [manualY]
+          : [...WIDE_OFFSETS.map((o) => pts[2].y + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
       let best = { cost: Infinity, x1: x1s[0], x2: x2s[0], y: ys[0] };
       search: for (const y of ys)
         for (const x1 of x1s)
@@ -378,7 +457,12 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
               vspan(vert, x1, a.y, y, net) +
               overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) +
               vspan(vert, x2, y, b.y, net) +
-              overlap(horiz, b.y, x2, b.x, net);
+              overlap(horiz, b.y, x2, b.x, net) +
+              obs.h(a.y, a.x, x1) +
+              obs.v(x1, a.y, y) +
+              obs.h(y, x1, x2) +
+              obs.v(x2, y, b.y) +
+              obs.h(b.y, x2, b.x);
             if (cost < best.cost) best = { cost, x1, x2, y };
             if (cost === 0) break search;
           }

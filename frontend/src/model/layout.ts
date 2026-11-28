@@ -1,7 +1,7 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { t } from "../i18n";
-import { blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, wireOverlaps, type RouteIn } from "./geometry";
+import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, wireOverlaps, type RouteIn } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
 
@@ -29,11 +29,11 @@ interface Options {
 const WRAP_WIDTH = 1600;
 
 const VARIANTS: Options[] = [
-  { name: "Signal flow, rows", gap: 60, vgap: 40, skipControl: true, wrap: true },
-  { name: "Signal flow", gap: 60, vgap: 40, skipControl: true },
-  { name: "Signal flow, wide", gap: 100, vgap: 60, skipControl: true },
-  { name: "Signal flow, compact", gap: 40, vgap: 20, skipControl: true },
-  { name: "first input straight", gap: 60, vgap: 40, skipControl: false },
+  { name: "Signal flow, rows", gap: 90, vgap: 60, skipControl: true, wrap: true },
+  { name: "Signal flow", gap: 90, vgap: 60, skipControl: true },
+  { name: "Signal flow, wide", gap: 150, vgap: 90, skipControl: true },
+  { name: "Signal flow, compact", gap: 60, vgap: 30, skipControl: true },
+  { name: "first input straight", gap: 90, vgap: 60, skipControl: false },
 ];
 
 /** Inputs that steer a block rather than carry its main signal. */
@@ -117,7 +117,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
   };
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
-  const step = (id: string, n: string) => size(id).w + Math.max(o.gap, ext(id) + ext(n) + 20);
+  const step = (id: string, n: string) => size(id).w + Math.max(o.gap, ext(id) + ext(n) + 30);
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
@@ -179,6 +179,32 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
       const w = primary.get(id);
       rel.set(id, w && rel.has(w.from[0]) ? rel.get(w.from[0])! + portY(w.from[0], "out", w.from[1]) - portY(id, "in", w.to[1]) : 0);
     }
+    // an input fed from further back in the same lane must not run behind the blocks in between:
+    // drop the block (and the rest of its lane with it) until that input is below them
+    for (const id of ids) {
+      let drop = 0;
+      for (const w of incoming.get(id)!) {
+        const src = w.from[0];
+        if (w === primary.get(id) || !rel.has(src) || src === id) continue;
+        const x1 = x.get(src)! + size(src).w;
+        const x2 = x.get(id)!;
+        const between = ids.filter((b) => b !== src && b !== id && x.get(b)! < x2 && x.get(b)! + size(b).w > x1);
+        if (!between.length) continue;
+        const y = rel.get(id)! + portY(id, "in", w.to[1]);
+        const tops = between.map((b) => rel.get(b)! - 16);
+        const bottoms = between.map((b) => rel.get(b)! + size(b).h + label.get(b)!.h);
+        if (y > Math.min(...tops) && y < Math.max(...bottoms)) drop = Math.max(drop, Math.max(...bottoms) + GRID - y);
+      }
+      if (!drop) continue;
+      drop = Math.ceil(drop / GRID) * GRID;
+      // the block and everything following it on the lane's straight path
+      const moved = new Set([id]);
+      for (const other of ids) {
+        const p = primary.get(other);
+        if (p && moved.has(p.from[0])) moved.add(other);
+      }
+      for (const b of moved) rel.set(b, rel.get(b)! + drop);
+    }
     const top = Math.min(...rel.values());
     const rects = ids.map((id) => {
       const s = size(id);
@@ -186,7 +212,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
     });
     const hits = (base: number) =>
       rects.some((r) =>
-        placed.some((p) => r.x < p.x + p.w + 20 && p.x < r.x + r.w + 20 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
+        placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
       );
     let base = minBase;
     while (hits(base)) base += GRID;
@@ -273,7 +299,8 @@ function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Pla
     const b = db && ports(db, m.catalog.get(db.type)).find((p) => p.dir === "in" && p.name === w.to[1]);
     if (a && b) items.push({ a, b, net: `${w.from[0]}.${w.from[1]}` });
   }
-  return { routes: routeNets(items).routes, nets: items.map((it) => it.net) };
+  const obstacles = [...byId.values()].flatMap((b) => blockObstacles(b, m.catalog.get(b.type)));
+  return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net) };
 }
 
 /**
@@ -290,13 +317,17 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
   }
 }
 
-/** Set absolute positions (one undo step). */
+const WIRE_COORDS = ["x", "y", "xa", "xb"] as const;
+
+/** Set absolute positions and reset manual wire routing between the moved blocks (one undo step). */
 export class SetPositions implements Command {
   private prev: Positions = new Map();
   constructor(
     readonly pos: Positions,
     public label = t("Arrange"),
   ) {}
+  /** Manual wire routing between the arranged blocks; it no longer fits once they move. */
+  private prevWires = new Map<WireData, Pick<WireData, (typeof WIRE_COORDS)[number]>>();
   do(m: PlanModel): void {
     for (const [id, p] of this.pos) {
       const b = m.block(id);
@@ -305,11 +336,19 @@ export class SetPositions implements Command {
       b.x = p.x;
       b.y = p.y;
     }
+    this.prevWires.clear();
+    for (const w of m.plan.wires) {
+      if (!this.pos.has(w.from[0]) || !this.pos.has(w.to[0])) continue;
+      if (!WIRE_COORDS.some((k) => w[k] !== undefined)) continue;
+      this.prevWires.set(w, Object.fromEntries(WIRE_COORDS.map((k) => [k, w[k]])));
+      for (const k of WIRE_COORDS) delete w[k];
+    }
   }
   undo(m: PlanModel): void {
     for (const [id, p] of this.prev) {
       const b = m.block(id);
       if (b) Object.assign(b, p);
     }
+    for (const [w, c] of this.prevWires) for (const k of WIRE_COORDS) if (c[k] !== undefined) w[k] = c[k];
   }
 }

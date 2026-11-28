@@ -6,6 +6,7 @@
 import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
+  blockObstacles,
   GRID,
   nearestOnPolyline,
   normalizeRect,
@@ -358,7 +359,11 @@ export class Editor {
         xb: side && side.side === "b" && side.key === wireKey(w) ? side.x : w.xb,
       });
     }
-    const { routes, junctions } = routeNets(items);
+    const obstacles = this.blocks.flatMap((b) => {
+      const at_ = at(b.id);
+      return at_ ? blockObstacles(at_, this.model.catalog.get(b.type)) : [];
+    });
+    const { routes, junctions } = routeNets(items, undefined, obstacles);
     const types = new Map(items.map((it) => [it.net, it.type]));
     this.layoutKey = key;
     this.layoutCache = {

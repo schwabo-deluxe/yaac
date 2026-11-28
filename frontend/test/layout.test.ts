@@ -115,3 +115,59 @@ describe("arrange in rows", () => {
     expect(flat.pos.get("p7")!.x).toBeLessThan(flat.pos.get("a1")!.x);
   });
 });
+
+describe("wires around blocks", () => {
+  it("routes around a block in the way instead of behind it", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    const w = [{ a: { x: 0, y: 100 }, b: { x: 400, y: 120 }, net: "a" }];
+    const block = { x: 150, y: 60, w: 120, h: 100, hit: 300 };
+    const free = routeNets(w).routes[0];
+    const r = routeNets(w, undefined, [block]).routes[0];
+    const inside = (pts: { x: number; y: number }[]) =>
+      pts.slice(1).some((q, i) => {
+        const p = pts[i];
+        if (p.y === q.y) return p.y > block.y && p.y < block.y + block.h && Math.max(p.x, q.x) > block.x && Math.min(p.x, q.x) < block.x + block.w;
+        return p.x > block.x && p.x < block.x + block.w && Math.max(p.y, q.y) > block.y && Math.min(p.y, q.y) < block.y + block.h;
+      });
+    expect(inside(free)).toBe(true);
+    expect(inside(r)).toBe(false);
+  });
+
+  it("arrange drops a block whose side input would run behind the block before it", () => {
+    // IN -> PT1 -> SUB.IN1 and IN -> SUB.IN2: SUB.IN2 must not be fed behind PT1
+    const p = emptyPlan("p", "P");
+    p.blocks = [
+      { id: "i", type: "IN_REAL", x: 0, y: 0, params: {} },
+      { id: "f", type: "PT1", x: 0, y: 0, params: {} },
+      { id: "d", type: "SUB", x: 0, y: 0, params: {} },
+      { id: "o", type: "OUT_REAL", x: 0, y: 0, params: {} },
+    ];
+    p.wires = [
+      { from: ["i", "OUT"], to: ["f", "IN"] },
+      { from: ["f", "OUT"], to: ["d", "IN1"] },
+      { from: ["i", "OUT"], to: ["d", "IN2"] },
+      { from: ["d", "OUT"], to: ["o", "IN"] },
+    ];
+    const m = new PlanModel(p, cat);
+    for (const v of arrangeVariants(p.blocks, p.wires, m)) {
+      const at = (id: string) => ({ ...m.block(id)!, ...v.pos.get(id)! });
+      const f = blockRect(at("f"), cat.get("PT1"));
+      const in2 = ports(at("d"), cat.get("SUB")).find((q) => q.name === "IN2")!;
+      expect(in2.y, v.name).toBeGreaterThan(f.y + f.h);
+    }
+  });
+});
+
+describe("arrange and manual wire routing", () => {
+  it("resets manual wire coordinates between arranged blocks, undo restores them", () => {
+    const p = demoPlan(CATALOG, 12);
+    p.wires[0].x = 5;
+    p.wires[1].y = 7;
+    const ed = new Editor(p, cat);
+    ed.arrange();
+    expect(ed.model.plan.wires.some((w) => w.x !== undefined || w.y !== undefined)).toBe(false);
+    ed.undo();
+    expect(ed.model.plan.wires[0].x).toBe(5);
+    expect(ed.model.plan.wires[1].y).toBe(7);
+  });
+});
