@@ -714,13 +714,23 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
     }
   }
   verts.sort((p, q) => p.x - q.x);
-  return lines.map(({ pts, net }) =>
-    pts.slice(0, -1).map((a, i) => {
-      const b = pts[i + 1];
-      if (a.y !== b.y) return [];
-      // next to a corner the hop merges with it (see hopPlan), so it may come closer
+  return lines.map(({ pts, net }) => {
+    const out: number[][] = pts.slice(0, -1).map(() => []);
+    const dir = (i: number) => (pts[i].y === pts[i + 1].y ? Math.sign(pts[i + 1].x - pts[i].x) : 0);
+    // a straight run may consist of several collinear segments: its hops are found over the whole
+    // run (a point without a bend is no corner) and then handed to the segment they lie on
+    for (let i = 0; i < pts.length - 1; ) {
+      const d = dir(i);
+      let j = i;
+      while (d && j + 1 < pts.length - 1 && dir(j + 1) === d) j++;
+      if (!d) {
+        i++;
+        continue;
+      }
+      const [a, b] = [pts[i], pts[j + 1]];
+      // next to a corner the hop merges with it (see hopPlan), so it may come closer than to a port
       const near = (k: number) => (k > 0 && k < pts.length - 1 ? MERGE_MIN : r + h);
-      const [kl, kh] = a.x < b.x ? [i, i + 1] : [i + 1, i];
+      const [kl, kh] = d > 0 ? [i, j + 1] : [j + 1, i];
       const lo = Math.min(a.x, b.x) + near(kl);
       const hi = Math.max(a.x, b.x) - near(kh);
       const xs: number[] = [];
@@ -728,11 +738,18 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
         const v = verts[k];
         if (v.net !== net && a.y > v.y1 + 1 && a.y < v.y2 - 1) xs.push(v.x);
       }
-      xs.sort((p, q) => (b.x > a.x ? p - q : q - p));
+      xs.sort((p, q) => d * (p - q));
       // drop hops that would overlap the previous one
-      return xs.filter((x, k) => k === 0 || Math.abs(x - xs[k - 1]) > 2 * h);
-    }),
-  );
+      for (const [k, x] of xs.entries()) {
+        if (k > 0 && Math.abs(x - xs[k - 1]) <= 2 * h) continue;
+        let s = i;
+        while (s < j && d * (x - pts[s + 1].x) > 0) s++;
+        out[s].push(x);
+      }
+      i = j + 1;
+    }
+    return out;
+  });
 }
 
 /** Crossings so close to a corner that the bridge has to merge with it: corner x and crossing x. */
@@ -744,8 +761,8 @@ export function tightCrossings(routes: XY[][], nets: string[], h = HOP, r = CORN
     hops[i].forEach((xs, s) => {
       const [a, b] = [pts[s], pts[s + 1]];
       for (const x of xs)
-        if (s > 0 && Math.abs(x - a.x) < r + h) out.push({ corner: a.x, x });
-        else if (s + 1 < pts.length - 1 && Math.abs(b.x - x) < r + h) out.push({ corner: b.x, x });
+        if (s > 0 && pts[s - 1].x === a.x && Math.abs(x - a.x) < r + h) out.push({ corner: a.x, x });
+        else if (s + 1 < pts.length - 1 && pts[s + 2].x === b.x && Math.abs(b.x - x) < r + h) out.push({ corner: b.x, x });
     }),
   );
   return out;
@@ -769,7 +786,8 @@ export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP, s
     const lin = Math.hypot(c.x - p.x, c.y - p.y);
     const lout = Math.hypot(n.x - c.x, n.y - c.y);
     const rr = Math.min(r, lin / 2, lout / 2);
-    if (rr <= 0 || (p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y) || sharp?.has(`${c.x},${c.y}`) || plan.merged.has(i)) {
+    if ((p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y)) continue; // no bend: a hop may span it
+    if (rr <= 0 || sharp?.has(`${c.x},${c.y}`) || plan.merged.has(i)) {
       d += `L${c.x} ${c.y}`;
       continue;
     }
@@ -813,8 +831,8 @@ function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number
     const sweepFor = (up: boolean): 0 | 1 => ((dir > 0) === up ? 1 : 0);
     const out: HopDraw[] = [];
     xs.forEach((x, k) => {
-      const atStart = k === 0 && seg > 0 && Math.abs(x - a.x) < r + h;
-      const atEnd = !atStart && k === xs.length - 1 && seg + 1 < clean.length - 1 && Math.abs(b.x - x) < r + h;
+      const atStart = k === 0 && seg > 0 && clean[seg - 1].x === a.x && Math.abs(x - a.x) < r + h;
+      const atEnd = !atStart && k === xs.length - 1 && seg + 1 < clean.length - 1 && clean[seg + 2].x === b.x && Math.abs(b.x - x) < r + h;
       if (atStart) {
         const up = clean[seg - 1].y > a.y; // the vertical comes up into the corner
         const to = x + dir * h;

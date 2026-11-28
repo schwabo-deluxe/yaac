@@ -334,7 +334,7 @@ describe("wire geometry", () => {
   it("routes backward wires around and handles straight lines", async () => {
     const { wirePoints, roundedPath } = await import("../src/model/geometry");
     expect(wirePoints({ x: 100, y: 0 }, { x: 0, y: 40 })).toHaveLength(6);
-    expect(roundedPath(wirePoints({ x: 0, y: 10 }, { x: 100, y: 10 }))).toBe("M0 10L50 10L100 10");
+    expect(roundedPath(wirePoints({ x: 0, y: 10 }, { x: 100, y: 10 }))).toBe("M0 10L100 10");
     expect(roundedPath([{ x: 0, y: 0 }])).toBe("");
   });
 
@@ -385,6 +385,17 @@ describe("wire hops", () => {
     const d = roundedPath(w.pts, 6, hops[0]);
     expect(d).toContain("L100 50L100 50A6.5 6.5 0 0 1 113 50L200 50");
     expect(hopArcs(w.pts, hops[0])).toBe("M100 50A6.5 6.5 0 0 1 113 50");
+  });
+  it("a point without a bend is no corner: hops over it stay normal", async () => {
+    const { findHops, roundedPath } = await import("../src/model/geometry");
+    // straight wire stored with its (collapsed) bus points at x=100; foreign verticals at 99 and 106
+    const w = { pts: [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 50 }, { x: 200, y: 50 }].filter((p, i, a) => i === 0 || p.x !== a[i - 1].x), net: "a" };
+    for (const vx of [99, 106]) {
+      const v = { pts: [{ x: vx, y: 0 }, { x: vx, y: 100 }], net: "b" };
+      const hops = findHops([w, v])[0];
+      expect(hops.flat()).toEqual([vx]);
+      expect(roundedPath(w.pts, 6, hops)).toBe(`M0 50L${vx - 5} 50A5 5 0 0 1 ${vx + 5} 50L200 50`);
+    }
   });
   it("keeps corners at junction points square", async () => {
     const { roundedPath } = await import("../src/model/geometry");
