@@ -10,11 +10,11 @@
         "id": "note",
         "type": "NOTE",
         "x": 40,
-        "y": -120,
+        "y": -220,
         "params": {
-          "width": 520
+          "width": 640
         },
-        "comment": "Living room setpoint from damped outdoor temperature: ≤6 °C → 23 °C, ≥26 °C → 19 °C, linear in between, ramp 0.5 K/h.\nAutomatic pauses when the thermostat is not in 'heat' or the setpoint was changed by hand (pause 4 h).\nTEST: writes to input_number.yaac_test_out; switch to climate.wohnzimmer_wandthermostat later."
+        "comment": "Living room setpoint from the outdoor temperature – how it works:\n1. FORECAST (at) averages the outdoor temperature over 12 h of history and 12 h of forecast, so a short cold night or a warm afternoon does not move the setpoint.\n2. SCALE (curve): ≤ 6 °C → 23 °C, ≥ 26 °C → 19 °C, linear in between. RAMP lets the setpoint change by at most 0.5 K per hour.\n3. Manual change: SUB compares the thermostat's actual setpoint (act) with the automatic one. If it differs by more than 0.3 K for 15 min (GT/LT → OR → TON) while in 'heat', R_TRIG sets the latch RS (hold).\n4. Pause: while hold is set or the thermostat is not in 'heat', SEL passes the actual setpoint on, so nothing is overwritten. After 4 h (TON tout) or when the thermostat switches to 'heat' again, the latch is reset and the automatic setpoint takes over.\n5. OUT_REAL writes only on a change ≥ 0.2 K and at most every 10 min.\nTEST: writes to input_number.yaac_test_out; for real use set act and out to climate.<room> (act: attribute temperature) and turn off the write protection in the integration options."
       },
       {
         "id": "at",

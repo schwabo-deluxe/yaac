@@ -1,13 +1,77 @@
 {
-  "id": "example_ramp",
-  "name": "Beispiel: Rampe",
-  "blocks": [
-    {"id": "in", "type": "IN_REAL", "x": 40, "y": 80, "params": {"entity_id": "input_number.yaac_test_in"}},
-    {"id": "ramp", "type": "RAMP", "x": 200, "y": 80, "params": {"RATE_UP": 2, "RATE_DOWN": 5, "step_s": 1}},
-    {"id": "out", "type": "OUT_REAL", "x": 360, "y": 80, "params": {"entity_id": "input_number.yaac_test_out"}}
-  ],
-  "wires": [
-    {"from": ["in", "OUT"], "to": ["ramp", "IN"]},
-    {"from": ["ramp", "OUT"], "to": ["out", "IN"]}
-  ]
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_ramp",
+    "name": "Example: ramp",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -80,
+        "params": {
+          "width": 520
+        },
+        "comment": "How it works: the value of input_number.yaac_test_in goes through RAMP to input_number.yaac_test_out. The output follows the input, but rises by at most 2 per second (UP / T_UP) and falls by at most 5 per second (DOWN / T_DOWN); it is recalculated every second (step_s).\nTry it: enable the plan, go online and change yaac_test_in by e.g. 20 – yaac_test_out ramps up in 10 s, a drop of 20 takes 4 s.\nCreate both helpers (input_number, 0–100) in Home Assistant first."
+      },
+      {
+        "id": "in",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 80,
+        "params": {
+          "entity_id": "input_number.yaac_test_in"
+        },
+        "comment": "Target value"
+      },
+      {
+        "id": "ramp",
+        "type": "RAMP",
+        "x": 200,
+        "y": 80,
+        "params": {
+          "UP": 2,
+          "T_UP": 1,
+          "DOWN": 5,
+          "T_DOWN": 1,
+          "step_s": 1
+        },
+        "comment": "+2/s up, −5/s down"
+      },
+      {
+        "id": "out",
+        "type": "OUT_REAL",
+        "x": 400,
+        "y": 80,
+        "params": {
+          "entity_id": "input_number.yaac_test_out"
+        },
+        "comment": "Ramped value"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "in",
+          "OUT"
+        ],
+        "to": [
+          "ramp",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "ramp",
+          "OUT"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      }
+    ]
+  }
 }

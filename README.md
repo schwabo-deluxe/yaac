@@ -62,9 +62,9 @@ All screenshots show the editor in online mode on a real Home Assistant: live va
 
 ## Examples
 
-`examples/` contains importable plans (plan list → import JSON):
+`examples/` contains importable plans (plan list → import JSON); a note on each plan explains how it works:
 
-- `ramp.json` – simple ramp on a test entity.
+- `ramp.json` – simple ramp on test entities: the output follows the input at +2/s up and −5/s down.
 - `sollwert_aussentemperatur.json` – room setpoint 23 °C at ≤ 6 °C down to 19 °C at ≥ 26 °C outdoor temperature (mean of 12 h history + 12 h forecast), with ramp; manual changes at the thermostat pause the automation for 4 h, writes only in mode `heat`.
 
 ## Installation

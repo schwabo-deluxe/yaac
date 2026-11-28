@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
+
 ## [0.12.0] – 2026-11-28
 
 ### Added
