@@ -737,9 +737,9 @@ export function hopArcs(pts: XY[], hops?: number[][], h = HOP): string {
 /**
  * Background strokes under the top of each hop arc: they cut a small gap into the crossing wire
  * so the bridge reads as passing over it. Only the middle part of the arc (``deg``..180-``deg``),
- * so the wire carrying the hop is not touched at the arc's feet.
+ * so the wire carrying the hop is not touched at the arc's feet, even when highlighted (3 px).
  */
-export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 35): string {
+export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50): string {
   if (!hops?.some((xs) => xs?.length)) return "";
   const clean = cleanPoints(pts);
   const rad = (deg * Math.PI) / 180;

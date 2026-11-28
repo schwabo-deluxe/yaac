@@ -119,7 +119,7 @@ export class YaacCanvas extends LitElement {
     .junction.BOOL .dot { fill: var(--yaac-bool); }
     .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
     .junction:hover .dot { r: 5px; }
-    .wire-g:hover .wire { stroke-width: 3; opacity: 1; }
+    .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; opacity: 1; }
     .wire-g.selected .wire { stroke: var(--yaac-accent); stroke-width: 3; opacity: 1; }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
     .preview.ok { stroke-dasharray: none; }
@@ -745,6 +745,13 @@ export class YaacCanvas extends LitElement {
       </g></g>`;
   }
 
+  /** The hop arcs are drawn in their own layer on top: they follow the hover of their wire. */
+  private hoverBridge(key: string, on: boolean): void {
+    this.renderRoot.querySelectorAll(".bridges [data-bridge]").forEach((g) => {
+      if ((g as SVGGElement).dataset.bridge === key) g.classList.toggle("hover", on);
+    });
+  }
+
   private renderWires(layout: Layout) {
     const ed = this.editor!;
     const live = this.live;
@@ -761,7 +768,8 @@ export class YaacCanvas extends LitElement {
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
-        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on}" data-wire=${l.key}>
+        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on}" data-wire=${l.key}
+          @mouseenter=${() => this.hoverBridge(l.key, true)} @mouseleave=${() => this.hoverBridge(l.key, false)}>
           <title>${l.key.replace(">", " → ")}${delay ? ` (${t("feedback, delayed by 1 step")})` : ""}
 ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <path class="wire-hit" d=${d}></path><path class="wire" d=${d}></path></g>`;
@@ -771,7 +779,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       <path class="bridge-gap" d=${bridges.map((x) => x.gap).join("")}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
-      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}"><path class="wire bridge" d=${d}></path></g>`;
+      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;
     })}</g>
     ${layout.junctions.map(
       (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>

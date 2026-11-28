@@ -1819,7 +1819,7 @@ function So(o, t, e = je) {
     for (const d of i) n += `M${d - l * e} ${r.y}A${e} ${e} 0 0 ${l > 0 ? 1 : 0} ${d + l * e} ${r.y}`;
   }), n;
 }
-function Eo(o, t, e = je, s = 35) {
+function Eo(o, t, e = je, s = 50) {
   if (!(t != null && t.some((l) => l == null ? void 0 : l.length))) return "";
   const n = jt(o), i = s * Math.PI / 180, a = +(e * Math.cos(i)).toFixed(2), r = +(e * Math.sin(i)).toFixed(2);
   let c = "";
@@ -2850,6 +2850,12 @@ const hs = "application/x-yaac-block", ds = "application/x-yaac-snippet", ws = c
         <path class="lever" style="d: path('M1 ${f}H7L16 8H23')" stroke-width=${1.8 / Math.sqrt(d.scale)}></path>
       </g></g>`;
   }
+  /** The hop arcs are drawn in their own layer on top: they follow the hover of their wire. */
+  hoverBridge(t, e) {
+    this.renderRoot.querySelectorAll(".bridges [data-bridge]").forEach((s) => {
+      s.dataset.bridge === t && s.classList.toggle("hover", e);
+    });
+  }
   renderWires(t) {
     const e = this.editor, s = this.live, n = Mo(t.lines), i = t.lines.map((r, c) => ({ l: r, d: So(r.pts, n[c]), gap: Eo(r.pts, n[c]) })).filter((r) => r.d), a = new Set(t.junctions.map((r) => `${r.x},${r.y}`));
     return M`${Zs(
@@ -2857,7 +2863,8 @@ const hs = "application/x-yaac-block", ds = "application/x-yaac-snippet", ws = c
       (r) => r.key,
       (r, c) => {
         const l = an(r.pts, void 0, n[c], void 0, a), d = e.wireSelection.has(r.key), p = !!r.wire.delay, u = s && r.type === "BOOL" ? Se(s.value(r.wire.from[0], r.wire.from[1])) : "";
-        return M`<g class="wire-g ${r.type ?? ""} ${d ? "selected" : ""} ${p ? "delay" : ""} ${u}" data-wire=${r.key}>
+        return M`<g class="wire-g ${r.type ?? ""} ${d ? "selected" : ""} ${p ? "delay" : ""} ${u}" data-wire=${r.key}
+          @mouseenter=${() => this.hoverBridge(r.key, !0)} @mouseleave=${() => this.hoverBridge(r.key, !1)}>
           <title>${r.key.replace(">", " → ")}${p ? ` (${h("feedback, delayed by 1 step")})` : ""}
 ${h("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <path class="wire-hit" d=${l}></path><path class="wire" d=${l}></path></g>`;
@@ -2866,7 +2873,7 @@ ${h("Click: select · drag: branch · Alt+drag: move junction")}</title>
     <g class="bridges" pointer-events="none">
       <path class="bridge-gap" d=${i.map((r) => r.gap).join("")}></path>${i.map(({ l: r, d: c }) => {
       const l = s && r.type === "BOOL" ? Se(s.value(r.wire.from[0], r.wire.from[1])) : "", d = e.wireSelection.has(r.key);
-      return M`<g class="wire-g ${r.type ?? ""} ${d ? "selected" : ""} ${r.wire.delay ? "delay" : ""} ${l}"><path class="wire bridge" d=${c}></path></g>`;
+      return M`<g class="wire-g ${r.type ?? ""} ${d ? "selected" : ""} ${r.wire.delay ? "delay" : ""} ${l}" data-bridge=${r.key}><path class="wire bridge" d=${c}></path></g>`;
     })}</g>
     ${t.junctions.map(
       (r) => M`<g class="junction ${r.type ?? ""}" data-junction=${r.net}>
@@ -3023,7 +3030,7 @@ ws.styles = Nt`
     .junction.BOOL .dot { fill: var(--yaac-bool); }
     .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
     .junction:hover .dot { r: 5px; }
-    .wire-g:hover .wire { stroke-width: 3; opacity: 1; }
+    .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; opacity: 1; }
     .wire-g.selected .wire { stroke: var(--yaac-accent); stroke-width: 3; opacity: 1; }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
     .preview.ok { stroke-dasharray: none; }
