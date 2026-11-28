@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { boolClass, formatLive, LiveState, parseForce, type LiveMessage } from "../src/model/live";
+import { boolClass, formatDuration, formatLive, LiveState, parseForce, type LiveMessage } from "../src/model/live";
 import type { PlanData } from "../src/model/types";
 
 const plan: PlanData = {
@@ -119,5 +119,26 @@ describe("tune", () => {
     expect(res).toEqual({ rev: 2, live: true });
     expect((await api.getPlan("p")).blocks[1].params).toEqual({ IN2: 5 });
     await expect(api.tune("p", "c", { params: {}, comment: "", expose: {}, hand: {} }, 1)).rejects.toThrow();
+  });
+});
+
+describe("running timers", () => {
+  it("formats durations", () => {
+    expect(formatDuration(0)).toBe("0 s");
+    expect(formatDuration(41.2)).toBe("42 s");
+    expect(formatDuration(872)).toBe("14:32");
+    expect(formatDuration(3723)).toBe("1:02:03");
+    expect(formatDuration(-5)).toBe("0 s");
+  });
+
+  it("counts down against the server clock", () => {
+    const live = new LiveState();
+    const now = Date.now();
+    live.apply({ now: now / 1000 + 100, timers: { t: { due: now / 1000 + 130, pt: 60 } } });
+    expect(live.timer("t", now)?.left).toBeCloseTo(30, 1);
+    expect(live.timer("t", now + 40_000)?.left).toBe(0);
+    expect(live.timer("x", now)).toBeUndefined();
+    live.apply({ removed: { timers: ["t"] } });
+    expect(live.timer("t", now)).toBeUndefined();
   });
 });

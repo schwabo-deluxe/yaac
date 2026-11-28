@@ -160,7 +160,16 @@ export class MockApi implements YaacApi {
     });
     const hands: Record<string, Value> = {};
     for (const b of p.blocks) for (const [port, h] of Object.entries(b.hand ?? {})) if (h.on) hands[`${b.id}.${port}`] = h.value;
-    return { ...this.summary(p), values, blocks, forces: Object.fromEntries(forces), hands };
+    // timer blocks run for PT out of every 1.5 PT (wall clock, so the wake-up stays put)
+    const timers: Record<string, { due: number; pt: number }> = {};
+    const wall = Date.now() / 1000;
+    for (const b of p.blocks) {
+      if (!["TON", "TOF", "TP"].includes(b.type)) continue;
+      const pt = Math.max(1, Number(b.params.PT ?? 1) || 1);
+      const phase = wall % (pt * 1.5);
+      if (phase < pt) timers[b.id] = { due: wall - phase + pt, pt };
+    }
+    return { ...this.summary(p), values, blocks, forces: Object.fromEntries(forces), hands, timers };
   }
 
   async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {

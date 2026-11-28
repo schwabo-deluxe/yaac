@@ -11,7 +11,7 @@ import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
 import { blockSize, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
-import { boolClass, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
+import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
@@ -39,6 +39,9 @@ export class YaacCanvas extends LitElement {
   private lastPortClick: { key: string; t: number } | null = null;
   /** Inline editor for the constant of an unwired numeric input. */
   @state() private constEdit: { id: string; port: string; text: string; error: boolean } | null = null;
+  /** Ticks every second while timers run online (countdown). */
+  @state() private timerTick = 0;
+  private tickHandle: number | undefined;
 
   static styles = css`
     /* Colors come from theme tokens (theme.ts) set on the panel host. */
@@ -155,6 +158,11 @@ export class YaacCanvas extends LitElement {
     .bus-grip path { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }
     .live-val.hand rect { fill: var(--yaac-hand); stroke: var(--yaac-hand); }
     .live-val.hand text { fill: #fff; }
+    .timer-live .track { fill: var(--yaac-border); }
+    .timer-live .bar { fill: var(--yaac-accent); transition: width 1s linear; }
+    .timer-live g rect { fill: var(--yaac-accent); }
+    .timer-live g text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; fill: #fff; }
+    .timer-live g circle, .timer-live g path { fill: none; stroke: #fff; stroke-width: 1.2; stroke-linecap: round; }
     .hand-badge rect { fill: var(--yaac-hand); }
     .hand-badge text { font: 700 9px var(--yaac-font, system-ui, sans-serif); fill: #fff; letter-spacing: 0.06em; }
     .bstat { fill: none; stroke-width: 2; pointer-events: none; }
@@ -189,12 +197,22 @@ export class YaacCanvas extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unsub?.();
+    this.setTicking(false);
     this.removeEventListener("keydown", this.onKeyDown);
     this.removeEventListener("keyup", this.onKeyUp);
     this.resizer.disconnect();
   }
 
+  private setTicking(on: boolean): void {
+    if (on && this.tickHandle === undefined) this.tickHandle = window.setInterval(() => this.timerTick++, 1000);
+    if (!on && this.tickHandle !== undefined) {
+      window.clearInterval(this.tickHandle);
+      this.tickHandle = undefined;
+    }
+  }
+
   protected willUpdate(changed: PropertyValues<this>): void {
+    this.setTicking(!!this.live && this.live.timers.size > 0);
     if (changed.has("live")) {
       this.classList.toggle("online", !!this.live);
       this.constEdit = null;
@@ -682,6 +700,30 @@ export class YaacCanvas extends LitElement {
     })}`;
   }
 
+  /** Running timers (TON/TOF/TP): countdown above the block, progress bar along its bottom edge. */
+  private renderTimers(live: LiveState) {
+    const ed = this.editor!;
+    const now = Date.now();
+    return svg`${ed.blocks.map((b) => {
+      const tm = live.timer(b.id, now);
+      const entry = ed.model.catalog.get(b.type);
+      if (!tm || !entry) return "";
+      const { w, h } = blockSize(entry, b.params);
+      const frac = tm.pt > 0 ? Math.min(1, Math.max(0, 1 - tm.left / tm.pt)) : 1;
+      const text = formatDuration(tm.left);
+      const tw = text.length * 5.8 + 20;
+      return svg`<g class="timer-live" pointer-events="none">
+        <title>${t("Timer running: {left} of {pt} left", { left: formatDuration(tm.left), pt: formatDuration(tm.pt) })}</title>
+        <rect class="track" x=${b.x + 3} y=${b.y + h - 4} width=${w - 6} height="2.5" rx="1.25"></rect>
+        <rect class="bar" x=${b.x + 3} y=${b.y + h - 4} width=${(w - 6) * frac} height="2.5" rx="1.25"></rect>
+        <g transform="translate(${b.x + w - tw} ${b.y - 17})">
+          <rect width=${tw} height="13" rx="4"></rect>
+          <circle cx="7" cy="6.5" r="3.6"></circle><path d="M7 4.6V6.5L8.3 7.6"></path>
+          <text x="14" y="9.5">${text}</text>
+        </g></g>`;
+    })}`;
+  }
+
   /** SEL online: lever of the pictogram points to the selected input, its label lights up green. */
   private renderSelLive(b: BlockData, entry: CatalogEntry, live: LiveState, wired: Map<string, [string, string]>) {
     const ins = ports(b, entry).filter((p) => p.dir === "in" && /^IN\d+$/.test(p.name));
@@ -790,6 +832,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             )}
           </g>
           ${guard([this.live, this.liveVersion, ed.model, ed.model.version, ed.sheet], () => (this.live ? this.renderLive(this.live) : ""))}
+          ${guard([this.live, this.liveVersion, this.timerTick, ed.model, ed.model.version, ed.sheet], () => (this.live?.timers.size ? this.renderTimers(this.live) : ""))}
           ${guard([ed.model, ed.model.version, ed.sheet], () => this.renderHandBadges())}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">

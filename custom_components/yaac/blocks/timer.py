@@ -33,9 +33,13 @@ class Ton(Block):
         super().__init__(*args, **kwargs)
         self.running = False
         self.et = 0.0
+        self.pt = 0.0
+
+    def timer(self) -> float | None:
+        return self.pt if self.running and self.et < self.pt - EPS else None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        pt = _pt(inp)
+        pt = self.pt = _pt(inp)
         if not inp["IN"]:
             self.running, self.et = False, 0.0
             return {"Q": False, "ET": 0.0}
@@ -63,9 +67,13 @@ class Tof(Block):
         self.q = False
         self.timing = False
         self.et = 0.0
+        self.pt = 0.0
+
+    def timer(self) -> float | None:
+        return self.pt if self.timing else None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        pt = _pt(inp)
+        pt = self.pt = _pt(inp)
         if inp["IN"]:
             self.q, self.timing, self.et = True, False, 0.0
             return {"Q": True, "ET": 0.0}
@@ -95,9 +103,13 @@ class Tp(Block):
         self.prev: bool | None = None
         self.pulsing = False
         self.et = 0.0
+        self.pt = 0.0
+
+    def timer(self) -> float | None:
+        return self.pt if self.pulsing else None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        pt = _pt(inp)
+        pt = self.pt = _pt(inp)
         cur = bool(inp["IN"])
         rising = self.prev is not None and cur and not self.prev
         self.prev = cur

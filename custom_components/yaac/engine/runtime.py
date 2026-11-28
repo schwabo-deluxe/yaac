@@ -10,6 +10,7 @@ from typing import Any
 
 from ..blocks.base import Block, get_block_class
 from ..blocks.inout import _In
+from .calendar import wall
 from .clock import Clock, Timer
 from .graph import Plan, check, topo_sort
 from .types import Value, coerce, default_for
@@ -107,6 +108,7 @@ class Runtime:
         self._last_exec: dict[str, float] = {}
         self._last_out: dict[str, Value] = {}
         self._timers: dict[str, Timer] = {}
+        self._due: dict[str, float] = {}  # epoch seconds of each block's pending wake-up
         self._running = False
         self._pending: set[str] = set()
         self._neg: dict[str, set[str]] = {}
@@ -169,6 +171,7 @@ class Runtime:
         for timer in self._timers.values():
             timer.cancel()
         self._timers.clear()
+        self._due.clear()
         if self._cycle_timer is not None:
             self._cycle_timer.cancel()
             self._cycle_timer = None
@@ -240,6 +243,15 @@ class Runtime:
     def get_output(self, block_id: str, port: str = "OUT") -> Value:
         return self.values.get((block_id, port))
 
+    def timers(self) -> dict[str, tuple[float, float]]:
+        """Running timer blocks: ``id -> (due epoch seconds, PT seconds)``."""
+        out: dict[str, tuple[float, float]] = {}
+        for bid, block in self.blocks.items():
+            pt = block.timer()
+            if pt is not None and bid in self._due:
+                out[bid] = (self._due[bid], pt)
+        return out
+
     # -- internals --------------------------------------------------------
     def _scheduler_for(self, bid: str) -> Callable[[float], None]:
         def schedule(seconds: float) -> None:
@@ -247,6 +259,7 @@ class Runtime:
             if old is not None:
                 old.cancel()
             self._timers[bid] = self.clock.call_later(seconds, lambda: self._wake(bid))
+            self._due[bid] = wall(self.clock) + max(seconds, 0.0)
 
         return schedule
 

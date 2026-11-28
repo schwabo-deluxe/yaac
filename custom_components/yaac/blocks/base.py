@@ -120,6 +120,10 @@ class Block:
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         raise NotImplementedError
 
+    def timer(self) -> float | None:
+        """PT (s) of a timer that is running now, else None (shown online with its wake-up)."""
+        return None
+
     def get_state(self) -> Any:
         """Retained state (JSON-serializable); only called when ``retain`` is set."""
         return None

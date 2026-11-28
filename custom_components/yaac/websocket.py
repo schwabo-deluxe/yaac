@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -430,13 +431,14 @@ def ws_live(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 
     conn.subscriptions[msg["id"]] = async_track_time_interval(hass, tick, LIVE_INTERVAL)
     conn.send_result(msg["id"])
-    conn.send_message(websocket_api.event_message(msg["id"], last))
+    # server time once, so the panel can count running timers down against its own clock
+    conn.send_message(websocket_api.event_message(msg["id"], {**last, "now": time.time()}))
 
 
 def _diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in new.items():
-        if isinstance(value, dict) and key in ("values", "blocks", "forces", "hands"):
+        if isinstance(value, dict) and key in ("values", "blocks", "forces", "hands", "timers"):
             prev = old.get(key, {})
             changed = {k: v for k, v in value.items() if prev.get(k, ...) != v}
             removed = [k for k in prev if k not in value]

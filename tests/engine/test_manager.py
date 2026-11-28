@@ -295,6 +295,7 @@ def test_force_snapshot_delete() -> None:
     assert snap["values"]["r.OUT"] == 50.0
     assert snap["forces"] == {"r.OUT": 50.0}
     assert snap["blocks"]["r"] == "ok"
+    assert snap["timers"] == {}
     mgr.force("p", "r", "OUT", None)
     assert io.writes[-1] == (DST, "", 3.0)
     with pytest.raises(EngineError):

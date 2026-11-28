@@ -12,7 +12,11 @@ export interface LiveMessage {
   blocks?: Record<string, string>;
   forces?: Record<string, Value>;
   hands?: Record<string, Value>;
-  removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[] };
+  /** Running timer blocks: wake-up (epoch seconds) and PT. */
+  timers?: Record<string, LiveTimer>;
+  /** Server epoch seconds, sent with the first snapshot (clock offset for the timers). */
+  now?: number;
+  removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[]; timers?: string[] };
   deleted?: boolean;
   load?: PlanLoad | null;
   [key: string]: unknown;
@@ -44,13 +48,31 @@ export function loadTooltip(l: PlanLoad): string {
   ].join(String.fromCharCode(10));
 }
 
+export interface LiveTimer {
+  due: number;
+  pt: number;
+}
+
 export const portKey = (block: string, port: string) => `${block}.${port}`;
+
+/** Seconds as "42 s", "14:32" or "1:02:03". */
+export function formatDuration(s: number): string {
+  const n = Math.max(0, Math.ceil(s));
+  if (n < 60) return `${n} s`;
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  const sec = String(n % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
 
 export class LiveState {
   values = new Map<string, Value>();
   blocks = new Map<string, string>();
   forces = new Map<string, Value>();
   hands = new Map<string, Value>();
+  timers = new Map<string, LiveTimer>();
+  /** Server clock minus browser clock (ms). */
+  skew = 0;
   status = "";
   error: string | null = null;
   deleted = false;
@@ -71,6 +93,9 @@ export class LiveState {
     for (const k of msg.removed?.forces ?? []) this.forces.delete(k);
     for (const [k, v] of Object.entries(msg.hands ?? {})) this.hands.set(k, v);
     for (const k of msg.removed?.hands ?? []) this.hands.delete(k);
+    for (const [k, v] of Object.entries(msg.timers ?? {})) this.timers.set(k, v);
+    for (const k of msg.removed?.timers ?? []) this.timers.delete(k);
+    if (typeof msg.now === "number") this.skew = msg.now * 1000 - Date.now();
     this.version++;
   }
 
@@ -85,6 +110,13 @@ export class LiveState {
   /** Output in persisted manual mode (and not overridden by a live force). */
   hand(block: string, port: string): boolean {
     return this.hands.has(portKey(block, port)) && !this.forced(block, port);
+  }
+
+  /** Running timer of a block: seconds left (>= 0) and PT, or undefined. */
+  timer(block: string, nowMs = Date.now()): { left: number; pt: number } | undefined {
+    const tm = this.timers.get(block);
+    if (!tm) return undefined;
+    return { left: Math.max(0, tm.due - (nowMs + this.skew) / 1000), pt: tm.pt };
   }
 
   blockStatus(block: string): BlockStatus | undefined {

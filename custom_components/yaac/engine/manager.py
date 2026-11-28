@@ -739,6 +739,7 @@ class Manager:
             "blocks": {},
             "forces": {},
             "hands": {},
+            "timers": {},
             "load": None,
         }
         if rt is not None:
@@ -747,4 +748,7 @@ class Manager:
             out["blocks"] = dict(rt.status)
             out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}
             out["hands"] = {f"{b}.{p}": v for (b, p), v in rt.hands.items()}
+            out["timers"] = {
+                b: {"due": round(due, 3), "pt": pt} for b, (due, pt) in rt.timers().items()
+            }
         return out
