@@ -30,6 +30,14 @@ export interface Variant {
   name: string;
   pos: Positions;
   score: number;
+  /** Problems left after the clean-up (see ``problems``); 0 = clean. */
+  left: number;
+}
+
+/** A variant whose (costly) clean-up runs on first use. */
+export interface LazyVariant {
+  name: string;
+  result(): Variant;
 }
 
 interface Options {
@@ -276,10 +284,11 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
 }
 
 /**
- * Distinct variants for the blocks, in a fixed order, anchored at the current top-left. Notes go on
- * top, one below the other in their current order, and the blocks below them.
+ * The variants for the blocks, in a fixed order, anchored at the current top-left; the raw layouts are
+ * computed at once (variants with the same raw layout only once), the clean-up of each on first use.
+ * Notes go on top, one below the other in their current order, and the blocks below them.
  */
-export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
+export function lazyVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): LazyVariant[] {
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
@@ -297,18 +306,40 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
   // the ports of the top lane on a raster line (they sit half a raster step into the rows)
   y0 = Math.ceil((y0 - GRID) / RASTER) * RASTER + GRID;
   const seen = new Set<string>();
-  const out: Variant[] = [];
+  const out: LazyVariant[] = [];
   for (const o of VARIANTS) {
     const raw = layout(movable, inner, m, o);
     const pos: Positions = new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
-    widenForWires(pos, movable, inner, m);
-    for (const [id, p] of notePos) pos.set(id, p);
-    const key = [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
+    const key = posKey(pos);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ name: o.name, pos, score: score(movable, inner, m, pos) });
+    let done: Variant | undefined;
+    out.push({
+      name: o.name,
+      result: () => {
+        if (!done) {
+          const left = widenForWires(pos, movable, inner, m);
+          for (const [id, p] of notePos) pos.set(id, p);
+          done = { name: o.name, pos, score: score(movable, inner, m, pos), left };
+        }
+        return done;
+      },
+    });
   }
-  return out; // fixed order: the signal-flow layout first
+  return out;
+}
+
+export const posKey = (pos: Positions) => [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
+
+/** Distinct variants for the blocks, in a fixed order (all cleaned up; see ``lazyVariants``). */
+export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
+  const seen = new Set<string>();
+  return lazyVariants(blocks, wires, m)
+    .map((v) => v.result())
+    .filter((v) => {
+      const key = posKey(v.pos);
+      return !seen.has(key) && !!seen.add(key);
+    });
 }
 
 /** Raster position near (x, y): left edge and ports on the raster lines (the block body sits between them). */
@@ -432,9 +463,9 @@ const MAX_TRIES = 10;
 /**
  * Make room until the wires are clean (see ``problems``): top-down first (a row that is too tight moves
  * everything below it down one raster step), then left to right (everything right of a tight column
- * moves right), routing again after every step, until nothing is left.
+ * moves right), routing again after every step, until nothing is left. Returns the problems left.
  */
-function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): void {
+function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): number {
   let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
   // a problem is given up by the shift it asks for: other problems asking for the same one go with it
   const key = (s: Shift) => `${s.axis}|${s.from}|${s.xr ?? ""}`;
@@ -453,7 +484,8 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     const rows = list.filter((s) => s.axis === "y").sort((a, b) => a.at - b.at);
     const cols = list.filter((s) => s.axis === "x").sort((a, b) => a.at - b.at);
     const first = list.filter((x) => x.hard).sort((a, b) => a.at - b.at)[0] ?? rows[0] ?? cols[0];
-    if (!first || (first.cosmetic && tight-- <= 0)) return;
+    if (!first) return given.size ? problems(pos, blocks, wires, m).length : 0;
+    if (first.cosmetic && tight-- <= 0) return list.length;
     const s = first.alt && other.has(kind(first)) ? first.alt : first;
     const n = list.length + 1000 * list.filter((x) => x.hard).length;
     if (n < best.n) {
@@ -470,6 +502,7 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     for (const p of pos.values()) if (p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1]))) p[s.axis] += RASTER;
   }
   if (best.n < Infinity) for (const [id, p] of best.pos) pos.set(id, p);
+  return problems(pos, blocks, wires, m).length;
 }
 
 const WIRE_COORDS = ["x", "y", "xa", "xb"] as const;

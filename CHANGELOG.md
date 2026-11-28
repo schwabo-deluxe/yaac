@@ -22,6 +22,7 @@
 - Arrange: a branch running past another target of its own net now counts as too close (it was ignored and could even cross that block).
 - Wire routing: a detour no longer takes a port row another net still needs, so dense sheets no longer end with wires on top of each other.
 - Arrange: a shift that moves nothing is skipped, and a problem is given up by the shift it asks for, so the rounds go to problems that can be fixed.
+- Arrange is much faster on large sheets: each variant is cleaned up only when it is shown, and variants with the same raw layout are computed once. When the first variant is not clean, the first clean one is shown first.
 
 ## [0.12.0] – 2026-11-28
 

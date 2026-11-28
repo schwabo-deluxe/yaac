@@ -24,7 +24,7 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
-import { arrangeVariants, SetPositions, type Variant } from "./layout";
+import { lazyVariants, posKey, SetPositions, type LazyVariant } from "./layout";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
 import type { PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
@@ -238,7 +238,7 @@ export class Editor {
     this.emit();
   }
 
-  private arrangeState: { key: string; variants: Variant[]; i: number } | null = null;
+  private arrangeState: { key: string; variants: LazyVariant[]; i: number; shown: Set<string> } | null = null;
 
   private posKey(ids: string[]): string {
     return ids.map((id) => { const b = this.model.block(id); return `${id}:${b?.x},${b?.y}`; }).join(";");
@@ -256,12 +256,21 @@ export class Editor {
     const ids = blocks.map((b) => b.id);
     let st = this.arrangeState;
     if (!st || st.key !== this.posKey(ids)) {
-      const variants = arrangeVariants(blocks, this.wires, this.model);
+      const variants = lazyVariants(blocks, this.wires, this.model);
       if (!variants.length) return null;
-      st = { key: "", variants, i: -1 };
+      // the first clean variant goes first (only computed when the first one is not clean)
+      const clean = variants[0].result().left ? variants.findIndex((v) => !v.result().left) : 0;
+      if (clean > 0) variants.unshift(...variants.splice(clean, 1));
+      st = { key: "", variants, i: -1, shown: new Set() };
+    }
+    // each variant is cleaned up when it is first shown; one that ends like an earlier one is dropped
+    let v = st.variants[(st.i + 1) % st.variants.length].result();
+    while (st.variants.length > 1 && st.i + 1 < st.variants.length && st.shown.has(posKey(v.pos))) {
+      st.variants.splice(st.i + 1, 1);
+      v = st.variants[(st.i + 1) % st.variants.length].result();
     }
     st.i = (st.i + 1) % st.variants.length;
-    const v = st.variants[st.i];
+    st.shown.add(posKey(v.pos));
     this.history.run(new SetPositions(v.pos, t("Arrange ({name})", { name: t(v.name) })));
     st.key = this.posKey(ids);
     this.arrangeState = st;

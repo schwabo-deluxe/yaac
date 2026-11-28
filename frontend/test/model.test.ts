@@ -4,7 +4,7 @@ import { copy, parseClipboard, pasteCommand } from "../src/model/clipboard";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
 import { blockSize, ports, RASTER, snap, wireOverlaps, wiresNearBlocks } from "../src/model/geometry";
-import { arrangeVariants, problems } from "../src/model/layout";
+import { arrangeVariants, lazyVariants, posKey, problems } from "../src/model/layout";
 import { AddBlocks, catalogMap, History, MoveBlocks, PlanModel, RemoveBlocks } from "../src/model/plan-model";
 import { Selection } from "../src/model/selection";
 import { emptyPlan, type PlanData, type WireData } from "../src/model/types";
@@ -472,6 +472,23 @@ describe("wire lanes", () => {
     const wires = [w("a", "x", "IN1"), w("b", "y", "IN1"), w("x", "n1"), w("y", "n2"), w("n1", "y", "IN2"), w("n2", "x", "IN2"), w("n1", "o1"), w("n2", "o2")];
     const m = new PlanModel({ ...emptyPlan("t", "t"), blocks, wires }, cat);
     for (const v of arrangeVariants(blocks, wires, m)) expect(problems(v.pos, blocks, wires, m), v.name).toEqual([]);
+  });
+
+  it("Arrange shows a clean variant first and cycles through distinct ones, cleaning each up when shown", () => {
+    const p = demoPlan(CATALOG, 50, 1.6, 5);
+    const lazy = lazyVariants(p.blocks, p.wires, new PlanModel(structuredClone(p), cat));
+    expect(lazy.length).toBeGreaterThan(1);
+    const ed = new Editor(p, cat);
+    const first = ed.arrange()!;
+    const pos = () => new Map(ed.model.plan.blocks.map((b) => [b.id, { x: b.x, y: b.y }] as const));
+    expect(problems(pos(), ed.model.plan.blocks, ed.model.plan.wires, ed.model)).toEqual([]);
+    const seen = new Set([posKey(pos())]);
+    for (let k = 1; k < first.n; k++) {
+      ed.arrange();
+      seen.add(posKey(pos()));
+    }
+    expect(seen.size).toBe(first.n);
+    expect(ed.arrange()!.i).toBe(0); // back to the first
   });
 
   it("a branch running past another target of its own net still counts as near that block", () => {
