@@ -260,9 +260,17 @@ export class Editor {
       const others = blocks === picked ? this.blocks.filter((b) => b.type !== FRAME && !this.selection.has(b.id)) : [];
       const variants = lazyVariants(blocks, this.wires, this.model, others);
       if (!variants.length) return null;
-      // the first clean variant goes first (only computed when the first one is not clean)
-      const clean = variants[0].result().left ? variants.findIndex((v) => !v.result().left) : 0;
-      if (clean > 0) variants.unshift(...variants.splice(clean, 1));
+      // the first clean variant goes first, else the one with the fewest problems left (the others are
+      // only cleaned up when the first one is not clean; the costly compact one only on small sheets)
+      if (variants[0].result().left) {
+        const cand = variants.filter((v) => blocks.length <= 60 || !v.name.endsWith("compact"));
+        let best = cand[0];
+        for (const v of cand) {
+          if (v.result().left < best.result().left) best = v;
+          if (!best.result().left) break;
+        }
+        variants.unshift(...variants.splice(variants.indexOf(best), 1));
+      }
       st = { key: "", variants, i: -1, shown: new Set() };
     }
     // each variant is cleaned up when it is first shown; one that ends like an earlier one is dropped

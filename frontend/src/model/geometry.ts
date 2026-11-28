@@ -356,6 +356,8 @@ const DOGLEG = 30; // extra cost of a wire with a detour lane
 /** Running on a port row another net still has to use (its wire runs there later): a detour is cheaper. */
 const RESERVED_HIT = 50;
 const TIGHT = 25; // a crossing right next to a corner (its bridge has to merge with the corner): avoid if free, but no detour for it
+/** A detour lane or column between the raster lines (always next to port rows on an arranged sheet). */
+const OFF_RASTER_HIT = 80;
 
 /** 1 for a coordinate between the raster lines. */
 const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
@@ -493,7 +495,7 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       x1s.forEach((x1, j1) =>
         x2s.forEach((x2, j2) => {
           if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-          let cost = up[j1] + down[j2] + xSpan(net, y, x1, x2);
+          let cost = up[j1] + down[j2] + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
           if (cost >= best.cost) return;
           const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
           cost += tight(net, pts);
@@ -628,7 +630,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
               obs.h(y, x1, x2) +
               obs.v(x2, y, b.y) +
               obs.h(b.y, x2, b.x) +
-              tight(net, [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b]);
+              tight(net, [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b]) +
+              OFF_RASTER_HIT * offRaster(y);
             if (cost < best.cost) best = { cost, x1, x2, y };
             if (cost === 0) break search;
           }
