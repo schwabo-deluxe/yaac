@@ -381,9 +381,7 @@ export class YaacPanel extends LitElement {
     if (!ed || !tgt) return this.notify(t("No counterpart for this reference"), "error");
     if (tgt.plan_id !== ed.model.plan.id && ed.history.dirty && !this.live)
       return this.notify(t("Unsaved changes: save first"), "error");
-    const wasLive = !!this.live;
     await this.gotoSheet(tgt.plan_id, tgt.sheet, tgt.block_id);
-    if (wasLive && !this.live) await this.goOnline();
   }
 
   private setEditor(ed: Editor): void {
@@ -405,8 +403,11 @@ export class YaacPanel extends LitElement {
   private async open(id: string): Promise<void> {
     if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
     const plan = await this.api!.getPlan(id);
+    const wasLive = !!this.live;
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
     this.notify("");
+    // switching plan or sheet while online stays online
+    if (wasLive) await this.goOnline();
   }
 
   private loadUnsaved(plan: ReturnType<typeof duplicatePlan>, text: string): void {

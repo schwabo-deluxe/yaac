@@ -9,6 +9,7 @@
 - Online mode: running timers (TON, TOF, TP) show their remaining time above the block and a progress bar along its bottom edge, counting down every second; the tooltip shows "remaining of PT".
 
 ### Changed
+- Switching plan or sheet in the navigation while online stays online.
 - Arrange: new first variant "Signal flow, rows" for sheets wider than about 1600 px: the group of blocks that makes the chain too long (a lane plus the lanes feeding it) starts its own row on the left and feeds the rest with backward wires, like a hand-drawn sheet.
 - Wires go around blocks and the texts under them instead of running behind them.
 - Wires of different signals keep at least half a grid step apart; automatic backward wires run on the grid.

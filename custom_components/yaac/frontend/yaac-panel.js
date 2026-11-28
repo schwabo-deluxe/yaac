@@ -5308,8 +5308,7 @@ const ar = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     if (!e || !n) return this.notify(h("No counterpart for this reference"), "error");
     if (n.plan_id !== e.model.plan.id && e.history.dirty && !this.live)
       return this.notify(h("Unsaved changes: save first"), "error");
-    const i = !!this.live;
-    await this.gotoSheet(n.plan_id, n.sheet, n.block_id), i && !this.live && await this.goOnline();
+    await this.gotoSheet(n.plan_id, n.sheet, n.block_id);
   }
   setEditor(t) {
     var e;
@@ -5324,10 +5323,10 @@ const ar = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     });
   }
   async open(t) {
-    var s;
-    if ((s = this.editor) != null && s.history.dirty && !confirm(h("Discard unsaved changes?"))) return;
-    const e = await this.api.getPlan(t);
-    this.setEditor(new rs(e, ts(this.catalog))), this.notify("");
+    var n;
+    if ((n = this.editor) != null && n.history.dirty && !confirm(h("Discard unsaved changes?"))) return;
+    const e = await this.api.getPlan(t), s = !!this.live;
+    this.setEditor(new rs(e, ts(this.catalog))), this.notify(""), s && await this.goOnline();
   }
   loadUnsaved(t, e) {
     var s;
