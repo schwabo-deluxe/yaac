@@ -10,6 +10,7 @@
 - Navigator: drag plans between groups (or onto a new group); context menu for plans (open, rename, settings, copy, export, enable/disable, delete), groups (new plan here, rename group) and the empty area (new plan, import); double-click renames. ws `yaac/plans/meta` renames/moves without restarting the plan.
 
 ### Changed
+- Entity picker: number outputs (`OUT_REAL`) also offer `climate.*` (written via `climate.set_temperature`).
 - Suggestion fields (group, reference name, attribute, text suggestions) use a styled, filterable dropdown instead of the browser datalist.
 - Plan copies are named “… (copy)” / id `…_copy` (German UI: “(Kopie)”).
 - `PT1`: without `init` the output now starts at the first input value (as documented) instead of 0; set `init` explicitly for a start value.

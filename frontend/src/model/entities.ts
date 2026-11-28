@@ -20,6 +20,8 @@ export interface EntityOption {
 
 /** Same domains ha_io.py writes to. */
 export const SET_VALUE_DOMAINS = ["number", "input_number"];
+/** Targets of a REAL output: set_value domains plus climate (set_temperature). */
+export const OUT_REAL_DOMAINS = [...SET_VALUE_DOMAINS, "climate"];
 export const ON_OFF_DOMAINS = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"];
 const BOOL_STATES = new Set(["on", "off", "true", "false", "home", "not_home", "open", "closed", "locked", "unlocked",
   "detected", "clear", "active", "inactive"]);
@@ -75,7 +77,7 @@ export function matches(id: string, st: HassState, role: EntityRole): boolean {
   const domain = id.split(".")[0];
   if (role.forecast) return isForecastSource(id, st);
   if (role.domains) return role.domains.includes(domain);
-  if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : SET_VALUE_DOMAINS).includes(domain);
+  if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : OUT_REAL_DOMAINS).includes(domain);
   const s = st.state;
   const unknown = s === "unavailable" || s === "unknown";
   if (role.type === "BOOL") return BOOL_DOMAINS.includes(domain) || BOOL_STATES.has(s);

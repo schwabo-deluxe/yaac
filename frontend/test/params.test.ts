@@ -194,7 +194,7 @@ describe("entity picker filter", () => {
     const opts = (t: string) => ids(entityOptions(STATES, entityRole(cat.get(t)!)));
     expect(opts("IN_REAL")).toEqual(["input_number.yaac_test_out", "number.ventil", "sensor.offline", "sensor.temp"]);
     expect(opts("IN_BOOL")).toEqual(["binary_sensor.fenster", "light.kueche", "switch.pumpe"]);
-    expect(opts("OUT_REAL")).toEqual(["input_number.yaac_test_out", "number.ventil"]);
+    expect(opts("OUT_REAL")).toEqual(["climate.wz", "input_number.yaac_test_out", "number.ventil"]);
     expect(opts("OUT_BOOL")).toEqual(["light.kueche", "switch.pumpe"]);
   });
 
