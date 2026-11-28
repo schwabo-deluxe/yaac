@@ -171,3 +171,23 @@ describe("arrange and manual wire routing", () => {
     expect(ed.model.plan.wires[1].y).toBe(7);
   });
 });
+
+describe("wire spacing", () => {
+  it("backward wires run on the grid, at least one grid step from other nets", async () => {
+    const { routeNets, wireOverlaps, GRID } = await import("../src/model/geometry");
+    const w = [
+      { a: { x: 300, y: 30 }, b: { x: 105, y: 80 }, net: "back" },
+      { a: { x: 50, y: 50 }, b: { x: 400, y: 50 }, net: "fwd" },
+    ];
+    const { routes } = routeNets(w);
+    for (const p of routes[0].slice(1, -1)) {
+      expect(p.x % GRID).toBe(0);
+      expect(p.y % GRID).toBe(0);
+    }
+    expect(wireOverlaps(routes, ["back", "fwd"])).toEqual([]);
+    // closer than half a grid step counts as on top of each other
+    const pair = (d: number) => wireOverlaps([[{ x: 0, y: 0 }, { x: 100, y: 0 }], [{ x: 0, y: d }, { x: 100, y: d }]], ["a", "b"]).length;
+    expect(pair(4)).toBe(1);
+    expect(pair(GRID / 2)).toBe(0);
+  });
+});

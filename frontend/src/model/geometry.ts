@@ -201,19 +201,29 @@ function addLane(lanes: Lanes, l: Lane): void {
   (lanes.get(k) ?? lanes.set(k, []).get(k)!).push(l);
 }
 
+/** Lanes of other nets closer than half a grid step count as running on top of each other. */
+const NEAR = Math.ceil(GRID / 2) - 1;
+
 function blocked(lanes: Lanes, c: number, lo: number, hi: number, net: string): boolean {
-  const list = lanes.get(Math.round(c));
-  return !!list?.some((l) => l.net !== net && l.lo < hi - 0.5 && lo < l.hi - 0.5);
+  const k = Math.round(c);
+  for (let d = -NEAR; d <= NEAR; d++) {
+    const list = lanes.get(k + d);
+    if (list) for (const l of list) if (l.net !== net && l.lo < hi - 0.5 && lo < l.hi - 0.5) return true;
+  }
+  return false;
 }
 
-/** Cost of other nets' lanes overlapping ``lo..hi`` at coordinate ``c``: OVERLAP_HIT plus length each. */
+/** Cost of other nets' lanes overlapping ``lo..hi`` at (or near) coordinate ``c``: OVERLAP_HIT plus length each. */
 function overlap(lanes: Lanes, c: number, lo: number, hi: number, net: string): number {
-  const list = lanes.get(Math.round(c));
-  if (!list) return 0;
+  const k = Math.round(c);
   let sum = 0;
-  for (const l of list) {
-    const len = Math.min(hi, l.hi) - Math.max(lo, l.lo);
-    if (l.net !== net && len > 0.5) sum += OVERLAP_HIT + len;
+  for (let d = -NEAR; d <= NEAR; d++) {
+    const list = lanes.get(k + d);
+    if (!list) continue;
+    for (const l of list) {
+      const len = Math.min(hi, l.hi) - Math.max(lo, l.lo);
+      if (l.net !== net && len > 0.5) sum += OVERLAP_HIT + len;
+    }
   }
   return sum;
 }
@@ -442,8 +452,12 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       // manual verticals: source side stays right of the output, target side left of the input
       // automatic ones move a little outwards when another net already runs there
       const shifts = [0, 1, 2, 3];
-      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => pts[1].x + k * GRID);
-      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => pts[3].x - k * GRID);
+      // automatic lanes stay on the grid, so neighbouring wires keep at least one grid step apart
+      const x1 = Math.ceil(pts[1].x / GRID) * GRID;
+      const x2 = Math.floor(pts[3].x / GRID) * GRID;
+      pts[2].y = Math.round(pts[2].y / GRID) * GRID;
+      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => x1 + k * GRID);
+      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * GRID);
       const ys =
         manualY !== undefined
           ? [manualY]
@@ -494,8 +508,8 @@ export function wireOverlaps(routes: XY[][], nets: string[]): WireOverlap[] {
     for (let j = i + 1; j < segs.length; j++) {
       const [s, t] = [segs[i], segs[j]];
       if (s.net === t.net) continue;
-      const h = s.p.y === s.q.y && t.p.y === t.q.y && s.p.y === t.p.y;
-      const v = !h && s.p.x === s.q.x && t.p.x === t.q.x && s.p.x === t.p.x;
+      const h = s.p.y === s.q.y && t.p.y === t.q.y && Math.abs(s.p.y - t.p.y) < GRID / 2;
+      const v = !h && s.p.x === s.q.x && t.p.x === t.q.x && Math.abs(s.p.x - t.p.x) < GRID / 2;
       if (!h && !v) continue;
       const k = h ? "x" : "y";
       const lo = Math.max(Math.min(s.p[k], s.q[k]), Math.min(t.p[k], t.q[k]));
