@@ -18,11 +18,13 @@ import {
   textRects,
   tightCrossings,
   wireOverlaps,
+  type WireOverlap,
   wiresNearBlocks,
   wiresThrough,
   type Rect,
   type RouteIn,
   type WireHit,
+  type XY,
 } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 
@@ -339,7 +341,8 @@ export function lazyVariants(
       name: o.name,
       result: () => {
         if (!done) {
-          const left = widenForWires(pos, movable, inner, m);
+          const placed = notes.map((n) => ({ ...n, ...notePos.get(n.id) }));
+          const left = widenForWires(pos, movable, inner, m, placed);
           for (const [id, p] of notePos) pos.set(id, p);
           if (others.length) clearOf(pos, blocks, others, m);
           done = { name: o.name, pos, score: score(movable, inner, m, pos), left };
@@ -447,9 +450,12 @@ export function onRaster(b: BlockData, x: number, y: number, m: Cat): { x: numbe
   return { x: snap(x, RASTER), y: snap(y + off, RASTER) - off };
 }
 
-/** Routes of ``wires`` with blocks at ``pos`` (net = source port). */
-function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat) {
-  const byId = new Map(blocks.map((b) => [b.id, { ...b, ...pos.get(b.id) }] as const));
+/**
+ * Routes of ``wires`` with blocks at ``pos`` (net = source port). ``fixed`` blocks (notes) do not move
+ * but are obstacles like in the editor, so the routes checked here are the ones shown.
+ */
+export function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat, fixed: BlockData[] = []) {
+  const byId = new Map([...fixed, ...blocks].map((b) => [b.id, { ...b, ...pos.get(b.id) }] as const));
   const items: RouteIn[] = [];
   const ends: [string, string][] = [];
   for (const w of wires) {
@@ -471,7 +477,7 @@ function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat
 }
 
 /** Move every block whose ``axis`` coordinate is beyond ``from`` one raster step further. */
-interface Shift {
+export interface Shift {
   axis: "x" | "y";
   /** Where the problem is (rows are fixed top-down, then columns left to right). */
   at: number;
@@ -493,8 +499,8 @@ interface Shift {
  * step to blocks they do not connect, wires through texts (half a step around them), wires of different
  * nets closer than one step, wires between the raster lines.
  */
-export function problems(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat): Shift[] {
-  const { routes, nets, ends, bodies, texts } = routesAt(pos, blocks, wires, m);
+export function problems(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat, fixed: BlockData[] = []): Shift[] {
+  const { routes, nets, ends, bodies, texts } = routesAt(pos, blocks, wires, m, fixed);
   const body = new Map(bodies.map((b) => [b.id, b.r] as const));
   const out: Shift[] = [];
   // the block whose port row a horizontal runs on (it moves the wire up and down)
@@ -538,12 +544,7 @@ export function problems(pos: Positions, blocks: BlockData[], wires: WireData[],
     // the texts under a block: the wire goes below them; the id label above it: the block goes down
     out.push(apart(h, b, h.dir === "h" ? h.r.y >= b.y + b.h - 0.5 : past(h, b), `text ${h.id}`));
   }
-  // wires on top of each other are fixed first, wires only too close afterwards
-  const onTop = new Set(wireOverlaps(routes, nets).map((o) => `${o.dir}${o.c}`));
-  for (const o of wireOverlaps(routes, nets, RASTER)) {
-    const at = o.dir === "v" ? o.c : o.lo;
-    out.push({ axis: "x", at, from: at, why: "overlap", hard: onTop.has(`${o.dir}${o.c}`) || undefined });
-  }
+  out.push(...overlapShifts(routes, nets));
   for (const s of offRasterSegments(routes)) out.push({ axis: s.dir === "h" ? "y" : "x", at: s.c, from: s.c - 0.5, why: "off raster" });
   if (!out.length)
     for (const tc of tightCrossings(routes, nets)) {
@@ -551,6 +552,20 @@ export function problems(pos: Positions, blocks: BlockData[], wires: WireData[],
       out.push({ axis: "x", at, from: at, cosmetic: true, why: "tight" });
     }
   return out;
+}
+
+/**
+ * Shifts for wires of different nets closer than one raster step. Wires on top of each other are
+ * ``hard`` (fixed first), per pair of segments: a pair that is only close is not hard, even on the
+ * same line as a pair that is on top of each other.
+ */
+export function overlapShifts(routes: XY[][], nets: string[]): Shift[] {
+  const pair = (o: WireOverlap) => `${o.dir}${o.c}|${o.lo}|${o.hi}`;
+  const onTop = new Set(wireOverlaps(routes, nets).map(pair));
+  return wireOverlaps(routes, nets, RASTER).map((o) => {
+    const at = o.dir === "v" ? o.c : o.lo;
+    return { axis: "x", at, from: at, why: "overlap", hard: onTop.has(pair(o)) || undefined };
+  });
 }
 
 /** Rounds of the clean-up: each moves one part of the sheet by one raster step. */
@@ -563,7 +578,7 @@ const MAX_TRIES = 10;
  * everything below it down one raster step), then left to right (everything right of a tight column
  * moves right), routing again after every step, until nothing is left. Returns the problems left.
  */
-function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat): number {
+function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat, fixed: BlockData[] = []): number {
   let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
   // a problem is given up by the shift it asks for: other problems asking for the same one go with it
   const key = (s: Shift) => `${s.axis}|${s.from}|${s.xr ?? ""}`;
@@ -578,14 +593,19 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
   for (let round = 0; round < MAX_ROUNDS; round++) {
     // shifts that move nothing (nothing lies beyond) cannot help
     const moves = (s: Shift) => [...pos.values()].some((p) => p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1])));
-    const list = problems(pos, blocks, wires, m).filter((s) => !given.has(key(s)) && (moves(s) || (s.alt && moves(s.alt))));
+    const list = problems(pos, blocks, wires, m, fixed).filter((s) => !given.has(key(s)) && (moves(s) || (s.alt && moves(s.alt))));
     const rows = list.filter((s) => s.axis === "y").sort((a, b) => a.at - b.at);
     const cols = list.filter((s) => s.axis === "x").sort((a, b) => a.at - b.at);
     const first = list.filter((x) => x.hard).sort((a, b) => a.at - b.at)[0] ?? rows[0] ?? cols[0];
-    if (!first) return given.size ? problems(pos, blocks, wires, m).length : 0;
-    if (first.cosmetic && tight-- <= 0) return list.length;
-    const s = first.alt && other.has(kind(first)) ? first.alt : first;
+    if (!first) return given.size ? problems(pos, blocks, wires, m, fixed).length : 0;
     const n = list.length + 1000 * list.filter((x) => x.hard).length;
+    if (first.cosmetic && tight-- <= 0) {
+      // the cosmetic steps did not help: back to the best state
+      if (best.n >= n) return list.length;
+      for (const [id, p] of best.pos) pos.set(id, p);
+      return problems(pos, blocks, wires, m, fixed).length;
+    }
+    const s = first.alt && other.has(kind(first)) ? first.alt : first;
     if (n < best.n) {
       best = { n, pos: copy(pos), first: key(first), kind: first.alt && !other.has(kind(first)) ? kind(first) : "" };
       stale = 0;
@@ -600,7 +620,7 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     for (const p of pos.values()) if (p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1]))) p[s.axis] += RASTER;
   }
   if (best.n < Infinity) for (const [id, p] of best.pos) pos.set(id, p);
-  return problems(pos, blocks, wires, m).length;
+  return problems(pos, blocks, wires, m, fixed).length;
 }
 
 const WIRE_COORDS = ["x", "y", "xa", "xb"] as const;

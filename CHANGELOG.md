@@ -16,6 +16,7 @@
 - Collapsible areas: the button left of an area's title collapses it into one block with its area connections as ports (inputs left, outputs right, named after the connections); wires to the connections end at these ports, wires inside are hidden, new wires can be drawn from them. The area keeps its space (outlined) and its contents; dragging it takes them along, Arrange keeps them as they are. Stored as the `collapsed` parameter of `FRAME`.
 - Example `examples/areas.json`: one open and one collapsed area with area inputs and outputs.
 - Arrange: a lone second source of a block (e.g. of an area input) lines up with its input when there is room; an area moved by Arrange keeps its ports on the raster; Arrange after collapsing or expanding an area starts over instead of showing a variant computed for the old state.
+- Arrange: notes count as obstacles when the clean-up checks the wires, so it checks the routes the editor shows; only wires really on top of each other are fixed first (a merely close pair on the same line no longer is); when the last cosmetic steps do not help, the best state is kept.
 
 ### Changed
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
