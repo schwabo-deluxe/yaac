@@ -29,10 +29,10 @@ import {
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
-import { frameContents, frameOwners, standIn } from "./frames";
+import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
-import type { BlockData, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
+import type { BlockData, CatalogEntry, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
   Batch,
   ChangeWires,
@@ -40,7 +40,6 @@ import {
   driverOf,
   netKey,
   netX,
-  portAt,
   portType,
   SetNetX,
   SetWireCoord,
@@ -66,6 +65,8 @@ export type Target =
   /** Constant label at an unwired input (edited by the canvas, no gesture). */
   | { kind: "const"; id: string; port: string }
   | { kind: "refjump"; id: string }
+  /** Collapse/expand button of an area (FRAME). */
+  | { kind: "collapse"; id: string }
   /** +/− button of a variadic block: set the input count to ``n``. */
   | { kind: "inputs"; id: string; n: number }
   /** Corner grip of a selected area (FRAME): drag resizes it. */
@@ -225,6 +226,71 @@ export class Editor {
     return this.model.plan.wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
   }
 
+  private viewKey = "";
+  private viewCache: CollapsedView | null = null;
+
+  /** Collapsed areas on the current sheet: hidden blocks, stand-ins, port mapping (cached). */
+  get view(): CollapsedView {
+    const key = `${this.model.version}|${this.sheet}`;
+    if (key !== this.viewKey || !this.viewCache) {
+      this.viewCache = collapsedView(this.blocks, this.model.catalog);
+      this.viewKey = key;
+    }
+    return this.viewCache;
+  }
+
+  /** Blocks as shown: without the contents of collapsed areas, each collapsed area as its stand-in. */
+  get shownBlocks(): BlockData[] {
+    const v = this.view;
+    if (!v.hidden.size && !v.stand.size) return this.blocks;
+    return this.blocks.filter((b) => !v.hidden.has(b.id)).map((b) => v.stand.get(b.id)?.block ?? b);
+  }
+
+  /** Catalog entry of a shown block (for a collapsed area its stand-in's). */
+  entryOf(b: BlockData): CatalogEntry | undefined {
+    return this.view.stand.get(b.id)?.entry ?? this.model.catalog.get(b.type);
+  }
+
+  /** The block port behind a shown port (a port of a collapsed area: its area connection's). */
+  realPort(id: string, port: string, dir: PortDir): { id: string; port: string } {
+    return this.view.real.get(portKey(id, port, dir)) ?? { id, port };
+  }
+
+  /** Where the port ``id.port`` is shown (at its collapsed area), with its real id and name; null when hidden. */
+  shownPort(id: string, port: string, dir: PortDir, drag?: { ids: Set<string>; dx: number; dy: number } | null): PortHit | null {
+    const v = this.view;
+    const e = v.shown.get(portKey(id, port, dir)) ?? (v.hidden.has(id) ? null : { id, port });
+    if (!e) return null;
+    let b = v.stand.get(e.id)?.block ?? this.model.block(e.id);
+    if (!b) return null;
+    if (drag?.ids.has(e.id)) b = { ...b, x: b.x + drag.dx, y: b.y + drag.dy };
+    const p = ports(b, this.entryOf(b)).find((q) => q.dir === dir && q.name === e.port);
+    return p ? { ...p, id, name: port } : null;
+  }
+
+  /** Shown ports (real ids and names), e.g. as wire targets. */
+  private shownPorts(dir?: PortDir): PortHit[] {
+    const out: PortHit[] = [];
+    for (const b of this.shownBlocks)
+      for (const p of ports(b, this.entryOf(b))) {
+        if (dir && p.dir !== dir) continue;
+        const r = this.realPort(b.id, p.name, p.dir);
+        out.push({ ...p, id: r.id, name: r.port });
+      }
+    return out;
+  }
+
+  /** Collapse or expand an area (FRAME). */
+  toggleCollapse(id: string): void {
+    const b = this.model.block(id);
+    if (b?.type !== FRAME) return;
+    const params = { ...b.params, collapsed: !isCollapsed(b) };
+    const cmd = new UpdateBlock(id, { params });
+    cmd.label = isCollapsed(b) ? t("Expand area") : t("Collapse area");
+    this.history.run(cmd);
+    this.emit();
+  }
+
   /** References with this plan's unsaved state merged in. */
   get refs(): RefInfo[] {
     return mergeRefs(this.serverRefs, this.model.plan);
@@ -362,7 +428,13 @@ export class Editor {
     const children = this.blocks.filter((b) => b.type === FRAME && own(b));
     const inner: Positions = new Map();
     const sizes: AreaSizes = new Map();
+    // a collapsed area keeps its insides as they are
     for (const c of children) {
+      if (isCollapsed(c)) {
+        const { w, h } = frameSize(c.params);
+        sizes.set(c.id, { width: w, height: h });
+        continue;
+      }
       const r = this.areaVariants(c, owners)[0].result();
       r.pos.forEach((p, id) => inner.set(id, p));
       r.sizes.forEach((z, id) => sizes.set(id, z));
@@ -374,7 +446,10 @@ export class Editor {
       const conns = this.blocks
         .filter((b) => owners.get(b.id) === c.id && (AREA_IN.test(b.type) || AREA_OUT.test(b.type)))
         .map((b) => ({ ...b, ...inner.get(b.id) }));
-      const s = standIn(c, sizes.get(c.id)!, conns, cat);
+      const shown = this.view.stand.get(c.id);
+      const s = shown
+        ? { ...shown, entry: { ...shown.entry, box: { ...shown.entry.box!, h: Math.max(shown.entry.box!.h, sizes.get(c.id)!.height) } } }
+        : standIn(c, sizes.get(c.id)!, conns, cat);
       catalog.set(s.entry.type, s.entry);
       return s.block;
     });
@@ -395,9 +470,10 @@ export class Editor {
         out.set(b.id, { x: p.x, y: p.y });
       }
       for (const c of children) {
+        // the stand-in's position puts its ports on the raster: move by exactly that much
         const p = pos?.get(c.id) ?? c;
-        const dx = snap(p.x - c.x, RASTER);
-        const dy = snap(p.y - c.y, RASTER);
+        const dx = p.x - c.x;
+        const dy = p.y - c.y;
         out.set(c.id, { x: c.x + dx, y: c.y + dy });
         for (const [id, owner] of memberOf) {
           if (owner !== c.id) continue;
@@ -503,19 +579,13 @@ export class Editor {
       this.sheet,
     ].join("|");
     if (key === this.layoutKey) return this.layoutCache;
-    const at = (id: string) => {
-      const b = this.model.block(id);
-      if (!b) return null;
-      return drag?.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
-    };
+    const at = (b: BlockData) => (drag?.ids.has(b.id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b);
     const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number; y?: number; xa?: number; xb?: number })[] = [];
     for (const w of this.wires) {
       if (hidden && sameWire(w, hidden)) continue;
-      const src = at(w.from[0]);
-      const dst = at(w.to[0]);
-      if (!src || !dst) continue;
-      const sp = ports(src, this.model.catalog.get(src.type)).find((p) => p.dir === "out" && p.name === w.from[1]);
-      const dp = ports(dst, this.model.catalog.get(dst.type)).find((p) => p.dir === "in" && p.name === w.to[1]);
+      // wires inside a collapsed area are hidden, wires to its area connections end at its ports
+      const sp = this.shownPort(w.from[0], w.from[1], "out", drag);
+      const dp = this.shownPort(w.to[0], w.to[1], "in", drag);
       if (!sp || !dp) continue;
       const net = netKey(w.from);
       items.push({
@@ -523,7 +593,7 @@ export class Editor {
         key: wireKey(w),
         net,
         type: portType(this.model, w.from[0], w.from[1], "out"),
-        from: { ...sp, id: src.id },
+        from: sp,
         a: sp,
         b: dp,
         x: bus && bus.net === net ? bus.x : w.x,
@@ -532,10 +602,7 @@ export class Editor {
         xb: side && side.side === "b" && side.key === wireKey(w) ? side.x : w.xb,
       });
     }
-    const obstacles = this.blocks.flatMap((b) => {
-      const at_ = at(b.id);
-      return at_ ? blockObstacles(at_, this.model.catalog.get(b.type)) : [];
-    });
+    const obstacles = this.shownBlocks.flatMap((b) => blockObstacles(at(b), this.entryOf(b)));
     const { routes, junctions } = routeNets(items, undefined, obstacles);
     const types = new Map(items.map((it) => [it.net, it.type]));
     this.layoutKey = key;
@@ -566,7 +633,15 @@ export class Editor {
     const want: PortDir = g.fixed.dir === "out" ? "in" : "out";
     const p = this.viewport.toWorld(g.cursor);
     const r = SNAP_PX / this.viewport.scale;
-    const port = portAt(this.model, p, r, want);
+    let port: PortHit | null = null;
+    let near = r;
+    for (const q of this.shownPorts(want)) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= near) {
+        near = d;
+        port = q;
+      }
+    }
     if (port) return { port, at: port };
     if (want !== "out") return null;
     let best: DropTarget | null = null;
@@ -584,13 +659,7 @@ export class Editor {
   private candidates(g: WireGesture): WirePreview["targets"] {
     const want: PortDir = g.fixed.dir === "out" ? "in" : "out";
     const res: WirePreview["targets"] = [];
-    for (const b of this.blocks) {
-      for (const p of ports(b, this.model.catalog.get(b.type))) {
-        if (p.dir !== want) continue;
-        const hit = { ...p, id: b.id };
-        res.push({ ...hit, ok: checkConnection(this.model, g.fixed, hit, g.detached).ok });
-      }
-    }
+    for (const hit of this.shownPorts(want)) res.push({ ...hit, ok: checkConnection(this.model, g.fixed, hit, g.detached).ok });
     return res;
   }
 
@@ -736,7 +805,7 @@ export class Editor {
       const b = this.viewport.toWorld(g.end);
       const rect = normalizeRect(a.x, a.y, b.x, b.y);
       if (rect.w > 0 || rect.h > 0) {
-        const visible = new Set(this.blocks.map((b) => b.id));
+        const visible = new Set(this.shownBlocks.map((b) => b.id));
         this.selection.set(this.model.blocksIn(rect).filter((id) => visible.has(id)), g.additive);
       }
     }
@@ -745,16 +814,12 @@ export class Editor {
 
   /** Press on a port: outputs start a new wire, a driven input picks up its wire's free end. */
   private startWire(id: string, port: string, dir: PortDir, p: Point): void {
-    const b = this.model.block(id);
-    const pos = b && ports(b, this.model.catalog.get(b.type)).find((x) => x.name === port && x.dir === dir);
+    ({ id, port } = this.realPort(id, port, dir));
+    const pos = this.shownPort(id, port, dir);
     if (!pos) return;
     const driver = dir === "in" ? driverOf(this.model, id, port) : undefined;
-    let fixed: PortHit = { ...pos, id };
-    if (driver) {
-      const src = this.model.block(driver.from[0])!;
-      const sp = ports(src, this.model.catalog.get(src.type)).find((x) => x.dir === "out" && x.name === driver.from[1]);
-      if (sp) fixed = { ...sp, id: src.id };
-    }
+    let fixed: PortHit = pos;
+    if (driver) fixed = this.shownPort(driver.from[0], driver.from[1], "out") ?? fixed;
     this.gesture = { kind: "wire", fixed, detached: driver, start: p, cursor: p, moved: false };
     this.hint = "";
     this.emit();

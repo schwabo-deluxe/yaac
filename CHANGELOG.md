@@ -13,6 +13,8 @@
 - Areas: Arrange keeps the blocks of an area inside it and fits the area around them (select an area to arrange only its blocks); the blocks outside areas keep clear of them. Dragging an area takes the blocks inside it along.
 - Area connections `AREA_IN_REAL`/`AREA_IN_BOOL`/`AREA_OUT_REAL`/`AREA_OUT_BOOL`: named inputs and outputs of an area that pass their value through. Arrange puts the inputs in the left column of their area and the outputs at its right edge, so an area reads like one block.
 - Arrange places each area like one block in the signal flow of the sheet (or of the area around it): its area connections are its ports, the wires into and out of it run straight, and it takes everything inside it along.
+- Collapsible areas: the button left of an area's title collapses it into one block with its area connections as ports (inputs left, outputs right, named after the connections); wires to the connections end at these ports, wires inside are hidden, new wires can be drawn from them. The area keeps its space (outlined) and its contents; dragging it takes them along, Arrange keeps them as they are. Stored as the `collapsed` parameter of `FRAME`.
+- Arrange: a lone second source of a block (e.g. of an area input) lines up with its input when there is room; an area moved by Arrange keeps its ports on the raster.
 
 ### Changed
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).

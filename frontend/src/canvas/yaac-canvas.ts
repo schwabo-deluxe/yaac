@@ -83,6 +83,13 @@ export class YaacCanvas extends LitElement {
     .block.frame .frame-title { font-size: 20px; font-weight: 700; fill: var(--yaac-text); opacity: 0.55; pointer-events: none; }
     .block.frame.empty-frame .frame-title { font-style: italic; font-weight: 400; opacity: 0.4; }
     .block.frame .frame-grip { cursor: nwse-resize; }
+    .collapse-btn { cursor: pointer; }
+    .collapse-btn rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
+    .collapse-btn path { fill: none; stroke: var(--yaac-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .collapse-btn:hover rect { fill: var(--yaac-accent); stroke: var(--yaac-accent); }
+    .collapse-btn:hover path { stroke: #fff; }
+    .block.area .header + .symbol { font-weight: 700; }
+    .block.area .area-rest { fill: none; stroke: var(--yaac-muted); stroke-width: 1; stroke-dasharray: 4 6; opacity: 0.45; pointer-events: none; }
     .block.frame .frame-grip path { stroke: var(--yaac-accent); stroke-width: 1.5; stroke-linecap: round; }
     .block.note .note-bg { fill: var(--yaac-note-bg); stroke: var(--yaac-note-border); stroke-width: 1; }
     .sel-live text { font-size: 10px; font-weight: 700; fill: var(--yaac-ok); stroke: var(--yaac-surface); stroke-width: 3px; paint-order: stroke; }
@@ -287,6 +294,7 @@ export class YaacCanvas extends LitElement {
         return { kind: "sidegrip", key: el.dataset.sidegrip, side: el.dataset.side === "a" ? "a" : "b" };
       }
       if (el instanceof SVGGElement && el.dataset.frameresize) return { kind: "frameresize", id: el.dataset.frameresize };
+      if (el instanceof SVGGElement && el.dataset.collapse) return { kind: "collapse", id: el.dataset.collapse };
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
@@ -307,6 +315,11 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const target = this.targetOf(e);
+    if (target.kind === "collapse" && e.button === 0 && !this.live) {
+      this.pointerId = null;
+      this.editor.toggleCollapse(target.id);
+      return;
+    }
     if (target.kind === "refjump" && e.button === 0) {
       this.pointerId = null;
       this.dispatchEvent(new CustomEvent("yaac-ref-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
@@ -629,7 +642,7 @@ export class YaacCanvas extends LitElement {
   /** "MANUAL" pill (German "HAND") above blocks with an output in manual mode (edit and online). */
   private renderHandBadges() {
     const ed = this.editor!;
-    return svg`${ed.blocks.map((b) => {
+    return svg`${ed.shownBlocks.map((b) => {
       const ports = Object.entries(b.hand ?? {}).filter(([, h]) => h.on).map(([p]) => p);
       if (!ports.length) return "";
       const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
@@ -756,7 +769,7 @@ export class YaacCanvas extends LitElement {
     const ed = this.editor!;
     const blocks = new Map(ed.blocks.map((b) => [b.id, b] as const));
     const wired = new Map(ed.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
-    return svg`${ed.blocks.map((b) => {
+    return svg`${ed.shownBlocks.map((b) => {
       const entry = ed.model.catalog.get(b.type);
       if (!entry) return "";
       const { w, h } = blockSize(entry, b.params);
@@ -802,7 +815,7 @@ export class YaacCanvas extends LitElement {
   private renderTimers(live: LiveState) {
     const ed = this.editor!;
     const now = Date.now();
-    return svg`${ed.blocks.map((b) => {
+    return svg`${ed.shownBlocks.map((b) => {
       const tm = live.timer(b.id, now);
       const entry = ed.model.catalog.get(b.type);
       if (!tm || !entry) return "";
@@ -911,7 +924,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
     const wired = new Set(ed.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
     const links = refLinks(ed.refs, ed.model.plan);
     const open = (b: BlockData) =>
-      new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
+      ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
     return html`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}
@@ -928,7 +941,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.frameResize?.w, ed.frameResize?.h], () => {
               const rs = ed.frameResize;
               return repeat(
-                ed.blocks.filter((b) => b.type === FRAME),
+                ed.shownBlocks.filter((b) => b.type === FRAME),
                 (b) => b.id,
                 (b) => renderFrame(b, ed.selection.has(b.id), rs && rs.id === b.id ? rs : undefined),
               );
@@ -941,9 +954,9 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <g class="blocks">
             ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs], () =>
               repeat(
-                ed.blocks.filter((b) => b.type !== FRAME),
+                ed.shownBlocks.filter((b) => b.type !== FRAME),
                 (b) => b.id,
-                (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id), open(b), links.get(b.id)),
+                (b) => renderBlock(b, ed.entryOf(b), ed.selection.has(b.id), open(b), links.get(b.id)),
               ),
             )}
           </g>
@@ -952,9 +965,9 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           ${guard([ed.model, ed.model.version, ed.sheet], () => this.renderHandBadges())}
           ${drag
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
-                ${ed.blocks
+                ${ed.shownBlocks
                   .filter((b) => drag.ids.has(b.id))
-                  .map((b) => renderBlock(b, ed.model.catalog.get(b.type), true))}
+                  .map((b) => renderBlock(b, ed.entryOf(b), true))}
               </g>`
             : ""}
           ${preview ? this.renderPreview(preview, v.scale) : ""}

@@ -248,8 +248,15 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
       rects.some((r) =>
         placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
       );
+    // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
     let base = minBase;
-    while (hits(base)) base += RASTER;
+    const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
+    // only next to it: a long wire could run on another one
+    const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
+    const feed = lone.flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
+    const level = feed && pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top);
+    if (level !== undefined && level >= minBase && !hits(level)) base = level;
+    else while (hits(base)) base += RASTER;
     for (const r of rects) {
       pos.set(r.id, { x: r.x + ext(r.id), y: base + r.dy });
       placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16 + o.vgap });

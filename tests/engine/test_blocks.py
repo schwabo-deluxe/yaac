@@ -192,7 +192,7 @@ def test_frame_has_no_ports_and_computes_nothing() -> None:
     assert rt.status["f1"] == "ok"
     entry = next(c for c in catalog() if c["type"] == "FRAME")
     assert (entry["inputs"], entry["outputs"], entry["category"]) == ({}, {}, "note")
-    assert entry["params"] == {"width": 400, "height": 240}
+    assert entry["params"] == {"width": 400, "height": 240, "collapsed": False}
 
 
 def test_dewpoint_and_interp_params() -> None:

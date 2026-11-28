@@ -45,8 +45,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FRAME": {
         "title": "Area",
-        "text": 'Transparent frame with a large title to label a part of a sheet (e.g. "Outdoor temperature"). The title is the block\'s comment field; drag the frame by its title or border, resize it at the bottom right corner. The engine ignores the block.',
-        "ports": {"width": "Width of the area in pixels", "height": "Height of the area in pixels"},
+        "text": 'Transparent frame with a large title to label a part of a sheet (e.g. "Outdoor temperature"). The title is the block\'s comment field; drag the frame by its title or border, resize it at the bottom right corner. Collapsed (button left of the title), the area shows as one block with its area connections as ports and keeps its space. The engine ignores the block.',
+        "ports": {
+            "width": "Width of the area in pixels",
+            "height": "Height of the area in pixels",
+            "collapsed": "Shown collapsed as one block (contents hidden)",
+        },
     },
     "AREA_IN_REAL": {
         "title": "Area input (number)",

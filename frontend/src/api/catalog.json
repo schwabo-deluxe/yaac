@@ -908,18 +908,20 @@
   "retain": false,
   "doc": "Transparent area with a large title (the ``comment``) to label a part of a sheet.",
   "title": "Area",
-  "desc": "Transparent frame with a large title to label a part of a sheet (e.g. \"Outdoor temperature\"). The title is the block's comment field; drag the frame by its title or border, resize it at the bottom right corner. The engine ignores the block.",
+  "desc": "Transparent frame with a large title to label a part of a sheet (e.g. \"Outdoor temperature\"). The title is the block's comment field; drag the frame by its title or border, resize it at the bottom right corner. Collapsed (button left of the title), the area shows as one block with its area connections as ports and keeps its space. The engine ignores the block.",
   "port_desc": {
    "width": "Width of the area in pixels",
-   "height": "Height of the area in pixels"
+   "height": "Height of the area in pixels",
+   "collapsed": "Shown collapsed as one block (contents hidden)"
   },
   "i18n": {
    "de": {
     "title": "Bereich",
-    "desc": "Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. \"Außentemperatur\"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Die Engine ignoriert den Baustein.",
+    "desc": "Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. \"Außentemperatur\"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Eingeklappt (Knopf links der Überschrift) erscheint der Bereich als ein Baustein mit seinen Bereichs-Anschlüssen als Anschlüssen und behält seinen Platz. Die Engine ignoriert den Baustein.",
     "port_desc": {
      "width": "Breite des Bereichs in Pixel",
-     "height": "Höhe des Bereichs in Pixel"
+     "height": "Höhe des Bereichs in Pixel",
+     "collapsed": "Eingeklappt als ein Baustein dargestellt (Inhalt verborgen)"
     }
    }
   },
@@ -927,7 +929,8 @@
   "outputs": {},
   "params": {
    "width": 400,
-   "height": 240
+   "height": 240,
+   "collapsed": false
   },
   "input_defaults": {},
   "meta": {

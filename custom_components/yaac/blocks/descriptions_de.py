@@ -39,8 +39,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FRAME": {
         "title": "Bereich",
-        "text": 'Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. "Außentemperatur"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Die Engine ignoriert den Baustein.',
-        "ports": {"width": "Breite des Bereichs in Pixel", "height": "Höhe des Bereichs in Pixel"},
+        "text": 'Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. "Außentemperatur"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Eingeklappt (Knopf links der Überschrift) erscheint der Bereich als ein Baustein mit seinen Bereichs-Anschlüssen als Anschlüssen und behält seinen Platz. Die Engine ignoriert den Baustein.',
+        "ports": {
+            "width": "Breite des Bereichs in Pixel",
+            "height": "Höhe des Bereichs in Pixel",
+            "collapsed": "Eingeklappt als ein Baustein dargestellt (Inhalt verborgen)",
+        },
     },
     "AREA_IN_REAL": {
         "title": "Bereichs-Eingang (Zahl)",

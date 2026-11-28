@@ -42,7 +42,17 @@ export interface CatalogEntry {
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
   /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */
-  box?: { w: number; h: number; ports: { name: string; dir: "in" | "out"; x: number; y: number }[] };
+  box?: {
+    w: number;
+    h: number;
+    ports: { name: string; dir: "in" | "out"; x: number; y: number }[];
+    /** Shown port names (default: the port name). */
+    labels?: Record<string, string>;
+    /** A collapsed area: the header shows a button to expand it. */
+    collapsed?: boolean;
+    /** Size of the collapsed area itself (its space stays reserved and is outlined). */
+    area?: { w: number; h: number };
+  };
 }
 
 /** Param holding the input count of a variadic block. */

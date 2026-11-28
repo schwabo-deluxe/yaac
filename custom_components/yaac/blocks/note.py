@@ -20,7 +20,7 @@ class Note(Block):
 class Frame(Block):
     """Transparent area with a large title (the ``comment``) to label a part of a sheet."""
 
-    params = {"width": 400, "height": 240}
+    params = {"width": 400, "height": 240, "collapsed": False}
     meta = {
         "width": {"unit": "px", "min": 80, "max": 4000},
         "height": {"unit": "px", "min": 60, "max": 4000},

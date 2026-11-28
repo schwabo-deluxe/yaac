@@ -57,12 +57,56 @@ export function renderFrame(b: BlockData, selected: boolean, size?: { w: number;
       <rect class="frame-bg" width=${w} height=${h} rx="10"></rect>
       <rect class="frame-hit" width=${w} height=${h} rx="10"></rect>
       <rect class="frame-title-hit" width=${w} height=${FRAME_TITLE} rx="10"></rect>
-      <text class="frame-title" x="14" y="26">${title || t("Area – double-click to name")}</text>
+      <text class="frame-title" x="34" y="26">${title || t("Area – double-click to name")}</text>
+      ${collapseButton(b.id, 10, 10, false)}
       ${selected
         ? svg`<g class="frame-grip" data-frameresize=${b.id}><title>${t("Drag: resize")}</title>
             <rect x=${w - 14} y=${h - 14} width="18" height="18" fill="transparent"></rect>
             <path d="M${w - 10} ${h - 2} L${w - 2} ${h - 10} M${w - 5} ${h - 2} L${w - 2} ${h - 5}"></path></g>`
         : ""}
+    </g>`;
+}
+
+/** Chevron button that collapses (pointing down) or expands (pointing right) an area. */
+function collapseButton(id: string, x: number, y: number, collapsed: boolean): SVGTemplateResult {
+  return svg`<g class="collapse-btn" data-collapse=${id} transform="translate(${x} ${y})">
+    <title>${collapsed ? t("Expand area") : t("Collapse area")}</title>
+    <rect width="16" height="16" rx="4"></rect>
+    <path d=${collapsed ? "M6 4l4 4-4 4" : "M4 6l4 4 4-4"}></path>
+  </g>`;
+}
+
+/**
+ * Collapsed area: one block with the area's title in its header and a port per area connection
+ * (inputs left, outputs right, labelled with the connection's name).
+ */
+function renderArea(b: BlockData, entry: CatalogEntry, selected: boolean): SVGTemplateResult {
+  const box = entry.box!;
+  const { w, h } = box;
+  const title = entry.symbol || t("Area");
+  const port = (p: (typeof box.ports)[number]) => {
+    const type = (p.dir === "in" ? entry.inputs : entry.outputs)[p.name];
+    const label = box.labels?.[p.name] ?? p.name;
+    const out = p.dir === "out";
+    return svg`
+      <g class="port ${p.dir} ${type}" data-port=${p.name} data-dir=${p.dir}>
+        <title>${label} (${type})</title>
+        <circle class="hit" cx=${p.x} cy=${p.y} r="8"></circle>
+        <circle class="dot" cx=${p.x} cy=${p.y} r=${PORT_R}></circle>
+        <text x=${out ? p.x - 8 : p.x + 8} y=${p.y + 3.5} text-anchor=${out ? "end" : "start"}>${label}</text>
+      </g>`;
+  };
+  return svg`
+    <g class="block area ${selected ? "selected" : ""}" data-id=${b.id} data-type=${FRAME} transform="translate(${b.x} ${b.y})">
+      <title>${title} – ${t("collapsed area, double-click: edit")}</title>
+      ${box.area ? svg`<rect class="area-rest" width=${box.area.w} height=${box.area.h} rx="10"></rect>` : ""}
+      ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx=${R + 4}></rect>` : ""}
+      <rect class="shadow" y="2" width=${w} height=${h} rx=${R}></rect>
+      <rect class="body area-body" width=${w} height=${h} rx=${R}></rect>
+      <path class="header" d=${headerPath(w)} fill=${entry.color}></path>
+      <text class="symbol" x=${w / 2 + 8} y="14.5">${title}</text>
+      ${collapseButton(b.id, 2, 2, true)}
+      ${box.ports.map(port)}
     </g>`;
 }
 
@@ -111,6 +155,7 @@ export function renderBlock(
   if (b.type === NOTE) return renderNote(b, selected);
   if (b.type === FRAME) return renderFrame(b, selected);
   if (entry?.category === "ref") return renderRef(b, entry, selected, link);
+  if (entry?.box?.collapsed) return renderArea(b, entry, selected);
   const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";
   const ins = Object.entries(inputsOf(entry, b.params));
