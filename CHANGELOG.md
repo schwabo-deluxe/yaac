@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] – 2026-11-28
+
 ### Added
 - Lights: `OUT_REAL` on `light.*` sets the brightness in % (`light.turn_on` with `brightness_pct`, rounded, limited to 0–100; 0 = `light.turn_off`); the entity picker offers `light.*` for number outputs.
 - Light templates: evening light dimmed down slowly (`SCHEDULE` → `RAMP`), wake-up light (sunrise, `TIME_WINDOW` → `RAMP`), motion light dimmed at night (`TOF`, `SUN`, fade-out with `RAMP`).
