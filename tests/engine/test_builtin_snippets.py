@@ -40,6 +40,7 @@ def test_builtins_present() -> None:
             "distance_shift",
             "ventilation",
             "window_detect",
+            "window_detect_rh",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -179,4 +180,33 @@ def test_window_detect() -> None:
     clock.advance(1100)
     assert rt.get_output("sel") == 7  # held by TOF
     clock.advance(1800)
+    assert rt.get_output("sel") == 21
+
+
+def _airing(rt: Runtime, clock: FakeClock, rh_step: float) -> None:
+    """Six minutes of open window: -0.2 K/min, humidity -rh_step %/min."""
+    t0, h0 = rt.get_output("t"), rt.get_output("h")
+    for i in range(1, 7):
+        clock.advance(60)
+        rt.set_input("t", t0 - 0.2 * i)
+        rt.set_input("h", h0 - rh_step * i)
+
+
+def test_window_detect_rh() -> None:
+    rt, clock = start("window_detect_rh")
+    rt.set_input("t", 21.0)
+    rt.set_input("h", 50.0)
+    clock.advance(3600)
+    _airing(rt, clock, 0.0)  # temperature falls, humidity steady: no window
+    assert rt.get_output("sel") == 21
+    clock.advance(3 * 3600)
+    rt.set_input("t", 21.0)
+    clock.advance(3600)
+    _airing(rt, clock, 1.0)  # both fall: window open
+    assert rt.get_output("sel") == 7
+    rt.set_input("h", 50.0)  # humidity back, temperature still low: keep
+    clock.advance(120)
+    assert rt.get_output("sel") == 7
+    rt.set_input("t", 21.0)
+    clock.advance(1200 + 1800)
     assert rt.get_output("sel") == 21

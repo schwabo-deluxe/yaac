@@ -1,0 +1,323 @@
+{
+  "name": "Temperature + humidity drop → window open",
+  "desc": "Temperature > 0.5 K and humidity > 2 % below their 15 min trend → window open → frost protection; fewer false alarms, misses very short airing",
+  "i18n": {
+    "de": {
+      "name": "Temperatur- + Feuchtesturz → Fenster offen",
+      "desc": "Temperatur > 0,5 K und Luftfeuchte > 2 % unter ihrem 15-min-Trend → Fenster offen → Frostschutz; weniger Fehlalarme, übersieht sehr kurzes Lüften",
+      "comments": {
+        "t": "Raumtemperatur °C (schneller Sensor, 0,1 K Auflösung)",
+        "trend": "Temperatur-Trend (15 min)",
+        "drop": "Temperatur unter ihrem Trend",
+        "det": "Sturz > 0,5 K, aus unter 0,1 K",
+        "h": "Raumluftfeuchte % (gleicher Raum)",
+        "htrend": "Feuchte-Trend (15 min)",
+        "hdrop": "Feuchte unter ihrem Trend",
+        "hgt": "Feuchte fällt > 2 % (Außenluft ist trockener)",
+        "both": "Start nur, wenn beide fallen",
+        "latch": "Bleibt an, solange der Temperatursturz anhält",
+        "tof": "20 min nach Ende des Sturzes halten",
+        "sel": "IN0 = normaler Sollwert (hier die Automatik anschließen), IN1 = Frostschutz 7 °C",
+        "out": "Sollwert (climate.* oder input_number.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "t",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room temperature °C (fast sensor, 0.1 K resolution)"
+    },
+    {
+      "id": "trend",
+      "type": "PT1",
+      "x": 260,
+      "y": -120,
+      "params": {
+        "T": 900
+      },
+      "comment": "Temperature trend (15 min)"
+    },
+    {
+      "id": "drop",
+      "type": "SUB",
+      "x": 480,
+      "y": 0,
+      "params": {},
+      "comment": "Temperature below its trend"
+    },
+    {
+      "id": "det",
+      "type": "HYST",
+      "x": 700,
+      "y": 0,
+      "params": {
+        "HIGH": 0.5,
+        "LOW": 0.1
+      },
+      "comment": "Drop > 0.5 K, off below 0.1 K"
+    },
+    {
+      "id": "h",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 260,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room humidity % (same room)"
+    },
+    {
+      "id": "htrend",
+      "type": "PT1",
+      "x": 260,
+      "y": 140,
+      "params": {
+        "T": 900
+      },
+      "comment": "Humidity trend (15 min)"
+    },
+    {
+      "id": "hdrop",
+      "type": "SUB",
+      "x": 480,
+      "y": 260,
+      "params": {},
+      "comment": "Humidity below its trend"
+    },
+    {
+      "id": "hgt",
+      "type": "GT",
+      "x": 700,
+      "y": 260,
+      "params": {
+        "IN2": 2
+      },
+      "comment": "Humidity falls > 2 % (outside air is drier)"
+    },
+    {
+      "id": "both",
+      "type": "AND",
+      "x": 920,
+      "y": 130,
+      "params": {},
+      "comment": "Start only if both fall"
+    },
+    {
+      "id": "latch",
+      "type": "RS",
+      "x": 1140,
+      "y": 60,
+      "params": {},
+      "comment": "Stays on while the temperature drop lasts",
+      "neg": [
+        "R1"
+      ]
+    },
+    {
+      "id": "tof",
+      "type": "TOF",
+      "x": 1380,
+      "y": 60,
+      "params": {
+        "PT": 1200
+      },
+      "comment": "Hold 20 min after the drop ends"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 1600,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 1820,
+      "y": 20,
+      "params": {
+        "IN0": 21,
+        "IN1": 7
+      },
+      "comment": "IN0 = normal setpoint (wire your automatic here), IN1 = frost protection 7 °C"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 2100,
+      "y": 20,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Setpoint (climate.* or input_number.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "t",
+        "OUT"
+      ],
+      "to": [
+        "trend",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "trend",
+        "OUT"
+      ],
+      "to": [
+        "drop",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "t",
+        "OUT"
+      ],
+      "to": [
+        "drop",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "drop",
+        "OUT"
+      ],
+      "to": [
+        "det",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "h",
+        "OUT"
+      ],
+      "to": [
+        "htrend",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "htrend",
+        "OUT"
+      ],
+      "to": [
+        "hdrop",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "h",
+        "OUT"
+      ],
+      "to": [
+        "hdrop",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "hdrop",
+        "OUT"
+      ],
+      "to": [
+        "hgt",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "det",
+        "Q"
+      ],
+      "to": [
+        "both",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "hgt",
+        "OUT"
+      ],
+      "to": [
+        "both",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "both",
+        "OUT"
+      ],
+      "to": [
+        "latch",
+        "S"
+      ]
+    },
+    {
+      "from": [
+        "det",
+        "Q"
+      ],
+      "to": [
+        "latch",
+        "R1"
+      ]
+    },
+    {
+      "from": [
+        "latch",
+        "Q1"
+      ],
+      "to": [
+        "tof",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tof",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

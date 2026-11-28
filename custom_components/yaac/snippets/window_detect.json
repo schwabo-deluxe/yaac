@@ -1,9 +1,9 @@
 {
-  "name": "Window open detection (temperature drop)",
+  "name": "Temperature drop → window open",
   "desc": "Room temperature falls > 0.5 K below its 15 min trend → window open → frost protection (no contact needed)",
   "i18n": {
     "de": {
-      "name": "Fenster-offen-Erkennung (Temperatursturz)",
+      "name": "Temperatursturz → Fenster offen",
       "desc": "Raumtemperatur fällt > 0,5 K unter ihren 15-min-Trend → Fenster offen → Frostschutz (ohne Kontakt)",
       "comments": {
         "t": "Raumtemperatur °C (schneller Sensor, 0,1 K Auflösung)",
@@ -31,7 +31,7 @@
       "id": "trend",
       "type": "PT1",
       "x": 260,
-      "y": 0,
+      "y": -80,
       "params": {
         "T": 900
       },
