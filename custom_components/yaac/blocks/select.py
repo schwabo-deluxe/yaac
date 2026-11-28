@@ -39,11 +39,19 @@ class Move(Block):
     params = {"mode": "edge"}
     meta = {"mode": {"options": list(MOVE_MODES), "desc": "when to copy"}}
     handles_invalid = True
+    retain = True
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.prev: bool | None = None
         self.held: float | None = None
+
+    def get_state(self) -> Any:
+        return self.held
+
+    def set_state(self, state: Any) -> None:
+        if isinstance(state, int | float) and not isinstance(state, bool):
+            self.held = float(state)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         x, en = inp["IN"], inp["EN"]

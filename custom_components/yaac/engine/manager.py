@@ -83,8 +83,13 @@ class Manager:
         *,
         dev_only_test_entities: bool = True,
         on_change: Callable[[str], None] | None = None,
+        on_retain: Callable[[], None] | None = None,
     ) -> None:
+        """``on_retain`` fires when a retained block state changed (persist ``retained``)."""
         self.clock = clock
+        self.on_retain = on_retain
+        #: plan id -> block id -> retained block state (survives restarts via the store)
+        self.retained: dict[str, dict[str, Any]] = {}
         self.io = io
         self.dev_only = dev_only_test_entities
         self.on_change = on_change
@@ -133,6 +138,7 @@ class Manager:
                 self.clock,
                 on_output=lambda bid, v: self._on_output(state, bid, v),
                 on_error=lambda err: self._fail(state, err),
+                on_state=lambda bid, st: self._on_state(state.id, bid, st),
             )
         except ValidationError as err:
             state.status, state.error = "error", str(err)
@@ -168,6 +174,14 @@ class Manager:
                 state.unsubs.append(
                     self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
                 )
+        kept = {
+            bid: st
+            for bid, st in self.retained.get(plan.id, {}).items()
+            if bid in rt.blocks and type(rt.blocks[bid]).retain
+        }
+        if kept != self.retained.get(plan.id, {}):  # drop states of removed blocks
+            self._set_retained(plan.id, kept)
+        rt.restore(kept)
         state.status = "running"
         try:
             rt.start()
@@ -207,6 +221,17 @@ class Manager:
         self._stop_plan(state)
         state.status, state.error = "error", str(err)
         self._changed(state)
+
+    def _on_state(self, plan_id: str, bid: str, st: Any) -> None:
+        self._set_retained(plan_id, {**self.retained.get(plan_id, {}), bid: st})
+
+    def _set_retained(self, plan_id: str, states: dict[str, Any]) -> None:
+        if states:
+            self.retained[plan_id] = states
+        else:
+            self.retained.pop(plan_id, None)
+        if self.on_retain is not None:
+            self.on_retain()
 
     def _changed(self, state: PlanState) -> None:
         if self.on_change is not None:
@@ -452,6 +477,8 @@ class Manager:
         state = self.get(plan_id)
         self._stop_plan(state)
         del self.plans[plan_id]
+        if plan_id in self.retained:
+            self._set_retained(plan_id, {})
         self._changed(state)
 
     def set_enabled(self, plan_id: str, enabled: bool) -> PlanState:

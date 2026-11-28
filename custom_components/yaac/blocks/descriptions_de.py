@@ -371,7 +371,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Kopiert IN nach OUT und hält den Wert dort. Modus edge: bei steigender Flanke "
         "von EN kopieren (Moment, in dem EN einschaltet). Modus level: IN folgen, solange EN an "
         "ist, halten, solange es aus ist. Bis zur ersten Übernahme folgt OUT dem Eingang IN. "
-        "Bleibt über einen Home-Assistant-Neustart nicht erhalten.",
+        "Der gespeicherte Wert bleibt über einen Home-Assistant-Neustart erhalten.",
         "ports": {
             "IN": "Zu speichernder Wert",
             "EN": "Auslöser (edge) bzw. Freigabe (level)",

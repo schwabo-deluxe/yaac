@@ -520,3 +520,50 @@ def test_page_reference_names_unique_and_required() -> None:
     empty = {**dup, "blocks": [{"id": "z", "type": "REF_IN_BOOL", "params": {"name": ""}}]}
     with pytest.raises(ValidationError, match="name missing"):
         mgr.save(empty)
+
+
+def move_plan(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "m",
+        "name": "Move",
+        "enabled": True,
+        "blocks": [
+            {"id": "x", "type": "IN_REAL", "params": {"entity_id": SRC}},
+            {"id": "e", "type": "IN_BOOL", "params": {"entity_id": "input_boolean.yaac_test_en"}},
+            {"id": "mem", "type": "MOVE"},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": DST}},
+        ],
+        "wires": [
+            {"from": ["x", "OUT"], "to": ["mem", "IN"]},
+            {"from": ["e", "OUT"], "to": ["mem", "EN"]},
+            {"from": ["mem", "OUT"], "to": ["o", "IN"]},
+        ],
+        **extra,
+    }
+
+
+def test_retained_state_survives_restart() -> None:
+    saved: list[int] = []
+    clock, io = FakeClock(), FakeIO()
+    io.states.update({SRC: "21", "input_boolean.yaac_test_en": "off"})
+    mgr = Manager(clock, io, on_retain=lambda: saved.append(1))
+    mgr.load([move_plan()])
+    mgr.start()
+    assert mgr.retained == {}
+    io.set("input_boolean.yaac_test_en", "on")  # setback starts: remember 21
+    assert mgr.retained == {"m": {"mem": 21.0}} and saved
+    io.set(SRC, "10")
+    assert mgr.value("m", "mem", "OUT") == 21.0
+    mgr.stop()
+
+    # HA restart while EN is on and the thermostat reports the setback value
+    io2 = FakeIO()
+    io2.states.update({SRC: "10", "input_boolean.yaac_test_en": "on"})
+    mgr2 = Manager(FakeClock(), io2)
+    mgr2.load(mgr.dump())
+    mgr2.retained = {"m": {"mem": 21.0, "gone": 5.0}}
+    mgr2.start()
+    assert mgr2.value("m", "mem", "OUT") == 21.0
+    assert mgr2.retained == {"m": {"mem": 21.0}}  # state of a removed block dropped
+    mgr2.delete("m")
+    assert mgr2.retained == {}

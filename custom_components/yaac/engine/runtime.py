@@ -84,9 +84,15 @@ class Runtime:
         clock: Clock,
         on_output: OutputCallback | None = None,
         on_error: ErrorCallback | None = None,
+        on_state: Callable[[str, Any], None] | None = None,
     ) -> None:
-        """``on_error`` receives an EngineError raised from a timer; the runtime is stopped."""
+        """``on_error`` receives an EngineError raised from a timer; the runtime is stopped.
+
+        ``on_state(block_id, state)`` fires when the state of a retained block changes.
+        """
         check(plan)
+        self._on_state = on_state
+        self._last_state: dict[str, Any] = {}
         self._on_error = on_error
         self.plan = plan
         self.clock = clock
@@ -315,10 +321,24 @@ class Runtime:
             self.status[bid] = "error"
             return invalid
         out = {p: coerce(t, raw.get(p)) for p, t in cls.outputs.items()}
+        if cls.retain:
+            st = block.get_state()
+            if self._last_state.get(bid) != st:
+                self._last_state[bid] = st
+                if self._on_state is not None:
+                    self._on_state(bid, st)
         self.status[bid] = "invalid" if any(v is None for v in out.values()) else "ok"
         if cls.is_output:
             self._emit_output(bid, inp["IN"])
         return out
+
+    def restore(self, states: dict[str, Any]) -> None:
+        """Hand retained states to their blocks; call before ``start``."""
+        for bid, st in states.items():
+            block = self.blocks.get(bid)
+            if block is not None and type(block).retain and st is not None:
+                block.set_state(st)
+                self._last_state[bid] = block.get_state()
 
     def _emit_output(self, bid: str, value: Value) -> None:
         if bid in self._last_out and self._last_out[bid] == value:

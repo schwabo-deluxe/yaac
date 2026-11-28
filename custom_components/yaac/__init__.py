@@ -57,6 +57,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         store.async_delay_save(lambda: {"plans": manager.dump(), "snippets": data["snippets"]}, 1)
 
     data["persist"] = persist
+    # retained block states (MOVE ...) in their own store: they change often, plans rarely
+    retain_store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, f"{STORE_KEY}.retain")
+    retained = await retain_store.async_load() or {}
+
+    def persist_retained() -> None:
+        retain_store.async_delay_save(lambda: {"plans": manager.retained}, 10)
 
     @callback
     def save_later(_plan_id: str) -> None:
@@ -70,8 +76,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         io,
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
         on_change=save_later,
+        on_retain=persist_retained,
     )
     manager.load(stored.get("plans", []))
+    manager.retained = dict(retained.get("plans", {}))
     data["manager"] = manager
     hass.data[DOMAIN] = data
 

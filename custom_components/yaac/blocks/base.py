@@ -74,6 +74,8 @@ class Block:
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
+    #: state survives a Home Assistant restart (``get_state``/``set_state``, JSON values)
+    retain: ClassVar[bool] = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
 
@@ -117,6 +119,13 @@ class Block:
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         raise NotImplementedError
+
+    def get_state(self) -> Any:
+        """Retained state (JSON-serializable); only called when ``retain`` is set."""
+        return None
+
+    def set_state(self, state: Any) -> None:
+        """Restore a state from ``get_state`` before the first execution."""
 
     @classmethod
     def catalog(cls) -> dict[str, Any]:
