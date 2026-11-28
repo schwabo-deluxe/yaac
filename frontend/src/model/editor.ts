@@ -736,7 +736,7 @@ export class Editor {
 
   /**
    * Quick add: a new block of ``type`` right of the output in ``quickAdd``, its first fitting input
-   * wired to it (one undo step), selected. Returns its id.
+   * wired to it (one undo step), selected; the search moves on to its output. Returns its id.
    */
   addAfter(type: string): string | undefined {
     const q = this.quickAdd;
@@ -763,8 +763,15 @@ export class Editor {
     this.history.run(new Batch([new AddBlocks([block]), new ChangeWires([], [wire])], t("Add block")));
     this.selection.set([block.id]);
     this.wireSelection.clear();
+    this.offerNext(block.id);
     this.emit();
     return block.id;
+  }
+
+  /** Open the quick-add search at the first output of a block (Shift+Enter). */
+  openQuickAdd(id: string): void {
+    this.offerNext(id);
+    this.emit();
   }
 
   closeQuickAdd(): void {
@@ -780,8 +787,16 @@ export class Editor {
     this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);
+    this.offerNext(block.id);
     this.emit();
     return block.id;
+  }
+
+  /** After inserting a block: the quick-add search at its first output (none for blocks without outputs). */
+  private offerNext(id: string): void {
+    const b = this.model.block(id);
+    const out = b && Object.keys(this.model.catalog.get(b.type)?.outputs ?? {})[0];
+    this.quickAdd = out ? { id, port: out } : null;
   }
 
   deleteSelection(): void {

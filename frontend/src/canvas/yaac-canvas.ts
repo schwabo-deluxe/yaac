@@ -471,6 +471,7 @@ export class YaacCanvas extends LitElement {
       ed.nudge(d[0] * step, d[1] * step);
     } else if (k === "f" && !mod) this.fit();
     else if (k === "a" && !mod && !this.live) this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
+    else if (e.key === "Enter" && e.shiftKey && ed.singleBlock) ed.openQuickAdd(ed.singleBlock);
     else if (e.key === "Enter" && ed.singleBlock) this.requestEdit(ed.singleBlock);
     else handled = false;
     if (handled) e.preventDefault();
@@ -670,14 +671,19 @@ export class YaacCanvas extends LitElement {
     const add = (e: CatalogEntry | undefined) => {
       if (!e) return;
       ed.addAfter(e.type);
-      this.focus();
+      // the search moves on to the new block's output and keeps the focus
+      if (!ed.quickAdd) this.focus();
+      else this.renderRoot.querySelector<HTMLInputElement>(".quick-add input")?.focus();
     };
     const close = () => {
       ed.closeQuickAdd();
       this.focus();
     };
     const s = ed.viewport.toScreen(p);
-    return html`<div class="quick-add" style="left:${s.x + 12}px;top:${s.y + 10}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
+    // keep the popup (240 px wide, up to ~260 px high) inside the canvas
+    const left = Math.max(4, Math.min(s.x + 12, this.clientWidth - 256));
+    const top = Math.max(4, Math.min(s.y + 10, this.clientHeight - 270));
+    return html`<div class="quick-add" style="left:${left}px;top:${top}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
       <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
         placeholder=${t("Next block…")} .value=${this.qaText}
         @input=${(e: Event) => {

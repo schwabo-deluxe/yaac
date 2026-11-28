@@ -4,6 +4,7 @@
 
 ### Added
 - Quick add: a short click on an output (edit mode) opens a search; Enter adds the chosen block right of the output, on the raster, with its first fitting input wired (one undo step). Only blocks that accept the output's type are listed; arrow keys pick, Esc closes.
+- Quick add chains: after adding a block (also when dropped from the library) the search opens at its first output, so Enter, type, Enter builds a chain; `Shift+Enter` opens it for the selected block. The popup stays inside the canvas.
 - Area block (`FRAME`, library → Notes): a transparent box with a large title to label a part of a sheet, e.g. "Outdoor temperature processing". Drag it at the title or border, resize it at the bottom-right corner when selected; blocks inside stay clickable, a marquee inside selects the blocks, not the area. Arrange leaves areas where they are.
 - Template "Manual change → pause automatic (general)": for any target that can be read back (input_number, number, climate, light in %, cover position, …). A deviation of the actual value from the automatic for 2 min pauses the automatic; the pause ends when the automatic value changes, after 2 h or by a reset input.
 - Template "Light: manual change pauses the fading": evening light (or wake-up light) that fades with `RAMP`; dimmed or switched by hand, the light stays as set until the next switch point of the program (at most 4 h), then it fades on from where it is instead of jumping back.
