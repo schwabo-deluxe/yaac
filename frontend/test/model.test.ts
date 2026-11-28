@@ -369,6 +369,17 @@ describe("wire hops", () => {
     expect(hops[1]).toEqual([[]]);
     expect(roundedPath(h.pts, 6, hops[0])).toBe("M0 50L95 50A5 5 0 0 1 105 50L200 50");
   });
+  it("gap band covers only the top of the hop arc", async () => {
+    const { hopGaps } = await import("../src/model/geometry");
+    const pts = [{ x: 0, y: 50 }, { x: 200, y: 50 }];
+    expect(hopGaps(pts, [[100]], 5, 30)).toBe("M95.67 47.5A5 5 0 0 1 104.33 47.5");
+    expect(hopGaps(pts, [[]])).toBe("");
+  });
+  it("keeps corners at junction points square", async () => {
+    const { roundedPath } = await import("../src/model/geometry");
+    const pts = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 40 }, { x: 100, y: 40 }];
+    expect(roundedPath(pts, 6, undefined, undefined, new Set(["50,40"]))).toBe("M0 0L44 0Q50 0 50 6L50 40L100 40");
+  });
   it("ignores crossings at segment ends and corners", async () => {
     const { findHops } = await import("../src/model/geometry");
     const h = { pts: [{ x: 0, y: 50 }, { x: 200, y: 50 }], net: "a" };

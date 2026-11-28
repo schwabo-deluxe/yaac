@@ -9,7 +9,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { renderBlock } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { blockSize, findHops, glyphCenter, GRID, hopArcs, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { blockSize, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { boolClass, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
@@ -109,8 +109,8 @@ export class YaacCanvas extends LitElement {
     .wire-g.REAL .wire, .wire-g.INT .wire, .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
     .wire.bridge { stroke-dasharray: none; }
-    /* one offset stroke for all bridges instead of a per-path drop-shadow filter (filters force slow repaints) */
-    .bridge-shadow { fill: none; stroke: rgba(0, 0, 0, 0.4); stroke-width: 2.6; stroke-linecap: round; }
+    /* background-coloured band under each bridge: the crossing wire gets a small gap (no shadow, no filter) */
+    .bridge-gap { fill: none; stroke: var(--yaac-bg); stroke-width: 4.5; stroke-linecap: butt; }
     .junction { cursor: ew-resize; }
     .junction .hit { fill: transparent; }
     .junction.BOOL .dot { fill: var(--yaac-bool); }
@@ -682,13 +682,14 @@ export class YaacCanvas extends LitElement {
     const live = this.live;
     const hops = findHops(layout.lines);
     const bridges = layout.lines
-      .map((l, i) => ({ l, d: hopArcs(l.pts, hops[i]) }))
+      .map((l, i) => ({ l, d: hopArcs(l.pts, hops[i]), gap: hopGaps(l.pts, hops[i]) }))
       .filter((x) => x.d);
+    const sharp = new Set(layout.junctions.map((j) => `${j.x},${j.y}`));
     return svg`${repeat(
       layout.lines,
       (l) => l.key,
       (l, i) => {
-        const d = roundedPath(l.pts, undefined, hops[i]);
+        const d = roundedPath(l.pts, undefined, hops[i], undefined, sharp);
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
@@ -699,7 +700,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       },
     )}
     <g class="bridges" pointer-events="none">
-      <path class="bridge-shadow" transform="translate(0 1.6)" d=${bridges.map((x) => x.d).join("")}></path>${bridges.map(({ l, d }) => {
+      <path class="bridge-gap" d=${bridges.map((x) => x.gap).join("")}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
       return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}"><path class="wire bridge" d=${d}></path></g>`;

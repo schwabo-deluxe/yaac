@@ -8,6 +8,7 @@
 - Blocks with an `entity_id` parameter but no entity are marked red ("no entity"); the insert message counts them.
 - `SUN` block: new `AZ` output (sun azimuth, ° from north).
 - HA log in the editor: a warning sign at the top right of the canvas shows Home Assistant warnings/errors (`system_log`) that name an entity of the open plan; the list highlights the entity, a click selects the block, "Mark as read" mutes it per plan.
+- Wire bridges: a small gap in the crossed wire instead of a drop shadow; wire corners at junction dots stay square.
 - Writes to `climate.*` / `number.*` / `input_number.*` are clamped to the entity's range (`min_temp`/`max_temp`, `min`/`max`) instead of failing.
 - Navigator: drag plans between groups (or onto a new group); context menu for plans (open, rename, settings, copy, export, enable/disable, delete), groups (new plan here, rename group) and the empty area (new plan, import); double-click renames. ws `yaac/plans/meta` renames/moves without restarting the plan.
 

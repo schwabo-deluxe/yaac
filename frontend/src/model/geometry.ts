@@ -353,8 +353,11 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
   );
 }
 
-/** SVG path through ``pts`` with rounded corners (radius limited by segment lengths) and optional hops. */
-export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP): string {
+/**
+ * SVG path through ``pts`` with rounded corners (radius limited by segment lengths) and optional hops.
+ * Corners at points in ``sharp`` (``"x,y"``, e.g. junction dots) stay square so branches meet the dot exactly.
+ */
+export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP, sharp?: ReadonlySet<string>): string {
   const clean = cleanPoints(pts);
   if (clean.length < 2) return "";
   let d = `M${clean[0].x} ${clean[0].y}`;
@@ -371,7 +374,7 @@ export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP): 
     const lin = Math.hypot(c.x - p.x, c.y - p.y);
     const lout = Math.hypot(n.x - c.x, n.y - c.y);
     const rr = Math.min(r, lin / 2, lout / 2);
-    if (rr <= 0 || (p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y)) {
+    if (rr <= 0 || (p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y) || sharp?.has(`${c.x},${c.y}`)) {
       d += `L${c.x} ${c.y}`;
       continue;
     }
@@ -394,6 +397,26 @@ export function hopArcs(pts: XY[], hops?: number[][], h = HOP): string {
     if (!xs?.length || !a || !b) return;
     const dir = Math.sign(b.x - a.x);
     for (const x of xs) d += `M${x - dir * h} ${a.y}A${h} ${h} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * h} ${a.y}`;
+  });
+  return d;
+}
+
+/**
+ * Background strokes under the top of each hop arc: they cut a small gap into the crossing wire
+ * so the bridge reads as passing over it. Only the middle part of the arc (``deg``..180-``deg``),
+ * so the wire carrying the hop is not touched at the arc's feet.
+ */
+export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 35): string {
+  if (!hops?.some((xs) => xs?.length)) return "";
+  const clean = cleanPoints(pts);
+  const rad = (deg * Math.PI) / 180;
+  const dx = +(h * Math.cos(rad)).toFixed(2);
+  const dy = +(h * Math.sin(rad)).toFixed(2);
+  let d = "";
+  hops.forEach((xs, seg) => {
+    const [a, b] = [clean[seg], clean[seg + 1]];
+    if (!xs?.length || !a || !b) return;
+    for (const x of xs) d += `M${x - dx} ${a.y - dy}A${h} ${h} 0 0 1 ${x + dx} ${a.y - dy}`;
   });
   return d;
 }
