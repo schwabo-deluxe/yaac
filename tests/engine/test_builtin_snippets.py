@@ -60,6 +60,8 @@ def test_snippet_valid_and_translated(sid: str) -> None:
     commented = {b["id"] for b in s["blocks"] if b.get("comment")}
     assert set(de["comments"]) == commented, "German comment for every commented block"
     assert all(de["comments"][k] for k in commented)
+    exposed = {b["id"] for b in s["blocks"] if b.get("expose")}
+    assert set(de.get("expose", {})) == exposed, "German name for every exposed output"
 
 
 @pytest.mark.parametrize("sid", sorted(SNIPPETS))
@@ -67,7 +69,13 @@ def test_snippet_has_no_entities(sid: str) -> None:
     for b in SNIPPETS[sid]["blocks"]:
         if b["type"].startswith(("IN_", "OUT_")) or b["type"] == "FORECAST":
             assert b["params"].get("entity_id", "") == "", f"{sid}/{b['id']}"
-        assert not b.get("expose") and not b.get("hand")
+        assert not b.get("hand")
+
+
+@pytest.mark.parametrize("sid", ["window_detect", "window_detect_rh", "window_setback"])
+def test_window_templates_expose_window_open(sid: str) -> None:
+    k = next(b for b in SNIPPETS["builtin_" + sid]["blocks"] if b["id"] == "k")
+    assert k["type"] == "B2R" and k["expose"] == {"OUT": {"name": "Window open", "unit": ""}}
 
 
 def test_presence() -> None:

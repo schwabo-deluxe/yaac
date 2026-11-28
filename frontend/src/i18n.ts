@@ -6,7 +6,7 @@
  * A Vitest test checks that every ``t("…")`` literal in ``src/`` has a German entry.
  */
 
-import type { CatalogEntry, SnippetData } from "./model/types";
+import type { BlockData, CatalogEntry, SnippetData } from "./model/types";
 import { DE } from "./i18n-de";
 
 export type Lang = "en" | "de";
@@ -47,14 +47,23 @@ export function localizeSnippets(list: SnippetData[], l: Lang = current): Snippe
       name: s.name,
       desc: s.desc,
       comments: Object.fromEntries(s.blocks.filter((b) => b.comment).map((b) => [b.id, b.comment!])),
+      expose: Object.fromEntries(
+        s.blocks.filter((b) => b.expose && Object.keys(b.expose).length).map((b) => [b.id, Object.values(b.expose!)[0].name ?? ""]),
+      ),
     };
     const tr = l === "en" ? undefined : s.i18n[l];
     const comments = { ...en.comments, ...(tr?.comments ?? {}) };
+    const names = { ...en.expose, ...(tr?.expose ?? {}) };
+    const exposed = (b: BlockData): BlockData => {
+      if (!b.expose || !names[b.id]) return b;
+      const expose = Object.fromEntries(Object.entries(b.expose).map(([port, m]) => [port, { ...m, name: names[b.id] }]));
+      return { ...b, expose };
+    };
     return {
       ...s,
       name: tr?.name || en.name || s.name,
       desc: tr?.desc || en.desc,
-      blocks: s.blocks.map((b) => (comments[b.id] ? { ...b, comment: comments[b.id] } : b)),
+      blocks: s.blocks.map((b) => exposed(comments[b.id] ? { ...b, comment: comments[b.id] } : b)),
       i18n: { ...s.i18n, en },
     };
   });

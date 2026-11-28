@@ -12,7 +12,11 @@
         "sel": "IN0 = gemerkter Sollwert (oder eigene Automatik), IN1 = Frostschutz 7 °C",
         "out": "Sollwert (climate.* oder input_number.*); geschrieben wird nur beim Umschalten",
         "act": "Aktueller Sollwert des Thermostats (gleiche Entität wie der Ausgang, Attribut temperature)",
-        "mem": "Merkt sich den Sollwert beim Start der Absenkung"
+        "mem": "Merkt sich den Sollwert beim Start der Absenkung",
+        "k": "Fenster offen 0/1, als Sensor sichtbar (z. B. für Charts)"
+      },
+      "expose": {
+        "k": "Fenster offen"
       }
     }
   },
@@ -52,7 +56,14 @@
       "type": "B2R",
       "x": 700,
       "y": 40,
-      "params": {}
+      "params": {},
+      "comment": "Window open 0/1, exposed as sensor (e.g. for charts)",
+      "expose": {
+        "OUT": {
+          "name": "Window open",
+          "unit": ""
+        }
+      }
     },
     {
       "id": "act",

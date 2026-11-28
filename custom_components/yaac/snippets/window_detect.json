@@ -12,7 +12,11 @@
         "det": "Sturz > 0,5 K → Fenster offen, aus unter 0,1 K",
         "tof": "20 min nach Ende des Sturzes halten",
         "sel": "IN0 = normaler Sollwert (hier die Automatik anschließen), IN1 = Frostschutz 7 °C",
-        "out": "Sollwert (climate.* oder input_number.*)"
+        "out": "Sollwert (climate.* oder input_number.*)",
+        "k": "Fenster offen 0/1, als Sensor sichtbar (z. B. für Charts)"
+      },
+      "expose": {
+        "k": "Fenster offen"
       }
     }
   },
@@ -71,7 +75,14 @@
       "type": "B2R",
       "x": 1140,
       "y": 40,
-      "params": {}
+      "params": {},
+      "comment": "Window open 0/1, exposed as sensor (e.g. for charts)",
+      "expose": {
+        "OUT": {
+          "name": "Window open",
+          "unit": ""
+        }
+      }
     },
     {
       "id": "sel",

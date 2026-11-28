@@ -40,6 +40,16 @@ describe("built-in templates", () => {
     expect(en.blocks.find((b) => b.id === "run")!.comment).toMatch(/Run-on/);
   });
 
+  it("window templates expose 'window open' as 0/1 sensor, name localized", () => {
+    for (const id of ["builtin_window_detect", "builtin_window_detect_rh", "builtin_window_setback"]) {
+      const k = (l: "de" | "en") => localizeSnippets(BUILTIN_SNIPPETS, l).find((s) => s.id === id)!.blocks.find((b) => b.id === "k")!;
+      expect(k("de").type).toBe("B2R");
+      expect(k("de").expose).toEqual({ OUT: { name: "Fenster offen", unit: "" } });
+      expect(localizeSnippets(localizeSnippets(BUILTIN_SNIPPETS, "de"), "en").find((s) => s.id === id)!.blocks.find((b) => b.id === "k")!.expose)
+        .toEqual({ OUT: { name: "Window open", unit: "" } });
+    }
+  });
+
   it("leave user snippets without i18n untouched", () => {
     const own = { id: "snip_x", name: "Mein", blocks: [], wires: [] };
     expect(localizeSnippets([own], "de")[0]).toBe(own);

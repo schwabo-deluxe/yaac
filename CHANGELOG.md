@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Window templates ("Temperature drop → window open", "Temperature + humidity drop → window open", "Window open → frost protection"): the window-open signal (`k`, 0/1) is exposed as a sensor "Window open" (German UI: "Fenster offen"), e.g. for charts. Built-in templates can localize the names of exposed outputs (`i18n.<lang>.expose`).
 - Retain: every block with a state (TON, TOF, TP, RS, SR, edges, HYST, RAMP, PT1, PID, MOVE) keeps it across a Home Assistant restart and when its plan is saved, by default. Timers go on where they were (time while HA is off does not count). Properties → "Restart": checkbox per block to start from scratch instead; online it takes effect at once.
 - A saved plan that fails (when it starts or later while running) no longer stops: its last working version (one that ran 10 minutes without an error) keeps running until an edited version runs. Status "Last working version" (amber) with the error and the running version in the tooltip; the edit itself is stored. Without a working version the plan stops with an error as before.
 - Undo survives a reload: the undo steps of each plan are kept in the browser (up to 200 steps, 30 days, the 20 most recently edited plans), so Ctrl+Z still works the next day. They are restored only if the plan was not changed elsewhere since.

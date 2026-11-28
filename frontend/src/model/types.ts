@@ -115,7 +115,7 @@ export interface SnippetData {
   wires: WireData[];
   /** Shipped template (read-only, ``builtin_*`` id). */
   builtin?: boolean;
-  /** Other languages of name, description and block comments (built-ins); ``en`` = original. */
+  /** Other languages of name, description, block comments and exposure names (built-ins); ``en`` = original. */
   i18n?: Record<string, SnippetTexts>;
 }
 
@@ -123,6 +123,8 @@ export interface SnippetTexts {
   name?: string;
   desc?: string;
   comments?: Record<string, string>;
+  /** Names of exposed outputs per block id (the same name for every exposed port). */
+  expose?: Record<string, string>;
 }
 
 /** One page reference block in some plan (yaac/refs). */
