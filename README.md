@@ -28,6 +28,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **English and German:** the editor and block texts follow the HA user language (German, otherwise English).
 - **Climate:** `OUT_REAL` on `climate.*` sets the target temperature (clamped to the entity's range); `IN_BOOL` with `match` compares states (e.g. `heat`). Example: `examples/sollwert_aussentemperatur.json`.
 - **Lights:** `OUT_REAL` on `light.*` sets the brightness in % (0 = off); together with `RAMP` lights fade in or out slowly (see the light templates). `OUT_BOOL` switches them on/off.
+- **Retain:** blocks with a state (timers, latches, edges, hysteresis, ramp, PT1, PID, `MOVE`) keep it across Home Assistant restarts; timers continue where they were. Switch it off per block in the properties.
 - **Safe saving:** plans are checked when saved (an invalid plan is rejected and the running version stays). If a saved plan fails when it starts or later while running, its last working version keeps running until an edited version runs (status "Last working version").
 - **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 

@@ -186,6 +186,8 @@ export class MockApi implements YaacApi {
     b.params = structuredClone(patch.params) as typeof b.params;
     if (patch.comment) b.comment = patch.comment;
     else delete b.comment;
+    if (patch.retain === false) b.retain = false;
+    else if (patch.retain) delete b.retain;
     p.rev++;
     return { rev: p.rev, live: true };
   }

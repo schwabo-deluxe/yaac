@@ -587,6 +587,72 @@ def test_retained_state_survives_restart() -> None:
     assert mgr2.retained == {}
 
 
+def latch_plan(**extra: Any) -> dict[str, Any]:
+    a, r = "input_boolean.yaac_test_a", "input_boolean.yaac_test_r"
+    return {
+        "id": "l",
+        "name": "Latch",
+        "enabled": True,
+        "blocks": [
+            {"id": "a", "type": "IN_BOOL", "params": {"entity_id": a}},
+            {"id": "r", "type": "IN_BOOL", "params": {"entity_id": r}},
+            {"id": "rs", "type": "RS", **extra.get("rs", {})},
+            {"id": "tof", "type": "TOF", "params": {"PT": 600}},
+            {"id": "o", "type": "OUT_BOOL", "params": {"entity_id": "input_boolean.yaac_test_o"}},
+        ],
+        "wires": [
+            {"from": ["a", "OUT"], "to": ["rs", "S"]},
+            {"from": ["r", "OUT"], "to": ["rs", "R1"]},
+            {"from": ["a", "OUT"], "to": ["tof", "IN"]},
+            {"from": ["tof", "Q"], "to": ["o", "IN"]},
+        ],
+    }
+
+
+def test_all_stateful_blocks_retained_by_default() -> None:
+    clock, io = FakeClock(), FakeIO()
+    io.states.update({"input_boolean.yaac_test_a": "off", "input_boolean.yaac_test_r": "off"})
+    mgr = Manager(clock, io)
+    mgr.load([latch_plan()])
+    mgr.start()
+    io.set("input_boolean.yaac_test_a", "on")
+    io.set("input_boolean.yaac_test_a", "off")  # latch set, off delay running
+    clock.advance(200)
+    assert mgr.value("l", "rs", "Q1") is True and mgr.value("l", "tof", "Q") is True
+    mgr.stop()
+
+    # restart: the latch stays set and the off delay goes on with its remaining 400 s
+    clock2, io2 = FakeClock(), FakeIO()
+    io2.states.update({"input_boolean.yaac_test_a": "off", "input_boolean.yaac_test_r": "off"})
+    mgr2 = Manager(clock2, io2)
+    mgr2.load(mgr.dump())
+    mgr2.retained = mgr.retained
+    mgr2.start()
+    assert mgr2.value("l", "rs", "Q1") is True
+    assert mgr2.value("l", "tof", "Q") is True
+    clock2.advance(390)
+    assert mgr2.value("l", "tof", "Q") is True
+    clock2.advance(20)
+    assert mgr2.value("l", "tof", "Q") is False
+
+
+def test_retain_can_be_switched_off_per_block() -> None:
+    clock, io = FakeClock(), FakeIO()
+    io.states.update({"input_boolean.yaac_test_a": "on", "input_boolean.yaac_test_r": "off"})
+    mgr = Manager(clock, io)
+    mgr.load([latch_plan(rs={"retain": False})])
+    assert mgr.dump()[0]["blocks"][2]["retain"] is False
+    assert "retain" not in mgr.dump()[0]["blocks"][3]
+    mgr.start()
+    assert "rs" not in mgr.retained["l"] and "tof" in mgr.retained["l"]
+    # online: switched on, the state is stored at once; off again drops it
+    rev = int(mgr.get("l").data.get("rev", 0))
+    state, live = mgr.tune("l", "rs", {"retain": True}, rev)
+    assert live and mgr.retained["l"]["rs"] == {"q": True}
+    state, live = mgr.tune("l", "rs", {"retain": False}, state.data["rev"])
+    assert live and "rs" not in mgr.retained["l"]
+
+
 # -- last working version -----------------------------------------------------
 def test_failing_edit_runs_last_working_version() -> None:
     from custom_components.yaac.engine.manager import GOOD_AFTER

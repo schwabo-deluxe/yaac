@@ -731,7 +731,8 @@ export class Editor {
       (patch.params === undefined || JSON.stringify(patch.params) === JSON.stringify(b.params)) &&
       (patch.comment === undefined || patch.comment === (b.comment ?? "")) &&
       (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {})) &&
-      (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {}));
+      (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {})) &&
+      (patch.retain === undefined || patch.retain === (b.retain !== false));
     const cmds: Command[] = [];
     if (!same) cmds.push(new UpdateBlock(id, patch));
     if (newId !== undefined) cmds.push(new RenameBlock(id, newId));

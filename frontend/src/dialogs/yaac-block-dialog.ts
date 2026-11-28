@@ -20,6 +20,8 @@ export interface BlockDialogResult {
   comment: string;
   expose: Record<string, ExposeMeta>;
   hand: Record<string, HandEntry>;
+  /** Only set for blocks with a state (catalog ``retain``). */
+  retain?: boolean;
 }
 
 export class YaacBlockDialog extends YaacDialogBase {
@@ -40,6 +42,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private blockId = "";
   @state() private expose: Record<string, ExposeMeta> = {};
   @state() private hand: Record<string, HandEntry> = {};
+  @state() private retain = true;
   private fields: ParamField[] = [];
 
   static styles = dialogStyles;
@@ -62,6 +65,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.blockId = this.block.id;
     this.expose = structuredClone(this.block.expose ?? {});
     this.hand = structuredClone(this.block.hand ?? {});
+    this.retain = this.block.retain !== false;
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -104,6 +108,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const hand: Record<string, HandEntry> = {};
     for (const [port, h] of Object.entries(this.hand)) if (h.on || h.ha) hand[port] = { on: h.on, value: h.value, ha: !!h.ha };
     const detail: BlockDialogResult = { id: this.blockId.trim(), params, comment: this.comment.trim(), expose, hand };
+    if (this.entry.retain) detail.retain = this.retain;
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
 
@@ -233,6 +238,15 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.hand = { ...this.hand, [port]: { ...cur, ...change } };
   }
 
+  /** Keep the state (timer, latch, ramp ...) across a Home Assistant restart; only blocks with a state. */
+  private renderRetain() {
+    if (!this.entry.retain) return nothing;
+    return html`<h3>${t("Restart")}</h3>
+      <label class="check"><input type="checkbox" .checked=${this.retain}
+        @change=${(ev: Event) => (this.retain = (ev.target as HTMLInputElement).checked)} />${t("Keep state across HA restarts (retain)")}</label>
+      <div class="help">${this.retain ? t("Continues where it stopped (time while HA is off does not count)") : t("Starts from scratch after a restart")}</div>`;
+  }
+
   /** Manual mode per output: on/off, value and HA control (switch + number/switch). */
   private renderHand() {
     const outs = Object.entries(this.entry.outputs);
@@ -313,6 +327,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.type === "SCALE" ? this.renderScale() : nothing}
           ${this.renderExpose()}
           ${this.renderHand()}
+          ${this.renderRetain()}
           <h3>${e.type === "NOTE" ? t("Text") : t("Comment")}</h3>
           <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? t("Text of the note") : t("Shown below the block")} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>

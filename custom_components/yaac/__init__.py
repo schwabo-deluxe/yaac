@@ -31,6 +31,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Register panel, websocket API and start the plan manager after HA has started."""
     from homeassistant.components import panel_custom
     from homeassistant.components.http import StaticPathConfig
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
     from homeassistant.core import CoreState, callback
     from homeassistant.helpers.dispatcher import async_dispatcher_send
     from homeassistant.helpers.storage import Store
@@ -95,6 +96,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def start(_event: Any = None) -> None:
         if hass.data.get(DOMAIN, {}).get("manager") is manager:
             manager.start()
+
+    @callback
+    def shutdown(_event: Any) -> None:
+        # stop the plans before the final write, so the retained states (timers ...) are stored
+        if hass.data.get(DOMAIN, {}).get("manager") is manager:
+            manager.stop()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown))
 
     if hass.state is CoreState.running:
         start()

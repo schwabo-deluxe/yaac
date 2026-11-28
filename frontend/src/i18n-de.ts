@@ -284,4 +284,8 @@ export const DE: Record<string, string> = {
   "Click to select the block": "Klicken wählt den Baustein aus",
   "{n}×": "{n}×",
   "Warnings and errors since the last Home Assistant start that name an entity of this plan.": "Warnungen und Fehler seit dem letzten Home-Assistant-Start, die eine Entität dieses Plans nennen.",
+  "Restart": "Neustart",
+  "Keep state across HA restarts (retain)": "Zustand über HA-Neustarts behalten (remanent)",
+  "Continues where it stopped (time while HA is off does not count)": "Macht dort weiter, wo er stand (Zeit, in der HA aus ist, zählt nicht)",
+  "Starts from scratch after a restart": "Startet nach einem Neustart von vorn",
 };

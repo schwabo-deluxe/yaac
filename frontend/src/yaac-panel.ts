@@ -619,7 +619,7 @@ export class YaacPanel extends LitElement {
       const res = await this.api!.tune(
         ed.model.plan.id,
         id,
-        { params: b.params, comment: b.comment ?? "", expose: b.expose ?? {}, hand: b.hand ?? {} },
+        { params: b.params, comment: b.comment ?? "", expose: b.expose ?? {}, hand: b.hand ?? {}, retain: b.retain !== false },
         ed.model.plan.rev,
       );
       ed.model.plan.rev = res.rev;

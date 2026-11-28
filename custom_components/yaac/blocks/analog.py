@@ -47,6 +47,8 @@ class R2B(Block):
 class Hyst(Block):
     """Q on at IN >= HIGH, off at IN <= LOW, else hold. LOW > HIGH -> invalid."""
 
+    retain = True
+
     inputs = {"IN": R, "HIGH": R, "LOW": R}
     outputs = {"Q": B}
     input_defaults = {"HIGH": 1.0, "LOW": 0.0}
@@ -121,6 +123,8 @@ class Ramp(Block):
     moving, the block wakes every ``step_s`` seconds (or earlier, when it reaches IN).
     """
 
+    retain = True
+
     inputs = {"IN": R, "UP": R, "T_UP": R, "DOWN": R, "T_DOWN": R, "RESET": B}
     outputs = {"OUT": R, "BUSY": B}
     input_defaults = {"UP": 1.0, "T_UP": 1.0, "DOWN": 1.0, "T_DOWN": 1.0}
@@ -161,6 +165,8 @@ class Pt1(Block):
     block wakes every ``step_s`` seconds. T <= 0 passes K*IN through. Without
     ``init`` the output starts at the first K*IN (no start-up transient).
     """
+
+    retain = True
 
     inputs = {"IN": R, "K": R, "T": R}
     outputs = {"OUT": R}

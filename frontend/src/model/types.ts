@@ -30,6 +30,8 @@ export interface CatalogEntry {
   desc: string;
   /** Description per input, output and param. */
   port_desc: Record<string, string>;
+  /** The block has a state (timer, latch, ramp ...) that can be kept across a restart. */
+  retain?: boolean;
   /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */
   i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string> }>;
   inputs: Record<string, PortType>;
@@ -59,6 +61,8 @@ export interface BlockData {
   hand?: Record<string, HandEntry>;
   /** Sheet id inside the plan ("" / missing = first sheet). */
   sheet?: string;
+  /** ``false``: the block's state is not kept across a Home Assistant restart (default: kept). */
+  retain?: boolean;
 }
 
 export interface HandEntry {

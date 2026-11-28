@@ -23,6 +23,10 @@ OutputCallback = Callable[[str, Value], None]
 ErrorCallback = Callable[["EngineError"], None]
 
 
+#: a retained state reported by ``flush``: ``{STATE_KEY: state, "dt": seconds since the last run}``
+STATE_KEY = "__state"
+
+
 class EngineError(Exception):
     """Runtime failure (e.g. non-converging feedback)."""
 
@@ -94,6 +98,7 @@ class Runtime:
         check(plan)
         self._on_state = on_state
         self._last_state: dict[str, Any] = {}
+        self._no_retain = {b.id for b in plan.blocks if not b.retain}
         self._on_error = on_error
         self.plan = plan
         self.clock = clock
@@ -334,7 +339,7 @@ class Runtime:
             self.status[bid] = "error"
             return invalid
         out = {p: coerce(t, raw.get(p)) for p, t in cls.outputs.items()}
-        if cls.retain:
+        if self.retains(bid):
             st = block.get_state()
             if self._last_state.get(bid) != st:
                 self._last_state[bid] = st
@@ -345,13 +350,49 @@ class Runtime:
             self._emit_output(bid, inp["IN"])
         return out
 
+    def retains(self, bid: str) -> bool:
+        """The block keeps its state across restarts (has one, not switched off)."""
+        block = self.blocks.get(bid)
+        return block is not None and type(block).retain and bid not in self._no_retain
+
+    def set_retain(self, bid: str, on: bool) -> None:
+        """Switch retaining on/off for a running block; on reports the current state at once."""
+        if on:
+            self._no_retain.discard(bid)
+        else:
+            self._no_retain.add(bid)
+        self._last_state.pop(bid, None)
+        if on and self.retains(bid) and self._on_state is not None:
+            st = self.blocks[bid].get_state()
+            self._last_state[bid] = st
+            self._on_state(bid, st)
+
+    def flush(self) -> None:
+        """Report every retained state with the time since its block last ran (before ``stop``).
+
+        Timers then go on where they were when the plan stopped (time while stopped does not count).
+        """
+        if self._on_state is None:
+            return
+        now = self.clock.now()
+        for bid, block in self.blocks.items():
+            if self.retains(bid):
+                st = block.get_state()
+                self._last_state[bid] = st
+                self._on_state(bid, {STATE_KEY: st, "dt": now - self._last_exec.get(bid, now)})
+
     def restore(self, states: dict[str, Any]) -> None:
         """Hand retained states to their blocks; call before ``start``."""
-        for bid, st in states.items():
+        for bid, raw in states.items():
             block = self.blocks.get(bid)
-            if block is not None and type(block).retain and st is not None:
+            st, dt = raw, 0.0
+            if isinstance(raw, dict) and STATE_KEY in raw:
+                st, dt = raw[STATE_KEY], float(raw.get("dt") or 0.0)
+            if block is not None and self.retains(bid) and st is not None:
                 block.set_state(st)
                 self._last_state[bid] = block.get_state()
+                if dt > 0:  # the first run after the start sees the time that was still missing
+                    self._last_exec[bid] = self.clock.now() - dt
 
     def _emit_output(self, bid: str, value: Value) -> None:
         if bid in self._last_out and self._last_out[bid] == value:

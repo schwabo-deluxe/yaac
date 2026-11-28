@@ -52,6 +52,13 @@ COMMON_META: dict[str, dict[str, Any]] = {
 }
 
 
+_BASE_ATTRS = frozenset({"id", "p", "in_ports", "_scheduler", "clock"})
+
+
+def _plain(v: Any) -> bool:
+    return v is None or type(v) in (bool, int, float, str)
+
+
 class Block:
     """Subclass, set ports/params, implement ``execute``.
 
@@ -74,7 +81,8 @@ class Block:
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
-    #: state survives a Home Assistant restart (``get_state``/``set_state``, JSON values)
+    #: the block has a state that can survive a Home Assistant restart (``get_state``/
+    #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
@@ -125,11 +133,27 @@ class Block:
         return None
 
     def get_state(self) -> Any:
-        """Retained state (JSON-serializable); only called when ``retain`` is set."""
-        return None
+        """Retained state (JSON-serializable); only called when ``retain`` is set.
+
+        Default: the block's own plain attributes (numbers, bools, strings, None).
+        """
+        return {k: v for k, v in vars(self).items() if k not in _BASE_ATTRS and _plain(v)}
 
     def set_state(self, state: Any) -> None:
-        """Restore a state from ``get_state`` before the first execution."""
+        """Restore a state from ``get_state`` before the first execution.
+
+        Default: sets the attributes of ``get_state`` that exist with a matching type.
+        """
+        if not isinstance(state, dict):
+            return
+        for k, v in state.items():
+            if k in _BASE_ATTRS or not hasattr(self, k) or not _plain(v):
+                continue
+            cur = getattr(self, k)
+            if cur is None or v is None or type(cur) is type(v):
+                setattr(self, k, v)
+            elif isinstance(cur, float) and type(v) is int:
+                setattr(self, k, float(v))
 
     @classmethod
     def catalog(cls) -> dict[str, Any]:
@@ -141,6 +165,7 @@ class Block:
             "category": cls.category,
             "symbol": cls.symbol or cls.type_name,
             "color": CATEGORY_COLORS.get(cls.category, "#9e9e9e"),
+            "retain": cls.retain,
             "doc": (cls.__doc__ or "").strip().split("\n")[0],
             "title": title,
             "desc": text,

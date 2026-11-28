@@ -140,6 +140,8 @@ export interface BlockPatch {
   neg?: string[];
   expose?: Record<string, ExposeMeta>;
   hand?: Record<string, HandEntry>;
+  /** Keep the state across restarts (``false`` is stored, ``true`` removes the field). */
+  retain?: boolean;
 }
 
 /** Replace params and/or comment of one block. */
@@ -172,6 +174,10 @@ export class UpdateBlock implements Command {
       if (Object.keys(p.hand).length) b.hand = structuredClone(p.hand);
       else delete b.hand;
     }
+    if (p.retain !== undefined) {
+      if (p.retain) delete b.retain;
+      else b.retain = false;
+    }
   }
 
   do(m: PlanModel): void {
@@ -183,6 +189,7 @@ export class UpdateBlock implements Command {
     if (this.patch.neg) this.before.neg = [...(b.neg ?? [])];
     if (this.patch.expose) this.before.expose = structuredClone(b.expose ?? {});
     if (this.patch.hand) this.before.hand = structuredClone(b.hand ?? {});
+    if (this.patch.retain !== undefined) this.before.retain = b.retain !== false;
     this.apply(m, this.patch);
   }
 

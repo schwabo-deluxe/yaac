@@ -25,6 +25,8 @@ class Pid(Block):
     - Wakes every ``cycle_s`` seconds.
     """
 
+    retain = True
+
     inputs = {
         "SP": R,
         "PV": R,

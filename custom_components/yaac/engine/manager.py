@@ -218,11 +218,7 @@ class Manager:
                 state.unsubs.append(
                     self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
                 )
-        kept = {
-            bid: st
-            for bid, st in self.retained.get(plan.id, {}).items()
-            if bid in rt.blocks and type(rt.blocks[bid]).retain
-        }
+        kept = {bid: st for bid, st in self.retained.get(plan.id, {}).items() if rt.retains(bid)}
         if kept != self.retained.get(plan.id, {}):  # drop states of removed blocks
             self._set_retained(plan.id, kept)
         rt.restore(kept)
@@ -241,6 +237,7 @@ class Manager:
             gate.close()
         state.gates.clear()
         if state.runtime is not None:
+            state.runtime.flush()
             state.runtime.stop()
             state.runtime = None
         if state.status in ("running", "fallback"):
@@ -664,6 +661,11 @@ class Manager:
         if raw is None:
             raise ValidationError([f"unknown block {block_id}"])
         old = dict(raw)
+        if "retain" in patch:
+            if patch["retain"] is False:
+                raw["retain"] = False
+            else:
+                raw.pop("retain", None)
         for key in ("params", "comment", "expose", "hand"):
             if key in patch:
                 if patch[key] in (None, {}, "") and key != "params":
@@ -698,6 +700,12 @@ class Manager:
             if on and value is None:
                 value = rt.values.get((block_id, port))
             rt.set_hand(block_id, port, value, on)
+        if (old.get("retain", True) is not False) != spec.retain:
+            rt.set_retain(block_id, spec.retain)
+            if not spec.retain and block_id in self.retained.get(plan_id, {}):
+                kept = dict(self.retained[plan_id])
+                kept.pop(block_id)
+                self._set_retained(plan_id, kept)
         plan.rev = rev + 1
         rt.plan = plan
         state.plan = plan

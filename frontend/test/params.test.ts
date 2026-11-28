@@ -122,6 +122,16 @@ describe("block properties and constants", () => {
     expect(ed.model.block("ton")!.expose).toBeUndefined();
   });
 
+  it("switches retain off and on (stored only when off)", () => {
+    const ed = editor();
+    expect(ed.model.catalog.get("TON")!.retain).toBe(true);
+    expect(ed.updateBlock("ton", { retain: true })).toBe(false);
+    expect(ed.updateBlock("ton", { retain: false })).toBe(true);
+    expect(ed.model.block("ton")!.retain).toBe(false);
+    ed.undo();
+    expect("retain" in ed.model.block("ton")!).toBe(false);
+  });
+
   it("ignores updates that change nothing", () => {
     const ed = editor();
     expect(ed.updateBlock("ton", { params: {}, comment: "", expose: {} })).toBe(false);

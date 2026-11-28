@@ -35,6 +35,8 @@ class BlockSpec:
     # an active hand value replaces the computed output (a live force still wins)
     hand: dict[str, dict[str, Any]] = field(default_factory=dict)
     sheet: str = ""  # sheet (page) id inside the plan, "" = first sheet
+    # keep the block's state (timers, latches, ramps ...) across a restart; default on
+    retain: bool = True
 
 
 @dataclass
@@ -103,6 +105,7 @@ class Plan:
                             if isinstance(h, dict)
                         },
                         sheet=str(b.get("sheet") or ""),
+                        retain=b.get("retain", True) is not False,
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -171,6 +174,8 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
         out["hand"] = {p: dict(h) for p, h in b.hand.items()}
     if b.sheet:
         out["sheet"] = b.sheet
+    if not b.retain:
+        out["retain"] = False
     return out
 
 

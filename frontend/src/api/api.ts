@@ -16,6 +16,7 @@ export interface BlockTune {
   comment: string;
   expose: Record<string, unknown>;
   hand: Record<string, unknown>;
+  retain?: boolean;
 }
 
 export interface YaacApi {

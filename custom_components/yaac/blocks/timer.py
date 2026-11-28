@@ -25,6 +25,8 @@ def _pt(inp: Inputs) -> float:
 class Ton(Block):
     """On-delay: Q becomes true after IN has been true for PT seconds."""
 
+    retain = True
+
     inputs = {"IN": B, "PT": R}
     outputs = {"Q": B, "ET": R}
     input_defaults = {"PT": 1.0}
@@ -57,6 +59,8 @@ class Ton(Block):
 @register("TOF", "timer", "TOF")
 class Tof(Block):
     """Off-delay: Q follows a rising IN at once and stays true PT seconds after IN falls."""
+
+    retain = True
 
     inputs = {"IN": B, "PT": R}
     outputs = {"Q": B, "ET": R}
@@ -93,6 +97,8 @@ class Tof(Block):
 @register("TP", "timer", "TP")
 class Tp(Block):
     """Pulse: a rising IN starts a PT-long pulse; not retriggerable while running."""
+
+    retain = True
 
     inputs = {"IN": B, "PT": R}
     outputs = {"Q": B, "ET": R}
@@ -131,6 +137,8 @@ class Tp(Block):
 class _Edge(Block):
     """Q is true for one evaluation after the edge, then reset by a zero-delay wake-up."""
 
+    retain = True
+
     inputs = {"IN": B}
     outputs = {"Q": B}
     rising: bool = True
@@ -164,6 +172,8 @@ class FTrig(_Edge):
 class Sr(Block):
     """Set-dominant flip-flop."""
 
+    retain = True
+
     inputs = {"S1": B, "R": B}
     outputs = {"Q1": B}
 
@@ -179,6 +189,8 @@ class Sr(Block):
 @register("RS", "logic", "RS")
 class Rs(Block):
     """Reset-dominant flip-flop."""
+
+    retain = True
 
     inputs = {"S": B, "R1": B}
     outputs = {"Q1": B}

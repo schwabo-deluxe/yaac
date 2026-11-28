@@ -396,12 +396,13 @@ def ws_hand(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
         vol.Optional("comment"): str,
         vol.Optional("expose"): dict,
         vol.Optional("hand"): dict,
+        vol.Optional("retain"): bool,
     }
 )
 @websocket_api.require_admin
 @_guard
 def ws_tune(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    patch = {k: msg[k] for k in ("params", "comment", "expose", "hand") if k in msg}
+    patch = {k: msg[k] for k in ("params", "comment", "expose", "hand", "retain") if k in msg}
     state, live = mgr.tune(msg["plan_id"], msg["block_id"], patch, msg["rev"])
     conn.send_result(msg["id"], {"rev": state.data["rev"], "live": live})
 
