@@ -96,7 +96,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "N": "Number of hourly values used",
             "VALID": "True if the last fetch delivered values",
             "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
-            "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors",
+            "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. "
+            "wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged "
+            "on the circle",
             "history_entity": "Sensor for the history; empty = attribute of the weather entity",
             "hours_back": "Hours back, 0 = none (both 0 = current value)",
             "hours_ahead": "Hours ahead, 0 = none",
@@ -328,6 +330,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT_MIN": "Output range low",
             "OUT_MAX": "Output range high",
             "clamp": "Limit the output to the output range",
+        },
+    },
+    "SOLAR_TEMP": {
+        "title": "Solar-corrected temperature",
+        "text": "Adds a solar gain to a temperature: OUT = IN + K × RAD, RAD = global "
+        "irradiance in W/m² (e.g. from a radiation sensor or a FORECAST block). With "
+        "K = 0.0125, 20 °C at 800 W/m² counts as 30 °C. MAX limits the added offset. If RAD "
+        "is unavailable, OUT equals IN.",
+        "ports": {
+            "IN": "Temperature in °C",
+            "RAD": "Global irradiance in W/m²",
+            "K": "Kelvin per W/m²",
+            "MAX": "Maximum offset in K (0 = no limit)",
+            "OUT": "Temperature including the solar gain",
         },
     },
     "RAMP": {

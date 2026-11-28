@@ -308,3 +308,27 @@ def test_move_invalid_inputs() -> None:
     assert rig.out("m") == 5.0  # held value survives an invalid IN
     rig.rt.set_input("e", None)
     assert rig.out("m") == 5.0
+
+
+# -- SOLAR_TEMP -----------------------------------------------------------------
+def test_solar_temp_constants() -> None:
+    assert calc("SOLAR_TEMP", {"IN": 20, "RAD": 800}) == 30.0
+    assert calc("SOLAR_TEMP", {"IN": 20, "RAD": 800, "MAX": 4}) == 24.0
+    assert calc("SOLAR_TEMP", {"IN": 20, "RAD": -5}) == 20.0
+    assert calc("SOLAR_TEMP", {"IN": 20, "RAD": 400, "K": 0.01}) == 24.0
+
+
+def test_solar_temp_invalid_inputs() -> None:
+    rig = Rig(
+        plan(
+            [("t", "IN_REAL"), ("g", "IN_REAL"), ("s", "SOLAR_TEMP"), ("o", "OUT_REAL")],
+            ["t.OUT>s.IN", "g.OUT>s.RAD", "s.OUT>o.IN"],
+        )
+    )
+    rig.set(t=18.0, g=400.0)
+    assert rig.out("s") == 23.0
+    rig.set(g=None)  # radiation sensor unavailable: no correction
+    assert rig.out("s") == 18.0
+    rig.clock.advance(60)
+    rig.set(t=None)
+    assert rig.out("s") is None

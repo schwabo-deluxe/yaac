@@ -584,7 +584,7 @@
    "N": "Number of hourly values used",
    "VALID": "True if the last fetch delivered values",
    "entity_id": "Weather entity (weather.*) or sensor with an hourly forecast in its data attribute",
-   "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors",
+   "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged on the circle",
    "history_entity": "Sensor for the history; empty = attribute of the weather entity",
    "hours_back": "Hours back, 0 = none (both 0 = current value)",
    "hours_ahead": "Hours ahead, 0 = none",
@@ -602,7 +602,7 @@
      "N": "Anzahl der verwendeten Stundenwerte",
      "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
      "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
-     "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
+     "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und wird als Richtung gemittelt",
      "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
      "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
      "hours_ahead": "Stunden voraus, 0 = keine",
@@ -2369,6 +2369,50 @@
   },
   "params": {},
   "input_defaults": {},
+  "meta": {}
+ },
+ {
+  "type": "SOLAR_TEMP",
+  "category": "analog",
+  "symbol": "T+☀",
+  "color": "#795548",
+  "doc": "Solar-corrected temperature: OUT = IN + K * RAD (W/m², negative -> 0).",
+  "title": "Solar-corrected temperature",
+  "desc": "Adds a solar gain to a temperature: OUT = IN + K × RAD, RAD = global irradiance in W/m² (e.g. from a radiation sensor or a FORECAST block). With K = 0.0125, 20 °C at 800 W/m² counts as 30 °C. MAX limits the added offset. If RAD is unavailable, OUT equals IN.",
+  "port_desc": {
+   "IN": "Temperature in °C",
+   "RAD": "Global irradiance in W/m²",
+   "K": "Kelvin per W/m²",
+   "MAX": "Maximum offset in K (0 = no limit)",
+   "OUT": "Temperature including the solar gain"
+  },
+  "i18n": {
+   "de": {
+    "title": "Temperatur mit Sonnenzuschlag",
+    "desc": "Addiert einen Sonnenzuschlag zu einer Temperatur: OUT = IN + K × RAD, RAD = Globalstrahlung in W/m² (z. B. von einem Strahlungssensor oder einem FORECAST-Block). Mit K = 0,0125 zählen 20 °C bei 800 W/m² wie 30 °C. MAX begrenzt den Zuschlag. Ist RAD nicht verfügbar, gilt OUT = IN.",
+    "port_desc": {
+     "IN": "Temperatur in °C",
+     "RAD": "Globalstrahlung in W/m²",
+     "K": "Kelvin pro W/m²",
+     "MAX": "Maximaler Zuschlag in K (0 = unbegrenzt)",
+     "OUT": "Temperatur inklusive Sonnenzuschlag"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL",
+   "RAD": "REAL",
+   "K": "REAL",
+   "MAX": "REAL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "K": 0.0125,
+   "MAX": 0.0
+  },
   "meta": {}
  },
  {

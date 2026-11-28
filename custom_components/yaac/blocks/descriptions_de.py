@@ -90,7 +90,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "N": "Anzahl der verwendeten Stundenwerte",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
             "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Stundenvorhersage im Attribut data",
-            "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung",
+            "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne "
+            "Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und "
+            "wird als Richtung gemittelt",
             "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
             "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
@@ -319,6 +321,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT_MIN": "Ausgangsbereich unten",
             "OUT_MAX": "Ausgangsbereich oben",
             "clamp": "Ausgang auf den Ausgangsbereich begrenzen",
+        },
+    },
+    "SOLAR_TEMP": {
+        "title": "Temperatur mit Sonnenzuschlag",
+        "text": "Addiert einen Sonnenzuschlag zu einer Temperatur: OUT = IN + K × RAD, RAD = "
+        "Globalstrahlung in W/m² (z. B. von einem Strahlungssensor oder einem FORECAST-Block). "
+        "Mit K = 0,0125 zählen 20 °C bei 800 W/m² wie 30 °C. MAX begrenzt den Zuschlag. Ist RAD "
+        "nicht verfügbar, gilt OUT = IN.",
+        "ports": {
+            "IN": "Temperatur in °C",
+            "RAD": "Globalstrahlung in W/m²",
+            "K": "Kelvin pro W/m²",
+            "MAX": "Maximaler Zuschlag in K (0 = unbegrenzt)",
+            "OUT": "Temperatur inklusive Sonnenzuschlag",
         },
     },
     "RAMP": {

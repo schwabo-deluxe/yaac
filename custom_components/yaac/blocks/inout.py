@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..engine.series import FORECAST_FIELDS, FUNCTIONS, SOLAR_FIELDS, aggregate
+from ..engine.series import ANGLE_FIELDS, FORECAST_FIELDS, FUNCTIONS, SOLAR_FIELDS, aggregate
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -116,7 +116,8 @@ class Forecast(_In):
         self.values = None if value is None else [float(v) for v in value]
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        res = aggregate(self.values or [], str(self.p["function"]))
+        angle = str(self.p["field"]) in ANGLE_FIELDS
+        res = aggregate(self.values or [], str(self.p["function"]), angle)
         if res is None:
             return {"OUT": self.last, "N": 0.0, "VALID": False}
         self.last = res

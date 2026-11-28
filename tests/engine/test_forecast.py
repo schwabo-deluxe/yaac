@@ -138,3 +138,35 @@ def test_forecast_request_carries_solar_params() -> None:
     clock.advance(0)
     assert io.requests[-1].solar_factor == 0.01
     assert io.requests[-1].solar_field == "sun_irradiance"
+
+
+def test_compass_directions_and_circular_mean() -> None:
+    from custom_components.yaac.engine.series import compass_degrees, forecast_values
+
+    assert [compass_degrees(x) for x in ("N", "SO", "se", "NNO", "WSW", " O ")] == [
+        0.0, 135.0, 135.0, 22.5, 247.5, 90.0,
+    ]  # fmt: skip
+    assert compass_degrees("north") is None and compass_degrees(90) is None
+    now = 10 * HOUR
+    entries = [
+        {"datetime": str(now + h * HOUR), "wind_bearing": v}
+        for h, v in enumerate(("NW", 350.0, "10", "N", "x"))
+    ]
+    req = SeriesRequest("weather.dwd", "wind_bearing", "", 0, 5)
+    vals = forecast_values(entries, req, now, "wind_bearing", float, solar=False)
+    assert vals == [315.0, 350.0, 10.0, 0.0]
+    assert aggregate([350.0, 10.0], "mean", angle=True) == 0.0
+    assert aggregate([80.0, 100.0], "mean", angle=True) == 90.0
+    assert aggregate([0.0, 180.0], "mean", angle=True) is None  # cancel out
+    assert aggregate([350.0, 10.0], "mean") == 180.0
+
+
+def test_forecast_wind_bearing_mean_on_the_circle() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    io.reply = [350.0, 10.0, 20.0, 340.0]
+    mgr.load([forecast_plan(field="wind_bearing", hours_ahead=4)])
+    mgr.start()
+    clock.advance(0)
+    rt = mgr.get("f").runtime
+    assert rt is not None and rt.get_output("fc") == 0.0

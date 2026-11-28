@@ -1,4 +1,4 @@
-"""Analog blocks: HYST, SCALE, RAMP, PT1, conversions B2R/R2B."""
+"""Analog blocks: HYST, SCALE, SOLAR_TEMP, RAMP, PT1, conversions B2R/R2B."""
 
 from __future__ import annotations
 
@@ -84,6 +84,33 @@ class Scale(Block):
         if self.p["clamp"]:
             y = min(max(y, min(y0, y1)), max(y0, y1))
         return {"OUT": y}
+
+
+@register("SOLAR_TEMP", "analog", "T+☀")
+class SolarTemp(Block):
+    """Solar-corrected temperature: OUT = IN + K * RAD (W/m², negative -> 0).
+
+    The offset is limited to MAX (MAX <= 0: no limit). Invalid RAD -> no correction
+    (OUT = IN), invalid IN -> invalid.
+    """
+
+    inputs = {"IN": R, "RAD": R, "K": R, "MAX": R}
+    outputs = {"OUT": R}
+    input_defaults = {"K": 0.0125, "MAX": 0.0}
+    handles_invalid = True
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        t, rad = inp.get("IN"), inp.get("RAD")
+        if t is None:
+            return {"OUT": None}
+        if rad is None:
+            return {"OUT": t}
+        k = inp.get("K")
+        lim = inp.get("MAX")
+        off = float(k if k is not None else 0.0125) * max(float(rad), 0.0)
+        if lim is not None and float(lim) > 0:
+            off = min(off, float(lim))
+        return {"OUT": float(t) + off}
 
 
 @register("RAMP", "analog", "TIMERAMP")

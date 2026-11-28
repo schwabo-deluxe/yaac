@@ -12,7 +12,14 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine.io import parse_state
-from .engine.series import HOUR, SeriesRequest, forecast_values, hourly_means, is_weather
+from .engine.series import (
+    HOUR,
+    SeriesRequest,
+    compass_degrees,
+    forecast_values,
+    hourly_means,
+    is_weather,
+)
 from .engine.types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
@@ -129,7 +136,10 @@ class HassIO:
         st = self.hass.states.get(entity)
         if st is None:
             return None
-        v = parse_state(st.attributes.get(attr) if attr else st.state, PortType.REAL)
+        raw = st.attributes.get(attr) if attr else st.state
+        v = parse_state(raw, PortType.REAL)
+        if v is None:
+            v = compass_degrees(raw)
         return None if v is None else [float(v)]
 
     async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float]:
@@ -148,6 +158,8 @@ class HassIO:
         for st in states.get(entity, []):
             raw = st.attributes.get(attr) if attr else st.state
             v = parse_state(raw, PortType.REAL)
+            if v is None:
+                v = compass_degrees(raw)
             samples.append((st.last_updated.timestamp(), None if v is None else float(v)))
         return hourly_means(samples, start, end)
 

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `SOLAR_TEMP` block: temperature with solar gain, OUT = IN + K × RAD (W/m²), offset limited by MAX; unavailable RAD means no correction. For setups without a weather entity that forecasts irradiance (e.g. a radiation sensor or a second FORECAST block).
+- `FORECAST`: `wind_bearing` accepts compass directions (N, SSW, O/E …) as well as degrees and is averaged on the circle (350° and 10° give 0°).
 - `FORECAST` solar correction: `solar_factor` (K per W/m²) adds the forecast irradiance (`solar_field`, default `sun_irradiance`, e.g. DWD) to every forecast hour, so 20 °C at 800 W/m² with 0.0125 counts as 30 °C. History hours stay uncorrected.
 - `MOVE` block (sample and hold): copies IN to OUT on a rising edge of EN (mode `edge`) or while EN is on (mode `level`) and holds it; until the first copy OUT follows IN. The stored value survives a Home Assistant restart (own store `yaac.plans.retain`).
 - Template "Window open → frost protection" remembers the thermostat's setpoint with `MOVE` when the setback starts and restores it after closing (no more feedback of the setback value).

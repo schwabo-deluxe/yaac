@@ -24,6 +24,23 @@ FORECAST_FIELDS = (
     "precipitation",
     "precipitation_probability",
 )
+# 16-point compass rose (English letters; German O = Ost is mapped to E), clockwise from north.
+_COMPASS = (
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+)  # fmt: skip
+#: forecast fields that are angles in degrees (averaged on the circle)
+ANGLE_FIELDS = ("wind_bearing",)
+
+
+def compass_degrees(raw: Any) -> float | None:
+    """Compass direction text ("SO", "nne", "W") -> degrees; anything else -> None."""
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip().upper().replace("O", "E")
+    return _COMPASS.index(text) * 22.5 if text in _COMPASS else None
+
+
 # Irradiance fields (W/m²) of forecast entries, for the solar correction (e.g. DWD).
 SOLAR_FIELDS = ("sun_irradiance",)
 
@@ -111,19 +128,30 @@ def forecast_values(
 
 
 def _num(raw: Any) -> float | None:
+    """Number, numeric text or compass direction (degrees); anything else -> None."""
     if isinstance(raw, bool) or raw is None:
         return None
     try:
         v = float(raw)
     except (TypeError, ValueError):
-        return None
+        return compass_degrees(raw)
     return None if math.isnan(v) or math.isinf(v) else v
 
 
-def aggregate(values: Sequence[float], function: str) -> float | None:
-    """mean/min/max of ``values``; empty or unknown function -> None."""
+def aggregate(values: Sequence[float], function: str, angle: bool = False) -> float | None:
+    """mean/min/max of ``values``; empty or unknown function -> None.
+
+    ``angle``: values are directions in degrees; mean is the circular mean in [0, 360)
+    (350° and 10° -> 0°), calm/opposite directions that cancel out -> None.
+    """
     if not values:
         return None
+    if function == "mean" and angle:
+        x = math.fsum(math.cos(math.radians(v)) for v in values)
+        y = math.fsum(math.sin(math.radians(v)) for v in values)
+        if math.hypot(x, y) < 1e-9 * len(values):
+            return None
+        return round(math.degrees(math.atan2(y, x)), 9) % 360.0
     if function == "mean":
         return math.fsum(values) / len(values)
     if function == "min":
