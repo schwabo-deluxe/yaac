@@ -45,6 +45,7 @@ class WireSpec:
     dst_port: str
     delay: bool = False  # feedback edge with one-wave delay
     x: float | None = None  # editor layout only: x of the vertical bus segment
+    y: float | None = None  # editor layout only: y of a backward wire's middle segment
 
 
 @dataclass
@@ -107,6 +108,7 @@ class Plan:
                         dst_port=str(w["to"][1]),
                         delay=bool(w.get("delay", False)),
                         x=None if w.get("x") is None else float(w["x"]),
+                        y=None if w.get("y") is None else float(w["y"]),
                     )
                     for w in data.get("wires", [])
                 ],
@@ -127,6 +129,8 @@ class Plan:
                 wire["delay"] = True
             if w.x is not None:
                 wire["x"] = w.x
+            if w.y is not None:
+                wire["y"] = w.y
             wires.append(wire)
         return {
             "id": self.id,

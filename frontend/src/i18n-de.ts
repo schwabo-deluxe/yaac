@@ -126,6 +126,8 @@ export const DE: Record<string, string> = {
   "Move selection to …": "Auswahl verschieben nach …",
   "Move sheet": "Blatt verschieben",
   "Move to other sheet": "Auf anderes Blatt",
+  "Drag up or down to move the horizontal segment (arrow keys ↑/↓, Shift = 5 grid steps; double-click = automatic)": "Nach oben/unten ziehen verschiebt die waagrechte Strecke (Pfeiltasten ↑/↓, Umschalt = 5 Raster; Doppelklick = automatisch)",
+  "Move wire": "Draht verschieben",
   "Drag sideways to move the vertical segment (arrow keys ←/→, Shift = 5 grid steps; double-click = automatic)": "Seitlich ziehen verschiebt die senkrechte Strecke (Pfeiltasten ←/→, Umschalt = 5 Raster; Doppelklick = automatisch)",
   "Name": "Name",
   "Name (empty = plan, block, output)": "Name (leer = Plan, Baustein, Ausgang)",

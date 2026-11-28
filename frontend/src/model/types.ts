@@ -79,6 +79,8 @@ export interface WireData {
   delay?: boolean;
   /** Editor layout: x of the shared vertical bus of this net (all wires of a net carry the same value). */
   x?: number;
+  /** Editor layout: y of the horizontal middle segment of a backward wire (per wire). */
+  y?: number;
 }
 
 export interface PlanData {

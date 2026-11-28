@@ -24,6 +24,7 @@
 
 ### Changed
 - Selected wire: the two arrow buttons on its vertical segment are replaced by a grip that is dragged sideways (double-click = automatic position; arrow keys still work).
+- Backward wires (looping back to the left) get the same grip on their horizontal middle segment: drag up/down or arrow keys ↑/↓, double-click = automatic lane; stored per wire as `y`.
 - Block symbols in English: `CLOCK`, `TIME`, `SUN`, `DEW` (were `UHR`, `ZEIT`, `SONNE`, `TAU`); the manual-mode pill reads "MANUAL" (German UI: "HAND").
 - Entity picker: number outputs (`OUT_REAL`) also offer `climate.*` (written via `climate.set_temperature`).
 - Suggestion fields (group, reference name, attribute, text suggestions) use a styled, filterable dropdown instead of the browser datalist.

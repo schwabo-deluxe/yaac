@@ -159,6 +159,36 @@ export class SetNetX implements Command {
   }
 }
 
+/** Set (or clear with ``undefined``) the manual y of a backward wire's middle segment. */
+export class SetWireY implements Command {
+  label = t("Move wire");
+  private prev: number | undefined;
+
+  constructor(
+    readonly key: string,
+    readonly y: number | undefined,
+  ) {}
+
+  private wire(m: PlanModel): WireData | undefined {
+    return m.plan.wires.find((w) => wireKey(w) === this.key);
+  }
+
+  do(m: PlanModel): void {
+    const w = this.wire(m);
+    if (!w) return;
+    this.prev = w.y;
+    if (this.y === undefined) delete w.y;
+    else w.y = this.y;
+  }
+
+  undo(m: PlanModel): void {
+    const w = this.wire(m);
+    if (!w) return;
+    if (this.prev === undefined) delete w.y;
+    else w.y = this.prev;
+  }
+}
+
 /** Toggle the negation circle on a BOOL input. */
 export class ToggleNegation implements Command {
   label = t("Negate");

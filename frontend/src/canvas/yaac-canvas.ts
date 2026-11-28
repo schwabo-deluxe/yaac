@@ -148,6 +148,7 @@ export class YaacCanvas extends LitElement {
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
     .live-val.forced text { fill: #fff; }
     .bus-grip { cursor: ew-resize; }
+    .bus-grip.lane { cursor: ns-resize; }
     .bus-grip .hit { fill: transparent; }
     .bus-grip .pill { fill: var(--yaac-accent); stroke: var(--yaac-surface); stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
     .bus-grip:hover .pill { fill: color-mix(in srgb, var(--yaac-accent) 80%, #fff); }
@@ -233,6 +234,7 @@ export class YaacCanvas extends LitElement {
       if (el instanceof SVGGElement && el.dataset.wire) return { kind: "wire", key: el.dataset.wire };
       if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
       if (el instanceof SVGGElement && el.dataset.busgrip) return { kind: "busgrip", net: el.dataset.busgrip };
+      if (el instanceof SVGGElement && el.dataset.lanegrip) return { kind: "lanegrip", key: el.dataset.lanegrip };
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
@@ -291,6 +293,7 @@ export class YaacCanvas extends LitElement {
     if (this.constEdit) this.commitConst();
     const dblKey = target.kind === "port" && target.dir === "in" ? `p:${target.id}.${target.port}`
       : target.kind === "junction" || target.kind === "busgrip" ? `j:${target.net}`
+      : target.kind === "lanegrip" ? `l:${target.key}`
       : target.kind === "block" ? `b:${target.id}`
       : target.kind === "wire" ? `w:${target.key}` : null;
     if (dblKey && e.button === 0) {
@@ -301,6 +304,7 @@ export class YaacCanvas extends LitElement {
         this.pointerId = null;
         if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
         else if (target.kind === "junction" || target.kind === "busgrip") this.editor.resetBus(target.net);
+        else if (target.kind === "lanegrip") this.editor.resetLane(target.key);
         else if (target.kind === "block") this.requestEdit(target.id);
         else if (target.kind === "wire") this.editor.deleteWire(target.key);
         return;
@@ -402,6 +406,8 @@ export class YaacCanvas extends LitElement {
         .catch(() => fallback && ed.paste(fallback));
     } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !ed.selection.size && ed.busHandle()) {
       ed.shiftBus((e.key === "ArrowLeft" ? -1 : 1) * GRID * (e.shiftKey ? 5 : 1));
+    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !mod && !ed.selection.size && ed.laneHandle()) {
+      ed.shiftLane((e.key === "ArrowUp" ? -1 : 1) * GRID * (e.shiftKey ? 5 : 1));
     } else if (e.key.startsWith("Arrow") && !mod) {
       const step = e.shiftKey ? 5 : 1;
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]!;
@@ -430,7 +436,17 @@ export class YaacCanvas extends LitElement {
 
   /** Drag grip on the vertical segment of the selected wire (drag sideways moves it, double-click = automatic). */
   private renderBusGrip() {
-    const h = this.editor!.busHandle();
+    const ed = this.editor!;
+    const v = ed.laneHandle();
+    if (v) {
+      const len = Math.max(14, Math.min(36, v.len - 8));
+      return svg`<g class="bus-grip lane" data-lanegrip=${v.key} transform="translate(${v.x} ${v.y})">
+      <title>${t("Drag up or down to move the horizontal segment (arrow keys ↑/↓, Shift = 5 grid steps; double-click = automatic)")}</title>
+      <rect class="hit" x=${-len / 2 - 4} y="-9" width=${len + 8} height="18"></rect>
+      <rect class="pill" x=${-len / 2} y="-4.5" width=${len} height="9" rx="4.5"></rect>
+      <path d="M-4,-1.5 H4 M-4,1.5 H4"></path></g>`;
+    }
+    const h = ed.busHandle();
     if (!h) return "";
     const len = Math.max(14, Math.min(36, h.len - 8));
     return svg`<g class="bus-grip" data-busgrip=${h.net} transform="translate(${h.x} ${h.y})">

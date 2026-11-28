@@ -282,6 +282,34 @@ describe("bus arrows", () => {
   });
 });
 
+describe("backward wire grip", () => {
+  it("drags the horizontal middle segment up/down, keys, undo and reset", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "t")!.y = 200;
+    p.wires.push({ from: ["t", "Q"], to: ["n", "IN2"] });
+    const ed = new Editor(p, cat);
+    const line = ed.layout().lines.find((l) => l.pts.length === 6)!;
+    ed.wireSelection.set([line.key]);
+    expect(ed.busHandle()).toBeNull();
+    const h = ed.laneHandle()!;
+    expect(h.y).toBe(line.pts[2].y);
+    ed.pointerDown({ kind: "lanegrip", key: h.key }, { x: 50, y: 50 });
+    ed.pointerMove({ x: 60, y: 50 + 60 * ed.viewport.scale });
+    expect(ed.laneHandle()!.y).toBe(h.y + 60);
+    ed.pointerUp();
+    expect(ed.wireSelection.list()).toEqual([line.key]);
+    expect(ed.model.plan.wires.find((w) => w.from[0] === "t")!.y).toBe(h.y + 60);
+    expect(ed.shiftLane(-20)).toBe(true);
+    expect(ed.laneHandle()!.y).toBe(h.y + 40);
+    ed.history.undo();
+    ed.history.undo();
+    expect(ed.laneHandle()!.y).toBe(h.y);
+    ed.shiftLane(20);
+    ed.resetLane(h.key);
+    expect(ed.model.plan.wires.find((w) => w.from[0] === "t")!.y).toBeUndefined();
+  });
+});
+
 describe("acceptance: save and reload through the mock is identical", () => {
   it("round-trips a plan built with the editor", async () => {
     const api = new MockApi([]);
