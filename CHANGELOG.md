@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Area block (`FRAME`, library → Notes): a transparent box with a large title to label a part of a sheet, e.g. "Outdoor temperature processing". Drag it at the title or border, resize it at the bottom-right corner when selected; blocks inside stay clickable, a marquee inside selects the blocks, not the area. Arrange leaves areas where they are.
+
 ### Changed
 - Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
 

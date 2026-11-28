@@ -163,6 +163,38 @@ def test_note_block_is_inert() -> None:
     assert (entry["inputs"], entry["outputs"], entry["category"]) == ({}, {}, "note")
 
 
+def test_frame_has_no_ports_and_computes_nothing() -> None:
+    from custom_components.yaac.engine.clock import FakeClock
+    from custom_components.yaac.engine.graph import Plan, validate
+    from custom_components.yaac.engine.runtime import Runtime
+
+    plan = Plan.from_dict(
+        {
+            "id": "f",
+            "blocks": [
+                {
+                    "id": "f1",
+                    "type": "FRAME",
+                    "params": {"width": 600, "height": 300},
+                    "comment": "Outdoor temperature",
+                },
+                {"id": "c", "type": "CONST", "params": {"value": 1.5}},
+            ],
+            "wires": [],
+        }
+    )
+    assert validate(plan) == []
+    clock = FakeClock()
+    rt = Runtime(plan, clock)
+    rt.start()
+    clock.advance(10)
+    assert "f1" not in {k[0] if isinstance(k, tuple) else k for k in rt.values}
+    assert rt.status["f1"] == "ok"
+    entry = next(c for c in catalog() if c["type"] == "FRAME")
+    assert (entry["inputs"], entry["outputs"], entry["category"]) == ({}, {}, "note")
+    assert entry["params"] == {"width": 400, "height": 240}
+
+
 def test_dewpoint_and_interp_params() -> None:
     from custom_components.yaac.engine.graph import Plan, validate
 

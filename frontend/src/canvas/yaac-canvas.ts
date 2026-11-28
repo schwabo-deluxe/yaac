@@ -6,10 +6,10 @@ import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
-import { renderBlock } from "../blocks/block-view";
+import { renderBlock, renderFrame } from "../blocks/block-view";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { blockSize, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { WheelRouter } from "../model/wheel";
 import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
@@ -71,6 +71,15 @@ export class YaacCanvas extends LitElement {
     .block .vbtn:hover rect { fill: var(--yaac-accent); stroke: var(--yaac-accent); }
     .block .vbtn:hover path { stroke: #fff; }
     .block .glyph .main { stroke: color-mix(in srgb, var(--glyph-color), #fff var(--yaac-glyph-lift, 0%)); }
+    .block.frame .frame-bg { fill: color-mix(in srgb, var(--yaac-accent) 4%, transparent); stroke: var(--yaac-muted);
+      stroke-width: 1.5; stroke-dasharray: 8 5; opacity: 0.8; pointer-events: none; }
+    .block.frame.selected .frame-bg { stroke: var(--yaac-accent); opacity: 1; }
+    .block.frame .frame-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: move; }
+    .block.frame .frame-title-hit { fill: transparent; cursor: move; }
+    .block.frame .frame-title { font-size: 20px; font-weight: 700; fill: var(--yaac-text); opacity: 0.55; pointer-events: none; }
+    .block.frame.empty-frame .frame-title { font-style: italic; font-weight: 400; opacity: 0.4; }
+    .block.frame .frame-grip { cursor: nwse-resize; }
+    .block.frame .frame-grip path { stroke: var(--yaac-accent); stroke-width: 1.5; stroke-linecap: round; }
     .block.note .note-bg { fill: var(--yaac-note-bg); stroke: var(--yaac-note-border); stroke-width: 1; }
     .sel-live text { font-size: 10px; font-weight: 700; fill: var(--yaac-ok); stroke: var(--yaac-surface); stroke-width: 3px; paint-order: stroke; }
     .sel-live circle { fill: var(--yaac-ok); }
@@ -261,6 +270,7 @@ export class YaacCanvas extends LitElement {
       if (el instanceof SVGGElement && el.dataset.sidegrip) {
         return { kind: "sidegrip", key: el.dataset.sidegrip, side: el.dataset.side === "a" ? "a" : "b" };
       }
+      if (el instanceof SVGGElement && el.dataset.frameresize) return { kind: "frameresize", id: el.dataset.frameresize };
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
@@ -834,6 +844,16 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)"></rect>
         <g transform=${v.transform}>
+          <g class="frames">
+            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.frameResize?.w, ed.frameResize?.h], () => {
+              const rs = ed.frameResize;
+              return repeat(
+                ed.blocks.filter((b) => b.type === FRAME),
+                (b) => b.id,
+                (b) => renderFrame(b, ed.selection.has(b.id), rs && rs.id === b.id ? rs : undefined),
+              );
+            })}
+          </g>
           <g class="wires">
             ${guard([layout, wsel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
@@ -841,7 +861,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           <g class="blocks">
             ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs], () =>
               repeat(
-                ed.blocks,
+                ed.blocks.filter((b) => b.type !== FRAME),
                 (b) => b.id,
                 (b) => renderBlock(b, ed.model.catalog.get(b.type), ed.selection.has(b.id), open(b), links.get(b.id)),
               ),

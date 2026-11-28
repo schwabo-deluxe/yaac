@@ -13,7 +13,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 ## Features
 
 - **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo (kept across reloads in the browser), copy/paste, constants directly at inputs.
-- **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection and sample-and-hold (`MOVE`, survives restarts), timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun with elevation/azimuth), edges, latches (RS/SR), ramp, PT1, PID, average, solar gain (`SOLAR_TEMP`), entity inputs/outputs, notes, page references.
+- **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection and sample-and-hold (`MOVE`, survives restarts), timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun with elevation/azimuth), edges, latches (RS/SR), ramp, PT1, PID, average, solar gain (`SOLAR_TEMP`), entity inputs/outputs, notes, areas (transparent boxes with a large title to label parts of a sheet), page references.
 - **Weather forecast block (`FORECAST`):** mean / min / max / median of the hourly history plus the forecast of a weather entity, or of PV forecast sensors (Solcast, Open-Meteo Solar Forecast). Optional solar correction (K per W/m² of forecast irradiance) with separate outputs: `OUT` (with sun), `BASE` (forecast only) and `SUN` (solar offset). Wind direction accepts compass points and is averaged on the circle.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted, running timers (TON/TOF/TP) with a countdown and progress bar. Outputs can be forced (held) and released; forces are not saved.
 - **Online tuning:** in online mode a double click opens a block's properties, input constants can be clicked directly. Changes to logic blocks are applied without restart (timers, ramps and latches keep their state) and saved immediately; I/O blocks restart the plan.
@@ -97,6 +97,7 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | Wire | drag from output to input (or vice versa) |
 | Move a wire segment | select the wire, drag the grip on the segment (double-click = automatic); a branched wire can be dragged past nearer targets, they branch off along the way |
 | Properties | double click or Enter |
+| Label an area of the sheet | library → "Area", double click to set the title, drag the bottom-right corner to resize |
 | Rename block id | properties → click the id below the title |
 | Negate BOOL input | double click on the input |
 | Pan | two-finger scroll on a touchpad, middle mouse button or Space + drag |

@@ -2,7 +2,7 @@
 
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, commentLines, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, subtitle, VAR_BAR } from "../model/geometry";
+import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { formatValue, missingEntity, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
@@ -40,6 +40,29 @@ function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
       ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
       <rect class="note-bg" width=${w} height=${h} rx="4"></rect>
       <text class="note-text">${lines.map((l, i) => svg`<tspan x="10" y=${20 + i * 14}>${l}</tspan>`)}</text>
+    </g>`;
+}
+
+/**
+ * Area (FRAME): transparent box with a large title to label a part of the sheet. Only the title band
+ * and the border take the pointer, so blocks inside stay clickable and a marquee can start inside.
+ */
+export function renderFrame(b: BlockData, selected: boolean, size?: { w: number; h: number }): SVGTemplateResult {
+  const { w, h } = size ?? frameSize(b.params);
+  const title = (b.comment ?? "").split(/\r?\n/)[0].trim();
+  return svg`
+    <g class="block frame ${selected ? "selected" : ""} ${title ? "" : "empty-frame"}" data-id=${b.id} data-type=${FRAME}
+       transform="translate(${b.x} ${b.y})">
+      <title>${title || t("Area")} – ${t("drag at the title or border, double-click: edit")}</title>
+      <rect class="frame-bg" width=${w} height=${h} rx="10"></rect>
+      <rect class="frame-hit" width=${w} height=${h} rx="10"></rect>
+      <rect class="frame-title-hit" width=${w} height=${FRAME_TITLE} rx="10"></rect>
+      <text class="frame-title" x="14" y="26">${title || t("Area – double-click to name")}</text>
+      ${selected
+        ? svg`<g class="frame-grip" data-frameresize=${b.id}><title>${t("Drag: resize")}</title>
+            <rect x=${w - 14} y=${h - 14} width="18" height="18" fill="transparent"></rect>
+            <path d="M${w - 10} ${h - 2} L${w - 2} ${h - 10} M${w - 5} ${h - 2} L${w - 2} ${h - 5}"></path></g>`
+        : ""}
     </g>`;
 }
 
@@ -86,6 +109,7 @@ export function renderBlock(
   link?: { label: string; ok: boolean },
 ): SVGTemplateResult {
   if (b.type === NOTE) return renderNote(b, selected);
+  if (b.type === FRAME) return renderFrame(b, selected);
   if (entry?.category === "ref") return renderRef(b, entry, selected, link);
   const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";

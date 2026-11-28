@@ -1,7 +1,7 @@
 /** Mutable plan state + undoable commands. No DOM, no rendering. */
 
 import { t } from "../i18n";
-import { blockRect, intersects, type Rect } from "./geometry";
+import { blockRect, containsRect, FRAME, intersects, type Rect } from "./geometry";
 import type { RefRename } from "./sheets";
 import { planDiff, planHash, StoredCommand, type StoredStep, type UndoStore } from "./undo-store";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
@@ -63,7 +63,11 @@ export class PlanModel {
 
   blocksIn(rect: Rect): string[] {
     return this.plan.blocks
-      .filter((b) => intersects(rect, blockRect(b, this.catalog.get(b.type))))
+      .filter((b) => {
+        const r = blockRect(b, this.catalog.get(b.type));
+        // an area (FRAME) only when it lies completely inside, so a marquee within it picks its blocks
+        return b.type === FRAME ? containsRect(rect, r) : intersects(rect, r);
+      })
       .map((b) => b.id);
   }
 

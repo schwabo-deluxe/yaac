@@ -37,6 +37,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
         "ports": {"width": "Breite der Notiz in Pixel"},
     },
+    "FRAME": {
+        "title": "Bereich",
+        "text": 'Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. "Außentemperatur"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Die Engine ignoriert den Baustein.',
+        "ports": {"width": "Breite des Bereichs in Pixel", "height": "Höhe des Bereichs in Pixel"},
+    },
     "REF_OUT_REAL": {
         "title": "Seitenverweis Ausgang (Zahl)",
         "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",

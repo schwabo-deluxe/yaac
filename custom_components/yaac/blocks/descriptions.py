@@ -43,6 +43,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Comment on the canvas. The text is the block's comment field; the engine ignores the block.",
         "ports": {"width": "Width of the note in pixels"},
     },
+    "FRAME": {
+        "title": "Area",
+        "text": 'Transparent frame with a large title to label a part of a sheet (e.g. "Outdoor temperature"). The title is the block\'s comment field; drag the frame by its title or border, resize it at the bottom right corner. The engine ignores the block.',
+        "ports": {"width": "Width of the area in pixels", "height": "Height of the area in pixels"},
+    },
     "REF_OUT_REAL": {
         "title": "Page reference out (number)",
         "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",

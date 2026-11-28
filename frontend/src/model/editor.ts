@@ -7,6 +7,8 @@ import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
   blockObstacles,
+  FRAME,
+  frameSize,
   GRID,
   nearestOnPolyline,
   normalizeRect,
@@ -56,6 +58,8 @@ export type Target =
   | { kind: "refjump"; id: string }
   /** +/− button of a variadic block: set the input count to ``n``. */
   | { kind: "inputs"; id: string; n: number }
+  /** Corner grip of a selected area (FRAME): drag resizes it. */
+  | { kind: "frameresize"; id: string }
   | { kind: "canvas" };
 
 export interface LayoutLine {
@@ -101,6 +105,7 @@ type Gesture =
   | { kind: "pan"; last: Point }
   | { kind: "move"; start: Point; dx: number; dy: number; ids: string[] }
   | { kind: "marquee"; start: Point; end: Point; additive: boolean }
+  | { kind: "resize"; id: string; start: Point; w0: number; h0: number; w: number; h: number }
   | { kind: "wirePress"; key: string; start: Point; alt: boolean }
   | { kind: "bus"; net: string; start: Point; x0: number; x: number }
   | { kind: "lane"; key: string; start: Point; y0: number; y: number }
@@ -170,6 +175,12 @@ export class Editor {
     return g.kind === "move" ? { ids: new Set(g.ids), dx: g.dx, dy: g.dy } : null;
   }
 
+  /** Size of the area (FRAME) being resized. */
+  get frameResize(): { id: string; w: number; h: number } | null {
+    const g = this.gesture;
+    return g.kind === "resize" ? { id: g.id, w: g.w, h: g.h } : null;
+  }
+
   /** Marquee rectangle in world coordinates. */
   get marquee(): Rect | null {
     const g = this.gesture;
@@ -232,7 +243,9 @@ export class Editor {
    */
   arrange(): { name: string; i: number; n: number } | null {
     const sel = this.selection.list();
-    const blocks = sel.length >= 2 ? this.blocks.filter((b) => this.selection.has(b.id)) : this.blocks;
+    // areas (FRAME) stay where they are
+    const picked = this.blocks.filter((b) => b.type !== FRAME && this.selection.has(b.id));
+    const blocks = picked.length >= 2 ? picked : this.blocks.filter((b) => b.type !== FRAME);
     const ids = blocks.map((b) => b.id);
     let st = this.arrangeState;
     if (!st || st.key !== this.posKey(ids)) {
@@ -470,6 +483,15 @@ export class Editor {
       this.emit();
       return;
     }
+    if (target.kind === "frameresize") {
+      const b = this.model.block(target.id);
+      if (b) {
+        const { w, h } = frameSize(b.params);
+        this.gesture = { kind: "resize", id: b.id, start: p, w0: w, h0: h, w, h };
+      }
+      this.emit();
+      return;
+    }
     if (target.kind === "junction") {
       const j = this.layout().junctions.find((x) => x.net === target.net);
       if (j) this.gesture = { kind: "bus", net: target.net, start: p, x0: j.x, x: j.x };
@@ -499,6 +521,9 @@ export class Editor {
       g.dy = snap((p.y - g.start.y) / this.viewport.scale);
     } else if (g.kind === "marquee") {
       g.end = p;
+    } else if (g.kind === "resize") {
+      g.w = Math.max(80, snap(g.w0 + (p.x - g.start.x) / this.viewport.scale));
+      g.h = Math.max(60, snap(g.h0 + (p.y - g.start.y) / this.viewport.scale));
     } else if (g.kind === "wire") {
       g.cursor = p;
       g.moved ||= Math.hypot(p.x - g.start.x, p.y - g.start.y) > 3;
@@ -528,6 +553,9 @@ export class Editor {
       if (g.y !== g.y0) this.history.run(new SetWireCoord(g.key, "y", g.y));
     } else if (g.kind === "side") {
       if (g.x !== g.x0) this.history.run(new SetWireCoord(g.key, g.side === "a" ? "xa" : "xb", g.x));
+    } else if (g.kind === "resize") {
+      const b = this.model.block(g.id);
+      if (b && (g.w !== g.w0 || g.h !== g.h0)) this.updateBlock(g.id, { params: { ...b.params, width: g.w, height: g.h } });
     } else if (g.kind === "move" && (g.dx || g.dy)) {
       this.history.run(new MoveBlocks(g.ids, g.dx, g.dy));
     } else if (g.kind === "marquee") {

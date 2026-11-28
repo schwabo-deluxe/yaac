@@ -737,6 +737,49 @@
   }
  },
  {
+  "type": "FRAME",
+  "category": "note",
+  "symbol": "▭",
+  "color": "#e6c34a",
+  "retain": false,
+  "doc": "Transparent area with a large title (the ``comment``) to label a part of a sheet.",
+  "title": "Area",
+  "desc": "Transparent frame with a large title to label a part of a sheet (e.g. \"Outdoor temperature\"). The title is the block's comment field; drag the frame by its title or border, resize it at the bottom right corner. The engine ignores the block.",
+  "port_desc": {
+   "width": "Width of the area in pixels",
+   "height": "Height of the area in pixels"
+  },
+  "i18n": {
+   "de": {
+    "title": "Bereich",
+    "desc": "Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. \"Außentemperatur\"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Die Engine ignoriert den Baustein.",
+    "port_desc": {
+     "width": "Breite des Bereichs in Pixel",
+     "height": "Höhe des Bereichs in Pixel"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {},
+  "params": {
+   "width": 400,
+   "height": 240
+  },
+  "input_defaults": {},
+  "meta": {
+   "width": {
+    "unit": "px",
+    "min": 80,
+    "max": 4000
+   },
+   "height": {
+    "unit": "px",
+    "min": 60,
+    "max": 4000
+   }
+  }
+ },
+ {
   "type": "F_TRIG",
   "category": "timer",
   "symbol": "F_TRIG",

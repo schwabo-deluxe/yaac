@@ -328,8 +328,9 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.renderExpose()}
           ${this.renderHand()}
           ${this.renderRetain()}
-          <h3>${e.type === "NOTE" ? t("Text") : t("Comment")}</h3>
-          <textarea rows=${e.type === "NOTE" ? 6 : 2} placeholder=${e.type === "NOTE" ? t("Text of the note") : t("Shown below the block")} .value=${this.comment}
+          <h3>${e.type === "NOTE" ? t("Text") : e.type === "FRAME" ? t("Title") : t("Comment")}</h3>
+          <textarea rows=${e.type === "NOTE" ? 6 : 2}
+            placeholder=${e.type === "NOTE" ? t("Text of the note") : e.type === "FRAME" ? t("e.g. Outdoor temperature") : t("Shown below the block")} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
         </div>
         <footer>

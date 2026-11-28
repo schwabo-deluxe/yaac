@@ -45,6 +45,18 @@ export function inputsOf(entry: CatalogEntry | undefined, params: Record<string,
 export const VAR_BAR = 14;
 
 export const NOTE = "NOTE";
+export const FRAME = "FRAME";
+/** Height of the title band of an area (FRAME): drag handle and text. */
+export const FRAME_TITLE = 36;
+
+/** Size of an area (FRAME) from its ``width`` / ``height`` params, snapped to the grid. */
+export function frameSize(params: Record<string, Value>): { w: number; h: number } {
+  const num = (v: Value | undefined, d: number) => (typeof v === "number" ? v : d);
+  return {
+    w: snap(Math.min(4000, Math.max(80, num(params.width, 400))), GRID),
+    h: snap(Math.min(4000, Math.max(60, num(params.height, 240))), GRID),
+  };
+}
 const NOTE_PAD = 10;
 const NOTE_LINE = 14;
 const NOTE_CHAR = 6.4;
@@ -95,6 +107,7 @@ export function noteSize(params: Record<string, Value>, text: string | undefined
 export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {
   if (!entry) return { w: MIN_WIDTH, h: HEADER + ROW };
   if (entry.type === NOTE) return noteSize(params, text);
+  if (entry.type === FRAME) return frameSize(params);
   if (entry.category === "ref") return { w: 6 * GRID, h: 2 * ROW };
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
@@ -245,6 +258,7 @@ const HALO_HIT = 60;
 
 /** Body and label area of a block as obstacles for the router. */
 export function blockObstacles(b: BlockData, entry: CatalogEntry | undefined): Obstacle[] {
+  if (b.type === FRAME) return []; // areas lie behind everything, wires and blocks may cross them
   const { w, h } = blockSize(entry, b.params, b.comment);
   const out: Obstacle[] = [{ x: b.x, y: b.y, w, h, hit: BLOCK_HIT }];
   if (b.type === NOTE) return out;
@@ -895,6 +909,11 @@ export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = COR
 
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
   return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+}
+
+/** ``inner`` lies completely inside ``outer``. */
+export function containsRect(outer: Rect, inner: Rect): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
 }
 
 export function intersects(a: Rect, b: Rect): boolean {

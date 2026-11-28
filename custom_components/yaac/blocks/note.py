@@ -14,3 +14,17 @@ class Note(Block):
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {}
+
+
+@register("FRAME", "note", "▭")
+class Frame(Block):
+    """Transparent area with a large title (the ``comment``) to label a part of a sheet."""
+
+    params = {"width": 400, "height": 240}
+    meta = {
+        "width": {"unit": "px", "min": 80, "max": 4000},
+        "height": {"unit": "px", "min": 60, "max": 4000},
+    }
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        return {}
