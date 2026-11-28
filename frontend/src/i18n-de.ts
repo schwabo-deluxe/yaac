@@ -257,4 +257,13 @@ export const DE: Record<string, string> = {
   "Rename group": "Gruppe umbenennen",
   "Import JSON…": "JSON importieren…",
   "{name} (copy)": "{name} (Kopie)",
+  "Home Assistant log entries about entities of this plan": "Einträge im Home-Assistant-Log zu Entitäten dieses Plans",
+  "HA log for this plan": "HA-Log zu diesem Plan",
+  "Load the log again": "Log neu laden",
+  "Refresh": "Aktualisieren",
+  "Mark as read": "Als gelesen markieren",
+  "Close": "Schließen",
+  "Click to select the block": "Klicken wählt den Baustein aus",
+  "{n}×": "{n}×",
+  "Warnings and errors since the last Home Assistant start that name an entity of this plan.": "Warnungen und Fehler seit dem letzten Home-Assistant-Start, die eine Entität dieses Plans nennen.",
 };

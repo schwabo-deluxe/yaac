@@ -83,6 +83,8 @@ The navigator on the left shows **group ▸ plan ▸ sheets**. The group is set 
 
 Drag a plan onto another group to move it (or onto "new group" at the bottom). Right-click a plan for open, rename (also double-click), settings, copy, export, enable/disable and delete; right-click a group for a new plan in it or to rename the group; right-click the empty area for a new plan or import. Renaming and moving do not restart a running plan.
 
+**HA log:** when Home Assistant logged warnings or errors naming an entity of the open plan (e.g. a rejected setpoint), a warning sign appears at the top right of the canvas. Click it for the entries; clicking an entry selects the block using that entity.
+
 Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) publishes a value under a name, every `REF_IN` (`|>---`) with the same name receives it. A name may have only one `REF_OUT`. If no source is running, the input is invalid.
 
 ## Development

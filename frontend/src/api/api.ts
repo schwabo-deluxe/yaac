@@ -1,4 +1,5 @@
 /** Backend interface: real (hass.callWS) and in-memory mock share this contract. */
+import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
@@ -23,6 +24,8 @@ export interface YaacApi {
   /** Page references of all saved plans. */
   refs(): Promise<RefInfo[]>;
   snippets(): Promise<SnippetData[]>;
+  /** Warnings and errors of the HA log (``system_log/list``). */
+  systemLog(): Promise<LogEntry[]>;
   saveSnippet(s: SnippetData): Promise<SnippetData>;
   deleteSnippet(id: string): Promise<void>;
   getPlan(id: string): Promise<PlanData>;
@@ -79,6 +82,9 @@ export class HassApi implements YaacApi {
   }
   refs() {
     return this.ws<RefInfo[]>({ type: "yaac/refs" });
+  }
+  systemLog() {
+    return this.ws<LogEntry[]>({ type: "system_log/list" });
   }
   snippets() {
     return this.ws<SnippetData[]>({ type: "yaac/snippets/list" });

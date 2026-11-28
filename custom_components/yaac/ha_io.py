@@ -43,7 +43,9 @@ class HassIO:
         return async_track_state_change_event(self.hass, [entity_id], changed)
 
     def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None:
-        call = service_for(entity_id, service, port_type, value)
+        state = self.hass.states.get(entity_id)
+        limits = value_limits(entity_id, dict(state.attributes) if state else {})
+        call = service_for(entity_id, service, port_type, value, limits)
         if call is None:
             _LOGGER.warning("yaac: no service to write %s to %s", value, entity_id)
             return
@@ -184,10 +186,52 @@ class HassIO:
             _LOGGER.warning("yaac: %s.%s %s failed: %s", domain, name, data, err)
 
 
+Limits = tuple[float | None, float | None]
+
+#: attributes holding the accepted value range per domain
+LIMIT_ATTRS = {
+    "climate": ("min_temp", "max_temp"),
+    "number": ("min", "max"),
+    "input_number": ("min", "max"),
+}
+
+
+def value_limits(entity_id: str, attributes: dict[str, Any]) -> Limits:
+    """Accepted range of a number/climate entity from its attributes (None = open)."""
+    keys = LIMIT_ATTRS.get(entity_id.partition(".")[0])
+    if keys is None:
+        return None, None
+
+    def num(key: str) -> float | None:
+        try:
+            return float(attributes[key])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    return num(keys[0]), num(keys[1])
+
+
+def clamp(value: float, limits: Limits) -> float:
+    lo, hi = limits
+    if lo is not None and value < lo:
+        return lo
+    if hi is not None and value > hi:
+        return hi
+    return value
+
+
 def service_for(
-    entity_id: str, service: str, port_type: PortType, value: Value
+    entity_id: str,
+    service: str,
+    port_type: PortType,
+    value: Value,
+    limits: Limits = (None, None),
 ) -> tuple[str, str, dict[str, Any]] | None:
-    """Pick the service call for writing ``value`` to ``entity_id``."""
+    """Pick the service call for writing ``value`` to ``entity_id``.
+
+    Numbers written to climate/number/input_number are clamped to ``limits`` (the entity's
+    accepted range), so e.g. a frost setpoint of 7 °C becomes the thermostat's minimum.
+    """
     data: dict[str, Any] = {"entity_id": entity_id}
     if service:
         domain, _, name = service.partition(".")
@@ -196,9 +240,9 @@ def service_for(
         return domain, name, {**data, "value": value}
     domain = entity_id.partition(".")[0]
     if domain == "climate" and port_type is PortType.REAL:
-        return domain, "set_temperature", {**data, "temperature": float(value or 0)}
+        return domain, "set_temperature", {**data, "temperature": clamp(float(value or 0), limits)}
     if domain in SET_VALUE_DOMAINS:
-        return domain, "set_value", {**data, "value": float(value or 0)}
+        return domain, "set_value", {**data, "value": clamp(float(value or 0), limits)}
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:
         return domain, "turn_on" if value else "turn_off", data
     return None

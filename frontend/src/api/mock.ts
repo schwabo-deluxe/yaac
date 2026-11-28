@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { LogEntry } from "../model/halog";
 import type { SnippetData } from "../model/types";
 import { planRefs } from "../model/sheets";
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
@@ -57,6 +58,22 @@ export class MockApi implements YaacApi {
   }
 
   private snips = new Map<string, SnippetData>();
+  /** Simulated HA log; tests and the dev page may replace it. */
+  log: LogEntry[] = [
+    {
+      name: "custom_components.yaac.ha_io", level: "WARNING", source: ["custom_components/yaac/ha_io.py", 184],
+      message: ["yaac: input_number.set_value {'entity_id': 'input_number.yaac_test_out', 'value': 120.0} failed: Invalid value 120.0 (range 0 - 100)"],
+      timestamp: Date.now() / 1000 - 300, first_occurred: Date.now() / 1000 - 900, count: 3, exception: "",
+    },
+    {
+      name: "homeassistant.components.sensor", level: "ERROR", source: ["components/sensor/__init__.py", 700],
+      message: ["Entity sensor.other_room is using native unit of measurement 'C' which is not a valid unit"],
+      timestamp: Date.now() / 1000 - 60, count: 1, exception: "",
+    },
+  ];
+  async systemLog() {
+    return structuredClone(this.log);
+  }
   async snippets() {
     const own = [...this.snips.values()].sort((a, b) => a.name.localeCompare(b.name));
     return [...structuredClone(BUILTIN_SNIPPETS), ...own];

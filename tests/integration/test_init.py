@@ -241,6 +241,36 @@ def test_service_for() -> None:
     assert service_for("x.y", "bad", PortType.REAL, 1) is None
 
 
+def test_write_clamped_to_entity_range() -> None:
+    from custom_components.yaac.ha_io import value_limits
+
+    lim = value_limits("climate.x", {"min_temp": 10, "max_temp": "24"})
+    assert lim == (10.0, 24.0)
+    assert service_for("climate.x", "", PortType.REAL, 7, lim)[2]["temperature"] == 10.0  # type: ignore[index]
+    assert service_for("climate.x", "", PortType.REAL, 30, lim)[2]["temperature"] == 24.0  # type: ignore[index]
+    assert service_for("climate.x", "", PortType.REAL, 21.5, lim)[2]["temperature"] == 21.5  # type: ignore[index]
+    lim = value_limits("input_number.x", {"min": 0, "max": 100})
+    assert service_for("input_number.x", "", PortType.REAL, -5, lim)[2]["value"] == 0.0  # type: ignore[index]
+    assert value_limits("climate.x", {}) == (None, None)
+    assert value_limits("sensor.x", {"min": 1}) == (None, None)
+    assert service_for("number.x", "", PortType.REAL, 500)[2]["value"] == 500.0  # type: ignore[index]
+
+
+async def test_climate_write_uses_entity_range(hass: HomeAssistant) -> None:
+    calls: list[dict[str, Any]] = []
+
+    async def record(call: Any) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("climate", "set_temperature", record)
+    hass.states.async_set("climate.t", "heat", {"min_temp": 10, "max_temp": 24, "temperature": 20})
+    from custom_components.yaac.ha_io import HassIO
+
+    HassIO(hass).write("climate.t", "", PortType.REAL, 7)
+    await hass.async_block_till_done()
+    assert calls == [{"entity_id": "climate.t", "temperature": 10.0}]
+
+
 async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     from custom_components.yaac.engine.series import SeriesRequest
     from custom_components.yaac.ha_io import HassIO

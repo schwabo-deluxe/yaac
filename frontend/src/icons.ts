@@ -23,6 +23,7 @@ const PATHS: Record<string, string> = {
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   upload: "M12 16V5M7 10l5-5 5 5M5 20h14",
   play: "M7 4v16l13-8z",
+  warning: "M12 3 2 20h20zM12 10v4.5M12 17.2v.3",
   edit: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
   logo:"M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5v7H14",
 };
