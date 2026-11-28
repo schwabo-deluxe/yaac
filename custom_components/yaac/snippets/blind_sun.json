@@ -1,0 +1,231 @@
+{
+  "name": "Blind by solar radiation",
+  "desc": "Strong sun on the facade (radiation, elevation, azimuth window) → shade; clouds are debounced",
+  "i18n": {
+    "de": {
+      "name": "Beschattung nach Sonneneinstrahlung",
+      "desc": "Starke Sonne auf der Fassade (Einstrahlung, Sonnenhöhe, Azimut-Fenster) → beschatten; Wolken werden entprellt",
+      "comments": {
+        "rad": "Sonneneinstrahlung in W/m² (sensor.*)",
+        "hyst": "Sonnig über 300 W/m², aus unter 200",
+        "ton": "10 min sonnig",
+        "tof": "20 min unten bleiben, auch bei Wolken",
+        "elev": "Sonne höher als 10°",
+        "az1": "Fassadenfenster: Azimut von 90° …",
+        "az2": "… bis 270° (Südfassade)",
+        "out": "Beschatten (input_boolean.*, switch.* oder Skript)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "rad",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Solar radiation in W/m² (sensor.*)"
+    },
+    {
+      "id": "hyst",
+      "type": "HYST",
+      "x": 180,
+      "y": 0,
+      "params": {
+        "HIGH": 300,
+        "LOW": 200
+      },
+      "comment": "Sunny above 300 W/m², off below 200"
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 340,
+      "y": 0,
+      "params": {
+        "PT": 600
+      },
+      "comment": "Sunny for 10 min"
+    },
+    {
+      "id": "tof",
+      "type": "TOF",
+      "x": 500,
+      "y": 0,
+      "params": {
+        "PT": 1200
+      },
+      "comment": "Stay down 20 min through clouds"
+    },
+    {
+      "id": "sun",
+      "type": "SUN",
+      "x": 0,
+      "y": 160,
+      "params": {}
+    },
+    {
+      "id": "elev",
+      "type": "GT",
+      "x": 340,
+      "y": 140,
+      "params": {
+        "IN2": 10
+      },
+      "comment": "Sun higher than 10°"
+    },
+    {
+      "id": "az1",
+      "type": "GT",
+      "x": 340,
+      "y": 230,
+      "params": {
+        "IN2": 90
+      },
+      "comment": "Facade window: azimuth from 90° …"
+    },
+    {
+      "id": "az2",
+      "type": "LT",
+      "x": 340,
+      "y": 320,
+      "params": {
+        "IN2": 270
+      },
+      "comment": "… to 270° (south facade)"
+    },
+    {
+      "id": "all",
+      "type": "AND",
+      "x": 680,
+      "y": 80,
+      "params": {
+        "n_inputs": 4
+      }
+    },
+    {
+      "id": "out",
+      "type": "OUT_BOOL",
+      "x": 860,
+      "y": 80,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Shade (input_boolean.*, switch.* or script)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "rad",
+        "OUT"
+      ],
+      "to": [
+        "hyst",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "hyst",
+        "Q"
+      ],
+      "to": [
+        "ton",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ton",
+        "Q"
+      ],
+      "to": [
+        "tof",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sun",
+        "ELEV"
+      ],
+      "to": [
+        "elev",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sun",
+        "AZ"
+      ],
+      "to": [
+        "az1",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sun",
+        "AZ"
+      ],
+      "to": [
+        "az2",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "tof",
+        "Q"
+      ],
+      "to": [
+        "all",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "elev",
+        "OUT"
+      ],
+      "to": [
+        "all",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "az1",
+        "OUT"
+      ],
+      "to": [
+        "all",
+        "IN3"
+      ]
+    },
+    {
+      "from": [
+        "az2",
+        "OUT"
+      ],
+      "to": [
+        "all",
+        "IN4"
+      ]
+    },
+    {
+      "from": [
+        "all",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

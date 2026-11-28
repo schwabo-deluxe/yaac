@@ -1,0 +1,317 @@
+{
+  "name": "Manual change → pause automatic",
+  "desc": "Thermostat setpoint differs from the automatic by > 0.3 K for 15 min → hold it for 4 h",
+  "i18n": {
+    "de": {
+      "name": "Manuelle Änderung → Automatik pausieren",
+      "desc": "Thermostat-Sollwert weicht 15 min um > 0,3 K von der Automatik ab → 4 h halten",
+      "comments": {
+        "act": "Aktueller Sollwert des Thermostats (climate.*, Attribut temperature)",
+        "auto": "Automatik-Sollwert (input_number.* oder durch eigene Logik ersetzen)",
+        "ton": "Abweichung 15 min stabil (länger als der Schreibabstand)",
+        "hold": "Handeingriff → Pause",
+        "tout": "Pause 4 h",
+        "rst": "Reset: Ende der Pause, IN2 = optionaler externer Reset",
+        "sel": "Pause → manuellen Sollwert halten",
+        "out": "Thermostat-Sollwert (climate.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "act",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "attribute": "temperature"
+      },
+      "comment": "Current setpoint of the thermostat (climate.*, attribute temperature)"
+    },
+    {
+      "id": "auto",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 140,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Automatic setpoint (input_number.* or replace with your own logic)"
+    },
+    {
+      "id": "dev",
+      "type": "SUB",
+      "x": 180,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "hi",
+      "type": "GT",
+      "x": 340,
+      "y": 20,
+      "params": {
+        "IN2": 0.3
+      }
+    },
+    {
+      "id": "lo",
+      "type": "LT",
+      "x": 340,
+      "y": 120,
+      "params": {
+        "IN2": -0.3
+      }
+    },
+    {
+      "id": "dif",
+      "type": "OR",
+      "x": 500,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 660,
+      "y": 60,
+      "params": {
+        "PT": 900
+      },
+      "comment": "Deviation stable for 15 min (longer than the write interval)"
+    },
+    {
+      "id": "trg",
+      "type": "R_TRIG",
+      "x": 820,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "hold",
+      "type": "RS",
+      "x": 980,
+      "y": 60,
+      "params": {},
+      "comment": "Manual change → pause"
+    },
+    {
+      "id": "tout",
+      "type": "TON",
+      "x": 980,
+      "y": 220,
+      "params": {
+        "PT": 14400
+      },
+      "comment": "Pause 4 h"
+    },
+    {
+      "id": "rst",
+      "type": "OR",
+      "x": 820,
+      "y": 220,
+      "params": {},
+      "comment": "Reset: end of the pause, IN2 = optional external reset"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 1140,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 1300,
+      "y": 0,
+      "params": {},
+      "comment": "Pause → keep the manual setpoint"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 1500,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "deadband": 0.1
+      },
+      "comment": "Thermostat setpoint (climate.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "auto",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "dev",
+        "OUT"
+      ],
+      "to": [
+        "hi",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "dev",
+        "OUT"
+      ],
+      "to": [
+        "lo",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "hi",
+        "OUT"
+      ],
+      "to": [
+        "dif",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "lo",
+        "OUT"
+      ],
+      "to": [
+        "dif",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "dif",
+        "OUT"
+      ],
+      "to": [
+        "ton",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ton",
+        "Q"
+      ],
+      "to": [
+        "trg",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "trg",
+        "Q"
+      ],
+      "to": [
+        "hold",
+        "S"
+      ]
+    },
+    {
+      "from": [
+        "hold",
+        "Q1"
+      ],
+      "to": [
+        "tout",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tout",
+        "Q"
+      ],
+      "to": [
+        "rst",
+        "IN1"
+      ],
+      "delay": true
+    },
+    {
+      "from": [
+        "rst",
+        "OUT"
+      ],
+      "to": [
+        "hold",
+        "R1"
+      ]
+    },
+    {
+      "from": [
+        "hold",
+        "Q1"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "auto",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

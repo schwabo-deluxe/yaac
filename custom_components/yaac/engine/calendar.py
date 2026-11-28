@@ -137,8 +137,10 @@ def occurrences(points: list[Point], start: date, n_days: int) -> Iterator[tuple
 # -- sun ----------------------------------------------------------------------
 
 
-def sun_elevation(ts: float, lat: float, lon: float) -> float:
-    """Sun elevation in degrees (low-precision almanac, ~0.1°)."""
+def sun_position(ts: float, lat: float, lon: float) -> tuple[float, float]:
+    """(elevation, azimuth) in degrees; azimuth from north clockwise (90 = east, 180 = south).
+
+    Low-precision almanac, ~0.1°."""
     d = ts / 86400.0 + 2440587.5 - 2451545.0
     g = math.radians((357.529 + 0.98560028 * d) % 360)
     q = (280.459 + 0.98564736 * d) % 360
@@ -150,7 +152,14 @@ def sun_elevation(ts: float, lat: float, lon: float) -> float:
     ha = math.radians(gmst * 15 + lon) - ra
     phi = math.radians(lat)
     s = math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(ha)
-    return math.degrees(math.asin(max(-1.0, min(1.0, s))))
+    elev = math.degrees(math.asin(max(-1.0, min(1.0, s))))
+    az = math.atan2(-math.sin(ha), math.tan(dec) * math.cos(phi) - math.sin(phi) * math.cos(ha))
+    return elev, math.degrees(az) % 360
+
+
+def sun_elevation(ts: float, lat: float, lon: float) -> float:
+    """Sun elevation in degrees (low-precision almanac, ~0.1°)."""
+    return sun_position(ts, lat, lon)[0]
 
 
 def sun_events(day: date, lat: float, lon: float) -> tuple[float | None, float | None]:

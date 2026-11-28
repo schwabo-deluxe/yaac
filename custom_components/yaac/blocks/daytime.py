@@ -117,15 +117,16 @@ class Schedule(_Daytime):
 
 @register("SUN", "timer", "SONNE")
 class Sun(_Daytime):
-    """DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation."""
+    """DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation,
+    AZ = azimuth (0 = north, 90 = east, 180 = south, 270 = west)."""
 
-    outputs = {"DAY": B, "ELEV": R, "RISE": R, "SET": R}
+    outputs = {"DAY": B, "ELEV": R, "AZ": R, "RISE": R, "SET": R}
     params = {"RISE_OFFSET_MIN": 0.0, "SET_OFFSET_MIN": 0.0, "step_s": 300.0}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         now = self.now()
         lat, lon = cal.SITE.lat, cal.SITE.lon
-        elev = cal.sun_elevation(now, lat, lon)
+        elev, az = cal.sun_position(now, lat, lon)
         rise, sett = cal.sun_events(cal.local(now).date(), lat, lon)
         r_off = float(self.p.get("RISE_OFFSET_MIN") or 0) * 60
         s_off = float(self.p.get("SET_OFFSET_MIN") or 0) * 60
@@ -139,4 +140,10 @@ class Sun(_Daytime):
             edges = [t for t in (a, b) if now < t < float("inf")]
         step = max(float(self.p.get("step_s") or 300), 10.0)
         self.wake_at(now, min([now + step - (now % step), *edges]))
-        return {"DAY": day, "ELEV": round(elev, 2), "RISE": _hours(rise), "SET": _hours(sett)}
+        return {
+            "DAY": day,
+            "ELEV": round(elev, 2),
+            "AZ": round(az, 1),
+            "RISE": _hours(rise),
+            "SET": _hours(sett),
+        }

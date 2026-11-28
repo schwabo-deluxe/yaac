@@ -1,0 +1,148 @@
+{
+  "name": "Presence → comfort/eco",
+  "desc": "Someone home → comfort setpoint, 30 min after the last person left → eco",
+  "i18n": {
+    "de": {
+      "name": "Anwesenheit → Komfort/Eco",
+      "desc": "Jemand zu Hause → Komfort-Sollwert, 30 min nachdem die letzte Person gegangen ist → Eco",
+      "comments": {
+        "p1": "Person 1 (person.*), zu Hause = wahr",
+        "p2": "Person 2 (person.*), zu Hause = wahr",
+        "run": "Nachlauf 30 min, nachdem die letzte Person gegangen ist",
+        "sel": "IN0 = Eco, IN1 = Komfort (°C)",
+        "out": "Sollwert (climate.* oder input_number.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "match": "home"
+      },
+      "comment": "Person 1 (person.*), home = true"
+    },
+    {
+      "id": "p2",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 120,
+      "params": {
+        "entity_id": "",
+        "match": "home"
+      },
+      "comment": "Person 2 (person.*), home = true"
+    },
+    {
+      "id": "any",
+      "type": "OR",
+      "x": 200,
+      "y": 40,
+      "params": {}
+    },
+    {
+      "id": "run",
+      "type": "TOF",
+      "x": 360,
+      "y": 40,
+      "params": {
+        "PT": 1800
+      },
+      "comment": "Run-on 30 min after the last person left"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 520,
+      "y": 40,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 680,
+      "y": 0,
+      "params": {
+        "IN0": 18,
+        "IN1": 21
+      },
+      "comment": "IN0 = eco, IN1 = comfort (°C)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 880,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Setpoint (climate.* or input_number.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "p1",
+        "OUT"
+      ],
+      "to": [
+        "any",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "p2",
+        "OUT"
+      ],
+      "to": [
+        "any",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "any",
+        "OUT"
+      ],
+      "to": [
+        "run",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "run",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

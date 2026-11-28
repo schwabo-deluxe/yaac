@@ -2415,17 +2415,18 @@
   "category": "timer",
   "symbol": "SONNE",
   "color": "#e91e63",
-  "doc": "DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation.",
+  "doc": "DAY is true from sunrise to sunset (each shifted by minutes); ELEV = sun elevation,",
   "title": "Sun",
   "desc": "Position of the sun at the Home Assistant location. DAY is true between sunrise and sunset, each shifted by its offset (negative = earlier).",
   "port_desc": {
    "DAY": "True between sunrise and sunset (with offsets)",
    "ELEV": "Sun elevation in degrees (negative = below the horizon)",
+   "AZ": "Sun azimuth in degrees: 0 = north, 90 = east, 180 = south, 270 = west",
    "RISE": "Today's sunrise in hours (6.5 = 06:30)",
    "SET": "Today's sunset in hours",
    "RISE_OFFSET_MIN": "Sunrise offset in minutes",
    "SET_OFFSET_MIN": "Sunset offset in minutes",
-   "step_s": "Update interval of ELEV in seconds"
+   "step_s": "Update interval of ELEV/AZ in seconds"
   },
   "i18n": {
    "de": {
@@ -2434,11 +2435,12 @@
     "port_desc": {
      "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
      "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
+     "AZ": "Sonnenazimut in Grad: 0 = Nord, 90 = Ost, 180 = Süd, 270 = West",
      "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
      "SET": "Sonnenuntergang heute in Stunden",
      "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
      "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
-     "step_s": "Aktualisierung von ELEV in Sekunden"
+     "step_s": "Aktualisierung von ELEV/AZ in Sekunden"
     }
    }
   },
@@ -2446,6 +2448,7 @@
   "outputs": {
    "DAY": "BOOL",
    "ELEV": "REAL",
+   "AZ": "REAL",
    "RISE": "REAL",
    "SET": "REAL"
   },

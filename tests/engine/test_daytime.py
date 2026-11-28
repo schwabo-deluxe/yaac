@@ -156,3 +156,15 @@ def test_sun_polar_night() -> None:
     rt, _ = run("SUN", {}, ts(2026, 12, 21, 12))
     assert rt.get_output("b", "DAY") is False
     assert rt.get_output("b", "RISE") is None
+
+
+def test_sun_azimuth() -> None:
+    def az(h: int, m: int) -> float:
+        return cal.sun_position(ts(2026, 6, 21, h, m), 52.52, 13.40)[1]
+
+    assert 175 < az(13, 8) < 185  # solar noon in Berlin (CEST) = south
+    assert 70 < az(8, 0) < 110  # morning: east
+    assert 250 < az(18, 0) < 290  # evening: west
+    cal.configure(lat=52.52, lon=13.40)
+    rt, _ = run("SUN", {}, ts(2026, 6, 21, 13, 8))
+    assert 175 < rt.get_output("b", "AZ") < 185

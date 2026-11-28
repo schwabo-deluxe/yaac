@@ -1,0 +1,160 @@
+"""Built-in snippets: format, languages, validation, no entities, core behavior (FakeClock)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from custom_components.yaac.builtin_snippets import is_builtin_id, load_builtin_snippets
+from custom_components.yaac.engine import calendar as cal
+from custom_components.yaac.engine.clock import FakeClock
+from custom_components.yaac.engine.graph import Plan, validate
+from custom_components.yaac.engine.runtime import Runtime
+
+SNIPPETS = {s["id"]: s for s in load_builtin_snippets()}
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def as_plan(snip: dict[str, Any]) -> Plan:
+    return Plan.from_dict({"id": "p", "blocks": snip["blocks"], "wires": snip["wires"]})
+
+
+def start(name: str, t0: float = 0.0) -> tuple[Runtime, FakeClock]:
+    clock = FakeClock(t0)
+    rt = Runtime(as_plan(SNIPPETS[f"builtin_{name}"]), clock)
+    rt.start()
+    return rt, clock
+
+
+def test_first_batch_present() -> None:
+    assert set(SNIPPETS) == {
+        f"builtin_{n}"
+        for n in (
+            "presence",
+            "window_setback",
+            "manual_override",
+            "blind_sun",
+            "distance_shift",
+            "ventilation",
+        )
+    }
+    assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
+
+
+@pytest.mark.parametrize("sid", sorted(SNIPPETS))
+def test_snippet_valid_and_translated(sid: str) -> None:
+    s = SNIPPETS[sid]
+    assert validate(as_plan(s)) == []
+    assert s["name"] and s["desc"]
+    de = s["i18n"]["de"]
+    assert de["name"] and de["desc"] and de["name"] != s["name"]
+    commented = {b["id"] for b in s["blocks"] if b.get("comment")}
+    assert set(de["comments"]) == commented, "German comment for every commented block"
+    assert all(de["comments"][k] for k in commented)
+
+
+@pytest.mark.parametrize("sid", sorted(SNIPPETS))
+def test_snippet_has_no_entities(sid: str) -> None:
+    for b in SNIPPETS[sid]["blocks"]:
+        if b["type"].startswith(("IN_", "OUT_")) or b["type"] == "FORECAST":
+            assert b["params"].get("entity_id", "") == "", f"{sid}/{b['id']}"
+        assert not b.get("expose") and not b.get("hand")
+
+
+def test_presence() -> None:
+    rt, clock = start("presence")
+    rt.set_input("p2", False)
+    rt.set_input("p1", True)
+    assert rt.get_output("sel") == 21
+    rt.set_input("p1", False)
+    clock.advance(1799)
+    assert rt.get_output("sel") == 21
+    clock.advance(2)
+    assert rt.get_output("sel") == 18
+
+
+def test_window_setback() -> None:
+    rt, clock = start("window_setback")
+    rt.set_input("win", False)
+    assert rt.get_output("sel") == 21
+    rt.set_input("win", True)
+    clock.advance(10)
+    rt.set_input("win", False)  # short airing
+    clock.advance(200)
+    assert rt.get_output("sel") == 21
+    rt.set_input("win", True)
+    clock.advance(31)
+    assert rt.get_output("sel") == 7
+    rt.set_input("win", False)
+    clock.advance(119)
+    assert rt.get_output("sel") == 7
+    clock.advance(2)
+    assert rt.get_output("sel") == 21
+
+
+def test_manual_override() -> None:
+    rt, clock = start("manual_override")
+    rt.set_input("auto", 21.0)
+    rt.set_input("act", 21.0)
+    assert rt.get_output("sel") == 21.0
+    rt.set_input("act", 23.0)  # user turns the thermostat up
+    clock.advance(600)
+    assert rt.get_output("sel") == 21.0  # not yet stable
+    clock.advance(301)
+    assert rt.get_output("sel") == 23.0  # pause: keep the manual value
+    rt.set_input("auto", 20.0)
+    assert rt.get_output("sel") == 23.0
+    clock.advance(4 * 3600)
+    assert rt.get_output("sel") == 20.0  # pause over, automatic again
+
+
+def test_blind_sun() -> None:
+    old = (cal.SITE.tz, cal.SITE.lat, cal.SITE.lon)
+    cal.configure(BERLIN, 48.14, 11.58)
+    try:
+        noon = datetime(2026, 6, 21, 13, 0, tzinfo=BERLIN).timestamp()
+        rt, clock = start("blind_sun", noon)
+        rt.set_input("rad", 600.0)
+        clock.advance(599)
+        assert rt.get_output("all") is False
+        clock.advance(2)
+        assert rt.get_output("all") is True
+        rt.set_input("rad", 100.0)  # cloud
+        clock.advance(1100)
+        assert rt.get_output("all") is True
+        clock.advance(120)
+        assert rt.get_output("all") is False
+        evening = datetime(2026, 6, 21, 20, 30, tzinfo=BERLIN).timestamp()
+        rt.set_input("rad", 600.0)
+        clock.advance(evening - clock.now())  # sun in the west-northwest: outside 90..270
+        assert rt.get_output("sun", "AZ") > 270
+        assert rt.get_output("all") is False
+    finally:
+        cal.SITE.tz, cal.SITE.lat, cal.SITE.lon = old
+
+
+def test_distance_shift() -> None:
+    rt, clock = start("distance_shift")
+    rt.set_input("d1", 2.0)
+    rt.set_input("d2", 300.0)
+    assert rt.get_output("sum") == 21.0  # nearest person counts
+    rt.set_input("d1", 400.0)
+    clock.advance(1800)
+    assert rt.get_output("sum") == pytest.approx(20.0, abs=0.01)
+    clock.advance(3 * 1800)
+    assert rt.get_output("sum") == pytest.approx(18.0, abs=0.01)
+
+
+def test_ventilation() -> None:
+    rt, _ = start("ventilation")
+    rt.set_input("ti", 18.0)
+    rt.set_input("hi", 70.0)  # dew point ~12.5 °C
+    rt.set_input("to", 5.0)
+    rt.set_input("ho", 80.0)  # dew point ~1.9 °C
+    assert rt.get_output("hyst", "Q") is True
+    rt.set_input("to", 20.0)
+    rt.set_input("ho", 60.0)  # dew point ~12 °C: difference < 1 K
+    assert rt.get_output("hyst", "Q") is False

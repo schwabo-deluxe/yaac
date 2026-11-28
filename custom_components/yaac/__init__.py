@@ -37,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.util import dt as dt_util
 
     from . import websocket
+    from .builtin_snippets import load_builtin_snippets
     from .engine import calendar
     from .engine.clock import SystemClock
     from .engine.manager import Manager
@@ -46,7 +47,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
     stored = await store.async_load() or {}
-    data: dict[str, Any] = {"store": store, "snippets": list(stored.get("snippets", []))}
+    data: dict[str, Any] = {
+        "store": store,
+        "snippets": list(stored.get("snippets", [])),
+        "builtin_snippets": await hass.async_add_executor_job(load_builtin_snippets),
+    }
 
     def persist() -> None:
         store.async_delay_save(lambda: {"plans": manager.dump(), "snippets": data["snippets"]}, 1)

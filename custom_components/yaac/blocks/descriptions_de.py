@@ -186,11 +186,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "DAY": "Wahr zwischen Sonnenaufgang und -untergang (mit Versatz)",
             "ELEV": "Sonnenhöhe in Grad (negativ = unter dem Horizont)",
+            "AZ": "Sonnenazimut in Grad: 0 = Nord, 90 = Ost, 180 = Süd, 270 = West",
             "RISE": "Sonnenaufgang heute in Stunden (6,5 = 06:30)",
             "SET": "Sonnenuntergang heute in Stunden",
             "RISE_OFFSET_MIN": "Versatz des Aufgangs in Minuten",
             "SET_OFFSET_MIN": "Versatz des Untergangs in Minuten",
-            "step_s": "Aktualisierung von ELEV in Sekunden",
+            "step_s": "Aktualisierung von ELEV/AZ in Sekunden",
         },
     },
     "TON": {

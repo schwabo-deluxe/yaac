@@ -191,11 +191,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "DAY": "True between sunrise and sunset (with offsets)",
             "ELEV": "Sun elevation in degrees (negative = below the horizon)",
+            "AZ": "Sun azimuth in degrees: 0 = north, 90 = east, 180 = south, 270 = west",
             "RISE": "Today's sunrise in hours (6.5 = 06:30)",
             "SET": "Today's sunset in hours",
             "RISE_OFFSET_MIN": "Sunrise offset in minutes",
             "SET_OFFSET_MIN": "Sunset offset in minutes",
-            "step_s": "Update interval of ELEV in seconds",
+            "step_s": "Update interval of ELEV/AZ in seconds",
         },
     },
     "TON": {

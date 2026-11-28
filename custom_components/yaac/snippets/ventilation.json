@@ -1,0 +1,186 @@
+{
+  "name": "Ventilation release (dew point)",
+  "desc": "Outside dew point 2 K below inside → ventilating dries (off again at 1 K)",
+  "i18n": {
+    "de": {
+      "name": "Lüftungsfreigabe (Taupunkt)",
+      "desc": "Taupunkt außen 2 K unter innen → Lüften trocknet (aus bei 1 K)",
+      "comments": {
+        "ti": "Innentemperatur °C",
+        "hi": "Luftfeuchte innen %",
+        "to": "Außentemperatur °C",
+        "ho": "Luftfeuchte außen %",
+        "diff": "Taupunkt innen minus außen",
+        "hyst": "Freigabe ab 2 K, aus bei 1 K",
+        "out": "Lüfter oder Freigabe (switch.*, input_boolean.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "ti",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Inside temperature °C"
+    },
+    {
+      "id": "hi",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 100,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Inside humidity %"
+    },
+    {
+      "id": "to",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 220,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Outside temperature °C"
+    },
+    {
+      "id": "ho",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 320,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Outside humidity %"
+    },
+    {
+      "id": "dpi",
+      "type": "DEWPOINT",
+      "x": 180,
+      "y": 40,
+      "params": {}
+    },
+    {
+      "id": "dpo",
+      "type": "DEWPOINT",
+      "x": 180,
+      "y": 260,
+      "params": {}
+    },
+    {
+      "id": "diff",
+      "type": "SUB",
+      "x": 340,
+      "y": 140,
+      "params": {},
+      "comment": "Inside minus outside dew point"
+    },
+    {
+      "id": "hyst",
+      "type": "HYST",
+      "x": 500,
+      "y": 140,
+      "params": {
+        "HIGH": 2,
+        "LOW": 1
+      },
+      "comment": "Release at 2 K, off at 1 K"
+    },
+    {
+      "id": "out",
+      "type": "OUT_BOOL",
+      "x": 680,
+      "y": 140,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Fan or release (switch.*, input_boolean.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "ti",
+        "OUT"
+      ],
+      "to": [
+        "dpi",
+        "T"
+      ]
+    },
+    {
+      "from": [
+        "hi",
+        "OUT"
+      ],
+      "to": [
+        "dpi",
+        "RH"
+      ]
+    },
+    {
+      "from": [
+        "to",
+        "OUT"
+      ],
+      "to": [
+        "dpo",
+        "T"
+      ]
+    },
+    {
+      "from": [
+        "ho",
+        "OUT"
+      ],
+      "to": [
+        "dpo",
+        "RH"
+      ]
+    },
+    {
+      "from": [
+        "dpi",
+        "OUT"
+      ],
+      "to": [
+        "diff",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "dpo",
+        "OUT"
+      ],
+      "to": [
+        "diff",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "diff",
+        "OUT"
+      ],
+      "to": [
+        "hyst",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "hyst",
+        "Q"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

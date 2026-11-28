@@ -1,0 +1,159 @@
+{
+  "name": "Setpoint shift by distance",
+  "desc": "Nearest person < 5 km → 0 K, > 50 km → −3 K, changed slowly",
+  "i18n": {
+    "de": {
+      "name": "Sollwertverschiebung nach Entfernung",
+      "desc": "Nächste Person < 5 km → 0 K, > 50 km → −3 K, langsam nachgeführt",
+      "comments": {
+        "d1": "Entfernung Person 1 in km (Proximity-Sensor)",
+        "d2": "Entfernung Person 2 in km",
+        "near": "Die nächste Person zählt",
+        "scale": "5 km → 0 K, 50 km → −3 K",
+        "ramp": "Höchstens 1 K pro 30 min",
+        "sum": "IN1 = Grundsollwert (°C)",
+        "out": "Sollwert (climate.* oder input_number.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "d1",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Distance person 1 in km (proximity sensor)"
+    },
+    {
+      "id": "d2",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 120,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Distance person 2 in km"
+    },
+    {
+      "id": "near",
+      "type": "MIN",
+      "x": 180,
+      "y": 40,
+      "params": {},
+      "comment": "Nearest person counts"
+    },
+    {
+      "id": "scale",
+      "type": "SCALE",
+      "x": 340,
+      "y": 40,
+      "params": {
+        "IN_MIN": 5,
+        "IN_MAX": 50,
+        "OUT_MIN": 0,
+        "OUT_MAX": -3,
+        "clamp": true
+      },
+      "comment": "5 km → 0 K, 50 km → −3 K"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 520,
+      "y": 40,
+      "params": {
+        "UP": 1,
+        "T_UP": 1800,
+        "DOWN": 1,
+        "T_DOWN": 1800
+      },
+      "comment": "At most 1 K per 30 min"
+    },
+    {
+      "id": "sum",
+      "type": "ADD",
+      "x": 700,
+      "y": 0,
+      "params": {
+        "IN1": 21
+      },
+      "comment": "IN1 = base setpoint (°C)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 860,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "deadband": 0.1
+      },
+      "comment": "Setpoint (climate.* or input_number.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "d1",
+        "OUT"
+      ],
+      "to": [
+        "near",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "d2",
+        "OUT"
+      ],
+      "to": [
+        "near",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "near",
+        "OUT"
+      ],
+      "to": [
+        "scale",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "scale",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "sum",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "sum",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

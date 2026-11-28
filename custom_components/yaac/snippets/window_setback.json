@@ -1,0 +1,129 @@
+{
+  "name": "Window open → frost protection",
+  "desc": "Window open for 30 s → frost protection setpoint; back 2 min after closing",
+  "i18n": {
+    "de": {
+      "name": "Fenster offen → Frostschutz",
+      "desc": "Fenster 30 s offen → Frostschutz-Sollwert; 2 min nach dem Schließen zurück",
+      "comments": {
+        "win": "Fensterkontakt (binary_sensor.*), an = offen",
+        "ton": "30 s offen (kurzes Lüften ignorieren)",
+        "tof": "Absenkung 2 min nach dem Schließen halten",
+        "sel": "IN0 = normaler Sollwert (hier die Automatik anschließen), IN1 = Frostschutz 7 °C",
+        "out": "Sollwert (climate.* oder input_number.*)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "win",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Window contact (binary_sensor.*), on = open"
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 180,
+      "y": 40,
+      "params": {
+        "PT": 30
+      },
+      "comment": "Open for 30 s (ignore short airing)"
+    },
+    {
+      "id": "tof",
+      "type": "TOF",
+      "x": 340,
+      "y": 40,
+      "params": {
+        "PT": 120
+      },
+      "comment": "Keep the setback 2 min after closing"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 500,
+      "y": 40,
+      "params": {}
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 660,
+      "y": 0,
+      "params": {
+        "IN0": 21,
+        "IN1": 7
+      },
+      "comment": "IN0 = normal setpoint (wire your automatic here), IN1 = frost protection 7 °C"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 860,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Setpoint (climate.* or input_number.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "win",
+        "OUT"
+      ],
+      "to": [
+        "ton",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ton",
+        "Q"
+      ],
+      "to": [
+        "tof",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tof",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

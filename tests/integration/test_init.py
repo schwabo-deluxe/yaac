@@ -343,7 +343,7 @@ async def test_snippets_crud_and_persist(
     await ws.send_json({"id": 1, "type": "yaac/snippets/save", "snippet": snip})
     assert (await ws.receive_json())["success"]
     await ws.send_json({"id": 2, "type": "yaac/snippets/list"})
-    res = (await ws.receive_json())["result"]
+    res = [s for s in (await ws.receive_json())["result"] if not s.get("builtin")]
     assert [s["name"] for s in res] == ["Manueller Eingriff"] and res[0]["wires"] == []
     await ws.send_json(
         {"id": 3, "type": "yaac/snippets/save", "snippet": {**snip, "id": "s2", "blocks": []}}
@@ -357,7 +357,14 @@ async def test_snippets_crud_and_persist(
     await ws.send_json({"id": 4, "type": "yaac/snippets/delete", "snippet_id": "s1"})
     assert (await ws.receive_json())["success"]
     await ws.send_json({"id": 5, "type": "yaac/snippets/list"})
-    assert (await ws.receive_json())["result"] == []
+    res = (await ws.receive_json())["result"]
+    assert res and all(s["builtin"] and s["id"].startswith("builtin_") for s in res)
+    builtin = res[0]
+    await ws.send_json({"id": 6, "type": "yaac/snippets/delete", "snippet_id": builtin["id"]})
+    assert (await ws.receive_json())["error"]["code"] == "builtin_snippet"
+    keep = {k: builtin[k] for k in ("id", "name", "blocks", "wires")}
+    await ws.send_json({"id": 7, "type": "yaac/snippets/save", "snippet": keep})
+    assert (await ws.receive_json())["error"]["code"] == "builtin_snippet"
 
 
 async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any) -> None:
