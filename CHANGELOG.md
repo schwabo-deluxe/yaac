@@ -16,6 +16,13 @@
 - Automatic wires prefer the raster, and among free bus positions the one with the fewest crossings.
 - Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
 
+### Fixed
+
+- Arrange / wire routing: automatic wires keep a full raster step from blocks (was half a step), so arranged sheets no longer end with wires hugging blocks.
+- Arrange: a branch running past another target of its own net now counts as too close (it was ignored and could even cross that block).
+- Wire routing: a detour no longer takes a port row another net still needs, so dense sheets no longer end with wires on top of each other.
+- Arrange: a shift that moves nothing is skipped, and a problem is given up by the shift it asks for, so the rounds go to problems that can be fixed.
+
 ## [0.12.0] – 2026-11-28
 
 ### Added

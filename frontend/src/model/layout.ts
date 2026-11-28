@@ -436,7 +436,8 @@ const MAX_TRIES = 10;
  */
 function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): void {
   let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
-  const key = (s: Shift) => `${s.why}|${s.axis}|${s.at}|${s.from}`;
+  // a problem is given up by the shift it asks for: other problems asking for the same one go with it
+  const key = (s: Shift) => `${s.axis}|${s.from}|${s.xr ?? ""}`;
   // problems (by kind and block) whose first shift did not help: their other shift is used
   const kind = (s: Shift) => `${s.why}|${s.axis}`;
   const other = new Set<string>();
@@ -446,7 +447,9 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
   let best = { n: Infinity, pos: copy(pos), first: "", kind: "" };
   let stale = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const list = problems(pos, blocks, wires, m).filter((s) => !given.has(key(s)));
+    // shifts that move nothing (nothing lies beyond) cannot help
+    const moves = (s: Shift) => [...pos.values()].some((p) => p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1])));
+    const list = problems(pos, blocks, wires, m).filter((s) => !given.has(key(s)) && (moves(s) || (s.alt && moves(s.alt))));
     const rows = list.filter((s) => s.axis === "y").sort((a, b) => a.at - b.at);
     const cols = list.filter((s) => s.axis === "x").sort((a, b) => a.at - b.at);
     const first = list.filter((x) => x.hard).sort((a, b) => a.at - b.at)[0] ?? rows[0] ?? cols[0];

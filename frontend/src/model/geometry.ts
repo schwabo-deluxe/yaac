@@ -293,11 +293,11 @@ class Obstacles {
   readonly list: Obstacle[];
   private halos: Set<Obstacle>;
   constructor(list: Obstacle[]) {
-    // a margin of one grid step around every block body; a wire only touching it over at most one
-    // grid step (the stub at its own port, a corner) does not count
+    // a margin of one raster step around every block body (the distance Arrange keeps); a wire only
+    // touching it over at most one raster step (the stub at its own port, a corner) does not count
     const halos = list
       .filter((o) => o.hit === BLOCK_HIT)
-      .map((o) => ({ x: o.x - GRID, y: o.y - GRID, w: o.w + 2 * GRID, h: o.h + 2 * GRID, hit: HALO_HIT }));
+      .map((o) => ({ x: o.x - RASTER, y: o.y - RASTER, w: o.w + 2 * RASTER, h: o.h + 2 * RASTER, hit: HALO_HIT }));
     this.halos = new Set(halos);
     this.list = [...list, ...halos];
     for (const o of this.list)
@@ -317,7 +317,7 @@ class Obstacles {
     for (let i = i0; i <= Math.floor(hi / CELL); i++)
       for (const o of this.cells.get(i * 100003 + k) ?? [])
         if (Math.max(Math.floor(o.x / CELL), i0) === i && o.y + 0.5 < y && y < o.y + o.h - 0.5 && o.x + 0.5 < hi && lo < o.x + o.w - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > GRID + 0.5) sum += o.hit;
+          if (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > RASTER + 0.5) sum += o.hit;
     return sum;
   }
   /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
@@ -330,7 +330,7 @@ class Obstacles {
     for (let k = k0; k <= Math.floor(hi / CELL); k++)
       for (const o of this.cells.get(i * 100003 + k) ?? [])
         if (Math.max(Math.floor(o.y / CELL), k0) === k && o.x + 0.5 < x && x < o.x + o.w - 0.5 && o.y + 0.5 < hi && lo < o.y + o.h - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > GRID + 0.5) sum += o.hit;
+          if (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > RASTER + 0.5) sum += o.hit;
     return sum;
   }
   /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
@@ -353,6 +353,8 @@ const VERT_HIT = 1000; // a vertical on top of another net weighs like a long ho
 const WIDE_OFFSETS = [...LANE_OFFSETS, ...[1, -1, 3, -3, 5, -5, 7, -7].map((k) => k * GRID)];
 const OVERLAP_HIT = 100; // any shared horizontal costs more than a detour
 const DOGLEG = 30; // extra cost of a wire with a detour lane
+/** Running on a port row another net still has to use (its wire runs there later): a detour is cheaper. */
+const RESERVED_HIT = 50;
 const TIGHT = 25; // a crossing right next to a corner (its bridge has to merge with the corner): avoid if free, but no detour for it
 
 /** 1 for a coordinate between the raster lines. */
@@ -460,12 +462,27 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     addLane(horiz, { c: w.a.y, lo: w.a.x, hi: w.a.x + stub / 2, net: w.net });
     addLane(horiz, { c: w.b.y, lo: w.b.x - stub / 2, hi: w.b.x, net: w.net });
   }
+  // the rows the nets not routed yet will run on: the output row up to the first target, each input
+  // row from the output on (where exactly is open, so it only costs a little)
+  const reserved: Lanes = new Map();
+  const done = new Set<string>();
+  for (const [net, idx] of nets) {
+    const a = wires[idx[0]].a;
+    addLane(reserved, { c: a.y, lo: a.x, hi: Math.min(...idx.map((i) => wires[i].b.x)), net });
+    for (const i of idx) addLane(reserved, { c: wires[i].b.y, lo: a.x, hi: wires[i].b.x, net });
+  }
+  const pending = (net: string, y: number, x1: number, x2: number) => {
+    const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
+    let n = 0;
+    for (const l of reserved.get(Math.round(y)) ?? []) if (l.net !== net && !done.has(l.net) && l.lo < hi - 0.5 && lo < l.hi - 0.5) n++;
+    return n * RESERVED_HIT;
+  };
   // nets with the least room between output and first target choose their bus first
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
   const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
   const ySpan = (net: string, x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
   const xSpan = (net: string, y: number, x1: number, x2: number) =>
-    overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2);
+    overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + pending(net, y, x1, x2);
   /** Cheapest forward detour a → (x1, a.y) → (x1, y) → (x2, y) → (x2, b.y) → b. */
   const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }) => {
     const head = x1s.map((x1) => xSpan(net, a.y, a.x, x1));
@@ -496,6 +513,7 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     return [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
   };
   for (const [net, all] of order) {
+    done.add(net);
     const a = wires[all[0]].a;
     const minX = a.x + stub / 2;
     // wires with a dragged detour segment (y, xa, xb) keep it
@@ -547,7 +565,10 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     const frees = columnsNear(minX + 0.5, maxX - 0.5, x0).filter((x) => busCost(x) === 0);
     // of the first good columns the one with the fewest crossings (raster and nearness break ties)
     const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0)).slice(0, 8);
-    const cross = (x: number) => busPts(x).reduce((n, pts) => n + crossCount(net, pts), 0);
+    const cross = (x: number) =>
+      busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
+      idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
+      pending(net, a.y, a.x, x);
     const free = good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
     if (free !== undefined) {
       bus(free);
@@ -662,8 +683,8 @@ export interface WireHit {
 
 /**
  * Wire segments that run closer than ``margin`` to (or through) a block they do not connect, over more
- * than ``margin``. ``ends`` = source and target block id of each route; blocks on the same net (``nets``)
- * count as connected.
+ * than ``margin``. ``ends`` = source and target block id of each route. Another target of the same net
+ * (``nets``) only counts as connected where the segment is shared with the route to that target.
  */
 export function wiresNearBlocks(
   routes: XY[][],
@@ -672,25 +693,38 @@ export function wiresNearBlocks(
   blocks: { id: string; r: Rect }[],
   margin = GRID,
 ): WireHit[] {
-  const onNet = new Map<string, Set<string>>();
+  // routes of each net by target block
+  const toBlock = new Map<string, number[]>();
   nets.forEach((net, n) => {
-    const set = onNet.get(net) ?? onNet.set(net, new Set()).get(net)!;
-    set.add(ends[n][0]).add(ends[n][1]);
+    const k = `${net}|${ends[n][1]}`;
+    (toBlock.get(k) ?? toBlock.set(k, []).get(k)!).push(n);
   });
+  /** A route of ``net`` to block ``id`` runs along the whole of ``lo..hi`` on line ``c``. */
+  const shared = (net: string, id: string, h: boolean, c: number, lo: number, hi: number) =>
+    (toBlock.get(`${net}|${id}`) ?? []).some((m) => {
+      const pts = routes[m];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [p, q] = [pts[i], pts[i + 1]];
+        if (h ? p.y !== q.y || Math.abs(p.y - c) > 0.5 : p.x !== q.x || Math.abs(p.x - c) > 0.5) continue;
+        const [a, b] = h ? [Math.min(p.x, q.x), Math.max(p.x, q.x)] : [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+        if (a <= lo + 0.5 && hi - 0.5 <= b) return true;
+      }
+      return false;
+    });
   const out: WireHit[] = [];
   for (let n = 0; n < routes.length; n++) {
-    const own = onNet.get(nets[n])!;
     const pts = routes[n];
     for (let i = 0; i < pts.length - 1; i++) {
       const [p, q] = [pts[i], pts[i + 1]];
       const h = p.y === q.y;
       for (const { id, r } of blocks) {
-        if (own.has(id)) continue;
+        if (id === ends[n][0] || id === ends[n][1]) continue;
         const [x0, x1, y0, y1] = [r.x - margin, r.x + r.w + margin, r.y - margin, r.y + r.h + margin];
-        const near = h
-          ? y0 + 0.5 < p.y && p.y < y1 - 0.5 && Math.min(Math.max(p.x, q.x), x1) - Math.max(Math.min(p.x, q.x), x0) > margin + 0.5
-          : x0 + 0.5 < p.x && p.x < x1 - 0.5 && Math.min(Math.max(p.y, q.y), y1) - Math.max(Math.min(p.y, q.y), y0) > margin + 0.5;
-        if (near) out.push({ dir: h ? "h" : "v", c: h ? p.y : p.x, r, id, n });
+        const [lo, hi] = h
+          ? [Math.max(Math.min(p.x, q.x), x0), Math.min(Math.max(p.x, q.x), x1)]
+          : [Math.max(Math.min(p.y, q.y), y0), Math.min(Math.max(p.y, q.y), y1)];
+        const near = (h ? y0 + 0.5 < p.y && p.y < y1 - 0.5 : x0 + 0.5 < p.x && p.x < x1 - 0.5) && hi - lo > margin + 0.5;
+        if (near && !shared(nets[n], id, h, h ? p.y : p.x, lo, hi)) out.push({ dir: h ? "h" : "v", c: h ? p.y : p.x, r, id, n });
       }
     }
   }

@@ -3,11 +3,11 @@ import { BUILTIN_SNIPPETS, CATALOG, MockApi } from "../src/api/mock";
 import { copy, parseClipboard, pasteCommand } from "../src/model/clipboard";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { blockSize, ports, RASTER, snap, wireOverlaps } from "../src/model/geometry";
+import { blockSize, ports, RASTER, snap, wireOverlaps, wiresNearBlocks } from "../src/model/geometry";
 import { arrangeVariants, problems } from "../src/model/layout";
 import { AddBlocks, catalogMap, History, MoveBlocks, PlanModel, RemoveBlocks } from "../src/model/plan-model";
 import { Selection } from "../src/model/selection";
-import { emptyPlan, type PlanData } from "../src/model/types";
+import { emptyPlan, type PlanData, type WireData } from "../src/model/types";
 import { Viewport } from "../src/model/viewport";
 
 const cat = catalogMap(CATALOG);
@@ -450,6 +450,38 @@ describe("wire lanes", () => {
       const lines = ed.layout().lines;
       expect(overlaps(lines.map((l) => l.pts), lines.map((l) => l.net))).toEqual([]);
     }
+  });
+
+  it("arranged dense demo plans keep wires apart (a detour lane does not take a port row another net needs)", () => {
+    for (const seed of [2, 3, 4]) {
+      const ed = new Editor(demoPlan(CATALOG, 50, 1.6, seed), cat);
+      ed.arrange();
+      const lines = ed.layout().lines;
+      expect(overlaps(lines.map((l) => l.pts), lines.map((l) => l.net)), `seed ${seed}`).toEqual([]);
+    }
+  });
+
+  it("arranges feedback loops with a full raster step between wires and blocks in every variant", () => {
+    const blocks = [
+      ...["a", "b"].map((id) => ({ id, type: "IN_BOOL", x: 0, y: 0, params: {} })),
+      ...["x", "y"].map((id) => ({ id, type: "OR", x: 0, y: 0, params: {} })),
+      ...["n1", "n2"].map((id) => ({ id, type: "NOT", x: 0, y: 0, params: {} })),
+      ...["o1", "o2"].map((id) => ({ id, type: "OUT_BOOL", x: 0, y: 0, params: {} })),
+    ];
+    const w = (f: string, t: string, port = "IN") => ({ from: [f, "OUT"], to: [t, port] }) as WireData;
+    const wires = [w("a", "x", "IN1"), w("b", "y", "IN1"), w("x", "n1"), w("y", "n2"), w("n1", "y", "IN2"), w("n2", "x", "IN2"), w("n1", "o1"), w("n2", "o2")];
+    const m = new PlanModel({ ...emptyPlan("t", "t"), blocks, wires }, cat);
+    for (const v of arrangeVariants(blocks, wires, m)) expect(problems(v.pos, blocks, wires, m), v.name).toEqual([]);
+  });
+
+  it("a branch running past another target of its own net still counts as near that block", () => {
+    const body = { x: 140, y: 80, w: 60, h: 60 };
+    const routes = [
+      [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 140, y: 100 }], // s → t1
+      [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 150 }, { x: 300, y: 150 }], // s → t2, 10 px under t1
+    ];
+    const hits = wiresNearBlocks(routes, ["n", "n"], [["s", "t1"], ["s", "t2"]], [{ id: "t1", r: body }], RASTER);
+    expect(hits.map((h) => `${h.n} ${h.dir}@${h.c}`)).toEqual(["1 h@150"]);
   });
 
   it("arranges the templates on the raster: ports and wires on raster lines, room around blocks, texts and wires", () => {
