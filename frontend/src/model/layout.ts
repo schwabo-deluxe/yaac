@@ -1,7 +1,7 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { t } from "../i18n";
-import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, wireOverlaps, type RouteIn } from "./geometry";
+import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, wireNearBlock, wireOverlaps, type RouteIn } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
 
@@ -292,28 +292,44 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
 function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel) {
   const byId = new Map(blocks.map((b) => [b.id, { ...b, ...pos.get(b.id) }] as const));
   const items: RouteIn[] = [];
+  const ends: [string, string][] = [];
   for (const w of wires) {
     const sb = byId.get(w.from[0]);
     const db = byId.get(w.to[0]);
     const a = sb && ports(sb, m.catalog.get(sb.type)).find((p) => p.dir === "out" && p.name === w.from[1]);
     const b = db && ports(db, m.catalog.get(db.type)).find((p) => p.dir === "in" && p.name === w.to[1]);
-    if (a && b) items.push({ a, b, net: `${w.from[0]}.${w.from[1]}` });
+    if (a && b) {
+      items.push({ a, b, net: `${w.from[0]}.${w.from[1]}` });
+      ends.push([w.from[0], w.to[0]]);
+    }
   }
   const obstacles = [...byId.values()].flatMap((b) => blockObstacles(b, m.catalog.get(b.type)));
-  return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net) };
+  const bodies = [...byId.values()].map((b) => ({ id: b.id, r: { x: b.x, y: b.y, ...blockSize(m.catalog.get(b.type), b.params, b.comment) } }));
+  return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net), ends, bodies };
 }
 
 /**
- * Wires must never run on top of each other: where the router finds no free lane in a gap,
- * shift everything right of it a little and route again.
+ * Wires must never run on top of each other nor closer than one grid step past other blocks: where
+ * the router finds no free lane in a gap, shift everything right of (or below) it a little and route again.
  */
 function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): void {
   for (let round = 0; round < 12; round++) {
-    const { routes, nets } = routesAt(pos, blocks, wires, m);
+    const { routes, nets, ends, bodies } = routesAt(pos, blocks, wires, m);
     const hit = wireOverlaps(routes, nets)[0];
-    if (!hit) return;
-    const at = hit.dir === "v" ? hit.c : hit.lo; // widen the gap at the first overlap
-    for (const p of pos.values()) if (p.x > at) p.x += 2 * GRID;
+    if (hit) {
+      const at = hit.dir === "v" ? hit.c : hit.lo; // widen the gap at the first overlap
+      for (const p of pos.values()) if (p.x > at) p.x += 2 * GRID;
+      continue;
+    }
+    // keep wires one grid step away from blocks they do not connect: open the gap the wire runs in
+    const near = wireNearBlock(routes, nets, ends, bodies);
+    if (!near) return;
+    // the block beyond the wire moves away; a block before it stays and the rest moves on
+    const { r, c } = near;
+    const from = (near.dir === "v" ? r.x + r.w / 2 > c ? c : r.x + 1 : r.y + r.h / 2 > c ? c : r.y + 1) - 0.5;
+    for (const p of pos.values())
+      if (near.dir === "v" && p.x > from) p.x += 2 * GRID;
+      else if (near.dir === "h" && p.y > from) p.y += 2 * GRID;
   }
 }
 

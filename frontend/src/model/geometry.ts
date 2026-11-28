@@ -240,6 +240,8 @@ export interface Obstacle extends Rect {
 
 const BLOCK_HIT = 300; // crossing a block costs more than a short detour, less than running on another wire
 const LABEL_HIT = 120; // crossing the texts under a block
+/** Running closer than one grid step to a block (more than a detour costs). Hand-placed wires may. */
+const HALO_HIT = 60;
 
 /** Body and label area of a block as obstacles for the router. */
 export function blockObstacles(b: BlockData, entry: CatalogEntry | undefined): Obstacle[] {
@@ -258,8 +260,17 @@ const CELL = 100;
 /** Obstacles in a grid of CELL-sized cells for fast lookups. */
 class Obstacles {
   private cells = new Map<number, Obstacle[]>();
-  constructor(readonly list: Obstacle[]) {
-    for (const o of list)
+  readonly list: Obstacle[];
+  private halos: Set<Obstacle>;
+  constructor(list: Obstacle[]) {
+    // a margin of one grid step around every block body; a wire only touching it over at most one
+    // grid step (the stub at its own port, a corner) does not count
+    const halos = list
+      .filter((o) => o.hit === BLOCK_HIT)
+      .map((o) => ({ x: o.x - GRID, y: o.y - GRID, w: o.w + 2 * GRID, h: o.h + 2 * GRID, hit: HALO_HIT }));
+    this.halos = new Set(halos);
+    this.list = [...list, ...halos];
+    for (const o of this.list)
       for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++)
         for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) {
           const key = i * 100003 + k;
@@ -276,7 +287,7 @@ class Obstacles {
     for (let i = i0; i <= Math.floor(hi / CELL); i++)
       for (const o of this.cells.get(i * 100003 + k) ?? [])
         if (Math.max(Math.floor(o.x / CELL), i0) === i && o.y + 0.5 < y && y < o.y + o.h - 0.5 && o.x + 0.5 < hi && lo < o.x + o.w - 0.5)
-          sum += o.hit;
+          if (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > GRID + 0.5) sum += o.hit;
     return sum;
   }
   /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
@@ -289,7 +300,7 @@ class Obstacles {
     for (let k = k0; k <= Math.floor(hi / CELL); k++)
       for (const o of this.cells.get(i * 100003 + k) ?? [])
         if (Math.max(Math.floor(o.y / CELL), k0) === k && o.x + 0.5 < x && x < o.x + o.w - 0.5 && o.y + 0.5 < hi && lo < o.y + o.h - 0.5)
-          sum += o.hit;
+          if (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > GRID + 0.5) sum += o.hit;
     return sum;
   }
   /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
@@ -297,7 +308,7 @@ class Obstacles {
     const out = new Set<number>();
     const [lo, hi] = [Math.min(y1, y2) - 200, Math.max(y1, y2) + 200];
     for (const o of this.list)
-      if (o.hit >= LABEL_HIT && o.x < x2 && x1 < o.x + o.w && o.y < hi && lo < o.y + o.h) {
+      if (!this.halos.has(o) && o.x < x2 && x1 < o.x + o.w && o.y < hi && lo < o.y + o.h) {
         out.add(Math.floor(o.y / GRID) * GRID - GRID);
         out.add(Math.ceil((o.y + o.h) / GRID) * GRID + GRID);
       }
@@ -536,6 +547,41 @@ export function wireOverlaps(routes: XY[][], nets: string[]): WireOverlap[] {
       if (hi - lo > 0.5) out.push({ dir: h ? "h" : "v", c: h ? s.p.y : s.p.x, lo, hi });
     }
   return out;
+}
+
+/**
+ * First wire segment that runs closer than one grid step to (or through) a block it does not connect,
+ * over more than one grid step. ``ends`` = source and target block id of each route; blocks on the
+ * same net (``nets``) count as connected.
+ */
+export function wireNearBlock(
+  routes: XY[][],
+  nets: string[],
+  ends: [string, string][],
+  blocks: { id: string; r: Rect }[],
+): { dir: "h" | "v"; c: number; r: Rect } | undefined {
+  const onNet = new Map<string, Set<string>>();
+  nets.forEach((net, n) => {
+    const set = onNet.get(net) ?? onNet.set(net, new Set()).get(net)!;
+    set.add(ends[n][0]).add(ends[n][1]);
+  });
+  for (let n = 0; n < routes.length; n++) {
+    const own = onNet.get(nets[n])!;
+    const pts = routes[n];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      const h = p.y === q.y;
+      for (const { id, r } of blocks) {
+        if (own.has(id)) continue;
+        const [x0, x1, y0, y1] = [r.x - GRID, r.x + r.w + GRID, r.y - GRID, r.y + r.h + GRID];
+        const near = h
+          ? y0 + 0.5 < p.y && p.y < y1 - 0.5 && Math.min(Math.max(p.x, q.x), x1) - Math.max(Math.min(p.x, q.x), x0) > GRID + 0.5
+          : x0 + 0.5 < p.x && p.x < x1 - 0.5 && Math.min(Math.max(p.y, q.y), y1) - Math.max(Math.min(p.y, q.y), y0) > GRID + 0.5;
+        if (near) return { dir: h ? "h" : "v", c: h ? p.y : p.x, r };
+      }
+    }
+  }
+  return undefined;
 }
 
 /** Points where three or more directions of the same net meet. */

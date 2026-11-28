@@ -206,3 +206,19 @@ describe("dragging a forward detour", () => {
     expect(moved[3].x).toBe(auto[3].x - 10);
   });
 });
+
+describe("distance to blocks", () => {
+  it("automatic wires keep one grid step from blocks they do not connect", async () => {
+    const { routeNets, wireNearBlock, GRID } = await import("../src/model/geometry");
+    const body = { x: 150, y: 50, w: 100, h: 100 };
+    const w = { a: { x: 50, y: 60 }, b: { x: 400, y: 200 }, net: "n" };
+    const r = routeNets([w], undefined, [{ ...body, hit: 300 }]).routes[0];
+    expect(r[1].x).toBeLessThanOrEqual(body.x - GRID);
+    expect(wireNearBlock([r], ["n"], [["s", "t"]], [{ id: "x", r: body }])).toBeUndefined();
+    // along the block's edge: too close
+    const edge = [w.a, { x: 150, y: 60 }, { x: 150, y: 200 }, w.b];
+    expect(wireNearBlock([edge], ["n"], [["s", "t"]], [{ id: "x", r: body }])?.dir).toBe("v");
+    // a block on the same net may be close
+    expect(wireNearBlock([edge], ["n"], [["x", "t"]], [{ id: "x", r: body }])).toBeUndefined();
+  });
+});
