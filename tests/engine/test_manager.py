@@ -585,3 +585,65 @@ def test_retained_state_survives_restart() -> None:
     assert mgr2.retained == {"m": {"mem": 21.0}}  # state of a removed block dropped
     mgr2.delete("m")
     assert mgr2.retained == {}
+
+
+# -- last working version -----------------------------------------------------
+def test_failing_edit_runs_last_working_version() -> None:
+    from custom_components.yaac.engine.manager import GOOD_AFTER
+
+    mgr, io, clock, _ = setup()
+    io.states[SRC] = "3"
+    io.states["input_boolean.yaac_test_a"] = "on"
+    mgr.load([{**ramp_plan(), "enabled": True, "rev": 4}])
+    mgr.start()
+    clock.advance(GOOD_AFTER + 1)
+    assert mgr.last_good["p"]["rev"] == 4
+    # the edit does not run (feedback loop never settles): rev 4 keeps running
+    loop = [
+        {"id": "a", "type": "IN_BOOL", "params": {"entity_id": "input_boolean.yaac_test_a"}},
+        {"id": "x", "type": "XOR"},
+    ]
+    wires = [
+        {"from": ["a", "OUT"], "to": ["x", "IN1"]},
+        {"from": ["x", "OUT"], "to": ["x", "IN2"], "delay": True},
+    ]
+    base = ramp_plan()
+    state = mgr.save({**base, "enabled": True, "blocks": base["blocks"] + loop, "wires": base["wires"] + wires}, rev=4)  # fmt: skip
+    assert (state.status, state.fallback_rev) == ("fallback", 4)
+    assert "converge" in (state.error or "")
+    assert state.summary()["fallback_rev"] == 4
+    assert state.data["rev"] == 5  # the edit is stored
+    io.set(SRC, "8")
+    clock.advance(10)
+    assert io.writes[-1][0] == DST  # the old version still drives the output
+    # a fixed edit runs again and becomes the next working version later
+    state = mgr.save({**ramp_plan(), "enabled": True}, rev=5)
+    assert (state.status, state.fallback_rev, state.error) == ("running", None, None)
+    clock.advance(GOOD_AFTER + 1)
+    assert mgr.last_good["p"]["rev"] == 6
+
+
+def test_failure_without_working_version_stops() -> None:
+    mgr, io, clock, _ = setup()
+    io.states["input_boolean.yaac_test_a"] = "on"
+    mgr.load([loop_plan()])
+    mgr.start()
+    assert (mgr.get("loop").status, mgr.get("loop").fallback_rev) == ("error", None)
+
+
+def test_runtime_error_falls_back_and_fallback_error_stops() -> None:
+    from custom_components.yaac.engine.manager import GOOD_AFTER
+
+    mgr, io, clock, _ = setup()
+    io.states["input_boolean.yaac_test_a"] = "off"
+    good = {**loop_plan(), "rev": 2}
+    mgr.load([good])
+    mgr.last_good["loop"] = {**loop_plan(), "rev": 1}  # the same loop, also broken when a = on
+    mgr.start()
+    assert mgr.get("loop").status == "running"
+    io.set("input_boolean.yaac_test_a", "on")  # rev 2 fails, rev 1 cannot start either
+    state = mgr.get("loop")
+    assert (state.status, state.runtime, state.fallback_rev) == ("error", None, None)
+    assert "converge" in (state.error or "")
+    clock.advance(GOOD_AFTER + 1)
+    assert mgr.last_good["loop"]["rev"] == 1

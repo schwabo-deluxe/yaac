@@ -23,6 +23,9 @@ from .types import PortType, Value, coerce
 
 _LOGGER = logging.getLogger(__name__)
 
+#: a plan version that ran this long without an error becomes the fallback for later edits (s)
+GOOD_AFTER = 600.0
+
 
 class PlanIO(Protocol):
     def read(
@@ -55,8 +58,10 @@ class PlanState:
     data: dict[str, Any]
     plan: Plan | None = None
     runtime: Runtime | None = None
-    status: str = "stopped"  # stopped | running | error
+    status: str = "stopped"  # stopped | running | fallback | error
     error: str | None = None
+    #: rev of the last working version that runs while the current one fails (status fallback)
+    fallback_rev: int | None = None
     warnings: list[str] = field(default_factory=list)
     gates: dict[str, OutputGate] = field(default_factory=dict)
     unsubs: list[Callable[[], None]] = field(default_factory=list)
@@ -75,6 +80,7 @@ class PlanState:
             "rev": int(self.data.get("rev", 0)),
             "status": self.status,
             "error": self.error,
+            "fallback_rev": self.fallback_rev,
             "warnings": list(self.warnings),
         }
 
@@ -100,6 +106,8 @@ class Manager:
         self.dev_only = dev_only_test_entities
         self.on_change = on_change
         self.plans: dict[str, PlanState] = {}
+        #: plan id -> data of the last version that ran GOOD_AFTER without an error (persisted)
+        self.last_good: dict[str, dict[str, Any]] = {}
         self.started = False
         # page references: last published value per name, delivery queue
         self.ref_values: dict[str, Value] = {}
@@ -139,17 +147,47 @@ class Manager:
             return
         state.error = None
         try:
-            rt = Runtime(
-                plan,
-                self.clock,
-                on_output=lambda bid, v: self._on_output(state, bid, v),
-                on_error=lambda err: self._fail(state, err),
-                on_state=lambda bid, st: self._on_state(state.id, bid, st),
-            )
-        except ValidationError as err:
-            state.status, state.error = "error", str(err)
-            self._changed(state)
+            self._run(state, plan)
+        except (ValidationError, EngineError) as err:
+            self._fail(state, err)
             return
+        rt = state.runtime
+
+        def promote() -> None:
+            if state.runtime is rt and state.status == "running":
+                self.last_good[state.id] = copy.deepcopy(state.data)
+                self._changed(state)
+
+        if self.last_good.get(state.id, {}).get("rev") != plan.rev:
+            timer = self.clock.call_later(GOOD_AFTER, promote)
+            state.unsubs.append(timer.cancel)
+        self._changed(state)
+
+    def _start_fallback(self, state: PlanState) -> bool:
+        """Run the last working version of a failing plan; False if none (or it fails too)."""
+        good = self.last_good.get(state.id)
+        if good is None or state.plan is None or int(good.get("rev", 0)) == state.plan.rev:
+            return False
+        try:
+            plan = Plan.from_dict(migrate(copy.deepcopy(good)))
+            plan.enabled = True
+            state.fallback_rev = plan.rev
+            self._run(state, plan, fallback=True)
+        except (ValidationError, EngineError) as err:
+            _LOGGER.error("plan %s: last working version fails too: %s", state.id, err)
+            self._stop_plan(state)
+            return False
+        return True
+
+    def _run(self, state: PlanState, plan: Plan, fallback: bool = False) -> None:
+        """Build and start the runtime of ``plan`` for ``state``; raises on errors."""
+        rt = Runtime(
+            plan,
+            self.clock,
+            on_output=lambda bid, v: self._on_output(state, bid, v),
+            on_error=lambda err: self._fail(state, err),
+            on_state=lambda bid, st: self._on_state(state.id, bid, st),
+        )
         state.runtime = rt
         state.warnings = self._warnings(plan)
         for spec in plan.blocks:
@@ -188,13 +226,8 @@ class Manager:
         if kept != self.retained.get(plan.id, {}):  # drop states of removed blocks
             self._set_retained(plan.id, kept)
         rt.restore(kept)
-        state.status = "running"
-        try:
-            rt.start()
-        except EngineError as err:
-            self._fail(state, err)
-            return
-        self._changed(state)
+        state.status = "fallback" if fallback else "running"
+        rt.start()
 
     def _stop_plan(self, state: PlanState) -> None:
         rt = state.runtime
@@ -210,8 +243,9 @@ class Manager:
         if state.runtime is not None:
             state.runtime.stop()
             state.runtime = None
-        if state.status == "running":
+        if state.status in ("running", "fallback"):
             state.status = "stopped"
+        state.fallback_rev = None
         if names:
             # a restart (save) publishes again right away; only a real stop invalidates
             self.clock.call_later(0, lambda: self._orphan_refs(names))
@@ -222,10 +256,22 @@ class Manager:
             if name not in live and self.ref_values.get(name) is not None:
                 self._publish(name, None)
 
-    def _fail(self, state: PlanState, err: EngineError) -> None:
-        _LOGGER.error("plan %s stopped: %s", state.id, err)
+    def _fail(self, state: PlanState, err: Exception) -> None:
+        """Stop a failing plan; the last working version runs instead until an edit runs."""
+        was_fallback = state.status == "fallback"
         self._stop_plan(state)
-        state.status, state.error = "error", str(err)
+        if was_fallback:
+            # the last working version failed too: keep the edited version's error
+            _LOGGER.error("plan %s: last working version stopped: %s", state.id, err)
+            state.status = "error"
+        elif self._start_fallback(state):
+            _LOGGER.error(
+                "plan %s failed, running rev %s instead: %s", state.id, state.fallback_rev, err
+            )
+            state.error = str(err)
+        else:
+            _LOGGER.error("plan %s stopped: %s", state.id, err)
+            state.status, state.error = "error", str(err)
         self._changed(state)
 
     def _on_state(self, plan_id: str, bid: str, st: Any) -> None:
@@ -489,6 +535,7 @@ class Manager:
         state = self.get(plan_id)
         self._stop_plan(state)
         del self.plans[plan_id]
+        self.last_good.pop(plan_id, None)
         if plan_id in self.retained:
             self._set_retained(plan_id, {})
         self._changed(state)

@@ -149,6 +149,8 @@ export interface PlanSummary {
   rev: number;
   status: string;
   error: string | null;
+  /** Rev of the last working version that runs while this one fails (status "fallback"). */
+  fallback_rev?: number | null;
   warnings: string[];
 }
 

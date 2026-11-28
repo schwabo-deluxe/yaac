@@ -47,8 +47,18 @@ const STATUS_TEXT: Record<string, string> = {
   running: "Running",
   stopped: "Stopped",
   error: "Error",
+  fallback: "Last working version",
   new: "Not saved",
 };
+/** Tooltip of the status chip: the error, and which version runs instead. */
+function statusTitle(s: PlanSummary | undefined): string {
+  if (!s) return "";
+  if (s.status === "fallback" && s.fallback_rev != null)
+    return `${t("This version fails, version {rev} (the last working one) runs until an edit runs.", { rev: s.fallback_rev })}
+${s.error ?? ""}`;
+  return s.error ?? "";
+}
+
 const MODE_TEXT: Record<ThemeMode, string> = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" };
 
 export class YaacPanel extends LitElement {
@@ -128,6 +138,8 @@ export class YaacPanel extends LitElement {
       .chip.running .led { background: var(--yaac-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-ok) 25%, transparent); }
       .chip.error { color: var(--yaac-error); }
       .chip.error .led { background: var(--yaac-error); }
+      .chip.fallback { color: var(--yaac-warn); }
+      .chip.fallback .led { background: var(--yaac-warn); }
       .toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; max-width: 70%;
         padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
@@ -198,6 +210,7 @@ export class YaacPanel extends LitElement {
       .nav .led { width: 7px; height: 7px; border-radius: 50%; background: var(--yaac-muted); flex-shrink: 0; }
       .nav .led.running { background: var(--yaac-ok); }
       .nav .led.error { background: var(--yaac-error); }
+      .nav .led.fallback { background: var(--yaac-warn); }
       .nav { display: flex; flex-direction: column; }
       .nav .navtree { flex: 1; }
       .nav details.drop > summary, .nav .newgroup.drop { outline: 2px dashed var(--yaac-accent); outline-offset: -2px; border-radius: 6px;
@@ -520,6 +533,8 @@ export class YaacPanel extends LitElement {
       this.live = live;
       this.liveVersion = live.version;
       if (ed.history.dirty) this.notify(t("Unsaved changes: live values show the saved version"), "error");
+      else if (live.status === "fallback")
+        this.notify(t("This version does not run – live values of the last working version"), "error");
       else if (live.status !== "running") this.notify(t("Plan is not running – no live values"));
     } catch (err) {
       this.fail(err);
@@ -718,7 +733,7 @@ export class YaacPanel extends LitElement {
             const sheets = on ? ed!.sheets : sheetsOf(p);
             const name = (on ? ed!.model.plan.name : p.name) || p.id;
             const editing = this.renaming?.kind === "plan" && this.renaming.key === p.id;
-            return html`<div class="plan ${on ? "on" : ""} ${this.dragPlan === p.id ? "dragging" : ""}" title=${p.error ?? p.status}
+            return html`<div class="plan ${on ? "on" : ""} ${this.dragPlan === p.id ? "dragging" : ""}" title=${statusTitle(p) || t(STATUS_TEXT[p.status] ?? p.status)}
                 draggable=${editing ? "false" : "true"}
                 @dragstart=${(e: DragEvent) => {
                   e.dataTransfer!.setData("application/x-yaac-plan", p.id);
@@ -1152,7 +1167,7 @@ export class YaacPanel extends LitElement {
               F ${nForces === 1 ? t("1 force active") : t("{n} forces active", { n: nForces })}</span>`
           : ""}
         ${ed
-          ? html`<span class="chip ${status}" title=${summary?.error ?? ""}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>
+          ? html`<span class="chip ${status}" title=${statusTitle(summary)}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>
               ${online && this.live?.load
                 ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
                 : ""}
