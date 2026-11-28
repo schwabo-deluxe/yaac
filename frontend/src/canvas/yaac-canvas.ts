@@ -11,6 +11,7 @@ import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
 import { blockSize, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
+import { WheelRouter } from "../model/wheel";
 import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
@@ -106,10 +107,14 @@ export class YaacCanvas extends LitElement {
     .port:hover .dot { r: 5px; }
     .wire-g { cursor: pointer; }
     .wire-hit { fill: none; stroke: transparent; stroke-width: 10; }
-    .wire { fill: none; stroke-width: 1.75; stroke-linecap: round; opacity: 0.8; pointer-events: none;
-      transition: stroke-width 0.1s, opacity 0.1s; }
-    .wire-g.BOOL .wire, .preview.BOOL { stroke: var(--yaac-bool); }
-    .wire-g.REAL .wire, .wire-g.INT .wire, .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
+    /* opaque colours mixed with the background instead of opacity: where a wire is drawn twice
+       (bridge arcs on top, shared trunks of a branched net) it keeps the same colour */
+    .wire { fill: none; stroke-width: 1.75; stroke-linecap: round; pointer-events: none; --mix: 80%;
+      stroke: color-mix(in srgb, var(--wc) var(--mix), var(--yaac-bg)); transition: stroke-width 0.1s; }
+    .wire-g.BOOL .wire { --wc: var(--yaac-bool); }
+    .wire-g.REAL .wire, .wire-g.INT .wire { --wc: var(--yaac-real); }
+    .preview.BOOL { stroke: var(--yaac-bool); }
+    .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
     .wire.bridge { stroke-dasharray: none; }
     /* background-coloured band under each bridge: the crossing wire gets a small gap (no shadow, no filter) */
@@ -119,8 +124,8 @@ export class YaacCanvas extends LitElement {
     .junction.BOOL .dot { fill: var(--yaac-bool); }
     .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
     .junction:hover .dot { r: 5px; }
-    .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; opacity: 1; }
-    .wire-g.selected .wire { stroke: var(--yaac-accent); stroke-width: 3; opacity: 1; }
+    .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; --mix: 100%; }
+    .wire-g.selected .wire { --wc: var(--yaac-accent); stroke-width: 3; --mix: 100%; }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
     .preview.ok { stroke-dasharray: none; }
     .target { pointer-events: none; fill: none; stroke-width: 2; }
@@ -140,8 +145,8 @@ export class YaacCanvas extends LitElement {
     .zoom .sep { width: 1px; height: 18px; background: var(--yaac-border); margin: 0 2px; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
       color: var(--yaac-muted); font: 14px var(--yaac-font, system-ui, sans-serif); text-align: center; }
-    .wire-g.BOOL.on .wire { stroke: var(--yaac-ok); stroke-width: 2.5; opacity: 1; }
-    .wire-g.BOOL.off .wire { opacity: 0.45; }
+    .wire-g.BOOL.on .wire { --wc: var(--yaac-ok); stroke-width: 2.5; --mix: 100%; }
+    .wire-g.BOOL.off .wire { --mix: 45%; }
     .live-val rect { fill: var(--yaac-surface); stroke: var(--yaac-border); }
     .live-val text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; fill: var(--yaac-text); }
     .live-val.BOOL.on rect { fill: var(--yaac-ok); stroke: var(--yaac-ok); }
@@ -365,8 +370,11 @@ export class YaacCanvas extends LitElement {
     if (!this.editor) return;
     this.autoFit = false;
     e.preventDefault();
-    if (e.ctrlKey || !e.shiftKey) this.editor.wheel(this.local(e), e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY);
+    const a = this.wheelRouter.route(e as WheelEvent & { wheelDeltaY?: number });
+    if (a.kind === "zoom") this.editor.wheel(this.local(e), a.dy);
+    else this.editor.panBy(a.dx, a.dy);
   };
+  private wheelRouter = new WheelRouter();
 
   private onDragOver = (e: DragEvent) => {
     if (this.live) return;

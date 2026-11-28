@@ -675,6 +675,12 @@ export class Editor {
     this.emit();
   }
 
+  /** Move the view by screen pixels (touchpad scrolling). */
+  panBy(dx: number, dy: number): void {
+    this.viewport.pan(dx, dy);
+    this.emit();
+  }
+
   wheel(p: Point, deltaY: number): void {
     this.viewport.zoomAt(p, Math.exp(-deltaY * 0.0015));
     this.emit();

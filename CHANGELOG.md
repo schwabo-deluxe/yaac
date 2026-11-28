@@ -11,6 +11,7 @@
 - Online mode: running timers (TON, TOF, TP) show their remaining time above the block and a progress bar along its bottom edge, counting down every second; the tooltip shows "remaining of PT".
 
 ### Changed
+- Touchpad: two-finger scrolling pans the canvas, pinching (or Ctrl + scroll) zooms; the mouse wheel still zooms.
 - Switching plan or sheet in the navigation while online stays online.
 - Arrange: new first variant "Signal flow, rows" for sheets wider than about 1600 px: the group of blocks that makes the chain too long (a lane plus the lanes feeding it) starts its own row on the left and feeds the rest with backward wires, like a hand-drawn sheet.
 - Wires go around blocks and the texts under them instead of running behind them.
@@ -22,6 +23,7 @@
 - Arrange: notes go on top of the arranged blocks instead of overlapping them; the spacing leaves room for the entity and comment texts under the blocks, and lanes get a little more vertical gap.
 
 ### Fixed
+- Wire bridges have exactly the colour of their wire (they were a little lighter, because the arc was drawn twice semi-transparently); the same goes for the shared trunk of a branched wire.
 - A straight wire whose stored path has a point without a bend (e.g. a collapsed vertical) no longer treats that point as a corner: wires crossing near it get a normal bridge instead of none or a half circle bulging the wrong way.
 - A wire crossing another one right next to a corner now gets its bridge too: the bridge merges with the corner and continues the vertical as a half circle. Automatic routing avoids such crossings where another lane is free, and Arrange opens a little room for them.
 - A highlighted (hovered) wire is drawn thick across its bridges too, and the shadow under a bridge no longer cuts notches into the highlighted wire.

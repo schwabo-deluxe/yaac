@@ -99,7 +99,8 @@ The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_tes
 | Properties | double click or Enter |
 | Rename block id | properties → click the id below the title |
 | Negate BOOL input | double click on the input |
-| Pan | middle mouse button or Space + drag |
+| Pan | two-finger scroll on a touchpad, middle mouse button or Space + drag |
+| Zoom | mouse wheel, pinch on a touchpad or Ctrl + scroll |
 | Fit | `F` |
 | Arrange | `A` or "Arrange" (click again for the next variant) |
 | Save | `Ctrl+S` |
