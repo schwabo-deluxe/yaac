@@ -63,6 +63,7 @@ export const DE: Record<string, string> = {
   "Delete wire": "Draht löschen",
   "Delete wires": "Drähte löschen",
   "Demo ({n} blocks)": "Demo ({n} Bausteine)",
+  "Random ({n} blocks, seed {seed})": "Zufall ({n} Bausteine, Seed {seed})",
   "Discard unsaved changes?": "Ungespeicherte Änderungen verwerfen?",
   "Discard unsaved plan?": "Ungespeicherten Plan verwerfen?",
   "Double-click: negate": "Doppelklick: negieren",

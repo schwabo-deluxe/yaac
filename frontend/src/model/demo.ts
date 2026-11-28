@@ -41,3 +41,24 @@ export function demoPlan(catalog: CatalogEntry[], count = 50, wireRatio = 1.6, s
   }
   return plan;
 }
+
+const WORDS = "setpoint window open heating valve offset night day comfort eco limit boost delay summer winter sensor".split(" ");
+
+/**
+ * A random sheet like real ones: ``demoPlan`` with seed ``seed``, comments on about a third of the
+ * blocks and entity ids on most inputs and outputs. The same seed gives the same sheet.
+ */
+export function randomPlan(catalog: CatalogEntry[], count = 50, seed = 1): PlanData {
+  const plan = demoPlan(catalog, count, 1.6, seed);
+  plan.id = "random";
+  plan.name = t("Random ({n} blocks, seed {seed})", { n: count, seed });
+  let s = (seed * 7919) % 2147483647 || 1;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const pick = () => WORDS[Math.floor(rand() * WORDS.length)];
+  for (const b of plan.blocks) {
+    if (rand() < 0.3) b.comment = Array.from({ length: 2 + Math.floor(rand() * 6) }, pick).join(" ");
+    if (/^(IN_|OUT_)/.test(b.type) && rand() < 0.7)
+      b.params = { entity_id: `${b.type.endsWith("BOOL") ? "input_boolean" : "input_number"}.yaac_test_${pick()}_${b.id}` };
+  }
+  return plan;
+}

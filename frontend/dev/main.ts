@@ -1,7 +1,7 @@
-/** Dev page: panel with mock backend, demo plans and an FPS meter. */
+/** Dev page: panel with mock backend, example plans, a random sheet and an FPS meter. */
 
 import { CATALOG, MockApi } from "../src/api/mock";
-import { demoPlan } from "../src/model/demo";
+import { randomPlan } from "../src/model/demo";
 import type { PlanData } from "../src/model/types";
 import "../src/yaac-panel";
 import type { YaacPanel } from "../src/yaac-panel";
@@ -39,7 +39,9 @@ const ramp: PlanData = {
     { from: ["ramp", "OUT"], to: ["out", "IN"] },
   ],
 };
-const demo = { ...demoPlan(CATALOG, count), rev: 1 };
+// a new random sheet on every load; ?seed= brings one back (its seed is in the name)
+const seed = Number(params.get("seed")) || 1 + Math.floor(Math.random() * 99999);
+const random = { ...randomPlan(CATALOG, count, seed), rev: 1 };
 
 const theme = params.get("theme");
 const themeParam = theme === "dark" || theme === "light" || theme === "auto" ? theme : null;
@@ -64,7 +66,7 @@ const room: PlanData = {
   ],
   wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
 };
-const api = new MockApi([room, global, demo, ramp]);
+const api = new MockApi([room, global, random, ramp]);
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
 panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES, language: params.get("lang") ?? navigator.language };
