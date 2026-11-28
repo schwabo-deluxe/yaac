@@ -1,7 +1,26 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { t } from "../i18n";
-import { blockObstacles, blockSize, GRID, labelBox, NOTE, ports, routeNets, snap, tightCrossings, wireNearBlock, wireOverlaps, type RouteIn } from "./geometry";
+import {
+  blockObstacles,
+  blockSize,
+  GRID,
+  labelBox,
+  NOTE,
+  offRasterSegments,
+  ports,
+  RASTER,
+  routeNets,
+  snap,
+  textRects,
+  tightCrossings,
+  wireOverlaps,
+  wiresNearBlocks,
+  wiresThrough,
+  type Rect,
+  type RouteIn,
+  type WireHit,
+} from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
 
@@ -117,14 +136,15 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
   };
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
-  const step = (id: string, n: string) => size(id).w + Math.max(o.gap, ext(id) + ext(n) + 30);
+  // whole raster steps, so the arranged blocks need no rounding
+  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + ext(n) + 30)) / RASTER) * RASTER;
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
     const x = new Map(blocks.map((b) => [b.id, 0]));
     for (const id of topo)
       for (const n of dag.get(id)!) if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
-    const right = Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap));
+    const right = Math.ceil(Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap)) / RASTER) * RASTER;
     for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
     return { x, width: Math.max(0, ...blocks.map((b) => x.get(b.id)! + size(b.id).w)) };
   };
@@ -196,7 +216,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
         if (y > Math.min(...tops) && y < Math.max(...bottoms)) drop = Math.max(drop, Math.max(...bottoms) + GRID - y);
       }
       if (!drop) continue;
-      drop = Math.ceil(drop / GRID) * GRID;
+      drop = Math.ceil(drop / RASTER) * RASTER;
       // the block and everything following it on the lane's straight path
       const moved = new Set([id]);
       for (const other of ids) {
@@ -215,7 +235,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
         placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
       );
     let base = minBase;
-    while (hits(base)) base += GRID;
+    while (hits(base)) base += RASTER;
     for (const r of rects) {
       pos.set(r.id, { x: r.x + ext(r.id), y: base + r.dy });
       placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16 + o.vgap });
@@ -263,21 +283,24 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
+  const byId = new Map(movable.map((b) => [b.id, b] as const));
   const inner = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
   const x0 = Math.min(...blocks.map((b) => b.x));
   const notes = blocks.filter((b) => b.type === NOTE).sort((a, b) => a.y - b.y || a.x - b.x);
   const notePos: Positions = new Map();
   let y0 = Math.min(...blocks.map((b) => b.y));
   for (const n of notes) {
-    notePos.set(n.id, { x: snap(x0, GRID), y: snap(y0, GRID) });
+    notePos.set(n.id, { x: snap(x0, RASTER), y: snap(y0, RASTER) });
     y0 += blockSize(m.catalog.get(n.type), n.params, n.comment).h + 2 * GRID;
   }
   if (notes.length) y0 += 2 * GRID; // room for the id labels of the top lane
+  // the ports of the top lane on a raster line (they sit half a raster step into the rows)
+  y0 = Math.ceil((y0 - GRID) / RASTER) * RASTER + GRID;
   const seen = new Set<string>();
   const out: Variant[] = [];
   for (const o of VARIANTS) {
     const raw = layout(movable, inner, m, o);
-    const pos: Positions = new Map([...raw].map(([id, p]) => [id, { x: snap(p.x + x0, GRID), y: snap(p.y + y0, GRID) }]));
+    const pos: Positions = new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
     widenForWires(pos, movable, inner, m);
     for (const [id, p] of notePos) pos.set(id, p);
     const key = [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
@@ -286,6 +309,13 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanM
     out.push({ name: o.name, pos, score: score(movable, inner, m, pos) });
   }
   return out; // fixed order: the signal-flow layout first
+}
+
+/** Raster position near (x, y): left edge and ports on the raster lines (the block body sits between them). */
+function onRaster(b: BlockData, x: number, y: number, m: PlanModel): { x: number; y: number } {
+  const p = ports({ ...b, x: 0, y: 0 }, m.catalog.get(b.type))[0];
+  const off = p ? ((p.y % RASTER) + RASTER) % RASTER : 0;
+  return { x: snap(x, RASTER), y: snap(y + off, RASTER) - off };
 }
 
 /** Routes of ``wires`` with blocks at ``pos`` (net = source port). */
@@ -305,41 +335,138 @@ function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[], m: Pla
   }
   const obstacles = [...byId.values()].flatMap((b) => blockObstacles(b, m.catalog.get(b.type)));
   const bodies = [...byId.values()].map((b) => ({ id: b.id, r: { x: b.x, y: b.y, ...blockSize(m.catalog.get(b.type), b.params, b.comment) } }));
-  return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net), ends, bodies };
+  const texts = [...byId.values()].flatMap((b) =>
+    textRects(b, m.catalog.get(b.type)).flatMap((r) => (r ? [{ id: b.id, r }] : [])),
+  );
+  return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net), ends, bodies, texts };
+}
+
+/** Move every block whose ``axis`` coordinate is beyond ``from`` one raster step further. */
+interface Shift {
+  axis: "x" | "y";
+  /** Where the problem is (rows are fixed top-down, then columns left to right). */
+  at: number;
+  from: number;
+  /** What it is about (for tests and debugging). */
+  why: string;
+  /** Only cosmetic (a crossing right next to a corner): a few rounds at most. */
+  cosmetic?: boolean;
+  /** Wires on top of each other: fixed before everything else. */
+  hard?: boolean;
+  /** Only blocks with x inside this range move. */
+  xr?: [number, number];
+  /** The other way to part the same wire and block, tried when this one does not help. */
+  alt?: Omit<Shift, "alt">;
 }
 
 /**
- * Wires must never run on top of each other nor closer than one grid step past other blocks: where
- * the router finds no free lane in a gap, shift everything right of (or below) it a little and route again.
- * Crossings right next to a corner get a little room too, when that is all that is left.
+ * Everything that is not yet clean, as the shift that makes room for it: wires closer than one raster
+ * step to blocks they do not connect, wires through texts (half a step around them), wires of different
+ * nets closer than one step, wires between the raster lines.
+ */
+export function problems(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): Shift[] {
+  const { routes, nets, ends, bodies, texts } = routesAt(pos, blocks, wires, m);
+  const body = new Map(bodies.map((b) => [b.id, b.r] as const));
+  const out: Shift[] = [];
+  // the block whose port row a horizontal runs on (it moves the wire up and down)
+  const owner = (h: WireHit) => {
+    const pts = routes[h.n];
+    const [src, dst] = ends[h.n];
+    const id = pts[0].y === h.c ? src : pts[pts.length - 1].y === h.c ? dst : undefined;
+    return id === undefined ? undefined : body.get(id)!;
+  };
+  /**
+   * Shift that parts a wire and block ``r``: the wire goes below the block (``below``) or the block below
+   * the wire. Rows only move down, so when the wire's own block cannot move without the other, the
+   * other one moves on past it. Columns: the block moves right of the wire, or the wire right of the block.
+   */
+  const apart = (h: WireHit, r: Rect, below: boolean, why: string): Shift => {
+    if (h.dir === "v") {
+      const [a, b] = [r.x + 0.5, Math.min(h.c, r.x) - 0.5];
+      return { axis: "x", at: h.c, from: below ? a : b, why, alt: { axis: "x", at: h.c, from: below ? b : a, why } };
+    }
+    const o = owner(h);
+    const cut = Math.min(h.c, r.y);
+    // owner and block side by side in one row: only the owner's side (below) or the block's side moves
+    const side = (mine: boolean): [number, number] => {
+      const right = (o!.x > r.x) === mine; // the side that moves
+      const edge = r.x + (right === mine ? 0.5 : -0.5); // r itself moves unless it is the owner's side
+      return right ? [edge, Infinity] : [-Infinity, edge];
+    };
+    if (below) {
+      if (!o || o.y > r.y + 0.5) return { axis: "y", at: h.c, from: r.y + 0.5, why };
+      if (o.y < r.y - 0.5) return { axis: "y", at: h.c, from: r.y - 0.5, why };
+      return { axis: "y", at: h.c, from: o.y - 0.5, xr: side(true), why };
+    }
+    if (!o || o.y < cut - 0.5) return { axis: "y", at: h.c, from: cut - 0.5, why };
+    if (o.y > r.y + 0.5) return { axis: "y", at: h.c, from: r.y + 0.5, why };
+    return { axis: "y", at: h.c, from: r.y - 0.5, xr: side(false), why };
+  };
+  const past = (h: WireHit, r: Rect) => (h.dir === "h" ? h.c > r.y + r.h / 2 : h.c > r.x + r.w / 2);
+  for (const h of wiresNearBlocks(routes, nets, ends, bodies, RASTER)) out.push(apart(h, h.r, past(h, h.r), `near ${h.id}`));
+  for (const h of wiresThrough(routes, texts)) {
+    const b = body.get(h.id)!;
+    // the texts under a block: the wire goes below them; the id label above it: the block goes down
+    out.push(apart(h, b, h.dir === "h" ? h.r.y >= b.y + b.h - 0.5 : past(h, b), `text ${h.id}`));
+  }
+  // wires on top of each other are fixed first, wires only too close afterwards
+  const onTop = new Set(wireOverlaps(routes, nets).map((o) => `${o.dir}${o.c}`));
+  for (const o of wireOverlaps(routes, nets, RASTER)) {
+    const at = o.dir === "v" ? o.c : o.lo;
+    out.push({ axis: "x", at, from: at, why: "overlap", hard: onTop.has(`${o.dir}${o.c}`) || undefined });
+  }
+  for (const s of offRasterSegments(routes)) out.push({ axis: s.dir === "h" ? "y" : "x", at: s.c, from: s.c - 0.5, why: "off raster" });
+  if (!out.length)
+    for (const tc of tightCrossings(routes, nets)) {
+      const at = Math.min(tc.corner, tc.x) - 0.5;
+      out.push({ axis: "x", at, from: at, cosmetic: true, why: "tight" });
+    }
+  return out;
+}
+
+/** Rounds of the clean-up: each moves one part of the sheet by one raster step. */
+const MAX_ROUNDS = 60;
+/** Steps one problem may take before it is given up. */
+const MAX_TRIES = 10;
+
+/**
+ * Make room until the wires are clean (see ``problems``): top-down first (a row that is too tight moves
+ * everything below it down one raster step), then left to right (everything right of a tight column
+ * moves right), routing again after every step, until nothing is left.
  */
 function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: PlanModel): void {
-  let tightRounds = 3;
-  for (let round = 0; round < 12; round++) {
-    const { routes, nets, ends, bodies } = routesAt(pos, blocks, wires, m);
-    const hit = wireOverlaps(routes, nets)[0];
-    if (hit) {
-      const at = hit.dir === "v" ? hit.c : hit.lo; // widen the gap at the first overlap
-      for (const p of pos.values()) if (p.x > at) p.x += 2 * GRID;
+  let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
+  const key = (s: Shift) => `${s.why}|${s.axis}|${s.at}|${s.from}`;
+  // problems (by kind and block) whose first shift did not help: their other shift is used
+  const kind = (s: Shift) => `${s.why}|${s.axis}`;
+  const other = new Set<string>();
+  const copy = (p: Positions): Positions => new Map([...p].map(([id, q]) => [id, { ...q }]));
+  // when a few steps bring no improvement, go back to the best state and leave its first problem as it is
+  const given = new Set<string>();
+  let best = { n: Infinity, pos: copy(pos), first: "", kind: "" };
+  let stale = 0;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const list = problems(pos, blocks, wires, m).filter((s) => !given.has(key(s)));
+    const rows = list.filter((s) => s.axis === "y").sort((a, b) => a.at - b.at);
+    const cols = list.filter((s) => s.axis === "x").sort((a, b) => a.at - b.at);
+    const first = list.filter((x) => x.hard).sort((a, b) => a.at - b.at)[0] ?? rows[0] ?? cols[0];
+    if (!first || (first.cosmetic && tight-- <= 0)) return;
+    const s = first.alt && other.has(kind(first)) ? first.alt : first;
+    const n = list.length + 1000 * list.filter((x) => x.hard).length;
+    if (n < best.n) {
+      best = { n, pos: copy(pos), first: key(first), kind: first.alt && !other.has(kind(first)) ? kind(first) : "" };
+      stale = 0;
+    } else if (++stale >= MAX_TRIES) {
+      for (const [id, p] of best.pos) pos.set(id, { ...p });
+      if (best.kind) other.add(best.kind);
+      else given.add(best.first);
+      best = { n: Infinity, pos: copy(pos), first: "", kind: "" };
+      stale = 0;
       continue;
     }
-    // keep wires one grid step away from blocks they do not connect: open the gap the wire runs in
-    const near = wireNearBlock(routes, nets, ends, bodies);
-    if (!near) {
-      // last: a crossing right next to a corner gets more room (a few times at most, it is only cosmetic)
-      const tc = tightRounds-- > 0 ? tightCrossings(routes, nets)[0] : undefined;
-      if (!tc) return;
-      const at = Math.min(tc.corner, tc.x) - 0.5;
-      for (const p of pos.values()) if (p.x > at) p.x += 2 * GRID;
-      continue;
-    }
-    // the block beyond the wire moves away; a block before it stays and the rest moves on
-    const { r, c } = near;
-    const from = (near.dir === "v" ? r.x + r.w / 2 > c ? c : r.x + 1 : r.y + r.h / 2 > c ? c : r.y + 1) - 0.5;
-    for (const p of pos.values())
-      if (near.dir === "v" && p.x > from) p.x += 2 * GRID;
-      else if (near.dir === "h" && p.y > from) p.y += 2 * GRID;
+    for (const p of pos.values()) if (p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1]))) p[s.axis] += RASTER;
   }
+  if (best.n < Infinity) for (const [id, p] of best.pos) pos.set(id, p);
 }
 
 const WIRE_COORDS = ["x", "y", "xa", "xb"] as const;

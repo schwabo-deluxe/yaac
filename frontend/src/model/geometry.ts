@@ -4,6 +4,8 @@ import { glyphOf, GLYPH_H, GLYPH_W } from "./glyphs";
 import { N_INPUTS, type BlockData, type CatalogEntry, type PortType, type Value } from "./types";
 
 export const GRID = 10;
+/** The visible raster (canvas dots): automatic wires prefer it, arranged blocks and wires sit on it. */
+export const RASTER = 2 * GRID;
 export const HEADER = 20;
 export const ROW = 20;
 export const MIN_WIDTH = 80;
@@ -260,13 +262,27 @@ const HALO_HIT = 60;
 export function blockObstacles(b: BlockData, entry: CatalogEntry | undefined): Obstacle[] {
   if (b.type === FRAME) return []; // areas lie behind everything, wires and blocks may cross them
   const { w, h } = blockSize(entry, b.params, b.comment);
+  const [below, id] = textRects(b, entry);
   const out: Obstacle[] = [{ x: b.x, y: b.y, w, h, hit: BLOCK_HIT }];
-  if (b.type === NOTE) return out;
-  const lb = labelBox(b, w);
-  if (lb.h > 8) out.push({ x: b.x - lb.ext, y: b.y + h, w: w + 2 * lb.ext, h: lb.h - 8, hit: LABEL_HIT });
-  // the id label above the block
-  out.push({ x: b.x, y: b.y - 14, w: Math.min(w, 60), h: 12, hit: LABEL_HIT / 2 });
+  if (below) out.push({ ...below, hit: LABEL_HIT });
+  if (id) out.push({ ...id, hit: LABEL_HIT / 2 });
   return out;
+}
+
+/** Room wires keep from the texts of a block (half a raster step). */
+export const TEXT_GAP = GRID;
+
+/**
+ * Areas of the texts of a block that wires must not cross, TEXT_GAP around them: the texts under the
+ * block (entity, comment; ``undefined`` when there are none) and the id label above it.
+ */
+export function textRects(b: BlockData, entry: CatalogEntry | undefined): [Rect | undefined, Rect | undefined] {
+  if (b.type === FRAME || b.type === NOTE) return [undefined, undefined];
+  const { w, h } = blockSize(entry, b.params, b.comment);
+  const lb = labelBox(b, w);
+  const g = TEXT_GAP;
+  const below = lb.h > 8 ? { x: b.x - lb.ext - g, y: b.y + h, w: w + 2 * lb.ext + 2 * g, h: lb.h - 8 + g } : undefined;
+  return [below, { x: b.x - g, y: b.y - 14 - g, w: Math.min(w, 60) + 2 * g, h: 12 + g }];
 }
 
 const CELL = 100;
@@ -323,26 +339,30 @@ class Obstacles {
     const [lo, hi] = [Math.min(y1, y2) - 200, Math.max(y1, y2) + 200];
     for (const o of this.list)
       if (!this.halos.has(o) && o.x < x2 && x1 < o.x + o.w && o.y < hi && lo < o.y + o.h) {
-        out.add(Math.floor(o.y / GRID) * GRID - GRID);
-        out.add(Math.ceil((o.y + o.h) / GRID) * GRID + GRID);
+        out.add(Math.floor(o.y / RASTER) * RASTER - RASTER);
+        out.add(Math.ceil((o.y + o.h) / RASTER) * RASTER + RASTER);
       }
     return [...out].sort((p, q) => Math.abs(p - (y1 + y2) / 2) - Math.abs(q - (y1 + y2) / 2)).slice(0, 12);
   }
 }
 
-const LANE_OFFSETS = [0, GRID, -GRID, 2 * GRID, -2 * GRID, 3 * GRID, -3 * GRID, 4 * GRID, -4 * GRID];
+/** Raster lanes, near ones first. */
+const LANE_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((k) => k * RASTER);
 const VERT_HIT = 1000; // a vertical on top of another net weighs like a long horizontal overlap
 /** Lane offsets for detours: the near ones first, then further out. */
-const WIDE_OFFSETS = [...LANE_OFFSETS, 5, -5, 6, -6, 7, -7, 8, -8].map((o, i) => (i < LANE_OFFSETS.length ? o : o * GRID));
+const WIDE_OFFSETS = [...LANE_OFFSETS, ...[1, -1, 3, -3, 5, -5, 7, -7].map((k) => k * GRID)];
 const OVERLAP_HIT = 100; // any shared horizontal costs more than a detour
 const DOGLEG = 30; // extra cost of a wire with a detour lane
 const TIGHT = 25; // a crossing right next to a corner (its bridge has to merge with the corner): avoid if free, but no detour for it
 
-/** Grid x positions in ``lo..hi``, nearest to ``pref`` first. */
+/** 1 for a coordinate between the raster lines. */
+const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
+
+/** Grid x positions in ``lo..hi``: those on the raster first, each nearest to ``pref`` first. */
 function columnsNear(lo: number, hi: number, pref: number): number[] {
   const out: number[] = [];
   for (let x = Math.ceil(lo / GRID) * GRID; x <= hi; x += GRID) out.push(x);
-  return out.sort((p, q) => Math.abs(p - pref) - Math.abs(q - pref) || q - p);
+  return out.sort((p, q) => offRaster(p) - offRaster(q) || Math.abs(p - pref) - Math.abs(q - pref) || q - p);
 }
 
 export interface RouteIn {
@@ -408,6 +428,18 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     }
     return n * TIGHT;
   };
+  /** Crossings of ``pts`` with the routed wires of other nets. */
+  const crossCount = (net: string, pts: XY[]) => {
+    let n = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      const h = p.y === q.y;
+      const [c, lo, hi] = h ? [p.y, Math.min(p.x, q.x), Math.max(p.x, q.x)] : [p.x, Math.min(p.y, q.y), Math.max(p.y, q.y)];
+      for (const [k, ls] of h ? vert : horiz)
+        if (crosses(k, lo, hi)) for (const l of ls) if (l.net !== net && crosses(c, l.lo, l.hi)) n++;
+    }
+    return n;
+  };
   const lane = (pts: XY[], net: string) => {
     for (let i = 1; i < pts.length - 1; i++) {
       const c = pts[i];
@@ -454,8 +486,13 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     }
     return best;
   };
+  /** Columns for the two verticals of a detour: next to the output and next to the input, raster first. */
+  const ends = (cols: number[]): [number[], number[]] => {
+    const by = (d: number) => cols.slice().sort((p, q) => offRaster(p) - offRaster(q) || d * (p - q)).slice(0, 6);
+    return [by(1), by(-1)];
+  };
   const detourYs = (a: XY, b: XY) => {
-    const mid = Math.round((a.y + b.y) / 2 / GRID) * GRID;
+    const mid = Math.round((a.y + b.y) / 2 / RASTER) * RASTER;
     return [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
   };
   for (const [net, all] of order) {
@@ -465,9 +502,9 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     const pinned = all.filter((i) => wires[i].y !== undefined || wires[i].xa !== undefined || wires[i].xb !== undefined);
     for (const i of pinned) {
       const { b, y, xa, xb } = wires[i];
-      const near = columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, a.x).sort((p, q) => p - q);
-      const x1s = xa !== undefined ? [Math.max(xa, minX)] : near.slice(0, 6);
-      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : near.slice(-6).reverse();
+      const [near, far] = ends(columnsNear(minX + 0.5, b.x - stub / 2 - 0.5, a.x));
+      const x1s = xa !== undefined ? [Math.max(xa, minX)] : near;
+      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : far;
       const xi = snap((a.x + b.x) / 2);
       const fallback = { cost: Infinity, pts: [a, { x: xi, y: a.y }, { x: xi, y: b.y }, b] };
       routes[i] = cleanPoints(dogleg(a, b, net, x1s, x2s, y !== undefined ? [y] : detourYs(a, b), fallback).pts);
@@ -485,7 +522,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     // horizontally along the output row and that target branches off at a junction
     const busPts = (bx: number) =>
       idx.map((i) => {
-        const x = Math.max(minX, Math.min(bx, Math.floor((wires[i].b.x - stub / 2) / GRID) * GRID));
+        const lim = (g: number) => Math.floor((wires[i].b.x - stub / 2) / g) * g;
+        const x = bx <= wires[i].b.x - stub / 2 ? bx : Math.max(minX, lim(RASTER) >= minX ? lim(RASTER) : lim(GRID));
         return cleanPoints([a, { x, y: a.y }, { x, y: wires[i].b.y }, wires[i].b]);
       });
     const bus = (bx: number) => {
@@ -507,7 +545,10 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       obs.v(x, lo, hi) +
       idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
     const frees = columnsNear(minX + 0.5, maxX - 0.5, x0).filter((x) => busCost(x) === 0);
-    const free = frees.find((x) => busPts(x).every((pts) => tight(net, pts) === 0)) ?? frees[0];
+    // of the first good columns the one with the fewest crossings (raster and nearness break ties)
+    const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0)).slice(0, 8);
+    const cross = (x: number) => busPts(x).reduce((n, pts) => n + crossCount(net, pts), 0);
+    const free = good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
     if (free !== undefined) {
       bus(free);
       continue;
@@ -527,8 +568,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
         if (cost === 0) break;
       }
       if (best.cost > 0) {
-        const near = cols.slice().sort((p, q) => p - q);
-        best = dogleg(a, b, net, near.slice(0, 6), near.slice(-6).reverse(), detourYs(a, b), best);
+        const [near, far] = ends(cols);
+        best = dogleg(a, b, net, near, far, detourYs(a, b), best);
       }
       routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
@@ -541,12 +582,12 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       // manual verticals: source side stays right of the output, target side left of the input
       // automatic ones move a little outwards when another net already runs there
       const shifts = [0, 1, 2, 3];
-      // automatic lanes stay on the grid, so neighbouring wires keep at least one grid step apart
-      const x1 = Math.ceil(pts[1].x / GRID) * GRID;
-      const x2 = Math.floor(pts[3].x / GRID) * GRID;
-      pts[2].y = Math.round(pts[2].y / GRID) * GRID;
-      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => x1 + k * GRID);
-      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * GRID);
+      // automatic lanes stay on the raster, so neighbouring wires keep at least one raster step apart
+      const x1 = Math.ceil(pts[1].x / RASTER) * RASTER;
+      const x2 = Math.floor(pts[3].x / RASTER) * RASTER;
+      pts[2].y = Math.round(pts[2].y / RASTER) * RASTER;
+      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => x1 + k * RASTER);
+      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * RASTER);
       const ys =
         manualY !== undefined
           ? [manualY]
@@ -590,16 +631,16 @@ export interface WireOverlap {
   hi: number;
 }
 
-/** Segments of different nets that run on top of each other. */
-export function wireOverlaps(routes: XY[][], nets: string[]): WireOverlap[] {
+/** Segments of different nets that run on top of each other (closer than ``min``). */
+export function wireOverlaps(routes: XY[][], nets: string[], min = GRID / 2): WireOverlap[] {
   const segs = routes.flatMap((pts, n) => pts.slice(1).map((q, i) => ({ net: nets[n], p: pts[i], q })));
   const out: WireOverlap[] = [];
   for (let i = 0; i < segs.length; i++)
     for (let j = i + 1; j < segs.length; j++) {
       const [s, t] = [segs[i], segs[j]];
       if (s.net === t.net) continue;
-      const h = s.p.y === s.q.y && t.p.y === t.q.y && Math.abs(s.p.y - t.p.y) < GRID / 2;
-      const v = !h && s.p.x === s.q.x && t.p.x === t.q.x && Math.abs(s.p.x - t.p.x) < GRID / 2;
+      const h = s.p.y === s.q.y && t.p.y === t.q.y && Math.abs(s.p.y - t.p.y) < min;
+      const v = !h && s.p.x === s.q.x && t.p.x === t.q.x && Math.abs(s.p.x - t.p.x) < min;
       if (!h && !v) continue;
       const k = h ? "x" : "y";
       const lo = Math.max(Math.min(s.p[k], s.q[k]), Math.min(t.p[k], t.q[k]));
@@ -609,22 +650,34 @@ export function wireOverlaps(routes: XY[][], nets: string[]): WireOverlap[] {
   return out;
 }
 
+export interface WireHit {
+  dir: "h" | "v";
+  /** Fixed coordinate of the segment. */
+  c: number;
+  r: Rect;
+  id: string;
+  /** Index of the route. */
+  n: number;
+}
+
 /**
- * First wire segment that runs closer than one grid step to (or through) a block it does not connect,
- * over more than one grid step. ``ends`` = source and target block id of each route; blocks on the
- * same net (``nets``) count as connected.
+ * Wire segments that run closer than ``margin`` to (or through) a block they do not connect, over more
+ * than ``margin``. ``ends`` = source and target block id of each route; blocks on the same net (``nets``)
+ * count as connected.
  */
-export function wireNearBlock(
+export function wiresNearBlocks(
   routes: XY[][],
   nets: string[],
   ends: [string, string][],
   blocks: { id: string; r: Rect }[],
-): { dir: "h" | "v"; c: number; r: Rect } | undefined {
+  margin = GRID,
+): WireHit[] {
   const onNet = new Map<string, Set<string>>();
   nets.forEach((net, n) => {
     const set = onNet.get(net) ?? onNet.set(net, new Set()).get(net)!;
     set.add(ends[n][0]).add(ends[n][1]);
   });
+  const out: WireHit[] = [];
   for (let n = 0; n < routes.length; n++) {
     const own = onNet.get(nets[n])!;
     const pts = routes[n];
@@ -633,15 +686,55 @@ export function wireNearBlock(
       const h = p.y === q.y;
       for (const { id, r } of blocks) {
         if (own.has(id)) continue;
-        const [x0, x1, y0, y1] = [r.x - GRID, r.x + r.w + GRID, r.y - GRID, r.y + r.h + GRID];
+        const [x0, x1, y0, y1] = [r.x - margin, r.x + r.w + margin, r.y - margin, r.y + r.h + margin];
         const near = h
-          ? y0 + 0.5 < p.y && p.y < y1 - 0.5 && Math.min(Math.max(p.x, q.x), x1) - Math.max(Math.min(p.x, q.x), x0) > GRID + 0.5
-          : x0 + 0.5 < p.x && p.x < x1 - 0.5 && Math.min(Math.max(p.y, q.y), y1) - Math.max(Math.min(p.y, q.y), y0) > GRID + 0.5;
-        if (near) return { dir: h ? "h" : "v", c: h ? p.y : p.x, r };
+          ? y0 + 0.5 < p.y && p.y < y1 - 0.5 && Math.min(Math.max(p.x, q.x), x1) - Math.max(Math.min(p.x, q.x), x0) > margin + 0.5
+          : x0 + 0.5 < p.x && p.x < x1 - 0.5 && Math.min(Math.max(p.y, q.y), y1) - Math.max(Math.min(p.y, q.y), y0) > margin + 0.5;
+        if (near) out.push({ dir: h ? "h" : "v", c: h ? p.y : p.x, r, id, n });
       }
     }
   }
-  return undefined;
+  return out;
+}
+
+/** First wire segment closer than one grid step to (or through) a block it does not connect. */
+export function wireNearBlock(
+  routes: XY[][],
+  nets: string[],
+  ends: [string, string][],
+  blocks: { id: string; r: Rect }[],
+): WireHit | undefined {
+  return wiresNearBlocks(routes, nets, ends, blocks)[0];
+}
+
+/** Wire segments that cross one of ``areas`` (e.g. the texts of blocks, see ``textRects``). */
+export function wiresThrough(routes: XY[][], areas: { id: string; r: Rect }[]): WireHit[] {
+  const out: WireHit[] = [];
+  routes.forEach((pts, n) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      const h = p.y === q.y;
+      for (const { id, r } of areas) {
+        const hit = h
+          ? r.y + 0.5 < p.y && p.y < r.y + r.h - 0.5 && Math.max(p.x, q.x) > r.x + 0.5 && Math.min(p.x, q.x) < r.x + r.w - 0.5
+          : r.x + 0.5 < p.x && p.x < r.x + r.w - 0.5 && Math.max(p.y, q.y) > r.y + 0.5 && Math.min(p.y, q.y) < r.y + r.h - 0.5;
+        if (hit) out.push({ dir: h ? "h" : "v", c: h ? p.y : p.x, r, id, n });
+      }
+    }
+  });
+  return out;
+}
+
+/** Wire segments between the raster lines (their fixed coordinate is not on the raster). */
+export function offRasterSegments(routes: XY[][]): { dir: "h" | "v"; c: number }[] {
+  const out: { dir: "h" | "v"; c: number }[] = [];
+  for (const pts of routes)
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      if (p.y === q.y && p.x !== q.x && offRaster(p.y)) out.push({ dir: "h", c: p.y });
+      else if (p.x === q.x && p.y !== q.y && offRaster(p.x)) out.push({ dir: "v", c: p.x });
+    }
+  return out;
 }
 
 /** Points where three or more directions of the same net meet. */

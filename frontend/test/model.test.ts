@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, MockApi } from "../src/api/mock";
+import { BUILTIN_SNIPPETS, CATALOG, MockApi } from "../src/api/mock";
 import { copy, parseClipboard, pasteCommand } from "../src/model/clipboard";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
-import { blockSize, ports, snap, wireOverlaps } from "../src/model/geometry";
+import { blockSize, ports, RASTER, snap, wireOverlaps } from "../src/model/geometry";
+import { arrangeVariants, problems } from "../src/model/layout";
 import { AddBlocks, catalogMap, History, MoveBlocks, PlanModel, RemoveBlocks } from "../src/model/plan-model";
 import { Selection } from "../src/model/selection";
 import { emptyPlan, type PlanData } from "../src/model/types";
@@ -420,7 +421,7 @@ describe("wire lanes", () => {
       { a: { x: 0, y: 0 }, b: { x: 200, y: 120 }, net: "a" },
     ]).routes;
     expect(r[0][1].x).toBe(100);
-    expect(r[1][1].x).toBe(90) // left of net a: no crossing at all (110 would cross right next to its corners);
+    expect(r[1][1].x).toBe(80); // left of net a on the raster: no crossing at all
     expect(r[2][1].x).toBe(100);
   });
 
@@ -448,6 +449,22 @@ describe("wire lanes", () => {
       if (k) ed.arrange();
       const lines = ed.layout().lines;
       expect(overlaps(lines.map((l) => l.pts), lines.map((l) => l.net))).toEqual([]);
+    }
+  });
+
+  it("arranges the templates on the raster: ports and wires on raster lines, room around blocks, texts and wires", () => {
+    for (const sn of BUILTIN_SNIPPETS) {
+      const blocks = sn.blocks.filter((b) => b.type !== "FRAME");
+      const p = { ...emptyPlan("t", "t"), blocks, wires: sn.wires };
+      const m = new PlanModel(p, cat);
+      const [v] = arrangeVariants(blocks, sn.wires, m);
+      const moved = blocks.filter((b) => b.type !== "NOTE");
+      for (const b of moved) {
+        const at = { ...b, ...v.pos.get(b.id)! };
+        expect(Math.abs(at.x % RASTER), `${sn.id} ${b.id}`).toBe(0);
+        for (const q of ports(at, cat.get(b.type))) expect(Math.abs(q.y % RASTER), `${sn.id} ${b.id}.${q.name}`).toBe(0);
+      }
+      expect(problems(v.pos, moved, sn.wires, m), sn.id).toEqual([]);
     }
   });
 });

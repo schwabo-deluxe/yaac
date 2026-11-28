@@ -10,6 +10,8 @@
 - `IN_REAL` on a `light.*` reads the brightness in % (0 = off), the same scale `OUT_REAL` writes.
 
 ### Changed
+- Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
+- Automatic wires prefer the raster, and among free bus positions the one with the fewest crossings.
 - Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
 
 ## [0.12.0] – 2026-11-28
