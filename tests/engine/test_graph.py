@@ -44,12 +44,15 @@ def test_roundtrip_keeps_wire_layout_x() -> None:
     data = {
         "id": "x",
         "blocks": [{"id": "a", "type": "OR"}, {"id": "n", "type": "NOT"}],
-        "wires": [{"from": ["a", "OUT"], "to": ["n", "IN"], "x": 130.0, "y": 40.0}],
+        "wires": [
+            {"from": ["a", "OUT"], "to": ["n", "IN"], "x": 130.0, "y": 40.0, "xa": 60.0, "xb": 20.0}
+        ],
     }
     p = Plan.from_dict(data)
     assert (p.wires[0].x, p.wires[0].y) == (130.0, 40.0)
     assert p.to_dict()["wires"][0]["x"] == 130.0
     assert p.to_dict()["wires"][0]["y"] == 40.0
+    assert (p.to_dict()["wires"][0]["xa"], p.to_dict()["wires"][0]["xb"]) == (60.0, 20.0)
     assert validate(p) == []
 
 

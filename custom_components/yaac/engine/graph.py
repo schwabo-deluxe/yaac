@@ -46,6 +46,12 @@ class WireSpec:
     delay: bool = False  # feedback edge with one-wave delay
     x: float | None = None  # editor layout only: x of the vertical bus segment
     y: float | None = None  # editor layout only: y of a backward wire's middle segment
+    xa: float | None = (
+        None  # editor layout only: x of a backward wire's vertical next to the source
+    )
+    xb: float | None = (
+        None  # editor layout only: x of a backward wire's vertical next to the target
+    )
 
 
 @dataclass
@@ -109,6 +115,8 @@ class Plan:
                         delay=bool(w.get("delay", False)),
                         x=None if w.get("x") is None else float(w["x"]),
                         y=None if w.get("y") is None else float(w["y"]),
+                        xa=None if w.get("xa") is None else float(w["xa"]),
+                        xb=None if w.get("xb") is None else float(w["xb"]),
                     )
                     for w in data.get("wires", [])
                 ],
@@ -131,6 +139,10 @@ class Plan:
                 wire["x"] = w.x
             if w.y is not None:
                 wire["y"] = w.y
+            if w.xa is not None:
+                wire["xa"] = w.xa
+            if w.xb is not None:
+                wire["xb"] = w.xb
             wires.append(wire)
         return {
             "id": self.id,

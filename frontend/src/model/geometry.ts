@@ -184,6 +184,9 @@ export interface RouteIn {
   x?: number;
   /** Manual y of the middle segment of a backward wire, else an automatic free lane. */
   y?: number;
+  /** Manual x of a backward wire's vertical segments (source side / target side). */
+  xa?: number;
+  xb?: number;
 }
 
 export interface Junction extends XY {
@@ -236,10 +239,21 @@ export function routeNets(wires: RouteIn[], stub = 15): { routes: XY[][]; juncti
       lane(routes[i], net);
     }
   }
-  wires.forEach(({ a, b, net, y: manualY }, i) => {
+  wires.forEach(({ a, b, net, y: manualY, xa, xb }, i) => {
     if (routes[i]) return;
     const pts = cleanPoints(wirePoints(a, b, stub));
     if (pts.length === 6) {
+      // manual verticals: source side stays right of the output, target side left of the input
+      if (xa !== undefined) {
+        const x = Math.max(xa, a.x + stub / 2);
+        pts[1] = { x, y: pts[1].y };
+        pts[2] = { x, y: pts[2].y };
+      }
+      if (xb !== undefined) {
+        const x = Math.min(xb, b.x - stub / 2);
+        pts[3] = { x, y: pts[3].y };
+        pts[4] = { x, y: pts[4].y };
+      }
       const lo = Math.min(pts[2].x, pts[3].x), hi = Math.max(pts[2].x, pts[3].x);
       const y = manualY ?? LANE_OFFSETS.map((o) => pts[2].y + o).find((y) => !blocked(horiz, y, lo, hi, net));
       if (y !== undefined) {

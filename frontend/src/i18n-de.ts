@@ -178,6 +178,7 @@ export const DE: Record<string, string> = {
   "Saved (revision {rev}), {n} linked references renamed in other plans": "Gespeichert (Revision {rev}), {n} verknüpfte Verweise in anderen Plänen umbenannt",
   "Rename reference": "Verweis umbenennen",
   "Rename block": "Baustein umbenennen",
+  "Drag sideways to move this vertical segment (double-click = automatic)": "Seitlich ziehen verschiebt diese senkrechte Strecke (Doppelklick = automatisch)",
   "Only letters, digits and _": "Nur Buchstaben, Ziffern und _",
   "Block id already used": "Baustein-ID schon vergeben",
   "Block id (click to rename)": "Baustein-ID (klicken zum Umbenennen)",

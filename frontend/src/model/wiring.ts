@@ -159,33 +159,39 @@ export class SetNetX implements Command {
   }
 }
 
-/** Set (or clear with ``undefined``) the manual y of a backward wire's middle segment. */
-export class SetWireY implements Command {
+/** Per-wire layout coordinate of a backward wire: middle segment y, vertical next to source / target. */
+export type WireCoord = "y" | "xa" | "xb";
+
+/** Set (or clear with ``undefined``) a manual layout coordinate of one backward wire. */
+export class SetWireCoord implements Command {
   label = t("Move wire");
   private prev: number | undefined;
 
   constructor(
     readonly key: string,
-    readonly y: number | undefined,
+    readonly field: WireCoord,
+    readonly value: number | undefined,
   ) {}
 
   private wire(m: PlanModel): WireData | undefined {
     return m.plan.wires.find((w) => wireKey(w) === this.key);
   }
 
+  private set(w: WireData, v: number | undefined): void {
+    if (v === undefined) delete w[this.field];
+    else w[this.field] = v;
+  }
+
   do(m: PlanModel): void {
     const w = this.wire(m);
     if (!w) return;
-    this.prev = w.y;
-    if (this.y === undefined) delete w.y;
-    else w.y = this.y;
+    this.prev = w[this.field];
+    this.set(w, this.value);
   }
 
   undo(m: PlanModel): void {
     const w = this.wire(m);
-    if (!w) return;
-    if (this.prev === undefined) delete w.y;
-    else w.y = this.prev;
+    if (w) this.set(w, this.prev);
   }
 }
 

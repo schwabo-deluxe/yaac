@@ -235,6 +235,9 @@ export class YaacCanvas extends LitElement {
       if (el instanceof SVGGElement && el.dataset.junction) return { kind: "junction", net: el.dataset.junction };
       if (el instanceof SVGGElement && el.dataset.busgrip) return { kind: "busgrip", net: el.dataset.busgrip };
       if (el instanceof SVGGElement && el.dataset.lanegrip) return { kind: "lanegrip", key: el.dataset.lanegrip };
+      if (el instanceof SVGGElement && el.dataset.sidegrip) {
+        return { kind: "sidegrip", key: el.dataset.sidegrip, side: el.dataset.side === "a" ? "a" : "b" };
+      }
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
@@ -294,6 +297,7 @@ export class YaacCanvas extends LitElement {
     const dblKey = target.kind === "port" && target.dir === "in" ? `p:${target.id}.${target.port}`
       : target.kind === "junction" || target.kind === "busgrip" ? `j:${target.net}`
       : target.kind === "lanegrip" ? `l:${target.key}`
+      : target.kind === "sidegrip" ? `s:${target.side}:${target.key}`
       : target.kind === "block" ? `b:${target.id}`
       : target.kind === "wire" ? `w:${target.key}` : null;
     if (dblKey && e.button === 0) {
@@ -305,6 +309,7 @@ export class YaacCanvas extends LitElement {
         if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
         else if (target.kind === "junction" || target.kind === "busgrip") this.editor.resetBus(target.net);
         else if (target.kind === "lanegrip") this.editor.resetLane(target.key);
+        else if (target.kind === "sidegrip") this.editor.resetSide(target.key, target.side);
         else if (target.kind === "block") this.requestEdit(target.id);
         else if (target.kind === "wire") this.editor.deleteWire(target.key);
         return;
@@ -440,7 +445,15 @@ export class YaacCanvas extends LitElement {
     const v = ed.laneHandle();
     if (v) {
       const len = Math.max(14, Math.min(36, v.len - 8));
-      return svg`<g class="bus-grip lane" data-lanegrip=${v.key} transform="translate(${v.x} ${v.y})">
+      const sides = ed.sideHandles().map((s) => {
+        const l = Math.max(10, Math.min(36, s.len - 8));
+        return svg`<g class="bus-grip" data-sidegrip=${s.key} data-side=${s.side} transform="translate(${s.x} ${s.y})">
+        <title>${t("Drag sideways to move this vertical segment (double-click = automatic)")}</title>
+        <rect class="hit" x="-9" y=${-l / 2 - 4} width="18" height=${l + 8}></rect>
+        <rect class="pill" x="-4.5" y=${-l / 2} width="9" height=${l} rx="4.5"></rect>
+        <path d="M-1.5,-4 V4 M1.5,-4 V4"></path></g>`;
+      });
+      return svg`${sides}<g class="bus-grip lane" data-lanegrip=${v.key} transform="translate(${v.x} ${v.y})">
       <title>${t("Drag up or down to move the horizontal segment (arrow keys ↑/↓, Shift = 5 grid steps; double-click = automatic)")}</title>
       <rect class="hit" x=${-len / 2 - 4} y="-9" width=${len + 8} height="18"></rect>
       <rect class="pill" x=${-len / 2} y="-4.5" width=${len} height="9" rx="4.5"></rect>

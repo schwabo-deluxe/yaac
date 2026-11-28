@@ -31,7 +31,7 @@ import {
   portAt,
   portType,
   SetNetX,
-  SetWireY,
+  SetWireCoord,
   ToggleNegation,
   wireKey,
   type PortDir,
@@ -48,6 +48,8 @@ export type Target =
   | { kind: "busgrip"; net: string }
   /** Grip on the horizontal middle segment of a selected backward wire: drag moves it up/down. */
   | { kind: "lanegrip"; key: string }
+  /** Grip on a vertical segment of a selected backward wire (a = source side, b = target side): drag sideways. */
+  | { kind: "sidegrip"; key: string; side: "a" | "b" }
   /** Constant label at an unwired input (edited by the canvas, no gesture). */
   | { kind: "const"; id: string; port: string }
   | { kind: "refjump"; id: string }
@@ -101,6 +103,7 @@ type Gesture =
   | { kind: "wirePress"; key: string; start: Point; alt: boolean }
   | { kind: "bus"; net: string; start: Point; x0: number; x: number }
   | { kind: "lane"; key: string; start: Point; y0: number; y: number }
+  | { kind: "side"; key: string; side: "a" | "b"; start: Point; x0: number; x: number }
   | WireGesture;
 
 type WireGesture = {
@@ -315,12 +318,14 @@ export class Editor {
     const hidden = this.detachedWire;
     const bus = g.kind === "bus" ? g : null;
     const lane = g.kind === "lane" ? g : null;
+    const side = g.kind === "side" ? g : null;
     const key = [
       this.model.version,
       drag ? `${[...drag.ids].join(",")}:${drag.dx}:${drag.dy}` : "",
       hidden ? wireKey(hidden) : "",
       bus ? `${bus.net}:${bus.x}` : "",
       lane ? `${lane.key}:${lane.y}` : "",
+      side ? `${side.key}:${side.side}:${side.x}` : "",
       this.sheet,
     ].join("|");
     if (key === this.layoutKey) return this.layoutCache;
@@ -329,7 +334,7 @@ export class Editor {
       if (!b) return null;
       return drag?.ids.has(id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b;
     };
-    const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number; y?: number })[] = [];
+    const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number; y?: number; xa?: number; xb?: number })[] = [];
     for (const w of this.wires) {
       if (hidden && sameWire(w, hidden)) continue;
       const src = at(w.from[0]);
@@ -349,6 +354,8 @@ export class Editor {
         b: dp,
         x: bus && bus.net === net ? bus.x : w.x,
         y: lane && lane.key === wireKey(w) ? lane.y : w.y,
+        xa: side && side.side === "a" && side.key === wireKey(w) ? side.x : w.xa,
+        xb: side && side.side === "b" && side.key === wireKey(w) ? side.x : w.xb,
       });
     }
     const { routes, junctions } = routeNets(items);
@@ -440,6 +447,12 @@ export class Editor {
       this.emit();
       return;
     }
+    if (target.kind === "sidegrip") {
+      const h = this.sideHandles().find((s) => s.key === target.key && s.side === target.side);
+      if (h) this.gesture = { kind: "side", key: h.key, side: h.side, start: p, x0: h.x, x: h.x };
+      this.emit();
+      return;
+    }
     if (target.kind === "lanegrip") {
       const h = this.laneHandle();
       if (h && h.key === target.key) this.gesture = { kind: "lane", key: h.key, start: p, y0: h.y, y: h.y };
@@ -491,6 +504,8 @@ export class Editor {
       g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale);
     } else if (g.kind === "lane") {
       g.y = snap(g.y0 + (p.y - g.start.y) / this.viewport.scale);
+    } else if (g.kind === "side") {
+      g.x = snap(g.x0 + (p.x - g.start.x) / this.viewport.scale);
     } else {
       return;
     }
@@ -505,7 +520,9 @@ export class Editor {
     } else if (g.kind === "bus") {
       if (g.x !== g.x0) this.history.run(new SetNetX(g.net, g.x));
     } else if (g.kind === "lane") {
-      if (g.y !== g.y0) this.history.run(new SetWireY(g.key, g.y));
+      if (g.y !== g.y0) this.history.run(new SetWireCoord(g.key, "y", g.y));
+    } else if (g.kind === "side") {
+      if (g.x !== g.x0) this.history.run(new SetWireCoord(g.key, g.side === "a" ? "xa" : "xb", g.x));
     } else if (g.kind === "move" && (g.dx || g.dy)) {
       this.history.run(new MoveBlocks(g.ids, g.dx, g.dy));
     } else if (g.kind === "marquee") {
@@ -587,14 +604,32 @@ export class Editor {
   shiftLane(dy: number): boolean {
     const h = this.laneHandle();
     if (!h || !dy) return false;
-    this.history.run(new SetWireY(h.key, snap(h.y + dy)));
+    this.history.run(new SetWireCoord(h.key, "y", snap(h.y + dy)));
     return true;
   }
 
   /** Reset a backward wire's middle segment to automatic placement. */
   resetLane(key: string): void {
     if (this.model.plan.wires.some((w) => wireKey(w) === key && w.y !== undefined)) {
-      this.history.run(new SetWireY(key, undefined));
+      this.history.run(new SetWireCoord(key, "y", undefined));
+    }
+  }
+
+  /** Grips on both vertical segments of the single selected backward wire (a = source side, b = target side). */
+  sideHandles(): { key: string; side: "a" | "b"; x: number; y: number; len: number }[] {
+    const keys = this.wireSelection.list();
+    if (keys.length !== 1) return [];
+    const line = this.layout().lines.find((l) => l.key === keys[0]);
+    if (!line || line.pts.length !== 6 || line.pts[2].y !== line.pts[3].y) return [];
+    const seg = (side: "a" | "b", p: XY, q: XY) => ({ key: line.key, side, x: p.x, y: (p.y + q.y) / 2, len: Math.abs(q.y - p.y) });
+    return [seg("a", line.pts[1], line.pts[2]), seg("b", line.pts[3], line.pts[4])].filter((h) => h.len >= 12);
+  }
+
+  /** Reset one vertical segment of a backward wire to its automatic position. */
+  resetSide(key: string, side: "a" | "b"): void {
+    const field = side === "a" ? "xa" : "xb";
+    if (this.model.plan.wires.some((w) => wireKey(w) === key && w[field] !== undefined)) {
+      this.history.run(new SetWireCoord(key, field, undefined));
     }
   }
 

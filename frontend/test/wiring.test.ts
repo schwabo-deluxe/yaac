@@ -308,6 +308,44 @@ describe("backward wire grip", () => {
     ed.resetLane(h.key);
     expect(ed.model.plan.wires.find((w) => w.from[0] === "t")!.y).toBeUndefined();
   });
+
+  it("drags both vertical segments sideways, clamped next to the ports, undo and reset", () => {
+    const p = plan();
+    p.blocks.find((b) => b.id === "t")!.y = 200;
+    p.wires.push({ from: ["t", "Q"], to: ["n", "IN2"] });
+    const ed = new Editor(p, cat);
+    const line = ed.layout().lines.find((l) => l.pts.length === 6)!;
+    ed.wireSelection.set([line.key]);
+    const [ha, hb] = ed.sideHandles();
+    expect([ha.side, hb.side, ha.x, hb.x]).toEqual(["a", "b", line.pts[1].x, line.pts[3].x]);
+    const wire = () => ed.model.plan.wires.find((w) => w.from[0] === "t")!;
+    const s = ed.viewport.scale;
+    ed.pointerDown({ kind: "sidegrip", key: line.key, side: "a" }, { x: 50, y: 50 });
+    ed.pointerMove({ x: 50 + 60 * s, y: 70 });
+    const xa = ed.sideHandles()[0].x; // snapped to the grid
+    expect(Math.abs(xa - (ha.x + 60))).toBeLessThanOrEqual(10);
+    ed.pointerUp();
+    expect(wire().xa).toBe(xa);
+    ed.pointerDown({ kind: "sidegrip", key: line.key, side: "b" }, { x: 50, y: 50 });
+    ed.pointerMove({ x: 50 - 40 * s, y: 50 });
+    ed.pointerUp();
+    const xb = wire().xb!;
+    expect(Math.abs(xb - (hb.x - 40))).toBeLessThanOrEqual(10);
+    const pts = ed.layout().lines.find((l) => l.key === line.key)!.pts;
+    expect([pts[1].x, pts[2].x, pts[3].x, pts[4].x]).toEqual([xa, xa, xb, xb]);
+    // target side cannot pass the input, source side not the output
+    ed.pointerDown({ kind: "sidegrip", key: line.key, side: "b" }, { x: 0, y: 0 });
+    ed.pointerMove({ x: 1000 * s, y: 0 });
+    ed.pointerUp();
+    expect(ed.sideHandles()[1].x).toBeLessThan(line.pts[5].x);
+    ed.history.undo();
+    ed.history.undo();
+    expect(wire().xb).toBeUndefined();
+    ed.resetSide(line.key, "a");
+    expect(wire().xa).toBeUndefined();
+    ed.history.undo();
+    expect(wire().xa).toBe(xa);
+  });
 });
 
 describe("acceptance: save and reload through the mock is identical", () => {

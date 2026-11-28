@@ -81,6 +81,9 @@ export interface WireData {
   x?: number;
   /** Editor layout: y of the horizontal middle segment of a backward wire (per wire). */
   y?: number;
+  /** Editor layout: x of a backward wire's vertical segment next to the source / the target. */
+  xa?: number;
+  xb?: number;
 }
 
 export interface PlanData {
