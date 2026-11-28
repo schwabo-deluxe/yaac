@@ -672,8 +672,11 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
     pts.slice(0, -1).map((a, i) => {
       const b = pts[i + 1];
       if (a.y !== b.y) return [];
-      const lo = Math.min(a.x, b.x) + r + h;
-      const hi = Math.max(a.x, b.x) - r - h;
+      // next to a corner the hop merges with it (see hopPlan), so it may come closer
+      const near = (k: number) => (k > 0 && k < pts.length - 1 ? MERGE_MIN : r + h);
+      const [kl, kh] = a.x < b.x ? [i, i + 1] : [i + 1, i];
+      const lo = Math.min(a.x, b.x) + near(kl);
+      const hi = Math.max(a.x, b.x) - near(kh);
       const xs: number[] = [];
       for (let k = first(lo); k < verts.length && verts[k].x < hi; k++) {
         const v = verts[k];
@@ -693,13 +696,10 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
 export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP, sharp?: ReadonlySet<string>): string {
   const clean = cleanPoints(pts);
   if (clean.length < 2) return "";
+  const plan = hopPlan(clean, hops, r, h);
   let d = `M${clean[0].x} ${clean[0].y}`;
   const jump = (seg: number) => {
-    const xs = hops?.[seg];
-    if (!xs?.length) return;
-    const [a, b] = [clean[seg], clean[seg + 1]];
-    const dir = Math.sign(b.x - a.x);
-    for (const x of xs) d += `L${x - dir * h} ${a.y}A${h} ${h} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * h} ${a.y}`;
+    for (const hp of plan.segs[seg] ?? []) d += hp.lead + hp.arc;
   };
   for (let i = 1; i < clean.length - 1; i++) {
     jump(i - 1);
@@ -707,7 +707,7 @@ export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP, s
     const lin = Math.hypot(c.x - p.x, c.y - p.y);
     const lout = Math.hypot(n.x - c.x, n.y - c.y);
     const rr = Math.min(r, lin / 2, lout / 2);
-    if (rr <= 0 || (p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y) || sharp?.has(`${c.x},${c.y}`)) {
+    if (rr <= 0 || (p.x === c.x && c.x === n.x) || (p.y === c.y && c.y === n.y) || sharp?.has(`${c.x},${c.y}`) || plan.merged.has(i)) {
       d += `L${c.x} ${c.y}`;
       continue;
     }
@@ -720,37 +720,97 @@ export function roundedPath(pts: XY[], r = CORNER, hops?: number[][], h = HOP, s
   return `${d}L${last.x} ${last.y}`;
 }
 
+/** Closest a hop may come to a corner it merges with. */
+const MERGE_MIN = 3;
+
+interface HopDraw {
+  /** Crossing x. */
+  x: number;
+  /** Line to the arc's start (``L..``), then the arc (``A..``) from there. */
+  lead: string;
+  arc: string;
+  from: XY;
+  /** Ellipse of the arc and which way it bulges (true = up). */
+  rx: number;
+  ry: number;
+  sweep: 0 | 1;
+}
+
+/**
+ * How each hop is drawn. A hop closer than ``r + h`` to a corner merges with it: the arc starts
+ * (or ends) right at the corner, as a half ellipse that continues the vertical smoothly, bulging the
+ * way the vertical runs. Such corners (``merged``, point index) are not rounded.
+ */
+function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number): { segs: HopDraw[][]; merged: Set<number> } {
+  const merged = new Set<number>();
+  const segs = clean.slice(0, -1).map((a, seg) => {
+    const b = clean[seg + 1];
+    const xs = hops?.[seg];
+    if (!xs?.length || a.y !== b.y) return [];
+    const dir = Math.sign(b.x - a.x);
+    const sweepFor = (up: boolean): 0 | 1 => ((dir > 0) === up ? 1 : 0);
+    const out: HopDraw[] = [];
+    xs.forEach((x, k) => {
+      const atStart = k === 0 && seg > 0 && Math.abs(x - a.x) < r + h;
+      const atEnd = !atStart && k === xs.length - 1 && seg + 1 < clean.length - 1 && Math.abs(b.x - x) < r + h;
+      if (atStart) {
+        const up = clean[seg - 1].y > a.y; // the vertical comes up into the corner
+        const to = x + dir * h;
+        merged.add(seg);
+        out.push({ x, lead: `L${a.x} ${a.y}`, from: a, rx: Math.abs(to - a.x) / 2, ry: h, sweep: sweepFor(up), arc: "" });
+        const o = out[out.length - 1];
+        o.arc = `A${o.rx} ${h} 0 0 ${o.sweep} ${to} ${a.y}`;
+      } else if (atEnd) {
+        const up = clean[seg + 2].y < b.y; // the vertical leaves the corner upwards
+        const from = { x: x - dir * h, y: a.y };
+        merged.add(seg + 1);
+        const rx = Math.abs(b.x - from.x) / 2;
+        out.push({ x, lead: `L${from.x} ${from.y}`, from, rx, ry: h, sweep: sweepFor(up), arc: `A${rx} ${h} 0 0 ${sweepFor(up)} ${b.x} ${b.y}` });
+      } else {
+        const from = { x: x - dir * h, y: a.y };
+        out.push({ x, lead: `L${from.x} ${from.y}`, from, rx: h, ry: h, sweep: sweepFor(true), arc: `A${h} ${h} 0 0 ${sweepFor(true)} ${x + dir * h} ${a.y}` });
+      }
+    });
+    return out;
+  });
+  return { segs, merged };
+}
+
 /** Only the hop arcs of a wire (same geometry as in ``roundedPath``), for the bridge overlay. */
-export function hopArcs(pts: XY[], hops?: number[][], h = HOP): string {
+export function hopArcs(pts: XY[], hops?: number[][], h = HOP, r = CORNER): string {
   if (!hops?.some((xs) => xs?.length)) return "";
   const clean = cleanPoints(pts);
-  let d = "";
-  hops.forEach((xs, seg) => {
-    const [a, b] = [clean[seg], clean[seg + 1]];
-    if (!xs?.length || !a || !b) return;
-    const dir = Math.sign(b.x - a.x);
-    for (const x of xs) d += `M${x - dir * h} ${a.y}A${h} ${h} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * h} ${a.y}`;
-  });
-  return d;
+  return hopPlan(clean, hops, r, h)
+    .segs.flat()
+    .map((hp) => `M${hp.from.x} ${hp.from.y}${hp.arc}`)
+    .join("");
 }
 
 /**
  * Background strokes under the top of each hop arc: they cut a small gap into the crossing wire
- * so the bridge reads as passing over it. Only the middle part of the arc (``deg``..180-``deg``),
- * so the wire carrying the hop is not touched at the arc's feet, even when highlighted (3 px).
+ * so the bridge reads as passing over it. Only the part of the arc within ``h·cos(deg)`` of the
+ * crossing, so the wire carrying the hop is not touched at the arc's feet, even when highlighted (3 px).
  */
-export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50): string {
+export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = CORNER): string {
   if (!hops?.some((xs) => xs?.length)) return "";
   const clean = cleanPoints(pts);
-  const rad = (deg * Math.PI) / 180;
-  const dx = +(h * Math.cos(rad)).toFixed(2);
-  const dy = +(h * Math.sin(rad)).toFixed(2);
+  const half = h * Math.cos((deg * Math.PI) / 180);
+  const f = (v: number) => +v.toFixed(2);
   let d = "";
-  hops.forEach((xs, seg) => {
-    const [a, b] = [clean[seg], clean[seg + 1]];
-    if (!xs?.length || !a || !b) return;
-    for (const x of xs) d += `M${x - dx} ${a.y - dy}A${h} ${h} 0 0 1 ${x + dx} ${a.y - dy}`;
-  });
+  for (const hp of hopPlan(clean, hops, r, h).segs.flat()) {
+    // the ellipse's centre lies on the wire; its x range is from.x .. from.x ± 2·rx
+    const dir = hp.sweep === 1 ? 1 : -1; // (dir > 0) === up for a bulge upwards
+    const sign = Math.sign(hp.x - hp.from.x) || 1;
+    const cx = hp.from.x + sign * hp.rx;
+    const up = (sign > 0) === (dir > 0);
+    const pt = (x: number) => {
+      const u = Math.max(-1, Math.min(1, (x - cx) / hp.rx));
+      return { x, y: hp.from.y + (up ? -1 : 1) * hp.ry * Math.sqrt(1 - u * u) };
+    };
+    const p = pt(hp.x - sign * half);
+    const q = pt(hp.x + sign * half);
+    d += `M${f(p.x)} ${f(p.y)}A${hp.rx} ${hp.ry} 0 0 ${hp.sweep} ${f(q.x)} ${f(q.y)}`;
+  }
   return d;
 }
 
