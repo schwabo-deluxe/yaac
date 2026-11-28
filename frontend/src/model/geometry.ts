@@ -113,6 +113,29 @@ export function glyphCenter(entry: CatalogEntry): { x: number; y: number; scale:
   return { x: (left + right) / 2, y: (HEADER + h) / 2, scale };
 }
 
+/** Short label shown under the block, e.g. the entity of IN/OUT blocks. */
+export function subtitle(b: BlockData): string {
+  const e = b.params.entity_id;
+  if (typeof e === "string" && e) return e.length > 26 ? `…${e.slice(-25)}` : e;
+  const v = b.params.value;
+  return v === undefined || v === null ? "" : String(v);
+}
+
+/** Comment lines under the block (at most 3, shortened). */
+export function commentLines(c: string | undefined): string[] {
+  if (!c) return [];
+  const lines = c.split(/\r?\n/).map((l) => (l.length > 40 ? `${l.slice(0, 39)}…` : l));
+  return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2]} …`] : lines;
+}
+
+/** Room the centered texts under a block need: overhang on each side of the body and height below it. */
+export function labelBox(b: BlockData, w: number): { ext: number; h: number } {
+  const sub = subtitle(b);
+  const lines = commentLines(b.comment);
+  const textW = Math.max(sub.length, ...lines.map((l) => l.length), 0) * 5;
+  return { ext: Math.max(0, (textW - w) / 2), h: (sub ? 13 : 0) + lines.length * 11 + 8 };
+}
+
 export function blockRect(b: BlockData, entry: CatalogEntry | undefined): Rect {
   const { w, h } = blockSize(entry, b.params, b.comment);
   return { x: b.x, y: b.y, w, h };

@@ -1,7 +1,7 @@
 /** Automatic arrangement ("Anordnen"): signal-flow layouts (main path straight on top), variants ranked by quality. */
 
 import { t } from "../i18n";
-import { blockSize, GRID, NOTE, ports, snap } from "./geometry";
+import { blockSize, GRID, labelBox, NOTE, ports, snap } from "./geometry";
 import type { Command, PlanModel } from "./plan-model";
 import type { BlockData, WireData } from "./types";
 
@@ -24,10 +24,10 @@ interface Options {
 }
 
 const VARIANTS: Options[] = [
-  { name: "Signal flow", gap: 60, vgap: 30, skipControl: true },
-  { name: "Signal flow, wide", gap: 100, vgap: 50, skipControl: true },
+  { name: "Signal flow", gap: 60, vgap: 40, skipControl: true },
+  { name: "Signal flow, wide", gap: 100, vgap: 60, skipControl: true },
   { name: "Signal flow, compact", gap: 40, vgap: 20, skipControl: true },
-  { name: "first input straight", gap: 60, vgap: 30, skipControl: false },
+  { name: "first input straight", gap: 60, vgap: 40, skipControl: false },
 ];
 
 /** Inputs that steer a block rather than carry its main signal. */
@@ -44,6 +44,9 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
     const b = byId.get(id)!;
     return blockSize(m.catalog.get(b.type), b.params, b.comment);
   };
+  // texts under a block (entity, comment) may be wider than the block: keep them apart too
+  const label = new Map(blocks.map((b) => [b.id, labelBox(b, size(b.id).w)] as const));
+  const ext = (id: string) => label.get(id)!.ext;
   const inPorts = (id: string) => Object.keys(m.catalog.get(byId.get(id)!.type)?.inputs ?? {});
   const incoming = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
   const outgoing = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
@@ -109,7 +112,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
   const x = new Map(blocks.map((b) => [b.id, 0]));
-  for (const id of topo) for (const n of dag.get(id)!) x.set(n, Math.max(x.get(n)!, x.get(id)! + size(id).w + o.gap));
+  const step = (id: string, n: string) => size(id).w + Math.max(o.gap, ext(id) + ext(n) + 20);
+  for (const id of topo) for (const n of dag.get(id)!) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
   const right = Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap));
   for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
@@ -132,7 +136,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
     const top = Math.min(...rel.values());
     const rects = ids.map((id) => {
       const s = size(id);
-      return { id, x: x.get(id)!, dy: rel.get(id)! - top, w: s.w, h: s.h + (byId.get(id)!.comment ? 30 : 14) };
+      return { id, x: x.get(id)! - ext(id), dy: rel.get(id)! - top, w: s.w + 2 * ext(id), h: s.h + label.get(id)!.h };
     });
     const hits = (base: number) =>
       rects.some((r) =>
@@ -141,7 +145,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: PlanModel, o: Options
     let base = minBase;
     while (hits(base)) base += GRID;
     for (const r of rects) {
-      pos.set(r.id, { x: r.x, y: base + r.dy });
+      pos.set(r.id, { x: r.x + ext(r.id), y: base + r.dy });
       placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16 + o.vgap });
     }
     minBase = base;
@@ -179,19 +183,30 @@ export function score(blocks: BlockData[], wires: WireData[], m: PlanModel, pos:
   return cross * 1000 + back * 500 + bends * 40 + len / 10;
 }
 
-/** Distinct variants for the blocks, in a fixed order, anchored at the blocks' current top-left. */
+/**
+ * Distinct variants for the blocks, in a fixed order, anchored at the current top-left. Notes go on
+ * top, one below the other in their current order, and the blocks below them.
+ */
 export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: PlanModel): Variant[] {
   const movable = blocks.filter((b) => b.type !== NOTE);
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
   const inner = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
-  const x0 = Math.min(...movable.map((b) => b.x));
-  const y0 = Math.min(...movable.map((b) => b.y));
+  const x0 = Math.min(...blocks.map((b) => b.x));
+  const notes = blocks.filter((b) => b.type === NOTE).sort((a, b) => a.y - b.y || a.x - b.x);
+  const notePos: Positions = new Map();
+  let y0 = Math.min(...blocks.map((b) => b.y));
+  for (const n of notes) {
+    notePos.set(n.id, { x: snap(x0, GRID), y: snap(y0, GRID) });
+    y0 += blockSize(m.catalog.get(n.type), n.params, n.comment).h + 2 * GRID;
+  }
+  if (notes.length) y0 += 2 * GRID; // room for the id labels of the top lane
   const seen = new Set<string>();
   const out: Variant[] = [];
   for (const o of VARIANTS) {
     const raw = layout(movable, inner, m, o);
     const pos: Positions = new Map([...raw].map(([id, p]) => [id, { x: snap(p.x + x0, GRID), y: snap(p.y + y0, GRID) }]));
+    for (const [id, p] of notePos) pos.set(id, p);
     const key = [...pos].map(([id, p]) => `${id}:${p.x},${p.y}`).join(";");
     if (seen.has(key)) continue;
     seen.add(key);

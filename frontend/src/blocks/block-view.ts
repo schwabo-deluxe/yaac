@@ -2,28 +2,13 @@
 
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, VAR_BAR } from "../model/geometry";
+import { blockSize, commentLines, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { formatValue, missingEntity, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 
 const R = 8;
 const PORT_R = 3.5;
-
-/** Short label shown under the block, e.g. the entity of IN/OUT blocks. */
-function subtitle(b: BlockData): string {
-  const e = b.params.entity_id;
-  if (typeof e === "string" && e) return e.length > 26 ? `…${e.slice(-25)}` : e;
-  const v = b.params.value;
-  return v === undefined || v === null ? "" : String(v);
-}
-
-/** Comment lines under the block (at most 3, shortened). */
-function commentLines(c: string | undefined): string[] {
-  if (!c) return [];
-  const lines = c.split(/\r?\n/).map((l) => (l.length > 40 ? `${l.slice(0, 39)}…` : l));
-  return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2]} …`] : lines;
-}
 
 /** Rectangle path with rounded top corners only (block header). */
 function headerPath(w: number): string {

@@ -3,7 +3,7 @@ import { CATALOG } from "../src/api/mock";
 import { demoPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
 import { catalogMap } from "../src/model/plan-model";
-import { ports } from "../src/model/geometry";
+import { blockRect, labelBox, ports } from "../src/model/geometry";
 import { emptyPlan } from "../src/model/types";
 
 const cat = catalogMap(CATALOG);
@@ -56,5 +56,33 @@ describe("signal-flow layout", () => {
     expect(at("k").y).toBeGreaterThan(at("lim").y);
     expect(at("src").x).toBe(at("b").x);
     expect(at("out").x).toBeGreaterThan(at("sel").x);
+  });
+});
+
+describe("arrange with notes and comments", () => {
+  it("puts notes on top and keeps long comments apart", () => {
+    const p = emptyPlan("p", "P");
+    const long = "A rather long comment under the block";
+    p.blocks = [
+      { id: "n", type: "NOTE", x: 300, y: 300, params: { width: 300 }, comment: "Note\nwith two lines" },
+      { id: "a", type: "IN_REAL", x: 0, y: 0, params: {}, comment: long },
+      { id: "b", type: "PT1", x: 0, y: 0, params: {}, comment: long },
+      { id: "c", type: "OUT_REAL", x: 0, y: 0, params: {}, comment: long },
+    ];
+    p.wires = [
+      { from: ["a", "OUT"], to: ["b", "IN"] },
+      { from: ["b", "OUT"], to: ["c", "IN"] },
+    ];
+    const ed = new Editor(p, cat);
+    ed.arrange();
+    const at = (id: string) => ed.model.block(id)!;
+    const box = (id: string) => ({ ...blockRect(at(id), cat.get(at(id).type)), ...labelBox(at(id), blockRect(at(id), cat.get(at(id).type)).w) });
+    expect(at("n").x).toBe(at("a").x);
+    expect(at("n").y + box("n").h).toBeLessThan(Math.min(at("a").y, at("b").y, at("c").y));
+    for (const [l, r] of [["a", "b"], ["b", "c"]]) {
+      const L = box(l);
+      const R = box(r);
+      expect(R.x - R.ext).toBeGreaterThanOrEqual(L.x + L.w + L.ext);
+    }
   });
 });
