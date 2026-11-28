@@ -46,6 +46,10 @@ All screenshots show the editor in online mode on a real Home Assistant: live va
 
 ![Sun shading template](docs/template-sun-shading.png)
 
+**Evening light, dimmed down slowly** – a weekly program (`SCHEDULE`) sets the brightness in %, `RAMP` passes a rise on at once and lets a fall run at 1 % per 30 s, so at switch-off time the light fades out over 40 minutes. `OUT_REAL` on a `light.*` writes the brightness (0 = off). Screenshot taken during the fade-out.
+
+![Evening light template](docs/template-evening-light.png)
+
 ### Value precedence
 
 | Priority | Source | saved |
