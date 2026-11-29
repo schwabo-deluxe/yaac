@@ -7,9 +7,20 @@ import type { BlockData, PlanData, PlanSummary, RefInfo, SheetData, WireData } f
 export const DEFAULT_SHEET: SheetData = { id: "1", name: "Sheet 1" };
 export const DEFAULT_GROUP = "General";
 
-export const REF_TYPES = ["REF_IN_REAL", "REF_IN_BOOL", "REF_OUT_REAL", "REF_OUT_BOOL"];
+export const REF_TYPES = [
+  "REF_IN_REAL",
+  "REF_IN_BOOL",
+  "REF_IN_TEXT",
+  "REF_IN_DATA",
+  "REF_OUT_REAL",
+  "REF_OUT_BOOL",
+  "REF_OUT_TEXT",
+  "REF_OUT_DATA",
+];
 export const isRef = (type: string) => REF_TYPES.includes(type);
 export const isRefOut = (type: string) => type.startsWith("REF_OUT_");
+/** TEXT/DATA references are message channels: several outputs may share one name. */
+export const isChannel = (type: string) => isRef(type) && /_(TEXT|DATA)$/.test(type);
 
 export function sheetsOf(p: Pick<PlanData, "sheets">): SheetData[] {
   return p.sheets?.length ? p.sheets : [DEFAULT_SHEET];
@@ -100,7 +111,7 @@ export function planRefs(p: PlanData): RefInfo[] {
       return {
         name: String(b.params.name ?? ""),
         dir: isRefOut(b.type) ? "out" : "in",
-        type: b.type.endsWith("_BOOL") ? "BOOL" : "REAL",
+        type: b.type.slice(b.type.lastIndexOf("_") + 1),
         plan_id: p.id,
         plan_name: p.name || p.id,
         group: p.group ?? "",
@@ -136,6 +147,7 @@ export function refLinks(refs: RefInfo[], p: PlanData): Map<string, RefLink> {
     if (!r.name) label = t("no name");
     else if (!others.length) label = r.dir === "out" ? t("→ (unused)") : t("← no source!");
     else if (others.length === 1) label = `${arrow} ${where(others[0])}`;
+    else if (r.dir === "in") label = t("← {n} senders", { n: others.length });
     else label = t("{arrow} {n} targets", { arrow, n: others.length });
     out.set(r.block_id, { label, targets: others, ok: !!others.length || r.dir === "out" });
   }
@@ -156,7 +168,8 @@ export interface RefRename {
  */
 export function linkedRefInputs(refs: RefInfo[], p: PlanData, blockId: string, from: string): RefInfo[] {
   const b = p.blocks.find((x) => x.id === blockId);
-  if (!b || !isRefOut(b.type) || !from) return [];
+  // a channel has several senders: renaming one of them must not take the receivers along
+  if (!b || !isRefOut(b.type) || isChannel(b.type) || !from) return [];
   return mergeRefs(refs, p).filter((r) => r.dir === "in" && r.name === from);
 }
 

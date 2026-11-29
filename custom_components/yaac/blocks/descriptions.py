@@ -115,6 +115,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
         "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
     },
+    "REF_OUT_TEXT": {
+        "title": "Message channel out (text)",
+        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+        "ports": {"IN": "Message", "name": "Name of the channel"},
+    },
+    "REF_OUT_DATA": {
+        "title": "Message channel out (data)",
+        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+        "ports": {"IN": "Message", "name": "Name of the channel"},
+    },
+    "REF_IN_TEXT": {
+        "title": "Message channel in (text)",
+        "text": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+        "ports": {"OUT": "Latest message", "name": "Name of the channel"},
+    },
+    "REF_IN_DATA": {
+        "title": "Message channel in (data)",
+        "text": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+        "ports": {"OUT": "Latest message", "name": "Name of the channel"},
+    },
     "CONST": {
         "title": "Constant (number)",
         "text": "Delivers a fixed number.",

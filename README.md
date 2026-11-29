@@ -21,7 +21,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "MANUAL"). Optionally controllable from HA: `switch` "… manual" and `number`/`switch` "… manual value" (named in the HA language, e.g. "… Hand"/"… Handwert" in German). A force takes precedence over manual mode.
 - **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
-- **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references (one output → many inputs; renaming an output offers to rename its linked inputs too).
+- **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references (one output → many inputs; renaming an output offers to rename its linked inputs too); TEXT/DATA references are message channels with any number of senders.
 - **Block types ("My blocks"):** save an area as a reusable block (area properties → "Save as block type…"); its area inputs and outputs become the block's ports and the area can be replaced by the new block right away. Instances behave like built-in blocks (constants at unwired inputs, manual mode and sensors on their outputs); each instance runs its own copy of the inside (own timers and state). Edit a type in its own sheet (double-click it in the library, "Edit block type" on an instance, or "My blocks" in the navigator): saving applies it to every plan that uses it; a change that breaks plans lists them and is only saved when you confirm (they keep running their last working version until fixed). A port that a type lost stays visible in red on instances until its wire is removed. Exporting a plan includes the types it uses; importing asks when a type with the same id but other content exists. Online, a double-click on an instance shows the live values inside it (read-only, Esc goes back).
 - **Random blocks (presence simulation):** `RANDOM` (random value in a range, new every PT seconds or on a trigger), `RANDOM_SWITCH` (switches on and off by itself with random on/off durations while enabled) and `RANDOM_DELAY` (follows its input after a random delay, e.g. "lights off at 22:30 plus 0–40 min", optionally only when switching on). Waiting times run on engine timers and survive a restart; an optional `seed` gives the same sequence after every start (tests, backtest). Example: `examples/presence_simulation.json`.
 - **Python code blocks (opt-in):** a block with a few lines of Python and its own typed inputs and outputs (BOOL, REAL, INT, TEXT, DATA), edited in a code editor with syntax highlighting and a server check that marks faulty lines; see [Python code blocks](#python-code-blocks).
@@ -129,7 +129,7 @@ Each write also shows up in the Home Assistant **logbook**: "YAAC: plan "Living"
 
 ## Python code blocks
 
-The block **PY** (library → Code) holds a few lines of Python with its own inputs and outputs. Each port has a name (a Python identifier) and a type: BOOL, REAL, INT, TEXT (a string) or DATA (JSON-like: dicts and lists of strings, numbers, booleans and `None`, nested). TEXT and DATA values are limited to 16 KB (as JSON) and only connect to TEXT/DATA ports of other code blocks; they cannot be exposed to Home Assistant.
+The block **PY** (library → Code) holds a few lines of Python with its own inputs and outputs. Each port has a name (a Python identifier) and a type: BOOL, REAL, INT, TEXT (a string) or DATA (JSON-like: dicts and lists of strings, numbers, booleans and `None`, nested). TEXT and DATA values are limited to 16 KB (as JSON) and only connect to TEXT/DATA ports (code blocks, `OUT_DATA`, `SEL_DATA`, message channels); they cannot be exposed to Home Assistant.
 
 ```python
 # inputs: temp (REAL), window (BOOL)   outputs: heat (BOOL), info (TEXT)
@@ -201,6 +201,8 @@ Drag a plan onto another group to move it (or onto "new group" at the bottom). R
 **HA log:** when Home Assistant logged warnings or errors naming an entity of the open plan (e.g. a rejected setpoint), a warning sign appears at the top right of the canvas. Click it for the entries; clicking an entry selects the block using that entity.
 
 Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) publishes a value under a name, every `REF_IN` (`|>---`) with the same name receives it. A name may have only one `REF_OUT`. If no source is running, the input is invalid.
+
+TEXT and DATA references (`REF_OUT_TEXT`/`REF_OUT_DATA` → `REF_IN_TEXT`/`REF_IN_DATA`) are message channels: any number of outputs in any plans may share a name, and each new message is delivered to the inputs. Use them to send notifications from all plans to one notification plan (one `OUT_DATA` per phone calling `notify.send_message`). Only changes are messages: the value at a plan start is not sent, a stopping sender sends nothing, and a restarted receiver waits for the next message. The same message twice in a row arrives once.
 
 ## Actions
 

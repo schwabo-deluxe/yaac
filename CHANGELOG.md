@@ -4,8 +4,10 @@
 
 ### Added
 - Backtest mode (button next to Edit/Online): runs the plan in the editor, saved or not, over the last 1 h, 6 h, 24 h or 7 days of recorder history without writing anything. A trend chart shows the inputs and what the outputs would have written; clicking an output or input on the canvas adds it to the chart or removes it. Moving the mouse over the chart shows the values at that time on the canvas. Drag to zoom, double-click to show the whole range. The bar counts the writes per output and names inputs without history or fed by an assumption. The chart library is loaded on first use.
+- Message channels: page references for TEXT and DATA (`REF_OUT_TEXT`/`REF_OUT_DATA`, `REF_IN_TEXT`/`REF_IN_DATA`). Any number of outputs in any plans may share a channel name, e.g. one notification plan that all other plans send their messages to. Only changes are sent (not the value at the plan start, no "gone" message when a sender stops); a restarted receiver does not get the last message again.
 
 ### Changed
+- A BOOL output may be wired to a REAL input directly (read as 0/1), e.g. two timers into `ADD`; a `B2R` block is no longer needed for that. REAL to BOOL still needs a converter (`R2B` or a comparison).
 - Replay records only the values that changed per step: about 2–3 times faster.
 - `PT1` and `RAMP` choose their calculation step themselves when `step_s` is empty (the new default): PT1 every T/50, the ramp every 1/100 of its remaining time, between 1 and 60 s. A PT1 with T = 15 min now wakes every 18 s instead of every second; its curve stays exact (only updated less often). Plans with an explicit `step_s` keep it. Backtests of such plans are 10–25 times faster.
 - YAML in DATA values reads booleans like Home Assistant: `on`/`off` and `yes`/`no` (also capitalised) are `true`/`false`; quote them (`"on"`) for text. Such texts are shown quoted.

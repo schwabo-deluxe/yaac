@@ -564,6 +564,84 @@ def test_page_reference_names_unique_and_required() -> None:
         mgr.save(empty)
 
 
+def sender(pid: str, entity: str, name: str = "push") -> dict[str, Any]:
+    return {
+        "id": pid, "name": pid, "enabled": True,
+        "blocks": [
+            {"id": "i", "type": "IN_BOOL", "params": {"entity_id": entity}},
+            {"id": "k", "type": "B2R"},
+            {"id": "m", "type": "SEL_DATA", "params": {
+                "n_inputs": 3, "IN0": {"m": f"{pid} off"}, "IN1": {"m": f"{pid} on"}}},
+            {"id": "ro", "type": "REF_OUT_DATA", "params": {"name": name}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["k", "IN"]},
+            {"from": ["k", "OUT"], "to": ["m", "K"]},
+            {"from": ["m", "OUT"], "to": ["ro", "IN"]},
+        ],
+    }  # fmt: skip
+
+
+def receiver(rtype: str = "REF_IN_DATA") -> dict[str, Any]:
+    return {
+        "id": "n", "name": "Notify", "enabled": True, "rev": 1,
+        "blocks": [{"id": "ri", "type": rtype, "params": {"name": "push"}}],
+        "wires": [],
+    }  # fmt: skip
+
+
+def test_message_channel_with_several_senders() -> None:
+    mgr, io, clock, _ = setup()
+    a, b = "input_boolean.yaac_test_a", "input_boolean.yaac_test_b"
+    io.states.update({a: "off", b: "off"})
+    mgr.load([sender("s1", a), sender("s2", b), receiver()])
+    mgr.start()
+    assert mgr.value("n", "ri", "OUT") is None  # the values at the start are no messages
+    assert mgr.get("s1").warnings == [] and mgr.get("n").warnings == []
+    io.set(a, "on")
+    assert mgr.value("n", "ri", "OUT") == {"m": "s1 on"}
+    io.set(b, "on")
+    assert mgr.value("n", "ri", "OUT") == {"m": "s2 on"}
+    io.set(a, "off")
+    assert mgr.value("n", "ri", "OUT") == {"m": "s1 off"}
+    # a stopping sender sends no "gone" message, a restarted receiver does not get the last again
+    mgr.set_enabled("s1", False)
+    clock.advance(0)
+    assert mgr.value("n", "ri", "OUT") == {"m": "s1 off"}
+    data = mgr.get("n").data
+    mgr.save(data, data["rev"])
+    clock.advance(0)
+    assert mgr.value("n", "ri", "OUT") is None
+    io.set(b, "off")
+    assert mgr.value("n", "ri", "OUT") == {"m": "s2 off"}
+    links = [r for r in mgr.refs() if r["name"] == "push"]
+    assert sorted((r["dir"], r["type"]) for r in links) == [
+        ("in", "DATA"), ("out", "DATA"), ("out", "DATA")]  # fmt: skip
+
+
+def test_message_channel_names_keep_one_type() -> None:
+    mgr, _, _, _ = setup()
+    mgr.load([sender("s1", "input_boolean.yaac_test_a")])
+    two = sender("s2", "input_boolean.yaac_test_b")
+    two["blocks"].append({"id": "ro2", "type": "REF_OUT_DATA", "params": {"name": "push"}})
+    two["wires"].append({"from": ["m", "OUT"], "to": ["ro2", "IN"]})
+    mgr.save(two)  # several senders of one channel, also in one plan
+    text = {
+        **receiver(),
+        "id": "t",
+        "blocks": [{"id": "x", "type": "REF_OUT_TEXT", "params": {"name": "push"}}],
+    }
+    with pytest.raises(ValidationError, match="already defined"):
+        mgr.save(text)
+    real = {
+        **receiver(),
+        "id": "u",
+        "blocks": [{"id": "x", "type": "REF_OUT_REAL", "params": {"name": "push"}}],
+    }
+    with pytest.raises(ValidationError, match="already defined"):
+        mgr.save(real)
+
+
 def move_plan(**extra: Any) -> dict[str, Any]:
     return {
         "id": "m",

@@ -104,5 +104,6 @@ def _data(value: Any) -> Value:
 
 
 def compatible(src: PortType, dst: PortType) -> bool:
-    """BOOL<->REAL needs a converter block; INT widens to REAL; TEXT/DATA only to themselves."""
-    return src is dst or (src is PortType.INT and dst is PortType.REAL)
+    """INT and BOOL (as 0/1) widen to REAL; REAL->BOOL needs a converter block (threshold);
+    TEXT/DATA only to themselves."""
+    return src is dst or (src in (PortType.INT, PortType.BOOL) and dst is PortType.REAL)

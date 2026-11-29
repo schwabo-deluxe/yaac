@@ -109,6 +109,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
         "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
     },
+    "REF_OUT_TEXT": {
+        "title": "Nachrichtenkanal Ausgang (Text)",
+        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+        "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
+    },
+    "REF_OUT_DATA": {
+        "title": "Nachrichtenkanal Ausgang (Daten)",
+        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+        "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
+    },
+    "REF_IN_TEXT": {
+        "title": "Nachrichtenkanal Eingang (Text)",
+        "text": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+        "ports": {"OUT": "Letzte Nachricht", "name": "Name des Kanals"},
+    },
+    "REF_IN_DATA": {
+        "title": "Nachrichtenkanal Eingang (Daten)",
+        "text": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+        "ports": {"OUT": "Letzte Nachricht", "name": "Name des Kanals"},
+    },
     "CONST": {
         "title": "Konstante (Zahl)",
         "text": "Liefert einen festen Zahlenwert.",

@@ -237,7 +237,7 @@ describe("applying edited ports", () => {
     const before = structuredClone(m.plan);
     const params = {
       ...m.block("c")!.params,
-      ports: { in: [{ name: "temp", type: "REAL" }, { name: "b", type: "REAL" }], out: [{ name: "val", type: "DATA" }] },
+      ports: { in: [{ name: "temp", type: "REAL" }, { name: "b", type: "TEXT" }], out: [{ name: "val", type: "DATA" }] },
     };
     const map = { in: { x: "temp", b: "b" }, out: { y: "val", q: null } };
     const r = codeUpdate(m, "c", { params }, map);
@@ -248,7 +248,7 @@ describe("applying edited ports", () => {
     expect(r.patch.hand).toEqual({ val: { on: true, value: 1, ha: false } });
     expect(ed.updateBlock("c", { params }, [], map)).toBe(true);
     expect(m.plan.wires.map((w) => `${w.from.join(".")}>${w.to.join(".")}`)).toEqual(["src.OUT>c.temp"]);
-    expect(entryOf(cat, m.block("c"))!.inputs).toEqual({ temp: "REAL", b: "REAL" });
+    expect(entryOf(cat, m.block("c"))!.inputs).toEqual({ temp: "REAL", b: "TEXT" });
     ed.history.undo();
     expect(m.plan).toEqual(before);
   });

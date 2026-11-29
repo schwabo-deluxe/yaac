@@ -119,7 +119,7 @@ def test_wire_errors() -> None:
     assert "not an output" in _errors(blocks, ["a.IN1>g.IN1"])
     assert "not an input" in _errors(blocks, ["a.OUT>g.OUT"])
     assert "type mismatch REAL -> BOOL" in _errors(blocks, ["a.OUT>n.IN"])
-    assert "type mismatch BOOL -> REAL" in _errors(blocks, ["g.OUT>a.IN1"])
+    assert "type mismatch" not in _errors(blocks, ["g.OUT>a.IN1"])  # BOOL is read as 0/1
     assert "already driven" in _errors(blocks + [("b", "ADD")], ["a.OUT>g.IN1", "b.OUT>g.IN1"])
     # wire to a block of unknown type: only the type error is reported
     assert _errors(blocks, ["a.OUT>x.IN"]).count("\n") == 0
@@ -160,7 +160,9 @@ def test_types() -> None:
     assert coerce(PortType.BOOL, 1) is True
     assert compatible(PortType.INT, PortType.REAL)
     assert not compatible(PortType.REAL, PortType.INT)
-    assert not compatible(PortType.BOOL, PortType.REAL)
+    assert compatible(PortType.BOOL, PortType.REAL)  # read as 0/1
+    assert not compatible(PortType.REAL, PortType.BOOL)
+    assert coerce(PortType.REAL, True) == 1.0
 
 
 def test_variadic_inputs_validated() -> None:

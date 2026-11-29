@@ -12,9 +12,9 @@ export interface PortHit extends PortPos {
   id: string;
 }
 
-/** Same rule as the engine: identical types, INT widens to REAL; BOOL<->REAL needs a converter. */
+/** Same rule as the engine: identical types, INT and BOOL (0/1) widen to REAL; REAL->BOOL needs a converter. */
 export function compatible(src: PortType, dst: PortType): boolean {
-  return src === dst || (src === "INT" && dst === "REAL");
+  return src === dst || ((src === "INT" || src === "BOOL") && dst === "REAL");
 }
 
 export function portType(m: PlanModel, id: string, port: string, dir: PortDir): PortType | undefined {

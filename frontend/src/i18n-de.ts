@@ -258,6 +258,7 @@ export const DE: Record<string, string> = {
   "Zoom in": "Vergrößern",
   "Zoom out": "Verkleinern",
   "{arrow} {n} targets": "{arrow} {n} Ziele",
+  "← {n} senders": "← {n} Sender",
   "{a} → {b} needs a conversion block": "{a} → {b} braucht einen Umwandlungsbaustein",
   "{id} has no hourly forecast (neither weather.* nor a forecast attribute such as data, detailedHourly or wh_period).": "{id} hat keine Stundenvorhersage (weder weather.* noch ein Vorhersage-Attribut wie data, detailedHourly oder wh_period).",
   "{id} provides “{field}” only as a forecast, not as a state: choose a history_entity for hours_back or set hours_back = 0.": "{id} liefert „{field}“ nur als Vorhersage, nicht als Zustand: für hours_back eine history_entity wählen oder hours_back = 0.",

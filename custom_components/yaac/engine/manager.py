@@ -14,7 +14,7 @@ from typing import Any, Protocol
 
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _In, _Out
-from ..blocks.refs import RefIn, RefOut
+from ..blocks.refs import RefIn, RefOut, is_channel
 from .calendar import wall
 from .clock import Clock
 from .composite import (
@@ -319,7 +319,10 @@ class Manager:
                     ),
                 )
             elif isinstance(block, RefIn):
-                block.value = self.ref_values.get(str(block.p["name"]))
+                # a channel delivers only new messages, not the last one again
+                block.value = (
+                    None if is_channel(type(block)) else self.ref_values.get(str(block.p["name"]))
+                )
             elif isinstance(block, Forecast):
                 if entity:
                     state.unsubs.append(self._start_forecast(state, rt, spec.id, block))
@@ -349,7 +352,13 @@ class Manager:
         state.flat = None
         rt = state.runtime
         names = (
-            [str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)] if rt else []
+            [
+                str(b.p["name"])
+                for b in rt.blocks.values()
+                if isinstance(b, RefOut) and not b.channel
+            ]
+            if rt
+            else []
         )
         for unsub in state.unsubs:
             unsub()
@@ -551,9 +560,10 @@ class Manager:
         return out
 
     def _check_refs(self, plan: Plan) -> None:
-        """Names must be set; a REF_OUT name is unique across all plans; types match."""
+        """Names must be set; a REF_OUT name is unique across all plans, except TEXT/DATA
+        channels, which any number of senders of the same type may share."""
         errors: list[str] = []
-        own: dict[str, str] = {}
+        own: dict[str, tuple[str, str, bool]] = {}  # name -> (block, type, channel)
         for spec in plan.blocks:
             cls = get_block_class(spec.type)
             if cls is None or not issubclass(cls, RefIn | RefOut):
@@ -562,13 +572,15 @@ class Manager:
             if not name:
                 errors.append(f"{spec.id}: reference name missing")
             elif issubclass(cls, RefOut):
-                if name in own:
-                    errors.append(f"{spec.id}: reference {name!r} already used by {own[name]}")
-                own[name] = spec.id
+                kind = (cls.inputs["IN"].value, cls.channel)
+                if name in own and (own[name][1:] != kind or not cls.channel):
+                    errors.append(f"{spec.id}: reference {name!r} already used by {own[name][0]}")
+                own[name] = (spec.id, *kind)
         for ref in self.refs():
-            if ref["plan_id"] == plan.id:
+            if ref["plan_id"] == plan.id or ref["dir"] != "out" or ref["name"] not in own:
                 continue
-            if ref["dir"] == "out" and ref["name"] in own:
+            _, typ, channel = own[ref["name"]]
+            if not (channel and ref["type"] == typ):
                 errors.append(
                     f"reference {ref['name']!r} already defined in plan {ref['plan_name']!r}"
                 )
@@ -579,6 +591,8 @@ class Manager:
         rt = state.runtime
         block = rt.blocks.get(bid) if rt else None
         if isinstance(block, RefOut):
+            if block.channel and (value is None or (rt is not None and rt.trigger == "start")):
+                return  # a channel sends messages: no value at the start, no "gone" message
             self._publish(str(block.p["name"]), value)
             return
         gate = state.gates.get(bid)

@@ -39,7 +39,8 @@ describe("wire rules", () => {
     expect(compatible("BOOL", "BOOL")).toBe(true);
     expect(compatible("INT", "REAL")).toBe(true);
     expect(compatible("REAL", "INT")).toBe(false);
-    expect(compatible("BOOL", "REAL")).toBe(false);
+    expect(compatible("BOOL", "REAL")).toBe(true); // read as 0/1
+    expect(compatible("REAL", "BOOL")).toBe(false);
   });
 
   it("rejects type mismatch and same-direction ports, accepts either order", () => {

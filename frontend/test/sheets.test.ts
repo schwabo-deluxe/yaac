@@ -125,6 +125,21 @@ describe("page references", () => {
     expect(other.blocks.map((b) => b.params.name)).toEqual(["z", "y"]);
     expect(applyRefRenames(other, ed.model.pendingRefRenames)).toBe(0); // already renamed
   });
+
+  it("message channels: several senders, typed, renaming a sender keeps the receivers", async () => {
+    const { isChannel, linkedRefInputs, planRefs, refLinks } = await import("../src/model/sheets");
+    const a = emptyPlan("a", "Bad");
+    a.blocks = [{ id: "s", type: "REF_OUT_DATA", x: 0, y: 0, params: { name: "push" } }];
+    const b = emptyPlan("b", "Büro");
+    b.blocks = [{ id: "s", type: "REF_OUT_DATA", x: 0, y: 0, params: { name: "push" } }];
+    const n = emptyPlan("n", "Notify");
+    n.blocks = [{ id: "r", type: "REF_IN_DATA", x: 0, y: 0, params: { name: "push" } }];
+    const refs = [...planRefs(a), ...planRefs(b), ...planRefs(n)];
+    expect(refs.map((r) => r.type)).toEqual(["DATA", "DATA", "DATA"]);
+    expect(refLinks(refs, n).get("r")).toMatchObject({ label: "← 2 senders", ok: true });
+    expect(linkedRefInputs(refs, a, "s", "push")).toEqual([]);
+    expect([isChannel("REF_OUT_TEXT"), isChannel("REF_IN_DATA"), isChannel("REF_OUT_REAL")]).toEqual([true, true, false]);
+  });
 });
 
 describe("SEL live", () => {

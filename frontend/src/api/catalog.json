@@ -2628,6 +2628,44 @@
   }
  },
  {
+  "type": "REF_IN_DATA",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "retain": false,
+  "doc": "",
+  "title": "Message channel in (data)",
+  "desc": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+  "port_desc": {
+   "OUT": "Latest message",
+   "name": "Name of the channel"
+  },
+  "i18n": {
+   "de": {
+    "title": "Nachrichtenkanal Eingang (Daten)",
+    "desc": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+    "port_desc": {
+     "OUT": "Letzte Nachricht",
+     "name": "Name des Kanals"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
   "type": "REF_IN_REAL",
   "category": "ref",
   "symbol": "|>",
@@ -2653,6 +2691,44 @@
   "inputs": {},
   "outputs": {
    "OUT": "REAL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
+  "type": "REF_IN_TEXT",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "retain": false,
+  "doc": "",
+  "title": "Message channel in (text)",
+  "desc": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+  "port_desc": {
+   "OUT": "Latest message",
+   "name": "Name of the channel"
+  },
+  "i18n": {
+   "de": {
+    "title": "Nachrichtenkanal Eingang (Text)",
+    "desc": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+    "port_desc": {
+     "OUT": "Letzte Nachricht",
+     "name": "Name des Kanals"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "TEXT"
   },
   "params": {
    "name": ""
@@ -2704,6 +2780,44 @@
   }
  },
  {
+  "type": "REF_OUT_DATA",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "retain": false,
+  "doc": "",
+  "title": "Message channel out (data)",
+  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+  "port_desc": {
+   "IN": "Message",
+   "name": "Name of the channel"
+  },
+  "i18n": {
+   "de": {
+    "title": "Nachrichtenkanal Ausgang (Daten)",
+    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+    "port_desc": {
+     "IN": "Nachricht",
+     "name": "Name des Kanals"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
   "type": "REF_OUT_REAL",
   "category": "ref",
   "symbol": "|>",
@@ -2728,6 +2842,44 @@
   },
   "inputs": {
    "IN": "REAL"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "ref",
+    "desc": "reference name, unique across all plans"
+   }
+  }
+ },
+ {
+  "type": "REF_OUT_TEXT",
+  "category": "ref",
+  "symbol": "|>",
+  "color": "#3f51b5",
+  "retain": false,
+  "doc": "",
+  "title": "Message channel out (text)",
+  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+  "port_desc": {
+   "IN": "Message",
+   "name": "Name of the channel"
+  },
+  "i18n": {
+   "de": {
+    "title": "Nachrichtenkanal Ausgang (Text)",
+    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+    "port_desc": {
+     "IN": "Nachricht",
+     "name": "Name des Kanals"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "TEXT"
   },
   "outputs": {},
   "params": {
