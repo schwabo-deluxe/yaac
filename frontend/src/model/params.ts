@@ -3,7 +3,7 @@
 import { t } from "../i18n";
 import { parseData } from "./data-text";
 import type { Command, PlanModel } from "./plan-model";
-import { inputCount, inputsOf } from "./geometry";
+import { HEADER, inputCount, inputsOf, NOTE, FRAME, ROW } from "./geometry";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta, type HandEntry } from "./types";
 import { Batch, ChangeWires, driverOf } from "./wiring";
 import { entryOf } from "./code-block";
@@ -148,6 +148,50 @@ export function constantOf(m: PlanModel, id: string, port: string): { value: Val
   const explicit = Object.prototype.hasOwnProperty.call(b.params, port);
   const value = explicit ? b.params[port] : (e.input_defaults[port] ?? typeDefault(type));
   return { value, explicit, type };
+}
+
+/** A constant shown as a small field left of its (unwired) input port; block-local coordinates. */
+export interface ConstantBox {
+  name: string;
+  type: PortType;
+  /** Set on the block (else the default of the input). */
+  explicit: boolean;
+  /** The whole value as text and what fits into the field. */
+  full: string;
+  text: string;
+  /** The field; its text ends at ``x + w - 3``. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Longest text shown in a constant field. */
+const CONST_CHARS = 16;
+
+/**
+ * The constant fields drawn left of a block for its ``open`` (unwired) inputs. They are part of what the
+ * block takes up on the sheet: Arrange keeps other blocks and their texts clear of them.
+ */
+export function constantBoxes(b: BlockData, entry: CatalogEntry | undefined, open: ReadonlySet<string>): ConstantBox[] {
+  if (!entry || entry.box || entry.category === "ref" || b.type === NOTE || b.type === FRAME) return [];
+  const out: ConstantBox[] = [];
+  Object.entries(inputsOf(entry, b.params)).forEach(([name, type], i) => {
+    if (!open.has(name)) return;
+    const explicit = Object.prototype.hasOwnProperty.call(b.params, name);
+    const v = explicit ? b.params[name] : (entry.input_defaults[name] ?? typeDefault(type));
+    const full = type === "TEXT" ? JSON.stringify(v) : formatValue(v);
+    const text = full.length > CONST_CHARS ? `${full.slice(0, CONST_CHARS - 1)}…` : full;
+    const right = b.neg?.includes(name) ? -11 : -7; // a negated input has its circle in between
+    const w = text.length * 6 + 6;
+    out.push({ name, type, explicit, full, text, x: right - w, y: HEADER + i * ROW + ROW / 2 - 7, w, h: 14 });
+  });
+  return out;
+}
+
+/** How far the constant fields of a block reach out left of its body (0 without any). */
+export function constantsExt(b: BlockData, entry: CatalogEntry | undefined, open: ReadonlySet<string>): number {
+  return Math.max(0, ...constantBoxes(b, entry, open).map((c) => -c.x));
 }
 
 /** Unwired inputs of a block (where a constant applies). */

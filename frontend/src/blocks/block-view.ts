@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
-import { formatValue, isActionOutput, missingEntity, typeDefault } from "../model/params";
+import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 
 const R = 8;
@@ -191,20 +191,14 @@ export function renderBlock(
             (l, i) => svg`<tspan x=${w / 2} dy=${i ? 12 : 0}>${l}</tspan>`,
           )}</text>`
         : ""}
-      ${ins.map(([name, type], i) => {
-        if (!open.has(name)) return "";
-        const explicit = Object.prototype.hasOwnProperty.call(b.params, name);
-        const v = explicit ? b.params[name] : (entry?.input_defaults[name] ?? typeDefault(type));
-        const full = type === "TEXT" ? JSON.stringify(v) : formatValue(v);
-        const text = full.length > 16 ? `${full.slice(0, 15)}…` : full;
-        const x = neg.has(name) ? -11 : -7;
-        return svg`<g class="const ${type} ${explicit ? "explicit" : ""}" data-const=${name}>
-            <title>${t("Constant {name} = {value}", { name: portLabel(entry, name), value: full })}${explicit ? "" : ` (${t("default")})`}
-${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
-            <rect x=${x - text.length * 6 - 6} y=${py(i) - 7} width=${text.length * 6 + 6} height="14" rx="4"></rect>
-            <text x=${x - 3} y=${py(i) + 3.5} text-anchor="end">${text}</text>
-          </g>`;
-      })}
+      ${constantBoxes(b, entry, open).map(
+        (c) => svg`<g class="const ${c.type} ${c.explicit ? "explicit" : ""}" data-const=${c.name}>
+            <title>${t("Constant {name} = {value}", { name: portLabel(entry, c.name), value: c.full })}${c.explicit ? "" : ` (${t("default")})`}
+${c.type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
+            <rect x=${c.x} y=${c.y} width=${c.w} height=${c.h} rx="4"></rect>
+            <text x=${c.x + c.w - 3} y=${c.y + 10.5} text-anchor="end">${c.text}</text>
+          </g>`,
+      )}
       ${ins.map(
         ([name, type], i) => svg`
           <g class="port in ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="in">

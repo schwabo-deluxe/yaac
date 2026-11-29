@@ -7,6 +7,7 @@ import {
   blockSize,
   FRAME_TITLE,
   GRID,
+  inputsOf,
   intersects,
   labelBox,
   NOTE,
@@ -32,6 +33,7 @@ import type { Command, PlanModel } from "./plan-model";
 export type Cat = Pick<PlanModel, "catalog">;
 import type { BlockData, WireData } from "./types";
 import { entryOf } from "./code-block";
+import { constantsExt } from "./params";
 
 export type Positions = Map<string, { x: number; y: number }>;
 
@@ -72,6 +74,14 @@ const VARIANTS: Options[] = [
   { name: "first input straight", gap: 90, vgap: 60, skipControl: false },
 ];
 
+/**
+ * Blocks feeding the inputs above the straight-through one: from this many on, the first input goes
+ * straight instead (one such block keeps the chain straight, its single crossing is the lesser evil).
+ */
+const ABOVE_MAX = 2;
+/** Room between sources stacked in one column: below the texts of the upper one, one raster step. */
+const SOURCE_GAP = RASTER;
+
 /** Inputs that steer a block rather than carry its main signal. */
 const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
 const SINK_TYPES = /^(OUT_|REF_OUT_|AREA_OUT_)/;
@@ -80,7 +90,7 @@ const SINK_TYPES = /^(OUT_|REF_OUT_|AREA_OUT_)/;
  * Signal-flow layout like a hand-drawn FBD sheet: the chain into each output runs straight on one lane
  * (main path on top), side logic gets lanes below, sources sit in the left column, outputs on the right.
  */
-function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Positions {
+function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wired: ReadonlySet<string> = new Set(), sourceGap = SOURCE_GAP): Positions {
   const byId = new Map(blocks.map((b) => [b.id, b] as const));
   const size = (id: string) => {
     const b = byId.get(id)!;
@@ -89,7 +99,16 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
   // texts under a block (entity, comment) may be wider than the block: keep them apart too
   const label = new Map(blocks.map((b) => [b.id, labelBox(b, size(b.id).w)] as const));
   const ext = (id: string) => label.get(id)!.ext;
-  const inPorts = (id: string) => Object.keys(entryOf(m.catalog, byId.get(id)!)?.inputs ?? {});
+  const inPorts = (id: string) => Object.keys(inputsOf(entryOf(m.catalog, byId.get(id)!), byId.get(id)!.params));
+  // the constant fields left of the unwired inputs belong to the block too
+  const consts = new Map(
+    blocks.map((b) => {
+      const open = new Set(inPorts(b.id).filter((p) => !wired.has(`${b.id}.${p}`)));
+      return [b.id, constantsExt(b, entryOf(m.catalog, b), open)] as const;
+    }),
+  );
+  /** Room a block takes left of its body: its texts or its constant fields, whatever reaches further. */
+  const extL = (id: string) => Math.max(ext(id), consts.get(id)!);
   const incoming = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
   const outgoing = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
   for (const w of wires) {
@@ -131,8 +150,12 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
     const ins = incoming.get(id)!.filter((w) => preds.get(id)!.has(w.from[0]));
     const free = ins.filter((w) => !lane.has(w.from[0]));
     const main = (w: WireData) => !(o.skipControl && CONTROL.has(w.to[1]));
-    const pick =
+    let pick =
       free.find((w) => main(w) && !isSource(w.from[0])) ?? free.find(main) ?? free.find((w) => !isSource(w.from[0]));
+    // the blocks feeding the inputs above the straight one get lanes below it, so each of their wires
+    // crosses the straight one: with several of them the first input goes straight instead, and the
+    // feeding blocks follow below in the order of the inputs
+    if (pick && new Set(free.slice(0, free.indexOf(pick)).map((w) => w.from[0])).size >= ABOVE_MAX) pick = free.find(main) ?? pick;
     if (pick) {
       primary.set(id, pick);
       assign(pick.from[0], l);
@@ -154,7 +177,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
   // whole raster steps, so the arranged blocks need no rounding
-  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + ext(n) + 30)) / RASTER) * RASTER;
+  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + extL(n) + 30)) / RASTER) * RASTER;
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
@@ -206,7 +229,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
   const portY = (id: string, dir: "in" | "out", name: string) =>
     ports({ ...byId.get(id)!, x: 0, y: 0 }, entryOf(m.catalog, byId.get(id)!)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
   const pos: Positions = new Map();
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const placed: { x: number; y: number; w: number; h: number; src: boolean }[] = [];
   let minBase = 0;
   for (let l = 0; l < lanes; l++) {
     const ids = topo.filter((id) => lane.get(id) === l);
@@ -245,15 +268,16 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
     const top = Math.min(...rel.values());
     const rects = ids.map((id) => {
       const s = size(id);
-      return { id, x: x.get(id)! - ext(id), dy: rel.get(id)! - top, w: s.w + 2 * ext(id), h: s.h + label.get(id)!.h };
+      return { id, x: x.get(id)! - extL(id), dy: rel.get(id)! - top, w: s.w + extL(id) + ext(id), h: s.h + label.get(id)!.h };
     });
+    // a source below another source needs no lane for wires in between: both feed to the right
+    const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
     const hits = (base: number) =>
       rects.some((r) =>
-        placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h && p.y < base + r.dy + r.h),
+        placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h + (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap) && p.y < base + r.dy + r.h),
       );
     // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
     let base = minBase;
-    const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
     // only next to it: a long wire could run on another one
     const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
     const feed = lone.flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
@@ -261,8 +285,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
     if (level !== undefined && level >= minBase && !hits(level)) base = level;
     else while (hits(base)) base += RASTER;
     for (const r of rects) {
-      pos.set(r.id, { x: r.x + ext(r.id), y: base + r.dy });
-      placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16 + o.vgap });
+      pos.set(r.id, { x: r.x + extL(r.id), y: base + r.dy });
+      placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id) });
     }
     minBase = base;
   }
@@ -329,11 +353,13 @@ export function lazyVariants(
   if (notes.length) y0 += 2 * GRID; // room for the id labels of the top lane
   // the ports of the top lane on a raster line (they sit half a raster step into the rows)
   y0 = Math.ceil((y0 - GRID) / RASTER) * RASTER + GRID;
+  // inputs fed by any wire (also from outside the arranged blocks) show no constant field
+  const wired = new Set(wires.map((w) => `${w.to[0]}.${w.to[1]}`));
   const seen = new Set<string>();
   const out: LazyVariant[] = [];
+  const place = (raw: Positions): Positions => new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
   for (const o of VARIANTS) {
-    const raw = layout(movable, inner, m, o);
-    const pos: Positions = new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
+    let pos = place(layout(movable, inner, m, o, wired));
     const key = posKey(pos);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -343,7 +369,13 @@ export function lazyVariants(
       result: () => {
         if (!done) {
           const placed = notes.map((n) => ({ ...n, ...notePos.get(n.id) }));
-          const left = widenForWires(pos, movable, inner, m, placed);
+          let left = widenForWires(pos, movable, inner, m, placed);
+          if (left) {
+            // the wires found no clean way around the closely stacked sources: try again with full lanes between them
+            const loose = place(layout(movable, inner, m, o, wired, o.vgap));
+            const l = widenForWires(loose, movable, inner, m, placed);
+            if (l < left) [pos, left] = [loose, l];
+          }
           for (const [id, p] of notePos) pos.set(id, p);
           if (others.length) clearOf(pos, blocks, others, m);
           done = { name: o.name, pos, score: score(movable, inner, m, pos), left };

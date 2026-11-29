@@ -6,6 +6,9 @@
 - Example `light_evening_morning.json` and template "Evening dimming from the current brightness, morning light (Python)": from sunset the light dims from its current brightness to 5 % at 22:00, from sunrise up to 30 % in 15 min with a chosen color; stops when the light is changed by hand.
 - The block library on the left can be collapsed to a narrow strip like the plan navigator (« / »), remembered in the browser.
 
+### Changed
+- Arrange: blocks that feed the inputs of one block are stacked in the order of those inputs, so their wires no longer cross in front of it (with two or more blocks feeding inputs above a chain, the first input goes straight and the fed block lines up with its first source). Sources stacked in one column sit closely (block, its texts and one raster step). The constant fields left of unwired inputs count as part of a block, so the comment of the block in front no longer overlaps them.
+
 ## [0.17.0] – 2026-11-29
 
 ### Added
