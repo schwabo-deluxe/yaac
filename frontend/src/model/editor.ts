@@ -310,7 +310,8 @@ export class Editor {
     this.emit();
   }
 
-  private arrangeState: { key: string; variants: Arranged[]; i: number; shown: Set<string> } | null = null;
+  /** ``shown``: result key -> the variant that first showed it */
+  private arrangeState: { key: string; variants: Arranged[]; i: number; shown: Map<string, Arranged> } | null = null;
 
   private posKey(ids: string[]): string {
     return ids
@@ -351,16 +352,20 @@ export class Editor {
     if (!st || st.key !== this.posKey(ids)) {
       const variants = make();
       if (!variants.length) return null;
-      st = { key: "", variants, i: -1, shown: new Set() };
+      st = { key: "", variants, i: -1, shown: new Map() };
     }
-    // each variant is cleaned up when it is first shown; one that ends like an earlier one is dropped
-    let v = st.variants[(st.i + 1) % st.variants.length].result();
-    while (st.variants.length > 1 && st.i + 1 < st.variants.length && st.shown.has(v.key)) {
+    // each variant is cleaned up when it is first shown; one that ends like another one is dropped
+    // (a variant shown again in the next round is no duplicate of itself)
+    const dupe = (a: Arranged, key: string) => (st.shown.get(key) ?? a) !== a;
+    let next = st.variants[(st.i + 1) % st.variants.length];
+    let v = next.result();
+    while (st.variants.length > 1 && st.i + 1 < st.variants.length && dupe(next, v.key)) {
       st.variants.splice(st.i + 1, 1);
-      v = st.variants[(st.i + 1) % st.variants.length].result();
+      next = st.variants[(st.i + 1) % st.variants.length];
+      v = next.result();
     }
     st.i = (st.i + 1) % st.variants.length;
-    st.shown.add(v.key);
+    st.shown.set(v.key, next);
     const label = t("Arrange ({name})", { name: t(v.name) });
     const resize: Command[] = [];
     for (const [id, size] of v.sizes) {

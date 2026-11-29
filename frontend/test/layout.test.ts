@@ -26,6 +26,21 @@ describe("arrange", () => {
     ed.undo();
     expect(JSON.stringify(ed.model.plan.blocks)).toBe(before);
   });
+
+  it("keeps cycling through all variants after the first round", () => {
+    const ed = new Editor(demoPlan(CATALOG, 12), cat);
+    const first = ed.arrange()!;
+    let n = first.n;
+    const seen: number[] = [first.i];
+    for (let k = 0; k < 3 * first.n; k++) {
+      const r = ed.arrange()!;
+      seen.push(r.i);
+      if (k < first.n) n = r.n; // the first round may still drop variants that end alike
+    }
+    expect(n).toBeGreaterThan(1);
+    expect(seen.slice(-n)).toEqual([...Array(n).keys()].map((i) => (seen.at(-n)! + i) % n));
+    expect(ed.arrange()!.n).toBe(n);
+  });
 });
 
 describe("signal-flow layout", () => {
