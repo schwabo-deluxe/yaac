@@ -1,6 +1,7 @@
 /** Areas (FRAME): which blocks lie in which area. */
 import { AREA_IN, AREA_OUT, blockRect, containsRect, FRAME, frameSize, HEADER, MIN_WIDTH, ports, RASTER, ROW, snap } from "./geometry";
 import type { BlockData, CatalogEntry, PortType } from "./types";
+import { entryOf } from "./code-block";
 
 type Catalog = Map<string, CatalogEntry>;
 
@@ -11,11 +12,11 @@ type Catalog = Map<string, CatalogEntry>;
 export function frameOwners(blocks: BlockData[], catalog: Catalog): Map<string, string> {
   const frames = blocks
     .filter((b) => b.type === FRAME)
-    .map((f) => ({ id: f.id, r: blockRect(f, catalog.get(f.type)) }))
+    .map((f) => ({ id: f.id, r: blockRect(f, entryOf(catalog, f)) }))
     .sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h);
   const out = new Map<string, string>();
   for (const b of blocks) {
-    const r = blockRect(b, catalog.get(b.type));
+    const r = blockRect(b, entryOf(catalog, b));
     const own = frames.find((f) => f.id !== b.id && containsRect(f.r, r));
     if (own) out.set(b.id, own.id);
   }
@@ -27,10 +28,10 @@ export function frameContents(blocks: BlockData[], catalog: Catalog, ids: Iterab
   const rects = [...ids]
     .map((id) => blocks.find((b) => b.id === id && b.type === FRAME))
     .filter((f): f is BlockData => !!f)
-    .map((f) => ({ id: f.id, r: blockRect(f, catalog.get(f.type)) }));
+    .map((f) => ({ id: f.id, r: blockRect(f, entryOf(catalog, f)) }));
   const out = new Set<string>();
   for (const b of blocks) {
-    const r = blockRect(b, catalog.get(b.type));
+    const r = blockRect(b, entryOf(catalog, b));
     if (rects.some((f) => f.id !== b.id && containsRect(f.r, r))) out.add(b.id);
   }
   return out;
@@ -115,7 +116,7 @@ export function collapsedView(blocks: BlockData[], catalog: Catalog): CollapsedV
       ...outs.map((b, i) => ({ name: b.id, dir: "out" as const, x: w, y: y(i) })),
     ];
     const labels = Object.fromEntries([...ins, ...outs].map((b) => [b.id, label(b)]));
-    const type = (b: BlockData) => catalog.get(b.type)?.inputs.IN ?? "REAL";
+    const type = (b: BlockData) => entryOf(catalog, b)?.inputs.IN ?? "REAL";
     const entry = boxEntry(
       f,
       ins.map((b) => ({ name: b.id, type: type(b) })),
@@ -151,8 +152,8 @@ export function standIn(
     conns
       .filter((b) => re.test(b.type))
       .flatMap((b) => {
-        const p = ports(b, catalog.get(b.type)).find((q) => q.dir === dir);
-        return p ? [{ name: b.id, dir, x: dir === "in" ? 0 : size.width, y: p.y - frame.y, type: catalog.get(b.type)!.inputs.IN }] : [];
+        const p = ports(b, entryOf(catalog, b)).find((q) => q.dir === dir);
+        return p ? [{ name: b.id, dir, x: dir === "in" ? 0 : size.width, y: p.y - frame.y, type: entryOf(catalog, b)!.inputs.IN }] : [];
       })
       .sort((a, b) => a.y - b.y);
   const ins = side(AREA_IN, "in");

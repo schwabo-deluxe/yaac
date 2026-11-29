@@ -14,9 +14,11 @@ export interface LiveMessage {
   hands?: Record<string, Value>;
   /** Running timer blocks: wake-up (epoch seconds) and PT. */
   timers?: Record<string, LiveTimer>;
+  /** Error text per block in error (e.g. the exception of a Python code block). */
+  errors?: Record<string, string>;
   /** Server epoch seconds, sent with the first snapshot (clock offset for the timers). */
   now?: number;
-  removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[]; timers?: string[] };
+  removed?: { values?: string[]; blocks?: string[]; forces?: string[]; hands?: string[]; timers?: string[]; errors?: string[] };
   deleted?: boolean;
   load?: PlanLoad | null;
   [key: string]: unknown;
@@ -71,6 +73,7 @@ export class LiveState {
   forces = new Map<string, Value>();
   hands = new Map<string, Value>();
   timers = new Map<string, LiveTimer>();
+  errors = new Map<string, string>();
   /** Server clock minus browser clock (ms). */
   skew = 0;
   status = "";
@@ -95,6 +98,8 @@ export class LiveState {
     for (const k of msg.removed?.hands ?? []) this.hands.delete(k);
     for (const [k, v] of Object.entries(msg.timers ?? {})) this.timers.set(k, v);
     for (const k of msg.removed?.timers ?? []) this.timers.delete(k);
+    for (const [k, v] of Object.entries(msg.errors ?? {})) this.errors.set(k, v);
+    for (const k of msg.removed?.errors ?? []) this.errors.delete(k);
     if (typeof msg.now === "number") this.skew = msg.now * 1000 - Date.now();
     this.version++;
   }
@@ -136,7 +141,15 @@ export function formatLive(v: Value | undefined, type?: PortType): string {
     const digits = a >= 100 ? 1 : a >= 1 ? 2 : 3;
     return String(Number(v.toFixed(digits)));
   }
-  return String(v);
+  return clip(typeof v === "string" ? `"${v}"` : JSON.stringify(v), LIVE_TEXT);
+}
+
+/** Longest TEXT/DATA label on the canvas (the full value is in the tooltip / force editor). */
+export const LIVE_TEXT = 24;
+
+/** ``s`` cut to ``n`` characters with an ellipsis. */
+export function clip(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
 /** BOOL wire class: "on"/"off" for valid values, "" when unknown. */
@@ -151,6 +164,14 @@ export function parseForce(text: string, type: PortType): Value {
     if (["1", "true", "on", "an", "ein"].includes(t)) return true;
     if (["0", "false", "aus", "off"].includes(t)) return false;
     return null;
+  }
+  if (type === "TEXT") return text;
+  if (type === "DATA") {
+    try {
+      return JSON.parse(text) as Value;
+    } catch {
+      return null;
+    }
   }
   if (!t) return null;
   const n = Number(t.replace(",", "."));
@@ -180,6 +201,7 @@ export function scopeLive(live: LiveState, prefix: string, instances: { id: stri
   copy(live.forces, s.forces);
   copy(live.hands, s.hands);
   copy(live.timers, s.timers);
+  copy(live.errors, s.errors);
   const order = ["error", "invalid", "ok"];
   for (const inst of instances) {
     for (const p of inst.outputs) {
@@ -194,6 +216,8 @@ export function scopeLive(live: LiveState, prefix: string, instances: { id: stri
       if (!worst || order.indexOf(v) < order.indexOf(worst)) worst = v;
     }
     if (worst && !s.blocks.has(inst.id)) s.blocks.set(inst.id, worst);
+    const err = [...s.errors].find(([k]) => k.startsWith(`${inst.id}/`));
+    if (err && !s.errors.has(inst.id)) s.errors.set(inst.id, err[1]);
   }
   s.skew = live.skew;
   s.status = live.status;

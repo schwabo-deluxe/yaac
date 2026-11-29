@@ -6,6 +6,7 @@ import { isInstance, USER_PREFIX } from "./block-types";
 import type { RefRename } from "./sheets";
 import { planDiff, planHash, StoredCommand, type StoredStep, type UndoStore } from "./undo-store";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
+import { entryOf } from "./code-block";
 
 export type Catalog = Map<string, CatalogEntry>;
 
@@ -56,7 +57,9 @@ export class PlanModel {
   createBlock(type: string, x: number, y: number, taken?: Set<string>): BlockData {
     const entry = this.catalog.get(type);
     if (!entry) throw new Error(`unknown block type ${type}`);
-    return { id: this.newId(type, taken), type, x, y, params: {} };
+    // code blocks store code and ports from the start (they are edited, not just overridden)
+    const params = entry.code ? structuredClone(entry.params) : {};
+    return { id: this.newId(type, taken), type, x, y, params };
   }
 
   wiresOf(ids: Set<string>): WireData[] {
@@ -66,7 +69,7 @@ export class PlanModel {
   blocksIn(rect: Rect): string[] {
     return this.plan.blocks
       .filter((b) => {
-        const r = blockRect(b, this.catalog.get(b.type));
+        const r = blockRect(b, entryOf(this.catalog, b));
         // an area (FRAME) only when it lies completely inside, so a marquee within it picks its blocks
         return b.type === FRAME ? containsRect(rect, r) : intersects(rect, r);
       })
@@ -78,7 +81,7 @@ export class PlanModel {
     if (!blocks.length) return { x: 0, y: 0, w: 0, h: 0 };
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     for (const b of blocks) {
-      const r = blockRect(b, this.catalog.get(b.type));
+      const r = blockRect(b, entryOf(this.catalog, b));
       x1 = Math.min(x1, r.x); y1 = Math.min(y1, r.y);
       x2 = Math.max(x2, r.x + r.w); y2 = Math.max(y2, r.y + r.h);
     }

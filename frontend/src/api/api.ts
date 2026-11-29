@@ -32,8 +32,21 @@ export interface WriteCounts {
   entities: Record<string, { total: number; hour: number }>;
 }
 
+/** What Python code blocks may do (integration options) and their limits. */
+export interface CodePolicyInfo {
+  code: boolean;
+  imports: boolean;
+  limits: Record<string, number>;
+  min: Record<string, number>;
+  max: Record<string, number>;
+}
+
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
+  /** Integration options for Python code blocks and the limits. */
+  codePolicy(): Promise<CodePolicyInfo>;
+  /** Check the params of a code block (syntax, ports, limits, import rule); errors start with ``line N:``. */
+  codeCheck(params: Record<string, Value>): Promise<{ errors: string[] }>;
   listPlans(): Promise<PlanSummary[]>;
   /** Page references of all saved plans. */
   refs(): Promise<RefInfo[]>;
@@ -107,6 +120,12 @@ export class HassApi implements YaacApi {
 
   catalog() {
     return this.ws<CatalogEntry[]>({ type: "yaac/blocks/catalog" });
+  }
+  codePolicy() {
+    return this.ws<CodePolicyInfo>({ type: "yaac/code/policy" });
+  }
+  codeCheck(params: Record<string, Value>) {
+    return this.ws<{ errors: string[] }>({ type: "yaac/code/check", params });
   }
   listPlans() {
     return this.ws<PlanSummary[]>({ type: "yaac/plans/list" });

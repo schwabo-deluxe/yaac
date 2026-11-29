@@ -1,0 +1,97 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_python_block",
+    "name": "Example: Python block",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -100,
+        "params": {
+          "width": 560
+        },
+        "comment": "How it works: the Python block PY keeps the last n values of input_number.yaac_test_in in its state (a dict that survives restarts) and writes their mean to input_number.yaac_test_out. Its output info (TEXT) shows the text in the online view. The input value uses the invalid mode \"last\": while the input entity is unavailable the code keeps working with the last valid value.\nPython code blocks only run when \"Allow Python code blocks\" is on in the YAAC integration options; read the code before you enable the plan. Create both helpers (input_number, 0–100) in Home Assistant first."
+      },
+      {
+        "id": "in",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 80,
+        "params": {
+          "entity_id": "input_number.yaac_test_in"
+        },
+        "comment": "New value"
+      },
+      {
+        "id": "mean",
+        "type": "PY",
+        "x": 220,
+        "y": 80,
+        "params": {
+          "code": "# inputs: value (REAL), n (INT)   outputs: mean (REAL), info (TEXT)\nvals = state.setdefault(\"vals\", [])\nvals.append(value)\ndel vals[:-max(1, n)]          # keep the last n values (state survives restarts)\nmean = round(sum(vals) / len(vals), 2)\ninfo = f\"mean of {len(vals)} values: {mean}\"\n",
+          "ports": {
+            "in": [
+              {
+                "name": "value",
+                "type": "REAL",
+                "invalid": "last"
+              },
+              {
+                "name": "n",
+                "type": "INT"
+              }
+            ],
+            "out": [
+              {
+                "name": "mean",
+                "type": "REAL"
+              },
+              {
+                "name": "info",
+                "type": "TEXT"
+              }
+            ]
+          },
+          "n": 5
+        },
+        "comment": "Mean of the last n values"
+      },
+      {
+        "id": "out",
+        "type": "OUT_REAL",
+        "x": 440,
+        "y": 80,
+        "params": {
+          "entity_id": "input_number.yaac_test_out"
+        },
+        "comment": "Mean"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "in",
+          "OUT"
+        ],
+        "to": [
+          "mean",
+          "value"
+        ]
+      },
+      {
+        "from": [
+          "mean",
+          "mean"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      }
+    ]
+  }
+}

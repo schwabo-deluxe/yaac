@@ -31,6 +31,7 @@ import type { Command, PlanModel } from "./plan-model";
 /** What the layout needs of a model: the catalog (an area stands in as a block with an entry of its own). */
 export type Cat = Pick<PlanModel, "catalog">;
 import type { BlockData, WireData } from "./types";
+import { entryOf } from "./code-block";
 
 export type Positions = Map<string, { x: number; y: number }>;
 
@@ -83,12 +84,12 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
   const byId = new Map(blocks.map((b) => [b.id, b] as const));
   const size = (id: string) => {
     const b = byId.get(id)!;
-    return blockSize(m.catalog.get(b.type), b.params, b.comment);
+    return blockSize(entryOf(m.catalog, b), b.params, b.comment);
   };
   // texts under a block (entity, comment) may be wider than the block: keep them apart too
   const label = new Map(blocks.map((b) => [b.id, labelBox(b, size(b.id).w)] as const));
   const ext = (id: string) => label.get(id)!.ext;
-  const inPorts = (id: string) => Object.keys(m.catalog.get(byId.get(id)!.type)?.inputs ?? {});
+  const inPorts = (id: string) => Object.keys(entryOf(m.catalog, byId.get(id)!)?.inputs ?? {});
   const incoming = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
   const outgoing = new Map(blocks.map((b) => [b.id, [] as WireData[]]));
   for (const w of wires) {
@@ -203,7 +204,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options): Pos
   // y: inside a lane, line up each straight input with its predecessor's output; then drop the lane
   // as high as it fits below the lanes already placed
   const portY = (id: string, dir: "in" | "out", name: string) =>
-    ports({ ...byId.get(id)!, x: 0, y: 0 }, m.catalog.get(byId.get(id)!.type)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
+    ports({ ...byId.get(id)!, x: 0, y: 0 }, entryOf(m.catalog, byId.get(id)!)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
   const pos: Positions = new Map();
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   let minBase = 0;
@@ -279,8 +280,8 @@ export function score(blocks: BlockData[], wires: WireData[], m: Cat, pos: Posit
     const a = at.get(w.from[0]);
     const b = at.get(w.to[0]);
     if (!a || !b) continue;
-    const p = ports(a, m.catalog.get(a.type)).find((q) => q.dir === "out" && q.name === w.from[1]);
-    const q = ports(b, m.catalog.get(b.type)).find((r) => r.dir === "in" && r.name === w.to[1]);
+    const p = ports(a, entryOf(m.catalog, a)).find((q) => q.dir === "out" && q.name === w.from[1]);
+    const q = ports(b, entryOf(m.catalog, b)).find((r) => r.dir === "in" && r.name === w.to[1]);
     if (!p || !q) continue;
     segs.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
     len += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
@@ -323,7 +324,7 @@ export function lazyVariants(
   let y0 = at?.y ?? Math.min(...blocks.map((b) => b.y));
   for (const n of notes) {
     notePos.set(n.id, { x: snap(x0, RASTER), y: snap(y0, RASTER) });
-    y0 += blockSize(m.catalog.get(n.type), n.params, n.comment).h + 2 * GRID;
+    y0 += blockSize(entryOf(m.catalog, n), n.params, n.comment).h + 2 * GRID;
   }
   if (notes.length) y0 += 2 * GRID; // room for the id labels of the top lane
   // the ports of the top lane on a raster line (they sit half a raster step into the rows)
@@ -386,7 +387,7 @@ export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, 
     const p = pos.get(b.id);
     if (!p) return [];
     const at = { ...b, ...p };
-    const e = m.catalog.get(b.type);
+    const e = entryOf(m.catalog, b);
     return [blockRect(at, e), ...textRects(at, e)].filter((r): r is Rect => !!r);
   });
   if (!rects.length) return { width: frame.params.width as number, height: frame.params.height as number };
@@ -404,7 +405,7 @@ export function fitFrame(frame: BlockData, blocks: BlockData[], pos: Positions, 
  */
 export function clearOf(pos: Positions, blocks: BlockData[], others: BlockData[], m: Cat): void {
   const rects = (b: BlockData) => {
-    const e = m.catalog.get(b.type);
+    const e = entryOf(m.catalog, b);
     return [blockRect(b, e), ...textRects(b, e)].filter((r): r is Rect => !!r);
   };
   const mine = blocks
@@ -445,7 +446,7 @@ export function arrangeVariants(blocks: BlockData[], wires: WireData[], m: Cat):
 
 /** Raster position near (x, y) for ``b``: its ports on raster lines. */
 export function onRaster(b: BlockData, x: number, y: number, m: Cat): { x: number; y: number } {
-  const p = ports({ ...b, x: 0, y: 0 }, m.catalog.get(b.type))[0];
+  const p = ports({ ...b, x: 0, y: 0 }, entryOf(m.catalog, b))[0];
   const off = p ? ((p.y % RASTER) + RASTER) % RASTER : 0;
   return { x: snap(x, RASTER), y: snap(y + off, RASTER) - off };
 }
@@ -461,17 +462,17 @@ export function routesAt(pos: Positions, blocks: BlockData[], wires: WireData[],
   for (const w of wires) {
     const sb = byId.get(w.from[0]);
     const db = byId.get(w.to[0]);
-    const a = sb && ports(sb, m.catalog.get(sb.type)).find((p) => p.dir === "out" && p.name === w.from[1]);
-    const b = db && ports(db, m.catalog.get(db.type)).find((p) => p.dir === "in" && p.name === w.to[1]);
+    const a = sb && ports(sb, entryOf(m.catalog, sb)).find((p) => p.dir === "out" && p.name === w.from[1]);
+    const b = db && ports(db, entryOf(m.catalog, db)).find((p) => p.dir === "in" && p.name === w.to[1]);
     if (a && b) {
       items.push({ a, b, net: `${w.from[0]}.${w.from[1]}` });
       ends.push([w.from[0], w.to[0]]);
     }
   }
-  const obstacles = [...byId.values()].flatMap((b) => blockObstacles(b, m.catalog.get(b.type)));
-  const bodies = [...byId.values()].map((b) => ({ id: b.id, r: { x: b.x, y: b.y, ...blockSize(m.catalog.get(b.type), b.params, b.comment) } }));
+  const obstacles = [...byId.values()].flatMap((b) => blockObstacles(b, entryOf(m.catalog, b)));
+  const bodies = [...byId.values()].map((b) => ({ id: b.id, r: { x: b.x, y: b.y, ...blockSize(entryOf(m.catalog, b), b.params, b.comment) } }));
   const texts = [...byId.values()].flatMap((b) =>
-    textRects(b, m.catalog.get(b.type)).flatMap((r) => (r ? [{ id: b.id, r }] : [])),
+    textRects(b, entryOf(m.catalog, b)).flatMap((r) => (r ? [{ id: b.id, r }] : [])),
   );
   return { routes: routeNets(items, undefined, obstacles).routes, nets: items.map((it) => it.net), ends, bodies, texts };
 }

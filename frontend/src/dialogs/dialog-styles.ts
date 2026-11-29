@@ -55,4 +55,27 @@ export const dialogStyles = css`
   button.primary:hover:not(:disabled) { background: var(--yaac-accent); filter: brightness(1.1); }
   button:disabled { opacity: 0.4; cursor: default; }
   .link { all: unset; cursor: pointer; font-size: 12px; color: var(--yaac-accent); }
+  /* Python code block */
+  .card.wide { width: min(760px, calc(100% - 32px)); position: relative; }
+  .card.wide .body > * { flex-shrink: 0; }
+  .port-add { align-self: flex-start; }
+  .port-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .port-row .pname { flex: 1 1 8em; min-width: 6em; }
+  .port-row select { width: auto; flex: 0 0 auto; }
+  .port-row .pdef { flex: 1 1 8em; min-width: 5em; }
+  .port-row button { padding: 0 10px; }
+  .port-row .err { flex-basis: 100%; margin-top: 0; }
+  .code-bar { display: flex; align-items: center; gap: 8px; }
+  .code-bar .grow { flex: 1; }
+  .code-bar .ok { font-size: 12px; color: var(--yaac-ok); }
+  .code-errors { margin: 0; padding-left: 18px; }
+  .code-errors a { color: inherit; font-weight: 600; }
+  details.limits summary { cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--yaac-muted); }
+  details.limits[open] { display: flex; flex-direction: column; gap: 8px; }
+  details.limits > button { align-self: flex-start; }
+  .confirm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 16px;
+    background: color-mix(in srgb, #000 45%, transparent); }
+  .confirm-card { width: min(440px, calc(100% - 32px)); padding: 16px 20px 0; border-radius: 14px; background: var(--yaac-surface);
+    box-shadow: 0 12px 40px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); font-size: 13px; line-height: 1.45; }
+  .confirm-card footer { padding: 12px 0 16px; border: none; }
 `;

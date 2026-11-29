@@ -58,7 +58,7 @@ npm run dev                     # dev page with mock backend, example plans and 
 npm run build                   # type check + build into custom_components/yaac/frontend/
 ```
 
-The build output is committed; CI fails if it is not up to date with `frontend/src`, so run `npm run build` before committing frontend changes. `python frontend/dev/perf.py [url] [screenshot.png]` measures the dev page in headless Chrome.
+The build output is committed; CI fails if it is not up to date with `frontend/src`, so run `npm run build` before committing frontend changes. The build writes `yaac-panel.js` plus lazily loaded chunks (`yaac-<name>-<hash>.js`, currently the CodeMirror editor for Python code blocks); commit them all, old chunk files are removed by the build. Code that is only needed in a dialog should be loaded with a dynamic `import()` so the panel stays small. `python frontend/dev/perf.py [url] [screenshot.png]` measures the dev page in headless Chrome.
 
 ## Trying it on a Home Assistant instance
 

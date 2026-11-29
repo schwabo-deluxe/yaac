@@ -51,6 +51,8 @@ import {
 import { Viewport, type Point } from "./viewport";
 import { firstInput, placeAfter } from "./quick-add";
 import { isInstance, staleEntry } from "./block-types";
+import { entryOf } from "./code-block";
+import { codeUpdate, type PortMap } from "./code-edit";
 
 export type Target =
   | { kind: "block"; id: string }
@@ -251,7 +253,7 @@ export class Editor {
 
   /** Catalog entry of a shown block (for a collapsed area its stand-in's). */
   entryOf(b: BlockData): CatalogEntry | undefined {
-    return this.view.stand.get(b.id)?.entry ?? this.model.catalog.get(b.type);
+    return this.view.stand.get(b.id)?.entry ?? entryOf(this.model.catalog, b);
   }
 
   /** The block port behind a shown port (a port of a collapsed area: its area connection's). */
@@ -1000,7 +1002,7 @@ export class Editor {
     this.quickAdd = null;
     const src = q && this.model.block(q.id);
     const entry = this.model.catalog.get(type);
-    const out = src && ports(src, this.model.catalog.get(src.type)).find((x) => x.dir === "out" && x.name === q.port);
+    const out = src && ports(src, entryOf(this.model.catalog, src)).find((x) => x.dir === "out" && x.name === q.port);
     const st = src && portType(this.model, src.id, q.port, "out");
     const input = entry && st && firstInput(entry, {}, st);
     if (!out || !entry || !input) {
@@ -1010,7 +1012,7 @@ export class Editor {
     const block = this.model.createBlock(type, 0, 0);
     const taken = this.blocks
       .filter((b) => b.type !== FRAME)
-      .flatMap((b) => [blockRect(b, this.model.catalog.get(b.type)), ...textRects(b, this.model.catalog.get(b.type))])
+      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
       .filter((r): r is Rect => !!r);
     Object.assign(block, placeAfter(block, entry, input, out, blockSize(entry, block.params), taken));
     this.placeOnSheet([block]);
@@ -1053,7 +1055,7 @@ export class Editor {
   /** After inserting a block: the quick-add search at its first output (none for blocks without outputs). */
   private offerNext(id: string): void {
     const b = this.model.block(id);
-    const out = b && Object.keys(this.model.catalog.get(b.type)?.outputs ?? {})[0];
+    const out = b && Object.keys(entryOf(this.model.catalog, b)?.outputs ?? {})[0];
     this.quickAdd = out ? { id, port: out } : null;
   }
 
@@ -1080,9 +1082,12 @@ export class Editor {
    * Change params, comment, id (``patch.id``, wires follow) of a block and rename linked
    * references, all as one undo step (no-op if nothing changes).
    */
-  updateBlock(id: string, patch: BlockPatch, renames: RefRename[] = []): boolean {
+  updateBlock(id: string, patch: BlockPatch, renames: RefRename[] = [], ports?: PortMap): boolean {
     const b = this.model.block(id);
     if (!b) return false;
+    // code block with edited ports: wires, negations, exposed and manual outputs follow
+    const code = ports ? codeUpdate(this.model, id, patch, ports) : null;
+    if (code) patch = code.patch;
     const newId = patch.id !== undefined && patch.id !== id ? patch.id : undefined;
     if (newId !== undefined && blockIdError(this.model, id, newId)) return false;
     const same =
@@ -1090,9 +1095,11 @@ export class Editor {
       (patch.comment === undefined || patch.comment === (b.comment ?? "")) &&
       (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {})) &&
       (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {})) &&
-      (patch.retain === undefined || patch.retain === (b.retain !== false));
+      (patch.retain === undefined || patch.retain === (b.retain !== false)) &&
+      (patch.neg === undefined || JSON.stringify(patch.neg) === JSON.stringify(b.neg ?? []));
     const cmds: Command[] = [];
     if (!same) cmds.push(new UpdateBlock(id, patch));
+    if (code && (code.remove.length || code.add.length)) cmds.push(new ChangeWires(code.remove, code.add));
     if (newId !== undefined) cmds.push(new RenameBlock(id, newId));
     if (renames.length) cmds.push(new RenameRefs(renames));
     if (!cmds.length) return false;

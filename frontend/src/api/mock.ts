@@ -10,7 +10,7 @@ import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
-import { ApiError, type TypeImpact, type YaacApi } from "./api";
+import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
 
 /** Shipped templates, read like the backend does (``builtin_<file stem>``). */
@@ -54,6 +54,32 @@ export class MockApi implements YaacApi {
     const p = this.plans.get(id);
     if (!p) throw new ApiError("not_found", `unknown plan ${id}`);
     return p;
+  }
+
+  /** Integration options for code blocks (the dev UI allows code, not imports). */
+  policy = { code: true, imports: false };
+
+  async codePolicy(): Promise<CodePolicyInfo> {
+    const info = this.entries.find((e) => e.code)?.code;
+    return { ...this.policy, limits: { ...info?.limits }, min: { ...info?.min }, max: { ...info?.max } };
+  }
+
+  /** Rough stand-in for the server check: unbalanced brackets and the import rule. */
+  async codeCheck(params: Record<string, Value>) {
+    const code = String(params.code ?? "");
+    const errors: string[] = [];
+    const NL = String.fromCharCode(10);
+    let depth = 0;
+    code.split(NL).forEach((line, i) => {
+      if (!this.policy.imports && /^\s*(import|from)\s/.test(line)) errors.push(`line ${i + 1}: import is not allowed (needs the import option)`);
+      for (const ch of line.replace(/#.*$/, "")) depth += "([{".includes(ch) ? 1 : ")]}".includes(ch) ? -1 : 0;
+      if (depth < 0) {
+        errors.push(`line ${i + 1}: unmatched bracket`);
+        depth = 0;
+      }
+    });
+    if (depth > 0) errors.push(`line ${code.split(NL).length}: '(' was never closed`);
+    return { errors };
   }
 
   async catalog() {

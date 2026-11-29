@@ -1,7 +1,7 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
 import { UndoStore } from "./model/undo-store";
-import { localizeCatalog, localizeSnippets, setLang, t } from "./i18n";
+import { localizeCatalog, localizeSnippets, serverText, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
@@ -33,6 +33,8 @@ import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type Snippe
 import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
 import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
+import { codeBlockIds, entryOf } from "./model/code-block";
+import type { CodePolicyInfo } from "./api/api";
 
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
@@ -67,8 +69,8 @@ function statusTitle(s: PlanSummary | undefined): string {
   if (!s) return "";
   if (s.status === "fallback" && s.fallback_rev != null)
     return `${t("This version fails, version {rev} (the last working one) runs until an edit runs.", { rev: s.fallback_rev })}
-${s.error ?? ""}`;
-  return s.error ?? "";
+${serverText(s.error ?? "")}`;
+  return serverText(s.error ?? "");
 }
 
 const MODE_TEXT: Record<ThemeMode, string> = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" };
@@ -80,6 +82,8 @@ export class YaacPanel extends LitElement {
   @property({ attribute: false }) api?: YaacApi;
 
   @state() private catalog: CatalogEntry[] = [];
+  /** Integration options for Python code blocks (null until loaded or if unavailable). */
+  @state() private codePolicy: CodePolicyInfo | null = null;
   /** Block types ("My blocks"); their catalog entries are part of ``catalog``. */
   private blockTypes: BlockTypeData[] = [];
   @state() private plans: PlanSummary[] = [];
@@ -165,6 +169,7 @@ export class YaacPanel extends LitElement {
       .chip.error .led { background: var(--yaac-error); }
       .chip.fallback { color: var(--yaac-warn); }
       .chip.fallback .led { background: var(--yaac-warn); }
+      .chip.warn { color: var(--yaac-warn); }
       .toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; max-width: 70%;
         padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
@@ -331,11 +336,21 @@ export class YaacPanel extends LitElement {
   private async init(): Promise<void> {
     try {
       this.catalog = localizeCatalog(await this.api!.catalog());
+      void this.loadCodePolicy();
       await this.refresh();
       if (this.plans.length) await this.open(this.plans[0].id);
       else this.newPlan();
     } catch (err) {
       this.fail(err);
+    }
+  }
+
+  /** Options for Python code blocks; an older backend without ``yaac/code/policy`` leaves it null. */
+  private async loadCodePolicy(): Promise<void> {
+    try {
+      this.codePolicy = await this.api!.codePolicy();
+    } catch {
+      this.codePolicy = null;
     }
   }
 
@@ -506,13 +521,13 @@ export class YaacPanel extends LitElement {
       try {
         const text = await file.text();
         const plan = importPlan(text, this.plans.map((p) => p.id));
-        const added = await this.importTypes(plan, importedTypes(text));
-        this.loadUnsaved(
-          plan,
-          added
-            ? t("“{name}” imported with {n} new block types – save to create the plan", { name: plan.name, n: added })
-            : t("“{name}” imported – save to create it", { name: plan.name }),
-        );
+        const types = importedTypes(text);
+        const added = await this.importTypes(plan, types);
+        const code = codeBlockIds(plan.blocks, types);
+        const msg = added
+          ? t("“{name}” imported with {n} new block types – save to create the plan", { name: plan.name, n: added })
+          : t("“{name}” imported – save to create it", { name: plan.name });
+        this.loadUnsaved(plan, code.length ? `${msg}. ${t("Contains Python code blocks ({ids}) – read their code before you enable the plan.", { ids: code.join(", ") })}` : msg);
       } catch (err) {
         this.notify((err as Error).message, "error");
       }
@@ -956,7 +971,7 @@ export class YaacPanel extends LitElement {
         @apply=${(e: CustomEvent<TypeDialogResult>) => this.setTypeMeta(bt.id, e.detail)}></yaac-type-dialog>`;
     }
     const b = ed.model.block(d.id);
-    const entry = b && ed.model.catalog.get(b.type);
+    const entry = b && entryOf(ed.model.catalog, b);
     if (!b || !entry) return "";
     const wired = new Set(ed.model.plan.wires.filter((w) => w.to[0] === b.id).map((w) => w.to[1]));
     const liveInputs: Record<string, number | undefined> = {};
@@ -967,6 +982,7 @@ export class YaacPanel extends LitElement {
       }
     }
     return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
+      .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
       @save-type=${() => (this.dialog = { kind: "areaType", frame: b.id })}
@@ -983,7 +999,7 @@ export class YaacPanel extends LitElement {
           this.dialog = { kind: "refRename", id: b.id, patch: e.detail, from, to, links };
           return;
         }
-        const changed = ed.updateBlock(b.id, e.detail);
+        const changed = ed.updateBlock(b.id, e.detail, [], e.detail.portMap);
         this.closeDialog();
         if (changed && this.live) void this.tuneBlock(b.id);
       }}></yaac-block-dialog>`;
@@ -1543,8 +1559,10 @@ export class YaacPanel extends LitElement {
       err.code === "conflict"
         ? t("Conflict: the plan was changed elsewhere – please reload")
         : err.errors.length && err.message !== err.errors.join("; ")
-          ? `${err.message}: ${err.errors.join("; ")}`
-          : err.message;
+          ? `${serverText(err.message)}: ${err.errors.map(serverText).join("; ")}`
+          : err.errors.length === 1
+            ? serverText(err.errors[0])
+            : serverText(err.message);
     this.notify(text, "error");
   }
 
@@ -1619,6 +1637,9 @@ export class YaacPanel extends LitElement {
                 : html`<span class="chip ${status}" title=${statusTitle(summary)}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>`}
               ${online && this.live?.load
                 ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
+                : ""}
+              ${this.codePolicy && !this.codePolicy.code && codeBlockIds(ed.model.plan.blocks).length
+                ? html`<span class="chip warn" title=${t("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}>${t("Python off")}</span>`
                 : ""}
               <span class="chip count">${t("{n} blocks", { n: ed.model.plan.blocks.length })}</span>`
           : ""}

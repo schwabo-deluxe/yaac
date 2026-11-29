@@ -5,12 +5,16 @@ import type { Command, PlanModel } from "./plan-model";
 import { inputCount, inputsOf } from "./geometry";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta, type HandEntry } from "./types";
 import { Batch, ChangeWires, driverOf } from "./wiring";
+import { entryOf } from "./code-block";
 
 /**
  * ``entity``: entity picker, ``bool``/``number``/``text``: plain inputs,
  * ``optional``: value or empty (= null), typed by ``type`` (e.g. OUT fallback).
  */
-export type FieldKind = "entity" | "bool" | "number" | "text" | "optional" | "choice";
+export type FieldKind = "entity" | "bool" | "number" | "text" | "optional" | "choice" | "json";
+
+/** Params edited by the code editor of the Python block, not as plain fields. */
+export const CODE_KINDS = new Set(["code", "ports", "limits"]);
 
 export interface ParamField {
   key: string;
@@ -25,7 +29,17 @@ export interface ParamField {
 }
 
 export function typeDefault(t: PortType): Value {
+  if (t === "TEXT") return "";
+  if (t === "DATA") return {};
   return t === "BOOL" ? false : 0;
+}
+
+/** Field kind of an input constant of ``type``. */
+function constantKind(type: PortType): FieldKind {
+  if (type === "BOOL") return "bool";
+  if (type === "TEXT") return "text";
+  if (type === "DATA") return "json";
+  return "number";
 }
 
 function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kind" | "type"> {
@@ -40,7 +54,7 @@ function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kin
 /** Editable fields of a block: parameters first, then constants of its inputs. */
 export function paramFields(entry: CatalogEntry, params: Record<string, Value> = {}): ParamField[] {
   const valueType = (Object.values(entry.inputs)[0] ?? "REAL") as PortType;
-  const fields: ParamField[] = Object.entries(entry.params).map(([key, def]) => {
+  const fields: ParamField[] = Object.entries(entry.params).filter(([key]) => !CODE_KINDS.has(entry.meta[key]?.kind ?? "")).map(([key, def]) => {
     const meta = entry.meta[key] ?? {};
     const k = kindOf(key, def, meta);
     return {
@@ -56,7 +70,7 @@ export function paramFields(entry: CatalogEntry, params: Record<string, Value> =
   for (const [key, type] of Object.entries(inputsOf(entry, params))) {
     fields.push({
       key,
-      kind: type === "BOOL" ? "bool" : "number",
+      kind: constantKind(type),
       type,
       default: entry.input_defaults[key] ?? typeDefault(type),
       meta: entry.meta[key] ?? {},
@@ -84,7 +98,18 @@ export type Parsed = { ok: true; value: Value | undefined } | { ok: false; error
 export function parseField(f: ParamField, raw: string | boolean): Parsed {
   let value: Value;
   if (f.kind === "bool") value = !!raw;
-  else if (f.kind === "entity" || f.kind === "text") value = String(raw).trim();
+  else if (f.kind === "entity" || (f.kind === "text" && f.type !== "TEXT")) value = String(raw).trim();
+  else if (f.kind === "text") value = String(raw);
+  else if (f.kind === "json") {
+    const s = String(raw).trim();
+    if (!s) return { ok: true, value: undefined };
+    try {
+      value = JSON.parse(s) as Value;
+    } catch {
+      return { ok: false, error: t("Not valid JSON") };
+    }
+    if (JSON.stringify(value) === JSON.stringify(f.default)) return { ok: true, value: undefined };
+  }
   else if (f.kind === "choice") {
     value = String(raw);
     if (!f.meta.options!.includes(value)) return { ok: false, error: t("Invalid choice") };
@@ -110,13 +135,14 @@ export function formatValue(v: Value | undefined): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "boolean") return v ? "1" : "0";
   if (typeof v === "number") return String(Number(v.toPrecision(6)));
-  return v;
+  if (typeof v === "string") return v;
+  return JSON.stringify(v);
 }
 
 /** Effective constant of an input port and whether it is set explicitly on the block. */
 export function constantOf(m: PlanModel, id: string, port: string): { value: Value; explicit: boolean; type: PortType } | null {
   const b = m.block(id);
-  const e = b && m.catalog.get(b.type);
+  const e = b && entryOf(m.catalog, b);
   const type = b && inputsOf(e, b.params)[port];
   if (!b || !e || !type) return null;
   const explicit = Object.prototype.hasOwnProperty.call(b.params, port);
@@ -126,7 +152,7 @@ export function constantOf(m: PlanModel, id: string, port: string): { value: Val
 
 /** Unwired inputs of a block (where a constant applies). */
 export function openInputs(m: PlanModel, b: BlockData): string[] {
-  const e = m.catalog.get(b.type);
+  const e = entryOf(m.catalog, b);
   return Object.keys(inputsOf(e, b.params)).filter((p) => !driverOf(m, b.id, p));
 }
 
@@ -216,7 +242,7 @@ export function constantCommand(m: PlanModel, id: string, port: string, value: V
  */
 export function inputCountCommand(m: PlanModel, id: string, n: number): Batch | null {
   const b = m.block(id);
-  const e = b && m.catalog.get(b.type);
+  const e = b && entryOf(m.catalog, b);
   const v = e?.variadic;
   if (!b || !e || !v || n < v.min || n > v.max || n === inputCount(e, b.params)) return null;
   const keep = new Set(Object.keys(inputsOf(e, { [N_INPUTS]: n })));
@@ -268,5 +294,5 @@ export function missingEntity(b: BlockData, entry: CatalogEntry | undefined): bo
 
 /** Number of blocks still waiting for an entity. */
 export function countMissingEntities(blocks: BlockData[], catalog: ReadonlyMap<string, CatalogEntry>): number {
-  return blocks.filter((b) => missingEntity(b, catalog.get(b.type))).length;
+  return blocks.filter((b) => missingEntity(b, entryOf(catalog, b))).length;
 }

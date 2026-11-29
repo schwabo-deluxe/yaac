@@ -1,6 +1,6 @@
 /** Parameter dialog generated from the catalog: params, input constants, entity picker and comment. */
 
-import { t } from "../i18n";
+import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
@@ -15,6 +15,57 @@ import "../widgets/yaac-combo";
 import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
+import {
+  addPort,
+  codeEntry,
+  codeLength,
+  defaultText,
+  editPorts,
+  effectiveLimits,
+  errorLines,
+  limitDeviations,
+  limitProblems,
+  movePort,
+  needsLimitConfirm,
+  parseDefault,
+  portMap,
+  portProblems,
+  removePort,
+  setPort,
+  storedPorts,
+  type EditPort,
+  type InvalidMode,
+  type Side,
+} from "../model/code-block";
+import { scalar, type PortMap } from "../model/code-edit";
+import type { CodePolicyInfo } from "../api/api";
+import type { YaacCodeEditor } from "./yaac-code-editor";
+import "./yaac-code-editor";
+
+type Ports = { in: EditPort[]; out: EditPort[] };
+
+/** Labels of the code block limits. */
+const LIMIT_LABELS: Record<string, () => string> = {
+  time_ms: () => t("Time per run [ms]"),
+  strikes: () => t("Slow runs in a row before switching off"),
+  off_ms: () => t("Switch off at once above [ms]"),
+  loops: () => t("Loop iterations and calls per run"),
+  chars: () => t("Code length [characters]"),
+  ports: () => t("Inputs and outputs (each)"),
+};
+
+const INVALID_LABELS: Record<string, () => string> = {
+  skip: () => t("skip the run (outputs invalid)"),
+  none: () => t("run with None"),
+  last: () => t("last valid value"),
+  default: () => t("default value"),
+};
+
+const PORT_PROBLEMS: Record<string, () => string> = {
+  name: () => t("A Python name, not starting with _ and not reserved"),
+  twice: () => t("Name used twice"),
+  default: () => t("Default does not fit the type"),
+};
 
 export interface BlockDialogResult {
   id: string;
@@ -24,6 +75,8 @@ export interface BlockDialogResult {
   hand: Record<string, HandEntry>;
   /** Only set for blocks with a state (catalog ``retain``). */
   retain?: boolean;
+  /** Code blocks: old port name -> new name (null = removed), so wires follow. */
+  portMap?: PortMap;
 }
 
 export class YaacBlockDialog extends YaacDialogBase {
@@ -40,6 +93,17 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
   /** Offer "Save as block type" (areas) and "Edit block type" (instances); off in online mode. */
   @property({ type: Boolean }) typeActions = false;
+  /** Code blocks: integration options and the server check (``yaac/code/check``). */
+  @property({ attribute: false }) codePolicy: CodePolicyInfo | null = null;
+  @property({ attribute: false }) codeCheck?: (params: Record<string, Value>) => Promise<{ errors: string[] }>;
+
+  @state() private code = "";
+  @state() private ports: Ports = { in: [], out: [] };
+  @state() private limits: Record<string, string> = {};
+  @state() private checkErrors: string[] | null = null;
+  @state() private checking = false;
+  @state() private confirmLimits = false;
+  private portsBefore: Ports = { in: [], out: [] };
 
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
@@ -60,6 +124,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       const has = Object.prototype.hasOwnProperty.call(p, f.key);
       const v = has ? p[f.key] : f.default;
       if (f.kind === "bool") raw[f.key] = !!v;
+      else if (f.kind === "json") raw[f.key] = has ? JSON.stringify(v) : "";
       else if (f.kind === "optional") raw[f.key] = v === null || v === undefined ? "" : f.type === "BOOL" ? String(!!v) : formatValue(v);
       else if (f.kind === "number") raw[f.key] = has ? formatValue(v) : "";
       else raw[f.key] = String(v ?? "");
@@ -70,6 +135,16 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.expose = structuredClone(this.block.expose ?? {});
     this.hand = structuredClone(this.block.hand ?? {});
     this.retain = this.block.retain !== false;
+    const info = this.entry.code;
+    if (info) {
+      this.code = String(p.code ?? this.entry.params.code ?? "");
+      this.portsBefore = editPorts("ports" in p ? p : this.entry.params, info.reserved);
+      this.ports = this.portsBefore;
+      const lim = effectiveLimits(info, p.limits);
+      this.limits = Object.fromEntries(Object.entries(lim).map(([k, v]) => [k, String(v)]));
+      for (const port of this.portsBefore.in) if (port.name in p) raw[port.name] = this.rawConst(port, p[port.name]);
+      this.raw = raw;
+    }
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -81,23 +156,59 @@ export class YaacBlockDialog extends YaacDialogBase {
   private onKey = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === "Escape") this.close();
-    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !(e.composedPath()[0] instanceof HTMLTextAreaElement))) {
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !this.multiline(e.composedPath()[0]))) {
       e.preventDefault();
       this.apply();
     }
   };
 
-  private parsed() {
-    return this.fields.map((f) => ({ f, r: parseField(f, this.raw[f.key]) }));
+  /** Enter inserts a line break here instead of applying (text areas, the code editor). */
+  private multiline(target: EventTarget | undefined): boolean {
+    return target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
   }
 
-  private apply(): void {
+  /** Fields shown now: for code blocks the constants of the edited inputs. */
+  private currentFields(): ParamField[] {
+    if (!this.entry.code) return this.fields;
+    const e = codeEntry(this.entry, { ports: storedPorts(this.ports) as unknown as Value });
+    return paramFields(e, {}).filter((f) => f.input);
+  }
+
+  /** Inputs driven by a wire, by their current (possibly renamed) name. */
+  private wiredNow(): Set<string> {
+    if (!this.entry.code) return this.wired;
+    return new Set(this.ports.in.filter((p) => p.from !== undefined && this.wired.has(p.from)).map((p) => p.name));
+  }
+
+  private rawConst(port: EditPort, v: Value | undefined): string | boolean {
+    if (port.type === "BOOL") return !!v;
+    if (v === undefined || v === null) return "";
+    return port.type === "DATA" ? JSON.stringify(v) : port.type === "TEXT" ? String(v) : formatValue(v);
+  }
+
+  private parsed() {
+    return this.currentFields().map((f) => ({ f, r: parseField(f, this.rawOf(f)) }));
+  }
+
+  private apply(confirmed = false): void {
     const res = this.parsed();
-    if (res.some(({ r }) => !r.ok) || this.idProblem()) return;
+    if (res.some(({ r }) => !r.ok) || this.idProblem() || this.codeProblems()) return;
+    const info = this.entry.code;
+    const limits = info ? this.limitValues() : {};
+    if (info && !confirmed && needsLimitConfirm(info, this.block.params.limits, limits)) {
+      this.confirmLimits = true;
+      return;
+    }
     // input count of variadic blocks is changed on the canvas, not here
     const params: Record<string, Value> = N_INPUTS in this.block.params ? { [N_INPUTS]: this.block.params[N_INPUTS] } : {};
+    if (info) {
+      params.code = this.code;
+      params.ports = storedPorts(this.ports) as unknown as Value;
+      params.limits = limitDeviations(info, limits);
+    }
+    const wired = this.wiredNow();
     for (const { f, r } of res) {
-      if (f.input && this.wired.has(f.key)) {
+      if (f.input && wired.has(f.key)) {
         // keep a constant hidden by a wire as it was
         if (f.key in this.block.params) params[f.key] = this.block.params[f.key];
       } else if (r.ok && r.value !== undefined) params[f.key] = r.value;
@@ -113,6 +224,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     for (const [port, h] of Object.entries(this.hand)) if (h.on || h.ha) hand[port] = { on: h.on, value: h.value, ha: !!h.ha };
     const detail: BlockDialogResult = { id: this.blockId.trim(), params, comment: this.comment.trim(), expose, hand };
     if (this.entry.retain) detail.retain = this.retain;
+    if (info) detail.portMap = portMap(this.ports, this.portsBefore);
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
 
@@ -138,8 +250,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private renderInput(f: ParamField, error: string | undefined) {
-    const v = this.raw[f.key];
-    const disabled = f.input && this.wired.has(f.key);
+    const v = this.rawOf(f);
+    const disabled = f.input && this.wiredNow().has(f.key);
     const text = (e: Event) => this.set(f.key, (e.target as HTMLInputElement).value);
     const combo = (e: CustomEvent<{ value: string }>) => this.set(f.key, e.detail.value);
     if (f.kind === "entity") {
@@ -188,7 +300,10 @@ export class YaacBlockDialog extends YaacDialogBase {
       return html`<yaac-combo .value=${String(v)} placeholder=${t("empty = state")} .options=${attributeNames(this.states, entity)} @change=${combo}></yaac-combo>`;
     }
     const placeholder =
-      f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" ? t("Default {value}", { value: formatValue(f.default) }) : "";
+      f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" || f.kind === "json" ? t("Default {value}", { value: formatValue(f.default) }) : "";
+    if (f.kind === "json")
+      return html`<textarea rows="2" spellcheck="false" class=${error ? "bad" : ""} .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder}
+        ?disabled=${disabled} @input=${text}></textarea>`;
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${error ? "bad" : ""} inputmode=${f.kind === "text" ? "text" : "decimal"}
       .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} />`;
   }
@@ -200,7 +315,9 @@ export class YaacBlockDialog extends YaacDialogBase {
       <div>
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}
-        ${f.desc ? html`<div class="help">${f.desc}${f.input && this.wired.has(f.key) ? ` · ${t("wired")}` : ""}</div>` : nothing}
+        ${f.desc || f.type === "DATA" || f.type === "TEXT"
+          ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON value, e.g. [1, 2]") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
+          : nothing}
       </div>
     </div>`;
   }
@@ -214,7 +331,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   /** Outputs published as HA sensors: checkbox, optional name and unit (unit only for numbers). */
   private renderExpose() {
-    const outs = Object.entries(this.entry.outputs);
+    const outs = Object.entries(this.entry.outputs).filter(([, type]) => scalar(type));
     if (!outs.length || this.entry.type.startsWith("OUT_")) return nothing;
     const field = (port: string, key: "name" | "unit", ph: string) => html`<input autocomplete="off" data-1p-ignore data-lpignore="true"
       type="text" .value=${this.expose[port]?.[key] ?? ""} placeholder=${ph}
@@ -253,7 +370,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   /** Manual mode per output: on/off, value and HA control (switch + number/switch). */
   private renderHand() {
-    const outs = Object.entries(this.entry.outputs);
+    const outs = Object.entries(this.entry.outputs).filter(([, type]) => scalar(type));
     if (!outs.length) return nothing;
     return html`<h3>${t("Manual mode")}</h3>
       ${outs.map(([port, type]) => {
@@ -312,9 +429,10 @@ export class YaacBlockDialog extends YaacDialogBase {
     const params = this.fields.filter((f) => !f.input);
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
-    const invalid = !!idErr || res.some(({ f, r }) => !r.ok && !(f.input && this.wired.has(f.key)));
+    const wired = this.wiredNow();
+    const invalid = !!idErr || this.codeProblems() || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -326,6 +444,7 @@ export class YaacBlockDialog extends YaacDialogBase {
             ? html`<p class="warn">${t("Exposed outputs of this block become new HA entities after renaming.")}</p>`
             : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
+          ${e.code ? this.renderCode() : nothing}
           ${params.length ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${inputs.length ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}
@@ -347,7 +466,183 @@ export class YaacBlockDialog extends YaacDialogBase {
           <button @click=${() => this.close()}>${t("Cancel")}</button>
           <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>
         </footer>
+        ${this.confirmLimits ? this.renderLimitConfirm() : nothing}
       </div>`;
+  }
+
+  // -- Python code block ---------------------------------------------------------
+
+  private limitValues(): Record<string, number> {
+    return Object.fromEntries(Object.entries(this.limits).map(([k, v]) => [k, Number(v.trim().replace(",", "."))]));
+  }
+
+  /** Ports, limits or code length are not acceptable (Apply is disabled). */
+  private codeProblems(): boolean {
+    const info = this.entry.code;
+    if (!info) return false;
+    const lim = this.limitValues();
+    if (limitProblems(info, lim).size || portProblems(this.ports, info.reserved).size) return true;
+    if (this.ports.in.length > lim.ports || this.ports.out.length > lim.ports) return true;
+    return codeLength(this.code) > lim.chars;
+  }
+
+  private setPorts(next: Ports): void {
+    this.ports = next;
+  }
+
+  /** Change one port; the constant of an input moves with its name and is dropped when its type changes. */
+  private changePort(side: Side, i: number, patch: Partial<EditPort>): void {
+    const p = this.ports[side][i];
+    if (side === "in" && p.name in this.raw && ((patch.name !== undefined && patch.name !== p.name) || (patch.type && patch.type !== p.type))) {
+      const raw = { ...this.raw };
+      if (!patch.type || patch.type === p.type) raw[patch.name!] = raw[p.name];
+      delete raw[p.name];
+      this.raw = raw;
+    }
+    this.ports = setPort(this.ports, side, i, patch);
+  }
+
+  /** Raw text of a field; inputs added in the dialog have none yet. */
+  private rawOf(f: ParamField): string | boolean {
+    return this.raw[f.key] ?? (f.kind === "bool" ? false : "");
+  }
+
+  private async runCheck(): Promise<void> {
+    if (!this.codeCheck) return;
+    this.checking = true;
+    try {
+      const params = { code: this.code, ports: storedPorts(this.ports) as unknown as Value, limits: limitDeviations(this.entry.code!, this.limitValues()) };
+      this.checkErrors = (await this.codeCheck(params)).errors;
+    } catch (err) {
+      this.checkErrors = [String((err as Error).message ?? err)];
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  private renderPortRow(side: Side, p: EditPort, i: number, problem: string | undefined) {
+    const info = this.entry.code!;
+    const list = this.ports[side];
+    const set = (patch: Partial<EditPort>) => this.changePort(side, i, patch);
+    const def = side === "in" && p.invalid === "default";
+    const parsedDefault = (text: string) => {
+      const r = parseDefault(p.type, text);
+      set({ default: r.ok ? r.value : (text as Value) });
+    };
+    return html`<div class="prow port-row">
+      <input type="text" class="pname ${problem === "name" || problem === "twice" ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
+        aria-label=${t("Name")} .value=${p.name} @input=${(ev: Event) => set({ name: (ev.target as HTMLInputElement).value.trim() })} />
+      <select aria-label=${t("Type")} .value=${p.type} @change=${(ev: Event) => set({ type: (ev.target as HTMLSelectElement).value as EditPort["type"] })}>
+        ${info.types.map((ty) => html`<option value=${ty} ?selected=${ty === p.type}>${ty}</option>`)}
+      </select>
+      ${side === "in"
+        ? html`<select aria-label=${t("Invalid value")} title=${t("What an invalid input value does")} .value=${p.invalid ?? "skip"}
+            @change=${(ev: Event) => set({ invalid: (ev.target as HTMLSelectElement).value as InvalidMode })}>
+            ${info.invalid.map((m) => html`<option value=${m} ?selected=${m === (p.invalid ?? "skip")}>${INVALID_LABELS[m]?.() ?? m}</option>`)}
+          </select>`
+        : nothing}
+      ${def
+        ? html`<input type="text" class="pdef ${problem === "default" ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
+            aria-label=${t("Default value")} placeholder=${t("Default value")} .value=${defaultText(p.type, p.default)}
+            @change=${(ev: Event) => parsedDefault((ev.target as HTMLInputElement).value)} />`
+        : nothing}
+      <button type="button" title=${t("Move up")} ?disabled=${i === 0} @click=${() => this.setPorts(movePort(this.ports, side, i, -1))}>↑</button>
+      <button type="button" title=${t("Move down")} ?disabled=${i === list.length - 1} @click=${() => this.setPorts(movePort(this.ports, side, i, 1))}>↓</button>
+      <button type="button" title=${t("Remove")} @click=${() => this.setPorts(removePort(this.ports, side, i))}>✕</button>
+      ${problem ? html`<div class="err">${PORT_PROBLEMS[problem]?.() ?? problem}</div>` : nothing}
+    </div>`;
+  }
+
+  private renderPorts(side: Side) {
+    const info = this.entry.code!;
+    const max = this.limitValues().ports || info.limits.ports;
+    const problems = portProblems(this.ports, info.reserved);
+    const list = this.ports[side];
+    return html`<h3>${side === "in" ? t("Inputs") : t("Outputs")}</h3>
+      ${list.map((p, i) => this.renderPortRow(side, p, i, problems.get(`${side}:${i}`)))}
+      ${list.length > max ? html`<div class="err">${t("At most {n}", { n: max })}</div>` : nothing}
+      <button type="button" class="port-add" ?disabled=${list.length >= max} @click=${() => this.setPorts(addPort(this.ports, side, max))}>
+        + ${side === "in" ? t("Input") : t("Output")}</button>`;
+  }
+
+  private renderLimits() {
+    const info = this.entry.code!;
+    const lim = this.limitValues();
+    const problems = limitProblems(info, lim);
+    const changed = Object.keys(limitDeviations(info, lim)).length;
+    return html`<details class="limits" ?open=${changed > 0 || problems.size > 0}>
+      <summary>${t("Limits")}${changed ? ` (${t("{n} changed", { n: changed })})` : ""}</summary>
+      ${Object.keys(info.limits).map((k) => {
+        const prob = problems.get(k);
+        return html`<div class="row">
+          <label>${LIMIT_LABELS[k]?.() ?? k}</label>
+          <div>
+            <input type="text" inputmode="numeric" class=${prob ? "bad" : ""} autocomplete="off" data-1p-ignore data-lpignore="true" .value=${this.limits[k] ?? ""}
+              @input=${(ev: Event) => (this.limits = { ...this.limits, [k]: (ev.target as HTMLInputElement).value })} />
+            ${prob ? html`<div class="err">${prob === "below" ? t("Must not be below the time per run") : t("{min} to {max}", { min: info.min[k], max: info.max[k] })}</div>` : nothing}
+            <div class="help">${t("Default {value}", { value: info.limits[k] })} · ${t("max. {n}", { n: info.max[k] })}</div>
+          </div>
+        </div>`;
+      })}
+      <button type="button" @click=${() => (this.limits = Object.fromEntries(Object.entries(info.limits).map(([k, v]) => [k, String(v)])))}>${t("Reset to defaults")}</button>
+    </details>`;
+  }
+
+  private renderCode() {
+    const info = this.entry.code!;
+    const policy = this.codePolicy;
+    const lim = this.limitValues();
+    const len = codeLength(this.code);
+    const marks = errorLines(this.checkErrors ?? []);
+    const editor = () => this.renderRoot.querySelector<YaacCodeEditor>("yaac-code-editor");
+    return html`
+      ${policy && !policy.code
+        ? html`<p class="warn">${t("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}</p>`
+        : nothing}
+      ${policy?.imports ? html`<p class="warn">${t("Imports are allowed: the code runs with the full rights of Home Assistant.")}</p>` : nothing}
+      <h3>${t("Code")}</h3>
+      <yaac-code-editor .value=${this.code} .errors=${marks.filter((m) => m.line > 0)}
+        @change=${(ev: CustomEvent<{ value: string }>) => {
+          this.code = ev.detail.value;
+          this.checkErrors = null;
+        }}></yaac-code-editor>
+      <div class="code-bar">
+        <span class=${len > (lim.chars || info.limits.chars) ? "err" : "help"}>${t("{n} of {max} characters", { n: len, max: lim.chars || info.limits.chars })}</span>
+        <span class="grow"></span>
+        ${this.checkErrors !== null && !this.checkErrors.length ? html`<span class="ok">${t("No problems found")}</span>` : nothing}
+        <button type="button" ?disabled=${this.checking || !this.codeCheck} @click=${() => void this.runCheck()}>${this.checking ? t("Checking…") : t("Check")}</button>
+      </div>
+      ${marks.length
+        ? html`<ul class="code-errors">${marks.map(
+            (m) => html`<li class="err">${m.line ? html`<a href="#" @click=${(ev: Event) => {
+              ev.preventDefault();
+              editor()?.goto(m.line);
+            }}>${t("line {n}", { n: m.line })}</a>: ${serverText(m.text)}` : serverText(m.text)}</li>`,
+          )}</ul>`
+        : nothing}
+      ${this.renderPorts("in")}
+      ${this.renderPorts("out")}
+      ${this.renderLimits()}`;
+  }
+
+  private renderLimitConfirm() {
+    const info = this.entry.code!;
+    const dev = limitDeviations(info, this.limitValues());
+    const list = Object.entries(dev).map(([k, v]) => `${LIMIT_LABELS[k]?.() ?? k}: ${v} (${t("default")} ${info.limits[k]})`);
+    return html`<div class="confirm" role="alertdialog" aria-label=${t("Change the limits?")}>
+      <div class="confirm-card">
+        <h3>${t("Change the limits?")}</h3>
+        <ul>${list.map((l) => html`<li>${l}</li>`)}</ul>
+        <p>${t("Higher limits let a faulty or slow block hold up Home Assistant for longer; lower ones switch it off sooner. The checks are no sandbox.")}</p>
+        <footer>
+          <button @click=${() => (this.confirmLimits = false)}>${t("Back")}</button>
+          <button class="primary" @click=${() => {
+            this.confirmLimits = false;
+            this.apply(true);
+          }}>${t("Apply with these limits")}</button>
+        </footer>
+      </div>
+    </div>`;
   }
 
   protected firstUpdated(): void {

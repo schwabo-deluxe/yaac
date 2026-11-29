@@ -191,10 +191,11 @@ export function renderBlock(
         if (!open.has(name)) return "";
         const explicit = Object.prototype.hasOwnProperty.call(b.params, name);
         const v = explicit ? b.params[name] : (entry?.input_defaults[name] ?? typeDefault(type));
-        const text = formatValue(v);
+        const full = type === "TEXT" ? JSON.stringify(v) : formatValue(v);
+        const text = full.length > 16 ? `${full.slice(0, 15)}…` : full;
         const x = neg.has(name) ? -11 : -7;
         return svg`<g class="const ${type} ${explicit ? "explicit" : ""}" data-const=${name}>
-            <title>${t("Constant {name} = {value}", { name: portLabel(entry, name), value: text })}${explicit ? "" : ` (${t("default")})`}
+            <title>${t("Constant {name} = {value}", { name: portLabel(entry, name), value: full })}${explicit ? "" : ` (${t("default")})`}
 ${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
             <rect x=${x - text.length * 6 - 6} y=${py(i) - 7} width=${text.length * 6 + 6} height="14" rx="4"></rect>
             <text x=${x - 3} y=${py(i) + 3.5} text-anchor="end">${text}</text>

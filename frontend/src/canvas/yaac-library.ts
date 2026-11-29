@@ -23,6 +23,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   note: "Notes",
   select: "Selection",
   convert: "Conversion",
+  code: "Code",
 };
 
 export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, CatalogEntry[]][] {

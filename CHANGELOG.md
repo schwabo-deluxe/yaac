@@ -16,6 +16,10 @@
 - Port types TEXT (string) and DATA (JSON-like dicts/lists) in the engine, capped at 16 KB per value; type checks on wires, constants, hand values, force and retained states. Only code blocks use them for now; they cannot be exposed to Home Assistant.
 - Integration options "Allow Python code blocks" (off by default: plans with code can be saved but not enabled or started) and "Allow imports in Python blocks (advanced)" with a confirmation step that states the risks.
 - Websocket `yaac/code/policy` (options and limits) and `yaac/code/check` (checks code, ports and limits without saving; errors carry their line).
+- Editor for Python code blocks: code editor (CodeMirror 6, loaded as its own file on first use, light/dark theme of the panel) with Python highlighting, line numbers, bracket matching, Tab indentation and error line markers from the server check ("Check" button, clickable line list). Port table (name, type, invalid mode, default value, order, add/remove) where renamed ports keep their wires and removed or retyped ones drop theirs in one undo step; limits with defaults and maxima, applied only after a confirmation when they differ from the defaults; character counter.
+- Editor: port and wire colours for TEXT and DATA, TEXT/DATA constants (DATA as JSON) in the properties, shortened TEXT/DATA live values with the full value as tooltip, force for TEXT (text) and DATA (JSON); the error text of a block in error is shown above it in online mode. Server messages about code blocks are translated.
+- Panel: hint "Python off" while a plan with code blocks is open and the option is off; importing a plan or block types with code blocks names them and asks to read the code before enabling.
+- Example `examples/python_block.json` (mean of the last n values in the block state).
 - Diagnostics download: plan status and block counts, block types and their users, compute load, repair issues, write counters and the last 200 event log entries. New integration option "Include full plans in diagnostics" (off by default) adds the plan and block type JSON; changing it does not restart the plans.
 
 ### Changed

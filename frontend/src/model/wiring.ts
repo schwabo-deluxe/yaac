@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { inputsOf, ports, type PortPos, type XY } from "./geometry";
 import { sameWire, type Command, type PlanModel } from "./plan-model";
 import type { PortType, WireData } from "./types";
+import { entryOf } from "./code-block";
 
 export type PortDir = "in" | "out";
 
@@ -18,7 +19,7 @@ export function compatible(src: PortType, dst: PortType): boolean {
 
 export function portType(m: PlanModel, id: string, port: string, dir: PortDir): PortType | undefined {
   const b = m.block(id);
-  const e = b && m.catalog.get(b.type);
+  const e = b && entryOf(m.catalog, b);
   return dir === "in" ? (b && inputsOf(e, b.params)[port]) : e?.outputs[port];
 }
 
@@ -91,7 +92,7 @@ export function portAt(m: PlanModel, p: XY, radius: number, dir?: PortDir): Port
   let best: PortHit | null = null;
   let bestD = radius;
   for (const b of m.plan.blocks) {
-    for (const pp of ports(b, m.catalog.get(b.type))) {
+    for (const pp of ports(b, entryOf(m.catalog, b))) {
       if (dir && pp.dir !== dir) continue;
       const d = Math.hypot(pp.x - p.x, pp.y - p.y);
       if (d <= bestD) {

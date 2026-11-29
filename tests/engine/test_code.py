@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -743,3 +745,15 @@ def test_validate_hand_entries_of_text_and_data_outputs() -> None:
         "block 'c': no manual control in Home Assistant for 't' (TEXT output)",
         "block 'c': bad hand value for 'd'",
     ]
+
+
+def test_python_example_plan_runs() -> None:
+    raw = json.loads(
+        (Path(__file__).parents[2] / "examples" / "python_block.json").read_text(encoding="utf-8")
+    )
+    rig = Rig(Plan.from_dict(raw["plan"]))
+    for v in (10.0, 20.0, 30.0, 40.0, 50.0, 60.0):
+        rig.rt.set_input("in", v)
+    assert rig.rt.get_output("mean", "mean") == 40.0  # mean of the last 5
+    assert rig.rt.get_output("mean", "info") == "mean of 5 values: 40.0"
+    assert rig.writes[-1] == 40.0

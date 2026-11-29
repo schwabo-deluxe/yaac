@@ -1,6 +1,7 @@
 /** Block types ("My blocks"): an area saved as a block; instances are blocks of type ``USER:<id>``. */
 
 import { typeDefault } from "./params";
+import { entryOf } from "./code-block";
 import type { BlockTypeData, CatalogEntry, PlanData, PortType, TypePort, Value } from "./types";
 
 export const USER_PREFIX = "USER:";
@@ -79,7 +80,7 @@ export function staleEntry(base: CatalogEntry, plan: PlanData, catalog: Map<stri
   const ids = new Set(plan.blocks.filter((b) => b.type === base.type).map((b) => b.id));
   if (!ids.size) return base;
   const typeAt = (id: string, port: string, dir: "in" | "out"): PortType => {
-    const e = catalog.get(plan.blocks.find((b) => b.id === id)?.type ?? "");
+    const e = entryOf(catalog, plan.blocks.find((b) => b.id === id));
     return (dir === "in" ? e?.inputs[port] : e?.outputs[port]) ?? "REAL";
   };
   const ins: Record<string, PortType> = {};

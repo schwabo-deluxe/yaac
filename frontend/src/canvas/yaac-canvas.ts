@@ -1,6 +1,6 @@
 /** SVG canvas: renders an Editor and forwards pointer/keyboard/drop events to it. */
 
-import { t } from "../i18n";
+import { serverText, t } from "../i18n";
 import { refLinks } from "../model/sheets";
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -13,11 +13,12 @@ import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputs
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
-import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
+import { boolClass, clip, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, WireData, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 import { badge, isInstance } from "../model/block-types";
+import { entryOf } from "../model/code-block";
 
 export const DRAG_MIME = "application/x-yaac-block";
 export const SNIPPET_MIME = "application/x-yaac-snippet";
@@ -126,6 +127,8 @@ export class YaacCanvas extends LitElement {
     .port .dot { stroke: var(--yaac-surface); stroke-width: 1.5; }
     .port.BOOL .dot { fill: var(--yaac-bool); }
     .port.REAL .dot, .port.INT .dot { fill: var(--yaac-real); }
+    .port.TEXT .dot { fill: var(--yaac-textport); }
+    .port.DATA .dot { fill: var(--yaac-data); }
     .port .neg { fill: var(--yaac-surface); stroke: var(--yaac-bool); stroke-width: 1.5; }
     .port { cursor: crosshair; }
     .port .hit { fill: transparent; }
@@ -141,8 +144,12 @@ export class YaacCanvas extends LitElement {
       stroke: color-mix(in srgb, var(--wc) var(--mix), var(--yaac-bg)); transition: stroke-width 0.1s; }
     .wire-g.BOOL .wire { --wc: var(--yaac-bool); }
     .wire-g.REAL .wire, .wire-g.INT .wire { --wc: var(--yaac-real); }
+    .wire-g.TEXT .wire { --wc: var(--yaac-textport); }
+    .wire-g.DATA .wire { --wc: var(--yaac-data); }
     .preview.BOOL { stroke: var(--yaac-bool); }
     .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
+    .preview.TEXT { stroke: var(--yaac-textport); }
+    .preview.DATA { stroke: var(--yaac-data); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
     .wire.bridge { stroke-dasharray: none; }
     /* background-coloured band under each bridge: the crossing wire gets a small gap (no shadow, no filter) */
@@ -151,6 +158,8 @@ export class YaacCanvas extends LitElement {
     .junction .hit { fill: transparent; }
     .junction.BOOL .dot { fill: var(--yaac-bool); }
     .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
+    .junction.TEXT .dot { fill: var(--yaac-textport); }
+    .junction.DATA .dot { fill: var(--yaac-data); }
     .junction:hover .dot { r: 5px; }
     .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; --mix: 100%; }
     .wire-g.selected .wire { --wc: var(--yaac-accent); stroke-width: 3; --mix: 100%; }
@@ -202,6 +211,8 @@ export class YaacCanvas extends LitElement {
     .bstat.invalid { stroke: var(--yaac-warn); stroke-dasharray: 5 3; }
     .bstat.error { stroke: var(--yaac-error); }
     .bstat.forced { stroke: var(--yaac-force); }
+    .block-err rect { fill: var(--yaac-error); }
+    .block-err text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); fill: #fff; }
     :host(.online) .block, :host(.online) .wire-g, :host(.online) .const, :host(.online) .junction { cursor: default; }
     :host(.online) .port.out { cursor: pointer; }
     :host(.online) .port.in, :host(.online) .vbtn { pointer-events: none; }
@@ -561,6 +572,7 @@ export class YaacCanvas extends LitElement {
       if (ed.setConstant(id, port, !c.value)) this.requestTune(id);
       return;
     }
+    if (c.type === "TEXT" || c.type === "DATA") return this.requestEdit(id); // edited in the dialog
     this.constEdit = { id, port, text: formatValue(c.value), error: false };
     void this.updateComplete.then(() => {
       const input = this.renderRoot.querySelector<HTMLInputElement>(".const-edit");
@@ -589,7 +601,7 @@ export class YaacCanvas extends LitElement {
     const ce = this.constEdit;
     const ed = this.editor;
     const b = ce && ed?.model.block(ce.id);
-    const p = b && ports(b, ed!.model.catalog.get(b.type)).find((x) => x.dir === "in" && x.name === ce!.port);
+    const p = b && ports(b, entryOf(ed!.model.catalog, b)).find((x) => x.dir === "in" && x.name === ce!.port);
     if (!ce || !p) return "";
     // sits exactly on the constant box (right edge left of the port), scaled with the zoom
     const sc = ed!.viewport.scale;
@@ -626,10 +638,11 @@ export class YaacCanvas extends LitElement {
 
   private openForce(id: string, port: string): void {
     const b = this.editor!.model.block(id);
-    const type = b && this.editor!.model.catalog.get(b.type)?.outputs[port];
+    const type = b && entryOf(this.editor!.model.catalog, b)?.outputs[port];
     if (!type) return;
     const cur = this.live?.forces.get(`${id}.${port}`) ?? this.live?.value(id, port);
-    const text = type === "BOOL" || cur === null || cur === undefined ? "" : formatLive(cur, type);
+    const text =
+      type === "BOOL" || cur === null || cur === undefined ? "" : type === "TEXT" ? String(cur) : type === "DATA" ? JSON.stringify(cur) : formatLive(cur, type);
     this.forceEdit = { id, port, type, text, error: false };
     if (type !== "BOOL") void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".force-pop input")?.select());
   }
@@ -657,7 +670,7 @@ export class YaacCanvas extends LitElement {
     return svg`${ed.shownBlocks.map((b) => {
       const ports = Object.entries(b.hand ?? {}).filter(([, h]) => h.on).map(([p]) => p);
       if (!ports.length) return "";
-      const { w } = blockSize(ed.model.catalog.get(b.type), b.params);
+      const { w } = blockSize(entryOf(ed.model.catalog, b), b.params);
       const label = t("MANUAL");
       return svg`<g class="hand-badge" pointer-events="none" transform="translate(${b.x + w - 46} ${b.y - 16})">
         <title>${t("Manual mode: {ports}", { ports: ports.join(", ") })}</title>
@@ -677,7 +690,7 @@ export class YaacCanvas extends LitElement {
     const ed = this.editor!;
     const q = ed.quickAdd;
     const b = q && ed.model.block(q.id);
-    const entry = b && ed.model.catalog.get(b.type);
+    const entry = b && entryOf(ed.model.catalog, b);
     const p = entry && ports(b, entry).find((x) => x.dir === "out" && x.name === q!.port);
     const type = entry?.outputs[q!.port];
     if (!q || !p || !type) {
@@ -739,7 +752,7 @@ export class YaacCanvas extends LitElement {
     const fe = this.forceEdit;
     const ed = this.editor;
     const b = fe && ed?.model.block(fe.id);
-    const p = b && ports(b, ed!.model.catalog.get(b.type)).find((x) => x.dir === "out" && x.name === fe!.port);
+    const p = b && ports(b, entryOf(ed!.model.catalog, b)).find((x) => x.dir === "out" && x.name === fe!.port);
     if (!fe || !p) return "";
     const s = ed!.viewport.toScreen(p);
     const forced = this.live?.forced(fe.id, fe.port);
@@ -767,8 +780,10 @@ export class YaacCanvas extends LitElement {
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.applyForceText()} />
             <button class="f" title=${t("Force this value")} @click=${() => this.applyForceText()}>${t("Force")}</button>`}
       ${forced ? html`<button title=${t("Remove force")} @click=${() => this.sendForce(null)}>${t("Release")}</button>` : ""}
-      <span class="sep"></span>
-      ${fe.type === "BOOL"
+      ${fe.type === "TEXT" || fe.type === "DATA" ? "" : html`<span class="sep"></span>`}
+      ${fe.type === "TEXT" || fe.type === "DATA"
+        ? ""
+        : fe.type === "BOOL"
         ? html`<button class="h" title=${t("Manual mode with 1 (saved)")} @click=${() => this.sendHand({ on: true, value: true })}>${t("Manual 1")}</button>
             <button class="h" title=${t("Manual mode with 0 (saved)")} @click=${() => this.sendHand({ on: true, value: false })}>${t("Manual 0")}</button>`
         : html`<button class="h" title=${t("Manual mode with the entered value (saved)")} @click=${handText}>${t("Manual")}</button>`}
@@ -782,15 +797,19 @@ export class YaacCanvas extends LitElement {
     const blocks = new Map(ed.blocks.map((b) => [b.id, b] as const));
     const wired = new Map(ed.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
     return svg`${ed.shownBlocks.map((b) => {
-      const entry = ed.model.catalog.get(b.type);
+      const entry = entryOf(ed.model.catalog, b);
       if (!entry) return "";
       const { w, h } = blockSize(entry, b.params);
       const st = live.blockStatus(b.id);
       const anyForced = Object.keys(entry.outputs).some((p) => live.forced(b.id, p));
       const ring = anyForced ? "forced" : st === "invalid" || st === "error" ? st : "";
-      const tip = ring === "forced" ? t("Output forced") : ring === "invalid" ? t("Invalid: input or output without a valid value") : ring === "error" ? t("Error in block") : "";
+      const err = live.errors.get(b.id);
+      const errText = err ? clip(serverText(err), 60) : "";
+      const tip = ring === "forced" ? t("Output forced") : ring === "invalid" ? t("Invalid: input or output without a valid value") : ring === "error" ? (err ? serverText(err) : t("Error in block")) : "";
       return svg`<g class="live">
         ${ring ? svg`<rect class="bstat ${ring}" x=${b.x - 3} y=${b.y - 3} width=${w + 6} height=${h + 6} rx="10"><title>${tip}</title></rect>` : ""}
+        ${err ? svg`<g class="block-err" transform="translate(${b.x} ${b.y - 34})"><title>${serverText(err)}</title>
+            <rect width=${errText.length * 5.6 + 10} height="13" rx="4"></rect><text x="5" y="9.5">${errText}</text></g>` : ""}
         ${ports(b, entry).filter((p) => p.dir === "out").map((p) => {
           const type = entry.outputs[p.name];
           const v = live.value(b.id, p.name);
@@ -813,7 +832,7 @@ export class YaacCanvas extends LitElement {
           const text = formatLive(v, type);
           const tw = text.length * 5.8 + 8;
           const sb = blocks.get(src[0]);
-          const sp = sb && ports(sb, ed.model.catalog.get(sb.type)).find((q) => q.dir === "out" && q.name === src[1]);
+          const sp = sb && ports(sb, entryOf(ed.model.catalog, sb)).find((q) => q.dir === "out" && q.name === src[1]);
           if (sp && Math.abs(sp.y - p.y) < 1 && p.x - sp.x < tw + 70) return ""; // source label right next to it
           const cls = `in ${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""}`;
           return svg`<g class="live-val ${cls}" pointer-events="none">
@@ -829,7 +848,7 @@ export class YaacCanvas extends LitElement {
     const now = Date.now();
     return svg`${ed.shownBlocks.map((b) => {
       const tm = live.timer(b.id, now);
-      const entry = ed.model.catalog.get(b.type);
+      const entry = entryOf(ed.model.catalog, b);
       if (!tm || !entry) return "";
       const { w, h } = blockSize(entry, b.params);
       const frac = tm.pt > 0 ? Math.min(1, Math.max(0, 1 - tm.left / tm.pt)) : 1;
@@ -944,7 +963,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
     const wired = new Set(ed.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
     const links = refLinks(ed.refs, ed.model.plan);
     const open = (b: BlockData) =>
-      ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`) && !this.fed.has(`${b.id}.${p}`)));
+      ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(entryOf(ed.model.catalog, b), b.params)).filter((p) => !wired.has(`${b.id}.${p}`) && !this.fed.has(`${b.id}.${p}`)));
     return html`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}

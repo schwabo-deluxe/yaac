@@ -1,7 +1,9 @@
 /** Plan and catalog types; mirror engine/graph.py and blocks/base.py. */
 
-export type PortType = "BOOL" | "REAL" | "INT";
-export type Value = boolean | number | string | null;
+/** TEXT: a string, DATA: a JSON value (dicts/lists, nested); both only on code block ports for now. */
+export type PortType = "BOOL" | "REAL" | "INT" | "TEXT" | "DATA";
+/** A JSON value: params, constants and live values (DATA ports carry dicts and lists). */
+export type Value = boolean | number | string | null | Value[] | { [key: string]: Value };
 
 export interface ParamMeta {
   unit?: string;
@@ -43,6 +45,8 @@ export interface CatalogEntry {
   labels?: Record<string, string>;
   /** Block type instances: ports the type no longer has that wires still use (shown marked). */
   stale?: string[];
+  /** Python code block: ports come from ``params.ports`` per instance (see ``model/code-block.ts``). */
+  code?: CodeInfo;
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
   /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */
@@ -57,6 +61,16 @@ export interface CatalogEntry {
     /** Size of the collapsed area itself (its space stays reserved and is outlined). */
     area?: { w: number; h: number };
   };
+}
+
+/** Limits and options of the Python code block (catalog ``code``). */
+export interface CodeInfo {
+  limits: Record<string, number>;
+  min: Record<string, number>;
+  max: Record<string, number>;
+  types: PortType[];
+  invalid: string[];
+  reserved: string[];
 }
 
 /** Param holding the input count of a variadic block. */

@@ -87,3 +87,35 @@ export function localizeCatalog(entries: CatalogEntry[], l: Lang = current): Cat
     };
   });
 }
+
+const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
+  [
+    /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
+    () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),
+  ],
+  [/^Python code blocks are disabled$/, () => t("Python code blocks are disabled")],
+  [/^line (?<n>\d+): import is not allowed \(needs the import option\)$/, (g) => t("line {n}: import is not allowed (needs the import option)", g)],
+  [/^line (?<n>\d+): loop limit: more than (?<loops>\d+) loop iterations and calls$/, (g) => t("line {n}: loop limit: more than {loops} loop iterations and calls", g)],
+  [
+    /^switched off: (?<count>\d+) executions in a row took more than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
+    (g) => t("switched off: {count} executions in a row took more than {ms} ms (restart the plan to run it again)", g),
+  ],
+  [
+    /^switched off: one execution took (?<took>\d+) ms, more than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
+    (g) => t("switched off: one execution took {took} ms, more than {ms} ms (restart the plan to run it again)", g),
+  ],
+  [
+    /^switched off: line (?<n>\d+): time limit: ran longer than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
+    (g) => t("switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)", g),
+  ],
+];
+
+/** A text from the server (validation, code check, block error) in the current language; unknown texts stay English. */
+export function serverText(s: string): string {
+  if (current === "en") return s;
+  for (const [re, fn] of SERVER_TEXTS) {
+    const m = re.exec(s);
+    if (m) return fn(m.groups ?? {});
+  }
+  return s;
+}
