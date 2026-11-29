@@ -116,12 +116,24 @@ class SolarTemp(Block):
         return {"OUT": float(t) + off}
 
 
+AUTO_STEP_MIN, AUTO_STEP_MAX = 1.0, 60.0
+
+
+def auto_step(step_s: Any, scale: float, parts: float) -> float:
+    """Wake-up interval of a moving block: ``step_s`` when given, else ``scale / parts``
+    between 1 and 60 s (fine enough for the curve, without waking every second for hours)."""
+    if step_s is not None and step_s != "":
+        return float(step_s)
+    return min(max(scale / parts, AUTO_STEP_MIN), AUTO_STEP_MAX)
+
+
 @register("RAMP", "analog", "TIMERAMP")
 class Ramp(Block):
     """Time ramp: OUT follows IN, rising at most UP per T_UP seconds, falling DOWN per T_DOWN.
 
     Starts at the first IN value. RESET, a step <= 0 or a time <= 0 jumps to IN. While
-    moving, the block wakes every ``step_s`` seconds (or earlier, when it reaches IN).
+    moving, the block wakes every ``step_s`` seconds (or earlier, when it reaches IN);
+    without ``step_s`` every 1/100 of the remaining ramp time, 1 to 60 s.
     """
 
     retain = True
@@ -129,7 +141,7 @@ class Ramp(Block):
     inputs = {"IN": R, "UP": R, "T_UP": R, "DOWN": R, "T_DOWN": R, "RESET": B}
     outputs = {"OUT": R, "BUSY": B}
     input_defaults = {"UP": 1.0, "T_UP": 1.0, "DOWN": 1.0, "T_DOWN": 1.0}
-    params = {"step_s": 1.0}
+    params = {"step_s": None}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -154,7 +166,8 @@ class Ramp(Block):
         busy = self.busy = out != target
         if busy:
             rate = up if out < target else down
-            self.schedule(min(float(self.p["step_s"]), abs(target - out) / rate))
+            remaining = abs(target - out) / rate
+            self.schedule(min(auto_step(self.p["step_s"], remaining, 100), remaining))
         return {"OUT": out, "BUSY": busy}
 
 
@@ -163,7 +176,9 @@ class Pt1(Block):
     """First-order lag y' = (K*IN - y) / T, exact discretisation; doubles as plant model.
 
     The previous IN is applied over the elapsed interval. While not settled the
-    block wakes every ``step_s`` seconds. T <= 0 passes K*IN through. Without
+    block wakes every ``step_s`` seconds, without ``step_s`` every T/50 (1 to 60 s; the
+    discretisation is exact, a longer step only updates OUT less often). T <= 0 passes K*IN
+    through. Without
     ``init`` the output starts at the first K*IN (no start-up transient).
     """
 
@@ -172,7 +187,7 @@ class Pt1(Block):
     inputs = {"IN": R, "K": R, "T": R}
     outputs = {"OUT": R}
     input_defaults = {"K": 1.0, "T": 10.0}
-    params = {"step_s": 1.0, "init": None}
+    params = {"step_s": None, "init": None}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -193,5 +208,5 @@ class Pt1(Block):
         if t <= 0 or abs(self.target - self.y) <= 1e-6 * max(1.0, abs(self.target)):
             self.y = self.target
         else:
-            self.schedule(float(self.p["step_s"]))
+            self.schedule(auto_step(self.p["step_s"], t, 50))
         return {"OUT": self.y}

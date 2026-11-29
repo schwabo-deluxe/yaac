@@ -7,6 +7,7 @@
 
 ### Changed
 - Replay records only the values that changed per step: about 2–3 times faster.
+- `PT1` and `RAMP` choose their calculation step themselves when `step_s` is empty (the new default): PT1 every T/50, the ramp every 1/100 of its remaining time, between 1 and 60 s. A PT1 with T = 15 min now wakes every 18 s instead of every second; its curve stays exact (only updated less often). Plans with an explicit `step_s` keep it. Backtests of such plans are 10–25 times faster.
 - YAML in DATA values reads booleans like Home Assistant: `on`/`off` and `yes`/`no` (also capitalised) are `true`/`false`; quote them (`"on"`) for text. Such texts are shown quoted.
 
 ## [0.16.0] – 2026-11-29

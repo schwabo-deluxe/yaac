@@ -489,7 +489,7 @@
    "step_s": {
     "unit": "s",
     "min": 0.01,
-    "desc": "update interval while moving"
+    "desc": "update interval while moving, empty = automatic"
    }
   }
  },
@@ -2099,7 +2099,7 @@
    "K": "Gain",
    "T": "Time constant in seconds (63 % reached after T)",
    "OUT": "Result",
-   "step_s": "Calculation step in seconds while the output is moving",
+   "step_s": "Calculation step in seconds while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
    "init": "Initial output value (empty = first input value)"
   },
   "i18n": {
@@ -2111,7 +2111,7 @@
      "K": "Verstärkung",
      "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
      "OUT": "Ergebnis",
-     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
      "init": "Startwert des Ausgangs (leer = erster Eingangswert)"
     }
    }
@@ -2125,7 +2125,7 @@
    "OUT": "REAL"
   },
   "params": {
-   "step_s": 1.0,
+   "step_s": null,
    "init": null
   },
   "input_defaults": {
@@ -2141,7 +2141,7 @@
    "step_s": {
     "unit": "s",
     "min": 0.01,
-    "desc": "update interval while moving"
+    "desc": "update interval while moving, empty = automatic"
    }
   }
  },
@@ -2305,7 +2305,7 @@
    "RESET": "Jump to the target value immediately",
    "OUT": "Current ramp value",
    "BUSY": "True while the ramp is moving",
-   "step_s": "Calculation step in seconds while the output is moving"
+   "step_s": "Calculation step in seconds while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)"
   },
   "i18n": {
    "de": {
@@ -2320,7 +2320,7 @@
      "RESET": "Springt sofort auf den Zielwert",
      "OUT": "Aktueller Rampenwert",
      "BUSY": "Wahr, solange die Rampe läuft",
-     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt"
+     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)"
     }
    }
   },
@@ -2337,7 +2337,7 @@
    "BUSY": "BOOL"
   },
   "params": {
-   "step_s": 1.0
+   "step_s": null
   },
   "input_defaults": {
    "UP": 1.0,
@@ -2367,7 +2367,7 @@
    "step_s": {
     "unit": "s",
     "min": 0.01,
-    "desc": "update interval while moving"
+    "desc": "update interval while moving, empty = automatic"
    }
   }
  },
@@ -3341,7 +3341,7 @@
    "step_s": {
     "unit": "s",
     "min": 0.01,
-    "desc": "update interval while moving"
+    "desc": "update interval while moving, empty = automatic"
    }
   }
  },

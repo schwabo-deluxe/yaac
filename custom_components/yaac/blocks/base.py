@@ -44,7 +44,7 @@ COMMON_META: dict[str, dict[str, Any]] = {
     "DOWN": {"min": 0, "desc": "max fall within T_DOWN, 0 = jump"},
     "T_DOWN": {"unit": "s", "min": 0, "desc": "time for DOWN, 0 = jump"},
     "cycle_s": {"unit": "s", "min": 0.01, "desc": "sample interval"},
-    "step_s": {"unit": "s", "min": 0.01, "desc": "update interval while moving"},
+    "step_s": {"unit": "s", "min": 0.01, "desc": "update interval while moving, empty = automatic"},
     "entity_id": {"kind": "entity", "desc": "Home Assistant entity"},
     "attribute": {"desc": "read this attribute instead of the state"},
     "service": {"desc": "domain.service override, empty = by domain"},

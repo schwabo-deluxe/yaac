@@ -241,6 +241,59 @@ def test_pt1_explicit_init() -> None:
     assert rig.out("s") == pytest.approx(1 - 2.718281828**-1, rel=1e-6)
 
 
+def test_pt1_automatic_step_is_t_over_50() -> None:
+    import math
+
+    rig = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 900})], ["i.OUT>s.IN"]))
+    rig.set(i=20)
+    rig.set(i=10)
+    rig.clock.advance(17)
+    assert rig.out("s") == 20.0  # no wake-up before T/50 = 18 s
+    rig.clock.advance(1)
+    assert rig.out("s") == pytest.approx(10 + 10 * math.exp(-18 / 900), rel=1e-9)
+    rig.clock.advance(900 - 18)
+    assert rig.out("s") == pytest.approx(10 + 10 * math.exp(-1), rel=1e-9)  # exact at any step
+    # short and very long time constants: 1 s and 60 s
+    fast = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 10})], ["i.OUT>s.IN"]))
+    fast.set(i=0)
+    fast.set(i=1)
+    fast.clock.advance(1)
+    assert fast.out("s") > 0
+    slow = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 36000})], ["i.OUT>s.IN"]))
+    slow.set(i=0)
+    slow.set(i=1)
+    slow.clock.advance(59)
+    assert slow.out("s") == 0.0
+    slow.clock.advance(1)
+    assert slow.out("s") > 0
+
+
+def test_pt1_explicit_step() -> None:
+    rig = Rig(plan([("i", "IN_REAL"), ("s", "PT1", {"T": 900, "step_s": 1})], ["i.OUT>s.IN"]))
+    rig.set(i=20)
+    rig.set(i=10)
+    rig.clock.advance(1)
+    assert rig.out("s") < 20.0
+
+
+def test_ramp_automatic_step() -> None:
+    rig = ramp_rig(UP=0.1, T_UP=180)  # 2 K take one hour: steps of 36 s, then shorter
+    rig.set(i=20)
+    rig.set(i=22)
+    rig.clock.advance(35)
+    assert rig.out("r") == 20.0
+    rig.clock.advance(1)
+    assert rig.out("r") == pytest.approx(20.02)
+    rig.clock.advance(3600)
+    assert rig.out("r") == 22.0
+    assert rig.out("r", "BUSY") is False
+    short = ramp_rig(UP=10, T_UP=10)  # 10 s ramp: every second as before
+    short.set(i=0)
+    short.set(i=10)
+    short.clock.advance(1)
+    assert short.out("r") == pytest.approx(1.0)
+
+
 def test_pt1_zero_time_constant() -> None:
     assert calc("PT1", {"IN": 3, "T": 0}) == 3.0
 

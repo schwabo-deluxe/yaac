@@ -27,7 +27,8 @@ COMMON_PORTS: dict[str, str] = {
     "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
-    "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt",
+    "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt "
+    "(leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
 }
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {

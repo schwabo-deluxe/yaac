@@ -55,7 +55,9 @@ describe("param fields from catalog", () => {
   });
 
   it("drops values equal to the default (undefined = use default)", () => {
-    expect(parseField(field("RAMP", "step_s"), "1")).toEqual({ ok: true, value: undefined });
+    expect(parseField(field("RAMP", "step_s"), "")).toEqual({ ok: true, value: undefined }); // empty = automatic
+    expect(parseField(field("RAMP", "step_s"), "1")).toEqual({ ok: true, value: 1 });
+    expect(parseField(field("RAMP", "step_s"), "0")).toMatchObject({ ok: false });
     expect(parseField(field("RAMP", "UP"), "")).toEqual({ ok: true, value: undefined });
     expect(parseField(field("PID", "reverse"), false)).toEqual({ ok: true, value: undefined });
     expect(parseField(field("PID", "reverse"), true)).toEqual({ ok: true, value: true });
