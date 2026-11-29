@@ -79,6 +79,8 @@ The first three screenshots show the editor in edit mode with the input constant
 - `ramp.json` – simple ramp on test entities: the output follows the input at +2/s up and −5/s down.
 - `sollwert_aussentemperatur.json` – room setpoint 23 °C at ≤ 6 °C down to 19 °C at ≥ 26 °C outdoor temperature (mean of 12 h history + 12 h forecast), with ramp; manual changes at the thermostat pause the automation for 4 h, writes only in mode `heat`.
 
+To let an LLM (Claude, ChatGPT, …) write a plan or a snippet for you, give it [docs/llm-plan-authoring.md](docs/llm-plan-authoring.md) together with your request.
+
 ## Installation
 
 ### HACS
