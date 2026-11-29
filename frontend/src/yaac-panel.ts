@@ -1106,7 +1106,9 @@ export class YaacPanel extends LitElement {
     const text =
       err.code === "conflict"
         ? t("Conflict: the plan was changed elsewhere – please reload")
-        : `${err.message}${err.errors.length ? `: ${err.errors.join("; ")}` : ""}`;
+        : err.errors.length && err.message !== err.errors.join("; ")
+          ? `${err.message}: ${err.errors.join("; ")}`
+          : err.message;
     this.notify(text, "error");
   }
 

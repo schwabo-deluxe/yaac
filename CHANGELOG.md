@@ -4,9 +4,11 @@
 
 ### Added
 - Engine groundwork for reusable block types (not in the editor yet): a plan block `USER:<type>` is expanded into the blocks of its type before it runs, with inner ids `<block>/<inner>`; values, force, hand values and exposures work on its ports, the last working version keeps the types it ran with, and the backtest expands it too.
+- Block types are stored next to the plans; websocket `yaac/types/list|save|impact|delete`. Saving a type restarts the plans that use it; a change that would break a plan or another type is refused (`type_impact`, with the affected plans and types) unless forced, and a plan that no longer runs then runs its last working version. A type that is still used cannot be deleted.
 
 ### Fixed
 - Arrange: after the last variant, clicking again got stuck at 1/1 until a reload (from the second round every variant counted as a duplicate of itself); it now keeps cycling through all variants.
+- Websocket errors carry their list of problems (`errors`) again; it was sent in the wrong field and the editor only showed the summary.
 
 ## [0.13.0] – 2026-11-28
 

@@ -58,6 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         store.async_delay_save(
             lambda: {
                 "plans": manager.dump(),
+                "types": manager.dump_types(),
                 "snippets": data["snippets"],
                 "last_good": manager.last_good,
             },
@@ -85,8 +86,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
         on_change=save_later,
         on_retain=persist_retained,
+        on_types=lambda: save_later(""),
     )
-    manager.load(stored.get("plans", []))
+    manager.load(stored.get("plans", []), stored.get("types", []))
     manager.retained = dict(retained.get("plans", {}))
     manager.last_good = dict(stored.get("last_good", {}))
     data["manager"] = manager
@@ -112,7 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def reload_service(_call: ServiceCall) -> None:
         stored = await store.async_load() or {}
-        manager.reload(stored.get("plans", []))
+        manager.reload(stored.get("plans", []), stored.get("types", []))
 
     hass.services.async_register(DOMAIN, "reload", reload_service)
     websocket.async_register(hass)
@@ -162,6 +164,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await data["store"].async_save(
             {
                 "plans": data["manager"].dump(),
+                "types": data["manager"].dump_types(),
                 "snippets": data.get("snippets", []),
                 "last_good": data["manager"].last_good,
             }

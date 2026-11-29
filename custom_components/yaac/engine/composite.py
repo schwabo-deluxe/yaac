@@ -108,6 +108,11 @@ def type_of(spec: BlockSpec) -> str:
     return spec.type[len(USER) :]
 
 
+def uses(blocks: list[BlockSpec]) -> set[str]:
+    """Ids of the block types instantiated directly in ``blocks``."""
+    return {type_of(b) for b in blocks if is_instance(b)}
+
+
 def interface(t: TypeDef) -> tuple[Interface, list[str]]:
     """Ports of instances of ``t`` and the problems found with its port lists."""
     errors: list[str] = []

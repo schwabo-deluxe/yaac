@@ -490,6 +490,78 @@ async def test_snippets_crud_and_persist(
     assert (await ws.receive_json())["error"]["code"] == "builtin_snippet"
 
 
+PASS_TYPE = {
+    "id": "pass",
+    "name": "Pass",
+    "inputs": ["a"],
+    "outputs": ["b"],
+    "blocks": [
+        {"id": "a", "type": "AREA_IN_REAL", "params": {"name": "in"}},
+        {"id": "b", "type": "AREA_OUT_REAL", "params": {"name": "out"}},
+    ],
+    "wires": [{"from": ["a", "OUT"], "to": ["b", "IN"]}],
+}
+
+
+async def test_block_types_crud_impact_and_persist(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict
+) -> None:
+    entry = await _setup(hass)
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "yaac/types/save", "block_type": PASS_TYPE})
+    res = await ws.receive_json()
+    assert res["success"], res
+    t = res["result"]
+    assert t["rev"] == 1
+    assert t["ports"] == {
+        "inputs": [{"id": "a", "label": "in", "type": "REAL"}],
+        "outputs": [{"id": "b", "label": "out", "type": "REAL"}],
+    }
+    plan = {
+        "id": "uses",
+        "name": "Uses",
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": IN}},
+            {"id": "u", "type": "USER:pass"},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": OUT}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["u", "a"]},
+            {"from": ["u", "b"], "to": ["o", "IN"]},
+        ],
+    }
+    await ws.send_json({"id": 2, "type": "yaac/plans/save", "plan": plan})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 3, "type": "yaac/types/list"})
+    [t] = (await ws.receive_json())["result"]
+    assert t["used_by"] == {"plans": ["uses"], "types": []}
+    broken = {**PASS_TYPE, "outputs": []}
+    broken["blocks"] = [PASS_TYPE["blocks"][0], {"id": "n", "type": "NOT"}]
+    broken["wires"] = []
+    await ws.send_json({"id": 4, "type": "yaac/types/impact", "block_type": broken})
+    impact = (await ws.receive_json())["result"]
+    assert list(impact["plans"]) == ["uses"] and impact["types"] == {}
+    await ws.send_json({"id": 5, "type": "yaac/types/save", "block_type": broken, "rev": 1})
+    err = (await ws.receive_json())["error"]
+    assert err["code"] == "type_impact" and list(err["impact"]["plans"]) == ["uses"]
+    await ws.send_json({"id": 6, "type": "yaac/types/save", "block_type": PASS_TYPE, "rev": 0})
+    assert (await ws.receive_json())["error"]["code"] == "conflict"
+    await ws.send_json({"id": 7, "type": "yaac/types/delete", "type_id": "pass"})
+    err = (await ws.receive_json())["error"]
+    assert err["code"] == "invalid_plan" and "used by plan uses" in err["errors"][0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass_storage["yaac.plans"]["data"]["types"][0]["id"] == "pass"
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 8, "type": "yaac/plans/delete", "plan_id": "uses"})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 9, "type": "yaac/types/delete", "type_id": "pass"})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 10, "type": "yaac/types/list"})
+    assert (await ws.receive_json())["result"] == []
+
+
 async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any) -> None:
     """History comes from HassIO.samples (recorder); stubbed here, real path checked on the test HA."""
     from custom_components.yaac.ha_io import HassIO

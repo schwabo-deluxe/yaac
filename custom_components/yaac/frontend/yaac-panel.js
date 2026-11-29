@@ -6628,7 +6628,7 @@ const al = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
   }
   fail(t) {
     if (!(t instanceof Xe)) return this.notify(String(t), "error");
-    const e = t.code === "conflict" ? p("Conflict: the plan was changed elsewhere – please reload") : `${t.message}${t.errors.length ? `: ${t.errors.join("; ")}` : ""}`;
+    const e = t.code === "conflict" ? p("Conflict: the plan was changed elsewhere – please reload") : t.errors.length && t.message !== t.errors.join("; ") ? `${t.message}: ${t.errors.join("; ")}` : t.message;
     this.notify(e, "error");
   }
   render() {

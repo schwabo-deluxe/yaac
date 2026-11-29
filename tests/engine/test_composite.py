@@ -14,7 +14,12 @@ from custom_components.yaac.engine.composite import (
     validate_type,
 )
 from custom_components.yaac.engine.graph import Plan, ValidationError, check
-from custom_components.yaac.engine.manager import GOOD_AFTER, Manager
+from custom_components.yaac.engine.manager import (
+    GOOD_AFTER,
+    ConflictError,
+    Manager,
+    TypeImpactError,
+)
 from custom_components.yaac.engine.types import PortType
 
 from .test_manager import DST, SRC, FakeIO
@@ -385,3 +390,86 @@ def test_last_working_version_freezes_types() -> None:
     assert state.status == "running"
     clock.advance(GOOD_AFTER + 1)
     assert mgr.last_good["p"]["types"]["delay"]["rev"] == 3
+
+
+# -- block type API (P2) ----------------------------------------------------------
+def test_save_type_new_conflict_and_invalid() -> None:
+    saved: list[int] = []
+    mgr = Manager(FakeClock(), FakeIO(), on_types=lambda: saved.append(1))
+    t = mgr.save_type({**delay_type(), "id": "d2", "rev": 7})
+    assert t.rev == 1 and saved == [1]  # a new type starts at rev 1
+    with pytest.raises(ConflictError):
+        mgr.save_type({**delay_type(), "id": "d2"}, rev=0)
+    assert mgr.save_type({**delay_type(), "id": "d2", "name": "Delay 2"}, rev=1).rev == 2
+    bad = delay_type()
+    bad["blocks"].append({"id": "i", "type": "IN_REAL", "params": {"entity_id": SRC}})
+    with pytest.raises(ValidationError, match="not allowed"):
+        mgr.save_type(bad)
+    assert "delay" not in mgr.types
+
+
+def test_compatible_type_change_restarts_the_plans_using_it() -> None:
+    mgr, io, clock = setup(two_delays(), {**two_delays(), "id": "other", "blocks": [], "wires": []})
+    assert mgr.type_users("delay") == (["p"], [])
+    io.set(EN, "on")
+    clock.advance(2)
+    assert mgr.type_impact(delay_type(pt=1)) == {"plans": {}, "types": {}}
+    mgr.save_type(delay_type(pt=1), rev=1)
+    assert mgr.get("p").status == "running"
+    clock.advance(1.1)  # the new delay applies (and the plan restarted)
+    assert mgr.value("p", "a", "q") is True
+
+
+def test_breaking_type_change_refused_unless_forced() -> None:
+    mgr, io, clock = setup(two_delays(rev=3))
+    clock.advance(GOOD_AFTER + 1)
+    broken = delay_type()
+    broken["outputs"] = ["y"]  # q is wired in plan p
+    impact = mgr.type_impact(broken)
+    assert list(impact["plans"]) == ["p"] and "'q'" in impact["plans"]["p"][0]
+    with pytest.raises(TypeImpactError) as err:
+        mgr.save_type(broken, rev=1)
+    assert err.value.impact == impact
+    assert mgr.types["delay"].rev == 1 and mgr.types["delay"].outputs == ["q", "y"]
+    mgr.save_type(broken, rev=1, force=True)
+    state = mgr.get("p")
+    assert (state.status, state.fallback_rev) == ("fallback", 3)
+    io.set(EN, "on")
+    clock.advance(6)
+    assert mgr.value("p", "a", "q") is True  # the last working version with the old type
+
+
+def test_breaking_change_through_a_nested_type_and_delete() -> None:
+    outer = {
+        "id": "outer",
+        "name": "Outer",
+        "inputs": ["i"],
+        "outputs": ["o"],
+        "blocks": [
+            {"id": "i", "type": "AREA_IN_BOOL", "params": {"name": "in"}},
+            {"id": "d", "type": "USER:delay"},
+            {"id": "o", "type": "AREA_OUT_BOOL", "params": {"name": "out"}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["d", "en"]},
+            {"from": ["d", "q"], "to": ["o", "IN"]},
+        ],
+    }
+    plan = {"id": "z", "name": "Z", "blocks": [{"id": "u", "type": "USER:outer"}], "wires": []}
+    mgr, _, _ = setup(plan)
+    mgr.save_type(outer)
+    assert mgr.type_users("delay") == (["z"], ["outer"])
+    broken = delay_type()
+    broken["outputs"] = ["y"]
+    impact = mgr.type_impact(broken)
+    assert list(impact["types"]) == ["outer"] and list(impact["plans"]) == ["z"]
+    with pytest.raises(ValidationError, match="used by plan z, type outer"):
+        mgr.delete_type("delay")
+    with pytest.raises(ValidationError, match="contains itself"):
+        mgr.save_type({**delay_type(), "blocks": [*delay_type()["blocks"], {"id": "o", "type": "USER:outer"}]}, rev=1)  # fmt: skip
+    mgr.delete("z")
+    mgr.delete_type("outer")
+    mgr.delete_type("delay")
+    assert mgr.types == {} and mgr.dump_types() == []
+    with pytest.raises(ValidationError, match="unknown block type"):
+        mgr.delete_type("delay")

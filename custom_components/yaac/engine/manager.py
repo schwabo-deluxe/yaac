@@ -15,7 +15,17 @@ from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, _In, _Out
 from ..blocks.refs import RefIn, RefOut
 from .clock import Clock
-from .composite import SEP, Expansion, TypeDef, expand, interface, is_instance, type_of
+from .composite import (
+    SEP,
+    Expansion,
+    TypeDef,
+    expand,
+    interface,
+    is_instance,
+    type_of,
+    uses,
+    validate_type,
+)
 from .graph import BlockSpec, Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
@@ -52,6 +62,15 @@ class ConflictError(Exception):
 
 class UnknownPlanError(KeyError):
     pass
+
+
+class TypeImpactError(Exception):
+    """Saving a block type would break plans or types that use it (save again with force)."""
+
+    def __init__(self, impact: dict[str, dict[str, list[str]]]) -> None:
+        self.impact = impact
+        names = [*(f"plan {p}" for p in impact["plans"]), *(f"type {t}" for t in impact["types"])]
+        super().__init__(f"the change breaks {', '.join(names)}")
 
 
 @dataclass
@@ -99,9 +118,12 @@ class Manager:
         dev_only_test_entities: bool = True,
         on_change: Callable[[str], None] | None = None,
         on_retain: Callable[[], None] | None = None,
+        on_types: Callable[[], None] | None = None,
     ) -> None:
-        """``on_retain`` fires when a retained block state changed (persist ``retained``)."""
+        """``on_retain`` fires when a retained block state changed (persist ``retained``),
+        ``on_types`` when the block types changed (persist ``dump_types()``)."""
         self.clock = clock
+        self.on_types = on_types
         self.on_retain = on_retain
         #: plan id -> block id -> retained block state (survives restarts via the store)
         self.retained: dict[str, dict[str, Any]] = {}
@@ -626,11 +648,105 @@ class Manager:
         self._changed(state)
         return state
 
-    def reload(self, plans: list[dict[str, Any]]) -> None:
+    def reload(
+        self, plans: list[dict[str, Any]], types: list[dict[str, Any]] | None = None
+    ) -> None:
+        """Replace all plans (and the block types, when given) and start again."""
         self.stop()
         self.plans.clear()
-        self.load(plans)
+        if types is not None:
+            self.types.clear()
+            self._broken_types.clear()
+        self.load(plans, types)
         self.start()
+
+    # -- block types ----------------------------------------------------------
+    def type_users(self, type_id: str) -> tuple[list[str], list[str]]:
+        """Plans and other block types that use ``type_id`` (also through other types)."""
+        found = {type_id}
+        grew = True
+        while grew:
+            grew = False
+            for t in self.types.values():
+                if t.id not in found and uses(t.blocks) & found:
+                    found.add(t.id)
+                    grew = True
+        plans = [
+            pid
+            for pid, s in self.plans.items()
+            if s.plan is not None and uses(s.plan.blocks) & found
+        ]
+        return sorted(plans), sorted(found - {type_id})
+
+    def type_impact(self, data: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+        """What saving block type ``data`` would break: ``{"plans": {id: errors}, "types":
+        {id: errors}}``, only plans and types that are valid now (dry run, changes nothing).
+        Raises ValidationError when the type itself is invalid."""
+        t = TypeDef.from_dict(data)
+        errors = validate_type(t, {k: v for k, v in self.types.items() if k != t.id})
+        if errors:
+            raise ValidationError(errors)
+        new = {**self.types, t.id: t}
+        plan_ids, type_ids = self.type_users(t.id)
+        impact: dict[str, dict[str, list[str]]] = {"plans": {}, "types": {}}
+        for tid in type_ids:
+            if not validate_type(self.types[tid], self.types):
+                errors = validate_type(new[tid], new)
+                if errors:
+                    impact["types"][tid] = errors
+        for pid in plan_ids:
+            plan = self.plans[pid].plan
+            assert plan is not None
+            if not _plan_errors(plan, self.types):
+                errors = _plan_errors(plan, new)
+                if errors:
+                    impact["plans"][pid] = errors
+        return impact
+
+    def save_type(
+        self, data: dict[str, Any], rev: int | None = None, force: bool = False
+    ) -> TypeDef:
+        """Validate and store a block type and restart the plans that use it.
+
+        ``rev`` must match the stored rev of an existing type. A change that breaks plans or
+        types using it raises TypeImpactError unless ``force``; forced, a plan that no longer
+        runs runs its last working version. Raises ValidationError or ConflictError too.
+        """
+        t = TypeDef.from_dict(data)
+        old = self.types.get(t.id)
+        if old is not None and rev != old.rev:
+            raise ConflictError(t.id)
+        impact = self.type_impact(data)
+        if (impact["plans"] or impact["types"]) and not force:
+            raise TypeImpactError(impact)
+        t.rev = (old.rev if old else 0) + 1
+        self.types[t.id] = t
+        self._broken_types = [b for b in self._broken_types if b.get("id") != t.id]
+        self._types_changed()
+        for pid in self.type_users(t.id)[0]:
+            state = self.plans[pid]
+            self._start_plan(state)
+            self._changed(state)
+        return t
+
+    def delete_type(self, type_id: str) -> None:
+        """Delete a block type that no plan or other type uses."""
+        if type_id not in self.types:
+            if not any(b.get("id") == type_id for b in self._broken_types):
+                raise ValidationError([f"unknown block type {type_id!r}"])
+            self._broken_types = [b for b in self._broken_types if b.get("id") != type_id]
+            self._types_changed()
+            return
+        plans, types = self.type_users(type_id)
+        if plans or types:
+            users = [*(f"plan {p}" for p in plans), *(f"type {t}" for t in types)]
+            raise ValidationError([f"block type {type_id!r} is used by {', '.join(users)}"])
+        del self.types[type_id]
+        self._types_changed()
+
+    def _types_changed(self) -> None:
+        if self.on_types is not None:
+            self.on_types()
 
     def force(self, plan_id: str, block_id: str, port: str, value: Any) -> None:
         """Force an output; ``value`` None releases it."""
@@ -911,6 +1027,15 @@ def _instance_aliases(out: dict[str, Any], flat: Expansion) -> None:
         prev = worst.get(owner, "ok")
         worst[owner] = min(prev, status, key=_STATUS_ORDER.index)
     out["blocks"].update(worst)
+
+
+def _plan_errors(plan: Plan, types: dict[str, TypeDef]) -> list[str]:
+    """Problems of ``plan`` with its instances expanded with ``types`` (empty = valid)."""
+    try:
+        check(expand(plan, types).flat)
+    except ValidationError as err:
+        return list(err.errors)
+    return []
 
 
 def _same_version(good: dict[str, Any] | None, rev: int, used: dict[str, TypeDef]) -> bool:

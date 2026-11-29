@@ -1,4 +1,4 @@
-"""Websocket API: yaac/plans/*, yaac/blocks/catalog, yaac/live/subscribe, yaac/force."""
+"""Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force."""
 
 from __future__ import annotations
 
@@ -18,8 +18,9 @@ from .blocks.inout import Forecast, _In
 from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
 from .const import DOMAIN
+from .engine.composite import TypeDef, interface
 from .engine.graph import Plan, ValidationError, migrate
-from .engine.manager import ConflictError, Manager, UnknownPlanError
+from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
 from .engine.replay import forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.series import HOUR, is_weather
@@ -32,6 +33,13 @@ LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
 def _manager(hass: HomeAssistant) -> Manager | None:
     data = hass.data.get(DOMAIN)
     return data.get("manager") if data else None
+
+
+def _error(iden: int, code: str, message: str, **extra: Any) -> dict[str, Any]:
+    """Error message with extra fields in ``error`` (e.g. ``errors``, ``impact``)."""
+    out = websocket_api.error_message(iden, code, message)
+    out["error"].update(extra)
+    return out
 
 
 def _guard(handler: Any) -> Any:
@@ -48,13 +56,11 @@ def _guard(handler: Any) -> Any:
         except UnknownPlanError as err:
             conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         except ConflictError:
-            conn.send_error(msg["id"], "conflict", "plan was changed elsewhere, reload it")
+            conn.send_error(msg["id"], "conflict", "changed elsewhere, reload it")
+        except TypeImpactError as err:
+            conn.send_message(_error(msg["id"], "type_impact", str(err), impact=err.impact))
         except ValidationError as err:
-            conn.send_message(
-                websocket_api.error_message(
-                    msg["id"], "invalid_plan", str(err), {"errors": err.errors}
-                )
-            )
+            conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         except EngineError as err:
             conn.send_error(msg["id"], "engine_error", str(err))
 
@@ -135,6 +141,68 @@ def ws_meta(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 @_guard
 def ws_refs(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], mgr.refs())
+
+
+# -- block types: areas saved as reusable blocks (USER:<id>) --------------------
+
+
+def _type_info(mgr: Manager, t: TypeDef) -> dict[str, Any]:
+    """A stored block type with its ports (in order, with label and type) and its users."""
+    iface, _ = interface(t)
+    plans, types = mgr.type_users(t.id)
+
+    def ports(side: dict[str, PortType]) -> list[dict[str, str]]:
+        return [{"id": p, "label": iface.labels[p], "type": pt.value} for p, pt in side.items()]
+
+    return {
+        **t.to_dict(),
+        "ports": {"inputs": ports(iface.inputs), "outputs": ports(iface.outputs)},
+        "used_by": {"plans": plans, "types": types},
+    }
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/types/list"})
+@websocket_api.require_admin
+@_guard
+def ws_types_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    items = sorted(mgr.types.values(), key=lambda t: t.name.lower())
+    conn.send_result(msg["id"], [_type_info(mgr, t) for t in items])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/types/save",
+        vol.Required("block_type"): dict,
+        vol.Optional("rev"): vol.Any(int, None),
+        vol.Optional("force", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_types_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Save a block type; a breaking change fails with ``type_impact`` unless forced."""
+    t = mgr.save_type(msg["block_type"], msg.get("rev"), msg["force"])
+    conn.send_result(msg["id"], _type_info(mgr, t))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/types/impact", vol.Required("block_type"): dict}
+)
+@websocket_api.require_admin
+@_guard
+def ws_types_impact(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Dry run of a save: the plans and types the change would break."""
+    conn.send_result(msg["id"], mgr.type_impact(msg["block_type"]))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/types/delete", vol.Required("type_id"): str}
+)
+@websocket_api.require_admin
+@_guard
+def ws_types_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    mgr.delete_type(msg["type_id"])
+    conn.send_result(msg["id"])
 
 
 # -- snippets: reusable block groups (editor data only, stored next to the plans) --
@@ -234,9 +302,7 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         return
     except ValidationError as err:
-        conn.send_message(
-            websocket_api.error_message(msg["id"], "invalid_plan", str(err), {"errors": err.errors})
-        )
+        conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
     t0, t1 = msg["t0"], msg["t1"]
     io: HassIO = hass.data[DOMAIN]["io"]
@@ -473,6 +539,10 @@ def async_register(hass: HomeAssistant) -> None:
         ws_hand,
         ws_tune,
         ws_refs,
+        ws_types_list,
+        ws_types_save,
+        ws_types_impact,
+        ws_types_delete,
         ws_snippets_list,
         ws_snippets_save,
         ws_snippets_delete,
