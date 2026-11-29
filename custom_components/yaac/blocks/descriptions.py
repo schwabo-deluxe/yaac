@@ -188,6 +188,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Writes only after the value has been valid once.",
         "ports": {},
     },
+    "OUT_DATA": {
+        "title": "Action output",
+        "text": "Calls a Home Assistant action with the DATA value (a dict) as its data, "
+        "only on change, e.g. `light.turn_on` with "
+        '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
+        "The entity is the target (empty = none, e.g. for `notify.*`); target keys such as "
+        "entity_id in the data are refused. Writes only after the value has been valid once.",
+        "ports": {
+            "IN": "Data of the action (dict)",
+            "service": "Action to call, e.g. `light.turn_on`",
+            "entity_id": "Target entity (empty = no target)",
+            "min_interval_s": "Minimum time between two calls in seconds",
+        },
+    },
     # -- logic ----------------------------------------------------------------
     "AND": {
         "title": "AND",

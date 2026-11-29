@@ -292,8 +292,14 @@ def service_for(
     Numbers written to climate/number/input_number are clamped to ``limits`` (the entity's
     accepted range), so e.g. a frost setpoint of 7 °C becomes the thermostat's minimum.
     Numbers written to a light set its brightness in % (rounded, 0 = off).
+    A DATA value (OUT_DATA) is the data of ``service``; ``entity_id`` (if set) is the target.
     """
     data: dict[str, Any] = {"entity_id": entity_id}
+    if port_type is PortType.DATA:  # OUT_DATA: the value is the data of the action
+        domain, _, name = service.partition(".")
+        if not domain or not name or not isinstance(value, dict):
+            return None
+        return domain, name, {**value, **data} if entity_id else dict(value)
     if service:
         domain, _, name = service.partition(".")
         if not name:

@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
-import { formatValue, missingEntity, typeDefault } from "../model/params";
+import { formatValue, isActionOutput, missingEntity, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 
 const R = 8;
@@ -162,9 +162,13 @@ export function renderBlock(
   const outs = Object.entries(entry?.outputs ?? {});
   const neg = new Set(b.neg ?? []);
   const noEntity = missingEntity(b, entry);
-  const sub = noEntity ? t("no entity") : subtitle(b);
+  const action = isActionOutput(entry);
+  const sub = noEntity ? (action ? t("no action") : t("no entity")) : subtitle(b);
+  const missing = action
+    ? t("No action set yet – double-click to set one")
+    : t("No entity chosen yet – double-click to pick one");
   const tip = entry
-    ? `${entry.title} (${b.type})\n${entry.desc}${noEntity ? `\n${t("No entity chosen yet – double-click to pick one")}` : ""}`
+    ? `${entry.title} (${b.type})\n${entry.desc}${noEntity ? `\n${missing}` : ""}`
     : t("Unknown type {type}", { type: b.type });
   const py = (i: number) => HEADER + i * ROW + ROW / 2;
   const notes = commentLines(b.comment);

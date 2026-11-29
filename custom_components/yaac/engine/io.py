@@ -59,6 +59,23 @@ def is_test_entity(entity_id: str) -> bool:
     return object_id.startswith(TEST_PREFIX)
 
 
+#: keys of an action call that select targets: OUT_DATA takes the target from its entity
+TARGET_KEYS = frozenset({"entity_id", "device_id", "area_id", "floor_id", "label_id", "target"})
+
+
+def data_call_error(service: str, value: Value) -> str | None:
+    """Why the DATA ``value`` cannot be sent as data of ``service`` (None = it can)."""
+    domain, _, name = service.partition(".")
+    if not domain or not name:
+        return f"no action set (domain.action, e.g. light.turn_on): {service!r}"
+    if not isinstance(value, dict):
+        return "the value must be a dict (the data of the action)"
+    keys = sorted(TARGET_KEYS & set(value))
+    if keys:
+        return f"target keys are not allowed in the data ({', '.join(keys)}): set the entity"
+    return None
+
+
 class OutputGate:
     """Decides when an OUT block writes.
 

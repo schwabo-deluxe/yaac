@@ -183,6 +183,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Schreibt erst, nachdem der Wert einmal gültig war.",
         "ports": {},
     },
+    "OUT_DATA": {
+        "title": "Ausgang Aktion",
+        "text": "Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, "
+        "nur bei Änderung, z. B. `light.turn_on` mit "
+        '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
+        "Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie "
+        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war.",
+        "ports": {
+            "IN": "Daten der Aktion (Dict)",
+            "service": "Aufzurufende Aktion, z. B. `light.turn_on`",
+            "entity_id": "Ziel-Entität (leer = kein Ziel)",
+            "min_interval_s": "Mindestabstand zwischen zwei Aufrufen in Sekunden",
+        },
+    },
     # -- logic ----------------------------------------------------------------
     "AND": {
         "title": "UND",

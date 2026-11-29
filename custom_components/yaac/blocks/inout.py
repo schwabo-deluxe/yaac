@@ -177,3 +177,16 @@ class OutReal(_Out):
 @register("OUT_BOOL", "io", "OUT")
 class OutBool(_Out):
     inputs = {"IN": B}
+
+
+@register("OUT_DATA", "io", "OUT")
+class OutData(_Out):
+    """Calls a Home Assistant action with the DATA value (a dict) as its data, only on
+    change; ``entity_id`` is the target (empty = none)."""
+
+    inputs = {"IN": PortType.DATA}
+    params = {"entity_id": "", "service": "", "min_interval_s": 0.0}
+    meta = {
+        "service": {"desc": "action to call, e.g. light.turn_on"},
+        "entity_id": {"kind": "entity", "desc": "target entity, empty = none"},
+    }

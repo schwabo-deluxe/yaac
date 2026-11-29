@@ -93,6 +93,7 @@ export function matches(id: string, st: HassState, role: EntityRole): boolean {
   const domain = id.split(".")[0];
   if (role.forecast) return isForecastSource(id, st);
   if (role.domains) return role.domains.includes(domain);
+  if (role.dir === "out" && role.type === "DATA") return true; // OUT_DATA: target of any action
   if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : OUT_REAL_DOMAINS).includes(domain);
   const s = st.state;
   const unknown = s === "unavailable" || s === "unknown";

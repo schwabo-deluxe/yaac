@@ -1809,6 +1809,58 @@
   }
  },
  {
+  "type": "OUT_DATA",
+  "category": "io",
+  "symbol": "OUT",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "Calls a Home Assistant action with the DATA value (a dict) as its data, only on",
+  "title": "Action output",
+  "desc": "Calls a Home Assistant action with the DATA value (a dict) as its data, only on change, e.g. `light.turn_on` with `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. The entity is the target (empty = none, e.g. for `notify.*`); target keys such as entity_id in the data are refused. Writes only after the value has been valid once.",
+  "port_desc": {
+   "IN": "Data of the action (dict)",
+   "entity_id": "Target entity (empty = no target)",
+   "service": "Action to call, e.g. `light.turn_on`",
+   "min_interval_s": "Minimum time between two calls in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ausgang Aktion",
+    "desc": "Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, nur bei Änderung, z. B. `light.turn_on` mit `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war.",
+    "port_desc": {
+     "IN": "Daten der Aktion (Dict)",
+     "entity_id": "Ziel-Entität (leer = kein Ziel)",
+     "service": "Aufzurufende Aktion, z. B. `light.turn_on`",
+     "min_interval_s": "Mindestabstand zwischen zwei Aufrufen in Sekunden"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA"
+  },
+  "outputs": {},
+  "params": {
+   "entity_id": "",
+   "service": "",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "target entity, empty = none"
+   },
+   "service": {
+    "desc": "action to call, e.g. light.turn_on"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between writes"
+   }
+  }
+ },
+ {
   "type": "OUT_REAL",
   "category": "io",
   "symbol": "OUT",

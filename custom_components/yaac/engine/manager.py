@@ -29,7 +29,7 @@ from .composite import (
 )
 from .eventlog import EventLog
 from .graph import CODE_DISABLED, BlockSpec, Plan, ValidationError, check, migrate
-from .io import OutputGate, is_test_entity
+from .io import OutputGate, data_call_error, is_test_entity
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
@@ -300,7 +300,11 @@ class Manager:
                     deadband=float(p.get("deadband", 0) or 0),
                     min_interval=float(p.get("min_interval_s", 0) or 0),
                     fallback=p.get("fallback"),
-                    current=self.io.read(entity, "", port_type) if entity else None,
+                    current=(
+                        self.io.read(entity, "", port_type)
+                        if entity and port_type in SCALAR_TYPES
+                        else None
+                    ),
                 )
             elif isinstance(block, RefIn):
                 block.value = self.ref_values.get(str(block.p["name"]))
@@ -575,20 +579,26 @@ class Manager:
     ) -> Callable[[Value], None]:
         """Write of an OUT block; every write (or blocked/failed one) goes to the event log."""
 
+        data = port_type is PortType.DATA  # OUT_DATA: action call, the entity is optional
+
         def write(value: Value) -> None:
-            if not entity:
+            if not entity and not data:
                 return
             gate = state.gates.get(bid)
             where: dict[str, Any] = {
                 "plan": state.id,
                 "block": bid,
-                "entity": entity,
+                "entity": entity or service,
                 "old": gate.previous if gate else None,
                 "new": value,
                 "trigger": state.triggers.get(bid, ""),
             }
             if not self._allowed(entity):
                 self.log.add("write_blocked", **where)
+                return
+            error = data_call_error(service, value) if data else None
+            if error is not None:
+                self.log.add("write_failed", **where, text=error)
                 return
             self.log.add("write", **where)
 
@@ -618,6 +628,12 @@ class Manager:
                 if not entity:
                     warnings.append(f"{spec.id}: no entity")
                 ins.add(entity)
+            elif spec.type == "OUT_DATA":
+                if "." not in str(spec.params.get("service", "")):
+                    warnings.append(f"{spec.id}: no action")
+                if not entity and self.dev_only:
+                    warnings.append(f"{spec.id}: action without entity blocked (dev mode)")
+                outs.append((spec.id, entity))
             elif spec.type.startswith("OUT_"):
                 if not entity:
                     warnings.append(f"{spec.id}: no entity")

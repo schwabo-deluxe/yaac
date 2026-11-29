@@ -288,8 +288,15 @@ export function validateSettings(s: { name: string; mode: string; cycle_ms: numb
 /** Block that reads or writes an HA entity (``entity_id`` param) but has none chosen yet. */
 export function missingEntity(b: BlockData, entry: CatalogEntry | undefined): boolean {
   if (!entry || !("entity_id" in entry.params)) return false;
+  if (isActionOutput(entry)) return !String(b.params.service ?? "").includes("."); // entity optional
+
   const e = b.params.entity_id;
   return typeof e !== "string" || !e.trim();
+}
+
+/** OUT_DATA: calls the action in ``service`` with the DATA value as its data. */
+export function isActionOutput(entry: CatalogEntry | undefined): boolean {
+  return !!entry && entry.inputs.IN === "DATA" && "service" in entry.params && "entity_id" in entry.params;
 }
 
 /** Number of blocks still waiting for an entity. */

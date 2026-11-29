@@ -1,6 +1,6 @@
 import { wireKey } from "../src/model/wiring";
 import { GLYPHS, GLYPH_H, GLYPH_W } from "../src/model/glyphs";
-import { blockSize as sizeOf, glyphCenter, inputsOf, ports } from "../src/model/geometry";
+import { blockSize as sizeOf, glyphCenter, inputsOf, ports, subtitle } from "../src/model/geometry";
 import { describe, expect, it } from "vitest";
 import { CATALOG, MockApi } from "../src/api/mock";
 import { Editor } from "../src/model/editor";
@@ -8,6 +8,8 @@ import { attributeNames, entityOptions, entityRole, forecastWarning, type HassSt
 import {
   constantOf,
   formatValue,
+  isActionOutput,
+  missingEntity,
   openInputs,
   paramFields,
   parseField,
@@ -206,6 +208,22 @@ describe("entity picker filter", () => {
     expect(opts("IN_BOOL")).toEqual(["binary_sensor.fenster", "light.kueche", "switch.pumpe"]);
     expect(opts("OUT_REAL")).toEqual(["climate.wz", "input_number.yaac_test_out", "light.kueche", "number.ventil"]);
     expect(opts("OUT_BOOL")).toEqual(["light.kueche", "switch.pumpe"]);
+  });
+
+  it("offers every entity as target of an action output", () => {
+    expect(entityRole(cat.get("OUT_DATA")!)).toEqual({ dir: "out", type: "DATA" });
+    expect(ids(entityOptions(STATES, entityRole(cat.get("OUT_DATA")!)))).toEqual(Object.keys(STATES).sort());
+  });
+
+  it("an action output needs an action, not an entity", () => {
+    const e = cat.get("OUT_DATA")!;
+    const b = (params: Record<string, string>) => ({ id: "o", type: "OUT_DATA", x: 0, y: 0, params });
+    expect(isActionOutput(e)).toBe(true);
+    expect(isActionOutput(cat.get("OUT_REAL"))).toBe(false);
+    expect(missingEntity(b({ entity_id: "", service: "" }), e)).toBe(true);
+    expect(missingEntity(b({ entity_id: "", service: "notify.notify" }), e)).toBe(false);
+    expect(subtitle(b({ entity_id: "", service: "notify.notify" }))).toBe("notify.notify");
+    expect(subtitle(b({ entity_id: "light.x", service: "light.turn_on" }))).toBe("light.x");
   });
 
   it("searches id and friendly name with all words, optionally unfiltered", () => {

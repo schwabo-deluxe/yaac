@@ -269,6 +269,19 @@ def test_service_for() -> None:
         {"entity_id": "climate.x", "temperature": 21.0},
     )
     assert service_for("climate.x", "", PortType.BOOL, True) is None
+    rgb = {"rgb_color": [1, 2, 3]}
+    assert service_for("light.x", "light.turn_on", PortType.DATA, rgb) == (
+        "light",
+        "turn_on",
+        {"rgb_color": [1, 2, 3], "entity_id": "light.x"},
+    )
+    assert service_for("", "notify.notify", PortType.DATA, {"message": "hi"}) == (
+        "notify",
+        "notify",
+        {"message": "hi"},
+    )
+    assert service_for("light.x", "", PortType.DATA, rgb) is None
+    assert service_for("light.x", "light.turn_on", PortType.DATA, [1]) is None
     assert (
         service_for("climate.x", "climate.set_temperature", PortType.REAL, 21)[1]
         == "set_temperature"

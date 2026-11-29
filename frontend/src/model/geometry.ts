@@ -147,7 +147,7 @@ export const AREA_OUT = /^AREA_OUT_/;
 /** Short label shown under the block, e.g. the entity of IN/OUT blocks or the name of an area connection. */
 export function subtitle(b: BlockData): string {
   if (AREA_IN.test(b.type) || AREA_OUT.test(b.type)) return String(b.params.name ?? "");
-  const e = b.params.entity_id;
+  const e = b.params.entity_id || (b.type === "OUT_DATA" ? b.params.service : "");
   if (typeof e === "string" && e) return e.length > 26 ? `…${e.slice(-25)}` : e;
   const v = b.params.value;
   return v === undefined || v === null ? "" : String(v);

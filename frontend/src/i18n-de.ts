@@ -246,6 +246,8 @@ export const DE: Record<string, string> = {
   "Unknown port": "Unbekannter Anschluss",
   "Unknown type {type}": "Unbekannter Typ {type}",
   "no entity": "keine Entität",
+  "no action": "keine Aktion",
+  "No action set yet – double-click to set one": "Noch keine Aktion gesetzt – Doppelklick zum Setzen",
   "No entity chosen yet – double-click to pick one": "Noch keine Entität gewählt – Doppelklick zum Auswählen",
   "Templates": "Vorlagen",
   "Snippet “{name}” inserted – pick entities for {n} marked blocks": "Snippet „{name}“ eingefügt – Entitäten für {n} markierte Bausteine wählen",
