@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- YAML in DATA values reads booleans like Home Assistant: `on`/`off` and `yes`/`no` (also capitalised) are `true`/`false`; quote them (`"on"`) for text. Such texts are shown quoted.
+
 ## [0.16.0] – 2026-11-29
 
 ### Added

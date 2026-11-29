@@ -21,7 +21,13 @@ describe("DATA as JSON or YAML", () => {
   it("parses YAML and shows dicts as YAML", async () => {
     await loadYaml();
     expect(parseData("rgb_color: [255, 120, 0]\nbrightness_pct: 35")).toEqual({ ok: true, value: SCENE });
-    expect(parseData("on: on\nwhen: 2026-11-29")).toEqual({ ok: true, value: { on: "on", when: "2026-11-29" } }); // core schema
+    // booleans like Home Assistant (YAML 1.1), no dates
+    expect(parseData("a: on\nb: Off\nc: yes\nd: NO\ne: True\nf: y\nwhen: 2026-11-29")).toEqual({
+      ok: true,
+      value: { a: true, b: false, c: true, d: false, e: true, f: "y", when: "2026-11-29" },
+    });
+    expect(parseData('a: "on"')).toEqual({ ok: true, value: { a: "on" } });
+    expect(dataText({ a: "on", b: true, c: "yes" })).toBe("a: 'on'\nb: true\nc: 'yes'"); // strings stay strings
     expect(parseData("a: [1, 2").ok).toBe(false);
     expect(parseData("brightness_pct:40").ok).toBe(false); // typo: a plain string, no dict
     expect(parseData("brightness_pct = 40").ok).toBe(false);
