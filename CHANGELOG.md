@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Example `examples/python_led_udp.json`: Python block that drives addressable LEDs or light segments locally over UDP (rotating rainbow, WLED realtime protocol or a JSON message to adapt).
+
 ## [0.14.0] – 2026-11-29
 
 ### Added

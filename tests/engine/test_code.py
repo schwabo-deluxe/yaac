@@ -758,3 +758,54 @@ def test_python_example_plan_runs() -> None:
     assert rig.rt.get_output("mean", "mean") == 40.0  # mean of the last 5
     assert rig.rt.get_output("mean", "info") == "mean of 5 values: 40.0"
     assert rig.writes[-1] == 40.0
+
+
+def test_led_udp_example_sends_colours(monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    sent: list[tuple[bytes, tuple[str, int]]] = []
+
+    class FakeSocket:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        def __enter__(self) -> FakeSocket:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def sendto(self, data: bytes, addr: tuple[str, int]) -> None:
+            sent.append((data, addr))
+
+    monkeypatch.setattr(socket, "socket", FakeSocket)
+    raw = json.loads(
+        (Path(__file__).parents[2] / "examples" / "python_led_udp.json").read_text(encoding="utf-8")
+    )
+    p = Plan.from_dict(raw["plan"])
+    assert validate(p, ON) and validate(p, IMPORTS) == []  # needs the import option
+    rig = Rig(p, IMPORTS)
+    assert sent == []  # the switch has no value yet: skipped
+    rig.rt.set_input("sw", True)
+    assert rig.rt.status["rainbow"] == "ok", rig.rt.errors
+    data, addr = sent[0]
+    assert addr == ("192.168.1.60", 21324)
+    assert data[:2] == bytes([2, 255]) and len(data) == 2 + 3 * 30  # WLED DRGB
+    assert max(data[2:]) == 102  # full colour scaled to 40 %
+    assert len(rig.rt.get_output("rainbow", "colors")) == 16
+    rig.clock.advance(120 / 36)  # woke itself: next step
+    assert len(sent) == 2 and sent[1][0] != data
+    rig.rt.set_input("sw", False)
+    assert sent[-1][0] == bytes([2, 1] + [0] * 90)  # black once, back to WLED's mode
+    assert rig.rt.get_output("rainbow", "info") == "off"
+    rig.clock.advance(600)
+    assert len(sent) == 3  # no more wake-ups while off
+
+    blk = next(b for b in raw["plan"]["blocks"] if b["id"] == "rainbow")
+    blk["params"].update(fmt="json", leds=3, port=4210)
+    sent.clear()
+    rig = Rig(Plan.from_dict(raw["plan"]), IMPORTS)
+    rig.rt.set_input("sw", True)
+    msg = json.loads(sent[0][0])
+    assert sent[0][1][1] == 4210
+    assert msg["on"] is True and msg["brightness"] == 40 and len(msg["colors"]) == 3

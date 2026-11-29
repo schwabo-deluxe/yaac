@@ -69,6 +69,7 @@ The first three screenshots show the editor in edit mode with the input constant
 
 - `presence_simulation.json` – presence simulation on test helpers: while "away" is on, a living room light switches randomly in the evening (`RANDOM_SWITCH`) and a hall light goes on and off at fixed times plus a random delay (`RANDOM_DELAY`).
 - `python_block.json` – Python block that keeps the last n values of a test value in its state and writes their mean (needs "Allow Python code blocks").
+- `python_led_udp.json` – Python block that sends a slowly rotating rainbow for addressable LEDs or light segments over UDP straight to a controller in the local network (WLED realtime protocol or a JSON message to adapt; needs "Allow Python code blocks" and "Allow imports").
 - `block_types.json` – block type "Smooth + alarm" (PT1 smoothing, alarm after 10 s above a limit) used twice with different limits; importing it also creates the type.
 - `areas.json` – areas with named area inputs and outputs: "Smoothing" (open) smooths a test value with PT1, "Limit & alarm" (collapsed, shown as one block) limits it and raises an alarm above 70 with hysteresis.
 - `ramp.json` – simple ramp on test entities: the output follows the input at +2/s up and −5/s down.
