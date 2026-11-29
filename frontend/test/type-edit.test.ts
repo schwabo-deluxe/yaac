@@ -5,7 +5,7 @@ import { withTypes } from "../src/model/block-types";
 import { AddBlocks, catalogMap, History, PlanModel } from "../src/model/plan-model";
 import { exportPlan, importedTypes, renameTypes, sameTypeBody } from "../src/model/plans";
 import { emptyPlan, type BlockData, type BlockTypeData, type PlanData } from "../src/model/types";
-import { areaAsType, impactText, replaceAreaCommand, sheetAsType, typeIdFor, typePlan } from "../src/model/type-edit";
+import { areaAsType, impactText, instanceSheet, replaceAreaCommand, sheetAsType, typeIdFor, typePlan } from "../src/model/type-edit";
 
 /**
  * Outside: r (IN_REAL) -> area input "value"; area output "scaled" -> o (OUT_REAL).
@@ -181,5 +181,20 @@ describe("export and import with block types", () => {
     expect(types[1].blocks[1].type).toBe("USER:scale_2");
     expect(sameTypeBody(inner(), { ...inner(), name: "Other", rev: 9 })).toBe(true);
     expect(sameTypeBody(inner(), { ...inner(), outputs: [] })).toBe(false);
+  });
+});
+
+describe("instance sheet (online view)", () => {
+  const bt: BlockTypeData = {
+    id: "t", name: "T", rev: 1, inputs: ["a", "b", "c"], outputs: [],
+    blocks: ["a", "b", "c"].map((id, i) => ({ id, type: "AREA_IN_REAL", x: 0, y: i * 80, params: { name: id, IN: 5 } })),
+    wires: [],
+  };
+  it("shows the instance constants and no constant at inputs wired outside", () => {
+    const inst = { id: "s", type: "USER:t", x: 0, y: 0, params: { a: 600, b: 7 } };
+    const { plan, fed } = instanceSheet(bt, inst, new Set(["b"]));
+    expect(plan.blocks.map((b) => b.params.IN)).toEqual([600, 5, 5]);
+    expect([...fed]).toEqual(["b.IN"]);
+    expect(bt.blocks[0].params.IN).toBe(5);
   });
 });

@@ -30,6 +30,8 @@ export class YaacCanvas extends LitElement {
   @property({ type: Number }) liveVersion = 0;
   /** Online view inside a block type instance: values only, no forcing or tuning. */
   @property({ type: Boolean }) readonly = false;
+  /** Inputs (``"<block>.<port>"``) fed from outside the shown sheet: no constant shown. */
+  @property({ attribute: false }) fed: Set<string> = new Set();
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
@@ -942,7 +944,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
     const wired = new Set(ed.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
     const links = refLinks(ed.refs, ed.model.plan);
     const open = (b: BlockData) =>
-      ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
+      ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(ed.model.catalog.get(b.type), b.params)).filter((p) => !wired.has(`${b.id}.${p}`) && !this.fed.has(`${b.id}.${p}`)));
     return html`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}

@@ -27,7 +27,7 @@ import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLo
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
 import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
-import { areaAsType, impactText, replaceAreaCommand, sheetAsType, typePlan } from "./model/type-edit";
+import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
 interface Hass {
@@ -48,6 +48,8 @@ type Dialog =
   | null;
 /** Navigator drop zone for "move to a new group" (not a valid group name). */
 const NEW_GROUP = "\u0000new";
+/** No inputs fed from outside (top level, stable for the canvas property). */
+const NO_FED = new Set<string>();
 
 const STATUS_TEXT: Record<string, string> = {
   running: "Running",
@@ -102,7 +104,7 @@ export class YaacPanel extends LitElement {
   /** Block type open in the editor (its stored version), null = a plan is open. */
   @state() private typeEdit: BlockTypeData | null = null;
   /** Online view inside block type instances: path from the plan inwards (``id`` = full instance path). */
-  @state() private drill: { id: string; name: string; editor: Editor }[] = [];
+  @state() private drill: { id: string; name: string; editor: Editor; fed: Set<string> }[] = [];
   private scoped?: { live: LiveState; prefix: string; version: number; view: LiveState };
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private liveUnsub?: () => void;
@@ -763,8 +765,10 @@ export class YaacPanel extends LitElement {
     const bt = this.blockTypes.find((x) => instanceType(x.id) === b.type);
     if (!bt) return this.notify(t("Block type {id} not found", { id: b.type }), "error");
     const path = this.drill.length ? `${this.drill.at(-1)!.id}/${id}` : id;
-    const ed = new Editor(typePlan(bt), new Map(this.editor!.model.catalog));
-    this.drill = [...this.drill, { id: path, name: bt.name, editor: ed }];
+    const wired = new Set(top.model.plan.wires.filter((w) => w.to[0] === id).map((w) => w.to[1]));
+    const { plan, fed } = instanceSheet(bt, b, wired);
+    const ed = new Editor(plan, new Map(this.editor!.model.catalog));
+    this.drill = [...this.drill, { id: path, name: bt.name, editor: ed, fed }];
     void this.updateComplete.then(() => this.canvas?.fit());
   }
 
@@ -1503,7 +1507,7 @@ export class YaacPanel extends LitElement {
         <div class="work">
           ${this.renderLog()}
           ${this.renderCrumbs()}
-          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.drillLive()} .liveVersion=${this.liveVersion} .readonly=${this.drill.length > 0}
+          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.drillLive()} .liveVersion=${this.liveVersion} .readonly=${this.drill.length > 0} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>

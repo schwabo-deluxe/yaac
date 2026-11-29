@@ -169,6 +169,22 @@ export function typePlan(type: BlockTypeData): PlanData {
 }
 
 /**
+ * The inside of instance ``inst`` for the online view: its area inputs carry the instance's
+ * constants; ``fed`` lists the inputs (``"<area input>.IN"``) wired outside the instance in
+ * ``wired`` (port names), which show no constant.
+ */
+export function instanceSheet(type: BlockTypeData, inst: BlockData, wired: Set<string>): { plan: PlanData; fed: Set<string> } {
+  const plan = typePlan(type);
+  const fed = new Set<string>();
+  for (const b of plan.blocks) {
+    if (!type.inputs.includes(b.id)) continue;
+    if (wired.has(b.id)) fed.add(`${b.id}.IN`);
+    else if (Object.prototype.hasOwnProperty.call(inst.params, b.id)) b.params = { ...b.params, IN: inst.params[b.id] };
+  }
+  return { plan, fed };
+}
+
+/**
  * The edited type sheet as block type ``base``: the ports are the connections of the outer area (or
  * the ones outside any area when there is no single outer area). Ports keep their order, new ones
  * follow from top to bottom.
