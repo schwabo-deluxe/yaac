@@ -21,7 +21,7 @@ from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
 from .data import YaacData, loaded_data
 from .engine.composite import TypeDef, interface
-from .engine.eventlog import KINDS, MAX_ENTRIES
+from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
 from .engine.replay import forecast_inputs, replay, thin
@@ -547,7 +547,7 @@ LOG_FILTERS = {
     vol.Optional("entity"): str,
     vol.Optional("kind"): [vol.In(KINDS)],
     vol.Optional("after_seq", default=0): vol.Coerce(int),
-    vol.Optional("limit", default=500): vol.All(vol.Coerce(int), vol.Range(0, MAX_ENTRIES)),
+    vol.Optional("limit", default=500): vol.All(vol.Coerce(int), vol.Range(0, ENTRIES_RANGE[1])),
 }
 
 

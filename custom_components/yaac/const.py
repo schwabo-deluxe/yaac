@@ -12,6 +12,13 @@ CONF_DEV_ONLY = "dev_only_test_entities"
 CONF_EXPOSE_DEVICE = "expose_device"
 #: diagnostics download contains the full plans and block types (default off)
 CONF_DIAG_PLANS = "diagnostics_plans"
+#: event log limits: maximum number of entries and maximum size (MB, entries as JSON)
+CONF_LOG_ENTRIES = "event_log_entries"
+CONF_LOG_MB = "event_log_mb"
+DEFAULT_LOG_ENTRIES = 2000
+DEFAULT_LOG_MB = 1.0
+LOG_ENTRIES_RANGE = (100, 50_000)
+LOG_MB_RANGE = (0.1, 20.0)
 #: device grouping of the exposed entities (sensors and manual controls)
 EXPOSE_DEVICE_NONE = "none"
 EXPOSE_DEVICE_PLAN = "plan"

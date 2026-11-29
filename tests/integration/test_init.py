@@ -210,6 +210,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         CONF_DEV_ONLY: False,
         CONF_EXPOSE_DEVICE: "none",
         "diagnostics_plans": False,
+        "event_log_entries": 2000,
+        "event_log_mb": 1.0,
     }
     assert _mgr(hass).dev_only is False
 

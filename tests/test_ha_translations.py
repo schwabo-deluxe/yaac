@@ -90,6 +90,8 @@ def test_issues_selector_and_options_have_texts() -> None:
             "dev_only_test_entities",
             "expose_device",
             "diagnostics_plans",
+            "event_log_entries",
+            "event_log_mb",
         }
     )
     assert set(_load("icons.json")["services"]) == set(strings["services"])

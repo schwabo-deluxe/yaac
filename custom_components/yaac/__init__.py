@@ -72,7 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .engine.clock import SystemClock
     from .engine.eventlog import EventLog
     from .engine.manager import Manager
-    from .events import EventStore
+    from .events import EventStore, log_limits
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
     from .issues import async_sync_issues
@@ -107,10 +107,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
 
     # event log (what YAAC switched and why), persisted with a throttled save
     clock = SystemClock()
+    max_entries, max_bytes = log_limits(entry.options)
     events = EventStore(
         hass,
         Store(hass, STORE_VERSION, f"{STORE_KEY}.events"),
-        EventLog(lambda: calendar.wall(clock)),
+        EventLog(lambda: calendar.wall(clock), max_entries, max_bytes),
     )
     await events.async_load()
 
@@ -171,7 +172,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     setup_options = dict(entry.options)
 
     async def options_updated(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
-        # the diagnostics option is read when the download is made: no restart of the plans
+        # the diagnostics option is read when the download is made and the event log limits
+        # apply at once: no restart of the plans for them
         def relevant(options: Any) -> tuple[Any, ...]:
             return (
                 options.get(CONF_DEV_ONLY, True),
@@ -180,6 +182,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
 
         if relevant(entry.options) != relevant(setup_options):
             await hass.config_entries.async_reload(entry.entry_id)
+            return
+        await events.async_set_limits(*log_limits(entry.options))
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 

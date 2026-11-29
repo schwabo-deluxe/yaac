@@ -17,12 +17,16 @@
         "data": {
           "dev_only_test_entities": "Only write to *.yaac_test_* entities (development guard)",
           "expose_device": "Group exposed entities",
-          "diagnostics_plans": "Include full plans in diagnostics"
+          "diagnostics_plans": "Include full plans in diagnostics",
+          "event_log_entries": "Event log: maximum entries",
+          "event_log_mb": "Event log: maximum size (MB)"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
           "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are.",
-          "diagnostics_plans": "Adds the complete plans and block types (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts and the event log."
+          "diagnostics_plans": "Adds the complete plans and block types (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts and the event log.",
+          "event_log_entries": "The oldest entries are dropped when the event log holds more entries than this (100 to 50,000). Changes apply at once, the plans keep running.",
+          "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected."
         }
       }
     }

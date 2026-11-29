@@ -2,17 +2,25 @@
 
 A ring buffer of entries ``{seq, ts, kind, plan, block, port, entity, old, new, trigger, text}``
 plus write counters per plan and per entity that survive the wrap-around of the buffer.
+The buffer is bounded by a number of entries and by the size of the entries as JSON, whichever
+limit is reached first drops the oldest entries (the counters are not affected).
 ``export``/``restore`` hand the whole log to a store (the HA layer persists it).
 """
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from collections.abc import Callable, Iterable
 from typing import Any
 
-#: entries kept (the oldest are dropped)
+#: default number of entries kept (the oldest are dropped)
 MAX_ENTRIES = 2000
+#: default size limit of the entries as JSON (bytes)
+MAX_BYTES = 1_000_000
+#: range of the configurable limits
+ENTRIES_RANGE = (100, 50_000)
+BYTES_RANGE = (100_000, 20_000_000)
 #: a write counter keeps one bucket per minute for the last hour
 _BUCKET = 60.0
 _HOUR_BUCKETS = 60
@@ -75,9 +83,15 @@ class _Counter:
 class EventLog:
     """``now()`` returns epoch seconds (the entries' ``ts``)."""
 
-    def __init__(self, now: Callable[[], float], maxlen: int = MAX_ENTRIES) -> None:
+    def __init__(
+        self, now: Callable[[], float], maxlen: int = MAX_ENTRIES, max_bytes: int = MAX_BYTES
+    ) -> None:
         self._now = now
-        self.entries: deque[Entry] = deque(maxlen=maxlen)
+        self.maxlen = maxlen
+        self.max_bytes = max_bytes
+        self.entries: deque[Entry] = deque()
+        self._sizes: deque[int] = deque()  # JSON size of each entry
+        self.size = 0  # JSON size of all entries (bytes, without the list's separators)
         self.seq = 0
         self._plans: dict[str, _Counter] = {}
         self._entities: dict[str, _Counter] = {}
@@ -111,7 +125,8 @@ class EventLog:
             "trigger": trigger,
             "text": text,
         }
-        self.entries.append(entry)
+        self._append(entry)
+        self._trim()
         if kind == "write":
             for key, counters in ((plan, self._plans), (entity, self._entities)):
                 if key:
@@ -119,6 +134,23 @@ class EventLog:
         for listener in list(self._listeners):
             listener(entry)
         return entry
+
+    def _append(self, entry: Entry) -> None:
+        n = _size(entry)
+        self.entries.append(entry)
+        self._sizes.append(n)
+        self.size += n
+
+    def _trim(self) -> None:
+        while self.entries and (len(self.entries) > self.maxlen or self.size > self.max_bytes):
+            self.entries.popleft()
+            self.size -= self._sizes.popleft()
+
+    def set_limits(self, maxlen: int, max_bytes: int) -> None:
+        """Change the limits; shrinking drops the oldest entries at once."""
+        self.maxlen = max(int(maxlen), 1)
+        self.max_bytes = max(int(max_bytes), 1)
+        self._trim()
 
     def add_listener(self, listener: Listener) -> Callable[[], None]:
         """``listener(entry)`` for every new entry; returns the unsubscribe function."""
@@ -172,6 +204,8 @@ class EventLog:
     def clear(self) -> None:
         """Drop the entries and the counters (``seq`` keeps counting, so live tails go on)."""
         self.entries.clear()
+        self._sizes.clear()
+        self.size = 0
         self._plans.clear()
         self._entities.clear()
 
@@ -187,12 +221,16 @@ class EventLog:
         }
 
     def restore(self, data: dict[str, Any] | None) -> None:
-        """Load an ``export``; entries beyond the capacity are dropped (oldest first)."""
+        """Load an ``export``; entries beyond the limits are dropped (oldest first)."""
         if not isinstance(data, dict):
             return
         entries = [e for e in data.get("entries") or [] if isinstance(e, dict) and "seq" in e]
         self.entries.clear()
-        self.entries.extend(entries)
+        self._sizes.clear()
+        self.size = 0
+        for e in entries:
+            self._append(e)
+        self._trim()
         last = max((int(e["seq"]) for e in entries), default=0)
         self.seq = max(int(data.get("seq") or 0), last)
         counters = data.get("counters")
@@ -204,3 +242,10 @@ class EventLog:
         self._entities = {
             str(k): _Counter.from_dict(v) for k, v in (counters.get("entities") or {}).items()
         }
+
+
+def _size(entry: Entry) -> int:
+    try:
+        return len(json.dumps(entry, separators=(",", ":"), default=str).encode())
+    except (TypeError, ValueError):  # pragma: no cover - entries hold plain values
+        return 1024

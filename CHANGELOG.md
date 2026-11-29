@@ -11,6 +11,7 @@
 - Writes the target refuses are reported back to the plan's event log (`write_failed`) in addition to the HA log warning.
 - Panel console: the button at the top right of the canvas opens a console with the tabs "Events" (YAAC event log, live, filter by plan/entity/kind, pause/resume, clear, click opens the plan and selects the block) and "Home Assistant log" (the former warning-sign list). The button is always shown and becomes a warning sign while the HA log has unread entries about the plan.
 - Websocket `yaac/log/get`, `yaac/log/subscribe` (backlog, then batches at most every 0.25 s, filter by plan/entity/kind) and `yaac/log/clear`; `yaac/plans/list` includes the write counters of each plan.
+- Integration options "Event log: maximum entries" (default 2000, 100–50 000) and "Event log: maximum size (MB)" (default 1 MB, 0.1–20, size of the entries as JSON): whichever limit is reached first drops the oldest entries, in memory and in the store; counters are not affected. A change applies at once (trims and saves) without restarting the plans.
 - Diagnostics download: plan status and block counts, block types and their users, compute load, repair issues, write counters and the last 200 event log entries. New integration option "Include full plans in diagnostics" (off by default) adds the plan and block type JSON; changing it does not restart the plans.
 
 ### Changed

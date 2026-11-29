@@ -1,4 +1,5 @@
-"""Config flow (single step) and options (dev write guard, device grouping, diagnostics)."""
+"""Config flow (single step) and options (dev write guard, device grouping, diagnostics,
+event log limits)."""
 
 from __future__ import annotations
 
@@ -8,6 +9,9 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -17,9 +21,15 @@ from .const import (
     CONF_DEV_ONLY,
     CONF_DIAG_PLANS,
     CONF_EXPOSE_DEVICE,
+    CONF_LOG_ENTRIES,
+    CONF_LOG_MB,
+    DEFAULT_LOG_ENTRIES,
+    DEFAULT_LOG_MB,
     DOMAIN,
     EXPOSE_DEVICE_MODES,
     EXPOSE_DEVICE_NONE,
+    LOG_ENTRIES_RANGE,
+    LOG_MB_RANGE,
 )
 
 
@@ -58,6 +68,30 @@ class YaacOptionsFlow(OptionsFlow):
                     )
                 ),
                 vol.Required(CONF_DIAG_PLANS, default=options.get(CONF_DIAG_PLANS, False)): bool,
+                vol.Required(
+                    CONF_LOG_ENTRIES, default=options.get(CONF_LOG_ENTRIES, DEFAULT_LOG_ENTRIES)
+                ): vol.All(
+                    NumberSelector(
+                        NumberSelectorConfig(
+                            min=LOG_ENTRIES_RANGE[0],
+                            max=LOG_ENTRIES_RANGE[1],
+                            step=100,
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Coerce(int),
+                ),
+                vol.Required(CONF_LOG_MB, default=options.get(CONF_LOG_MB, DEFAULT_LOG_MB)): (
+                    NumberSelector(
+                        NumberSelectorConfig(
+                            min=LOG_MB_RANGE[0],
+                            max=LOG_MB_RANGE[1],
+                            step=0.1,
+                            unit_of_measurement="MB",
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    )
+                ),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

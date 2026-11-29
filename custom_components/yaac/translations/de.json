@@ -17,12 +17,16 @@
         "data": {
           "dev_only_test_entities": "Nur auf *.yaac_test_*-Entitäten schreiben (Entwicklungsschutz)",
           "expose_device": "Veröffentlichte Entitäten gruppieren",
-          "diagnostics_plans": "Vollständige Pläne in die Diagnose aufnehmen"
+          "diagnostics_plans": "Vollständige Pläne in die Diagnose aufnehmen",
+          "event_log_entries": "Ereignisprotokoll: maximale Einträge",
+          "event_log_mb": "Ereignisprotokoll: maximale Größe (MB)"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
           "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert.",
-          "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne und Bausteintypen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl und das Ereignisprotokoll."
+          "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne und Bausteintypen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl und das Ereignisprotokoll.",
+          "event_log_entries": "Die ältesten Einträge werden gelöscht, wenn das Ereignisprotokoll mehr Einträge enthält (100 bis 50.000). Änderungen gelten sofort, die Pläne laufen weiter.",
+          "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert."
         }
       }
     }

@@ -236,3 +236,34 @@ def test_block_error_logged_once_per_transition(monkeypatch: pytest.MonkeyPatch)
     assert [(e["block"], e["text"], e["trigger"]) for e in errors] == [
         ("r", "RuntimeError: bad", f"entity:{SRC}")
     ]
+
+
+def test_limits_entries_and_bytes_whichever_first() -> None:
+    log, _ = _log(maxlen=10)
+    log.set_limits(10, 10_000_000)
+    for i in range(15):
+        log.add("write", plan="p", entity="e.x", new=i)
+    assert len(log.entries) == 10 and log.entries[0]["seq"] == 6  # count limit
+    last4 = sum(list(log._sizes)[-4:])
+    log.set_limits(10, last4)  # shrinking trims at once, the oldest first
+    assert [e["seq"] for e in log.entries] == [12, 13, 14, 15]
+    assert log.size <= log.max_bytes
+    assert log.counts_for_plan("p")["total"] == 15  # counters are not affected
+    log.set_limits(50, 10_000_000)  # growing keeps what is there
+    assert len(log.entries) == 4
+    log.add("text", text="x" * 50)
+    assert len(log.entries) == 5
+    log.set_limits(50, 10)  # a single entry larger than the limit is not kept either
+    assert list(log.entries) == [] and log.size == 0
+
+
+def test_restore_respects_the_byte_limit() -> None:
+    big, _ = _log()
+    for _ in range(20):
+        big.add("write", plan="p", text="y" * 100)
+    small = EventLog(FakeClock().wall, maxlen=1000, max_bytes=big.size // 2)
+    small.restore(big.export())
+    assert 0 < len(small.entries) < 20 and small.entries[-1]["seq"] == 20
+    assert small.size <= small.max_bytes
+    small.clear()
+    assert small.size == 0

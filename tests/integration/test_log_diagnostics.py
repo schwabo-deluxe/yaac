@@ -16,9 +16,12 @@ from custom_components.yaac.const import (
     CONF_DEV_ONLY,
     CONF_DIAG_PLANS,
     CONF_EXPOSE_DEVICE,
+    CONF_LOG_ENTRIES,
+    CONF_LOG_MB,
     DOMAIN,
 )
 from custom_components.yaac.diagnostics import async_get_config_entry_diagnostics
+from custom_components.yaac.events import log_limits
 
 
 async def _running(hass: HomeAssistant) -> Any:
@@ -166,3 +169,52 @@ async def test_diagnostics_lists_repair_issues(hass: HomeAssistant) -> None:
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["issues"] == ["loop"]
     assert diag["plans"][0]["status"] == "error"
+
+
+async def test_event_log_limits_option_trims_and_saves_without_reload(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    entry = await _setup(hass)
+    await _running(hass)
+    mgr = _mgr(hass)
+    log = mgr.log
+    for i in range(300):
+        log.add("tune", plan="ramp", text=str(i))
+    assert len(log.entries) > 300 and log.maxlen == 2000 and log.max_bytes == 1_000_000
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEV_ONLY: True,
+            CONF_EXPOSE_DEVICE: "none",
+            CONF_DIAG_PLANS: False,
+            CONF_LOG_ENTRIES: 100,
+            CONF_LOG_MB: 0.5,
+        },
+    )
+    await hass.async_block_till_done()
+    assert _mgr(hass) is mgr  # the plans were not restarted
+    assert (log.maxlen, log.max_bytes) == (100, 500_000)
+    assert len(log.entries) == 100 and log.entries[-1]["text"] == "299"
+    stored = hass_storage["yaac.plans.events"]["data"]["entries"]
+    assert len(stored) == 100  # saved at once
+    # growing keeps the entries; nothing to save
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEV_ONLY: True,
+            CONF_EXPOSE_DEVICE: "none",
+            CONF_DIAG_PLANS: False,
+            CONF_LOG_ENTRIES: 5000,
+            CONF_LOG_MB: 2,
+        },
+    )
+    await hass.async_block_till_done()
+    assert _mgr(hass) is mgr and len(log.entries) == 100 and log.maxlen == 5000
+
+
+def test_log_limits_are_clamped() -> None:
+    assert log_limits({}) == (2000, 1_000_000)
+    assert log_limits({CONF_LOG_ENTRIES: 5, CONF_LOG_MB: 99}) == (100, 20_000_000)
+    assert log_limits({CONF_LOG_ENTRIES: "x"}) == (2000, 1_000_000)
