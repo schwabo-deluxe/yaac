@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { instanceType, isInstance, USER_PREFIX } from "./block-types";
+import { codeAsLines, codeAsText } from "./code-block";
 import type { BlockData, BlockTypeData, PlanData } from "./types";
 
 /** Slug of a name usable as plan id: lowercase a–z, 0–9 and "_". */
@@ -56,7 +57,8 @@ export function usedTypes(blocks: BlockData[], types: BlockTypeData[]): BlockTyp
 /** JSON for download: plan without runtime fields (rev, enabled), with the block types it uses. */
 export function exportPlan(plan: PlanData, types: BlockTypeData[] = []): string {
   const { rev: _rev, enabled: _enabled, ...rest } = structuredClone(plan);
-  const used = usedTypes(plan.blocks, types).map(({ id, name, desc, inputs, outputs, blocks, wires }) => ({ id, name, desc, inputs, outputs, blocks, wires }));
+  rest.blocks = codeAsLines(rest.blocks);
+  const used = usedTypes(plan.blocks, types).map(({ id, name, desc, inputs, outputs, blocks, wires }) => ({ id, name, desc, inputs, outputs, blocks: codeAsLines(blocks), wires }));
   return JSON.stringify({ kind: EXPORT_KIND, plan: rest, ...(used.length ? { types: used } : {}) }, null, 2);
 }
 
@@ -67,7 +69,7 @@ export function importedTypes(text: string): BlockTypeData[] {
     if (obj?.kind !== EXPORT_KIND || !Array.isArray(obj.types)) return [];
     return (obj.types as BlockTypeData[])
       .filter((bt) => bt && typeof bt.id === "string" && Array.isArray(bt.blocks) && Array.isArray(bt.wires))
-      .map((bt) => ({ ...bt, desc: bt.desc ?? "", rev: 0, inputs: bt.inputs ?? [], outputs: bt.outputs ?? [] }));
+      .map((bt) => ({ ...bt, blocks: codeAsText(bt.blocks), desc: bt.desc ?? "", rev: 0, inputs: bt.inputs ?? [], outputs: bt.outputs ?? [] }));
   } catch {
     return [];
   }
@@ -120,6 +122,7 @@ export function importPlan(text: string, taken: Iterable<string>): PlanData {
   return {
     ...(defaults as PlanData),
     ...(raw as unknown as PlanData),
+    blocks: codeAsText(raw.blocks as PlanData["blocks"]),
     id: uniqueId(id, taken),
     name: typeof raw.name === "string" ? raw.name : id,
     rev: 0,

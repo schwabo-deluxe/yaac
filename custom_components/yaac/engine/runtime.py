@@ -44,9 +44,10 @@ def _coerce(ptype: Any, value: Any) -> Value:
 class LoadStats:
     """Compute time of a runtime (wall time of each outer evaluation, ``perf_counter``).
 
-    Reports the last complete minute (or the running one until a minute has passed)."""
+    Measured over the last complete 10 s window (or the running one until 10 s have
+    passed) and scaled to a minute, so the values follow load changes quickly."""
 
-    WINDOW = 60.0
+    WINDOW = 10.0
 
     def __init__(self) -> None:
         self.runs = 0

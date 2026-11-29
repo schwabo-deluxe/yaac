@@ -291,3 +291,22 @@ def test_load_stats() -> None:
     s.add(0.004)
     d = s.as_dict()
     assert d["total_runs"] == 2 and d["max_ms"] == 4.0 and d["avg_ms"] == 3.0
+
+
+def test_load_stats_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """10 s windows scaled to a minute; idle for two windows reads 0."""
+    from custom_components.yaac.engine import runtime as rt_mod
+
+    now = [1000.0]
+    monkeypatch.setattr(rt_mod.time, "monotonic", lambda: now[0])
+    s = rt_mod.LoadStats()
+    now[0] -= 0.5
+    for _ in range(10):
+        now[0] += 1.0
+        s.add(0.01)  # 10 ms per second = 1 %
+    now[0] += 1.0
+    s.add(0.01)  # starts the next window, the first one is complete
+    d = s.as_dict()
+    assert d["runs_per_min"] == 60.0 and d["cpu_pct"] == 1.0 and d["ms_per_min"] == 600.0
+    now[0] += 25
+    assert s.as_dict()["cpu_pct"] == 0.0

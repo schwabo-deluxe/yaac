@@ -19,6 +19,9 @@ import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 import {
   addPort,
   codeEntry,
+  codeWithNewPort,
+  renameInCode,
+  withHeader,
   codeLength,
   defaultText,
   editPorts,
@@ -498,8 +501,30 @@ export class YaacBlockDialog extends YaacDialogBase {
     return codeLength(this.code) > lim.chars;
   }
 
+  /** New port list; the header comment of the code (``# inputs: …``) follows it. */
   private setPorts(next: Ports): void {
     this.ports = next;
+    this.code = withHeader(this.code, storedPorts(next));
+  }
+
+  /** Add a port: the header lists it, a new output also gets an assignment in the code. */
+  private addPortTo(side: Side, max: number): void {
+    const next = addPort(this.ports, side, max);
+    if (next === this.ports) return;
+    this.ports = next;
+    this.code = codeWithNewPort(this.code, storedPorts(next), side, next[side][next[side].length - 1].name);
+  }
+
+  /** Name of the port whose name field has the focus, as it was before editing. */
+  private nameBefore: string | null = null;
+
+  /** Name field left: the code uses the new name too (when it is valid and not taken). */
+  private finishRename(side: Side, i: number): void {
+    const from = this.nameBefore;
+    this.nameBefore = null;
+    const to = this.ports[side][i]?.name;
+    if (!from || !to || from === to || portProblems(this.ports, this.entry.code!.reserved).has(`${side}:${i}`)) return;
+    this.code = renameInCode(this.code, from, to);
   }
 
   /** Change one port; the constant of an input moves with its name and is dropped when its type changes. */
@@ -511,7 +536,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       delete raw[p.name];
       this.raw = raw;
     }
-    this.ports = setPort(this.ports, side, i, patch);
+    this.setPorts(setPort(this.ports, side, i, patch));
   }
 
   /** Raw text of a field; inputs added in the dialog have none yet. */
@@ -543,7 +568,8 @@ export class YaacBlockDialog extends YaacDialogBase {
     };
     return html`<div class="prow port-row">
       <input type="text" class="pname ${problem === "name" || problem === "twice" ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
-        aria-label=${t("Name")} .value=${p.name} @input=${(ev: Event) => set({ name: (ev.target as HTMLInputElement).value.trim() })} />
+        aria-label=${t("Name")} .value=${p.name} @input=${(ev: Event) => set({ name: (ev.target as HTMLInputElement).value.trim() })}
+        @focus=${() => (this.nameBefore = p.name)} @change=${() => this.finishRename(side, i)} />
       <select aria-label=${t("Type")} .value=${p.type} @change=${(ev: Event) => set({ type: (ev.target as HTMLSelectElement).value as EditPort["type"] })}>
         ${info.types.map((ty) => html`<option value=${ty} ?selected=${ty === p.type}>${ty}</option>`)}
       </select>
@@ -573,7 +599,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     return html`<h3>${side === "in" ? t("Inputs") : t("Outputs")}</h3>
       ${list.map((p, i) => this.renderPortRow(side, p, i, problems.get(`${side}:${i}`)))}
       ${list.length > max ? html`<div class="err">${t("At most {n}", { n: max })}</div>` : nothing}
-      <button type="button" class="port-add" ?disabled=${list.length >= max} @click=${() => this.setPorts(addPort(this.ports, side, max))}>
+      <button type="button" class="port-add" ?disabled=${list.length >= max} @click=${() => this.addPortTo(side, max)}>
         + ${side === "in" ? t("Input") : t("Output")}</button>`;
   }
 

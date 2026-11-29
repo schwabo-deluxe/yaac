@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { AddBlocks, type PlanModel } from "./plan-model";
+import { codeAsText } from "./code-block";
 import type { BlockData, SnippetData, WireData } from "./types";
 
 export interface ClipboardData {
@@ -23,7 +24,7 @@ export function copy(model: PlanModel, ids: Iterable<string>): ClipboardData {
 export function parseClipboard(text: string): ClipboardData | null {
   try {
     const data = JSON.parse(text);
-    return data && data.yaac === 1 && Array.isArray(data.blocks) && Array.isArray(data.wires) ? data : null;
+    return data && data.yaac === 1 && Array.isArray(data.blocks) && Array.isArray(data.wires) ? { ...data, blocks: codeAsText(data.blocks) } : null;
   } catch {
     return null;
   }

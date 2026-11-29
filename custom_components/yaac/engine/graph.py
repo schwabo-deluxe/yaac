@@ -202,7 +202,26 @@ def migrate(data: dict[str, Any]) -> dict[str, Any]:
         data = _migrate_v2(data)
     if version < 3:
         data = _migrate_v3(data)
-    return {**data, "version": FORMAT_VERSION}
+    return {**_code_text(data), "version": FORMAT_VERSION}
+
+
+def _code_text(data: dict[str, Any]) -> dict[str, Any]:
+    """Code given as a list of lines (readable JSON files) becomes one text."""
+    blocks = data.get("blocks")
+    if not isinstance(blocks, list) or not any(_code_lines(b) for b in blocks):
+        return data
+    out = []
+    for b in blocks:
+        if _code_lines(b):
+            b = {**b, "params": {**b["params"], "code": "\n".join(b["params"]["code"])}}
+        out.append(b)
+    return {**data, "blocks": out}
+
+
+def _code_lines(b: Any) -> bool:
+    params = b.get("params") if isinstance(b, dict) else None
+    code = params.get("code") if isinstance(params, dict) else None
+    return isinstance(code, list) and all(isinstance(x, str) for x in code)
 
 
 _V3_RAMP = {"RATE_UP": ("UP", "T_UP"), "RATE_DOWN": ("DOWN", "T_DOWN")}

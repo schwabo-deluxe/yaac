@@ -493,7 +493,7 @@ def ws_code_check(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> No
 @websocket_api.require_admin
 @_guard
 def ws_load(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    """Compute time per running plan and in total (last minute)."""
+    """Compute time per running plan and in total (last 10 s, per minute)."""
     conn.send_result(msg["id"], mgr.compute_load())
 
 

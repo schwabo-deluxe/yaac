@@ -17,7 +17,7 @@ from custom_components.yaac.blocks.code import (
     limits,
 )
 from custom_components.yaac.engine.clock import FakeClock
-from custom_components.yaac.engine.graph import CODE_DISABLED, Plan, ValidationError, validate
+from custom_components.yaac.engine.graph import CODE_DISABLED, Plan, ValidationError, migrate, validate
 from custom_components.yaac.engine.manager import Manager
 from custom_components.yaac.engine.replay import replay
 from custom_components.yaac.engine.runtime import Runtime
@@ -835,3 +835,19 @@ def test_led_udp_example_sends_colours(monkeypatch: pytest.MonkeyPatch) -> None:
     msg = json.loads(sent[0][0])
     assert sent[0][1][1] == 4210
     assert msg["on"] is True and msg["brightness"] == 40 and len(msg["colors"]) == 3
+
+
+def test_code_as_list_of_lines_is_joined() -> None:
+    """Readable JSON files store code as a list of lines; the stored plan holds one text."""
+    data = {
+        "id": "p",
+        "blocks": [
+            {"id": "c", "type": "PY", "params": {"code": ["# head", "y = x", ""]}},
+            {"id": "k", "type": "CONST", "params": {"value": 1}},
+        ],
+        "wires": [],
+    }
+    out = migrate(data)
+    assert out["blocks"][0]["params"]["code"] == "# head\ny = x\n"
+    assert out["blocks"][1] == data["blocks"][1]
+    assert data["blocks"][0]["params"]["code"] == ["# head", "y = x", ""]  # input untouched

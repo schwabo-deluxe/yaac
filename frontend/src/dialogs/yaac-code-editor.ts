@@ -39,6 +39,7 @@ export class YaacCodeEditor extends LitElement {
 
   protected updated(changed: PropertyValues<this>): void {
     if (changed.has("errors")) this.editor?.setErrors(this.errors);
+    if (changed.has("value")) this.editor?.setValue(this.value); // e.g. ports renamed in the dialog
   }
 
   disconnectedCallback(): void {

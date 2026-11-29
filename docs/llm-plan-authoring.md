@@ -137,7 +137,13 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 {
   "id": "avg", "type": "PY", "x": 220, "y": 10,
   "params": {
-    "code": "vals = state.setdefault(\"vals\", [])\nvals.append(t)\ndel vals[:-max(1, n)]\nmean = round(sum(vals) / len(vals), 2)\n",
+    "code": [
+      "vals = state.setdefault(\"vals\", [])",
+      "vals.append(t)",
+      "del vals[:-max(1, n)]",
+      "mean = round(sum(vals) / len(vals), 2)",
+      ""
+    ],
     "ports": {
       "in":  [ { "name": "t", "type": "REAL", "invalid": "last" },
                { "name": "n", "type": "INT", "invalid": "default", "default": 10 } ],
@@ -155,7 +161,7 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 - The code sees its inputs as variables and assigns its outputs (an unassigned output keeps its last value). Also available: `state` (dict, survives restarts, JSON values only), `dt` (seconds since the last run), `now` (epoch seconds), `wake(seconds)` (run again later, ≥ 0.1 s), `log(...)`/`print(...)`, `math`.
 - Without the import option: no `import`, no `__dunder__` names or attributes, no `str.format` (use f-strings), only safe builtins (no `open`, `eval`, `exec`, `getattr`, `globals`).
 - Limits: 20 ms per run, 4000 characters, 100 000 loop iterations and calls. Keep `"limits": {}`. Never use blocking calls (`time.sleep`, network).
-- Escape the code as a JSON string (`\n` for new lines, `\"` for quotes).
+- Write `code` as a **list of lines** (one JSON string per line, `\"` for quotes); YAAC joins them with new lines. A single string with `\n` works too. Start the code with a header comment that lists the ports (`# inputs: t (REAL), n (INT)   outputs: mean (REAL)`); the block dialog keeps it up to date.
 
 ### 11. Best practices
 
@@ -272,7 +278,15 @@ The same structure as a clipboard snippet, with a Python block (needs "Allow Pyt
       "x": 220,
       "y": 10,
       "params": {
-        "code": "# inputs: t (REAL), n (INT)   outputs: mean (REAL), info (TEXT)\nvals = state.setdefault(\"vals\", [])\nvals.append(t)\ndel vals[:-max(1, n)]\nmean = round(sum(vals) / len(vals), 2)\ninfo = f\"mean of {len(vals)} values\"\n",
+        "code": [
+          "# inputs: t (REAL), n (INT)   outputs: mean (REAL), info (TEXT)",
+          "vals = state.setdefault(\"vals\", [])",
+          "vals.append(t)",
+          "del vals[:-max(1, n)]",
+          "mean = round(sum(vals) / len(vals), 2)",
+          "info = f\"mean of {len(vals)} values\"",
+          ""
+        ],
         "ports": {
           "in": [
             { "name": "t", "type": "REAL", "invalid": "last" },

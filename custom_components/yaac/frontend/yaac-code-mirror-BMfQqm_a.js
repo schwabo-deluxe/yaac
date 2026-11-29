@@ -15527,6 +15527,15 @@ function vm(s, e, t) {
   });
   return {
     value: () => i.state.doc.toString(),
+    setValue: (n) => {
+      const r = i.state.doc.toString();
+      if (r === n) return;
+      let o = 0;
+      for (; o < r.length && o < n.length && r[o] === n[o]; ) o++;
+      let l = 0;
+      for (; l < r.length - o && l < n.length - o && r[r.length - 1 - l] === n[n.length - 1 - l]; ) l++;
+      i.dispatch({ changes: { from: o, to: r.length - l, insert: n.slice(o, n.length - l) } });
+    },
     setErrors: (n) => i.dispatch({ effects: zh.of(n) }),
     goto: (n) => {
       const r = Math.min(Math.max(1, n), i.state.doc.lines), o = i.state.doc.line(r).from;

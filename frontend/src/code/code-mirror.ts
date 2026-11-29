@@ -12,6 +12,8 @@ import { tags } from "@lezer/highlight";
 
 export interface CodeEditor {
   value(): string;
+  /** Replace the text (an undoable edit); no-op when it is the same. */
+  setValue(text: string): void;
   /** Mark lines with errors (1-based line, text shown as tooltip). */
   setErrors(errors: { line: number; text: string }[]): void;
   /** Move the cursor to a line and focus the editor. */
@@ -93,6 +95,16 @@ export function createCodeEditor(parent: HTMLElement, doc: string, onChange: (te
   });
   return {
     value: () => view.state.doc.toString(),
+    setValue: (text) => {
+      const cur = view.state.doc.toString();
+      if (cur === text) return;
+      // replace only the changed middle part, so the cursor elsewhere stays where it is
+      let a = 0;
+      while (a < cur.length && a < text.length && cur[a] === text[a]) a++;
+      let b = 0;
+      while (b < cur.length - a && b < text.length - a && cur[cur.length - 1 - b] === text[text.length - 1 - b]) b++;
+      view.dispatch({ changes: { from: a, to: cur.length - b, insert: text.slice(a, text.length - b) } });
+    },
     setErrors: (errors) => view.dispatch({ effects: setErrors.of(errors) }),
     goto: (line) => {
       const n = Math.min(Math.max(1, line), view.state.doc.lines);

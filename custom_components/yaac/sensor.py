@@ -32,7 +32,7 @@ class YaacSensor(ExposedMixin, SensorEntity):
 
 
 class YaacLoadSensor(SensorEntity):
-    """Compute time of all running plans in % of one CPU core (last minute).
+    """Compute time of all running plans in % of one CPU core (last 10 s).
 
     Disabled by default for new installations; existing registry entries keep their state.
     """

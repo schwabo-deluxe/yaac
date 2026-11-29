@@ -253,3 +253,130 @@ export function codeBlockIds(blocks: Pick<BlockData, "id" | "type">[], types: { 
 
 /** Block type of the Python code block. */
 export const CODE_TYPE = "PY";
+
+// -- code text in JSON files ----------------------------------------------------
+
+/** Blocks with their code as a list of lines (readable JSON export); other blocks unchanged. */
+export function codeAsLines<T extends { params?: Record<string, Value> }>(blocks: T[]): T[] {
+  return blocks.map((b) => {
+    const code = b.params?.code;
+    return typeof code === "string" && code.includes("\n") ? { ...b, params: { ...b.params, code: code.split("\n") } } : b;
+  });
+}
+
+/** Blocks with code given as a list of lines joined to one text (import, paste). */
+export function codeAsText<T extends { params?: Record<string, Value> }>(blocks: T[]): T[] {
+  return blocks.map((b) => {
+    const code = b.params?.code;
+    return Array.isArray(code) && code.every((l) => typeof l === "string") ? { ...b, params: { ...b.params, code: code.join("\n") } } : b;
+  });
+}
+
+// -- code follows the port list -------------------------------------------------
+
+const STR_PREFIX = /^(r|u|f|b|br|rb|fr|rf)$/i;
+
+/** Apply ``fn`` to every name in Python ``code`` outside comments and strings (the ``{…}``
+ *  parts of f-strings count as code); attribute names after ``.`` are left alone. */
+function mapNames(code: string, fn: (name: string) => string): string {
+  let out = "";
+  let i = 0;
+  let prev = ""; // last significant character before a name
+  const expr = (s: string) => s.replace(/(^|[^\w.])([A-Za-z_]\w*)/g, (_m, pre: string, n: string) => pre + fn(n));
+  while (i < code.length) {
+    const c = code[i];
+    if (c === "#") {
+      const end = code.indexOf("\n", i);
+      const j = end < 0 ? code.length : end;
+      out += code.slice(i, j);
+      i = j;
+      continue;
+    }
+    let prefix = "";
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i + 1;
+      while (j < code.length && /\w/.test(code[j])) j++;
+      const name = code.slice(i, j);
+      if ((code[j] === '"' || code[j] === "'") && STR_PREFIX.test(name)) {
+        prefix = name;
+        out += name;
+        i = j;
+      } else {
+        out += prev === "." ? name : fn(name);
+        prev = "a";
+        i = j;
+        continue;
+      }
+    }
+    const q = code[i];
+    if (q === '"' || q === "'") {
+      const triple = code.startsWith(q.repeat(3), i);
+      const close = triple ? q.repeat(3) : q;
+      let j = i + close.length;
+      while (j < code.length && !code.startsWith(close, j)) {
+        if (code[j] === "\\") j++;
+        else if (!triple && code[j] === "\n") break;
+        j++;
+      }
+      j = Math.min(j + close.length, code.length);
+      let body = code.slice(i, j);
+      if (/f/i.test(prefix)) body = body.replace(/\{\{|\}\}|\{([^{}]*)\}/g, (m, e: string | undefined) => (e === undefined ? m : `{${expr(e)}}`));
+      out += body;
+      prev = "a";
+      i = j;
+      continue;
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return out;
+}
+
+/** Python names used in ``code`` (outside comments and strings). */
+export function codeNames(code: string): Set<string> {
+  const names = new Set<string>();
+  mapNames(code, (n) => (names.add(n), n));
+  return names;
+}
+
+/** ``code`` with the variable ``from`` renamed to ``to``; unchanged when ``to`` is already
+ *  used in the code (that would merge two variables). */
+export function renameInCode(code: string, from: string, to: string): string {
+  if (!from || from === to || codeNames(code).has(to)) return code;
+  return mapNames(code, (n) => (n === from ? to : n));
+}
+
+const HEAD_IN = "# inputs:";
+const HEAD_OUT = "# outputs:";
+
+/** Header comment that lists the ports, e.g. ``# inputs: x (REAL)   outputs: y (REAL)``. */
+export function portHeader(ports: CodePorts): string[] {
+  const list = (ps: CodePort[]) => ps.map((p) => `${p.name} (${p.type})`).join(", ") || "–";
+  const one = `${HEAD_IN} ${list(ports.in)}   outputs: ${list(ports.out)}`;
+  return one.length <= 88 ? [one] : [`${HEAD_IN} ${list(ports.in)}`, `${HEAD_OUT} ${list(ports.out)}`];
+}
+
+/** ``code`` with its port header replaced (only when it starts with one, or ``insert``). */
+export function withHeader(code: string, ports: CodePorts, insert = false): string {
+  const lines = code.split("\n");
+  let n = 0;
+  if (lines[0]?.startsWith(HEAD_IN)) n = lines[1]?.startsWith(HEAD_OUT) ? 2 : 1;
+  else if (!insert) return code;
+  return [...portHeader(ports), ...lines.slice(n)].join("\n");
+}
+
+const TYPE_DEFAULT: Record<PortType, string> = { BOOL: "False", REAL: "0.0", INT: "0", TEXT: '""', DATA: "{}" };
+
+/** Code after a port was added: header updated or inserted; a new output gets an assignment
+ *  of its type's default right below the header, ready to be changed. */
+export function codeWithNewPort(code: string, ports: CodePorts, side: Side, name: string): string {
+  const head = withHeader(code, ports, true);
+  if (side === "in") return head;
+  const port = ports.out.find((p) => p.name === name);
+  if (!port || codeNames(code).has(name)) return head;
+  const lines = head.split("\n");
+  const at = lines[1]?.startsWith(HEAD_OUT) ? 2 : 1;
+  lines.splice(at, 0, `${name} = ${TYPE_DEFAULT[port.type]}`);
+  return lines.join("\n");
+}
