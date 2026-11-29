@@ -15,7 +15,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
-from test_init import IN, OUT, _set, _setup, ramp_plan
+from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
 
 from custom_components.yaac.const import DOMAIN
 from custom_components.yaac.engine.graph import ValidationError
@@ -63,13 +63,13 @@ async def test_reload_action_survives_an_unload(hass: HomeAssistant) -> None:
 
 async def test_failed_platform_unload_keeps_everything_running(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     mgr.set_enabled("ramp", True)
     with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
         assert not await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.FAILED_UNLOAD
-    assert hass.data[DOMAIN]["manager"] is mgr
+    assert entry.runtime_data.manager is mgr
     assert mgr.get("ramp").status == "running"
     assert "yaac" in hass.data.get("frontend_panels", {})
     entry.mock_state(hass, ConfigEntryState.LOADED)  # clean up: unload for real
@@ -81,7 +81,7 @@ async def test_setup_before_ha_started_waits_for_the_start(hass: HomeAssistant) 
 
     hass.set_state(CoreState.starting)
     entry = await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     assert not mgr.started
     hass.bus.async_fire("homeassistant_started")
     await hass.async_block_till_done()
@@ -95,7 +95,7 @@ async def test_unload_before_ha_started_drops_the_start_listener(hass: HomeAssis
 
     hass.set_state(CoreState.starting)
     entry = await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     assert await hass.config_entries.async_unload(entry.entry_id)
     hass.bus.async_fire("homeassistant_started")
     await hass.async_block_till_done()
@@ -113,7 +113,7 @@ async def test_frontend_hash_without_a_build(hass: HomeAssistant, tmp_path: Any)
 
 async def test_stop_event_stops_the_plans(hass: HomeAssistant) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     mgr.set_enabled("ramp", True)
     hass.bus.async_fire("homeassistant_stop")
@@ -126,7 +126,7 @@ async def test_stop_event_stops_the_plans(hass: HomeAssistant) -> None:
 
 async def _hand_plan(hass: HomeAssistant) -> Any:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     plan = ramp_plan()
     plan["blocks"][1]["hand"] = {
         "OUT": {"on": False, "value": 5, "ha": True},
@@ -140,7 +140,7 @@ async def _hand_plan(hass: HomeAssistant) -> Any:
 
 async def test_hand_value_switch(hass: HomeAssistant) -> None:
     mgr = await _hand_plan(hass)
-    ent = "switch.ramp_r_busy_handwert"
+    ent = "switch.ramp_r_busy_manual_value"
     await hass.services.async_call("switch", "turn_on", {"entity_id": ent}, blocking=True)
     assert hass.states.get(ent).state == "on"
     assert mgr.hand_state("ramp", "r", "BUSY")["value"] is True
@@ -162,7 +162,7 @@ async def test_hand_errors_are_translated(hass: HomeAssistant, error: Exception,
         pytest.raises(HomeAssistantError) as err,
     ):
         await hass.services.async_call(
-            "switch", "turn_on", {"entity_id": "switch.ramp_r_out_hand"}, blocking=True
+            "switch", "turn_on", {"entity_id": "switch.ramp_r_out_manual"}, blocking=True
         )
     assert (err.value.translation_domain, err.value.translation_key) == (DOMAIN, key)
     assert err.value.translation_placeholders["plan"] == "ramp"
@@ -174,7 +174,7 @@ async def test_hand_errors_are_translated(hass: HomeAssistant, error: Exception,
         await hass.services.async_call(
             "number",
             "set_value",
-            {"entity_id": "number.ramp_r_out_handwert", "value": 3},
+            {"entity_id": "number.ramp_r_out_manual_value", "value": 3},
             blocking=True,
         )
 
@@ -186,7 +186,7 @@ async def test_exposure_rename_and_unregistered_removal(hass: HomeAssistant) -> 
     from homeassistant.helpers import entity_registry as er
 
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     plan = ramp_plan()
     plan["blocks"][1]["expose"] = {"OUT": {"name": "YAAC Rampe", "unit": "°C"}}
     mgr.save(plan)
@@ -215,17 +215,7 @@ def test_exposed_mixin_needs_apply() -> None:
 
     info = {"key": "k", "name": "n", "plan_id": "p", "block_id": "b", "port": "OUT"}
     with pytest.raises(NotImplementedError):
-        ExposedMixin(info).apply(1)
-
-
-async def test_load_sensor_without_manager(hass: HomeAssistant) -> None:
-    from custom_components.yaac.sensor import YaacLoadSensor
-
-    entry = await _setup(hass)
-    sensor = YaacLoadSensor(hass, entry)
-    with patch.dict(hass.data, {DOMAIN: {}}):
-        await sensor.async_update()
-    assert sensor.native_value is None
+        ExposedMixin(info, None).apply(1)  # type: ignore[arg-type]
 
 
 # -- HassIO ------------------------------------------------------------------------
@@ -369,7 +359,7 @@ async def test_history_and_samples_from_the_recorder(hass: HomeAssistant) -> Non
 
 async def test_websocket_when_not_loaded(hass: HomeAssistant, hass_ws_client: Any) -> None:
     entry = await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     ws = await hass_ws_client(hass)
     await ws.send_json({"id": 1, "type": "yaac/live/subscribe", "plan_id": "ramp"})
@@ -388,7 +378,7 @@ async def test_websocket_when_not_loaded(hass: HomeAssistant, hass_ws_client: An
 
 async def test_websocket_commands_and_errors(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     state = mgr.save(ramp_plan())
     ws = await hass_ws_client(hass)
 
@@ -444,7 +434,7 @@ async def test_replay_errors_refs_and_forecasts(
 
     monkeypatch.setattr(HassIO, "samples", fake_samples)
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     ws = await hass_ws_client(hass)
 
     async def replay(n: int, **msg: Any) -> dict[str, Any]:

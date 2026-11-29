@@ -1,0 +1,46 @@
+"""Runtime data of the loaded config entry (``entry.runtime_data``)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+
+from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.storage import Store
+
+    from .engine.manager import Manager
+    from .ha_io import HassIO
+
+
+@dataclass
+class YaacData:
+    """Everything the websocket API, the platforms and the actions need."""
+
+    manager: Manager
+    store: Store[dict[str, Any]]
+    io: HassIO
+    persist: Callable[[], None]
+    snippets: list[dict[str, Any]] = field(default_factory=list)
+    builtin_snippets: list[dict[str, Any]] = field(default_factory=list)
+    unsub_start: Callable[[], None] | None = None
+    #: plan ids with an open repair issue
+    issues: set[str] = field(default_factory=set)
+
+
+type YaacConfigEntry = ConfigEntry[YaacData]
+
+
+@callback
+def loaded_data(hass: HomeAssistant) -> YaacData | None:
+    """Runtime data of the loaded YAAC entry (None while none is loaded)."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            data: YaacData = entry.runtime_data
+            return data
+    return None

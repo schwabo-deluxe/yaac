@@ -19,9 +19,10 @@ from .const import (
 )
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant, ServiceCall
     from homeassistant.helpers.typing import ConfigType
+
+    from .data import YaacConfigEntry
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
 try:
@@ -39,56 +40,54 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the ``yaac.reload`` action (it fails with a clear error while not loaded)."""
     from homeassistant.exceptions import ServiceValidationError
 
+    from .data import loaded_data
+
     async def reload_service(_call: ServiceCall) -> None:
-        data = hass.data.get(DOMAIN)
-        if not data:
+        data = loaded_data(hass)
+        if data is None:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
-        stored = await data["store"].async_load() or {}
-        data["manager"].reload(stored.get("plans", []), stored.get("types", []))
+        stored = await data.store.async_load() or {}
+        data.manager.reload(stored.get("plans", []), stored.get("types", []))
 
     hass.services.async_register(DOMAIN, "reload", reload_service)
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:
     """Register panel, websocket API and start the plan manager after HA has started."""
     from homeassistant.components import panel_custom
     from homeassistant.components.http import StaticPathConfig
     from homeassistant.const import EVENT_HOMEASSISTANT_STOP
     from homeassistant.core import CoreState, callback
-    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
     from homeassistant.helpers.storage import Store
     from homeassistant.util import dt as dt_util
 
     from . import websocket
     from .builtin_snippets import load_builtin_snippets
+    from .data import YaacData
     from .engine import calendar
     from .engine.clock import SystemClock
     from .engine.manager import Manager
-    from .exposed import SIGNAL_PLANS_CHANGED
+    from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
+    from .issues import async_sync_issues
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
     stored = await store.async_load() or {}
-    data: dict[str, Any] = {
-        "store": store,
-        "snippets": list(stored.get("snippets", [])),
-        "builtin_snippets": await hass.async_add_executor_job(load_builtin_snippets),
-    }
 
     def persist() -> None:
         store.async_delay_save(
             lambda: {
                 "plans": manager.dump(),
                 "types": manager.dump_types(),
-                "snippets": data["snippets"],
+                "snippets": data.snippets,
                 "last_good": manager.last_good,
             },
             1,
         )
 
-    data["persist"] = persist
     # retained block states (MOVE ...) in their own store: they change often, plans rarely
     retain_store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, f"{STORE_KEY}.retain")
     retained = await retain_store.async_load() or {}
@@ -99,10 +98,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @callback
     def save_later(_plan_id: str) -> None:
         persist()
+        async_sync_issues(hass, data)
         async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
     io = HassIO(hass)
-    data["io"] = io
     manager = Manager(
         SystemClock(),
         io,
@@ -111,32 +110,48 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         on_retain=persist_retained,
         on_types=lambda: save_later(""),
     )
+    data = YaacData(
+        manager=manager,
+        store=store,
+        io=io,
+        persist=persist,
+        snippets=list(stored.get("snippets", [])),
+        builtin_snippets=await hass.async_add_executor_job(load_builtin_snippets),
+    )
+    entry.runtime_data = data
     manager.load(stored.get("plans", []), stored.get("types", []))
     manager.retained = dict(retained.get("plans", {}))
     manager.last_good = dict(stored.get("last_good", {}))
-    data["manager"] = manager
-    hass.data[DOMAIN] = data
 
     @callback
     def start(_event: Any = None) -> None:
-        if hass.data.get(DOMAIN, {}).get("manager") is manager:
-            manager.start()
+        data.unsub_start = None
+        manager.start()
+        async_sync_issues(hass, data)
 
     @callback
     def shutdown(_event: Any) -> None:
         # stop the plans before the final write, so the retained states (timers ...) are stored
-        if hass.data.get(DOMAIN, {}).get("manager") is manager:
-            manager.stop()
+        manager.stop()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown))
 
     if hass.state is CoreState.running:
         start()
     else:
-        data["unsub_start"] = hass.bus.async_listen_once("homeassistant_started", start)
+        data.unsub_start = hass.bus.async_listen_once("homeassistant_started", start)
+        async_sync_issues(hass, data)  # plans that cannot even be loaded
 
     websocket.async_register(hass)
+    async_sync_devices(hass, entry)  # the YAAC device exists before entities link to it
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_sync_devices(hass, entry)  # drop devices of another grouping mode
+
+    @callback
+    def plans_changed() -> None:
+        async_sync_devices(hass, entry)
+
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_PLANS_CHANGED, plans_changed))
     entry.async_on_unload(entry.add_update_listener(_options_updated))
 
     version = await hass.async_add_executor_job(_frontend_hash)
@@ -163,32 +178,35 @@ def _frontend_hash() -> str:
     return hashlib.md5(_FRONTEND.read_bytes()).hexdigest()[:8]  # noqa: S324
 
 
-async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def _options_updated(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Stop all plans and timers, flush the store, remove the panel.
+async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:
+    """Stop all plans and timers, flush the store, remove the panel and the repair issues.
 
     Nothing is torn down when a platform fails to unload (HA then marks the entry as failed
     to unload).
     """
     from homeassistant.components import frontend
 
+    from .issues import async_clear_issues
+
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, PANEL_URL)
-    data = hass.data.pop(DOMAIN, None)
-    if data:
-        if "unsub_start" in data and not data["manager"].started:
-            data["unsub_start"]()
-        data["manager"].stop()
-        await data["store"].async_save(
-            {
-                "plans": data["manager"].dump(),
-                "types": data["manager"].dump_types(),
-                "snippets": data.get("snippets", []),
-                "last_good": data["manager"].last_good,
-            }
-        )
+    data = entry.runtime_data
+    if data.unsub_start is not None:
+        data.unsub_start()
+        data.unsub_start = None
+    data.manager.stop()
+    async_clear_issues(hass, data)
+    await data.store.async_save(
+        {
+            "plans": data.manager.dump(),
+            "types": data.manager.dump_types(),
+            "snippets": data.snippets,
+            "last_good": data.manager.last_good,
+        }
+    )
     return True

@@ -17,7 +17,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Weather forecast block (`FORECAST`):** mean / min / max / median of the hourly history plus the forecast of a weather entity, or of PV forecast sensors (Solcast, Open-Meteo Solar Forecast). Optional solar correction (K per W/m² of forecast irradiance) with separate outputs: `OUT` (with sun), `BASE` (forecast only) and `SUN` (solar offset). Wind direction accepts compass points and is averaged on the circle.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted, running timers (TON/TOF/TP) with a countdown and progress bar. Outputs can be forced (held) and released; forces are not saved.
 - **Online tuning:** in online mode a double click opens a block's properties, input constants can be clicked directly. Changes to logic blocks are applied without restart (timers, ramps and latches keep their state) and saved immediately; I/O blocks restart the plan.
-- **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "MANUAL"). Optionally controllable from HA: `switch` "… Manual" and `number`/`switch` "… Manual value". A force takes precedence over manual mode.
+- **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "MANUAL"). Optionally controllable from HA: `switch` "… manual" and `number`/`switch` "… manual value" (named in the HA language, e.g. "… Hand"/"… Handwert" in German). A force takes precedence over manual mode.
 - **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
 - **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references (one output → many inputs; renaming an output offers to rename its linked inputs too).
@@ -90,7 +90,7 @@ Copy `custom_components/yaac` to `<config>/custom_components/yaac`, restart HA, 
 
 ## Removal
 
-1. Settings → Devices & services → **YAAC** → ⋮ → *Delete*. The panel, the `yaac.*` entities (exposed outputs, manual controls, load sensor) and all running plans are gone; entities the plans wrote to keep their last value.
+1. Settings → Devices & services → **YAAC** → ⋮ → *Delete*. The panel, the YAAC entities and devices (exposed outputs, manual controls, load sensor) and all running plans are gone; entities the plans wrote to keep their last value.
 2. Remove *YAAC* in HACS (or delete `<config>/custom_components/yaac`) and restart Home Assistant.
 
 The plans, block types and snippets stay in `<config>/.storage/yaac.plans` (retained block states in `yaac.plans.retain`), so adding YAAC again brings them back. Export the plans you want to keep, then delete these two files to remove everything.
@@ -98,6 +98,22 @@ The plans, block types and snippets stay in `<config>/.storage/yaac.plans` (reta
 ## Write protection for testing
 
 The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_test_entities`, default: on) lets plans write only to entities whose ID contains `yaac_test_`, e.g. `input_number.yaac_test_out`. Other targets are blocked and shown as a warning on the plan. Turn the option off in the integration options for production use.
+
+## Devices and entity names
+
+YAAC creates one service device **YAAC** with the diagnostic sensor **Compute load** (compute time of all running plans in % of one CPU core; disabled by default for new installations, enable it under the device if you want it). The integration option **"Group exposed entities"** (`expose_device`) decides where the sensors and manual controls of your plans go:
+
+| Option | Device | Friendly name |
+| --- | --- | --- |
+| No device (default) | none | your exposure name, e.g. "Room temperature"; manual controls "Living r OUT manual" |
+| One device per plan | a device named after the plan (linked to YAAC) | "Living Room temperature"; manual controls "Living r OUT manual" |
+| One YAAC device | the YAAC device | "YAAC Room temperature" |
+
+Changing the option keeps unique ids and entity ids (also the ones you renamed); only the device and with it the name prefix change, and devices no longer needed are removed. Entities created later get their entity id from the device name and their own name, as usual in Home Assistant. Manual controls are named in the HA language ("… manual" / "… manual value", German "… Hand" / "… Handwert"); entity ids of existing installations stay as they are.
+
+## Repairs
+
+A plan that stopped with an error shows up under Settings → System → Repairs (severity error), a plan that runs its last working version instead of the saved one as a warning. The message disappears when the current version runs again, or the plan is disabled or deleted.
 
 ## Usage (short)
 
@@ -148,11 +164,11 @@ Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) pub
 ## Troubleshooting and known limitations
 
 - **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log and shown at the warning sign on the canvas; the plan keeps running.
-- **Plan status "Error" or "Last working version":** the saved version failed when it started or while running; the error is shown at the plan. With "Last working version" the previous version keeps running until an edited version runs.
+- **Plan status "Error" or "Last working version":** the saved version failed when it started or while running; the error is shown at the plan and as a repair issue. With "Last working version" the previous version keeps running until an edited version runs.
 - **The panel is missing or outdated:** the panel is for administrators only. After an update, reload the browser page (the panel file is versioned, a stale browser cache can still show the old one for a moment).
 - **A manual control (`switch`/`number`) reports "The manual mode of … could not be changed" or "Plan … does not exist":** the plan or block behind it was removed or the plan is broken; open the plan in the YAAC panel.
 - **Log:** YAAC logs its warnings (failed writes and forecast fetches) under `custom_components.yaac`.
-- **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Rechenlast" shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of the manual controls ("… Hand", "… Handwert") and of the load sensor are German for now. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
+- **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Compute load" (disabled by default) shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of exposed outputs are the ones you give them in the editor and are not translated. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
 
 ## Development
 

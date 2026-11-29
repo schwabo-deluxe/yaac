@@ -1,17 +1,17 @@
-"""Hand-mode controls as switches: "<name> Hand" (on/off) and, for BOOL outputs,
-"<name> Handwert" (the manual value)."""
+"""Hand-mode controls as switches: "<name> manual" (on/off) and, for BOOL outputs,
+"<name> manual value" (the manual value). Names follow the HA language."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
+from .data import YaacConfigEntry
 from .engine.graph import ValidationError
 from .engine.manager import UnknownPlanError
 from .engine.runtime import EngineError
@@ -22,14 +22,17 @@ PARALLEL_UPDATES = 0
 
 
 class _HandBase(ExposedMixin):
-    _attr_icon = "mdi:hand-back-right"
+    """Named by ``translation_key`` with the control's name as placeholder."""
+
+    def _set_name(self, info: dict[str, Any]) -> None:
+        self._attr_translation_placeholders = {"name": info["name"]}
 
     def _hand(self, mgr: Any) -> dict[str, Any]:
         i = self.info
         return mgr.hand_state(i["plan_id"], i["block_id"], i["port"]) or {}
 
     def _set(self, **kw: Any) -> None:
-        mgr = self.hass.data[DOMAIN]["manager"]
+        mgr = self.data.manager
         i = self.info
         where = {"plan": i["plan_id"], "block": i["block_id"], "port": i["port"]}
         try:
@@ -50,6 +53,8 @@ class _HandBase(ExposedMixin):
 
 
 class YaacHandSwitch(_HandBase, SwitchEntity):
+    _attr_translation_key = "hand"
+
     def current(self, mgr: Any) -> Any:
         return bool(self._hand(mgr).get("on", False))
 
@@ -65,7 +70,7 @@ class YaacHandSwitch(_HandBase, SwitchEntity):
 
 
 class YaacHandValueSwitch(_HandBase, SwitchEntity):
-    _attr_icon = "mdi:toggle-switch-outline"
+    _attr_translation_key = "hand_value"
 
     def current(self, mgr: Any) -> Any:
         return bool(self._hand(mgr).get("value") or False)
@@ -82,7 +87,7 @@ class YaacHandValueSwitch(_HandBase, SwitchEntity):
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback
+    hass: HomeAssistant, entry: YaacConfigEntry, add: AddEntitiesCallback
 ) -> None:
     types = ("BOOL", "REAL", "INT")
     setup_platform(hass, entry, add, types, YaacHandSwitch, "hand_controls", ".hand")

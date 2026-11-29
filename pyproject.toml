@@ -25,7 +25,7 @@ files = ["custom_components/yaac/engine", "custom_components/yaac/blocks"]
 
 [[tool.mypy.overrides]]
 # HA layer: checked by the integration tests in .venv-ha, homeassistant is not installed in .venv
-module = ["yaac", "yaac.websocket", "yaac.ha_io", "yaac.config_flow", "custom_components.yaac", "custom_components.yaac.websocket", "custom_components.yaac.ha_io", "custom_components.yaac.config_flow"]
+module = ["yaac", "yaac.websocket", "yaac.ha_io", "yaac.config_flow", "yaac.data", "custom_components.yaac", "custom_components.yaac.websocket", "custom_components.yaac.ha_io", "custom_components.yaac.config_flow", "custom_components.yaac.data"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]

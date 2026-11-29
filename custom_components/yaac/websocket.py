@@ -17,7 +17,7 @@ from .blocks.base import get_block_class
 from .blocks.inout import Forecast, _In
 from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
-from .const import DOMAIN
+from .data import YaacData, loaded_data
 from .engine.composite import TypeDef, interface
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
@@ -31,8 +31,15 @@ LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
 
 
 def _manager(hass: HomeAssistant) -> Manager | None:
-    data = hass.data.get(DOMAIN)
-    return data.get("manager") if data else None
+    data = loaded_data(hass)
+    return data.manager if data else None
+
+
+def _data(hass: HomeAssistant) -> YaacData:
+    """Runtime data inside a ``_guard``ed handler (the manager was found, so it is loaded)."""
+    data = loaded_data(hass)
+    assert data is not None
+    return data
 
 
 def _error(iden: int, code: str, message: str, **extra: Any) -> dict[str, Any]:
@@ -209,7 +216,7 @@ def ws_types_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> 
 
 
 def _snippets(hass: HomeAssistant) -> list[dict[str, Any]]:
-    return hass.data[DOMAIN].setdefault("snippets", [])
+    return _data(hass).snippets
 
 
 @websocket_api.websocket_command({vol.Required("type"): "yaac/snippets/list"})
@@ -217,7 +224,7 @@ def _snippets(hass: HomeAssistant) -> list[dict[str, Any]]:
 @_guard
 def ws_snippets_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     """Built-in templates first, then the user snippets."""
-    conn.send_result(msg["id"], [*hass.data[DOMAIN].get("builtin_snippets", []), *_snippets(hass)])
+    conn.send_result(msg["id"], [*_data(hass).builtin_snippets, *_snippets(hass)])
 
 
 @websocket_api.websocket_command(
@@ -245,8 +252,8 @@ def ws_snippets_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) ->
     items = [s for s in _snippets(hass) if s["id"] != snip["id"]]
     items.append(snip)
     items.sort(key=lambda s: str(s["name"]).lower())
-    hass.data[DOMAIN]["snippets"] = items
-    hass.data[DOMAIN]["persist"]()
+    _data(hass).snippets = items
+    _data(hass).persist()
     conn.send_result(msg["id"], snip)
 
 
@@ -259,8 +266,8 @@ def ws_snippets_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) 
     if is_builtin_id(msg["snippet_id"]):
         conn.send_error(msg["id"], "builtin_snippet", "built-in snippets cannot be deleted")
         return
-    hass.data[DOMAIN]["snippets"] = [s for s in _snippets(hass) if s["id"] != msg["snippet_id"]]
-    hass.data[DOMAIN]["persist"]()
+    _data(hass).snippets = [s for s in _snippets(hass) if s["id"] != msg["snippet_id"]]
+    _data(hass).persist()
     conn.send_result(msg["id"], None)
 
 
@@ -305,7 +312,7 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
     t0, t1 = msg["t0"], msg["t1"]
-    io: HassIO = hass.data[DOMAIN]["io"]
+    io: HassIO = _data(hass).io
     given = {
         bid: [(float(p[0]), p[1]) for p in pts if len(p) == 2] for bid, pts in msg["inputs"].items()
     }

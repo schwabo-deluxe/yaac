@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "sensor": {
+      "load": {
+        "default": "mdi:cpu-64-bit"
+      }
+    },
+    "switch": {
+      "hand": {
+        "default": "mdi:hand-back-right"
+      },
+      "hand_value": {
+        "default": "mdi:toggle-switch-outline"
+      }
+    },
+    "number": {
+      "hand_value": {
+        "default": "mdi:hand-back-right-outline"
+      }
+    }
+  },
+  "services": {
+    "reload": {
+      "service": "mdi:reload"
+    }
+  }
+}

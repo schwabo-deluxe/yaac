@@ -10,7 +10,8 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.yaac.const import CONF_DEV_ONLY, DOMAIN
+from custom_components.yaac.const import CONF_DEV_ONLY, CONF_EXPOSE_DEVICE, DOMAIN
+from custom_components.yaac.data import loaded_data
 from custom_components.yaac.engine.types import PortType
 from custom_components.yaac.ha_io import service_for
 
@@ -19,7 +20,17 @@ OUT = "input_number.yaac_test_out"
 SW = "input_boolean.yaac_test_sw"
 
 
-async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None) -> MockConfigEntry:
+def _mgr(hass: HomeAssistant) -> Any:
+    data = loaded_data(hass)
+    assert data is not None
+    return data.manager
+
+
+async def _setup(
+    hass: HomeAssistant,
+    options: dict[str, Any] | None = None,
+    entry: MockConfigEntry | None = None,
+) -> MockConfigEntry:
     await async_setup_component(hass, "http", {})
     num = {"min": 0, "max": 100, "step": 0.1}
     await async_setup_component(
@@ -28,7 +39,8 @@ async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None) -> 
         {"input_number": {"yaac_test_in": num, "yaac_test_out": num, "real_out": num}},
     )
     await async_setup_component(hass, "input_boolean", {"input_boolean": {"yaac_test_sw": {}}})
-    entry = MockConfigEntry(domain=DOMAIN, options=options or {})
+    if entry is None:
+        entry = MockConfigEntry(domain=DOMAIN, options=options or {})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -118,7 +130,7 @@ async def test_plan_via_websocket_runs(
 
 async def test_live_and_force(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     mgr.set_enabled("ramp", True)
     await _set(hass, IN, 5)
@@ -158,7 +170,7 @@ async def test_live_and_force(hass: HomeAssistant, hass_ws_client: Any) -> None:
 
 async def test_dev_guard_and_persistence(hass: HomeAssistant, hass_storage: dict) -> None:
     entry = await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan(out="input_number.real_out"))
     mgr.set_enabled("ramp", True)
     await _set(hass, IN, 30)
@@ -171,13 +183,13 @@ async def test_dev_guard_and_persistence(hass: HomeAssistant, hass_storage: dict
     hass.config_entries.async_update_entry(entry, options={CONF_DEV_ONLY: False})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.data[DOMAIN]["manager"].get("ramp").status == "running"
+    assert _mgr(hass).get("ramp").status == "running"
     assert float(hass.states.get("input_number.real_out").state) == 30.0
 
 
 async def test_reload_service(hass: HomeAssistant, hass_storage: dict) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))  # flush delayed save
     await hass.async_block_till_done()
@@ -194,13 +206,13 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         result["flow_id"], {CONF_DEV_ONLY: False}
     )
     await hass.async_block_till_done()
-    assert entry.options == {CONF_DEV_ONLY: False}
-    assert hass.data[DOMAIN]["manager"].dev_only is False
+    assert entry.options == {CONF_DEV_ONLY: False, CONF_EXPOSE_DEVICE: "none"}
+    assert _mgr(hass).dev_only is False
 
 
 async def test_bool_output_turns_switch(hass: HomeAssistant) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save({
         "id": "sw",
         "blocks": [
@@ -376,7 +388,7 @@ async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
 
 async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     plan = ramp_plan()
     plan["blocks"][1]["expose"] = {
         "OUT": {"name": "YAAC Rampe", "unit": "°C"},
@@ -406,7 +418,7 @@ async def test_exposed_outputs_as_sensors(hass: HomeAssistant) -> None:
 
 async def test_hand_controls_as_switch_and_number(hass: HomeAssistant) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     plan = ramp_plan()
     plan["blocks"][1]["hand"] = {"OUT": {"on": False, "value": 5, "ha": True}}
     plan["blocks"][1]["hand"]["BUSY"] = {"on": False, "value": None, "ha": True}
@@ -414,23 +426,23 @@ async def test_hand_controls_as_switch_and_number(hass: HomeAssistant) -> None:
     mgr.set_enabled("ramp", True)
     await _set(hass, IN, 42)
     await hass.async_block_till_done()
-    assert hass.states.get("switch.ramp_r_out_hand").state == "off"
-    assert float(hass.states.get("number.ramp_r_out_handwert").state) == 5.0
-    assert hass.states.get("switch.ramp_r_busy_handwert").state == "off"
+    assert hass.states.get("switch.ramp_r_out_manual").state == "off"
+    assert float(hass.states.get("number.ramp_r_out_manual_value").state) == 5.0
+    assert hass.states.get("switch.ramp_r_busy_manual_value").state == "off"
 
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.ramp_r_out_handwert", "value": 17}, True
+        "number", "set_value", {"entity_id": "number.ramp_r_out_manual_value", "value": 17}, True
     )
     await hass.services.async_call(
-        "switch", "turn_on", {"entity_id": "switch.ramp_r_out_hand"}, True
+        "switch", "turn_on", {"entity_id": "switch.ramp_r_out_manual"}, True
     )
     await hass.async_block_till_done()
-    assert hass.states.get("switch.ramp_r_out_hand").state == "on"
+    assert hass.states.get("switch.ramp_r_out_manual").state == "on"
     assert float(hass.states.get(OUT).state) == 17.0
     assert mgr.hand_state("ramp", "r", "OUT") == {"on": True, "value": 17.0, "ha": True}
 
     await hass.services.async_call(
-        "switch", "turn_off", {"entity_id": "switch.ramp_r_out_hand"}, True
+        "switch", "turn_off", {"entity_id": "switch.ramp_r_out_manual"}, True
     )
     await hass.async_block_till_done()
     assert float(hass.states.get(OUT).state) == 42.0
@@ -438,7 +450,7 @@ async def test_hand_controls_as_switch_and_number(hass: HomeAssistant) -> None:
 
 async def test_ws_hand(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     mgr.set_enabled("ramp", True)
     client = await hass_ws_client(hass)
@@ -597,7 +609,7 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
     # block type instances are replayed as their blocks; their outputs keep their names
     from custom_components.yaac.engine.composite import TypeDef
 
-    mgr = hass.data["yaac"]["manager"]
+    mgr = _mgr(hass)
     mgr.types["pass"] = TypeDef.from_dict(
         {
             "id": "pass",
@@ -629,15 +641,30 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
 
 
 async def test_load_sensor_updates_on_the_event_loop(hass: HomeAssistant) -> None:
-    await _setup(hass)
-    mgr = hass.data[DOMAIN]["manager"]
+    from homeassistant.helpers import entity_registry as er
+
+    entry = MockConfigEntry(domain=DOMAIN)
+    # registry entry of an existing installation: enabled, old (German) entity id
+    er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, f"{entry.entry_id}_load", suggested_object_id="yaac_rechenlast"
+    )
+    await _setup(hass, entry=entry)
+    mgr = _mgr(hass)
     mgr.save(ramp_plan())
     mgr.set_enabled("ramp", True)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done()
-    ent = next(
-        e for e in hass.states.async_entity_ids("sensor") if "rechenlast" in e or "load" in e
-    )
-    state = hass.states.get(ent)
+    state = hass.states.get("sensor.yaac_rechenlast")
     assert state is not None and state.state not in ("unknown", "unavailable")
     assert "ramp" in state.attributes["plans"]
+    assert state.attributes["friendly_name"] == "YAAC Compute load"
+
+
+async def test_load_sensor_is_disabled_for_new_installations(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    entry = await _setup(hass)
+    ent = er.async_get(hass).async_get("sensor.yaac_compute_load")
+    assert ent is not None and ent.unique_id == f"{entry.entry_id}_load"
+    assert ent.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get("sensor.yaac_compute_load") is None

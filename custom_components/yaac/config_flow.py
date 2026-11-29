@@ -1,4 +1,4 @@
-"""Config flow (single step) and options (dev write guard)."""
+"""Config flow (single step) and options (dev write guard, device grouping)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,19 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
-from .const import CONF_DEV_ONLY, DOMAIN
+from .const import (
+    CONF_DEV_ONLY,
+    CONF_EXPOSE_DEVICE,
+    DOMAIN,
+    EXPOSE_DEVICE_MODES,
+    EXPOSE_DEVICE_NONE,
+)
 
 
 class YaacConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -31,6 +42,20 @@ class YaacOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_DEV_ONLY, True)
-        schema = vol.Schema({vol.Required(CONF_DEV_ONLY, default=current): bool})
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_DEV_ONLY, default=options.get(CONF_DEV_ONLY, True)): bool,
+                vol.Required(
+                    CONF_EXPOSE_DEVICE,
+                    default=options.get(CONF_EXPOSE_DEVICE, EXPOSE_DEVICE_NONE),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(EXPOSE_DEVICE_MODES),
+                        translation_key=CONF_EXPOSE_DEVICE,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+            }
+        )
         return self.async_show_form(step_id="init", data_schema=schema)

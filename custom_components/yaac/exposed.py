@@ -3,6 +3,11 @@ hand-mode controls (``Manager.hand_controls()``: switch / number).
 
 The set of entities follows the manager (re-synced on every plan change); values are
 polled once per second and written only when they change.
+
+Devices: the service device "YAAC" holds the load sensor. The option ``expose_device``
+puts the exposed entities on no device (default), on one device per plan or on the YAAC
+device; switching keeps unique ids and entity ids, only the device (and with it the
+friendly name prefix) changes.
 """
 
 from __future__ import annotations
@@ -11,35 +16,111 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import DOMAIN
+from .const import (
+    CONF_EXPOSE_DEVICE,
+    DOMAIN,
+    EXPOSE_DEVICE_NONE,
+    EXPOSE_DEVICE_PLAN,
+    EXPOSE_DEVICE_YAAC,
+)
+from .data import YaacConfigEntry, YaacData
 
 SIGNAL_PLANS_CHANGED = f"{DOMAIN}_plans_changed"
 POLL = timedelta(seconds=1)
-
-
-_SUFFIX_NAMES = {".hand": " Hand", ".hand_value": " Handwert"}
+DEVICE_NAME = "YAAC"
 
 
 def unique_id(key: str) -> str:
     return f"{DOMAIN}_{key}"
 
 
+def service_device(entry: YaacConfigEntry) -> DeviceInfo:
+    """The YAAC service device (load sensor; exposed entities in mode ``yaac``)."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=DEVICE_NAME,
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
+def _plan_identifier(entry: YaacConfigEntry, plan_id: str) -> tuple[str, str]:
+    return DOMAIN, f"{entry.entry_id}_plan_{plan_id}"
+
+
+def _plan_name(data: YaacData, plan_id: str) -> str:
+    state = data.manager.plans.get(plan_id)
+    return str((state.data.get("name") if state else "") or plan_id)
+
+
+def device_mode(entry: YaacConfigEntry) -> str:
+    return str(entry.options.get(CONF_EXPOSE_DEVICE, EXPOSE_DEVICE_NONE))
+
+
+def _device_for(entry: YaacConfigEntry, plan_id: str) -> DeviceInfo | None:
+    mode = device_mode(entry)
+    if mode == EXPOSE_DEVICE_YAAC:
+        return service_device(entry)
+    if mode == EXPOSE_DEVICE_PLAN:
+        return DeviceInfo(
+            identifiers={_plan_identifier(entry, plan_id)},
+            name=_plan_name(entry.runtime_data, plan_id),
+            entry_type=DeviceEntryType.SERVICE,
+        )  # linked to the YAAC device by async_sync_devices (via_device_id)
+    return None
+
+
+@callback
+def async_sync_devices(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
+    """Create the YAAC device, rename plan devices, remove devices nothing needs.
+
+    Entities still attached to a removed device (e.g. disabled ones, which are not
+    re-added) are detached first, so their registry entries and entity ids survive.
+    """
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    data = entry.runtime_data
+    yaac = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **service_device(entry))
+    devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+    keep = {yaac.id}
+    if device_mode(entry) == EXPOSE_DEVICE_PLAN:
+        by_identifier = {i: dev for dev in devices for i in dev.identifiers}
+        plans = {e["plan_id"] for e in (*data.manager.exposures(), *data.manager.hand_controls())}
+        for plan_id in plans:
+            dev = by_identifier.get(_plan_identifier(entry, plan_id))
+            if dev is None:
+                continue  # created with its first entity
+            keep.add(dev.id)
+            name = _plan_name(data, plan_id)
+            if (dev.name, dev.via_device_id) != (name, yaac.id):
+                dev_reg.async_update_device(dev.id, name=name, via_device_id=yaac.id)
+    for dev in devices:
+        if dev.id in keep:
+            continue
+        for ent in er.async_entries_for_device(ent_reg, dev.id, include_disabled_entities=True):
+            ent_reg.async_update_entity(ent.entity_id, device_id=None)
+        dev_reg.async_remove_device(dev.id)
+
+
 class ExposedMixin(Entity):
-    """Common part of the exposed sensor entities."""
+    """Common part of the exposed entities (``has_entity_name``: a device prefixes it)."""
 
     _attr_should_poll = False
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
 
-    def __init__(self, info: dict[str, Any]) -> None:
+    def __init__(self, info: dict[str, Any], data: YaacData) -> None:
         self.info = info
+        self.data = data
         self._attr_unique_id = unique_id(info["key"])
-        self._attr_name = info["name"]
+        self._attr_device_info = info.get("device")
+        self._set_name(info)
         self._attr_extra_state_attributes = {
             "plan_id": info["plan_id"],
             "block_id": info["block_id"],
@@ -47,9 +128,13 @@ class ExposedMixin(Entity):
         }
         self._last: Any = ...
 
+    def _set_name(self, info: dict[str, Any]) -> None:
+        """Exposed outputs carry the user's name; hand controls override this."""
+        self._attr_name = info["name"]
+
     def update_info(self, info: dict[str, Any]) -> None:
         self.info = info
-        self._attr_name = info["name"]
+        self._set_name(info)
         self._last = ...  # force a state write
 
     def apply(self, value: Any) -> None:
@@ -64,8 +149,7 @@ class ExposedMixin(Entity):
 
     @callback
     def refresh(self) -> None:
-        mgr = self.hass.data.get(DOMAIN, {}).get("manager")
-        value = None if mgr is None else self.current(mgr)
+        value = self.current(self.data.manager)
         if value == self._last and type(value) is type(self._last):
             return
         self._last = value
@@ -77,7 +161,7 @@ class ExposedMixin(Entity):
 @callback
 def setup_platform(
     hass: HomeAssistant,
-    entry: Any,
+    entry: YaacConfigEntry,
     add: AddEntitiesCallback,
     types: tuple[str, ...],
     factory: Any,
@@ -86,23 +170,22 @@ def setup_platform(
 ) -> None:
     """Keep one kind of entity in sync with ``getattr(manager, source)()``.
 
-    ``suffix`` is appended to the key (unique id) and to the name.
+    ``suffix`` is appended to the key (unique id).
     """
     entities: dict[str, ExposedMixin] = {}
+    data = entry.runtime_data
+    per_plan = device_mode(entry) == EXPOSE_DEVICE_PLAN
+
+    def info_for(e: dict[str, Any]) -> dict[str, Any]:
+        info = {**e, "key": e["key"] + suffix, "device": _device_for(entry, e["plan_id"])}
+        if per_plan and source == "hand_controls":
+            info["name"] = f"{e['block_id']} {e['port']}"  # the device names the plan
+        return info
 
     @callback
     def sync() -> None:
-        mgr = hass.data.get(DOMAIN, {}).get("manager")
-        items = getattr(mgr, source)() if mgr else []
-        wanted = {
-            e["key"] + suffix: {
-                **e,
-                "key": e["key"] + suffix,
-                "name": e["name"] + _SUFFIX_NAMES.get(suffix, ""),
-            }
-            for e in items
-            if e["type"] in types
-        }
+        items = getattr(data.manager, source)()
+        wanted = {e["key"] + suffix: info_for(e) for e in items if e["type"] in types}
         registry = er.async_get(hass)
         for key in [k for k in entities if k not in wanted]:
             ent = entities.pop(key)
@@ -117,7 +200,7 @@ def setup_platform(
                     entities[key].update_info(info)
                     entities[key].refresh()
             else:
-                entities[key] = factory(info)
+                entities[key] = factory(info, data)
                 new.append(entities[key])
         if new:
             add(new)

@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .data import YaacConfigEntry
 from .exposed import ExposedMixin, setup_platform
 
 PARALLEL_UPDATES = 0
@@ -20,6 +20,6 @@ class YaacBinarySensor(ExposedMixin, BinarySensorEntity):
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback
+    hass: HomeAssistant, entry: YaacConfigEntry, add: AddEntitiesCallback
 ) -> None:
     setup_platform(hass, entry, add, ("BOOL",), YaacBinarySensor)

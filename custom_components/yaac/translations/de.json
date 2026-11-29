@@ -1,22 +1,84 @@
 {
   "config": {
-    "step": { "user": { "title": "YAAC", "description": "YAAC – Yet Another Automation Canvas hinzufügen." } },
-    "abort": { "single_instance_allowed": "Es ist nur eine YAAC-Instanz erlaubt." }
+    "step": {
+      "user": {
+        "title": "YAAC",
+        "description": "YAAC – Yet Another Automation Canvas hinzufügen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Es ist nur eine YAAC-Instanz erlaubt."
+    }
   },
   "options": {
     "step": {
       "init": {
         "title": "YAAC",
-        "data": { "dev_only_test_entities": "Nur auf *.yaac_test_*-Entitäten schreiben (Entwicklungsschutz)" }
+        "data": {
+          "dev_only_test_entities": "Nur auf *.yaac_test_*-Entitäten schreiben (Entwicklungsschutz)",
+          "expose_device": "Veröffentlichte Entitäten gruppieren"
+        },
+        "data_description": {
+          "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
+          "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert."
+        }
       }
     }
   },
   "services": {
-    "reload": { "name": "Neu laden", "description": "Alle Pläne neu aus dem Speicher laden." }
+    "reload": {
+      "name": "Neu laden",
+      "description": "Alle Pläne neu aus dem Speicher laden."
+    }
   },
   "exceptions": {
-    "not_loaded": { "message": "YAAC ist nicht geladen. Zuerst die YAAC-Integration hinzufügen oder aktivieren." },
-    "unknown_plan": { "message": "Plan {plan} existiert nicht (mehr), daher kann der Handbetrieb von {block}.{port} nicht geändert werden." },
-    "hand_failed": { "message": "Der Handbetrieb von {block}.{port} in Plan {plan} konnte nicht geändert werden: {error}" }
+    "not_loaded": {
+      "message": "YAAC ist nicht geladen. Zuerst die YAAC-Integration hinzufügen oder aktivieren."
+    },
+    "unknown_plan": {
+      "message": "Plan {plan} existiert nicht (mehr), daher kann der Handbetrieb von {block}.{port} nicht geändert werden."
+    },
+    "hand_failed": {
+      "message": "Der Handbetrieb von {block}.{port} in Plan {plan} konnte nicht geändert werden: {error}"
+    }
+  },
+  "selector": {
+    "expose_device": {
+      "options": {
+        "none": "Kein Gerät",
+        "plan": "Ein Gerät pro Plan",
+        "yaac": "Ein YAAC-Gerät"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "load": {
+        "name": "Rechenlast"
+      }
+    },
+    "switch": {
+      "hand": {
+        "name": "{name} Hand"
+      },
+      "hand_value": {
+        "name": "{name} Handwert"
+      }
+    },
+    "number": {
+      "hand_value": {
+        "name": "{name} Handwert"
+      }
+    }
+  },
+  "issues": {
+    "plan_error": {
+      "title": "YAAC-Plan {plan} wurde mit einem Fehler gestoppt",
+      "description": "Der Plan **{plan}** wurde gestoppt: {error}\n\nÖffne den Plan im YAAC-Panel und korrigiere ihn oder deaktiviere ihn. Diese Meldung verschwindet, sobald der Plan wieder läuft, deaktiviert oder gelöscht wird."
+    },
+    "plan_fallback": {
+      "title": "YAAC-Plan {plan} läuft mit der letzten lauffähigen Version",
+      "description": "Version {rev} des Plans **{plan}** ist fehlgeschlagen: {error}\n\nStattdessen läuft Version {fallback_rev} weiter. Öffne den Plan im YAAC-Panel und korrigiere ihn. Diese Meldung verschwindet, sobald die aktuelle Version läuft oder der Plan deaktiviert oder gelöscht wird."
+    }
   }
 }

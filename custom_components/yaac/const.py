@@ -9,3 +9,9 @@ STATIC_URL = "/yaac_static"
 STORE_KEY = "yaac.plans"
 STORE_VERSION = 1
 CONF_DEV_ONLY = "dev_only_test_entities"
+CONF_EXPOSE_DEVICE = "expose_device"
+#: device grouping of the exposed entities (sensors and manual controls)
+EXPOSE_DEVICE_NONE = "none"
+EXPOSE_DEVICE_PLAN = "plan"
+EXPOSE_DEVICE_YAAC = "yaac"
+EXPOSE_DEVICE_MODES = (EXPOSE_DEVICE_NONE, EXPOSE_DEVICE_PLAN, EXPOSE_DEVICE_YAAC)

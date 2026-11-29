@@ -42,3 +42,53 @@ def test_every_translation_key_in_the_code_has_a_text() -> None:
     for path in BASE.glob("*.py"):
         used |= set(re.findall(r'translation_key="(\w+)"', path.read_text(encoding="utf-8")))
     assert used and used <= known, used - known
+
+
+def _code() -> dict[str, str]:
+    return {p.stem: p.read_text(encoding="utf-8") for p in BASE.glob("*.py")}
+
+
+def test_every_entity_name_and_icon_has_a_text() -> None:
+    strings, icons = _load("strings.json")["entity"], _load("icons.json")["entity"]
+    used: dict[str, set[str]] = {}
+    for platform in ("sensor", "switch", "number"):
+        keys = set(re.findall(r'_attr_translation_key = "(\w+)"', _code()[platform]))
+        if platform == "number":  # the hand value number is named like the hand value switch
+            assert keys == {"hand_value"}
+        used[platform] = keys
+    used["switch"] |= {"hand", "hand_value"}
+    for platform, keys in used.items():
+        assert keys <= set(strings[platform]), platform
+        assert set(icons[platform]) == set(strings[platform]), platform
+    assert {k: set(v) for k, v in strings.items()} == {
+        "sensor": {"load"},
+        "switch": {"hand", "hand_value"},
+        "number": {"hand_value"},
+    }
+    assert "{name}" in strings["switch"]["hand"]["name"]
+
+
+def test_issues_selector_and_options_have_texts() -> None:
+    strings = _load("strings.json")
+    code = _code()
+    assert set(strings["issues"]) == {"plan_error", "plan_fallback"}
+    assert 'f"plan_{state.status}"' in code["issues"]
+    for text in strings["issues"].values():
+        assert set(re.findall(r"\{(\w+)\}", text["description"])) <= {
+            "plan",
+            "error",
+            "rev",
+            "fallback_rev",
+        }
+    modes = set(re.findall(r'EXPOSE_DEVICE_\w+ = "(\w+)"', code["const"]))
+    assert modes == set(strings["selector"]["expose_device"]["options"]) == {"none", "plan", "yaac"}
+    init = strings["options"]["step"]["init"]
+    assert (
+        set(init["data"])
+        == set(init["data_description"])
+        == {
+            "dev_only_test_entities",
+            "expose_device",
+        }
+    )
+    assert set(_load("icons.json")["services"]) == set(strings["services"])

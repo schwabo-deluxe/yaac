@@ -1,22 +1,84 @@
 {
   "config": {
-    "step": { "user": { "title": "YAAC", "description": "Add YAAC – Yet Another Automation Canvas." } },
-    "abort": { "single_instance_allowed": "Only one YAAC instance is allowed." }
+    "step": {
+      "user": {
+        "title": "YAAC",
+        "description": "Add YAAC – Yet Another Automation Canvas."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Only one YAAC instance is allowed."
+    }
   },
   "options": {
     "step": {
       "init": {
         "title": "YAAC",
-        "data": { "dev_only_test_entities": "Only write to *.yaac_test_* entities (development guard)" }
+        "data": {
+          "dev_only_test_entities": "Only write to *.yaac_test_* entities (development guard)",
+          "expose_device": "Group exposed entities"
+        },
+        "data_description": {
+          "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
+          "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are."
+        }
       }
     }
   },
   "services": {
-    "reload": { "name": "Reload", "description": "Reload all plans from storage." }
+    "reload": {
+      "name": "Reload",
+      "description": "Reload all plans from storage."
+    }
   },
   "exceptions": {
-    "not_loaded": { "message": "YAAC is not loaded. Add or enable the YAAC integration first." },
-    "unknown_plan": { "message": "Plan {plan} does not exist (any more), so the manual mode of {block}.{port} cannot be changed." },
-    "hand_failed": { "message": "The manual mode of {block}.{port} in plan {plan} could not be changed: {error}" }
+    "not_loaded": {
+      "message": "YAAC is not loaded. Add or enable the YAAC integration first."
+    },
+    "unknown_plan": {
+      "message": "Plan {plan} does not exist (any more), so the manual mode of {block}.{port} cannot be changed."
+    },
+    "hand_failed": {
+      "message": "The manual mode of {block}.{port} in plan {plan} could not be changed: {error}"
+    }
+  },
+  "selector": {
+    "expose_device": {
+      "options": {
+        "none": "No device",
+        "plan": "One device per plan",
+        "yaac": "One YAAC device"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "load": {
+        "name": "Compute load"
+      }
+    },
+    "switch": {
+      "hand": {
+        "name": "{name} manual"
+      },
+      "hand_value": {
+        "name": "{name} manual value"
+      }
+    },
+    "number": {
+      "hand_value": {
+        "name": "{name} manual value"
+      }
+    }
+  },
+  "issues": {
+    "plan_error": {
+      "title": "YAAC plan {plan} stopped with an error",
+      "description": "The plan **{plan}** stopped: {error}\n\nOpen the plan in the YAAC panel and fix it, or disable it. This message disappears when the plan runs again, is disabled or deleted."
+    },
+    "plan_fallback": {
+      "title": "YAAC plan {plan} runs its last working version",
+      "description": "Version {rev} of the plan **{plan}** failed: {error}\n\nVersion {fallback_rev} keeps running in its place. Open the plan in the YAAC panel and fix it. This message disappears when the current version runs, or the plan is disabled or deleted."
+    }
   }
 }

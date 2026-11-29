@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- Integration option "Group exposed entities": no device (default), one device per plan or one YAAC device for the sensors and manual controls of the plans. Switching keeps unique ids and entity ids; devices no longer needed are removed (entities attached to them, also disabled ones, are kept).
+- Repair issues for plans that stopped with an error (severity error) or run their last working version (warning); they are removed when the current version runs again, the plan is disabled or deleted, or YAAC is unloaded.
+- Service device "YAAC" holding the load sensor; entity icons in `icons.json`.
+
 ### Changed
+- Manual controls are named in the HA language: "… manual" / "… manual value" (German "… Hand" / "… Handwert"); entity ids of existing installations stay the same. New installations get English entity ids (`switch.<name>_manual`, `number.<name>_manual_value`).
+- The load sensor is called "Compute load" ("Rechenlast" in German) and is disabled by default for new installations; existing ones keep their entity id and enabled state.
+- Internal: the runtime data lives in `entry.runtime_data` (`YaacData`) instead of `hass.data`.
 - `yaac.reload` is registered once for the integration and stays available while no entry is loaded; it then fails with a translated "YAAC is not loaded" error instead of being missing.
 - Manual controls (`switch`/`number`) report a translated error when the plan or block behind them no longer exists or the change is refused, instead of an unhandled exception.
 - Unloading the integration only tears it down when all its platforms unloaded; the entity platforms declare `PARALLEL_UPDATES = 0`. YAML configuration of `yaac:` is reported as not supported.
