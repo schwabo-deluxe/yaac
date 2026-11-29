@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { align, chartable, timeTicks, defaultKeys, indexAt, isBoolSeries, liveAt, pickKey, toggleKey, valueAt, writeCount, type Point, type ReplayResult } from "../src/model/trend";
+import { align, chartable, timeTicks, defaultKeys, indexAt, isBoolSeries, liveAt, parseLimit, pickKey, toggleKey, valueAt, writeCount, type Point, type ReplayResult } from "../src/model/trend";
 import type { PlanData } from "../src/model/types";
 
 const plan: PlanData = {
@@ -101,5 +101,13 @@ describe("time axis", () => {
     expect(writeCount(res, "o")).toBe(3);
     expect(writeCount({ ...res, write_counts: { o: 5000 } }, "o")).toBe(5000);
     expect(writeCount(res, "x")).toBe(0);
+  });
+});
+
+describe("parseLimit", () => {
+  it("keeps a known limit and falls back to 20 s", () => {
+    expect(parseLimit("60")).toBe(60);
+    expect(parseLimit(null)).toBe(20);
+    expect(parseLimit("7")).toBe(20);
   });
 });

@@ -29,6 +29,7 @@ from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlan
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.series import HOUR, is_weather
+from .engine.sim import MAX_SECONDS
 from .engine.types import PortType
 from .events import SIGNAL_LOG_ENTRY
 from .ha_io import HassIO
@@ -284,6 +285,8 @@ def ws_snippets_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) 
 # -- backtest ----------------------------------------------------------------
 
 REPLAY_POINTS = 1500
+#: upper bound of the computing time a user can choose for one backtest
+MAX_REPLAY_SECONDS = 600.0
 
 
 @websocket_api.websocket_command(
@@ -296,6 +299,10 @@ REPLAY_POINTS = 1500
         vol.Optional("inputs", default={}): {str: [[vol.Any(int, float, bool, str, None, list)]]},
         vol.Optional("points", default=REPLAY_POINTS): vol.All(int, vol.Range(min=10, max=20000)),
         vol.Optional("keys"): [str],
+        #: longest computing time of the whole request (history sources included), seconds
+        vol.Optional("max_seconds", default=MAX_SECONDS): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=MAX_REPLAY_SECONDS)
+        ),
     }
 )
 @websocket_api.require_admin
@@ -328,11 +335,14 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         bid: [(float(p[0]), p[1]) for p in pts if len(p) == 2] for bid, pts in msg["inputs"].items()
     }
     started = time.monotonic()
-    inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
+    deadline = started + msg["max_seconds"]
+    inputs, missing, assumed = await _replay_inputs(
+        hass, mgr, io, plan, t0, t1, given, {plan.id}, deadline
+    )
     loaded = time.monotonic()
     try:
         res = await hass.async_add_executor_job(
-            replay, plan, inputs, t0, t1, mgr.policy, msg.get("keys"), Budget()
+            replay, plan, inputs, t0, t1, mgr.policy, msg.get("keys"), _budget(deadline)
         )
     except ValidationError as err:  # an unsaved plan is checked only here
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
@@ -357,6 +367,11 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
 
+def _budget(deadline: float) -> Budget:
+    """Budget of one replay: the time left until ``deadline`` (no execution limit)."""
+    return Budget(executions=None, seconds=max(0.0, deadline - time.monotonic()))
+
+
 def _ref_source(mgr: Manager, name: str, skip: set[str]) -> tuple[Plan, str] | None:
     """Saved plan and block id of the REF_OUT that publishes ``name``."""
     for pid, state in mgr.plans.items():
@@ -377,6 +392,7 @@ async def _replay_inputs(
     t1: float,
     given: dict[str, list[tuple[float, Any]]],
     seen: set[str],
+    deadline: float,
 ) -> tuple[dict[str, list[tuple[float, Any]]], list[str], dict[str, str]]:
     """Input series per input block: given > recorder history; page references by replaying
     their source plan; forecasts from the measured values ("perfect foresight")."""
@@ -399,11 +415,11 @@ async def _replay_inputs(
                 missing.append(spec.id)
                 continue
             sub, _, _ = await _replay_inputs(
-                hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}
+                hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}, deadline
             )
             try:
                 res = await hass.async_add_executor_job(
-                    replay, src_plan, sub, t0, t1, mgr.policy, [f"{out_id}.IN"], Budget()
+                    replay, src_plan, sub, t0, t1, mgr.policy, [f"{out_id}.IN"], _budget(deadline)
                 )
             except (ValueError, EngineError):
                 missing.append(spec.id)

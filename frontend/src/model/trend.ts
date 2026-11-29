@@ -35,6 +35,8 @@ export interface ReplayRequest {
   t0: number;
   t1: number;
   points?: number;
+  /** Longest computing time (seconds); the run stops there with ``truncated``. */
+  max_seconds?: number;
 }
 
 /** Time ranges of the backtest (seconds back from now). */
@@ -44,6 +46,16 @@ export const RANGES: { id: string; s: number }[] = [
   { id: "24 h", s: 24 * 3600 },
   { id: "7 d", s: 7 * 24 * 3600 },
 ];
+
+/** Computing time limits of a backtest (seconds) the user can choose; 20 s is the default. */
+export const LIMITS = [5, 20, 60, 180];
+export const DEFAULT_LIMIT = 20;
+
+/** Stored limit, or the default when unknown. */
+export function parseLimit(raw: string | null): number {
+  const n = Number(raw);
+  return LIMITS.includes(n) ? n : DEFAULT_LIMIT;
+}
 
 /** Index of the last point at or before ``t`` (-1 when ``t`` is before the first). */
 export function indexAt(points: Point[], t: number): number {

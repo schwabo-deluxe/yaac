@@ -630,9 +630,12 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
     assert (await ws.receive_json())["error"]["code"] == "replay_failed"
     await ws.send_json(
         {"id": 5, "type": "yaac/replay", "plan": plan, "t0": 1000, "t1": 1100, "keys": ["o.IN"]}
+        | {"max_seconds": 5}
     )
     res = await ws.receive_json()
     assert set(res["result"]["series"]) == {"o.IN"}  # only the requested series
+    await ws.send_json({**msg, "id": 6, "max_seconds": 0.5})  # below the 1 s minimum
+    assert (await ws.receive_json())["error"]["code"] == "invalid_format"
     # block type instances are replayed as their blocks; their outputs keep their names
     from custom_components.yaac.engine.composite import TypeDef
 
@@ -658,7 +661,7 @@ async def test_replay_websocket(hass: HomeAssistant, hass_ws_client: Any, monkey
             {"from": ["u", "b"], "to": [plan["blocks"][-1]["id"], "IN"]},
         ],
     }
-    await ws.send_json({"id": 6, "type": "yaac/replay", "plan": inst, "t0": 1000, "t1": 1100})
+    await ws.send_json({"id": 7, "type": "yaac/replay", "plan": inst, "t0": 1000, "t1": 1100})
     res = await ws.receive_json()
     assert res["success"], res
     assert res["result"]["series"]["u.b"] == [[1000.0, 5.0], [1010.0, 15.0]]

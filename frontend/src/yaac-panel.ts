@@ -18,7 +18,7 @@ import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
-import { RANGES, defaultKeys, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
+import { LIMITS, RANGES, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
@@ -110,6 +110,8 @@ export class YaacPanel extends LitElement {
   @state() private liveVersion = 0;
   /** Backtest mode (phase 9a): the plan replayed on the recorder history, values at the cursor. */
   @state() private backtest: Backtest | null = null;
+  /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
+  @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
   @state() private dropSheet = "";
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
@@ -201,6 +203,7 @@ export class YaacPanel extends LitElement {
       .trend-bar button { padding: 2px 8px; font-size: 12px; }
       .trend-bar button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
       .trend-bar .spacer { flex: 1; }
+      .trend-bar select { font-size: 12px; padding: 1px 2px; }
       .trend-bar .muted { color: var(--yaac-muted); }
       .trend yaac-trend { flex: 1; min-height: 0; padding: 0 8px 4px; }
       .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
@@ -832,18 +835,23 @@ export class YaacPanel extends LitElement {
     this.dialog = null;
     try {
       const plan = ed.model.plan;
-      const result = await this.api!.replay({ plan, t0: t1 - span, t1, points: 1500 });
+      const result = await this.api!.replay({ plan, t0: t1 - span, t1, points: 1500, max_seconds: this.btLimit });
       if (this.backtest !== bt || this.editor !== ed) return;
       const keys = bt.keys.length ? bt.keys.filter((k) => k in result.series) : defaultKeys(plan, result);
       this.backtest = { ...bt, loading: false, result, keys, live: liveAt(result, t1) };
       this.liveVersion++;
       if (result.error) this.notify(`${t("Backtest stopped with an error")}: ${serverText(result.error)}`, "error");
       else if (result.truncated && result.t_end)
-        this.notify(t("Backtest stopped at {time}: computation limit reached, choose a shorter range", { time: this.when(result.t_end) }), "error");
+        this.notify(t("Backtest stopped at {time}: time limit of {s} s reached, choose a longer limit or a shorter range", { time: this.when(result.t_end), s: this.btLimit }), "error");
     } catch (err) {
       if (this.backtest === bt) this.backtest = { ...bt, loading: false };
       this.fail(err);
     }
+  }
+
+  private setLimit(s: number): void {
+    this.btLimit = s;
+    localStorage.setItem("yaac-btlimit", String(s));
   }
 
   private setCursor(tx: number): void {
@@ -889,6 +897,10 @@ export class YaacPanel extends LitElement {
           (r) => html`<button class=${bt.range === r.id ? "on" : ""} ?disabled=${bt.loading} @click=${() => this.goBacktest(r.id)}>${r.id}</button>`,
         )}
         <button title=${t("Run again (current plan state)")} ?disabled=${bt.loading} @click=${() => this.goBacktest()}>${icon("play", 14)}</button>
+        <select title=${t("Longest computing time of a backtest; it stops there and shows how far it got")} ?disabled=${bt.loading}
+          @change=${(e: Event) => this.setLimit(Number((e.target as HTMLSelectElement).value))}>
+          ${LIMITS.map((s) => html`<option value=${s} ?selected=${s === this.btLimit}>${t("max. {s} s", { s })}</option>`)}
+        </select>
         ${bt.loading ? html`<span class="muted">${t("Running…")}</span>` : ""}
         <span class="spacer"></span>
         ${res ? html`<span class="muted" title=${t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${writes || "–"}</span>` : ""}

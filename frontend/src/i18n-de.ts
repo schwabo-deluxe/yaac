@@ -475,8 +475,11 @@ export const DE: Record<string, string> = {
   "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them":
     "Backtest: den Plan auf dem Verlauf seiner Eingänge laufen lassen (es wird nichts geschrieben); Anschlüsse anklicken, um sie im Trend zu zeigen",
   "Backtest stopped with an error": "Backtest mit Fehler abgebrochen",
-  "Backtest stopped at {time}: computation limit reached, choose a shorter range":
-    "Backtest bei {time} beendet: Rechenlimit erreicht, bitte einen kürzeren Zeitraum wählen",
+  "Backtest stopped at {time}: time limit of {s} s reached, choose a longer limit or a shorter range":
+    "Backtest bei {time} beendet: Rechenzeit von {s} s erreicht, bitte mehr Zeit oder einen kürzeren Zeitraum wählen",
+  "Longest computing time of a backtest; it stops there and shows how far it got":
+    "Längste Rechenzeit eines Backtests; er hört dort auf und zeigt, wie weit er gekommen ist",
+  "max. {s} s": "max. {s} s",
   "No values recorded for {key}": "Keine Werte für {key} aufgezeichnet",
   "No history: {ids}": "Kein Verlauf: {ids}",
   "Run again (current plan state)": "Erneut rechnen (aktueller Planstand)",
