@@ -57,6 +57,12 @@ The first three screenshots show the editor in edit mode with the input constant
 
 ![Evening light template](docs/template-evening-light.png)
 
+**Evening dimming and morning light (Python)** – one `PY` block plans the ramps: from sunset it dims from the brightness the light has then down to 5 % at 22:00, from sunrise it goes up to 30 % within 15 min in a color picked with `SEL_DATA`. It reads the brightness back (`IN_REAL` on the light), writes only whole-% changes through `OUT_DATA` (`light.turn_on`), wakes itself once a minute and stops when someone changes the brightness by hand. Settings sit in a `CONST_DATA` block. Example: `examples/light_evening_morning.json`.
+
+![Evening dimming and morning light template](docs/template-evening-morning.png)
+
+![Python code of the ramp](docs/template-evening-morning-code.png)
+
 ### Value precedence
 
 | Priority | Source | saved |

@@ -8,10 +8,10 @@
    "comments": {
     "note": "Funktion: abends ab Sonnenuntergang dimmt die Leuchte gleichmäßig von ihrer dann aktuellen Helligkeit bis 22:00 auf 5 % (die Farbe bleibt). Morgens ab Sonnenaufgang geht sie in 15 min auf 30 % in der gewählten Farbe. Der Python-Baustein PY liest die aktuelle Helligkeit (IN_REAL auf einer Leuchte liefert %, 0 = aus), plant eine gerade Rampe, schreibt nur Änderungen um ganze % über OUT_DATA (light.turn_on mit brightness_pct) und weckt sich einmal pro Minute. Er wirkt nur bei eingeschalteter Leuchte; wird die Helligkeit von Hand verstellt, hört die Rampe bis zum nächsten Einschalten auf.\nEinstellen: Datenkonstante cfg (evening %, until = Uhrzeit, morning %, minutes). Farbe am Morgen: colsel (0 warmweiß, 1 rot, 2 orange, 3 blau), die Farben stehen als Datenkonstanten in colors.\nBraucht \"Python-Bausteine erlauben\" in den YAAC-Optionen. Verdrahten: eigene Leuchte (light.*) in bri und out eintragen.",
     "sun": "Sonne: DAY, RISE (Uhrzeit Sonnenaufgang)",
-    "clock": "Uhrzeit in Stunden (21,5 = 21:30)",
-    "cfg": "evening: Ziel % abends, until: Uhrzeit (22 = 22:00, 21.5 = 21:30), morning: Ziel % morgens, minutes: Dauer der Morgenrampe",
+    "clock": "Uhrzeit in Stunden",
+    "cfg": "Einstellungen: evening %, until (Uhrzeit), morning %, minutes",
     "bri": "Helligkeit jetzt (%, 0 = aus)",
-    "colsel": "Farbe morgens: 0 warmweiß, 1 rot, 2 orange, 3 blau",
+    "colsel": "Farbe morgens 0–3",
     "colors": "Farben als Daten für light.turn_on",
     "ramp": "Abend- und Morgenrampe (Python)",
     "out": "light.turn_on mit brightness_pct (morgens mit Farbe)"
@@ -43,13 +43,13 @@
    "x": 40,
    "y": 190,
    "params": {},
-   "comment": "Time of day in hours (21.5 = 21:30)"
+   "comment": "Time of day in hours"
   },
   {
    "id": "cfg",
    "type": "CONST_DATA",
    "x": 40,
-   "y": 290,
+   "y": 310,
    "params": {
     "value": {
      "evening": 5,
@@ -58,13 +58,13 @@
      "minutes": 15
     }
    },
-   "comment": "evening: target % in the evening, until: hour (22 = 22:00, 21.5 = 21:30), morning: target % in the morning, minutes: morning ramp"
+   "comment": "Settings: evening %, until (hour), morning %, minutes"
   },
   {
    "id": "bri",
    "type": "IN_REAL",
    "x": 40,
-   "y": 390,
+   "y": 410,
    "params": {
     "entity_id": ""
    },
@@ -74,17 +74,17 @@
    "id": "colsel",
    "type": "CONST",
    "x": 40,
-   "y": 490,
+   "y": 530,
    "params": {
     "value": 0
    },
-   "comment": "Morning color: 0 warm white, 1 red, 2 orange, 3 blue"
+   "comment": "Morning color 0–3"
   },
   {
    "id": "colors",
    "type": "SEL_DATA",
-   "x": 260,
-   "y": 490,
+   "x": 300,
+   "y": 530,
    "params": {
     "n_inputs": 5,
     "IN0": {
@@ -120,7 +120,7 @@
    "x": 500,
    "y": 30,
    "params": {
-    "code": "# inputs: day (BOOL), rise (REAL), hour (REAL), cfg (DATA), bri (REAL), color (DATA)   outputs: data (DATA)\n# cfg: evening (target %), until (hour), morning (target %), minutes (morning ramp length).\n# Evening: from sunset, ramp from the brightness the light has then down to 'evening' %, reached at 'until'.\n# Morning: from sunrise, ramp up to 'morning' % within 'minutes', with the chosen color.\n# Only while the light is on. The start brightness is read when a ramp starts (also after\n# switching on or a restart in the middle of the window). If the light differs from what we\n# wrote last (changed by hand), the ramp stops until the light is switched on again.\nevening, until, morning, minutes = cfg[\"evening\"], cfg[\"until\"], cfg[\"morning\"], cfg[\"minutes\"]\ndata = None\nwindow = None\nif not day and 12 <= hour < until:\n    window = (\"evening\", until, min(evening, 100))\nelif day and rise <= hour < rise + minutes / 60:\n    window = (\"morning\", rise + minutes / 60, morning)\nseg = state.get(\"seg\")              # running ramp, survives restarts\nif bri is None:\n    pass                            # light briefly unavailable: keep the ramp, write nothing\nelif bri <= 0:\n    seg = None                      # light off: next switch-on starts fresh\nelif seg is not None and now > seg[\"t1\"] + 120:\n    seg = None                      # ramp is over\nelif seg is None and window is not None:\n    name, end, target = window\n    b0 = bri\n    # never brighter in the evening, never darker in the morning\n    target = min(target, b0) if name == \"evening\" else max(target, b0)\n    seg = {\"name\": name, \"t0\": now, \"t1\": now + (end - hour) * 3600, \"b0\": b0,\n           \"target\": target, \"last\": None, \"tw\": 0, \"hand\": False}\nif seg is not None and bri is not None and not seg[\"hand\"]:\n    if seg[\"last\"] is not None and now - seg[\"tw\"] > 30 and abs(bri - seg[\"last\"]) > 4:\n        seg[\"hand\"] = True          # changed by hand: stop\n    else:\n        t0, t1 = seg[\"t0\"], seg[\"t1\"]\n        f = 1.0 if now >= t1 else (now - t0) / (t1 - t0)\n        pct = round(seg[\"b0\"] + (seg[\"target\"] - seg[\"b0\"]) * f)\n        if pct != seg[\"last\"]:      # write only whole-% changes\n            seg[\"last\"], seg[\"tw\"] = pct, now\n            data = {\"brightness_pct\": pct}\n            if seg[\"name\"] == \"morning\":\n                data.update(color)\n        if now < t1:\n            wake(min(60, t1 - now))  # next step in at most a minute\nstate[\"seg\"] = seg\n",
+    "code": "# inputs: day (BOOL), rise (REAL), hour (REAL), cfg (DATA), bri (REAL), color (DATA)\n# outputs: data (DATA)\n# cfg: evening (target %), until (hour), morning (target %), minutes\n# Evening: from sunset, ramp from the brightness the light has then\n#   down to 'evening' %, reached at 'until' o'clock.\n# Morning: from sunrise, up to 'morning' % within 'minutes', with color.\n# Only while the light is on. If the light differs from what we wrote\n# last (changed by hand), the ramp stops until it is switched on again.\nevening, until = cfg[\"evening\"], cfg[\"until\"]\nmorning, minutes = cfg[\"morning\"], cfg[\"minutes\"]\ndata = None\nwindow = None\nif not day and 12 <= hour < until:\n    window = (\"evening\", until, min(evening, 100))\nelif day and rise <= hour < rise + minutes / 60:\n    window = (\"morning\", rise + minutes / 60, morning)\nseg = state.get(\"seg\")              # running ramp, survives restarts\nif bri is None:\n    pass                            # briefly unavailable: keep the ramp\nelif bri <= 0:\n    seg = None                      # light off: next switch-on starts fresh\nelif seg is not None and now > seg[\"t1\"] + 120:\n    seg = None                      # ramp is over\nelif seg is None and window is not None:\n    name, end, target = window\n    b0 = bri\n    # never brighter in the evening, never darker in the morning\n    target = min(target, b0) if name == \"evening\" else max(target, b0)\n    seg = {\"name\": name, \"t0\": now, \"t1\": now + (end - hour) * 3600, \"b0\": b0,\n           \"target\": target, \"last\": None, \"tw\": 0, \"hand\": False}\nif seg is not None and bri is not None and not seg[\"hand\"]:\n    last = seg[\"last\"]\n    if last is not None and now - seg[\"tw\"] > 30 and abs(bri - last) > 4:\n        seg[\"hand\"] = True          # changed by hand: stop\n    else:\n        t0, t1 = seg[\"t0\"], seg[\"t1\"]\n        f = 1.0 if now >= t1 else (now - t0) / (t1 - t0)\n        pct = round(seg[\"b0\"] + (seg[\"target\"] - seg[\"b0\"]) * f)\n        if pct != seg[\"last\"]:      # write only whole-% changes\n            seg[\"last\"], seg[\"tw\"] = pct, now\n            data = {\"brightness_pct\": pct}\n            if seg[\"name\"] == \"morning\":\n                data.update(color)\n        if now < t1:\n            wake(min(60, t1 - now))  # next step in at most a minute\nstate[\"seg\"] = seg\n",
     "ports": {
      "in": [
       {

@@ -30,13 +30,13 @@
         "x": 40,
         "y": 190,
         "params": {},
-        "comment": "Time of day in hours (21.5 = 21:30)"
+        "comment": "Time of day in hours"
       },
       {
         "id": "cfg",
         "type": "CONST_DATA",
         "x": 40,
-        "y": 290,
+        "y": 310,
         "params": {
           "value": {
             "evening": 5,
@@ -45,13 +45,13 @@
             "minutes": 15
           }
         },
-        "comment": "evening: target % in the evening, until: hour (22 = 22:00, 21.5 = 21:30), morning: target % in the morning, minutes: morning ramp"
+        "comment": "Settings: evening %, until (hour), morning %, minutes"
       },
       {
         "id": "bri",
         "type": "IN_REAL",
         "x": 40,
-        "y": 390,
+        "y": 410,
         "params": {
           "entity_id": "light.yaac_test_lamp"
         },
@@ -61,17 +61,17 @@
         "id": "colsel",
         "type": "CONST",
         "x": 40,
-        "y": 490,
+        "y": 530,
         "params": {
           "value": 0
         },
-        "comment": "Morning color: 0 warm white, 1 red, 2 orange, 3 blue"
+        "comment": "Morning color 0–3"
       },
       {
         "id": "colors",
         "type": "SEL_DATA",
-        "x": 260,
-        "y": 490,
+        "x": 300,
+        "y": 530,
         "params": {
           "n_inputs": 5,
           "IN0": {
@@ -108,14 +108,16 @@
         "y": 30,
         "params": {
           "code": [
-            "# inputs: day (BOOL), rise (REAL), hour (REAL), cfg (DATA), bri (REAL), color (DATA)   outputs: data (DATA)",
-            "# cfg: evening (target %), until (hour), morning (target %), minutes (morning ramp length).",
-            "# Evening: from sunset, ramp from the brightness the light has then down to 'evening' %, reached at 'until'.",
-            "# Morning: from sunrise, ramp up to 'morning' % within 'minutes', with the chosen color.",
-            "# Only while the light is on. The start brightness is read when a ramp starts (also after",
-            "# switching on or a restart in the middle of the window). If the light differs from what we",
-            "# wrote last (changed by hand), the ramp stops until the light is switched on again.",
-            "evening, until, morning, minutes = cfg[\"evening\"], cfg[\"until\"], cfg[\"morning\"], cfg[\"minutes\"]",
+            "# inputs: day (BOOL), rise (REAL), hour (REAL), cfg (DATA), bri (REAL), color (DATA)",
+            "# outputs: data (DATA)",
+            "# cfg: evening (target %), until (hour), morning (target %), minutes",
+            "# Evening: from sunset, ramp from the brightness the light has then",
+            "#   down to 'evening' %, reached at 'until' o'clock.",
+            "# Morning: from sunrise, up to 'morning' % within 'minutes', with color.",
+            "# Only while the light is on. If the light differs from what we wrote",
+            "# last (changed by hand), the ramp stops until it is switched on again.",
+            "evening, until = cfg[\"evening\"], cfg[\"until\"]",
+            "morning, minutes = cfg[\"morning\"], cfg[\"minutes\"]",
             "data = None",
             "window = None",
             "if not day and 12 <= hour < until:",
@@ -124,7 +126,7 @@
             "    window = (\"morning\", rise + minutes / 60, morning)",
             "seg = state.get(\"seg\")              # running ramp, survives restarts",
             "if bri is None:",
-            "    pass                            # light briefly unavailable: keep the ramp, write nothing",
+            "    pass                            # briefly unavailable: keep the ramp",
             "elif bri <= 0:",
             "    seg = None                      # light off: next switch-on starts fresh",
             "elif seg is not None and now > seg[\"t1\"] + 120:",
@@ -137,7 +139,8 @@
             "    seg = {\"name\": name, \"t0\": now, \"t1\": now + (end - hour) * 3600, \"b0\": b0,",
             "           \"target\": target, \"last\": None, \"tw\": 0, \"hand\": False}",
             "if seg is not None and bri is not None and not seg[\"hand\"]:",
-            "    if seg[\"last\"] is not None and now - seg[\"tw\"] > 30 and abs(bri - seg[\"last\"]) > 4:",
+            "    last = seg[\"last\"]",
+            "    if last is not None and now - seg[\"tw\"] > 30 and abs(bri - last) > 4:",
             "        seg[\"hand\"] = True          # changed by hand: stop",
             "    else:",
             "        t0, t1 = seg[\"t0\"], seg[\"t1\"]",
