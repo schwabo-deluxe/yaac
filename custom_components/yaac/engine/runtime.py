@@ -131,6 +131,7 @@ class Runtime:
         self.changed: set[tuple[str, str]] | None = None
         self.status: dict[str, str] = {}
         self._delayed: dict[tuple[str, str], Value] = {}
+        self._sources: dict[str, list[tuple[str, Any, Value, tuple[str, str] | None, bool]]] = {}
         self._last_exec: dict[str, float] = {}
         self._last_out: dict[str, Value] = {}
         self._timers: dict[str, Timer] = {}
@@ -250,6 +251,7 @@ class Runtime:
             raw = params.get(port, cls.input_defaults.get(port))
             consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
         self._consts[block_id] = consts
+        self._sources.pop(block_id, None)  # constants changed
         self._run({block_id})
 
     @property
@@ -320,19 +322,24 @@ class Runtime:
         return True
 
     def _gather(self, bid: str) -> dict[str, Value]:
-        block = self.blocks[bid]
+        sources = self._sources.get(bid)
+        if sources is None:  # per block: (port, type, constant or None, value key, delayed)
+            sources = self._sources[bid] = []
+            for port, ptype in self.blocks[bid].in_ports.items():
+                drv = self._driver.get((bid, port))
+                if drv is None:
+                    sources.append((port, ptype, self._consts[bid][port], None, False))
+                elif drv[2]:
+                    sources.append((port, ptype, None, (bid, port), True))
+                else:
+                    sources.append((port, ptype, None, (drv[0], drv[1]), False))
+        values, delayed = self.values, self._delayed
         inp: dict[str, Value] = {}
-        for port, ptype in block.in_ports.items():
-            drv = self._driver.get((bid, port))
-            if drv is None:
-                inp[port] = self._consts[bid][port]
-                continue
-            src, src_port, delay = drv
-            if delay:
-                value = self._delayed[(bid, port)]
+        for port, ptype, const, key, delay in sources:
+            if key is None:
+                inp[port] = const
             else:
-                value = self.values.get((src, src_port))
-            inp[port] = coerce(ptype, value)
+                inp[port] = coerce(ptype, delayed[key] if delay else values.get(key))
         for port in self._neg[bid]:
             if inp[port] is not None:
                 inp[port] = not inp[port]
@@ -341,6 +348,8 @@ class Runtime:
     def _execute(self, bid: str) -> dict[str, Value]:
         self.executions += 1
         out = self._compute(bid)
+        if not self._forces and not self._hand:
+            return out
         for port in out:
             if (bid, port) in self._forces:
                 out[port] = self._forces[(bid, port)]
@@ -355,12 +364,11 @@ class Runtime:
         now = self.clock.now()
         dt = now - self._last_exec.get(bid, now)
         self._last_exec[bid] = now
-        invalid: dict[str, Value] = {p: None for p in block.out_ports}
-        if not cls.handles_invalid and any(v is None for v in inp.values()):
+        if not cls.handles_invalid and None in inp.values():
             self.status[bid] = "invalid"
             if self.errors:
                 self.errors.pop(bid, None)
-            return invalid
+            return dict.fromkeys(block.out_ports)
         try:
             raw = block.execute(inp, dt)
             out = {p: coerce(t, raw.get(p)) for p, t in block.out_ports.items()}
@@ -373,16 +381,16 @@ class Runtime:
                     self._on_block_error(bid, text)
             self.status[bid] = "error"
             self.errors[bid] = text
-            return invalid
+            return dict.fromkeys(block.out_ports)
         if self.errors:
             self.errors.pop(bid, None)
-        if self.retains(bid):
+        if self._on_state is not None and self.retains(bid):
             st = block.get_state()
             if self._last_state.get(bid) != st:
                 self._last_state[bid] = st
                 if self._on_state is not None:
                     self._on_state(bid, st)
-        self.status[bid] = "invalid" if any(v is None for v in out.values()) else "ok"
+        self.status[bid] = "invalid" if None in out.values() else "ok"
         if cls.is_output:
             self._emit_output(bid, inp["IN"])
         return out
