@@ -383,4 +383,22 @@ describe("acceptance: save and reload through the mock is identical", () => {
     const again = new Editor(loaded, cat);
     expect(again.model.toJSON()).toEqual(expected);
   });
+
+  it("online click selection: one block, shift toggles, canvas clears", () => {
+    const ed = new Editor(plan(), cat);
+    let n = 0;
+    ed.onChange(() => n++);
+    ed.viewSelect("a");
+    ed.viewSelect("n");
+    expect(ed.selection.list()).toEqual(["n"]);
+    ed.viewSelect("a", true);
+    expect(ed.selection.list().sort()).toEqual(["a", "n"]);
+    ed.viewSelect("a", true);
+    expect(ed.selection.list()).toEqual(["n"]);
+    ed.viewSelect(null);
+    expect(ed.selection.size).toBe(0);
+    const before = n;
+    ed.viewSelect(null);
+    expect(n).toBe(before);
+  });
 });

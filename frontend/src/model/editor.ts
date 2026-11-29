@@ -698,6 +698,17 @@ export class Editor {
 
   // -- pointer -------------------------------------------------------------------
 
+  /** Online: a click on a block selects it (shift/ctrl toggles), on the canvas clears the
+   *  selection; it only highlights the block's wires, nothing can be edited. */
+  viewSelect(id: string | null, additive = false): void {
+    if (id === null) {
+      if (!this.selection.size) return;
+      this.selection.clear();
+    } else if (additive) this.selection.click(id, true);
+    else this.selection.set([id]);
+    this.emit();
+  }
+
   pointerDown(target: Target, p: Point, mod: Modifiers = {}): void {
     this.hint = "";
     this.quickAdd = null;

@@ -384,7 +384,8 @@ export class YaacCanvas extends LitElement {
           return;
         }
         this.lastPortClick = { key, t: now };
-      }
+        this.editor.viewSelect(target.id, e.shiftKey || e.ctrlKey || e.metaKey);
+      } else if (target.kind === "canvas" && e.button === 0) this.editor.viewSelect(null);
       this.classList.add("panning");
       this.editor.pointerDown({ kind: "canvas" }, this.local(e), { shift: false, ctrl: false, alt: false, pan: true });
       return;
