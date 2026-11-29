@@ -6,7 +6,7 @@
 - Engine groundwork for reusable block types (not in the editor yet): a plan block `USER:<type>` is expanded into the blocks of its type before it runs, with inner ids `<block>/<inner>`; values, force, hand values and exposures work on its ports, the last working version keeps the types it ran with, and the backtest expands it too.
 
 ### Fixed
-- Arrange: clicking on after the last variant kept cycling only the first round; from the second round every variant counted as a duplicate of itself and Arrange got stuck at 1/1 until a reload.
+- Arrange: after the last variant, clicking again got stuck at 1/1 until a reload (from the second round every variant counted as a duplicate of itself); it now keeps cycling through all variants.
 
 ## [0.13.0] – 2026-11-28
 
