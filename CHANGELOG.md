@@ -11,6 +11,7 @@
 
 ### Changed
 - README: new screenshots of the editor and the window, manual override and sun shading templates with the current wire routing (no wires on top of each other).
+- Library: long block, block type and snippet names wrap instead of being cut off.
 
 ### Fixed
 - Arrange: after the last variant, clicking again got stuck at 1/1 until a reload (from the second round every variant counted as a duplicate of itself); it now keeps cycling through all variants.

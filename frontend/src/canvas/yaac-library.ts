@@ -89,11 +89,10 @@ export class YaacLibrary extends LitElement {
     .sym { flex: 0 0 auto; display: grid; place-items: center; min-width: 34px; height: 26px; padding: 0 4px;
       box-sizing: border-box; border-radius: 7px; color: #fff; font-size: 11px; font-weight: 600; }
     .text { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-    .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .type { font-size: 10.5px; color: var(--yaac-muted); }
+    .name { overflow-wrap: anywhere; }
+    .type { font-size: 10.5px; color: var(--yaac-muted); overflow-wrap: anywhere; }
     .snipsym { background: var(--yaac-surface-2); color: var(--yaac-text); border: 1px dashed var(--yaac-muted); }
     .snipsym.tpl { border-style: solid; border-color: var(--yaac-accent); }
-    .snip .type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .item .del { margin-left: auto; padding: 0 6px; border-radius: 6px; opacity: 0; color: var(--yaac-muted); cursor: pointer; }
     .item:hover .del { opacity: 1; }
     .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
