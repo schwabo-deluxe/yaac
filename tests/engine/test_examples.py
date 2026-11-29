@@ -10,7 +10,7 @@ import pytest
 from custom_components.yaac.blocks import get_block_class
 from custom_components.yaac.blocks.base import N_INPUTS
 from custom_components.yaac.engine.composite import TypeDef, expand, validate_type
-from custom_components.yaac.engine.graph import Plan, validate
+from custom_components.yaac.engine.graph import Plan, migrate, validate
 
 EXAMPLES = sorted((Path(__file__).parents[2] / "examples").glob("*.json"))
 
@@ -24,7 +24,7 @@ def test_example_is_valid_and_explained(path: Path) -> None:
     types = {t["id"]: TypeDef.from_dict(t) for t in data.get("types", [])}
     for t in types.values():
         assert validate_type(t, types) == [], t.id
-    plan = Plan.from_dict(raw)
+    plan = Plan.from_dict(migrate(dict(raw)))  # code may be a list of lines
     assert validate(expand(plan, types).flat) == []
     notes = [b for b in raw["blocks"] if b["type"] == "NOTE"]
     assert notes and len(notes[0].get("comment", "")) > 100, "example needs a note on how it works"

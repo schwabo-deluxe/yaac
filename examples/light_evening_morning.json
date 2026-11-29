@@ -1,0 +1,291 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_light_evening_morning",
+    "name": "Example: evening dimming and morning light (Python)",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -170,
+        "params": {
+          "width": 760
+        },
+        "comment": "How it works: in the evening, from sunset, the light dims evenly from the brightness it has then down to 5 % at 22:00 (its color stays). In the morning, from sunrise, it goes up to 30 % within 15 min in the chosen color. The Python block PY reads the current brightness (IN_REAL on a light gives % with 0 = off), plans a straight ramp, writes only whole-% changes through OUT_DATA (light.turn_on with brightness_pct) and wakes itself once a minute. It only acts while the light is on; if someone changes the brightness by hand, the ramp stops until the light is switched on again.\nSettings: the data constant cfg (evening %, until = hour, morning %, minutes). Color for the morning: colsel (0 warm white, 1 red, 2 orange, 3 blue), the colors are data constants in colors.\nNeeds \"Allow Python code blocks\" in the YAAC options. Wire: enter your light (light.*) in bri and out."
+      },
+      {
+        "id": "sun",
+        "type": "SUN",
+        "x": 40,
+        "y": 30,
+        "params": {},
+        "comment": "Sun: DAY, RISE (hour of sunrise)"
+      },
+      {
+        "id": "clock",
+        "type": "CLOCK",
+        "x": 40,
+        "y": 190,
+        "params": {},
+        "comment": "Time of day in hours (21.5 = 21:30)"
+      },
+      {
+        "id": "cfg",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 290,
+        "params": {
+          "value": {
+            "evening": 5,
+            "until": 22,
+            "morning": 30,
+            "minutes": 15
+          }
+        },
+        "comment": "evening: target % in the evening, until: hour (22 = 22:00, 21.5 = 21:30), morning: target % in the morning, minutes: morning ramp"
+      },
+      {
+        "id": "bri",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 390,
+        "params": {
+          "entity_id": "light.yaac_test_lamp"
+        },
+        "comment": "Brightness now (%, 0 = off)"
+      },
+      {
+        "id": "colsel",
+        "type": "CONST",
+        "x": 40,
+        "y": 490,
+        "params": {
+          "value": 0
+        },
+        "comment": "Morning color: 0 warm white, 1 red, 2 orange, 3 blue"
+      },
+      {
+        "id": "colors",
+        "type": "SEL_DATA",
+        "x": 260,
+        "y": 490,
+        "params": {
+          "n_inputs": 5,
+          "IN0": {
+            "color_temp_kelvin": 2700
+          },
+          "IN1": {
+            "rgb_color": [
+              255,
+              0,
+              0
+            ]
+          },
+          "IN2": {
+            "rgb_color": [
+              255,
+              120,
+              0
+            ]
+          },
+          "IN3": {
+            "rgb_color": [
+              40,
+              60,
+              255
+            ]
+          }
+        },
+        "comment": "Colors as light.turn_on data"
+      },
+      {
+        "id": "ramp",
+        "type": "PY",
+        "x": 500,
+        "y": 30,
+        "params": {
+          "code": [
+            "# inputs: day (BOOL), rise (REAL), hour (REAL), cfg (DATA), bri (REAL), color (DATA)   outputs: data (DATA)",
+            "# cfg: evening (target %), until (hour), morning (target %), minutes (morning ramp length).",
+            "# Evening: from sunset, ramp from the brightness the light has then down to 'evening' %, reached at 'until'.",
+            "# Morning: from sunrise, ramp up to 'morning' % within 'minutes', with the chosen color.",
+            "# Only while the light is on. The start brightness is read when a ramp starts (also after",
+            "# switching on or a restart in the middle of the window). If the light differs from what we",
+            "# wrote last (changed by hand), the ramp stops until the light is switched on again.",
+            "evening, until, morning, minutes = cfg[\"evening\"], cfg[\"until\"], cfg[\"morning\"], cfg[\"minutes\"]",
+            "data = None",
+            "window = None",
+            "if not day and 12 <= hour < until:",
+            "    window = (\"evening\", until, min(evening, 100))",
+            "elif day and rise <= hour < rise + minutes / 60:",
+            "    window = (\"morning\", rise + minutes / 60, morning)",
+            "seg = state.get(\"seg\")              # running ramp, survives restarts",
+            "if bri is None:",
+            "    pass                            # light briefly unavailable: keep the ramp, write nothing",
+            "elif bri <= 0:",
+            "    seg = None                      # light off: next switch-on starts fresh",
+            "elif seg is not None and now > seg[\"t1\"] + 120:",
+            "    seg = None                      # ramp is over",
+            "elif seg is None and window is not None:",
+            "    name, end, target = window",
+            "    b0 = bri",
+            "    # never brighter in the evening, never darker in the morning",
+            "    target = min(target, b0) if name == \"evening\" else max(target, b0)",
+            "    seg = {\"name\": name, \"t0\": now, \"t1\": now + (end - hour) * 3600, \"b0\": b0,",
+            "           \"target\": target, \"last\": None, \"tw\": 0, \"hand\": False}",
+            "if seg is not None and bri is not None and not seg[\"hand\"]:",
+            "    if seg[\"last\"] is not None and now - seg[\"tw\"] > 30 and abs(bri - seg[\"last\"]) > 4:",
+            "        seg[\"hand\"] = True          # changed by hand: stop",
+            "    else:",
+            "        t0, t1 = seg[\"t0\"], seg[\"t1\"]",
+            "        f = 1.0 if now >= t1 else (now - t0) / (t1 - t0)",
+            "        pct = round(seg[\"b0\"] + (seg[\"target\"] - seg[\"b0\"]) * f)",
+            "        if pct != seg[\"last\"]:      # write only whole-% changes",
+            "            seg[\"last\"], seg[\"tw\"] = pct, now",
+            "            data = {\"brightness_pct\": pct}",
+            "            if seg[\"name\"] == \"morning\":",
+            "                data.update(color)",
+            "        if now < t1:",
+            "            wake(min(60, t1 - now))  # next step in at most a minute",
+            "state[\"seg\"] = seg",
+            ""
+          ],
+          "ports": {
+            "in": [
+              {
+                "name": "day",
+                "type": "BOOL"
+              },
+              {
+                "name": "rise",
+                "type": "REAL"
+              },
+              {
+                "name": "hour",
+                "type": "REAL"
+              },
+              {
+                "name": "cfg",
+                "type": "DATA"
+              },
+              {
+                "name": "bri",
+                "type": "REAL",
+                "invalid": "none"
+              },
+              {
+                "name": "color",
+                "type": "DATA"
+              }
+            ],
+            "out": [
+              {
+                "name": "data",
+                "type": "DATA"
+              }
+            ]
+          }
+        },
+        "comment": "Evening and morning ramp (Python)"
+      },
+      {
+        "id": "out",
+        "type": "OUT_DATA",
+        "x": 760,
+        "y": 30,
+        "params": {
+          "entity_id": "light.yaac_test_lamp",
+          "service": "light.turn_on",
+          "min_interval_s": 10
+        },
+        "comment": "light.turn_on with brightness_pct (and color in the morning)"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "sun",
+          "DAY"
+        ],
+        "to": [
+          "ramp",
+          "day"
+        ]
+      },
+      {
+        "from": [
+          "sun",
+          "RISE"
+        ],
+        "to": [
+          "ramp",
+          "rise"
+        ]
+      },
+      {
+        "from": [
+          "clock",
+          "HOUR"
+        ],
+        "to": [
+          "ramp",
+          "hour"
+        ]
+      },
+      {
+        "from": [
+          "cfg",
+          "OUT"
+        ],
+        "to": [
+          "ramp",
+          "cfg"
+        ]
+      },
+      {
+        "from": [
+          "bri",
+          "OUT"
+        ],
+        "to": [
+          "ramp",
+          "bri"
+        ]
+      },
+      {
+        "from": [
+          "colsel",
+          "OUT"
+        ],
+        "to": [
+          "colors",
+          "K"
+        ]
+      },
+      {
+        "from": [
+          "colors",
+          "OUT"
+        ],
+        "to": [
+          "ramp",
+          "color"
+        ]
+      },
+      {
+        "from": [
+          "ramp",
+          "data"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      }
+    ],
+    "version": 3
+  }
+}

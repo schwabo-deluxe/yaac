@@ -5,6 +5,7 @@ import { Editor } from "../src/model/editor";
 import { countMissingEntities, missingEntity } from "../src/model/params";
 import { catalogMap } from "../src/model/plan-model";
 import { emptyPlan } from "../src/model/types";
+import { entryOf } from "../src/model/code-block";
 
 const cat = catalogMap(CATALOG);
 
@@ -25,7 +26,9 @@ describe("built-in templates", () => {
       for (const b of s.blocks) expect(cat.has(b.type), `${s.id}/${b.type}`).toBe(true);
       const byId = new Map(s.blocks.map((b) => [b.id, b]));
       for (const w of s.wires) {
-        expect(cat.get(byId.get(w.from[0])!.type)!.outputs, `${s.id} ${w.from}`).toHaveProperty(w.from[1]);
+        const src = byId.get(w.from[0])!;
+        const entry = entryOf(cat, src)!; // PY: ports from its params
+        expect(entry.outputs, `${s.id} ${w.from}`).toHaveProperty(w.from[1]);
       }
     }
   });

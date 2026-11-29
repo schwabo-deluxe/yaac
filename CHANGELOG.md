@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Example `light_evening_morning.json` and template "Evening dimming from the current brightness, morning light (Python)": from sunset the light dims from its current brightness to 5 % at 22:00, from sunrise up to 30 % in 15 min with a chosen color; stops when the light is changed by hand.
 - The block library on the left can be collapsed to a narrow strip like the plan navigator (« / »), remembered in the browser.
 
 ## [0.17.0] – 2026-11-29

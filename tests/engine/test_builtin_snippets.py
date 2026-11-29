@@ -47,6 +47,7 @@ def test_builtins_present() -> None:
             "light_evening_dim",
             "light_wake_up",
             "light_motion_night",
+            "light_sun_dim",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -364,3 +365,51 @@ def test_light_manual_override_fading_is_no_manual_change(berlin: None) -> None:
     follow(rt, clock, at(2026, 11, 30, 22, 20), lag=2.0)
     assert rt.get_output("hold", "Q1") is False
     assert rt.get_output("ramp") == 0
+
+
+def test_light_sun_dim(berlin: None) -> None:
+    """Evening: ramp from the brightness at sunset to 5 % at 22:00; manual change stops it;
+    morning: 30 % with the color within 15 min after sunrise."""
+    from custom_components.yaac.engine.types import CodePolicy
+
+    snip = SNIPPETS["builtin_light_sun_dim"]
+    writes: list[Any] = []
+    t0 = at(2026, 11, 29, 18, 0)  # after sunset
+    clock = FakeClock(t0)
+    rt = Runtime(
+        as_plan(snip),
+        clock,
+        lambda bid, v: writes.append(v) if v is not None else None,  # None = nothing new
+        policy=CodePolicy(code=True),
+    )
+    rt.start()
+
+    def follow() -> None:  # the light reports what we wrote
+        if writes:
+            rt.set_input("bri", float(writes[-1]["brightness_pct"]))
+
+    rt.set_input("bri", 85.0)
+    assert writes[-1] == {"brightness_pct": 85}
+    for _ in range(120):  # two hours, a step per minute at most
+        clock.advance(60)
+        follow()
+    assert 44 <= writes[-1]["brightness_pct"] <= 46  # half way: 85 → 5 over 4 h
+    n = len(writes)
+    rt.set_input("bri", 70.0)  # turned up by hand
+    clock.advance(600)
+    assert len(writes) == n  # ramp stopped
+    rt.set_input("bri", 0.0)  # off
+    rt.set_input("bri", 70.0)  # on again: new ramp from 70
+    for _ in range(130):
+        clock.advance(60)
+        follow()
+    assert writes[-1]["brightness_pct"] == 5  # reached at 22:00
+    clock.advance(at(2026, 11, 30, 6, 0) - clock.now())
+    rise = rt.get_output("sun", "RISE")  # hour of sunrise
+    assert 7 < rise < 8
+    clock.advance(at(2026, 11, 30, 7, 0) + (rise - 7) * 3600 + 30 - clock.now())
+    rt.set_input("bri", 10.0)
+    for _ in range(15):
+        clock.advance(60)
+        follow()
+    assert writes[-1]["brightness_pct"] == 30 and writes[-1]["color_temp_kelvin"] == 2700
