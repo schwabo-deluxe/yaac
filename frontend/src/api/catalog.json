@@ -2282,6 +2282,224 @@
   }
  },
  {
+  "type": "RANDOM",
+  "category": "random",
+  "symbol": "RND",
+  "color": "#8bc34a",
+  "retain": true,
+  "doc": "Random number in [MIN, MAX], new every PT seconds and on a rising TRIG while EN is true.",
+  "title": "Random value",
+  "desc": "OUT is a random number between MIN and MAX (evenly distributed). While EN is on it draws a new one every PT seconds and on every rising edge of TRIG; while EN is off it holds the last one. It starts with a random value. The value and the running time survive a Home Assistant restart. Set seed for the same sequence after every start (tests, backtest).",
+  "port_desc": {
+   "EN": "Enable: draw new values (off = hold)",
+   "MIN": "Lowest value",
+   "MAX": "Highest value",
+   "PT": "New value every PT seconds (0 = only on TRIG)",
+   "TRIG": "Rising edge: draw a new value now",
+   "OUT": "Random value",
+   "seed": "Start value of the random generator; empty = a new random sequence on every start"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zufallswert",
+    "desc": "OUT ist eine Zufallszahl zwischen MIN und MAX (gleichverteilt). Solange EN an ist, wird alle PT Sekunden und bei jeder steigenden Flanke an TRIG eine neue gezogen; ist EN aus, bleibt die letzte stehen. Zu Beginn wird ein Zufallswert gezogen. Wert und Laufzeit überstehen einen Neustart von Home Assistant. Mit seed kommt nach jedem Start dieselbe Folge (Tests, Backtest).",
+    "port_desc": {
+     "EN": "Freigabe: neue Werte ziehen (aus = halten)",
+     "MIN": "Kleinster Wert",
+     "MAX": "Größter Wert",
+     "PT": "Neuer Wert alle PT Sekunden (0 = nur bei TRIG)",
+     "TRIG": "Steigende Flanke: sofort neuen Wert ziehen",
+     "OUT": "Zufallswert",
+     "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge"
+    }
+   }
+  },
+  "inputs": {
+   "EN": "BOOL",
+   "MIN": "REAL",
+   "MAX": "REAL",
+   "PT": "REAL",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "seed": ""
+  },
+  "input_defaults": {
+   "EN": true,
+   "MIN": 0.0,
+   "MAX": 100.0,
+   "PT": 60.0,
+   "TRIG": false
+  },
+  "meta": {
+   "PT": {
+    "unit": "s",
+    "min": 0,
+    "desc": "new value every PT, 0 = only on TRIG"
+   },
+   "seed": {
+    "desc": "empty = new random sequence on every start"
+   }
+  }
+ },
+ {
+  "type": "RANDOM_DELAY",
+  "category": "random",
+  "symbol": "RND DLY",
+  "color": "#8bc34a",
+  "retain": true,
+  "doc": "Q follows IN after a random delay between DMIN and DMAX, drawn for every change.",
+  "title": "Random delay",
+  "desc": "Q follows IN after a random delay between DMIN and DMAX seconds, drawn anew for every change (e.g. lights off at 22:30 plus 0–40 min). If IN goes back before the delay has run out, Q stays as it is. With edges = rising only switching on is delayed and Q follows a falling IN at once. The first value after the start is taken over at once. A running delay survives a Home Assistant restart. Set seed for the same sequence after every start.",
+  "port_desc": {
+   "IN": "Input",
+   "DMIN": "Shortest delay in seconds",
+   "DMAX": "Longest delay in seconds",
+   "Q": "Delayed input",
+   "REMAIN": "Seconds until Q follows IN (0 = nothing pending)",
+   "edges": "both = delay every change, rising = only delay switching on",
+   "seed": "Start value of the random generator; empty = a new random sequence on every start"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zufallsverzögerung",
+    "desc": "Q folgt IN nach einer zufälligen Verzögerung zwischen DMIN und DMAX Sekunden, für jede Änderung neu gezogen (z. B. Licht aus um 22:30 plus 0–40 min). Geht IN zurück, bevor die Verzögerung abgelaufen ist, bleibt Q wie es ist. Mit edges = rising wird nur das Einschalten verzögert und Q folgt einem fallenden IN sofort. Der erste Wert nach dem Start wird sofort übernommen. Eine laufende Verzögerung übersteht einen Neustart von Home Assistant. Mit seed kommt nach jedem Start dieselbe Folge.",
+    "port_desc": {
+     "IN": "Eingang",
+     "DMIN": "Kürzeste Verzögerung in Sekunden",
+     "DMAX": "Längste Verzögerung in Sekunden",
+     "Q": "Verzögerter Eingang",
+     "REMAIN": "Sekunden, bis Q IN folgt (0 = nichts ausstehend)",
+     "edges": "both = jede Änderung verzögern, rising = nur das Einschalten verzögern",
+     "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "BOOL",
+   "DMIN": "REAL",
+   "DMAX": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "REMAIN": "REAL"
+  },
+  "params": {
+   "edges": "both",
+   "seed": ""
+  },
+  "input_defaults": {
+   "DMIN": 0.0,
+   "DMAX": 600.0
+  },
+  "meta": {
+   "DMIN": {
+    "unit": "s",
+    "min": 0
+   },
+   "DMAX": {
+    "unit": "s",
+    "min": 0
+   },
+   "REMAIN": {
+    "unit": "s"
+   },
+   "edges": {
+    "options": [
+     "both",
+     "rising"
+    ],
+    "desc": "which changes are delayed"
+   },
+   "seed": {
+    "desc": "empty = new random sequence on every start"
+   }
+  }
+ },
+ {
+  "type": "RANDOM_SWITCH",
+  "category": "random",
+  "symbol": "RND SW",
+  "color": "#8bc34a",
+  "retain": true,
+  "doc": "While EN is true, Q switches on and off with random durations (presence simulation).",
+  "title": "Random switch",
+  "desc": "Presence simulation: while EN is on, Q switches on and off by itself. Each on phase lasts a random time between ON_MIN and ON_MAX seconds, each off phase between OFF_MIN and OFF_MAX (at least 1 s). It starts with an off phase when EN turns on; EN off switches Q off at once. REMAIN is the time to the next switch at the last evaluation. The running phase survives a Home Assistant restart. Set seed for the same sequence after every start.",
+  "port_desc": {
+   "EN": "Enable (e.g. away and evening)",
+   "ON_MIN": "Shortest on time in seconds",
+   "ON_MAX": "Longest on time in seconds",
+   "OFF_MIN": "Shortest off time in seconds",
+   "OFF_MAX": "Longest off time in seconds",
+   "Q": "Switch output",
+   "REMAIN": "Seconds until the next switch",
+   "seed": "Start value of the random generator; empty = a new random sequence on every start"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zufallsschalter",
+    "desc": "Anwesenheitssimulation: solange EN an ist, schaltet Q von selbst ein und aus. Jede Einphase dauert zufällig zwischen ON_MIN und ON_MAX Sekunden, jede Ausphase zwischen OFF_MIN und OFF_MAX (mindestens 1 s). Beim Einschalten von EN beginnt eine Ausphase; EN aus schaltet Q sofort aus. REMAIN ist die Zeit bis zum nächsten Umschalten bei der letzten Berechnung. Die laufende Phase übersteht einen Neustart von Home Assistant. Mit seed kommt nach jedem Start dieselbe Folge.",
+    "port_desc": {
+     "EN": "Freigabe (z. B. abwesend und abends)",
+     "ON_MIN": "Kürzeste Einzeit in Sekunden",
+     "ON_MAX": "Längste Einzeit in Sekunden",
+     "OFF_MIN": "Kürzeste Auszeit in Sekunden",
+     "OFF_MAX": "Längste Auszeit in Sekunden",
+     "Q": "Schaltausgang",
+     "REMAIN": "Sekunden bis zum nächsten Umschalten",
+     "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge"
+    }
+   }
+  },
+  "inputs": {
+   "EN": "BOOL",
+   "ON_MIN": "REAL",
+   "ON_MAX": "REAL",
+   "OFF_MIN": "REAL",
+   "OFF_MAX": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "REMAIN": "REAL"
+  },
+  "params": {
+   "seed": ""
+  },
+  "input_defaults": {
+   "ON_MIN": 600.0,
+   "ON_MAX": 3600.0,
+   "OFF_MIN": 600.0,
+   "OFF_MAX": 3600.0
+  },
+  "meta": {
+   "ON_MIN": {
+    "unit": "s",
+    "min": 0
+   },
+   "ON_MAX": {
+    "unit": "s",
+    "min": 0
+   },
+   "OFF_MIN": {
+    "unit": "s",
+    "min": 0
+   },
+   "OFF_MAX": {
+    "unit": "s",
+    "min": 0
+   },
+   "REMAIN": {
+    "unit": "s"
+   },
+   "seed": {
+    "desc": "empty = new random sequence on every start"
+   }
+  }
+ },
+ {
   "type": "REF_IN_BOOL",
   "category": "ref",
   "symbol": "|>",

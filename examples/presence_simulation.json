@@ -1,0 +1,195 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_presence_simulation",
+    "name": "Example: presence simulation",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -120,
+        "params": {
+          "width": 640
+        },
+        "comment": "How it works: while input_boolean.yaac_test_bool (\"away\") is on, two test lights simulate presence.\nLiving room (input_boolean.yaac_test_sw): between 18:00 and 23:30 RANDOM_SWITCH switches it on for 10–45 min and off for 5–30 min, each time drawn anew; it starts with an off phase and goes off at once when you come back or the window ends.\nHall (input_boolean.yaac_test_bout): on at 17:30 and off at 22:30, each delayed by a random 0–40 min (RANDOM_DELAY), so it never switches at the same minute twice.\nLeave seed empty for a new sequence on every start. Create the three input_boolean helpers in Home Assistant first."
+      },
+      {
+        "id": "away",
+        "type": "IN_BOOL",
+        "x": 40,
+        "y": 80,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_bool"
+        },
+        "comment": "Away"
+      },
+      {
+        "id": "evening",
+        "type": "TIME_WINDOW",
+        "x": 40,
+        "y": 200,
+        "params": {
+          "ON": "18:00",
+          "OFF": "23:30"
+        },
+        "comment": "Evening"
+      },
+      {
+        "id": "en_sw",
+        "type": "AND",
+        "x": 240,
+        "y": 120,
+        "params": {},
+        "comment": "Away in the evening"
+      },
+      {
+        "id": "sw",
+        "type": "RANDOM_SWITCH",
+        "x": 400,
+        "y": 120,
+        "params": {
+          "ON_MIN": 600,
+          "ON_MAX": 2700,
+          "OFF_MIN": 300,
+          "OFF_MAX": 1800
+        },
+        "comment": "On 10–45 min, off 5–30 min"
+      },
+      {
+        "id": "living",
+        "type": "OUT_BOOL",
+        "x": 600,
+        "y": 120,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_sw"
+        },
+        "comment": "Living room light"
+      },
+      {
+        "id": "hall_time",
+        "type": "TIME_WINDOW",
+        "x": 40,
+        "y": 320,
+        "params": {
+          "ON": "17:30",
+          "OFF": "22:30"
+        },
+        "comment": "17:30–22:30"
+      },
+      {
+        "id": "en_hall",
+        "type": "AND",
+        "x": 240,
+        "y": 300,
+        "params": {},
+        "comment": "Away and hall time"
+      },
+      {
+        "id": "delay",
+        "type": "RANDOM_DELAY",
+        "x": 400,
+        "y": 300,
+        "params": {
+          "DMIN": 0,
+          "DMAX": 2400
+        },
+        "comment": "+ 0–40 min"
+      },
+      {
+        "id": "hall",
+        "type": "OUT_BOOL",
+        "x": 600,
+        "y": 300,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_bout"
+        },
+        "comment": "Hall light"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "away",
+          "OUT"
+        ],
+        "to": [
+          "en_sw",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "evening",
+          "Q"
+        ],
+        "to": [
+          "en_sw",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "en_sw",
+          "OUT"
+        ],
+        "to": [
+          "sw",
+          "EN"
+        ]
+      },
+      {
+        "from": [
+          "sw",
+          "Q"
+        ],
+        "to": [
+          "living",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "away",
+          "OUT"
+        ],
+        "to": [
+          "en_hall",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "hall_time",
+          "Q"
+        ],
+        "to": [
+          "en_hall",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "en_hall",
+          "OUT"
+        ],
+        "to": [
+          "delay",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "delay",
+          "Q"
+        ],
+        "to": [
+          "hall",
+          "IN"
+        ]
+      }
+    ]
+  }
+}

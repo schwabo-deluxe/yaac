@@ -460,6 +460,61 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe, Länge, Anschlüsse)",
         },
     },
+    # -- random -------------------------------------------------------------
+    "RANDOM": {
+        "title": "Zufallswert",
+        "text": "OUT ist eine Zufallszahl zwischen MIN und MAX (gleichverteilt). Solange EN an ist, "
+        "wird alle PT Sekunden und bei jeder steigenden Flanke an TRIG eine neue gezogen; ist EN aus, "
+        "bleibt die letzte stehen. Zu Beginn wird ein Zufallswert gezogen. Wert und Laufzeit "
+        "überstehen einen Neustart von Home Assistant. Mit seed kommt nach jedem Start dieselbe "
+        "Folge (Tests, Backtest).",
+        "ports": {
+            "EN": "Freigabe: neue Werte ziehen (aus = halten)",
+            "MIN": "Kleinster Wert",
+            "MAX": "Größter Wert",
+            "PT": "Neuer Wert alle PT Sekunden (0 = nur bei TRIG)",
+            "TRIG": "Steigende Flanke: sofort neuen Wert ziehen",
+            "OUT": "Zufallswert",
+            "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge",
+        },
+    },
+    "RANDOM_SWITCH": {
+        "title": "Zufallsschalter",
+        "text": "Anwesenheitssimulation: solange EN an ist, schaltet Q von selbst ein und aus. Jede "
+        "Einphase dauert zufällig zwischen ON_MIN und ON_MAX Sekunden, jede Ausphase zwischen "
+        "OFF_MIN und OFF_MAX (mindestens 1 s). Beim Einschalten von EN beginnt eine Ausphase; EN aus "
+        "schaltet Q sofort aus. REMAIN ist die Zeit bis zum nächsten Umschalten bei der letzten "
+        "Berechnung. Die laufende Phase übersteht einen Neustart von Home Assistant. Mit seed kommt "
+        "nach jedem Start dieselbe Folge.",
+        "ports": {
+            "EN": "Freigabe (z. B. abwesend und abends)",
+            "ON_MIN": "Kürzeste Einzeit in Sekunden",
+            "ON_MAX": "Längste Einzeit in Sekunden",
+            "OFF_MIN": "Kürzeste Auszeit in Sekunden",
+            "OFF_MAX": "Längste Auszeit in Sekunden",
+            "Q": "Schaltausgang",
+            "REMAIN": "Sekunden bis zum nächsten Umschalten",
+            "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge",
+        },
+    },
+    "RANDOM_DELAY": {
+        "title": "Zufallsverzögerung",
+        "text": "Q folgt IN nach einer zufälligen Verzögerung zwischen DMIN und DMAX Sekunden, für jede "
+        "Änderung neu gezogen (z. B. Licht aus um 22:30 plus 0–40 min). Geht IN zurück, bevor die "
+        "Verzögerung abgelaufen ist, bleibt Q wie es ist. Mit edges = rising wird nur das "
+        "Einschalten verzögert und Q folgt einem fallenden IN sofort. Der erste Wert nach dem Start "
+        "wird sofort übernommen. Eine laufende Verzögerung übersteht einen Neustart von Home "
+        "Assistant. Mit seed kommt nach jedem Start dieselbe Folge.",
+        "ports": {
+            "IN": "Eingang",
+            "DMIN": "Kürzeste Verzögerung in Sekunden",
+            "DMAX": "Längste Verzögerung in Sekunden",
+            "Q": "Verzögerter Eingang",
+            "REMAIN": "Sekunden, bis Q IN folgt (0 = nichts ausstehend)",
+            "edges": "both = jede Änderung verzögern, rising = nur das Einschalten verzögern",
+            "seed": "Startwert des Zufallsgenerators; leer = bei jedem Start eine neue Zufallsfolge",
+        },
+    },
     # -- select ---------------------------------------------------------------
     "MOVE": {
         "title": "Übernehmen (Speicher)",
