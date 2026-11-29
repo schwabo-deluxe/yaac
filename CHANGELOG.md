@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] – 2026-11-29
+
 ### Added
 - Block `CONST_DATA` (data constant): a fixed DATA value (dict or list), e.g. the data of a light scene.
 - Block `SEL_DATA` (data selector): like `SEL` for DATA values, picks input K (e.g. one scene per input); unwired inputs take their value as a constant.
