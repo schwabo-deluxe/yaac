@@ -3739,28 +3739,28 @@ const ls = "application/x-yaac-block", cs = "application/x-yaac-snippet", Es = c
     return n(t.from[0], t.from[1]) || n(t.to[0], t.to[1]);
   }
   renderWires(t) {
-    const e = this.editor, n = this.live, s = Lo(t.lines), o = t.lines.map((a, l) => ({ l: a, d: _a(a.pts, s[l]), gap: Oa(a.pts, s[l]) })).filter((a) => a.d), r = new Set(t.junctions.map((a) => `${a.x},${a.y}`));
-    return B`${Wn(
-      t.lines,
-      (a) => a.key,
-      (a, l) => {
-        const c = di(a.pts, void 0, s[l], void 0, r), h = e.wireSelection.has(a.key), p = !!a.wire.delay, f = n && a.type === "BOOL" ? fn(n.value(a.wire.from[0], a.wire.from[1])) : "", m = this.staleWire(a.wire) ? "stale" : "";
-        return B`<g class="wire-g ${a.type ?? ""} ${h ? "selected" : ""} ${p ? "delay" : ""} ${f} ${m}" data-wire=${a.key}
-          @mouseenter=${() => this.hoverBridge(a.key, !0)} @mouseleave=${() => this.hoverBridge(a.key, !1)}>
-          <title>${a.key.replace(">", " → ")}${p ? ` (${d("feedback, delayed by 1 step")})` : ""}
+    const e = this.editor, n = this.live, s = Lo(t.lines), o = t.lines.map((c, h) => ({ l: c, d: _a(c.pts, s[h]), gap: Oa(c.pts, s[h]) })).filter((c) => c.d), r = new Set(t.junctions.map((c) => `${c.x},${c.y}`)), a = (c) => e.selection.has(c.from[0]) || e.selection.has(c.to[0]), l = t.lines.map((c, h) => ({ l: c, i: h, flow: a(c.wire) }));
+    return l.sort((c, h) => Number(c.flow) - Number(h.flow)), B`${Wn(
+      l,
+      ({ l: c }) => c.key,
+      ({ l: c, i: h, flow: p }) => {
+        const f = di(c.pts, void 0, s[h], void 0, r), m = e.wireSelection.has(c.key), v = !!c.wire.delay, u = n && c.type === "BOOL" ? fn(n.value(c.wire.from[0], c.wire.from[1])) : "", y = this.staleWire(c.wire) ? "stale" : "";
+        return B`<g class="wire-g ${c.type ?? ""} ${m ? "selected" : ""} ${p ? "flow" : ""} ${v ? "delay" : ""} ${u} ${y}" data-wire=${c.key}
+          @mouseenter=${() => this.hoverBridge(c.key, !0)} @mouseleave=${() => this.hoverBridge(c.key, !1)}>
+          <title>${c.key.replace(">", " → ")}${v ? ` (${d("feedback, delayed by 1 step")})` : ""}
 ${d("Click: select · drag: branch · Alt+drag: move junction")}</title>
-          <path class="wire-hit" d=${c}></path><path class="wire" d=${c}></path></g>`;
+          <path class="wire-hit" d=${f}></path><path class="wire" d=${f}></path></g>`;
       }
     )}
     <g class="bridges" pointer-events="none">
-      <path class="bridge-gap" d=${o.map((a) => a.gap).join("")}></path>${o.map(({ l: a, d: l }) => {
-      const c = n && a.type === "BOOL" ? fn(n.value(a.wire.from[0], a.wire.from[1])) : "", h = e.wireSelection.has(a.key);
-      return B`<g class="wire-g ${a.type ?? ""} ${h ? "selected" : ""} ${a.wire.delay ? "delay" : ""} ${c}" data-bridge=${a.key}><path class="wire bridge" d=${l}></path></g>`;
+      <path class="bridge-gap" d=${o.map((c) => c.gap).join("")}></path>${o.map(({ l: c, d: h }) => {
+      const p = n && c.type === "BOOL" ? fn(n.value(c.wire.from[0], c.wire.from[1])) : "", f = e.wireSelection.has(c.key);
+      return B`<g class="wire-g ${c.type ?? ""} ${f ? "selected" : ""} ${a(c.wire) ? "flow" : ""} ${c.wire.delay ? "delay" : ""} ${p}" data-bridge=${c.key}><path class="wire bridge" d=${h}></path></g>`;
     })}</g>
     ${t.junctions.map(
-      (a) => B`<g class="junction ${a.type ?? ""}" data-junction=${a.net}>
-        <title>${d("Junction of {net} – drag to move, double-click: automatic", { net: a.net })}</title>
-        <circle class="hit" cx=${a.x} cy=${a.y} r="7"></circle><circle class="dot" cx=${a.x} cy=${a.y} r="3.5"></circle></g>`
+      (c) => B`<g class="junction ${c.type ?? ""}" data-junction=${c.net}>
+        <title>${d("Junction of {net} – drag to move, double-click: automatic", { net: c.net })}</title>
+        <circle class="hit" cx=${c.x} cy=${c.y} r="7"></circle><circle class="dot" cx=${c.x} cy=${c.y} r="3.5"></circle></g>`
     )}`;
   }
   renderPreview(t, e) {
@@ -3801,7 +3801,7 @@ ${d("Click: select · drag: branch · Alt+drag: move junction")}</title>
     })}
           </g>
           <g class="wires">
-            ${xe([l, a, this.live, this.liveVersion], () => this.renderWires(l))}
+            ${xe([l, a, r, this.live, this.liveVersion], () => this.renderWires(l))}
           </g>
           ${this.live ? "" : this.renderBusGrip()}
           <g class="blocks">
@@ -3957,6 +3957,10 @@ Es.styles = Rt`
     .junction:hover .dot { r: 5px; }
     .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; --mix: 100%; }
     .wire-g.selected .wire { --wc: var(--yaac-accent); stroke-width: 3; --mix: 100%; }
+    /* wires of the selected blocks: dashes running in signal direction */
+    .wire-g.flow .wire { stroke-width: 2.5; --mix: 100%; stroke-dasharray: 6 4; animation: yaac-flow 0.5s linear infinite; }
+    @keyframes yaac-flow { to { stroke-dashoffset: -10; } }
+    @media (prefers-reduced-motion: reduce) { .wire-g.flow .wire { animation: none; } }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
     .preview.ok { stroke-dasharray: none; }
     .target { pointer-events: none; fill: none; stroke-width: 2; }

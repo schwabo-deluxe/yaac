@@ -4,6 +4,7 @@
 
 ### Added
 - Backtest mode (button next to Edit/Online): runs the plan in the editor, saved or not, over the last 1 h, 6 h, 24 h or 7 days of recorder history without writing anything. A trend chart shows the inputs and what the outputs would have written; clicking an output or input on the canvas adds it to the chart or removes it. Moving the mouse over the chart shows the values at that time on the canvas. Drag to zoom, double-click to show the whole range. The bar counts the writes per output and names inputs without history or fed by an assumption. The chart library is loaded on first use. The bar sets how long a backtest may compute (5 s, 20 s, 1 min or 3 min, remembered in the browser); it stops there and says up to which time it got. `yaac/replay` takes `max_seconds` (1–600, default 20, history sources included) and `keys` to record only some series and returns exact write counts.
+- The wires of the selected blocks show moving dashes in signal direction (off with the system setting for reduced motion).
 - Example `notifications.json`: a central notification plan fed by message channels, routed by a Python block to two phones.
 - Message channels: page references for TEXT and DATA (`REF_OUT_TEXT`/`REF_OUT_DATA`, `REF_IN_TEXT`/`REF_IN_DATA`). Any number of outputs in any plans may share a channel name, e.g. one notification plan that all other plans send their messages to. Only changes are sent (not the value at the plan start, no "gone" message when a sender stops); a restarted receiver does not get the last message again.
 

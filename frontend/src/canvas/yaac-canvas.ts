@@ -166,6 +166,10 @@ export class YaacCanvas extends LitElement {
     .junction:hover .dot { r: 5px; }
     .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; --mix: 100%; }
     .wire-g.selected .wire { --wc: var(--yaac-accent); stroke-width: 3; --mix: 100%; }
+    /* wires of the selected blocks: dashes running in signal direction */
+    .wire-g.flow .wire { stroke-width: 2.5; --mix: 100%; stroke-dasharray: 6 4; animation: yaac-flow 0.5s linear infinite; }
+    @keyframes yaac-flow { to { stroke-dashoffset: -10; } }
+    @media (prefers-reduced-motion: reduce) { .wire-g.flow .wire { animation: none; } }
     .preview { fill: none; stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; pointer-events: none; }
     .preview.ok { stroke-dasharray: none; }
     .target { pointer-events: none; fill: none; stroke-width: 2; }
@@ -918,16 +922,20 @@ export class YaacCanvas extends LitElement {
       .map((l, i) => ({ l, d: hopArcs(l.pts, hops[i]), gap: hopGaps(l.pts, hops[i]) }))
       .filter((x) => x.d);
     const sharp = new Set(layout.junctions.map((j) => `${j.x},${j.y}`));
+    const flows = (w: WireData) => ed.selection.has(w.from[0]) || ed.selection.has(w.to[0]);
+    // animated wires last: on a trunk shared with other branches of the net they stay on top
+    const order = layout.lines.map((l, i) => ({ l, i, flow: flows(l.wire) }));
+    order.sort((a, b) => Number(a.flow) - Number(b.flow));
     return svg`${repeat(
-      layout.lines,
-      (l) => l.key,
-      (l, i) => {
+      order,
+      ({ l }) => l.key,
+      ({ l, i, flow }) => {
         const d = roundedPath(l.pts, undefined, hops[i], undefined, sharp);
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
         const stale = this.staleWire(l.wire) ? "stale" : "";
-        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on} ${stale}" data-wire=${l.key}
+        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${flow ? "flow" : ""} ${delay ? "delay" : ""} ${on} ${stale}" data-wire=${l.key}
           @mouseenter=${() => this.hoverBridge(l.key, true)} @mouseleave=${() => this.hoverBridge(l.key, false)}>
           <title>${l.key.replace(">", " → ")}${delay ? ` (${t("feedback, delayed by 1 step")})` : ""}
 ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
@@ -938,7 +946,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       <path class="bridge-gap" d=${bridges.map((x) => x.gap).join("")}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
-      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;
+      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${flows(l.wire) ? "flow" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;
     })}</g>
     ${layout.junctions.map(
       (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>
@@ -996,7 +1004,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             })}
           </g>
           <g class="wires">
-            ${guard([layout, wsel, this.live, this.liveVersion], () => this.renderWires(layout))}
+            ${guard([layout, wsel, sel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
           ${this.live ? "" : this.renderBusGrip()}
           <g class="blocks">
