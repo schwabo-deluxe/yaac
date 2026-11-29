@@ -6,13 +6,14 @@ No homeassistant imports; ``ha_io`` provides the adapter.
 from __future__ import annotations
 
 import copy
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..blocks.base import get_block_class
-from ..blocks.inout import Forecast, _In, _Out
+from ..blocks.inout import Forecast, OutData, _In, _Out
 from ..blocks.refs import RefIn, RefOut
 from .calendar import wall
 from .clock import Clock
@@ -29,7 +30,7 @@ from .composite import (
 )
 from .eventlog import EventLog
 from .graph import CODE_DISABLED, BlockSpec, Plan, ValidationError, check, migrate
-from .io import OutputGate, data_call_error, is_test_entity
+from .io import OutputGate, data_call_error, is_test_entity, same_action_domain
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
@@ -38,6 +39,17 @@ _LOGGER = logging.getLogger(__name__)
 
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
+
+
+#: longest DATA value kept as is in the event log (longer: shortened JSON text)
+LOG_DATA_CHARS = 300
+
+
+def _log_value(value: Value) -> Value:
+    if isinstance(value, dict | list):
+        text = json.dumps(value, separators=(",", ":"))
+        return value if len(text) <= LOG_DATA_CHARS else text[: LOG_DATA_CHARS - 1] + "…"
+    return value
 
 
 class PlanIO(Protocol):
@@ -323,6 +335,10 @@ class Manager:
         if kept != self.retained.get(plan.id, {}):  # drop states of removed blocks
             self._set_retained(plan.id, kept)
         rt.restore(kept)
+        for bid, gate in state.gates.items():  # OUT_DATA: compare with the last sent data
+            out = rt.blocks.get(bid)
+            if isinstance(out, OutData) and out.sent and out.sent["to"] == out.target():
+                gate.last = gate.previous = out.sent["data"]
         state.status = "fallback" if fallback else "running"
         if not fallback:  # a fallback start is logged as "fallback" by _fail
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
@@ -589,11 +605,13 @@ class Manager:
                 "plan": state.id,
                 "block": bid,
                 "entity": entity or service,
-                "old": gate.previous if gate else None,
-                "new": value,
+                "old": _log_value(gate.previous) if gate else None,
+                "new": _log_value(value),
                 "trigger": state.triggers.get(bid, ""),
             }
-            if not self._allowed(entity):
+            if not self._allowed(entity) or (
+                data and self.dev_only and not same_action_domain(entity, service)
+            ):
                 self.log.add("write_blocked", **where)
                 return
             error = data_call_error(service, value) if data else None
@@ -612,6 +630,11 @@ class Manager:
                 "trigger": where["trigger"],
             }
             self.io.write(entity, service, port_type, value, failed, origin)
+            rt = state.runtime
+            out = rt.blocks.get(bid) if rt else None
+            if rt and isinstance(out, OutData):
+                out.sent = {"to": out.target(), "data": value}
+                rt.report_state(bid)
 
         return write
 
@@ -633,6 +656,10 @@ class Manager:
                     warnings.append(f"{spec.id}: no action")
                 if not entity and self.dev_only:
                     warnings.append(f"{spec.id}: action without entity blocked (dev mode)")
+                elif self.dev_only and not same_action_domain(
+                    entity, str(spec.params.get("service", ""))
+                ):
+                    warnings.append(f"{spec.id}: action of another domain blocked (dev mode)")
                 outs.append((spec.id, entity))
             elif spec.type.startswith("OUT_"):
                 if not entity:

@@ -83,7 +83,7 @@ class HassIO:
         if origin is not None:
             self.hass.bus.async_fire(
                 EVENT_WRITE,
-                {**origin, "target": entity_id, "value": value},
+                {**origin, "target": entity_id or service, "value": value},
                 context=context,
             )
         self.hass.async_create_task(

@@ -23,6 +23,11 @@ describe("DATA as JSON or YAML", () => {
     expect(parseData("rgb_color: [255, 120, 0]\nbrightness_pct: 35")).toEqual({ ok: true, value: SCENE });
     expect(parseData("on: on\nwhen: 2026-11-29")).toEqual({ ok: true, value: { on: "on", when: "2026-11-29" } }); // core schema
     expect(parseData("a: [1, 2").ok).toBe(false);
+    expect(parseData("brightness_pct:40").ok).toBe(false); // typo: a plain string, no dict
+    expect(parseData("brightness_pct = 40").ok).toBe(false);
+    expect(parseData("a: .inf").ok).toBe(false);
+    expect(parseData("[1, .nan]").ok).toBe(false);
+    expect(parseData('"text"')).toEqual({ ok: true, value: "text" }); // JSON scalars stay possible
     expect(parseData("").ok).toBe(false);
     expect(dataText(SCENE)).toBe("rgb_color: [255, 120, 0]\nbrightness_pct: 35");
     expect(dataText([1, 2])).toBe("[1,2]");

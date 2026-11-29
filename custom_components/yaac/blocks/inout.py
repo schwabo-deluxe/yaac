@@ -47,8 +47,11 @@ class ConstData(Block):
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
+        value = params.get("value")
+        if not isinstance(value, dict | list):
+            return ["value: must be a dict or a list"]
         try:
-            coerce(PortType.DATA, params.get("value"))
+            coerce(PortType.DATA, value)
         except (TypeError, ValueError) as err:
             return [f"value: {err}"]
         return []
@@ -210,3 +213,23 @@ class OutData(_Out):
         "service": {"desc": "action to call, e.g. light.turn_on"},
         "entity_id": {"kind": "entity", "desc": "target entity, empty = none"},
     }
+    #: the last sent data survives restarts: a plan start sends only data that differs
+    retain = True
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: ``{"to": "<entity>|<action>", "data": value}`` of the last call (set by the manager)
+        self.sent: dict[str, Any] | None = None
+
+    def target(self) -> str:
+        return f"{self.p.get('entity_id', '')}|{self.p.get('service', '')}"
+
+    def get_state(self) -> Any:
+        return self.sent
+
+    def set_state(self, state: Any) -> None:
+        if isinstance(state, dict) and isinstance(state.get("to"), str) and "data" in state:
+            try:
+                self.sent = {"to": state["to"], "data": coerce(PortType.DATA, state["data"])}
+            except (TypeError, ValueError):
+                self.sent = None

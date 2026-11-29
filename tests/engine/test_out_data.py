@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from custom_components.yaac.engine.clock import FakeClock
@@ -124,7 +125,7 @@ def test_dev_mode_and_actions_without_entity() -> None:
 
 
 def test_missing_action_is_a_warning_and_a_failed_write() -> None:
-    mgr, io, _ = setup(plan(service=""))
+    mgr, io, _ = setup(plan(service=""), dev_only_test_entities=False)
     io.states[SRC] = "5"
     mgr.start()
     assert "o: no action" in mgr.get("p").warnings
@@ -208,16 +209,16 @@ def test_light_scenes_example() -> None:
     mgr.start()
     assert mgr.get("example_light_scenes").warnings == []
     assert io.writes == [
-        (lamp, "light.turn_on", {"rgb_color": [255, 120, 0], "brightness_pct": 35})
+        (lamp, "light.turn_on", {"rgb_color": [255, 120, 0], "brightness_pct": 20})
     ]
     io.set(num, "1")  # min_interval_s 1: a fast slider sends only its last scene
     assert len(io.writes) == 1
     clock.advance(1)
-    assert io.writes[-1][2] == {"color_temp_kelvin": 4000, "brightness_pct": 90}
+    assert io.writes[-1][2] == {"color_temp_kelvin": 4000, "brightness_pct": 30}
     io.set(num, "4")  # colour wheel: 120 s per round, a step of 10 degrees every 3.33 s
     clock.advance(1)
     first = io.writes[-1][2]
-    assert first["brightness_pct"] == 60 and "cycle_s" not in first and first["hs_color"][1] == 100
+    assert first["brightness_pct"] == 20 and "cycle_s" not in first and first["hs_color"][1] == 100
     clock.advance(120 / 36 + 0.01)
     second = io.writes[-1][2]
     assert (second["hs_color"][0] - first["hs_color"][0]) % 360 == 10
@@ -229,3 +230,89 @@ def test_light_scenes_example() -> None:
     n = len(io.writes)
     clock.advance(60)  # the pending wake-up sends nothing new: same scene data
     assert len(io.writes) == n
+
+
+def test_dev_mode_blocks_other_action_domains_and_entity_lists() -> None:
+    from custom_components.yaac.engine.io import is_test_entity
+
+    assert is_test_entity("light.yaac_test_a")
+    assert not is_test_entity("light.yaac_test_a,light.kitchen")
+    assert not is_test_entity("light.yaac_test_a, light.kitchen")
+    assert not is_test_entity(" light.yaac_test_a")
+    mgr, io, _ = setup(plan(service="script.turn_on"))
+    io.states[SRC] = "5"
+    mgr.start()
+    assert io.writes == []  # light.yaac_test_led with a script: blocked in dev mode
+    assert "o: action of another domain blocked (dev mode)" in mgr.get("p").warnings
+    assert mgr.log.query(kind="write_blocked")
+
+
+def test_gate_tells_true_from_one_in_data() -> None:
+    clock = FakeClock()
+    out: list[Value] = []
+    g = OutputGate(clock, out.append, PortType.DATA)
+    g.update({"x": True})
+    g.update({"x": 1})
+    g.update({"x": 1.0})
+    g.update({"x": 1.0})
+    assert out == [{"x": True}, {"x": 1}, {"x": 1.0}]
+
+
+def test_last_sent_data_survives_a_restart() -> None:
+    clock, io = FakeClock(), FakeIO()
+    saved: list[int] = []
+    mgr = Manager(clock, io, policy=CodePolicy(code=True), on_retain=lambda: saved.append(1))
+    mgr.load([plan()])
+    io.states[SRC] = "40"
+    mgr.start()
+    assert len(io.writes) == 1 and saved
+    retained = copy.deepcopy(mgr.retained)
+    assert retained["p"]["o"]["data"] == {"rgb_color": [255, 0, 0], "brightness_pct": 40}
+    mgr.stop()
+    # restart (HA restart): same data -> no new call; other data -> a call
+    mgr2, io2 = Manager(clock, io, policy=CodePolicy(code=True)), io
+    mgr2.retained = copy.deepcopy(retained)
+    mgr2.load([plan()])
+    mgr2.start()
+    assert len(io2.writes) == 1
+    io2.set(SRC, "50")
+    assert len(io2.writes) == 2
+    # another action or target: the retained data does not count
+    mgr3 = Manager(clock, io, policy=CodePolicy(code=True))
+    mgr3.retained = copy.deepcopy(retained)
+    mgr3.load([plan(service="light.toggle")])
+    mgr3.start()
+    assert io.writes[-1][1] == "light.toggle"
+    # retain switched off for the block: sends on every start
+    mgr4 = Manager(clock, io, policy=CodePolicy(code=True))
+    mgr4.retained = copy.deepcopy(retained)
+    data = plan()
+    data["blocks"][2]["retain"] = False
+    io.set(SRC, "40")
+    n = len(io.writes)
+    mgr4.load([data])
+    mgr4.start()
+    assert len(io.writes) == n + 1
+
+
+def test_long_data_is_shortened_in_the_event_log() -> None:
+    from custom_components.yaac.engine.manager import LOG_DATA_CHARS
+
+    data = plan()
+    data["blocks"][1]["params"]["code"] = 'd = {"x": "a" * round(x)}\n'
+    mgr, io, _ = setup(data)
+    io.states[SRC] = "400"
+    mgr.start()
+    assert io.writes[0][2] == {"x": "a" * 400}  # sent in full
+    new = mgr.log.query(kind="write")[-1]["new"]
+    assert isinstance(new, str) and len(new) == LOG_DATA_CHARS and new.endswith("…")
+
+
+def test_const_data_must_be_a_dict_or_list() -> None:
+    from custom_components.yaac.blocks import get_block_class
+
+    cls = get_block_class("CONST_DATA")
+    assert cls is not None
+    assert cls.check_params({"value": [1]}) == [] and cls.check_params({"value": {}}) == []
+    for bad in (None, "x", 3):
+        assert cls.check_params({"value": bad}) == ["value: must be a dict or a list"]

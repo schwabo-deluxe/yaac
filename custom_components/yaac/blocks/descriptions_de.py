@@ -195,7 +195,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "nur bei Änderung, z. B. `light.turn_on` mit "
         '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
         "Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie "
-        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war.",
+        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war. "
+        "Die zuletzt gesendeten Daten bleiben gespeichert: nach einem Neustart wird nur gesendet, "
+        "was sich unterscheidet (Speichern ausschalten, um bei jedem Start zu senden). Im "
+        "Entwicklungsmodus muss die Aktion zur Domäne der Test-Entität gehören.",
         "ports": {
             "IN": "Daten der Aktion (Dict)",
             "service": "Aufzurufende Aktion, z. B. `light.turn_on`",

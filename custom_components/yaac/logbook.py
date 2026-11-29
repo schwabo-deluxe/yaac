@@ -6,6 +6,7 @@ logbook lists the write and marks the state change of the target as triggered by
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -63,6 +64,9 @@ def trigger_text(texts: dict[str, str], trigger: str) -> str:
 def _value(texts: dict[str, str], value: Any) -> str:
     if isinstance(value, bool):
         return texts["on" if value else "off"]
+    if isinstance(value, dict | list):  # OUT_DATA: compact JSON, shortened
+        text = json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+        return text if len(text) <= 120 else text[:119] + "…"
     return str(value)
 
 

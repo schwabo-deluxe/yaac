@@ -200,7 +200,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "only on change, e.g. `light.turn_on` with "
         '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
         "The entity is the target (empty = none, e.g. for `notify.*`); target keys such as "
-        "entity_id in the data are refused. Writes only after the value has been valid once.",
+        "entity_id in the data are refused. Writes only after the value has been valid once. "
+        "The last sent data is retained: after a restart only different data is sent "
+        "(switch off retaining to send on every start). In dev mode the action must belong to "
+        "the domain of the test entity.",
         "ports": {
             "IN": "Data of the action (dict)",
             "service": "Action to call, e.g. `light.turn_on`",

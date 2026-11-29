@@ -8,6 +8,14 @@
 - DATA values (constants and default values of DATA inputs) can be typed as JSON or YAML in the block dialog; dicts are shown as YAML. The YAML parser is loaded only when needed.
 - Example `examples/light_scenes.json`: five light scenes as data constants, picked by a scene number, a Python block for a colour wheel scene and `OUT_DATA` calling `light.turn_on`.
 
+### Changed
+- `OUT_DATA` retains the data it last sent: after a restart or a plan change only different data is sent (switching off retaining for the block sends on every start). DATA values are compared exactly (`true` and `1` differ).
+- Event log entries shorten DATA values over 300 characters; the logbook shows DATA as compact JSON and the action when there is no entity.
+
+### Fixed
+- Dev mode: a comma-separated list such as `light.yaac_test_a,light.kitchen` no longer counts as a test entity, and `OUT_DATA` may only call actions of its test entity's domain (no `script.*` or `shell_command.*` with a test entity as alibi).
+- DATA input in the block dialog: YAML must give a dict or list (a typo such as `brightness_pct:40` is reported instead of being saved as text), `.inf`/`.nan` are refused; `CONST_DATA` only accepts a dict or a list.
+
 ## [0.15.0] – 2026-11-29
 
 ### Added

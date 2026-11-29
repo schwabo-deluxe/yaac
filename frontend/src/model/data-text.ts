@@ -24,7 +24,18 @@ export function setYaml(m: Yaml | null): void {
 
 export type DataParse = { ok: true; value: Value } | { ok: false };
 
-/** Parse JSON, else YAML (core schema: no dates or other special types). */
+/** Only finite numbers (YAML .inf/.nan would be saved as null). */
+function finite(v: unknown): boolean {
+  if (typeof v === "number") return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every(finite);
+  if (v && typeof v === "object") return Object.values(v).every(finite);
+  return true;
+}
+
+/**
+ * Parse JSON, else YAML (core schema: no dates or other special types). YAML must give a
+ * dict or list: a typo such as ``brightness_pct:40`` would otherwise be a plain string.
+ */
 export function parseData(text: string): DataParse {
   const s = text.trim();
   try {
@@ -33,8 +44,8 @@ export function parseData(text: string): DataParse {
     if (!yaml) return { ok: false };
   }
   try {
-    const v = yaml.load(s, { schema: yaml.CORE_SCHEMA });
-    return v === undefined ? { ok: false } : { ok: true, value: v as Value };
+    const v: unknown = yaml.load(s, { schema: yaml.CORE_SCHEMA });
+    return v !== null && typeof v === "object" && finite(v) ? { ok: true, value: v as Value } : { ok: false };
   } catch {
     return { ok: false };
   }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -53,10 +55,23 @@ def light_percent(state: str, attributes: dict[str, Any]) -> float | None:
         return None
 
 
+_TEST_ENTITY = re.compile(rf"[a-z0-9_]+\.{TEST_PREFIX}[a-z0-9_]*")
+
+
 def is_test_entity(entity_id: str) -> bool:
-    """True for ``<domain>.yaac_test_*`` (the only targets allowed in dev mode)."""
-    _, _, object_id = entity_id.partition(".")
-    return object_id.startswith(TEST_PREFIX)
+    """True for exactly one ``<domain>.yaac_test_*`` (the only targets allowed in dev mode);
+    lists such as ``a.yaac_test_x,light.kitchen`` are refused."""
+    return _TEST_ENTITY.fullmatch(entity_id) is not None
+
+
+def same_action_domain(entity_id: str, service: str) -> bool:
+    """Dev mode: an action may only act on the domain of its test entity (``script.*``,
+    ``shell_command.*`` … would ignore the target)."""
+    return bool(entity_id) and entity_id.partition(".")[0] == service.partition(".")[0]
+
+
+def _canonical(value: Value) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
 #: keys of an action call that select targets: OUT_DATA takes the target from its entity
@@ -118,7 +133,11 @@ class OutputGate:
             value, exact = self._fallback, True
         else:
             self._ever_valid = True
-        if value == self.last:
+        if (
+            value == self.last
+            if self._type is not PortType.DATA
+            else self.last is not None and _canonical(value) == _canonical(self.last)
+        ):  # DATA: True and 1, 1 and 1.0 differ
             self._cancel()
             return
         if (

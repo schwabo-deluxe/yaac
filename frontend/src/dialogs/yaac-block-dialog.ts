@@ -132,14 +132,16 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     this.raw = raw;
     const json = this.fields.filter((f) => f.kind === "json" && Object.prototype.hasOwnProperty.call(p, f.key));
-    if (json.length)
-      void loadYaml().then(() => {
-        // show dicts as YAML once the parser is there (only fields the user has not edited yet)
-        const next = { ...this.raw };
-        for (const f of json) if (next[f.key] === JSON.stringify(p[f.key])) next[f.key] = dataText(p[f.key]);
-        this.raw = next;
-      });
-    else if (this.fields.some((f) => f.kind === "json")) void loadYaml();
+    if (this.fields.some((f) => f.kind === "json"))
+      loadYaml()
+        .then(() => {
+          // show dicts as YAML once the parser is there (only fields the user has not edited yet);
+          // the new raw object also re-checks YAML typed before the parser arrived
+          const next = { ...this.raw };
+          for (const f of json) if (next[f.key] === JSON.stringify(p[f.key])) next[f.key] = dataText(p[f.key]);
+          this.raw = next;
+        })
+        .catch(() => undefined); // offline chunk: JSON still works
     this.comment = this.block.comment ?? "";
     this.blockId = this.block.id;
     this.expose = structuredClone(this.block.expose ?? {});

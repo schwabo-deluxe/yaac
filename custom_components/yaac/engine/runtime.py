@@ -387,6 +387,16 @@ class Runtime:
         block = self.blocks.get(bid)
         return block is not None and type(block).retain and bid not in self._no_retain
 
+    def report_state(self, bid: str) -> None:
+        """A retained state changed outside an execution (e.g. the data an output last sent)."""
+        if not self.retains(bid):
+            return
+        st = self.blocks[bid].get_state()
+        if self._last_state.get(bid) != st:
+            self._last_state[bid] = st
+            if self._on_state is not None:
+                self._on_state(bid, st)
+
     def set_retain(self, bid: str, on: bool) -> None:
         """Switch retaining on/off for a running block; on reports the current state at once."""
         if on:

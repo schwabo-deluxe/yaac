@@ -46,7 +46,7 @@
         "params": {
           "value": {
             "color_temp_kelvin": 4000,
-            "brightness_pct": 90
+            "brightness_pct": 30
           }
         },
         "comment": "1: Reading"
@@ -63,7 +63,7 @@
               120,
               0
             ],
-            "brightness_pct": 35
+            "brightness_pct": 20
           }
         },
         "comment": "2: Cosy"
@@ -80,7 +80,7 @@
               60,
               255
             ],
-            "brightness_pct": 8
+            "brightness_pct": 5
           }
         },
         "comment": "3: Movie"
@@ -93,7 +93,7 @@
         "params": {
           "value": {
             "cycle_s": 120,
-            "brightness_pct": 60
+            "brightness_pct": 20
           }
         },
         "comment": "4: Colour wheel"
@@ -115,7 +115,7 @@
         "y": 0,
         "comment": "Scene → light data (colour wheel)",
         "params": {
-          "code": "# scene = the selected scene (dict). \"cycle_s\" is no light setting: it turns\n# the scene into a colour wheel with one round in cycle_s seconds.\nd = dict(scene)\ncycle = d.pop(\"cycle_s\", 0)\nif cycle:\n    steps = 36  # 10 degrees per step\n    step = int(now // (cycle / steps)) % steps\n    d[\"hs_color\"] = [step * 10, 100]\n    wake(cycle / steps)\ndata = d\n",
+          "code": "# scene = the selected scene (dict). \"cycle_s\" is no light setting: it turns\n# the scene into a colour wheel with one round in cycle_s seconds.\nd = dict(scene)\ncycle = d.pop(\"cycle_s\", 0)\nif cycle:\n    steps = 36  # 10 degrees per step\n    period = cycle / steps\n    step = int(now // period) % steps\n    d[\"hs_color\"] = [step * 10, 100]\n    wake(period - now % period)  # at the start of the next step\ndata = d\n",
           "ports": {
             "in": [
               {
