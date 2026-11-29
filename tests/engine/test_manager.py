@@ -598,6 +598,12 @@ def test_message_channel_with_several_senders() -> None:
     mgr.start()
     assert mgr.value("n", "ri", "OUT") is None  # the values at the start are no messages
     assert mgr.get("s1").warnings == [] and mgr.get("n").warnings == []
+    lone = {
+        **receiver(),
+        "id": "lone",
+        "blocks": [{"id": "x", "type": "REF_IN_TEXT", "params": {"name": "idle"}}],
+    }
+    assert mgr.save(lone).warnings == []  # a channel without senders is no problem
     io.set(a, "on")
     assert mgr.value("n", "ri", "OUT") == {"m": "s1 on"}
     io.set(b, "on")

@@ -688,7 +688,13 @@ class Manager:
         for spec in plan.blocks:
             cls = get_block_class(spec.type)
             name = str(spec.params.get("name", ""))
-            if cls is not None and issubclass(cls, RefIn) and name and name not in ref_outs:
+            if (
+                cls is not None
+                and issubclass(cls, RefIn)
+                and not is_channel(cls)  # a channel without senders is fine
+                and name
+                and name not in ref_outs
+            ):
                 warnings.append(f"{spec.id}: no REF_OUT named {name!r}")
         return warnings
 
