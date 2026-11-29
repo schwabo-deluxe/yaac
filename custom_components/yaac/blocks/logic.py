@@ -10,6 +10,8 @@ INS = [f"IN{i}" for i in range(1, MAX_INPUTS + 1)]
 
 @register("AND", "logic", "&")
 class And(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, B)
     outputs = {"OUT": B}
     input_defaults = dict.fromkeys(INS, True)
@@ -21,6 +23,8 @@ class And(Block):
 
 @register("OR", "logic", "≥1")
 class Or(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, B)
     outputs = {"OUT": B}
     variadic = (2, MAX_INPUTS)
@@ -31,6 +35,8 @@ class Or(Block):
 
 @register("NOT", "logic", "1")
 class Not(Block):
+    pure = True
+
     inputs = {"IN": B}
     outputs = {"OUT": B}
 
@@ -40,6 +46,8 @@ class Not(Block):
 
 @register("XOR", "logic", "=1")
 class Xor(Block):
+    pure = True
+
     inputs = {"IN1": B, "IN2": B}
     outputs = {"OUT": B}
 

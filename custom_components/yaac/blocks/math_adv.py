@@ -27,6 +27,8 @@ def _f(inp: Inputs, port: str) -> float:
 
 
 class _Unary(Block):
+    pure = True
+
     inputs = {"IN": R}
     outputs = {"OUT": R}
     fn: Callable[[float], float] = staticmethod(lambda x: x)
@@ -37,6 +39,8 @@ class _Unary(Block):
 
 
 class _Binary(Block):
+    pure = True
+
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
     fn: Callable[[float, float], float] = staticmethod(lambda a, b: a)
@@ -83,6 +87,8 @@ _binary("HYPOT", "HYP", math.hypot, "Vector length sqrt(IN1² + IN2²).")
 class Atan2(Block):
     """Angle of the vector (X, Y) in degrees 0..360 (0 = +X, 90 = +Y); (0, 0) -> invalid."""
 
+    pure = True
+
     inputs = {"Y": R, "X": R}
     outputs = {"OUT": R}
 
@@ -115,6 +121,8 @@ def parse_points(text: str) -> list[tuple[float, float]]:
 class Interp(Block):
     """Characteristic curve: linear between points x:y, constant outside (e.g. heating curve)."""
 
+    pure = True
+
     inputs = {"IN": R}
     outputs = {"OUT": R}
     params = {"POINTS": "-10:55; 0:45; 10:35; 20:25"}
@@ -141,6 +149,8 @@ class Interp(Block):
 @register("DEWPOINT", ADV, "DEW")
 class Dewpoint(Block):
     """Dew point in °C from temperature T (°C) and relative humidity RH (%), Magnus formula."""
+
+    pure = True
 
     inputs = {"T": R, "RH": R}
     outputs = {"OUT": R}

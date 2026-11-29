@@ -11,6 +11,8 @@ B = PortType.BOOL
 
 @register("GT", "compare", ">")
 class Gt(Block):
+    pure = True
+
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}
 
@@ -20,6 +22,8 @@ class Gt(Block):
 
 @register("LT", "compare", "<")
 class Lt(Block):
+    pure = True
+
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}
 
@@ -30,6 +34,8 @@ class Lt(Block):
 @register("EQ", "compare", "=")
 class Eq(Block):
     """Equal within eps (default exact)."""
+
+    pure = True
 
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}

@@ -17,6 +17,8 @@ def _f(inp: Inputs, port: str) -> float:
 
 @register("ADD", "math", "+")
 class Add(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
@@ -27,6 +29,8 @@ class Add(Block):
 
 @register("AVG", "math", "Ø")
 class Avg(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
@@ -38,6 +42,8 @@ class Avg(Block):
 
 @register("SUB", "math", "−")
 class Sub(Block):
+    pure = True
+
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
 
@@ -47,6 +53,8 @@ class Sub(Block):
 
 @register("MUL", "math", "×")
 class Mul(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
@@ -60,6 +68,8 @@ class Mul(Block):
 class Div(Block):
     """Division; divisor 0 yields an invalid output."""
 
+    pure = True
+
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": R}
     input_defaults = {"IN1": 0.0, "IN2": 1.0}
@@ -71,6 +81,8 @@ class Div(Block):
 
 @register("MIN", "math", "MIN")
 class Min(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
@@ -81,6 +93,8 @@ class Min(Block):
 
 @register("MAX", "math", "MAX")
 class Max(Block):
+    pure = True
+
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
     outputs = {"OUT": R}
@@ -92,6 +106,8 @@ class Max(Block):
 @register("LIMIT", "math", "LIMIT")
 class Limit(Block):
     """Clamp IN to [MIN, MAX]; MIN > MAX is an invalid configuration -> invalid."""
+
+    pure = True
 
     inputs = {"IN": R, "MIN": R, "MAX": R}
     outputs = {"OUT": R}
@@ -107,6 +123,8 @@ class Limit(Block):
 @register("ROUND", "math", "ROUND")
 class Round(Block):
     """Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged."""
+
+    pure = True
 
     inputs = {"IN": R, "STEP": R}
     outputs = {"OUT": R}

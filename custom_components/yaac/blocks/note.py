@@ -9,6 +9,8 @@ from .base import Block, Inputs, Outputs, register
 class Note(Block):
     """The note text is the block's ``comment``; ``width`` is the box width in px."""
 
+    pure = True
+
     params = {"width": 200}
     meta = {"width": {"unit": "px", "min": 80, "max": 800}}
 
@@ -19,6 +21,8 @@ class Note(Block):
 @register("FRAME", "note", "▭")
 class Frame(Block):
     """Transparent area with a large title (the ``comment``) to label a part of a sheet."""
+
+    pure = True
 
     params = {"width": 400, "height": 240, "collapsed": False}
     meta = {

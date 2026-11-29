@@ -15,6 +15,8 @@ R = PortType.REAL
 class Sel(Block):
     """OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0)."""
 
+    pure = True
+
     inputs = {"K": R, **{f"IN{i}": R for i in range(8)}}
     outputs = {"OUT": R}
     variadic = (3, 9)

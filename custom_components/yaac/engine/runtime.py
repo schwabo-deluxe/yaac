@@ -17,6 +17,8 @@ from .types import CodePolicy, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
 MAX_WAVES = 1000
+#: a wake-up this close to the next cycle is left to the cycle (seconds)
+CYCLE_EPS = 1e-6
 _UNSET: Any = object()
 
 OutputCallback = Callable[[str, Value], None]
@@ -135,7 +137,11 @@ class Runtime:
         self._last_exec: dict[str, float] = {}
         self._last_out: dict[str, Value] = {}
         self._timers: dict[str, Timer] = {}
-        self._due: dict[str, float] = {}  # epoch seconds of each block's pending wake-up
+        self._due: dict[str, float] = {}  # clock time of each block's pending wake-up
+        #: cycle mode: wake-ups not armed because a cycle runs the block first (clock time)
+        self._deferred: dict[str, float] = {}
+        self._next_cycle: float | None = None
+        self._wakers: dict[str, Callable[[], None]] = {}
         self._running = False
         self._pending: set[str] = set()
         self._neg: dict[str, set[str]] = {}
@@ -145,6 +151,8 @@ class Runtime:
         self._cycle_n = 0
         self._cycle_t0 = 0.0
         self.load = LoadStats()
+        #: measure the compute time of each run (``load``); the simulation switches it off
+        self.measure = True
         #: block executions since the start (simulation budget)
         self.executions = 0
         self._build()
@@ -184,6 +192,16 @@ class Runtime:
         order, _ = topo_sort([b.id for b in self.plan.blocks], edges)
         self.order = order
         self.rank = {bid: i for i, bid in enumerate(order)}
+        #: per block: (port, value key, consumers) of each output
+        self._outs = {
+            bid: [
+                (port, (bid, port), self._consumers.get((bid, port), []))
+                for port in self.blocks[bid].out_ports
+            ]
+            for bid in order
+        }
+        #: blocks a cycle runs; pure blocks run only when an input changed
+        self._cycle_set = {bid for bid in order if not type(self.blocks[bid]).pure}
 
     # -- public API -------------------------------------------------------
     @property
@@ -192,9 +210,11 @@ class Runtime:
 
     def start(self) -> None:
         """Compute every block once; in cycle mode also start the periodic cycle."""
-        self._run(set(self.blocks))
         if self.cycle_mode:
             self._cycle_t0, self._cycle_n = self.clock.now(), 0
+            self._next_cycle = self._cycle_t0 + self.plan.cycle_ms / 1000.0
+        self._run(set(self.blocks))
+        if self.cycle_mode:
             self._schedule_cycle()
 
     def stop(self) -> None:
@@ -202,6 +222,8 @@ class Runtime:
             timer.cancel()
         self._timers.clear()
         self._due.clear()
+        self._deferred.clear()
+        self._next_cycle = None
         if self._cycle_timer is not None:
             self._cycle_timer.cancel()
             self._cycle_timer = None
@@ -277,37 +299,67 @@ class Runtime:
     def timers(self) -> dict[str, tuple[float, float]]:
         """Running timer blocks: ``id -> (due epoch seconds, PT seconds)``."""
         out: dict[str, tuple[float, float]] = {}
+        to_wall = wall(self.clock) - self.clock.now()
         for bid, block in self.blocks.items():
             pt = block.timer()
             if pt is not None and bid in self._due:
-                out[bid] = (self._due[bid], pt)
+                out[bid] = (self._due[bid] + to_wall, pt)
         return out
 
     # -- internals --------------------------------------------------------
     def _scheduler_for(self, bid: str) -> Callable[[float], None]:
+        trigger = f"timer:{bid}"
+        timers, deferred, clock = self._timers, self._deferred, self.clock
+
+        def wake() -> None:
+            timers.pop(bid, None)
+            self.trigger = trigger
+            self._guarded({bid})
+
         def schedule(seconds: float) -> None:
-            old = self._timers.pop(bid, None)
+            old = timers.pop(bid, None)
             if old is not None:
                 old.cancel()
-            self._timers[bid] = self.clock.call_later(seconds, lambda: self._wake(bid))
-            self._due[bid] = wall(self.clock) + max(seconds, 0.0)
+            due = clock.now() + max(seconds, 0.0)
+            self._due[bid] = due
+            nxt = self._next_cycle
+            if nxt is not None and due >= nxt - CYCLE_EPS:
+                # cycle mode: the next cycle runs the block before (or when) it is due
+                deferred[bid] = due
+                return
+            deferred.pop(bid, None)
+            timers[bid] = clock.call_later(seconds, wake)
 
+        self._wakers[bid] = wake
         return schedule
 
     def _schedule_cycle(self) -> None:
         self._cycle_n += 1
         due = self._cycle_t0 + self._cycle_n * self.plan.cycle_ms / 1000.0
+        self._next_cycle = due
         self._cycle_timer = self.clock.call_later(due - self.clock.now(), self._cycle)
 
     def _cycle(self) -> None:
         self.trigger = "cycle"
-        if self._guarded(set(self.blocks)):
-            self._schedule_cycle()
+        now = self.clock.now()
+        # wake-ups scheduled from here on compare with the cycle after this one
+        self._next_cycle = self._cycle_t0 + (self._cycle_n + 1) * self.plan.cycle_ms / 1000.0
+        if not self._guarded(set(self._cycle_set)):
+            return
+        self._schedule_cycle()
+        if self._deferred:
+            self._arm_deferred(now)
 
-    def _wake(self, bid: str) -> None:
-        self._timers.pop(bid, None)
-        self.trigger = f"timer:{bid}"
-        self._guarded({bid})
+    def _arm_deferred(self, now: float) -> None:
+        """After a cycle: drop the wake-ups it covered, arm those due before the next one."""
+        nxt = self._next_cycle
+        assert nxt is not None
+        for bid, due in list(self._deferred.items()):
+            if due <= now + CYCLE_EPS:
+                del self._deferred[bid]  # the cycle just ran the block
+            elif due < nxt - CYCLE_EPS:
+                del self._deferred[bid]
+                self._timers[bid] = self.clock.call_later(due - now, self._wakers[bid])
 
     def _guarded(self, dirty: set[str]) -> bool:
         """Run from a timer: an EngineError stops the runtime and goes to ``on_error``."""
@@ -362,8 +414,9 @@ class Runtime:
         cls = type(block)
         inp = self._gather(bid)
         now = self.clock.now()
-        dt = now - self._last_exec.get(bid, now)
-        self._last_exec[bid] = now
+        last = self._last_exec
+        dt = now - last.get(bid, now)
+        last[bid] = now
         if not cls.handles_invalid and None in inp.values():
             self.status[bid] = "invalid"
             if self.errors:
@@ -461,7 +514,7 @@ class Runtime:
             self._pending |= dirty
             return
         self._running = True
-        t_start = time.perf_counter()
+        t_start = time.perf_counter() if self.measure else 0.0
         try:
             waves = 0
             while dirty:
@@ -473,25 +526,39 @@ class Runtime:
                 self._pending = set()
         finally:
             self._running = False
-            self.load.add(time.perf_counter() - t_start)
+            if self.measure:
+                self.load.add(time.perf_counter() - t_start)
 
     def _wave(self, dirty: set[str]) -> set[str]:
-        heap = [(self.rank[b], b) for b in dirty]
-        heapq.heapify(heap)
-        queued = set(dirty)
+        """Execute the dirty blocks and the blocks downstream of changed values in
+        topological order; returns the blocks of changed feedback (next wave)."""
         delayed_updates: dict[tuple[str, str], Value] = {}
         next_dirty: set[str] = set()
-        while heap:
-            _, bid = heapq.heappop(heap)
+        values, changed, rank = self.values, self.changed, self.rank
+        if len(dirty) == len(self.order):  # every block: plain topological order
+            heap: list[tuple[int, str]] = []
+            queued = dirty
+            todo = iter(self.order)
+        else:
+            heap = [(rank[b], b) for b in dirty]
+            heapq.heapify(heap)
+            queued = set(dirty)
+            todo = iter(())
+        while True:
+            bid = next(todo, None)
+            if bid is None:
+                if not heap:
+                    break
+                bid = heapq.heappop(heap)[1]
             out = self._execute(bid)
-            for port, value in out.items():
-                key = (bid, port)
-                if key in self.values and self.values[key] == value:
+            for port, key, consumers in self._outs[bid]:
+                value = out[port]
+                if values.get(key, _UNSET) == value:
                     continue
-                self.values[key] = value
-                if self.changed is not None:
-                    self.changed.add(key)
-                for dst, dst_port, delay in self._consumers.get(key, []):
+                values[key] = value
+                if changed is not None:
+                    changed.add(key)
+                for dst, dst_port, delay in consumers:
                     if delay:
                         # feedback holds the last valid value, else invalid would latch forever
                         if value is not None and self._delayed[(dst, dst_port)] != value:
@@ -499,6 +566,6 @@ class Runtime:
                             next_dirty.add(dst)
                     elif dst not in queued:
                         queued.add(dst)
-                        heapq.heappush(heap, (self.rank[dst], dst))
+                        heapq.heappush(heap, (rank[dst], dst))
         self._delayed.update(delayed_updates)
         return next_dirty

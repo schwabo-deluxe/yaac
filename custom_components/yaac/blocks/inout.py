@@ -21,6 +21,8 @@ B = PortType.BOOL
 
 @register("CONST", "io", "K")
 class Const(Block):
+    pure = True
+
     outputs = {"OUT": R}
     params = {"value": 0.0}
 
@@ -30,6 +32,8 @@ class Const(Block):
 
 @register("CONST_BOOL", "io", "K")
 class ConstBool(Block):
+    pure = True
+
     outputs = {"OUT": B}
     params = {"value": False}
 
@@ -40,6 +44,8 @@ class ConstBool(Block):
 @register("CONST_DATA", "io", "K")
 class ConstData(Block):
     """DATA constant: a dict or list (entered as JSON or YAML in the editor)."""
+
+    pure = True
 
     outputs = {"OUT": PortType.DATA}
     params: ClassVar[dict[str, Any]] = {"value": {}}

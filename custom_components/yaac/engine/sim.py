@@ -81,6 +81,7 @@ class _Recorder:
         self.result = result
         self.keys = keys
         self.last: dict[str, Value] = {}
+        self._names: dict[tuple[str, str], str] = {}
 
     def put(self, key: str, value: Value) -> None:
         if self.keys is not None and key not in self.keys:
@@ -98,10 +99,14 @@ class _Recorder:
     def snapshot(
         self, values: Mapping[tuple[str, str], Value], keys: Iterable[tuple[str, str]]
     ) -> None:
-        for bid, port in keys:
-            value = values[(bid, port)]
+        names = self._names
+        for key in keys:
+            value = values[key]
             if not isinstance(value, str | dict | list):  # TEXT/DATA are not charted
-                self.put(f"{bid}.{port}", value)
+                name = names.get(key)
+                if name is None:
+                    name = names[key] = f"{key[0]}.{key[1]}"
+                self.put(name, value)
 
 
 def _value_at(samples: Sequence[Sample], t: float) -> Any:
@@ -142,6 +147,7 @@ class SimSession:
         self._started_wall = 0.0
         self._closed = False
         self.rt = Runtime(plan, self.clock, on_output=self._on_output, policy=policy)
+        self.rt.measure = False  # no compute-time statistics in a simulation
         self._gates: dict[str, OutputGate] = {}
         for spec in plan.blocks:
             block = self.rt.blocks[spec.id]

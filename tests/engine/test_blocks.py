@@ -229,3 +229,34 @@ def test_area_connections_pass_the_value_through(kind: str) -> None:
         {"OUT": "REAL"},
         {"name": ""},
     )
+
+
+PURE = {
+    "ABS", "ADD", "AND", "AREA_IN_BOOL", "AREA_IN_REAL", "AREA_OUT_BOOL", "AREA_OUT_REAL",
+    "ATAN2", "AVG", "B2R", "CONST", "CONST_BOOL", "CONST_DATA", "COS", "DEWPOINT", "DIV",
+    "EQ", "EXP", "FRAME", "GT", "HYPOT", "INTERP", "LIMIT", "LN", "LOG10", "LT", "MAX",
+    "MIN", "MOD", "MUL", "NOT", "NOTE", "OR", "POW", "R2B", "ROUND", "SCALE", "SEL",
+    "SEL_DATA", "SIGN", "SIN", "SOLAR_TEMP", "SQRT", "SUB", "XOR",
+}  # fmt: skip
+
+
+def test_pure_blocks() -> None:
+    """Pure blocks (skipped by a cycle while their inputs stay the same): no state, no
+    wake-ups, no I/O; the same inputs give the same outputs."""
+    from custom_components.yaac.blocks.inout import _In
+    from custom_components.yaac.engine.types import default_for
+
+    assert {n for n, c in REGISTRY.items() if c.pure} == PURE
+    for name in PURE:
+        cls = REGISTRY[name]
+        assert not (cls.retain or cls.is_code or cls.is_output or issubclass(cls, _In)), name
+
+        def no_wake(seconds: float, name: str = name) -> None:
+            raise AssertionError(f"{name} schedules a wake-up")
+
+        block = cls("b", {}, no_wake)
+        inp = {p: default_for(t) for p, t in block.in_ports.items()}
+        before = dict(vars(block))
+        first = block.execute(dict(inp), 1.0)
+        assert block.execute(dict(inp), 5.0) == first, name
+        assert vars(block) == before, name

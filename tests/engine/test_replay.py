@@ -62,7 +62,7 @@ def test_rejects_bad_arguments() -> None:
 def test_pid_24h_real_profile_is_fast() -> None:
     """Acceptance: PID over 24 h of a temperature profile (1-min samples), cycle mode 1 s.
 
-    Target < 2 s (usually 1.2-1.8 s); the test allows 3 s so a busy machine does not fail it.
+    Target < 2 s (usually 0.7-1 s); the test allows 3 s so a busy machine does not fail it.
     """
     p = plan(
         [

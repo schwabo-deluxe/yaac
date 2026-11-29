@@ -25,6 +25,8 @@ def _rate(inp: Inputs, step: str, time: str) -> float:
 
 @register("B2R", "convert", "B→R")
 class B2R(Block):
+    pure = True
+
     inputs = {"IN": B}
     outputs = {"OUT": R}
 
@@ -35,6 +37,8 @@ class B2R(Block):
 @register("R2B", "convert", "R→B")
 class R2B(Block):
     """True when IN is not 0."""
+
+    pure = True
 
     inputs = {"IN": R}
     outputs = {"OUT": B}
@@ -72,6 +76,8 @@ class Hyst(Block):
 class Scale(Block):
     """Linear map [IN_MIN, IN_MAX] -> [OUT_MIN, OUT_MAX]; IN_MIN == IN_MAX -> invalid."""
 
+    pure = True
+
     inputs = {"IN": R, "IN_MIN": R, "IN_MAX": R, "OUT_MIN": R, "OUT_MAX": R}
     outputs = {"OUT": R}
     input_defaults = {"IN_MIN": 0.0, "IN_MAX": 100.0, "OUT_MIN": 0.0, "OUT_MAX": 100.0}
@@ -95,6 +101,8 @@ class SolarTemp(Block):
     The offset is limited to MAX (MAX <= 0: no limit). Invalid RAD -> no correction
     (OUT = IN), invalid IN -> invalid.
     """
+
+    pure = True
 
     inputs = {"IN": R, "RAD": R, "K": R, "MAX": R}
     outputs = {"OUT": R}

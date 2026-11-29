@@ -88,6 +88,9 @@ class Block:
     retain: ClassVar[bool] = False
     #: user code (Python block): only runs when the integration options allow it
     is_code: ClassVar[bool] = False
+    #: the outputs depend only on the current inputs and params (no state, no time, no
+    #: wake-ups, no side effects): a cycle skips the block while its inputs stay the same
+    pure: ClassVar[bool] = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
     #: set by the runtime: what code blocks may do

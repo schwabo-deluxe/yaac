@@ -101,6 +101,40 @@ def test_cycle_mode_timers_still_work() -> None:
     assert rig.out("t", "Q") is True
 
 
+def test_cycle_mode_wake_between_cycles_and_none_on_a_cycle() -> None:
+    """A wake-up due between two cycles fires on time; one due on a cycle is left to the
+    cycle (the block runs once there, not twice)."""
+    p = plan([("i", "IN_BOOL"), ("t", "TON", {"PT": 2.3}), ("c", "PID", {"SP": 1})],
+             ["i.OUT>t.IN"], mode="cycle", cycle_ms=1000)  # fmt: skip
+    rig = Rig(p)
+    rig.set(i=True)
+    rig.clock.advance(1)  # cycle 1 samples i: TON starts, due at 3.3
+    rig.clock.advance(2.29)
+    assert rig.out("t", "Q") is False
+    rig.clock.advance(0.01)  # 3.3: the wake-up between cycles 3 and 4
+    assert rig.out("t", "Q") is True
+    n = rig.rt.executions
+    rig.clock.advance(10)  # 10 cycles; the PID wakes every 1 s = on each cycle
+    assert rig.rt.executions - n == 10 * 3
+
+
+def test_cycle_mode_skips_pure_blocks_with_unchanged_inputs() -> None:
+    p = plan([("i", "IN_REAL"), ("a", "ADD", {"IN2": 1}), ("g", "GT"), ("o", "OUT_BOOL")],
+             ["i.OUT>a.IN1", "a.OUT>g.IN1", "g.OUT>o.IN"],
+             mode="cycle", cycle_ms=1000)  # fmt: skip
+    rig = Rig(p)
+    rig.set(i=1.0)
+    rig.clock.advance(1)
+    assert rig.out("a") == 2.0 and rig.out("g") is True
+    n = rig.rt.executions
+    rig.clock.advance(5)  # nothing changes: only i and o run
+    assert rig.rt.executions - n == 5 * 2
+    rig.set(i=-5.0)
+    rig.clock.advance(1)
+    assert rig.out("a") == -4.0 and rig.out("g") is False
+    assert rig.writes[-1] == ("o", False)
+
+
 def _osc(on_error: object = None) -> Rig:
     p = plan([("i", "IN_BOOL"), ("x", "XOR")], ["i.OUT>x.IN1", "x.OUT>x.IN2~"],
              mode="cycle", cycle_ms=100)  # fmt: skip

@@ -18,6 +18,8 @@ B = PortType.BOOL
 class _AreaPort(Block):
     """OUT = IN (invalid stays invalid)."""
 
+    pure = True
+
     params: ClassVar[dict[str, Any]] = {"name": ""}
     meta: ClassVar[dict[str, dict[str, Any]]] = {"name": {"desc": "name of the connection"}}
 

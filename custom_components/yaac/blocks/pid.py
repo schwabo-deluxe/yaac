@@ -51,7 +51,7 @@ class Pid(Block):
         self.since_tick = 0.0
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        f = {k: cast(float, v) for k, v in inp.items() if k != "MAN"}
+        f = cast(dict[str, float], inp)  # no invalid inputs reach execute
         lo, hi = f["OUT_MIN"], f["OUT_MAX"]
         if lo > hi:
             return {"OUT": None}

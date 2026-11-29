@@ -8,6 +8,9 @@
 - Message channels: page references for TEXT and DATA (`REF_OUT_TEXT`/`REF_OUT_DATA`, `REF_IN_TEXT`/`REF_IN_DATA`). Any number of outputs in any plans may share a channel name, e.g. one notification plan that all other plans send their messages to. Only changes are sent (not the value at the plan start, no "gone" message when a sender stops); a restarted receiver does not get the last message again.
 
 ### Changed
+- Cycle mode: a block that wakes itself exactly when the next cycle runs (e.g. a PID with `cycle_s` equal to the plan cycle) now runs once in that cycle, with the freshly sampled inputs, instead of once before it and once more in it. Results can differ slightly (the I part no longer integrates with the previous input). Wake-ups between two cycles fire on time as before.
+- Cycle mode: pure blocks (math, logic, compare, select, constants, conversions) run only when one of their inputs changed; their outputs are the same.
+- Faster engine: a 24 h backtest of a PID in cycle mode with a 1 s cycle takes about half the time.
 - The Start/Stop button for the plan is shown in edit mode too, not only online.
 - A BOOL output may be wired to a REAL input directly (read as 0/1), e.g. two timers into `ADD`; a `B2R` block is no longer needed for that. REAL to BOOL still needs a converter (`R2B` or a comparison).
 - Replay records only the values that changed per step: about 2–3 times faster.
