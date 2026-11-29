@@ -31,6 +31,8 @@ export class YaacCanvas extends LitElement {
   @property({ type: Number }) liveVersion = 0;
   /** Online view inside a block type instance: values only, no forcing or tuning. */
   @property({ type: Boolean }) readonly = false;
+  /** Backtest: a click on a port picks it for the trend (``yaac-port-pick``) instead of forcing. */
+  @property({ type: Boolean }) pick = false;
   /** Inputs (``"<block>.<port>"``) fed from outside the shown sheet: no constant shown. */
   @property({ attribute: false }) fed: Set<string> = new Set();
   @state() private qaText = "";
@@ -347,6 +349,12 @@ export class YaacCanvas extends LitElement {
     }
     if (this.live) {
       this.forceEdit = null;
+      if (this.pick && target.kind === "port" && e.button === 0 && !this.spaceDown) {
+        this.pointerId = null;
+        const detail = { id: target.id, port: target.port, dir: target.dir };
+        this.dispatchEvent(new CustomEvent("yaac-port-pick", { detail, bubbles: true, composed: true }));
+        return;
+      }
       if (this.readonly && (target.kind === "port" || target.kind === "const")) target = { kind: "canvas" };
       if (target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;

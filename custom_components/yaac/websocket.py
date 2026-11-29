@@ -3,6 +3,7 @@ yaac/log/*, yaac/code/*."""
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import timedelta
 from typing import Any
@@ -32,6 +33,7 @@ from .engine.types import PortType
 from .events import SIGNAL_LOG_ENTRY
 from .ha_io import HassIO
 
+_LOGGER = logging.getLogger(__name__)
 LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
 
 
@@ -324,7 +326,9 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     given = {
         bid: [(float(p[0]), p[1]) for p in pts if len(p) == 2] for bid, pts in msg["inputs"].items()
     }
+    started = time.monotonic()
     inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
+    loaded = time.monotonic()
     try:
         res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1, mgr.policy)
     except ValidationError as err:  # an unsaved plan is checked only here
@@ -336,6 +340,14 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     n = msg["points"]
     flat.add_aliases(res.series)
     res.series = {k: thin(v, t0, t1, n) for k, v in res.series.items()}
+    _LOGGER.debug(
+        "replay %s over %.1f h: history %.2f s (%d points), run %.2f s",
+        plan.id,
+        (t1 - t0) / HOUR,
+        loaded - started,
+        sum(len(v) for v in inputs.values()),
+        time.monotonic() - loaded,
+    )
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
 

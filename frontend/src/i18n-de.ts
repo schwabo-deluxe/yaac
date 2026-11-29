@@ -469,4 +469,18 @@ export const DE: Record<string, string> = {
   "switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)": "abgeschaltet: Zeile {n}: Zeitgrenze: lief länger als {ms} ms (Plan neu starten, um ihn wieder auszuführen)",
   // random blocks
   "Random": "Zufall",
+  // backtest (phase 9a)
+  "Backtest": "Backtest",
+  "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them":
+    "Backtest: den Plan auf dem Verlauf seiner Eingänge laufen lassen (es wird nichts geschrieben); Anschlüsse anklicken, um sie im Trend zu zeigen",
+  "Backtest stopped with an error": "Backtest mit Fehler abgebrochen",
+  "No values recorded for {key}": "Keine Werte für {key} aufgezeichnet",
+  "No history: {ids}": "Kein Verlauf: {ids}",
+  "Run again (current plan state)": "Erneut rechnen (aktueller Planstand)",
+  "Running…": "Rechnet…",
+  "Values the outputs would have written (nothing is written)": "Werte, die die Ausgänge geschrieben hätten (es wird nichts geschrieben)",
+  "Writes": "Schreibvorgänge",
+  "The chart could not be loaded.": "Das Diagramm konnte nicht geladen werden.",
+  "Click outputs or inputs on the canvas to chart them.": "Ausgänge oder Eingänge im Plan anklicken, um sie im Trend zu zeigen.",
+  "Time": "Zeit",
 };

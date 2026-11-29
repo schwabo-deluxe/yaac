@@ -127,6 +127,8 @@ class Runtime:
         self._driver: dict[tuple[str, str], tuple[str, str, bool]] = {}
         self._consumers: dict[tuple[str, str], list[tuple[str, str, bool]]] = {}
         self.values: dict[tuple[str, str], Value] = {}
+        #: when set, collects the keys of ``values`` that changed (the replay records only those)
+        self.changed: set[tuple[str, str]] | None = None
         self.status: dict[str, str] = {}
         self._delayed: dict[tuple[str, str], Value] = {}
         self._last_exec: dict[str, float] = {}
@@ -476,6 +478,8 @@ class Runtime:
                 if key in self.values and self.values[key] == value:
                     continue
                 self.values[key] = value
+                if self.changed is not None:
+                    self.changed.add(key)
                 for dst, dst_port, delay in self._consumers.get(key, []):
                     if delay:
                         # feedback holds the last valid value, else invalid would latch forever

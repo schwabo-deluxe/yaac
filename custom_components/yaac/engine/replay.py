@@ -68,8 +68,11 @@ class _Recorder:
         else:
             points.append((t, value))
 
-    def snapshot(self, values: Mapping[tuple[str, str], Value]) -> None:
-        for (bid, port), value in values.items():
+    def snapshot(
+        self, values: Mapping[tuple[str, str], Value], keys: Iterable[tuple[str, str]]
+    ) -> None:
+        for bid, port in keys:
+            value = values[(bid, port)]
             if not isinstance(value, str | dict | list):  # TEXT/DATA are not charted
                 self.put(f"{bid}.{port}", value)
 
@@ -136,11 +139,13 @@ def replay(
         block.accept(_value_at(samples, t0))
 
     orig_run = rt._run
+    rt.changed = set()
 
     def run(dirty: set[str]) -> None:
         orig_run(dirty)
-        if not rt._running:
-            rec.snapshot(rt.values)
+        if not rt._running and rt.changed:
+            rec.snapshot(rt.values, rt.changed)
+            rt.changed = set()
 
     rt._run = run  # type: ignore[method-assign]
 

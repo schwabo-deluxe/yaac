@@ -8,6 +8,7 @@ import { planRefs } from "../model/sheets";
 import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
+import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
@@ -327,6 +328,41 @@ export class MockApi implements YaacApi {
     cb(this.snapshot(id));
     const timer = this.liveInterval ? setInterval(() => (this.plans.has(id) ? cb(this.snapshot(id)) : cb({ deleted: true })), this.liveInterval) : 0;
     return () => clearInterval(timer);
+  }
+
+  /** Simulated backtest: inputs follow a daily sine, BOOL outputs switch every few hours. */
+  async replay(req: ReplayRequest): Promise<ReplayResult> {
+    const p = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
+    if (!p) throw new ApiError("invalid_format", "plan or plan_id required");
+    const { t0, t1 } = req;
+    if (t1 <= t0) throw new ApiError("replay_failed", "t1 must be after t0");
+    const cat = new Map(this.entries.map((e) => [e.type, e]));
+    const n = Math.min(req.points ?? 1500, 600);
+    const step = (t1 - t0) / n;
+    const series: Record<string, Point[]> = {};
+    const writes: Record<string, Point[]> = {};
+    const wave = (t: number, i: number) => Math.round((20 + 2 * Math.sin((t / 86400) * 2 * Math.PI + i)) * 100) / 100;
+    const bool = (t: number, i: number) => Math.floor(t / (3600 * (2 + (i % 3)))) % 2 === 0;
+    p.blocks.forEach((b, i) => {
+      for (const [port, type] of Object.entries(cat.get(b.type)?.outputs ?? {})) {
+        if (type !== "BOOL" && type !== "REAL" && type !== "INT") continue;
+        const pts: Point[] = [];
+        for (let k = 0; k <= n; k++) {
+          const t = t0 + k * step;
+          const v = type === "BOOL" ? bool(t, i) : wave(t, i);
+          if (!pts.length || pts[pts.length - 1][1] !== v) pts.push([t, v]);
+        }
+        series[`${b.id}.${port}`] = pts;
+      }
+    });
+    for (const b of p.blocks) {
+      if (!b.type.startsWith("OUT_")) continue;
+      const w = p.wires.find((x) => x.to[0] === b.id && x.to[1] === "IN");
+      const src = w ? series[`${w.from[0]}.${w.from[1]}`] : undefined;
+      if (src) series[`${b.id}.IN`] = writes[b.id] = src;
+    }
+    const status = Object.fromEntries(p.blocks.map((b) => [b.id, "ok"]));
+    return { t0, t1, series, writes, status, error: null, error_t: null, missing: [], assumed: {} };
   }
 
   async tune(id: string, block: string, patch: BlockTune, rev: number) {

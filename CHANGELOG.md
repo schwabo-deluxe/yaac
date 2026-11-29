@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- Backtest mode (button next to Edit/Online): runs the plan in the editor, saved or not, over the last 1 h, 6 h, 24 h or 7 days of recorder history without writing anything. A trend chart shows the inputs and what the outputs would have written; clicking an output or input on the canvas adds it to the chart or removes it. Moving the mouse over the chart shows the values at that time on the canvas. Drag to zoom, double-click to show the whole range. The bar counts the writes per output and names inputs without history or fed by an assumption. The chart library is loaded on first use.
+
 ### Changed
+- Replay records only the values that changed per step: about 2–3 times faster.
 - YAML in DATA values reads booleans like Home Assistant: `on`/`off` and `yes`/`no` (also capitalised) are `true`/`false`; quote them (`"on"`) for text. Such texts are shown quoted.
 
 ## [0.16.0] – 2026-11-29

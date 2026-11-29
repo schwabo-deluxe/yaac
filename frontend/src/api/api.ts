@@ -4,6 +4,7 @@ import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
+import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
 
 /** What saving a block type would break: errors per plan and per other type. */
@@ -85,6 +86,8 @@ export interface YaacApi {
   hand(id: string, block: string, port: string, change: HandChange): Promise<{ rev: number; hand: HandEntry | null }>;
   /** Change one block of the saved, running plan; ``live`` = applied without restart. */
   tune(id: string, block: string, patch: BlockTune, rev: number): Promise<{ rev: number; live: boolean }>;
+  /** Backtest: run a saved (``plan_id``) or unsaved (``plan``) plan on the recorder history. Writes nothing. */
+  replay(req: ReplayRequest): Promise<ReplayResult>;
 }
 
 export class ApiError extends Error {
@@ -202,5 +205,8 @@ export class HassApi implements YaacApi {
   }
   hand(id: string, block: string, port: string, change: HandChange) {
     return this.ws<{ rev: number; hand: HandEntry | null }>({ type: "yaac/hand", plan_id: id, block_id: block, port, ...change });
+  }
+  replay(req: ReplayRequest) {
+    return this.ws<ReplayResult>({ type: "yaac/replay", ...req });
   }
 }

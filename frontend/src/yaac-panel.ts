@@ -18,6 +18,8 @@ import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
+import { RANGES, defaultKeys, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
+import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, type RefRename } from "./model/sheets";
@@ -43,6 +45,17 @@ interface Hass {
   states?: HassStates;
   language?: string;
   locale?: { language?: string };
+}
+
+interface Backtest {
+  range: string;
+  loading: boolean;
+  /** Charted series keys (``block.port``). */
+  keys: string[];
+  /** Time cursor (seconds): the canvas shows the values at this time. */
+  cursor: number;
+  result?: ReplayResult;
+  live?: LiveState;
 }
 
 type Dialog =
@@ -95,6 +108,8 @@ export class YaacPanel extends LitElement {
   /** Online mode: live state of the open plan (undefined = edit mode). */
   @state() private live?: LiveState;
   @state() private liveVersion = 0;
+  /** Backtest mode (phase 9a): the plan replayed on the recorder history, values at the cursor. */
+  @state() private backtest: Backtest | null = null;
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
   @state() private dropSheet = "";
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
@@ -179,6 +194,15 @@ export class YaacPanel extends LitElement {
       .mode button { height: 30px; padding: 0 12px; }
       .mode button.on { background: var(--yaac-surface); color: var(--yaac-text); box-shadow: 0 1px 2px var(--yaac-shadow); }
       .mode button.on.online { color: var(--yaac-ok); }
+      .mode button.on.backtest { color: var(--yaac-accent); }
+      .main.backtest { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-accent) 55%, transparent); }
+      .trend { display: flex; flex-direction: column; height: 34%; min-height: 170px; border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
+      .trend-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; }
+      .trend-bar button { padding: 2px 8px; font-size: 12px; }
+      .trend-bar button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
+      .trend-bar .spacer { flex: 1; }
+      .trend-bar .muted { color: var(--yaac-muted); }
+      .trend yaac-trend { flex: 1; min-height: 0; padding: 0 8px 4px; }
       .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
       .chip.forces:hover { filter: brightness(1.1); }
       .main.online { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-ok) 55%, transparent); }
@@ -792,6 +816,85 @@ export class YaacPanel extends LitElement {
     this.liveUnsub = undefined;
     this.live = undefined;
     this.drill = [];
+    this.backtest = null;
+  }
+
+  /** Backtest: replay the shown plan (also unsaved) on the history of its inputs. Writes nothing. */
+  private async goBacktest(range = this.backtest?.range ?? "24 h"): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    if (this.live) this.stopLive();
+    const span = RANGES.find((r) => r.id === range)?.s ?? 86400;
+    const t1 = Math.floor(Date.now() / 1000);
+    const prev = this.backtest;
+    const bt: Backtest = { range, loading: true, keys: prev?.keys ?? [], cursor: t1, result: prev?.result };
+    this.backtest = bt;
+    this.dialog = null;
+    try {
+      const plan = ed.model.plan;
+      const result = await this.api!.replay({ plan, t0: t1 - span, t1, points: 1500 });
+      if (this.backtest !== bt || this.editor !== ed) return;
+      const keys = bt.keys.length ? bt.keys.filter((k) => k in result.series) : defaultKeys(plan, result);
+      this.backtest = { ...bt, loading: false, result, keys, live: liveAt(result, t1) };
+      this.liveVersion++;
+      if (result.error) this.notify(`${t("Backtest stopped with an error")}: ${serverText(result.error)}`, "error");
+    } catch (err) {
+      if (this.backtest === bt) this.backtest = { ...bt, loading: false };
+      this.fail(err);
+    }
+  }
+
+  private setCursor(tx: number): void {
+    const bt = this.backtest;
+    if (!bt?.result) return;
+    this.backtest = { ...bt, cursor: tx, live: liveAt(bt.result, tx) };
+    this.liveVersion++;
+  }
+
+  private pickPort(id: string, port: string, dir: "in" | "out"): void {
+    const bt = this.backtest;
+    const ed = this.editor;
+    if (!bt?.result || !ed) return;
+    const key = pickKey(ed.model.plan, id, port, dir);
+    if (!(key in bt.result.series)) return this.notify(t("No values recorded for {key}", { key }), "error");
+    this.backtest = { ...bt, keys: toggleKey(bt.keys, key) };
+  }
+
+  /** Legend names: block id and port, with the entity of input/output blocks. */
+  private trendLabels(keys: string[]): Record<string, string> {
+    const ed = this.editor;
+    const out: Record<string, string> = {};
+    for (const k of keys) {
+      const [id] = k.split(".");
+      const ent = ed?.model.block(id)?.params.entity_id;
+      out[k] = typeof ent === "string" && ent ? `${k} (${ent})` : k;
+    }
+    return out;
+  }
+
+  private renderTrend() {
+    const bt = this.backtest;
+    if (!bt) return "";
+    const res = bt.result;
+    const notes: string[] = [];
+    if (res?.missing.length) notes.push(t("No history: {ids}", { ids: res.missing.join(", ") }));
+    for (const [id, why] of Object.entries(res?.assumed ?? {})) notes.push(`${id}: ${serverText(why)}`);
+    const outs = Object.keys(res?.writes ?? {});
+    const writes = outs.map((o) => `${o}: ${writeCount(res!, o)}`).join(" · ");
+    return html`<div class="trend">
+      <div class="trend-bar">
+        ${RANGES.map(
+          (r) => html`<button class=${bt.range === r.id ? "on" : ""} ?disabled=${bt.loading} @click=${() => this.goBacktest(r.id)}>${r.id}</button>`,
+        )}
+        <button title=${t("Run again (current plan state)")} ?disabled=${bt.loading} @click=${() => this.goBacktest()}>${icon("play", 14)}</button>
+        ${bt.loading ? html`<span class="muted">${t("Running…")}</span>` : ""}
+        <span class="spacer"></span>
+        ${res ? html`<span class="muted" title=${t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${writes || "–"}</span>` : ""}
+        ${notes.length ? html`<span class="chip warn" title=${notes.join("\n")}>${icon("warning", 12)} ${notes.length}</span>` : ""}
+      </div>
+      <yaac-trend .result=${res} .keys=${bt.keys} .labels=${this.trendLabels(bt.keys)} .cursor=${bt.cursor}
+        @yaac-cursor=${(e: CustomEvent<{ t: number }>) => this.setCursor(e.detail.t)}></yaac-trend>
+    </div>`;
   }
 
   /** Online: open the inside of instance ``id`` of the shown sheet (read-only, live values). */
@@ -1571,7 +1674,7 @@ export class YaacPanel extends LitElement {
     const id = ed?.model.plan.id;
     const summary = this.plans.find((p) => p.id === id);
     const status = summary?.status ?? "new";
-    const online = !!this.live;
+    const online = !!this.live || !!this.backtest; // live or backtest: no editing
     const nForces = this.live?.forces.size ?? 0;
     const forceList = [...(this.live?.forces ?? new Map()).entries()].map(([k, v]) => `${k} = ${v}`).join("\n");
     const themeIcon = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
@@ -1614,7 +1717,10 @@ export class YaacPanel extends LitElement {
         <div class="mode">
           <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => this.stopLive()}>
             ${icon("edit")}<span class="label">Edit</span></button>
-          <button class="${online ? "on online" : ""}" ?disabled=${!ed || !summary}
+          <button class="${this.backtest ? "on backtest" : ""}" ?disabled=${!ed || !!this.typeEdit}
+            title=${t("Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them")}
+            @click=${() => (this.backtest ? undefined : this.goBacktest())}>${icon("chart")}<span class="label">${t("Backtest")}</span></button>
+          <button class="${this.live ? "on online" : ""}" ?disabled=${!ed || !summary}
             title=${summary
               ? t("Online: live values, click an output to force it")
               : this.typeEdit
@@ -1622,7 +1728,7 @@ export class YaacPanel extends LitElement {
                 : t("Save the plan first")}
             @click=${() => this.goOnline()}>${icon("play")}<span class="label">Online</span></button>
         </div>
-        ${online && summary
+        ${this.live && summary
           ? html`<button title=${summary.enabled ? t("Stop plan") : t("Start plan")} @click=${() => this.toggleEnabled()}>
               ${summary.enabled ? t("Stop") : t("Start")}</button>`
           : ""}
@@ -1649,7 +1755,8 @@ export class YaacPanel extends LitElement {
           ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
         </button>
       </div>
-      <div class="main ${online ? "online" : ""}" @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
+      <div class="main ${this.live ? "online" : this.backtest ? "backtest" : ""}" @yaac-port-pick=${(e: CustomEvent<{ id: string; port: string; dir: "in" | "out" }>) =>
+          this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
         @yaac-arrange=${() => this.arrange()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string }>) => this.jumpRef(e.detail.id)}
@@ -1672,8 +1779,10 @@ export class YaacPanel extends LitElement {
         <div class="work">
           ${this.renderLog()}
           ${this.renderCrumbs()}
-          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.drillLive()} .liveVersion=${this.liveVersion} .readonly=${this.drill.length > 0} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
+          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
+            .readonly=${this.drill.length > 0 || !!this.backtest} .pick=${!!this.backtest} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
+          ${this.renderTrend()}
           ${ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>
         ${this.renderDialog()}${this.renderNavMenu()}
