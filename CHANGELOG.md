@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- The block library on the left can be collapsed to a narrow strip like the plan navigator (« / »), remembered in the browser.
+
 ## [0.17.0] – 2026-11-29
 
 ### Added

@@ -60,6 +60,13 @@ export class YaacLibrary extends LitElement {
   @property({ attribute: false }) catalog: CatalogEntry[] = [];
   @property({ attribute: false }) snippets: SnippetData[] = [];
   @state() private filter = "";
+  /** Collapsed to a narrow strip (remembered in the browser). */
+  @property({ type: Boolean, reflect: true }) closed = localStorage.getItem("yaac-lib") === "0";
+
+  private toggleOpen(): void {
+    this.closed = !this.closed;
+    localStorage.setItem("yaac-lib", this.closed ? "0" : "1");
+  }
 
   private emit(name: string, detail: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
@@ -70,7 +77,14 @@ export class YaacLibrary extends LitElement {
       background: var(--yaac-surface); color: var(--yaac-text);
       border-right: 1px solid var(--yaac-border);
       font: 13px var(--yaac-font, system-ui, sans-serif); }
-    .search { position: relative; margin: 12px 12px 4px; color: var(--yaac-muted); }
+    :host([closed]) { width: 28px; align-items: center; padding: 6px 0; gap: 10px; overflow: hidden; }
+    .top { display: flex; align-items: center; gap: 4px; margin: 12px 6px 4px 12px; }
+    .search { position: relative; flex: 1; min-width: 0; color: var(--yaac-muted); }
+    .fold-btn { height: 24px; min-width: 24px; padding: 0 4px; font-size: 14px; border: none; border-radius: 6px;
+      background: transparent; color: var(--yaac-muted); cursor: pointer; }
+    .fold-btn:hover { background: var(--yaac-surface-hover); color: var(--yaac-text); }
+    .vlabel { writing-mode: vertical-rl; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--yaac-muted); cursor: pointer; }
     .search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
     input { width: 100%; box-sizing: border-box; padding: 8px 10px 8px 34px; border-radius: 10px;
       border: 1px solid transparent; background: var(--yaac-surface-2);
@@ -130,15 +144,18 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
   }
 
   render() {
+    if (this.closed)
+      return html`<button class="fold-btn" title=${t("Show blocks")} @click=${() => this.toggleOpen()}>»</button>
+        <span class="vlabel" @click=${() => this.toggleOpen()}>${t("Blocks")}</span>`;
     const groups = groupCatalog(this.catalog, this.filter);
     const { templates, own: snips } = splitSnippets(this.snippets, this.filter);
     const tplShut = isCollapsed("templates", this.collapsed, this.filter);
     return html`
-      <label class="search">
+      <div class="top"><label class="search">
         ${icon("search", 16)}
         <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="search" placeholder=${t("Search blocks")} .value=${this.filter}
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
-      </label>
+      </label><button class="fold-btn" title=${t("Collapse blocks")} @click=${() => this.toggleOpen()}>«</button></div>
       <div class="list">
         ${templates.length
           ? html`<h4 class="fold" @click=${() => this.toggle("templates")}>
