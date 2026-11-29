@@ -41,6 +41,8 @@ export interface CatalogEntry {
   meta: Record<string, ParamMeta>;
   /** Shown port names (default: the port name), e.g. the area connection names of a block type. */
   labels?: Record<string, string>;
+  /** Block type instances: ports the type no longer has that wires still use (shown marked). */
+  stale?: string[];
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
   /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */

@@ -1,0 +1,262 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_block_types",
+    "name": "Block types: smoothing with alarm, used twice",
+    "version": 3,
+    "mode": "event",
+    "cycle_ms": 1000,
+    "enabled": false,
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 0,
+        "y": -170,
+        "params": {
+          "width": 700
+        },
+        "comment": "Block types – how they work:\nA block type is an area saved as a reusable block (area properties → \"Save as block type…\"). Its area inputs and outputs become the block's ports; it then appears in the library under \"My blocks\". Every instance runs its own copy of the inside: here \"Smooth + alarm\" is used twice, each with its own PT1 state and its own TON timer.\n• s1: limit 70, its smoothed value goes to input_number.yaac_test_out, its alarm to input_boolean.yaac_test_sw.\n• s2: limit 50 (constant at its \"limit\" port), warns earlier; its outputs are only shown online.\nEdit the type: double-click it in the library (or \"Edit block type\" in an instance's properties); saving applies it to every plan that uses it. Online, a double-click on an instance shows the live values inside it."
+      },
+      {
+        "id": "inp",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 30,
+        "params": {
+          "entity_id": "input_number.yaac_test_in",
+          "attribute": ""
+        }
+      },
+      {
+        "id": "s1",
+        "type": "USER:smooth_alarm",
+        "x": 180,
+        "y": 30,
+        "params": {}
+      },
+      {
+        "id": "s2",
+        "type": "USER:smooth_alarm",
+        "x": 180,
+        "y": 170,
+        "params": {
+          "a_lim": 50
+        }
+      },
+      {
+        "id": "out",
+        "type": "OUT_REAL",
+        "x": 400,
+        "y": 30,
+        "params": {
+          "entity_id": "input_number.yaac_test_out"
+        }
+      },
+      {
+        "id": "alarm",
+        "type": "OUT_BOOL",
+        "x": 400,
+        "y": 170,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_sw"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "inp",
+          "OUT"
+        ],
+        "to": [
+          "s1",
+          "a_in"
+        ]
+      },
+      {
+        "from": [
+          "inp",
+          "OUT"
+        ],
+        "to": [
+          "s2",
+          "a_in"
+        ]
+      },
+      {
+        "from": [
+          "s1",
+          "a_smooth"
+        ],
+        "to": [
+          "out",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "s1",
+          "a_alarm"
+        ],
+        "to": [
+          "alarm",
+          "IN"
+        ]
+      }
+    ]
+  },
+  "types": [
+    {
+      "id": "smooth_alarm",
+      "name": "Smooth + alarm",
+      "desc": "PT1 smoothing; alarm when the smoothed value stays above the limit for 10 s",
+      "inputs": [
+        "a_in",
+        "a_lim"
+      ],
+      "outputs": [
+        "a_smooth",
+        "a_alarm"
+      ],
+      "blocks": [
+        {
+          "id": "f",
+          "type": "FRAME",
+          "x": 40,
+          "y": 30,
+          "params": {
+            "width": 940,
+            "height": 340
+          },
+          "comment": "Smooth + alarm"
+        },
+        {
+          "id": "a_in",
+          "type": "AREA_IN_REAL",
+          "x": 80,
+          "y": 90,
+          "params": {
+            "name": "value"
+          }
+        },
+        {
+          "id": "a_lim",
+          "type": "AREA_IN_REAL",
+          "x": 80,
+          "y": 250,
+          "params": {
+            "name": "limit",
+            "IN": 70
+          }
+        },
+        {
+          "id": "pt1",
+          "type": "PT1",
+          "x": 260,
+          "y": 90,
+          "params": {
+            "K": 1,
+            "T": 30
+          }
+        },
+        {
+          "id": "cmp",
+          "type": "GT",
+          "x": 460,
+          "y": 230,
+          "params": {}
+        },
+        {
+          "id": "ton",
+          "type": "TON",
+          "x": 640,
+          "y": 230,
+          "params": {
+            "PT": 10
+          }
+        },
+        {
+          "id": "a_smooth",
+          "type": "AREA_OUT_REAL",
+          "x": 840,
+          "y": 90,
+          "params": {
+            "name": "smoothed"
+          }
+        },
+        {
+          "id": "a_alarm",
+          "type": "AREA_OUT_BOOL",
+          "x": 840,
+          "y": 230,
+          "params": {
+            "name": "alarm"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "from": [
+            "a_in",
+            "OUT"
+          ],
+          "to": [
+            "pt1",
+            "IN"
+          ]
+        },
+        {
+          "from": [
+            "pt1",
+            "OUT"
+          ],
+          "to": [
+            "a_smooth",
+            "IN"
+          ]
+        },
+        {
+          "from": [
+            "pt1",
+            "OUT"
+          ],
+          "to": [
+            "cmp",
+            "IN1"
+          ]
+        },
+        {
+          "from": [
+            "a_lim",
+            "OUT"
+          ],
+          "to": [
+            "cmp",
+            "IN2"
+          ]
+        },
+        {
+          "from": [
+            "cmp",
+            "OUT"
+          ],
+          "to": [
+            "ton",
+            "IN"
+          ]
+        },
+        {
+          "from": [
+            "ton",
+            "Q"
+          ],
+          "to": [
+            "a_alarm",
+            "IN"
+          ]
+        }
+      ]
+    }
+  ]
+}

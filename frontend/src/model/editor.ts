@@ -50,6 +50,7 @@ import {
 } from "./wiring";
 import { Viewport, type Point } from "./viewport";
 import { firstInput, placeAfter } from "./quick-add";
+import { isInstance, staleEntry } from "./block-types";
 
 export type Target =
   | { kind: "block"; id: string }
@@ -164,7 +165,9 @@ export class Editor {
     this.model = new PlanModel(plan, catalog);
     this.history = new History(this.model);
     this.sheet = sheetsOf(this.model.plan)[0].id;
+    this.syncStale();
     this.model.onChange(() => {
+      this.syncStale();
       if (!sheetsOf(this.model.plan).some((x) => x.id === this.sheet)) this.sheet = sheetsOf(this.model.plan)[0].id;
       this.selection.prune(this.model.plan.blocks.map((b) => b.id));
       this.wireSelection.prune(this.model.plan.wires.map(wireKey));
@@ -278,6 +281,24 @@ export class Editor {
         out.push({ ...p, id: r.id, name: r.port });
       }
     return out;
+  }
+
+  /** Instance entries without stale ports, by type. */
+  private typeBase = new Map<string, CatalogEntry>();
+
+  /**
+   * Show the stale ports of block type instances (ports the type lost that wires still use). Call
+   * after the type entries in the catalog changed.
+   */
+  syncStale(): void {
+    const cat = this.model.catalog;
+    for (const [type, e] of cat) {
+      if (!isInstance(type)) continue;
+      const base = e.stale ? (this.typeBase.get(type) ?? e) : e;
+      this.typeBase.set(type, base);
+      const next = staleEntry(base, this.model.plan, cat);
+      if ((next.stale ?? []).join() !== (e.stale ?? []).join()) cat.set(type, next);
+    }
   }
 
   /** Collapse or expand an area (FRAME). */

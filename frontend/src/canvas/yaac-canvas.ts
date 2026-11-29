@@ -14,10 +14,10 @@ import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
 import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
-import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
+import type { BlockData, CatalogEntry, WireData, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
-import { badge } from "../model/block-types";
+import { badge, isInstance } from "../model/block-types";
 
 export const DRAG_MIME = "application/x-yaac-block";
 export const SNIPPET_MIME = "application/x-yaac-snippet";
@@ -28,6 +28,8 @@ export class YaacCanvas extends LitElement {
   @property({ attribute: false }) live?: LiveState;
   /** Bumped by the panel on every live message (LiveState is mutated in place). */
   @property({ type: Number }) liveVersion = 0;
+  /** Online view inside a block type instance: values only, no forcing or tuning. */
+  @property({ type: Boolean }) readonly = false;
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
@@ -126,6 +128,9 @@ export class YaacCanvas extends LitElement {
     .port { cursor: crosshair; }
     .port .hit { fill: transparent; }
     .port:hover .dot { r: 5px; }
+    .port.stale .dot { fill: var(--yaac-error); }
+    .port.stale text { fill: var(--yaac-error); text-decoration: line-through; }
+    .wire-g.stale.stale .wire { --wc: var(--yaac-error); stroke-dasharray: 3 3; --mix: 100%; }
     .wire-g { cursor: pointer; }
     .wire-hit { fill: none; stroke: transparent; stroke-width: 10; }
     /* opaque colours mixed with the background instead of opacity: where a wire is drawn twice
@@ -315,7 +320,7 @@ export class YaacCanvas extends LitElement {
     this.focus();
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    const target = this.targetOf(e);
+    let target = this.targetOf(e);
     if (target.kind === "collapse" && e.button === 0 && !this.live) {
       this.pointerId = null;
       this.editor.toggleCollapse(target.id);
@@ -328,6 +333,7 @@ export class YaacCanvas extends LitElement {
     }
     if (this.live) {
       this.forceEdit = null;
+      if (this.readonly && (target.kind === "port" || target.kind === "const")) target = { kind: "canvas" };
       if (target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;
         this.openForce(target.id, target.port);
@@ -345,7 +351,10 @@ export class YaacCanvas extends LitElement {
         if (this.lastPortClick?.key === key && now - this.lastPortClick.t < 400) {
           this.lastPortClick = null;
           this.pointerId = null;
-          this.requestEdit(target.id);
+          // an instance opens its inside (live values of its blocks)
+          if (isInstance(this.editor.model.block(target.id)?.type ?? ""))
+            this.dispatchEvent(new CustomEvent("yaac-drill", { detail: { id: target.id }, bubbles: true, composed: true }));
+          else if (!this.readonly) this.requestEdit(target.id);
           return;
         }
         this.lastPortClick = { key, t: now };
@@ -864,6 +873,13 @@ export class YaacCanvas extends LitElement {
     });
   }
 
+  /** A wire at a port its block type no longer has. */
+  private staleWire(w: WireData): boolean {
+    const m = this.editor!.model;
+    const at = (id: string, port: string) => !!m.catalog.get(m.block(id)?.type ?? "")?.stale?.includes(port);
+    return at(w.from[0], w.from[1]) || at(w.to[0], w.to[1]);
+  }
+
   private renderWires(layout: Layout) {
     const ed = this.editor!;
     const live = this.live;
@@ -880,7 +896,8 @@ export class YaacCanvas extends LitElement {
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
-        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on}" data-wire=${l.key}
+        const stale = this.staleWire(l.wire) ? "stale" : "";
+        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${delay ? "delay" : ""} ${on} ${stale}" data-wire=${l.key}
           @mouseenter=${() => this.hoverBridge(l.key, true)} @mouseleave=${() => this.hoverBridge(l.key, false)}>
           <title>${l.key.replace(">", " → ")}${delay ? ` (${t("feedback, delayed by 1 step")})` : ""}
 ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>

@@ -6,8 +6,9 @@ import { badge, instanceType, isInstance, typeEntry, typePorts, withTypes } from
 import { blockSize, portLabel, ports } from "../src/model/geometry";
 import { paramFields } from "../src/model/params";
 import { AddBlocks, catalogMap, History, PlanModel } from "../src/model/plan-model";
+import { Editor } from "../src/model/editor";
 import { emptyPlan, type BlockTypeData } from "../src/model/types";
-import { checkConnection, type PortHit } from "../src/model/wiring";
+import { ChangeWires, checkConnection, type PortHit } from "../src/model/wiring";
 
 /** Type "heat": inputs t (REAL, constant 20) and on (BOOL), output y (REAL). */
 function heat(): BlockTypeData {
@@ -127,9 +128,36 @@ describe("mock api block types", () => {
     api.liveInterval = 0;
     let values: Record<string, unknown> = {};
     await api.subscribeLive("p", (m) => (values = m.values ?? {}));
-    expect(Object.keys(values)).toEqual(["h.a_y"]);
+    expect(Object.keys(values).filter((k) => !k.includes("/"))).toEqual(["h.a_y"]);
+    expect(values).toHaveProperty(["h/a_t.OUT"]);
     p.blocks = [];
     await api.deleteType("heat");
     expect(await api.types()).toEqual([]);
+  });
+});
+
+describe("stale ports", () => {
+  it("keeps ports a type lost while wires still use them, until the wires are gone", () => {
+    const type: BlockTypeData = {
+      id: "t", name: "T", rev: 1, inputs: ["a"], outputs: [],
+      blocks: [{ id: "a", type: "AREA_IN_REAL", x: 0, y: 0, params: { name: "a" } }], wires: [],
+    };
+    const p = emptyPlan("p", "P");
+    p.blocks = [
+      { id: "s", type: "USER:t", x: 200, y: 0, params: {} },
+      { id: "k", type: "MUL", x: 0, y: 0, params: {} },
+    ];
+    p.wires = [{ from: ["k", "OUT"], to: ["s", "gone"] }, { from: ["s", "lost"], to: ["k", "IN1"] }];
+    const ed = new Editor(p, catalogMap(withTypes(CATALOG, [type])));
+    const e = () => ed.model.catalog.get("USER:t")!;
+    expect(e().stale).toEqual(["gone", "lost"]);
+    expect(Object.keys(e().inputs)).toEqual(["a", "gone"]);
+    expect(e().outputs.lost).toBe("REAL");
+    expect(checkConnection(ed.model, { id: "k", name: "OUT", dir: "out", x: 0, y: 0 }, { id: "s", name: "gone", dir: "in", x: 0, y: 0 }).ok).toBe(false);
+    ed.history.run(new ChangeWires([...p.wires], []));
+    expect(e().stale).toBeUndefined();
+    expect(Object.keys(e().inputs)).toEqual(["a"]);
+    ed.history.undo();
+    expect(e().stale).toEqual(["gone", "lost"]);
   });
 });

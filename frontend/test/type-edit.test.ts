@@ -3,7 +3,8 @@ import { ApiError } from "../src/api/api";
 import { CATALOG, MockApi } from "../src/api/mock";
 import { withTypes } from "../src/model/block-types";
 import { AddBlocks, catalogMap, History, PlanModel } from "../src/model/plan-model";
-import { emptyPlan, type BlockData, type PlanData } from "../src/model/types";
+import { exportPlan, importedTypes, renameTypes, sameTypeBody } from "../src/model/plans";
+import { emptyPlan, type BlockData, type BlockTypeData, type PlanData } from "../src/model/types";
 import { areaAsType, impactText, replaceAreaCommand, sheetAsType, typeIdFor, typePlan } from "../src/model/type-edit";
 
 /**
@@ -147,5 +148,38 @@ describe("mock api: breaking type change", () => {
     expect((err as ApiError).impact?.plans.p).toEqual(["wire from unknown port s.a_out"]);
     expect((await api.saveType(smaller, saved.rev, true)).rev).toBe(2);
     await expect(api.saveType(t, null)).rejects.toMatchObject({ code: "conflict" });
+  });
+});
+
+describe("export and import with block types", () => {
+  const inner = (): BlockTypeData => ({ ...areaAsType(model(), "f", meta).type, rev: 2 });
+  const outer = (): BlockTypeData => ({
+    id: "outer", name: "Outer", desc: "", rev: 1, inputs: ["i"], outputs: [],
+    blocks: [{ id: "i", type: "AREA_IN_REAL", x: 0, y: 0, params: { name: "i" } }, { id: "s", type: "USER:scale", x: 200, y: 0, params: {} }],
+    wires: [{ from: ["i", "OUT"], to: ["s", "a_in"] }],
+  });
+  const usingPlan = () => {
+    const p = emptyPlan("p", "P");
+    p.blocks = [{ id: "o1", type: "USER:outer", x: 0, y: 0, params: {} }];
+    return p;
+  };
+
+  it("exports the types a plan uses, nested ones first, without rev", () => {
+    const text = exportPlan(usingPlan(), [outer(), inner(), { ...inner(), id: "unused" }]);
+    const types = importedTypes(text);
+    expect(types.map((bt) => bt.id)).toEqual(["scale", "outer"]);
+    expect(types[0].rev).toBe(0);
+    expect(importedTypes(exportPlan(emptyPlan("x", "X")))).toEqual([]);
+  });
+
+  it("renames clashing types in the plan and inside other types", () => {
+    const p = usingPlan();
+    const types = [inner(), outer()];
+    renameTypes(p, types, new Map([["scale", "scale_2"], ["outer", "outer_2"]]));
+    expect(p.blocks[0].type).toBe("USER:outer_2");
+    expect(types.map((bt) => bt.id)).toEqual(["scale_2", "outer_2"]);
+    expect(types[1].blocks[1].type).toBe("USER:scale_2");
+    expect(sameTypeBody(inner(), { ...inner(), name: "Other", rev: 9 })).toBe(true);
+    expect(sameTypeBody(inner(), { ...inner(), outputs: [] })).toBe(false);
   });
 });

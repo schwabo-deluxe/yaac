@@ -73,6 +73,8 @@ export function checkConnection(m: PlanModel, a: PortHit, b: PortHit, ignore?: W
   const st = portType(m, src.id, src.name, "out");
   const dt = portType(m, dst.id, dst.name, "in");
   if (!st || !dt) return { ok: false, reason: t("Unknown port") };
+  const stale = (h: PortHit) => !!m.catalog.get(m.block(h.id)?.type ?? "")?.stale?.includes(h.name);
+  if (stale(src) || stale(dst)) return { ok: false, reason: t("no longer in the block type – remove the wire") };
   if (!compatible(st, dt)) return { ok: false, reason: t("{a} → {b} needs a conversion block", { a: st, b: dt }) };
   const wire: WireData = { from: [src.id, src.name], to: [dst.id, dst.name] };
   const existing = driverOf(m, dst.id, dst.name);

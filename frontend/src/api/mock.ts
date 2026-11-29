@@ -8,7 +8,7 @@ import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
-import { instanceType, typeEntry, typePorts } from "../model/block-types";
+import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type TypeImpact, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
 
@@ -228,6 +228,17 @@ export class MockApi implements YaacApi {
             ? Math.floor(t / (1 + (i % 3))) % 2 === 0
             : Math.round((50 + 40 * Math.sin(t / 4 + i)) * 100) / 100;
       }
+    });
+    // inside instances: values of the inner blocks under "<instance>/<inner>.<port>"
+    p.blocks.forEach((b, i) => {
+      const bt = isInstance(b.type) ? this.blockTypes.get(b.type.slice(USER_PREFIX.length)) : undefined;
+      bt?.blocks.forEach((inner, j) => {
+        const entry = cat.get(inner.type);
+        blocks[`${b.id}/${inner.id}`] = entry ? "ok" : "error";
+        for (const [port, type] of Object.entries(entry?.outputs ?? {}))
+          values[`${b.id}/${inner.id}.${port}`] =
+            type === "BOOL" ? Math.floor(t / (1 + (j % 3))) % 2 === 0 : Math.round((50 + 40 * Math.sin(t / 4 + i + j)) * 100) / 100;
+      });
     });
     const hands: Record<string, Value> = {};
     for (const b of p.blocks) for (const [port, h] of Object.entries(b.hand ?? {})) if (h.on) hands[`${b.id}.${port}`] = h.value;

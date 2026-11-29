@@ -17,16 +17,16 @@ import type { TypeDialogResult } from "./dialogs/yaac-type-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
-import { LiveState, formatLoad, loadTooltip, type LiveMessage } from "./model/live";
+import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
-import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
+import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
 import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
-import { isInstance, USER_PREFIX, withTypes } from "./model/block-types";
+import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
 import { areaAsType, impactText, replaceAreaCommand, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
@@ -101,6 +101,9 @@ export class YaacPanel extends LitElement {
   @state() private snippets: SnippetData[] = [];
   /** Block type open in the editor (its stored version), null = a plan is open. */
   @state() private typeEdit: BlockTypeData | null = null;
+  /** Online view inside block type instances: path from the plan inwards (``id`` = full instance path). */
+  @state() private drill: { id: string; name: string; editor: Editor }[] = [];
+  private scoped?: { live: LiveState; prefix: string; version: number; view: LiveState };
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private liveUnsub?: () => void;
   private loaded = false;
@@ -191,6 +194,11 @@ export class YaacPanel extends LitElement {
       .logitem .msg mark { background: color-mix(in srgb, var(--yaac-accent) 25%, transparent); color: inherit; border-radius: 3px; }
       .logpop .hint { padding: 8px 12px; color: var(--yaac-muted); font-size: 11.5px; }
       .work yaac-canvas { flex: 1; min-height: 0; }
+      .crumbs { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center;
+        gap: 6px; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12.5px; white-space: nowrap; }
+      .crumbs a { color: var(--yaac-accent); cursor: pointer; }
+      .crumbs .ro { color: var(--yaac-muted); margin-left: 6px; }
       .nav { width: 210px; flex-shrink: 0; overflow: auto; padding: 8px 6px; font-size: 13px;
         border-right: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .nav.closed { width: 28px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
@@ -287,6 +295,7 @@ export class YaacPanel extends LitElement {
   private relocalize(): void {
     this.catalog = localizeCatalog(this.catalog);
     for (const e of this.catalog) this.editor?.model.catalog.set(e.type, e);
+    this.editor?.syncStale();
     this.snippets = localizeSnippets(this.snippets);
   }
 
@@ -345,6 +354,8 @@ export class YaacPanel extends LitElement {
     if (!cat) return;
     for (const type of [...cat.keys()]) if (isInstance(type)) cat.delete(type);
     for (const e of this.catalog) if (isInstance(e.type)) cat.set(e.type, e);
+    this.editor!.syncStale();
+    this.requestUpdate();
   }
 
   /** Save the selected blocks as a snippet (same name = overwrite after confirm). */
@@ -453,7 +464,7 @@ export class YaacPanel extends LitElement {
   }
 
   private download(plan: PlanData): void {
-    const url = URL.createObjectURL(new Blob([exportPlan(plan)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([exportPlan(plan, this.blockTypes)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = exportFileName(plan);
@@ -469,13 +480,56 @@ export class YaacPanel extends LitElement {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const plan = importPlan(await file.text(), this.plans.map((p) => p.id));
-        this.loadUnsaved(plan, t("“{name}” imported – save to create it", { name: plan.name }));
+        const text = await file.text();
+        const plan = importPlan(text, this.plans.map((p) => p.id));
+        const added = await this.importTypes(plan, importedTypes(text));
+        this.loadUnsaved(
+          plan,
+          added
+            ? t("“{name}” imported with {n} new block types – save to create the plan", { name: plan.name, n: added })
+            : t("“{name}” imported – save to create it", { name: plan.name }),
+        );
       } catch (err) {
         this.notify((err as Error).message, "error");
       }
     };
     input.click();
+  }
+
+  /**
+   * Save the block types of an imported plan. A type whose id exists with the same content is
+   * reused; with other content the user chooses: import it under a new id or use the existing one.
+   * Returns the number of types created.
+   */
+  private async importTypes(plan: PlanData, types: BlockTypeData[]): Promise<number> {
+    if (!types.length) return 0;
+    const existing = new Map(this.blockTypes.map((bt) => [bt.id, bt]));
+    const taken = new Set([...existing.keys(), ...types.map((bt) => bt.id)]);
+    const ids = new Map<string, string>();
+    const add: BlockTypeData[] = [];
+    for (const bt of types) {
+      const old = existing.get(bt.id);
+      // an earlier import under a new id (``id_2`` …) with this content is used again
+      const copy = this.blockTypes.find((x) => x.id.startsWith(`${bt.id}_`) && /^\d+$/.test(x.id.slice(bt.id.length + 1)) && sameTypeBody(x, bt));
+      if (!old) add.push(bt);
+      else if (sameTypeBody(old, bt)) continue;
+      else if (copy) ids.set(bt.id, copy.id);
+      else {
+        const next = uniqueId(bt.id, taken);
+        const asNew = confirm(
+          t("Block type “{name}” ({id}) already exists with other content. OK: import it as new block type “{copy}”. Cancel: use the existing one.", { name: bt.name, id: bt.id, copy: next }),
+        );
+        if (asNew) {
+          taken.add(next);
+          ids.set(bt.id, next);
+          add.push(bt);
+        }
+      }
+    }
+    renameTypes(plan, types, ids);
+    for (const bt of add) await this.api!.saveType(bt, null);
+    if (add.length) await this.loadTypes();
+    return add.length;
   }
 
   private async deleteCurrent(): Promise<void> {
@@ -698,6 +752,48 @@ export class YaacPanel extends LitElement {
     this.liveUnsub?.();
     this.liveUnsub = undefined;
     this.live = undefined;
+    this.drill = [];
+  }
+
+  /** Online: open the inside of instance ``id`` of the shown sheet (read-only, live values). */
+  private drillInto(id: string): void {
+    const top = this.drill.at(-1)?.editor ?? this.editor;
+    const b = top?.model.block(id);
+    if (!this.live || !top || !b || !isInstance(b.type)) return;
+    const bt = this.blockTypes.find((x) => instanceType(x.id) === b.type);
+    if (!bt) return this.notify(t("Block type {id} not found", { id: b.type }), "error");
+    const path = this.drill.length ? `${this.drill.at(-1)!.id}/${id}` : id;
+    const ed = new Editor(typePlan(bt), new Map(this.editor!.model.catalog));
+    this.drill = [...this.drill, { id: path, name: bt.name, editor: ed }];
+    void this.updateComplete.then(() => this.canvas?.fit());
+  }
+
+  /** Live state of the shown drill level (recomputed when the live state changes). */
+  private drillLive(): LiveState | undefined {
+    const d = this.drill.at(-1);
+    const live = this.live;
+    if (!d || !live) return live;
+    const s = this.scoped;
+    if (s && s.live === live && s.prefix === d.id && s.version === live.version) return s.view;
+    const instances = d.editor.model.plan.blocks
+      .filter((b) => isInstance(b.type))
+      .map((b) => ({ id: b.id, outputs: this.blockTypes.find((x) => instanceType(x.id) === b.type)?.outputs ?? [] }));
+    const view = scopeLive(live, d.id, instances);
+    this.scoped = { live, prefix: d.id, version: live.version, view };
+    return view;
+  }
+
+  private renderCrumbs() {
+    if (!this.drill.length) return "";
+    const ed = this.editor!;
+    return html`<div class="crumbs">
+      <a @click=${() => (this.drill = [])}>${ed.model.plan.name || ed.model.plan.id}</a>
+      ${this.drill.map((d, i) => html`<span>›</span>${i === this.drill.length - 1
+        ? html`<b title=${d.id}>${d.id.split("/").at(-1)} (${d.name})</b>`
+        : html`<a title=${d.id} @click=${() => (this.drill = this.drill.slice(0, i + 1))}>${d.id.split("/").at(-1)} (${d.name})</a>`}`)}
+      <span class="ro">${t("read-only")}</span>
+      <button title=${t("Back (Esc)")} @click=${() => (this.drill = this.drill.slice(0, -1))}>×</button>
+    </div>`;
   }
 
   private async setForce(block: string, port: string, value: Value): Promise<void> {
@@ -1396,7 +1492,9 @@ export class YaacPanel extends LitElement {
           e.preventDefault();
           void this.save();
         }
-      }}>
+        if (e.key === "Escape" && this.drill.length) this.drill = this.drill.slice(0, -1);
+      }}
+        @yaac-drill=${(e: CustomEvent<{ id: string }>) => this.drillInto(e.detail.id)}>
         ${this.renderNav()}
         ${online ? "" : html`<yaac-library .catalog=${this.catalog} .snippets=${this.snippets}
           @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => this.insertSnippet(e.detail.id)}
@@ -1404,9 +1502,10 @@ export class YaacPanel extends LitElement {
           @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
         <div class="work">
           ${this.renderLog()}
-          <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}
+          ${this.renderCrumbs()}
+          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.drillLive()} .liveVersion=${this.liveVersion} .readonly=${this.drill.length > 0}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
-          ${ed ? this.renderTabs(ed, online) : ""}
+          ${ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>
         ${this.renderDialog()}${this.renderNavMenu()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}

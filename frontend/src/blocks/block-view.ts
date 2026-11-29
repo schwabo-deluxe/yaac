@@ -202,8 +202,8 @@ ${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       })}
       ${ins.map(
         ([name, type], i) => svg`
-          <g class="port in ${type}" data-port=${name} data-dir="in">
-            <title>${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}</title>
+          <g class="port in ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="in">
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}`}</title>
             <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`
@@ -213,8 +213,8 @@ ${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       )}
       ${outs.map(
         ([name, type], i) => svg`
-          <g class="port out ${type}" data-port=${name} data-dir="out">
-            <title>${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}</title>
+          <g class="port out ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="out">
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}`}</title>
             <circle class="hit" cx=${w} cy=${py(i)} r="8"></circle>
             <circle class="dot" cx=${w} cy=${py(i)} r=${PORT_R}></circle>
             <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${portLabel(entry, name)}</text>

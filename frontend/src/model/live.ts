@@ -163,3 +163,42 @@ export function selIndex(k: Value | undefined, n: number): number {
   const v = typeof k === "boolean" ? Number(k) : typeof k === "number" ? k : Number(k);
   return Number.isFinite(v) ? Math.min(n - 1, Math.max(0, Math.round(v))) : 0;
 }
+
+/**
+ * Live state inside block type instance ``prefix`` (``inst`` or nested ``inst/inner``): its inner
+ * blocks under their ids in the type. ``instances`` are the instances shown there, with their output
+ * ports; their outputs and worst block status are added under the instance id.
+ */
+export function scopeLive(live: LiveState, prefix: string, instances: { id: string; outputs: string[] }[] = []): LiveState {
+  const pre = `${prefix}/`;
+  const s = new LiveState();
+  const copy = <T>(from: Map<string, T>, to: Map<string, T>) => {
+    for (const [k, v] of from) if (k.startsWith(pre)) to.set(k.slice(pre.length), v);
+  };
+  copy(live.values, s.values);
+  copy(live.blocks, s.blocks);
+  copy(live.forces, s.forces);
+  copy(live.hands, s.hands);
+  copy(live.timers, s.timers);
+  const order = ["error", "invalid", "ok"];
+  for (const inst of instances) {
+    for (const p of inst.outputs) {
+      for (const m of [s.values, s.forces, s.hands]) {
+        const v = m.get(portKey(`${inst.id}/${p}`, "OUT"));
+        if (v !== undefined && !m.has(portKey(inst.id, p))) m.set(portKey(inst.id, p), v);
+      }
+    }
+    let worst: string | undefined;
+    for (const [k, v] of s.blocks) {
+      if (!k.startsWith(`${inst.id}/`) || !order.includes(v)) continue;
+      if (!worst || order.indexOf(v) < order.indexOf(worst)) worst = v;
+    }
+    if (worst && !s.blocks.has(inst.id)) s.blocks.set(inst.id, worst);
+  }
+  s.skew = live.skew;
+  s.status = live.status;
+  s.error = live.error;
+  s.load = live.load;
+  s.version = live.version;
+  return s;
+}

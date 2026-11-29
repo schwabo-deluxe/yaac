@@ -1,7 +1,8 @@
 /** Plan list operations: new ids, duplicate, export/import as JSON. Pure, no rendering. */
 
 import { t } from "../i18n";
-import type { PlanData } from "./types";
+import { instanceType, isInstance, USER_PREFIX } from "./block-types";
+import type { BlockData, BlockTypeData, PlanData } from "./types";
 
 /** Slug of a name usable as plan id: lowercase a–z, 0–9 and "_". */
 export function slug(name: string): string {
@@ -32,10 +33,66 @@ export function duplicatePlan(plan: PlanData, taken: Iterable<string>): PlanData
 
 export const EXPORT_KIND = "yaac-plan";
 
-/** JSON for download: plan without runtime fields (rev, enabled). */
-export function exportPlan(plan: PlanData): string {
+/** The block types ``blocks`` use, also inside other types (dependencies first). */
+export function usedTypes(blocks: BlockData[], types: BlockTypeData[]): BlockTypeData[] {
+  const byId = new Map(types.map((bt) => [bt.id, bt]));
+  const out: BlockTypeData[] = [];
+  const seen = new Set<string>();
+  const visit = (list: BlockData[]) => {
+    for (const b of list) {
+      if (!isInstance(b.type)) continue;
+      const id = b.type.slice(USER_PREFIX.length);
+      const bt = byId.get(id);
+      if (!bt || seen.has(id)) continue;
+      seen.add(id);
+      visit(bt.blocks);
+      out.push(bt);
+    }
+  };
+  visit(blocks);
+  return out;
+}
+
+/** JSON for download: plan without runtime fields (rev, enabled), with the block types it uses. */
+export function exportPlan(plan: PlanData, types: BlockTypeData[] = []): string {
   const { rev: _rev, enabled: _enabled, ...rest } = structuredClone(plan);
-  return JSON.stringify({ kind: EXPORT_KIND, plan: rest }, null, 2);
+  const used = usedTypes(plan.blocks, types).map(({ id, name, desc, inputs, outputs, blocks, wires }) => ({ id, name, desc, inputs, outputs, blocks, wires }));
+  return JSON.stringify({ kind: EXPORT_KIND, plan: rest, ...(used.length ? { types: used } : {}) }, null, 2);
+}
+
+/** Block types contained in an exported plan file (none for older files or bare plans). */
+export function importedTypes(text: string): BlockTypeData[] {
+  try {
+    const obj = JSON.parse(text) as { kind?: string; types?: unknown };
+    if (obj?.kind !== EXPORT_KIND || !Array.isArray(obj.types)) return [];
+    return (obj.types as BlockTypeData[])
+      .filter((bt) => bt && typeof bt.id === "string" && Array.isArray(bt.blocks) && Array.isArray(bt.wires))
+      .map((bt) => ({ ...bt, desc: bt.desc ?? "", rev: 0, inputs: bt.inputs ?? [], outputs: bt.outputs ?? [] }));
+  } catch {
+    return [];
+  }
+}
+
+/** Same type content (ports, blocks, wires); name and description do not count. */
+export function sameTypeBody(a: BlockTypeData, b: BlockTypeData): boolean {
+  const body = (bt: BlockTypeData) => JSON.stringify([bt.inputs, bt.outputs, bt.blocks, bt.wires]);
+  return body(a) === body(b);
+}
+
+/** Use imported types under other ids: instances in the plan and inside the types follow. */
+export function renameTypes(plan: PlanData, types: BlockTypeData[], ids: Map<string, string>): void {
+  const fix = (list: BlockData[]) => {
+    for (const b of list) {
+      if (!isInstance(b.type)) continue;
+      const to = ids.get(b.type.slice(USER_PREFIX.length));
+      if (to) b.type = instanceType(to);
+    }
+  };
+  fix(plan.blocks);
+  for (const bt of types) {
+    fix(bt.blocks);
+    bt.id = ids.get(bt.id) ?? bt.id;
+  }
 }
 
 export function exportFileName(plan: PlanData): string {

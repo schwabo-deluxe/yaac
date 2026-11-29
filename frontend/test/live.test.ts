@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { boolClass, formatDuration, formatLive, LiveState, parseForce, type LiveMessage } from "../src/model/live";
+import { boolClass, formatDuration, formatLive, LiveState, parseForce, scopeLive, type LiveMessage } from "../src/model/live";
 import type { PlanData } from "../src/model/types";
 
 const plan: PlanData = {
@@ -140,5 +140,25 @@ describe("running timers", () => {
     expect(live.timer("x", now)).toBeUndefined();
     live.apply({ removed: { timers: ["t"] } });
     expect(live.timer("t", now)).toBeUndefined();
+  });
+});
+
+describe("scopeLive", () => {
+  it("shows the inner blocks of an instance under their type ids, nested outputs aliased", () => {
+    const live = new LiveState();
+    live.apply({
+      status: "running",
+      values: { "s1/k.OUT": 3, "s1/n/x.OUT": 7, "s1/n/out.OUT": 7, "s2/k.OUT": 9, "s1.out": 3 },
+      blocks: { "s1/k": "ok", "s1/n/x": "invalid", s1: "invalid" },
+      timers: { "s1/t": { due: 10, pt: 5 } },
+    });
+    const s = scopeLive(live, "s1", [{ id: "n", outputs: ["out"] }]);
+    expect(s.value("k", "OUT")).toBe(3);
+    expect(s.value("n", "out")).toBe(7);
+    expect(s.values.has("s2/k.OUT")).toBe(false);
+    expect(s.blockStatus("n")).toBe("invalid");
+    expect(s.timers.has("t")).toBe(true);
+    expect(s.status).toBe("running");
+    expect(scopeLive(live, "s1/n").value("x", "OUT")).toBe(7);
   });
 });

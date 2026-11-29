@@ -1,7 +1,7 @@
 /** Block types ("My blocks"): an area saved as a block; instances are blocks of type ``USER:<id>``. */
 
 import { typeDefault } from "./params";
-import type { BlockTypeData, CatalogEntry, PortType, TypePort, Value } from "./types";
+import type { BlockTypeData, CatalogEntry, PlanData, PortType, TypePort, Value } from "./types";
 
 export const USER_PREFIX = "USER:";
 /** Library category of block types. */
@@ -69,4 +69,26 @@ export function badge(e: CatalogEntry): string {
   const words = e.symbol.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const s = words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? e.symbol);
   return s.slice(0, 3).toUpperCase();
+}
+
+/**
+ * Instance entry with its stale ports: ports the type no longer has but wires of ``plan`` still use
+ * (on any instance of that type). They stay visible, marked, until the wires are removed.
+ */
+export function staleEntry(base: CatalogEntry, plan: PlanData, catalog: Map<string, CatalogEntry>): CatalogEntry {
+  const ids = new Set(plan.blocks.filter((b) => b.type === base.type).map((b) => b.id));
+  if (!ids.size) return base;
+  const typeAt = (id: string, port: string, dir: "in" | "out"): PortType => {
+    const e = catalog.get(plan.blocks.find((b) => b.id === id)?.type ?? "");
+    return (dir === "in" ? e?.inputs[port] : e?.outputs[port]) ?? "REAL";
+  };
+  const ins: Record<string, PortType> = {};
+  const outs: Record<string, PortType> = {};
+  for (const w of plan.wires) {
+    if (ids.has(w.to[0]) && !(w.to[1] in base.inputs)) ins[w.to[1]] ??= typeAt(w.from[0], w.from[1], "out");
+    if (ids.has(w.from[0]) && !(w.from[1] in base.outputs)) outs[w.from[1]] ??= typeAt(w.to[0], w.to[1], "in");
+  }
+  const stale = [...Object.keys(ins), ...Object.keys(outs)];
+  if (!stale.length) return base;
+  return { ...base, inputs: { ...base.inputs, ...ins }, outputs: { ...base.outputs, ...outs }, stale };
 }
