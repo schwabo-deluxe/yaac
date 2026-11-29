@@ -144,6 +144,8 @@ class Runtime:
         self._cycle_n = 0
         self._cycle_t0 = 0.0
         self.load = LoadStats()
+        #: block executions since the start (simulation budget)
+        self.executions = 0
         self._build()
 
     def _build(self) -> None:
@@ -337,6 +339,7 @@ class Runtime:
         return inp
 
     def _execute(self, bid: str) -> dict[str, Value]:
+        self.executions += 1
         out = self._compute(bid)
         for port in out:
             if (bid, port) in self._forces:

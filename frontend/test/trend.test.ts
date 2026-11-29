@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { align, chartable, timeTicks, defaultKeys, indexAt, isBoolSeries, liveAt, pickKey, toggleKey, valueAt, type Point, type ReplayResult } from "../src/model/trend";
+import { align, chartable, timeTicks, defaultKeys, indexAt, isBoolSeries, liveAt, pickKey, toggleKey, valueAt, writeCount, type Point, type ReplayResult } from "../src/model/trend";
 import type { PlanData } from "../src/model/types";
 
 const plan: PlanData = {
@@ -95,5 +95,11 @@ describe("time axis", () => {
     const ticks = [base, base + 3600, base + 7200];
     expect(timeTicks(ticks, 86400, "de")).toEqual(["22:00\n28.11.", "23:00", "00:00\n29.11."]);
     expect(timeTicks([base], 7 * 86400, "de")).toEqual(["28.11."]);
+  });
+
+  it("counts writes exactly even when the points were thinned", () => {
+    expect(writeCount(res, "o")).toBe(3);
+    expect(writeCount({ ...res, write_counts: { o: 5000 } }, "o")).toBe(5000);
+    expect(writeCount(res, "x")).toBe(0);
   });
 });

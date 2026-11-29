@@ -595,6 +595,7 @@ const gr = {
   Backtest: "Backtest",
   "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them": "Backtest: den Plan auf dem Verlauf seiner Eingänge laufen lassen (es wird nichts geschrieben); Anschlüsse anklicken, um sie im Trend zu zeigen",
   "Backtest stopped with an error": "Backtest mit Fehler abgebrochen",
+  "Backtest stopped at {time}: computation limit reached, choose a shorter range": "Backtest bei {time} beendet: Rechenlimit erreicht, bitte einen kürzeren Zeitraum wählen",
   "No values recorded for {key}": "Keine Werte für {key} aufgezeichnet",
   "No history: {ids}": "Kein Verlauf: {ids}",
   "Run again (current plan state)": "Erneut rechnen (aktueller Planstand)",
@@ -7031,8 +7032,8 @@ ${o.format(l)}` : s.format(l);
   });
 }
 function Zc(i, t) {
-  var e;
-  return ((e = i.writes[t]) == null ? void 0 : e.length) ?? 0;
+  var e, n;
+  return ((e = i.write_counts) == null ? void 0 : e[t]) ?? ((n = i.writes[t]) == null ? void 0 : n.length) ?? 0;
 }
 var Yc = Object.defineProperty, Ue = (i, t, e, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
@@ -7955,7 +7956,7 @@ ${d("Save anyway? Plans that no longer run keep running their last working versi
       const c = n.model.plan, h = await this.api.replay({ plan: c, t0: o - s, t1: o, points: 1500 });
       if (this.backtest !== a || this.editor !== n) return;
       const p = a.keys.length ? a.keys.filter((f) => f in h.series) : Kc(c, h);
-      this.backtest = { ...a, loading: !1, result: h, keys: p, live: qi(h, o) }, this.liveVersion++, h.error && this.notify(`${d("Backtest stopped with an error")}: ${bt(h.error)}`, "error");
+      this.backtest = { ...a, loading: !1, result: h, keys: p, live: qi(h, o) }, this.liveVersion++, h.error ? this.notify(`${d("Backtest stopped with an error")}: ${bt(h.error)}`, "error") : h.truncated && h.t_end && this.notify(d("Backtest stopped at {time}: computation limit reached, choose a shorter range", { time: this.when(h.t_end) }), "error");
     } catch (c) {
       this.backtest === a && (this.backtest = { ...a, loading: !1 }), this.fail(c);
     }

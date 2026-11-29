@@ -1,0 +1,319 @@
+"""Simulation session: a plan on a FakeClock, fed from input series and by hand. HA-free.
+
+``SimSession`` is the core of the backtest (``replay`` = ``SimSession(...).run_until(t1)``) and of
+the interactive simulation: it can run in pieces, step to the next event, take hand-set inputs,
+forces and parameter changes (recorded as ``overrides`` so a scenario can be re-run as a batch)
+and stops at a budget (block executions or wall time) with ``truncated`` set. It never writes to
+HA: OUT blocks only record what their output gate would have written.
+"""
+
+from __future__ import annotations
+
+import bisect
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..blocks.inout import _In, _Out
+from .clock import FakeClock
+from .graph import Plan
+from .io import OutputGate
+from .runtime import EngineError, Runtime
+from .types import CodePolicy, Value
+
+Sample = tuple[float, Any]
+
+MAX_SPAN = 31 * 86400.0
+#: default budget of one batch run: block executions and wall-clock seconds
+MAX_EXECUTIONS = 5_000_000
+MAX_SECONDS = 20.0
+
+
+@dataclass
+class ReplayResult:
+    t0: float
+    t1: float
+    #: ``"block.port"`` -> change points ``[(t, value)]``, first point at ``t0``
+    series: dict[str, list[tuple[float, Value]]] = field(default_factory=dict)
+    #: OUT block -> values that would have been written to HA
+    writes: dict[str, list[tuple[float, Value]]] = field(default_factory=dict)
+    status: dict[str, str] = field(default_factory=dict)
+    error: str | None = None
+    error_t: float | None = None
+    #: the budget ran out: the run ended at ``t_end`` instead of ``t1``
+    truncated: bool = False
+    t_end: float | None = None
+    #: block executions of the run
+    executions: int = 0
+    #: OUT block -> number of writes (exact also after ``writes`` was thinned)
+    write_counts: dict[str, int] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "t0": self.t0,
+            "t1": self.t1,
+            "series": {k: [list(p) for p in v] for k, v in self.series.items()},
+            "writes": {k: [list(p) for p in v] for k, v in self.writes.items()},
+            "write_counts": self.write_counts or {k: len(v) for k, v in self.writes.items()},
+            "status": self.status,
+            "error": self.error,
+            "error_t": self.error_t,
+            "truncated": self.truncated,
+            "t_end": self.t_end,
+            "executions": self.executions,
+        }
+
+
+class Budget:
+    """Limits one run: block executions and wall-clock seconds (``None`` = unlimited)."""
+
+    def __init__(
+        self, executions: int | None = MAX_EXECUTIONS, seconds: float | None = MAX_SECONDS
+    ) -> None:
+        self.executions = executions
+        self.seconds = seconds
+
+
+class _Recorder:
+    def __init__(self, clock: FakeClock, result: ReplayResult, keys: set[str] | None) -> None:
+        self.clock = clock
+        self.result = result
+        self.keys = keys
+        self.last: dict[str, Value] = {}
+
+    def put(self, key: str, value: Value) -> None:
+        if self.keys is not None and key not in self.keys:
+            return
+        if key in self.last and self.last[key] == value:
+            return
+        self.last[key] = value
+        points = self.result.series.setdefault(key, [])
+        t = self.clock.now()
+        if points and points[-1][0] == t:
+            points[-1] = (t, value)
+        else:
+            points.append((t, value))
+
+    def snapshot(
+        self, values: Mapping[tuple[str, str], Value], keys: Iterable[tuple[str, str]]
+    ) -> None:
+        for bid, port in keys:
+            value = values[(bid, port)]
+            if not isinstance(value, str | dict | list):  # TEXT/DATA are not charted
+                self.put(f"{bid}.{port}", value)
+
+
+def _value_at(samples: Sequence[Sample], t: float) -> Any:
+    times = [s[0] for s in samples]
+    i = bisect.bisect_right(times, t) - 1
+    return samples[i][1] if i >= 0 else None
+
+
+class SimSession:
+    """Run ``plan`` from ``t0`` on input series (per input block ``[(t, value)]``).
+
+    ``keys``: record only these ``"block.port"`` series (``None`` = all).
+    ``policy``: whether code blocks may run (default: a plan with code blocks is refused).
+    """
+
+    def __init__(
+        self,
+        plan: Plan | dict[str, Any],
+        inputs: Mapping[str, Iterable[Sample]],
+        t0: float,
+        t1: float,
+        policy: CodePolicy | None = None,
+        keys: Iterable[str] | None = None,
+    ) -> None:
+        if t1 <= t0:
+            raise ValueError("t1 must be after t0")
+        if t1 - t0 > MAX_SPAN:
+            raise ValueError("replay span is limited to 31 days")
+        if isinstance(plan, dict):
+            plan = Plan.from_dict(plan)
+        self.clock = FakeClock(t0)
+        self.result = ReplayResult(t0, t1)
+        #: hand-set values in order: ``{"t", "kind", "key", "value"}`` (re-runnable as a batch)
+        self.overrides: list[dict[str, Any]] = []
+        self._rec = _Recorder(self.clock, self.result, None if keys is None else set(keys))
+        self._budget: Budget | None = None
+        self._started_exec = 0
+        self._started_wall = 0.0
+        self._closed = False
+        self.rt = Runtime(plan, self.clock, on_output=self._on_output, policy=policy)
+        self._gates: dict[str, OutputGate] = {}
+        for spec in plan.blocks:
+            block = self.rt.blocks[spec.id]
+            if isinstance(block, _Out):
+                p = block.p
+                points = self.result.writes.setdefault(spec.id, [])
+                self._gates[spec.id] = OutputGate(
+                    self.clock,
+                    self._writer(points),
+                    type(block).inputs["IN"],
+                    deadband=float(p.get("deadband", 0) or 0),
+                    min_interval=float(p.get("min_interval_s", 0) or 0),
+                    fallback=p.get("fallback"),
+                )
+        series = {bid: sorted(samples, key=lambda s: s[0]) for bid, samples in inputs.items()}
+        unknown = [bid for bid in series if not isinstance(self.rt.blocks.get(bid), _In)]
+        if unknown:
+            raise ValueError(f"not input blocks: {', '.join(sorted(unknown))}")
+        for bid, samples in series.items():
+            block = self.rt.blocks[bid]
+            assert isinstance(block, _In)
+            block.accept(_value_at(samples, t0))
+        #: input changes after ``t0``, in time order; ``_next`` is the first not yet fed
+        self._events = sorted(
+            (t, bid, v) for bid, samples in series.items() for t, v in samples if t0 < t <= t1
+        )
+        self._next = 0
+        self._orig_run = self.rt._run
+        self.rt.changed = set()
+        self.rt._run = self._run  # type: ignore[method-assign]
+        self._guard(self.rt.start)
+
+    # -- public API -------------------------------------------------------
+    @property
+    def now(self) -> float:
+        return self.clock.now()
+
+    @property
+    def done(self) -> bool:
+        """Stopped: reached ``t1``, failed or closed (a truncated run can go on)."""
+        return self._closed or self.result.error is not None or self.now >= self.result.t1
+
+    def run_until(self, t: float, budget: Budget | None = None) -> bool:
+        """Advance to ``t`` (at most ``t1``); ``False`` when stopped early (budget or error)."""
+        target = min(t, self.result.t1)
+        self._arm(budget)
+        try:
+            while not self.done and self.now < target:
+                if self._next < len(self._events) and self._events[self._next][0] <= target:
+                    te, bid, value = self._events[self._next]
+                    self._guard(self.clock.advance, te - self.now, self._stopped)
+                    if self._stopped():
+                        break
+                    self._next += 1
+                    self._guard(self.rt.set_input, bid, value)
+                else:
+                    self._guard(self.clock.advance, target - self.now, self._stopped)
+                if self._stopped():
+                    break
+        finally:
+            self._budget = None
+        return not self._stopped() and self.now >= target
+
+    def step(self, budget: Budget | None = None) -> bool:
+        """Advance to the next input change or timer (at most ``t1``)."""
+        due = [self.result.t1]
+        if self._next < len(self._events):
+            due.append(self._events[self._next][0])
+        timer = self.clock.next_due()
+        if timer is not None:
+            due.append(timer)
+        return self.run_until(max(min(due), self.now), budget)
+
+    def set_input(self, block_id: str, value: Any) -> None:
+        """Hand-set the value of an input block (until its series changes again)."""
+        self._override("input", block_id, value)
+        self._guard(self.rt.set_input, block_id, value)
+
+    def force(self, block_id: str, port: str, value: Any) -> None:
+        self._override("force", f"{block_id}.{port}", value)
+        self._guard(self.rt.force, block_id, port, value)
+
+    def release(self, block_id: str, port: str | None = None) -> None:
+        self._override("release", block_id if port is None else f"{block_id}.{port}", None)
+        self._guard(self.rt.release, block_id, port)
+
+    def set_params(self, block_id: str, params: dict[str, Any]) -> None:
+        self._override("params", block_id, params)
+        self._guard(self.rt.set_params, block_id, params)
+
+    def values(self) -> dict[str, Value]:
+        """Current value of every port as ``"block.port"``."""
+        return {f"{b}.{p}": v for (b, p), v in self.rt.values.items()}
+
+    def close(self) -> ReplayResult:
+        """Stop the runtime and the output gates; the result carries the final status."""
+        if not self._closed:
+            self._closed = True
+            self.rt.stop()
+            for gate in self._gates.values():
+                gate.close()
+            self.result.status = dict(self.rt.status)
+            self.result.write_counts = {k: len(v) for k, v in self.result.writes.items()}
+            if self.result.truncated:
+                self.result.t_end = self.now
+        return self.result
+
+    # -- internals --------------------------------------------------------
+    def _writer(self, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
+        return lambda v: points.append((self.clock.now(), v))
+
+    def _on_output(self, bid: str, value: Value) -> None:
+        self._rec.put(f"{bid}.IN", value)
+        gate = self._gates.get(bid)
+        if gate is not None:
+            gate.update(value)
+
+    def _override(self, kind: str, key: str, value: Any) -> None:
+        if self._closed:
+            raise ValueError("simulation is closed")
+        self.overrides.append({"t": self.now, "kind": kind, "key": key, "value": value})
+
+    def _run(self, dirty: set[str]) -> None:
+        """Runtime run hook: record the changed values, then check the budget (the run ends
+        normally; the clock halts after it, so the runtime stays consistent and can go on)."""
+        rt = self.rt
+        self._orig_run(dirty)
+        if rt._running:
+            return
+        if rt.changed:
+            self._rec.snapshot(rt.values, rt.changed)
+            rt.changed = set()
+        self.result.executions = rt.executions
+        b = self._budget
+        if b is None:
+            return
+        if (b.executions is not None and rt.executions - self._started_exec >= b.executions) or (
+            b.seconds is not None and time.monotonic() - self._started_wall >= b.seconds
+        ):
+            self.result.truncated = True
+
+    def _arm(self, budget: Budget | None) -> None:
+        self._budget = budget
+        self._started_exec = self.rt.executions
+        self._started_wall = time.monotonic()
+        self.result.truncated = False
+
+    def _guard(self, fn: Callable[..., object], *args: Any) -> None:
+        """Run ``fn``; an engine error ends the session."""
+        if self.result.error is not None or self._closed:
+            return
+        try:
+            fn(*args)
+        except EngineError as err:
+            self.result.error, self.result.error_t = str(err), self.now
+
+    def _stopped(self) -> bool:
+        return self.result.truncated or self.result.error is not None
+
+
+def replay(
+    plan: Plan | dict[str, Any],
+    inputs: Mapping[str, Iterable[Sample]],
+    t0: float,
+    t1: float,
+    policy: CodePolicy | None = None,
+    keys: Iterable[str] | None = None,
+    budget: Budget | None = None,
+) -> ReplayResult:
+    """Run ``plan`` from ``t0`` to ``t1`` (seconds) on the given input series.
+
+    ``budget``: stop early with ``truncated`` (default: no limit; the websocket passes one)."""
+    sim = SimSession(plan, inputs, t0, t1, policy, keys)
+    sim.run_until(t1, budget)
+    return sim.close()

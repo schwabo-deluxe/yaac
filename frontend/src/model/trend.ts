@@ -18,6 +18,11 @@ export interface ReplayResult {
   status: Record<string, string>;
   error: string | null;
   error_t: number | null;
+  /** OUT block -> number of writes (``writes`` may be thinned). */
+  write_counts?: Record<string, number>;
+  /** The computation limit was hit: the run ended at ``t_end`` instead of ``t1``. */
+  truncated?: boolean;
+  t_end?: number | null;
   /** Input blocks without history (they stay invalid). */
   missing: string[];
   /** Input blocks fed by an assumption (reference replayed, forecast = measured values) and why. */
@@ -163,5 +168,5 @@ export function changes(points: Point[] | undefined): number {
 
 /** Number of values written per OUT block. */
 export function writeCount(res: ReplayResult, block: string): number {
-  return res.writes[block]?.length ?? 0;
+  return res.write_counts?.[block] ?? res.writes[block]?.length ?? 0;
 }

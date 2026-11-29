@@ -26,7 +26,7 @@ from .engine.composite import TypeDef, interface
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
-from .engine.replay import forecast_inputs, replay, thin
+from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.series import HOUR, is_weather
 from .engine.types import PortType
@@ -295,6 +295,7 @@ REPLAY_POINTS = 1500
         vol.Required("t1"): vol.Coerce(float),
         vol.Optional("inputs", default={}): {str: [[vol.Any(int, float, bool, str, None, list)]]},
         vol.Optional("points", default=REPLAY_POINTS): vol.All(int, vol.Range(min=10, max=20000)),
+        vol.Optional("keys"): [str],
     }
 )
 @websocket_api.require_admin
@@ -330,7 +331,9 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
     loaded = time.monotonic()
     try:
-        res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1, mgr.policy)
+        res = await hass.async_add_executor_job(
+            replay, plan, inputs, t0, t1, mgr.policy, msg.get("keys"), Budget()
+        )
     except ValidationError as err:  # an unsaved plan is checked only here
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
@@ -340,13 +343,16 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     n = msg["points"]
     flat.add_aliases(res.series)
     res.series = {k: thin(v, t0, t1, n) for k, v in res.series.items()}
+    res.writes = {k: thin(v, t0, t1, n) for k, v in res.writes.items()}  # counts stay exact
     _LOGGER.debug(
-        "replay %s over %.1f h: history %.2f s (%d points), run %.2f s",
+        "replay %s over %.1f h: history %.2f s (%d points), run %.2f s (%d executions%s)",
         plan.id,
         (t1 - t0) / HOUR,
         loaded - started,
         sum(len(v) for v in inputs.values()),
         time.monotonic() - loaded,
+        res.executions,
+        ", truncated" if res.truncated else "",
     )
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
@@ -396,7 +402,9 @@ async def _replay_inputs(
                 hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}
             )
             try:
-                res = await hass.async_add_executor_job(replay, src_plan, sub, t0, t1, mgr.policy)
+                res = await hass.async_add_executor_job(
+                    replay, src_plan, sub, t0, t1, mgr.policy, [f"{out_id}.IN"], Budget()
+                )
             except (ValueError, EngineError):
                 missing.append(spec.id)
                 continue

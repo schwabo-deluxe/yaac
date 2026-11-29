@@ -838,6 +838,8 @@ export class YaacPanel extends LitElement {
       this.backtest = { ...bt, loading: false, result, keys, live: liveAt(result, t1) };
       this.liveVersion++;
       if (result.error) this.notify(`${t("Backtest stopped with an error")}: ${serverText(result.error)}`, "error");
+      else if (result.truncated && result.t_end)
+        this.notify(t("Backtest stopped at {time}: computation limit reached, choose a shorter range", { time: this.when(result.t_end) }), "error");
     } catch (err) {
       if (this.backtest === bt) this.backtest = { ...bt, loading: false };
       this.fail(err);

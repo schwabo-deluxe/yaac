@@ -65,14 +65,25 @@ class FakeClock:
         heapq.heappush(self._heap, (due, next(self._seq), callback, timer))
         return timer
 
-    def advance(self, seconds: float) -> None:
+    def advance(self, seconds: float, halt: Callable[[], bool] | None = None) -> bool:
+        """Fire due timers up to ``now + seconds``; ``halt()`` is asked after each timer and
+        stops the advance at that timer's time (returns ``False``)."""
         target = self._now + seconds
         while self._heap and self._heap[0][0] <= target:
             when, _, callback, timer = heapq.heappop(self._heap)
             self._now = when
             if not timer.cancelled:
                 callback()
+                if halt is not None and halt():
+                    return False
         self._now = target
+        return True
+
+    def next_due(self) -> float | None:
+        """Time of the next pending timer (``None``: none)."""
+        while self._heap and self._heap[0][3].cancelled:
+            heapq.heappop(self._heap)
+        return self._heap[0][0] if self._heap else None
 
     @property
     def pending(self) -> int:
