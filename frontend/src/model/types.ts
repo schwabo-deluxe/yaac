@@ -39,6 +39,8 @@ export interface CatalogEntry {
   params: Record<string, Value>;
   input_defaults: Record<string, Value>;
   meta: Record<string, ParamMeta>;
+  /** Shown port names (default: the port name), e.g. the area connection names of a block type. */
+  labels?: Record<string, string>;
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
   /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */
@@ -137,6 +139,29 @@ export interface SnippetTexts {
   comments?: Record<string, string>;
   /** Names of exposed outputs per block id (the same name for every exposed port). */
   expose?: Record<string, string>;
+}
+
+/** A port of a block type: the id of its area connection, the connection's name and its value type. */
+export interface TypePort {
+  id: string;
+  label: string;
+  type: PortType;
+}
+
+/** Reusable block type (``yaac/types/list``): an area saved as a block, used as ``USER:<id>``. */
+export interface BlockTypeData {
+  id: string;
+  name: string;
+  desc?: string;
+  rev: number;
+  /** Ids of the AREA_IN_* / AREA_OUT_* blocks that are the ports, in port order. */
+  inputs: string[];
+  outputs: string[];
+  blocks: BlockData[];
+  wires: WireData[];
+  /** From the backend: ports in order with label and type, and who uses the type. */
+  ports?: { inputs: TypePort[]; outputs: TypePort[] };
+  used_by?: { plans: string[]; types: string[] };
 }
 
 /** One page reference block in some plan (yaac/refs). */

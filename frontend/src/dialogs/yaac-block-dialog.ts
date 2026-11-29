@@ -5,6 +5,7 @@ import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
+import { portLabel } from "../model/geometry";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
@@ -192,7 +193,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderField(f: ParamField, error: string | undefined) {
     const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
     return html`<div class="row">
-      <label title=${f.key}>${f.key}${unit}</label>
+      <label title=${f.key}>${portLabel(this.entry, f.key)}${unit}</label>
       <div>
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}
@@ -220,7 +221,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         const on = port in this.expose;
         return html`<div class="row">
           <label class="check"><input type="checkbox" .checked=${on}
-            @change=${(ev: Event) => this.setExpose(port, (ev.target as HTMLInputElement).checked ? {} : null)} />${port}</label>
+            @change=${(ev: Event) => this.setExpose(port, (ev.target as HTMLInputElement).checked ? {} : null)} />${portLabel(this.entry, port)}</label>
           <div>
             ${on
               ? html`${field(port, "name", t("Name (empty = plan, block, output)"))}
@@ -266,7 +267,7 @@ export class YaacBlockDialog extends YaacDialogBase {
                 }} />`;
         return html`<div class="row">
           <label class="check"><input type="checkbox" .checked=${!!h?.on}
-            @change=${(ev: Event) => this.setHand(port, { on: (ev.target as HTMLInputElement).checked })} />${port}</label>
+            @change=${(ev: Event) => this.setHand(port, { on: (ev.target as HTMLInputElement).checked })} />${portLabel(this.entry, port)}</label>
           <div>
             ${value}
             <label class="check"><input type="checkbox" .checked=${!!h?.ha}

@@ -43,6 +43,11 @@ export function inputsOf(entry: CatalogEntry | undefined, params: Record<string,
   return Object.fromEntries(Object.entries(entry.inputs).slice(0, inputCount(entry, params)));
 }
 
+/** Shown name of a port (the area connection name for block types, else the port name). */
+export function portLabel(entry: CatalogEntry | undefined, port: string): string {
+  return entry?.labels?.[port] ?? port;
+}
+
 /** Height of the +/− bar at the bottom of variadic blocks. */
 export const VAR_BAR = 14;
 
@@ -114,11 +119,13 @@ export function blockSize(entry: CatalogEntry | undefined, params: Record<string
   if (entry.category === "ref") return { w: 6 * GRID, h: 2 * ROW };
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
-  const longest = Math.max(0, ...Object.keys(ins).map((p) => p.length)) +
-    Math.max(0, ...Object.keys(entry.outputs).map((p) => p.length));
+  const len = (p: string) => portLabel(entry, p).length;
+  const longest = Math.max(0, ...Object.keys(ins).map(len)) + Math.max(0, ...Object.keys(entry.outputs).map(len));
   // blocks with a pictogram get room for it between the port labels
   const extra = glyphOf(entry.type) ? GLYPH_W + 8 : 0;
-  const w = Math.max(MIN_WIDTH, snap(longest * 7 + 30 + extra, GRID * 2));
+  // block types: the name in the header must fit too
+  const title = entry.labels ? entry.symbol.length * 7 + 24 : 0;
+  const w = Math.max(MIN_WIDTH, snap(Math.max(longest * 7 + 30 + extra, title), GRID * 2));
   return { w, h: HEADER + rows * ROW + (entry.variadic ? VAR_BAR : 0) };
 }
 
@@ -126,8 +133,8 @@ export function blockSize(entry: CatalogEntry | undefined, params: Record<string
 export function glyphCenter(entry: CatalogEntry): { x: number; y: number; scale: number } {
   const { w, h } = blockSize(entry);
   const len = (names: string[]) => (names.length ? Math.max(...names.map((n) => n.length)) * 6.2 + 8 : 0);
-  const left = len(Object.keys(entry.inputs));
-  const right = w - len(Object.keys(entry.outputs));
+  const left = len(Object.keys(entry.inputs).map((p) => portLabel(entry, p)));
+  const right = w - len(Object.keys(entry.outputs).map((p) => portLabel(entry, p)));
   // grow the pictogram in tall blocks, up to 1.6x, as far as the free area allows
   const scale = Math.max(1, Math.min(1.6, (right - left - 8) / GLYPH_W, (h - HEADER - 8) / GLYPH_H));
   return { x: (left + right) / 2, y: (HEADER + h) / 2, scale };

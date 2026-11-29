@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { blockRect, containsRect, FRAME, intersects, type Rect } from "./geometry";
+import { isInstance, USER_PREFIX } from "./block-types";
 import type { RefRename } from "./sheets";
 import { planDiff, planHash, StoredCommand, type StoredStep, type UndoStore } from "./undo-store";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
@@ -43,7 +44,8 @@ export class PlanModel {
 
   /** New unique id like ``ton3`` for the given block type. */
   newId(type: string, taken: Set<string> = new Set()): string {
-    const base = type.toLowerCase().replace(/[^a-z0-9]/g, "");
+    // block types: the type id (``USER:heat_ctl`` -> ``heat_ctl1``)
+    const base = isInstance(type) ? type.slice(USER_PREFIX.length).toLowerCase().replace(/[^a-z0-9_]/g, "") : type.toLowerCase().replace(/[^a-z0-9]/g, "");
     const used = new Set([...this.plan.blocks.map((b) => b.id), ...taken]);
     let n = 1;
     while (used.has(`${base}${n}`)) n++;

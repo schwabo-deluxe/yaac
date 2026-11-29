@@ -102,6 +102,7 @@ export const DE: Record<string, string> = {
   "Import JSON": "JSON importieren",
   "IN_MIN and IN_MAX must differ.": "IN_MIN und IN_MAX müssen verschieden sein.",
   "Inputs/outputs": "Ein-/Ausgänge",
+  "My blocks": "Eigene Bausteine",
   "Invalid choice": "Ungültige Auswahl",
   "Invalid: input or output without a valid value": "Ungültig: Eingang oder Ausgang ohne gültigen Wert",
   "Junction of {net} – drag to move, double-click: automatic": "Abzweigung von {net} – ziehen zum Verschieben, Doppelklick: automatisch",

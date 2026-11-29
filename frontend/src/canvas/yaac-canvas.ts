@@ -17,6 +17,7 @@ import { boolClass, formatDuration, formatLive, parseForce, selIndex, type LiveS
 import type { BlockData, CatalogEntry, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
+import { badge } from "../model/block-types";
 
 export const DRAG_MIME = "application/x-yaac-block";
 export const SNIPPET_MIME = "application/x-yaac-snippet";
@@ -716,7 +717,7 @@ export class YaacCanvas extends LitElement {
       ${list.length
         ? list.map((e, i) => html`<div class="qa-item ${i === sel ? "sel" : ""}" @pointerdown=${(ev: Event) => ev.preventDefault()}
               @click=${() => add(e)} @pointerenter=${() => (this.qaIndex = i)}>
-              <b style="background:${e.color}">${e.symbol}</b><span>${e.title}</span><small>${e.type}</small></div>`)
+              <b style="background:${e.color}">${badge(e)}</b><span>${e.title}</span><small>${e.type}</small></div>`)
         : html`<div class="qa-none">${this.qaText.trim()
             ? t("No block for {type} matches “{text}”", { type, text: this.qaText.trim() })
             : t("No block takes {type}", { type })}</div>`}

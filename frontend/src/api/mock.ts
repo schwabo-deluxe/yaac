@@ -7,7 +7,8 @@ import { planRefs } from "../model/sheets";
 import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
-import type { CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
+import { instanceType, typeEntry, typePorts } from "../model/block-types";
 import { ApiError, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
 
@@ -51,6 +52,54 @@ export class MockApi implements YaacApi {
 
   async catalog() {
     return structuredClone(this.entries);
+  }
+
+  /** Block types by id (no impact check: every save is compatible). */
+  blockTypes = new Map<string, BlockTypeData>();
+
+  private entryOf(type: string | undefined): CatalogEntry | undefined {
+    const t = type?.startsWith("USER:") ? this.blockTypes.get(type.slice(5)) : undefined;
+    return t ? typeEntry(t) : this.entries.find((e) => e.type === type);
+  }
+
+  private typeUsers(id: string): { plans: string[]; types: string[] } {
+    const uses = (blocks: { type: string }[]) => blocks.some((b) => b.type === instanceType(id));
+    return {
+      plans: [...this.plans.values()].filter((p) => uses(p.blocks)).map((p) => p.id),
+      types: [...this.blockTypes.values()].filter((t) => uses(t.blocks)).map((t) => t.id),
+    };
+  }
+
+  private typeInfo(t: BlockTypeData): BlockTypeData {
+    const { ports: _, used_by: __, ...plain } = structuredClone(t);
+    return { ...plain, ports: typePorts(plain), used_by: this.typeUsers(t.id) };
+  }
+
+  async types() {
+    return [...this.blockTypes.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => this.typeInfo(t));
+  }
+
+  async saveType(t: BlockTypeData, rev: number | null) {
+    const old = this.blockTypes.get(t.id);
+    if (old && old.rev !== rev) throw new ApiError("conflict", "changed elsewhere, reload it");
+    const { ports: _, used_by: __, ...plain } = structuredClone(t);
+    const saved = { ...plain, rev: (old?.rev ?? 0) + 1 };
+    this.blockTypes.set(t.id, saved);
+    return this.typeInfo(saved);
+  }
+
+  async typeImpact() {
+    return { plans: {}, types: {} };
+  }
+
+  async deleteType(id: string) {
+    if (!this.blockTypes.has(id)) throw new ApiError("invalid_plan", `unknown block type '${id}'`);
+    const { plans, types } = this.typeUsers(id);
+    if (plans.length || types.length) {
+      const msg = `block type '${id}' is used by ${[...plans.map((p) => `plan ${p}`), ...types.map((x) => `type ${x}`)].join(", ")}`;
+      throw new ApiError("invalid_plan", msg, [msg]);
+    }
+    this.blockTypes.delete(id);
   }
 
   async listPlans() {
@@ -137,7 +186,7 @@ export class MockApi implements YaacApi {
   /** Simulated snapshot: BOOL outputs blink, numbers follow a sine; forces override. */
   snapshot(id: string): LiveMessage {
     const p = this.find(id);
-    const cat = new Map(this.entries.map((e) => [e.type, e]));
+    const cat = new Map([...this.entries, ...[...this.blockTypes.values()].map(typeEntry)].map((e) => [e.type, e]));
     const forces = this.forces.get(id) ?? new Map<string, Value>();
     const values: Record<string, Value> = {};
     const blocks: Record<string, string> = {};
@@ -195,7 +244,7 @@ export class MockApi implements YaacApi {
   async hand(id: string, block: string, port: string, change: HandChange) {
     const p = this.find(id);
     const b = p.blocks.find((x) => x.id === block);
-    const entry = this.entries.find((e) => e.type === b?.type);
+    const entry = this.entryOf(b?.type);
     if (!b || !entry || !(port in entry.outputs)) throw new ApiError("invalid_plan", `${block}.${port} is not an output`);
     const h: HandEntry = { on: false, value: null, ha: false, ...b.hand?.[port] };
     if (change.on !== undefined) h.on = change.on;
@@ -214,7 +263,7 @@ export class MockApi implements YaacApi {
   async force(id: string, block: string, port: string, value: Value) {
     const p = this.find(id);
     if (!p.enabled) throw new ApiError("engine_error", `plan ${id} is not running`);
-    const entry = this.entries.find((e) => e.type === p.blocks.find((b) => b.id === block)?.type);
+    const entry = this.entryOf(p.blocks.find((b) => b.id === block)?.type);
     if (!entry || !(port in entry.outputs)) throw new ApiError("engine_error", `${block}.${port} is not an output`);
     const f = this.forces.get(id) ?? new Map<string, Value>();
     this.forces.set(id, f);

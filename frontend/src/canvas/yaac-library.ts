@@ -6,10 +6,12 @@ import { property, state } from "lit/decorators.js";
 import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
 import { glyphOf } from "../model/glyphs";
+import { badge } from "../model/block-types";
 import type { CatalogEntry, SnippetData } from "../model/types";
 import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 
 const CATEGORY_LABELS: Record<string, string> = {
+  user: "My blocks",
   io: "Inputs/outputs",
   logic: "Logic",
   timer: "Time & edges",
@@ -158,7 +160,7 @@ export class YaacLibrary extends LitElement {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);
                        ev.dataTransfer!.effectAllowed = "copy";
                      }}>
-                  <span class="sym" style="background:${e.color}">${glyphOf(e.type) ? glyphIcon(e.type) : e.symbol}</span>
+                  <span class="sym" style="background:${e.color}">${glyphOf(e.type) ? glyphIcon(e.type) : badge(e)}</span>
                   <span class="text"><span class="name">${e.title || e.type}</span><span class="type">${e.type}</span></span>
                 </div>`,
             )}`,

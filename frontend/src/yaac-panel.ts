@@ -23,7 +23,8 @@ import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
-import { emptyPlan, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
+import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
+import { isInstance, withTypes } from "./model/block-types";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
 interface Hass {
@@ -68,6 +69,8 @@ export class YaacPanel extends LitElement {
   @property({ attribute: false }) api?: YaacApi;
 
   @state() private catalog: CatalogEntry[] = [];
+  /** Block types ("My blocks"); their catalog entries are part of ``catalog``. */
+  private blockTypes: BlockTypeData[] = [];
   @state() private plans: PlanSummary[] = [];
   @state() private editor?: Editor;
   @state() private message = "";
@@ -319,6 +322,21 @@ export class YaacPanel extends LitElement {
     } catch {
       this.snippets = [];
     }
+    await this.loadTypes();
+  }
+
+  /** Fetch the block types and put their entries into the catalog (and the open editor's). */
+  private async loadTypes(): Promise<void> {
+    try {
+      this.blockTypes = await this.api!.types();
+    } catch {
+      this.blockTypes = [];
+    }
+    this.catalog = withTypes(this.catalog, this.blockTypes);
+    const cat = this.editor?.model.catalog;
+    if (!cat) return;
+    for (const type of [...cat.keys()]) if (isInstance(type)) cat.delete(type);
+    for (const e of this.catalog) if (isInstance(e.type)) cat.set(e.type, e);
   }
 
   /** Save the selected blocks as a snippet (same name = overwrite after confirm). */

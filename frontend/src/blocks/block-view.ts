@@ -2,7 +2,7 @@
 
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, ROW, subtitle, VAR_BAR } from "../model/geometry";
+import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { formatValue, missingEntity, typeDefault } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
@@ -194,7 +194,7 @@ export function renderBlock(
         const text = formatValue(v);
         const x = neg.has(name) ? -11 : -7;
         return svg`<g class="const ${type} ${explicit ? "explicit" : ""}" data-const=${name}>
-            <title>${t("Constant {name} = {value}", { name, value: text })}${explicit ? "" : ` (${t("default")})`}
+            <title>${t("Constant {name} = {value}", { name: portLabel(entry, name), value: text })}${explicit ? "" : ` (${t("default")})`}
 ${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
             <rect x=${x - text.length * 6 - 6} y=${py(i) - 7} width=${text.length * 6 + 6} height="14" rx="4"></rect>
             <text x=${x - 3} y=${py(i) + 3.5} text-anchor="end">${text}</text>
@@ -203,21 +203,21 @@ ${type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       ${ins.map(
         ([name, type], i) => svg`
           <g class="port in ${type}" data-port=${name} data-dir="in">
-            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}</title>
+            <title>${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}</title>
             <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`
               : svg`<circle class="dot" cx="0" cy=${py(i)} r=${PORT_R}></circle>`}
-            <text x="8" y=${py(i) + 3.5}>${name}</text>
+            <text x="8" y=${py(i) + 3.5}>${portLabel(entry, name)}</text>
           </g>`,
       )}
       ${outs.map(
         ([name, type], i) => svg`
           <g class="port out ${type}" data-port=${name} data-dir="out">
-            <title>${name} (${type}): ${entry?.port_desc[name] ?? ""}</title>
+            <title>${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}</title>
             <circle class="hit" cx=${w} cy=${py(i)} r="8"></circle>
             <circle class="dot" cx=${w} cy=${py(i)} r=${PORT_R}></circle>
-            <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${name}</text>
+            <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${portLabel(entry, name)}</text>
           </g>`,
       )}
     </g>`;

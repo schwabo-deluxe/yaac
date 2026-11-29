@@ -3,7 +3,13 @@ import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
-import type { CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
+
+/** What saving a block type would break: errors per plan and per other type. */
+export interface TypeImpact {
+  plans: Record<string, string[]>;
+  types: Record<string, string[]>;
+}
 
 export interface HandChange {
   on?: boolean;
@@ -28,6 +34,15 @@ export interface YaacApi {
   /** Warnings and errors of the HA log (``system_log/list``). */
   systemLog(): Promise<LogEntry[]>;
   saveSnippet(s: SnippetData): Promise<SnippetData>;
+  /** Block types ("My blocks") with their ports and users. */
+  types(): Promise<BlockTypeData[]>;
+  /** Save a block type (``rev`` of the stored one, none for a new type). A breaking change fails
+   * with code ``type_impact`` (``ApiError.impact``) unless ``force``. */
+  saveType(t: BlockTypeData, rev: number | null, force?: boolean): Promise<BlockTypeData>;
+  /** Dry run of ``saveType``: the plans and types the change would break. */
+  typeImpact(t: BlockTypeData): Promise<TypeImpact>;
+  /** Delete a block type no plan or type uses. */
+  deleteType(id: string): Promise<void>;
   deleteSnippet(id: string): Promise<void>;
   getPlan(id: string): Promise<PlanData>;
   /** Saves with optimistic locking: ``rev`` must match the stored revision (0 for new plans). */
@@ -51,6 +66,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly errors: string[] = [],
+    /** ``type_impact``: the plans and types a block type change would break. */
+    readonly impact?: TypeImpact,
   ) {
     super(message);
   }
@@ -70,8 +87,8 @@ export class HassApi implements YaacApi {
     try {
       return await this.hass.callWS<T>(msg);
     } catch (err) {
-      const e = err as { code?: string; message?: string; errors?: string[] };
-      throw new ApiError(e.code ?? "unknown", e.message ?? String(err), e.errors ?? []);
+      const e = err as { code?: string; message?: string; errors?: string[]; impact?: TypeImpact };
+      throw new ApiError(e.code ?? "unknown", e.message ?? String(err), e.errors ?? [], e.impact);
     }
   }
 
@@ -92,6 +109,18 @@ export class HassApi implements YaacApi {
   }
   saveSnippet(s: SnippetData) {
     return this.ws<SnippetData>({ type: "yaac/snippets/save", snippet: s });
+  }
+  types() {
+    return this.ws<BlockTypeData[]>({ type: "yaac/types/list" });
+  }
+  saveType(t: BlockTypeData, rev: number | null, force = false) {
+    return this.ws<BlockTypeData>({ type: "yaac/types/save", block_type: t, rev, force });
+  }
+  typeImpact(t: BlockTypeData) {
+    return this.ws<TypeImpact>({ type: "yaac/types/impact", block_type: t });
+  }
+  async deleteType(id: string) {
+    await this.ws<null>({ type: "yaac/types/delete", type_id: id });
   }
   async deleteSnippet(id: string) {
     await this.ws<null>({ type: "yaac/snippets/delete", snippet_id: id });

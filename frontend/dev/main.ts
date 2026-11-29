@@ -67,6 +67,30 @@ const room: PlanData = {
   wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
 };
 const api = new MockApi([room, global, random, ramp]);
+// block type for "My blocks": smoothing with a limit
+api.blockTypes.set("smooth_limit", {
+  id: "smooth_limit",
+  name: "Smooth + limit",
+  desc: "PT1 smoothing, then limited to min..max",
+  rev: 1,
+  inputs: ["a_in", "a_min", "a_max"],
+  outputs: ["a_out"],
+  blocks: [
+    { id: "a_in", type: "AREA_IN_REAL", x: 0, y: 0, params: { name: "value" } },
+    { id: "a_min", type: "AREA_IN_REAL", x: 0, y: 80, params: { name: "min", IN: 10 } },
+    { id: "a_max", type: "AREA_IN_REAL", x: 0, y: 160, params: { name: "max", IN: 24 } },
+    { id: "pt1", type: "PT1", x: 200, y: 0, params: {} },
+    { id: "lim", type: "LIMIT", x: 400, y: 0, params: {} },
+    { id: "a_out", type: "AREA_OUT_REAL", x: 600, y: 0, params: { name: "smoothed" } },
+  ],
+  wires: [
+    { from: ["a_in", "OUT"], to: ["pt1", "IN"] },
+    { from: ["pt1", "OUT"], to: ["lim", "IN"] },
+    { from: ["a_min", "OUT"], to: ["lim", "MIN"] },
+    { from: ["a_max", "OUT"], to: ["lim", "MAX"] },
+    { from: ["lim", "OUT"], to: ["a_out", "IN"] },
+  ],
+});
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
 panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES, language: params.get("lang") ?? navigator.language };
