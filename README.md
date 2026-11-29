@@ -76,7 +76,7 @@ The first three screenshots show the editor in edit mode with the input constant
 
 [![Open your Home Assistant instance and open the repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=schwabo-deluxe&repository=yaac&category=integration)
 
-1. Click the button above, or in HACS → menu → *Custom repositories* add `https://github.com/schwabo-deluxe/yaac` with type *Integration*.
+1. Click the button above, or search for *YAAC* in HACS.
 2. Download *YAAC* and restart Home Assistant.
 3. Settings → Devices & services → *Add integration* → **YAAC**.
 
@@ -147,7 +147,7 @@ tests/integration      HA integration tests  → scripts/test-ha.ps1
 - Python: `pytest`, `ruff check .`, `mypy`.
 - Regenerate the catalog for frontend tests: `python scripts/export_catalog.py`.
 
-Architecture and phases: [PROJECT_PLAN.md](PROJECT_PLAN.md), changes: [CHANGELOG.md](CHANGELOG.md).
+Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 

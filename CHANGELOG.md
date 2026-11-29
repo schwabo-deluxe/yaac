@@ -157,4 +157,4 @@ First published version (0.8.0 was never tagged). License: MIT.
 
 ## Phases 0–7
 
-Engine, block library, editor, plan management, weather forecast and online mode with forces – see [PROJECT_PLAN.md](PROJECT_PLAN.md).
+Engine, block library, editor, plan management, weather forecast and online mode with forces.

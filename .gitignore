@@ -9,3 +9,12 @@ frontend/dist/
 *.egg-info/
 .deploy-pyhash
 .venv-ha/
+
+# internal / personal (kept locally, not published)
+PROJECT_PLAN.md
+CLAUDE.md
+.claude/
+.coverage
+.env.example
+scripts/deploy.ps1
+scripts/ha_ws.py
