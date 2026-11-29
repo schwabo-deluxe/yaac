@@ -76,6 +76,8 @@ export class LiveState {
   errors = new Map<string, string>();
   /** Server clock minus browser clock (ms). */
   skew = 0;
+  /** Simulation: the simulated time (epoch seconds) the timers count against, instead of the clock. */
+  frozenNow: number | null = null;
   status = "";
   error: string | null = null;
   deleted = false;
@@ -121,7 +123,8 @@ export class LiveState {
   timer(block: string, nowMs = Date.now()): { left: number; pt: number } | undefined {
     const tm = this.timers.get(block);
     if (!tm) return undefined;
-    return { left: Math.max(0, tm.due - (nowMs + this.skew) / 1000), pt: tm.pt };
+    const now = this.frozenNow ?? (nowMs + this.skew) / 1000;
+    return { left: Math.max(0, tm.due - now), pt: tm.pt };
   }
 
   blockStatus(block: string): BlockStatus | undefined {
@@ -220,6 +223,7 @@ export function scopeLive(live: LiveState, prefix: string, instances: { id: stri
     if (err && !s.errors.has(inst.id)) s.errors.set(inst.id, err[1]);
   }
   s.skew = live.skew;
+  s.frozenNow = live.frozenNow;
   s.status = live.status;
   s.error = live.error;
   s.load = live.load;

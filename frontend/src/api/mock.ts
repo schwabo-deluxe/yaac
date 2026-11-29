@@ -9,6 +9,7 @@ import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
+import { isSimInput, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimSet } from "../model/sim";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
@@ -34,6 +35,9 @@ export class MockApi implements YaacApi {
   liveInterval = 250;
   /** Simulated time source for live values. */
   now = () => Date.now() / 1000;
+  /** Running simulation sessions (``yaac/sim/*``). */
+  sims = new Map<string, MockSim>();
+  private simSeq = 0;
 
   constructor(
     plans: PlanData[] = [],
@@ -330,6 +334,120 @@ export class MockApi implements YaacApi {
     return () => clearInterval(timer);
   }
 
+  /** Simulation: values follow the simulated clock like the live mock; inputs set by hand and forces win. */
+  async subscribeSim(req: SimRequest, cb: (msg: SimMessage) => void) {
+    if (this.sims.size >= 2) throw new ApiError("too_many_sessions", "at most 2 simulations at a time");
+    const src = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
+    if (!src) throw new ApiError("invalid_format", "plan or plan_id required");
+    const t0 = req.t0 ?? Math.floor(this.now());
+    const session = `mock${++this.simSeq}`;
+    const sim: MockSim = {
+      plan: structuredClone(src),
+      info: { now: t0, t0, t1: t0 + 31 * 86400, playing: req.playing ?? true, speed: req.speed ?? 1, target: null, slow: false, done: false, error: null, writes: {} },
+      inputs: new Map(Object.entries(req.inputs ?? {})),
+      forces: new Map(),
+      wall: Date.now(),
+    };
+    this.sims.set(session, sim);
+    const missing = req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id)).map((b) => b.id) : [];
+    cb({ ...this.simSnapshot(sim), session, missing });
+    const timer = this.liveInterval
+      ? setInterval(() => {
+          this.simAdvance(sim);
+          cb(this.simSnapshot(sim));
+        }, 100)
+      : 0;
+    return () => {
+      clearInterval(timer);
+      this.sims.delete(session);
+    };
+  }
+
+  private simOf(session: string): MockSim {
+    const sim = this.sims.get(session);
+    if (!sim) throw new ApiError("not_found", "unknown simulation session");
+    return sim;
+  }
+
+  /** Advance the simulated clock by the wall time since the last call (times the speed) or to the jump target. */
+  simAdvance(sim: MockSim): void {
+    const wall = Date.now();
+    const dt = Math.min(1, (wall - sim.wall) / 1000);
+    sim.wall = wall;
+    const info = sim.info;
+    const before = info.now;
+    if (info.target !== null) {
+      info.now = info.target;
+      info.target = null;
+    } else if (info.playing) info.now += info.speed * dt;
+    info.now = Math.min(info.now, info.t1);
+    if (info.now >= info.t1) Object.assign(info, { done: true, playing: false });
+    // outputs "write" once a simulated minute
+    const n = Math.floor(info.now / 60) - Math.floor(before / 60);
+    if (n > 0) for (const b of sim.plan.blocks) if (b.type.startsWith("OUT_")) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
+  }
+
+  simSnapshot(sim: MockSim): SimMessage {
+    const cat = new Map(this.entries.map((e) => [e.type, e]));
+    const t = sim.info.now;
+    const values: Record<string, Value> = {};
+    const blocks: Record<string, string> = {};
+    const timers: Record<string, { due: number; pt: number }> = {};
+    sim.plan.blocks.forEach((b, i) => {
+      const entry = cat.get(b.type);
+      blocks[b.id] = entry ? "ok" : "error";
+      for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
+        const key = `${b.id}.${port}`;
+        values[key] = sim.forces.has(key)
+          ? sim.forces.get(key)!
+          : port === "OUT" && sim.inputs.has(b.id)
+            ? sim.inputs.get(b.id)!
+            : type === "BOOL"
+              ? Math.floor(t / (5 * (1 + (i % 3)))) % 2 === 0
+              : Math.round((50 + 40 * Math.sin(t / 40 + i)) * 100) / 100;
+      }
+      if (["TON", "TOF", "TP"].includes(b.type)) {
+        const pt = Math.max(1, Number(b.params.PT ?? 1) || 1);
+        const phase = t % (pt * 1.5);
+        if (phase < pt) timers[b.id] = { due: t - phase + pt, pt };
+      }
+    });
+    return { status: "running", error: null, values, blocks, forces: Object.fromEntries(sim.forces), hands: {}, timers, errors: {}, sim: structuredClone(sim.info) };
+  }
+
+  async simControl(session: string, ctl: SimControl): Promise<SimInfo> {
+    const sim = this.simOf(session);
+    const info = sim.info;
+    if (ctl.action === "pause") Object.assign(info, { playing: false, target: null });
+    else if (ctl.action === "speed") {
+      if (!(SIM_SPEEDS as readonly number[]).includes(ctl.speed)) throw new ApiError("sim_failed", "bad speed");
+      info.speed = ctl.speed;
+    } else if (info.done) throw new ApiError("sim_failed", "the simulation has ended");
+    else if (ctl.action === "play") info.playing = true;
+    else if (ctl.action === "step") Object.assign(info, { playing: false, target: Math.min(info.now + 10, info.t1) });
+    else if (ctl.action === "jump") info.target = Math.min(info.now + ctl.seconds, info.t1);
+    return structuredClone(info);
+  }
+
+  async simSet(session: string, set: SimSet) {
+    const sim = this.simOf(session);
+    const b = sim.plan.blocks.find((x) => x.id === set.block_id);
+    const entry = this.entryOf(b?.type);
+    if (!b || !entry) throw new ApiError("sim_failed", `unknown block ${set.block_id}`);
+    if (set.action === "set_input") {
+      if (!isSimInput(b.type)) throw new ApiError("sim_failed", `${b.id} is not an input block`);
+      sim.inputs.set(b.id, set.value);
+    } else if (set.action === "set_params") b.params = structuredClone(set.params) as typeof b.params;
+    else {
+      const port = set.port ?? "";
+      if (set.action === "force" && !(port in entry.outputs)) throw new ApiError("sim_failed", `${b.id}.${port} is not an output`);
+      if (set.action === "release") {
+        for (const k of [...sim.forces.keys()]) if (k === `${b.id}.${port}` || (!set.port && k.startsWith(`${b.id}.`))) sim.forces.delete(k);
+      } else sim.forces.set(`${b.id}.${port}`, set.value);
+    }
+    return { sim: structuredClone(sim.info), forces: Object.fromEntries(sim.forces) };
+  }
+
   /** Simulated backtest: inputs follow a daily sine, BOOL outputs switch every few hours. */
   async replay(req: ReplayRequest): Promise<ReplayResult> {
     const p = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
@@ -411,4 +529,14 @@ export class MockApi implements YaacApi {
     this.record({ kind: "force", plan: id, block, port, old, new: value, text: value === null ? "released" : "forced" });
     return Object.fromEntries(f);
   }
+}
+
+/** A simulation session of the mock. */
+export interface MockSim {
+  plan: PlanData;
+  info: SimInfo;
+  inputs: Map<string, Value>;
+  forces: Map<string, Value>;
+  /** Browser time (ms) of the last advance. */
+  wall: number;
 }

@@ -10,6 +10,7 @@ HA: OUT blocks only record what their output gate would have written.
 from __future__ import annotations
 
 import bisect
+import random
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ from typing import Any
 
 from ..blocks.inout import _In, _Out
 from .clock import FakeClock
+from .composite import Expansion
 from .graph import Plan
 from .io import OutputGate
 from .runtime import EngineError, Runtime
@@ -28,6 +30,8 @@ MAX_SPAN = 31 * 86400.0
 #: default budget of one batch run: block executions and wall-clock seconds
 MAX_EXECUTIONS = 5_000_000
 MAX_SECONDS = 20.0
+#: seed of random blocks without their own ``seed``: a simulation is reproducible
+SIM_SEED = "yaac-sim"
 
 
 @dataclass
@@ -120,6 +124,8 @@ class SimSession:
 
     ``keys``: record only these ``"block.port"`` series (``None`` = all).
     ``policy``: whether code blocks may run (default: a plan with code blocks is refused).
+    ``seed``: random blocks without their own seed draw from ``seed`` + block id (``None``:
+    a new random sequence like live). Retained states start fresh, nothing is restored.
     """
 
     def __init__(
@@ -130,6 +136,7 @@ class SimSession:
         t1: float,
         policy: CodePolicy | None = None,
         keys: Iterable[str] | None = None,
+        seed: str | None = SIM_SEED,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -151,6 +158,9 @@ class SimSession:
         self._gates: dict[str, OutputGate] = {}
         for spec in plan.blocks:
             block = self.rt.blocks[spec.id]
+            rng = getattr(block, "rng", None)
+            if seed is not None and isinstance(rng, random.Random) and not block.p.get("seed"):
+                rng.seed(f"{seed}:{spec.id}")
             if isinstance(block, _Out):
                 p = block.p
                 points = self.result.writes.setdefault(spec.id, [])
@@ -213,13 +223,18 @@ class SimSession:
 
     def step(self, budget: Budget | None = None) -> bool:
         """Advance to the next input change or timer (at most ``t1``)."""
-        due = [self.result.t1]
+        due = self.next_due()
+        return self.run_until(max(self.result.t1 if due is None else due, self.now), budget)
+
+    def next_due(self) -> float | None:
+        """Time of the next input change or timer (``None``: nothing pending, at most ``t1``)."""
+        due = []
         if self._next < len(self._events):
             due.append(self._events[self._next][0])
         timer = self.clock.next_due()
         if timer is not None:
             due.append(timer)
-        return self.run_until(max(min(due), self.now), budget)
+        return min(min(due), self.result.t1) if due else None
 
     def set_input(self, block_id: str, value: Any) -> None:
         """Hand-set the value of an input block (until its series changes again)."""
@@ -241,6 +256,20 @@ class SimSession:
     def values(self) -> dict[str, Value]:
         """Current value of every port as ``"block.port"``."""
         return {f"{b}.{p}": v for (b, p), v in self.rt.values.items()}
+
+    def snapshot(self, flat: Expansion | None = None) -> dict[str, Any]:
+        """Live view in the shape of ``Manager.snapshot`` (values, blocks, forces, hands,
+        timers with due times on the simulated clock, errors); ``flat``: the expansion of the
+        plan, adds the instance outputs under the instance ids."""
+        error = self.result.error
+        out: dict[str, Any] = {
+            "status": "error" if error else "running",
+            "error": error,
+            **self.rt.snapshot(),
+        }
+        if flat is not None:
+            flat.add_live_aliases(out)
+        return out
 
     def close(self) -> ReplayResult:
         """Stop the runtime and the output gates; the result carries the final status."""

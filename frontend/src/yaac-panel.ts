@@ -19,6 +19,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
+import { formatSimTime, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, type SimControl, type SimMessage } from "./model/sim";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
@@ -110,6 +111,9 @@ export class YaacPanel extends LitElement {
   @state() private liveVersion = 0;
   /** Backtest mode (phase 9a): the plan replayed on the recorder history, values at the cursor. */
   @state() private backtest: Backtest | null = null;
+  /** Simulation mode (phase 9c): the plan runs in a sandbox on the server; ``live`` is its live state. */
+  @state() private sim: SimState | null = null;
+  private simUnsub?: () => void;
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
   @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
@@ -198,6 +202,15 @@ export class YaacPanel extends LitElement {
       .mode button.on.online { color: var(--yaac-ok); }
       .mode button.on.backtest { color: var(--yaac-accent); }
       .main.backtest { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-accent) 55%, transparent); }
+      .mode button.on.sim { color: var(--yaac-warn); }
+      .main.sim { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-warn) 55%, transparent); }
+      .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px;
+        border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
+      .sim-bar button { padding: 2px 8px; font-size: 12px; }
+      .sim-bar button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
+      .sim-bar .clock { font-variant-numeric: tabular-nums; font-weight: 600; padding: 0 6px; }
+      .sim-bar .spacer { flex: 1; }
+      .sim-bar .sep { width: 1px; height: 16px; background: var(--yaac-border); margin: 0 4px; }
       .trend { display: flex; flex-direction: column; height: 34%; min-height: 170px; border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .trend-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; }
       .trend-bar button { padding: 2px 8px; font-size: 12px; }
@@ -216,7 +229,7 @@ export class YaacPanel extends LitElement {
         border-radius: 15px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-muted); cursor: pointer;
         font: 600 12.5px var(--yaac-font, system-ui, sans-serif); box-shadow: 0 4px 14px var(--yaac-shadow); }
       .logbtn svg { width: 16px; height: 16px; }
-      .logbtn.warning { color: var(--yaac-warn, #d97706); border-color: color-mix(in srgb, var(--yaac-warn, #d97706) 55%, transparent); }
+      .logbtn.warning { color: var(--yaac-warn); border-color: color-mix(in srgb, var(--yaac-warn) 55%, transparent); }
       .logbtn.error { color: var(--yaac-error); border-color: color-mix(in srgb, var(--yaac-error) 55%, transparent); }
       .logbtn.seen { color: var(--yaac-muted); border-color: var(--yaac-border); }
       .logbtn .n { min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: currentColor; display: grid; place-items: center; }
@@ -233,7 +246,7 @@ export class YaacPanel extends LitElement {
       .logitem .meta { display: flex; gap: 8px; align-items: baseline; color: var(--yaac-muted); font-size: 11.5px; margin-bottom: 3px; }
       .logitem .lvl { font-weight: 700; }
       .logitem .lvl.ERROR, .logitem .lvl.CRITICAL { color: var(--yaac-error); }
-      .logitem .lvl.WARNING { color: var(--yaac-warn, #d97706); }
+      .logitem .lvl.WARNING { color: var(--yaac-warn); }
       .logitem .msg { white-space: pre-wrap; word-break: break-word; font-family: var(--yaac-mono, ui-monospace, monospace); font-size: 11.5px; }
       .logitem .msg mark { background: color-mix(in srgb, var(--yaac-accent) 25%, transparent); color: inherit; border-radius: 3px; }
       .logpop .hint { padding: 8px 12px; color: var(--yaac-muted); font-size: 11.5px; }
@@ -244,9 +257,9 @@ export class YaacPanel extends LitElement {
         border-bottom: 1px solid var(--yaac-border); }
       .logpop .evfilter select { flex: 1 1 120px; min-width: 0; height: 26px; font-size: 12px; }
       .logitem .lvl.error { color: var(--yaac-error); }
-      .logitem .lvl.warning { color: var(--yaac-warn, #d97706); }
+      .logitem .lvl.warning { color: var(--yaac-warn); }
       .logitem.error { box-shadow: inset 3px 0 0 var(--yaac-error); }
-      .logitem.warning { box-shadow: inset 3px 0 0 var(--yaac-warn, #d97706); }
+      .logitem.warning { box-shadow: inset 3px 0 0 var(--yaac-warn); }
       .logitem .trg { color: var(--yaac-muted); }
       .work yaac-canvas { flex: 1; min-height: 0; }
       .crumbs { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center;
@@ -507,7 +520,7 @@ export class YaacPanel extends LitElement {
   private async open(id: string): Promise<void> {
     if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
     const plan = await this.api!.getPlan(id);
-    const wasLive = !!this.live;
+    const wasLive = !!this.live && !this.sim;
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
     this.notify("");
     // switching plan or sheet while online stays online
@@ -786,9 +799,10 @@ export class YaacPanel extends LitElement {
   /** Switch to online mode: subscribe to live values of the saved plan. */
   private async goOnline(): Promise<void> {
     const ed = this.editor;
-    if (!ed || this.live) return;
+    if (!ed || (this.live && !this.sim)) return;
     const id = ed.model.plan.id;
     if (!this.plans.some((p) => p.id === id)) return this.notify(t("Save the plan first"), "error");
+    if (this.sim) this.stopLive();
     const live = new LiveState();
     this.dialog = null;
     try {
@@ -817,9 +831,88 @@ export class YaacPanel extends LitElement {
   private stopLive(): void {
     this.liveUnsub?.();
     this.liveUnsub = undefined;
+    this.simUnsub?.();
+    this.simUnsub = undefined;
+    this.sim = null;
     this.live = undefined;
     this.drill = [];
     this.backtest = null;
+  }
+
+  /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states. Writes nothing. */
+  private async goSim(): Promise<void> {
+    const ed = this.editor;
+    if (!ed || this.sim) return;
+    if (this.live || this.backtest) this.stopLive();
+    const sim = new SimState();
+    this.dialog = null;
+    try {
+      const unsub = await this.api!.subscribeSim({ plan: ed.model.plan, start: "now", speed: 1, playing: true }, (msg: SimMessage) => {
+        const wasError = sim.info?.error;
+        sim.apply(msg);
+        if (this.sim !== sim) return;
+        this.liveVersion = sim.version;
+        this.requestUpdate();
+        if (msg.ended) {
+          this.stopLive();
+          this.notify(msg.ended === "idle" ? t("Simulation ended after 10 minutes without use") : t("Simulation ended"), "error");
+        } else if (sim.info?.error && !wasError) this.notify(`${t("Simulation stopped with an error")}: ${serverText(sim.info.error)}`, "error");
+      });
+      if (this.editor !== ed) return unsub();
+      this.simUnsub = unsub;
+      this.sim = sim;
+      this.live = sim.live;
+      this.liveVersion = sim.version;
+      if (sim.missing.length) this.notify(t("No start value for {ids}: click the input to set one", { ids: sim.missing.join(", ") }), "error");
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private async simControl(ctl: SimControl): Promise<void> {
+    const sim = this.sim;
+    if (!sim) return;
+    try {
+      const info = await this.api!.simControl(sim.session, ctl);
+      if (this.sim !== sim) return;
+      sim.setInfo(info);
+      this.liveVersion = sim.version;
+      this.requestUpdate();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private renderSimBar() {
+    const sim = this.sim;
+    const info = sim?.info;
+    if (!sim || !info) return "";
+    const off = !sim.active;
+    const writes = Object.entries(info.writes).map(([o, n]) => `${o}: ${n}`).join("\n");
+    return html`<div class="sim-bar">
+      ${info.playing
+        ? html`<button title=${t("Pause")} ?disabled=${off} @click=${() => this.simControl({ action: "pause" })}>${icon("pause", 14)}</button>`
+        : html`<button title=${t("Play")} ?disabled=${off} @click=${() => this.simControl({ action: "play" })}>${icon("play", 14)}</button>`}
+      <button title=${t("Step: to the next timer or input change")} ?disabled=${off} @click=${() => this.simControl({ action: "step" })}>${icon("step", 14)}</button>
+      <span class="sep"></span>
+      ${SIM_SPEEDS.map(
+        (v) => html`<button class=${info.speed === v ? "on" : ""} title=${t("Speed: {n} simulated seconds per second", { n: v })}
+          @click=${() => this.simControl({ action: "speed", speed: v })}>${v}×</button>`,
+      )}
+      <span class="sep"></span>
+      ${SIM_JUMPS.map(
+        (j) => html`<button title=${t("Jump ahead")} ?disabled=${off || info.target !== null} @click=${() => this.simControl({ action: "jump", seconds: j.s })}>${j.label}</button>`,
+      )}
+      <span class="clock" title=${t("Simulated time")}>${formatSimTime(info.now)}</span>
+      <span class="muted">${sim.elapsed()}</span>
+      ${info.target !== null ? html`<span class="muted">${t("Running…")}</span>` : ""}
+      ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
+      ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
+      ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
+      <span class="spacer"></span>
+      <span class="muted" title=${writes || t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${sim.writes()}</span>
+      <button title=${t("End the simulation")} @click=${() => this.stopLive()}>${icon("stop", 14)} ${t("Stop")}</button>
+    </div>`;
   }
 
   /** Backtest: replay the shown plan (also unsaved) on the history of its inputs. Writes nothing. */
@@ -958,7 +1051,13 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     if (!ed || !this.live) return;
     try {
-      const forces = await this.api!.force(ed.model.plan.id, block, port, value);
+      const sim = this.sim;
+      let forces: Record<string, Value>;
+      if (sim) {
+        const res = await this.api!.simSet(sim.session, simSetFor(ed.model.block(block)?.type, block, port, value));
+        sim.setInfo(res.sim);
+        forces = res.forces;
+      } else forces = await this.api!.force(ed.model.plan.id, block, port, value);
       // apply immediately, the next live diff confirms it
       const live = this.live;
       if (!live) return;
@@ -972,7 +1071,7 @@ export class YaacPanel extends LitElement {
   /** Persisted manual mode from the online popup; updates the local plan without dirtying it. */
   private async setHand(block: string, port: string, change: HandChange): Promise<void> {
     const ed = this.editor;
-    if (!ed) return;
+    if (!ed || this.sim) return;
     if (ed.history.dirty) return this.notify(t("Save first: manual mode changes the saved plan"), "error");
     try {
       const res = await this.api!.hand(ed.model.plan.id, block, port, change);
@@ -1021,6 +1120,17 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     const b = ed?.model.block(id);
     if (!ed || !b || !this.live) return;
+    if (this.sim) {
+      try {
+        await this.api!.simSet(this.sim.session, { action: "set_params", block_id: id, params: b.params });
+        this.notify(t("{id}: applied in the simulation (save to keep it)", { id }));
+      } catch (err) {
+        ed.undo();
+        this.fail(err);
+      }
+      this.requestUpdate();
+      return;
+    }
     try {
       const res = await this.api!.tune(
         ed.model.plan.id,
@@ -1041,7 +1151,8 @@ export class YaacPanel extends LitElement {
   }
 
   private editBlock(id: string | null): void {
-    if (this.live && this.editor?.history.dirty) return this.notify(t("Unsaved changes: switch to edit mode and save first"), "error");
+    if (this.live && !this.sim && this.editor?.history.dirty)
+      return this.notify(t("Unsaved changes: switch to edit mode and save first"), "error");
     if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
   }
 
@@ -1734,7 +1845,10 @@ export class YaacPanel extends LitElement {
           <button class="${this.backtest ? "on backtest" : ""}" ?disabled=${!ed || !!this.typeEdit}
             title=${t("Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them")}
             @click=${() => (this.backtest ? undefined : this.goBacktest())}>${icon("chart")}<span class="label">${t("Backtest")}</span></button>
-          <button class="${this.live ? "on online" : ""}" ?disabled=${!ed || !summary}
+          <button class="${this.sim ? "on sim" : ""}" ?disabled=${!ed || !!this.typeEdit}
+            title=${t("Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)")}
+            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${t("Simulation")}</span></button>
+          <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!ed || !summary}
             title=${summary
               ? t("Online: live values, click an output to force it")
               : this.typeEdit
@@ -1769,7 +1883,7 @@ export class YaacPanel extends LitElement {
           ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
         </button>
       </div>
-      <div class="main ${this.live ? "online" : this.backtest ? "backtest" : ""}" @yaac-port-pick=${(e: CustomEvent<{ id: string; port: string; dir: "in" | "out" }>) =>
+      <div class="main ${this.sim ? "sim" : this.live ? "online" : this.backtest ? "backtest" : ""}" @yaac-port-pick=${(e: CustomEvent<{ id: string; port: string; dir: "in" | "out" }>) =>
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
         @yaac-arrange=${() => this.arrange()}
@@ -1794,9 +1908,10 @@ export class YaacPanel extends LitElement {
           ${this.renderLog()}
           ${this.renderCrumbs()}
           <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
-            .readonly=${this.drill.length > 0 || !!this.backtest} .pick=${!!this.backtest} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
+            .readonly=${this.drill.length > 0 || !!this.backtest} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
+          ${this.renderSimBar()}
           ${ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>
         ${this.renderDialog()}${this.renderNavMenu()}

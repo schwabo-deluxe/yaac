@@ -172,6 +172,29 @@ class Expansion:
             if real in values:
                 values[name] = values[real]
 
+    def add_live_aliases(self, out: dict[str, Any]) -> None:
+        """Live snapshot (``Runtime.snapshot``): values, forces, hands and status of instance
+        outputs also under the instance's id (an instance shows the worst of its blocks)."""
+        if not self.ports:
+            return
+        for part in ("values", "forces", "hands"):
+            self.add_aliases(out[part])
+        worst: dict[str, str] = {}
+        for bid, status in out["blocks"].items():
+            if SEP not in bid or status not in _STATUS_ORDER:
+                continue
+            owner = self.owner(bid)
+            prev = worst.get(owner, "ok")
+            worst[owner] = min(prev, status, key=_STATUS_ORDER.index)
+        out["blocks"].update(worst)
+        for bid, text in list(out["errors"].items()):
+            if SEP in bid:
+                out["errors"].setdefault(self.owner(bid), text)
+
+
+#: block status from worst to best (an instance shows the worst of its blocks)
+_STATUS_ORDER = ("error", "invalid", "ok")
+
 
 def _types(types: Mapping[str, TypeDef | Mapping[str, Any]]) -> dict[str, TypeDef]:
     return {tid: t if isinstance(t, TypeDef) else TypeDef.from_dict(t) for tid, t in types.items()}

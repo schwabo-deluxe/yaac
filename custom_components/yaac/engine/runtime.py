@@ -91,6 +91,28 @@ class LoadStats:
         }
 
 
+#: parts of a live snapshot sent key by key (``removed`` lists the keys that went away)
+LIVE_PARTS = ("values", "blocks", "forces", "hands", "timers")
+
+
+def live_diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """What changed from live snapshot ``old`` to ``new``: changed keys of the ``LIVE_PARTS``,
+    ``removed`` keys per part, every other changed entry whole."""
+    out: dict[str, Any] = {}
+    for key, value in new.items():
+        if isinstance(value, dict) and key in LIVE_PARTS:
+            prev = old.get(key, {})
+            changed = {k: v for k, v in value.items() if prev.get(k, ...) != v}
+            removed = [k for k in prev if k not in value]
+            if changed:
+                out[key] = changed
+            if removed:
+                out.setdefault("removed", {})[key] = removed
+        elif old.get(key) != value:
+            out[key] = value
+    return out
+
+
 class Runtime:
     """Executes a validated plan. ``on_output(block_id, value)`` fires when an OUT input changes."""
 
@@ -261,14 +283,9 @@ class Runtime:
 
         Raises EngineError when the input ports would change (needs a rebuild).
         """
-        block = self.blocks.get(block_id)
-        if block is None:
-            raise EngineError(f"unknown block {block_id}")
+        block = self.check_params(block_id, params)
         cls = type(block)
-        new_p = {**cls.params, **params}
-        if cls.input_ports(new_p) != block.in_ports or cls.output_ports(new_p) != block.out_ports:
-            raise EngineError(f"{block_id}: ports change, restart needed")
-        block.p = new_p
+        block.p = {**cls.params, **params}
         consts: dict[str, Value] = {}
         for port, ptype in block.in_ports.items():
             raw = params.get(port, cls.input_defaults.get(port))
@@ -276,6 +293,18 @@ class Runtime:
         self._consts[block_id] = consts
         self._sources.pop(block_id, None)  # constants changed
         self._run({block_id})
+
+    def check_params(self, block_id: str, params: dict[str, Any]) -> Block:
+        """The block whose parameters ``set_params`` can change in place to ``params``;
+        EngineError for an unknown block or when its ports would change."""
+        block = self.blocks.get(block_id)
+        if block is None:
+            raise EngineError(f"unknown block {block_id}")
+        cls = type(block)
+        new_p = {**cls.params, **params}
+        if cls.input_ports(new_p) != block.in_ports or cls.output_ports(new_p) != block.out_ports:
+            raise EngineError(f"{block_id}: ports change, restart needed")
+        return block
 
     @property
     def hands(self) -> dict[tuple[str, str], Value]:
@@ -306,6 +335,21 @@ class Runtime:
             if pt is not None and bid in self._due:
                 out[bid] = (self._due[bid] + to_wall, pt)
         return out
+
+    def snapshot(self) -> dict[str, Any]:
+        """Live view (online mode and interactive simulation): values and forces as
+        ``"block.port"``, block status and errors, manual values, running timers, load."""
+        return {
+            "values": {f"{b}.{p}": v for (b, p), v in self.values.items()},
+            "blocks": dict(self.status),
+            "forces": {f"{b}.{p}": v for (b, p), v in self._forces.items()},
+            "hands": {f"{b}.{p}": v for (b, p), v in self._hand.items()},
+            "timers": {
+                b: {"due": round(due, 3), "pt": pt} for b, (due, pt) in self.timers().items()
+            },
+            "errors": dict(self.errors),
+            "load": self.load.as_dict() if self.measure else None,
+        }
 
     # -- internals --------------------------------------------------------
     def _scheduler_for(self, bid: str) -> Callable[[float], None]:

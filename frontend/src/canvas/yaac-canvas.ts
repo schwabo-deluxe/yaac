@@ -19,6 +19,7 @@ import { constantOf, formatValue, parseNumber } from "../model/params";
 import { icon } from "../icons";
 import { badge, isInstance } from "../model/block-types";
 import { entryOf } from "../model/code-block";
+import { isSimInput } from "../model/sim";
 
 export const DRAG_MIME = "application/x-yaac-block";
 export const SNIPPET_MIME = "application/x-yaac-snippet";
@@ -33,6 +34,8 @@ export class YaacCanvas extends LitElement {
   @property({ type: Boolean }) readonly = false;
   /** Backtest: a click on a port picks it for the trend (``yaac-port-pick``) instead of forcing. */
   @property({ type: Boolean }) pick = false;
+  /** Simulation: a click on an input block sets its value, outputs are forced in the sandbox (no manual mode). */
+  @property({ type: Boolean }) sim = false;
   /** Inputs (``"<block>.<port>"``) fed from outside the shown sheet: no constant shown. */
   @property({ attribute: false }) fed: Set<string> = new Set();
   @state() private qaText = "";
@@ -385,6 +388,12 @@ export class YaacCanvas extends LitElement {
         }
         this.lastPortClick = { key, t: now };
         this.editor.viewSelect(target.id, e.shiftKey || e.ctrlKey || e.metaKey);
+        // simulation: a click on an input block opens its value editor
+        if (this.sim && !this.readonly && isSimInput(this.editor.model.block(target.id)?.type)) {
+          this.pointerId = null;
+          this.openForce(target.id, "OUT");
+          return;
+        }
       } else if (target.kind === "canvas" && e.button === 0) this.editor.viewSelect(null);
       this.classList.add("panning");
       this.editor.pointerDown({ kind: "canvas" }, this.local(e), { shift: false, ctrl: false, alt: false, pan: true });
@@ -771,6 +780,9 @@ export class YaacCanvas extends LitElement {
     const s = ed!.viewport.toScreen(p);
     const forced = this.live?.forced(fe.id, fe.port);
     const hand = b.hand?.[fe.port];
+    // simulation: an input is set (no release), other outputs are forced in the sandbox; no manual mode
+    const input = this.sim && fe.port === "OUT" && isSimInput(b.type);
+    const forceWord = input ? t("Set") : t("Force");
     const title = `${fe.id}.${fe.port} = ${formatLive(this.live?.value(fe.id, fe.port), fe.type)}`;
     const handText = () => {
       const v = parseForce(fe.text, fe.type);
@@ -787,21 +799,21 @@ export class YaacCanvas extends LitElement {
       }}>
       <span class="t">${title}</span>
       ${fe.type === "BOOL"
-        ? html`<button class="f" title=${t("Force to 1 (true)")} @click=${() => this.sendForce(true)}>1</button>
-            <button class="f" title=${t("Force to 0 (false)")} @click=${() => this.sendForce(false)}>0</button>`
+        ? html`<button class="f" title=${input ? t("Set the input to 1 (true)") : t("Force to 1 (true)")} @click=${() => this.sendForce(true)}>1</button>
+            <button class="f" title=${input ? t("Set the input to 0 (false)") : t("Force to 0 (false)")} @click=${() => this.sendForce(false)}>0</button>`
         : html`<input class=${fe.error ? "error" : ""} .value=${fe.text} autocomplete="off" data-1p-ignore data-lpignore="true"
               @input=${(e: Event) => (this.forceEdit = { ...fe, text: (e.target as HTMLInputElement).value, error: false })}
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.applyForceText()} />
-            <button class="f" title=${t("Force this value")} @click=${() => this.applyForceText()}>${t("Force")}</button>`}
+            <button class="f" title=${input ? t("Set the input to this value") : t("Force this value")} @click=${() => this.applyForceText()}>${forceWord}</button>`}
       ${forced ? html`<button title=${t("Remove force")} @click=${() => this.sendForce(null)}>${t("Release")}</button>` : ""}
-      ${fe.type === "TEXT" || fe.type === "DATA" ? "" : html`<span class="sep"></span>`}
-      ${fe.type === "TEXT" || fe.type === "DATA"
+      ${fe.type === "TEXT" || fe.type === "DATA" || this.sim ? "" : html`<span class="sep"></span>`}
+      ${fe.type === "TEXT" || fe.type === "DATA" || this.sim
         ? ""
         : fe.type === "BOOL"
         ? html`<button class="h" title=${t("Manual mode with 1 (saved)")} @click=${() => this.sendHand({ on: true, value: true })}>${t("Manual 1")}</button>
             <button class="h" title=${t("Manual mode with 0 (saved)")} @click=${() => this.sendHand({ on: true, value: false })}>${t("Manual 0")}</button>`
         : html`<button class="h" title=${t("Manual mode with the entered value (saved)")} @click=${handText}>${t("Manual")}</button>`}
-      ${hand?.on ? html`<button title=${t("End manual mode (automatic)")} @click=${() => this.sendHand({ on: false })}>${t("Automatic")}</button>` : ""}
+      ${hand?.on && !this.sim ? html`<button title=${t("End manual mode (automatic)")} @click=${() => this.sendHand({ on: false })}>${t("Automatic")}</button>` : ""}
     </div>`;
   }
 

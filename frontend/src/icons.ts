@@ -28,6 +28,10 @@ const PATHS: Record<string, string> = {
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   logo:"M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5v7H14",
   chart: "M4 4v16h16M7 15l4-5 3 3 5-6",
+  pause: "M8 5v14M16 5v14",
+  step: "M6 5v14l9-7zM18 5v14",
+  stop: "M6 6h12v12H6z",
+  flask: "M9 3h6M10 3v6L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 9V3M7 15h10",
 };
 
 export function icon(name: keyof typeof PATHS | string, size = 18): SVGTemplateResult {

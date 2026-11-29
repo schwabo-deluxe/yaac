@@ -4,6 +4,7 @@ import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
 
 import type { LiveMessage } from "../model/live";
+import type { SimControl, SimInfo, SimMessage, SimRequest, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
 
@@ -88,6 +89,13 @@ export interface YaacApi {
   tune(id: string, block: string, patch: BlockTune, rev: number): Promise<{ rev: number; live: boolean }>;
   /** Backtest: run a saved (``plan_id``) or unsaved (``plan``) plan on the recorder history. Writes nothing. */
   replay(req: ReplayRequest): Promise<ReplayResult>;
+  /** Interactive simulation in a sandbox (also unsaved plans, never writes to HA); resolves to the unsubscribe
+   * function, which also ends the session. The first event carries ``session``. */
+  subscribeSim(req: SimRequest, cb: (msg: SimMessage) => void): Promise<() => void>;
+  /** Play, pause, step, speed or jump; resolves to the new simulation state. */
+  simControl(session: string, ctl: SimControl): Promise<SimInfo>;
+  /** Set an input, force/release an output or change parameters in the simulation. */
+  simSet(session: string, set: SimSet): Promise<SimSetResult>;
 }
 
 export class ApiError extends Error {
@@ -208,5 +216,14 @@ export class HassApi implements YaacApi {
   }
   replay(req: ReplayRequest) {
     return this.ws<ReplayResult>({ type: "yaac/replay", ...req });
+  }
+  subscribeSim(req: SimRequest, cb: (msg: SimMessage) => void) {
+    return this.subscribe<SimMessage>(cb, { type: "yaac/sim/subscribe", ...req });
+  }
+  simControl(session: string, ctl: SimControl) {
+    return this.ws<SimInfo>({ type: "yaac/sim/control", session, ...ctl });
+  }
+  simSet(session: string, set: SimSet) {
+    return this.ws<SimSetResult>({ type: "yaac/sim/set", session, ...set });
   }
 }

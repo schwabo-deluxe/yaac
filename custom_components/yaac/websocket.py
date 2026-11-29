@@ -1,10 +1,12 @@
 """Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force,
-yaac/log/*, yaac/code/*."""
+yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
 
 from __future__ import annotations
 
 import logging
+import secrets
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
@@ -28,8 +30,10 @@ from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
+from .engine.runtime import live_diff as _diff
 from .engine.series import HOUR, is_weather
-from .engine.sim import MAX_SECONDS
+from .engine.sim import MAX_SECONDS, MAX_SPAN, SimSession
+from .engine.sim_live import CONTROLS, MAX_JUMP, SETS, SPEEDS, TICK_SECONDS, LiveSim
 from .engine.types import PortType
 from .events import SIGNAL_LOG_ENTRY
 from .ha_io import HassIO
@@ -595,20 +599,211 @@ def ws_live(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_message(websocket_api.event_message(msg["id"], {**last, "now": time.time()}))
 
 
-def _diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in new.items():
-        if isinstance(value, dict) and key in ("values", "blocks", "forces", "hands", "timers"):
-            prev = old.get(key, {})
-            changed = {k: v for k, v in value.items() if prev.get(k, ...) != v}
-            removed = [k for k in prev if k not in value]
-            if changed:
-                out[key] = changed
-            if removed:
-                out.setdefault("removed", {})[key] = removed
-        elif old.get(key) != value:
-            out[key] = value
-    return out
+# -- interactive simulation ------------------------------------------------------
+
+#: hass.data key of the running simulation sessions (session id -> ``_SimEntry``)
+SIM_SESSIONS = "yaac_sim_sessions"
+MAX_SIM_SESSIONS = 2
+#: a session without any request for this long ends (seconds)
+SIM_IDLE = 600.0
+SIM_TICK = timedelta(seconds=TICK_SECONDS)
+
+
+@dataclass
+class _SimEntry:
+    live: LiveSim
+    conn: Any
+    msg_id: int
+    used: float
+    ticked: float
+    unsub: Any = None
+    ended: bool = False
+
+
+def _sims(hass: HomeAssistant) -> dict[str, _SimEntry]:
+    sims: dict[str, _SimEntry] = hass.data.setdefault(SIM_SESSIONS, {})
+    return sims
+
+
+def _end_sim(hass: HomeAssistant, sid: str, reason: str | None = None) -> None:
+    """Stop the ticker, close the session and drop it; ``reason``: tell the subscriber."""
+    entry = _sims(hass).pop(sid, None)
+    if entry is None or entry.ended:
+        return
+    entry.ended = True
+    if entry.unsub is not None:
+        entry.unsub()
+    entry.live.close()
+    if reason is not None:
+        entry.conn.subscriptions.pop(entry.msg_id, None)
+        entry.conn.send_message(websocket_api.event_message(entry.msg_id, {"ended": reason}))
+
+
+def _sim_entry(hass: HomeAssistant, conn: Any, msg: dict) -> _SimEntry | None:
+    """The caller's session (another connection's session counts as unknown)."""
+    entry = _sims(hass).get(msg["session"])
+    if entry is None or entry.conn is not conn:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "unknown simulation session")
+        return None
+    entry.used = time.monotonic()
+    return entry
+
+
+def _sim_push(entry: _SimEntry) -> None:
+    """Send what changed right away (after a request, without waiting for the next tick)."""
+    diff = entry.live.message()
+    if diff:
+        entry.conn.send_message(websocket_api.event_message(entry.msg_id, diff))
+
+
+def _is_input(block_type: str) -> bool:
+    cls = get_block_class(block_type)
+    return cls is not None and issubclass(cls, _In)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/sim/subscribe",
+        vol.Exclusive("plan_id", "plan"): str,
+        vol.Exclusive("plan", "plan"): dict,
+        #: start values of the inputs: the current HA states ("now") or only ``inputs`` ("hand")
+        vol.Optional("start", default="now"): vol.In(["now", "hand"]),
+        #: simulated start time (epoch seconds, default: now)
+        vol.Optional("t0"): vol.Coerce(float),
+        #: start values per input block (override the HA states)
+        vol.Optional("inputs", default={}): {str: vol.Any(bool, int, float, str, None, list, dict)},
+        vol.Optional("speed", default=1): vol.In(SPEEDS),
+        vol.Optional("playing", default=True): bool,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Interactive simulation of a saved or unsaved plan in a sandbox; never writes to HA.
+
+    First event: the full live snapshot (like ``yaac/live/subscribe``) plus ``session``,
+    ``missing`` (input blocks without a start value) and ``sim`` (clock and play state); then
+    only what changed, about ten times a second. Ends on unsubscribe or after 10 min without a
+    request (event ``{"ended": "idle"}``)."""
+    sims = _sims(hass)
+    if len(sims) >= MAX_SIM_SESSIONS:
+        conn.send_error(
+            msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
+        )
+        return
+    if "plan" in msg:
+        authored = Plan.from_dict(migrate(dict(msg["plan"])))
+    elif "plan_id" in msg:
+        authored = Plan.from_dict(mgr.get(msg["plan_id"]).data)
+    else:
+        conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
+        return
+    flat = mgr.expand(authored)  # block type instances run as their blocks
+    plan = flat.flat
+    t0 = msg["t0"] if "t0" in msg else dt_util.utcnow().timestamp()
+    values, _ = mgr.sim_inputs(plan) if msg["start"] == "now" else ({}, [])
+    values.update(msg["inputs"])
+    missing = [s.id for s in plan.blocks if s.id not in values and _is_input(s.type)]
+    try:
+        sim = SimSession(
+            plan,
+            {bid: [(t0, v)] for bid, v in values.items()},
+            t0,
+            t0 + MAX_SPAN,
+            mgr.policy,
+            keys=[],  # no series: the session sends live snapshots
+        )
+        live = LiveSim(sim, flat, msg["speed"], msg["playing"])
+    except (ValueError, TypeError) as err:
+        conn.send_error(msg["id"], "sim_failed", str(err))
+        return
+    sid = secrets.token_hex(6)
+    now = time.monotonic()
+    entry = _SimEntry(live, conn, msg["id"], used=now, ticked=now)
+    sims[sid] = entry
+
+    @callback
+    def tick(_now: Any) -> None:
+        if entry.ended:
+            return
+        if _manager(hass) is None:
+            _end_sim(hass, sid, "unloaded")
+            return
+        t = time.monotonic()
+        if t - entry.used > SIM_IDLE:
+            _end_sim(hass, sid, "idle")
+            return
+        wall_dt, entry.ticked = t - entry.ticked, t
+        try:
+            live.tick(wall_dt)
+            _sim_push(entry)
+        except Exception:
+            _LOGGER.exception("simulation of %s failed", plan.id)
+            _end_sim(hass, sid, "error")
+
+    entry.unsub = async_track_time_interval(hass, tick, SIM_TICK)
+    conn.subscriptions[msg["id"]] = lambda: _end_sim(hass, sid)
+    conn.send_result(msg["id"])
+    first = live.message() or {}
+    conn.send_message(
+        websocket_api.event_message(msg["id"], {**first, "session": sid, "missing": missing})
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/sim/control",
+        vol.Required("session"): str,
+        vol.Required("action"): vol.In(CONTROLS),
+        vol.Optional("speed"): vol.In(SPEEDS),
+        vol.Optional("seconds"): vol.All(vol.Coerce(float), vol.Range(min=0, max=MAX_JUMP)),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_sim_control(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """Play, pause, step, change the speed or jump ahead; result: the ``sim`` state."""
+    entry = _sim_entry(hass, conn, msg)
+    if entry is None:
+        return
+    try:
+        entry.live.control(msg["action"], msg.get("speed"), msg.get("seconds"))
+    except ValueError as err:
+        conn.send_error(msg["id"], "sim_failed", str(err))
+        return
+    conn.send_result(msg["id"], entry.live.info())
+    _sim_push(entry)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/sim/set",
+        vol.Required("session"): str,
+        vol.Required("action"): vol.In(SETS),
+        vol.Required("block_id"): str,
+        vol.Optional("port"): str,
+        vol.Optional("value"): vol.Any(bool, int, float, str, None, list, dict),
+        vol.Optional("params"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """Hand-set an input, force/release an output or change parameters in the simulation;
+    result: the ``sim`` state and the active forces."""
+    entry = _sim_entry(hass, conn, msg)
+    if entry is None:
+        return
+    try:
+        entry.live.apply(
+            msg["action"], msg["block_id"], msg.get("port"), msg.get("value"), msg.get("params")
+        )
+    except ValueError as err:
+        conn.send_error(msg["id"], "sim_failed", str(err))
+        return
+    snap = entry.live.snapshot()
+    conn.send_result(msg["id"], {"sim": snap["sim"], "forces": snap["forces"]})
+    _sim_push(entry)
 
 
 LOG_FILTERS = {
@@ -715,6 +910,9 @@ def async_register(hass: HomeAssistant) -> None:
         ws_snippets_save,
         ws_snippets_delete,
         ws_replay,
+        ws_sim_subscribe,
+        ws_sim_control,
+        ws_sim_set,
         ws_load,
         ws_code_policy,
         ws_code_check,

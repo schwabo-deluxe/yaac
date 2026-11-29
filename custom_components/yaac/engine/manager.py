@@ -18,7 +18,6 @@ from ..blocks.refs import RefIn, RefOut, is_channel
 from .calendar import wall
 from .clock import Clock
 from .composite import (
-    SEP,
     Expansion,
     TypeDef,
     expand,
@@ -1128,6 +1127,58 @@ class Manager:
                     )
         return out
 
+    def sim_inputs(self, plan: Plan) -> tuple[dict[str, Any], list[str]]:
+        """Start values of the input blocks of ``plan`` (expanded) for a simulation from now:
+        the current entity states, the published references and the forecast values a running
+        plan fetched for the same entity. Also the input blocks without a value (``missing``)."""
+        values: dict[str, Any] = {}
+        missing: list[str] = []
+        for spec in plan.blocks:
+            cls = get_block_class(spec.type)
+            if cls is None or not issubclass(cls, _In):
+                continue
+            p = {**cls.params, **spec.params}
+            value: Any = None
+            if issubclass(cls, RefIn):
+                if not is_channel(cls):
+                    value = self.ref_values.get(str(p.get("name", "")))
+            elif issubclass(cls, Forecast):
+                value = self._forecast_now(p)
+            elif entity := str(p.get("entity_id", "") or ""):
+                value = self.io.read(
+                    entity,
+                    str(p.get("attribute", "") or ""),
+                    cls.outputs["OUT"],
+                    str(p.get("match", "") or ""),
+                )
+            if value is None:
+                missing.append(spec.id)
+            else:
+                values[spec.id] = value
+        return values, missing
+
+    def _forecast_now(self, params: dict[str, Any]) -> Any:
+        """Values and offsets of a running FORECAST block with the same source and range."""
+        same = (
+            "entity_id",
+            "field",
+            "history_entity",
+            "hours_back",
+            "hours_ahead",
+            "attribute",
+            "more_entities",
+            "solar_field",
+        )
+        for state in self.plans.values():
+            rt = state.runtime
+            if rt is None or not params.get("entity_id"):
+                continue
+            for block in rt.blocks.values():
+                if isinstance(block, Forecast) and block.values is not None:
+                    if all(block.p.get(k) == params.get(k) for k in same):
+                        return (list(block.values), list(block.offsets))
+        return None
+
     def value(self, plan_id: str, block_id: str, port: str) -> Value:
         """Current output value; None when the plan is not running or unknown."""
         state = self.plans.get(plan_id)
@@ -1177,39 +1228,10 @@ class Manager:
             "load": None,
         }
         if rt is not None:
-            out["load"] = rt.load.as_dict()
-            out["values"] = {f"{b}.{p}": v for (b, p), v in rt.values.items()}
-            out["blocks"] = dict(rt.status)
-            out["errors"] = dict(rt.errors)
-            out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}
-            out["hands"] = {f"{b}.{p}": v for (b, p), v in rt.hands.items()}
-            out["timers"] = {
-                b: {"due": round(due, 3), "pt": pt} for b, (due, pt) in rt.timers().items()
-            }
-            if state.flat is not None and state.flat.ports:
-                _instance_aliases(out, state.flat)
+            out.update(rt.snapshot())
+            if state.flat is not None:
+                state.flat.add_live_aliases(out)
         return out
-
-
-#: block status from worst to best (an instance shows the worst of its blocks)
-_STATUS_ORDER = ("error", "invalid", "ok")
-
-
-def _instance_aliases(out: dict[str, Any], flat: Expansion) -> None:
-    """Live values, forces, hands and status of instance outputs under the instance's id."""
-    for part in ("values", "forces", "hands"):
-        flat.add_aliases(out[part])
-    worst: dict[str, str] = {}
-    for bid, status in out["blocks"].items():
-        if SEP not in bid or status not in _STATUS_ORDER:
-            continue
-        owner = Expansion.owner(bid)
-        prev = worst.get(owner, "ok")
-        worst[owner] = min(prev, status, key=_STATUS_ORDER.index)
-    out["blocks"].update(worst)
-    for bid, text in list(out["errors"].items()):
-        if SEP in bid:
-            out["errors"].setdefault(Expansion.owner(bid), text)
 
 
 def _plan_errors(plan: Plan, types: dict[str, TypeDef]) -> list[str]:

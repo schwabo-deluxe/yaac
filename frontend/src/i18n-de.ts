@@ -492,4 +492,27 @@ export const DE: Record<string, string> = {
   "The chart could not be loaded.": "Das Diagramm konnte nicht geladen werden.",
   "Click outputs or inputs on the canvas to chart them.": "Ausgänge oder Eingänge im Plan anklicken, um sie im Trend zu zeigen.",
   "Time": "Zeit",
+  // simulation (phase 9c)
+  "Simulation": "Simulation",
+  "Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)":
+    "Simulation: den Plan in einer Sandbox ab den aktuellen Zuständen laufen lassen, Eingänge von Hand setzen, im Zeitraffer abspielen (es wird nichts geschrieben)",
+  "Simulation ended": "Simulation beendet",
+  "Simulation ended after 10 minutes without use": "Simulation nach 10 Minuten ohne Bedienung beendet",
+  "Simulation stopped with an error": "Simulation mit Fehler angehalten",
+  "No start value for {ids}: click the input to set one": "Kein Startwert für {ids}: Eingang anklicken, um einen zu setzen",
+  "Play": "Abspielen",
+  "Step: to the next timer or input change": "Schritt: bis zum nächsten Timer oder zur nächsten Eingangsänderung",
+  "Speed: {n} simulated seconds per second": "Tempo: {n} simulierte Sekunden pro Sekunde",
+  "Jump ahead": "Vorspringen",
+  "Simulated time": "Simulierte Zeit",
+  "The plan cannot keep up with this speed: the simulated time runs slower":
+    "Der Plan kommt bei diesem Tempo nicht mit: die simulierte Zeit läuft langsamer",
+  "slow": "langsam",
+  "End of the simulated span": "Ende des simulierten Zeitraums",
+  "End the simulation": "Simulation beenden",
+  "{id}: applied in the simulation (save to keep it)": "{id}: in der Simulation übernommen (speichern, um es zu behalten)",
+  "Set": "Setzen",
+  "Set the input to 1 (true)": "Eingang auf 1 (wahr) setzen",
+  "Set the input to 0 (false)": "Eingang auf 0 (falsch) setzen",
+  "Set the input to this value": "Eingang auf diesen Wert setzen",
 };

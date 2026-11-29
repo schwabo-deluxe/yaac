@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Simulation mode (button next to Edit/Backtest/Online): runs the plan in the editor, saved or not, in a sandbox on the server, starting from the current states of its inputs; nothing is ever written to Home Assistant. A bar under the canvas plays and pauses the simulated time, steps to the next timer or input change, runs at 1×, 10×, 60× or 600×, jumps ahead 10 min, 1 h or 1 day, shows the simulated clock and counts what the outputs would have written; Stop ends it. A click on an input block (or its output) sets its value, a click on any other output forces it in the sandbox only; properties and input constants changed in the dialog apply to the running simulation and stay as unsaved changes in the editor. Timers count down on the simulated clock. Random blocks without their own seed use a fixed one, so a simulation is reproducible; retained states start fresh. A session ends when leaving the mode or after 10 minutes without use; at most two run at a time. Websocket: `yaac/sim/subscribe`, `yaac/sim/control`, `yaac/sim/set`.
+
 ## [0.18.0] – 2026-11-29
 
 ### Added

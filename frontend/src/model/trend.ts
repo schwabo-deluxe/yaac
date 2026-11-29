@@ -102,7 +102,8 @@ export function isBoolSeries(points: Point[] | undefined): boolean {
   return !!points?.some(([, v]) => typeof v === "boolean") && points.every(([, v]) => v === null || typeof v === "boolean");
 }
 
-const IN_TYPES = /^(IN_|REF_IN|FORECAST)/;
+/** Input block types (fed from HA, a reference or a forecast). */
+export const IN_TYPES = /^(IN_|REF_IN|FORECAST)/;
 const OUT_TYPES = /^OUT_/;
 export const MAX_DEFAULT_KEYS = 6;
 

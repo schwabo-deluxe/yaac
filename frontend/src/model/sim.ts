@@ -1,0 +1,144 @@
+/** Simulation mode: the plan runs in a sandbox on the server (``yaac/sim/*``), nothing is written to HA. */
+
+import { formatDuration, LiveState, type LiveMessage } from "./live";
+import { IN_TYPES } from "./trend";
+import type { PlanData, Value } from "./types";
+
+/** Simulated seconds per wall-clock second. */
+export const SIM_SPEEDS = [1, 10, 60, 600] as const;
+/** Jumps ahead offered in the simulation bar (seconds). */
+export const SIM_JUMPS = [
+  { label: "+10 min", s: 600 },
+  { label: "+1 h", s: 3600 },
+  { label: "+1 d", s: 86400 },
+] as const;
+
+/** Clock and play state of a simulation (``sim`` in every message that changes it). */
+export interface SimInfo {
+  now: number;
+  t0: number;
+  t1: number;
+  playing: boolean;
+  speed: number;
+  /** Jump or step target the server runs towards, or null. */
+  target: number | null;
+  /** The plan could not keep up with the speed (computing time limit per tick). */
+  slow: boolean;
+  done: boolean;
+  error: string | null;
+  /** Values per output block its output gate would have written (nothing is written). */
+  writes: Record<string, number>;
+}
+
+/** Event of ``yaac/sim/subscribe``: live snapshot/diff plus the simulation state. */
+export interface SimMessage extends LiveMessage {
+  sim?: SimInfo;
+  /** First event: the session id for ``yaac/sim/control`` and ``yaac/sim/set``. */
+  session?: string;
+  /** First event: input blocks without a start value (they stay invalid until set). */
+  missing?: string[];
+  /** Last event: why the session ended (``idle``, ``unloaded``, ``error``). */
+  ended?: string;
+}
+
+export interface SimRequest {
+  plan_id?: string;
+  /** The plan as shown in the editor (also unsaved). */
+  plan?: PlanData;
+  /** Start values: the current HA states (``now``) or only ``inputs`` (``hand``). */
+  start?: "now" | "hand";
+  t0?: number;
+  inputs?: Record<string, Value>;
+  speed?: number;
+  playing?: boolean;
+}
+
+export type SimControl =
+  | { action: "play" | "pause" | "step" }
+  | { action: "speed"; speed: number }
+  | { action: "jump"; seconds: number };
+
+export type SimSet =
+  | { action: "set_input"; block_id: string; value: Value }
+  | { action: "force"; block_id: string; port: string; value: Value }
+  | { action: "release"; block_id: string; port?: string }
+  | { action: "set_params"; block_id: string; params: Record<string, Value> };
+
+export interface SimSetResult {
+  sim: SimInfo;
+  forces: Record<string, Value>;
+}
+
+/** An input block: in the simulation its value is set by hand instead of forced. */
+export function isSimInput(type: string | undefined): boolean {
+  return !!type && IN_TYPES.test(type);
+}
+
+/** What a click in the force popup means in the simulation: set an input, force or release an output. */
+export function simSetFor(type: string | undefined, block: string, port: string, value: Value): SimSet {
+  if (isSimInput(type) && port === "OUT" && value !== null) return { action: "set_input", block_id: block, value };
+  if (value === null) return { action: "release", block_id: block, port };
+  return { action: "force", block_id: block, port, value };
+}
+
+/** Live state plus the simulation clock; timers count against the simulated time. */
+export class SimState {
+  live = new LiveState();
+  info: SimInfo | null = null;
+  session = "";
+  missing: string[] = [];
+  ended: string | null = null;
+
+  apply(msg: SimMessage): void {
+    if (msg.session) this.session = msg.session;
+    if (msg.missing) this.missing = msg.missing;
+    if (msg.ended) this.ended = msg.ended;
+    if (msg.sim) this.setInfo(msg.sim);
+    this.live.apply(msg);
+  }
+
+  /** Result of a control or set request (the next event confirms it). */
+  setInfo(info: SimInfo): void {
+    this.info = { ...info };
+    this.live.frozenNow = info.now;
+  }
+
+  get version(): number {
+    return this.live.version;
+  }
+
+  /** Can still run (not ended, failed or at the end of its span). */
+  get active(): boolean {
+    return !!this.info && !this.info.done && !this.ended;
+  }
+
+  /** Simulated time since the start, e.g. "+2 d 3:04:05". */
+  elapsed(): string {
+    if (!this.info) return "";
+    return `+${formatElapsed(this.info.now - this.info.t0)}`;
+  }
+
+  /** Total values the outputs would have written. */
+  writes(): number {
+    return Object.values(this.info?.writes ?? {}).reduce((a, b) => a + b, 0);
+  }
+}
+
+/** Seconds as "42 s", "3:04", "1:02:03" or "2 d 3:04:05". */
+export function formatElapsed(s: number): string {
+  const n = Math.max(0, Math.floor(s));
+  const d = Math.floor(n / 86400);
+  const rest = n % 86400;
+  if (!d) return formatDuration(rest);
+  const h = Math.floor(rest / 3600);
+  const m = String(Math.floor((rest % 3600) / 60)).padStart(2, "0");
+  const sec = String(rest % 60).padStart(2, "0");
+  return `${d} d ${h}:${m}:${sec}`;
+}
+
+/** Simulated wall time (local), e.g. "2026-11-29 14:05:09". */
+export function formatSimTime(epoch: number): string {
+  const d = new Date(epoch * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
