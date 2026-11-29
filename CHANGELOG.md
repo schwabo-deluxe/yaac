@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.0] – 2026-11-29
+
 ### Added
 - Block `OUT_DATA` (action output): calls a Home Assistant action with a DATA value (dict) as its data, only on change and with an optional minimum interval; the entity is the target (empty = none, refused in dev mode), target keys such as `entity_id` in the data are refused and logged as failed writes. The entity picker offers all entities; a block without an action is marked like one without an entity.
 - Example `examples/python_led_udp.json`: Python block that drives addressable LEDs or light segments locally over UDP (rotating rainbow, WLED realtime protocol or a JSON message to adapt).
