@@ -176,6 +176,39 @@ async def test_logbook_message_en_de(hass: HomeAssistant) -> None:
     )
 
 
+async def test_logbook_shows_data_as_compact_json(hass: HomeAssistant) -> None:
+    describe = _describe(hass)
+    base = {"plan": "Scenes", "target": "light.lamp", "trigger": "start"}
+    scene = {"rgb_color": [255, 120, 0], "brightness_pct": 20, "effect": "Kerze ä"}
+    assert describe(Event(EVENT_WRITE, {**base, "value": scene}))["message"] == (
+        'plan "Scenes" wrote {"rgb_color": [255, 120, 0], "brightness_pct": 20, '
+        '"effect": "Kerze ä"} to light.lamp (plan start)'
+    )
+    long = describe(Event(EVENT_WRITE, {**base, "value": {"x": "a" * 200}}))["message"]
+    shown = long.removeprefix('plan "Scenes" wrote ').removesuffix(" to light.lamp (plan start)")
+    assert len(shown) == 120 and shown.startswith('{"x": "aaa') and shown.endswith("…")
+    assert "wrote [1, 2] to" in describe(Event(EVENT_WRITE, {**base, "value": [1, 2]}))["message"]
+
+
+async def test_data_write_without_entity_names_the_action(hass: HomeAssistant) -> None:
+    calls: list[dict[str, Any]] = []
+
+    async def notify(call: Any) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("notify", "phone", notify)
+    events: list[Event] = []
+    hass.bus.async_listen(EVENT_WRITE, events.append)
+    HassIO(hass).write("", "notify.phone", PortType.DATA, {"message": "hi"}, origin={"plan": "P"})
+    await hass.async_block_till_done()
+    assert calls == [{"message": "hi"}]
+    assert events[0].data == {"plan": "P", "target": "notify.phone", "value": {"message": "hi"}}
+    assert events[0].context.id is not None
+    assert _describe(hass)(events[0])["message"].startswith(
+        'plan "P" wrote {"message": "hi"} to notify.phone'
+    )
+
+
 def test_logbook_texts_complete() -> None:
     import string
 
