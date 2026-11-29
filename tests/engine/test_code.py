@@ -363,8 +363,9 @@ def test_output_types_are_coerced_or_fail_with_a_clear_error() -> None:
 def test_runtime_error_keeps_plan_running_and_logs_once() -> None:
     rig = run("y = 1 / (x - 2)", 2.0)
     assert rig.status == "error" and rig.out() is None
-    assert rig.rt.errors["c"] == "line 1: ZeroDivisionError: division by zero"
-    assert rig.errors == [("c", "line 1: ZeroDivisionError: division by zero")]
+    # the message text differs between Python versions ("float division by zero" before 3.14)
+    assert rig.rt.errors["c"].startswith("line 1: ZeroDivisionError:")
+    assert [(b, e.split(":")[1].strip()) for b, e in rig.errors] == [("c", "ZeroDivisionError")]
     rig.feed(2.0)
     rig.feed(2.0 + 0)
     assert len(rig.errors) == 1  # reported once per change, not on every execution
