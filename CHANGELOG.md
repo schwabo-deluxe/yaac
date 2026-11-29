@@ -6,6 +6,9 @@
 - Integration option "Group exposed entities": no device (default), one device per plan or one YAAC device for the sensors and manual controls of the plans. Switching keeps unique ids and entity ids; devices no longer needed are removed (entities attached to them, also disabled ones, are kept).
 - Repair issues for plans that stopped with an error (severity error) or run their last working version (warning); they are removed when the current version runs again, the plan is disabled or deleted, or YAAC is unloaded.
 - Service device "YAAC" holding the load sensor; entity icons in `icons.json`.
+- Event log: every write (old → new value and its trigger: entity change, timer, cycle, plan start, manual mode, force, online change, page reference, forecast), blocked and refused writes, manual mode and force changes, online changes, plan start/stop/error/fallback/promotion, saves of plans and block types and block errors. Ring buffer of 2000 entries with write counters per plan and per entity (total, last hour) that stay bounded even for a plan in a write loop. Persisted in `.storage/yaac.plans.events`: saved at most once a minute while it changes and on HA stop or unload.
+- HA logbook: each YAAC write is listed as "plan … wrote … to … (trigger)" (English/German) and the state change of the target is shown as caused by it (the service is called in the context of a `yaac_write` event).
+- Writes the target refuses are reported back to the plan's event log (`write_failed`) in addition to the HA log warning.
 
 ### Changed
 - Manual controls are named in the HA language: "… manual" / "… manual value" (German "… Hand" / "… Handwert"); entity ids of existing installations stay the same. New installations get English entity ids (`switch.<name>_manual`, `number.<name>_manual_value`).

@@ -90,11 +90,17 @@ class Runtime:
         on_output: OutputCallback | None = None,
         on_error: ErrorCallback | None = None,
         on_state: Callable[[str, Any], None] | None = None,
+        on_block_error: Callable[[str, str], None] | None = None,
     ) -> None:
         """``on_error`` receives an EngineError raised from a timer; the runtime is stopped.
 
-        ``on_state(block_id, state)`` fires when the state of a retained block changes.
+        ``on_state(block_id, state)`` fires when the state of a retained block changes,
+        ``on_block_error(block_id, text)`` when a block's status turns to error.
         """
+        self._on_block_error = on_block_error
+        #: what started the current evaluation (``timer:<block>``, ``cycle`` or whatever the
+        #: caller set before feeding a value: the manager sets entity, hand, force, ...)
+        self.trigger = ""
         check(plan)
         self._on_state = on_state
         self._last_state: dict[str, Any] = {}
@@ -274,11 +280,13 @@ class Runtime:
         self._cycle_timer = self.clock.call_later(due - self.clock.now(), self._cycle)
 
     def _cycle(self) -> None:
+        self.trigger = "cycle"
         if self._guarded(set(self.blocks)):
             self._schedule_cycle()
 
     def _wake(self, bid: str) -> None:
         self._timers.pop(bid, None)
+        self.trigger = f"timer:{bid}"
         self._guarded({bid})
 
     def _guarded(self, dirty: set[str]) -> bool:
@@ -334,8 +342,10 @@ class Runtime:
             return invalid
         try:
             raw = block.execute(inp, dt)
-        except Exception:
+        except Exception as err:
             _LOGGER.exception("block %s (%s) failed", bid, cls.type_name)
+            if self.status.get(bid) != "error" and self._on_block_error is not None:
+                self._on_block_error(bid, f"{type(err).__name__}: {err}")
             self.status[bid] = "error"
             return invalid
         out = {p: coerce(t, raw.get(p)) for p, t in cls.outputs.items()}

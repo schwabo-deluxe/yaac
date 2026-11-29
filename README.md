@@ -111,6 +111,12 @@ YAAC creates one service device **YAAC** with the diagnostic sensor **Compute lo
 
 Changing the option keeps unique ids and entity ids (also the ones you renamed); only the device and with it the name prefix change, and devices no longer needed are removed. Entities created later get their entity id from the device name and their own name, as usual in Home Assistant. Manual controls are named in the HA language ("… manual" / "… manual value", German "… Hand" / "… Handwert"); entity ids of existing installations stay as they are.
 
+## Event log and HA logbook
+
+YAAC keeps a log of what it did: every write to an entity (old → new value and what triggered it: an entity change, a timer, the cycle, the plan start, manual mode, a force or an online change), writes blocked by the write protection, writes the target refused, manual mode and force changes, online changes, plan start/stop/error/last working version, saves and block errors. It keeps the last 2000 entries and counts the writes per plan and per entity (total and last hour). The log survives restarts: it is saved at most once a minute while new entries come in (no write per event, kind to SD cards) and when Home Assistant stops or YAAC is unloaded (`.storage/yaac.plans.events`).
+
+Each write also shows up in the Home Assistant **logbook**: "YAAC: plan "Living" wrote 21.5 to climate.living (outdoor temperature changed)", and the state change of the target is marked as caused by it.
+
 ## Repairs
 
 A plan that stopped with an error shows up under Settings → System → Repairs (severity error), a plan that runs its last working version instead of the saved one as a warning. The message disappears when the current version runs again, or the plan is disabled or deleted.
@@ -163,10 +169,11 @@ Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) pub
 
 ## Troubleshooting and known limitations
 
-- **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log and shown at the warning sign on the canvas; the plan keeps running.
+- **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log, recorded in the event log and shown at the warning sign on the canvas; the plan keeps running.
 - **Plan status "Error" or "Last working version":** the saved version failed when it started or while running; the error is shown at the plan and as a repair issue. With "Last working version" the previous version keeps running until an edited version runs.
 - **The panel is missing or outdated:** the panel is for administrators only. After an update, reload the browser page (the panel file is versioned, a stale browser cache can still show the old one for a moment).
 - **A manual control (`switch`/`number`) reports "The manual mode of … could not be changed" or "Plan … does not exist":** the plan or block behind it was removed or the plan is broken; open the plan in the YAAC panel.
+- **Why did an entity change?** The HA logbook of the entity shows the YAAC write that changed it, with the plan and the trigger.
 - **Log:** YAAC logs its warnings (failed writes and forecast fetches) under `custom_components.yaac`.
 - **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Compute load" (disabled by default) shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of exposed outputs are the ones you give them in the editor and are not translated. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
 

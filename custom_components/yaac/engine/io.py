@@ -86,6 +86,7 @@ class OutputGate:
         self._min_interval = max(float(min_interval or 0), 0.0)
         self._fallback = None if fallback in (None, "") else coerce(port_type, fallback)
         self.last: Value = current  # last written (or current entity state)
+        self.previous: Value = current  # value before the last write (event log: old value)
         self._last_time: float | None = None
         self._ever_valid = False
         self._pending: Value = None
@@ -127,6 +128,7 @@ class OutputGate:
 
     def _emit(self, value: Value) -> None:
         self._cancel()
+        self.previous = self.last
         self.last = value
         self._last_time = self._clock.now()
         self._write(value)

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -27,6 +27,8 @@ from .engine.types import PortType, Value
 
 _LOGGER = logging.getLogger(__name__)
 
+#: fired before each write; the service call runs in its context (logbook: "caused by")
+EVENT_WRITE = "yaac_write"
 SET_VALUE_DOMAINS = {"number", "input_number"}
 ON_OFF_DOMAINS = {"input_boolean", "switch", "light", "fan", "automation", "script", "siren"}
 
@@ -54,15 +56,39 @@ class HassIO:
 
         return async_track_state_change_event(self.hass, [entity_id], changed)
 
-    def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None:
+    def write(
+        self,
+        entity_id: str,
+        service: str,
+        port_type: PortType,
+        value: Value,
+        on_error: Callable[[str], None] | None = None,
+        origin: dict[str, Any] | None = None,
+    ) -> None:
+        """Call the service for ``value``; a refused call goes to ``on_error``.
+
+        With ``origin`` a ``yaac_write`` event is fired first and the service is called in
+        its context, so the HA logbook shows the state change as caused by the YAAC plan.
+        """
         state = self.hass.states.get(entity_id)
         limits = value_limits(entity_id, dict(state.attributes) if state else {})
         call = service_for(entity_id, service, port_type, value, limits)
         if call is None:
             _LOGGER.warning("yaac: no service to write %s to %s", value, entity_id)
+            if on_error is not None:
+                on_error(f"no service to write {value} to {entity_id}")
             return
         domain, name, data = call
-        self.hass.async_create_task(self._call(domain, name, data), eager_start=True)
+        context = Context()
+        if origin is not None:
+            self.hass.bus.async_fire(
+                EVENT_WRITE,
+                {**origin, "target": entity_id, "value": value},
+                context=context,
+            )
+        self.hass.async_create_task(
+            self._call(domain, name, data, context, on_error), eager_start=True
+        )
 
     def fetch_hourly(
         self,
@@ -199,11 +225,20 @@ class HassIO:
         values = hourly_buckets(sorted(points), now, req.hours_ahead)
         return values, [0.0] * len(values)
 
-    async def _call(self, domain: str, name: str, data: dict[str, Any]) -> None:
+    async def _call(
+        self,
+        domain: str,
+        name: str,
+        data: dict[str, Any],
+        context: Context | None = None,
+        on_error: Callable[[str], None] | None = None,
+    ) -> None:
         try:
-            await self.hass.services.async_call(domain, name, data, blocking=True)
+            await self.hass.services.async_call(domain, name, data, blocking=True, context=context)
         except Exception as err:  # noqa: BLE001 - a failed write must not stop the plan
             _LOGGER.warning("yaac: %s.%s %s failed: %s", domain, name, data, err)
+            if on_error is not None:
+                on_error(f"{domain}.{name}: {err}")
 
 
 Limits = tuple[float | None, float | None]

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.storage import Store
 
     from .engine.manager import Manager
+    from .events import EventStore
     from .ha_io import HassIO
 
 
@@ -26,6 +27,7 @@ class YaacData:
     store: Store[dict[str, Any]]
     io: HassIO
     persist: Callable[[], None]
+    events: EventStore
     snippets: list[dict[str, Any]] = field(default_factory=list)
     builtin_snippets: list[dict[str, Any]] = field(default_factory=list)
     unsub_start: Callable[[], None] | None = None

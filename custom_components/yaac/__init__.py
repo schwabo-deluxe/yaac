@@ -68,7 +68,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .data import YaacData
     from .engine import calendar
     from .engine.clock import SystemClock
+    from .engine.eventlog import EventLog
     from .engine.manager import Manager
+    from .events import EventStore
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
     from .issues import async_sync_issues
@@ -101,20 +103,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         async_sync_issues(hass, data)
         async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
+    # event log (what YAAC switched and why), persisted with a throttled save
+    clock = SystemClock()
+    events = EventStore(
+        hass,
+        Store(hass, STORE_VERSION, f"{STORE_KEY}.events"),
+        EventLog(lambda: calendar.wall(clock)),
+    )
+    await events.async_load()
+
     io = HassIO(hass)
     manager = Manager(
-        SystemClock(),
+        clock,
         io,
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
         on_change=save_later,
         on_retain=persist_retained,
         on_types=lambda: save_later(""),
+        log=events.log,
     )
     data = YaacData(
         manager=manager,
         store=store,
         io=io,
         persist=persist,
+        events=events,
         snippets=list(stored.get("snippets", [])),
         builtin_snippets=await hass.async_add_executor_job(load_builtin_snippets),
     )
@@ -133,6 +146,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     def shutdown(_event: Any) -> None:
         # stop the plans before the final write, so the retained states (timers ...) are stored
         manager.stop()
+        events.flush_on_stop()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown))
 
@@ -200,6 +214,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
         data.unsub_start()
         data.unsub_start = None
     data.manager.stop()
+    await data.events.async_close()
     async_clear_issues(hass, data)
     await data.store.async_save(
         {

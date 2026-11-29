@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, _In, _Out
 from ..blocks.refs import RefIn, RefOut
+from .calendar import wall
 from .clock import Clock
 from .composite import (
     SEP,
@@ -26,6 +27,7 @@ from .composite import (
     uses,
     validate_type,
 )
+from .eventlog import EventLog
 from .graph import BlockSpec, Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
@@ -43,7 +45,20 @@ class PlanIO(Protocol):
         self, entity_id: str, attribute: str, port_type: PortType, match: str = ""
     ) -> Value: ...
     def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
-    def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None: ...
+    def write(
+        self,
+        entity_id: str,
+        service: str,
+        port_type: PortType,
+        value: Value,
+        on_error: Callable[[str], None] | None = None,
+        origin: dict[str, Any] | None = None,
+    ) -> None:
+        """Write ``value``; ``on_error(text)`` when the target refuses it (may be later).
+
+        ``origin`` (plan_id, plan, block, trigger) tells the adapter who writes (logbook).
+        """
+
     def fetch_hourly(
         self,
         request: SeriesRequest,
@@ -87,6 +102,8 @@ class PlanState:
     unsubs: list[Callable[[], None]] = field(default_factory=list)
     #: the running plan with its block type instances expanded
     flat: Expansion | None = None
+    #: OUT block id -> trigger of the evaluation that last changed its value (event log)
+    triggers: dict[str, str] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -119,10 +136,13 @@ class Manager:
         on_change: Callable[[str], None] | None = None,
         on_retain: Callable[[], None] | None = None,
         on_types: Callable[[], None] | None = None,
+        log: EventLog | None = None,
     ) -> None:
         """``on_retain`` fires when a retained block state changed (persist ``retained``),
         ``on_types`` when the block types changed (persist ``dump_types()``)."""
         self.clock = clock
+        #: what YAAC switched, when and why
+        self.log = log if log is not None else EventLog(lambda: wall(clock))
         self.on_types = on_types
         self.on_retain = on_retain
         #: plan id -> block id -> retained block state (survives restarts via the store)
@@ -204,6 +224,7 @@ class Manager:
                 if used:
                     good["types"] = {tid: t.to_dict() for tid, t in used.items()}
                 self.last_good[state.id] = good
+                self.log.add("plan", plan=state.id, new=good.get("rev"), text="promoted")
                 self._changed(state)
 
         if not _same_version(self.last_good.get(state.id), plan.rev, used):
@@ -256,6 +277,7 @@ class Manager:
             on_output=lambda bid, v: self._on_output(state, bid, v),
             on_error=lambda err: self._fail(state, err),
             on_state=lambda bid, st: self._on_state(state.id, bid, st),
+            on_block_error=lambda bid, text: self._block_error(state, bid, text),
         )
         state.runtime = rt
         state.warnings = self._warnings(plan)
@@ -267,7 +289,7 @@ class Manager:
                 p = block.p
                 state.gates[spec.id] = OutputGate(
                     self.clock,
-                    self._writer(state, entity, str(p.get("service", "")), port_type),
+                    self._writer(state, spec.id, entity, str(p.get("service", "")), port_type),
                     port_type,
                     deadband=float(p.get("deadband", 0) or 0),
                     min_interval=float(p.get("min_interval_s", 0) or 0),
@@ -292,6 +314,9 @@ class Manager:
             self._set_retained(plan.id, kept)
         rt.restore(kept)
         state.status = "fallback" if fallback else "running"
+        if not fallback:  # a fallback start is logged as "fallback" by _fail
+            self.log.add("plan", plan=state.id, new=authored.rev, text="started")
+        rt.trigger = "start"
         rt.start()
 
     def _stop_plan(self, state: PlanState) -> None:
@@ -306,6 +331,7 @@ class Manager:
         for gate in state.gates.values():
             gate.close()
         state.gates.clear()
+        state.triggers.clear()
         if state.runtime is not None:
             state.runtime.flush()
             state.runtime.stop()
@@ -331,14 +357,17 @@ class Manager:
             # the last working version failed too: keep the edited version's error
             _LOGGER.error("plan %s: last working version stopped: %s", state.id, err)
             state.status = "error"
+            self.log.add("plan", plan=state.id, text=f"error: {err}")
         elif self._start_fallback(state):
             _LOGGER.error(
                 "plan %s failed, running rev %s instead: %s", state.id, state.fallback_rev, err
             )
             state.error = str(err)
+            self.log.add("plan", plan=state.id, new=state.fallback_rev, text=f"fallback: {err}")
         else:
             _LOGGER.error("plan %s stopped: %s", state.id, err)
             state.status, state.error = "error", str(err)
+            self.log.add("plan", plan=state.id, text=f"error: {err}")
         self._changed(state)
 
     def _on_state(self, plan_id: str, bid: str, st: Any) -> None:
@@ -366,6 +395,7 @@ class Manager:
                 return
             port_type = type(rt.blocks[bid]).outputs["OUT"]
             try:
+                rt.trigger = f"entity:{entity}"
                 rt.set_input(bid, self.io.read(entity, attr, port_type, match))
             except EngineError as err:
                 self._fail(state, err)
@@ -398,6 +428,7 @@ class Manager:
             if not active[0] or state.runtime is not rt:
                 return
             try:
+                rt.trigger = f"forecast:{bid}"
                 rt.set_input(bid, None if values is None else (values, offsets))
             except EngineError as err:
                 self._fail(state, err)
@@ -453,6 +484,7 @@ class Manager:
                     for bid, block in list(rt.blocks.items()):
                         if isinstance(block, RefIn) and str(block.p["name"]) == ref:
                             try:
+                                rt.trigger = f"ref:{ref}"
                                 rt.set_input(bid, self.ref_values.get(ref))
                             except EngineError as err:
                                 self._fail(state, err)
@@ -525,15 +557,45 @@ class Manager:
             return
         gate = state.gates.get(bid)
         if gate is not None:
+            state.triggers[bid] = rt.trigger if rt else ""
             gate.update(value)
 
+    def _block_error(self, state: PlanState, bid: str, text: str) -> None:
+        trigger = state.runtime.trigger if state.runtime else ""
+        self.log.add("block_error", plan=state.id, block=bid, trigger=trigger, text=text)
+
     def _writer(
-        self, state: PlanState, entity: str, service: str, port_type: PortType
+        self, state: PlanState, bid: str, entity: str, service: str, port_type: PortType
     ) -> Callable[[Value], None]:
+        """Write of an OUT block; every write (or blocked/failed one) goes to the event log."""
+
         def write(value: Value) -> None:
-            if not entity or not self._allowed(entity):
+            if not entity:
                 return
-            self.io.write(entity, service, port_type, value)
+            gate = state.gates.get(bid)
+            where: dict[str, Any] = {
+                "plan": state.id,
+                "block": bid,
+                "entity": entity,
+                "old": gate.previous if gate else None,
+                "new": value,
+                "trigger": state.triggers.get(bid, ""),
+            }
+            if not self._allowed(entity):
+                self.log.add("write_blocked", **where)
+                return
+            self.log.add("write", **where)
+
+            def failed(text: str) -> None:
+                self.log.add("write_failed", **where, text=text)
+
+            origin = {
+                "plan_id": state.id,
+                "plan": str(state.data.get("name") or state.id),
+                "block": bid,
+                "trigger": where["trigger"],
+            }
+            self.io.write(entity, service, port_type, value, failed, origin)
 
         return write
 
@@ -594,6 +656,7 @@ class Manager:
             self._stop_plan(old)
         state = PlanState(data=plan.to_dict(), plan=plan)
         self.plans[plan.id] = state
+        self.log.add("save", plan=plan.id, new=plan.rev, text="plan")
         self._start_plan(state)
         self._changed(state)
         return state
@@ -603,6 +666,7 @@ class Manager:
         self._stop_plan(state)
         del self.plans[plan_id]
         self.last_good.pop(plan_id, None)
+        self.log.add("plan", plan=plan_id, text="deleted")
         if plan_id in self.retained:
             self._set_retained(plan_id, {})
         self._changed(state)
@@ -619,6 +683,7 @@ class Manager:
         else:
             self._stop_plan(state)
             state.status = "stopped"
+            self.log.add("plan", plan=plan_id, text="stopped")
         self._changed(state)
         return state
 
@@ -721,6 +786,7 @@ class Manager:
             raise TypeImpactError(impact)
         t.rev = (old.rev if old else 0) + 1
         self.types[t.id] = t
+        self.log.add("save", block=t.id, new=t.rev, text="type")
         self._broken_types = [b for b in self._broken_types if b.get("id") != t.id]
         self._types_changed()
         for pid in self.type_users(t.id)[0]:
@@ -752,6 +818,8 @@ class Manager:
         """Force an output; ``value`` None releases it."""
         rt = self._runtime(plan_id)
         block_id, port = self._resolve(plan_id, block_id, port, "out")
+        old = rt.forces.get((block_id, port))
+        rt.trigger = "force"
         try:
             if value is None:
                 rt.release(block_id, port)
@@ -761,6 +829,9 @@ class Manager:
             if block_id in rt.blocks and port in type(rt.blocks[block_id]).outputs:
                 self._fail(self.plans[plan_id], err)
             raise
+        new = rt.forces.get((block_id, port))
+        text = "released" if value is None else "forced"
+        self.log.add("force", plan=plan_id, block=block_id, port=port, old=old, new=new, text=text)
 
     def set_hand(
         self,
@@ -784,7 +855,8 @@ class Manager:
         if plan is None or spec is None or outs is None or port not in outs:
             raise ValidationError([f"{block_id}.{port} is not an output"])
         ptype = outs[port]
-        h = dict(spec.hand.get(port) or {"on": False, "value": None, "ha": False})
+        before = dict(spec.hand.get(port) or {"on": False, "value": None, "ha": False})
+        h = dict(before)
         if on is not None:
             h["on"] = on
         if value is not ...:
@@ -800,7 +872,18 @@ class Manager:
             spec.hand[port] = h
         plan.rev += 1
         state.data = plan.to_dict()
+        if (bool(before["on"]), before["value"]) != (bool(h["on"]), h["value"]):
+            self.log.add(
+                "hand",
+                plan=plan_id,
+                block=block_id,
+                port=port,
+                old=before["value"] if before["on"] else None,
+                new=h["value"] if h["on"] else None,
+                text="on" if h["on"] else "off",
+            )
         if state.runtime is not None:
+            state.runtime.trigger = "hand"
             try:
                 state.runtime.set_hand(
                     *self._resolve(plan_id, block_id, port, "out"), h["value"], bool(h["on"])
@@ -840,6 +923,9 @@ class Manager:
                 else:
                     raw[key] = copy.deepcopy(patch[key])
         params_changed = old.get("params") != raw.get("params")
+        changed = [
+            k for k in ("params", "comment", "expose", "hand", "retain") if old.get(k) != raw.get(k)
+        ]
         rt = state.runtime
         block = rt.blocks.get(block_id) if rt else None
         if (
@@ -853,6 +939,7 @@ class Manager:
         flat = self.expand(plan)
         check(flat.flat)
         spec = next(b for b in plan.blocks if b.id == block_id)
+        rt.trigger = "tune"
         if params_changed:
             try:
                 rt.set_params(block_id, spec.params)
@@ -880,6 +967,7 @@ class Manager:
         state.flat = flat
         state.plan = plan
         state.data = plan.to_dict()
+        self.log.add("tune", plan=plan_id, block=block_id, new=plan.rev, text=", ".join(changed))
         self._changed(state)
         return state, True
 

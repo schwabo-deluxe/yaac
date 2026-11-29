@@ -21,6 +21,9 @@ class FakeIO:
         self.states: dict[str, Any] = {}
         self.subs: dict[str, list[Callable[[], None]]] = {}
         self.writes: list[tuple[str, str, Value]] = []
+        self.origins: list[dict[str, Any] | None] = []
+        #: entity -> error text reported back instead of writing
+        self.refuse: dict[str, str] = {}
 
     def read(self, entity_id: str, attribute: str, port_type: PortType, match: str = "") -> Value:
         raw = self.states.get(f"{entity_id}#{attribute}" if attribute else entity_id)
@@ -30,8 +33,21 @@ class FakeIO:
         self.subs.setdefault(entity_id, []).append(callback)
         return lambda: self.subs[entity_id].remove(callback)
 
-    def write(self, entity_id: str, service: str, port_type: PortType, value: Value) -> None:
+    def write(
+        self,
+        entity_id: str,
+        service: str,
+        port_type: PortType,
+        value: Value,
+        on_error: Callable[[str], None] | None = None,
+        origin: dict[str, Any] | None = None,
+    ) -> None:
+        if entity_id in self.refuse:
+            assert on_error is not None
+            on_error(self.refuse[entity_id])
+            return
         self.writes.append((entity_id, service, value))
+        self.origins.append(origin)
         self.set(entity_id, value)
 
     def set(self, entity_id: str, raw: Any) -> None:
