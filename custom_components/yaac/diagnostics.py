@@ -1,0 +1,60 @@
+"""Diagnostics download: plan status, block types, load, repair issues and the event log.
+
+The full plans (blocks, wires, entity ids, comments) are only included when the integration
+option "Include full plans in diagnostics" is on. YAAC stores no tokens; the home
+coordinates are not included.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
+
+from .const import CONF_DIAG_PLANS, DOMAIN
+from .data import YaacConfigEntry
+
+#: newest event log entries in the download
+EVENTS = 200
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: YaacConfigEntry
+) -> dict[str, Any]:
+    data = entry.runtime_data
+    mgr = data.manager
+    integration = await async_get_integration(hass, DOMAIN)
+    plans = []
+    for state in mgr.plans.values():
+        blocks = Counter(str(b.get("type", "?")) for b in state.data.get("blocks") or [])
+        plans.append(
+            {
+                **state.summary(),
+                "blocks": dict(sorted(blocks.items())),
+                "writes": mgr.log.counts_for_plan(state.id),
+                "last_good_rev": (mgr.last_good.get(state.id) or {}).get("rev"),
+            }
+        )
+    types = []
+    for tid, t in mgr.types.items():
+        plan_users, type_users = mgr.type_users(tid)
+        types.append(
+            {"id": tid, "name": t.name, "rev": t.rev, "plans": plan_users, "types": type_users}
+        )
+    out: dict[str, Any] = {
+        "version": str(integration.version),
+        "options": dict(entry.options),
+        "plans": plans,
+        "types": types,
+        "broken_types": len(mgr.dump_types()) - len(mgr.types),
+        "load": mgr.compute_load(),
+        "issues": sorted(data.issues),
+        "write_counts": mgr.log.write_counts(),
+        "events": mgr.log.query(limit=EVENTS),
+    }
+    if entry.options.get(CONF_DIAG_PLANS, False):
+        out["plan_data"] = mgr.dump()
+        out["type_data"] = mgr.dump_types()
+    return out

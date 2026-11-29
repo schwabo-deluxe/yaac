@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 from .const import (
     CONF_DEV_ONLY,
+    CONF_EXPOSE_DEVICE,
     DOMAIN,
+    EXPOSE_DEVICE_NONE,
     PANEL_ELEMENT,
     PANEL_ICON,
     PANEL_TITLE,
@@ -166,7 +168,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         async_sync_devices(hass, entry)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_PLANS_CHANGED, plans_changed))
-    entry.async_on_unload(entry.add_update_listener(_options_updated))
+    setup_options = dict(entry.options)
+
+    async def options_updated(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
+        # the diagnostics option is read when the download is made: no restart of the plans
+        def relevant(options: Any) -> tuple[Any, ...]:
+            return (
+                options.get(CONF_DEV_ONLY, True),
+                options.get(CONF_EXPOSE_DEVICE, EXPOSE_DEVICE_NONE),
+            )
+
+        if relevant(entry.options) != relevant(setup_options):
+            await hass.config_entries.async_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(options_updated))
 
     version = await hass.async_add_executor_job(_frontend_hash)
     if not hass.data.get(f"{DOMAIN}_static"):
@@ -190,10 +205,6 @@ def _frontend_hash() -> str:
     if not _FRONTEND.exists():
         return "0"
     return hashlib.md5(_FRONTEND.read_bytes()).hexdigest()[:8]  # noqa: S324
-
-
-async def _options_updated(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:

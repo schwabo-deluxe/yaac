@@ -1,4 +1,4 @@
-"""Config flow (single step) and options (dev write guard, device grouping)."""
+"""Config flow (single step) and options (dev write guard, device grouping, diagnostics)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_DEV_ONLY,
+    CONF_DIAG_PLANS,
     CONF_EXPOSE_DEVICE,
     DOMAIN,
     EXPOSE_DEVICE_MODES,
@@ -56,6 +57,7 @@ class YaacOptionsFlow(OptionsFlow):
                         mode=SelectSelectorMode.LIST,
                     )
                 ),
+                vol.Required(CONF_DIAG_PLANS, default=options.get(CONF_DIAG_PLANS, False)): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

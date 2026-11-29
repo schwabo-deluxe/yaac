@@ -8,12 +8,15 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
 from .engine.eventlog import EventLog
 
 SAVE_DELAY = 60.0
+#: dispatcher signal with each new entry (websocket live tail; survives a reload of YAAC)
+SIGNAL_LOG_ENTRY = "yaac_log_entry"
 
 
 class EventStore:
@@ -27,7 +30,18 @@ class EventStore:
     async def async_load(self) -> None:
         """Restore the stored log and start watching it."""
         self.log.restore(await self.store.async_load())
-        self._unsub_log = self.log.add_listener(lambda _entry: self.mark_dirty())
+        self._unsub_log = self.log.add_listener(self._added)
+
+    @callback
+    def _added(self, entry: dict[str, Any]) -> None:
+        self.mark_dirty()
+        async_dispatcher_send(self.hass, SIGNAL_LOG_ENTRY, entry)
+
+    @callback
+    def clear(self) -> None:
+        """Empty the log (and the stored copy with the next save)."""
+        self.log.clear()
+        self.mark_dirty()
 
     @callback
     def mark_dirty(self) -> None:

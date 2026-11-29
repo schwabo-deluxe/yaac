@@ -67,6 +67,13 @@ const room: PlanData = {
   wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
 };
 const api = new MockApi([room, global, random, ramp]);
+// event log samples for the console
+api.record({ kind: "plan", plan: "room_wz", new: 1, text: "started" });
+api.record({ kind: "write", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", old: 20.5, new: 21, trigger: "ref:setpoint" });
+api.record({ kind: "hand", plan: "room_wz", block: "sel", port: "OUT", old: null, new: 19, text: "on" });
+api.record({ kind: "write_failed", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", new: 19, trigger: "hand",
+  text: "input_number.set_value: value out of range" });
+api.record({ kind: "write", plan: "global_sw", block: "sw", entity: "input_number.yaac_test_in", old: 3, new: 4.25, trigger: "entity:input_number.yaac_test_in" });
 // block type for "My blocks": smoothing with a limit
 api.blockTypes.set("smooth_limit", {
   id: "smooth_limit",

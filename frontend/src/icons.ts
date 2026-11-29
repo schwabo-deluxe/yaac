@@ -25,6 +25,7 @@ const PATHS: Record<string, string> = {
   play: "M7 4v16l13-8z",
   warning: "M12 3 2 20h20zM12 10v4.5M12 17.2v.3",
   edit: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+  list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   logo:"M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5v7H14",
 };
 

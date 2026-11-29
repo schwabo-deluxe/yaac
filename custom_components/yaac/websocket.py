@@ -1,4 +1,5 @@
-"""Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force."""
+"""Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force,
+yaac/log/*."""
 
 from __future__ import annotations
 
@@ -9,7 +10,8 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .blocks import catalog
@@ -19,12 +21,14 @@ from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
 from .data import YaacData, loaded_data
 from .engine.composite import TypeDef, interface
+from .engine.eventlog import KINDS, MAX_ENTRIES
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
 from .engine.replay import forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.series import HOUR, is_weather
 from .engine.types import PortType
+from .events import SIGNAL_LOG_ENTRY
 from .ha_io import HassIO
 
 LIVE_INTERVAL = timedelta(seconds=0.25)  # max. 4 Hz
@@ -78,7 +82,10 @@ def _guard(handler: Any) -> Any:
 @websocket_api.require_admin
 @_guard
 def ws_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    conn.send_result(msg["id"], [s.summary() for s in mgr.plans.values()])
+    conn.send_result(
+        msg["id"],
+        [{**s.summary(), "writes": mgr.log.counts_for_plan(s.id)} for s in mgr.plans.values()],
+    )
 
 
 @websocket_api.websocket_command(
@@ -535,6 +542,88 @@ def _diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+LOG_FILTERS = {
+    vol.Optional("plan"): str,
+    vol.Optional("entity"): str,
+    vol.Optional("kind"): [vol.In(KINDS)],
+    vol.Optional("after_seq", default=0): vol.Coerce(int),
+    vol.Optional("limit", default=500): vol.All(vol.Coerce(int), vol.Range(0, MAX_ENTRIES)),
+}
+
+
+def _log_query(mgr: Manager, msg: dict) -> list[dict[str, Any]]:
+    return mgr.log.query(
+        plan=msg.get("plan"),
+        kind=msg.get("kind"),
+        entity=msg.get("entity"),
+        after_seq=msg["after_seq"],
+        limit=msg["limit"],
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/log/get", **LOG_FILTERS})
+@websocket_api.require_admin
+@_guard
+def ws_log_get(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Event log entries (oldest first, the newest ``limit``) and the write counters."""
+    conn.send_result(
+        msg["id"],
+        {"entries": _log_query(mgr, msg), "seq": mgr.log.seq, "counts": mgr.log.write_counts()},
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/log/subscribe", **LOG_FILTERS})
+@websocket_api.require_admin
+@_guard
+def ws_log_subscribe(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """First event: the matching backlog; then new entries, batched every 250 ms."""
+    plan, entity, kinds = msg.get("plan"), msg.get("entity"), msg.get("kind")
+    pending: list[dict[str, Any]] = []
+    timer: Any = None
+
+    @callback
+    def flush(_now: Any) -> None:
+        nonlocal timer
+        timer = None
+        batch = pending[:]
+        pending.clear()
+        conn.send_message(websocket_api.event_message(msg["id"], {"entries": batch}))
+
+    @callback
+    def added(entry: dict[str, Any]) -> None:
+        nonlocal timer
+        if plan and entry["plan"] != plan:
+            return
+        if entity and entry["entity"] != entity:
+            return
+        if kinds and entry["kind"] not in kinds:
+            return
+        pending.append(entry)
+        if timer is None:
+            timer = async_call_later(hass, LIVE_INTERVAL, flush)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_LOG_ENTRY, added)
+
+    @callback
+    def unsubscribe() -> None:
+        unsub()
+        if timer is not None:
+            timer()
+
+    conn.subscriptions[msg["id"]] = unsubscribe
+    conn.send_result(msg["id"])
+    backlog = {"entries": _log_query(mgr, msg), "seq": mgr.log.seq, "backlog": True}
+    conn.send_message(websocket_api.event_message(msg["id"], backlog))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/log/clear"})
+@websocket_api.require_admin
+@_guard
+def ws_log_clear(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    _data(hass).events.clear()
+    conn.send_result(msg["id"])
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (
@@ -559,5 +648,8 @@ def async_register(hass: HomeAssistant) -> None:
         ws_replay,
         ws_load,
         ws_live,
+        ws_log_get,
+        ws_log_subscribe,
+        ws_log_clear,
     ):
         websocket_api.async_register_command(hass, cmd)

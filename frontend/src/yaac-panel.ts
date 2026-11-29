@@ -24,6 +24,10 @@ import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, re
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
+import {
+  EVENT_KINDS, EventTail, eventMessage, eventTarget, filterChoices, filterEvents, kindText, NO_FILTER, severity, triggerText,
+  type EventEntry, type EventFilter,
+} from "./model/eventlog";
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
 import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
@@ -96,6 +100,12 @@ export class YaacPanel extends LitElement {
   /** HA log (system_log) and whether its popover is open. */
   @state() private haLog: LogEntry[] = [];
   @state() private logOpen = false;
+  /** Console tab: YAAC event log or HA log. */
+  @state() private logTab: "events" | "ha" = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events";
+  @state() private evFilter: EventFilter = NO_FILTER;
+  @state() private evVersion = 0;
+  private tail = new EventTail();
+  private evUnsub?: () => void;
   @state() private logSeen: Record<string, number> = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}");
   private logTimer = 0;
   @state() private dropGroup = "";
@@ -195,6 +205,17 @@ export class YaacPanel extends LitElement {
       .logitem .msg { white-space: pre-wrap; word-break: break-word; font-family: var(--yaac-mono, ui-monospace, monospace); font-size: 11.5px; }
       .logitem .msg mark { background: color-mix(in srgb, var(--yaac-accent) 25%, transparent); color: inherit; border-radius: 3px; }
       .logpop .hint { padding: 8px 12px; color: var(--yaac-muted); font-size: 11.5px; }
+      .logpop .tabs { display: flex; gap: 2px; }
+      .logpop .tabs button { border: 0; background: none; color: var(--yaac-muted); font-weight: 700; }
+      .logpop .tabs button.on { color: inherit; box-shadow: inset 0 -2px 0 var(--yaac-accent); border-radius: 0; }
+      .logpop .evfilter { position: sticky; top: 47px; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: var(--yaac-surface);
+        border-bottom: 1px solid var(--yaac-border); }
+      .logpop .evfilter select { flex: 1 1 120px; min-width: 0; height: 26px; font-size: 12px; }
+      .logitem .lvl.error { color: var(--yaac-error); }
+      .logitem .lvl.warning { color: var(--yaac-warn, #d97706); }
+      .logitem.error { box-shadow: inset 3px 0 0 var(--yaac-error); }
+      .logitem.warning { box-shadow: inset 3px 0 0 var(--yaac-warn, #d97706); }
+      .logitem .trg { color: var(--yaac-muted); }
       .work yaac-canvas { flex: 1; min-height: 0; }
       .crumbs { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center;
         gap: 6px; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border);
@@ -279,6 +300,7 @@ export class YaacPanel extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     clearInterval(this.logTimer);
+    this.stopEvents();
     this.stopLive();
     this.media?.removeEventListener("change", this.onMedia);
   }
@@ -1237,20 +1259,93 @@ export class YaacPanel extends LitElement {
     return ed ? planLog(this.haLog, ed.model.plan.blocks) : [];
   }
 
-  /** Warning sign at the top right of the canvas; click lists the log entries of this plan's entities. */
+  /**
+   * Console button at the top right of the canvas: a warning sign while the HA log has unread
+   * entries about this plan's entities. The console has two tabs: the YAAC event log (live) and
+   * the HA log entries of this plan.
+   */
   private renderLog() {
     const ed = this.editor;
+    if (!ed) return "";
     const hits = this.logHits;
-    if (!ed || !hits.length) return "";
     const id = ed.model.plan.id;
     const seen = this.logSeen[id] ?? 0;
     const fresh = unseenCount(hits, seen);
     const level = worstLevel(fresh ? hits.filter((h) => h.entry.timestamp > seen) : hits);
     const cls = fresh ? (level === "ERROR" || level === "CRITICAL" ? "error" : "warning") : "seen";
-    const when = (ts: number) => {
-      const d = new Date(ts * 1000);
-      return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString() : d.toLocaleString();
-    };
+    const tab = this.logTab;
+    return html`<button class="logbtn ${cls}" title=${t("Event log and Home Assistant log")} @click=${() => this.toggleConsole()}>
+        ${icon(fresh ? "warning" : "list")}
+        ${fresh ? html`<span class="n"><span>${fresh}</span></span>` : hits.length ? html`<span>${hits.length}</span>` : ""}</button>
+      ${this.logOpen
+        ? html`<div class="logpop">
+            <header>
+              <div class="tabs">
+                <button class=${tab === "events" ? "on" : ""} @click=${() => this.setLogTab("events")}>${t("Events")}</button>
+                <button class=${tab === "ha" ? "on" : ""} @click=${() => this.setLogTab("ha")}>${t("Home Assistant log")}${hits.length ? ` (${hits.length})` : ""}</button>
+              </div>
+              <span class="sp"></span>
+              ${tab === "events"
+                ? html`<button title=${this.tail.paused ? t("Show the new entries and follow again") : t("Stop adding new entries to the list")}
+                      @click=${() => this.toggleEventPause()}>${this.tail.paused ? t("Resume ({n} new)", { n: this.tail.pending }) : t("Pause")}</button>
+                    <button title=${t("Delete all entries of the event log")} @click=${() => void this.clearEventLog()}>${t("Clear")}</button>`
+                : html`<button title=${t("Load the log again")} @click=${() => void this.loadLog()}>${t("Refresh")}</button>
+                    <button ?disabled=${!fresh} @click=${() => this.markLogSeen(id, hits)}>${t("Mark as read")}</button>`}
+              <button title=${t("Close")} @click=${() => this.toggleConsole(false)}>✕</button></header>
+            ${tab === "events" ? this.renderEvents() : this.renderHaLog(hits, seen)}
+          </div>`
+        : ""}`;
+  }
+
+  private when(ts: number): string {
+    const d = new Date(ts * 1000);
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString() : d.toLocaleString();
+  }
+
+  /** YAAC event log: filters and the entries, newest first (click opens the plan at the block). */
+  private renderEvents() {
+    void this.evVersion;
+    const f = this.evFilter;
+    const all = this.tail.entries;
+    const { plans, entities } = filterChoices(all);
+    const names = new Map(this.plans.map((p) => [p.id, p.name || p.id]));
+    const planName = (id: string) => names.get(id) ?? id;
+    const shown = filterEvents(all, f);
+    const MAX_SHOWN = 300;
+    const set = (patch: Partial<EventFilter>) => (this.evFilter = { ...f, ...patch });
+    const value = (e: Event) => (e.target as HTMLSelectElement).value;
+    return html`<div class="evfilter">
+        <select title=${t("Plan")} @change=${(e: Event) => set({ plan: value(e) })}>
+          <option value="" ?selected=${!f.plan}>${t("All plans")}</option>
+          ${plans.map((p) => html`<option value=${p} ?selected=${f.plan === p}>${planName(p)}</option>`)}
+        </select>
+        <select title=${t("Entity")} @change=${(e: Event) => set({ entity: value(e) })}>
+          <option value="" ?selected=${!f.entity}>${t("All entities")}</option>
+          ${entities.map((x) => html`<option value=${x} ?selected=${f.entity === x}>${x}</option>`)}
+        </select>
+        <select title=${t("Kind")} @change=${(e: Event) => set({ kinds: value(e) ? [value(e)] : [] })}>
+          <option value="" ?selected=${!f.kinds.length}>${t("All kinds")}</option>
+          ${EVENT_KINDS.map((k) => html`<option value=${k} ?selected=${f.kinds[0] === k}>${kindText(k)}</option>`)}
+        </select>
+      </div>
+      ${shown.slice(0, MAX_SHOWN).map((e) => this.renderEvent(e, planName))}
+      ${shown.length > MAX_SHOWN ? html`<div class="hint">${t("{n} older entries – narrow the filter to see them.", { n: shown.length - MAX_SHOWN })}</div>` : ""}
+      <div class="hint">${all.length
+        ? t("What YAAC wrote and changed, and why (newest first). Click an entry to open the plan at the block.")
+        : t("No entries yet. YAAC records its writes, manual mode, force and plan changes here.")}</div>`;
+  }
+
+  private renderEvent(e: EventEntry, planName: (id: string) => string) {
+    const sev = severity(e);
+    const target = eventTarget(e);
+    return html`<div class="logitem ${sev}" title=${target?.block ? t("Click to open the plan and select the block") : ""}
+        @click=${() => void this.showEvent(e)}>
+        <div class="meta"><span class="lvl ${sev}">${kindText(e.kind)}</span><span>${this.when(e.ts)}</span>
+          ${e.plan ? html`<span>${planName(e.plan)}</span>` : ""}</div>
+        <div class="msg">${eventMessage(e)}${e.trigger ? html`<span class="trg"> ← ${triggerText(e.trigger)}</span>` : ""}</div></div>`;
+  }
+
+  private renderHaLog(hits: PlanLogHit[], seen: number) {
     const marked = (h: PlanLogHit) => {
       const parts: unknown[] = [];
       let rest = entryText(h.entry).trim();
@@ -1268,26 +1363,75 @@ export class YaacPanel extends LitElement {
       parts.push(rest);
       return parts;
     };
-    return html`<button class="logbtn ${cls}" title=${t("Home Assistant log entries about entities of this plan")}
-        @click=${() => (this.logOpen = !this.logOpen)}>${icon("warning")}
-        ${fresh ? html`<span class="n"><span>${fresh}</span></span>` : html`<span>${hits.length}</span>`}</button>
-      ${this.logOpen
-        ? html`<div class="logpop">
-            <header>${t("HA log for this plan")}<span class="sp"></span>
-              <button title=${t("Load the log again")} @click=${() => void this.loadLog()}>${t("Refresh")}</button>
-              <button ?disabled=${!fresh} @click=${() => this.markLogSeen(id, hits)}>${t("Mark as read")}</button>
-              <button title=${t("Close")} @click=${() => (this.logOpen = false)}>✕</button></header>
-            ${hits.map(
-              (h) => html`<div class="logitem ${h.entry.timestamp > seen ? "new" : ""}" title=${t("Click to select the block")}
-                @click=${() => this.showLogBlocks(h)}>
-                <div class="meta"><span class="lvl ${h.entry.level.toUpperCase()}">${h.entry.level}</span>
-                  <span>${when(h.entry.timestamp)}</span>${(h.entry.count ?? 1) > 1 ? html`<span>${t("{n}×", { n: h.entry.count ?? 1 })}</span>` : ""}
-                  <span>${h.entry.name}</span></div>
-                <div class="msg">${marked(h)}</div></div>`,
-            )}
-            <div class="hint">${t("Warnings and errors since the last Home Assistant start that name an entity of this plan.")}</div>
-          </div>`
-        : ""}`;
+    return html`${hits.map(
+        (h) => html`<div class="logitem ${h.entry.timestamp > seen ? "new" : ""}" title=${t("Click to select the block")}
+          @click=${() => this.showLogBlocks(h)}>
+          <div class="meta"><span class="lvl ${h.entry.level.toUpperCase()}">${h.entry.level}</span>
+            <span>${this.when(h.entry.timestamp)}</span>${(h.entry.count ?? 1) > 1 ? html`<span>${t("{n}×", { n: h.entry.count ?? 1 })}</span>` : ""}
+            <span>${h.entry.name}</span></div>
+          <div class="msg">${marked(h)}</div></div>`,
+      )}
+      <div class="hint">${t("Warnings and errors since the last Home Assistant start that name an entity of this plan.")}</div>`;
+  }
+
+  private toggleConsole(open = !this.logOpen): void {
+    this.logOpen = open;
+    if (open) void this.startEvents();
+    else this.stopEvents();
+  }
+
+  private setLogTab(tab: "events" | "ha"): void {
+    this.logTab = tab;
+    localStorage.setItem("yaac-logtab", tab);
+  }
+
+  /** Live tail of the event log while the console is open. */
+  private async startEvents(): Promise<void> {
+    if (this.evUnsub || !this.api) return;
+    try {
+      this.evUnsub = await this.api.subscribeEvents((batch) => {
+        this.tail.push(batch);
+        this.evVersion++;
+      });
+      if (!this.logOpen) this.stopEvents();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private stopEvents(): void {
+    this.evUnsub?.();
+    this.evUnsub = undefined;
+  }
+
+  private toggleEventPause(): void {
+    if (this.tail.paused) this.tail.resume();
+    else this.tail.pause();
+    this.evVersion++;
+  }
+
+  private async clearEventLog(): Promise<void> {
+    if (!confirm(t("Delete all entries of the event log? This cannot be undone."))) return;
+    try {
+      await this.api!.clearEvents();
+      this.tail.clear();
+      this.evVersion++;
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Open the plan of an event (if another one is open) and select its block. */
+  private async showEvent(e: EventEntry): Promise<void> {
+    const target = eventTarget(e);
+    if (!target || !this.plans.some((p) => p.id === target.plan)) return;
+    if (this.editor?.model.plan.id !== target.plan) await this.open(target.plan);
+    const ed = this.editor;
+    const block = target.block && ed?.model.plan.id === target.plan ? ed.model.block(target.block) : undefined;
+    if (!ed || !block) return;
+    ed.setSheet(sheetOf(ed.model.plan, block));
+    ed.selection.set([block.id]);
+    this.canvas?.focus();
   }
 
   private markLogSeen(id: string, hits: PlanLogHit[]): void {

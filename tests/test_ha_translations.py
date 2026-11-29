@@ -89,6 +89,7 @@ def test_issues_selector_and_options_have_texts() -> None:
         == {
             "dev_only_test_entities",
             "expose_device",
+            "diagnostics_plans",
         }
     )
     assert set(_load("icons.json")["services"]) == set(strings["services"])

@@ -16,11 +16,13 @@
         "title": "YAAC",
         "data": {
           "dev_only_test_entities": "Nur auf *.yaac_test_*-Entitäten schreiben (Entwicklungsschutz)",
-          "expose_device": "Veröffentlichte Entitäten gruppieren"
+          "expose_device": "Veröffentlichte Entitäten gruppieren",
+          "diagnostics_plans": "Vollständige Pläne in die Diagnose aufnehmen"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
-          "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert."
+          "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert.",
+          "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne und Bausteintypen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl und das Ereignisprotokoll."
         }
       }
     }

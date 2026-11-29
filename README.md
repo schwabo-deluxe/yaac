@@ -117,6 +117,12 @@ YAAC keeps a log of what it did: every write to an entity (old → new value and
 
 Each write also shows up in the Home Assistant **logbook**: "YAAC: plan "Living" wrote 21.5 to climate.living (outdoor temperature changed)", and the state change of the target is marked as caused by it.
 
+**Console in the panel:** the button at the top right of the canvas opens the console with two tabs. *Events* shows the event log live (newest first), filtered by plan, entity and kind; *Pause* holds new entries back (and counts them) until you resume, *Clear* empties the log. Clicking an entry opens its plan and selects the block (for a block inside a block type, the instance). *Home Assistant log* lists the warnings and errors of the HA log that name an entity of the open plan; while there are unread ones the button turns into a warning sign. The plan list of the websocket API (`yaac/plans/list`) includes the write counters of each plan; the log itself is available as `yaac/log/get`, `yaac/log/subscribe` (backlog, then batches of new entries) and `yaac/log/clear` (admin only, like all YAAC commands).
+
+## Diagnostics
+
+**Settings → Devices & services → YAAC → ⋮ → Download diagnostics** creates a file for bug reports: YAAC version, options, per plan its status, error, revision, block count per type, write counters and last working revision, the block types and where they are used, the compute load, open repair issues, the write counters and the last 200 event log entries. The plans themselves (blocks, wires, entity ids, comments) are only included when the integration option **Include full plans in diagnostics** is on (off by default; changing it does not restart the plans). YAAC stores no passwords or tokens; the home coordinates are not included.
+
 ## Repairs
 
 A plan that stopped with an error shows up under Settings → System → Repairs (severity error), a plan that runs its last working version instead of the saved one as a warning. The message disappears when the current version runs again, or the plan is disabled or deleted.
@@ -169,11 +175,12 @@ Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) pub
 
 ## Troubleshooting and known limitations
 
-- **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log, recorded in the event log and shown at the warning sign on the canvas; the plan keeps running.
+- **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log, recorded in the event log and shown in the panel console; the plan keeps running.
 - **Plan status "Error" or "Last working version":** the saved version failed when it started or while running; the error is shown at the plan and as a repair issue. With "Last working version" the previous version keeps running until an edited version runs.
 - **The panel is missing or outdated:** the panel is for administrators only. After an update, reload the browser page (the panel file is versioned, a stale browser cache can still show the old one for a moment).
 - **A manual control (`switch`/`number`) reports "The manual mode of … could not be changed" or "Plan … does not exist":** the plan or block behind it was removed or the plan is broken; open the plan in the YAAC panel.
-- **Why did an entity change?** The HA logbook of the entity shows the YAAC write that changed it, with the plan and the trigger.
+- **Why did an entity change?** The HA logbook of the entity shows the YAAC write that changed it, with the plan and the trigger; the *Events* tab of the panel console shows the old and new value.
+- **Bug reports:** attach the diagnostics download (see "Diagnostics"); turn on "Include full plans in diagnostics" only if the plan is needed to reproduce the problem.
 - **Log:** YAAC logs its warnings (failed writes and forecast fetches) under `custom_components.yaac`.
 - **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Compute load" (disabled by default) shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of exposed outputs are the ones you give them in the editor and are not translated. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
 
@@ -188,9 +195,7 @@ tests/engine           engine tests          → pytest
 tests/integration      HA integration tests  → scripts/test-ha.ps1
 ```
 
-- Frontend: `cd frontend && npm ci && npm test && npm run build`, dev page with mock backend: `npm run dev`.
-- Python: `pytest`, `ruff check .`, `mypy`.
-- Regenerate the catalog for frontend tests: `python scripts/export_catalog.py`.
+Setup, tests, dev page and deploying to a test instance: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Changes: [CHANGELOG.md](CHANGELOG.md).
 

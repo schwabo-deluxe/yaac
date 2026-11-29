@@ -1,4 +1,5 @@
 /** Backend interface: real (hass.callWS) and in-memory mock share this contract. */
+import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
 
@@ -25,6 +26,12 @@ export interface BlockTune {
   retain?: boolean;
 }
 
+/** Write counters of the event log: per plan and per entity, total and last hour. */
+export interface WriteCounts {
+  plans: Record<string, { total: number; hour: number }>;
+  entities: Record<string, { total: number; hour: number }>;
+}
+
 export interface YaacApi {
   catalog(): Promise<CatalogEntry[]>;
   listPlans(): Promise<PlanSummary[]>;
@@ -33,6 +40,12 @@ export interface YaacApi {
   snippets(): Promise<SnippetData[]>;
   /** Warnings and errors of the HA log (``system_log/list``). */
   systemLog(): Promise<LogEntry[]>;
+  /** YAAC event log (newest ``limit`` entries, oldest first) and its write counters. */
+  eventLog(limit?: number): Promise<{ entries: EventEntry[]; seq: number; counts: WriteCounts }>;
+  /** Event log live tail: first the backlog (``backlog: true``), then batches of new entries. */
+  subscribeEvents(cb: (batch: EventBatch) => void, limit?: number): Promise<() => void>;
+  /** Empty the event log. */
+  clearEvents(): Promise<void>;
   saveSnippet(s: SnippetData): Promise<SnippetData>;
   /** Block types ("My blocks") with their ports and users. */
   types(): Promise<BlockTypeData[]>;
@@ -104,6 +117,15 @@ export class HassApi implements YaacApi {
   systemLog() {
     return this.ws<LogEntry[]>({ type: "system_log/list" });
   }
+  eventLog(limit = 500) {
+    return this.ws<{ entries: EventEntry[]; seq: number; counts: WriteCounts }>({ type: "yaac/log/get", limit });
+  }
+  subscribeEvents(cb: (batch: EventBatch) => void, limit = 500) {
+    return this.subscribe<EventBatch>(cb, { type: "yaac/log/subscribe", limit });
+  }
+  async clearEvents() {
+    await this.ws<null>({ type: "yaac/log/clear" });
+  }
   snippets() {
     return this.ws<SnippetData[]>({ type: "yaac/snippets/list" });
   }
@@ -140,10 +162,13 @@ export class HassApi implements YaacApi {
   setPlanMeta(id: string, meta: { name?: string; group?: string }) {
     return this.ws<PlanSummary>({ type: "yaac/plans/meta", plan_id: id, ...meta });
   }
-  async subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
-    if (!this.hass.connection) throw new ApiError("unsupported", "Keine Websocket-Verbindung");
+  subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
+    return this.subscribe<LiveMessage>(cb, { type: "yaac/live/subscribe", plan_id: id });
+  }
+  private async subscribe<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => void> {
+    if (!this.hass.connection) throw new ApiError("unsupported", "no websocket connection");
     try {
-      const unsub = await this.hass.connection.subscribeMessage<LiveMessage>(cb, { type: "yaac/live/subscribe", plan_id: id });
+      const unsub = await this.hass.connection.subscribeMessage<T>(cb, msg);
       return () => void Promise.resolve(unsub()).catch(() => undefined);
     } catch (err) {
       const e = err as { code?: string; message?: string };

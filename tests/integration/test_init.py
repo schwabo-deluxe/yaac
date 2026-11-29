@@ -206,7 +206,11 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         result["flow_id"], {CONF_DEV_ONLY: False}
     )
     await hass.async_block_till_done()
-    assert entry.options == {CONF_DEV_ONLY: False, CONF_EXPOSE_DEVICE: "none"}
+    assert entry.options == {
+        CONF_DEV_ONLY: False,
+        CONF_EXPOSE_DEVICE: "none",
+        "diagnostics_plans": False,
+    }
     assert _mgr(hass).dev_only is False
 
 

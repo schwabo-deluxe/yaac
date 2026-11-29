@@ -9,6 +9,9 @@
 - Event log: every write (old → new value and its trigger: entity change, timer, cycle, plan start, manual mode, force, online change, page reference, forecast), blocked and refused writes, manual mode and force changes, online changes, plan start/stop/error/fallback/promotion, saves of plans and block types and block errors. Ring buffer of 2000 entries with write counters per plan and per entity (total, last hour) that stay bounded even for a plan in a write loop. Persisted in `.storage/yaac.plans.events`: saved at most once a minute while it changes and on HA stop or unload.
 - HA logbook: each YAAC write is listed as "plan … wrote … to … (trigger)" (English/German) and the state change of the target is shown as caused by it (the service is called in the context of a `yaac_write` event).
 - Writes the target refuses are reported back to the plan's event log (`write_failed`) in addition to the HA log warning.
+- Panel console: the button at the top right of the canvas opens a console with the tabs "Events" (YAAC event log, live, filter by plan/entity/kind, pause/resume, clear, click opens the plan and selects the block) and "Home Assistant log" (the former warning-sign list). The button is always shown and becomes a warning sign while the HA log has unread entries about the plan.
+- Websocket `yaac/log/get`, `yaac/log/subscribe` (backlog, then batches at most every 0.25 s, filter by plan/entity/kind) and `yaac/log/clear`; `yaac/plans/list` includes the write counters of each plan.
+- Diagnostics download: plan status and block counts, block types and their users, compute load, repair issues, write counters and the last 200 event log entries. New integration option "Include full plans in diagnostics" (off by default) adds the plan and block type JSON; changing it does not restart the plans.
 
 ### Changed
 - Manual controls are named in the HA language: "… manual" / "… manual value" (German "… Hand" / "… Handwert"); entity ids of existing installations stay the same. New installations get English entity ids (`switch.<name>_manual`, `number.<name>_manual_value`).
@@ -17,7 +20,7 @@
 - `yaac.reload` is registered once for the integration and stays available while no entry is loaded; it then fails with a translated "YAAC is not loaded" error instead of being missing.
 - Manual controls (`switch`/`number`) report a translated error when the plan or block behind them no longer exists or the change is refused, instead of an unhandled exception.
 - Unloading the integration only tears it down when all its platforms unloaded; the entity platforms declare `PARALLEL_UPDATES = 0`. YAML configuration of `yaac:` is reported as not supported.
-- README: new sections "Removal", "Actions" and "Troubleshooting and known limitations".
+- README: new sections "Removal", "Actions", "Troubleshooting and known limitations" and "Diagnostics"; the development section points to CONTRIBUTING.md.
 
 ### Fixed
 - Backtest of an unsaved plan with an unknown block type returned an unknown websocket error instead of `invalid_plan`.

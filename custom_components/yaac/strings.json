@@ -16,11 +16,13 @@
         "title": "YAAC",
         "data": {
           "dev_only_test_entities": "Only write to *.yaac_test_* entities (development guard)",
-          "expose_device": "Group exposed entities"
+          "expose_device": "Group exposed entities",
+          "diagnostics_plans": "Include full plans in diagnostics"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
-          "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are."
+          "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are.",
+          "diagnostics_plans": "Adds the complete plans and block types (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts and the event log."
         }
       }
     }

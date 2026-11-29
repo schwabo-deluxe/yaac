@@ -197,6 +197,8 @@ export interface PlanSummary {
   /** Rev of the last working version that runs while this one fails (status "fallback"). */
   fallback_rev?: number | null;
   warnings: string[];
+  /** Writes of the plan to entities (event log counters): total and in the last hour. */
+  writes?: { total: number; hour: number };
 }
 
 export function emptyPlan(id: string, name = ""): PlanData {

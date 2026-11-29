@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { SnippetData } from "../model/types";
 import { planRefs } from "../model/sheets";
@@ -41,7 +42,12 @@ export class MockApi implements YaacApi {
   }
 
   private summary(p: PlanData): PlanSummary {
-    return { id: p.id, name: p.name, group: p.group, sheets: p.sheets, enabled: p.enabled, rev: p.rev, status: p.enabled ? "running" : "stopped", error: null, warnings: [] };
+    const writes = this.events.filter((e) => e.kind === "write" && e.plan === p.id);
+    const hour = writes.filter((e) => e.ts > this.now() - 3600).length;
+    return {
+      id: p.id, name: p.name, group: p.group, sheets: p.sheets, enabled: p.enabled, rev: p.rev,
+      status: p.enabled ? "running" : "stopped", error: null, warnings: [], writes: { total: writes.length, hour },
+    };
   }
 
   private find(id: string): PlanData {
@@ -145,6 +151,41 @@ export class MockApi implements YaacApi {
   async systemLog() {
     return structuredClone(this.log);
   }
+
+  /** Simulated YAAC event log (``record`` adds an entry and sends it to the subscribers). */
+  events: EventEntry[] = [];
+  private eventSeq = 0;
+  private eventSubs = new Set<(batch: EventBatch) => void>();
+
+  record(e: Partial<EventEntry> & { kind: string }): EventEntry {
+    const entry: EventEntry = {
+      seq: ++this.eventSeq, ts: this.now(), plan: "", block: "", port: "", entity: "",
+      old: null, new: null, trigger: "", text: "", ...e,
+    };
+    this.events = [...this.events, entry].slice(-2000);
+    for (const cb of this.eventSubs) cb({ entries: [structuredClone(entry)] });
+    return entry;
+  }
+  async eventLog(limit = 500) {
+    const plans: Record<string, { total: number; hour: number }> = {};
+    const entities: Record<string, { total: number; hour: number }> = {};
+    for (const e of this.events.filter((x) => x.kind === "write")) {
+      for (const [map, key] of [[plans, e.plan], [entities, e.entity]] as const) {
+        const c = (map[key] ??= { total: 0, hour: 0 });
+        c.total++;
+        if (e.ts > this.now() - 3600) c.hour++;
+      }
+    }
+    return { entries: structuredClone(this.events.slice(-limit)), seq: this.eventSeq, counts: { plans, entities } };
+  }
+  async subscribeEvents(cb: (batch: EventBatch) => void, limit = 500) {
+    cb({ entries: structuredClone(this.events.slice(-limit)), seq: this.eventSeq, backlog: true });
+    this.eventSubs.add(cb);
+    return () => void this.eventSubs.delete(cb);
+  }
+  async clearEvents() {
+    this.events = [];
+  }
   async snippets() {
     const own = [...this.snips.values()].sort((a, b) => a.name.localeCompare(b.name));
     return [...structuredClone(BUILTIN_SNIPPETS), ...own];
@@ -181,6 +222,7 @@ export class MockApi implements YaacApi {
       stored.enabled = false;
     }
     this.plans.set(plan.id, stored);
+    this.record({ kind: "save", plan: plan.id, new: stored.rev, text: "plan" });
     return { ...this.summary(stored), plan: structuredClone(stored) };
   }
 
@@ -192,6 +234,7 @@ export class MockApi implements YaacApi {
   async enablePlan(id: string, enabled: boolean) {
     const p = this.find(id);
     p.enabled = enabled;
+    this.record({ kind: "plan", plan: id, new: enabled ? p.rev : null, text: enabled ? "started" : "stopped" });
     return this.summary(p);
   }
   async setPlanMeta(id: string, meta: { name?: string; group?: string }) {
@@ -300,8 +343,10 @@ export class MockApi implements YaacApi {
     if (!entry || !(port in entry.outputs)) throw new ApiError("engine_error", `${block}.${port} is not an output`);
     const f = this.forces.get(id) ?? new Map<string, Value>();
     this.forces.set(id, f);
+    const old = f.get(`${block}.${port}`) ?? null;
     if (value === null) f.delete(`${block}.${port}`);
     else f.set(`${block}.${port}`, value);
+    this.record({ kind: "force", plan: id, block, port, old, new: value, text: value === null ? "released" : "forced" });
     return Object.fromEntries(f);
   }
 }
