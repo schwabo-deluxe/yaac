@@ -2,24 +2,14 @@
 
 ## [Unreleased]
 
+## [0.13.0] – 2026-11-29
+
 ### Added
-- Engine groundwork for reusable block types (not in the editor yet): a plan block `USER:<type>` is expanded into the blocks of its type before it runs, with inner ids `<block>/<inner>`; values, force, hand values and exposures work on its ports, the last working version keeps the types it ran with, and the backtest expands it too.
+- Block types ("My blocks"): reusable blocks made from an area. In a plan an instance `USER:<type>` is expanded into the blocks of its type before it runs (inner ids `<block>/<inner>`), so each instance has its own timers and state; values, force, hand values and exposures work on its ports, the last working version keeps the types it ran with, and the backtest expands it too.
 - Block types are stored next to the plans; websocket `yaac/types/list|save|impact|delete`. Saving a type restarts the plans that use it; a change that would break a plan or another type is refused (`type_impact`, with the affected plans and types) unless forced, and a plan that no longer runs then runs its last working version. A type that is still used cannot be deleted.
 - Editor: block types appear in the library under "My blocks" and are placed, wired and set like built-in blocks; their ports show the names of the area connections, an unwired input shows the type's constant. Online mode shows the instance outputs.
 - Editor: "Save as block type…" in the properties of an area turns it into a block type (checks: no entity or reference blocks, named connections, wires only through the connections) and can replace the area with the new block in one undo step. A type opens as its own sheet from the navigator ("My blocks"), the library (double-click) or an instance ("Edit block type"); saving a change that breaks plans lists them and asks before forcing. Name and description in the block type settings; a type no plan uses can be deleted.
 - Block types: a port that a type lost stays on its instances, marked red with a dashed red wire, until the wire is removed (no new wires to it). Exporting a plan includes the block types it uses (also nested ones); importing creates them, reuses an identical one and asks when an id exists with other content (import under a new id or use the existing one). Online, a double-click on an instance opens its inside read-only with the live values of its blocks (breadcrumb bar on top, Esc goes back). New example `examples/block_types.json`.
-
-### Changed
-- README: new screenshots of the editor and the window, manual override and sun shading templates with the current wire routing (no wires on top of each other).
-- Library: long block, block type and snippet names wrap instead of being cut off.
-
-### Fixed
-- Arrange: after the last variant, clicking again got stuck at 1/1 until a reload (from the second round every variant counted as a duplicate of itself); it now keeps cycling through all variants.
-- Websocket errors carry their list of problems (`errors`) again; it was sent in the wrong field and the editor only showed the summary.
-
-## [0.13.0] – 2026-11-28
-
-### Added
 - Quick add: a short click on an output (edit mode) opens a search; Enter adds the chosen block right of the output, on the raster, with its first fitting input wired (one undo step). Only blocks that accept the output's type are listed; arrow keys pick, Esc closes.
 - Quick add chains: after adding a block (also when dropped from the library) the search opens at its first output, so Enter, type, Enter builds a chain; `Shift+Enter` opens it for the selected block. The popup stays inside the canvas.
 - Area block (`FRAME`, library → Notes): a transparent box with a large title to label a part of a sheet, e.g. "Outdoor temperature processing". Drag it at the title or border, resize it at the bottom-right corner when selected; blocks inside stay clickable, a marquee inside selects the blocks, not the area. Arrange leaves areas where they are.
@@ -35,12 +25,16 @@
 - Arrange: a lone second source of a block (e.g. of an area input) lines up with its input when there is room; an area moved by Arrange keeps its ports on the raster; Arrange after collapsing or expanding an area starts over instead of showing a variant computed for the old state.
 
 ### Changed
+- README: new screenshots of the editor and the window, manual override and sun shading templates with the current wire routing (no wires on top of each other).
+- Library: long block, block type and snippet names wrap instead of being cut off.
 - Arrange snaps to the visible raster (2 grid steps): blocks, ports and wires sit on whole raster lines. It then works through the sheet top-down, then left to right, making room until every wire keeps at least one raster step from blocks it does not connect and from wires of other signals, and half a step from block texts (no wire through a text).
 - Automatic wires prefer the raster, and among free bus positions the one with the fewest crossings.
 - Examples: every example plan has a note explaining how it works; `ramp.json` uses the current `RAMP` inputs (`UP`/`T_UP`, `DOWN`/`T_DOWN`), is in the export format and starts disabled.
 - Dragging snaps to the visible raster like Arrange: the block under the pointer lands with its ports on raster lines, the others keep their offset; new blocks and snippets land on the raster too, wire grips move by raster steps. Hold `Alt` while dragging for the fine grid.
 
 ### Fixed
+- Arrange: after the last variant, clicking again got stuck at 1/1 until a reload (from the second round every variant counted as a duplicate of itself); it now keeps cycling through all variants.
+- Websocket errors carry their list of problems (`errors`) again; it was sent in the wrong field and the editor only showed the summary.
 - The load sensor ("YAAC Rechenlast") updates on the event loop instead of the executor, so reading the plans can no longer fail with "dictionary changed size during iteration" (HACS review).
 - Arrange: notes count as obstacles when the clean-up checks the wires, so it checks the routes the editor shows; only wires really on top of each other are fixed first (a merely close pair on the same line no longer is); when the last cosmetic steps do not help, the best state is kept.
 - Arrange / wire routing: automatic wires keep a full raster step from blocks (was half a step), so arranged sheets no longer end with wires hugging blocks.
