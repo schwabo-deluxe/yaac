@@ -16,5 +16,3 @@ CLAUDE.md
 .claude/
 .coverage
 .env.example
-scripts/deploy.ps1
-scripts/ha_ws.py
