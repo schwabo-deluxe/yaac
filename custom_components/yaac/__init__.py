@@ -21,10 +21,33 @@ from .const import (
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant, ServiceCall
+    from homeassistant.helpers.typing import ConfigType
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
+try:
+    from homeassistant.helpers import config_validation as cv
+except ImportError:  # engine/ and blocks/ tests (no homeassistant installed)
+    pass
+else:
+    CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 PLATFORMS = ["sensor", "binary_sensor", "switch", "number"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the ``yaac.reload`` action (it fails with a clear error while not loaded)."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    async def reload_service(_call: ServiceCall) -> None:
+        data = hass.data.get(DOMAIN)
+        if not data:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+        stored = await data["store"].async_load() or {}
+        data["manager"].reload(stored.get("plans", []), stored.get("types", []))
+
+    hass.services.async_register(DOMAIN, "reload", reload_service)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -112,11 +135,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     else:
         data["unsub_start"] = hass.bus.async_listen_once("homeassistant_started", start)
 
-    async def reload_service(_call: ServiceCall) -> None:
-        stored = await store.async_load() or {}
-        manager.reload(stored.get("plans", []), stored.get("types", []))
-
-    hass.services.async_register(DOMAIN, "reload", reload_service)
     websocket.async_register(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_updated))
@@ -150,12 +168,16 @@ async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Stop all plans and timers, flush the store, remove the panel."""
+    """Stop all plans and timers, flush the store, remove the panel.
+
+    Nothing is torn down when a platform fails to unload (HA then marks the entry as failed
+    to unload).
+    """
     from homeassistant.components import frontend
 
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     frontend.async_remove_panel(hass, PANEL_URL)
-    hass.services.async_remove(DOMAIN, "reload")
-    await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     data = hass.data.pop(DOMAIN, None)
     if data:
         if "unsub_start" in data and not data["manager"].started:

@@ -12,6 +12,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .exposed import setup_platform
 from .switch import _HandBase
 
+PARALLEL_UPDATES = 0
+
 
 class YaacHandNumber(_HandBase, NumberEntity):
     _attr_icon = "mdi:hand-back-right-outline"

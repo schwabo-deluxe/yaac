@@ -13,5 +13,10 @@
   },
   "services": {
     "reload": { "name": "Neu laden", "description": "Alle Pläne neu aus dem Speicher laden." }
+  },
+  "exceptions": {
+    "not_loaded": { "message": "YAAC ist nicht geladen. Zuerst die YAAC-Integration hinzufügen oder aktivieren." },
+    "unknown_plan": { "message": "Plan {plan} existiert nicht (mehr), daher kann der Handbetrieb von {block}.{port} nicht geändert werden." },
+    "hand_failed": { "message": "Der Handbetrieb von {block}.{port} in Plan {plan} konnte nicht geändert werden: {error}" }
   }
 }

@@ -13,6 +13,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .exposed import ExposedMixin, setup_platform
 
+PARALLEL_UPDATES = 0
+
 
 class YaacSensor(ExposedMixin, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT

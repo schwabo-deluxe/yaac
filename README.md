@@ -88,6 +88,13 @@ Copy `custom_components/yaac` to `<config>/custom_components/yaac`, restart HA, 
 
 **YAAC** then appears in the sidebar (administrators only).
 
+## Removal
+
+1. Settings → Devices & services → **YAAC** → ⋮ → *Delete*. The panel, the `yaac.*` entities (exposed outputs, manual controls, load sensor) and all running plans are gone; entities the plans wrote to keep their last value.
+2. Remove *YAAC* in HACS (or delete `<config>/custom_components/yaac`) and restart Home Assistant.
+
+The plans, block types and snippets stay in `<config>/.storage/yaac.plans` (retained block states in `yaac.plans.retain`), so adding YAAC again brings them back. Export the plans you want to keep, then delete these two files to remove everything.
+
 ## Write protection for testing
 
 The integration option **"Only write to *.yaac_test_* entities"** (`dev_only_test_entities`, default: on) lets plans write only to entities whose ID contains `yaac_test_`, e.g. `input_number.yaac_test_out`. Other targets are blocked and shown as a warning on the plan. Turn the option off in the integration options for production use.
@@ -131,6 +138,21 @@ Drag a plan onto another group to move it (or onto "new group" at the bottom). R
 **HA log:** when Home Assistant logged warnings or errors naming an entity of the open plan (e.g. a rejected setpoint), a warning sign appears at the top right of the canvas. Click it for the entries; clicking an entry selects the block using that entity.
 
 Page references connect signals across sheets and plans: `REF_OUT` (`---|>`) publishes a value under a name, every `REF_IN` (`|>---`) with the same name receives it. A name may have only one `REF_OUT`. If no source is running, the input is invalid.
+
+## Actions
+
+| Action | What it does |
+| --- | --- |
+| `yaac.reload` | Reloads all plans and block types from storage (`.storage/yaac.plans`) and starts them again, e.g. after restoring that file from a backup. Fails with "YAAC is not loaded" while the integration is not set up. |
+
+## Troubleshooting and known limitations
+
+- **A plan does not write to an entity:** the write protection option is on by default and only lets plans write to `*.yaac_test_*` entities; blocked writes show up as a warning on the plan. A write the target rejects (e.g. a setpoint outside its range, an unavailable device) is logged as a warning `yaac: <service> … failed` in the HA log and shown at the warning sign on the canvas; the plan keeps running.
+- **Plan status "Error" or "Last working version":** the saved version failed when it started or while running; the error is shown at the plan. With "Last working version" the previous version keeps running until an edited version runs.
+- **The panel is missing or outdated:** the panel is for administrators only. After an update, reload the browser page (the panel file is versioned, a stale browser cache can still show the old one for a moment).
+- **A manual control (`switch`/`number`) reports "The manual mode of … could not be changed" or "Plan … does not exist":** the plan or block behind it was removed or the plan is broken; open the plan in the YAAC panel.
+- **Log:** YAAC logs its warnings (failed writes and forecast fetches) under `custom_components.yaac`.
+- **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Rechenlast" shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of the manual controls ("… Hand", "… Handwert") and of the load sensor are German for now. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
 
 ## Development
 

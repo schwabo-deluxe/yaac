@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+- `yaac.reload` is registered once for the integration and stays available while no entry is loaded; it then fails with a translated "YAAC is not loaded" error instead of being missing.
+- Manual controls (`switch`/`number`) report a translated error when the plan or block behind them no longer exists or the change is refused, instead of an unhandled exception.
+- Unloading the integration only tears it down when all its platforms unloaded; the entity platforms declare `PARALLEL_UPDATES = 0`. YAML configuration of `yaac:` is reported as not supported.
+- README: new sections "Removal", "Actions" and "Troubleshooting and known limitations".
+
+### Fixed
+- Backtest of an unsaved plan with an unknown block type returned an unknown websocket error instead of `invalid_plan`.
+
 ## [0.13.0] – 2026-11-29
 
 ### Added

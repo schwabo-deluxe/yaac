@@ -13,5 +13,10 @@
   },
   "services": {
     "reload": { "name": "Reload", "description": "Reload all plans from storage." }
+  },
+  "exceptions": {
+    "not_loaded": { "message": "YAAC is not loaded. Add or enable the YAAC integration first." },
+    "unknown_plan": { "message": "Plan {plan} does not exist (any more), so the manual mode of {block}.{port} cannot be changed." },
+    "hand_failed": { "message": "The manual mode of {block}.{port} in plan {plan} could not be changed: {error}" }
   }
 }

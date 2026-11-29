@@ -8,10 +8,17 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
+from .engine.graph import ValidationError
+from .engine.manager import UnknownPlanError
+from .engine.runtime import EngineError
 from .exposed import ExposedMixin, setup_platform
+
+# entities only read the manager on the event loop, so no limit is needed
+PARALLEL_UPDATES = 0
 
 
 class _HandBase(ExposedMixin):
@@ -24,7 +31,21 @@ class _HandBase(ExposedMixin):
     def _set(self, **kw: Any) -> None:
         mgr = self.hass.data[DOMAIN]["manager"]
         i = self.info
-        mgr.set_hand(i["plan_id"], i["block_id"], i["port"], **kw)
+        where = {"plan": i["plan_id"], "block": i["block_id"], "port": i["port"]}
+        try:
+            mgr.set_hand(i["plan_id"], i["block_id"], i["port"], **kw)
+        except UnknownPlanError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_plan",
+                translation_placeholders=where,
+            ) from err
+        except (ValidationError, EngineError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="hand_failed",
+                translation_placeholders={**where, "error": str(err)},
+            ) from err
         self.refresh()
 
 

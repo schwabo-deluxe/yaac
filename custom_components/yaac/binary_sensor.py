@@ -11,6 +11,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .exposed import ExposedMixin, setup_platform
 
+PARALLEL_UPDATES = 0
+
 
 class YaacBinarySensor(ExposedMixin, BinarySensorEntity):
     def apply(self, value: Any) -> None:

@@ -312,6 +312,9 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
     try:
         res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1)
+    except ValidationError as err:  # an unsaved plan is checked only here
+        conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
+        return
     except (ValueError, EngineError) as err:
         conn.send_error(msg["id"], "replay_failed", str(err))
         return
