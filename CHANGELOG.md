@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- Block `CONST_DATA` (data constant): a fixed DATA value (dict or list), e.g. the data of a light scene.
+- Block `SEL_DATA` (data selector): like `SEL` for DATA values, picks input K (e.g. one scene per input); unwired inputs take their value as a constant.
+- DATA values (constants and default values of DATA inputs) can be typed as JSON or YAML in the block dialog; dicts are shown as YAML. The YAML parser is loaded only when needed.
+- Example `examples/light_scenes.json`: five light scenes as data constants, picked by a scene number, a Python block for a colour wheel scene and `OUT_DATA` calling `light.turn_on`.
+
 ## [0.15.0] – 2026-11-29
 
 ### Added

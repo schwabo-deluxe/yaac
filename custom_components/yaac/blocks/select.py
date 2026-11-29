@@ -26,6 +26,14 @@ class Sel(Block):
         return {"OUT": inp[f"IN{i}"]}
 
 
+@register("SEL_DATA", "select", "SEL")
+class SelData(Sel):
+    """SEL for DATA values (dicts/lists), e.g. one scene per input."""
+
+    inputs = {"K": R, **{f"IN{i}": PortType.DATA for i in range(8)}}
+    outputs = {"OUT": PortType.DATA}
+
+
 B = PortType.BOOL
 MOVE_MODES = ("edge", "level")
 

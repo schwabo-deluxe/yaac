@@ -101,7 +101,8 @@ export class YaacCanvas extends LitElement {
     .sel-live text { font-size: 10px; font-weight: 700; fill: var(--yaac-ok); stroke: var(--yaac-surface); stroke-width: 3px; paint-order: stroke; }
     .sel-live circle { fill: var(--yaac-ok); }
     .sel-live .lever { fill: none; stroke: var(--yaac-ok); stroke-linecap: round; stroke-linejoin: round; transition: d 0.35s ease; }
-    :host(.online) .block[data-type="SEL"] .glyph .main { opacity: 0; }
+    :host(.online) .block[data-type="SEL"] .glyph .main,
+    :host(.online) .block[data-type="SEL_DATA"] .glyph .main { opacity: 0; }
     .block.ref .ref-body { stroke-width: 1.5; stroke-linejoin: round; }
     .block.ref .ref-line { fill: none; stroke-width: 2; }
     .block.ref .ref-name { font: 600 12px var(--yaac-font, system-ui, sans-serif); text-anchor: middle; fill: var(--yaac-text); }
@@ -822,7 +823,7 @@ export class YaacCanvas extends LitElement {
             <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
         })}
-        ${b.type === "SEL" ? this.renderSelLive(b, entry, live, wired) : ""}
+        ${b.type === "SEL" || b.type === "SEL_DATA" ? this.renderSelLive(b, entry, live, wired) : ""}
         ${ports(b, entry).filter((p) => p.dir === "in").map((p) => {
           const src = wired.get(`${b.id}.${p.name}`);
           if (!src) return "";

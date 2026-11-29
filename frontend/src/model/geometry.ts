@@ -150,6 +150,10 @@ export function subtitle(b: BlockData): string {
   const e = b.params.entity_id || (b.type === "OUT_DATA" ? b.params.service : "");
   if (typeof e === "string" && e) return e.length > 26 ? `…${e.slice(-25)}` : e;
   const v = b.params.value;
+  if (v !== null && typeof v === "object") {
+    const s = JSON.stringify(v);
+    return s.length > 26 ? `${s.slice(0, 25)}…` : s;
+  }
   return v === undefined || v === null ? "" : String(v);
 }
 

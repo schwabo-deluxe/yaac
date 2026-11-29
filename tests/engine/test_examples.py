@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from custom_components.yaac.blocks import get_block_class
+from custom_components.yaac.blocks.base import N_INPUTS
 from custom_components.yaac.engine.composite import TypeDef, expand, validate_type
 from custom_components.yaac.engine.graph import Plan, validate
 
@@ -35,6 +36,8 @@ def test_example_is_valid_and_explained(path: Path) -> None:
         cls = get_block_class(b["type"])
         assert cls is not None
         known = set(cls.input_ports(b.get("params", {}))) | set(cls.params)
+        if cls.variadic:
+            known.add(N_INPUTS)
         assert set(b.get("params", {})) <= known, (b["id"], set(b["params"]) - known)
 
 

@@ -560,6 +560,44 @@
   "meta": {}
  },
  {
+  "type": "CONST_DATA",
+  "category": "io",
+  "symbol": "K",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "DATA constant: a dict or list (entered as JSON or YAML in the editor).",
+  "title": "Constant (data)",
+  "desc": "Delivers a fixed DATA value: a dict or list, entered as JSON or YAML, e.g. the data of a light scene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
+  "port_desc": {
+   "OUT": "Result",
+   "value": "Output value (JSON or YAML)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Konstante (Daten)",
+    "desc": "Liefert einen festen DATA-Wert: ein Dict oder eine Liste, eingegeben als JSON oder YAML, z. B. die Daten einer Lichtszene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
+    "port_desc": {
+     "OUT": "Ergebnis",
+     "value": "Ausgegebener Wert (JSON oder YAML)"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "value": {}
+  },
+  "input_defaults": {},
+  "meta": {
+   "value": {
+    "kind": "json",
+    "desc": "JSON or YAML value"
+   }
+  }
+ },
+ {
   "type": "COS",
   "category": "math_adv",
   "symbol": "COS",
@@ -2964,6 +3002,67 @@
   },
   "outputs": {
    "OUT": "REAL"
+  },
+  "params": {},
+  "input_defaults": {},
+  "meta": {},
+  "variadic": {
+   "min": 3,
+   "max": 9
+  }
+ },
+ {
+  "type": "SEL_DATA",
+  "category": "select",
+  "symbol": "SEL",
+  "color": "#9c27b0",
+  "retain": false,
+  "doc": "SEL for DATA values (dicts/lists), e.g. one scene per input.",
+  "title": "Selector (data)",
+  "desc": "OUT = DATA input number K (IN0, IN1, …), e.g. one scene per input; the scenes can be typed into the unwired inputs as JSON or YAML. K is rounded and limited to the existing inputs. Add more inputs with +.",
+  "port_desc": {
+   "K": "Index of the selected input (0 = IN0)",
+   "IN0": "Data at K = 0",
+   "IN1": "Data at K = 1",
+   "IN2": "Data at K = 2",
+   "IN3": "Data at K = 3",
+   "IN4": "Data at K = 4",
+   "IN5": "Data at K = 5",
+   "IN6": "Data at K = 6",
+   "IN7": "Data at K = 7",
+   "OUT": "Result"
+  },
+  "i18n": {
+   "de": {
+    "title": "Auswahl (Daten)",
+    "desc": "OUT = DATA-Eingang Nummer K (IN0, IN1, …), z. B. eine Szene pro Eingang; die Szenen lassen sich als JSON oder YAML direkt in die unverdrahteten Eingänge schreiben. K wird gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+    "port_desc": {
+     "K": "Index des gewählten Eingangs (0 = IN0)",
+     "IN0": "Daten bei K = 0",
+     "IN1": "Daten bei K = 1",
+     "IN2": "Daten bei K = 2",
+     "IN3": "Daten bei K = 3",
+     "IN4": "Daten bei K = 4",
+     "IN5": "Daten bei K = 5",
+     "IN6": "Daten bei K = 6",
+     "IN7": "Daten bei K = 7",
+     "OUT": "Ergebnis"
+    }
+   }
+  },
+  "inputs": {
+   "K": "REAL",
+   "IN0": "DATA",
+   "IN1": "DATA",
+   "IN2": "DATA",
+   "IN3": "DATA",
+   "IN4": "DATA",
+   "IN5": "DATA",
+   "IN6": "DATA",
+   "IN7": "DATA"
+  },
+  "outputs": {
+   "OUT": "DATA"
   },
   "params": {},
   "input_defaults": {},

@@ -1,0 +1,231 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_light_scenes",
+    "name": "Example: light scenes (data)",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -140,
+        "params": {
+          "width": 640
+        },
+        "comment": "How it works: each data constant on the left holds one light scene as the data of light.turn_on (edit it as JSON or YAML, e.g. rgb_color: [255, 120, 0] and brightness_pct: 35). The scene number (0 = off … 4 = colour wheel, e.g. from an input_number or a dashboard slider) picks one of them in the data selector. The Python block passes the scene on and turns the extra key cycle_s into a slowly rotating colour (hs_color); the action output calls light.turn_on with it whenever the data changes (brightness_pct 0 switches the light off). Needs \"Allow Python code blocks\" in the YAAC integration options. Replace the scene number entity and the light; writing to a real light needs the option \"Only write to *.yaac_test_* entities\" off."
+      },
+      {
+        "id": "scene",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 0,
+        "params": {
+          "entity_id": "input_number.yaac_test_scene"
+        },
+        "comment": "Scene number 0–4"
+      },
+      {
+        "id": "off",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 100,
+        "params": {
+          "value": {
+            "brightness_pct": 0
+          }
+        },
+        "comment": "0: Off"
+      },
+      {
+        "id": "read",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 180,
+        "params": {
+          "value": {
+            "color_temp_kelvin": 4000,
+            "brightness_pct": 90
+          }
+        },
+        "comment": "1: Reading"
+      },
+      {
+        "id": "cosy",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 260,
+        "params": {
+          "value": {
+            "rgb_color": [
+              255,
+              120,
+              0
+            ],
+            "brightness_pct": 35
+          }
+        },
+        "comment": "2: Cosy"
+      },
+      {
+        "id": "movie",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 340,
+        "params": {
+          "value": {
+            "rgb_color": [
+              40,
+              60,
+              255
+            ],
+            "brightness_pct": 8
+          }
+        },
+        "comment": "3: Movie"
+      },
+      {
+        "id": "wheel",
+        "type": "CONST_DATA",
+        "x": 40,
+        "y": 420,
+        "params": {
+          "value": {
+            "cycle_s": 120,
+            "brightness_pct": 60
+          }
+        },
+        "comment": "4: Colour wheel"
+      },
+      {
+        "id": "sel",
+        "type": "SEL_DATA",
+        "x": 280,
+        "y": 0,
+        "params": {
+          "n_inputs": 6
+        },
+        "comment": "Selected scene"
+      },
+      {
+        "id": "fx",
+        "type": "PY",
+        "x": 480,
+        "y": 0,
+        "comment": "Scene → light data (colour wheel)",
+        "params": {
+          "code": "# scene = the selected scene (dict). \"cycle_s\" is no light setting: it turns\n# the scene into a colour wheel with one round in cycle_s seconds.\nd = dict(scene)\ncycle = d.pop(\"cycle_s\", 0)\nif cycle:\n    steps = 36  # 10 degrees per step\n    step = int(now // (cycle / steps)) % steps\n    d[\"hs_color\"] = [step * 10, 100]\n    wake(cycle / steps)\ndata = d\n",
+          "ports": {
+            "in": [
+              {
+                "name": "scene",
+                "type": "DATA"
+              }
+            ],
+            "out": [
+              {
+                "name": "data",
+                "type": "DATA"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "lamp",
+        "type": "OUT_DATA",
+        "x": 700,
+        "y": 0,
+        "params": {
+          "entity_id": "light.yaac_test_lamp",
+          "service": "light.turn_on",
+          "min_interval_s": 1
+        },
+        "comment": "light.turn_on with the scene"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "scene",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "K"
+        ]
+      },
+      {
+        "from": [
+          "off",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN0"
+        ]
+      },
+      {
+        "from": [
+          "read",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "cosy",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "movie",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN3"
+        ]
+      },
+      {
+        "from": [
+          "wheel",
+          "OUT"
+        ],
+        "to": [
+          "sel",
+          "IN4"
+        ]
+      },
+      {
+        "from": [
+          "sel",
+          "OUT"
+        ],
+        "to": [
+          "fx",
+          "scene"
+        ]
+      },
+      {
+        "from": [
+          "fx",
+          "data"
+        ],
+        "to": [
+          "lamp",
+          "IN"
+        ]
+      }
+    ]
+  }
+}

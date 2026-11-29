@@ -124,6 +124,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Delivers a fixed truth value.",
         "ports": {"value": "Output value (on/off)"},
     },
+    "CONST_DATA": {
+        "title": "Constant (data)",
+        "text": "Delivers a fixed DATA value: a dict or list, entered as JSON or YAML, e.g. "
+        "the data of a light scene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
+        "ports": {"value": "Output value (JSON or YAML)"},
+    },
     "IN_REAL": {
         "title": "Number input",
         "text": "Reads a number from an entity (e.g. a temperature). "
@@ -555,6 +561,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "K": "Index of the selected input (0 = IN0); connect a binary value via B→R",
             **{f"IN{i}": f"Value at K = {i}" for i in range(8)},
+        },
+    },
+    "SEL_DATA": {
+        "title": "Selector (data)",
+        "text": "OUT = DATA input number K (IN0, IN1, …), e.g. one scene per input; the scenes "
+        "can be typed into the unwired inputs as JSON or YAML. K is rounded and limited to the "
+        "existing inputs. Add more inputs with +.",
+        "ports": {
+            "K": "Index of the selected input (0 = IN0)",
+            **{f"IN{i}": f"Data at K = {i}" for i in range(8)},
         },
     },
 }

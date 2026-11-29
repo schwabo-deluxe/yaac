@@ -1,6 +1,7 @@
 /** Generic parameter editing from catalog metadata: fields, parsing, constants, commands. Pure, no DOM. */
 
 import { t } from "../i18n";
+import { parseData } from "./data-text";
 import type { Command, PlanModel } from "./plan-model";
 import { inputCount, inputsOf } from "./geometry";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ParamMeta, type PlanData, type PortType, type Value, type ExposeMeta, type HandEntry } from "./types";
@@ -45,6 +46,7 @@ function constantKind(type: PortType): FieldKind {
 function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kind" | "type"> {
   if (meta.kind === "entity" || key === "entity_id") return { kind: "entity" };
   if (meta.options?.length) return { kind: "choice" };
+  if (meta.kind === "json" || (def !== null && typeof def === "object")) return { kind: "json", type: "DATA" };
   if (typeof def === "boolean") return { kind: "bool", type: "BOOL" };
   if (typeof def === "number") return { kind: "number", type: "REAL" };
   if (def === null) return { kind: "optional" };
@@ -103,11 +105,9 @@ export function parseField(f: ParamField, raw: string | boolean): Parsed {
   else if (f.kind === "json") {
     const s = String(raw).trim();
     if (!s) return { ok: true, value: undefined };
-    try {
-      value = JSON.parse(s) as Value;
-    } catch {
-      return { ok: false, error: t("Not valid JSON") };
-    }
+    const parsed = parseData(s);
+    if (!parsed.ok) return { ok: false, error: t("Not valid JSON or YAML") };
+    value = parsed.value;
     if (JSON.stringify(value) === JSON.stringify(f.default)) return { ok: true, value: undefined };
   }
   else if (f.kind === "choice") {

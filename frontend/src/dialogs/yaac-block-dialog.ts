@@ -6,6 +6,7 @@ import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
+import { dataText, loadYaml } from "../model/data-text";
 import { isInstance } from "../model/block-types";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
@@ -124,12 +125,21 @@ export class YaacBlockDialog extends YaacDialogBase {
       const has = Object.prototype.hasOwnProperty.call(p, f.key);
       const v = has ? p[f.key] : f.default;
       if (f.kind === "bool") raw[f.key] = !!v;
-      else if (f.kind === "json") raw[f.key] = has ? JSON.stringify(v) : "";
+      else if (f.kind === "json") raw[f.key] = has ? dataText(v) : "";
       else if (f.kind === "optional") raw[f.key] = v === null || v === undefined ? "" : f.type === "BOOL" ? String(!!v) : formatValue(v);
       else if (f.kind === "number") raw[f.key] = has ? formatValue(v) : "";
       else raw[f.key] = String(v ?? "");
     }
     this.raw = raw;
+    const json = this.fields.filter((f) => f.kind === "json" && Object.prototype.hasOwnProperty.call(p, f.key));
+    if (json.length)
+      void loadYaml().then(() => {
+        // show dicts as YAML once the parser is there (only fields the user has not edited yet)
+        const next = { ...this.raw };
+        for (const f of json) if (next[f.key] === JSON.stringify(p[f.key])) next[f.key] = dataText(p[f.key]);
+        this.raw = next;
+      });
+    else if (this.fields.some((f) => f.kind === "json")) void loadYaml();
     this.comment = this.block.comment ?? "";
     this.blockId = this.block.id;
     this.expose = structuredClone(this.block.expose ?? {});
@@ -302,7 +312,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const placeholder =
       f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" || f.kind === "json" ? t("Default {value}", { value: formatValue(f.default) }) : "";
     if (f.kind === "json")
-      return html`<textarea rows="2" spellcheck="false" class=${error ? "bad" : ""} .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder}
+      return html`<textarea rows=${Math.min(10, Math.max(2, String(v).split("\n").length + 1))} spellcheck="false" class=${error ? "bad" : ""} .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder}
         ?disabled=${disabled} @input=${text}></textarea>`;
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${error ? "bad" : ""} inputmode=${f.kind === "text" ? "text" : "decimal"}
       .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} />`;
@@ -316,7 +326,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}
         ${f.desc || f.type === "DATA" || f.type === "TEXT"
-          ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON value, e.g. [1, 2]") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
+          ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON or YAML value, e.g. brightness_pct: 40") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
           : nothing}
       </div>
     </div>`;

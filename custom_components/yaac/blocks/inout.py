@@ -37,6 +37,26 @@ class ConstBool(Block):
         return {"OUT": bool(self.p["value"])}
 
 
+@register("CONST_DATA", "io", "K")
+class ConstData(Block):
+    """DATA constant: a dict or list (entered as JSON or YAML in the editor)."""
+
+    outputs = {"OUT": PortType.DATA}
+    params: ClassVar[dict[str, Any]] = {"value": {}}
+    meta = {"value": {"kind": "json", "desc": "JSON or YAML value"}}
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        try:
+            coerce(PortType.DATA, params.get("value"))
+        except (TypeError, ValueError) as err:
+            return [f"value: {err}"]
+        return []
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        return {"OUT": coerce(PortType.DATA, self.p["value"])}
+
+
 class _In(Block):
     """External input; the runtime sets ``value`` (None = invalid/unavailable)."""
 

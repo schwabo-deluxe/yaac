@@ -130,3 +130,102 @@ def test_missing_action_is_a_warning_and_a_failed_write() -> None:
     assert "o: no action" in mgr.get("p").warnings
     assert io.writes == []
     assert "no action" in mgr.log.query(kind="write_failed")[-1]["text"]
+
+
+READ = {"color_temp_kelvin": 4000, "brightness_pct": 90}
+COSY = {"rgb_color": [255, 120, 0], "brightness_pct": 35}
+
+
+def scene_plan() -> dict[str, Any]:
+    return {
+        "id": "s",
+        "name": "Scenes",
+        "enabled": True,
+        "blocks": [
+            {"id": "k", "type": "IN_REAL", "params": {"entity_id": SRC}},
+            {"id": "c", "type": "CONST_DATA", "params": {"value": COSY}},
+            {
+                "id": "sel",
+                "type": "SEL_DATA",
+                "params": {"n_inputs": 5, "IN0": {"brightness_pct": 0}, "IN1": READ},
+            },
+            {
+                "id": "o",
+                "type": "OUT_DATA",
+                "params": {"entity_id": LIGHT, "service": "light.turn_on"},
+            },
+        ],
+        "wires": [
+            {"from": ["k", "OUT"], "to": ["sel", "K"]},
+            {"from": ["c", "OUT"], "to": ["sel", "IN2"]},
+            {"from": ["sel", "OUT"], "to": ["o", "IN"]},
+        ],
+    }
+
+
+def test_scenes_from_data_constants_and_selector() -> None:
+    from custom_components.yaac.engine.graph import Plan, validate
+
+    assert validate(Plan.from_dict(scene_plan())) == []
+    clock, io = FakeClock(), FakeIO()
+    mgr = Manager(clock, io)
+    mgr.load([scene_plan()])
+    io.states[SRC] = "1"
+    mgr.start()
+    assert io.writes == [(LIGHT, "light.turn_on", READ)]
+    io.set(SRC, "2")  # wired CONST_DATA
+    io.set(SRC, "1.8")  # rounds to the same scene: no new call
+    io.set(SRC, "7")  # clamped to the last input: type default {} (unwired, no constant)
+    io.set(SRC, "0")
+    assert [w[2] for w in io.writes] == [READ, COSY, {}, {"brightness_pct": 0}]
+    assert mgr.get("s").warnings == []
+
+
+def test_data_constants_are_checked() -> None:
+    from custom_components.yaac.engine.graph import Plan, validate
+
+    bad = scene_plan()
+    bad["blocks"][1]["params"]["value"] = {"x": float("nan")}
+    bad["blocks"][2]["params"]["IN1"] = {"y": float("inf")}
+    errors = validate(Plan.from_dict(bad))
+    assert any("'c'" in e and "value" in e for e in errors), errors
+    assert any("'sel'" in e and "IN1" in e for e in errors), errors
+
+
+def test_light_scenes_example() -> None:
+    import json
+    from pathlib import Path
+
+    raw = json.loads(
+        (Path(__file__).parents[2] / "examples" / "light_scenes.json").read_text(encoding="utf-8")
+    )
+    data = {**raw["plan"], "enabled": True}
+    num, lamp = "input_number.yaac_test_scene", "light.yaac_test_lamp"
+    clock, io = FakeClock(), FakeIO()
+    mgr = Manager(clock, io, policy=CodePolicy(code=True))
+    mgr.load([data])
+    io.states[num] = "2"
+    mgr.start()
+    assert mgr.get("example_light_scenes").warnings == []
+    assert io.writes == [
+        (lamp, "light.turn_on", {"rgb_color": [255, 120, 0], "brightness_pct": 35})
+    ]
+    io.set(num, "1")  # min_interval_s 1: a fast slider sends only its last scene
+    assert len(io.writes) == 1
+    clock.advance(1)
+    assert io.writes[-1][2] == {"color_temp_kelvin": 4000, "brightness_pct": 90}
+    io.set(num, "4")  # colour wheel: 120 s per round, a step of 10 degrees every 3.33 s
+    clock.advance(1)
+    first = io.writes[-1][2]
+    assert first["brightness_pct"] == 60 and "cycle_s" not in first and first["hs_color"][1] == 100
+    clock.advance(120 / 36 + 0.01)
+    second = io.writes[-1][2]
+    assert (second["hs_color"][0] - first["hs_color"][0]) % 360 == 10
+    clock.advance(120)  # once around: every hue in steps of 10 degrees
+    assert {w[2]["hs_color"][0] for w in io.writes if "hs_color" in w[2]} == set(range(0, 360, 10))
+    io.set(num, "0")
+    clock.advance(1)
+    assert io.writes[-1][2] == {"brightness_pct": 0}
+    n = len(io.writes)
+    clock.advance(60)  # the pending wake-up sends nothing new: same scene data
+    assert len(io.writes) == n

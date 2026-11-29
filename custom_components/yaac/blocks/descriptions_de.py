@@ -118,6 +118,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Liefert einen festen Wahrheitswert.",
         "ports": {"value": "Ausgegebener Wert (an/aus)"},
     },
+    "CONST_DATA": {
+        "title": "Konstante (Daten)",
+        "text": "Liefert einen festen DATA-Wert: ein Dict oder eine Liste, eingegeben als JSON oder YAML, "
+        "z. B. die Daten einer Lichtszene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
+        "ports": {"value": "Ausgegebener Wert (JSON oder YAML)"},
+    },
     "IN_REAL": {
         "title": "Eingang Zahl",
         "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
@@ -550,6 +556,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
             **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},
+        },
+    },
+    "SEL_DATA": {
+        "title": "Auswahl (Daten)",
+        "text": "OUT = DATA-Eingang Nummer K (IN0, IN1, …), z. B. eine Szene pro Eingang; die Szenen "
+        "lassen sich als JSON oder YAML direkt in die unverdrahteten Eingänge schreiben. K wird "
+        "gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+        "ports": {
+            "K": "Index des gewählten Eingangs (0 = IN0)",
+            **{f"IN{i}": f"Daten bei K = {i}" for i in range(8)},
         },
     },
 }
