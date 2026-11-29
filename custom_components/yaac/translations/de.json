@@ -19,14 +19,28 @@
           "expose_device": "Veröffentlichte Entitäten gruppieren",
           "diagnostics_plans": "Vollständige Pläne in die Diagnose aufnehmen",
           "event_log_entries": "Ereignisprotokoll: maximale Einträge",
-          "event_log_mb": "Ereignisprotokoll: maximale Größe (MB)"
+          "event_log_mb": "Ereignisprotokoll: maximale Größe (MB)",
+          "allow_code": "Python-Code-Bausteine erlauben",
+          "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
           "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert.",
           "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne und Bausteintypen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl und das Ereignisprotokoll.",
           "event_log_entries": "Die ältesten Einträge werden gelöscht, wenn das Ereignisprotokoll mehr Einträge enthält (100 bis 50.000). Änderungen gelten sofort, die Pläne laufen weiter.",
-          "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert."
+          "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert.",
+          "allow_code": "Pläne mit Python-Code-Bausteinen (PY) starten nur, wenn dies an ist. Aus: solche Pläne lassen sich weiter bearbeiten und speichern. Der Code läuft in Home Assistant; die Grenzen (Zeit, Schleifendurchläufe, kein import) verhindern Versehen, sind aber keine Sandbox.",
+          "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite."
+        }
+      },
+      "imports": {
+        "title": "Importe in Python-Bausteinen erlauben?",
+        "description": "Mit Importen läuft der Code jedes Python-Bausteins mit allen Rechten von Home Assistant: er kann Dateien lesen und schreiben (auch deine Konfiguration und Secrets), auf das Netzwerk zugreifen und jeden Teil von Home Assistant aufrufen. Ein blockierender Aufruf (z. B. eine langsame Netzwerkanfrage oder time.sleep) friert Home Assistant ein, bis er zurückkehrt; die Zeitgrenze bemerkt das erst danach. Die Prüfungen von YAAC sind keine Sandbox. Schalte dies nur ein, wenn du allen Code in deinen Plänen und Bausteintypen selbst schreibst oder vollständig verstehst.",
+        "data": {
+          "confirm": "Ich verstehe die Risiken und möchte Importe erlauben"
+        },
+        "data_description": {
+          "confirm": "Nicht angehakt: die übrigen Optionen werden gespeichert und Importe bleiben aus."
         }
       }
     }

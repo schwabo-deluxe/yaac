@@ -102,13 +102,14 @@ class SolarTemp(Block):
     handles_invalid = True
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        t, rad = inp.get("IN"), inp.get("RAD")
+        t: Any = inp.get("IN")
+        rad: Any = inp.get("RAD")
         if t is None:
             return {"OUT": None}
         if rad is None:
             return {"OUT": t}
-        k = inp.get("K")
-        lim = inp.get("MAX")
+        k: Any = inp.get("K")
+        lim: Any = inp.get("MAX")
         off = float(k if k is not None else 0.0125) * max(float(rad), 0.0)
         if lim is not None and float(lim) > 0:
             off = min(off, float(lim))

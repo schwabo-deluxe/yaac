@@ -13,7 +13,7 @@ from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
 from .graph import Plan, check, topo_sort
-from .types import Value, coerce, default_for
+from .types import CodePolicy, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
 MAX_WAVES = 1000
@@ -29,6 +29,14 @@ STATE_KEY = "__state"
 
 class EngineError(Exception):
     """Runtime failure (e.g. non-converging feedback)."""
+
+
+def _coerce(ptype: Any, value: Any) -> Value:
+    """Coerce a value given from outside (force/hand); a bad one is an EngineError."""
+    try:
+        return coerce(ptype, value)
+    except (TypeError, ValueError, OverflowError) as err:
+        raise EngineError(f"bad value {value!r} for a {ptype} output: {err}") from err
 
 
 class LoadStats:
@@ -91,17 +99,22 @@ class Runtime:
         on_error: ErrorCallback | None = None,
         on_state: Callable[[str, Any], None] | None = None,
         on_block_error: Callable[[str, str], None] | None = None,
+        policy: CodePolicy | None = None,
     ) -> None:
         """``on_error`` receives an EngineError raised from a timer; the runtime is stopped.
 
         ``on_state(block_id, state)`` fires when the state of a retained block changes,
         ``on_block_error(block_id, text)`` when a block's status turns to error.
+        ``policy``: what code blocks may do; by default a plan with code blocks is refused.
         """
+        self.policy = policy if policy is not None else CodePolicy()
+        #: text of the last failure per block in status error (online view)
+        self.errors: dict[str, str] = {}
         self._on_block_error = on_block_error
         #: what started the current evaluation (``timer:<block>``, ``cycle`` or whatever the
         #: caller set before feeding a value: the manager sets entity, hand, force, ...)
         self.trigger = ""
-        check(plan)
+        check(plan, self.policy)
         self._on_state = on_state
         self._last_state: dict[str, Any] = {}
         self._no_retain = {b.id for b in plan.blocks if not b.retain}
@@ -139,6 +152,7 @@ class Runtime:
             bid = spec.id
             block = cls(bid, spec.params, self._scheduler_for(bid))
             block.clock = self.clock
+            block.policy = self.policy
             self.blocks[bid] = block
             consts: dict[str, Value] = {}
             for port, ptype in block.in_ports.items():
@@ -146,8 +160,8 @@ class Runtime:
                 consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
             self._consts[bid] = consts
             for port, h in spec.hand.items():
-                if h.get("on") and port in cls.outputs:
-                    self._hand[(bid, port)] = coerce(cls.outputs[port], h.get("value"))
+                if h.get("on") and port in block.out_ports:
+                    self._hand[(bid, port)] = coerce(block.out_ports[port], h.get("value"))
             self._neg[bid] = set(spec.neg)
             self.status[bid] = "ok"
         edges: list[tuple[str, str]] = []
@@ -190,9 +204,9 @@ class Runtime:
     def force(self, block_id: str, port: str, value: Any) -> None:
         """Hold an output at ``value`` until ``release``; the block keeps computing."""
         block = self.blocks.get(block_id)
-        if block is None or port not in type(block).outputs:
+        if block is None or port not in block.out_ports:
             raise EngineError(f"{block_id}.{port} is not an output")
-        self._forces[(block_id, port)] = coerce(type(block).outputs[port], value)
+        self._forces[(block_id, port)] = _coerce(block.out_ports[port], value)
         self._run({block_id})
 
     def release(self, block_id: str, port: str | None = None) -> None:
@@ -206,10 +220,10 @@ class Runtime:
     def set_hand(self, block_id: str, port: str, value: Any, on: bool) -> None:
         """Switch manual mode of an output (persisted by the manager, not here)."""
         block = self.blocks.get(block_id)
-        if block is None or port not in type(block).outputs:
+        if block is None or port not in block.out_ports:
             raise EngineError(f"{block_id}.{port} is not an output")
         if on:
-            self._hand[(block_id, port)] = coerce(type(block).outputs[port], value)
+            self._hand[(block_id, port)] = _coerce(block.out_ports[port], value)
         else:
             self._hand.pop((block_id, port), None)
         self._run({block_id})
@@ -224,8 +238,8 @@ class Runtime:
             raise EngineError(f"unknown block {block_id}")
         cls = type(block)
         new_p = {**cls.params, **params}
-        if cls.input_ports(new_p) != block.in_ports:
-            raise EngineError(f"{block_id}: inputs change, restart needed")
+        if cls.input_ports(new_p) != block.in_ports or cls.output_ports(new_p) != block.out_ports:
+            raise EngineError(f"{block_id}: ports change, restart needed")
         block.p = new_p
         consts: dict[str, Value] = {}
         for port, ptype in block.in_ports.items():
@@ -336,19 +350,27 @@ class Runtime:
         now = self.clock.now()
         dt = now - self._last_exec.get(bid, now)
         self._last_exec[bid] = now
-        invalid: dict[str, Value] = {p: None for p in cls.outputs}
+        invalid: dict[str, Value] = {p: None for p in block.out_ports}
         if not cls.handles_invalid and any(v is None for v in inp.values()):
             self.status[bid] = "invalid"
+            if self.errors:
+                self.errors.pop(bid, None)
             return invalid
         try:
             raw = block.execute(inp, dt)
+            out = {p: coerce(t, raw.get(p)) for p, t in block.out_ports.items()}
         except Exception as err:
-            _LOGGER.exception("block %s (%s) failed", bid, cls.type_name)
-            if self.status.get(bid) != "error" and self._on_block_error is not None:
-                self._on_block_error(bid, f"{type(err).__name__}: {err}")
+            text = block.error() or f"{type(err).__name__}: {err}"
+            if self.status.get(bid) != "error":
+                # logged when the block turns to error, not on every execution
+                _LOGGER.exception("block %s (%s) failed", bid, cls.type_name)
+                if self._on_block_error is not None:
+                    self._on_block_error(bid, text)
             self.status[bid] = "error"
+            self.errors[bid] = text
             return invalid
-        out = {p: coerce(t, raw.get(p)) for p, t in cls.outputs.items()}
+        if self.errors:
+            self.errors.pop(bid, None)
         if self.retains(bid):
             st = block.get_state()
             if self._last_state.get(bid) != st:

@@ -28,11 +28,11 @@ from .composite import (
     validate_type,
 )
 from .eventlog import EventLog
-from .graph import BlockSpec, Plan, ValidationError, check, migrate
+from .graph import CODE_DISABLED, BlockSpec, Plan, ValidationError, check, migrate
 from .io import OutputGate, is_test_entity
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
-from .types import PortType, Value, coerce
+from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -137,10 +137,15 @@ class Manager:
         on_retain: Callable[[], None] | None = None,
         on_types: Callable[[], None] | None = None,
         log: EventLog | None = None,
+        policy: CodePolicy | None = None,
     ) -> None:
         """``on_retain`` fires when a retained block state changed (persist ``retained``),
-        ``on_types`` when the block types changed (persist ``dump_types()``)."""
+        ``on_types`` when the block types changed (persist ``dump_types()``).
+
+        ``policy``: whether Python code blocks may run (and import); default: they may not.
+        Plans with code blocks can still be saved, but not started or enabled then."""
         self.clock = clock
+        self.policy = policy if policy is not None else CodePolicy()
         #: what YAAC switched, when and why
         self.log = log if log is not None else EventLog(lambda: wall(clock))
         self.on_types = on_types
@@ -278,6 +283,7 @@ class Manager:
             on_error=lambda err: self._fail(state, err),
             on_state=lambda bid, st: self._on_state(state.id, bid, st),
             on_block_error=lambda bid, text: self._block_error(state, bid, text),
+            policy=self.policy,
         )
         state.runtime = rt
         state.warnings = self._warnings(plan)
@@ -650,7 +656,7 @@ class Manager:
             plan.rev = rev + 1
         else:
             plan.rev, plan.enabled = 1, False  # new plans always start disabled
-        check(self.expand(plan).flat)
+        check(self.expand(plan).flat, self.save_policy)
         self._check_refs(plan)
         if old is not None:
             self._stop_plan(old)
@@ -660,6 +666,20 @@ class Manager:
         self._start_plan(state)
         self._changed(state)
         return state
+
+    @property
+    def save_policy(self) -> CodePolicy:
+        """Saving checks code blocks against the import option, running them is checked
+        against the code option too (a plan with code can be stored while code is off)."""
+        return CodePolicy(code=True, imports=self.policy.imports)
+
+    def has_code(self, plan: Plan) -> bool:
+        """Whether ``plan`` contains a code block (also inside a block type)."""
+        try:
+            blocks = self.expand(plan).flat.blocks
+        except ValidationError:
+            blocks = plan.blocks
+        return any(getattr(get_block_class(b.type), "is_code", False) for b in blocks)
 
     def delete(self, plan_id: str) -> None:
         state = self.get(plan_id)
@@ -675,6 +695,8 @@ class Manager:
         state = self.get(plan_id)
         if state.plan is None:
             raise ValidationError([state.error or "plan is broken"])
+        if enabled and not self.policy.code and self.has_code(state.plan):
+            raise ValidationError([CODE_DISABLED])
         state.plan.enabled = enabled
         state.data["enabled"] = enabled
         if enabled:
@@ -826,7 +848,7 @@ class Manager:
             else:
                 rt.force(block_id, port, value)
         except EngineError as err:
-            if block_id in rt.blocks and port in type(rt.blocks[block_id]).outputs:
+            if block_id in rt.blocks and port in rt.blocks[block_id].out_ports:
                 self._fail(self.plans[plan_id], err)
             raise
         new = rt.forces.get((block_id, port))
@@ -859,13 +881,18 @@ class Manager:
         h = dict(before)
         if on is not None:
             h["on"] = on
-        if value is not ...:
-            h["value"] = coerce(ptype, value)
+        try:
+            if value is not ...:
+                h["value"] = coerce(ptype, value)
+            if h["on"] and h["value"] is None:
+                current = self.value(plan_id, block_id, port)
+                h["value"] = coerce(ptype, current if current is not None else default_for(ptype))
+        except (TypeError, ValueError, OverflowError) as err:
+            raise ValidationError([f"{block_id}.{port}: bad value: {err}"]) from err
         if ha is not None:
+            if ha and ptype not in SCALAR_TYPES:
+                raise ValidationError([f"{block_id}.{port}: no manual control in Home Assistant"])
             h["ha"] = ha
-        if h["on"] and h["value"] is None:
-            current = self.value(plan_id, block_id, port)
-            h["value"] = coerce(ptype, current if current is not None else 0)
         if not h["on"] and not h["ha"]:
             spec.hand.pop(port, None)
         else:
@@ -937,7 +964,7 @@ class Manager:
             return self.save(data, rev), False
         plan = Plan.from_dict(migrate(data))
         flat = self.expand(plan)
-        check(flat.flat)
+        check(flat.flat, self.save_policy)
         spec = next(b for b in plan.blocks if b.id == block_id)
         rt.trigger = "tune"
         if params_changed:
@@ -946,7 +973,7 @@ class Manager:
             except EngineError:
                 return self.save(data, rev), False
         before, after = old.get("hand") or {}, raw.get("hand") or {}
-        for port in type(block).outputs:
+        for port in block.out_ports:
             if before.get(port) == after.get(port):
                 continue
             h = spec.hand.get(port)
@@ -1057,7 +1084,7 @@ class Manager:
             t = self.types.get(type_of(spec))
             return None if t is None else interface(t)[0].outputs
         cls = get_block_class(spec.type)
-        return None if cls is None else dict(cls.outputs)
+        return None if cls is None else dict(cls.output_ports(spec.params))
 
     def compute_load(self) -> dict[str, Any]:
         """Compute load of every running plan and the sum (``cpu_pct`` of one core)."""
@@ -1083,12 +1110,14 @@ class Manager:
             "forces": {},
             "hands": {},
             "timers": {},
+            "errors": {},
             "load": None,
         }
         if rt is not None:
             out["load"] = rt.load.as_dict()
             out["values"] = {f"{b}.{p}": v for (b, p), v in rt.values.items()}
             out["blocks"] = dict(rt.status)
+            out["errors"] = dict(rt.errors)
             out["forces"] = {f"{b}.{p}": v for (b, p), v in rt.forces.items()}
             out["hands"] = {f"{b}.{p}": v for (b, p), v in rt.hands.items()}
             out["timers"] = {
@@ -1115,6 +1144,9 @@ def _instance_aliases(out: dict[str, Any], flat: Expansion) -> None:
         prev = worst.get(owner, "ok")
         worst[owner] = min(prev, status, key=_STATUS_ORDER.index)
     out["blocks"].update(worst)
+    for bid, text in list(out["errors"].items()):
+        if SEP in bid:
+            out["errors"].setdefault(Expansion.owner(bid), text)
 
 
 def _plan_errors(plan: Plan, types: dict[str, TypeDef]) -> list[str]:

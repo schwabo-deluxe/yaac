@@ -443,6 +443,23 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "cycle_s": "Rechentakt in Sekunden",
         },
     },
+    # -- code -----------------------------------------------------------------
+    "PY": {
+        "title": "Python-Code",
+        "text": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). "
+        "Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. "
+        "Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), "
+        "wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption "
+        '"Python-Code-Bausteine erlauben" an ist; import braucht "Importe in Python-Bausteinen erlauben". '
+        "Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), "
+        "100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. "
+        "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant.",
+        "ports": {
+            "code": "Das Python-Programm",
+            "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",
+            "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe, Länge, Anschlüsse)",
+        },
+    },
     # -- select ---------------------------------------------------------------
     "MOVE": {
         "title": "Übernehmen (Speicher)",

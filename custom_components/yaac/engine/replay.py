@@ -20,7 +20,7 @@ from .graph import Plan
 from .io import OutputGate
 from .runtime import EngineError, Runtime
 from .series import HOUR, hourly_means
-from .types import Value
+from .types import CodePolicy, Value
 
 Sample = tuple[float, Any]
 
@@ -70,7 +70,8 @@ class _Recorder:
 
     def snapshot(self, values: Mapping[tuple[str, str], Value]) -> None:
         for (bid, port), value in values.items():
-            self.put(f"{bid}.{port}", value)
+            if not isinstance(value, str | dict | list):  # TEXT/DATA are not charted
+                self.put(f"{bid}.{port}", value)
 
 
 def _writer(clock: FakeClock, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
@@ -88,8 +89,11 @@ def replay(
     inputs: Mapping[str, Iterable[Sample]],
     t0: float,
     t1: float,
+    policy: CodePolicy | None = None,
 ) -> ReplayResult:
-    """Run ``plan`` from ``t0`` to ``t1`` (seconds) on the given input series."""
+    """Run ``plan`` from ``t0`` to ``t1`` (seconds) on the given input series.
+
+    ``policy``: whether code blocks may run (default: a plan with code blocks is refused)."""
     if t1 <= t0:
         raise ValueError("t1 must be after t0")
     if t1 - t0 > MAX_SPAN:
@@ -106,7 +110,7 @@ def replay(
         if gate is not None:
             gate.update(value)
 
-    rt = Runtime(plan, clock, on_output=on_output)
+    rt = Runtime(plan, clock, on_output=on_output, policy=policy)
     gates: dict[str, OutputGate] = {}
     for spec in plan.blocks:
         block = rt.blocks[spec.id]

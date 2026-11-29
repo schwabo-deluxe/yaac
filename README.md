@@ -119,6 +119,31 @@ Each write also shows up in the Home Assistant **logbook**: "YAAC: plan "Living"
 
 **Console in the panel:** the button at the top right of the canvas opens the console with two tabs. *Events* shows the event log live (newest first), filtered by plan, entity and kind; *Pause* holds new entries back (and counts them) until you resume, *Clear* empties the log. Clicking an entry opens its plan and selects the block (for a block inside a block type, the instance). *Home Assistant log* lists the warnings and errors of the HA log that name an entity of the open plan; while there are unread ones the button turns into a warning sign. The plan list of the websocket API (`yaac/plans/list`) includes the write counters of each plan; the log itself is available as `yaac/log/get`, `yaac/log/subscribe` (backlog, then batches of new entries) and `yaac/log/clear` (admin only, like all YAAC commands).
 
+## Python code blocks
+
+The block **PY** (library → Code) holds a few lines of Python with its own inputs and outputs. Each port has a name (a Python identifier) and a type: BOOL, REAL, INT, TEXT (a string) or DATA (JSON-like: dicts and lists of strings, numbers, booleans and `None`, nested). TEXT and DATA values are limited to 16 KB (as JSON) and only connect to TEXT/DATA ports of other code blocks; they cannot be exposed to Home Assistant.
+
+```python
+# inputs: temp (REAL), window (BOOL)   outputs: heat (BOOL), info (TEXT)
+vals = state.setdefault("last", [])
+vals.append(temp)
+del vals[:-10]                          # mean of the last 10 values
+mean = sum(vals) / len(vals)
+heat = mean < 20.5 and not window
+info = f"mean {mean:.1f} °C"
+```
+
+- Inputs and outputs are variables of the same name. An output the code does not assign keeps its last value.
+- Also available: `state` (a dict that survives restarts, JSON values only), `dt` (seconds since the last run), `now` (epoch seconds of the engine clock, so the backtest is reproducible), `wake(seconds)` (run again later, at least 0.1 s), `log(...)`/`print(...)` (HA log, info level, at most 10 lines per run) and `math`.
+- The full language is allowed: `def`, `class`, `lambda`, `try`/`except`, `for`/`while`, comprehensions. Without the import option `import`, names and attributes with double underscores (`__class__`) and `str.format` are refused, and only safe builtins exist (no `open`, `eval`, `exec`, `getattr`, `globals`).
+- **What an invalid input does** is set per input: *skip* (default; the code does not run and the outputs are invalid, like other blocks), *none* (the code runs with `None`), *last* (the last valid value, `None` if there was none) or *default* (a configured value).
+- **Limits** (defaults; each block can deviate after a confirmation in the editor, within the hard maxima in brackets): 20 ms per run (1000), 3 runs in a row over that time (100) or a single run over 200 ms (5000) switch the block off until the plan is restarted, 100 000 loop iterations and function calls per run (10 000 000), 4000 characters (50 000), 8 inputs and 8 outputs (32 each).
+- An exception in the code puts the block into status error with the line and message (shown in the online view, logged once), its outputs become invalid and the plan keeps running. A syntax error or a refused construct is reported with its line when the plan is saved.
+
+**Integration options:** code blocks only run when **Allow Python code blocks** is on (off by default). While it is off, plans with code blocks can be edited, saved, exported and imported, but not enabled or started (validation error). **Allow imports in Python blocks (advanced)** additionally allows `import` and double-underscore attributes; turning it on asks for an explicit confirmation.
+
+**Safety, honestly:** the code runs inside the Home Assistant process with its rights. The checks and limits prevent accidents (an endless loop, slow code, a typo that reaches into Python internals); they are **not a sandbox**, CPython cannot be sandboxed reliably. With imports the code can read and write any file (including `secrets.yaml`), use the network and call anything in Home Assistant, and a blocking call (a slow network request, `time.sleep`) freezes Home Assistant until it returns; the time limit only notices it afterwards. Even without imports a single slow expression (`10 ** 10 ** 8`) blocks until it is done. The panel and the websocket API are for administrators only, and an administrator can install arbitrary code anyway; the new risk is foreign code in imported plans, snippets and block types: read the code before you enable such a plan.
+
 ## Diagnostics
 
 **Settings → Devices & services → YAAC → ⋮ → Download diagnostics** creates a file for bug reports: YAAC version, options, per plan its status, error, revision, block count per type, write counters and last working revision, the block types and where they are used, the compute load, open repair issues, the write counters and the last 200 event log entries. The plans themselves (blocks, wires, entity ids, comments) are only included when the integration option **Include full plans in diagnostics** is on (off by default; changing it does not restart the plans). YAAC stores no passwords or tokens; the home coordinates are not included.

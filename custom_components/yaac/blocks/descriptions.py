@@ -452,6 +452,23 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "cycle_s": "Calculation interval in seconds",
         },
     },
+    # -- code -----------------------------------------------------------------
+    "PY": {
+        "title": "Python code",
+        "text": "A few lines of Python with your own inputs and outputs (BOOL, REAL, INT, TEXT, DATA). "
+        "Inputs and outputs are variables of the same name; an output the code does not assign keeps its last value. "
+        "Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), "
+        "wake(seconds) (run again later), log(...) and math. Runs only when the integration option "
+        '"Allow Python code blocks" is on; import needs "Allow imports in Python blocks". '
+        "Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), "
+        "100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. "
+        "The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant.",
+        "ports": {
+            "code": "The Python program",
+            "ports": "Inputs and outputs: name, type and (inputs) what an invalid value does",
+            "limits": "Deviations from the default limits (time, loop iterations, length, ports)",
+        },
+    },
     # -- select ---------------------------------------------------------------
     "MOVE": {
         "title": "Move (sample and hold)",

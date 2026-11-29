@@ -1,5 +1,5 @@
 """Config flow (single step) and options (dev write guard, device grouping, diagnostics,
-event log limits)."""
+event log limits, Python code blocks; turning on imports needs a confirmation step)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ALLOW_CODE,
+    CONF_ALLOW_IMPORTS,
+    CONF_CONFIRM,
     CONF_DEV_ONLY,
     CONF_DIAG_PLANS,
     CONF_EXPOSE_DEVICE,
@@ -50,8 +53,16 @@ class YaacConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class YaacOptionsFlow(OptionsFlow):
+    def __init__(self) -> None:
+        self._pending: dict[str, Any] = {}
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
+            if user_input.get(CONF_ALLOW_IMPORTS) and not self.config_entry.options.get(
+                CONF_ALLOW_IMPORTS
+            ):
+                self._pending = user_input  # newly turned on: ask for the confirmation first
+                return await self.async_step_imports()
             return self.async_create_entry(data=user_input)
         options = self.config_entry.options
         schema = vol.Schema(
@@ -92,6 +103,23 @@ class YaacOptionsFlow(OptionsFlow):
                         )
                     )
                 ),
+                vol.Required(CONF_ALLOW_CODE, default=options.get(CONF_ALLOW_CODE, False)): bool,
+                vol.Required(
+                    CONF_ALLOW_IMPORTS, default=options.get(CONF_ALLOW_IMPORTS, False)
+                ): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_imports(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Imports give the code the full rights of Home Assistant: confirm it explicitly.
+        Not confirmed: the other options are saved and imports stay off."""
+        if user_input is not None:
+            confirmed = bool(user_input.get(CONF_CONFIRM))
+            return self.async_create_entry(data={**self._pending, CONF_ALLOW_IMPORTS: confirmed})
+        return self.async_show_form(
+            step_id="imports",
+            data_schema=vol.Schema({vol.Required(CONF_CONFIRM, default=False): bool}),
+        )

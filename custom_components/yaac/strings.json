@@ -19,14 +19,28 @@
           "expose_device": "Group exposed entities",
           "diagnostics_plans": "Include full plans in diagnostics",
           "event_log_entries": "Event log: maximum entries",
-          "event_log_mb": "Event log: maximum size (MB)"
+          "event_log_mb": "Event log: maximum size (MB)",
+          "allow_code": "Allow Python code blocks",
+          "allow_imports": "Allow imports in Python blocks (advanced)"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
           "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are.",
           "diagnostics_plans": "Adds the complete plans and block types (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts and the event log.",
           "event_log_entries": "The oldest entries are dropped when the event log holds more entries than this (100 to 50,000). Changes apply at once, the plans keep running.",
-          "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected."
+          "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected.",
+          "allow_code": "Plans with Python code blocks (PY) only start when this is on. Off: such plans can still be edited and saved. The code runs inside Home Assistant; the limits (time, loop iterations, no import) prevent accidents but are no sandbox.",
+          "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page."
+        }
+      },
+      "imports": {
+        "title": "Allow imports in Python blocks?",
+        "description": "With imports, the code of every Python block runs with the full rights of Home Assistant: it can read and write files (including your configuration and secrets), access the network and call any part of Home Assistant. A blocking call (for example a slow network request or time.sleep) freezes Home Assistant until it returns; the time limit only notices it afterwards. The checks of YAAC are no sandbox. Only turn this on if you write or fully understand all code in your plans and block types.",
+        "data": {
+          "confirm": "I understand the risks and want to allow imports"
+        },
+        "data_description": {
+          "confirm": "Not ticked: the other options are saved and imports stay off."
         }
       }
     }

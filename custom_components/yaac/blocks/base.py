@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, ClassVar
 
-from ..engine.types import PortType, Value
+from ..engine.types import CodePolicy, PortType, Value
 from .descriptions import LANGUAGES, describe
 
 Inputs = dict[str, Value]
@@ -29,6 +29,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "control": "#f44336",
     "note": "#e6c34a",
     "ref": "#3f51b5",
+    "code": "#455a64",
 }
 
 # Metadata shared by ports/params of the same name; ``Block.meta`` overrides per class.
@@ -52,7 +53,7 @@ COMMON_META: dict[str, dict[str, Any]] = {
 }
 
 
-_BASE_ATTRS = frozenset({"id", "p", "in_ports", "_scheduler", "clock"})
+_BASE_ATTRS = frozenset({"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy"})
 
 
 def _plain(v: Any) -> bool:
@@ -84,8 +85,12 @@ class Block:
     #: the block has a state that can survive a Home Assistant restart (``get_state``/
     #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
+    #: user code (Python block): only runs when the integration options allow it
+    is_code: ClassVar[bool] = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
+    #: set by the runtime: what code blocks may do
+    policy: CodePolicy = CodePolicy()
 
     def __init__(
         self,
@@ -96,6 +101,7 @@ class Block:
         self.id = block_id
         self.p: dict[str, Any] = {**self.params, **(params or {})}
         self.in_ports = type(self).input_ports(self.p)
+        self.out_ports = type(self).output_ports(self.p)
         self._scheduler = scheduler
 
     @classmethod
@@ -116,9 +122,23 @@ class Block:
         return dict(list(cls.inputs.items())[: cls.input_count(params)])
 
     @classmethod
+    def output_ports(cls, params: dict[str, Any]) -> dict[str, PortType]:
+        """Outputs of an instance with these params (only code blocks depend on them)."""
+        return cls.outputs
+
+    @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
         """Extra parameter checks (messages without block id); default none."""
         return []
+
+    @classmethod
+    def check_code(cls, params: dict[str, Any], policy: CodePolicy) -> list[str]:
+        """Checks that depend on the code policy (code blocks only); default none."""
+        return []
+
+    def error(self) -> str | None:
+        """Text of the last failure for the online view (code blocks); default none."""
+        return None
 
     def schedule(self, seconds: float) -> None:
         """Wake this block (re-execute) after ``seconds``; replaces a pending wake-up."""

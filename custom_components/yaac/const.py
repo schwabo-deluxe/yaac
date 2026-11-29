@@ -19,6 +19,10 @@ DEFAULT_LOG_ENTRIES = 2000
 DEFAULT_LOG_MB = 1.0
 LOG_ENTRIES_RANGE = (100, 50_000)
 LOG_MB_RANGE = (0.1, 20.0)
+#: Python code blocks may run; imports (full Home Assistant rights) need a confirmation step
+CONF_ALLOW_CODE = "allow_code"
+CONF_ALLOW_IMPORTS = "allow_imports"
+CONF_CONFIRM = "confirm"
 #: device grouping of the exposed entities (sensors and manual controls)
 EXPOSE_DEVICE_NONE = "none"
 EXPOSE_DEVICE_PLAN = "plan"

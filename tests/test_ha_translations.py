@@ -92,6 +92,12 @@ def test_issues_selector_and_options_have_texts() -> None:
             "diagnostics_plans",
             "event_log_entries",
             "event_log_mb",
+            "allow_code",
+            "allow_imports",
         }
     )
+    imports = strings["options"]["step"]["imports"]
+    assert set(imports["data"]) == set(imports["data_description"]) == {"confirm"}
+    assert {"title", "description"} <= set(imports)
+    assert set(strings["options"]["step"]) == {"init", "imports"}
     assert set(_load("icons.json")["services"]) == set(strings["services"])

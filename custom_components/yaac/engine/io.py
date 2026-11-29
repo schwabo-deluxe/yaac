@@ -108,6 +108,7 @@ class OutputGate:
             not exact
             and self._type is not PortType.BOOL
             and isinstance(self.last, int | float)
+            and isinstance(value, int | float)
             and abs(float(value) - float(self.last)) < self._deadband
         ):
             return

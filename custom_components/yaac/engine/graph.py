@@ -6,10 +6,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..blocks.base import N_INPUTS, get_block_class
-from .types import PortType, coerce, compatible
+from .types import SCALAR_TYPES, CodePolicy, PortType, coerce, compatible
 
 MODES = ("event", "cycle")
 FORMAT_VERSION = 3
+
+#: validation error of a plan with code blocks while the integration option is off (the panel
+#: translates this exact text)
+CODE_DISABLED = (
+    'Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC '
+    "integration options to run this plan"
+)
 
 
 class ValidationError(Exception):
@@ -181,7 +188,7 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
 
 def _hand_entry(h: dict[str, Any]) -> dict[str, Any]:
     value = h.get("value")
-    if not (value is None or isinstance(value, bool | int | float)):
+    if not (value is None or isinstance(value, bool | int | float | str | dict | list)):
         raise ValueError(f"hand value {value!r}")
     return {"on": bool(h.get("on", False)), "value": value, "ha": bool(h.get("ha", False))}
 
@@ -317,8 +324,11 @@ def topo_sort(ids: list[str], edges: list[tuple[str, str]]) -> tuple[list[str], 
     return order, [i for i in ids if i not in set(order)]
 
 
-def validate(plan: Plan) -> list[str]:
-    """Return all validation errors (empty list = valid)."""
+def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
+    """Return all validation errors (empty list = valid).
+
+    With a ``policy``, code blocks are checked against it too (``None``: structure only).
+    """
     errors: list[str] = []
     if plan.mode not in MODES:
         errors.append(f"unknown mode {plan.mode!r}")
@@ -326,6 +336,7 @@ def validate(plan: Plan) -> list[str]:
         errors.append("cycle_ms must be >= 10")
 
     specs: dict[str, BlockSpec] = {}
+    code_blocks = False
     for b in plan.blocks:
         if b.id in specs:
             errors.append(f"duplicate block id {b.id!r}")
@@ -340,7 +351,7 @@ def validate(plan: Plan) -> list[str]:
             if key in ins:
                 try:
                     coerce(ins[key], val)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     errors.append(f"block {b.id!r}: bad constant for {key!r}: {val!r}")
             elif key == N_INPUTS and cls.variadic is not None:
                 lo, hi = cls.variadic
@@ -350,18 +361,38 @@ def validate(plan: Plan) -> list[str]:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
             elif (opts := cls.meta.get(key, {}).get("options")) and val not in opts:
                 errors.append(f"block {b.id!r}: {key!r} must be one of {', '.join(map(str, opts))}")
-        errors.extend(
-            f"block {b.id!r}: {msg}" for msg in cls.check_params({**cls.params, **b.params})
-        )
+        full = {**cls.params, **b.params}
+        errors.extend(f"block {b.id!r}: {msg}" for msg in cls.check_params(full))
+        if cls.is_code and policy is not None:
+            if not policy.code:
+                code_blocks = True
+            else:
+                errors.extend(f"block {b.id!r}: {msg}" for msg in cls.check_code(full, policy))
+        outs = cls.output_ports(b.params)
         for port in b.expose:
-            if port not in cls.outputs:
+            if port not in outs:
                 errors.append(f"block {b.id!r}: cannot expose {port!r} (no output)")
-        for port in b.hand:
-            if port not in cls.outputs:
+            elif outs[port] not in SCALAR_TYPES:
+                errors.append(f"block {b.id!r}: cannot expose {port!r} ({outs[port].value} output)")
+        for port, h in b.hand.items():
+            if port not in outs:
                 errors.append(f"block {b.id!r}: no hand value for {port!r} (no output)")
+                continue
+            try:
+                coerce(outs[port], h.get("value"))
+            except (TypeError, ValueError, OverflowError):
+                errors.append(f"block {b.id!r}: bad hand value for {port!r}")
+            if h.get("ha") and outs[port] not in SCALAR_TYPES:
+                errors.append(
+                    f"block {b.id!r}: no manual control in Home Assistant for {port!r}"
+                    f" ({outs[port].value} output)"
+                )
         for port in b.neg:
             if ins.get(port) is not PortType.BOOL:
                 errors.append(f"block {b.id!r}: cannot negate {port!r} (no BOOL input)")
+
+    if code_blocks:
+        errors.insert(0, CODE_DISABLED)
 
     drivers: set[tuple[str, str]] = set()
     edges: list[tuple[str, str]] = []
@@ -374,16 +405,17 @@ def validate(plan: Plan) -> list[str]:
         src_cls, dst_cls = get_block_class(src.type), get_block_class(dst.type)
         if src_cls is None or dst_cls is None:
             continue  # already reported as unknown type
-        if w.src_port not in src_cls.outputs:
+        src_outs = src_cls.output_ports(src.params)
+        if w.src_port not in src_outs:
             errors.append(f"{label}: {w.src_port!r} is not an output of {src.type}")
             continue
         dst_ins = dst_cls.input_ports(dst.params)
         if w.dst_port not in dst_ins:
             errors.append(f"{label}: {w.dst_port!r} is not an input of {dst.type}")
             continue
-        if not compatible(src_cls.outputs[w.src_port], dst_ins[w.dst_port]):
+        if not compatible(src_outs[w.src_port], dst_ins[w.dst_port]):
             errors.append(
-                f"{label}: type mismatch {src_cls.outputs[w.src_port].value}"
+                f"{label}: type mismatch {src_outs[w.src_port].value}"
                 f" -> {dst_ins[w.dst_port].value}"
             )
             continue
@@ -400,7 +432,7 @@ def validate(plan: Plan) -> list[str]:
     return errors
 
 
-def check(plan: Plan) -> None:
-    errors = validate(plan)
+def check(plan: Plan, policy: CodePolicy | None = None) -> None:
+    errors = validate(plan, policy)
     if errors:
         raise ValidationError(errors)

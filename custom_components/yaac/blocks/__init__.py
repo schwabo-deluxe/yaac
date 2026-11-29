@@ -3,6 +3,7 @@
 from . import (  # noqa: F401
     analog,
     area,
+    code,
     compare,
     daytime,
     inout,

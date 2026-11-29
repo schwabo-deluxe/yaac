@@ -1,5 +1,5 @@
 """Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force,
-yaac/log/*."""
+yaac/log/*, yaac/code/*."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .blocks import catalog
 from .blocks.base import get_block_class
+from .blocks.code import DEFAULT_LIMITS, MAX_LIMITS, MIN_LIMITS, PY
 from .blocks.inout import Forecast, _In
 from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
@@ -325,7 +326,7 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     }
     inputs, missing, assumed = await _replay_inputs(hass, mgr, io, plan, t0, t1, given, {plan.id})
     try:
-        res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1)
+        res = await hass.async_add_executor_job(replay, plan, inputs, t0, t1, mgr.policy)
     except ValidationError as err:  # an unsaved plan is checked only here
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
@@ -383,7 +384,7 @@ async def _replay_inputs(
                 hass, mgr, io, src_plan, t0, t1, {}, seen | {src_plan.id}
             )
             try:
-                res = await hass.async_add_executor_job(replay, src_plan, sub, t0, t1)
+                res = await hass.async_add_executor_job(replay, src_plan, sub, t0, t1, mgr.policy)
             except (ValueError, EngineError):
                 missing.append(spec.id)
                 continue
@@ -418,6 +419,38 @@ async def _replay_inputs(
             t1,
         )
     return inputs, missing, assumed
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/code/policy"})
+@websocket_api.require_admin
+@_guard
+def ws_code_policy(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Whether Python code blocks may run / import (integration options) and their limits."""
+    conn.send_result(
+        msg["id"],
+        {
+            "code": mgr.policy.code,
+            "imports": mgr.policy.imports,
+            "limits": DEFAULT_LIMITS,
+            "min": MIN_LIMITS,
+            "max": MAX_LIMITS,
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/code/check", vol.Required("params"): dict}
+)
+@websocket_api.require_admin
+@_guard
+def ws_code_check(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Check a Python block's params (code, ports, limits) without saving: errors start with
+    "line N:" when they belong to a line of the code."""
+    params = {**PY.params, **msg["params"]}
+    errors = PY.check_params(params)
+    if not errors:
+        errors = PY.check_code(params, mgr.save_policy)
+    conn.send_result(msg["id"], {"errors": errors})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "yaac/load"})
@@ -647,6 +680,8 @@ def async_register(hass: HomeAssistant) -> None:
         ws_snippets_delete,
         ws_replay,
         ws_load,
+        ws_code_policy,
+        ws_code_check,
         ws_live,
         ws_log_get,
         ws_log_subscribe,

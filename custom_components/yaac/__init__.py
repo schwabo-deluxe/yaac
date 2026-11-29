@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .const import (
+    CONF_ALLOW_CODE,
+    CONF_ALLOW_IMPORTS,
     CONF_DEV_ONLY,
     CONF_EXPOSE_DEVICE,
     DOMAIN,
@@ -25,6 +27,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.typing import ConfigType
 
     from .data import YaacConfigEntry
+    from .engine.types import CodePolicy
 
 # HA imports stay inside functions so engine/ tests run without homeassistant.
 try:
@@ -120,6 +123,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         clock,
         io,
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
+        policy=code_policy(entry.options),
         on_change=save_later,
         on_retain=persist_retained,
         on_types=lambda: save_later(""),
@@ -178,6 +182,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             return (
                 options.get(CONF_DEV_ONLY, True),
                 options.get(CONF_EXPOSE_DEVICE, EXPOSE_DEVICE_NONE),
+                code_policy(options),
             )
 
         if relevant(entry.options) != relevant(setup_options):
@@ -203,6 +208,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         require_admin=True,
     )
     return True
+
+
+def code_policy(options: Any) -> CodePolicy:
+    """What Python code blocks may do, from the integration options."""
+    from .engine.types import CodePolicy
+
+    code = bool(options.get(CONF_ALLOW_CODE, False))
+    return CodePolicy(code=code, imports=code and bool(options.get(CONF_ALLOW_IMPORTS, False)))
 
 
 def _frontend_hash() -> str:
