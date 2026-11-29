@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
-if (-not (Test-Path .env)) { throw ".env fehlt (siehe .env.example)" }
+if (-not (Test-Path .env)) { throw ".env missing (copy .env.example)" }
 $cfg = @{}
 Get-Content .env | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object {
   $k, $v = $_ -split '=', 2; $cfg[$k.Trim()] = $v.Trim()
@@ -18,7 +18,7 @@ if (-not $NoBuild) {
   Push-Location frontend
   if (-not (Test-Path node_modules)) { npm install }
   npm run build
-  if ($LASTEXITCODE) { throw "Frontend-Build fehlgeschlagen" }
+  if ($LASTEXITCODE) { throw "Frontend build failed" }
   Pop-Location
 }
 
@@ -33,14 +33,14 @@ Get-ChildItem custom_components\yaac -Recurse -Directory -Filter __pycache__ | R
 $scpOpts = @("-i", $key, "-P", $cfg.HA_SSH_PORT, "-o", "Ciphers=aes256-gcm@openssh.com", "-r")
 $items = Get-ChildItem custom_components\yaac | ForEach-Object FullName
 scp @scpOpts @items "${target}:${dest}/"
-if ($LASTEXITCODE) { throw "Upload fehlgeschlagen" }
+if ($LASTEXITCODE) { throw "Upload failed" }
 Write-Host "Deploy ok -> $target`:$dest"
 
 if ($pyChanged -or $Restart) {
   $pyHash | Set-Content $stateFile
   ssh @sshOpts $target 'ha core restart'
-  Write-Host 'HA-Neustart ausgeloest (Python geaendert)'
-} else { Write-Host "Nur Frontend geÃ¤ndert: Panel im Browser neu laden" }
+  Write-Host 'HA restart triggered (Python changed)'
+} else { Write-Host "Only the frontend changed: reload the panel in the browser" }
 
 
 
