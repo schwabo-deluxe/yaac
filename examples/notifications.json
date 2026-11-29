@@ -1,0 +1,239 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_notifications",
+    "name": "Example: Notifications",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -110,
+        "params": {
+          "width": 760
+        },
+        "comment": "How it works: one central plan for all push notifications. Other plans send to the message channels push_a / push_b / push_all (TEXT, the text becomes the message) or push_a_data / push_b_data / push_all_data (DATA such as {\"title\": \"Bathroom\", \"message\": \"Window open for 1 h?\"}) with a REF_OUT_TEXT or REF_OUT_DATA block; any number of plans may send to the same channel. The Python block routes each new message to person A, person B or both; empty messages and data without \"message\" are ignored, so a sender can switch to {} (or an empty text) to send nothing.\nChannels send only changes: the same message twice in a row arrives once. Replace notify.mobile_app_phone_a and notify.mobile_app_phone_b with your notify entities. Python code blocks only run when \"Allow Python code blocks\" is on in the YAAC integration options; read the code before you enable the plan."
+      },
+      {
+        "id": "in_a_text",
+        "type": "REF_IN_TEXT",
+        "x": 40,
+        "y": 70,
+        "params": {
+          "name": "push_a"
+        },
+        "comment": "Text to person A"
+      },
+      {
+        "id": "in_a_data",
+        "type": "REF_IN_DATA",
+        "x": 40,
+        "y": 130,
+        "params": {
+          "name": "push_a_data"
+        },
+        "comment": "Data to person A"
+      },
+      {
+        "id": "in_b_text",
+        "type": "REF_IN_TEXT",
+        "x": 40,
+        "y": 190,
+        "params": {
+          "name": "push_b"
+        },
+        "comment": "Text to person B"
+      },
+      {
+        "id": "in_b_data",
+        "type": "REF_IN_DATA",
+        "x": 40,
+        "y": 250,
+        "params": {
+          "name": "push_b_data"
+        },
+        "comment": "Data to person B"
+      },
+      {
+        "id": "in_all_text",
+        "type": "REF_IN_TEXT",
+        "x": 40,
+        "y": 310,
+        "params": {
+          "name": "push_all"
+        },
+        "comment": "Text to both"
+      },
+      {
+        "id": "in_all_data",
+        "type": "REF_IN_DATA",
+        "x": 40,
+        "y": 370,
+        "params": {
+          "name": "push_all_data"
+        },
+        "comment": "Data to both"
+      },
+      {
+        "id": "route",
+        "type": "PY",
+        "x": 300,
+        "y": 70,
+        "params": {
+          "code": "# Inputs: one TEXT and one DATA channel per recipient group (invalid mode \"none\").\n# Outputs: to_a, to_b (DATA) -> OUT_DATA with notify.send_message.\n# Text becomes {\"message\": text}; data must contain \"message\" (title optional).\n# Empty or unchanged messages are ignored.\ndef msg(v):\n    if isinstance(v, str):\n        return {\"message\": v} if v.strip() else None\n    if isinstance(v, dict) and v.get(\"message\"):\n        return v\n    return None\n\nfor key, v, who in ((\"at\", a_text, \"a\"), (\"ad\", a_data, \"a\"), (\"bt\", b_text, \"b\"),\n                    (\"bd\", b_data, \"b\"), (\"lt\", all_text, \"*\"), (\"ld\", all_data, \"*\")):\n    if v == state.get(key):\n        continue  # only new messages\n    state[key] = v\n    m = msg(v)\n    if m is None:\n        continue\n    if who in \"a*\":\n        to_a = m\n    if who in \"b*\":\n        to_b = m\n",
+          "ports": {
+            "in": [
+              {
+                "name": "a_text",
+                "type": "TEXT",
+                "invalid": "none"
+              },
+              {
+                "name": "a_data",
+                "type": "DATA",
+                "invalid": "none"
+              },
+              {
+                "name": "b_text",
+                "type": "TEXT",
+                "invalid": "none"
+              },
+              {
+                "name": "b_data",
+                "type": "DATA",
+                "invalid": "none"
+              },
+              {
+                "name": "all_text",
+                "type": "TEXT",
+                "invalid": "none"
+              },
+              {
+                "name": "all_data",
+                "type": "DATA",
+                "invalid": "none"
+              }
+            ],
+            "out": [
+              {
+                "name": "to_a",
+                "type": "DATA"
+              },
+              {
+                "name": "to_b",
+                "type": "DATA"
+              }
+            ]
+          }
+        },
+        "comment": "New channel message -> notification data per person"
+      },
+      {
+        "id": "phone_a",
+        "type": "OUT_DATA",
+        "x": 620,
+        "y": 70,
+        "params": {
+          "entity_id": "notify.mobile_app_phone_a",
+          "service": "notify.send_message"
+        },
+        "comment": "Push to person A"
+      },
+      {
+        "id": "phone_b",
+        "type": "OUT_DATA",
+        "x": 620,
+        "y": 170,
+        "params": {
+          "entity_id": "notify.mobile_app_phone_b",
+          "service": "notify.send_message"
+        },
+        "comment": "Push to person B"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "in_a_text",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "a_text"
+        ]
+      },
+      {
+        "from": [
+          "in_a_data",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "a_data"
+        ]
+      },
+      {
+        "from": [
+          "in_b_text",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "b_text"
+        ]
+      },
+      {
+        "from": [
+          "in_b_data",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "b_data"
+        ]
+      },
+      {
+        "from": [
+          "in_all_text",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "all_text"
+        ]
+      },
+      {
+        "from": [
+          "in_all_data",
+          "OUT"
+        ],
+        "to": [
+          "route",
+          "all_data"
+        ]
+      },
+      {
+        "from": [
+          "route",
+          "to_a"
+        ],
+        "to": [
+          "phone_a",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "route",
+          "to_b"
+        ],
+        "to": [
+          "phone_b",
+          "IN"
+        ]
+      }
+    ]
+  }
+}

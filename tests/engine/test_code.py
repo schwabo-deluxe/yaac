@@ -760,6 +760,32 @@ def test_python_example_plan_runs() -> None:
     assert rig.writes[-1] == 40.0
 
 
+def test_notifications_example_routes_messages() -> None:
+    raw = json.loads(
+        (Path(__file__).parents[2] / "examples" / "notifications.json").read_text(encoding="utf-8")
+    )
+    sent: list[tuple[str, Any]] = []
+    clock = FakeClock(1000.0)
+    rt = Runtime(
+        Plan.from_dict(raw["plan"]),
+        clock,
+        lambda bid, v: v is not None and sent.append((bid, v)),  # invalid = nothing to write
+        policy=ON,
+    )
+    rt.start()
+    assert sent == []  # nothing before the first message
+    rt.set_input("in_a_text", "Hello A")
+    rt.set_input("in_all_data", {"title": "Bathroom", "message": "Window open for 1 h?"})
+    rt.set_input("in_all_data", {})  # no message: nothing sent
+    rt.set_input("in_b_text", "  ")
+    assert sent == [
+        ("phone_a", {"message": "Hello A"}),
+        ("phone_a", {"title": "Bathroom", "message": "Window open for 1 h?"}),
+        ("phone_b", {"title": "Bathroom", "message": "Window open for 1 h?"}),
+    ]
+    assert rt.status["route"] == "ok", rt.errors
+
+
 def test_led_udp_example_sends_colours(monkeypatch: pytest.MonkeyPatch) -> None:
     import socket
 
