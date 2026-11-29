@@ -1728,7 +1728,7 @@ export class YaacPanel extends LitElement {
                 : t("Save the plan first")}
             @click=${() => this.goOnline()}>${icon("play")}<span class="label">Online</span></button>
         </div>
-        ${this.live && summary
+        ${summary && !this.typeEdit
           ? html`<button title=${summary.enabled ? t("Stop plan") : t("Start plan")} @click=${() => this.toggleEnabled()}>
               ${summary.enabled ? t("Stop") : t("Start")}</button>`
           : ""}

@@ -7,6 +7,7 @@
 - Message channels: page references for TEXT and DATA (`REF_OUT_TEXT`/`REF_OUT_DATA`, `REF_IN_TEXT`/`REF_IN_DATA`). Any number of outputs in any plans may share a channel name, e.g. one notification plan that all other plans send their messages to. Only changes are sent (not the value at the plan start, no "gone" message when a sender stops); a restarted receiver does not get the last message again.
 
 ### Changed
+- The Start/Stop button for the plan is shown in edit mode too, not only online.
 - A BOOL output may be wired to a REAL input directly (read as 0/1), e.g. two timers into `ADD`; a `B2R` block is no longer needed for that. REAL to BOOL still needs a converter (`R2B` or a comparison).
 - Replay records only the values that changed per step: about 2–3 times faster.
 - `PT1` and `RAMP` choose their calculation step themselves when `step_s` is empty (the new default): PT1 every T/50, the ramp every 1/100 of its remaining time, between 1 and 60 s. A PT1 with T = 15 min now wakes every 18 s instead of every second; its curve stays exact (only updated less often). Plans with an explicit `step_s` keep it. Backtests of such plans are 10–25 times faster.

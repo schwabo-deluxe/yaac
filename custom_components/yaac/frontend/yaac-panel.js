@@ -8639,7 +8639,7 @@ ${c === 1 ? d("Used by 1 plan") : d("Used by {n} plans", { n: c })}`}
             title=${n ? d("Online: live values, click an output to force it") : this.typeEdit ? d("A block type runs inside the plans that use it") : d("Save the plan first")}
             @click=${() => this.goOnline()}>${st("play")}<span class="label">Online</span></button>
         </div>
-        ${this.live && n ? b`<button title=${n.enabled ? d("Stop plan") : d("Start plan")} @click=${() => this.toggleEnabled()}>
+        ${n && !this.typeEdit ? b`<button title=${n.enabled ? d("Stop plan") : d("Start plan")} @click=${() => this.toggleEnabled()}>
               ${n.enabled ? d("Stop") : d("Start")}</button>` : ""}
         <span class="spacer"></span>
         ${r ? b`<span class="chip forces" title="${a}\n${d("Click: release all")}" @click=${() => this.releaseAll()}>
