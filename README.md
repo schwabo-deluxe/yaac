@@ -34,7 +34,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 
 ## Templates in action
 
-All screenshots show the editor in online mode on a real Home Assistant: live values on every output, active BOOL wires in green.
+The first three screenshots show the editor in edit mode with the input constants. The evening light one was taken in online mode on a real Home Assistant: live values on every output, active BOOL wires in green.
 
 **Window open detection without a contact** – temperature *and* humidity drop below their 15-minute trend (`PT1`), confirmed by both, held by a latch and a 20-minute off delay, then `SEL` switches the setpoint to frost protection.
 
