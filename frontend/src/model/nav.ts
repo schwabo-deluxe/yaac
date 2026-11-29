@@ -1,7 +1,7 @@
 /** Navigator operations (move between groups, rename, context menu entries). Pure, no rendering. */
 
 import { DEFAULT_GROUP } from "./sheets";
-import type { PlanSummary } from "./types";
+import type { BlockTypeData, PlanSummary } from "./types";
 
 /** Stored group value of a navigator group: the default group is stored as "". */
 export function storedGroup(group: string): string {
@@ -38,6 +38,7 @@ export interface NavMenuItem {
 export type NavTarget =
   | { kind: "plan"; plan: PlanSummary; current: boolean; saved: boolean; online: boolean }
   | { kind: "group"; group: string }
+  | { kind: "type"; type: BlockTypeData; current: boolean }
   | { kind: "empty" };
 
 /** Context menu entries (English labels; translate with ``t``). ``null`` = separator. */
@@ -55,6 +56,15 @@ export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
       null,
       { action: "delete", label: saved ? "Delete" : "Discard", danger: true, disabled: online && current },
     ].filter((x, i, a) => x !== null || (i > 0 && a[i - 1] !== null)) as (NavMenuItem | null)[];
+  }
+  if (target.kind === "type") {
+    const used = !!(target.type.used_by?.plans.length || target.type.used_by?.types.length);
+    return [
+      { action: "open", label: "Open", disabled: target.current },
+      { action: "settings", label: "Block type settings…" },
+      null,
+      { action: "delete", label: "Delete", danger: true, disabled: used },
+    ];
   }
   if (target.kind === "group") {
     return [

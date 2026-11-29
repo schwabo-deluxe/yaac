@@ -9,7 +9,7 @@ import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
 import { instanceType, typeEntry, typePorts } from "../model/block-types";
-import { ApiError, type YaacApi } from "./api";
+import { ApiError, type TypeImpact, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
 
 /** Shipped templates, read like the backend does (``builtin_<file stem>``). */
@@ -79,17 +79,39 @@ export class MockApi implements YaacApi {
     return [...this.blockTypes.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => this.typeInfo(t));
   }
 
-  async saveType(t: BlockTypeData, rev: number | null) {
+  async saveType(t: BlockTypeData, rev: number | null, force = false) {
     const old = this.blockTypes.get(t.id);
     if (old && old.rev !== rev) throw new ApiError("conflict", "changed elsewhere, reload it");
+    if (old && rev === null) throw new ApiError("conflict", `block type '${t.id}' exists`);
+    const impact = this.impactOf(t);
+    if (!force && Object.keys(impact.plans).length)
+      throw new ApiError("type_impact", `block type '${t.id}': the change breaks plans`, [], impact);
     const { ports: _, used_by: __, ...plain } = structuredClone(t);
     const saved = { ...plain, rev: (old?.rev ?? 0) + 1 };
     this.blockTypes.set(t.id, saved);
     return this.typeInfo(saved);
   }
 
-  async typeImpact() {
-    return { plans: {}, types: {} };
+  async typeImpact(t: BlockTypeData) {
+    return this.impactOf(t);
+  }
+
+  /** Plans whose wires end at a port the changed type no longer has (or with another type). */
+  private impactOf(t: BlockTypeData): TypeImpact {
+    const { inputs, outputs } = typePorts(t);
+    const ins = new Map(inputs.map((p) => [p.id, p.type]));
+    const outs = new Map(outputs.map((p) => [p.id, p.type]));
+    const plans: Record<string, string[]> = {};
+    for (const p of this.plans.values()) {
+      const inst = new Set(p.blocks.filter((b) => b.type === instanceType(t.id)).map((b) => b.id));
+      const errs: string[] = [];
+      for (const w of p.wires) {
+        if (inst.has(w.to[0]) && !ins.has(w.to[1])) errs.push(`wire to unknown port ${w.to.join(".")}`);
+        if (inst.has(w.from[0]) && !outs.has(w.from[1])) errs.push(`wire from unknown port ${w.from.join(".")}`);
+      }
+      if (errs.length) plans[p.id] = errs;
+    }
+    return { plans, types: {} };
   }
 
   async deleteType(id: string) {
@@ -146,7 +168,7 @@ export class MockApi implements YaacApi {
   }
 
   async savePlan(plan: PlanData, rev: number) {
-    const types = new Set(this.entries.map((e) => e.type));
+    const types = new Set([...this.entries.map((e) => e.type), ...[...this.blockTypes.keys()].map(instanceType)]);
     const errors = plan.blocks.filter((b) => !types.has(b.type)).map((b) => `${b.id}: unknown type ${b.type}`);
     if (errors.length) throw new ApiError("invalid_plan", "invalid plan", errors);
     const old = this.plans.get(plan.id);

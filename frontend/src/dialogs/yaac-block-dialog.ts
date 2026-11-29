@@ -6,6 +6,7 @@ import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
+import { isInstance } from "../model/block-types";
 import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
@@ -37,6 +38,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) idError?: (id: string) => string | null;
   /** Live values of the block inputs (online mode). */
   @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
+  /** Offer "Save as block type" (areas) and "Edit block type" (instances); off in online mode. */
+  @property({ type: Boolean }) typeActions = false;
 
   @state() private raw: Record<string, string | boolean> = {};
   @state() private comment = "";
@@ -335,6 +338,12 @@ export class YaacBlockDialog extends YaacDialogBase {
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
         </div>
         <footer>
+          ${this.typeActions && e.type === "FRAME"
+            ? html`<button style="margin-right:auto" @click=${() => this.dispatchEvent(new CustomEvent("save-type"))}>${t("Save as block type…")}</button>`
+            : nothing}
+          ${this.typeActions && isInstance(e.type)
+            ? html`<button style="margin-right:auto" @click=${() => this.dispatchEvent(new CustomEvent("edit-type"))}>${t("Edit block type")}</button>`
+            : nothing}
           <button @click=${() => this.close()}>${t("Cancel")}</button>
           <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>
         </footer>

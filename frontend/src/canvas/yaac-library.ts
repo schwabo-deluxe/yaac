@@ -6,7 +6,7 @@ import { property, state } from "lit/decorators.js";
 import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
 import { glyphOf } from "../model/glyphs";
-import { badge } from "../model/block-types";
+import { badge, isInstance, USER_PREFIX } from "../model/block-types";
 import type { CatalogEntry, SnippetData } from "../model/types";
 import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 
@@ -109,7 +109,9 @@ export class YaacLibrary extends LitElement {
   /** Library row of a snippet; shipped templates cannot be deleted. */
   private snippetItem(s: SnippetData) {
     return html`<div class="item snip" draggable="true"
-        title=${`${s.name}\n${s.desc ?? ""}\n${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
+        title=${`${s.name}
+${s.desc ?? ""}
+${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
         @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
         @dragstart=${(ev: DragEvent) => {
           ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
@@ -155,7 +157,8 @@ export class YaacLibrary extends LitElement {
             </h4>
             ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`
-                <div class="item" draggable="true" title=${`${e.title} (${e.type})\n${e.desc}`}
+                <div class="item" draggable="true" title=${`${e.title} (${e.type})\n${e.desc}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
+                     @dblclick=${() => isInstance(e.type) && this.emit("yaac-type-open", { id: e.type.slice(USER_PREFIX.length) })}
                      @dragstart=${(ev: DragEvent) => {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);
                        ev.dataTransfer!.effectAllowed = "copy";

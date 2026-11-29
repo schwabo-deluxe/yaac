@@ -12,6 +12,8 @@ import "./dialogs/yaac-block-dialog";
 import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
 import "./dialogs/yaac-ref-rename-dialog";
+import "./dialogs/yaac-type-dialog";
+import type { TypeDialogResult } from "./dialogs/yaac-type-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
@@ -24,7 +26,8 @@ import { duplicatePlan, exportFileName, exportPlan, importPlan } from "./model/p
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
 import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
-import { isInstance, withTypes } from "./model/block-types";
+import { isInstance, USER_PREFIX, withTypes } from "./model/block-types";
+import { areaAsType, impactText, replaceAreaCommand, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 
 interface Hass {
@@ -39,6 +42,8 @@ interface Hass {
 type Dialog =
   | { kind: "block"; id: string }
   | { kind: "plan" }
+  | { kind: "areaType"; frame: string }
+  | { kind: "typeSettings"; id: string }
   | { kind: "refRename"; id: string; patch: BlockDialogResult; from: string; to: string; links: RefInfo[] }
   | null;
 /** Navigator drop zone for "move to a new group" (not a valid group name). */
@@ -94,6 +99,8 @@ export class YaacPanel extends LitElement {
   @state() private dropGroup = "";
   private refs: RefInfo[] = [];
   @state() private snippets: SnippetData[] = [];
+  /** Block type open in the editor (its stored version), null = a plan is open. */
+  @state() private typeEdit: BlockTypeData | null = null;
   @query("yaac-canvas") private canvas?: YaacCanvas;
   private liveUnsub?: () => void;
   private loaded = false;
@@ -214,6 +221,7 @@ export class YaacPanel extends LitElement {
       .nav .led.running { background: var(--yaac-ok); }
       .nav .led.error { background: var(--yaac-error); }
       .nav .led.fallback { background: var(--yaac-warn); }
+      .nav .led.type { border-radius: 2px; background: #5c6bc0; }
       .nav { display: flex; flex-direction: column; }
       .nav .navtree { flex: 1; }
       .nav details.drop > summary, .nav .newgroup.drop { outline: 2px dashed var(--yaac-accent); outline-offset: -2px; border-radius: 6px;
@@ -403,6 +411,7 @@ export class YaacPanel extends LitElement {
   }
 
   private setEditor(ed: Editor): void {
+    this.typeEdit = null;
     this.stopLive();
     this.unsub?.();
     this.dialog = null;
@@ -498,6 +507,7 @@ export class YaacPanel extends LitElement {
   private async save(): Promise<void> {
     const ed = this.editor;
     if (!ed) return;
+    if (this.typeEdit) return this.saveTypeSheet();
     try {
       const data = ed.model.toJSON();
       const res = await this.api!.savePlan(data, data.rev);
@@ -512,6 +522,130 @@ export class YaacPanel extends LitElement {
           : t("Saved (revision {rev})", { rev: res.rev }),
       );
       await this.refresh();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private planName(id: string): string {
+    return this.plans.find((p) => p.id === id)?.name || id;
+  }
+
+  /** Open block type ``id`` in the editor as its own sheet. */
+  private async openType(id: string): Promise<void> {
+    if (this.typeEdit?.id === id) return;
+    if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    const bt = this.blockTypes.find((x) => x.id === id);
+    if (!bt) return this.notify(t("Unknown block type {id}", { id }), "error");
+    this.setEditor(new Editor(typePlan(bt), catalogMap(this.catalog)));
+    this.typeEdit = bt;
+    const n = bt.used_by?.plans.length ?? 0;
+    this.notify(
+      n === 1
+        ? t("Editing block type “{name}” – saving changes the plan that uses it", { name: bt.name })
+        : n
+          ? t("Editing block type “{name}” – saving changes {n} plans that use it", { name: bt.name, n })
+          : "",
+    );
+  }
+
+  /** Save the open type sheet; a change that breaks plans or types is only saved after confirming. */
+  private async saveTypeSheet(): Promise<void> {
+    const ed = this.editor;
+    const base = this.typeEdit;
+    if (!ed || !base) return;
+    const { type, problems } = sheetAsType(ed.model.plan, ed.model.catalog, base);
+    if (problems.length) return this.notify(problems.join(" · "), "error");
+    try {
+      let saved: BlockTypeData;
+      try {
+        saved = await this.api!.saveType(type, base.rev);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== "type_impact" || !err.impact) throw err;
+        const list = impactText(err.impact, (id) => this.planName(id));
+        const ask = `${t("This change breaks:")}\n${list}\n\n${t("Save anyway? Plans that no longer run keep running their last working version.")}`;
+        if (!confirm(ask)) return;
+        saved = await this.api!.saveType(type, base.rev, true);
+      }
+      ed.model.plan.rev = saved.rev;
+      ed.history.markSaved();
+      await this.refresh();
+      this.typeEdit = this.blockTypes.find((x) => x.id === saved.id) ?? saved;
+      const n = this.typeEdit.used_by?.plans.length ?? 0;
+      this.notify(
+        n === 1
+          ? t("Block type saved (revision {rev}), 1 plan uses it", { rev: saved.rev })
+          : n
+          ? t("Block type saved (revision {rev}), {n} plans use it", { rev: saved.rev, n })
+          : t("Block type saved (revision {rev})", { rev: saved.rev }),
+      );
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Save area ``frame`` as a new block type, optionally replacing the area with an instance. */
+  private async saveAreaAsType(frame: string, r: TypeDialogResult): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    const { type, problems } = areaAsType(ed.model, frame, r);
+    if (problems.length) return this.notify(problems.join(" · "), "error");
+    try {
+      await this.api!.saveType(type, null);
+      await this.loadTypes();
+      this.closeDialog();
+      if (r.replace) {
+        const { cmd, id } = replaceAreaCommand(ed.model, frame, type);
+        ed.history.run(cmd);
+        ed.selection.set([id]);
+      }
+      this.notify(
+        r.replace
+          ? t("Block type “{name}” saved – the area is now one block, save the plan to keep it", { name: type.name })
+          : t("Block type “{name}” saved – it is in the library under “My blocks”", { name: type.name }),
+      );
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** New name and description of a stored type (saved at once; the open sheet keeps its edits). */
+  private async setTypeMeta(id: string, r: TypeDialogResult): Promise<void> {
+    const bt = this.blockTypes.find((x) => x.id === id);
+    if (!bt) return;
+    try {
+      const { ports: _, used_by: __, ...plain } = bt;
+      const saved = await this.api!.saveType({ ...plain, name: r.name, desc: r.desc }, bt.rev);
+      this.closeDialog();
+      await this.refresh();
+      if (this.typeEdit?.id === id && this.editor) {
+        this.typeEdit = { ...this.typeEdit, name: saved.name, desc: saved.desc, rev: saved.rev };
+        this.editor.model.plan.name = saved.name;
+        this.editor.model.plan.rev = saved.rev;
+      }
+      this.notify(t("Block type “{name}” saved", { name: saved.name }));
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Delete a block type that nothing uses. */
+  private async deleteType(id: string): Promise<void> {
+    const bt = this.blockTypes.find((x) => x.id === id);
+    if (!bt) return;
+    const users = [...(bt.used_by?.plans ?? []).map((p) => this.planName(p)), ...(bt.used_by?.types ?? [])];
+    if (users.length) return this.notify(t("“{name}” is used by {list} – remove its blocks there first", { name: bt.name, list: users.join(", ") }), "error");
+    if (!confirm(t("Delete block type “{name}” permanently?", { name: bt.name || id }))) return;
+    try {
+      await this.api!.deleteType(id);
+      const current = this.typeEdit?.id === id;
+      if (current) this.editor?.history.markSaved();
+      await this.refresh();
+      if (current) {
+        if (this.plans.length) await this.open(this.plans[0].id);
+        else this.newPlan();
+      }
+      this.notify(t("Block type deleted"));
     } catch (err) {
       this.fail(err);
     }
@@ -683,6 +817,22 @@ export class YaacPanel extends LitElement {
           this.closeDialog();
         }}></yaac-plan-dialog>`;
     }
+    if (d.kind === "areaType") {
+      const frame = ed.model.block(d.frame);
+      const title = (frame?.comment ?? "").split(/\r?\n/)[0].trim();
+      return html`<yaac-type-dialog mode="area" .typeName=${title} .taken=${this.blockTypes.map((x) => x.id)}
+        .problems=${(meta: { id: string; name: string }) => areaAsType(ed.model, d.frame, meta).problems}
+        @close=${() => this.closeDialog()}
+        @apply=${(e: CustomEvent<TypeDialogResult>) => this.saveAreaAsType(d.frame, e.detail)}></yaac-type-dialog>`;
+    }
+    if (d.kind === "typeSettings") {
+      const bt = this.blockTypes.find((x) => x.id === d.id);
+      if (!bt) return "";
+      return html`<yaac-type-dialog mode="edit" .typeId=${bt.id} .typeName=${bt.name} .desc=${bt.desc ?? ""}
+        .usedBy=${[...(bt.used_by?.plans ?? []).map((p) => this.planName(p)), ...(bt.used_by?.types ?? [])]}
+        @close=${() => this.closeDialog()}
+        @apply=${(e: CustomEvent<TypeDialogResult>) => this.setTypeMeta(bt.id, e.detail)}></yaac-type-dialog>`;
+    }
     const b = ed.model.block(d.id);
     const entry = b && ed.model.catalog.get(b.type);
     if (!b || !entry) return "";
@@ -696,6 +846,12 @@ export class YaacPanel extends LitElement {
     }
     return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
+      ?typeActions=${!this.live}
+      @save-type=${() => (this.dialog = { kind: "areaType", frame: b.id })}
+      @edit-type=${() => {
+        this.closeDialog();
+        void this.openType(b.type.slice(USER_PREFIX.length));
+      }}
       @close=${() => this.closeDialog()}
       @apply=${(e: CustomEvent<BlockDialogResult>) => {
         const from = String(b.params.name ?? "");
@@ -716,7 +872,7 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     const cur = ed?.model.plan.id;
     const list = [...this.plans];
-    if (ed && !list.some((p) => p.id === cur))
+    if (ed && !this.typeEdit && !list.some((p) => p.id === cur))
       list.push({ id: cur!, name: `${ed.model.plan.name} (${t("new")})`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
     if (!this.navOpen)
       return html`<nav class="nav closed"><button class="navbtn" title=${t("Show navigator")} @click=${() => this.toggleNav()}>»</button>
@@ -774,6 +930,18 @@ export class YaacPanel extends LitElement {
                 : ""}`;
           })}</details>`,
       )}
+      ${this.blockTypes.length
+        ? html`<details open class="types">
+            <summary>${t("My blocks")}</summary>
+            ${this.blockTypes.map((bt) => {
+              const on = this.typeEdit?.id === bt.id;
+              const users = bt.used_by?.plans.length ?? 0;
+              return html`<div class="plan ${on ? "on" : ""}" title=${`${bt.desc || bt.id}\n${users === 1 ? t("Used by 1 plan") : t("Used by {n} plans", { n: users })}`}
+                @click=${() => !on && this.openType(bt.id)}
+                @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, { kind: "type", type: bt, current: on })}>
+                <span class="led type"></span>${bt.name || bt.id}</div>`;
+            })}</details>`
+        : ""}
       ${dragged
         ? html`<div class="newgroup ${this.dropGroup === NEW_GROUP ? "drop" : ""}"
             @dragover=${(e: DragEvent) => {
@@ -853,6 +1021,12 @@ export class YaacPanel extends LitElement {
 
   private async navAction(action: NavAction, target: NavTarget): Promise<void> {
     this.navCtx = null;
+    if (target.kind === "type") {
+      if (action === "open") await this.openType(target.type.id);
+      else if (action === "settings") this.dialog = { kind: "typeSettings", id: target.type.id };
+      else if (action === "delete") await this.deleteType(target.type.id);
+      return;
+    }
     if (target.kind !== "plan") {
       if (action === "new") this.newPlan(target.kind === "group" ? storedGroup(target.group) : "");
       else if (action === "import") this.importFile();
@@ -1147,16 +1321,20 @@ export class YaacPanel extends LitElement {
             ${this.plans.map(
               (p) => html`<option value=${p.id} ?selected=${p.id === id}>${(p.id === id ? ed!.model.plan.name : p.name) || p.id}</option>`,
             )}
-            ${ed && !summary ? html`<option selected value="">${ed.model.plan.name} (${t("new")})</option>` : ""}
+            ${ed && !summary
+              ? html`<option selected value="">${this.typeEdit ? `${t("Block type")}: ${ed.model.plan.name}` : `${ed.model.plan.name} (${t("new")})`}</option>`
+              : ""}
           </select>
         </div>
         <div class="group">
           <button title=${t("New plan")} ?disabled=${online} @click=${() => this.newPlan()}>${icon("file")}<span class="label">${t("New")}</span></button>
-          <button title=${t("Duplicate")} ?disabled=${!ed || online} @click=${() => this.duplicate()}>${icon("copy")}</button>
-          <button title=${t("Export as JSON")} ?disabled=${!ed} @click=${() => this.exportCurrent()}>${icon("download")}</button>
+          <button title=${t("Duplicate")} ?disabled=${!ed || online || !!this.typeEdit} @click=${() => this.duplicate()}>${icon("copy")}</button>
+          <button title=${t("Export as JSON")} ?disabled=${!ed || !!this.typeEdit} @click=${() => this.exportCurrent()}>${icon("download")}</button>
           <button title=${t("Import JSON")} ?disabled=${online} @click=${() => this.importFile()}>${icon("upload")}</button>
-          <button title=${t("Delete plan")} ?disabled=${!ed || online} @click=${() => this.deleteCurrent()}>${icon("trash")}</button>
-          <button title=${t("Plan settings")} ?disabled=${!ed || online} @click=${() => (this.dialog = { kind: "plan" })}>${icon("gear")}</button>
+          <button title=${this.typeEdit ? t("Delete block type") : t("Delete plan")} ?disabled=${!ed || online}
+            @click=${() => (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent())}>${icon("trash")}</button>
+          <button title=${this.typeEdit ? t("Block type settings") : t("Plan settings")} ?disabled=${!ed || online}
+            @click=${() => (this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" })}>${icon("gear")}</button>
         </div>
         <div class="group">
           <button title=${t("Undo (Ctrl+Z)")} ?disabled=${online || !ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
@@ -1175,7 +1353,11 @@ export class YaacPanel extends LitElement {
           <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => this.stopLive()}>
             ${icon("edit")}<span class="label">Edit</span></button>
           <button class="${online ? "on online" : ""}" ?disabled=${!ed || !summary}
-            title=${summary ? t("Online: live values, click an output to force it") : t("Save the plan first")}
+            title=${summary
+              ? t("Online: live values, click an output to force it")
+              : this.typeEdit
+                ? t("A block type runs inside the plans that use it")
+                : t("Save the plan first")}
             @click=${() => this.goOnline()}>${icon("play")}<span class="label">Online</span></button>
         </div>
         ${online && summary
@@ -1188,7 +1370,9 @@ export class YaacPanel extends LitElement {
               F ${nForces === 1 ? t("1 force active") : t("{n} forces active", { n: nForces })}</span>`
           : ""}
         ${ed
-          ? html`<span class="chip ${status}" title=${statusTitle(summary)}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>
+          ? html`${this.typeEdit
+                ? html`<span class="chip" title=${this.typeEdit.desc ?? ""}>${t("Block type")} · ${(this.typeEdit.used_by?.plans.length ?? 0) === 1 ? t("used by 1 plan") : t("used by {n} plans", { n: this.typeEdit.used_by?.plans.length ?? 0 })}</span>`
+                : html`<span class="chip ${status}" title=${statusTitle(summary)}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>`}
               ${online && this.live?.load
                 ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
                 : ""}
@@ -1216,7 +1400,8 @@ export class YaacPanel extends LitElement {
         ${this.renderNav()}
         ${online ? "" : html`<yaac-library .catalog=${this.catalog} .snippets=${this.snippets}
           @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => this.insertSnippet(e.detail.id)}
-          @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}></yaac-library>`}
+          @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}
+          @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
         <div class="work">
           ${this.renderLog()}
           <yaac-canvas .editor=${ed} .live=${this.live} .liveVersion=${this.liveVersion}

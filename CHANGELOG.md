@@ -5,7 +5,8 @@
 ### Added
 - Engine groundwork for reusable block types (not in the editor yet): a plan block `USER:<type>` is expanded into the blocks of its type before it runs, with inner ids `<block>/<inner>`; values, force, hand values and exposures work on its ports, the last working version keeps the types it ran with, and the backtest expands it too.
 - Block types are stored next to the plans; websocket `yaac/types/list|save|impact|delete`. Saving a type restarts the plans that use it; a change that would break a plan or another type is refused (`type_impact`, with the affected plans and types) unless forced, and a plan that no longer runs then runs its last working version. A type that is still used cannot be deleted.
-- Editor: block types appear in the library under "My blocks" and are placed, wired and set like built-in blocks; their ports show the names of the area connections, an unwired input shows the type's constant. Online mode shows the instance outputs. Creating and editing types in the editor follows.
+- Editor: block types appear in the library under "My blocks" and are placed, wired and set like built-in blocks; their ports show the names of the area connections, an unwired input shows the type's constant. Online mode shows the instance outputs.
+- Editor: "Save as block type…" in the properties of an area turns it into a block type (checks: no entity or reference blocks, named connections, wires only through the connections) and can replace the area with the new block in one undo step. A type opens as its own sheet from the navigator ("My blocks"), the library (double-click) or an instance ("Edit block type"); saving a change that breaks plans lists them and asks before forcing. Name and description in the block type settings; a type no plan uses can be deleted.
 
 ### Changed
 - README: new screenshots of the editor and the window, manual override and sun shading templates with the current wire routing (no wires on top of each other).
