@@ -40,6 +40,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Colors:** `COLOR` mixes a color from R, G, B (0–255) with a color mixer in its properties (picker, sliders, hex code) and shows it as a swatch on the block, online the current one. Its `RGB` output goes straight into `OUT_DATA` with `light.turn_on`, `HEX` gives `#rrggbb` as text. `RGBWW` does the same for RGBWW lights with cold white, warm white and brightness: its `LIGHT` output (`rgbww_color` plus `brightness_pct`) goes into `OUT_DATA` with `light.turn_on`, and its swatch approximates the light. Example: `examples/light_color.json`.
 - **Retain:** blocks with a state (timers, latches, edges, hysteresis, ramp, PT1, PID, `MOVE`) keep it across Home Assistant restarts; timers continue where they were. Switch it off per block in the properties.
 - **Safe saving:** plans are checked when saved (an invalid plan is rejected and the running version stays). If a saved plan fails when it starts or later while running, its last working version keeps running until an edited version runs (status "Last working version").
+- **Phones and tablets:** the panel works in the Home Assistant companion apps and mobile browsers: the toolbar folds into two rows with an overflow menu (⋯), plans and the library open as drawers, dialogs fill the screen, the HA menu button and the safe areas (notch, Android navigation bar) are respected. On a touch-only device the sheet opens view-only (tap shows a value or tooltip, drag pans, pinch zooms); the lock button switches editing on. See [Touch](#touch).
 - **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 
 ## Templates in action
@@ -209,6 +210,19 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 | Edit block type | double-click it in the library, or instance properties → "Edit block type" |
 | Look inside an instance (online) | double-click the instance; `Esc` or the bar at the top goes back |
 | Insert template | library → "Templates", drag or click, then pick the entities of the red-marked blocks |
+
+### Touch
+
+| Action | How |
+| --- | --- |
+| Pan / zoom | drag the empty canvas with one finger (or anywhere with two), pinch; double tap zooms in |
+| Fit | the fit button below the canvas: on a small screen it shows the plan readable from its top-left corner, tap again for the whole plan |
+| Edit | the lock button in the toolbar (a touch-only device starts view-only; the choice is remembered) |
+| Select / move | tap a block; drag it |
+| Wire | drag from a port and let go near the other one (bigger snap radius), or tap a port and then the other one |
+| Context menu | long press a block, port, wire or the empty canvas (properties, copy, duplicate, delete, negate, next block, paste, select all, select area, arrange, fit); long press in the plans drawer for the plan menu |
+| Insert block | open the library drawer and tap a block: it lands in the middle of the view |
+| File and edit commands | ⋯ in the toolbar |
 
 ### Groups, plans, sheets, page references
 

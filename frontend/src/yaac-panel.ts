@@ -48,6 +48,10 @@ import { codeBlockIds, entryOf } from "./model/code-block";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
+import { defaultLocked, keyboardInset, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
+import { LONG_PRESS_MS, moved } from "./model/touch";
+
+const mq = (q: string) => !!window.matchMedia?.(q).matches;
 
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
@@ -56,6 +60,7 @@ interface Hass {
   states?: HassStates;
   language?: string;
   locale?: { language?: string };
+  dockedSidebar?: string;
 }
 
 interface Backtest {
@@ -104,7 +109,8 @@ const MODE_TEXT: Record<ThemeMode, string> = { auto: "Theme: automatic", light: 
 
 export class YaacPanel extends LitElement {
   @property({ attribute: false }) hass?: Hass;
-  @property({ type: Boolean }) narrow = false;
+  /** Set by HA: small screen, the HA sidebar is a drawer (our toolbar shows the menu button). */
+  @property({ type: Boolean, reflect: true }) narrow = false;
   /** Injected backend (dev page uses the mock); defaults to HassApi once ``hass`` is set. */
   @property({ attribute: false }) api?: YaacApi;
 
@@ -151,6 +157,19 @@ export class YaacPanel extends LitElement {
   /** Scenario the backtest applies ("" = none). */
   @state() private btScenario = "";
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
+  /** Layout by panel size (phones, small windows), measured by a ResizeObserver. */
+  @state() private layout: PanelLayout = panelLayout(window.innerWidth, window.innerHeight);
+  /** Navigator and library as overlay drawers (small layouts). */
+  @state() private navDrawer = false;
+  @state() private libDrawer = false;
+  /** Overflow menu (⋯) of the small toolbar. */
+  @state() private toolMenu: { x: number; y: number } | null = null;
+  /** Edit lock (view only) on touch devices and small layouts, remembered in the browser. */
+  @state() private locked = defaultLocked(localStorage.getItem("yaac-lock"), mq("(pointer: coarse)"), mq("(any-pointer: fine)"));
+  private resizer = new ResizeObserver(() => this.measure());
+  private onViewport = () => this.style.setProperty("--yaac-kb", `${keyboardInset(window.innerHeight, window.visualViewport)}px`);
+  /** Touch long press in the navigator (iOS has no context menu on long press). */
+  private navPress: { timer: number; x: number; y: number; fired: boolean } | null = null;
   @state() private dropSheet = "";
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
   @state() private navCtx: { x: number; y: number; target: NavTarget } | null = null;
@@ -187,7 +206,12 @@ export class YaacPanel extends LitElement {
     themeStyles,
     css`
       :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; box-sizing: border-box; overflow: hidden; color: var(--yaac-text);
-        font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased; }
+        font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased;
+        /* safe areas (notch, system bars) like the HA frontend: its variables, env() outside HA */
+        --yaac-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+        --yaac-sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+        --yaac-sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+        --yaac-sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px)); }
       .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex-shrink: 0;
         position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
         box-shadow: 0 1px 3px var(--yaac-shadow); }
@@ -226,7 +250,7 @@ export class YaacPanel extends LitElement {
       .chip.fallback { color: var(--yaac-warn); }
       .chip.fallback .led { background: var(--yaac-warn); }
       .chip.warn { color: var(--yaac-warn); }
-      .toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; max-width: 70%;
+      .toast { position: absolute; left: 50%; bottom: calc(20px + var(--yaac-sab)); transform: translateX(-50%); z-index: 2; max-width: 70%;
         padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
       .toast.error { background: #b91c1c; }
@@ -372,9 +396,54 @@ export class YaacPanel extends LitElement {
       .tab .tb:hover { opacity: 1; background: var(--yaac-surface); }
       .tab .tb.del { margin-left: 8px; }
       .tabs button { height: 26px; min-width: 26px; padding: 0 6px; }
-      @media (max-width: 760px) {
-        yaac-library, .nav { display: none; }
-        .brand span:last-child, .label, .count { display: none; }
+      /* --- phones and small windows (layout attribute from the panel width) --- */
+      .toolbar { padding-top: var(--yaac-sat); height: calc(56px + var(--yaac-sat)); padding-right: calc(12px + var(--yaac-sar)); }
+      :host([narrow]) .toolbar { padding-left: calc(12px + var(--yaac-sal)); }
+      .work { padding-bottom: var(--yaac-sab); padding-right: var(--yaac-sar); background: var(--yaac-surface); }
+      :host([narrow]) .nav:not(.drawer) { padding-left: calc(6px + var(--yaac-sal)); }
+      ha-menu-button { color: var(--yaac-text); margin: 0 -4px 0 -8px; }
+      .hamenu { color: var(--yaac-text); }
+      .lock.on { color: var(--yaac-accent); background: color-mix(in srgb, var(--yaac-accent) 14%, transparent); }
+      .break { display: none; }
+      .tools { min-width: 230px; overflow-y: auto; }
+      :host(:not([layout="full"])) .toolbar { overflow-x: auto; scrollbar-width: none; }
+      :host(:not([layout="full"])) .toolbar > * { flex-shrink: 0; }
+      :host(:not([layout="full"])) .toolbar > .select { flex: 0 1 260px; min-width: 96px; }
+      :host(:not([layout="full"])) .toolbar select { width: 100%; max-width: none; text-overflow: ellipsis; }
+      :host(:not([layout="full"])) .brand span:last-child, :host(:not([layout="full"])) .mode .label,
+      :host(:not([layout="full"])) .beta, :host(:not([layout="full"])) .count { display: none; }
+      :host([layout="phone"]) .toolbar { flex-wrap: wrap; height: auto; row-gap: 6px; column-gap: 6px;
+        padding: calc(6px + var(--yaac-sat)) calc(8px + var(--yaac-sar)) 6px 8px; overflow-x: visible; }
+      :host([layout="phone"][narrow]) .toolbar { padding-left: calc(8px + var(--yaac-sal)); }
+      :host([layout="phone"]) .toolbar > .select { flex: 1 1 0; }
+      :host([layout="phone"]) .break { display: block; flex-basis: 100%; height: 0; }
+      :host([layout="phone"]) .brand, :host([layout="phone"]) .label { display: none; }
+      :host([layout="phone"]) .chip.status .txt { display: none; }
+      :host([layout="phone"]) .chip { padding: 0 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      :host([layout="phone"]) button.primary { padding: 0 10px; }
+      :host([short]) .toolbar { height: calc(48px + var(--yaac-sat)); }
+      :host([short]) .tabs { height: 30px; }
+      :host([drawers]) .brand { display: none; }
+      .scrim { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.35); animation: fade 0.15s ease-out; }
+      @keyframes fade { from { opacity: 0; } }
+      .nav.drawer, yaac-library.drawer { position: absolute; top: 0; bottom: 0; z-index: 21; width: min(320px, 86%); box-sizing: border-box;
+        box-shadow: 0 12px 40px var(--yaac-shadow); padding-bottom: calc(8px + var(--yaac-sab)); }
+      .nav.drawer { left: 0; padding-left: calc(6px + var(--yaac-sal)); animation: from-left 0.18s ease-out; }
+      yaac-library.drawer { right: 0; border-left: 1px solid var(--yaac-border); padding-right: var(--yaac-sar); animation: from-right 0.18s ease-out; }
+      @keyframes from-left { from { transform: translateX(-100%); } }
+      @keyframes from-right { from { transform: translateX(100%); } }
+      .nav.drawer .plan, .nav.drawer .sheet { padding-top: 10px; padding-bottom: 10px; }
+      .nav.drawer .navbtn { height: 36px; min-width: 36px; }
+      :host([layout="phone"]) .sim-bar { gap: 2px; padding: 4px 6px; }
+      :host([layout="phone"]) .trend { min-height: 140px; }
+      :host([layout="phone"]) .toast { max-width: 90%; }
+      :host([drawers]) .tabs { padding-left: calc(8px + var(--yaac-sal)); }
+      @media (pointer: coarse) {
+        select, input { font-size: 16px; }
+        .tabs { height: 42px; }
+        .tab { height: 34px; }
+        .sim-bar button, .trend-bar button { min-height: 32px; }
+        .ctxmenu button { padding: 11px 14px; font-size: 14px; }
       }
     `,
   ];
@@ -383,6 +452,15 @@ export class YaacPanel extends LitElement {
     super.connectedCallback();
     this.media?.addEventListener("change", this.onMedia);
     this.logTimer = window.setInterval(() => void this.loadLog(), 30000);
+    this.resizer.observe(this);
+    window.visualViewport?.addEventListener("resize", this.onViewport);
+  }
+
+  private measure(): void {
+    if (!this.clientWidth) return;
+    const l = panelLayout(this.clientWidth, this.clientHeight);
+    if (l.size !== this.layout.size || l.short !== this.layout.short || l.drawers !== this.layout.drawers) this.layout = l;
+    if (!l.drawers) this.navDrawer = this.libDrawer = false;
   }
 
   disconnectedCallback(): void {
@@ -391,6 +469,8 @@ export class YaacPanel extends LitElement {
     this.stopEvents();
     this.stopLive();
     this.media?.removeEventListener("change", this.onMedia);
+    this.resizer.disconnect();
+    window.visualViewport?.removeEventListener("resize", this.onViewport);
   }
 
   protected willUpdate(_changed: PropertyValues<this>): void {
@@ -401,7 +481,158 @@ export class YaacPanel extends LitElement {
       void this.init();
     }
     this.setAttribute("theme", resolveTheme(this.themeMode, this.hass?.themes?.darkMode, !!this.media?.matches));
+    this.setAttribute("layout", this.layout.size);
+    this.toggleAttribute("short", this.layout.short);
+    this.toggleAttribute("drawers", this.layout.drawers);
   }
+
+  /** The edit lock is offered on small layouts and touch screens only (a desktop never sees it). */
+  private get lockable(): boolean {
+    return this.layout.size !== "full" || mq("(pointer: coarse)");
+  }
+
+  private toggleLock(): void {
+    this.locked = !this.locked;
+    localStorage.setItem("yaac-lock", this.locked ? "1" : "0");
+    this.notify(this.locked ? t("View only: tap shows, drag pans") : t("Editing unlocked"));
+  }
+
+  /** HA menu button (opens the HA sidebar on a phone); a plain button if HA's element is not loaded. */
+  private renderMenuButton() {
+    if (!this.narrow && this.hass?.dockedSidebar !== "always_hidden") return "";
+    if (customElements.get("ha-menu-button"))
+      return html`<ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>`;
+    return html`<button class="hamenu" title=${t("Menu")}
+      @click=${() => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))}>${icon("menu", 20)}</button>`;
+  }
+
+  private toolState(): ToolState {
+    const ed = this.editor;
+    const id = ed?.model.plan.id;
+    return {
+      editor: !!ed,
+      online: !!this.live || !!this.backtest || !!this.revView,
+      typeEdit: !!this.typeEdit,
+      saved: this.plans.some((p) => p.id === id),
+      canUndo: !!ed?.history.canUndo,
+      canRedo: !!ed?.history.canRedo,
+      single: !!ed?.singleBlock,
+      selection: ed?.selection.size ?? 0,
+      theme: MODE_TEXT[this.themeMode],
+    };
+  }
+
+  private openToolMenu(e: MouseEvent): void {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    this.toolMenu = this.toolMenu ? null : { x: Math.max(8, Math.min(r.right - 230, window.innerWidth - 238)), y: r.bottom + 4 };
+  }
+
+  private toolAction(a: ToolAction): void {
+    const ed = this.editor;
+    this.toolMenu = null;
+    if (a === "new") this.newPlan();
+    else if (a === "duplicate") this.duplicate();
+    else if (a === "export") this.exportCurrent();
+    else if (a === "import") this.importFile();
+    else if (a === "delete") void (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent());
+    else if (a === "settings") this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" };
+    else if (a === "versions") this.dialog = { kind: "history" };
+    else if (a === "undo") ed?.undo();
+    else if (a === "redo") ed?.redo();
+    else if (a === "properties") this.editBlock(ed?.singleBlock ?? null);
+    else if (a === "arrange") this.arrange();
+    else if (a === "snippet") void this.saveSnippet();
+    else if (a === "deleteSelection") ed?.deleteSelection();
+    else if (a === "theme") this.toggleTheme();
+  }
+
+  private renderToolMenu() {
+    const m = this.toolMenu;
+    if (!m) return "";
+    const close = (e: Event) => {
+      e.preventDefault();
+      this.toolMenu = null;
+    };
+    return html`<div class="ctxback" @pointerdown=${close} @contextmenu=${close}></div>
+      <div class="ctxmenu tools" role="menu" style="left:${m.x}px;top:${m.y}px;max-height:calc(100dvh - ${m.y + 8}px)"
+        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
+        ${toolbarMenu(this.toolState()).map((i) =>
+          i
+            ? html`<button role="menuitem" class=${i.danger ? "danger" : ""} ?disabled=${i.disabled}
+                @click=${() => this.toolAction(i.action)}>${t(i.label)}</button>`
+            : html`<hr />`,
+        )}
+      </div>`;
+  }
+
+  /** Touch long press in the navigator opens its context menu (a synthetic contextmenu event). */
+  private navDown = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" || (e.target as Element).closest?.("input")) return;
+    const target = e.target as Element;
+    const press = { timer: 0, x: e.clientX, y: e.clientY, fired: false };
+    press.timer = window.setTimeout(() => {
+      if (this.navPress !== press) return;
+      press.fired = true;
+      navigator.vibrate?.(15);
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true, clientX: press.x, clientY: press.y }));
+    }, LONG_PRESS_MS);
+    clearTimeout(this.navPress?.timer);
+    this.navPress = press;
+  };
+
+  private navMove = (e: PointerEvent) => {
+    const pr = this.navPress;
+    if (pr && !pr.fired && moved({ x: pr.x, y: pr.y }, { x: e.clientX, y: e.clientY })) {
+      clearTimeout(pr.timer);
+      this.navPress = null;
+    }
+  };
+
+  private navUp = () => {
+    const pr = this.navPress;
+    if (!pr) return;
+    clearTimeout(pr.timer);
+    if (!pr.fired) this.navPress = null;
+    // the click a long press may cause comes right after the lift; later clicks are normal again
+    else window.setTimeout(() => this.navPress === pr && (this.navPress = null), 600);
+  };
+
+  /** The click after a long press (and Android's own long-press context menu) must not open the plan. */
+  private navClick = {
+    handleEvent: (e: Event) => {
+      if (!this.navPress?.fired) return;
+      this.navPress = null;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    capture: true,
+  };
+
+  /** A tap on another plan or a sheet closes the plans drawer. Capture phase: the plan's own click
+   * handler re-renders it as the current one before a bubbling listener would look at it. */
+  private drawerClick = {
+    handleEvent: (e: Event) => {
+      if (this.navPress?.fired) return; // the click after a long press opens nothing
+      if ((e.target as Element).closest?.(".sheet, .plan:not(.on)")) this.navDrawer = false;
+    },
+    capture: true,
+  };
+
+  private navNativeMenu = {
+    handleEvent: (e: Event) => {
+      const pr = this.navPress;
+      if (!pr) return;
+      clearTimeout(pr.timer);
+      if (pr.fired && e.isTrusted) {
+        // the synthetic menu is already open: the native one comes later on Android
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.isTrusted) pr.fired = true; // native long press: swallow the click that follows
+    },
+    capture: true,
+  };
 
   /** Language changed: catalog texts follow (static UI texts follow on the next render). */
   private relocalize(): void {
@@ -562,7 +793,8 @@ export class YaacPanel extends LitElement {
       // no storage (private mode): undo stays in memory
     }
     this.editor = ed;
-    this.unsub = ed.onChange(() => this.requestUpdate());
+    // pan, zoom and gesture previews only redraw the canvas, not the whole panel
+    this.unsub = ed.onChange(() => this.requestUpdate(), false);
     void this.updateComplete.then(() => this.canvas?.fit());
   }
 
@@ -719,7 +951,7 @@ export class YaacPanel extends LitElement {
       if (this.live || this.backtest) this.stopLive();
       const editor = new Editor(info.plan, catalogMap(this.catalog));
       editor.serverRefs = this.refs;
-      const unsub = editor.onChange(() => this.requestUpdate());
+      const unsub = editor.onChange(() => this.requestUpdate(), false);
       this.revView = { info, editor, changes: planChanges(info.plan, ed.model.toJSON()), unsub };
       this.dialog = null;
       this.fitSoon();
@@ -1604,13 +1836,13 @@ export class YaacPanel extends LitElement {
   }
 
   /** Left navigator: Gruppe > Plan > Blätter. */
-  private renderNav() {
+  private renderNav(drawer = false) {
     const ed = this.editor;
     const cur = ed?.model.plan.id;
     const list = [...this.plans];
     if (ed && !this.typeEdit && !list.some((p) => p.id === cur))
       list.push({ id: cur!, name: `${ed.model.plan.name} (${t("new")})`, group: ed.model.plan.group, enabled: false, rev: 0, status: "new", error: null, warnings: [] });
-    if (!this.navOpen)
+    if (!this.navOpen && !drawer)
       return html`<nav class="nav closed"><button class="navbtn" title=${t("Show navigator")} @click=${() => this.toggleNav()}>»</button>
         <span class="navlabel">${t("Plans")}</span></nav>`;
     const online = !!this.live;
@@ -1618,9 +1850,13 @@ export class YaacPanel extends LitElement {
     const planTarget = (p: PlanSummary): NavTarget => ({
       kind: "plan", plan: p, current: p.id === cur, saved: this.plans.some((s) => s.id === p.id), online,
     });
-    return html`<nav class="nav" @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, { kind: "empty" })}>
-      <div class="navhead"><span>${t("Plans")}</span><button class="navbtn" title=${t("Collapse navigator")} @click=${() => this.toggleNav()}>«</button></div>
-      <div class="navtree">
+    return html`<nav class="nav ${drawer ? "drawer" : ""}" @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, { kind: "empty" })}
+        @click=${drawer ? this.drawerClick : null}>
+      <div class="navhead"><span>${t("Plans")}</span>${drawer
+        ? html`<button class="navbtn" title=${t("Close")} @click=${() => (this.navDrawer = false)}>✕</button>`
+        : html`<button class="navbtn" title=${t("Collapse navigator")} @click=${() => this.toggleNav()}>«</button>`}</div>
+      <div class="navtree" @pointerdown=${this.navDown} @pointermove=${this.navMove} @pointerup=${this.navUp} @pointercancel=${this.navUp}
+        @click=${this.navClick} @contextmenu=${this.navNativeMenu}>
       ${planTree(list).map(
         (g) => html`<details open class=${this.dropGroup === g.group ? "drop" : ""}
             @dragover=${(e: DragEvent) => {
@@ -1645,7 +1881,7 @@ export class YaacPanel extends LitElement {
             const name = (on ? ed!.model.plan.name : p.name) || p.id;
             const editing = this.renaming?.kind === "plan" && this.renaming.key === p.id;
             return html`<div class="plan ${on ? "on" : ""} ${this.dragPlan === p.id ? "dragging" : ""}" title=${statusTitle(p) || t(STATUS_TEXT[p.status] ?? p.status)}
-                draggable=${editing ? "false" : "true"}
+                draggable=${editing || drawer ? "false" : "true"}
                 @dragstart=${(e: DragEvent) => {
                   e.dataTransfer!.setData("application/x-yaac-plan", p.id);
                   e.dataTransfer!.effectAllowed = "move";
@@ -1725,7 +1961,11 @@ export class YaacPanel extends LitElement {
     if ((e.target as Element).closest?.("input")) return;
     e.preventDefault();
     e.stopPropagation();
-    this.navCtx = { x: e.clientX, y: e.clientY, target };
+    // stays on screen on a phone (menu about 200 px wide, 30 px per item)
+    const h = navMenu(target).length * 32 + 12;
+    const x = Math.max(4, Math.min(e.clientX, window.innerWidth - 204));
+    const y = e.clientY + h > window.innerHeight - 8 ? Math.max(8, e.clientY - h) : e.clientY;
+    this.navCtx = { x, y, target };
   }
 
   private renderNavMenu() {
@@ -2190,8 +2430,21 @@ export class YaacPanel extends LitElement {
     const nForces = this.live?.forces.size ?? 0;
     const forceList = [...(this.live?.forces ?? new Map()).entries()].map(([k, v]) => `${k} = ${v}`).join("\n");
     const themeIcon = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
+    const phone = this.layout.size === "phone";
+    const compact = this.layout.size !== "full";
+    const drawers = this.layout.drawers;
+    const saveButton = html`<button class="primary" title=${t("Save (Ctrl+S)")} ?disabled=${!ed || !!this.revView} @click=${() => this.save()}>
+          ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
+        </button>`;
     return html`
       <div class="toolbar">
+        ${this.renderMenuButton()}
+        ${drawers
+          ? html`<button class="navtoggle ${this.navDrawer ? "on" : ""}" title=${t("Plans")} @click=${() => {
+              this.libDrawer = false;
+              this.navDrawer = !this.navDrawer;
+            }}>${icon("list", 20)}</button>`
+          : ""}
         <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC<span class="version">${version}</span></span></div>
         <div class="select">
           <select title=${t("Choose plan")} @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
@@ -2203,7 +2456,9 @@ export class YaacPanel extends LitElement {
               : ""}
           </select>
         </div>
-        <div class="group">
+        ${compact
+          ? html`<button class="more ${this.toolMenu ? "on" : ""}" title=${t("More")} @click=${(e: MouseEvent) => this.openToolMenu(e)}>${icon("more", 20)}</button>`
+          : html`<div class="group">
           <button title=${t("New plan")} ?disabled=${online} @click=${() => this.newPlan()}>${icon("file")}<span class="label">${t("New")}</span></button>
           <button title=${t("Duplicate")} ?disabled=${!ed || online || !!this.typeEdit} @click=${() => this.duplicate()}>${icon("copy")}</button>
           <button title=${t("Export as JSON")} ?disabled=${!ed || !!this.typeEdit} @click=${() => this.exportCurrent()}>${icon("download")}</button>
@@ -2226,7 +2481,8 @@ export class YaacPanel extends LitElement {
           <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
-        </div>
+        </div>`}
+        ${phone ? html`${saveButton}<span class="break"></span>` : ""}
         <div class="mode">
           <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => {
             this.closeRevision();
@@ -2259,7 +2515,8 @@ export class YaacPanel extends LitElement {
         ${ed
           ? html`${this.typeEdit
                 ? html`<span class="chip" title=${this.typeEdit.desc ?? ""}>${t("Block type")} · ${(this.typeEdit.used_by?.plans.length ?? 0) === 1 ? t("used by 1 plan") : t("used by {n} plans", { n: this.typeEdit.used_by?.plans.length ?? 0 })}</span>`
-                : html`<span class="chip ${status}" title=${statusTitle(summary)}><span class="led"></span>${t(STATUS_TEXT[status] ?? status)}</span>`}
+                : html`<span class="chip status ${status}" title=${statusTitle(summary)}
+                    @click=${() => phone && this.notify(`${t(STATUS_TEXT[status] ?? status)}${statusTitle(summary) ? ` – ${statusTitle(summary)}` : ""}`)}><span class="led"></span><span class="txt">${t(STATUS_TEXT[status] ?? status)}</span></span>`}
               ${online && this.live?.load
                 ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
                 : ""}
@@ -2268,11 +2525,19 @@ export class YaacPanel extends LitElement {
                 : ""}
               <span class="chip count">${t("{n} blocks", { n: ed.model.plan.blocks.length })}</span>`
           : ""}
-        <button title=${t(MODE_TEXT[this.themeMode])} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
-        <span class="divider"></span>
-        <button class="primary" title=${t("Save (Ctrl+S)")} ?disabled=${!ed || !!this.revView} @click=${() => this.save()}>
-          ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
-        </button>
+        ${this.lockable && !online
+          ? html`<button class="lock ${this.locked ? "on" : ""}" title=${this.locked ? t("Unlock editing") : t("Lock editing (view only)")}
+              @click=${() => this.toggleLock()}>${icon(this.locked ? "lock" : "unlock", 20)}</button>`
+          : ""}
+        ${drawers && !online
+          ? html`<button class="libtoggle ${this.libDrawer ? "on" : ""}" title=${t("Blocks")} @click=${() => {
+              this.navDrawer = false;
+              this.libDrawer = !this.libDrawer;
+            }}>${icon("blocks", 20)}</button>`
+          : ""}
+        ${compact ? "" : html`<button title=${t(MODE_TEXT[this.themeMode])} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
+          <span class="divider"></span>`}
+        ${phone ? "" : saveButton}
       </div>
       <div class="main ${this.sim ? "sim" : this.live ? "online" : this.backtest ? "backtest" : ""}" @yaac-port-pick=${(e: CustomEvent<{ id: string; port: string; dir: "in" | "out" }>) =>
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
@@ -2291,22 +2556,35 @@ export class YaacPanel extends LitElement {
         else if (e.key === "Escape" && this.revView) this.closeRevision();
       }}
         @yaac-drill=${(e: CustomEvent<{ id: string }>) => this.drillInto(e.detail.id)}>
-        ${this.renderNav()}
-        ${online ? "" : html`<yaac-library .catalog=${this.catalog} .snippets=${this.snippets}
-          @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => this.insertSnippet(e.detail.id)}
+        ${drawers ? "" : this.renderNav()}
+        ${online || (drawers && !this.libDrawer) ? "" : html`<yaac-library class=${drawers ? "drawer" : ""} .drawer=${drawers} .catalog=${this.catalog} .snippets=${this.snippets}
+          @yaac-drawer-close=${() => (this.libDrawer = false)}
+          @yaac-block-insert=${(e: CustomEvent<{ type: string }>) => {
+            this.libDrawer = false;
+            this.canvas?.insertAtCenter(e.detail.type);
+          }}
+          @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => {
+            this.libDrawer = false;
+            this.insertSnippet(e.detail.id);
+          }}
           @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}
           @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
         <div class="work">
           ${this.renderLog()}
           ${this.renderCrumbs()}${this.renderRevBar()}
           <yaac-canvas .editor=${this.revView?.editor ?? this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
-            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
+            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest}
+            .locked=${this.lockable && this.locked && !online} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
           ${this.renderSimBar()}
           ${this.revView ? this.renderTabs(this.revView.editor, true) : ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>
-        ${this.renderDialog()}${this.renderNavMenu()}
+        ${drawers && (this.navDrawer || (this.libDrawer && !online))
+          ? html`<div class="scrim" @click=${() => (this.navDrawer = this.libDrawer = false)}></div>`
+          : ""}
+        ${drawers && this.navDrawer ? this.renderNav(true) : ""}
+        ${this.renderDialog()}${this.renderNavMenu()}${this.renderToolMenu()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;
   }
