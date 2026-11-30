@@ -293,3 +293,49 @@ async def test_sim_starts_from_the_states_of_the_running_plan(
     assert (await first(states="live"))["values"]["l.Q1"] is True
     res = await first(states="live", start="hand")
     assert res["error"]["message"] == "the states of the running plan need a start from now"
+
+
+async def test_no_session_starts_when_the_socket_closes_while_the_inputs_load(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    gate = asyncio.Event()
+    loading = asyncio.Event()
+
+    async def gated_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        loading.set()
+        await gate.wait()
+        return [(args[-2] - 50, 5.0)]
+
+    monkeypatch.setattr(HassIO, "samples", gated_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    client = await hass_ws_client(hass)
+    at = dt_util.utcnow().timestamp() - 3600
+    await client.send_json(
+        {"id": 1, "type": "yaac/sim/subscribe", "plan_id": "ramp", "start": {"at": at}}
+    )
+    await asyncio.wait_for(loading.wait(), 5)
+    await client.close()
+    for _ in range(50):  # the server handles the close
+        await asyncio.sleep(0.01)
+    gate.set()
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+    await hass.async_block_till_done()
+    assert hass.data.get(SIM_SESSIONS, {}) == {}
+
+
+async def test_sim_times_must_be_finite(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    ws = Ws(await hass_ws_client(hass))
+    for bad in ({"start": {"at": "nan"}}, {"start": "hand", "t0": "inf"}):
+        res = await ws.call("yaac/sim/subscribe", plan_id="ramp", **bad)
+        assert res["error"]["code"] == "invalid_format", bad
+    res = await ws.call("yaac/replay", plan_id="ramp", t0="nan", t1=1000)
+    assert res["error"]["code"] == "invalid_format"
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start="hand", playing=False)
+    sid = (await ws.event(ws.id))["session"]
+    res = await ws.call("yaac/sim/control", session=sid, action="jump", seconds="nan")
+    assert res["error"]["code"] == "invalid_format"
+    assert hass.data[SIM_SESSIONS][sid].live.target is None
