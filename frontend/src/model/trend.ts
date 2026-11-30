@@ -104,7 +104,8 @@ export function isBoolSeries(points: Point[] | undefined): boolean {
 
 /** Input block types (fed from HA, a reference or a forecast). */
 export const IN_TYPES = /^(IN_|REF_IN|FORECAST)/;
-const OUT_TYPES = /^OUT_/;
+/** Output block types (write to HA or send over the network). */
+const OUT_TYPES = /^(OUT_|NET_)/;
 export const MAX_DEFAULT_KEYS = 6;
 
 /** What to chart first: the inputs and what the outputs write (chartable ones, at most 6). */

@@ -11,6 +11,7 @@ from homeassistant.core import Context, Event, EventStateChangedData, HomeAssist
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from .engine import net
 from .engine.io import light_percent, parse_state
 from .engine.series import (
     HOUR,
@@ -89,6 +90,12 @@ class HassIO:
         self.hass.async_create_task(
             self._call(domain, name, data, context, on_error), eager_start=True
         )
+
+    def net_link(self, kind: str, params: dict[str, Any], report: net.Done) -> net.NetLink:
+        """Link of a network block (HTTP, UDP, MQTT, WebSocket, TCP), see ``net_io``."""
+        from .net_io import make_link
+
+        return make_link(self.hass, kind, params, report)
 
     def fetch_hourly(
         self,

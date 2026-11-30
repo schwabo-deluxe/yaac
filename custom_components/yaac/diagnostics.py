@@ -1,8 +1,9 @@
 """Diagnostics download: plan status, block types, load, repair issues and the event log.
 
 The full plans (blocks, wires, entity ids, comments) are only included when the integration
-option "Include full plans in diagnostics" is on. YAAC stores no tokens; the home
-coordinates are not included.
+option "Include full plans in diagnostics" is on; secret headers and URL credentials of
+network blocks are redacted there. YAAC stores no tokens; the home coordinates are not
+included.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_DIAG_PLANS, DOMAIN
 from .data import YaacConfigEntry
+from .engine import net
 
 #: newest event log entries in the download
 EVENTS = 200
@@ -55,6 +57,22 @@ async def async_get_config_entry_diagnostics(
         "events": mgr.log.query(limit=EVENTS),
     }
     if entry.options.get(CONF_DIAG_PLANS, False):
-        out["plan_data"] = mgr.dump()
+        out["plan_data"] = [_redact_plan(p) for p in mgr.dump()]
         out["type_data"] = mgr.dump_types()
     return out
+
+
+def _redact_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Network blocks without secret header values and URL credentials."""
+    blocks = plan.get("blocks")
+    if not isinstance(blocks, list):
+        return plan
+    return {
+        **plan,
+        "blocks": [
+            {**b, "params": net.redact(dict(b.get("params") or {}))}
+            if isinstance(b, dict) and b.get("type") in net.KINDS
+            else b
+            for b in blocks
+        ],
+    }

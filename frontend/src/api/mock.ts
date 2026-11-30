@@ -384,7 +384,7 @@ export class MockApi implements YaacApi {
     if (info.now >= info.t1) Object.assign(info, { done: true, playing: false });
     // outputs "write" once a simulated minute
     const n = Math.floor(info.now / 60) - Math.floor(before / 60);
-    if (n > 0) for (const b of sim.plan.blocks) if (b.type.startsWith("OUT_")) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
+    if (n > 0) for (const b of sim.plan.blocks) if (/^(OUT_|NET_)/.test(b.type)) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
   }
 
   simSnapshot(sim: MockSim): SimMessage {
@@ -474,7 +474,7 @@ export class MockApi implements YaacApi {
       }
     });
     for (const b of p.blocks) {
-      if (!b.type.startsWith("OUT_")) continue;
+      if (!/^(OUT_|NET_)/.test(b.type)) continue;
       const w = p.wires.find((x) => x.to[0] === b.id && x.to[1] === "IN");
       const src = w ? series[`${w.from[0]}.${w.from[1]}`] : undefined;
       if (src) series[`${b.id}.IN`] = writes[b.id] = src;

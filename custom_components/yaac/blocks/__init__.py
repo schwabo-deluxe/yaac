@@ -10,6 +10,7 @@ from . import (  # noqa: F401
     logic,
     math,
     math_adv,
+    net,
     note,
     pid,
     rand,

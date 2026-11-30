@@ -14,7 +14,9 @@ from typing import Any, Protocol
 
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _In, _Out
+from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn, RefOut, is_channel
+from . import net
 from .calendar import wall
 from .clock import Clock
 from .composite import (
@@ -81,6 +83,17 @@ class PlanIO(Protocol):
         length; None = none); ``done(None, None)`` on failure.
         """
 
+    def net_link(
+        self, kind: str, params: dict[str, Any], report: Callable[[net.Result], None]
+    ) -> net.NetLink:
+        """The link of one network block (``kind`` http/udp/mqtt/ws/tcp, the block's params).
+
+        Never blocks: sends run in the adapter's event loop and end with ``done(result)``.
+        WS/TCP connect at once, keep one connection and reconnect with backoff; what arrives
+        on it, and a lost connection, go to ``report`` (an incoming message carries only
+        ``response``). ``close()`` when the plan stops."""
+        ...
+
 
 class ConflictError(Exception):
     """Plan was saved by someone else since it was loaded (rev mismatch)."""
@@ -110,6 +123,8 @@ class PlanState:
     fallback_rev: int | None = None
     warnings: list[str] = field(default_factory=list)
     gates: dict[str, OutputGate] = field(default_factory=dict)
+    #: network block id -> its send gate
+    net_gates: dict[str, net.NetGate] = field(default_factory=dict)
     unsubs: list[Callable[[], None]] = field(default_factory=list)
     #: the running plan with its block type instances expanded
     flat: Expansion | None = None
@@ -317,6 +332,8 @@ class Manager:
                         else None
                     ),
                 )
+            elif isinstance(block, NetBlock):
+                self._start_net(state, rt, spec.id, block)
             elif isinstance(block, RefIn):
                 # a channel delivers only new messages, not the last one again
                 block.value = (
@@ -341,6 +358,10 @@ class Manager:
             out = rt.blocks.get(bid)
             if isinstance(out, OutData) and out.sent and out.sent["to"] == out.target():
                 gate.last = gate.previous = out.sent["data"]
+        for bid, ngate in state.net_gates.items():  # network blocks: the same
+            nb = rt.blocks.get(bid)
+            if isinstance(nb, NetBlock) and nb.sent and nb.sent["to"] == nb.target():
+                ngate.gate.last = ngate.gate.previous = nb.sent["data"]
         state.status = "fallback" if fallback else "running"
         if not fallback:  # a fallback start is logged as "fallback" by _fail
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
@@ -365,6 +386,9 @@ class Manager:
         for gate in state.gates.values():
             gate.close()
         state.gates.clear()
+        for ngate in state.net_gates.values():
+            ngate.close()
+        state.net_gates.clear()
         state.triggers.clear()
         if state.runtime is not None:
             state.runtime.flush()
@@ -594,6 +618,12 @@ class Manager:
                 return  # a channel sends messages: no value at the start, no "gone" message
             self._publish(str(block.p["name"]), value)
             return
+        if isinstance(block, NetBlock):
+            ngate = state.net_gates.get(bid)
+            if ngate is not None:
+                state.triggers[bid] = rt.trigger if rt else ""
+                ngate.update(value, block.kick)
+            return
         gate = state.gates.get(bid)
         if gate is not None:
             state.triggers[bid] = rt.trigger if rt else ""
@@ -651,6 +681,77 @@ class Manager:
 
         return write
 
+    # -- network blocks -----------------------------------------------------
+    def _net_allowed(self, kind: str, params: dict[str, Any]) -> bool:
+        return not self.dev_only or net.dev_allowed(kind, params)
+
+    def _start_net(self, state: PlanState, rt: Runtime, bid: str, block: NetBlock) -> None:
+        """Send gate and adapter link of a network block (no link: blocked or incomplete)."""
+        kind, params = block.kind, dict(block.p)
+        link: net.NetLink | None = None
+        if self._net_allowed(kind, params) and net.missing(kind, params) is None:
+
+            def report(result: net.Result) -> None:
+                self._net_result(state, rt, bid, result)
+
+            link = self.io.net_link(kind, params, report)
+            state.unsubs.append(link.close)
+        state.net_gates[bid] = net.NetGate(
+            self.clock,
+            self._net_sender(state, rt, bid, block, link),
+            str(params.get("mode") or "change"),
+            float(params.get("min_interval_s") or 0),
+        )
+
+    def _net_result(self, state: PlanState, rt: Runtime, bid: str, result: net.Result) -> None:
+        if state.runtime is not rt:
+            return  # the plan stopped or restarted meanwhile
+        try:
+            rt.trigger = f"net:{bid}"
+            rt.deliver(bid, result)
+        except EngineError as err:
+            self._fail(state, err)
+
+    def _net_sender(
+        self, state: PlanState, rt: Runtime, bid: str, block: NetBlock, link: net.NetLink | None
+    ) -> Callable[[Value], None]:
+        """Send of a network block; every send (or blocked/failed one) goes to the event log."""
+        kind, to = block.kind, block.target()
+
+        def send(value: Value) -> None:
+            ngate = state.net_gates.get(bid)
+            where: dict[str, Any] = {
+                "plan": state.id,
+                "block": bid,
+                "entity": to,
+                "old": _log_value(ngate.gate.previous) if ngate else None,
+                "new": _log_value(value),
+                "trigger": state.triggers.get(bid, ""),
+            }
+            if link is None:
+                if not self._net_allowed(kind, block.p):
+                    text = "blocked (dev mode: no network, MQTT only to yaac_test/ topics)"
+                    self.log.add("write_blocked", **where, text=text)
+                else:
+                    text = f"not sent: {net.missing(kind, block.p)}"
+                    self.log.add("write_failed", **where, text=text)
+                result = net.failed(text)
+                # later, not inside the evaluation that is sending
+                self.clock.call_later(0, lambda: self._net_result(state, rt, bid, result))
+                return
+            self.log.add("write", **where)
+
+            def done(result: net.Result) -> None:
+                if result.get("error"):
+                    self.log.add("write_failed", **where, text=str(result["error"]))
+                self._net_result(state, rt, bid, result)
+
+            block.sent = {"to": to, "data": value}
+            rt.report_state(bid)
+            link.send(value, done)
+
+        return send
+
     def _allowed(self, entity: str) -> bool:
         return not self.dev_only or is_test_entity(entity)
 
@@ -674,6 +775,16 @@ class Manager:
                 ):
                     warnings.append(f"{spec.id}: action of another domain blocked (dev mode)")
                 outs.append((spec.id, entity))
+            elif spec.type in net.KINDS:
+                kind = net.KINDS[spec.type]
+                cls = get_block_class(spec.type)
+                p = {**(cls.params if cls else {}), **spec.params}
+                if (gap := net.missing(kind, p)) is not None:
+                    warnings.append(f"{spec.id}: {gap}")
+                elif not self._net_allowed(kind, p):
+                    warnings.append(
+                        f"{spec.id}: blocked (dev mode: no network, MQTT only to yaac_test/ topics)"
+                    )
             elif spec.type.startswith("OUT_"):
                 if not entity:
                     warnings.append(f"{spec.id}: no entity")
@@ -1021,7 +1132,7 @@ class Manager:
             old.get("expose") != raw.get("expose")
             or rt is None
             or block is None
-            or (params_changed and isinstance(block, _Out | _In))
+            or (params_changed and isinstance(block, _Out | _In | NetBlock))
         ):
             return self.save(data, rev), False
         plan = Plan.from_dict(migrate(data))

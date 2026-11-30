@@ -4,7 +4,9 @@
 the interactive simulation: it can run in pieces, step to the next event, take hand-set inputs,
 forces and parameter changes (recorded as ``overrides`` so a scenario can be re-run as a batch)
 and stops at a budget (block executions or wall time) with ``truncated`` set. It never writes to
-HA: OUT blocks only record what their output gate would have written.
+HA: OUT blocks only record what their output gate would have written. Network blocks (NET_*)
+record what they would send, nothing goes out; they get ``net.SIM_RESULT`` as their answer
+(OK false, STATUS 0, RESPONSE ``{"simulated": true}``).
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..blocks.inout import _In, _Out
+from ..blocks.net import NetBlock
+from . import net
 from .clock import FakeClock
 from .composite import Expansion
 from .graph import Plan
@@ -42,7 +46,7 @@ class ReplayResult:
     t1: float
     #: ``"block.port"`` -> change points ``[(t, value)]``, first point at ``t0``
     series: dict[str, list[tuple[float, Value]]] = field(default_factory=dict)
-    #: OUT block -> values that would have been written to HA
+    #: OUT block -> values that would have been written to HA (network blocks: sent)
     writes: dict[str, list[tuple[float, Value]]] = field(default_factory=dict)
     status: dict[str, str] = field(default_factory=dict)
     error: str | None = None
@@ -161,6 +165,7 @@ class SimSession:
         self.rt = Runtime(plan, self.clock, on_output=self._on_output, policy=policy)
         self.rt.measure = False  # no compute-time statistics in a simulation
         self._gates: dict[str, OutputGate] = {}
+        self._net: dict[str, net.NetGate] = {}
         for spec in plan.blocks:
             block = self.rt.blocks[spec.id]
             rng = getattr(block, "rng", None)
@@ -176,6 +181,14 @@ class SimSession:
                     deadband=float(p.get("deadband", 0) or 0),
                     min_interval=float(p.get("min_interval_s", 0) or 0),
                     fallback=p.get("fallback"),
+                )
+            elif isinstance(block, NetBlock):
+                points = self.result.writes.setdefault(spec.id, [])
+                self._net[spec.id] = net.NetGate(
+                    self.clock,
+                    self._net_writer(spec.id, points),
+                    str(block.p.get("mode") or "change"),
+                    float(block.p.get("min_interval_s") or 0),
                 )
         series = {bid: sorted(samples, key=lambda s: s[0]) for bid, samples in inputs.items()}
         unknown = [bid for bid in series if not isinstance(self.rt.blocks.get(bid), _In)]
@@ -283,6 +296,8 @@ class SimSession:
             self.rt.stop()
             for gate in self._gates.values():
                 gate.close()
+            for ngate in self._net.values():
+                ngate.close()
             self.result.status = dict(self.rt.status)
             self.result.write_counts = {k: len(v) for k, v in self.result.writes.items()}
             if self.result.truncated:
@@ -293,8 +308,21 @@ class SimSession:
     def _writer(self, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
         return lambda v: points.append((self.clock.now(), v))
 
+    def _net_writer(self, bid: str, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
+        def send(value: Value) -> None:
+            points.append((self.clock.now(), value))
+            # the answer comes after the send, like live (nothing was sent: clearly marked)
+            self.clock.call_later(0, lambda: self._guard(self.rt.deliver, bid, net.SIM_RESULT))
+
+        return send
+
     def _on_output(self, bid: str, value: Value) -> None:
         self._rec.put(f"{bid}.IN", value)
+        ngate = self._net.get(bid)
+        if ngate is not None:
+            block = self.rt.blocks[bid]
+            ngate.update(value, isinstance(block, NetBlock) and block.kick)
+            return
         gate = self._gates.get(bid)
         if gate is not None:
             gate.update(value)

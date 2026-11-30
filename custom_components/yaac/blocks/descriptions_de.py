@@ -31,6 +31,28 @@ COMMON_PORTS: dict[str, str] = {
     "(leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
 }
 
+_NET_COMMON_NO_DEV = (
+    "Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, "
+    "auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und "
+    "wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als "
+    "Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: "
+    "nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation "
+    'wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{"simulated": '
+    "true}`."
+)
+_NET_COMMON = (
+    _NET_COMMON_NO_DEV + " Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk)."
+)
+_NET_PORTS: dict[str, str] = {
+    "IN": "Zu sendender Wert (Daten oder Text)",
+    "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+    "OK": "Das letzte Senden hat geklappt",
+    "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG "
+    "senden",
+    "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert "
+    "wartet)",
+}
+
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
     "NOTE": {
@@ -225,6 +247,98 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "service": "Aufzurufende Aktion, z. B. `light.turn_on`",
             "entity_id": "Ziel-Entität (leer = kein Ziel)",
             "min_interval_s": "Mindestabstand zwischen zwei Aufrufen in Sekunden",
+        },
+    },
+    # -- network --------------------------------------------------------------
+    "NET_HTTP": {
+        "title": "HTTP-Anfrage",
+        "text": "Sendet eine HTTP-Anfrage an eine URL mit IN als Inhalt: ein Dict oder eine "
+        "Liste als JSON, Text als reiner Text, ein leeres Dict ohne Inhalt; GET setzt ein Dict "
+        "in die Query. STATUS ist der HTTP-Statuscode, RESPONSE die Antwort (JSON, wenn es "
+        "sich lesen lässt, sonst Text), OK wahr bei 2xx. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "HTTP-Statuscode (0 = keine Antwort)",
+            "RESPONSE": "Antwort des Servers (JSON als Daten, sonst Text)",
+            "url": "URL, `http://` oder `https://`",
+            "method": "HTTP-Methode",
+            "headers": "HTTP-Header als Dict Name: Wert, z. B. "
+            '`{"Authorization": "Bearer …"}` (in der Diagnose verborgen)',
+            "timeout_s": "Nach so vielen Sekunden aufgeben",
+        },
+    },
+    "NET_UDP": {
+        "title": "UDP senden",
+        "text": "Sendet IN als UDP-Datagramm an Host:Port: Text als UTF-8 (oder aus base64 bzw. "
+        "hex dekodiert, siehe encoding), ein Dict als kompaktes JSON, eine Liste als ein "
+        "Datagramm je Eintrag. STATUS ist die Zahl gesendeter Datagramme; mit Wartezeit ist "
+        "RESPONSE die erste Antwort. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Gesendete Datagramme (0 = fehlgeschlagen)",
+            "RESPONSE": "Antwort innerhalb der Wartezeit (JSON als Daten, sonst Text)",
+            "host": "Hostname oder IP-Adresse",
+            "port": "UDP-Port",
+            "encoding": "Wie Texteinträge zu Bytes werden: text (UTF-8), base64 oder hex",
+            "split_list": "Eine Liste ist ein Datagramm je Eintrag (aus: die Liste als ein "
+            "JSON-Datagramm)",
+            "wait_reply_s": "So lange auf eine Antwort warten (0 = nicht warten)",
+        },
+    },
+    "NET_MQTT": {
+        "title": "MQTT veröffentlichen",
+        "text": "Veröffentlicht IN auf einem MQTT-Topic über die MQTT-Integration von Home "
+        "Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler): Text "
+        "unverändert, alles andere als JSON. STATUS ist 1 nach dem Veröffentlichen. Im "
+        "Entwicklungsmodus sind nur Topics erlaubt, die mit `yaac_test/` beginnen. "
+        + _NET_COMMON_NO_DEV,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "1 = veröffentlicht, 0 = fehlgeschlagen",
+            "RESPONSE": "Leer oder der Fehler",
+            "topic": "MQTT-Topic (keine Platzhalter)",
+            "qos": "Dienstgüte 0, 1 oder 2",
+            "retain": "Der Broker behält die Nachricht für neue Abonnenten",
+        },
+    },
+    "NET_WS": {
+        "title": "WebSocket",
+        "text": "Hält eine WebSocket-Verbindung zur URL, solange der Plan läuft (verbindet sich "
+        "nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als "
+        "Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE "
+        "ist die zuletzt empfangene Nachricht. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
+            "RESPONSE": "Zuletzt empfangene Nachricht (JSON als Daten, sonst Text)",
+            "url": "URL, `ws://` oder `wss://`",
+            "headers": "HTTP-Header der Verbindung als Dict Name: Wert (in der Diagnose verborgen)",
+            "encoding": "Wie Texteinträge gesendet werden: text als Textnachricht, base64 oder "
+            "hex als Binärnachricht",
+            "split_list": "Eine Liste ist eine Nachricht je Eintrag (aus: die Liste als eine "
+            "JSON-Nachricht)",
+            "timeout_s": "Verbinden oder Senden nach so vielen Sekunden aufgeben",
+        },
+    },
+    "NET_TCP": {
+        "title": "TCP senden",
+        "text": "Hält eine TCP-Verbindung zu Host:Port, solange der Plan läuft (verbindet sich "
+        "nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als UTF-8 "
+        "(oder aus base64 bzw. hex dekodiert), ein Dict als JSON, eine Liste als eine "
+        "Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile (bzw. das letzte "
+        "Stück). " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
+            "RESPONSE": "Zuletzt empfangene Zeile (JSON als Daten, sonst Text)",
+            "host": "Hostname oder IP-Adresse",
+            "port": "TCP-Port",
+            "encoding": "Wie Texteinträge zu Bytes werden: text (UTF-8), base64 oder hex",
+            "split_list": "Eine Liste ist eine Nachricht je Eintrag (aus: die Liste als eine "
+            "JSON-Nachricht)",
+            "newline": "Jede Nachricht endet mit einem Zeilenumbruch, Antworten werden als "
+            "Zeilen gelesen",
+            "timeout_s": "Verbinden oder Senden nach so vielen Sekunden aufgeben",
         },
     },
     # -- logic ----------------------------------------------------------------
@@ -495,6 +609,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), "
         "wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption "
         '"Python-Code-Bausteine erlauben" an ist; import braucht "Importe in Python-Bausteinen erlauben". '
+        "Module für Netzwerk und andere Prozesse (socket, http, urllib, requests, aiohttp, "
+        "asyncio, subprocess und weitere) sind auch dann gesperrt: die Nachricht als DATA "
+        "ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, "
+        "NET_TCP). "
         "Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), "
         "100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. "
         "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. "

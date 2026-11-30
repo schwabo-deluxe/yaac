@@ -37,6 +37,23 @@ COMMON_PORTS: dict[str, str] = {
     "(empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
 }
 
+_NET_COMMON_NO_DEV = (
+    "Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same "
+    "value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, "
+    "STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The "
+    "last sent value is retained: after a restart only a different value is sent. In a "
+    "backtest or simulation nothing is sent: the sends are recorded and RESPONSE is "
+    '`{"simulated": true}`.'
+)
+_NET_COMMON = _NET_COMMON_NO_DEV + " In dev mode the block is blocked (no network)."
+_NET_PORTS: dict[str, str] = {
+    "IN": "Value to send (data or text)",
+    "TRIG": "Rising edge sends IN again, also unchanged",
+    "OK": "The last send worked",
+    "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+    "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)",
+}
+
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
     "NOTE": {
@@ -230,6 +247,93 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "service": "Action to call, e.g. `light.turn_on`",
             "entity_id": "Target entity (empty = no target)",
             "min_interval_s": "Minimum time between two calls in seconds",
+        },
+    },
+    # -- network --------------------------------------------------------------
+    "NET_HTTP": {
+        "title": "HTTP request",
+        "text": "Sends an HTTP request to a URL with IN as body: a dict or list as JSON, text as "
+        "plain text, an empty dict without body; GET puts a dict into the query string. "
+        "STATUS is the HTTP status code, RESPONSE the answer (JSON when it parses, else text), "
+        "OK true for 2xx. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "HTTP status code (0 = no answer)",
+            "RESPONSE": "Answer of the server (JSON as data, else text)",
+            "url": "URL, `http://` or `https://`",
+            "method": "HTTP method",
+            "headers": "HTTP headers as a dict name: value, e.g. "
+            '`{"Authorization": "Bearer …"}` (hidden in diagnostics)',
+            "timeout_s": "Give up after this many seconds",
+        },
+    },
+    "NET_UDP": {
+        "title": "UDP send",
+        "text": "Sends IN as UDP datagram to host:port: text as UTF-8 (or decoded from base64 or "
+        "hex, see encoding), a dict as compact JSON, a list as one datagram per item. "
+        "STATUS is the number of datagrams sent; with a reply wait time RESPONSE is the first "
+        "reply. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Datagrams sent (0 = failed)",
+            "RESPONSE": "Reply within the wait time (JSON as data, else text)",
+            "host": "Host name or IP address",
+            "port": "UDP port",
+            "encoding": "How text items become bytes: text (UTF-8), base64 or hex",
+            "split_list": "A list is one datagram per item (off: the list as one JSON datagram)",
+            "wait_reply_s": "Wait this long for a reply (0 = do not wait)",
+        },
+    },
+    "NET_MQTT": {
+        "title": "MQTT publish",
+        "text": "Publishes IN to an MQTT topic through the Home Assistant MQTT integration "
+        "(it must be set up, else the block shows an error): text as is, anything else as "
+        "JSON. STATUS is 1 after a publish. In dev mode only topics starting with "
+        "`yaac_test/` are allowed. " + _NET_COMMON_NO_DEV,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "1 = published, 0 = failed",
+            "RESPONSE": "Empty, or the error",
+            "topic": "MQTT topic (no wildcards)",
+            "qos": "Quality of service 0, 1 or 2",
+            "retain": "The broker keeps the message for new subscribers",
+        },
+    },
+    "NET_WS": {
+        "title": "WebSocket",
+        "text": "Keeps one WebSocket connection to the URL while the plan runs (reconnects with "
+        "a growing pause after a loss) and sends IN over it: text as text message, a dict as "
+        "JSON, a list as one message per item. RESPONSE is the last message received. "
+        + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Messages sent (0 = failed)",
+            "RESPONSE": "Last message received (JSON as data, else text)",
+            "url": "URL, `ws://` or `wss://`",
+            "headers": "HTTP headers of the connection as a dict name: value (hidden in "
+            "diagnostics)",
+            "encoding": "How text items are sent: text as text message, base64 or hex as "
+            "binary message",
+            "split_list": "A list is one message per item (off: the list as one JSON message)",
+            "timeout_s": "Give up connecting or sending after this many seconds",
+        },
+    },
+    "NET_TCP": {
+        "title": "TCP send",
+        "text": "Keeps one TCP connection to host:port while the plan runs (reconnects with a "
+        "growing pause after a loss) and sends IN over it: text as UTF-8 (or decoded from "
+        "base64 or hex), a dict as JSON, a list as one message per item. RESPONSE is the last "
+        "line (or chunk) received. " + _NET_COMMON,
+        "ports": {
+            **_NET_PORTS,
+            "STATUS": "Messages sent (0 = failed)",
+            "RESPONSE": "Last line received (JSON as data, else text)",
+            "host": "Host name or IP address",
+            "port": "TCP port",
+            "encoding": "How text items become bytes: text (UTF-8), base64 or hex",
+            "split_list": "A list is one message per item (off: the list as one JSON message)",
+            "newline": "Every message ends with a line break and replies are read as lines",
+            "timeout_s": "Give up connecting or sending after this many seconds",
         },
     },
     # -- logic ----------------------------------------------------------------
@@ -504,6 +608,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), "
         "wake(seconds) (run again later), log(...) and math. Runs only when the integration option "
         '"Allow Python code blocks" is on; import needs "Allow imports in Python blocks". '
+        "Modules for the network and other processes (socket, http, urllib, requests, aiohttp, "
+        "asyncio, subprocess and others) are refused also then: output the message as DATA "
+        "and send it with a network block (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). "
         "Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), "
         "100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. "
         "The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant. "

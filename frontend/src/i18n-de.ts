@@ -321,7 +321,7 @@ export const DE: Record<string, string> = {
   "Replace the area with the new block": "Bereich durch den neuen Baustein ersetzen",
   "The area's input and output connections become the block's ports.": "Die Ein- und Ausgangs-Anschlüsse des Bereichs werden zu den Anschlüssen des Bausteins.",
   "Used by": "Verwendet von",
-  "{id}: blocks with entities or references cannot be inside a block type – wire them to its connections": "{id}: Bausteine mit Entitäten oder Verweisen dürfen nicht in einem Bausteintyp liegen – verdrahte sie mit seinen Anschlüssen",
+  "{id}: blocks with entities, references or network access cannot be inside a block type – wire them to its connections": "{id}: Bausteine mit Entitäten, Verweisen oder Netzwerkzugriff dürfen nicht in einem Bausteintyp liegen – verdrahte sie mit seinen Anschlüssen",
   "{id}: outputs inside a block type cannot be sensors": "{id}: Ausgänge in einem Bausteintyp können keine Sensoren sein",
   "{id}: no hand values inside a block type": "{id}: keine Handwerte in einem Bausteintyp",
   "A block type needs at least one area input or output": "Ein Bausteintyp braucht mindestens einen Bereichs-Eingang oder -Ausgang",
@@ -392,6 +392,7 @@ export const DE: Record<string, string> = {
   "online change": "Online-Änderung",
   "page reference {id}": "Seitenverweis {id}",
   "forecast of {id}": "Prognose von {id}",
+  "answer to {id}": "Antwort an {id}",
   "Write": "Schreiben",
   "Blocked write": "Gesperrtes Schreiben",
   "Failed write": "Fehlgeschlagenes Schreiben",
@@ -473,6 +474,10 @@ export const DE: Record<string, string> = {
   "switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)": "abgeschaltet: Zeile {n}: Zeitgrenze: lief länger als {ms} ms (Plan neu starten, um ihn wieder auszuführen)",
   // random blocks
   "Random": "Zufall",
+  // network blocks (phase 13)
+  "Network": "Netzwerk",
+  "import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})":
+    "Import von '{module}' ist nicht erlaubt: Netzwerk und Prozesse nur über die Netzwerk-Bausteine ({blocks})",
   // backtest (phase 9a)
   "Backtest": "Backtest",
   "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them":

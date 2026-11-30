@@ -24,6 +24,7 @@ from typing import Any
 
 from ..blocks.base import get_block_class
 from ..blocks.inout import _In, _Out
+from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn, RefOut
 from .graph import BlockSpec, Plan, ValidationError, WireSpec, validate
 from .types import PortType
@@ -323,10 +324,10 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
             errors.append(f"connection names used twice: {', '.join(dupes)}")
     for b in t.blocks:
         cls = get_block_class(b.type)
-        if cls is not None and issubclass(cls, _In | _Out | RefIn | RefOut):
+        if cls is not None and issubclass(cls, _In | _Out | RefIn | RefOut | NetBlock):
             errors.append(
                 f"block {b.id!r}: {b.type} is not allowed in a block type "
-                "(entities and references go through its connections)"
+                "(entities, references and the network go through its connections)"
             )
         if b.expose:
             errors.append(f"block {b.id!r}: outputs inside a block type cannot be exposed")

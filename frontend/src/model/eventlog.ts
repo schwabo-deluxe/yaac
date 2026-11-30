@@ -173,6 +173,8 @@ export function triggerText(trigger: string): string {
       return t("page reference {id}", { id });
     case "forecast":
       return t("forecast of {id}", { id });
+    case "net":
+      return t("answer to {id}", { id });
     case "":
       return "";
     default:

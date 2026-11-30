@@ -31,6 +31,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "ref": "#3f51b5",
     "code": "#455a64",
     "random": "#8bc34a",
+    "net": "#009688",
 }
 
 # Metadata shared by ports/params of the same name; ``Block.meta`` overrides per class.
@@ -86,6 +87,9 @@ class Block:
     #: the block has a state that can survive a Home Assistant restart (``get_state``/
     #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
+    #: ``error()`` is shown as block error although the outputs stay valid (network blocks:
+    #: the last send failed; OK/STATUS/RESPONSE still tell what happened)
+    soft_error: ClassVar[bool] = False
     #: user code (Python block): only runs when the integration options allow it
     is_code: ClassVar[bool] = False
     #: the outputs depend only on the current inputs and params (no state, no time, no

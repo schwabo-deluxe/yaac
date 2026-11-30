@@ -98,6 +98,7 @@ class OutputGate:
     - ``min_interval`` defers writes; the latest value is written when it expires.
     - Invalid (None): hold, or write ``fallback`` - but never before the first
       valid value, so a HA restart does not toggle actuators.
+    - ``force`` (network blocks: rising edge of TRIG) writes also an unchanged value.
     """
 
     def __init__(
@@ -122,9 +123,10 @@ class OutputGate:
         self._last_time: float | None = None
         self._ever_valid = False
         self._pending: Value = None
+        self._pending_force = False
         self._timer: Timer | None = None
 
-    def update(self, value: Value) -> None:
+    def update(self, value: Value, force: bool = False) -> None:
         exact = False
         if value is None:
             if self._fallback is None or not self._ever_valid:
@@ -133,15 +135,19 @@ class OutputGate:
             value, exact = self._fallback, True
         else:
             self._ever_valid = True
-        if (
+        if not force and (
             value == self.last
             if self._type is not PortType.DATA
             else self.last is not None and _canonical(value) == _canonical(self.last)
         ):  # DATA: True and 1, 1 and 1.0 differ
+            if self._pending_force:  # a deferred TRIG send still goes out, with this value
+                self._pending = value
+                return
             self._cancel()
             return
         if (
             not exact
+            and not force
             and self._type is not PortType.BOOL
             and isinstance(self.last, int | float)
             and isinstance(value, int | float)
@@ -151,6 +157,7 @@ class OutputGate:
         now = self._clock.now()
         if self._last_time is not None and now - self._last_time < self._min_interval:
             self._pending = value
+            self._pending_force = self._pending_force or force
             if self._timer is None:
                 due = self._last_time + self._min_interval - now
                 self._timer = self._clock.call_later(due, self._flush)
@@ -159,9 +166,10 @@ class OutputGate:
 
     def _flush(self) -> None:
         self._timer = None
-        if self._pending is not None and self._pending != self.last:
+        if self._pending is not None and (self._pending_force or self._pending != self.last):
             self._emit(self._pending)
         self._pending = None
+        self._pending_force = False
 
     def _emit(self, value: Value) -> None:
         self._cancel()
@@ -172,6 +180,7 @@ class OutputGate:
 
     def _cancel(self) -> None:
         self._pending = None
+        self._pending_force = False
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None

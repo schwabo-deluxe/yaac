@@ -14,7 +14,7 @@
         "params": {
           "width": 600
         },
-        "comment": "How it works: the Python block computes a slowly rotating rainbow for addressable LEDs or the segments of a light and sends it over UDP straight to the controller in the local network, without Home Assistant entities in between. Format \"drgb\" is the WLED realtime UDP protocol (port 21324, one RGB triple per LED); format \"json\" sends a JSON message that you adapt in message() to the protocol of your device. Colours are sent only when they change; switching the input off sends black once.\nNeeds \"Allow Python code blocks\" and \"Allow imports in Python blocks\" (the code imports socket) in the YAAC integration options; read the code before enabling the plan. Set host, port, fmt and leds for your controller and replace the switch entity."
+        "comment": "How it works: the Python block computes a slowly rotating rainbow for addressable LEDs or the segments of a light and outputs the UDP packet as DATA; the NET_UDP block sends it straight to the controller in the local network, without Home Assistant entities in between. Format \"drgb\" is the WLED realtime UDP protocol (port 21324, one RGB triple per LED, sent as hex bytes); format \"json\" outputs a dict that NET_UDP sends as JSON - adapt message() to the protocol of your device. NET_UDP sends only when the packet changes; switching the input off sends black once.\nNeeds \"Allow Python code blocks\" in the YAAC integration options (no imports); read the code before enabling the plan. Set host and port of NET_UDP, fmt and leds of the Python block for your controller and replace the switch entity. In a backtest or simulation NET_UDP only records the packets."
       },
       {
         "id": "sw",
@@ -33,20 +33,48 @@
         "y": 80,
         "comment": "Rainbow over the LEDs",
         "params": {
-          "code": "# Rotating rainbow for addressable LEDs / light segments, sent over UDP to a\n# controller in the local network. Needs \"Allow imports in Python blocks\" (socket).\n# fmt \"drgb\": WLED realtime UDP (port 21324): 2, timeout, then r, g, b per LED\n# fmt \"json\": {\"on\": .., \"brightness\": .., \"colors\": [[r, g, b], ..]} - adapt\n#   message() to the protocol of your device\nimport colorsys, json, socket\n\ndef message(cols, timeout):\n    if fmt == \"drgb\":\n        return bytes([2, timeout] + [round(v * bri / 100) for c in cols for v in c])\n    return json.dumps({\"on\": bool(on), \"brightness\": round(bri), \"colors\": cols}).encode()\n\ndef send(data):\n    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:\n        s.sendto(data, (host, port))\n\nn = max(1, min(300, leds))\nbri = max(0.0, min(100.0, bri))\nif on:\n    shift = (now / max(1.0, period)) % 1.0  # one round per period\n    cols = []\n    for i in range(n):\n        r, g, b = colorsys.hsv_to_rgb((shift + i / n) % 1.0, 1.0, 1.0)\n        cols.append([round(r * 255), round(g * 255), round(b * 255)])\n    if cols != state.get(\"cols\") or state.get(\"bri\") != bri:\n        send(message(cols, 255))  # 255: stay in realtime mode\n    state.update(on=True, bri=bri, cols=cols)\n    wake(max(1.0, period / 36))  # 36 steps per round\n    colors = [f\"#{c[0]:02x}{c[1]:02x}{c[2]:02x}\" for c in cols[:16]]\n    info = f\"{n} LEDs to {host}:{port} ({fmt})\"\nelse:\n    if state.get(\"on\"):  # only when switched off, not on every start\n        send(message([[0, 0, 0]] * n, 1))  # 1: WLED returns to its own mode\n    state.update(on=False, cols=None)\n    colors = []\n    info = \"off\"\n",
+          "code": [
+            "# Rotating rainbow for addressable LEDs / light segments. The packet goes to",
+            "# the NET_UDP block, which sends it to the controller (only when it changes).",
+            "# fmt \"drgb\": WLED realtime UDP (port 21324): 2, timeout, then r, g, b per LED,",
+            "#   as hex text (NET_UDP encoding \"hex\" turns it into bytes)",
+            "# fmt \"json\": {\"on\": .., \"brightness\": .., \"colors\": [[r, g, b], ..]} - adapt",
+            "#   message() to the protocol of your device (a dict is sent as JSON)",
+            "",
+            "def hsv(h):  # hue 0..1 -> r, g, b 0..255 at full saturation and value",
+            "    i, f = int(h * 6) % 6, (h * 6) % 1.0",
+            "    q, t = 1.0 - f, f",
+            "    r, g, b = [(1, t, 0), (q, 1, 0), (0, 1, t), (0, q, 1), (t, 0, 1), (1, 0, q)][i]",
+            "    return [round(r * 255), round(g * 255), round(b * 255)]",
+            "",
+            "def message(cols, timeout):",
+            "    if fmt == \"drgb\":",
+            "        return bytes([2, timeout] + [round(v * bri / 100) for c in cols for v in c]).hex()",
+            "    return {\"on\": bool(on), \"brightness\": round(bri), \"colors\": cols}",
+            "",
+            "n = max(1, min(300, leds))",
+            "bri = max(0.0, min(100.0, bri))",
+            "packet = None  # nothing to send (off since the start)",
+            "if on:",
+            "    shift = (now / max(1.0, period)) % 1.0  # one round per period",
+            "    cols = [hsv((shift + i / n) % 1.0) for i in range(n)]",
+            "    packet = message(cols, 255)  # 255: stay in realtime mode",
+            "    state.update(on=True)",
+            "    wake(max(1.0, period / 36))  # 36 steps per round",
+            "    colors = [f\"#{c[0]:02x}{c[1]:02x}{c[2]:02x}\" for c in cols[:16]]",
+            "    info = f\"{n} LEDs ({fmt})\"",
+            "else:",
+            "    if state.get(\"on\"):  # black once when switched off, not on every start",
+            "        packet = message([[0, 0, 0]] * n, 1)  # 1: WLED returns to its own mode",
+            "    state.update(on=False)",
+            "    colors = []",
+            "    info = \"off\""
+          ],
           "ports": {
             "in": [
               {
                 "name": "on",
                 "type": "BOOL"
-              },
-              {
-                "name": "host",
-                "type": "TEXT"
-              },
-              {
-                "name": "port",
-                "type": "INT"
               },
               {
                 "name": "fmt",
@@ -67,6 +95,10 @@
             ],
             "out": [
               {
+                "name": "packet",
+                "type": "DATA"
+              },
+              {
                 "name": "colors",
                 "type": "DATA"
               },
@@ -76,12 +108,22 @@
               }
             ]
           },
-          "host": "192.168.1.60",
-          "port": 21324,
           "fmt": "drgb",
           "leds": 30,
           "bri": 40,
           "period": 120
+        }
+      },
+      {
+        "id": "udp",
+        "type": "NET_UDP",
+        "x": 520,
+        "y": 80,
+        "comment": "Packets to the LED controller",
+        "params": {
+          "host": "192.168.1.60",
+          "port": 21324,
+          "encoding": "hex"
         }
       }
     ],
@@ -94,6 +136,16 @@
         "to": [
           "rainbow",
           "on"
+        ]
+      },
+      {
+        "from": [
+          "rainbow",
+          "packet"
+        ],
+        "to": [
+          "udp",
+          "IN"
         ]
       }
     ]

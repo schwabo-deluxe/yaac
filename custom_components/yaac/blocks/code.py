@@ -4,7 +4,9 @@ The code runs inside the Home Assistant process with its rights. The checks belo
 accidents (endless loops, slow code, typos that reach into Python internals); they are **not**
 a sandbox, CPython cannot be sandboxed reliably. Code blocks only run when the integration
 option "Allow Python code blocks" is on (``CodePolicy.code``); ``import`` and dunder attributes
-additionally need "Allow imports in Python blocks" (``CodePolicy.imports``).
+additionally need "Allow imports in Python blocks" (``CodePolicy.imports``). Even then modules
+for the network and for other processes (``NETWORK_MODULES``) are refused in live operation:
+network traffic goes through the NET_* blocks, so a backtest or simulation never reaches out.
 
 Per execution the program sees its inputs and outputs as global variables (an output it does
 not assign keeps its last value), ``state`` (dict, retained across restarts, JSON values),
@@ -119,6 +121,39 @@ class _SimSocket:
 
     def __getattr__(self, name: str) -> Callable[..., None]:
         return lambda *args, **kwargs: None  # connect, bind, settimeout, setsockopt, close, ...
+
+
+#: modules for the network and other processes: refused in live operation also with the import
+#: option (use the NET_* blocks); ``importlib``/``_socket`` would bypass the check
+NETWORK_MODULES = frozenset(
+    "socket _socket ssl _ssl http urllib urllib3 requests aiohttp httpx websocket websockets "
+    "paho asyncio subprocess _posixsubprocess multiprocessing concurrent smtplib ftplib "
+    "telnetlib poplib imaplib nntplib socketserver xmlrpc select selectors importlib".split()
+)
+NET_BLOCKS = "NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP"
+
+
+def _network_error(name: str) -> str:
+    return (
+        f"import of {name!r} is not allowed: network and processes only through the network "
+        f"blocks ({NET_BLOCKS})"
+    )
+
+
+def _live_import(
+    name: str, globals: Any = None, locals: Any = None, fromlist: Any = (), level: int = 0
+) -> Any:
+    """``__import__`` of live code with the import option: no network or process modules
+    (``__import__("socket")`` would pass the check of the import statements)."""
+    if not level and name.split(".")[0] in NETWORK_MODULES:
+        raise ImportError(_network_error(name.split(".")[0]))
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+def _live_builtins() -> dict[str, Any]:
+    b = dict(builtins.__dict__)
+    b["__import__"] = _live_import
+    return b
 
 
 def _sim_socket_module() -> Any:
@@ -250,8 +285,10 @@ def _line(node: ast.AST) -> int:
 class _Checker(ast.NodeVisitor):
     """Constructs refused in the code (with line numbers)."""
 
-    def __init__(self, imports: bool) -> None:
+    def __init__(self, imports: bool, sandbox: bool = False) -> None:
         self.imports = imports
+        #: live code may not import network/process modules (the sandbox has its own rules)
+        self.network_ban = imports and not sandbox
         self.errors: list[str] = []
 
     def _err(self, node: ast.AST, text: str) -> None:
@@ -266,12 +303,24 @@ class _Checker(ast.NodeVisitor):
     def visit_Import(self, node: ast.Import) -> None:
         if not self.imports:
             self._err(node, "import is not allowed (needs the import option)")
+        else:
+            self._modules(node, [a.name for a in node.names])
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         if not self.imports:
             self._err(node, "import is not allowed (needs the import option)")
+        elif not node.level:
+            self._modules(node, [node.module or ""])
         self.generic_visit(node)
+
+    def _modules(self, node: ast.AST, names: list[str]) -> None:
+        if not self.network_ban:
+            return
+        for name in names:
+            root = name.split(".")[0]
+            if root in NETWORK_MODULES:
+                self._err(node, _network_error(root))
 
     def visit_Name(self, node: ast.Name) -> None:
         self._name(node, node.id)
@@ -368,15 +417,20 @@ def _parse(code: str) -> ast.Module:
         return ast.parse(code, _FILE, "exec")
 
 
-def compile_code(code: str, imports: bool) -> tuple[CodeType | None, list[str]]:
-    """Check and compile a program; returns (code object, errors with their line)."""
+def compile_code(
+    code: str, imports: bool, sandbox: bool = False
+) -> tuple[CodeType | None, list[str]]:
+    """Check and compile a program; returns (code object, errors with their line).
+
+    ``sandbox``: backtest/simulation, where imports go through the simulation filter instead
+    of the network ban (``socket`` is a dummy there)."""
     try:
         tree = _parse(code)
     except SyntaxError as err:
         return None, [f"line {err.lineno or 0}: {err.msg}"]
     except ValueError as err:  # e.g. null bytes
         return None, [str(err)]
-    checker = _Checker(imports)
+    checker = _Checker(imports, sandbox)
     checker.visit(tree)
     if checker.errors:
         return None, checker.errors
@@ -427,7 +481,7 @@ class PY(Block):
         self.state: dict[str, Any] = {}
         self._last: dict[str, Value] = {}  # last valid value of each input
         self._out: dict[str, Value] = {}  # last value of each output
-        self._compiled: tuple[str, bool, CodeType] | None = None
+        self._compiled: tuple[str, bool, bool, CodeType] | None = None
         self._strikes = 0
         self._off: str | None = None  # switched off (until restart) with this reason
         self._error: str | None = None
@@ -482,7 +536,7 @@ class PY(Block):
             _parse(code)
         except (SyntaxError, ValueError):
             return []  # reported by check_params
-        return compile_code(code, policy.imports)[1]
+        return compile_code(code, policy.imports, policy.sandbox)[1]
 
     @classmethod
     def catalog(cls) -> dict[str, Any]:
@@ -504,15 +558,15 @@ class PY(Block):
 
     def _program(self) -> CodeType:
         code = str(self.p.get("code") or "")
-        imports = self.policy.imports
+        imports, sandbox = self.policy.imports, self.policy.sandbox
         if not self.policy.code:
             raise CodeError("Python code blocks are disabled")
-        if self._compiled is None or self._compiled[:2] != (code, imports):
-            obj, errors = compile_code(code, imports)
+        if self._compiled is None or self._compiled[:3] != (code, imports, sandbox):
+            obj, errors = compile_code(code, imports, sandbox)
             if obj is None:
                 raise CodeError("; ".join(errors))
-            self._compiled = (code, imports, obj)
-        return self._compiled[2]
+            self._compiled = (code, imports, sandbox, obj)
+        return self._compiled[3]
 
     def _inputs(self, inp: Inputs) -> dict[str, Value] | None:
         """Values the code sees, or None to skip this execution (an input in skip mode is
@@ -660,7 +714,7 @@ class PY(Block):
         g: dict[str, Any] = {
             "__builtins__": _sim_builtins()
             if self.policy.imports and self.policy.sandbox
-            else dict(builtins.__dict__)
+            else _live_builtins()
             if self.policy.imports
             else dict(_SAFE),
             "__name__": "yaac_py",

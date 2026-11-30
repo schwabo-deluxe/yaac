@@ -1671,6 +1671,495 @@
   }
  },
  {
+  "type": "NET_HTTP",
+  "category": "net",
+  "symbol": "HTTP",
+  "color": "#009688",
+  "retain": true,
+  "doc": "HTTP request with IN as JSON body (GET: as query string); RESPONSE is the answer.",
+  "title": "HTTP request",
+  "desc": "Sends an HTTP request to a URL with IN as body: a dict or list as JSON, text as plain text, an empty dict without body; GET puts a dict into the query string. STATUS is the HTTP status code, RESPONSE the answer (JSON when it parses, else text), OK true for 2xx. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "port_desc": {
+   "IN": "Value to send (data or text)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last send worked",
+   "STATUS": "HTTP status code (0 = no answer)",
+   "RESPONSE": "Answer of the server (JSON as data, else text)",
+   "url": "URL, `http://` or `https://`",
+   "method": "HTTP method",
+   "headers": "HTTP headers as a dict name: value, e.g. `{\"Authorization\": \"Bearer …\"}` (hidden in diagnostics)",
+   "timeout_s": "Give up after this many seconds",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "HTTP-Anfrage",
+    "desc": "Sendet eine HTTP-Anfrage an eine URL mit IN als Inhalt: ein Dict oder eine Liste als JSON, Text als reiner Text, ein leeres Dict ohne Inhalt; GET setzt ein Dict in die Query. STATUS ist der HTTP-Statuscode, RESPONSE die Antwort (JSON, wenn es sich lesen lässt, sonst Text), OK wahr bei 2xx. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "port_desc": {
+     "IN": "Zu sendender Wert (Daten oder Text)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Senden hat geklappt",
+     "STATUS": "HTTP-Statuscode (0 = keine Antwort)",
+     "RESPONSE": "Antwort des Servers (JSON als Daten, sonst Text)",
+     "url": "URL, `http://` oder `https://`",
+     "method": "HTTP-Methode",
+     "headers": "HTTP-Header als Dict Name: Wert, z. B. `{\"Authorization\": \"Bearer …\"}` (in der Diagnose verborgen)",
+     "timeout_s": "Nach so vielen Sekunden aufgeben",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT",
+   "RESPONSE": "DATA"
+  },
+  "params": {
+   "url": "",
+   "method": "POST",
+   "headers": {},
+   "timeout_s": 10.0,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "url": {
+    "desc": "http(s)://host/path"
+   },
+   "method": {
+    "options": [
+     "GET",
+     "POST",
+     "PUT",
+     "PATCH",
+     "DELETE"
+    ]
+   },
+   "headers": {
+    "kind": "json",
+    "desc": "HTTP headers as name: value"
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 300,
+    "desc": "give up after"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
+  "type": "NET_MQTT",
+  "category": "net",
+  "symbol": "MQTT",
+  "color": "#009688",
+  "retain": true,
+  "doc": "MQTT message through the Home Assistant MQTT integration.",
+  "title": "MQTT publish",
+  "desc": "Publishes IN to an MQTT topic through the Home Assistant MQTT integration (it must be set up, else the block shows an error): text as is, anything else as JSON. STATUS is 1 after a publish. In dev mode only topics starting with `yaac_test/` are allowed. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`.",
+  "port_desc": {
+   "IN": "Value to send (data or text)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last send worked",
+   "STATUS": "1 = published, 0 = failed",
+   "RESPONSE": "Empty, or the error",
+   "topic": "MQTT topic (no wildcards)",
+   "qos": "Quality of service 0, 1 or 2",
+   "retain": "The broker keeps the message for new subscribers",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "MQTT veröffentlichen",
+    "desc": "Veröffentlicht IN auf einem MQTT-Topic über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler): Text unverändert, alles andere als JSON. STATUS ist 1 nach dem Veröffentlichen. Im Entwicklungsmodus sind nur Topics erlaubt, die mit `yaac_test/` beginnen. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`.",
+    "port_desc": {
+     "IN": "Zu sendender Wert (Daten oder Text)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Senden hat geklappt",
+     "STATUS": "1 = veröffentlicht, 0 = fehlgeschlagen",
+     "RESPONSE": "Leer oder der Fehler",
+     "topic": "MQTT-Topic (keine Platzhalter)",
+     "qos": "Dienstgüte 0, 1 oder 2",
+     "retain": "Der Broker behält die Nachricht für neue Abonnenten",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT",
+   "RESPONSE": "DATA"
+  },
+  "params": {
+   "topic": "",
+   "qos": 0,
+   "retain": false,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "topic": {
+    "desc": "MQTT topic"
+   },
+   "qos": {
+    "min": 0,
+    "max": 2,
+    "desc": "quality of service 0, 1 or 2"
+   },
+   "retain": {
+    "desc": "the broker keeps the message"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
+  "type": "NET_TCP",
+  "category": "net",
+  "symbol": "TCP",
+  "color": "#009688",
+  "retain": true,
+  "doc": "TCP client: one connection per block, reconnects; RESPONSE = last line received.",
+  "title": "TCP send",
+  "desc": "Keeps one TCP connection to host:port while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as UTF-8 (or decoded from base64 or hex), a dict as JSON, a list as one message per item. RESPONSE is the last line (or chunk) received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "port_desc": {
+   "IN": "Value to send (data or text)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last send worked",
+   "STATUS": "Messages sent (0 = failed)",
+   "RESPONSE": "Last line received (JSON as data, else text)",
+   "host": "Host name or IP address",
+   "port": "TCP port",
+   "encoding": "How text items become bytes: text (UTF-8), base64 or hex",
+   "split_list": "A list is one message per item (off: the list as one JSON message)",
+   "newline": "Every message ends with a line break and replies are read as lines",
+   "timeout_s": "Give up connecting or sending after this many seconds",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "TCP senden",
+    "desc": "Hält eine TCP-Verbindung zu Host:Port, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als UTF-8 (oder aus base64 bzw. hex dekodiert), ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile (bzw. das letzte Stück). Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "port_desc": {
+     "IN": "Zu sendender Wert (Daten oder Text)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Senden hat geklappt",
+     "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
+     "RESPONSE": "Zuletzt empfangene Zeile (JSON als Daten, sonst Text)",
+     "host": "Hostname oder IP-Adresse",
+     "port": "TCP-Port",
+     "encoding": "Wie Texteinträge zu Bytes werden: text (UTF-8), base64 oder hex",
+     "split_list": "Eine Liste ist eine Nachricht je Eintrag (aus: die Liste als eine JSON-Nachricht)",
+     "newline": "Jede Nachricht endet mit einem Zeilenumbruch, Antworten werden als Zeilen gelesen",
+     "timeout_s": "Verbinden oder Senden nach so vielen Sekunden aufgeben",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT",
+   "RESPONSE": "DATA"
+  },
+  "params": {
+   "host": "",
+   "port": 0,
+   "encoding": "text",
+   "split_list": true,
+   "newline": true,
+   "timeout_s": 10.0,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "host": {
+    "desc": "host name or IP address"
+   },
+   "port": {
+    "min": 0,
+    "max": 65535,
+    "desc": "port"
+   },
+   "encoding": {
+    "options": [
+     "text",
+     "base64",
+     "hex"
+    ],
+    "desc": "how text items become bytes"
+   },
+   "split_list": {
+    "desc": "a list is one message per item"
+   },
+   "newline": {
+    "desc": "messages end with a line break, replies are lines"
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 300,
+    "desc": "give up after"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
+  "type": "NET_UDP",
+  "category": "net",
+  "symbol": "UDP",
+  "color": "#009688",
+  "retain": true,
+  "doc": "UDP datagrams to host:port (a list = one datagram per item).",
+  "title": "UDP send",
+  "desc": "Sends IN as UDP datagram to host:port: text as UTF-8 (or decoded from base64 or hex, see encoding), a dict as compact JSON, a list as one datagram per item. STATUS is the number of datagrams sent; with a reply wait time RESPONSE is the first reply. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "port_desc": {
+   "IN": "Value to send (data or text)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last send worked",
+   "STATUS": "Datagrams sent (0 = failed)",
+   "RESPONSE": "Reply within the wait time (JSON as data, else text)",
+   "host": "Host name or IP address",
+   "port": "UDP port",
+   "encoding": "How text items become bytes: text (UTF-8), base64 or hex",
+   "split_list": "A list is one datagram per item (off: the list as one JSON datagram)",
+   "wait_reply_s": "Wait this long for a reply (0 = do not wait)",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "UDP senden",
+    "desc": "Sendet IN als UDP-Datagramm an Host:Port: Text als UTF-8 (oder aus base64 bzw. hex dekodiert, siehe encoding), ein Dict als kompaktes JSON, eine Liste als ein Datagramm je Eintrag. STATUS ist die Zahl gesendeter Datagramme; mit Wartezeit ist RESPONSE die erste Antwort. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "port_desc": {
+     "IN": "Zu sendender Wert (Daten oder Text)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Senden hat geklappt",
+     "STATUS": "Gesendete Datagramme (0 = fehlgeschlagen)",
+     "RESPONSE": "Antwort innerhalb der Wartezeit (JSON als Daten, sonst Text)",
+     "host": "Hostname oder IP-Adresse",
+     "port": "UDP-Port",
+     "encoding": "Wie Texteinträge zu Bytes werden: text (UTF-8), base64 oder hex",
+     "split_list": "Eine Liste ist ein Datagramm je Eintrag (aus: die Liste als ein JSON-Datagramm)",
+     "wait_reply_s": "So lange auf eine Antwort warten (0 = nicht warten)",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT",
+   "RESPONSE": "DATA"
+  },
+  "params": {
+   "host": "",
+   "port": 0,
+   "encoding": "text",
+   "split_list": true,
+   "wait_reply_s": 0.0,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "host": {
+    "desc": "host name or IP address"
+   },
+   "port": {
+    "min": 0,
+    "max": 65535,
+    "desc": "port"
+   },
+   "encoding": {
+    "options": [
+     "text",
+     "base64",
+     "hex"
+    ],
+    "desc": "how text items become bytes"
+   },
+   "split_list": {
+    "desc": "a list is one message per item"
+   },
+   "wait_reply_s": {
+    "unit": "s",
+    "min": 0,
+    "max": 10,
+    "desc": "wait for a reply, 0 = none"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
+  "type": "NET_WS",
+  "category": "net",
+  "symbol": "WS",
+  "color": "#009688",
+  "retain": true,
+  "doc": "WebSocket client: one connection per block, reconnects; RESPONSE = last message.",
+  "title": "WebSocket",
+  "desc": "Keeps one WebSocket connection to the URL while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as text message, a dict as JSON, a list as one message per item. RESPONSE is the last message received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "port_desc": {
+   "IN": "Value to send (data or text)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last send worked",
+   "STATUS": "Messages sent (0 = failed)",
+   "RESPONSE": "Last message received (JSON as data, else text)",
+   "url": "URL, `ws://` or `wss://`",
+   "headers": "HTTP headers of the connection as a dict name: value (hidden in diagnostics)",
+   "encoding": "How text items are sent: text as text message, base64 or hex as binary message",
+   "split_list": "A list is one message per item (off: the list as one JSON message)",
+   "timeout_s": "Give up connecting or sending after this many seconds",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "WebSocket",
+    "desc": "Hält eine WebSocket-Verbindung zur URL, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Nachricht. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "port_desc": {
+     "IN": "Zu sendender Wert (Daten oder Text)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Senden hat geklappt",
+     "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
+     "RESPONSE": "Zuletzt empfangene Nachricht (JSON als Daten, sonst Text)",
+     "url": "URL, `ws://` oder `wss://`",
+     "headers": "HTTP-Header der Verbindung als Dict Name: Wert (in der Diagnose verborgen)",
+     "encoding": "Wie Texteinträge gesendet werden: text als Textnachricht, base64 oder hex als Binärnachricht",
+     "split_list": "Eine Liste ist eine Nachricht je Eintrag (aus: die Liste als eine JSON-Nachricht)",
+     "timeout_s": "Verbinden oder Senden nach so vielen Sekunden aufgeben",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT",
+   "RESPONSE": "DATA"
+  },
+  "params": {
+   "url": "",
+   "headers": {},
+   "encoding": "text",
+   "split_list": true,
+   "timeout_s": 10.0,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "url": {
+    "desc": "ws(s)://host/path"
+   },
+   "headers": {
+    "kind": "json",
+    "desc": "HTTP headers as name: value"
+   },
+   "encoding": {
+    "options": [
+     "text",
+     "base64",
+     "hex"
+    ],
+    "desc": "how text items become bytes"
+   },
+   "split_list": {
+    "desc": "a list is one message per item"
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 300,
+    "desc": "give up after"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
   "type": "NOT",
   "category": "logic",
   "symbol": "1",
@@ -2153,7 +2642,7 @@
   "retain": true,
   "doc": "Python code with typed ports (BOOL, REAL, INT, TEXT, DATA).",
   "title": "Python code",
-  "desc": "A few lines of Python with your own inputs and outputs (BOOL, REAL, INT, TEXT, DATA). Inputs and outputs are variables of the same name; an output the code does not assign keeps its last value. Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), wake(seconds) (run again later), log(...) and math. Runs only when the integration option \"Allow Python code blocks\" is on; import needs \"Allow imports in Python blocks\". Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), 100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant.",
+  "desc": "A few lines of Python with your own inputs and outputs (BOOL, REAL, INT, TEXT, DATA). Inputs and outputs are variables of the same name; an output the code does not assign keeps its last value. Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), wake(seconds) (run again later), log(...) and math. Runs only when the integration option \"Allow Python code blocks\" is on; import needs \"Allow imports in Python blocks\". Modules for the network and other processes (socket, http, urllib, requests, aiohttp, asyncio, subprocess and others) are refused also then: output the message as DATA and send it with a network block (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), 100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant. In a backtest or simulation socket is a dummy that sends nothing, only modules without side effects can be imported and no file can be opened.",
   "port_desc": {
    "code": "The Python program",
    "ports": "Inputs and outputs: name, type and (inputs) what an invalid value does",
@@ -2162,7 +2651,7 @@
   "i18n": {
    "de": {
     "title": "Python-Code",
-    "desc": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption \"Python-Code-Bausteine erlauben\" an ist; import braucht \"Importe in Python-Bausteinen erlauben\". Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), 100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant.",
+    "desc": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption \"Python-Code-Bausteine erlauben\" an ist; import braucht \"Importe in Python-Bausteinen erlauben\". Module für Netzwerk und andere Prozesse (socket, http, urllib, requests, aiohttp, asyncio, subprocess und weitere) sind auch dann gesperrt: die Nachricht als DATA ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), 100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
     "port_desc": {
      "code": "Das Python-Programm",
      "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",

@@ -323,6 +323,16 @@ class Runtime:
         if not self.cycle_mode:  # cycle mode samples inputs at the next cycle
             self._run({block_id})
 
+    def deliver(self, block_id: str, result: Any) -> None:
+        """Feed an asynchronous result (the answer of a network block) and recompute the block."""
+        block = self.blocks.get(block_id)
+        accept = getattr(block, "accept", None)
+        if block is None or isinstance(block, _In) or accept is None:
+            raise EngineError(f"{block_id!r} does not take results")
+        accept(result)
+        if not self.cycle_mode:  # cycle mode shows it at the next cycle
+            self._run({block_id})
+
     def get_output(self, block_id: str, port: str = "OUT") -> Value:
         return self.values.get((block_id, port))
 
@@ -480,7 +490,8 @@ class Runtime:
             self.status[bid] = "error"
             self.errors[bid] = text
             return dict.fromkeys(block.out_ports)
-        if self.errors:
+        soft = block.error() if cls.soft_error else None
+        if self.errors and not soft:
             self.errors.pop(bid, None)
         if self._on_state is not None and self.retains(bid):
             st = block.get_state()
@@ -489,8 +500,14 @@ class Runtime:
                 if self._on_state is not None:
                     self._on_state(bid, st)
         self.status[bid] = "invalid" if None in out.values() else "ok"
+        if soft:  # e.g. a network block whose last send failed: outputs stay valid
+            if self.errors.get(bid) != soft and self._on_block_error is not None:
+                self._on_block_error(bid, soft)
+            self.status[bid] = "error"
+            self.errors[bid] = soft
         if cls.is_output:
-            self._emit_output(bid, inp["IN"])
+            # network blocks: a rising edge of TRIG (``kick``) sends an unchanged value again
+            self._emit_output(bid, inp["IN"], bool(getattr(block, "kick", False)))
         return out
 
     def retains(self, bid: str) -> bool:
@@ -547,8 +564,8 @@ class Runtime:
                 if dt > 0:  # the first run after the start sees the time that was still missing
                     self._last_exec[bid] = self.clock.now() - dt
 
-    def _emit_output(self, bid: str, value: Value) -> None:
-        if bid in self._last_out and self._last_out[bid] == value:
+    def _emit_output(self, bid: str, value: Value, kick: bool = False) -> None:
+        if not kick and bid in self._last_out and self._last_out[bid] == value:
             return
         self._last_out[bid] = value
         if self._on_output is not None:

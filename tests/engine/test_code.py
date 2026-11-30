@@ -25,6 +25,7 @@ from custom_components.yaac.engine.graph import (
     validate,
 )
 from custom_components.yaac.engine.manager import Manager
+from custom_components.yaac.engine.net import encode
 from custom_components.yaac.engine.replay import replay
 from custom_components.yaac.engine.runtime import Runtime
 from custom_components.yaac.engine.types import (
@@ -792,54 +793,35 @@ def test_notifications_example_routes_messages() -> None:
     assert rt.status["route"] == "ok", rt.errors
 
 
-def test_led_udp_example_sends_colours(monkeypatch: pytest.MonkeyPatch) -> None:
-    import socket
-
-    sent: list[tuple[bytes, tuple[str, int]]] = []
-
-    class FakeSocket:
-        def __init__(self, *args: Any) -> None:
-            pass
-
-        def __enter__(self) -> FakeSocket:
-            return self
-
-        def __exit__(self, *args: Any) -> None:
-            pass
-
-        def sendto(self, data: bytes, addr: tuple[str, int]) -> None:
-            sent.append((data, addr))
-
-    monkeypatch.setattr(socket, "socket", FakeSocket)
+def test_led_udp_example_sends_colours() -> None:
+    """The Python block computes the packets, NET_UDP sends them (only on change)."""
     raw = json.loads(
         (Path(__file__).parents[2] / "examples" / "python_led_udp.json").read_text(encoding="utf-8")
     )
-    p = Plan.from_dict(raw["plan"])
-    assert validate(p, ON) and validate(p, IMPORTS) == []  # needs the import option
-    rig = Rig(p, IMPORTS)
-    assert sent == []  # the switch has no value yet: skipped
+    p = Plan.from_dict(migrate(raw["plan"]))
+    assert validate(p, ON) == []  # no imports needed
+    rig = Rig(p, ON)
+    sent = rig.writes  # what reaches NET_UDP (None: nothing to send)
     rig.rt.set_input("sw", True)
+    sent[:] = [v for v in sent if v is not None]
     assert rig.rt.status["rainbow"] == "ok", rig.rt.errors
-    data, addr = sent[0]
-    assert addr == ("192.168.1.60", 21324)
+    data = encode(sent[0], "hex")[0]
     assert data[:2] == bytes([2, 255]) and len(data) == 2 + 3 * 30  # WLED DRGB
     assert max(data[2:]) == 102  # full colour scaled to 40 %
     assert len(rig.rt.get_output("rainbow", "colors")) == 16
     rig.clock.advance(120 / 36)  # woke itself: next step
-    assert len(sent) == 2 and sent[1][0] != data
+    assert len(sent) == 2 and sent[1] != sent[0]
     rig.rt.set_input("sw", False)
-    assert sent[-1][0] == bytes([2, 1] + [0] * 90)  # black once, back to WLED's mode
+    assert encode(sent[-1], "hex")[0] == bytes([2, 1] + [0] * 90)  # black once
     assert rig.rt.get_output("rainbow", "info") == "off"
     rig.clock.advance(600)
-    assert len(sent) == 3  # no more wake-ups while off
+    assert len([v for v in sent if v is not None]) == 3  # nothing more to send while off
 
     blk = next(b for b in raw["plan"]["blocks"] if b["id"] == "rainbow")
-    blk["params"].update(fmt="json", leds=3, port=4210)
-    sent.clear()
-    rig = Rig(Plan.from_dict(raw["plan"]), IMPORTS)
+    blk["params"].update(fmt="json", leds=3)
+    rig = Rig(Plan.from_dict(migrate(raw["plan"])), ON)
     rig.rt.set_input("sw", True)
-    msg = json.loads(sent[0][0])
-    assert sent[0][1][1] == 4210
+    msg = json.loads(encode(rig.writes[-1], "hex")[0])  # a dict is JSON whatever the encoding
     assert msg["on"] is True and msg["brightness"] == 40 and len(msg["colors"]) == 3
 
 

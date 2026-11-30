@@ -8,8 +8,8 @@ import { AddBlocks, type Catalog, type Command, PlanModel, RemoveBlocks } from "
 import { emptyPlan, type BlockData, type BlockTypeData, type PlanData, type WireData } from "./types";
 import { Batch } from "./wiring";
 
-/** Blocks that read or write entities or page references: not allowed inside a type. */
-const FORBIDDEN = /^(IN_|OUT_|REF_)|^FORECAST$/;
+/** Blocks that read or write entities, page references or the network: not allowed inside a type. */
+const FORBIDDEN = /^(IN_|OUT_|REF_|NET_)|^FORECAST$/;
 /** Allowed characters of a type id. */
 export const TYPE_ID_RE = /^[A-Za-z0-9_]+$/;
 /** Where the area lands in the type sheet. */
@@ -38,7 +38,7 @@ export function typeIdFor(name: string, taken: Iterable<string>): string {
 function bodyProblems(blocks: BlockData[], ins: BlockData[], outs: BlockData[], ports: Set<string>): string[] {
   const out: string[] = [];
   for (const b of blocks) {
-    if (FORBIDDEN.test(b.type)) out.push(t("{id}: blocks with entities or references cannot be inside a block type – wire them to its connections", { id: b.id }));
+    if (FORBIDDEN.test(b.type)) out.push(t("{id}: blocks with entities, references or network access cannot be inside a block type – wire them to its connections", { id: b.id }));
     else if (!ports.has(b.id) && Object.keys(b.expose ?? {}).length) out.push(t("{id}: outputs inside a block type cannot be sensors", { id: b.id }));
     else if (!ports.has(b.id) && Object.keys(b.hand ?? {}).length) out.push(t("{id}: no hand values inside a block type", { id: b.id }));
   }

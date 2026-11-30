@@ -13,6 +13,7 @@ import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 const CATEGORY_LABELS: Record<string, string> = {
   user: "My blocks",
   io: "Inputs/outputs",
+  net: "Network",
   logic: "Logic",
   timer: "Time & edges",
   compare: "Compare",

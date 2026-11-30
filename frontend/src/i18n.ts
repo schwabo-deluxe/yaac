@@ -95,6 +95,14 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
   ],
   [/^Python code blocks are disabled$/, () => t("Python code blocks are disabled")],
   [/^line (?<n>\d+): import is not allowed \(needs the import option\)$/, (g) => t("line {n}: import is not allowed (needs the import option)", g)],
+  [
+    /^line (?<n>\d+): import of '(?<module>[\w.]+)' is not allowed: network and processes only through the network blocks \((?<blocks>[^)]*)\)$/,
+    (g) => `${t("line {n}", g)}: ${t("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", g)}`,
+  ],
+  [
+    /^import of '(?<module>[\w.]+)' is not allowed: network and processes only through the network blocks \((?<blocks>[^)]*)\)$/,
+    (g) => t("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", g),
+  ],
   [/^line (?<n>\d+): loop limit: more than (?<loops>\d+) loop iterations and calls$/, (g) => t("line {n}: loop limit: more than {loops} loop iterations and calls", g)],
   [
     /^switched off: (?<count>\d+) executions in a row took more than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
