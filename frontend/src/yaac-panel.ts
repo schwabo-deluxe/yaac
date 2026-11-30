@@ -407,6 +407,7 @@ export class YaacPanel extends LitElement {
       /* --- phones and small windows (layout attribute from the panel width) --- */
       .toolbar { padding-top: var(--yaac-sat); height: calc(56px + var(--yaac-sat)); padding-right: calc(12px + var(--yaac-sar)); }
       :host([narrow]) .toolbar { padding-left: calc(12px + var(--yaac-sal)); }
+      .sab-probe { position: absolute; width: 0; height: var(--yaac-sab); visibility: hidden; pointer-events: none; }
       .work { padding-bottom: var(--yaac-sab); padding-right: var(--yaac-sar); background: var(--yaac-surface); }
       :host([narrow]) .nav:not(.drawer) { padding-left: calc(6px + var(--yaac-sal)); }
       ha-menu-button { color: var(--yaac-text); margin: 0 -4px 0 -8px; }
@@ -562,7 +563,7 @@ export class YaacPanel extends LitElement {
       this.toolMenu = null;
     };
     return html`<div class="ctxback" @pointerdown=${close} @contextmenu=${close}></div>
-      <div class="ctxmenu tools" role="menu" style="left:${m.x}px;top:${m.y}px;max-height:calc(100dvh - ${m.y + 8}px)"
+      <div class="ctxmenu tools" role="menu" style="left:${m.x}px;top:${m.y}px;max-height:calc(100dvh - ${m.y + 8}px - var(--yaac-sab))"
         @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
         ${toolbarMenu(this.toolState()).map((i) =>
           i
@@ -1968,6 +1969,11 @@ export class YaacPanel extends LitElement {
       @blur=${(e: Event) => finish((e.target as HTMLInputElement).value)} />`;
   }
 
+  /** Bottom of the usable screen: above the system navigation bar (safe area), like the sheet tabs. */
+  private viewBottom(): number {
+    return window.innerHeight - (this.renderRoot.querySelector<HTMLElement>(".sab-probe")?.offsetHeight ?? 0);
+  }
+
   private openNavMenu(e: MouseEvent, target: NavTarget): void {
     if ((e.target as Element).closest?.("input")) return;
     e.preventDefault();
@@ -1975,7 +1981,7 @@ export class YaacPanel extends LitElement {
     // stays on screen on a phone (menu about 200 px wide, 30 px per item)
     const h = navMenu(target).length * 32 + 12;
     const x = Math.max(4, Math.min(e.clientX, window.innerWidth - 204));
-    const y = e.clientY + h > window.innerHeight - 8 ? Math.max(8, e.clientY - h) : e.clientY;
+    const y = e.clientY + h > this.viewBottom() - 8 ? Math.max(8, e.clientY - h) : e.clientY;
     this.navCtx = { x, y, target };
   }
 
@@ -2010,7 +2016,8 @@ export class YaacPanel extends LitElement {
     if (!menu) return;
     const r = menu.getBoundingClientRect();
     if (r.right > innerWidth - 4) menu.style.left = `${Math.max(4, innerWidth - r.width - 4)}px`;
-    if (r.bottom > innerHeight - 4) menu.style.top = `${Math.max(4, innerHeight - r.height - 4)}px`;
+    const bottom = this.viewBottom();
+    if (r.bottom > bottom - 4) menu.style.top = `${Math.max(4, bottom - r.height - 4)}px`;
     menu.querySelector<HTMLElement>("button:not([disabled])")?.focus();
   }
 
@@ -2657,6 +2664,7 @@ export class YaacPanel extends LitElement {
           }}
           @yaac-snippet-delete=${(e: CustomEvent<{ id: string }>) => this.deleteSnippet(e.detail.id)}
           @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
+        <div class="sab-probe" aria-hidden="true"></div>
         <div class="work">
           ${this.renderLog()}
           ${this.renderCrumbs()}${this.renderRevBar()}${this.renderSheetOff()}

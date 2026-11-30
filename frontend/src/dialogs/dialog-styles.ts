@@ -13,7 +13,7 @@ export const dialogStyles = css`
   header .ghost-btn { height: 28px; padding: 0 9px; font-size: 15px; }
   header .ghost-btn.on { background: var(--yaac-accent); color: #fff; }
   @keyframes fade { from { opacity: 0; } }
-  .card { display: flex; flex-direction: column; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 48px);
+  .card { display: flex; flex-direction: column; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 48px - 2 * var(--yaac-sab, 0px));
     border-radius: 16px; background: var(--yaac-surface); box-shadow: 0 24px 64px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
   header { display: flex; align-items: center; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--yaac-border); }
   header .badge { padding: 3px 8px; border-radius: 6px; color: #fff; font-size: 12px; font-weight: 600; }
@@ -111,8 +111,10 @@ export const dialogStyles = css`
     .body { padding: 12px 16px; }
     .row { grid-template-columns: 1fr; gap: 4px; }
     .row > label { padding-top: 0; }
-    footer { flex-wrap: wrap; padding: 10px 16px 12px; }
-    footer button { height: 40px; }
+    /* the sheet reaches under the system navigation bar: keep the buttons above it (like the sheet tabs),
+       not while the keyboard covers that part anyway */
+    footer { flex-wrap: wrap; padding: 10px calc(16px + var(--yaac-sar, 0px)) calc(12px + max(0px, var(--yaac-sab, 0px) - var(--yaac-kb, 0px)))
+      calc(16px + var(--yaac-sal, 0px)); }    footer button { height: 40px; }
   }
   @media (pointer: coarse) {
     input[type="text"], input:not([type]), input[type="number"], input[type="search"], select, textarea { font-size: 16px; }
