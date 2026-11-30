@@ -95,6 +95,27 @@ def test_thin_keeps_shape_and_ends() -> None:
     assert thin(pts[:50], 0, 50, 100) == pts[:50]
 
 
+def test_records_data_series_for_the_canvas() -> None:
+    p = plan(
+        [
+            ("i", "IN_REAL"),
+            ("c", "SEL_DATA", {"n_inputs": 3, "IN0": {"a": 1}, "IN1": {"a": 2}}),
+            ("o", "OUT_DATA"),
+        ],
+        ["i.OUT>c.K", "c.OUT>o.IN"],
+    )
+    r = replay(p, {"i": [(0, 0.0), (50, 1.0)]}, 0, 100)
+    assert r.series["c.OUT"] == [(0, {"a": 1}), (50, {"a": 2})]
+    assert r.writes["o"] == [(0, {"a": 1}), (50, {"a": 2})]
+
+
+def test_thin_text_and_data_keeps_bucket_ends() -> None:
+    pts = [(float(t), {"n": t}) for t in range(1000)] + [(1000.0, "x")]
+    out = thin(pts, 0, 1001, 10)
+    assert out[0] == pts[0] and out[-1] == pts[-1]
+    assert len(out) <= 22
+
+
 def test_forecast_inputs_perfect_foresight() -> None:
     hour = 3600.0
     samples = [(-48 * hour, 10.0), (0.0, 20.0)]  # 10 °C until t=0, then 20 °C

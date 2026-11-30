@@ -740,7 +740,7 @@ def test_replay_is_deterministic_and_needs_the_policy() -> None:
     q = Plan.from_dict(
         {"id": "q", "blocks": [{"id": "c", "type": "PY", "params": py("t = 'x'", [], ["t:TEXT"])}]}
     )
-    assert "c.t" not in replay(q, {}, 0, 60, ON).series  # TEXT/DATA are not recorded
+    assert replay(q, {}, 0, 60, ON).series["c.t"] == [(0, "x")]  # TEXT/DATA recorded for the canvas
 
 
 def test_validate_hand_entries_of_text_and_data_outputs() -> None:

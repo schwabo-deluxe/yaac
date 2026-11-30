@@ -10,6 +10,7 @@ HA: OUT blocks only record what their output gate would have written.
 from __future__ import annotations
 
 import bisect
+import copy
 import random
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -92,6 +93,8 @@ class _Recorder:
             return
         if key in self.last and self.last[key] == value:
             return
+        if isinstance(value, dict | list):  # a block may change its DATA value in place later
+            value = copy.deepcopy(value)
         self.last[key] = value
         points = self.result.series.setdefault(key, [])
         t = self.clock.now()
@@ -105,12 +108,11 @@ class _Recorder:
     ) -> None:
         names = self._names
         for key in keys:
-            value = values[key]
-            if not isinstance(value, str | dict | list):  # TEXT/DATA are not charted
-                name = names.get(key)
-                if name is None:
-                    name = names[key] = f"{key[0]}.{key[1]}"
-                self.put(name, value)
+            # TEXT/DATA too: they are not charted, but the canvas shows them at the cursor
+            name = names.get(key)
+            if name is None:
+                name = names[key] = f"{key[0]}.{key[1]}"
+            self.put(name, values[key])
 
 
 def _value_at(samples: Sequence[Sample], t: float) -> Any:

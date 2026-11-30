@@ -484,6 +484,8 @@ export const DE: Record<string, string> = {
     "Längste Rechenzeit eines Backtests; er hört dort auf und zeigt, wie weit er gekommen ist",
   "max. {s} s": "max. {s} s",
   "No values recorded for {key}": "Keine Werte für {key} aufgezeichnet",
+  "{key} is text or data: shown on the canvas at the cursor, not in the chart":
+    "{key} ist Text oder Daten: wird am Cursor im Plan angezeigt, nicht im Diagramm",
   "No history: {ids}": "Kein Verlauf: {ids}",
   "Run again (current plan state)": "Erneut rechnen (aktueller Planstand)",
   "Running…": "Rechnet…",

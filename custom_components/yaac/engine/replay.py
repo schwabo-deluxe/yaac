@@ -32,7 +32,8 @@ __all__ = [
 def thin(
     points: Sequence[tuple[float, Value]], t0: float, t1: float, n: int
 ) -> list[tuple[float, Value]]:
-    """At most ~``n`` buckets: per bucket keep first, min, max and last point (shape-preserving)."""
+    """At most ~``n`` buckets: per bucket keep first, min, max and last point (shape-preserving);
+    BOOL/None keep every change, TEXT/DATA only the first and last point of a bucket."""
     if len(points) <= n * 2 or n <= 0:
         return list(points)
     width = (t1 - t0) / n
@@ -43,16 +44,20 @@ def thin(
     def flush() -> None:
         if not bucket:
             return
-        nums = [p for p in bucket if isinstance(p[1], int | float) and not isinstance(p[1], bool)]
-        keep = {bucket[0], bucket[-1]}
+        # indices, not points: TEXT/DATA values (dict, list) are not hashable
+        nums = [
+            i
+            for i, p in enumerate(bucket)
+            if isinstance(p[1], int | float) and not isinstance(p[1], bool)
+        ]
+        keep = {0, len(bucket) - 1}
         if nums:
-            keep.add(min(nums, key=lambda p: p[1]))  # type: ignore[arg-type,return-value]
-            keep.add(max(nums, key=lambda p: p[1]))  # type: ignore[arg-type,return-value]
-        else:  # BOOL/None: keep every change inside the bucket boundaries only
-            keep.update(
-                bucket[i] for i in range(1, len(bucket)) if bucket[i][1] != bucket[i - 1][1]
-            )
-        out.extend(sorted(keep, key=lambda p: p[0]))
+            keep.add(min(nums, key=lambda i: bucket[i][1]))  # type: ignore[arg-type,return-value]
+            keep.add(max(nums, key=lambda i: bucket[i][1]))  # type: ignore[arg-type,return-value]
+        elif all(p[1] is None or isinstance(p[1], bool) for p in bucket):
+            # BOOL/None: keep every change inside the bucket boundaries only
+            keep.update(i for i in range(1, len(bucket)) if bucket[i][1] != bucket[i - 1][1])
+        out.extend(bucket[i] for i in sorted(keep))
 
     for pt in points:
         b = int((pt[0] - t0) // width) if width > 0 else 0

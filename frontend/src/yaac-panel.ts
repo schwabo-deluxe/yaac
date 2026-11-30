@@ -18,7 +18,7 @@ import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
-import { LIMITS, RANGES, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
+import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
 import { formatSimTime, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, type SimControl, type SimMessage } from "./model/sim";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
@@ -960,6 +960,8 @@ export class YaacPanel extends LitElement {
     if (!bt?.result || !ed) return;
     const key = pickKey(ed.model.plan, id, port, dir);
     if (!(key in bt.result.series)) return this.notify(t("No values recorded for {key}", { key }), "error");
+    if (!chartable(bt.result.series[key]) && !bt.keys.includes(key))
+      return this.notify(t("{key} is text or data: shown on the canvas at the cursor, not in the chart", { key }));
     this.backtest = { ...bt, keys: toggleKey(bt.keys, key) };
   }
 
