@@ -73,6 +73,30 @@ describe("signal-flow layout", () => {
     expect(at("src").x).toBe(at("b").x);
     expect(at("out").x).toBeGreaterThan(at("sel").x);
   });
+
+  it("blocks under each other start at one left edge, wider ones stand out to the right", () => {
+    const p = emptyPlan("p", "P");
+    p.blocks = [
+      { id: "a", type: "IN_REAL", x: 0, y: 0, params: {} },
+      { id: "b", type: "IN_REAL", x: 0, y: 0, params: {} },
+      { id: "c", type: "COLOR", x: 0, y: 0, params: {} },
+      { id: "n", type: "ABS", x: 0, y: 0, params: {} },
+      { id: "s1", type: "ABS", x: 0, y: 0, params: {} },
+      { id: "s2", type: "ABS", x: 0, y: 0, params: {} },
+    ];
+    p.wires = [
+      { from: ["a", "OUT"], to: ["c", "R"] },
+      { from: ["c", "RO"], to: ["s1", "IN"] },
+      { from: ["b", "OUT"], to: ["n", "IN"] },
+      { from: ["n", "OUT"], to: ["s2", "IN"] },
+    ];
+    const ed = new Editor(p, cat);
+    ed.selection.set(p.blocks.map((b) => b.id));
+    ed.arrange();
+    const at = (id: string) => ed.model.block(id)!;
+    expect(at("c").x).toBe(at("n").x);
+    expect(at("s1").x).toBe(at("s2").x);
+  });
 });
 
 describe("arrange with notes and comments", () => {

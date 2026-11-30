@@ -61,6 +61,8 @@ interface Options {
   skipControl: boolean;
   /** Break chains that get too wide: the next group of blocks starts a new row on the left. */
   wrap?: boolean;
+  /** Keep the columns of the longest path as they are (no common left edges). */
+  ragged?: boolean;
 }
 
 /** Sheets wider than this get wrapped into rows (``wrap`` variant). */
@@ -81,6 +83,8 @@ const VARIANTS: Options[] = [
 const ABOVE_MAX = 2;
 /** Room between sources stacked in one column: below the texts of the upper one, one raster step. */
 const SOURCE_GAP = RASTER;
+/** Columns at most this far apart start at one left edge. */
+const COLUMN_SNAP = 2 * RASTER;
 
 /** Inputs that steer a block rather than carry its main signal. */
 const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
@@ -182,8 +186,21 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
     const x = new Map(blocks.map((b) => [b.id, 0]));
-    for (const id of topo)
-      for (const n of dag.get(id)!) if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
+    const push = () => {
+      for (const id of topo)
+        for (const n of dag.get(id)!) if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
+    };
+    push();
+    // blocks a little apart start at one left edge (the rightmost of them), so blocks under each
+    // other line up on the left and wider ones stand out to the right
+    for (let k = 0; !o.ragged && k < 8; k++) {
+      const xs = [...new Set(x.values())].sort((p, q) => p - q);
+      const to = new Map<number, number>();
+      for (let i = xs.length - 1; i >= 0; i--) to.set(xs[i], i + 1 < xs.length && xs[i + 1] - xs[i] <= COLUMN_SNAP ? to.get(xs[i + 1])! : xs[i]);
+      if (xs.every((v) => to.get(v) === v)) break;
+      for (const [id, v] of x) x.set(id, to.get(v)!);
+      push();
+    }
     const right = Math.ceil(Math.max(0, ...blocks.filter((b) => !isOut(b.id)).map((b) => x.get(b.id)! + size(b.id).w + o.gap)) / RASTER) * RASTER;
     for (const b of blocks) if (isOut(b.id)) x.set(b.id, Math.max(x.get(b.id)!, right));
     return { x, width: Math.max(0, ...blocks.map((b) => x.get(b.id)! + size(b.id).w)) };
@@ -375,6 +392,12 @@ export function lazyVariants(
             const loose = place(layout(movable, inner, m, o, wired, o.vgap));
             const l = widenForWires(loose, movable, inner, m, placed);
             if (l < left) [pos, left] = [loose, l];
+          }
+          if (left) {
+            // common left edges can put port rows of neighbouring columns on one line: try without
+            const ragged = place(layout(movable, inner, m, { ...o, ragged: true }, wired));
+            const l = widenForWires(ragged, movable, inner, m, placed);
+            if (l < left) [pos, left] = [ragged, l];
           }
           for (const [id, p] of notePos) pos.set(id, p);
           if (others.length) clearOf(pos, blocks, others, m);
@@ -601,6 +624,9 @@ export function overlapShifts(routes: XY[][], nets: string[]): Shift[] {
   });
 }
 
+/** Problems left, wires on top of each other count a thousand times. */
+const weight = (list: Shift[]) => list.length + 1000 * list.filter((s) => s.hard).length;
+
 /** Rounds of the clean-up: each moves one part of the sheet by one raster step. */
 const MAX_ROUNDS = 60;
 /** Steps one problem may take before it is given up. */
@@ -609,7 +635,8 @@ const MAX_TRIES = 10;
 /**
  * Make room until the wires are clean (see ``problems``): top-down first (a row that is too tight moves
  * everything below it down one raster step), then left to right (everything right of a tight column
- * moves right), routing again after every step, until nothing is left. Returns the problems left.
+ * moves right), routing again after every step, until nothing is left. Returns the problems left
+ * (``weight``).
  */
 function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m: Cat, fixed: BlockData[] = []): number {
   let tight = 3; // crossings right next to a corner only get a little room, it is cosmetic
@@ -630,13 +657,13 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     const rows = list.filter((s) => s.axis === "y").sort((a, b) => a.at - b.at);
     const cols = list.filter((s) => s.axis === "x").sort((a, b) => a.at - b.at);
     const first = list.filter((x) => x.hard).sort((a, b) => a.at - b.at)[0] ?? rows[0] ?? cols[0];
-    if (!first) return given.size ? problems(pos, blocks, wires, m, fixed).length : 0;
+    if (!first) return given.size ? weight(problems(pos, blocks, wires, m, fixed)) : 0;
     const n = list.length + 1000 * list.filter((x) => x.hard).length;
     if (first.cosmetic && tight-- <= 0) {
       // the cosmetic steps did not help: back to the best state
-      if (best.n >= n) return list.length;
+      if (best.n >= n) return weight(list);
       for (const [id, p] of best.pos) pos.set(id, p);
-      return problems(pos, blocks, wires, m, fixed).length;
+      return weight(problems(pos, blocks, wires, m, fixed));
     }
     const s = first.alt && other.has(kind(first)) ? first.alt : first;
     if (n < best.n) {
@@ -653,7 +680,7 @@ function widenForWires(pos: Positions, blocks: BlockData[], wires: WireData[], m
     for (const p of pos.values()) if (p[s.axis] > s.from && (!s.xr || (p.x > s.xr[0] && p.x < s.xr[1]))) p[s.axis] += RASTER;
   }
   if (best.n < Infinity) for (const [id, p] of best.pos) pos.set(id, p);
-  return problems(pos, blocks, wires, m, fixed).length;
+  return weight(problems(pos, blocks, wires, m, fixed));
 }
 
 const WIRE_COORDS = ["x", "y", "xa", "xb"] as const;
