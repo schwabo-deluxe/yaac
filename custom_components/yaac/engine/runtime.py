@@ -12,7 +12,7 @@ from ..blocks.base import Block, get_block_class
 from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
-from .graph import Plan, check, topo_sort
+from .graph import Plan, check, muted_blocks, topo_sort
 from .types import CodePolicy, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,6 +146,8 @@ class Runtime:
         self._on_state = on_state
         self._last_state: dict[str, Any] = {}
         self._no_retain = {b.id for b in plan.blocks if not b.retain}
+        #: blocks on a switched-off sheet: they compute, but their outputs send nothing
+        self.muted: set[str] = muted_blocks(plan)
         self._on_error = on_error
         self.plan = plan
         self.clock = clock
@@ -525,10 +527,36 @@ class Runtime:
                 self._on_block_error(bid, soft)
             self.status[bid] = "error"
             self.errors[bid] = soft
-        if cls.is_output:
+        if cls.is_output and bid not in self.muted:
             # network blocks: a rising edge of TRIG (``kick``) sends an unchanged value again
             self._emit_output(bid, inp["IN"], bool(getattr(block, "kick", False)))
         return out
+
+    def set_muted(self, muted: set[str]) -> list[str]:
+        """Switch sheets off/on while running (``muted``: the blocks on switched-off sheets).
+
+        Outputs of muted blocks send nothing (the blocks keep computing). An output switched
+        back on reports its current input once via ``on_output`` when it is valid (the caller's
+        gates decide what is written). A message channel (REF_OUT_TEXT/DATA) sends nothing: a
+        message made while muted is dropped, the next new one goes out. A TRIG edge seen while
+        muted is not sent afterwards. Returns the output blocks switched back on (topological
+        order)."""
+        back = sorted(
+            (b for b in self.muted - muted if b in self.blocks and type(self.blocks[b]).is_output),
+            key=self.rank.__getitem__,
+        )
+        self.muted = set(muted)
+        for bid in back:
+            block = self.blocks[bid]
+            if getattr(block, "kick", False):
+                block.kick = False  # type: ignore[attr-defined]
+            value = self._gather(bid).get("IN")
+            if value is None:
+                continue
+            self._last_out[bid] = value
+            if not getattr(block, "channel", False) and self._on_output is not None:
+                self._on_output(bid, value)
+        return back
 
     def retains(self, bid: str) -> bool:
         """The block keeps its state across restarts (has one, not switched off)."""

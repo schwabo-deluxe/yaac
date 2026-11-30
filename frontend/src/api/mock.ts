@@ -11,7 +11,7 @@ import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
 import { isSimInput, jumpTarget, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
-import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SignalSpec, Value } from "../model/types";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SheetData, SignalSpec, Value } from "../model/types";
 import { signalValue } from "../model/signals";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
@@ -623,6 +623,22 @@ export class MockApi implements YaacApi {
     }
     const status = Object.fromEntries(p.blocks.map((b) => [b.id, "ok"]));
     return { t0, t1, series, writes, status, error: null, error_t: null, missing: [], assumed };
+  }
+
+  async setSheets(id: string, sheets: SheetData[], rev: number) {
+    const old = this.find(id);
+    if (old.rev !== rev) throw new ApiError("conflict", "plan changed");
+    const stored = structuredClone(old);
+    if (sheets.length) stored.sheets = structuredClone(sheets);
+    else delete stored.sheets;
+    stored.rev = rev + 1;
+    this.plans.set(id, stored);
+    this.version(old, stored, "sheet");
+    const was = new Set((old.sheets ?? []).filter((s) => s.enabled === false).map((s) => s.id));
+    for (const s of sheets)
+      if ((s.enabled === false) !== was.has(s.id))
+        this.record({ kind: "plan", plan: id, new: stored.rev, text: `${s.enabled === false ? "sheet off" : "sheet on"}: ${s.name}` });
+    return { ...this.summary(stored), plan: structuredClone(stored) };
   }
 
   async tune(id: string, block: string, patch: BlockTune, rev: number) {

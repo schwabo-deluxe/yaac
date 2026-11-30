@@ -1,12 +1,15 @@
-/** Plan settings: name, mode, cycle time, enabled. */
+/** Plan settings: name, mode, cycle time, enabled, sheets on/off. */
 
 import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { parseNumber, validateSettings, type PlanSettings } from "../model/params";
-import { DEFAULT_GROUP } from "../model/sheets";
+import { DEFAULT_GROUP, sheetOn, sheetsOf } from "../model/sheets";
 import type { PlanData } from "../model/types";
+
+/** What the dialog applies: the settings and the sheets' on/off state (sheet id -> on). */
+export type PlanDialogResult = PlanSettings & { sheetsOn: Record<string, boolean> };
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
 import "../widgets/yaac-combo";
@@ -21,6 +24,8 @@ export class YaacPlanDialog extends YaacDialogBase {
   @state() private cycle = "";
   @state() private enabled = false;
   @state() private group = "";
+  /** sheet id -> on */
+  @state() private sheetsOn: Record<string, boolean> = {};
   /** Existing group names for suggestions. */
   @property({ attribute: false }) groups: string[] = [];
 
@@ -33,6 +38,7 @@ export class YaacPlanDialog extends YaacDialogBase {
     this.cycle = String(this.plan.cycle_ms);
     this.enabled = this.plan.enabled;
     this.group = this.plan.group ?? "";
+    this.sheetsOn = Object.fromEntries(sheetsOf(this.plan).map((s) => [s.id, sheetOn(s)]));
     this.addEventListener("keydown", this.onKey);
   }
 
@@ -57,7 +63,7 @@ export class YaacPlanDialog extends YaacDialogBase {
   private apply(): void {
     const v = this.values;
     if (Object.keys(validateSettings(v)).length) return;
-    const detail: PlanSettings = { ...v, enabled: this.saved && v.enabled };
+    const detail: PlanDialogResult = { ...v, enabled: this.saved && v.enabled, sheetsOn: { ...this.sheetsOn } };
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
 
@@ -94,6 +100,12 @@ export class YaacPlanDialog extends YaacDialogBase {
             <div class="help">${this.saved
               ? t("Takes effect on the next save.")
               : t("New plans start disabled. Can be enabled after the first save.")}</div></div></div>
+          <div class="row"><label>${t("Sheets")}</label><div>
+            ${sheetsOf(this.plan).map(
+              (s) => html`<label class="check"><input type="checkbox" .checked=${this.sheetsOn[s.id] !== false}
+                @change=${(e: Event) => (this.sheetsOn = { ...this.sheetsOn, [s.id]: (e.target as HTMLInputElement).checked })} />${s.name}</label>`,
+            )}
+            <div class="help">${t("A switched-off sheet keeps computing, but its outputs send nothing.")}</div></div></div>
         </div>
         <footer>
           <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>${t("Cancel")}</button>

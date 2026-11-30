@@ -30,7 +30,16 @@ from .composite import (
     validate_type,
 )
 from .eventlog import EventLog
-from .graph import CODE_DISABLED, BlockSpec, Plan, ValidationError, check, migrate
+from .graph import (
+    CODE_DISABLED,
+    BlockSpec,
+    Plan,
+    ValidationError,
+    check,
+    migrate,
+    muted_blocks,
+    off_sheets,
+)
 from .io import OutputGate, data_call_error, is_test_entity, same_action_domain
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
@@ -653,6 +662,83 @@ class Manager:
             state.triggers[bid] = rt.trigger if rt else ""
             gate.update(value)
 
+    def _mute(self, state: PlanState, muted: set[str], trigger: str) -> None:
+        """Apply switched-off sheets to the running plan without a restart: a write or send
+        put off by ``min_interval`` of a newly muted output is dropped; an output switched back
+        on compares with the entity's current state (like at a plan start) and sends its value
+        once through its gate (``trigger`` in the event log)."""
+        rt = state.runtime
+        if rt is None:
+            return
+        for bid in muted - rt.muted:
+            if bid in state.gates:
+                state.gates[bid].close()
+            if bid in state.net_gates:
+                state.net_gates[bid].close()
+        for bid in rt.muted - muted:
+            gate, block = state.gates.get(bid), rt.blocks.get(bid)
+            if gate is None or not isinstance(block, _Out):
+                continue
+            entity = str(block.p.get("entity_id", "") or "")
+            port_type = type(block).inputs["IN"]
+            if entity and port_type in SCALAR_TYPES:
+                gate.last = self.io.read(entity, "", port_type)
+        rt.trigger = trigger
+        try:
+            rt.set_muted(muted)
+        except EngineError as err:
+            self._fail(state, err)
+
+    def _log_sheets(self, plan_id: str, old: Plan | None, new: Plan) -> None:
+        """One event log entry per sheet switched off or on."""
+        before = off_sheets(old) if old is not None else set()
+        after = off_sheets(new)
+        names = {s["id"]: s.get("name") or s["id"] for s in new.sheets}
+        for sid in sorted(before ^ after):
+            if sid in names:
+                word = "sheet off" if sid in after else "sheet on"
+                self.log.add("plan", plan=plan_id, new=new.rev, text=f"{word}: {names[sid]}")
+
+    def set_sheets(
+        self, plan_id: str, sheets: list[dict[str, Any]], rev: int, kind: str = "sheet"
+    ) -> PlanState:
+        """Replace the sheet list of a saved plan (names, order, on/off) and persist it (rev + 1)
+        without restarting it: a switched-off sheet's outputs stop sending at once, a sheet
+        switched on sends its outputs' current values once. Raises ConflictError/ValidationError."""
+        state = self.get(plan_id)
+        if rev != int(state.data.get("rev", 0)):
+            raise ConflictError(plan_id)
+        old = state.plan
+        if old is None:
+            raise ValidationError([state.error or "plan is broken"])
+        data = copy.deepcopy(state.data)
+        if sheets:
+            data["sheets"] = sheets
+        else:
+            data.pop("sheets", None)
+        plan = Plan.from_dict(migrate(data))
+        ids = [s["id"] for s in plan.sheets]
+        if len(set(ids)) != len(ids):
+            raise ValidationError(["sheet ids must be unique"])
+        plan.rev = rev + 1
+        names = {s["id"]: s.get("name") or s["id"] for s in plan.sheets}
+        trigger = "sheet:" + ", ".join(
+            names.get(s, s) for s in sorted(off_sheets(old) - off_sheets(plan))
+        )
+        before = self._before(state)
+        self._log_sheets(plan_id, old, plan)
+        state.plan = plan
+        state.data = plan.to_dict()
+        self._version(before, state.data, kind)
+        flat = state.flat
+        if state.runtime is not None and flat is not None:
+            # the running (flat) plan may be the old plan object itself
+            flat.flat.sheets = copy.deepcopy(plan.sheets)
+            flat.flat.rev = plan.rev
+            self._mute(state, muted_blocks(flat.flat), trigger)
+        self._changed(state)
+        return state
+
     def _block_error(self, state: PlanState, bid: str, text: str) -> None:
         trigger = state.runtime.trigger if state.runtime else ""
         self.log.add("block_error", plan=state.id, block=bid, trigger=trigger, text=text)
@@ -858,6 +944,9 @@ class Manager:
         if old is not None:
             if rev is None or rev != int(old.data.get("rev", 0)):
                 raise ConflictError(plan.id)
+            if old.plan is not None and old.runtime is not None and _only_sheets(old.plan, plan):
+                # e.g. a sheet switched off or on: applied to the running plan, no restart
+                return self.set_sheets(plan.id, plan.sheets, rev, kind=kind)
             plan.rev = rev + 1
         else:
             plan.rev, plan.enabled = base_rev + 1, False  # new plans always start disabled
@@ -869,6 +958,7 @@ class Manager:
         self.plans[plan.id] = state
         self._version(old.data if old is not None else None, state.data, kind)
         self.log.add("save", plan=plan.id, new=plan.rev, text="plan")
+        self._log_sheets(plan.id, old.plan if old is not None else None, plan)
         self._start_plan(state)
         self._changed(state)
         return state
@@ -1417,6 +1507,15 @@ def _plan_errors(plan: Plan, types: dict[str, TypeDef]) -> list[str]:
     except ValidationError as err:
         return list(err.errors)
     return []
+
+
+def _only_sheets(old: Plan, new: Plan) -> bool:
+    """Whether ``new`` differs from ``old`` in nothing but the sheet list (and the rev)."""
+    a, b = old.to_dict(), new.to_dict()
+    for d in (a, b):
+        d.pop("rev", None)
+        d.pop("sheets", None)
+    return a == b and old.sheets != new.sheets
 
 
 def _same_version(good: dict[str, Any] | None, rev: int, used: dict[str, TypeDef]) -> bool:

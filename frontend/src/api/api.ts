@@ -7,7 +7,7 @@ import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 import type { LiveMessage } from "../model/live";
 import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
-import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SheetData, SnippetData, Value } from "../model/types";
 
 /** What saving a block type would break: errors per plan and per other type. */
 export interface TypeImpact {
@@ -92,6 +92,8 @@ export interface YaacApi {
   enablePlan(id: string, enabled: boolean): Promise<PlanSummary>;
   /** Rename or move a saved plan to another group without restarting it (bumps rev). */
   setPlanMeta(id: string, meta: { name?: string; group?: string }): Promise<PlanSummary>;
+  /** Replace the sheet list of a saved plan (names, order, on/off) without restarting it (bumps rev). */
+  setSheets(id: string, sheets: SheetData[], rev: number): Promise<PlanSummary & { plan: PlanData }>;
   /** Live values of a running plan; resolves to the unsubscribe function. */
   subscribeLive(id: string, cb: (msg: LiveMessage) => void): Promise<() => void>;
   /** Hold an output at ``value``; ``null`` releases it. Resolves to the active forces. */
@@ -222,6 +224,9 @@ export class HassApi implements YaacApi {
   }
   setPlanMeta(id: string, meta: { name?: string; group?: string }) {
     return this.ws<PlanSummary>({ type: "yaac/plans/meta", plan_id: id, ...meta });
+  }
+  setSheets(id: string, sheets: SheetData[], rev: number) {
+    return this.ws<PlanSummary & { plan: PlanData }>({ type: "yaac/plans/sheets", plan_id: id, sheets, rev });
   }
   subscribeLive(id: string, cb: (msg: LiveMessage) => void) {
     return this.subscribe<LiveMessage>(cb, { type: "yaac/live/subscribe", plan_id: id });

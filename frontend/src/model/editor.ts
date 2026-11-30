@@ -31,7 +31,7 @@ import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type Pl
 import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
-import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetsOf, type RefRename } from "./sheets";
+import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetOn, sheetsOf, withSheetOn, type RefRename } from "./sheets";
 import type { BlockData, CatalogEntry, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
   Batch,
@@ -587,6 +587,22 @@ export class Editor {
     this.history.run(new SetSheets(this.sheets.filter((s) => s.id !== id), t("Delete sheet")));
     if (this.sheet === id) this.setSheet(this.sheets[0]?.id ?? first);
     return null;
+  }
+
+  /** Switch a sheet off (its outputs send nothing) or back on: one undo step; false if unchanged. */
+  setSheetOn(id: string, on: boolean): boolean {
+    return this.setSheetsOn({ [id]: on });
+  }
+
+  /** Switch several sheets (id -> on) in one undo step; false if nothing changes. */
+  setSheetsOn(change: Record<string, boolean>): boolean {
+    let sheets = this.sheets;
+    const changed = sheets.filter((s) => s.id in change && sheetOn(s) !== change[s.id]);
+    if (!changed.length) return false;
+    for (const s of changed) sheets = withSheetOn(sheets, s.id, change[s.id]);
+    const label = changed.length > 1 ? t("Switch sheets on/off") : change[changed[0].id] ? t("Switch sheet on") : t("Switch sheet off");
+    this.history.run(new SetSheets(sheets, label));
+    return true;
   }
 
   /** Move a sheet one step left (-1) or right (+1). */

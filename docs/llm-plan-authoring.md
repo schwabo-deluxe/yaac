@@ -51,7 +51,7 @@ Pasted blocks get new ids (from their type), keep their relative positions (shif
 | `cycle_ms` | int | Cycle time for `"cycle"` mode, ≥ 10. Default `1000`. Keep it in event mode too. |
 | `enabled` | bool | Always `false`. New plans always start disabled anyway. |
 | `group` | string | Optional folder in the plan list (e.g. `"Ventilation"`). |
-| `sheets` | list | Optional pages: `[{"id": "1", "name": "Inputs"}, {"id": "2", "name": "Logic"}]`. Missing = one sheet. |
+| `sheets` | list | Optional pages: `[{"id": "1", "name": "Inputs"}, {"id": "2", "name": "Logic"}]`. Missing = one sheet. `"enabled": false` switches a sheet off (section 7). |
 | `sim` | object | Optional test signals for backtest and simulation, ignored by the running plan: `{"signals": {"<input block id>": {"kind": "step", "from": 18, "to": 21, "at": 3600}}}`. Kinds and fields (times in seconds from the start of the run): `constant` (`value`), `step` (`from`, `to`, `at`), `ramp` (`from`, `to`, `start`, `duration`), `sine` (`offset`, `amplitude`, `period`, `phase` in degrees), `pulse` (`low`, `high`, `period`, `width`). BOOL inputs: `constant`, `step`, `pulse` with `true`/`false`. `"scenarios"`: named hand changes a simulation or backtest can apply, `[{"name": "door open", "overrides": [{"dt": 60, "kind": "input", "key": "<input block id>", "value": true}]}]`; `dt` in seconds from the start, `kind` one of `input`, `force` (key `"block.port"`), `release` (key `"block"` or `"block.port"`, value `null`), `params` (value: the block's params object), `signal` (value: a signal as above or `null`); names unique, at most 50. Usually left out. |
 | `blocks`, `wires` | lists | Required (may be empty). |
 
@@ -111,7 +111,7 @@ Do not write `rev` (save counter, set by YAAC).
 
 ### 7. Sheets, page references, message channels
 
-- **Sheets** are pages of one plan: list them in `plan.sheets` and set `block.sheet`. A plan runs as one unit; sheets are only structure.
+- **Sheets** are pages of one plan: list them in `plan.sheets` and set `block.sheet`. A plan runs as one unit; sheets are only structure. `"enabled": false` on a sheet switches it off: its blocks compute, but its outputs (`OUT_*`, `OUT_DATA`, `NET_*`, `REF_OUT_*`) send nothing. Leave it out for a normal sheet.
 - **Page references** carry a value across sheets and plans: `REF_OUT_REAL`/`REF_OUT_BOOL` publishes its `IN` under `params.name`; every `REF_IN_REAL`/`REF_IN_BOOL` with the same name receives it. A name may have **one** `REF_OUT` across all plans (saving fails otherwise). Without a running source the input is invalid. `name` must not be empty.
 - **Message channels** (`REF_OUT_TEXT`/`REF_OUT_DATA` → `REF_IN_TEXT`/`REF_IN_DATA`): any number of senders may share a name (same type). Only changes are sent – not the value at plan start, not invalid values; the same message twice in a row arrives once; a receiver is invalid until the first message.
 

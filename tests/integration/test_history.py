@@ -198,3 +198,24 @@ async def test_diagnostics_history_sizes_only(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["history_data"]["plans"]["ramp"][0]["plan"]["wires"]
+
+
+async def test_sheet_switch_is_a_revision_without_restart(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    await _setup(hass)
+    ws = await hass_ws_client(hass)
+    await _save(ws, 1, None)
+    assert (await _call(ws, 2, type="yaac/plans/enable", plan_id="ramp", enabled=True))["success"]
+    rt = _mgr(hass).get("ramp").runtime
+    off = [{"id": "1", "name": "Main", "enabled": False}]
+    stale = await _call(ws, 3, type="yaac/plans/sheets", plan_id="ramp", rev=9, sheets=off)
+    assert stale["error"]["code"] == "conflict"
+    res = await _call(ws, 4, type="yaac/plans/sheets", plan_id="ramp", rev=1, sheets=off)
+    assert res["success"], res
+    assert res["result"]["rev"] == 2 and res["result"]["plan"]["sheets"] == off
+    assert _mgr(hass).get("ramp").runtime is rt  # applied live, no restart
+    hist = (await _call(ws, 5, type="yaac/plans/history", plan_id="ramp"))["result"]
+    assert hist["current"]["kind"] == "sheet" and hist["revisions"][0]["rev"] == 1
+    log = await _call(ws, 6, type="yaac/log/get", plan="ramp", kind=["plan"])
+    assert any(e["text"] == "sheet off: Main" for e in log["result"]["entries"]), log

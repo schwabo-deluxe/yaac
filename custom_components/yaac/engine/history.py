@@ -28,7 +28,7 @@ from ..const import (
 
 DAY = 86400.0
 #: what made a version: kinds of ``record``
-KINDS = ("save", "tune", "hand", "meta", "restore", "delete")
+KINDS = ("save", "tune", "hand", "meta", "sheet", "restore", "delete")
 #: fields that do not make a different version (``rev`` counts every change, ``enabled``
 #: is switched without a new revision)
 _IGNORED = ("rev", "enabled")

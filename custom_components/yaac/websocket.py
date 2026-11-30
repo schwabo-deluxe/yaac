@@ -276,6 +276,28 @@ def ws_meta(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], state.summary())
 
 
+_SHEET = vol.Schema(
+    {vol.Required("id"): str, vol.Optional("name"): str, vol.Optional("enabled"): bool}
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/plans/sheets",
+        vol.Required("plan_id"): str,
+        vol.Required("rev"): int,
+        vol.Required("sheets"): [_SHEET],
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_sheets(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Sheet list of a saved plan (names, order, on/off), applied without a restart."""
+    with _data(hass).history.acting(conn.user):
+        state = mgr.set_sheets(msg["plan_id"], msg["sheets"], msg["rev"])
+    conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "yaac/refs"})
 @websocket_api.require_admin
 @_guard
@@ -1357,6 +1379,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_restore,
         ws_enable,
         ws_meta,
+        ws_sheets,
         ws_catalog,
         ws_force,
         ws_hand,

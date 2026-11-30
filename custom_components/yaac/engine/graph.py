@@ -78,8 +78,9 @@ class Plan:
     blocks: list[BlockSpec] = field(default_factory=list)
     wires: list[WireSpec] = field(default_factory=list)
     group: str = ""  # folder in the plan list
-    # sheets (pages) of the plan: [{"id": str, "name": str}], editor layout only
-    sheets: list[dict[str, str]] = field(default_factory=list)
+    # sheets (pages) of the plan: [{"id": str, "name": str}], editor layout; a sheet with
+    # ``"enabled": False`` is switched off: its blocks compute, but its outputs send nothing
+    sheets: list[dict[str, Any]] = field(default_factory=list)
     #: simulation/backtest settings (``signals``: synthetic inputs); the live runtime ignores it
     sim: dict[str, Any] = field(default_factory=dict)
 
@@ -136,10 +137,7 @@ class Plan:
                     for w in data.get("wires", [])
                 ],
                 group=str(data.get("group") or ""),
-                sheets=[
-                    {"id": str(s["id"]), "name": str(s.get("name") or "")}
-                    for s in data.get("sheets") or []
-                ],
+                sheets=[sheet_entry(s) for s in data.get("sheets") or []],
                 sim=_sim_dict(data.get("sim")),
             )
         except (KeyError, TypeError, ValueError, IndexError) as err:
@@ -174,6 +172,30 @@ class Plan:
             **({"sheets": [dict(s) for s in self.sheets]} if self.sheets else {}),
             **({"sim": copy.deepcopy(self.sim)} if self.sim else {}),
         }
+
+
+def sheet_entry(s: dict[str, Any]) -> dict[str, Any]:
+    """A stored sheet entry: id, name and ``enabled: False`` only when switched off."""
+    out: dict[str, Any] = {"id": str(s["id"]), "name": str(s.get("name") or "")}
+    if s.get("enabled", True) is False:
+        out["enabled"] = False
+    return out
+
+
+def off_sheets(plan: Plan) -> set[str]:
+    """Ids of the switched-off sheets of ``plan``."""
+    return {s["id"] for s in plan.sheets if s.get("enabled", True) is False}
+
+
+def muted_blocks(plan: Plan) -> set[str]:
+    """Blocks on a switched-off sheet (a block without a known sheet is on the first one): they
+    keep computing, but their outputs (OUT_*, NET_*, REF_OUT_*) send nothing."""
+    off = off_sheets(plan)
+    if not off:
+        return set()
+    ids = {s["id"] for s in plan.sheets}
+    first = plan.sheets[0]["id"]
+    return {b.id for b in plan.blocks if (b.sheet if b.sheet in ids else first) in off}
 
 
 def _sim_dict(sim: Any) -> dict[str, Any]:

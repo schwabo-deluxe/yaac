@@ -12,6 +12,7 @@ import "./canvas/yaac-library";
 import "./dialogs/yaac-block-dialog";
 import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
+import type { PlanDialogResult } from "./dialogs/yaac-plan-dialog";
 import "./dialogs/yaac-ref-rename-dialog";
 import "./dialogs/yaac-signal-dialog";
 import "./dialogs/yaac-scenario-dialog";
@@ -29,9 +30,9 @@ import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenar
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
-import { countMissingEntities, type PlanSettings } from "./model/params";
+import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
-import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, sheetTabActions, type RefRename } from "./model/sheets";
+import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
@@ -40,7 +41,7 @@ import {
   type EventEntry, type EventFilter,
 } from "./model/eventlog";
 import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
-import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
+import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SheetData, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
 import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
@@ -384,6 +385,13 @@ export class YaacPanel extends LitElement {
       .nav .sheet { padding: 3px 8px 3px 26px; border-radius: 6px; cursor: pointer; color: var(--yaac-muted); }
       .nav .sheet:hover { background: var(--yaac-surface-2); }
       .nav .sheet.on { color: var(--yaac-accent); font-weight: 600; }
+      .nav .sheet.off, .tab.off { opacity: 0.55; text-decoration: line-through; }
+      .offb { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 5px; font-size: 10px; font-weight: 700; line-height: 15px;
+        text-transform: uppercase; text-decoration: none; background: var(--yaac-muted); color: var(--yaac-surface); }
+      .sheetoff { left: 20px; right: 20px; transform: none; width: fit-content; max-width: calc(100% - 40px); margin: 0 auto;
+        white-space: normal; border-color: var(--yaac-muted); }
+      .sheetoff .offb { margin-left: 0; flex-shrink: 0; }
+      .sheetoff button.txt { height: 26px; padding: 0 10px; font-size: 12px; flex-shrink: 0; }
       .tabs { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; flex-shrink: 0; overflow-x: auto;
         border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); font-size: 13px; }
       .tab { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; cursor: pointer;
@@ -1779,8 +1787,10 @@ export class YaacPanel extends LitElement {
     if (d.kind === "plan") {
       return html`<yaac-plan-dialog .plan=${ed.model.plan} .groups=${[...new Set(this.plans.map((p) => p.group ?? "").filter(Boolean))]} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
         @close=${() => this.closeDialog()}
-        @apply=${(e: CustomEvent<PlanSettings>) => {
-          ed.setPlanSettings(e.detail);
+        @apply=${(e: CustomEvent<PlanDialogResult>) => {
+          const { sheetsOn, ...settings } = e.detail;
+          ed.setPlanSettings(settings);
+          ed.setSheetsOn(sheetsOn);
           this.closeDialog();
         }}></yaac-plan-dialog>`;
     }
@@ -1895,9 +1905,10 @@ export class YaacPanel extends LitElement {
                 <span class="led ${p.status}"></span>${editing ? this.renameInput(name, (v) => this.renamePlan(p.id, v)) : name}</div>
               ${sheets.length > 1 || on
                 ? sheets.map(
-                    (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""}"
-                      @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, planTarget(p))}
-                      @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}</div>`,
+                    (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""} ${sheetOn(s) ? "" : "off"}"
+                      title=${sheetOn(s) ? s.name : `${s.name}: ${t("switched off, outputs send nothing")}`}
+                      @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, on ? this.sheetTarget(ed!, s) : planTarget(p))}
+                      @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}</div>`,
                   )
                 : ""}`;
           })}</details>`,
@@ -2009,6 +2020,22 @@ export class YaacPanel extends LitElement {
       if (action === "open") await this.openType(target.type.id);
       else if (action === "settings") this.dialog = { kind: "typeSettings", id: target.type.id };
       else if (action === "delete") await this.deleteType(target.type.id);
+      return;
+    }
+    if (target.kind === "sheet") {
+      const ed = this.editor;
+      const id = target.sheet.id;
+      if (!ed) return;
+      if (action === "open") {
+        ed.setSheet(id);
+        this.fitSoon();
+      } else if (action === "rename") this.renameSheet(ed, id);
+      else if (action === "sheet-off" || action === "sheet-on") await this.setSheetOn(id, action === "sheet-on");
+      else if (action === "delete") {
+        const err = ed.removeSheet(id);
+        if (err) this.notify(err, "error");
+      }
+      this.requestUpdate();
       return;
     }
     if (target.kind !== "plan") {
@@ -2340,17 +2367,21 @@ export class YaacPanel extends LitElement {
     for (const b of ed.model.plan.blocks) counts.set(sheetOf(ed.model.plan, b), (counts.get(sheetOf(ed.model.plan, b)) ?? 0) + 1);
     // the tab controls only in edit mode, not while online mode or a simulation is starting
     const editable = !online && !this.starting;
-    return html`<div class="tabs">
+    const menu = ed === this.editor;
+    return html`<div class="tabs" @pointerdown=${this.navDown} @pointermove=${this.navMove} @pointerup=${this.navUp}
+        @pointercancel=${this.navUp} @click=${this.navClick} @contextmenu=${this.navNativeMenu}>
       ${ed.sheets.map((s, i) => {
         const can = sheetTabActions(ed.model.plan, s.id, ed.sheet === s.id, editable);
-        return html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
-          title=${editable ? t("Click: show · double-click: rename") : s.name}
+        const tip = editable ? t("Click: show · double-click: rename · right-click: menu") : s.name;
+        return html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""} ${sheetOn(s) ? "" : "off"}"
+          title=${sheetOn(s) ? tip : `${tip}\n${t("Switched off: the blocks compute, but outputs send nothing")}`}
           @click=${() => {
             ed.setSheet(s.id);
             this.fitSoon();
           }}
+          @contextmenu=${(e: MouseEvent) => menu && this.openNavMenu(e, this.sheetTarget(ed, s))}
           @dblclick=${() => editable && this.renameSheet(ed, s.id)}>
-          ${s.name}<span class="n">${counts.get(s.id) ?? 0}</span>
+          ${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}<span class="n">${counts.get(s.id) ?? 0}</span>
           ${can.move
             ? html`<span class="tb" title=${t("Move left")} @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
                 <span class="tb" title=${t("Move right")} @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>`
@@ -2378,6 +2409,63 @@ export class YaacPanel extends LitElement {
             ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
           </select>`
         : ""}
+    </div>`;
+  }
+
+  /** Context menu target of a sheet of the open plan. */
+  private sheetTarget(ed: Editor, s: SheetData): NavTarget {
+    const p = ed.model.plan;
+    return {
+      kind: "sheet",
+      sheet: s,
+      shown: ed.sheet === s.id,
+      editable: ed === this.editor && !this.live && !this.backtest && !this.revView && !this.starting,
+      toggle: ed === this.editor && !this.typeEdit && !this.revView,
+      empty: !p.blocks.some((b) => sheetOf(p, b) === s.id),
+      last: ed.sheets.length < 2,
+    };
+  }
+
+  /**
+   * Switch a sheet of the open plan off (its blocks compute, outputs send nothing) or back on. Edit mode:
+   * an undoable change saved with the plan. Online: sent at once, applied without a restart.
+   */
+  private async setSheetOn(id: string, on: boolean): Promise<void> {
+    const ed = this.editor;
+    if (!ed || this.typeEdit || this.revView) return;
+    if (this.sim || this.backtest || this.starting)
+      return this.notify(t("Not during a simulation or backtest: stop it first"), "error");
+    if (!this.live) {
+      if (ed.setSheetOn(id, on)) this.notify(on ? t("Sheet switched on – save to apply it") : t("Sheet switched off – save to apply it"));
+      this.requestUpdate();
+      return;
+    }
+    if (ed.history.dirty) return this.notify(t("Unsaved changes: switch to edit mode and save first"), "error");
+    if (!ed.setSheetOn(id, on)) return;
+    try {
+      const res = await this.api!.setSheets(ed.model.plan.id, ed.sheets, ed.model.plan.rev);
+      ed.model.plan.rev = res.rev;
+      ed.history.markSaved();
+      this.notify(on ? t("Sheet switched on (live)") : t("Sheet switched off (live)"));
+      await this.refresh();
+    } catch (err) {
+      ed.undo();
+      ed.history.markSaved();
+      this.fail(err);
+    }
+    this.requestUpdate();
+  }
+
+  /** Banner over the canvas while the shown sheet is switched off. */
+  private renderSheetOff() {
+    const ed = this.editor;
+    if (!ed || this.revView || this.drill.length || this.typeEdit) return "";
+    const s = ed.sheets.find((x) => x.id === ed.sheet);
+    if (!s || sheetOn(s)) return "";
+    return html`<div class="crumbs sheetoff" role="status">
+      <span class="offb">${t("off")}</span>
+      <span>${t("This sheet is switched off: its blocks compute, but outputs send nothing.")}</span>
+      <button class="txt" @click=${() => void this.setSheetOn(s.id, true)}>${t("Switch sheet on")}</button>
     </div>`;
   }
 
@@ -2571,7 +2659,7 @@ export class YaacPanel extends LitElement {
           @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
         <div class="work">
           ${this.renderLog()}
-          ${this.renderCrumbs()}${this.renderRevBar()}
+          ${this.renderCrumbs()}${this.renderRevBar()}${this.renderSheetOff()}
           <yaac-canvas .editor=${this.revView?.editor ?? this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
             .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest}
             .locked=${this.lockable && this.locked && !online} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}

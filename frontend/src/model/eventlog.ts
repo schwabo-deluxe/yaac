@@ -175,6 +175,8 @@ export function triggerText(trigger: string): string {
       return t("forecast of {id}", { id });
     case "net":
       return t("answer to {id}", { id });
+    case "sheet":
+      return t("sheet {id} switched on", { id });
     case "":
       return "";
     default:
@@ -219,6 +221,8 @@ function planText(text: string): string {
     promoted: t("now the last working version"),
     error: t("stopped with an error"),
     fallback: t("runs its last working version"),
+    "sheet off": t("sheet switched off"),
+    "sheet on": t("sheet switched on"),
   };
   const head = words[word] ?? word;
   return rest ? `${head}: ${rest}` : head;

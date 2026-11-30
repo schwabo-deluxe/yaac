@@ -144,6 +144,8 @@ export function kindLabel(kind: string | null | undefined): string {
       return t("Manual mode");
     case "meta":
       return t("Renamed or moved");
+    case "sheet":
+      return t("Sheet switched on/off");
     case "restore":
       return t("Restored");
     case "delete":

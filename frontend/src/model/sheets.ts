@@ -32,6 +32,24 @@ export function sheetOf(p: Pick<PlanData, "sheets">, b: BlockData): string {
   return b.sheet && s.some((x) => x.id === b.sheet) ? b.sheet : s[0].id;
 }
 
+/** A switched-off sheet (``enabled: false``): its blocks compute, its outputs send nothing. */
+export const sheetOn = (s: Pick<SheetData, "enabled">): boolean => s.enabled !== false;
+
+/** ``sheets`` with sheet ``id`` switched on or off (``enabled`` is only stored when off). */
+export function withSheetOn(sheets: SheetData[], id: string, on: boolean): SheetData[] {
+  return sheets.map((s) => {
+    if (s.id !== id) return s;
+    const { enabled: _, ...rest } = s;
+    return on ? rest : { ...rest, enabled: false };
+  });
+}
+
+/** Ids of the blocks on switched-off sheets (their outputs send nothing). */
+export function offBlocks(p: Pick<PlanData, "sheets" | "blocks">): Set<string> {
+  const off = new Set(sheetsOf(p).filter((s) => !sheetOn(s)).map((s) => s.id));
+  return new Set(off.size ? p.blocks.filter((b) => off.has(sheetOf(p, b))).map((b) => b.id) : []);
+}
+
 /** Controls a sheet tab offers: move only on the shown sheet in edit mode, delete only when that
  * sheet is also empty (a click next to the name of a full sheet must never try to delete it). */
 export function sheetTabActions(

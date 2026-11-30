@@ -1,7 +1,7 @@
 /** Navigator operations (move between groups, rename, context menu entries). Pure, no rendering. */
 
 import { DEFAULT_GROUP } from "./sheets";
-import type { BlockTypeData, PlanSummary } from "./types";
+import type { BlockTypeData, PlanSummary, SheetData } from "./types";
 
 /** Stored group value of a navigator group: the default group is stored as "". */
 export function storedGroup(group: string): string {
@@ -26,7 +26,7 @@ export function groupRenameIds(plans: PlanSummary[], from: string, to: string): 
 }
 
 export type NavAction = "open" | "rename" | "settings" | "versions" | "duplicate" | "export" | "enable" | "disable" | "delete"
-  | "new" | "import" | "rename-group";
+  | "new" | "import" | "rename-group" | "sheet-off" | "sheet-on";
 
 export interface NavMenuItem {
   action: NavAction;
@@ -39,6 +39,8 @@ export type NavTarget =
   | { kind: "plan"; plan: PlanSummary; current: boolean; saved: boolean; online: boolean }
   | { kind: "group"; group: string }
   | { kind: "type"; type: BlockTypeData; current: boolean }
+  /** A sheet of the open plan; ``editable``: edit mode (rename/delete), ``toggle``: on/off possible now. */
+  | { kind: "sheet"; sheet: SheetData; shown: boolean; editable: boolean; toggle: boolean; empty: boolean; last: boolean }
   | { kind: "empty" };
 
 /** Context menu entries (English labels; translate with ``t``). ``null`` = separator. */
@@ -65,6 +67,18 @@ export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
       { action: "settings", label: "Block type settings…" },
       null,
       { action: "delete", label: "Delete", danger: true, disabled: used },
+    ];
+  }
+  if (target.kind === "sheet") {
+    const { sheet, shown, editable, toggle, empty, last } = target;
+    return [
+      { action: "open", label: "Show", disabled: shown },
+      { action: "rename", label: "Rename", disabled: !editable },
+      sheet.enabled === false
+        ? { action: "sheet-on", label: "Switch sheet on", disabled: !toggle }
+        : { action: "sheet-off", label: "Switch sheet off", disabled: !toggle },
+      null,
+      { action: "delete", label: "Delete empty sheet", danger: true, disabled: !editable || !empty || last },
     ];
   }
   if (target.kind === "group") {
