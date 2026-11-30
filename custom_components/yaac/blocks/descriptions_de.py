@@ -181,6 +181,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HEX": "Farbe als Text `#rrggbb`",
         },
     },
+    "RGBWW": {
+        "title": "RGBWW-Lichtfarbe",
+        "text": "Mischt eine Lichtfarbe aus Rot, Grün, Blau, Kaltweiß und Warmweiß (je 0–255) und einer Helligkeit in % (0–100), für Lampen mit RGBWW-Farbmodus. Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler und Hex-Code für RGB, Schieberegler für jeden Kanal); der Baustein zeigt eine Annäherung des Lichts als Farbfeld, online das aktuelle. Die Kanäle werden begrenzt und gerundet. LIGHT passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist der RGB-Anteil als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",
+        "ports": {
+            "R": "Rot 0–255",
+            "G": "Grün 0–255",
+            "B": "Blau 0–255",
+            "CW": "Kaltweiß 0–255",
+            "WW": "Warmweiß 0–255",
+            "BRI": "Helligkeit 0–100 %",
+            "RO": "Rot, auf 0–255 begrenzt und gerundet",
+            "GO": "Grün, auf 0–255 begrenzt und gerundet",
+            "BO": "Blau, auf 0–255 begrenzt und gerundet",
+            "CWO": "Kaltweiß, auf 0–255 begrenzt und gerundet",
+            "WWO": "Warmweiß, auf 0–255 begrenzt und gerundet",
+            "BRIO": "Helligkeit, auf 0–100 % begrenzt und gerundet",
+            "LIGHT": 'Licht-Daten `{"rgbww_color": [r, g, b, cw, ww], "brightness_pct": bri}`',
+            "HEX": "RGB-Anteil als Text `#rrggbb`",
+        },
+    },
     "IN_REAL": {
         "title": "Eingang Zahl",
         "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
