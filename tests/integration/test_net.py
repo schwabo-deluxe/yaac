@@ -18,6 +18,9 @@ from custom_components.yaac.diagnostics import async_get_config_entry_diagnostic
 from custom_components.yaac.engine import net
 from custom_components.yaac.net_io import make_link
 
+# real sockets on 127.0.0.1: pytest-socket (HA test plugin) blocks them otherwise
+pytestmark = pytest.mark.usefixtures("socket_enabled")
+
 LIVE = {CONF_DEV_ONLY: False}
 
 
