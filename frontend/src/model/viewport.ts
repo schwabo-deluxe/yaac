@@ -36,18 +36,31 @@ export class Viewport {
     this.y = screen.y - world.y * this.scale;
   }
 
-  /** Fit a world rectangle into a screen area with a margin. */
-  fit(rect: { x: number; y: number; w: number; h: number }, width: number, height: number, margin = 40): void {
+  /**
+   * Fit a world rectangle into a screen area with a margin. With ``minScale`` (small screens) the
+   * zoom does not drop below it: the plan is shown readable from its top-left corner (the axis
+   * that fits stays centred) and the rest is reached by panning. Returns whether the plan is
+   * shown cut (false = the whole plan is visible).
+   */
+  fit(rect: { x: number; y: number; w: number; h: number }, width: number, height: number, margin = 40, minScale = 0): boolean {
     if (rect.w <= 0 || rect.h <= 0) {
       this.x = margin - rect.x;
       this.y = margin - rect.y;
       this.scale = 1;
-      return;
+      return false;
     }
-    const s = Math.min((width - 2 * margin) / rect.w, (height - 2 * margin) / rect.h);
+    const sw = (width - 2 * margin) / rect.w;
+    const sh = (height - 2 * margin) / rect.h;
+    const whole = Math.min(sw, sh);
+    // too small to read: fill the axis that fits better (at least minScale, at most 100 %)
+    const cut = whole < minScale;
+    const s = cut ? Math.min(1, Math.max(minScale, Math.max(sw, sh))) : whole;
     this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(s, 1.5)));
-    this.x = (width - rect.w * this.scale) / 2 - rect.x * this.scale;
-    this.y = (height - rect.h * this.scale) / 2 - rect.y * this.scale;
+    const place = (size: number, start: number, len: number) =>
+      len * this.scale <= size - 2 * margin || !cut ? (size - len * this.scale) / 2 - start * this.scale : margin - start * this.scale;
+    this.x = place(width, rect.x, rect.w);
+    this.y = place(height, rect.y, rect.h);
+    return cut && (rect.w * this.scale > width - 2 * margin + 0.5 || rect.h * this.scale > height - 2 * margin + 0.5);
   }
 
   get transform(): string {

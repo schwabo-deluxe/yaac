@@ -33,6 +33,11 @@ const PATHS: Record<string, string> = {
   stop: "M6 6h12v12H6z",
   flask: "M9 3h6M10 3v6L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 9V3M7 15h10",
   history: "M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  more: "M12 5h.01M12 12h.01M12 19h.01",
+  lock: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  unlock: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2",
+  blocks: "M4 4h7v7H4zM4 15h7v5H4zM15 4h5v5h-5zM17.5 13v8M13.5 17h8",
 };
 
 export function icon(name: keyof typeof PATHS | string, size = 18): SVGTemplateResult {

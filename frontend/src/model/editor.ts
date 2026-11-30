@@ -105,7 +105,7 @@ export interface WirePreview {
   targets: (PortHit & { ok: boolean })[];
 }
 
-/** Screen-pixel radius for snapping a wire onto a port. */
+/** Screen-pixel radius for snapping a wire onto a port (mouse; touch sets ``Editor.snapPx`` larger). */
 const SNAP_PX = 14;
 
 export interface Modifiers {
@@ -139,6 +139,8 @@ type WireGesture = {
   moved: boolean;
   /** Branch start on an existing wire (preview only). */
   anchor?: XY;
+  /** The port pressed (for a driven input ``fixed`` is its driver). */
+  tapped?: PortHit;
 };
 
 type DropTarget = { port: PortHit; at: XY };
@@ -155,6 +157,15 @@ export class Editor {
   hint = "";
   /** Output clicked without dragging: the canvas shows the quick-add search there. */
   quickAdd: { id: string; port: string } | null = null;
+  /**
+   * Wiring by taps (touch): the port tapped first. A tap on a port of the other direction connects
+   * the two, a second tap on the same output opens the quick-add search, a tap elsewhere cancels.
+   */
+  armed: PortHit | null = null;
+  /** Tap wiring is on (touch input): a short tap on a port arms it instead of opening quick add. */
+  tapWiring = false;
+  /** Screen-pixel radius for snapping a wire end onto a port. */
+  snapPx = SNAP_PX;
   readonly viewport = new Viewport();
   /** Page references of all plans (server), set by the panel. */
   serverRefs: RefInfo[] = [];
@@ -165,6 +176,8 @@ export class Editor {
   private layoutKey = "";
   private layoutCache: Layout = { lines: [], junctions: [] };
   private listeners = new Set<() => void>();
+  /** Listeners that also follow view-only changes (pan, zoom, gesture previews). */
+  private viewListeners = new Set<() => void>();
 
   constructor(plan: PlanData, catalog: Catalog) {
     this.model = new PlanModel(plan, catalog);
@@ -180,13 +193,25 @@ export class Editor {
     });
   }
 
-  onChange(fn: () => void): () => void {
+  /**
+   * Change notification. With ``view`` false the listener skips view-only changes (pan, zoom and
+   * the previews of a running gesture): only the canvas draws those, many times per second.
+   */
+  onChange(fn: () => void, view = true): () => void {
     this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    if (view) this.viewListeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+      this.viewListeners.delete(fn);
+    };
   }
 
   private emit(): void {
     for (const fn of this.listeners) fn();
+  }
+
+  private emitView(): void {
+    for (const fn of this.viewListeners) fn();
   }
 
   // -- view state for rendering ------------------------------------------------
@@ -647,6 +672,12 @@ export class Editor {
 
   get wirePreview(): WirePreview | null {
     const g = this.gesture;
+    const a = this.armed;
+    if (a && g.kind !== "wire") {
+      // armed port: the fitting ports light up
+      const type = portType(this.model, a.id, a.name, a.dir);
+      return { a, b: a, type, ok: false, targets: this.candidates({ kind: "wire", fixed: a, start: { x: 0, y: 0 }, cursor: { x: 0, y: 0 }, moved: false }) };
+    }
     if (g.kind !== "wire" || !g.moved) return null;
     const target = this.wireTarget(g);
     const res = target ? checkConnection(this.model, g.fixed, target.port, g.detached) : null;
@@ -664,7 +695,7 @@ export class Editor {
   private wireTarget(g: WireGesture): DropTarget | null {
     const want: PortDir = g.fixed.dir === "out" ? "in" : "out";
     const p = this.viewport.toWorld(g.cursor);
-    const r = SNAP_PX / this.viewport.scale;
+    const r = this.snapPx / this.viewport.scale;
     let port: PortHit | null = null;
     let near = r;
     for (const q of this.shownPorts(want)) {
@@ -715,6 +746,7 @@ export class Editor {
   pointerDown(target: Target, p: Point, mod: Modifiers = {}): void {
     this.hint = "";
     this.quickAdd = null;
+    if (target.kind !== "port" && !mod.pan) this.armed = null;
     if (mod.pan) {
       this.gesture = { kind: "pan", last: p };
       return;
@@ -824,7 +856,7 @@ export class Editor {
     } else {
       return;
     }
-    this.emit();
+    this.emitView();
   }
 
   pointerUp(): void {
@@ -863,7 +895,7 @@ export class Editor {
     const driver = dir === "in" ? driverOf(this.model, id, port) : undefined;
     let fixed: PortHit = pos;
     if (driver) fixed = this.shownPort(driver.from[0], driver.from[1], "out") ?? fixed;
-    this.gesture = { kind: "wire", fixed, detached: driver, start: p, cursor: p, moved: false };
+    this.gesture = { kind: "wire", fixed, detached: driver, start: p, cursor: p, moved: false, tapped: pos };
     this.hint = "";
     this.emit();
   }
@@ -955,6 +987,8 @@ export class Editor {
   }
 
   private finishWire(g: WireGesture): void {
+    if (!g.moved && this.tapWiring) return this.tapPort(g.tapped ?? g.fixed);
+    this.armed = null;
     if (!g.moved) {
       // a short click on an output: search for the next block
       if (!g.detached && g.fixed.dir === "out") this.quickAdd = { id: g.fixed.id, port: g.fixed.name };
@@ -976,6 +1010,40 @@ export class Editor {
     this.wireSelection.set([]);
   }
 
+  /** Tap wiring: arm a port, connect it to the armed one, or open quick add on a second tap. */
+  private tapPort(hit: PortHit): void {
+    const a = this.armed;
+    this.armed = null;
+    if (a && a.id === hit.id && a.name === hit.name && a.dir === hit.dir) {
+      if (hit.dir === "out") this.quickAdd = { id: hit.id, port: hit.name };
+      return;
+    }
+    if (!a || a.dir === hit.dir) {
+      this.armed = hit;
+      return;
+    }
+    const res = checkConnection(this.model, a, hit);
+    if (!res.ok) {
+      this.hint = res.reason;
+      return;
+    }
+    this.history.run(new ChangeWires(res.replaces ? [res.replaces] : [], [res.wire], "Verbinden"));
+    this.wireSelection.set([]);
+  }
+
+  /** Drop the armed port of tap wiring. */
+  disarm(): void {
+    if (!this.armed) return;
+    this.armed = null;
+    this.emit();
+  }
+
+  /** Open the quick-add search at one output. */
+  offerPort(id: string, port: string): void {
+    this.quickAdd = { id, port };
+    this.emit();
+  }
+
   /** Toggle the negation circle on a BOOL input (double-click). */
   toggleNegation(id: string, port: string): boolean {
     if (portType(this.model, id, port, "in") !== "BOOL") return false;
@@ -991,18 +1059,25 @@ export class Editor {
   /** Move the view by screen pixels (touchpad scrolling). */
   panBy(dx: number, dy: number): void {
     this.viewport.pan(dx, dy);
-    this.emit();
+    this.emitView();
   }
 
   wheel(p: Point, deltaY: number): void {
     this.viewport.zoomAt(p, Math.exp(-deltaY * 0.0015));
-    this.emit();
+    this.emitView();
+  }
+
+  /** Two-finger gesture: the view follows the finger centre and zooms around it (one update). */
+  pinch(center: Point, factor: number, dx: number, dy: number): void {
+    this.viewport.pan(dx, dy);
+    this.viewport.zoomAt(center, factor);
+    this.emitView();
   }
 
   /** Zoom around a screen point by a factor (toolbar buttons). */
   zoomBy(factor: number, center: Point): void {
     this.viewport.zoomAt(center, factor);
-    this.emit();
+    this.emitView();
   }
 
   // -- commands --------------------------------------------------------------------
@@ -1235,9 +1310,11 @@ export class Editor {
     return true;
   }
 
-  fit(width: number, height: number): void {
-    this.viewport.fit(this.model.bounds(new Set(this.blocks.map((b) => b.id))), width, height); // this sheet only
+  /** Fit this sheet into the view; ``minScale`` keeps it readable on small screens (see ``Viewport.fit``). */
+  fit(width: number, height: number, minScale = 0): boolean {
+    const cut = this.viewport.fit(this.model.bounds(new Set(this.blocks.map((b) => b.id))), width, height, 40, minScale);
     this.emit();
+    return cut;
   }
 }
 

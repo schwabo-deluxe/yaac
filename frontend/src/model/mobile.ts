@@ -1,0 +1,111 @@
+/** Layout decisions for phones and small windows (pure, the panel and canvas apply them). */
+
+/** ``full``: desktop toolbar; ``compact``: one row, file/edit actions in the overflow menu;
+ *  ``phone``: two toolbar rows. */
+export type PanelSize = "full" | "compact" | "phone";
+
+export interface PanelLayout {
+  size: PanelSize;
+  /** Little height (phone in landscape): slimmer bars. */
+  short: boolean;
+  /** Navigator and library are overlay drawers instead of side columns. */
+  drawers: boolean;
+}
+
+/** Widths of the panel (not the window: the HA sidebar takes space too). */
+export const COMPACT_MAX = 1180;
+export const DRAWER_MAX = 900;
+export const PHONE_MAX = 600;
+export const SHORT_MAX = 500;
+
+export function panelLayout(width: number, height: number): PanelLayout {
+  const size: PanelSize = width <= PHONE_MAX ? "phone" : width <= COMPACT_MAX ? "compact" : "full";
+  return { size, short: height > 0 && height <= SHORT_MAX, drawers: width <= DRAWER_MAX };
+}
+
+export type ToolAction =
+  | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
+  | "undo" | "redo" | "properties" | "arrange" | "snippet" | "deleteSelection" | "theme";
+
+export interface ToolMenuItem {
+  action: ToolAction;
+  /** English label, translated with ``t`` by the panel. */
+  label: string;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+/** What the overflow menu needs to know about the panel. */
+export interface ToolState {
+  editor: boolean;
+  /** Online, backtest or an old revision: no editing. */
+  online: boolean;
+  typeEdit: boolean;
+  /** The plan is saved on the server. */
+  saved: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  single: boolean;
+  selection: number;
+  /** English text of the theme button. */
+  theme: string;
+}
+
+/**
+ * Overflow menu (⋯) of the compact and phone toolbar: the file and edit buttons of the desktop
+ * toolbar with text labels, enabled under the same conditions. ``null`` = separator.
+ */
+export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
+  const noEdit = !s.editor || s.online;
+  return [
+    { action: "new", label: "New plan", disabled: s.online },
+    { action: "duplicate", label: "Duplicate", disabled: noEdit || s.typeEdit },
+    { action: "export", label: "Export as JSON", disabled: !s.editor || s.typeEdit },
+    { action: "import", label: "Import JSON", disabled: s.online },
+    { action: "settings", label: s.typeEdit ? "Block type settings" : "Plan settings", disabled: noEdit },
+    { action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit },
+    { action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true },
+    null,
+    { action: "undo", label: "Undo", disabled: s.online || !s.canUndo },
+    { action: "redo", label: "Redo", disabled: s.online || !s.canRedo },
+    { action: "properties", label: "Properties…", disabled: s.online || !s.single },
+    { action: "arrange", label: "Arrange", disabled: noEdit },
+    { action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection },
+    { action: "deleteSelection", label: "Delete selection", disabled: s.online || !s.selection, danger: true },
+    null,
+    { action: "theme", label: s.theme },
+  ];
+}
+
+/** Every label of the overflow menu (for the translation test). */
+export const TOOL_MENU_LABELS = [
+  "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection",
+];
+
+/** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */
+export const READABLE_SCALE = 0.55;
+
+export function fitMinScale(width: number, height: number): number {
+  return Math.min(width, height) < 600 ? READABLE_SCALE : 0;
+}
+
+/**
+ * Height of the on-screen keyboard over the page: the layout viewport minus the visible part.
+ * Small differences (browser bars sliding in and out) do not count.
+ */
+export function keyboardInset(innerHeight: number, vv: { height: number; offsetTop: number } | null | undefined): number {
+  if (!vv) return 0;
+  const inset = Math.round(innerHeight - vv.height - vv.offsetTop);
+  return inset >= 80 ? inset : 0;
+}
+
+/**
+ * Edit lock on touch devices: on a device with only a coarse pointer (phone, tablet) editing starts
+ * locked, so panning and tapping never move blocks or wires by accident. The choice is remembered.
+ */
+export function defaultLocked(stored: string | null, coarse: boolean, fine: boolean): boolean {
+  if (stored === "1") return true;
+  if (stored === "0") return false;
+  return coarse && !fine;
+}
