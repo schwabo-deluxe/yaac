@@ -8817,7 +8817,7 @@ const Gp = Nt`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, Xp = "0.18.0";
+`, Xp = "0.19.0";
 var Jp = Object.defineProperty, J = (i, t, e, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(t, e, s) || s);
