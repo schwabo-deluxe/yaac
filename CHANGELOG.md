@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- The Simulation button carries a "BETA" badge: the mode is still being tested and may change.
+
 ## [0.19.0] – 2026-11-30
 
 ### Added

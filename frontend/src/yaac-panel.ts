@@ -221,6 +221,8 @@ export class YaacPanel extends LitElement {
       .main.backtest { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-accent) 55%, transparent); }
       .mode button.on.sim { color: var(--yaac-warn); }
       .main.sim { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-warn) 55%, transparent); }
+      .beta { margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 14px;
+        letter-spacing: 0.04em; color: #fff; background: #d97706; }
       .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px;
         border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .sim-bar button { padding: 2px 8px; font-size: 12px; }
@@ -2048,7 +2050,7 @@ export class YaacPanel extends LitElement {
             @click=${() => (this.backtest ? undefined : this.goBacktest())}>${icon("chart")}<span class="label">${t("Backtest")}</span></button>
           <button class="${this.sim ? "on sim" : ""}" ?disabled=${!ed || !!this.typeEdit}
             title=${t("Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)")}
-            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${t("Simulation")}</span></button>
+            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${t("Simulation")}</span><span class="beta" title=${t("Beta: still being tested, may change")}>${t("BETA")}</span></button>
           <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!ed || !summary}
             title=${summary
               ? t("Online: live values, click an output to force it")

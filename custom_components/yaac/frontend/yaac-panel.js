@@ -617,6 +617,8 @@ const Ia = {
   Time: "Zeit",
   // simulation (phase 9c)
   Simulation: "Simulation",
+  BETA: "BETA",
+  "Beta: still being tested, may change": "Beta: wird noch getestet, kann sich ändern",
   "Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)": "Simulation: den Plan in einer Sandbox ab den aktuellen Zuständen laufen lassen, Eingänge von Hand setzen, im Zeitraffer abspielen (es wird nichts geschrieben)",
   "Simulation ended": "Simulation beendet",
   "Simulation ended after 10 minutes without use": "Simulation nach 10 Minuten ohne Bedienung beendet",
@@ -10110,7 +10112,7 @@ ${l("Click to restore")}`}
             @click=${() => this.backtest ? void 0 : this.goBacktest()}>${tt("chart")}<span class="label">${l("Backtest")}</span></button>
           <button class="${this.sim ? "on sim" : ""}" ?disabled=${!t || !!this.typeEdit}
             title=${l("Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)")}
-            @click=${() => this.goSim()}>${tt("flask")}<span class="label">${l("Simulation")}</span></button>
+            @click=${() => this.goSim()}>${tt("flask")}<span class="label">${l("Simulation")}</span><span class="beta" title=${l("Beta: still being tested, may change")}>${l("BETA")}</span></button>
           <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!t || !n}
             title=${n ? l("Online: live values, click an output to force it") : this.typeEdit ? l("A block type runs inside the plans that use it") : l("Save the plan first")}
             @click=${() => this.goOnline()}>${tt("play")}<span class="label">Online</span></button>
@@ -10215,6 +10217,8 @@ Bi.styles = [
       .main.backtest { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-accent) 55%, transparent); }
       .mode button.on.sim { color: var(--yaac-warn); }
       .main.sim { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-warn) 55%, transparent); }
+      .beta { margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 14px;
+        letter-spacing: 0.04em; color: #fff; background: #d97706; }
       .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px;
         border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .sim-bar button { padding: 2px 8px; font-size: 12px; }

@@ -501,6 +501,8 @@ export const DE: Record<string, string> = {
   "Time": "Zeit",
   // simulation (phase 9c)
   "Simulation": "Simulation",
+  "BETA": "BETA",
+  "Beta: still being tested, may change": "Beta: wird noch getestet, kann sich ändern",
   "Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)":
     "Simulation: den Plan in einer Sandbox ab den aktuellen Zuständen laufen lassen, Eingänge von Hand setzen, im Zeitraffer abspielen (es wird nichts geschrieben)",
   "Simulation ended": "Simulation beendet",
