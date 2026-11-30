@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 
@@ -32,6 +32,7 @@ from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.runtime import live_diff as _diff
 from .engine.series import HOUR, is_weather
+from .engine.signals import input_type, plan_signals
 from .engine.sim import MAX_SECONDS, MAX_SPAN, SimSession
 from .engine.sim_live import CONTROLS, MAX_JUMP, SETS, SPEEDS, TICK_SECONDS, LiveSim
 from .engine.types import PortType
@@ -340,9 +341,11 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     }
     started = time.monotonic()
     deadline = started + msg["max_seconds"]
+    signals = _signal_blocks(plan)
     inputs, missing, assumed = await _replay_inputs(
-        hass, mgr, io, plan, t0, t1, given, {plan.id}, deadline
+        hass, mgr, io, plan, t0, t1, given, {plan.id}, deadline, skip=set(signals)
     )
+    assumed.update(signals)
     loaded = time.monotonic()
     try:
         res = await hass.async_add_executor_job(
@@ -371,6 +374,16 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
 
+def _signal_blocks(plan: Plan) -> dict[str, str]:
+    """Input blocks of ``plan`` that follow a synthetic signal -> ``"signal:<kind>"``."""
+    types = {b.id: b.type for b in plan.blocks}
+    return {
+        bid: f"signal:{spec.get('kind')}"
+        for bid, spec in plan_signals(plan.sim).items()
+        if bid in types and input_type(types[bid]) is not None
+    }
+
+
 def _budget(deadline: float) -> Budget:
     """Budget of one replay: the time left until ``deadline`` (no execution limit)."""
     return Budget(executions=None, seconds=max(0.0, deadline - time.monotonic()))
@@ -397,15 +410,19 @@ async def _replay_inputs(
     given: dict[str, list[tuple[float, Any]]],
     seen: set[str],
     deadline: float,
+    skip: set[str] | None = None,
 ) -> tuple[dict[str, list[tuple[float, Any]]], list[str], dict[str, str]]:
     """Input series per input block: given > recorder history; page references by replaying
-    their source plan; forecasts from the measured values ("perfect foresight")."""
+    their source plan; forecasts from the measured values ("perfect foresight"). ``skip``:
+    blocks fed otherwise (synthetic signals), nothing is fetched for them."""
     inputs = dict(given)
     missing: list[str] = []
     assumed: dict[str, str] = {}
     for spec in plan.blocks:
         cls = get_block_class(spec.type)
         if spec.id in inputs or cls is None or not issubclass(cls, _In):
+            continue
+        if skip and spec.id in skip:
             continue
         p = spec.params
         if issubclass(cls, RefIn):
@@ -414,7 +431,8 @@ async def _replay_inputs(
                 missing.append(spec.id)
                 continue
             try:
-                src_plan, out_id = mgr.expand(src[0]).flat, src[1]
+                # the source plan runs on its real inputs, not on its own test signals
+                src_plan, out_id = replace(mgr.expand(src[0]).flat, sim={}), src[1]
             except ValidationError:
                 missing.append(spec.id)
                 continue
@@ -423,7 +441,14 @@ async def _replay_inputs(
             )
             try:
                 res = await hass.async_add_executor_job(
-                    replay, src_plan, sub, t0, t1, mgr.policy, [f"{out_id}.IN"], _budget(deadline)
+                    replay,
+                    src_plan,
+                    sub,
+                    t0,
+                    t1,
+                    mgr.policy,
+                    [f"{out_id}.IN"],
+                    _budget(deadline),
                 )
             except (ValueError, EngineError):
                 missing.append(spec.id)
@@ -666,55 +691,109 @@ def _is_input(block_type: str) -> bool:
         vol.Required("type"): "yaac/sim/subscribe",
         vol.Exclusive("plan_id", "plan"): str,
         vol.Exclusive("plan", "plan"): dict,
-        #: start values of the inputs: the current HA states ("now") or only ``inputs`` ("hand")
-        vol.Optional("start", default="now"): vol.In(["now", "hand"]),
-        #: simulated start time (epoch seconds, default: now)
+        #: start values of the inputs: the current HA states ("now"), only ``inputs`` ("hand")
+        #: or the recorder history from a past time on, played forward (``{"at": epoch s}``)
+        vol.Optional("start", default="now"): vol.Any(
+            vol.In(["now", "hand"]), {vol.Required("at"): vol.Coerce(float)}
+        ),
+        #: simulated start time of "now"/"hand" (epoch seconds, default: now)
         vol.Optional("t0"): vol.Coerce(float),
-        #: start values per input block (override the HA states)
+        #: start values per input block (override the HA states; from a history point: a
+        #: fixed value instead of the history)
         vol.Optional("inputs", default={}): {str: vol.Any(bool, int, float, str, None, list, dict)},
         vol.Optional("speed", default=1): vol.In(SPEEDS),
         vol.Optional("playing", default=True): bool,
     }
 )
 @websocket_api.require_admin
-@_guard
-def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+@websocket_api.async_response
+async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     """Interactive simulation of a saved or unsaved plan in a sandbox; never writes to HA.
 
     First event: the full live snapshot (like ``yaac/live/subscribe``) plus ``session``,
-    ``missing`` (input blocks without a start value) and ``sim`` (clock and play state); then
-    only what changed, about ten times a second. Ends on unsubscribe or after 10 min without a
-    request (event ``{"ended": "idle"}``)."""
+    ``missing`` (input blocks without a start value), ``assumed`` (inputs fed by a synthetic
+    signal or an assumption) and ``sim`` (clock and play state); then only what changed, about
+    ten times a second. Input blocks with a signal in ``plan.sim.signals`` follow it over the
+    simulated time. Ends on unsubscribe or after 10 min without a request (event
+    ``{"ended": "idle"}``)."""
+    mgr = _manager(hass)
+    if mgr is None:
+        conn.send_error(msg["id"], "not_loaded", "YAAC is not loaded")
+        return
     sims = _sims(hass)
     if len(sims) >= MAX_SIM_SESSIONS:
         conn.send_error(
             msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
         )
         return
-    if "plan" in msg:
-        authored = Plan.from_dict(migrate(dict(msg["plan"])))
-    elif "plan_id" in msg:
-        authored = Plan.from_dict(mgr.get(msg["plan_id"]).data)
-    else:
-        conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
+    try:
+        if "plan" in msg:
+            authored = Plan.from_dict(migrate(dict(msg["plan"])))
+        elif "plan_id" in msg:
+            authored = Plan.from_dict(mgr.get(msg["plan_id"]).data)
+        else:
+            conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
+            return
+        flat = mgr.expand(authored)  # block type instances run as their blocks
+    except UnknownPlanError as err:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         return
-    flat = mgr.expand(authored)  # block type instances run as their blocks
+    except ValidationError as err:
+        conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
+        return
     plan = flat.flat
-    t0 = msg["t0"] if "t0" in msg else dt_util.utcnow().timestamp()
-    values, _ = mgr.sim_inputs(plan) if msg["start"] == "now" else ({}, [])
-    values.update(msg["inputs"])
-    missing = [s.id for s in plan.blocks if s.id not in values and _is_input(s.type)]
+    start = msg["start"]
+    now = dt_util.utcnow().timestamp()
+    signals = _signal_blocks(plan)
+    if isinstance(start, dict):  # from a history point: the recorder history played forward
+        t0 = start["at"]
+        if t0 >= now:
+            conn.send_error(msg["id"], "sim_failed", "the start must be in the past")
+            return
+        given = {bid: [(t0, v)] for bid, v in msg["inputs"].items()}
+        inputs, missing, assumed = await _replay_inputs(
+            hass,
+            mgr,
+            _data(hass).io,
+            plan,
+            t0,
+            min(t0 + MAX_SPAN, now),
+            given,
+            {plan.id},
+            time.monotonic() + MAX_SECONDS,
+            skip=set(signals),
+        )
+        if len(sims) >= MAX_SIM_SESSIONS:  # another one started meanwhile
+            conn.send_error(
+                msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
+            )
+            return
+    else:
+        t0 = msg["t0"] if "t0" in msg else now
+        values, _ = mgr.sim_inputs(plan) if start == "now" else ({}, [])
+        values.update(msg["inputs"])
+        inputs = {bid: [(t0, v)] for bid, v in values.items()}
+        missing = [
+            s.id
+            for s in plan.blocks
+            if s.id not in values and s.id not in signals and _is_input(s.type)
+        ]
+        assumed = {}
+    assumed.update(signals)
     try:
         sim = SimSession(
             plan,
-            {bid: [(t0, v)] for bid, v in values.items()},
+            inputs,
             t0,
             t0 + MAX_SPAN,
             mgr.policy,
             keys=[],  # no series: the session sends live snapshots
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
-    except (ValueError, TypeError) as err:
+    except ValidationError as err:
+        conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
+        return
+    except (ValueError, TypeError, EngineError) as err:
         conn.send_error(msg["id"], "sim_failed", str(err))
         return
     sid = secrets.token_hex(6)
@@ -746,7 +825,9 @@ def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) ->
     conn.send_result(msg["id"])
     first = live.message() or {}
     conn.send_message(
-        websocket_api.event_message(msg["id"], {**first, "session": sid, "missing": missing})
+        websocket_api.event_message(
+            msg["id"], {**first, "session": sid, "missing": missing, "assumed": assumed}
+        )
     )
 
 

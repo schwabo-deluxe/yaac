@@ -1,0 +1,138 @@
+"""Synthetic signals (plan.sim.signals) in backtest and simulation, simulation from a history
+point; the recorder history is stubbed (HassIO.samples)."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
+from test_sim import Ws
+
+from custom_components.yaac.ha_io import HassIO
+from custom_components.yaac.websocket import SIM_SESSIONS
+
+STEP = {"kind": "step", "from": 1, "to": 9, "at": 30}
+
+
+async def test_replay_with_signals_fetches_no_history(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    calls: list[str] = []
+
+    async def fake_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        calls.append(entity)
+        return [(args[-2], 5.0)]
+
+    monkeypatch.setattr(HassIO, "samples", fake_samples)
+    await _setup(hass)
+    ws = Ws(await hass_ws_client(hass))
+    plan = {**ramp_plan(), "sim": {"signals": {"i": STEP}}}
+    res = await ws.call("yaac/replay", plan=plan, t0=1000, t1=1100)
+    assert res["success"], res
+    assert calls == []  # the signal replaces the history
+    assert res["result"]["series"]["i.OUT"] == [[1000.0, 1.0], [1030.0, 9.0]]
+    assert res["result"]["assumed"] == {"i": "signal:step"} and res["result"]["missing"] == []
+    # saved with the plan: the stored plan keeps sim.signals, a replay by id uses them
+    _mgr(hass).save(plan)
+    got = await ws.call("yaac/plans/get", plan_id="ramp")
+    assert got["result"]["plan"]["sim"] == plan["sim"]
+    res = await ws.call("yaac/replay", plan_id="ramp", t0=1000, t1=1100)
+    assert res["result"]["series"]["i.OUT"][-1] == [1030.0, 9.0] and calls == []
+    # without the signal the history is fetched again
+    res = await ws.call("yaac/replay", plan={**plan, "sim": {}}, t0=1000, t1=1100)
+    assert res["result"]["series"]["i.OUT"] == [[1000.0, 5.0]] and calls == [IN]
+    bad = {**plan, "sim": {"signals": {"i": {"kind": "sine", "period": 0}}}}
+    res = await ws.call("yaac/replay", plan=bad, t0=1000, t1=1100)
+    assert res["error"]["code"] == "invalid_plan"
+
+
+async def test_sim_follows_signals_and_set_signal(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    ws = Ws(await hass_ws_client(hass))
+    plan = {**ramp_plan(), "id": "draft", "sim": {"signals": {"i": STEP}}}
+    res = await ws.call("yaac/sim/subscribe", plan=plan, start="hand", t0=0, playing=False)
+    assert res["success"], res
+    sub = ws.id
+    first = await ws.event(sub)
+    sid = first["session"]
+    assert first["missing"] == [] and first["assumed"] == {"i": "signal:step"}
+    assert first["values"]["i.OUT"] == 1.0
+    res = await ws.call("yaac/sim/control", session=sid, action="step")
+    assert res["result"]["now"] == 30
+    diff = await ws.event(sub)
+    assert diff["values"]["i.OUT"] == 9.0
+    res = await ws.call(
+        "yaac/sim/set",
+        session=sid,
+        action="set_signal",
+        block_id="i",
+        value={"kind": "constant", "value": 4},
+    )
+    assert res["success"], res
+    diff = await ws.event(sub)
+    assert diff["values"]["i.OUT"] == 4.0
+    res = await ws.call(
+        "yaac/sim/set", session=sid, action="set_signal", block_id="i", value={"kind": "x"}
+    )
+    assert res["error"]["code"] == "sim_failed"
+    res = await ws.call("unsubscribe_events", subscription=sub)
+    assert res["success"]
+
+
+async def test_sim_from_a_history_point(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    calls: list[tuple[str, float, float]] = []
+
+    async def fake_samples(
+        self: Any, entity: str, attr: str, pt: Any, match: str, a: float, b: float
+    ) -> list[tuple[float, Any]]:
+        calls.append((entity, a, b))
+        return [(a - 50, 5.0), (a + 120, 15.0), (a + 3600, 25.0)]
+
+    monkeypatch.setattr(HassIO, "samples", fake_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    await _set(hass, IN, 99)  # the current state does not matter
+    service_calls: list[Event] = []
+    hass.bus.async_listen("call_service", service_calls.append)
+    ws = Ws(await hass_ws_client(hass))
+    now = dt_util.utcnow().timestamp()
+    at = now - 7200
+
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start={"at": at}, playing=False)
+    assert res["success"], res
+    sub = ws.id
+    first = await ws.event(sub)
+    sid = first["session"]
+    assert len(calls) == 1 and calls[0][:2] == (IN, at)
+    assert now <= calls[0][2] < now + 60  # history up to now
+    assert abs(first["sim"]["t0"] - at) < 0.01 and abs(first["sim"]["now"] - at) < 0.01
+    assert abs(first["sim"]["t1"] - at - 31 * 86400) < 0.01
+    assert first["values"]["i.OUT"] == 5.0 and first["missing"] == []
+    res = await ws.call("yaac/sim/control", session=sid, action="step")
+    assert abs(res["result"]["now"] - at - 120) < 0.01
+    diff = await ws.event(sub)
+    assert diff["values"]["i.OUT"] == 15.0
+    res = await ws.call("yaac/sim/control", session=sid, action="jump", seconds=3600)
+    assert res["success"]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    event = await ws.event(sub)
+    while event.get("values", {}).get("i.OUT") != 25.0:
+        event = await ws.event(sub)
+    assert [c for c in service_calls if c.data["service_data"].get("entity_id") == OUT] == []
+    res = await ws.call("unsubscribe_events", subscription=sub)
+    assert res["success"]
+
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start={"at": now + 3600})
+    assert res["error"]["code"] == "sim_failed"
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start="later")
+    assert res["error"]["code"] == "invalid_format"
+    res = await ws.call("yaac/sim/subscribe", plan_id="nope", start={"at": at})
+    assert res["error"]["code"] == "not_found"
+    assert hass.data[SIM_SESSIONS] == {}

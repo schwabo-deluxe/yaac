@@ -18,12 +18,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..blocks.inout import _In, _Out
+from ..blocks.inout import Forecast, _In, _Out
 from .clock import FakeClock
 from .composite import Expansion
 from .graph import Plan
 from .io import OutputGate
 from .runtime import EngineError, Runtime
+from .signals import Signal, plan_signals
 from .types import CodePolicy, Value
 
 Sample = tuple[float, Any]
@@ -34,6 +35,8 @@ MAX_EXECUTIONS = 5_000_000
 MAX_SECONDS = 20.0
 #: seed of random blocks without their own ``seed``: a simulation is reproducible
 SIM_SEED = "yaac-sim"
+#: synthetic signals are turned into input changes this far ahead of the clock (seconds)
+SIGNAL_CHUNK = 3600.0
 
 
 @dataclass
@@ -116,6 +119,10 @@ class _Recorder:
             self.put(name, values[key])
 
 
+def _event_key(e: tuple[float, str, Any]) -> tuple[float, str]:
+    return e[0], e[1]
+
+
 def _value_at(samples: Sequence[Sample], t: float) -> Any:
     times = [s[0] for s in samples]
     i = bisect.bisect_right(times, t) - 1
@@ -129,6 +136,8 @@ class SimSession:
     ``policy``: whether code blocks may run (default: a plan with code blocks is refused).
     ``seed``: random blocks without their own seed draw from ``seed`` + block id (``None``:
     a new random sequence like live). Retained states start fresh, nothing is restored.
+    ``signals``: synthetic signals per input block (``engine/signals.py``, times from ``t0``),
+    they replace the block's series; ``None``: the plan's ``sim.signals``.
     """
 
     def __init__(
@@ -140,6 +149,7 @@ class SimSession:
         policy: CodePolicy | None = None,
         keys: Iterable[str] | None = None,
         seed: str | None = SIM_SEED,
+        signals: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -181,15 +191,35 @@ class SimSession:
         unknown = [bid for bid in series if not isinstance(self.rt.blocks.get(bid), _In)]
         if unknown:
             raise ValueError(f"not input blocks: {', '.join(sorted(unknown))}")
+        #: the given input series (a signal removed later falls back to them)
+        self._series = series
+        #: synthetic signals per input block; their changes are merged into ``_events`` in
+        #: chunks up to ``_horizon`` as the clock advances
+        self._signals: dict[str, Signal] = {}
+        self._horizon = t0
+        specs = plan_signals(plan.sim) if signals is None else dict(signals)
+        for bid, sig_spec in specs.items():
+            sig = self._signal(bid, sig_spec)
+            if sig is not None:
+                self._signals[bid] = sig
         for bid, samples in series.items():
-            block = self.rt.blocks[bid]
-            assert isinstance(block, _In)
-            block.accept(_value_at(samples, t0))
+            if bid not in self._signals:
+                self._accept(bid, _value_at(samples, t0))
+        for bid, sig in self._signals.items():
+            self._accept(bid, self._signal_value(bid, sig.value(t0)))
         #: input changes after ``t0``, in time order; ``_next`` is the first not yet fed
-        self._events = sorted(
-            (t, bid, v) for bid, samples in series.items() for t, v in samples if t0 < t <= t1
+        self._events: list[tuple[float, str, Any]] = sorted(
+            (
+                (t, bid, v)
+                for bid, samples in series.items()
+                if bid not in self._signals
+                for t, v in samples
+                if t0 < t <= t1
+            ),
+            key=_event_key,
         )
         self._next = 0
+        self._extend()
         self._orig_run = self.rt._run
         self.rt.changed = set()
         self.rt._run = self._run  # type: ignore[method-assign]
@@ -211,7 +241,9 @@ class SimSession:
         self._arm(budget)
         try:
             while not self.done and self.now < target:
-                if self._next < len(self._events) and self._events[self._next][0] <= target:
+                self._extend()
+                limit = min(target, self._horizon) if self._signals else target
+                if self._next < len(self._events) and self._events[self._next][0] <= limit:
                     te, bid, value = self._events[self._next]
                     self._guard(self.clock.advance, te - self.now, self._stopped)
                     if self._stopped():
@@ -219,7 +251,7 @@ class SimSession:
                     self._next += 1
                     self._guard(self.rt.set_input, bid, value)
                 else:
-                    self._guard(self.clock.advance, target - self.now, self._stopped)
+                    self._guard(self.clock.advance, limit - self.now, self._stopped)
                 if self._stopped():
                     break
         finally:
@@ -234,6 +266,7 @@ class SimSession:
     def next_due(self) -> float | None:
         """Time of the next input change or timer (``None``: nothing pending, at most ``t1``)."""
         due = []
+        self._extend(ahead=True)
         if self._next < len(self._events):
             due.append(self._events[self._next][0])
         timer = self.clock.next_due()
@@ -245,6 +278,39 @@ class SimSession:
         """Hand-set the value of an input block (until its series changes again)."""
         self._override("input", block_id, value)
         self._guard(self.rt.set_input, block_id, value)
+
+    def set_signal(self, block_id: str, spec: Mapping[str, Any] | None) -> None:
+        """Let an input block follow a synthetic signal from now on (times count from ``t0``);
+        ``None``: back to its series (or keep the current value when it has none). A bad
+        signal raises ValueError and changes nothing."""
+        block = self.rt.blocks.get(block_id)
+        if not isinstance(block, _In):
+            raise ValueError(f"{block_id} is not an input block")
+        sig = None if spec is None else self._signal(block_id, spec)
+        self._override("signal", block_id, None if spec is None else dict(spec))
+        now = self.now
+        rest = [e for e in self._events[self._next :] if e[1] != block_id]
+        value: Any = None
+        feed = True
+        if sig is None:
+            self._signals.pop(block_id, None)
+            samples = self._series.get(block_id, [])
+            rest += [(t, block_id, v) for t, v in samples if now < t <= self.result.t1]
+            value, feed = _value_at(samples, now), bool(samples)
+        else:
+            if not self._signals:
+                self._horizon = now
+            self._signals[block_id] = sig
+            rest += [
+                (t, block_id, self._signal_value(block_id, v))
+                for t, v in sig.points(now, self._horizon)
+            ]
+            value = self._signal_value(block_id, sig.value(now))
+        rest.sort(key=_event_key)
+        self._events, self._next = rest, 0
+        if feed:
+            self._guard(self.rt.set_input, block_id, value)
+        self._extend()
 
     def force(self, block_id: str, port: str, value: Any) -> None:
         self._override("force", f"{block_id}.{port}", value)
@@ -290,6 +356,51 @@ class SimSession:
         return self.result
 
     # -- internals --------------------------------------------------------
+    def _accept(self, bid: str, value: Any) -> None:
+        block = self.rt.blocks[bid]
+        assert isinstance(block, _In)
+        block.accept(value)
+
+    def _signal(self, bid: str, spec: Mapping[str, Any]) -> Signal | None:
+        """Parsed signal of an input block (``None``: no such input block, e.g. left over
+        from an edit); ValueError for a bad signal."""
+        block = self.rt.blocks.get(bid)
+        if not isinstance(block, _In):
+            return None
+        return Signal(spec, type(block).outputs["OUT"], self.result.t0)
+
+    def _signal_value(self, bid: str, value: Any) -> Any:
+        """A FORECAST block takes a list of hourly values: one value is that list."""
+        if isinstance(self.rt.blocks.get(bid), Forecast) and value is not None:
+            return [float(value)]
+        return value
+
+    def _extend(self, ahead: bool = False) -> None:
+        """Merge the signal changes of the next chunk into the input changes once the clock
+        comes within half a chunk of the horizon. ``ahead``: go on until a change is pending
+        within the horizon or the horizon reached ``t1`` (for ``next_due``)."""
+        if not self._signals:
+            return
+        t1 = self.result.t1
+        while self._horizon < t1:
+            if self._horizon - self.now >= SIGNAL_CHUNK / 2:  # far enough ahead
+                if not ahead:
+                    break
+                if self._next < len(self._events) and self._events[self._next][0] <= self._horizon:
+                    break
+            a = self._horizon
+            b = min(max(a, self.now) + SIGNAL_CHUNK, t1)
+            new = [
+                (t, bid, self._signal_value(bid, v))
+                for bid, sig in self._signals.items()
+                for t, v in sig.points(a, b)
+            ]
+            self._horizon = b
+            if new:
+                rest = self._events[self._next :] + new
+                rest.sort(key=_event_key)
+                self._events, self._next = rest, 0
+
     def _writer(self, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
         return lambda v: points.append((self.clock.now(), v))
 
@@ -350,10 +461,11 @@ def replay(
     policy: CodePolicy | None = None,
     keys: Iterable[str] | None = None,
     budget: Budget | None = None,
+    signals: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ReplayResult:
     """Run ``plan`` from ``t0`` to ``t1`` (seconds) on the given input series.
 
     ``budget``: stop early with ``truncated`` (default: no limit; the websocket passes one)."""
-    sim = SimSession(plan, inputs, t0, t1, policy, keys)
+    sim = SimSession(plan, inputs, t0, t1, policy, keys, signals=signals)
     sim.run_until(t1, budget)
     return sim.close()

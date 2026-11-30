@@ -33,7 +33,7 @@ MAX_STEP = 3600.0
 #: longest jump ahead
 MAX_JUMP = 7 * 86400.0
 CONTROLS = ("play", "pause", "step", "speed", "jump")
-SETS = ("set_input", "force", "release", "set_params")
+SETS = ("set_input", "force", "release", "set_params", "set_signal")
 
 
 class LiveSim:
@@ -131,8 +131,9 @@ class LiveSim:
         params: dict[str, Any] | None = None,
     ) -> None:
         """``set_input`` (input block value), ``force``/``release`` (an output, also of a block
-        type instance) or ``set_params`` (in place, the ports must stay). A bad request raises
-        ValueError and leaves the session running."""
+        type instance), ``set_params`` (in place, the ports must stay) or ``set_signal``
+        (``value``: a synthetic signal for an input block, ``None``: back to its series). A bad
+        request raises ValueError and leaves the session running."""
         sim = self.sim
         if sim.done:
             raise ValueError("the simulation has ended")
@@ -158,6 +159,10 @@ class LiveSim:
             if real is None or real not in block.out_ports:
                 raise ValueError(f"{block_id}.{port} is not an output")
             sim.force(bid, real, _coerced(block.out_ports[real], value))
+        elif action == "set_signal":
+            if value is not None and not isinstance(value, dict):
+                raise ValueError("a signal must be an object or null")
+            sim.set_signal(block_id, value)
         elif action == "set_params":
             try:
                 rt.check_params(block_id, params or {})

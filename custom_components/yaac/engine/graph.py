@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..blocks.base import N_INPUTS, get_block_class
+from .signals import check_signals
 from .types import SCALAR_TYPES, CodePolicy, PortType, coerce, compatible
 
 MODES = ("event", "cycle")
@@ -77,6 +79,8 @@ class Plan:
     group: str = ""  # folder in the plan list
     # sheets (pages) of the plan: [{"id": str, "name": str}], editor layout only
     sheets: list[dict[str, str]] = field(default_factory=list)
+    #: simulation/backtest settings (``signals``: synthetic inputs); the live runtime ignores it
+    sim: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Plan:
@@ -135,6 +139,7 @@ class Plan:
                     {"id": str(s["id"]), "name": str(s.get("name") or "")}
                     for s in data.get("sheets") or []
                 ],
+                sim=_sim_dict(data.get("sim")),
             )
         except (KeyError, TypeError, ValueError, IndexError) as err:
             raise ValidationError([f"malformed plan: {err!r}"]) from err
@@ -166,7 +171,20 @@ class Plan:
             "wires": wires,
             **({"group": self.group} if self.group else {}),
             **({"sheets": [dict(s) for s in self.sheets]} if self.sheets else {}),
+            **({"sim": copy.deepcopy(self.sim)} if self.sim else {}),
         }
+
+
+def _sim_dict(sim: Any) -> dict[str, Any]:
+    """``sim`` of a stored plan: an object (missing/null = empty); empty ``signals`` dropped."""
+    if sim is None:
+        return {}
+    if not isinstance(sim, dict):
+        raise TypeError("sim must be an object")
+    out = copy.deepcopy(sim)
+    if "signals" in out and not out["signals"]:
+        del out["signals"]
+    return out
 
 
 def _block_dict(b: BlockSpec) -> dict[str, Any]:
@@ -412,6 +430,7 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
 
     if code_blocks:
         errors.insert(0, CODE_DISABLED)
+    errors.extend(check_signals(plan.sim, {b.id: b.type for b in specs.values()}))
 
     drivers: set[tuple[str, str]] = set()
     edges: list[tuple[str, str]] = []
