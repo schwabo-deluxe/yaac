@@ -197,6 +197,30 @@ describe("branches (Abzweigungen)", () => {
     expect(f.junctions.some((j) => j.y === 100 && j.x === f.routes[0][1].x)).toBe(true);
   });
 
+  it("a fan-in moves buses before it bridges, also after the target block moved closer", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    const crossings = (routes: { x: number; y: number }[][]) => {
+      let n = 0;
+      const segs = routes.flatMap((pts, k) => pts.slice(1).map((q, i) => ({ k, p: pts[i], q })));
+      for (const h of segs)
+        for (const v of segs) {
+          if (h.k === v.k || h.p.y !== h.q.y || v.p.x !== v.q.x) continue;
+          const [x1, x2] = [Math.min(h.p.x, h.q.x), Math.max(h.p.x, h.q.x)];
+          const [y1, y2] = [Math.min(v.p.y, v.q.y), Math.max(v.p.y, v.q.y)];
+          if (v.p.x > x1 + 1 && v.p.x < x2 - 1 && h.p.y > y1 + 1 && h.p.y < y2 - 1) n++;
+        }
+      return n;
+    };
+    // nine sources stacked far below, each wired to the next input of one block
+    for (const bx of [500, 380, 340]) {
+      const w = Array.from({ length: 9 }, (_, i) => ({ a: { x: 140, y: 200 + 100 * i }, b: { x: bx, y: 40 + 20 * i }, net: `n${i}` }));
+      expect(crossings(routeNets(w).routes)).toBe(0);
+      // a bus dragged while the block stood further right is placed again instead of pinned to the edge
+      const pinned = w.map((x, i) => (i === 8 ? { ...x, x: 540 } : x));
+      expect(crossings(routeNets(pinned).routes)).toBe(0);
+    }
+  });
+
   it("click on a wire selects it, dragging it branches from its source", () => {
     const p = plan();
     p.blocks.find((b) => b.id === "o")!.y = 150;

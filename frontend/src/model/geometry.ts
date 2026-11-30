@@ -478,10 +478,52 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     }
   };
   // the short stubs at every port are fixed, other nets must not run over them
-  for (const w of wires) {
-    addLane(horiz, { c: w.a.y, lo: w.a.x, hi: w.a.x + stub / 2, net: w.net });
-    addLane(horiz, { c: w.b.y, lo: w.b.x - stub / 2, hi: w.b.x, net: w.net });
+  const stubs = (net?: string) => {
+    for (const w of wires) {
+      if (net !== undefined && w.net !== net) continue;
+      addLane(horiz, { c: w.a.y, lo: w.a.x, hi: w.a.x + stub / 2, net: w.net });
+      addLane(horiz, { c: w.b.y, lo: w.b.x - stub / 2, hi: w.b.x, net: w.net });
+    }
+  };
+  stubs();
+  /** Take a net's lanes and corners out again (its stubs stay). */
+  const unlane = (net: string) => {
+    for (const m of [vert, horiz]) for (const [k, ls] of m) m.set(k, ls.filter((l) => l.net !== net));
+    for (const [k, cs] of corners) corners.set(k, cs.filter((c) => c.net !== net));
+    stubs(net);
+  };
+  /** Auto buses that can be placed again once all nets are routed. */
+  interface Auto {
+    net: string;
+    x: number;
+    lo: number;
+    hi: number;
+    crossings: () => number;
+    fits: (x: number) => boolean;
+    place: (x: number) => void;
+    again: () => boolean;
   }
+  const autos: Auto[] = [];
+  /** Two crossing buses exchange their columns when that leaves fewer crossings (undone otherwise). */
+  const swap = (p: Auto, q: Auto) => {
+    const [xp, xq] = [p.x, q.x];
+    if (xq < p.lo || xq > p.hi || xp < q.lo || xp > q.hi) return false;
+    const before = p.crossings() + q.crossings();
+    unlane(q.net);
+    let ok = false;
+    if (p.fits(xq)) {
+      p.place(xq);
+      if (q.fits(xp)) {
+        q.place(xp);
+        ok = p.crossings() + q.crossings() < before;
+      }
+    }
+    if (!ok) {
+      p.place(xp);
+      q.place(xq);
+    }
+    return ok;
+  };
   // the rows the nets not routed yet will run on: the output row up to the first target, each input
   // row from the output on (where exactly is open, so it only costs a little)
   const reserved: Lanes = new Map();
@@ -570,7 +612,9 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
         lane(pts, net);
       });
     };
-    if (manual !== undefined) {
+    // a manual bus stays (it may pass nearer targets); one every target has moved past is placed again
+    const farX = Math.max(...idx.map((i) => wires[i].b.x)) - stub / 2;
+    if (manual !== undefined && manual <= farX) {
       bus(Math.max(manual, minX));
       continue;
     }
@@ -582,16 +626,44 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       obs.h(a.y, a.x, x) +
       obs.v(x, lo, hi) +
       idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
-    const frees = columnsNear(minX + 0.5, maxX - 0.5, x0).filter((x) => busCost(x) === 0);
-    // of the first good columns the one with the fewest crossings (raster and nearness break ties)
-    const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0)).slice(0, 8);
-    const cross = (x: number) =>
-      busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
-      idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
-      pending(net, a.y, a.x, x);
-    const free = good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
+    const pick = () => {
+      // near the moved manual bus, else near the middle
+      const pref = manual !== undefined ? maxX : x0;
+      const frees = columnsNear(minX + 0.5, maxX - 0.5, pref).filter((x) => busCost(x) === 0);
+      // of the good columns the one with the fewest crossings (raster and nearness break ties)
+      const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0));
+      const cross = (x: number) =>
+        busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
+        idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
+        pending(net, a.y, a.x, x);
+      return good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
+    };
+    const free = pick();
     if (free !== undefined) {
       bus(free);
+      // crossing buses are placed again once all nets are routed (move before bridging)
+      const auto: Auto = {
+        net,
+        x: free,
+        lo: minX,
+        hi: maxX,
+        crossings: () => idx.reduce((n, i) => n + crossCount(net, routes[i]), 0),
+        fits: (x) => busCost(x) === 0 && busPts(x).every((pts) => tight(net, pts) === 0),
+        place: (x) => {
+          unlane(net);
+          bus(x);
+          auto.x = x;
+        },
+        again: () => {
+          const before = auto.crossings();
+          if (!before) return false;
+          const x = pick(); // own lanes do not count against it
+          if (x === undefined || busPts(x).reduce((n, pts) => n + crossCount(net, pts), 0) >= before) return false;
+          auto.place(x);
+          return true;
+        },
+      };
+      autos.push(auto);
       continue;
     }
     // otherwise each wire on its own: trunk along the output row, drop near the target,
@@ -615,6 +687,20 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
     }
+  }
+  // move crossing buses to a column with fewer crossings now that every net is known; bridges stay
+  // only where no move helps
+  let budget = 300; // swap tries, keeps dragging in big plans fast
+  for (let round = 0; round < 3; round++) {
+    let moved = false;
+    for (const t of autos) moved = t.again() || moved;
+    for (const p of autos)
+      for (const q of autos)
+        if (p !== q && budget > 0 && p.crossings() > 0 && q.crossings() > 0) {
+          budget--;
+          if (swap(p, q)) moved = true;
+        }
+    if (!moved) break;
   }
   wires.forEach(({ a, b, net, y: manualY, xa, xb }, i) => {
     if (routes[i]) return;
