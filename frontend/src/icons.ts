@@ -32,6 +32,7 @@ const PATHS: Record<string, string> = {
   step: "M6 5v14l9-7zM18 5v14",
   stop: "M6 6h12v12H6z",
   flask: "M9 3h6M10 3v6L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 9V3M7 15h10",
+  history: "M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2",
 };
 
 export function icon(name: keyof typeof PATHS | string, size = 18): SVGTemplateResult {

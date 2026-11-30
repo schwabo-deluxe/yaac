@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from .engine.manager import Manager
     from .events import EventStore
     from .ha_io import HassIO
+    from .history import HistoryStore
 
 
 @dataclass
@@ -28,6 +29,8 @@ class YaacData:
     io: HassIO
     persist: Callable[[], None]
     events: EventStore
+    #: plan revision history
+    history: HistoryStore
     snippets: list[dict[str, Any]] = field(default_factory=list)
     builtin_snippets: list[dict[str, Any]] = field(default_factory=list)
     unsub_start: Callable[[], None] | None = None

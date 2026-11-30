@@ -13,6 +13,8 @@ import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
 import "./dialogs/yaac-ref-rename-dialog";
 import "./dialogs/yaac-signal-dialog";
+import "./dialogs/yaac-history-dialog";
+import { formatTime } from "./dialogs/yaac-history-dialog";
 import "./dialogs/yaac-type-dialog";
 import type { TypeDialogResult } from "./dialogs/yaac-type-dialog";
 import { icon } from "./icons";
@@ -40,6 +42,7 @@ import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-
 import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 import { codeBlockIds, entryOf } from "./model/code-block";
+import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 
 interface Hass {
@@ -66,6 +69,7 @@ type Dialog =
   | { kind: "block"; id: string }
   | { kind: "plan" }
   | { kind: "signals" }
+  | { kind: "history" }
   | { kind: "areaType"; frame: string }
   | { kind: "typeSettings"; id: string }
   | { kind: "refRename"; id: string; patch: BlockDialogResult; from: string; to: string; links: RefInfo[] }
@@ -109,6 +113,10 @@ export class YaacPanel extends LitElement {
   @state() private message = "";
   @state() private messageKind: "ok" | "error" = "ok";
   @state() private dialog: Dialog = null;
+  /** An archived revision of the open plan shown read-only on the canvas. */
+  @state() private revView: { info: Revision; editor: Editor; changes: PlanChanges; unsub: () => void } | null = null;
+  /** Deleted plans that can be restored (navigator). */
+  @state() private deleted: DeletedPlan[] = [];
   @property({ attribute: false }) themeMode: ThemeMode = loadMode();
   /** Online mode: live state of the open plan (undefined = edit mode). */
   @state() private live?: LiveState;
@@ -275,6 +283,10 @@ export class YaacPanel extends LitElement {
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12.5px; white-space: nowrap; }
       .crumbs a { color: var(--yaac-accent); cursor: pointer; }
       .crumbs .ro { color: var(--yaac-muted); margin-left: 6px; }
+      .revbar { left: 20px; right: 20px; transform: none; width: fit-content; margin: 0 auto; border-color: var(--yaac-accent);
+        flex-wrap: wrap; row-gap: 2px; }
+      .revbar button.txt { height: 26px; padding: 0 10px; font-size: 12px; }
+      .nav .plan.del { color: var(--yaac-muted); }
       .nav { width: 210px; flex-shrink: 0; overflow: auto; padding: 8px 6px; font-size: 13px;
         border-right: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .nav.closed { width: 28px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
@@ -416,6 +428,11 @@ export class YaacPanel extends LitElement {
     void this.loadLog();
     this.plans = await this.api!.listPlans();
     try {
+      this.deleted = await this.api!.deletedPlans();
+    } catch {
+      this.deleted = [];
+    }
+    try {
       this.refs = await this.api!.refs();
     } catch {
       this.refs = [];
@@ -510,6 +527,7 @@ export class YaacPanel extends LitElement {
 
   private setEditor(ed: Editor): void {
     this.typeEdit = null;
+    this.closeRevision();
     this.stopLive();
     this.unsub?.();
     this.dialog = null;
@@ -624,7 +642,7 @@ export class YaacPanel extends LitElement {
     if (!ed) return;
     const id = ed.model.plan.id;
     const saved = this.plans.some((p) => p.id === id);
-    if (!confirm(saved ? t("Delete plan “{name}” permanently?", { name: ed.model.plan.name || id }) : t("Discard unsaved plan?"))) return;
+    if (!confirm(saved ? t("Delete plan “{name}”? It can be restored from “Deleted plans”.", { name: ed.model.plan.name || id }) : t("Discard unsaved plan?"))) return;
     try {
       if (saved) await this.api!.deletePlan(id);
       ed.history.markSaved();
@@ -666,6 +684,82 @@ export class YaacPanel extends LitElement {
     } catch (err) {
       this.fail(err);
     }
+  }
+
+  /** Show revision ``rev`` of the open plan read-only on the canvas, with its changes up to the current plan. */
+  private async showRevision(rev: number): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    try {
+      const info = await this.api!.planRevision(ed.model.plan.id, rev);
+      this.closeRevision();
+      if (this.live || this.backtest) this.stopLive();
+      const editor = new Editor(info.plan, catalogMap(this.catalog));
+      editor.serverRefs = this.refs;
+      const unsub = editor.onChange(() => this.requestUpdate());
+      this.revView = { info, editor, changes: planChanges(info.plan, ed.model.toJSON()), unsub };
+      this.dialog = null;
+      this.fitSoon();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private closeRevision(): void {
+    if (!this.revView) return;
+    this.revView.unsub();
+    this.revView = null;
+    this.fitSoon();
+  }
+
+  /** Restore revision ``rev`` of the open plan as a new revision (it keeps running or stopped as it is). */
+  private async restoreRevision(rev: number): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    const id = ed.model.plan.id;
+    const name = ed.model.plan.name || id;
+    if (!confirm(t("Restore revision {rev} of “{name}”? It is saved as a new revision; the current version stays in the history.", { rev, name })))
+      return;
+    if (ed.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    try {
+      const res = await this.api!.restorePlan(id, rev, ed.model.plan.rev);
+      ed.history.markSaved();
+      this.setEditor(new Editor(res.plan, catalogMap(this.catalog)));
+      await this.refresh();
+      this.notify(t("Revision {rev} restored as revision {next}", { rev, next: res.rev }));
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Bring a deleted plan back (its last revision, disabled) and open it. */
+  private async restoreDeleted(d: DeletedPlan): Promise<void> {
+    if (!confirm(t("Restore deleted plan “{name}” (revision {rev})? It comes back disabled.", { name: d.name, rev: d.rev }))) return;
+    if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    try {
+      const res = await this.api!.restorePlan(d.id);
+      this.editor?.history.markSaved();
+      await this.refresh();
+      this.setEditor(new Editor(res.plan, catalogMap(this.catalog)));
+      this.notify(t("Plan “{name}” restored (revision {rev})", { name: res.name || d.id, rev: res.rev }));
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Banner of a shown revision: read only, what differs from the current plan, restore and close. */
+  private renderRevBar() {
+    const v = this.revView;
+    if (!v) return "";
+    const i = v.info;
+    return html`<div class="crumbs revbar">
+      <b>${t("Revision {rev} — read only", { rev: i.rev })}</b>
+      <span class="ro">${formatTime(i.ts)}${i.user ? ` · ${i.user}` : ""}</span>
+      <span class="ro" title=${t("Changes from this revision to the current plan")}>${t("Since then")}: ${changeText(v.changes)}</span>
+      <button class="txt" @click=${() => this.restoreRevision(i.rev)}>${t("Restore")}</button>
+      <button class="txt" @click=${() => (this.dialog = { kind: "history" })}>${t("Versions")}</button>
+      <button title=${t("Close (Esc)")} @click=${() => this.closeRevision()}>×</button>
+    </div>`;
   }
 
   private planName(id: string): string {
@@ -811,6 +905,7 @@ export class YaacPanel extends LitElement {
     const id = ed.model.plan.id;
     if (!this.plans.some((p) => p.id === id)) return this.notify(t("Save the plan first"), "error");
     if (this.sim) this.stopLive();
+    this.closeRevision();
     const live = new LiveState();
     this.dialog = null;
     try {
@@ -853,6 +948,7 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     if (!ed || this.sim) return;
     if (this.live || this.backtest) this.stopLive();
+    this.closeRevision();
     const sim = new SimState();
     this.dialog = null;
     try {
@@ -990,6 +1086,7 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     if (!ed) return;
     if (this.live) this.stopLive();
+    this.closeRevision();
     const span = RANGES.find((r) => r.id === range)?.s ?? 86400;
     const t1 = Math.floor(Date.now() / 1000);
     const prev = this.backtest;
@@ -1238,6 +1335,13 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     const d = this.dialog;
     if (!ed || !d) return "";
+    if (d.kind === "history") {
+      return html`<yaac-history-dialog .api=${this.api!} .planId=${ed.model.plan.id} .planName=${ed.model.plan.name}
+        .viewing=${this.revView?.info.rev ?? 0}
+        @close=${() => this.closeDialog()}
+        @show=${(e: CustomEvent<{ rev: number }>) => void this.showRevision(e.detail.rev)}
+        @restore=${(e: CustomEvent<{ rev: number }>) => void this.restoreRevision(e.detail.rev)}></yaac-history-dialog>`;
+    }
     if (d.kind === "refRename") {
       return html`<yaac-ref-rename-dialog .from=${d.from} .to=${d.to} .links=${d.links} .planId=${ed.model.plan.id}
         @close=${() => this.closeDialog()}
@@ -1387,6 +1491,14 @@ export class YaacPanel extends LitElement {
                 <span class="led type"></span>${bt.name || bt.id}</div>`;
             })}</details>`
         : ""}
+      ${this.deleted.length
+        ? html`<details class="deleted">
+            <summary>${t("Deleted plans")} (${this.deleted.length})</summary>
+            ${this.deleted.map(
+              (d) => html`<div class="plan del" title=${`${t("Revision {rev}, deleted {time}", { rev: d.rev, time: formatTime(d.archived) })}${d.by ? ` (${d.by})` : ""}\n${t("Click to restore")}`}
+                @click=${() => this.restoreDeleted(d)}><span class="led"></span>${d.name}</div>`,
+            )}</details>`
+        : ""}
       ${dragged
         ? html`<div class="newgroup ${this.dropGroup === NEW_GROUP ? "drop" : ""}"
             @dragover=${(e: DragEvent) => {
@@ -1491,6 +1603,10 @@ export class YaacPanel extends LitElement {
           if (!current) await this.open(p.id);
           if (this.editor?.model.plan.id === p.id) this.dialog = { kind: "plan" };
           return;
+        case "versions":
+          if (!current) await this.open(p.id);
+          if (this.editor?.model.plan.id === p.id) this.dialog = { kind: "history" };
+          return;
         case "duplicate":
           return this.loadUnsaved(duplicatePlan(await data(), this.plans.map((s) => s.id)), t("Copy created – save to create it"));
         case "export":
@@ -1504,7 +1620,7 @@ export class YaacPanel extends LitElement {
         }
         case "delete":
           if (current) return await this.deleteCurrent();
-          if (!confirm(t("Delete plan “{name}” permanently?", { name: p.name || p.id }))) return;
+          if (!confirm(t("Delete plan “{name}”? It can be restored from “Deleted plans”.", { name: p.name || p.id }))) return;
           await this.api!.deletePlan(p.id);
           await this.refresh();
           return this.notify(t("Plan deleted"));
@@ -1878,7 +1994,7 @@ export class YaacPanel extends LitElement {
     const id = ed?.model.plan.id;
     const summary = this.plans.find((p) => p.id === id);
     const status = summary?.status ?? "new";
-    const online = !!this.live || !!this.backtest; // live or backtest: no editing
+    const online = !!this.live || !!this.backtest || !!this.revView; // live, backtest or an old revision: no editing
     const nForces = this.live?.forces.size ?? 0;
     const forceList = [...(this.live?.forces ?? new Map()).entries()].map(([k, v]) => `${k} = ${v}`).join("\n");
     const themeIcon = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
@@ -1904,6 +2020,7 @@ export class YaacPanel extends LitElement {
             @click=${() => (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent())}>${icon("trash")}</button>
           <button title=${this.typeEdit ? t("Block type settings") : t("Plan settings")} ?disabled=${!ed || online}
             @click=${() => (this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" })}>${icon("gear")}</button>
+          <button title=${t("Versions")} ?disabled=${!summary || !!this.typeEdit} @click=${() => (this.dialog = { kind: "history" })}>${icon("history")}</button>
         </div>
         <div class="group">
           <button title=${t("Undo (Ctrl+Z)")} ?disabled=${online || !ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
@@ -1919,7 +2036,10 @@ export class YaacPanel extends LitElement {
           </button>
         </div>
         <div class="mode">
-          <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => this.stopLive()}>
+          <button class=${online ? "" : "on"} title=${t("Edit")} ?disabled=${!ed} @click=${() => {
+            this.closeRevision();
+            this.stopLive();
+          }}>
             ${icon("edit")}<span class="label">Edit</span></button>
           <button class="${this.backtest ? "on backtest" : ""}" ?disabled=${!ed || !!this.typeEdit}
             title=${t("Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them")}
@@ -1958,7 +2078,7 @@ export class YaacPanel extends LitElement {
           : ""}
         <button title=${t(MODE_TEXT[this.themeMode])} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
         <span class="divider"></span>
-        <button class="primary" title=${t("Save (Ctrl+S)")} ?disabled=${!ed} @click=${() => this.save()}>
+        <button class="primary" title=${t("Save (Ctrl+S)")} ?disabled=${!ed || !!this.revView} @click=${() => this.save()}>
           ${icon("save")}<span class="label">${t("Save")}</span>${ed?.history.dirty ? html`<span class="dirty"></span>` : ""}
         </button>
       </div>
@@ -1976,6 +2096,7 @@ export class YaacPanel extends LitElement {
           void this.save();
         }
         if (e.key === "Escape" && this.drill.length) this.drill = this.drill.slice(0, -1);
+        else if (e.key === "Escape" && this.revView) this.closeRevision();
       }}
         @yaac-drill=${(e: CustomEvent<{ id: string }>) => this.drillInto(e.detail.id)}>
         ${this.renderNav()}
@@ -1985,13 +2106,13 @@ export class YaacPanel extends LitElement {
           @yaac-type-open=${(e: CustomEvent<{ id: string }>) => this.openType(e.detail.id)}></yaac-library>`}
         <div class="work">
           ${this.renderLog()}
-          ${this.renderCrumbs()}
-          <yaac-canvas .editor=${this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
-            .readonly=${this.drill.length > 0 || !!this.backtest} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
+          ${this.renderCrumbs()}${this.renderRevBar()}
+          <yaac-canvas .editor=${this.revView?.editor ?? this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
+            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
           ${this.renderSimBar()}
-          ${ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
+          ${this.revView ? this.renderTabs(this.revView.editor, true) : ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
         </div>
         ${this.renderDialog()}${this.renderNavMenu()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}

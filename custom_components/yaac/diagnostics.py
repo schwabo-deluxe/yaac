@@ -1,9 +1,10 @@
-"""Diagnostics download: plan status, block types, load, repair issues and the event log.
+"""Diagnostics download: plan status, block types, load, repair issues, the event log and the
+size of the revision history.
 
-The full plans (blocks, wires, entity ids, comments) are only included when the integration
-option "Include full plans in diagnostics" is on; secret headers and URL credentials of
-network blocks are redacted there. YAAC stores no tokens; the home coordinates are not
-included.
+The full plans (blocks, wires, entity ids, comments) and the stored revisions are only
+included when the integration option "Include full plans in diagnostics" is on; secret
+headers and URL credentials of network blocks are redacted there. YAAC stores no tokens;
+the home coordinates are not included.
 """
 
 from __future__ import annotations
@@ -55,10 +56,12 @@ async def async_get_config_entry_diagnostics(
         "issues": sorted(data.issues),
         "write_counts": mgr.log.write_counts(),
         "events": mgr.log.query(limit=EVENTS),
+        "history": data.history.stats(),
     }
     if entry.options.get(CONF_DIAG_PLANS, False):
         out["plan_data"] = [_redact_plan(p) for p in mgr.dump()]
         out["type_data"] = mgr.dump_types()
+        out["history_data"] = data.history.history.snapshot()
     return out
 
 

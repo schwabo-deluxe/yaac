@@ -1,8 +1,9 @@
-"""Websocket API: yaac/plans/*, yaac/types/*, yaac/blocks/catalog, yaac/live, yaac/force,
-yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
+"""Websocket API: yaac/plans/* (revision history included), yaac/types/*, yaac/blocks/catalog,
+yaac/live, yaac/force, yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
 
 from __future__ import annotations
 
+import copy
 import logging
 import secrets
 import time
@@ -112,12 +113,19 @@ def ws_get(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
         vol.Required("type"): "yaac/plans/save",
         vol.Required("plan"): dict,
         vol.Optional("rev"): vol.Any(int, None),
+        #: optional text stored with this version in the revision history
+        vol.Optional("note"): vol.All(str, vol.Length(max=200)),
     }
 )
 @websocket_api.require_admin
 @_guard
 def ws_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    state = mgr.save(msg["plan"], msg.get("rev"))
+    history = _data(hass).history
+    pid = str(msg["plan"].get("id", ""))
+    # a new plan with the id of a deleted one goes on with its rev numbering
+    base = history.history.last_rev(pid) if pid not in mgr.plans else 0
+    with history.acting(conn.user, note=msg.get("note")):
+        state = mgr.save(msg["plan"], msg.get("rev"), base_rev=base)
     conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 
@@ -127,8 +135,96 @@ def ws_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 @websocket_api.require_admin
 @_guard
 def ws_delete(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    mgr.delete(msg["plan_id"])
+    """Delete a plan; its last version stays in the history (``yaac/plans/deleted``)."""
+    with _data(hass).history.acting(conn.user):
+        mgr.delete(msg["plan_id"])
     conn.send_result(msg["id"])
+
+
+# -- revision history: earlier versions and deleted plans -------------------------
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/plans/history", vol.Required("plan_id"): str}
+)
+@websocket_api.require_admin
+@_guard
+def ws_history(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Archived revisions of a plan (newest first, without plan data) and who made the
+    current version (``current``, None when unknown)."""
+    history = _data(hass).history.history
+    pid = msg["plan_id"]
+    current = history.head(pid) if pid in mgr.plans else None
+    conn.send_result(msg["id"], {"revisions": history.revisions(pid), "current": current})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/plans/revision",
+        vol.Required("plan_id"): str,
+        vol.Required("rev"): int,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_revision(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """One archived revision with its plan data."""
+    rev = _data(hass).history.history.revision(msg["plan_id"], msg["rev"])
+    if rev is None:
+        conn.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"no revision {msg['rev']} of {msg['plan_id']}"
+        )
+        return
+    conn.send_result(msg["id"], rev)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/plans/deleted"})
+@websocket_api.require_admin
+@_guard
+def ws_deleted(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Deleted plans that can be restored, with their last revision (no plan data)."""
+    conn.send_result(msg["id"], _data(hass).history.deleted())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/plans/restore",
+        vol.Required("plan_id"): str,
+        #: revision to restore (deleted plans: default the last one)
+        vol.Optional("rev"): int,
+        #: rev of the current plan the client knows (required unless the plan is deleted)
+        vol.Optional("current_rev"): vol.Any(int, None),
+        #: run the restored version? Default: as the current plan does (deleted plans: off)
+        vol.Optional("enabled"): bool,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_restore(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Save an archived revision as a new rev of the plan; the current version goes into the
+    history first, so a restore can be undone. A deleted plan comes back disabled."""
+    history = _data(hass).history
+    pid = msg["plan_id"]
+    current = mgr.plans.get(pid)
+    rev = msg.get("rev")
+    if rev is None:
+        entries = history.history.revisions(pid)
+        if current is not None or not entries:
+            conn.send_error(msg["id"], "invalid_format", "rev required")
+            return
+        rev = int(entries[0]["rev"])
+    found = history.history.revision(pid, rev)
+    if found is None:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"no revision {rev} of {pid}")
+        return
+    data = copy.deepcopy(found["plan"])
+    with history.acting(conn.user, kind="restore", restored_from=rev):
+        if current is None:
+            state = mgr.save(data, None, base_rev=history.history.last_rev(pid))
+        else:
+            data["enabled"] = msg.get("enabled", bool(current.data.get("enabled", False)))
+            state = mgr.save(data, msg.get("current_rev"))
+    conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 
 @websocket_api.websocket_command(
@@ -155,7 +251,8 @@ def ws_enable(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 @websocket_api.require_admin
 @_guard
 def ws_meta(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    state = mgr.set_meta(msg["plan_id"], msg.get("name"), msg.get("group"))
+    with _data(hass).history.acting(conn.user):
+        state = mgr.set_meta(msg["plan_id"], msg.get("name"), msg.get("group"))
     conn.send_result(msg["id"], state.summary())
 
 
@@ -564,7 +661,8 @@ def ws_force(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 @_guard
 def ws_hand(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     kw = {k: msg[k] for k in ("on", "value", "ha") if k in msg}
-    state = mgr.set_hand(msg["plan_id"], msg["block_id"], msg["port"], **kw)
+    with _data(hass).history.acting(conn.user):
+        state = mgr.set_hand(msg["plan_id"], msg["block_id"], msg["port"], **kw)
     conn.send_result(
         msg["id"],
         {
@@ -591,7 +689,8 @@ def ws_hand(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 @_guard
 def ws_tune(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     patch = {k: msg[k] for k in ("params", "comment", "expose", "hand", "retain") if k in msg}
-    state, live = mgr.tune(msg["plan_id"], msg["block_id"], patch, msg["rev"])
+    with _data(hass).history.acting(conn.user):
+        state, live = mgr.tune(msg["plan_id"], msg["block_id"], patch, msg["rev"])
     conn.send_result(msg["id"], {"rev": state.data["rev"], "live": live})
 
 
@@ -976,6 +1075,10 @@ def async_register(hass: HomeAssistant) -> None:
         ws_get,
         ws_save,
         ws_delete,
+        ws_history,
+        ws_revision,
+        ws_deleted,
+        ws_restore,
         ws_enable,
         ws_meta,
         ws_catalog,
