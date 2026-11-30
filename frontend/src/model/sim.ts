@@ -42,6 +42,8 @@ export interface SimMessage extends LiveMessage {
   assumed?: Record<string, string>;
   /** Last event: why the session ended (``idle``, ``unloaded``, ``error``). */
   ended?: string;
+  /** First event, start from a history point: end of the recorded history (epoch s); later the inputs hold their last value. */
+  history_end?: number | null;
 }
 
 export interface SimRequest {
@@ -95,9 +97,12 @@ export class SimState {
   missing: string[] = [];
   assumed: Record<string, string> = {};
   ended: string | null = null;
+  /** End of the recorded history the inputs play (start from a history point), else null. */
+  historyEnd: number | null = null;
 
   apply(msg: SimMessage): void {
     if (msg.session) this.session = msg.session;
+    if (msg.history_end !== undefined) this.historyEnd = msg.history_end;
     if (msg.missing) this.missing = msg.missing;
     if (msg.assumed) this.assumed = msg.assumed;
     if (msg.ended) this.ended = msg.ended;
@@ -124,6 +129,16 @@ export class SimState {
   elapsed(): string {
     if (!this.info) return "";
     return `+${formatElapsed(this.info.now - this.info.t0)}`;
+  }
+
+  /** Inputs without a start value that still have none (an input set by hand drops out). */
+  stillMissing(): string[] {
+    return this.missing.filter((id) => this.live.value(id, "OUT") == null);
+  }
+
+  /** The simulated time is past the recorded history: the inputs hold their last value. */
+  get pastHistory(): boolean {
+    return this.historyEnd !== null && !!this.info && this.info.now >= this.historyEnd;
   }
 
   /** Total values the outputs would have written. */

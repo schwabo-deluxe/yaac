@@ -175,6 +175,7 @@ describe("simulation start", () => {
     expect(checkStart(null, at)).toBe("Choose a date and time");
     expect(checkStart(at, at)).toBe("The start must be in the past");
     expect(checkStart(at - 60, at)).toBe("");
+    expect(checkStart(at - 32 * 86400, at)).toBe("The start can be at most 31 days back");
   });
 
   it("the mock simulation follows signals, starts at a history point and takes set_signal", async () => {

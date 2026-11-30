@@ -23,7 +23,7 @@ import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
 import { formatSimTime, parseStartChoice, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, startOf, type SimControl, type SimMessage, type SimStartChoice } from "./model/sim";
-import { assumedText, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
+import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
@@ -1087,6 +1087,20 @@ export class YaacPanel extends LitElement {
       @click=${() => (this.dialog = { kind: "signals" })}>${t("Signals")}${n ? ` (${n})` : ""}</button>`;
   }
 
+  /** Chips of the simulation bar: inputs still without a value, inputs not fed from HA, history over. */
+  private simNotes(sim: SimState) {
+    const missing = sim.stillMissing();
+    const assumed = Object.entries(sim.assumed);
+    const tip = [t("Inputs not fed from Home Assistant:"), ...assumed.map(([id, why]) => `${id}: ${assumedText(why)}`)].join("\n");
+    return html`${missing.length
+      ? html`<span class="chip warn" title=${t("Click an input to set its value")}>${icon("warning", 12)} ${t("No start value: {ids}", { ids: missing.join(", ") })}</span>`
+      : ""}
+    ${assumed.length ? html`<span class="chip" title=${tip}>${t("Assumed inputs: {n}", { n: assumed.length })}</span>` : ""}
+    ${sim.pastHistory && sim.historyEnd !== null
+      ? html`<span class="chip warn" title=${t("The recorded history ends at {time}: the inputs hold their last value since", { time: formatSimTime(sim.historyEnd) })}>${t("History over")}</span>`
+      : ""}`;
+  }
+
   private renderSimBar() {
     const sim = this.sim;
     const info = sim?.info;
@@ -1113,6 +1127,7 @@ export class YaacPanel extends LitElement {
       ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
       ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
       ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
+      ${this.simNotes(sim)}
       <span class="sep"></span>
       ${this.signalButton()}
       <span class="spacer"></span>
@@ -1125,7 +1140,7 @@ export class YaacPanel extends LitElement {
       </select>
       ${this.simStart.from === "history"
         ? html`<input type="datetime-local" title=${t("The inputs play their recorded history forward from this time")} .value=${this.simStart.at}
-            max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => this.setSimStart({ at: (e.target as HTMLInputElement).value })} />`
+            min=${toLocalInput(Date.now() / 1000 - MAX_TIME)} max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => this.setSimStart({ at: (e.target as HTMLInputElement).value })} />`
         : ""}
       <button title=${t("Start the simulation again from the chosen start")} ?disabled=${this.simStarting} @click=${() => this.restartSim()}>${t("Restart")}</button>
       ${this.simStarting ? html`<span class="muted">${t("Starting…")}</span>` : ""}

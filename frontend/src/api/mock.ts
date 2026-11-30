@@ -413,6 +413,7 @@ export class MockApi implements YaacApi {
     const src = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
     if (!src) throw new ApiError("invalid_format", "plan or plan_id required");
     if (typeof req.start === "object" && req.start.at >= this.now()) throw new ApiError("sim_failed", "the start must be in the past");
+    if (typeof req.start === "object" && req.start.at < this.now() - 31 * 86400) throw new ApiError("sim_failed", "the start can be at most 31 days back");
     const t0 = typeof req.start === "object" ? req.start.at : (req.t0 ?? Math.floor(this.now()));
     const session = `mock${++this.simSeq}`;
     const sim: MockSim = {
@@ -427,7 +428,8 @@ export class MockApi implements YaacApi {
     const missing =
       req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id) && !sim.signals.has(b.id)).map((b) => b.id) : [];
     const assumed = Object.fromEntries([...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]));
-    cb({ ...this.simSnapshot(sim), session, missing, assumed });
+    const history_end = typeof req.start === "object" ? Math.floor(this.now()) : null;
+    cb({ ...this.simSnapshot(sim), session, missing, assumed, history_end });
     const timer = this.liveInterval
       ? setInterval(() => {
           this.simAdvance(sim);

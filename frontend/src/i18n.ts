@@ -89,6 +89,24 @@ export function localizeCatalog(entries: CatalogEntry[], l: Lang = current): Cat
 }
 
 const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
+  // simulation and backtest (yaac/sim/*, yaac/replay)
+  [/^the simulation has ended$/, () => t("the simulation has ended")],
+  [/^at most (?<n>\d+) simulations at a time$/, (g) => t("at most {n} simulations at a time", g)],
+  [/^the start must be in the past$/, () => t("The start must be in the past")],
+  [/^the start can be at most 31 days back$/, () => t("The start can be at most 31 days back")],
+  [/^unknown simulation session$/, () => t("unknown simulation session")],
+  [/^simulation is closed$/, () => t("the simulation has ended")],
+  [/^speed must be one of (?<list>[\d, ]+)$/, (g) => t("speed must be one of {list}", g)],
+  [/^jump must be between 0 and (?<s>\d+) s$/, (g) => t("jump must be between 0 and {s} s", g)],
+  [/^(?<id>\S+) is not an input block$/, (g) => t("{id} is not an input block", g)],
+  [/^not input blocks: (?<ids>.+)$/, (g) => t("not input blocks: {ids}", g)],
+  [/^unknown block (?<id>\S+)$/, (g) => t("unknown block {id}", g)],
+  [/^(?<key>\S+) is not an output$/, (g) => t("{key} is not an output", g)],
+  [/^(?<id>\S+): ports change, restart needed$/, (g) => t("{id}: ports change, restart needed", g)],
+  [/^a signal must be an object or null$/, () => t("a signal must be an object or null")],
+  [/^bad value (?<value>.+) for (?<type>\w+): (?<why>.*)$/, (g) => t("bad value {value} for {type}: {why}", g)],
+  [/^replay span is limited to 31 days$/, () => t("the span is limited to 31 days")],
+  [/^t1 must be after t0$/, () => t("the end must be after the start")],
   [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),

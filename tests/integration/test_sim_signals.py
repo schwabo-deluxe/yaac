@@ -3,6 +3,8 @@ point; the recorder history is stubbed (HassIO.samples)."""
 
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -136,3 +138,54 @@ async def test_sim_from_a_history_point(
     res = await ws.call("yaac/sim/subscribe", plan_id="nope", start={"at": at})
     assert res["error"]["code"] == "not_found"
     assert hass.data[SIM_SESSIONS] == {}
+
+
+async def test_inputs_without_history_at_the_start_are_missing(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    async def late_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        return [(args[-2] + 600, 5.0)]  # recorded only after the start
+
+    monkeypatch.setattr(HassIO, "samples", late_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    ws = Ws(await hass_ws_client(hass))
+    now = dt_util.utcnow().timestamp()
+    res = await ws.call("yaac/replay", plan_id="ramp", t0=now - 3600, t1=now)
+    assert res["success"], res
+    assert res["result"]["missing"] == ["i"]
+    assert res["result"]["series"]["i.OUT"][-1][1] == 5.0  # the later history still plays
+
+    res = await ws.call(
+        "yaac/sim/subscribe", plan_id="ramp", start={"at": now - 3600}, playing=False
+    )
+    assert res["success"], res
+    sub = ws.id
+    first = await ws.event(sub)
+    assert first["missing"] == ["i"]
+    assert first["history_end"] is not None and first["history_end"] >= now
+    await ws.call("unsubscribe_events", subscription=sub)
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start={"at": now - 32 * 86400})
+    assert res["error"] == {
+        "code": "sim_failed",
+        "message": "the start can be at most 31 days back",
+    }
+
+
+async def test_history_queries_stop_at_the_deadline(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    async def slow_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        await asyncio.sleep(30)
+        return [(args[-2], 5.0)]
+
+    monkeypatch.setattr(HassIO, "samples", slow_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    ws = Ws(await hass_ws_client(hass))
+    now = dt_util.utcnow().timestamp()
+    started = time.monotonic()
+    res = await ws.call("yaac/replay", plan_id="ramp", t0=now - 3600, t1=now, max_seconds=1)
+    assert res["success"], res
+    assert res["result"]["missing"] == ["i"]
+    assert time.monotonic() - started < 10

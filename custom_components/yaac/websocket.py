@@ -3,10 +3,12 @@ yaac/live, yaac/force, yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
@@ -486,6 +488,23 @@ def _budget(deadline: float) -> Budget:
     return Budget(executions=None, seconds=max(0.0, deadline - time.monotonic()))
 
 
+async def _until[T](deadline: float, fn: Callable[..., Awaitable[T]], *args: Any) -> T | None:
+    """Await ``fn(*args)`` until ``deadline`` (monotonic); ``None`` when the time is up (a
+    recorder query is not started at all once the time is up)."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None
+    try:
+        return await asyncio.wait_for(fn(*args), left)
+    except TimeoutError:
+        return None
+
+
+def _starts_at(samples: list[tuple[float, Any]], t0: float) -> bool:
+    """Whether a recorded series has a value at ``t0`` (its first point at or before)."""
+    return bool(samples) and samples[0][0] <= t0 and samples[0][1] is not None
+
+
 def _ref_source(mgr: Manager, name: str, skip: set[str]) -> tuple[Plan, str] | None:
     """Saved plan and block id of the REF_OUT that publishes ``name``."""
     for pid, state in mgr.plans.items():
@@ -511,7 +530,9 @@ async def _replay_inputs(
 ) -> tuple[dict[str, list[tuple[float, Any]]], list[str], dict[str, str]]:
     """Input series per input block: given > recorder history; page references by replaying
     their source plan; forecasts from the measured values ("perfect foresight"). ``skip``:
-    blocks fed otherwise (synthetic signals), nothing is fetched for them."""
+    blocks fed otherwise (synthetic signals), nothing is fetched for them. ``missing``: input
+    blocks without a value at ``t0`` (no entity, no recorded value then, or the recorder did
+    not answer before ``deadline``)."""
     inputs = dict(given)
     missing: list[str] = []
     assumed: dict[str, str] = {}
@@ -565,14 +586,23 @@ async def _replay_inputs(
             ahead = max(float(p.get("hours_ahead") or 0), 0.0)
             now = dt_util.utcnow().timestamp()
             end = min(t1 + ahead * HOUR, now)
-            raw = await io.samples(src_entity, attr, PortType.REAL, "", t0 - back * HOUR, end)
+            raw = await _until(
+                deadline, io.samples, src_entity, attr, PortType.REAL, "", t0 - back * HOUR, end
+            )
+            if not raw:
+                missing.append(spec.id)
+                continue
             nums = [(t, None if v is None else float(v)) for t, v in raw]
             inputs[spec.id] = forecast_inputs(
                 nums, t0, t1, back, ahead, float(p.get("refresh_min") or 60) * 60, end
             )
+            if inputs[spec.id][0][1] is None:
+                missing.append(spec.id)
             assumed[spec.id] = "perfect_forecast"
             continue
-        inputs[spec.id] = await io.samples(
+        samples = await _until(
+            deadline,
+            io.samples,
             entity,
             str(p.get("attribute", "") or ""),
             cls.outputs["OUT"],
@@ -580,6 +610,9 @@ async def _replay_inputs(
             t0,
             t1,
         )
+        inputs[spec.id] = samples or []
+        if not _starts_at(inputs[spec.id], t0):
+            missing.append(spec.id)
     return inputs, missing, assumed
 
 
@@ -811,10 +844,11 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
 
     First event: the full live snapshot (like ``yaac/live/subscribe``) plus ``session``,
     ``missing`` (input blocks without a start value), ``assumed`` (inputs fed by a synthetic
-    signal or an assumption) and ``sim`` (clock and play state); then only what changed, about
-    ten times a second. Input blocks with a signal in ``plan.sim.signals`` follow it over the
-    simulated time. Ends on unsubscribe or after 10 min without a request (event
-    ``{"ended": "idle"}``)."""
+    signal or an assumption), ``history_end`` (start from a history point: the end of the
+    recorded history, after it the inputs hold their last value; else null) and ``sim`` (clock
+    and play state); then only what changed, about ten times a second. Input blocks with a
+    signal in ``plan.sim.signals`` follow it over the simulated time. Ends on unsubscribe or
+    after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:
         conn.send_error(msg["id"], "not_loaded", "YAAC is not loaded")
@@ -844,11 +878,18 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     start = msg["start"]
     now = dt_util.utcnow().timestamp()
     signals = _signal_blocks(plan)
+    #: end of the recorded history the inputs play (start from a history point): from then on
+    #: they hold their last value
+    history_end: float | None = None
     if isinstance(start, dict):  # from a history point: the recorder history played forward
         t0 = start["at"]
         if t0 >= now:
             conn.send_error(msg["id"], "sim_failed", "the start must be in the past")
             return
+        if t0 < now - MAX_SPAN:
+            conn.send_error(msg["id"], "sim_failed", "the start can be at most 31 days back")
+            return
+        history_end = now
         given = {bid: [(t0, v)] for bid, v in msg["inputs"].items()}
         inputs, missing, assumed = await _replay_inputs(
             hass,
@@ -856,7 +897,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             _data(hass).io,
             plan,
             t0,
-            min(t0 + MAX_SPAN, now),
+            history_end,
             given,
             {plan.id},
             time.monotonic() + MAX_SECONDS,
@@ -925,7 +966,14 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     first = live.message() or {}
     conn.send_message(
         websocket_api.event_message(
-            msg["id"], {**first, "session": sid, "missing": missing, "assumed": assumed}
+            msg["id"],
+            {
+                **first,
+                "session": sid,
+                "missing": missing,
+                "assumed": assumed,
+                "history_end": history_end,
+            },
         )
     )
 
