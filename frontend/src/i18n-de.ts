@@ -515,8 +515,8 @@ export const DE: Record<string, string> = {
   "Speed: {n} simulated seconds per second": "Tempo: {n} simulierte Sekunden pro Sekunde",
   "Jump ahead (clicks while a jump runs add up)": "Vorspringen (Klicks während eines Sprungs addieren sich)",
   "Simulated time still to run": "Simulierte Zeit, die noch zu rechnen ist",
-  "Inputs follow these writes to the entity they read, unless set by hand ({n} updates)":
-    "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen, außer von Hand gesetzt ({n} Aktualisierungen)",
+  "Inputs follow these writes to the entity they read; a value set by hand holds until the next write ({n} updates)":
+    "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen; ein von Hand gesetzter Wert gilt bis zum nächsten Schreibvorgang ({n} Aktualisierungen)",
   "Until the end of the recorded history the inputs play the history":
     "Bis zum Ende der aufgezeichneten Historie spielen die Eingänge die Historie ab",
   "+10 min": "+10 min",

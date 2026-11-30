@@ -10,6 +10,7 @@
 ### Changed
 - The Simulation button carries a "BETA" badge: the mode is still being tested and may change.
 - Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.
+- Simulation write-back: an input set by hand (also by a scenario) keeps that value only until the plan writes its entity again, then it follows the writes again; before, it ignored all later writes for the rest of the session. A write whose value has not arrived yet when the hand change comes does not count. Inputs following a test signal stay as they are while the signal runs.
 
 ### Fixed
 - Simulation write-back: a plan that feeds its output back to the input reading the same entity (e.g. `IN_REAL` x → `ADD 1` → `OUT_REAL` x) froze the simulated clock, every write fed the input again at the same instant. The inputs now see a write 0.1 s of simulated time after it (about what the service call and state change take in Home Assistant), so such a loop runs at that pace; more than 1000 input updates at one instant end the simulation with "write-back loop on <entity>" (translated).

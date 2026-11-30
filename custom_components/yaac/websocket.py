@@ -932,7 +932,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     the blocks with a state (timers, counters, ...) where the running plan with the same id is.
     ``scenario``: the hand changes of that scenario are applied at their time after the start.
     With ``write_back`` (default) inputs follow what the plan's outputs write to the entity
-    they read, unless set by hand (also by the scenario).
+    they read; a value set by hand (also by the scenario) holds until the next write.
     Ends on unsubscribe or after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:

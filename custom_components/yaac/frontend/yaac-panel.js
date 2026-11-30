@@ -630,7 +630,7 @@ const Xa = {
   "Speed: {n} simulated seconds per second": "Tempo: {n} simulierte Sekunden pro Sekunde",
   "Jump ahead (clicks while a jump runs add up)": "Vorspringen (Klicks während eines Sprungs addieren sich)",
   "Simulated time still to run": "Simulierte Zeit, die noch zu rechnen ist",
-  "Inputs follow these writes to the entity they read, unless set by hand ({n} updates)": "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen, außer von Hand gesetzt ({n} Aktualisierungen)",
+  "Inputs follow these writes to the entity they read; a value set by hand holds until the next write ({n} updates)": "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen; ein von Hand gesetzter Wert gilt bis zum nächsten Schreibvorgang ({n} Aktualisierungen)",
   "Until the end of the recorded history the inputs play the history": "Bis zum Ende der aufgezeichneten Historie spielen die Eingänge die Historie ab",
   "+10 min": "+10 min",
   "+1 h": "+1 Std.",
@@ -4230,7 +4230,7 @@ function mh(i, e) {
 }
 function yh(i) {
   const e = Object.entries(i.writes).map(([t, n]) => `${t}: ${n}`);
-  return e.length || e.push(l("Values the outputs would have written (nothing is written)")), i.write_back && e.push(l("Inputs follow these writes to the entity they read, unless set by hand ({n} updates)", { n: i.fed_back ?? 0 })), i.write_back && i.write_back_from != null && i.now < i.write_back_from && e.push(l("Until the end of the recorded history the inputs play the history")), e.join(`
+  return e.length || e.push(l("Values the outputs would have written (nothing is written)")), i.write_back && e.push(l("Inputs follow these writes to the entity they read; a value set by hand holds until the next write ({n} updates)", { n: i.fed_back ?? 0 })), i.write_back && i.write_back_from != null && i.now < i.write_back_from && e.push(l("Until the end of the recorded history the inputs play the history")), e.join(`
 `);
 }
 function Qs(i) {

@@ -216,7 +216,7 @@ describe("MockApi simulation", () => {
     expect(writesTip(info())).toBe("Values the outputs would have written (nothing is written)");
     expect(writesTip(info({ writes: { o: 3 }, write_back: true, fed_back: 2 })).split("\n")).toEqual([
       "o: 3",
-      "Inputs follow these writes to the entity they read, unless set by hand (2 updates)",
+      "Inputs follow these writes to the entity they read; a value set by hand holds until the next write (2 updates)",
     ]);
     const history = info({ write_back: true, write_back_from: 5000 });
     expect(writesTip(history)).toContain("Until the end of the recorded history the inputs play the history");

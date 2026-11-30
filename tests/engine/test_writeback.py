@@ -108,22 +108,32 @@ def test_inputs_follow_the_plans_own_writes() -> None:
     assert sim.fed_back == 5  # is_on did not change the second time
 
 
-def test_hand_set_inputs_win_over_write_back() -> None:
+def test_hand_set_inputs_hold_until_the_next_write() -> None:
     sim = lamp_session()
     sim.run_until(1)
-    sim.set_input("bri", 200)  # "changed by hand"
-    sim.set_input("in", 80)
+    sim.set_input("bri", 200)  # "changed by hand": holds while the plan does not write
     sim.run_until(2)
+    assert sim.values()["bri.OUT"] == 200
+    sim.set_input("in", 80)  # the plan writes the lamp again: the input follows
+    sim.run_until(3)
     v = sim.values()
-    assert v["bri.OUT"] == 200 and v["pct.OUT"] == 80.0
-    # a test signal counts as set by hand too
+    assert v["bri.OUT"] == 204 and v["pct.OUT"] == 80.0
+    # a hand change after a write, before its value arrives, wins over that write
+    sim.set_input("in", 40)
+    sim.set_input("bri", 7)
+    sim.run_until(4)
+    assert sim.values()["bri.OUT"] == 7 and sim.values()["pct.OUT"] == 40.0
+    sim.set_input("in", 50)
+    sim.run_until(5)
+    assert sim.values()["bri.OUT"] == 128
+    # a test signal is left alone while it runs
     sim.set_signal("pct", {"kind": "constant", "value": 5})
     sim.set_input("in", 10)
-    sim.run_until(3)
+    sim.run_until(6)
     assert sim.values()["pct.OUT"] == 5.0
     sim.set_signal("pct", None)  # back: follows the writes again
     sim.set_input("in", 20)
-    sim.run_until(4)
+    sim.run_until(7)
     assert sim.values()["pct.OUT"] == 20.0
 
 
@@ -145,7 +155,8 @@ def test_live_sim_reports_write_back() -> None:
 
 
 def test_scenario_changes_win_over_write_back() -> None:
-    """A scenario's set inputs, signals and forces count as set by hand."""
+    """A scenario's set inputs count as set by hand (until the next write), its signals and
+    forces hold while they run."""
     scenario = [
         {"dt": 0, "kind": "input", "key": "bri", "value": 200},
         {"dt": 0, "kind": "signal", "key": "pct", "value": {"kind": "constant", "value": 5}},
@@ -161,7 +172,7 @@ def test_scenario_changes_win_over_write_back() -> None:
     sim.set_input("in", 60)
     sim.run_until(3)
     v = sim.values()
-    assert v["bri.OUT"] == 200 and v["pct.OUT"] == 5.0 and v["is_on.OUT"] is False
+    assert v["bri.OUT"] == 153 and v["pct.OUT"] == 5.0 and v["is_on.OUT"] is False
     sim.release("is_on", "OUT")  # the force ends: the input shows what the lamp is now
     sim.run_until(4)
     assert sim.values()["is_on.OUT"] is True

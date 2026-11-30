@@ -13,7 +13,9 @@ write to the entity they read (``engine/writeback.py``), like they would in HA, 
 brightness set by ``OUT_DATA`` ``light.turn_on``. The inputs see a write ``WRITE_BACK_DELAY``
 (0.1 s simulated) after it, so a plan that feeds its output back to its own input moves the
 clock on; more than ``MAX_FEEDS_PER_INSTANT`` updates at one instant end the run with "write-back
-loop on <entity>". Inputs set by hand or following a test signal are left alone from then on.
+loop on <entity>". An input set by hand (also by a scenario) keeps that value until the plan
+writes its entity again (a write the hand change came after does not count); one following a
+test signal is left alone while the signal runs.
 A backtest keeps it off: its inputs replay the recorded history, which already holds what the
 real writes did.
 """
@@ -258,8 +260,13 @@ class SimSession:
         self._entities = EntityModel()
         #: entity -> input blocks reading it (write-back)
         self._readers: dict[str, list[str]] = {}
-        #: input blocks set by hand or following a signal: write-back leaves them alone
+        #: input blocks following a signal: write-back leaves them alone
         self._hand: set[str] = set()
+        #: input block -> number of hand changes: a write-back value from a write made before
+        #: the latest hand change is dropped (the hand value holds until the next write)
+        self._held: dict[str, int] = {}
+        #: write-back before ``write_back_from``: input block -> ``_held`` at the last write
+        self._wrote: dict[str, int] = {}
         for spec in plan.blocks:
             block = self.rt.blocks[spec.id]
             rng = getattr(block, "rng", None)
@@ -427,12 +434,13 @@ class SimSession:
         return self._dropped or len(self.overrides) + rest > MAX_OVERRIDES
 
     def set_input(self, block_id: str, value: Any) -> None:
-        """Hand-set the value of an input block (until its series changes again; write-back
-        leaves it alone from now on). A value the block cannot take raises ValueError and
-        changes nothing; a FORECAST block takes one number as its only hourly value."""
+        """Hand-set the value of an input block (until its series changes again or, with
+        write-back, the plan writes its entity again). A value the block cannot take raises
+        ValueError and changes nothing; a FORECAST block takes one number as its only hourly
+        value."""
         value = self._input_value(block_id, value)
         self._override("input", block_id, value)
-        self._hand.add(block_id)
+        self._held[block_id] = self._held.get(block_id, 0) + 1
         self._guard(self.rt.set_input, block_id, value)
 
     def set_signal(self, block_id: str, spec: Mapping[str, Any] | None) -> None:
@@ -548,8 +556,8 @@ class SimSession:
         plan's writes left."""
         for entity, readers in list(self._readers.items()):
             for rid in readers:
-                if rid in self._hand:
-                    continue
+                if rid in self._hand or self._wrote.get(rid) != self._held.get(rid, 0):
+                    continue  # a signal, no write, or set by hand after the last write
                 p = self.rt.blocks[rid].p
                 known, new = self._entities.read(
                     entity,
@@ -683,7 +691,9 @@ class SimSession:
             return
         self._entities.apply(entity, effect)
         if self.write_back_from is not None and self.now < self.write_back_from:
-            return  # the history holds what the writes did; ``_sync_back`` catches up
+            for rid in readers:  # the history holds what the writes did; ``_sync_back``
+                self._wrote[rid] = self._held.get(rid, 0)  # catches up at its end
+            return
         for rid in readers:
             if rid in self._hand:
                 continue
@@ -696,15 +706,22 @@ class SimSession:
             )
             if known:
                 self._feed_due = self.now + WRITE_BACK_DELAY
-                self.clock.call_later(WRITE_BACK_DELAY, self._feeder(rid, entity, new))
+                held = self._held.get(rid, 0)
+                self.clock.call_later(WRITE_BACK_DELAY, self._feeder(rid, entity, new, held))
 
-    def _feeder(self, bid: str, entity: str, value: Value) -> Callable[[], None]:
-        return lambda: self._guard(self._fed, bid, entity, value)
+    def _feeder(self, bid: str, entity: str, value: Value, held: int) -> Callable[[], None]:
+        return lambda: self._guard(self._fed, bid, entity, value, held)
 
-    def _fed(self, bid: str, entity: str, value: Value) -> None:
+    def _fed(self, bid: str, entity: str, value: Value, held: int | None = None) -> None:
+        """Feed a write-back value; ``held``: the hand changes of ``bid`` when it was written
+        (``None``: no check, the start of write-back)."""
         block = self.rt.blocks[bid]
-        if bid in self._hand or (isinstance(block, _In) and block.value == value):
-            return  # set by hand meanwhile, or nothing changes
+        if (
+            bid in self._hand
+            or (held is not None and held != self._held.get(bid, 0))
+            or (isinstance(block, _In) and block.value == value)
+        ):
+            return  # follows a signal, set by hand after the write, or nothing changes
         now = self.now
         if now != self._feed_t:
             self._feed_t, self._feed_n = now, 0
