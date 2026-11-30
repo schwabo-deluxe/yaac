@@ -2,7 +2,7 @@
 
 import { formatDuration, LiveState, type LiveMessage } from "./live";
 import { IN_TYPES } from "./trend";
-import type { PlanData, Value } from "./types";
+import type { PlanData, SignalSpec, Value } from "./types";
 
 /** Simulated seconds per wall-clock second. */
 export const SIM_SPEEDS = [1, 10, 60, 600] as const;
@@ -37,6 +37,8 @@ export interface SimMessage extends LiveMessage {
   session?: string;
   /** First event: input blocks without a start value (they stay invalid until set). */
   missing?: string[];
+  /** First event: input blocks not fed from HA, and why (``signal:<kind>`` = test signal, ``ref:<plan>``, ``perfect_forecast``). */
+  assumed?: Record<string, string>;
   /** Last event: why the session ended (``idle``, ``unloaded``, ``error``). */
   ended?: string;
 }
@@ -45,8 +47,9 @@ export interface SimRequest {
   plan_id?: string;
   /** The plan as shown in the editor (also unsaved). */
   plan?: PlanData;
-  /** Start values: the current HA states (``now``) or only ``inputs`` (``hand``). */
-  start?: "now" | "hand";
+  /** Start values: the current HA states (``now``), only ``inputs`` (``hand``) or the recorder
+   * history from a past time on, played forward (``{ at: epoch s }``). */
+  start?: "now" | "hand" | { at: number };
   t0?: number;
   inputs?: Record<string, Value>;
   speed?: number;
@@ -62,7 +65,9 @@ export type SimSet =
   | { action: "set_input"; block_id: string; value: Value }
   | { action: "force"; block_id: string; port: string; value: Value }
   | { action: "release"; block_id: string; port?: string }
-  | { action: "set_params"; block_id: string; params: Record<string, Value> };
+  | { action: "set_params"; block_id: string; params: Record<string, Value> }
+  /** The input follows a test signal from now on (times from the start); null = back to its history/start value. */
+  | { action: "set_signal"; block_id: string; value: SignalSpec | null };
 
 export interface SimSetResult {
   sim: SimInfo;
@@ -87,11 +92,13 @@ export class SimState {
   info: SimInfo | null = null;
   session = "";
   missing: string[] = [];
+  assumed: Record<string, string> = {};
   ended: string | null = null;
 
   apply(msg: SimMessage): void {
     if (msg.session) this.session = msg.session;
     if (msg.missing) this.missing = msg.missing;
+    if (msg.assumed) this.assumed = msg.assumed;
     if (msg.ended) this.ended = msg.ended;
     if (msg.sim) this.setInfo(msg.sim);
     this.live.apply(msg);

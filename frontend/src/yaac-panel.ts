@@ -12,6 +12,7 @@ import "./dialogs/yaac-block-dialog";
 import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
 import "./dialogs/yaac-ref-rename-dialog";
+import "./dialogs/yaac-signal-dialog";
 import "./dialogs/yaac-type-dialog";
 import type { TypeDialogResult } from "./dialogs/yaac-type-dialog";
 import { icon } from "./icons";
@@ -20,6 +21,8 @@ import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
 import { formatSimTime, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, type SimControl, type SimMessage } from "./model/sim";
+import { assumedText, checkStart, fromLocalInput, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
+import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
@@ -62,6 +65,7 @@ interface Backtest {
 type Dialog =
   | { kind: "block"; id: string }
   | { kind: "plan" }
+  | { kind: "signals" }
   | { kind: "areaType"; frame: string }
   | { kind: "typeSettings"; id: string }
   | { kind: "refRename"; id: string; patch: BlockDialogResult; from: string; to: string; links: RefInfo[] }
@@ -114,6 +118,9 @@ export class YaacPanel extends LitElement {
   /** Simulation mode (phase 9c): the plan runs in a sandbox on the server; ``live`` is its live state. */
   @state() private sim: SimState | null = null;
   private simUnsub?: () => void;
+  /** Start of the next simulation: current HA states or the history from ``simAt`` (``datetime-local`` text) on. */
+  @state() private simFrom: "now" | "history" = "now";
+  @state() private simAt = "";
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
   @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
@@ -210,6 +217,7 @@ export class YaacPanel extends LitElement {
       .sim-bar button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
       .sim-bar .clock { font-variant-numeric: tabular-nums; font-weight: 600; padding: 0 6px; }
       .sim-bar .spacer { flex: 1; }
+      .sim-bar select, .sim-bar input { font-size: 12px; padding: 1px 2px; }
       .sim-bar .sep { width: 1px; height: 16px; background: var(--yaac-border); margin: 0 4px; }
       .trend { display: flex; flex-direction: column; height: 34%; min-height: 170px; border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .trend-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; }
@@ -839,15 +847,16 @@ export class YaacPanel extends LitElement {
     this.backtest = null;
   }
 
-  /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states. Writes nothing. */
-  private async goSim(): Promise<void> {
+  /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states or a past
+   * point of the history (played forward). Writes nothing. */
+  private async goSim(start: SimStart = "now"): Promise<void> {
     const ed = this.editor;
     if (!ed || this.sim) return;
     if (this.live || this.backtest) this.stopLive();
     const sim = new SimState();
     this.dialog = null;
     try {
-      const unsub = await this.api!.subscribeSim({ plan: ed.model.plan, start: "now", speed: 1, playing: true }, (msg: SimMessage) => {
+      const unsub = await this.api!.subscribeSim({ plan: ed.model.plan, start, speed: 1, playing: true }, (msg: SimMessage) => {
         const wasError = sim.info?.error;
         sim.apply(msg);
         if (this.sim !== sim) return;
@@ -883,6 +892,52 @@ export class YaacPanel extends LitElement {
     }
   }
 
+  /** End the running simulation and start it again from the chosen start (now or a history point). */
+  private async restartSim(): Promise<void> {
+    let start: SimStart = "now";
+    if (this.simFrom === "history") {
+      const at = fromLocalInput(this.simAt);
+      const err = checkStart(at, Date.now() / 1000);
+      if (err) return this.notify(err, "error");
+      start = { at: at! };
+    }
+    this.stopLive();
+    await this.goSim(start);
+  }
+
+  /** Test signals of the inputs changed in the dialog: one undo step; the simulation follows at once, a backtest runs again. */
+  private async applySignals(signals: Record<string, SignalSpec>): Promise<void> {
+    const ed = this.editor;
+    this.closeDialog();
+    if (!ed) return;
+    const changed = ed.setSignals(signals);
+    if (!Object.keys(changed).length) return;
+    this.requestUpdate();
+    const sim = this.sim;
+    if (sim) {
+      try {
+        for (const [id, value] of Object.entries(changed)) {
+          const res = await this.api!.simSet(sim.session, { action: "set_signal", block_id: id, value });
+          if (this.sim === sim) sim.setInfo(res.sim);
+        }
+        this.notify(t("Test signals applied in the simulation (save to keep them)"));
+      } catch (err) {
+        this.fail(err);
+      }
+    } else if (this.backtest) await this.goBacktest();
+  }
+
+  /** Button that opens the test signal dialog; the count of inputs with a signal. */
+  private signalButton() {
+    const ed = this.editor;
+    if (!ed) return "";
+    const signals = Object.entries(planSignals(ed.model.plan));
+    const n = signals.length;
+    const tip = [t("Test signals: inputs follow a step, ramp, sine or pulse instead of their history"), ...signals.map(([id, s]) => `${id}: ${signalSummary(s)}`)];
+    return html`<button class=${n ? "on" : ""} title=${tip.join("\n")}
+      @click=${() => (this.dialog = { kind: "signals" })}>${t("Signals")}${n ? ` (${n})` : ""}</button>`;
+  }
+
   private renderSimBar() {
     const sim = this.sim;
     const info = sim?.info;
@@ -909,7 +964,22 @@ export class YaacPanel extends LitElement {
       ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
       ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
       ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
+      <span class="sep"></span>
+      ${this.signalButton()}
       <span class="spacer"></span>
+      <select title=${t("Start of the simulation")} @change=${(e: Event) => {
+        this.simFrom = (e.target as HTMLSelectElement).value as "now" | "history";
+        if (this.simFrom === "history" && !this.simAt) this.simAt = toLocalInput(Date.now() / 1000 - 86400);
+      }}>
+        <option value="now" ?selected=${this.simFrom === "now"}>${t("Start: now")}</option>
+        <option value="history" ?selected=${this.simFrom === "history"}>${t("Start: history point")}</option>
+      </select>
+      ${this.simFrom === "history"
+        ? html`<input type="datetime-local" title=${t("The inputs play their recorded history forward from this time")} .value=${this.simAt}
+            max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => (this.simAt = (e.target as HTMLInputElement).value)} />`
+        : ""}
+      <button title=${t("Start the simulation again from the chosen start")} @click=${() => this.restartSim()}>${t("Restart")}</button>
+      <span class="sep"></span>
       <span class="muted" title=${writes || t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${sim.writes()}</span>
       <button title=${t("End the simulation")} @click=${() => this.stopLive()}>${icon("stop", 14)} ${t("Stop")}</button>
     </div>`;
@@ -983,7 +1053,7 @@ export class YaacPanel extends LitElement {
     const res = bt.result;
     const notes: string[] = [];
     if (res?.missing.length) notes.push(t("No history: {ids}", { ids: res.missing.join(", ") }));
-    for (const [id, why] of Object.entries(res?.assumed ?? {})) notes.push(`${id}: ${serverText(why)}`);
+    for (const [id, why] of Object.entries(res?.assumed ?? {})) notes.push(`${id}: ${assumedText(why)}`);
     const outs = Object.keys(res?.writes ?? {});
     const writes = outs.map((o) => `${o}: ${writeCount(res!, o)}`).join(" · ");
     return html`<div class="trend">
@@ -996,6 +1066,7 @@ export class YaacPanel extends LitElement {
           @change=${(e: Event) => this.setLimit(Number((e.target as HTMLSelectElement).value))}>
           ${LIMITS.map((s) => html`<option value=${s} ?selected=${s === this.btLimit}>${t("max. {s} s", { s })}</option>`)}
         </select>
+        ${this.signalButton()}
         ${bt.loading ? html`<span class="muted">${t("Running…")}</span>` : ""}
         <span class="spacer"></span>
         ${res ? html`<span class="muted" title=${t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${writes || "–"}</span>` : ""}
@@ -1175,6 +1246,12 @@ export class YaacPanel extends LitElement {
           ed.updateBlock(d.id, d.patch, renames);
           this.closeDialog();
         }}></yaac-ref-rename-dialog>`;
+    }
+    if (d.kind === "signals") {
+      return html`<yaac-signal-dialog .inputs=${signalInputs(ed.model.plan, ed.model.catalog)} .signals=${planSignals(ed.model.plan)}
+        mode=${this.sim ? "sim" : "backtest"}
+        @close=${() => this.closeDialog()}
+        @apply=${(e: CustomEvent<Record<string, SignalSpec>>) => this.applySignals(e.detail)}></yaac-signal-dialog>`;
     }
     if (d.kind === "plan") {
       return html`<yaac-plan-dialog .plan=${ed.model.plan} .groups=${[...new Set(this.plans.map((p) => p.group ?? "").filter(Boolean))]} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
