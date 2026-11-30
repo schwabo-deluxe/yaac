@@ -155,6 +155,32 @@ def test_gate_invalid_hold_and_fallback() -> None:
     h.close()
 
 
+def test_gate_invalid_keeps_a_deferred_write() -> None:
+    """A None in between (e.g. a PY block setting data = None on every run) holds: the write
+    min_interval put off still goes out."""
+    clock = FakeClock()
+    g, out = gate(clock, ptype=PortType.DATA, min_interval=5)
+    g.update({"temperature": 20})
+    g.update({"temperature": 21})  # deferred
+    g.update(None)
+    clock.advance(5)
+    assert out == [{"temperature": 20}, {"temperature": 21}]
+    h, out2 = gate(clock, min_interval=5)
+    h.update(1.0)
+    h.update(2.0)
+    h.update(None)
+    h.update(None)
+    clock.advance(5)
+    assert out2 == [1.0, 2.0]
+    # with a fallback the None counts as that value: it replaces the deferred one
+    f, out3 = gate(clock, ptype=B, min_interval=5, fallback=False)
+    f.update(True)
+    clock.advance(1)
+    f.update(None)
+    clock.advance(5)
+    assert out3 == [True, False]
+
+
 # -- manager --------------------------------------------------------------
 def test_new_plan_starts_disabled_and_runs_when_enabled() -> None:
     mgr, io, clock, changes = setup()

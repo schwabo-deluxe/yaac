@@ -161,8 +161,7 @@ class OutputGate:
         exact = False
         if value is None:
             if self._fallback is None or not self._ever_valid:
-                self._cancel()
-                return
+                return  # hold: a write min_interval put off still goes out
             value, exact = self._fallback, True
         else:
             self._ever_valid = True
