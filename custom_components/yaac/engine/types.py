@@ -32,10 +32,13 @@ class CodePolicy:
     """What code blocks may do, from the integration options (default: nothing runs).
 
     ``code``: Python code blocks may run at all; ``imports``: they may use ``import`` and
-    dunder attributes (the code then runs with the full rights of Home Assistant)."""
+    dunder attributes (the code then runs with the full rights of Home Assistant);
+    ``sandbox``: backtest/simulation: ``socket`` is a dummy that sends nothing and only
+    modules without side effects can be imported."""
 
     code: bool = False
     imports: bool = False
+    sandbox: bool = False
 
 
 def default_for(port_type: PortType) -> Value:

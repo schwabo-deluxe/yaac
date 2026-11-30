@@ -506,7 +506,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         '"Allow Python code blocks" is on; import needs "Allow imports in Python blocks". '
         "Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), "
         "100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. "
-        "The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant.",
+        "The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant. "
+        "In a backtest or simulation socket is a dummy that sends nothing, only modules without "
+        "side effects can be imported and no file can be opened.",
         "ports": {
             "code": "The Python program",
             "ports": "Inputs and outputs: name, type and (inputs) what an invalid value does",

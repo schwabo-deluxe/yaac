@@ -857,3 +857,30 @@ def test_code_as_list_of_lines_is_joined() -> None:
     assert out["blocks"][0]["params"]["code"] == "# head\ny = x\n"
     assert out["blocks"][1] == data["blocks"][1]
     assert data["blocks"][0]["params"]["code"] == ["# head", "y = x", ""]  # input untouched
+
+
+def test_replay_sandbox_socket_is_a_dummy_and_other_imports_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import socket
+
+    def boom(*args: Any) -> None:
+        raise AssertionError("a backtest must not open a real socket")
+
+    monkeypatch.setattr(socket, "socket", boom)
+    code = (
+        "import json, socket\n"
+        "with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:\n"
+        "    n = s.sendto(json.dumps({'x': 1}).encode(), ('10.0.0.1', 4003))\n"
+    )
+    q = Plan.from_dict(
+        {"id": "q", "blocks": [{"id": "c", "type": "PY", "params": py(code, [], ["n:INT"])}]}
+    )
+    r = replay(q, {}, 0, 60, IMPORTS)
+    assert r.error is None and r.status["c"] == "ok"
+    assert r.series["c.n"] == [(0, 8)]  # "sent" by the dummy
+    for bad in ("import urllib.request", "import subprocess", "open('x', 'w')"):
+        b = Plan.from_dict(
+            {"id": "b", "blocks": [{"id": "c", "type": "PY", "params": py(bad, [], [])}]}
+        )
+        assert replay(b, {}, 0, 60, IMPORTS).status["c"] == "error", bad

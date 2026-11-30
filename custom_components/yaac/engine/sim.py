@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import bisect
 import copy
+import dataclasses
 import random
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -155,6 +156,8 @@ class SimSession:
         self._started_exec = 0
         self._started_wall = 0.0
         self._closed = False
+        if policy is not None:  # code may not reach outside: socket is a dummy (no UDP to a lamp)
+            policy = dataclasses.replace(policy, sandbox=True)
         self.rt = Runtime(plan, self.clock, on_output=self._on_output, policy=policy)
         self.rt.measure = False  # no compute-time statistics in a simulation
         self._gates: dict[str, OutputGate] = {}

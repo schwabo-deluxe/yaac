@@ -497,7 +497,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         '"Python-Code-Bausteine erlauben" an ist; import braucht "Importe in Python-Bausteinen erlauben". '
         "Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), "
         "100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. "
-        "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant.",
+        "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. "
+        "Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module "
+        "ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
         "ports": {
             "code": "Das Python-Programm",
             "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",

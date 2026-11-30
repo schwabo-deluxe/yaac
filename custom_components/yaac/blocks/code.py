@@ -82,6 +82,93 @@ SAFE_BUILTINS = (
     "NameError NotImplementedError OverflowError RecursionError RuntimeError StopIteration "
     "TypeError ValueError ZeroDivisionError ArithmeticError NotImplemented Ellipsis"
 ).split()
+#: modules code may import in a backtest or simulation (no side effects outside the block);
+#: ``socket`` is replaced by a dummy, everything else is refused there
+SIM_MODULES = frozenset(
+    "array base64 binascii bisect calendar cmath collections colorsys copy dataclasses datetime "
+    "decimal enum fractions functools hashlib heapq hmac itertools json math operator random re "
+    "statistics string struct textwrap time typing uuid zlib zoneinfo".split()
+)
+
+
+class _SimSocket:
+    """``socket.socket`` in a simulation: every call works, nothing is sent or received."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def __enter__(self) -> _SimSocket:
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        return None
+
+    def send(self, data: bytes, *args: Any) -> int:
+        return len(data)
+
+    sendall = send
+
+    def sendto(self, data: bytes, *args: Any) -> int:
+        return len(data)
+
+    def recv(self, *args: Any) -> bytes:
+        return b""
+
+    def recvfrom(self, *args: Any) -> tuple[bytes, tuple[str, int]]:
+        return b"", ("0.0.0.0", 0)
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        return lambda *args, **kwargs: None  # connect, bind, settimeout, setsockopt, close, ...
+
+
+def _sim_socket_module() -> Any:
+    import socket as real
+    import types
+
+    mod = types.ModuleType("socket", "Simulation dummy: sends nothing.")
+    for name in dir(real):
+        if name.isupper() or name in ("error", "timeout", "gaierror", "herror"):
+            setattr(mod, name, getattr(real, name))
+    mod.socket = _SimSocket  # type: ignore[attr-defined]
+    mod.create_connection = lambda *a, **k: _SimSocket()  # type: ignore[attr-defined]
+    mod.gethostbyname = lambda host: "0.0.0.0"  # type: ignore[attr-defined]
+    mod.gethostname = lambda: "simulation"  # type: ignore[attr-defined]
+    return mod
+
+
+_SIM_SOCKET: Any = None
+
+
+def _sim_import(
+    name: str, globals: Any = None, locals: Any = None, fromlist: Any = (), level: int = 0
+) -> Any:
+    global _SIM_SOCKET
+    root = name.split(".")[0]
+    if root == "socket" and level == 0:
+        if _SIM_SOCKET is None:
+            _SIM_SOCKET = _sim_socket_module()
+        return _SIM_SOCKET
+    if root not in SIM_MODULES or level:
+        raise ImportError(
+            f"import {name!r} is not available in a backtest or simulation "
+            "(only socket as a dummy and modules without side effects)"
+        )
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+def _sim_builtins() -> dict[str, Any]:
+    """Full builtins for code with the import option, but imports go through the simulation
+    filter and files cannot be opened."""
+    b = dict(builtins.__dict__)
+    b["__import__"] = _sim_import
+
+    def no_open(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("files cannot be opened in a backtest or simulation")
+
+    b["open"] = no_open
+    return b
+
+
 #: attributes that lead from an object to frames and with them to everything else
 FRAME_ATTRS = frozenset(
     {
@@ -571,7 +658,11 @@ class PY(Block):
             self.schedule(max(float(seconds), MIN_WAKE))
 
         g: dict[str, Any] = {
-            "__builtins__": dict(builtins.__dict__) if self.policy.imports else dict(_SAFE),
+            "__builtins__": _sim_builtins()
+            if self.policy.imports and self.policy.sandbox
+            else dict(builtins.__dict__)
+            if self.policy.imports
+            else dict(_SAFE),
             "__name__": "yaac_py",
             _TICK: tick,
             _CHECK: check,
