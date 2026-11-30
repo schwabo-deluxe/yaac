@@ -22,6 +22,22 @@ import { icon } from "../icons";
 import { badge, isInstance } from "../model/block-types";
 import { entryOf } from "../model/code-block";
 import { isSimInput } from "../model/sim";
+import { fitMinScale } from "../model/mobile";
+import { canvasMenu, DoubleTap, LONG_PRESS_MS, moved, SNAP_MOUSE_PX, SNAP_TOUCH_PX, TouchTracker, type CanvasAction, type CanvasMenuItem, type Pt } from "../model/touch";
+import { portType } from "../model/wiring";
+
+/** A finger (or the mouse) is down: long press and tap detection. */
+interface Press {
+  id: number;
+  start: Pt;
+  target: Target;
+  touch: boolean;
+  path: EventTarget[];
+  moved: boolean;
+  timer: number;
+}
+
+const coarse = () => !!window.matchMedia?.("(pointer: coarse)").matches;
 
 export const DRAG_MIME = "application/x-yaac-block";
 export const SNIPPET_MIME = "application/x-yaac-snippet";
@@ -40,6 +56,8 @@ export class YaacCanvas extends LitElement {
   @property({ type: Boolean }) sim = false;
   /** Inputs (``"<block>.<port>"``) fed from outside the shown sheet: no constant shown. */
   @property({ attribute: false }) fed: Set<string> = new Set();
+  /** View only (edit lock on touch devices): taps select, drags pan, nothing moves by accident. */
+  @property({ type: Boolean }) locked = false;
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
@@ -47,6 +65,12 @@ export class YaacCanvas extends LitElement {
 
   private unsub?: () => void;
   private frame = 0;
+  /**
+   * The view when a pinch started. While pinching, the sheet is drawn at this view and only a CSS
+   * transform follows the fingers: a zoom change makes the browser lay out all SVG text again,
+   * far too slow per frame on a phone with a big plan. The real view is drawn when the pinch ends.
+   */
+  private pinchFrom: { x: number; y: number; scale: number; transform: string } | null = null;
   private spaceDown = false;
   private pointerId: number | null = null;
   /** Keep the plan fitted while the size settles (HA layout), until the user moves the view. */
@@ -55,6 +79,20 @@ export class YaacCanvas extends LitElement {
     if (this.autoFit) this.fitNow();
   });
   private lastPortClick: { key: string; t: number } | null = null;
+  /** Fingers on the canvas (pinch), the current press (long press, tap) and double taps on the canvas. */
+  private touch = new TouchTracker();
+  private press: Press | null = null;
+  private dblTap = new DoubleTap();
+  /** The last fit cut the plan (readable zoom); pressing fit again shows the whole plan. */
+  private fitCut = false;
+  private fitWhole = false;
+  /** Long-press menu (touch has no right click and no keyboard). */
+  @state() private menu: { x: number; y: number; target: Target; items: CanvasMenuItem[]; ready: number } | null = null;
+  /** Tooltip shown on a tap (touch has no hover). */
+  @state() private tip: { x: number; y: number; text: string } | null = null;
+  private tipTimer = 0;
+  /** "Select area" from the menu: the next one-finger drag on the canvas draws a marquee instead of panning. */
+  @state() private marqueeNext = false;
   /** Inline editor for the constant of an unwired numeric input. */
   @state() private constEdit: { id: string; port: string; text: string; error: boolean } | null = null;
   /** Ticks every second while timers run online (countdown). */
@@ -65,7 +103,7 @@ export class YaacCanvas extends LitElement {
     /* Colors come from theme tokens (theme.ts) set on the panel host. */
     :host { display: block; position: relative; overflow: hidden; outline: none; touch-action: none;
       background: var(--yaac-bg); }
-    svg.canvas { width: 100%; height: 100%; display: block; user-select: none; }
+    svg.canvas { width: 100%; height: 100%; display: block; user-select: none; transform-origin: 0 0; }
     :host(.panning) svg.canvas, :host(.space) svg.canvas { cursor: grab; }
     :host(.panning) svg.canvas { cursor: grabbing; }
     .grid-dot { fill: var(--yaac-grid); }
@@ -258,6 +296,33 @@ export class YaacCanvas extends LitElement {
     .qa-item small { color: var(--yaac-muted); }
     .qa-none { padding: 4px 6px; color: var(--yaac-muted); }
     .empty b { display: block; color: var(--yaac-text); font-size: 16px; margin-bottom: 4px; }
+    .info { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box;
+      padding: 6px 12px; border-radius: 10px; font: 12px var(--yaac-font, system-ui, sans-serif); color: #fff; text-align: center;
+      background: var(--yaac-accent); box-shadow: 0 4px 12px var(--yaac-shadow); pointer-events: none; }
+    .armed { fill: none; stroke: var(--yaac-accent); stroke-width: 2.5; pointer-events: none; animation: yaac-pulse 1s ease-in-out infinite alternate; }
+    @keyframes yaac-pulse { to { stroke-opacity: 0.35; } }
+    .cm-back { position: absolute; inset: 0; z-index: 4; }
+    .cmenu { position: absolute; z-index: 5; min-width: 200px; padding: 4px; border-radius: 12px; display: flex; flex-direction: column;
+      background: var(--yaac-surface); box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
+      font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+    .cmenu button { all: unset; box-sizing: border-box; padding: 10px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+    .cmenu button:hover:not([disabled]) { background: var(--yaac-surface-hover); }
+    .cmenu button[disabled] { opacity: 0.4; cursor: default; }
+    .cmenu button.danger { color: var(--yaac-error); }
+    .tip { position: absolute; z-index: 4; max-width: min(320px, calc(100% - 24px)); padding: 8px 10px; border-radius: 10px; white-space: pre-line;
+      font: 12.5px/1.4 var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface);
+      box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); pointer-events: none; }
+    /* touch: bigger invisible hit areas (screen pixels at any zoom), bigger controls */
+    @media (pointer: coarse) {
+      .port .hit, .junction .hit, .bus-grip .hit { stroke: transparent; stroke-width: 14px; vector-effect: non-scaling-stroke; }
+      .wire-hit { stroke-width: 22px; vector-effect: non-scaling-stroke; }
+      .zoom button { width: 40px; height: 40px; }
+      .force-pop { flex-wrap: wrap; max-width: calc(100% - 24px); }
+      .force-pop input, .quick-add input { font-size: 16px; }
+      .force-pop button { padding: 8px 12px; }
+      .qa-item { padding: 9px 6px; }
+      .quick-add { width: min(280px, calc(100% - 16px)); }
+    }
   `;
 
   connectedCallback(): void {
@@ -301,6 +366,7 @@ export class YaacCanvas extends LitElement {
 
   /** Coalesce editor changes into one render per animation frame. */
   private schedule(): void {
+    if (this.pinchFrom) return this.pinchPreview();
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
@@ -344,7 +410,26 @@ export class YaacCanvas extends LitElement {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    if (!this.editor || this.pointerId !== null) return;
+    if (!this.editor) return;
+    const touch = e.pointerType === "touch";
+    this.menu = null;
+    this.tip = null;
+    if (touch) {
+      e.preventDefault();
+      if (this.touch.down(e.pointerId, this.local(e))) {
+        // second finger: pinch zoom, the one-finger gesture is dropped
+        this.autoFit = false;
+        this.endPress();
+        if (this.pointerId !== null) {
+          this.pointerId = null;
+          this.classList.remove("panning");
+          this.editor.cancelGesture();
+        }
+        return;
+      }
+      if (this.touch.count > 1) return;
+    }
+    if (this.pointerId !== null) return;
     this.autoFit = false;
     if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
@@ -352,6 +437,17 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     let target = this.targetOf(e);
+    this.editor.tapWiring = touch;
+    this.editor.snapPx = touch ? SNAP_TOUCH_PX : SNAP_MOUSE_PX;
+    const at = this.local(e);
+    this.startPress(e, target, at, touch);
+    // double tap on the empty canvas zooms in (touch has no wheel)
+    if (touch && target.kind === "canvas" && !this.marqueeNext && this.dblTap.hit("canvas", at, performance.now())) {
+      this.pointerId = null;
+      this.endPress();
+      this.editor.zoomBy(2, at);
+      return;
+    }
     if (target.kind === "collapse" && e.button === 0 && !this.live) {
       this.pointerId = null;
       this.editor.toggleCollapse(target.id);
@@ -362,7 +458,7 @@ export class YaacCanvas extends LitElement {
       this.dispatchEvent(new CustomEvent("yaac-ref-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
       return;
     }
-    if (this.live) {
+    if (this.live || this.locked) {
       this.forceEdit = null;
       if (this.pick && target.kind === "port" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;
@@ -371,13 +467,14 @@ export class YaacCanvas extends LitElement {
         return;
       }
       if (this.readonly && (target.kind === "port" || target.kind === "const")) target = { kind: "canvas" };
-      if (target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
+      if (this.live && target.kind === "port" && target.dir === "out" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;
+        this.endPress();
         this.openForce(target.id, target.port);
         return;
       }
       if (this.constEdit) this.commitConst();
-      if (target.kind === "const" && e.button === 0 && !this.spaceDown) {
+      if (this.live && target.kind === "const" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;
         this.startConstEdit(target.id, target.port);
         return;
@@ -388,8 +485,9 @@ export class YaacCanvas extends LitElement {
         if (this.lastPortClick?.key === key && now - this.lastPortClick.t < 400) {
           this.lastPortClick = null;
           this.pointerId = null;
+          this.endPress();
           // an instance opens its inside (live values of its blocks)
-          if (isInstance(this.editor.model.block(target.id)?.type ?? ""))
+          if (this.live && isInstance(this.editor.model.block(target.id)?.type ?? ""))
             this.dispatchEvent(new CustomEvent("yaac-drill", { detail: { id: target.id }, bubbles: true, composed: true }));
           else if (!this.readonly) this.requestEdit(target.id);
           return;
@@ -399,6 +497,7 @@ export class YaacCanvas extends LitElement {
         // simulation: a click on an input block opens its value editor
         if (this.sim && !this.readonly && isSimInput(this.editor.model.block(target.id)?.type)) {
           this.pointerId = null;
+          this.endPress();
           this.openForce(target.id, "OUT");
           return;
         }
@@ -422,6 +521,7 @@ export class YaacCanvas extends LitElement {
       if (this.lastPortClick?.key === key && now - this.lastPortClick.t < 400) {
         this.lastPortClick = null;
         this.pointerId = null;
+        this.endPress();
         if (target.kind === "port") this.editor.toggleNegation(target.id, target.port);
         else if (target.kind === "junction" || target.kind === "busgrip") this.editor.resetBus(target.net);
         else if (target.kind === "lanegrip") this.editor.resetLane(target.key);
@@ -434,30 +534,193 @@ export class YaacCanvas extends LitElement {
     }
     if (target.kind === "inputs" && e.button === 0 && !this.spaceDown) {
       this.pointerId = null;
+      this.endPress();
       this.editor.pointerDown(target, this.local(e));
       return;
     }
     if (target.kind === "const" && e.button === 0 && !this.spaceDown) {
       this.pointerId = null;
+      this.endPress();
       this.editor.pointerDown(target, this.local(e));
       this.startConstEdit(target.id, target.port);
       return;
     }
-    const pan = e.button === 1 || this.spaceDown;
+    // a finger on the empty canvas pans (the marquee is in the long-press menu)
+    const pan = e.button === 1 || this.spaceDown || (touch && target.kind === "canvas" && !this.marqueeNext);
+    if (target.kind === "canvas") this.marqueeNext = false;
     this.classList.toggle("panning", pan);
     this.editor.pointerDown(target, this.local(e), { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pan });
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    if (e.pointerId === this.pointerId) this.editor?.pointerMove(this.local(e), { alt: e.altKey });
+    const p = this.local(e);
+    if (e.pointerType === "touch") {
+      const step = this.touch.move(e.pointerId, p);
+      if (step) {
+        const vp = this.editor?.viewport;
+        if (vp && !this.pinchFrom) this.pinchFrom = { x: vp.x, y: vp.y, scale: vp.scale, transform: vp.transform };
+        this.editor?.pinch(step.center, step.factor, step.dx, step.dy);
+        return;
+      }
+      if (this.touch.blocked) return;
+    }
+    if (e.pointerId !== this.pointerId) return;
+    const pr = this.press;
+    if (pr && !pr.moved) {
+      // a finger trembles: no drag before it really moves (taps stay taps)
+      if (pr.touch && !moved(pr.start, p)) return;
+      pr.moved = moved(pr.start, p, 3);
+      if (pr.moved) clearTimeout(pr.timer);
+    }
+    this.editor?.pointerMove(p, { alt: e.altKey });
   };
 
+  /** Pinch in progress: the drawn sheet (at the start view) is moved and scaled onto the current view. */
+  private pinchPreview(): void {
+    const from = this.pinchFrom!;
+    const vp = this.editor!.viewport;
+    const k = vp.scale / from.scale;
+    const svg = this.shadowRoot?.querySelector<SVGSVGElement>("svg.canvas");
+    if (!svg) return;
+    svg.style.willChange = "transform";
+    svg.style.transform = `translate(${vp.x - from.x * k}px, ${vp.y - from.y * k}px) scale(${k})`;
+  }
+
+  private pinchEnd(): void {
+    this.pinchFrom = null;
+    const svg = this.shadowRoot?.querySelector<SVGSVGElement>("svg.canvas");
+    if (svg) svg.style.transform = svg.style.willChange = "";
+    this.requestUpdate();
+  }
+
   private onPointerUp = (e: PointerEvent) => {
+    if (e.pointerType === "touch") {
+      this.touch.up(e.pointerId);
+      if (this.pinchFrom && !this.touch.pinching) this.pinchEnd();
+    }
+    if (this.menu && this.menu.ready === Infinity) this.menu.ready = performance.now() + 350;
     if (e.pointerId !== this.pointerId) return;
     this.pointerId = null;
+    const pr = this.press;
+    this.endPress();
     this.classList.remove("panning");
     this.editor?.pointerUp();
+    if (pr?.touch && !pr.moved && e.type === "pointerup") this.showTip(pr);
   };
+
+  private startPress(e: PointerEvent, target: Target, at: Pt, touch: boolean): void {
+    this.endPress();
+    const pr: Press = { id: e.pointerId, start: at, target, touch, path: e.composedPath(), moved: false, timer: 0 };
+    if (touch && !this.live && !this.locked && e.button === 0) pr.timer = window.setTimeout(() => this.longPress(pr), LONG_PRESS_MS);
+    this.press = pr;
+  }
+
+  private endPress(): void {
+    if (this.press) clearTimeout(this.press.timer);
+    this.press = null;
+  }
+
+  /** Held without moving: the gesture is dropped and the menu for the thing under the finger opens. */
+  private longPress(pr: Press): void {
+    const ed = this.editor;
+    if (!ed || this.press !== pr || pr.moved || this.pointerId !== pr.id) return;
+    this.pointerId = null;
+    this.press = null;
+    this.classList.remove("panning");
+    ed.cancelGesture();
+    ed.disarm();
+    let tg = pr.target;
+    if (tg.kind === "const" || tg.kind === "inputs" || tg.kind === "refjump" || tg.kind === "frameresize") tg = { kind: "block", id: tg.id };
+    const mt =
+      tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id) }
+      : tg.kind === "wire" ? { kind: "wire" as const }
+      : tg.kind === "port" ? { kind: "port" as const, dir: tg.dir, bool: tg.dir === "out" || portType(ed.model, ...this.real(tg), "in") === "BOOL" }
+      : tg.kind === "canvas" ? { kind: "canvas" as const } : null;
+    if (!mt) return;
+    navigator.vibrate?.(15);
+    const items = canvasMenu(mt, ed.selection.size, !!this.memo);
+    const x = Math.max(8, Math.min(pr.start.x, this.clientWidth - 216));
+    const y = Math.max(8, Math.min(pr.start.y, this.clientHeight - items.length * 42 - 16));
+    // the finger is still on the screen: the click its lift may cause must not pick the item under it
+    this.menu = { x, y, target: tg, items, ready: Infinity };
+  }
+
+  private real(tg: Extract<Target, { kind: "port" }>): [string, string] {
+    const r = this.editor!.realPort(tg.id, tg.port, tg.dir);
+    return [r.id, r.port];
+  }
+
+  private menuAction(a: CanvasAction, tg: Target): void {
+    const ed = this.editor;
+    this.menu = null;
+    if (!ed) return;
+    const own = () => {
+      if (tg.kind === "block" && !ed.selection.has(tg.id)) ed.viewSelect(tg.id);
+    };
+    if (a === "edit" && tg.kind === "block") this.requestEdit(tg.id);
+    else if (a === "toggleSelect" && tg.kind === "block") ed.viewSelect(tg.id, true);
+    else if (a === "copy") {
+      own();
+      this.copy(false);
+    } else if (a === "duplicate") {
+      own();
+      const data = ed.copySelection();
+      if (data) ed.paste(data);
+    } else if (a === "delete") {
+      own();
+      ed.deleteSelection();
+    } else if (a === "deleteWire" && tg.kind === "wire") ed.deleteWire(tg.key);
+    else if (a === "negate" && tg.kind === "port") ed.toggleNegation(...this.real(tg));
+    else if (a === "next" && tg.kind === "port") ed.offerPort(...this.real(tg));
+    else if (a === "paste") this.pasteClip();
+    else if (a === "selectAll") ed.selectAll();
+    else if (a === "marquee") this.marqueeNext = true;
+    else if (a === "arrange") this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
+    else if (a === "fit") this.fit();
+    this.focus();
+  }
+
+  private renderMenu() {
+    const m = this.menu;
+    if (!m) return "";
+    const stop = (e: Event) => e.stopPropagation();
+    return html`<div class="cm-back" @pointerdown=${(e: Event) => {
+        e.stopPropagation();
+        this.menu = null;
+      }}></div>
+      <div class="cmenu" role="menu" style="left:${m.x}px;top:${m.y}px" @pointerdown=${stop}>
+        ${m.items.map((i) => html`<button role="menuitem" class=${i.danger ? "danger" : ""} ?disabled=${i.disabled}
+          @click=${() => performance.now() > m.ready && this.menuAction(i.action, m.target)}>${t(i.label)}</button>`)}
+      </div>`;
+  }
+
+  /** Touch has no hover: a tap shows the tooltip of what was tapped (wires always, everything when only viewing). */
+  private showTip(pr: Press): void {
+    if (pr.target.kind === "canvas") return;
+    if (!this.live && !this.locked && pr.target.kind !== "wire" && pr.target.kind !== "junction") return;
+    let text = "";
+    for (const el of pr.path) {
+      if (el === this) break;
+      const title = el instanceof SVGElement ? el.querySelector(":scope > title") : null;
+      if (title?.textContent?.trim()) {
+        text = title.textContent.trim();
+        break;
+      }
+    }
+    if (!text) return;
+    const x = Math.max(8, Math.min(pr.start.x - 40, this.clientWidth - 330));
+    const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - 90) : pr.start.y + 24;
+    this.tip = { x, y, text };
+    clearTimeout(this.tipTimer);
+    this.tipTimer = window.setTimeout(() => (this.tip = null), 4000);
+  }
+
+  /** Insert a block in the middle of the view (library tap on a touch device). */
+  insertAtCenter(type: string): void {
+    if (!this.editor || this.live) return;
+    this.editor.addBlock(type, { x: this.clientWidth / 2, y: this.clientHeight / 2 });
+    this.focus();
+  }
 
   private onWheel = (e: WheelEvent) => {
     if (!this.editor) return;
@@ -519,16 +782,9 @@ export class YaacCanvas extends LitElement {
     } else if (mod && k === "z" && !e.shiftKey) ed.undo();
     else if (mod && (k === "y" || (k === "z" && e.shiftKey))) ed.redo();
     else if (mod && k === "a") ed.selectAll();
-    else if (mod && (k === "c" || k === "x")) {
-      const data = k === "c" ? ed.copySelection() : ed.cutSelection();
-      if (data) void navigator.clipboard?.writeText(JSON.stringify(data)).catch(() => undefined);
-      this.memo = data ? JSON.stringify(data) : this.memo;
-    } else if (mod && k === "v") {
-      const fallback = this.memo;
-      void (navigator.clipboard?.readText() ?? Promise.reject())
-        .then((t) => ed.paste(t) || (fallback ? ed.paste(fallback) : false))
-        .catch(() => fallback && ed.paste(fallback));
-    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !ed.selection.size && ed.busHandle()) {
+    else if (mod && (k === "c" || k === "x")) this.copy(k === "x");
+    else if (mod && k === "v") this.pasteClip();
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !ed.selection.size && ed.busHandle()) {
       ed.shiftBus((e.key === "ArrowLeft" ? -1 : 1) * GRID * (e.shiftKey ? 5 : 1));
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !mod && !ed.selection.size && ed.laneHandle()) {
       ed.shiftLane((e.key === "ArrowUp" ? -1 : 1) * GRID * (e.shiftKey ? 5 : 1));
@@ -536,7 +792,7 @@ export class YaacCanvas extends LitElement {
       const step = e.shiftKey ? 5 : 1;
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]!;
       ed.nudge(d[0] * step, d[1] * step);
-    } else if (k === "f" && !mod) this.fit();
+    } else if (k === "f" && !mod) this.fit(true);
     else if (k === "a" && !mod && !this.live) this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
     else if (e.key === "Enter" && e.shiftKey && ed.singleBlock) ed.openQuickAdd(ed.singleBlock);
     else if (e.key === "Enter" && ed.singleBlock) this.requestEdit(ed.singleBlock);
@@ -546,6 +802,21 @@ export class YaacCanvas extends LitElement {
 
   /** In-page clipboard fallback when the async clipboard API is unavailable (http, permissions). */
   private memo: string | null = null;
+
+  private copy(cut: boolean): void {
+    const ed = this.editor!;
+    const data = cut ? ed.cutSelection() : ed.copySelection();
+    if (data) void navigator.clipboard?.writeText(JSON.stringify(data)).catch(() => undefined);
+    this.memo = data ? JSON.stringify(data) : this.memo;
+  }
+
+  private pasteClip(): void {
+    const ed = this.editor!;
+    const fallback = this.memo;
+    void (navigator.clipboard?.readText() ?? Promise.reject())
+      .then((t) => ed.paste(t) || (fallback ? ed.paste(fallback) : false))
+      .catch(() => fallback && ed.paste(fallback));
+  }
 
   private onKeyUp = (e: KeyboardEvent) => {
     if (e.key === " ") {
@@ -639,7 +910,7 @@ export class YaacCanvas extends LitElement {
     const s = ed!.viewport.toScreen({ x: p.x + (b.neg?.includes(ce.port) ? -11 : -7), y: p.y });
     const h = Math.max(18, Math.round(16 * sc));
     const w = Math.max(56, Math.round(64 * sc));
-    const style = `left:${s.x - w}px;top:${s.y - h / 2}px;width:${w}px;height:${h}px;font-size:${Math.max(11, 10 * sc)}px`;
+    const style = `left:${s.x - w}px;top:${s.y - h / 2}px;width:${w}px;height:${h}px;font-size:${Math.max(coarse() ? 16 : 11, 10 * sc)}px`;
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" class="const-edit ${ce.error ? "error" : ""}" style=${style}
       title=${t("Constant {port}: empty = default, Enter applies, Esc cancels", { port: ce.port })} .value=${ce.text}
       @input=${(e: Event) => (this.constEdit = { ...ce, text: (e.target as HTMLInputElement).value, error: false })}
@@ -655,8 +926,13 @@ export class YaacCanvas extends LitElement {
       @pointerdown=${(e: Event) => e.stopPropagation()} />`;
   }
 
-  /** Fit the plan into view; refits on resize until the user pans or zooms. */
-  fit(): void {
+  /**
+   * Fit the plan into view; refits on resize until the user pans or zooms. On a small screen a big
+   * plan is shown at a readable zoom from its top-left corner; ``toggle`` (fit button, F) pressed
+   * again without moving the view switches to the whole plan and back.
+   */
+  fit(toggle = false): void {
+    this.fitWhole = toggle && this.autoFit && this.fitCut ? !this.fitWhole : false;
     this.autoFit = true;
     this.fitNow();
   }
@@ -664,7 +940,8 @@ export class YaacCanvas extends LitElement {
   private fitNow(): void {
     const r = this.getBoundingClientRect();
     if (r.width < 50 || r.height < 50) return; // not laid out yet, the observer retries
-    this.editor?.fit(r.width, r.height);
+    const cut = this.editor?.fit(r.width, r.height, this.fitWhole ? 0 : fitMinScale(r.width, r.height));
+    this.fitCut = !!cut || this.fitWhole;
   }
 
   private openForce(id: string, port: string): void {
@@ -1002,7 +1279,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
   render() {
     const ed = this.editor;
     if (!ed) return html``;
-    const v = ed.viewport;
+    const v = this.pinchFrom ?? ed.viewport;
     const drag = ed.dragOffset;
     const marquee = ed.marquee;
     const g = GRID * 2 * v.scale;
@@ -1060,6 +1337,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
               </g>`
             : ""}
           ${preview ? this.renderPreview(preview, v.scale) : ""}
+          ${ed.armed ? svg`<circle class="armed" cx=${ed.armed.x} cy=${ed.armed.y} r=${11 / Math.min(v.scale, 1.5)}></circle>` : ""}
           ${marquee
             ? svg`<rect class="marquee" x=${marquee.x} y=${marquee.y} width=${marquee.w} height=${marquee.h}
                    stroke-width=${1 / v.scale}></rect>`
@@ -1069,15 +1347,25 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       ${ed.blocks.length
         ? ""
         : html`<div class="empty"><div><b>${t("Empty plan")}</b>${t("Drag blocks here from the library")}</div></div>`}
-      ${ed.hint ? html`<div class="hint">${ed.hint}</div>` : ""}
+      ${ed.hint
+        ? html`<div class="hint">${ed.hint}</div>`
+        : ed.armed && !this.live
+          ? html`<div class="info">${ed.armed.dir === "out"
+              ? t("Tap an input to connect · tap the output again: next block")
+              : t("Tap an output to connect")}</div>`
+          : this.marqueeNext
+            ? html`<div class="info">${t("Drag over the blocks to select them")}</div>`
+            : ""}
       ${this.renderConstEdit()}
       ${this.live ? this.renderForcePop() : this.renderQuickAdd()}
+      ${this.renderMenu()}
+      ${this.tip ? html`<div class="tip" style="left:${this.tip.x}px;top:${this.tip.y}px">${this.tip.text}</div>` : ""}
       <div class="zoom">
         <button title=${t("Zoom out")} @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
-        <span class="pct">${Math.round(v.scale * 100)} %</span>
+        <span class="pct">${Math.round(ed.viewport.scale * 100)} %</span>
         <button title=${t("Zoom in")} @click=${() => this.zoomStep(1.25)}>${icon("plus", 16)}</button>
         <span class="sep"></span>
-        <button title=${t("Fit (F)")} @click=${() => this.fit()}>${icon("fit", 16)}</button>
+        <button title=${t("Fit (F) – again: whole plan or readable")} @click=${() => this.fit(true)}>${icon("fit", 16)}</button>
       </div>`;
   }
 

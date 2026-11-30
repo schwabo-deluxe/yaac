@@ -41,6 +41,7 @@ export class YaacDialogBase extends LitElement {
   /** Header pointerdown starts moving the card (not on buttons). */
   protected onHeaderDown = (e: PointerEvent) => {
     if ((e.target as Element).closest("button") || e.button !== 0) return;
+    if (window.matchMedia?.("(max-width: 600px)").matches) return; // full-screen on phones
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     this.drag = { x: e.clientX, y: e.clientY, dx: this.dx, dy: this.dy };

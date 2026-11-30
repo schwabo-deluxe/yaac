@@ -101,4 +101,22 @@ export const dialogStyles = css`
   .confirm-card { width: min(440px, calc(100% - 32px)); padding: 16px 20px 0; border-radius: 14px; background: var(--yaac-surface);
     box-shadow: 0 12px 40px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); font-size: 13px; line-height: 1.45; }
   .confirm-card footer { padding: 12px 0 16px; border: none; }
+  /* phones: full-screen sheet above the on-screen keyboard (--yaac-kb, set by the panel), no dragging;
+     16 px inputs (smaller ones make iOS zoom into the page on focus) */
+  @media (max-width: 600px) {
+    :host { align-items: stretch; }
+    .card, :host .card { width: 100%; max-width: none; height: calc(100% - var(--yaac-kb, 0px)); max-height: none;
+      border-radius: 0; transform: none !important; box-shadow: none; }
+    header { cursor: default; padding: 12px 16px 10px; }
+    .body { padding: 12px 16px; }
+    .row { grid-template-columns: 1fr; gap: 4px; }
+    .row > label { padding-top: 0; }
+    footer { flex-wrap: wrap; padding: 10px 16px 12px; }
+    footer button { height: 40px; }
+  }
+  @media (pointer: coarse) {
+    input[type="text"], input:not([type]), input[type="number"], input[type="search"], select, textarea { font-size: 16px; }
+    input[type="text"], select { height: 40px; }
+    button { min-height: 36px; }
+  }
 `;

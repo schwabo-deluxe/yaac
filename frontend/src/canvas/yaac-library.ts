@@ -64,6 +64,8 @@ export class YaacLibrary extends LitElement {
   @state() private filter = "";
   /** Collapsed to a narrow strip (remembered in the browser). */
   @property({ type: Boolean, reflect: true }) closed = localStorage.getItem("yaac-lib") === "0";
+  /** Shown as a drawer (phones): a tap on a block inserts it in the middle of the view, no drag and drop. */
+  @property({ type: Boolean, reflect: true }) drawer = false;
 
   private toggleOpen(): void {
     this.closed = !this.closed;
@@ -115,6 +117,11 @@ export class YaacLibrary extends LitElement {
     .item:hover .del { opacity: 1; }
     .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
     .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
+    :host([drawer]) .item { padding: 9px 6px; cursor: pointer; }
+    :host([drawer]) .item .del { opacity: 1; padding: 4px 10px; }
+    :host([drawer]) .fold-btn { height: 36px; min-width: 36px; }
+    :host([drawer]) h4.fold { padding: 6px 0; }
+    @media (pointer: coarse) { input { font-size: 16px; } }
   `;
 
   private toggle(cat: string): void {
@@ -125,7 +132,7 @@ export class YaacLibrary extends LitElement {
 
   /** Library row of a snippet; shipped templates cannot be deleted. */
   private snippetItem(s: SnippetData) {
-    return html`<div class="item snip" draggable="true"
+    return html`<div class="item snip" draggable=${this.drawer ? "false" : "true"}
         title=${`${s.name}
 ${s.desc ?? ""}
 ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
@@ -146,7 +153,7 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
   }
 
   render() {
-    if (this.closed)
+    if (this.closed && !this.drawer)
       return html`<button class="fold-btn" title=${t("Show blocks")} @click=${() => this.toggleOpen()}>»</button>
         <span class="vlabel" @click=${() => this.toggleOpen()}>${t("Blocks")}</span>`;
     const groups = groupCatalog(this.catalog, this.filter);
@@ -157,7 +164,9 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
         ${icon("search", 16)}
         <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="search" placeholder=${t("Search blocks")} .value=${this.filter}
                @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)} />
-      </label><button class="fold-btn" title=${t("Collapse blocks")} @click=${() => this.toggleOpen()}>«</button></div>
+      </label>${this.drawer
+        ? html`<button class="fold-btn" title=${t("Close")} @click=${() => this.emit("yaac-drawer-close", null)}>✕</button>`
+        : html`<button class="fold-btn" title=${t("Collapse blocks")} @click=${() => this.toggleOpen()}>«</button>`}</div>
       <div class="list">
         ${templates.length
           ? html`<h4 class="fold" @click=${() => this.toggle("templates")}>
@@ -177,7 +186,8 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
             </h4>
             ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`
-                <div class="item" draggable="true" title=${`${e.title} (${e.type})\n${e.desc}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
+                <div class="item" draggable=${this.drawer ? "false" : "true"} title=${`${e.title} (${e.type})\n${e.desc}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
+                     @click=${() => this.drawer && this.emit("yaac-block-insert", { type: e.type })}
                      @dblclick=${() => isInstance(e.type) && this.emit("yaac-type-open", { id: e.type.slice(USER_PREFIX.length) })}
                      @dragstart=${(ev: DragEvent) => {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);
