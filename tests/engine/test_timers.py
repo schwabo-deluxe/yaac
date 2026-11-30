@@ -42,3 +42,22 @@ def test_tof_and_tp() -> None:
     assert set(rig.rt.timers()) == {"f"}
     rig.rt.stop()
     assert rig.rt.timers() == {}
+
+
+def test_ton_rest_below_clock_resolution_does_not_spin() -> None:
+    """At epoch times a float step is ~2e-7 s: a wake-up for a smaller rest must still move on
+    (a simulation taking over a running timer from the live plan hung on it)."""
+    from custom_components.yaac.engine.clock import FakeClock
+    from custom_components.yaac.engine.runtime import Runtime
+
+    clock = FakeClock(1_796_057_606.917)
+    rt = Runtime(
+        plan([("i", "IN_BOOL"), ("t", "TON", {"PT": 10})], ["i.OUT>t.IN"]), clock, lambda *_: None
+    )
+    rt.restore({"t": {"running": True, "et": 10 - 1e-7, "pt": 10.0}})
+    rt.start()
+    rt.set_input("i", True)
+    start = rt.executions
+    clock.advance(1)
+    assert rt.get_output("t", "Q") is True
+    assert rt.executions - start < 10

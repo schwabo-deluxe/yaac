@@ -19,6 +19,9 @@ _LOGGER = logging.getLogger(__name__)
 MAX_WAVES = 1000
 #: a wake-up this close to the next cycle is left to the cycle (seconds)
 CYCLE_EPS = 1e-6
+#: shortest wake-up: a block's rest below it (e.g. ``pt - et`` of a timer) wakes after it, since
+#: at epoch times a smaller step is lost in float rounding and the clock would not move on
+MIN_WAKE = 1e-3
 _UNSET: Any = object()
 
 OutputCallback = Callable[[str, Value], None]
@@ -375,6 +378,8 @@ class Runtime:
             old = timers.pop(bid, None)
             if old is not None:
                 old.cancel()
+            if seconds > 0.0:
+                seconds = max(seconds, MIN_WAKE)
             due = clock.now() + max(seconds, 0.0)
             self._due[bid] = due
             nxt = self._next_cycle
