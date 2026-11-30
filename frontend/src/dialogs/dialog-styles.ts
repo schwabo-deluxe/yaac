@@ -55,7 +55,7 @@ export const dialogStyles = css`
   button.primary:hover:not(:disabled) { background: var(--yaac-accent); filter: brightness(1.1); }
   button:disabled { opacity: 0.4; cursor: default; }
   .link { all: unset; cursor: pointer; font-size: 12px; color: var(--yaac-accent); }
-  /* colour mixer (COLOR) */
+  /* colour mixer (COLOR, RGBWW) */
   .mixer { display: flex; flex-direction: column; gap: 8px; }
   .mix-top { display: flex; align-items: center; gap: 8px; }
   .swatch-big { flex: 0 0 72px; height: 34px; border-radius: 8px; border: 1px solid var(--yaac-border); display: flex;
@@ -65,13 +65,16 @@ export const dialogStyles = css`
     background: var(--yaac-surface-2); cursor: pointer; }
   .mix-top input[type="color"]:disabled { opacity: 0.45; cursor: default; }
   .mix-top .hex { flex: 1; font-family: ui-monospace, monospace; }
-  .mix-rows { display: grid; grid-template-columns: 28px 1fr 64px auto; align-items: center; gap: 8px; }
+  .mix-rows { display: grid; grid-template-columns: minmax(28px, max-content) 1fr 64px auto; align-items: center; gap: 8px; }
   .mix-row { display: contents; }
   .mix-row > label { font-size: 13px; font-weight: 600; }
   .mix-row input[type="range"] { width: 100%; margin: 0; accent-color: var(--yaac-accent); }
   .mix-row input.ch-R { accent-color: #e53935; }
   .mix-row input.ch-G { accent-color: #43a047; }
   .mix-row input.ch-B { accent-color: #1e88e5; }
+  .mix-row input.ch-CW { accent-color: #90b4e8; }
+  .mix-row input.ch-WW { accent-color: #f0a830; }
+  .mix-row input.ch-BRI { accent-color: #9e9e9e; }
   .mix-row .num { text-align: right; font-variant-numeric: tabular-nums; }
   .mix-row .help { margin: 0; white-space: nowrap; }
   .mix-row .err { grid-column: 2 / -1; margin-top: 0; }

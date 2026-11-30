@@ -7,7 +7,7 @@ import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
 import { renderBlock, renderFrame, renderSwatch } from "../blocks/block-view";
-import { COLOR, liveChannels, swatchColor, swatchRect } from "../model/color";
+import { liveChannels, mixSpec, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
 import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
@@ -856,7 +856,7 @@ export class YaacCanvas extends LitElement {
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
         })}
         ${b.type === "SEL" || b.type === "SEL_DATA" ? this.renderSelLive(b, entry, live, wired) : ""}
-        ${b.type === COLOR ? this.renderColorLive(b, entry, live) : ""}
+        ${mixSpec(b.type) ? this.renderColorLive(b, entry, live, mixSpec(b.type)!) : ""}
         ${ports(b, entry).filter((p) => p.dir === "in").map((p) => {
           const src = wired.get(`${b.id}.${p.name}`);
           if (!src) return "";
@@ -900,11 +900,15 @@ export class YaacCanvas extends LitElement {
     })}`;
   }
 
-  /** COLOR online (also backtest and simulation): swatch of the output channels RO/GO/BO over the edit-mode one. */
-  private renderColorLive(b: BlockData, entry: CatalogEntry, live: LiveState) {
-    const color = swatchColor(liveChannels((p) => live.value(b.id, p)));
+  /**
+   * COLOR/RGBWW online (also backtest and simulation): swatch of the output channels (RO/GO/BO, RGBWW also
+   * CWO/WWO/BRIO) over the edit-mode one.
+   */
+  private renderColorLive(b: BlockData, entry: CatalogEntry, live: LiveState, spec: MixSpec) {
+    const ch = liveChannels((p) => live.value(b.id, p), spec);
+    const color = swatchColor(ch, spec);
     return svg`<g class="color-live" pointer-events="none">
-      ${renderSwatch(swatchRect(entry), color, "", !color, b.x, b.y)}</g>`;
+      ${renderSwatch(swatchRect(entry), color, "", !color, b.x, b.y, swatchLabel(ch, spec))}</g>`;
   }
 
   /** SEL online: lever of the pictogram points to the selected input, its label lights up green. */

@@ -182,6 +182,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HEX": "Color as text `#rrggbb`",
         },
     },
+    "RGBWW": {
+        "title": "RGBWW light color",
+        "text": "Mixes a light color from red, green, blue, cold white and warm white (0–255 each) plus a brightness in % (0–100), for lights with RGBWW color mode. Unwired channels are constants, set with the color mixer in the properties (picker and hex code for RGB, sliders for every channel); the block shows an approximation of the light as a swatch, online the current one. Channels are clamped and rounded. LIGHT is ready for `light.turn_on` (via `OUT_DATA` or a Python block), HEX is the RGB part as text (`#ff8000`). An invalid channel makes all outputs invalid.",
+        "ports": {
+            "R": "Red 0–255",
+            "G": "Green 0–255",
+            "B": "Blue 0–255",
+            "CW": "Cold white 0–255",
+            "WW": "Warm white 0–255",
+            "BRI": "Brightness 0–100 %",
+            "RO": "Red, clamped to 0–255 and rounded",
+            "GO": "Green, clamped to 0–255 and rounded",
+            "BO": "Blue, clamped to 0–255 and rounded",
+            "CWO": "Cold white, clamped to 0–255 and rounded",
+            "WWO": "Warm white, clamped to 0–255 and rounded",
+            "BRIO": "Brightness, clamped to 0–100 % and rounded",
+            "LIGHT": 'Light data `{"rgbww_color": [r, g, b, cw, ww], "brightness_pct": bri}`',
+            "HEX": "RGB part as text `#rrggbb`",
+        },
+    },
     "IN_REAL": {
         "title": "Number input",
         "text": "Reads a number from an entity (e.g. a temperature). "

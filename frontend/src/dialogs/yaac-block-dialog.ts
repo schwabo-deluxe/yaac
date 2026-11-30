@@ -42,7 +42,25 @@ import {
   type Side,
 } from "../model/code-block";
 import { scalar, type PortMap } from "../model/code-edit";
-import { CHANNELS, COLOR, contrastText, hexToRgb, mixerChannels, parseChannelText, rgbToHex, setChannel, setHex, swatchColor, type Channel, type MixerRaw } from "../model/color";
+import {
+  CHANNELS,
+  channelMax,
+  contrastText,
+  hexToRgb,
+  mixerChannels,
+  mixSpec,
+  parseChannelText,
+  RGBWW,
+  rgbPart,
+  rgbToHex,
+  setChannel,
+  setHex,
+  swatchColor,
+  swatchLabel,
+  type Channel,
+  type MixerRaw,
+  type MixSpec,
+} from "../model/color";
 import type { CodePolicyInfo } from "../api/api";
 import type { YaacCodeEditor } from "./yaac-code-editor";
 import "./yaac-code-editor";
@@ -436,15 +454,20 @@ export class YaacBlockDialog extends YaacDialogBase {
       <div class="help">${t("Hover over the chart: IN → OUT.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
   }
 
-  /** COLOR: picker, hex code and a slider plus number field per channel; all write the raw channel constants. */
-  private renderMixer(err: Map<string, string | undefined>) {
+  /**
+   * COLOR/RGBWW: picker and hex code (R/G/B) and a slider plus number field per channel; all write the raw
+   * channel constants. The big swatch shows the mixed colour (RGBWW: the approximated light).
+   */
+  private renderMixer(err: Map<string, string | undefined>, spec: MixSpec) {
     const wired = this.wiredNow();
     const defaults = this.entry.input_defaults;
-    const ch = mixerChannels(this.raw, wired, this.liveInputs, defaults);
-    const color = swatchColor(ch);
-    const known = rgbToHex(ch.map((c) => c ?? 0));
-    const allWired = CHANNELS.every((c) => wired.has(c));
-    const hex = this.hexDraft ?? (color ?? "");
+    const ch = mixerChannels(this.raw, wired, this.liveInputs, defaults, spec);
+    const color = swatchColor(ch, spec);
+    const label = swatchLabel(ch, spec);
+    const known = rgbToHex(ch.slice(0, 3).map((c) => c ?? 0));
+    const allWired = spec.channels.every((c) => wired.has(c));
+    const rgbWired = CHANNELS.every((c) => wired.has(c));
+    const hex = this.hexDraft ?? (rgbPart(ch) ?? "");
     const badHex = this.hexDraft !== null && !hexToRgb(this.hexDraft);
     const setRaw = (next: MixerRaw | null, draft: string | null = null) => {
       this.hexDraft = draft;
@@ -456,13 +479,13 @@ export class YaacBlockDialog extends YaacDialogBase {
       const e = isWired ? undefined : err.get(c);
       return html`<div class="mix-row">
         <label for="mix-${c}" title=${c}>${portLabel(this.entry, c)}</label>
-        <input id="mix-${c}" type="range" min="0" max="255" step="1" class="ch-${c}" .value=${String(v ?? 0)} ?disabled=${isWired}
-          aria-label=${portLabel(this.entry, c)} @input=${(ev: Event) => setRaw(setChannel(this.raw, wired, c, Number((ev.target as HTMLInputElement).value)))} />
+        <input id="mix-${c}" type="range" min="0" max=${channelMax(c, spec)} step="1" class="ch-${c}" .value=${String(v ?? 0)} ?disabled=${isWired}
+          aria-label=${portLabel(this.entry, c)} @input=${(ev: Event) => setRaw(setChannel(this.raw, wired, c, Number((ev.target as HTMLInputElement).value), spec))} />
         <input type="text" inputmode="numeric" class="num ${e ? "bad" : ""}" autocomplete="off" data-1p-ignore data-lpignore="true"
           aria-label=${portLabel(this.entry, c)} ?disabled=${isWired}
           .value=${isWired ? (v === null ? "" : String(v)) : String(this.raw[c] ?? "")}
           placeholder=${isWired ? "–" : formatValue(defaults[c])} title=${isWired ? t("wired") : t("Default {value}", { value: formatValue(defaults[c]) })}
-          @input=${(ev: Event) => setRaw(parseChannelText(this.raw, wired, c, (ev.target as HTMLInputElement).value))} />
+          @input=${(ev: Event) => setRaw(parseChannelText(this.raw, wired, c, (ev.target as HTMLInputElement).value, spec))} />
         <span class="help">${isWired ? (v === null ? t("wired") : `${t("wired")} · ${t("live")}`) : nothing}</span>
         ${e ? html`<div class="err">${e}</div>` : nothing}
       </div>`;
@@ -470,11 +493,12 @@ export class YaacBlockDialog extends YaacDialogBase {
     return html`<h3>${t("Color mixer")}</h3>
       <div class="mixer">
         <div class="mix-top">
-          <div class="swatch-big ${color ? "" : "unknown"}" style=${color ? `background:${color};color:${contrastText(color)}` : ""}>${color ?? "?"}</div>
-          <input type="color" .value=${known} ?disabled=${allWired} title=${t("Pick a color")} aria-label=${t("Pick a color")}
+          <div class="swatch-big ${color ? "" : "unknown"}" style=${color ? `background:${color};color:${contrastText(color)}` : ""}
+            title=${spec.type === RGBWW ? t("Approximation of the light (RGB, white channels and brightness)") : ""}>${label ?? "?"}</div>
+          <input type="color" .value=${known} ?disabled=${rgbWired} title=${t("Pick a color")} aria-label=${t("Pick a color")}
             @input=${(ev: Event) => setRaw(setHex(this.raw, wired, (ev.target as HTMLInputElement).value))} />
           <input type="text" class="hex ${badHex ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
-            aria-label=${t("Hex code")} placeholder="#rrggbb" .value=${hex} ?disabled=${allWired}
+            aria-label=${t("Hex code")} placeholder="#rrggbb" .value=${hex} ?disabled=${rgbWired}
             @input=${(ev: Event) => {
               const text = (ev.target as HTMLInputElement).value;
               setRaw(setHex(this.raw, wired, text), text);
@@ -483,12 +507,14 @@ export class YaacBlockDialog extends YaacDialogBase {
               if (!badHex) this.hexDraft = null;
             }} />
         </div>
-        <div class="mix-rows">${CHANNELS.map(row)}</div>
+        <div class="mix-rows">${spec.channels.map(row)}</div>
         <div class="help">${allWired
           ? t("All channels are wired: the color comes from the inputs.")
-          : wired.size
+          : spec.channels.some((c) => wired.has(c))
             ? t("Only the unwired channels are set here; wired channels follow their wire.")
-            : t("Sets the constants R, G and B (0–255).")}</div>
+            : spec.type === RGBWW
+              ? t("Sets the constants R, G, B, cold white CW, warm white WW (0–255) and the brightness BRI (0–100 %).")
+              : t("Sets the constants R, G and B (0–255).")}</div>
       </div>`;
   }
 
@@ -520,8 +546,8 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${params.length ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
-          ${e.type === COLOR ? this.renderMixer(err) : nothing}
-          ${inputs.length && e.type !== COLOR ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}
+          ${inputs.length && !mixSpec(e.type) ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}
           ${this.renderExpose()}
           ${this.renderHand()}

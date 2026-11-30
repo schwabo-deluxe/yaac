@@ -6,7 +6,7 @@ import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HE
 import { renderGlyph } from "./glyph-view";
 import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
-import { CHANNELS, COLOR, constantChannels, contrastText, swatchColor, swatchRect } from "../model/color";
+import { constantChannels, contrastText, mixSpec, RGBWW, rgbPart, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
 
 const R = 8;
 const PORT_R = 3.5;
@@ -30,29 +30,50 @@ function inputButtons(v: { min: number; max: number }, n: number, h: number): SV
 }
 
 /**
- * Colour swatch of a COLOR block at ``r`` (``x``/``y`` relative to ``(ox, oy)``); ``color`` null = not known
- * (dashed outline with "?"), ``invalid`` = the live value is invalid (crossed out).
+ * Colour swatch of a COLOR/RGBWW block at ``r`` (``x``/``y`` relative to ``(ox, oy)``); ``color`` null = not
+ * known (dashed outline with "?"), ``invalid`` = the live value is invalid (crossed out); ``label``: text on
+ * the swatch (default the colour code).
  */
-export function renderSwatch(r: { x: number; y: number; w: number; h: number }, color: string | null, tip: string, invalid = false, ox = 0, oy = 0): SVGTemplateResult {
+export function renderSwatch(
+  r: { x: number; y: number; w: number; h: number },
+  color: string | null,
+  tip: string,
+  invalid = false,
+  ox = 0,
+  oy = 0,
+  label: string | null = color,
+): SVGTemplateResult {
   const x = ox + r.x;
   const y = oy + r.y;
   return svg`<g class="swatch ${color ? "" : invalid ? "invalid" : "unknown"}">
     <title>${tip}</title>
     <rect x=${x} y=${y} width=${r.w} height=${r.h} rx="4" style=${color ? `fill:${color}` : ""}></rect>
     ${color
-      ? svg`<text x=${x + r.w / 2} y=${y + r.h - 4} style="fill:${contrastText(color)}">${color}</text>`
+      ? svg`<text x=${x + r.w / 2} y=${y + r.h - 4} style="fill:${contrastText(color)}">${label ?? color}</text>`
       : invalid
         ? svg`<path d="M${x + 4} ${y + 4}L${x + r.w - 4} ${y + r.h - 4}M${x + r.w - 4} ${y + 4}L${x + 4} ${y + r.h - 4}"></path>`
         : svg`<text class="q" x=${x + r.w / 2} y=${y + r.h / 2 + 4}>?</text>`}
   </g>`;
 }
 
-/** COLOR in edit mode: swatch of the constants; wired channels are only known online. */
-function colorFace(b: BlockData, entry: CatalogEntry, open: Set<string>): SVGTemplateResult {
-  const wired = new Set(CHANNELS.filter((c) => !open.has(c)));
-  const color = swatchColor(constantChannels(b, entry, wired));
-  const tip = color ? t("Color {hex}", { hex: color }) : t("Color from wired inputs (shown online)");
-  return renderSwatch(swatchRect(entry), color, tip);
+/** Tooltip of a known swatch: the colour code, for RGBWW the RGB part with white channels and brightness. */
+export function swatchTip(ch: readonly (number | null)[], spec: MixSpec): string {
+  if (spec.type !== RGBWW) return t("Color {hex}", { hex: swatchColor(ch, spec) ?? "" });
+  return t("Light: RGB {hex}, cold white {cw}, warm white {ww}, brightness {bri} %", {
+    hex: rgbPart(ch) ?? "",
+    cw: ch[3] ?? "",
+    ww: ch[4] ?? "",
+    bri: ch[5] ?? "",
+  });
+}
+
+/** COLOR/RGBWW in edit mode: swatch of the constants; wired channels are only known online. */
+function colorFace(b: BlockData, entry: CatalogEntry, open: Set<string>, spec: MixSpec): SVGTemplateResult {
+  const wired = new Set(spec.channels.filter((c) => !open.has(c)));
+  const ch = constantChannels(b, entry, wired, spec);
+  const color = swatchColor(ch, spec);
+  const tip = color ? swatchTip(ch, spec) : t("Color from wired inputs (shown online)");
+  return renderSwatch(swatchRect(entry), color, tip, false, 0, 0, swatchLabel(ch, spec));
 }
 
 /**
@@ -209,8 +230,8 @@ export function renderBlock(
       <rect class="body" width=${w} height=${h} rx=${R}></rect>
       <path class="header" d=${headerPath(w)} fill=${color}></path>
       <text class="symbol" x=${w / 2} y="14.5">${entry?.symbol ?? b.type}</text>
-      ${entry && b.type === COLOR ? colorFace(b, entry, open) : ""}
-      ${entry && b.type !== COLOR ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale); })() : ""}
+      ${entry && mixSpec(b.type) ? colorFace(b, entry, open, mixSpec(b.type)!) : ""}
+      ${entry && !mixSpec(b.type) ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale); })() : ""}
       <text class="id" x="2" y="-5">${b.id}</text>
       ${entry?.variadic ? inputButtons(entry.variadic, inputCount(entry, b.params), h) : ""}
       ${sub ? svg`<text class="sub" x=${w / 2} y=${h + 13}>${sub}</text>` : ""}

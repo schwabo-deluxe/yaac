@@ -38,6 +38,11 @@ export const GLYPHS: Record<string, Glyph> = {
   SEL: { main: "M1 4H7l9 4H23", thin: "M1 8H7M1 12H7" },
   // colour (the block face shows a swatch instead): three overlapping circles, mixed light
   COLOR: { main: "M4 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M11 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M7.5 10.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0" },
+  // RGBWW light colour (swatch on the block face too): the COLOR circles shifted left, white light rays at the right
+  RGBWW: {
+    main: "M2 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M9 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M5.5 10.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0",
+    thin: "M20 3.5L22.5 1.5M20.5 8H23.5M20 12.5L22.5 14.5",
+  },
 };
 
 export function glyphOf(type: string): Glyph | undefined {
