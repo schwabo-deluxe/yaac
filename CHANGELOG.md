@@ -14,6 +14,7 @@
 ### Changed
 - Python blocks refuse network and process imports in live operation too, also with "Allow imports in Python blocks" (`socket`, `ssl`, `http`, `urllib`, `requests`, `aiohttp`, `asyncio`, `subprocess`, `multiprocessing`, `importlib`, …): the check names the line and points to the network blocks; `__import__` at run time is filtered the same way.
 - Arrange: blocks under each other start at one left edge; wider blocks stand out to the right instead of shifting their column by a raster step or two. A variant where this puts wires on top of each other falls back to the columns as before.
+- Arrange: a block fed by four or more sources moves in among them (level with the middle one), so their wires come from above and below in two staircases that share their columns, and the gap in front of it is as wide as its buses need; the buses run in the middle of the free corridor, clear of the widest block they pass. The old look (block level with its first source) stays as the variant "first input straight".
 - Example `python_led_udp.json`: the Python block outputs the packet as DATA (WLED realtime as hex, or JSON) and a `NET_UDP` block sends it; no imports needed any more.
 
 ### Fixed

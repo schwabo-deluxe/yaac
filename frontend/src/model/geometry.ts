@@ -417,7 +417,7 @@ export function isForward(a: XY, b: XY, stub = 15): boolean {
  * column and the automatic ones of the group stay on their side of them, so dragging one bus does
  * not move the others. A net alone keeps the middle (no entry).
  */
-function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number): Map<string, number> {
+function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number, obstacles: Obstacle[] = []): Map<string, number> {
   interface G {
     net: string;
     lo: number; // vertical span
@@ -469,8 +469,14 @@ function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number): 
       }
       order.splice(best, 0, g);
     }
-    const lo = Math.min(...order.map((g) => g.minX));
     const hi = Math.min(...order.map((g) => g.maxX));
+    // the free corridor starts right of the blocks and texts the buses pass (not at the narrowest source),
+    // so the buses keep clear of a wider block in the stack
+    let lo = Math.min(...order.map((g) => g.minX));
+    const [top, bottom] = [Math.min(...order.map((g) => g.lo)), Math.max(...order.map((g) => g.hi))];
+    const walls = obstacles.filter((o) => o.hit >= LABEL_HIT && o.y < bottom && top < o.y + o.h && o.x + o.w > lo && o.x + o.w < hi).map((o) => o.x + o.w);
+    const wall = Math.max(lo, ...walls);
+    if (hi - wall >= (order.length + 1) * RASTER) lo = wall;
     const [first, last] = [Math.ceil(lo / RASTER) * RASTER, Math.floor(hi / RASTER) * RASTER];
     const start = Math.max(first, Math.floor(((lo + hi) / 2 - ((order.length - 1) * RASTER) / 2) / RASTER) * RASTER);
     // the buses between two manual ones (or the gap's edges) move aside only as far as there is room;
@@ -624,7 +630,7 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   // nets with the least room between output and first target choose their bus first
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
   const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
-  const prefs = busPrefs(wires, nets, stub);
+  const prefs = busPrefs(wires, nets, stub, obstacles);
   const ySpan = (net: string, x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
   const xSpan = (net: string, y: number, x1: number, x2: number) =>
     overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + pending(net, y, x1, x2);

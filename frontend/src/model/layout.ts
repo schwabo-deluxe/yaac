@@ -63,16 +63,18 @@ interface Options {
   wrap?: boolean;
   /** Keep the columns of the longest path as they are (no common left edges). */
   ragged?: boolean;
+  /** A block fed by many sources moves in among them (wires from above and below). */
+  centre?: boolean;
 }
 
 /** Sheets wider than this get wrapped into rows (``wrap`` variant). */
 const WRAP_WIDTH = 1600;
 
 const VARIANTS: Options[] = [
-  { name: "Signal flow, rows", gap: 90, vgap: 60, skipControl: true, wrap: true },
-  { name: "Signal flow", gap: 90, vgap: 60, skipControl: true },
-  { name: "Signal flow, wide", gap: 150, vgap: 90, skipControl: true },
-  { name: "Signal flow, compact", gap: 60, vgap: 30, skipControl: true },
+  { name: "Signal flow, rows", gap: 90, vgap: 60, skipControl: true, wrap: true, centre: true },
+  { name: "Signal flow", gap: 90, vgap: 60, skipControl: true, centre: true },
+  { name: "Signal flow, wide", gap: 150, vgap: 90, skipControl: true, centre: true },
+  { name: "Signal flow, compact", gap: 60, vgap: 30, skipControl: true, centre: true },
   { name: "first input straight", gap: 90, vgap: 60, skipControl: false },
 ];
 
@@ -85,6 +87,10 @@ const ABOVE_MAX = 2;
 const SOURCE_GAP = RASTER;
 /** Columns at most this far apart start at one left edge. */
 const COLUMN_SNAP = 2 * RASTER;
+/** Source-fed inputs from which the fed block moves in among its sources (``centre``). */
+const FAN_MIN = 4;
+/** Room around the buses in front of a fan-in: three steps after the sources, two before the block. */
+const BUS_ROOM = 5 * RASTER;
 
 /** Inputs that steer a block rather than carry its main signal. */
 const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
@@ -169,6 +175,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   const sinks = byPos.filter((b) => SINK_TYPES.test(b.type) || (!outgoing.get(b.id)!.length && !isSource(b.id)));
   for (const s of sinks) if (!lane.has(s.id)) assign(s.id, lanes++);
   for (const b of byPos) if (!lane.has(b.id)) assign(b.id, lanes++);
+  /** Distinct source ports feeding ``id``. */
+  const fanIn = (id: string) => new Set(incoming.get(id)!.filter((w) => isSource(w.from[0])).map((w) => w.from.join("."))).size;
 
   // x: longest path in pixels; sources left, explicit outputs right-aligned
   const topo: string[] = [];
@@ -180,8 +188,23 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   };
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
+  // the first block of a lane fed by many sources moves in among them, so their wires come from above
+  // and below in two staircases that share the bus columns (lane -> that block)
+  const heads = new Map<number, string>();
+  if (o.centre)
+    for (let l = 0; l < lanes; l++) {
+      const head = topo.find((id) => lane.get(id) === l && !isSource(id));
+      if (head && fanIn(head) >= FAN_MIN) heads.set(l, head);
+    }
+  const isHead = new Set(heads.values());
+  /** Room for the buses in front of a block fed by many sources, so they do not hug the blocks. */
+  const busGap = (n: string) => {
+    const k = fanIn(n);
+    const cols = isHead.has(n) ? Math.ceil((k - 1) / 2) : k - 1;
+    return cols >= 3 ? (cols - 1) * RASTER + BUS_ROOM : 0;
+  };
   // whole raster steps, so the arranged blocks need no rounding
-  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + extL(n) + 30)) / RASTER) * RASTER;
+  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + extL(n) + 30, busGap(n))) / RASTER) * RASTER;
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
@@ -245,68 +268,89 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   // as high as it fits below the lanes already placed
   const portY = (id: string, dir: "in" | "out", name: string) =>
     ports({ ...byId.get(id)!, x: 0, y: 0 }, entryOf(m.catalog, byId.get(id)!)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
-  const pos: Positions = new Map();
-  const placed: { x: number; y: number; w: number; h: number; src: boolean }[] = [];
-  let minBase = 0;
-  for (let l = 0; l < lanes; l++) {
-    const ids = topo.filter((id) => lane.get(id) === l);
-    if (!ids.length) continue;
-    const rel = new Map<string, number>();
-    for (const id of ids) {
-      const w = primary.get(id);
-      rel.set(id, w && rel.has(w.from[0]) ? rel.get(w.from[0])! + portY(w.from[0], "out", w.from[1]) - portY(id, "in", w.to[1]) : 0);
-    }
-    // an input fed from further back in the same lane must not run behind the blocks in between:
-    // drop the block (and the rest of its lane with it) until that input is below them
-    for (const id of ids) {
-      let drop = 0;
-      for (const w of incoming.get(id)!) {
-        const src = w.from[0];
-        if (w === primary.get(id) || !rel.has(src) || src === id) continue;
-        const x1 = x.get(src)! + size(src).w;
-        const x2 = x.get(id)!;
-        const between = ids.filter((b) => b !== src && b !== id && x.get(b)! < x2 && x.get(b)! + size(b).w > x1);
-        if (!between.length) continue;
-        const y = rel.get(id)! + portY(id, "in", w.to[1]);
-        const tops = between.map((b) => rel.get(b)! - 16);
-        const bottoms = between.map((b) => rel.get(b)! + size(b).h + label.get(b)!.h);
-        if (y > Math.min(...tops) && y < Math.max(...bottoms)) drop = Math.max(drop, Math.max(...bottoms) + GRID - y);
+  /** Place the lanes top-down; ``lower`` moves the blocks of a lane (not its sources) further down. */
+  const placeLanes = (lower: ReadonlyMap<number, number>): Positions => {
+    const pos: Positions = new Map();
+    const placed: { x: number; y: number; w: number; h: number; src: boolean }[] = [];
+    let minBase = 0;
+    for (let l = 0; l < lanes; l++) {
+      const ids = topo.filter((id) => lane.get(id) === l);
+      if (!ids.length) continue;
+      const rel = new Map<string, number>();
+      for (const id of ids) {
+        const w = primary.get(id);
+        rel.set(id, w && rel.has(w.from[0]) ? rel.get(w.from[0])! + portY(w.from[0], "out", w.from[1]) - portY(id, "in", w.to[1]) : 0);
       }
-      if (!drop) continue;
-      drop = Math.ceil(drop / RASTER) * RASTER;
-      // the block and everything following it on the lane's straight path
-      const moved = new Set([id]);
-      for (const other of ids) {
-        const p = primary.get(other);
-        if (p && moved.has(p.from[0])) moved.add(other);
+      // an input fed from further back in the same lane must not run behind the blocks in between:
+      // drop the block (and the rest of its lane with it) until that input is below them
+      for (const id of ids) {
+        let drop = 0;
+        for (const w of incoming.get(id)!) {
+          const src = w.from[0];
+          if (w === primary.get(id) || !rel.has(src) || src === id) continue;
+          const x1 = x.get(src)! + size(src).w;
+          const x2 = x.get(id)!;
+          const between = ids.filter((b) => b !== src && b !== id && x.get(b)! < x2 && x.get(b)! + size(b).w > x1);
+          if (!between.length) continue;
+          const y = rel.get(id)! + portY(id, "in", w.to[1]);
+          const tops = between.map((b) => rel.get(b)! - 16);
+          const bottoms = between.map((b) => rel.get(b)! + size(b).h + label.get(b)!.h);
+          if (y > Math.min(...tops) && y < Math.max(...bottoms)) drop = Math.max(drop, Math.max(...bottoms) + GRID - y);
+        }
+        if (!drop) continue;
+        drop = Math.ceil(drop / RASTER) * RASTER;
+        // the block and everything following it on the lane's straight path
+        const moved = new Set([id]);
+        for (const other of ids) {
+          const p = primary.get(other);
+          if (p && moved.has(p.from[0])) moved.add(other);
+        }
+        for (const b of moved) rel.set(b, rel.get(b)! + drop);
       }
-      for (const b of moved) rel.set(b, rel.get(b)! + drop);
+      const down = lower.get(l) ?? 0;
+      if (down) for (const id of ids) if (!isSource(id)) rel.set(id, rel.get(id)! + down);
+      const top = Math.min(...rel.values());
+      const rects = ids.map((id) => {
+        const s = size(id);
+        return { id, x: x.get(id)! - extL(id), dy: rel.get(id)! - top, w: s.w + extL(id) + ext(id), h: s.h + label.get(id)!.h };
+      });
+      // a source below another source needs no lane for wires in between: both feed to the right
+      const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
+      const hits = (base: number) =>
+        rects.some((r) =>
+          placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h + (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap) && p.y < base + r.dy + r.h),
+        );
+      // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
+      let base = minBase;
+      // only next to it: a long wire could run on another one
+      const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
+      // (not into a block among its sources: the stack would tear apart)
+      const feed = lone.flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && !isHead.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
+      const level = feed && pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top);
+      if (level !== undefined && level >= minBase && !hits(level)) base = level;
+      else while (hits(base)) base += RASTER;
+      for (const r of rects) {
+        pos.set(r.id, { x: r.x + extL(r.id), y: base + r.dy });
+        placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id) });
+      }
+      minBase = base;
     }
-    const top = Math.min(...rel.values());
-    const rects = ids.map((id) => {
-      const s = size(id);
-      return { id, x: x.get(id)! - extL(id), dy: rel.get(id)! - top, w: s.w + extL(id) + ext(id), h: s.h + label.get(id)!.h };
-    });
-    // a source below another source needs no lane for wires in between: both feed to the right
-    const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
-    const hits = (base: number) =>
-      rects.some((r) =>
-        placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h + (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap) && p.y < base + r.dy + r.h),
-      );
-    // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
-    let base = minBase;
-    // only next to it: a long wire could run on another one
-    const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
-    const feed = lone.flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
-    const level = feed && pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top);
-    if (level !== undefined && level >= minBase && !hits(level)) base = level;
-    else while (hits(base)) base += RASTER;
-    for (const r of rects) {
-      pos.set(r.id, { x: r.x + extL(r.id), y: base + r.dy });
-      placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id) });
-    }
-    minBase = base;
+    return pos;
+  };
+  let pos = placeLanes(new Map());
+  // a block among its sources: level with the median of the outputs feeding it (one of them straight)
+  const lower = new Map<number, number>();
+  for (const [l, head] of heads) {
+    const at = pos.get(head)!;
+    const ds = incoming
+      .get(head)!
+      .filter((w) => isSource(w.from[0]) && pos.has(w.from[0]))
+      .map((w) => pos.get(w.from[0])!.y + portY(w.from[0], "out", w.from[1]) - at.y - portY(head, "in", w.to[1]))
+      .sort((a, b) => a - b);
+    const d = Math.round(ds[ds.length >> 1] / RASTER) * RASTER;
+    if (d >= RASTER) lower.set(l, d);
   }
+  if (lower.size) pos = placeLanes(lower);
   return pos;
 }
 

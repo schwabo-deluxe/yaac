@@ -57,13 +57,32 @@ describe("arrange: blocks feeding one block", () => {
     expect(crossings(ed)).toBe(0);
   });
 
-  it("puts the fed block level with its first source", () => {
+  it("puts a block fed by many sources in among them, one of its wires straight", () => {
     const ed = new Editor(lightPlan(), cat);
     ed.arrange();
     const at = (id: string) => ed.model.block(id)!;
+    const ys = ["sun", "clock", "cfg", "bri", "colsel"].map((id) => at(id).y);
+    expect(at("ramp").y).toBeGreaterThan(at("sun").y);
+    expect(at("ramp").y).toBeLessThan(Math.max(...ys));
+    expect(at("out").y).toBe(at("ramp").y);
+    const straight = ed.layout().lines.filter((l) => l.pts.every((p) => p.y === l.pts[0].y));
+    expect(straight.length).toBeGreaterThanOrEqual(2); // one into the block, its output
+    expect(crossings(ed)).toBe(0);
+    // the buses keep clear of the widest source they pass, not only of the one they start at
+    const sources = ed.blocks.filter((b) => b.type !== "NOTE" && b.id !== "ramp" && b.id !== "out" && b.id !== "colors");
+    const right = Math.max(...sources.map((b) => b.x + blockSize(ed.entryOf(b), b.params).w));
+    const buses = ed.layout().lines.flatMap((l) => l.pts.slice(1).filter((p, i) => p.x === l.pts[i].x && p.y !== l.pts[i].y).map((p) => p.x));
+    expect(buses.length).toBeGreaterThan(0);
+    expect(Math.min(...buses) - right).toBeGreaterThanOrEqual(2 * RASTER);
+  });
+
+  it("keeps the old look as a variant: the fed block level with its first source", () => {
+    const ed = new Editor(lightPlan(), cat);
+    let r = ed.arrange()!;
+    while (r.name !== "first input straight") r = ed.arrange()!;
+    const at = (id: string) => ed.model.block(id)!;
     expect(at("ramp").y).toBe(at("sun").y);
     expect(at("out").y).toBe(at("ramp").y);
-    expect(at("ramp").y).toBe(Math.min(...ed.blocks.filter((b) => b.type !== "NOTE").map((b) => b.y)));
   });
 
   it("stacks sources closely: block, its texts, the id label of the next one and a raster step", () => {
