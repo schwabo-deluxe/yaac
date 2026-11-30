@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Plan versions: every change that gives a plan a new revision (save, import, online tuning, manual mode, rename/move, restore) keeps the version it replaces, with who made it, when and how, its block/wire/sheet counts and size. Deleting a plan keeps its versions too. "Versions…" in the plan's context menu (or the clock button in the toolbar) lists them; *Show* opens a revision read-only on the canvas with a banner "Revision n — read only" that sums up what changed since (blocks added/removed/changed, wires added/removed, or only the layout), *Restore* saves it as a new revision after a confirmation (so a restore can be undone; the plan keeps running or stopped as it is). The navigator lists **Deleted plans**; a click restores one (it comes back disabled). Limits: 50 versions per plan, about 8 MB in total (the oldest versions of deleted plans go first), versions older than 90 days are dropped except the newest 10 of each plan. Manual mode changes in a row keep only the version before them, and online tuning by the same user within 5 minutes counts as one change. Stored in `.storage/yaac.plans.history`, written in the background. Websocket: `yaac/plans/history`, `yaac/plans/revision`, `yaac/plans/restore` (with the expected current rev; a stale one is a conflict), `yaac/plans/deleted`; `yaac/plans/save` takes an optional `note`. Diagnostics show the number and size of the stored versions; the versions themselves only with "Include full plans in diagnostics".
+
 ## [0.18.0] – 2026-11-29
 
 ### Added

@@ -21,6 +21,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Manual mode:** every block output can be set to manual (fixed value, saved in the plan, survives restarts; marked "MANUAL"). Optionally controllable from HA: `switch` "… manual" and `number`/`switch` "… manual value" (named in the HA language, e.g. "… Hand"/"… Handwert" in German). A force takes precedence over manual mode.
 - **Outputs as sensors:** any block output can be exposed as `sensor` or `binary_sensor` in HA (free name and unit).
 - **Plan management:** create, duplicate, delete, export/import as JSON. New plans always start disabled.
+- **Plan versions:** every save (also online tuning, manual mode, rename) keeps the version it replaces with who changed it and when. "Versions…" lists them; open an old revision read-only with a summary of what changed since, or restore it as a new revision (undoable). Deleted plans stay restorable from the navigator. Up to 50 versions per plan and about 8 MB in total; versions older than 90 days are dropped (the newest 10 per plan stay).
 - **Groups, sheets, page references:** navigator with group ▸ plan ▸ sheets (collapsible, drag plans between groups, context menu); signals cross sheets and plans via named page references (one output → many inputs; renaming an output offers to rename its linked inputs too); TEXT/DATA references are message channels with any number of senders.
 - **Block types ("My blocks"):** save an area as a reusable block (area properties → "Save as block type…"); its area inputs and outputs become the block's ports and the area can be replaced by the new block right away. Instances behave like built-in blocks (constants at unwired inputs, manual mode and sensors on their outputs); each instance runs its own copy of the inside (own timers and state). Edit a type in its own sheet (double-click it in the library, "Edit block type" on an instance, or "My blocks" in the navigator): saving applies it to every plan that uses it; a change that breaks plans lists them and is only saved when you confirm (they keep running their last working version until fixed). A port that a type lost stays visible in red on instances until its wire is removed. Exporting a plan includes the types it uses; importing asks when a type with the same id but other content exists. Online, a double-click on an instance shows the live values inside it (read-only, Esc goes back).
 - **Random blocks (presence simulation):** `RANDOM` (random value in a range, new every PT seconds or on a trigger), `RANDOM_SWITCH` (switches on and off by itself with random on/off durations while enabled) and `RANDOM_DELAY` (follows its input after a random delay, e.g. "lights off at 22:30 plus 0–40 min", optionally only when switching on). Waiting times run on engine timers and survive a restart; an optional `seed` gives the same sequence after every start (tests, backtest). Example: `examples/presence_simulation.json`.
@@ -166,7 +167,7 @@ info = f"mean {mean:.1f} °C"
 
 ## Diagnostics
 
-**Settings → Devices & services → YAAC → ⋮ → Download diagnostics** creates a file for bug reports: YAAC version, options, per plan its status, error, revision, block count per type, write counters and last working revision, the block types and where they are used, the compute load, open repair issues, the write counters and the last 200 event log entries. The plans themselves (blocks, wires, entity ids, comments) are only included when the integration option **Include full plans in diagnostics** is on (off by default; changing it does not restart the plans). YAAC stores no passwords or tokens; the home coordinates are not included.
+**Settings → Devices & services → YAAC → ⋮ → Download diagnostics** creates a file for bug reports: YAAC version, options, per plan its status, error, revision, block count per type, write counters and last working revision, the block types and where they are used, the compute load, open repair issues, the write counters, the last 200 event log entries and the number and size of the stored plan versions. The plans themselves (blocks, wires, entity ids, comments) and their stored versions are only included when the integration option **Include full plans in diagnostics** is on (off by default; changing it does not restart the plans). YAAC stores no passwords or tokens; the home coordinates are not included.
 
 ## Repairs
 
@@ -190,6 +191,8 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 | Fit | `F` |
 | Arrange | `A` or "Arrange" (click again for the next variant) |
 | Save | `Ctrl+S` |
+| Old versions of a plan | right-click the plan → "Versions…" (or the clock button): *Show* (read-only, `Esc` closes) or *Restore* |
+| Restore a deleted plan | navigator → "Deleted plans" → click it (it comes back disabled) |
 | Force / manual (online) | click an output |
 | Manual (editor) | properties → manual mode |
 | Add / rename sheet | `+` in the tab bar / double click the tab |
@@ -206,7 +209,7 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 
 The navigator on the left shows **group ▸ plan ▸ sheets**. The group is set in the plan settings (e.g. "Globale Regelungen", "Raumregelung"). A plan runs on its own; its sheets are just pages for structure.
 
-Drag a plan onto another group to move it (or onto "new group" at the bottom). Right-click a plan for open, rename (also double-click), settings, copy, export, enable/disable and delete; right-click a group for a new plan in it or to rename the group; right-click the empty area for a new plan or import. Renaming and moving do not restart a running plan.
+Drag a plan onto another group to move it (or onto "new group" at the bottom). Right-click a plan for open, rename (also double-click), settings, versions, copy, export, enable/disable and delete; right-click a group for a new plan in it or to rename the group; right-click the empty area for a new plan or import. Renaming and moving do not restart a running plan.
 
 **HA log:** when Home Assistant logged warnings or errors naming an entity of the open plan (e.g. a rejected setpoint), a warning sign appears at the top right of the canvas. Click it for the entries; clicking an entry selects the block using that entity.
 

@@ -46,7 +46,7 @@ describe("navigator", () => {
   it("context menu entries depend on the target", () => {
     const actions = (t: NavTarget) => navMenu(t).map((i) => i?.action ?? "-");
     const saved: NavTarget = { kind: "plan", plan: plan("a", "", true), current: false, saved: true, online: false };
-    expect(actions(saved)).toEqual(["open", "rename", "settings", "-", "duplicate", "export", "disable", "-", "delete"]);
+    expect(actions(saved)).toEqual(["open", "rename", "settings", "versions", "-", "duplicate", "export", "disable", "-", "delete"]);
     const unsaved: NavTarget = { kind: "plan", plan: plan("n"), current: true, saved: false, online: false };
     expect(actions(unsaved)).toEqual(["open", "rename", "settings", "-", "duplicate", "export", "-", "delete"]);
     expect(navMenu(unsaved).find((i) => i?.action === "delete")!.label).toBe("Discard");

@@ -74,10 +74,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .engine import calendar
     from .engine.clock import SystemClock
     from .engine.eventlog import EventLog
+    from .engine.history import PlanHistory
     from .engine.manager import Manager
     from .events import EventStore, log_limits
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
+    from .history import HistoryStore
     from .issues import async_sync_issues
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
@@ -118,6 +120,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     )
     await events.async_load()
 
+    # revision history (earlier versions, deleted plans) in its own, larger store
+    history = HistoryStore(
+        Store(
+            hass,
+            STORE_VERSION,
+            f"{STORE_KEY}.history",
+            atomic_writes=True,
+            serialize_in_event_loop=False,
+        ),
+        PlanHistory(),
+        lambda: manager.plans.keys(),
+    )
+    await history.async_load()
+
     io = HassIO(hass)
     manager = Manager(
         clock,
@@ -127,6 +143,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         on_change=save_later,
         on_retain=persist_retained,
         on_types=lambda: save_later(""),
+        on_version=history.on_version,
         log=events.log,
     )
     data = YaacData(
@@ -135,6 +152,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         io=io,
         persist=persist,
         events=events,
+        history=history,
         snippets=list(stored.get("snippets", [])),
         builtin_snippets=await hass.async_add_executor_job(load_builtin_snippets),
     )
@@ -243,6 +261,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
         data.unsub_start = None
     data.manager.stop()
     await data.events.async_close()
+    await data.history.async_close()
     async_clear_issues(hass, data)
     await data.store.async_save(
         {

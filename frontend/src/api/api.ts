@@ -2,6 +2,7 @@
 import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
+import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 
 import type { LiveMessage } from "../model/live";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
@@ -75,6 +76,18 @@ export interface YaacApi {
   /** Saves with optimistic locking: ``rev`` must match the stored revision (0 for new plans). */
   savePlan(plan: PlanData, rev: number): Promise<PlanSummary & { plan: PlanData }>;
   deletePlan(id: string): Promise<void>;
+  /** Revision history of a plan: archived versions (newest first, no plan data) and who made the current one. */
+  planHistory(id: string): Promise<HistoryResult>;
+  /** One archived revision with its plan data. */
+  planRevision(id: string, rev: number): Promise<Revision>;
+  /**
+   * Restore revision ``rev`` as a new revision (undoable). Existing plan: ``currentRev`` must match
+   * (conflict otherwise), ``enabled`` defaults to the current plan's. Deleted plan: ``rev`` defaults to
+   * its last revision, the plan comes back disabled.
+   */
+  restorePlan(id: string, rev?: number, currentRev?: number, enabled?: boolean): Promise<PlanSummary & { plan: PlanData }>;
+  /** Deleted plans that can be restored (their last revision), newest deletion first. */
+  deletedPlans(): Promise<DeletedPlan[]>;
   enablePlan(id: string, enabled: boolean): Promise<PlanSummary>;
   /** Rename or move a saved plan to another group without restarting it (bumps rev). */
   setPlanMeta(id: string, meta: { name?: string; group?: string }): Promise<PlanSummary>;
@@ -177,6 +190,22 @@ export class HassApi implements YaacApi {
   }
   async deletePlan(id: string) {
     await this.ws({ type: "yaac/plans/delete", plan_id: id });
+  }
+  planHistory(id: string) {
+    return this.ws<HistoryResult>({ type: "yaac/plans/history", plan_id: id });
+  }
+  planRevision(id: string, rev: number) {
+    return this.ws<Revision>({ type: "yaac/plans/revision", plan_id: id, rev });
+  }
+  restorePlan(id: string, rev?: number, currentRev?: number, enabled?: boolean) {
+    const msg: Record<string, unknown> = { type: "yaac/plans/restore", plan_id: id };
+    if (rev !== undefined) msg.rev = rev;
+    if (currentRev !== undefined) msg.current_rev = currentRev;
+    if (enabled !== undefined) msg.enabled = enabled;
+    return this.ws<PlanSummary & { plan: PlanData }>(msg);
+  }
+  deletedPlans() {
+    return this.ws<DeletedPlan[]>({ type: "yaac/plans/deleted" });
   }
   enablePlan(id: string, enabled: boolean) {
     return this.ws<PlanSummary>({ type: "yaac/plans/enable", plan_id: id, enabled });

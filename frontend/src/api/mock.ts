@@ -2,6 +2,7 @@
 import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { SnippetData } from "../model/types";
+import type { DeletedPlan, Revision, RevisionInfo, VersionHead } from "../model/history";
 import { planRefs } from "../model/sheets";
 /** In-memory backend with the same semantics as engine/manager.py (rev check, new plans disabled). */
 
@@ -28,6 +29,9 @@ export const CATALOG = catalogJson as unknown as CatalogEntry[];
 
 export class MockApi implements YaacApi {
   plans = new Map<string, PlanData>();
+  /** Revision history like engine/history.py (archived versions oldest first; no coalescing or limits). */
+  revisions = new Map<string, Revision[]>();
+  heads = new Map<string, VersionHead>();
   /** Forces per plan (``"block.port"`` -> value), not persisted like in the engine. */
   forces = new Map<string, Map<string, Value>>();
   /** Live update interval in ms (tests use 0 = only the initial snapshot). */
@@ -235,7 +239,7 @@ export class MockApi implements YaacApi {
     return structuredClone(this.find(id));
   }
 
-  async savePlan(plan: PlanData, rev: number) {
+  async savePlan(plan: PlanData, rev: number, kind = "save", restoredFrom?: number) {
     const types = new Set([...this.entries.map((e) => e.type), ...[...this.blockTypes.keys()].map(instanceType)]);
     const errors = plan.blocks.filter((b) => !types.has(b.type)).map((b) => `${b.id}: unknown type ${b.type}`);
     if (errors.length) throw new ApiError("invalid_plan", "invalid plan", errors);
@@ -245,17 +249,85 @@ export class MockApi implements YaacApi {
       if (rev !== old.rev) throw new ApiError("conflict", `plan ${plan.id} was changed elsewhere`);
       stored.rev = rev + 1;
     } else {
-      stored.rev = 1;
+      stored.rev = this.lastRev(plan.id) + 1;
       stored.enabled = false;
     }
     this.plans.set(plan.id, stored);
+    this.version(old, stored, kind, restoredFrom);
     this.record({ kind: "save", plan: plan.id, new: stored.rev, text: "plan" });
     return { ...this.summary(stored), plan: structuredClone(stored) };
   }
 
   async deletePlan(id: string) {
-    this.find(id);
+    const old = this.find(id);
     this.plans.delete(id);
+    this.version(old, undefined, "delete");
+  }
+
+  /** Archive ``old`` (unless only rev/enabled differ) and remember who made ``cur``. */
+  private version(old: PlanData | undefined, cur: PlanData | undefined, kind: string, restoredFrom?: number): void {
+    const id = (cur ?? old)!.id;
+    const now = this.now();
+    const strip = (p: PlanData) => JSON.stringify({ ...p, rev: 0, enabled: false });
+    if (old && !(cur && strip(old) === strip(cur))) {
+      const made = this.heads.get(id);
+      const head = made?.rev === old.rev ? made : undefined;
+      const info: RevisionInfo = {
+        rev: old.rev,
+        ts: head?.ts ?? null,
+        user: head?.user ?? null,
+        kind: head?.kind ?? null,
+        ...(head?.restored_from !== undefined ? { restored_from: head.restored_from } : {}),
+        archived: now,
+        by: "mock",
+        change: kind,
+        summary: { blocks: old.blocks.length, wires: old.wires.length, sheets: Math.max(1, old.sheets?.length ?? 0) },
+        size: JSON.stringify(old).length,
+      };
+      const list = (this.revisions.get(id) ?? []).filter((r) => r.rev !== old.rev);
+      list.push({ ...info, plan: structuredClone(old) });
+      this.revisions.set(id, list);
+    }
+    if (cur)
+      this.heads.set(id, { rev: cur.rev, ts: now, user: "mock", kind, ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}) });
+    else this.heads.delete(id);
+  }
+
+  private lastRev(id: string): number {
+    return Math.max(0, this.heads.get(id)?.rev ?? 0, ...(this.revisions.get(id) ?? []).map((r) => r.rev));
+  }
+
+  async planHistory(id: string) {
+    const revisions: RevisionInfo[] = [...(this.revisions.get(id) ?? [])].reverse().map(({ plan: _plan, ...info }) => info);
+    return { revisions, current: this.heads.get(id) ?? null };
+  }
+
+  async planRevision(id: string, rev: number) {
+    const r = this.revisions.get(id)?.find((x) => x.rev === rev);
+    if (!r) throw new ApiError("not_found", `plan ${id} has no revision ${rev}`);
+    return structuredClone(r);
+  }
+
+  async restorePlan(id: string, rev?: number, currentRev?: number, enabled?: boolean) {
+    const list = this.revisions.get(id) ?? [];
+    const cur = this.plans.get(id);
+    if (cur && rev === undefined) throw new ApiError("invalid_format", "rev required");
+    if (cur && currentRev !== cur.rev) throw new ApiError("conflict", `plan ${id} was changed elsewhere`);
+    if (!cur && !list.length) throw new ApiError("invalid_format", `plan ${id} has no revisions`);
+    const r = rev === undefined ? list.at(-1) : list.find((x) => x.rev === rev);
+    if (!r) throw new ApiError("not_found", `plan ${id} has no revision ${rev}`);
+    const plan = { ...structuredClone(r.plan), enabled: cur ? (enabled ?? cur.enabled) : false };
+    return this.savePlan(plan, cur ? cur.rev : 0, "restore", r.rev);
+  }
+
+  async deletedPlans(): Promise<DeletedPlan[]> {
+    return [...this.revisions]
+      .filter(([id, list]) => !this.plans.has(id) && list.length > 0)
+      .map(([id, list]) => {
+        const { plan, ...info } = list.at(-1)!;
+        return { ...info, id, name: plan.name || id, group: plan.group ?? "", revisions: list.length };
+      })
+      .sort((a, b) => b.archived - a.archived);
   }
 
   async enablePlan(id: string, enabled: boolean) {

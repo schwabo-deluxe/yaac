@@ -26,7 +26,7 @@
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
           "expose_device": "Device for the sensors and manual controls your plans publish. With a device, Home Assistant puts its name in front of the entity names; entity IDs stay as they are.",
-          "diagnostics_plans": "Adds the complete plans and block types (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts and the event log.",
+          "diagnostics_plans": "Adds the complete plans, block types and stored plan versions (blocks, wires, entity IDs, comments) to the diagnostics download. Off: only plan names, status, block counts, the event log and the number and size of the plan versions.",
           "event_log_entries": "The oldest entries are dropped when the event log holds more entries than this (100 to 50,000). Changes apply at once, the plans keep running.",
           "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected.",
           "allow_code": "Plans with Python code blocks (PY) only start when this is on. Off: such plans can still be edited and saved. The code runs inside Home Assistant; the limits (time, loop iterations, no import) prevent accidents but are no sandbox.",

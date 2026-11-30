@@ -36,6 +36,8 @@ from .series import SeriesRequest
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
+#: ``on_version(old, new, kind)``: plan data before / after a change that bumps the rev
+VersionHook = Callable[[dict[str, Any] | None, dict[str, Any] | None, str], None]
 
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
@@ -148,11 +150,15 @@ class Manager:
         on_change: Callable[[str], None] | None = None,
         on_retain: Callable[[], None] | None = None,
         on_types: Callable[[], None] | None = None,
+        on_version: VersionHook | None = None,
         log: EventLog | None = None,
         policy: CodePolicy | None = None,
     ) -> None:
         """``on_retain`` fires when a retained block state changed (persist ``retained``),
-        ``on_types`` when the block types changed (persist ``dump_types()``).
+        ``on_types`` when the block types changed (persist ``dump_types()``),
+        ``on_version(old, new, kind)`` when a plan got a new rev or was deleted (revision
+        history: ``old``/``new`` plan data, None for a new / deleted plan; ``kind`` is save,
+        tune, hand, meta or delete).
 
         ``policy``: whether Python code blocks may run (and import); default: they may not.
         Plans with code blocks can still be saved, but not started or enabled then."""
@@ -167,6 +173,7 @@ class Manager:
         self.io = io
         self.dev_only = dev_only_test_entities
         self.on_change = on_change
+        self.on_version = on_version
         self.plans: dict[str, PlanState] = {}
         #: reusable block types by id
         self.types: dict[str, TypeDef] = {}
@@ -415,6 +422,18 @@ class Manager:
             self.retained.pop(plan_id, None)
         if self.on_retain is not None:
             self.on_retain()
+
+    def _before(self, state: PlanState) -> dict[str, Any] | None:
+        """Copy of the plan data before an in-place change (only kept for the history)."""
+        return copy.deepcopy(state.data) if self.on_version is not None else None
+
+    def _version(self, old: dict[str, Any] | None, new: dict[str, Any] | None, kind: str) -> None:
+        if self.on_version is None:
+            return
+        try:
+            self.on_version(old, new, kind)
+        except Exception:  # the history must never break a save
+            _LOGGER.exception("plan history: recording %s failed", kind)
 
     def _changed(self, state: PlanState) -> None:
         if self.on_change is not None:
@@ -705,10 +724,18 @@ class Manager:
         except KeyError:
             raise UnknownPlanError(plan_id) from None
 
-    def save(self, data: dict[str, Any], rev: int | None = None) -> PlanState:
+    def save(
+        self,
+        data: dict[str, Any],
+        rev: int | None = None,
+        *,
+        base_rev: int = 0,
+        kind: str = "save",
+    ) -> PlanState:
         """Validate and store a plan; ``rev`` must match the stored rev of an existing plan.
 
-        New plans start disabled. Raises ValidationError or ConflictError.
+        New plans start disabled with rev ``base_rev + 1`` (a plan id used before goes on
+        with its old numbering). Raises ValidationError or ConflictError.
         """
         data = migrate(dict(data))
         plan = Plan.from_dict(data)
@@ -718,13 +745,14 @@ class Manager:
                 raise ConflictError(plan.id)
             plan.rev = rev + 1
         else:
-            plan.rev, plan.enabled = 1, False  # new plans always start disabled
+            plan.rev, plan.enabled = base_rev + 1, False  # new plans always start disabled
         check(self.expand(plan).flat, self.save_policy)
         self._check_refs(plan)
         if old is not None:
             self._stop_plan(old)
         state = PlanState(data=plan.to_dict(), plan=plan)
         self.plans[plan.id] = state
+        self._version(old.data if old is not None else None, state.data, kind)
         self.log.add("save", plan=plan.id, new=plan.rev, text="plan")
         self._start_plan(state)
         self._changed(state)
@@ -748,6 +776,7 @@ class Manager:
         state = self.get(plan_id)
         self._stop_plan(state)
         del self.plans[plan_id]
+        self._version(state.data, None, "delete")
         self.last_good.pop(plan_id, None)
         self.log.add("plan", plan=plan_id, text="deleted")
         if plan_id in self.retained:
@@ -777,6 +806,7 @@ class Manager:
     ) -> PlanState:
         """Rename a plan or move it to another group without restarting it (rev + 1)."""
         state = self.get(plan_id)
+        before = self._before(state)
         if name is not None:
             if not name.strip():
                 raise ValidationError(["name must not be empty"])
@@ -795,6 +825,7 @@ class Manager:
         state.data["rev"] = rev
         if state.plan is not None:
             state.plan.rev = rev
+        self._version(before, state.data, "meta")
         self._changed(state)
         return state
 
@@ -936,6 +967,7 @@ class Manager:
         state = self.get(plan_id)
         plan = state.plan
         spec = next((b for b in plan.blocks if b.id == block_id), None) if plan else None
+        before_plan = self._before(state)
         outs = self._outputs(spec) if spec else None
         if plan is None or spec is None or outs is None or port not in outs:
             raise ValidationError([f"{block_id}.{port} is not an output"])
@@ -962,6 +994,7 @@ class Manager:
             spec.hand[port] = h
         plan.rev += 1
         state.data = plan.to_dict()
+        self._version(before_plan, state.data, "hand")
         if (bool(before["on"]), before["value"]) != (bool(h["on"]), h["value"]):
             self.log.add(
                 "hand",
@@ -1024,7 +1057,7 @@ class Manager:
             or block is None
             or (params_changed and isinstance(block, _Out | _In))
         ):
-            return self.save(data, rev), False
+            return self.save(data, rev, kind="tune"), False
         plan = Plan.from_dict(migrate(data))
         flat = self.expand(plan)
         check(flat.flat, self.save_policy)
@@ -1034,7 +1067,7 @@ class Manager:
             try:
                 rt.set_params(block_id, spec.params)
             except EngineError:
-                return self.save(data, rev), False
+                return self.save(data, rev, kind="tune"), False
         before, after = old.get("hand") or {}, raw.get("hand") or {}
         for port in block.out_ports:
             if before.get(port) == after.get(port):
@@ -1056,7 +1089,8 @@ class Manager:
         rt.plan = flat.flat
         state.flat = flat
         state.plan = plan
-        state.data = plan.to_dict()
+        old_data, state.data = state.data, plan.to_dict()
+        self._version(old_data, state.data, "tune")
         self.log.add("tune", plan=plan_id, block=block_id, new=plan.rev, text=", ".join(changed))
         self._changed(state)
         return state, True

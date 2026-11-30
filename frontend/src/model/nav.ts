@@ -25,7 +25,7 @@ export function groupRenameIds(plans: PlanSummary[], from: string, to: string): 
   return plans.filter((p) => shownGroup(p) === from).map((p) => p.id);
 }
 
-export type NavAction = "open" | "rename" | "settings" | "duplicate" | "export" | "enable" | "disable" | "delete"
+export type NavAction = "open" | "rename" | "settings" | "versions" | "duplicate" | "export" | "enable" | "disable" | "delete"
   | "new" | "import" | "rename-group";
 
 export interface NavMenuItem {
@@ -49,6 +49,7 @@ export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
       { action: "open", label: "Open", disabled: current },
       { action: "rename", label: "Rename" },
       { action: "settings", label: "Plan settings…", disabled: online && current },
+      saved ? { action: "versions", label: "Versions…" } : null,
       null,
       { action: "duplicate", label: "Create copy" },
       { action: "export", label: "Export as JSON", disabled: !saved && !current },

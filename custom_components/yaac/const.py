@@ -28,3 +28,14 @@ EXPOSE_DEVICE_NONE = "none"
 EXPOSE_DEVICE_PLAN = "plan"
 EXPOSE_DEVICE_YAAC = "yaac"
 EXPOSE_DEVICE_MODES = (EXPOSE_DEVICE_NONE, EXPOSE_DEVICE_PLAN, EXPOSE_DEVICE_YAAC)
+#: plan revision history (store ``yaac.plans.history``): earlier versions per plan
+HISTORY_MAX_PER_PLAN = 50
+#: total size of all stored revisions (plan JSON, bytes); oldest first, deleted plans first
+HISTORY_MAX_BYTES = 8_000_000
+#: revisions older than this are dropped, except the newest HISTORY_KEEP_MIN of each plan
+HISTORY_MAX_AGE_DAYS = 90
+HISTORY_KEEP_MIN = 10
+#: delayed store write after a change (seconds)
+HISTORY_SAVE_DELAY = 10
+#: consecutive live tunes of the same user within this time keep only the version before them
+HISTORY_COALESCE_SECONDS = 300

@@ -28,6 +28,7 @@ const PATHS: Record<string, string> = {
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   logo:"M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5v7H14",
   chart: "M4 4v16h16M7 15l4-5 3 3 5-6",
+  history: "M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2",
 };
 
 export function icon(name: keyof typeof PATHS | string, size = 18): SVGTemplateResult {

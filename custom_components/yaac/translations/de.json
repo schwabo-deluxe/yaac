@@ -26,7 +26,7 @@
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
           "expose_device": "Gerät für die Sensoren und Handbedienungen, die deine Pläne veröffentlichen. Mit einem Gerät setzt Home Assistant dessen Namen vor die Entitätsnamen; die Entitäts-IDs bleiben unverändert.",
-          "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne und Bausteintypen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl und das Ereignisprotokoll.",
+          "diagnostics_plans": "Fügt dem Diagnose-Download die vollständigen Pläne, Bausteintypen und gespeicherten Planversionen hinzu (Bausteine, Verbindungen, Entitäts-IDs, Kommentare). Aus: nur Plannamen, Status, Bausteinanzahl, das Ereignisprotokoll sowie Anzahl und Größe der Planversionen.",
           "event_log_entries": "Die ältesten Einträge werden gelöscht, wenn das Ereignisprotokoll mehr Einträge enthält (100 bis 50.000). Änderungen gelten sofort, die Pläne laufen weiter.",
           "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert.",
           "allow_code": "Pläne mit Python-Code-Bausteinen (PY) starten nur, wenn dies an ist. Aus: solche Pläne lassen sich weiter bearbeiten und speichern. Der Code läuft in Home Assistant; die Grenzen (Zeit, Schleifendurchläufe, kein import) verhindern Versehen, sind aber keine Sandbox.",
