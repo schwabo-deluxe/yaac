@@ -56,6 +56,8 @@ MAX_EXECUTIONS = 5_000_000
 MAX_SECONDS = 20.0
 #: most hand-set values one session records in ``overrides`` (later ones still apply)
 MAX_OVERRIDES = 1000
+#: block errors kept per run (``ReplayResult.block_errors``; ``block_error_count`` counts all)
+MAX_BLOCK_ERRORS = 100
 #: seed of random blocks without their own ``seed``: a simulation is reproducible
 SIM_SEED = "yaac-sim"
 #: synthetic signals are turned into input changes this far ahead of the clock (seconds)
@@ -87,6 +89,12 @@ class ReplayResult:
     executions: int = 0
     #: OUT block -> number of writes (exact also after ``writes`` was thinned)
     write_counts: dict[str, int] = field(default_factory=dict)
+    #: a block turned to error (e.g. an exception in a PY block; the plan goes on like live):
+    #: ``{"t", "block", "text"}`` with the text of the live block error and event log, the
+    #: first ``MAX_BLOCK_ERRORS``; ``block_error_count``: all of them
+    block_errors: list[dict[str, Any]] = field(default_factory=list)
+    block_error_count: int = 0
+    last_block_error: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -101,6 +109,8 @@ class ReplayResult:
             "truncated": self.truncated,
             "t_end": self.t_end,
             "executions": self.executions,
+            "block_errors": self.block_errors,
+            "block_error_count": self.block_error_count,
         }
 
 
@@ -243,7 +253,13 @@ class SimSession:
         self._closed = False
         if policy is not None:  # code may not reach outside: socket is a dummy (no UDP to a lamp)
             policy = dataclasses.replace(policy, sandbox=True)
-        self.rt = Runtime(plan, self.clock, on_output=self._on_output, policy=policy)
+        self.rt = Runtime(
+            plan,
+            self.clock,
+            on_output=self._on_output,
+            on_block_error=self._block_error,
+            policy=policy,
+        )
         self.rt.measure = False  # no compute-time statistics in a simulation
         self._gates: dict[str, OutputGate] = {}
         self._net: dict[str, net.NetGate] = {}
@@ -749,6 +765,15 @@ class SimSession:
         gate = self._gates.get(bid)
         if gate is not None:
             gate.update(value)
+
+    def _block_error(self, bid: str, text: str) -> None:
+        """A block turned to error: noted like the live event log (the plan goes on)."""
+        res = self.result
+        entry = {"t": self.now, "block": bid, "text": text}
+        res.block_error_count += 1
+        res.last_block_error = entry
+        if len(res.block_errors) < MAX_BLOCK_ERRORS:
+            res.block_errors.append(entry)
 
     def _override(self, kind: str, key: str, value: Any) -> None:
         if self._closed:

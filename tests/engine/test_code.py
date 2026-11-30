@@ -28,6 +28,8 @@ from custom_components.yaac.engine.manager import Manager
 from custom_components.yaac.engine.net import encode
 from custom_components.yaac.engine.replay import replay
 from custom_components.yaac.engine.runtime import Runtime
+from custom_components.yaac.engine.sim import MAX_BLOCK_ERRORS, SimSession
+from custom_components.yaac.engine.sim_live import LiveSim
 from custom_components.yaac.engine.types import (
     MAX_VALUE_BYTES,
     CodePolicy,
@@ -866,3 +868,29 @@ def test_replay_sandbox_socket_is_a_dummy_and_other_imports_refused(
             {"id": "b", "blocks": [{"id": "c", "type": "PY", "params": py(bad, [], [])}]}
         )
         assert replay(b, {}, 0, 60, IMPORTS).status["c"] == "error", bad
+
+
+def test_block_errors_show_in_the_simulation_and_the_backtest() -> None:
+    p = code_plan(py("y = 1 / x", ["x"], ["y"]))
+    samples = [(0.0, 1.0), (60.0, 0.0), (120.0, 2.0), (180.0, 0.0)]
+    res = replay(p, {"i": samples}, 0, 3600, ON)
+    assert res.error is None  # a block error does not stop the plan, like live
+    errs = res.block_errors
+    assert [(e["t"], e["block"]) for e in errs] == [(60.0, "c"), (180.0, "c")]
+    assert "ZeroDivisionError" in errs[0]["text"]
+    assert res.as_dict()["block_errors"] == errs
+
+    sim = SimSession(p, {"i": [(0, 0.0)]}, 0, 3600, ON, keys=[])
+    live = LiveSim(sim)
+    info = live.info()
+    # the same text as the live block error and event log
+    assert info["block_errors"] == 1 and info["last_block_error"] == {
+        "t": 0,
+        "block": "c",
+        "text": sim.rt.errors["c"],
+    }
+    for _ in range(MAX_BLOCK_ERRORS + 5):  # turning to error again and again: kept bounded
+        sim.set_input("i", 1.0)
+        sim.set_input("i", 0.0)
+    assert len(sim.result.block_errors) == MAX_BLOCK_ERRORS
+    assert live.info()["block_errors"] == MAX_BLOCK_ERRORS + 6

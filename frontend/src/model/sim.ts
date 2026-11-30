@@ -3,7 +3,7 @@
 import { t } from "../i18n";
 import { formatDuration, LiveState, type LiveMessage } from "./live";
 import { checkStart, fromLocalInput, type SimStart } from "./signals";
-import { IN_TYPES } from "./trend";
+import { IN_TYPES, type ReplayResult } from "./trend";
 import type { PlanData, ScenarioEntry, SignalSpec, Value } from "./types";
 
 /** Simulated seconds per wall-clock second. */
@@ -56,6 +56,37 @@ export interface SimInfo {
   write_back_from?: number | null;
   /** Input updates from those writes so far. */
   fed_back?: number;
+  /** Times a block turned to error (e.g. an exception in a PY block; the plan goes on like live). */
+  block_errors?: number;
+  /** The latest of them, with the text of the live block error and event log. */
+  last_block_error?: BlockError | null;
+}
+
+/** A block turned to error at simulated time ``t``. */
+export interface BlockError {
+  t: number;
+  block: string;
+  text: string;
+}
+
+/** One line for a block error: block, simulated time and the error text (like the event log). */
+export function blockErrorText(e: BlockError): string {
+  return t("Block {block} failed at {time}: {text}", { block: e.block, time: formatSimTime(e.t), text: e.text });
+}
+
+/** Notice after a backtest whose blocks turned to error (null: none). */
+export function backtestBlockErrors(result: ReplayResult): string | null {
+  const first = result.block_errors?.[0];
+  if (!first) return null;
+  const n = result.block_error_count ?? result.block_errors!.length;
+  return `${t("Block errors in the backtest: {n}", { n })}. ${blockErrorText(first)}`;
+}
+
+/** Chip of the simulation bar for block errors (null: none). */
+export function blockErrorsChip(info: SimInfo): { label: string; title: string } | null {
+  const n = info.block_errors ?? 0;
+  if (!n || !info.last_block_error) return null;
+  return { label: t("Block errors: {n}", { n }), title: blockErrorText(info.last_block_error) };
 }
 
 /** Interval of the keepalive the panel sends while it shows a simulation (the server ends a session after 10 min without a request). */

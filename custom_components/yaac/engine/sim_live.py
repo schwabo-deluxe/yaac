@@ -231,6 +231,8 @@ class LiveSim:
             "write_back": sim.write_back,
             "write_back_from": sim.write_back_from,
             "fed_back": sim.fed_back,
+            "block_errors": sim.result.block_error_count,
+            "last_block_error": sim.result.last_block_error,
         }
 
     def snapshot(self) -> dict[str, Any]:

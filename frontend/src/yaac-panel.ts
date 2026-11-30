@@ -23,7 +23,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, writesTip, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
+import { backtestBlockErrors, blockErrorsChip, blockErrorText, canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, writesTip, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenario } from "./model/scenarios";
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
@@ -1010,14 +1010,17 @@ export class YaacPanel extends LitElement {
     const req = { plan: ed.model.plan, start, states, speed: 1, playing: true, ...(scenario ? { scenario } : {}) };
     const onMsg = (msg: SimMessage) => {
       const wasError = sim.info?.error;
+      const blockErrors = sim.info?.block_errors ?? 0;
       sim.apply(msg);
       if (this.sim !== sim) return;
       this.liveVersion = sim.version;
       this.requestUpdate();
+      const lastBlockError = sim.info?.last_block_error;
       if (msg.ended) {
         this.stopLive();
         this.notify(msg.ended === "idle" ? t("Simulation ended after 10 minutes without use") : t("Simulation ended"), "error");
       } else if (sim.info?.error && !wasError) this.notify(`${t("Simulation stopped with an error")}: ${serverText(sim.info.error)}`, "error");
+      else if (!blockErrors && lastBlockError) this.notify(blockErrorText(lastBlockError), "error");
     };
     try {
       let unsub: () => void;
@@ -1211,6 +1214,7 @@ export class YaacPanel extends LitElement {
       ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
       ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
       ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
+      ${((chip) => (chip ? html`<span class="chip warn" title=${chip.title}>${icon("warning", 12)} ${chip.label}</span>` : ""))(blockErrorsChip(info))}
       ${this.simNotes(sim)}
       ${info.overrides_full
         ? html`<span class="chip warn" title=${t("A scenario saved from this simulation misses the later hand changes")}>${t("Only the first 1000 hand changes recorded")}</span>`
@@ -1260,9 +1264,11 @@ export class YaacPanel extends LitElement {
       const keys = bt.keys.length ? bt.keys.filter((k) => k in result.series) : defaultKeys(plan, result);
       this.backtest = { ...bt, loading: false, result, keys, live: liveAt(result, t1) };
       this.liveVersion++;
+      const blockErrors = backtestBlockErrors(result);
       if (result.error) this.notify(`${t("Backtest stopped with an error")}: ${serverText(result.error)}`, "error");
       else if (result.truncated && result.t_end)
         this.notify(t("Backtest stopped at {time}: time limit of {s} s reached, choose a longer limit or a shorter range", { time: this.when(result.t_end), s: this.btLimit }), "error");
+      else if (blockErrors) this.notify(blockErrors, "error");
     } catch (err) {
       if (this.backtest === bt) this.backtest = { ...bt, loading: false };
       this.fail(err);

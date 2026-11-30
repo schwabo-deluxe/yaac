@@ -519,6 +519,9 @@ export const DE: Record<string, string> = {
     "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen; ein von Hand gesetzter Wert gilt bis zum nächsten Schreibvorgang ({n} Aktualisierungen)",
   "Until the end of the recorded history the inputs play the history":
     "Bis zum Ende der aufgezeichneten Historie spielen die Eingänge die Historie ab",
+  "Block {block} failed at {time}: {text}": "Baustein {block} fehlgeschlagen um {time}: {text}",
+  "Block errors: {n}": "Bausteinfehler: {n}",
+  "Block errors in the backtest: {n}": "Bausteinfehler im Backtest: {n}",
   "+10 min": "+10 min",
   "+1 h": "+1 Std.",
   "+1 d": "+1 Tag",

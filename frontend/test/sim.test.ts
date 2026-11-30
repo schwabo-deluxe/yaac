@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { serverText, setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { canJump, formatElapsed, formatSimTime, isSimInput, jumpTarget, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, writesTip, type SimInfo, type SimMessage } from "../src/model/sim";
+import { backtestBlockErrors, blockErrorsChip, canJump, formatElapsed, formatSimTime, isSimInput, jumpTarget, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, writesTip, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -130,6 +130,22 @@ describe("sim helpers", () => {
     ])
       expect(serverText(text), text).not.toBe(text);
     expect(serverText("at most 2 simulations at a time")).toBe("höchstens 2 Simulationen gleichzeitig");
+  });
+
+  it("shows block errors of the simulation and the backtest", () => {
+    expect(blockErrorsChip(info())).toBeNull();
+    const at = new Date(2026, 10, 29, 14, 5, 9).getTime() / 1000;
+    const e = { t: at, block: "py1", text: "ZeroDivisionError: division by zero" };
+    const chip = blockErrorsChip(info({ block_errors: 3, last_block_error: e }));
+    expect(chip).toEqual({ label: "Block errors: 3", title: "Block py1 failed at 2026-11-29 14:05:09: ZeroDivisionError: division by zero" });
+    const result = { t0: 0, t1: 1, series: {}, writes: {}, status: {}, error: null, error_t: null, missing: [], assumed: {} };
+    expect(backtestBlockErrors(result)).toBeNull();
+    expect(backtestBlockErrors({ ...result, block_errors: [e], block_error_count: 120 })).toBe(
+      "Block errors in the backtest: 120. Block py1 failed at 2026-11-29 14:05:09: ZeroDivisionError: division by zero",
+    );
+    setLang("de");
+    expect(blockErrorsChip(info({ block_errors: 1, last_block_error: e }))?.label).toBe("Bausteinfehler: 1");
+    expect(backtestBlockErrors({ ...result, block_errors: [e] })).toContain("Baustein py1 fehlgeschlagen um");
   });
 
   it("formats the simulated clock", () => {

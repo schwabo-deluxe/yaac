@@ -23,6 +23,9 @@ export interface ReplayResult {
   /** The computation limit was hit: the run ended at ``t_end`` instead of ``t1``. */
   truncated?: boolean;
   t_end?: number | null;
+  /** Blocks that turned to error (the first 100; the plan goes on like live) and how often that happened. */
+  block_errors?: { t: number; block: string; text: string }[];
+  block_error_count?: number;
   /** Input blocks without history (they stay invalid). */
   missing: string[];
   /** Input blocks fed by an assumption (reference replayed, forecast = measured values) and why. */
