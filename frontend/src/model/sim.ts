@@ -1,6 +1,7 @@
 /** Simulation mode: the plan runs in a sandbox on the server (``yaac/sim/*``), nothing is written to HA. */
 
 import { formatDuration, LiveState, type LiveMessage } from "./live";
+import { checkStart, fromLocalInput, type SimStart } from "./signals";
 import { IN_TYPES } from "./trend";
 import type { PlanData, SignalSpec, Value } from "./types";
 
@@ -148,4 +149,29 @@ export function formatSimTime(epoch: number): string {
   const d = new Date(epoch * 1000);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** Start chosen in the simulation bar: the current HA states or the history from ``at`` (``datetime-local`` text) on. */
+export interface SimStartChoice {
+  from: "now" | "history";
+  at: string;
+}
+
+/** The remembered start choice (``localStorage`` text), "now" when missing or broken. */
+export function parseStartChoice(raw: string | null | undefined): SimStartChoice {
+  try {
+    const v = JSON.parse(raw ?? "") as Partial<SimStartChoice>;
+    if (v && (v.from === "now" || v.from === "history")) return { from: v.from, at: typeof v.at === "string" ? v.at : "" };
+  } catch {
+    // not JSON: start from now
+  }
+  return { from: "now", at: "" };
+}
+
+/** The start a simulation uses for ``choice``, or the reason it cannot start (history point in the future, too old, empty). */
+export function startOf(choice: SimStartChoice, now: number): { start: SimStart } | { error: string } {
+  if (choice.from === "now") return { start: "now" };
+  const at = fromLocalInput(choice.at);
+  const error = checkStart(at, now);
+  return error ? { error } : { start: { at: at! } };
 }

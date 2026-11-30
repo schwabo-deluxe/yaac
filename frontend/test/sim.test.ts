@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { formatElapsed, formatSimTime, isSimInput, simSetFor, SimState, type SimInfo, type SimMessage } from "../src/model/sim";
+import { formatElapsed, formatSimTime, isSimInput, parseStartChoice, simSetFor, SimState, startOf, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -58,6 +58,19 @@ describe("sim helpers", () => {
     expect(simSetFor("IN_REAL", "a", "OUT", null)).toEqual({ action: "release", block_id: "a", port: "OUT" });
     expect(simSetFor("TON", "t", "Q", true)).toEqual({ action: "force", block_id: "t", port: "Q", value: true });
     expect(simSetFor("FORECAST", "f", "VALID", false)).toEqual({ action: "force", block_id: "f", port: "VALID", value: false });
+  });
+
+  it("remembers the chosen start and uses it for the first start too", () => {
+    expect(parseStartChoice(null)).toEqual({ from: "now", at: "" });
+    expect(parseStartChoice("{bad")).toEqual({ from: "now", at: "" });
+    expect(parseStartChoice('{"from":"later"}')).toEqual({ from: "now", at: "" });
+    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05"}');
+    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05" });
+    const at = new Date(2026, 10, 29, 14, 5).getTime() / 1000;
+    expect(startOf(choice, at + 3600)).toEqual({ start: { at } });
+    expect(startOf(choice, at)).toEqual({ error: "The start must be in the past" });
+    expect(startOf({ from: "history", at: "" }, at)).toEqual({ error: "Choose a date and time" });
+    expect(startOf({ from: "now", at: "2026-11-29T14:05" }, at)).toEqual({ start: "now" });
   });
 
   it("formats the simulated clock", () => {

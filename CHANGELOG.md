@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.
+
+### Fixed
+- Simulation: while a simulation starts (e.g. history loading) the Simulation and Restart buttons wait and show "Starting…", so a second click no longer starts a second session that blocked one of the two slots for 10 minutes. A restart keeps the running simulation until the new one runs; if the new start fails (e.g. the history cannot be loaded) the old one stays and the error is shown.
+
 ## [0.19.0] – 2026-11-30
 
 ### Added

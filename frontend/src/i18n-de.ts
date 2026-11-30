@@ -501,8 +501,9 @@ export const DE: Record<string, string> = {
   "Time": "Zeit",
   // simulation (phase 9c)
   "Simulation": "Simulation",
-  "Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)":
-    "Simulation: den Plan in einer Sandbox ab den aktuellen Zuständen laufen lassen, Eingänge von Hand setzen, im Zeitraffer abspielen (es wird nichts geschrieben)",
+  "Simulation: run the plan in a sandbox from the current states or from a point of the history (chosen in the simulation bar), set inputs by hand, play fast (nothing is written)":
+    "Simulation: den Plan in einer Sandbox ab den aktuellen Zuständen oder ab einem Zeitpunkt im Verlauf (in der Simulationsleiste gewählt) laufen lassen, Eingänge von Hand setzen, im Zeitraffer abspielen (es wird nichts geschrieben)",
+  "Starting…": "Startet…",
   "Simulation ended": "Simulation beendet",
   "Simulation ended after 10 minutes without use": "Simulation nach 10 Minuten ohne Bedienung beendet",
   "Simulation stopped with an error": "Simulation mit Fehler angehalten",
