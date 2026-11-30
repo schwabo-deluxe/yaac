@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { serverText, setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { formatElapsed, formatSimTime, isSimInput, keepsAlive, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
+import { canJump, formatElapsed, formatSimTime, isSimInput, jumpTarget, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -162,7 +162,10 @@ describe("MockApi simulation", () => {
     expect((await api.simControl(session, { action: "speed", speed: 60 })).speed).toBe(60);
     await expect(api.simControl(session, { action: "speed", speed: 7 })).rejects.toThrow("speed");
     expect((await api.simControl(session, { action: "jump", seconds: 3600 })).target).toBe(3600);
+    // a second click while the first jump runs adds to it
+    expect((await api.simControl(session, { action: "jump", seconds: 600 })).target).toBe(4200);
     const sim = api.sims.get(session)!;
+    sim.info.target = 3600;
     api.simAdvance(sim);
     expect(sim.info.now).toBe(3600);
     expect(sim.info.writes.o).toBe(60);
@@ -184,6 +187,26 @@ describe("MockApi simulation", () => {
     unsub();
     await expect(api.subscribeSim({ plan_id: "q", states: "live" }, () => undefined)).rejects.toThrow("not running");
     await expect(api.subscribeSim({ plan_id: "p", start: "hand", states: "live" }, () => undefined)).rejects.toThrow("start from now");
+  });
+
+  it("adds up jumps while one runs, up to the end of the span", () => {
+    let i = info();
+    for (let n = 0; n < 3; n++) i = { ...i, target: jumpTarget(i, 3600) };
+    expect(i.target).toBe(1000 + 3 * 3600);
+    expect(pendingJump(i)).toBe("+3:00:00");
+    // half of it done: the next click adds to the target, not to the clock
+    i = { ...i, now: 1000 + 5400 };
+    expect(pendingJump(i)).toBe("+1:30:00");
+    expect(jumpTarget(i, 600)).toBe(1000 + 3 * 3600 + 600);
+    // no jump running: from now
+    expect(jumpTarget({ ...i, target: null }, 600)).toBe(1000 + 5400 + 600);
+    expect(pendingJump({ ...i, target: null })).toBe("");
+    // the 31-day span is the limit
+    const end = { ...i, target: jumpTarget(i, 40 * 86400) };
+    expect(end.target).toBe(end.t1);
+    expect(canJump(end)).toBe(false);
+    expect(canJump(i)).toBe(true);
+    expect(canJump(info({ done: true }))).toBe(false);
   });
 
   it("allows two sessions at a time", async () => {

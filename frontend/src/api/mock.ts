@@ -10,7 +10,7 @@ import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
-import { isSimInput, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
+import { isSimInput, jumpTarget, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SignalSpec, Value } from "../model/types";
 import { signalValue } from "../model/signals";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
@@ -548,7 +548,7 @@ export class MockApi implements YaacApi {
     } else if (info.done) throw new ApiError("sim_failed", "the simulation has ended");
     else if (ctl.action === "play") info.playing = true;
     else if (ctl.action === "step") Object.assign(info, { playing: false, target: Math.min(info.now + 10, info.t1) });
-    else if (ctl.action === "jump") info.target = Math.min(info.now + ctl.seconds, info.t1);
+    else if (ctl.action === "jump") info.target = jumpTarget(info, ctl.seconds);
     return structuredClone(info);
   }
 

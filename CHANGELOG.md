@@ -20,6 +20,7 @@
 - Simulation: changing a parameter of a block type instance in the simulation now changes it (before: "unknown block").
 - Simulation: a simulation shown in a visible tab no longer ends after 10 minutes just because nobody clicked (the panel sends a keepalive every minute; `yaac/sim/control` action `keepalive`).
 - Simulation: a paused session no longer builds a full live snapshot ten times a second; the recorded hand changes of a session are capped at 1000 (`overrides_full` in the `sim` state).
+- Simulation: quick clicks on "+10 min", "+1 h" or "+1 d" while a jump is still running add up (three clicks on "+1 h" run three hours ahead) instead of being dropped; the bar shows the simulated time still to run. A jump never goes past the end of the simulated span (31 days).
 
 ## [0.19.0] – 2026-11-30
 

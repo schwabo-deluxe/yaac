@@ -14,6 +14,24 @@ export const SIM_JUMPS = [
   { label: "+1 d", s: 86400 },
 ] as const;
 
+/** Target of a jump by ``seconds``: a jump while one is still running adds to its target (quick
+ * clicks add up), never beyond the end of the simulated span. Same rule as the server. */
+export function jumpTarget(info: SimInfo, seconds: number): number {
+  const base = info.target === null ? info.now : Math.max(info.target, info.now);
+  return Math.min(base + seconds, info.t1);
+}
+
+/** Simulated time still to run to the jump or step target, e.g. "+2:59:12" ("" without one). */
+export function pendingJump(info: SimInfo): string {
+  if (info.target === null || info.target <= info.now) return "";
+  return `+${formatElapsed(info.target - info.now)}`;
+}
+
+/** A jump can add more time (not ended and the target is not yet the end of the span). */
+export function canJump(info: SimInfo): boolean {
+  return !info.done && (info.target ?? info.now) < info.t1;
+}
+
 /** Clock and play state of a simulation (``sim`` in every message that changes it). */
 export interface SimInfo {
   now: number;

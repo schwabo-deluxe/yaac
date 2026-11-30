@@ -91,7 +91,8 @@ class LiveSim:
 
     def control(self, action: str, speed: int | None = None, seconds: float | None = None) -> None:
         """``play``, ``pause``, ``step`` (to the next timer or input change, pauses),
-        ``speed`` (one of ``SPEEDS``), ``jump`` (``seconds`` ahead, driven by the ticks) or
+        ``speed`` (one of ``SPEEDS``), ``jump`` (``seconds`` ahead, driven by the ticks; a
+        jump while one is still running adds to its target, so quick clicks add up) or
         ``keepalive`` (nothing; the caller counts it as use)."""
         sim = self.sim
         if action == "keepalive":
@@ -123,7 +124,8 @@ class LiveSim:
         elif action == "jump":
             if seconds is None or not 0 < seconds <= MAX_JUMP:
                 raise ValueError(f"jump must be between 0 and {MAX_JUMP:.0f} s")
-            self.target = min(sim.now + seconds, sim.result.t1)
+            base = sim.now if self.target is None else max(self.target, sim.now)
+            self.target = min(base + seconds, sim.result.t1)
 
     def _stop(self) -> None:
         self._dirty = True

@@ -81,6 +81,20 @@ def test_jump_is_driven_by_the_ticks_within_the_budget() -> None:
         live.control("jump", seconds=30 * 86400)
 
 
+def test_jumps_while_one_runs_add_up() -> None:
+    live = session(playing=False)
+    for _ in range(3):  # quick clicks on "+1 h" before a tick ran
+        live.control("jump", seconds=3600)
+    assert live.info()["target"] == 3 * 3600
+    live.tick(0.1)
+    assert live.sim.now == pytest.approx(3 * 3600) and live.target is None
+    live.control("jump", seconds=600)  # nothing running: from now
+    assert live.info()["target"] == pytest.approx(3 * 3600 + 600)
+    for _ in range(6):  # never beyond the end of the span (31 days)
+        live.control("jump", seconds=7 * 86400)
+    assert live.info()["target"] == 31 * 86400
+
+
 def test_slow_when_the_budget_is_hit() -> None:
     p = plan([("x", "IN_REAL"), ("c", "PID", {"SP": 21})], ["x.OUT>c.PV"], cycle_ms=100)
     sim = SimSession(p, {"x": [(0, 20.0)]}, 0, 86400, keys=[])

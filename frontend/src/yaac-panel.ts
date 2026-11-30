@@ -23,7 +23,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { formatSimTime, keepsAlive, parseStartChoice, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
+import { canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenario } from "./model/scenarios";
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
@@ -1195,11 +1195,11 @@ export class YaacPanel extends LitElement {
       )}
       <span class="sep"></span>
       ${SIM_JUMPS.map(
-        (j) => html`<button title=${t("Jump ahead")} ?disabled=${off || info.target !== null} @click=${() => this.simControl({ action: "jump", seconds: j.s })}>${t(j.label)}</button>`,
+        (j) => html`<button title=${t("Jump ahead (clicks while a jump runs add up)")} ?disabled=${off || !canJump(info)} @click=${() => this.simControl({ action: "jump", seconds: j.s })}>${t(j.label)}</button>`,
       )}
       <span class="clock" title=${t("Simulated time")}>${formatSimTime(info.now)}</span>
       <span class="muted">${sim.elapsed()}</span>
-      ${info.target !== null ? html`<span class="muted">${t("Running…")}</span>` : ""}
+      ${info.target !== null ? html`<span class="muted" title=${t("Simulated time still to run")}>${t("Running…")} ${pendingJump(info)}</span>` : ""}
       ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
       ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
       ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
