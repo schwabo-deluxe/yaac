@@ -413,3 +413,14 @@ def test_solar_temp_invalid_inputs() -> None:
     rig.clock.advance(60)
     rig.set(t=None)
     assert rig.out("s") is None
+
+
+def test_set_params_with_a_bad_constant_changes_nothing() -> None:
+    rig = Rig(plan([("a", "ADD", {"IN1": 1, "IN2": 2}), ("o", "OUT_REAL")], ["a.OUT>o.IN"]))
+    block = rig.rt.blocks["a"]
+    before = dict(block.p)
+    with pytest.raises(EngineError, match="bad constant for IN2"):
+        rig.rt.set_params("a", {"IN1": 5, "IN2": "abc"})
+    with pytest.raises(EngineError, match="bad constant"):
+        rig.rt.check_params("a", {"IN2": "abc"})
+    assert block.p == before and rig.rt.values[("a", "OUT")] == 3.0

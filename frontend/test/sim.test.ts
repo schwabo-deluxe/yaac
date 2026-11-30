@@ -218,6 +218,11 @@ describe("MockApi simulation", () => {
       "o: 3",
       "Inputs follow these writes to the entity they read, unless set by hand (2 updates)",
     ]);
+    const history = info({ write_back: true, write_back_from: 5000 });
+    expect(writesTip(history)).toContain("Until the end of the recorded history the inputs play the history");
+    expect(writesTip({ ...history, now: 5000 })).not.toContain("recorded history");
+    setLang("de");
+    expect(writesTip(history)).toContain("Bis zum Ende der aufgezeichneten Historie");
   });
 
   it("allows two sessions at a time", async () => {

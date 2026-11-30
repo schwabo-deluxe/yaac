@@ -52,6 +52,8 @@ export interface SimInfo {
   overrides_full?: boolean;
   /** Inputs follow what the outputs write to the entity they read (unless set by hand). */
   write_back?: boolean;
+  /** Write-back only from this simulated time on (start from a history point: the end of the history). */
+  write_back_from?: number | null;
   /** Input updates from those writes so far. */
   fed_back?: number;
 }
@@ -70,6 +72,8 @@ export function writesTip(info: SimInfo): string {
   if (!lines.length) lines.push(t("Values the outputs would have written (nothing is written)"));
   if (info.write_back)
     lines.push(t("Inputs follow these writes to the entity they read, unless set by hand ({n} updates)", { n: info.fed_back ?? 0 }));
+  if (info.write_back && info.write_back_from != null && info.now < info.write_back_from)
+    lines.push(t("Until the end of the recorded history the inputs play the history"));
   return lines.join("\n");
 }
 

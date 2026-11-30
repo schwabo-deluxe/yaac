@@ -1035,6 +1035,9 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             states=states,
             scenario=script,
             write_back=msg["write_back"],
+            # from a history point the history holds what the writes did until its end
+            write_back_from=history_end,
+            outputs=mgr.sim_outputs(plan) if start == "now" else None,
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
     except ValidationError as err:

@@ -517,6 +517,8 @@ export const DE: Record<string, string> = {
   "Simulated time still to run": "Simulierte Zeit, die noch zu rechnen ist",
   "Inputs follow these writes to the entity they read, unless set by hand ({n} updates)":
     "Eingänge folgen diesen Schreibvorgängen auf die Entität, die sie lesen, außer von Hand gesetzt ({n} Aktualisierungen)",
+  "Until the end of the recorded history the inputs play the history":
+    "Bis zum Ende der aufgezeichneten Historie spielen die Eingänge die Historie ab",
   "+10 min": "+10 min",
   "+1 h": "+1 Std.",
   "+1 d": "+1 Tag",

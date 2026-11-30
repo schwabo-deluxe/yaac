@@ -284,22 +284,20 @@ class Runtime:
     def set_params(self, block_id: str, params: dict[str, Any]) -> None:
         """Change parameters of a running block in place (state is kept).
 
-        Raises EngineError when the input ports would change (needs a rebuild).
+        Raises EngineError when the input ports would change (needs a rebuild) or a param or
+        constant is bad; the block is then left as it was.
         """
         block = self.check_params(block_id, params)
-        cls = type(block)
-        block.p = {**cls.params, **params}
-        consts: dict[str, Value] = {}
-        for port, ptype in block.in_ports.items():
-            raw = params.get(port, cls.input_defaults.get(port))
-            consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
+        consts = self._param_consts(block_id, block, params)
+        block.p = {**type(block).params, **params}
         self._consts[block_id] = consts
         self._sources.pop(block_id, None)  # constants changed
         self._run({block_id})
 
     def check_params(self, block_id: str, params: dict[str, Any]) -> Block:
         """The block whose parameters ``set_params`` can change in place to ``params``;
-        EngineError for an unknown block or when its ports would change."""
+        EngineError for an unknown block, when its ports would change or a param or constant
+        is bad."""
         block = self.blocks.get(block_id)
         if block is None:
             raise EngineError(f"unknown block {block_id}")
@@ -310,7 +308,21 @@ class Runtime:
         errors = cls.check_params(new_p)
         if errors:
             raise EngineError(f"{block_id}: {errors[0]}")
+        self._param_consts(block_id, block, params)
         return block
+
+    @staticmethod
+    def _param_consts(block_id: str, block: Block, params: dict[str, Any]) -> dict[str, Value]:
+        """Constants of the unwired inputs with ``params``; EngineError for a bad one."""
+        cls = type(block)
+        consts: dict[str, Value] = {}
+        for port, ptype in block.in_ports.items():
+            raw = params.get(port, cls.input_defaults.get(port))
+            try:
+                consts[port] = default_for(ptype) if raw is None else coerce(ptype, raw)
+            except (TypeError, ValueError, OverflowError) as err:
+                raise EngineError(f"{block_id}: bad constant for {port}: {raw!r}") from err
+        return consts
 
     @property
     def hands(self) -> dict[tuple[str, str], Value]:

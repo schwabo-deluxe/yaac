@@ -1307,6 +1307,22 @@ class Manager:
                 values[spec.id] = value
         return values, missing
 
+    def sim_outputs(self, plan: Plan) -> dict[str, Value]:
+        """Current entity value per OUT block of ``plan`` (expanded), as its output gate starts
+        live: a simulation from now does not count writing what the entity already has."""
+        out: dict[str, Value] = {}
+        for spec in plan.blocks:
+            cls = get_block_class(spec.type)
+            if cls is None or not issubclass(cls, _Out):
+                continue
+            entity = str(spec.params.get("entity_id", "") or "")
+            port_type = cls.inputs["IN"]
+            if entity and port_type in SCALAR_TYPES:
+                value = self.io.read(entity, "", port_type)
+                if value is not None:
+                    out[spec.id] = value
+        return out
+
     def live_states(self, plan_id: str) -> dict[str, dict[str, Any]] | None:
         """Copy of the retained states of every block with a state of the running plan
         ``plan_id`` (``Runtime.retained_states``, also blocks with retaining switched off), to

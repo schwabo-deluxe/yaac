@@ -150,6 +150,13 @@ class OutputGate:
         self._pending_force = False
         self._timer: Timer | None = None
 
+    def retune(self, *, deadband: float, min_interval: float, fallback: Any) -> None:
+        """New ``deadband``/``min_interval``/``fallback`` (changed params); what was written
+        and a deferred write are kept."""
+        self._deadband = max(float(deadband or 0), 0.0)
+        self._min_interval = max(float(min_interval or 0), 0.0)
+        self._fallback = None if fallback in (None, "") else coerce(self._type, fallback)
+
     def update(self, value: Value, force: bool = False) -> None:
         exact = False
         if value is None:

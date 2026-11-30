@@ -41,7 +41,7 @@ from .io import OutputGate
 from .runtime import EngineError, Runtime
 from .scenarios import KINDS
 from .signals import Signal, plan_signals
-from .types import CodePolicy, PortType, Value, coerce
+from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce
 from .writeback import EntityModel, write_effect
 
 _LOGGER = logging.getLogger(__name__)
@@ -167,6 +167,13 @@ def coerced(port_type: PortType, value: Any) -> Any:
         raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err
 
 
+def _reader_entity(block: Any) -> str:
+    """The entity an input block reads for write-back (``""``: none, e.g. FORECAST)."""
+    if not isinstance(block, _In) or isinstance(block, Forecast | RefIn):
+        return ""
+    return str(block.p.get("entity_id") or "").strip()
+
+
 def _value_at(samples: Sequence[Sample], t: float) -> Any:
     times = [s[0] for s in samples]
     i = bisect.bisect_right(times, t) - 1
@@ -188,7 +195,12 @@ class SimSession:
     ``scenario``: scripted hand changes ``{"dt", "kind", "key", "value"}`` (``engine/scenarios``)
     applied at ``t0 + dt`` like hand changes (after the input changes of the same time); one
     whose block is gone or does not fit is skipped.
-    ``write_back``: inputs follow the plan's own writes to the entity they read (see above).
+    ``write_back``: inputs follow the plan's own writes to the entity they read (see above);
+    ``write_back_from``: only from this time on (e.g. the end of a played history, before it
+    the history holds what the writes did), then the inputs take the entity state at once.
+    ``outputs``: the current value of the entity per OUT block (like live, the output gate
+    does not write a value the entity already has); an OUT block left out takes the start
+    value of an input block reading the same entity state, if any.
     """
 
     def __init__(
@@ -204,6 +216,8 @@ class SimSession:
         states: Mapping[str, Any] | None = None,
         scenario: Iterable[Mapping[str, Any]] | None = None,
         write_back: bool = False,
+        write_back_from: float | None = None,
+        outputs: Mapping[str, Value] | None = None,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -232,6 +246,8 @@ class SimSession:
         self._gates: dict[str, OutputGate] = {}
         self._net: dict[str, net.NetGate] = {}
         self.write_back = write_back
+        #: write-back only from this time on (``None``: from the start)
+        self.write_back_from = write_back_from if write_back else None
         #: input updates from write-back so far
         self.fed_back = 0
         #: write-back: time of the last pending input update (``settle``), updates at the
@@ -268,10 +284,8 @@ class SimSession:
                     str(block.p.get("mode") or "change"),
                     float(block.p.get("min_interval_s") or 0),
                 )
-            elif write_back and isinstance(block, _In) and not isinstance(block, Forecast | RefIn):
-                entity = str(block.p.get("entity_id") or "").strip()
-                if entity:
-                    self._readers.setdefault(entity, []).append(spec.id)
+            elif write_back and (entity := _reader_entity(block)):
+                self._readers.setdefault(entity, []).append(spec.id)
         series = {bid: sorted(samples, key=lambda s: s[0]) for bid, samples in inputs.items()}
         unknown = [bid for bid in series if not isinstance(self.rt.blocks.get(bid), _In)]
         if unknown:
@@ -311,6 +325,9 @@ class SimSession:
                 self.rt.restore({bid: raw}, every=True)
             except Exception:  # noqa: BLE001 - a state that does not fit starts fresh
                 _LOGGER.debug("simulation: state of %s not restored", bid, exc_info=True)
+        self._preset_gates(outputs or {})
+        if self.write_back_from is not None and self.write_back_from > t0:
+            self.clock.call_later(self.write_back_from - t0, self._sync_back)
         self._orig_run = self.rt._run
         self.rt.changed = set()
         self.rt._run = self._run  # type: ignore[method-assign]
@@ -469,8 +486,79 @@ class SimSession:
         self._guard(self.rt.release, block_id, port)
 
     def set_params(self, block_id: str, params: dict[str, Any]) -> None:
+        error = self.result.error
         self._guard(self.rt.set_params, block_id, params)  # a bad value is not recorded
+        if self.result.error is not error:
+            return
+        self._retune(block_id)
         self._override("params", block_id, params)
+
+    def _retune(self, bid: str) -> None:
+        """After a param change: the output or send gate and the write-back readers follow."""
+        block = self.rt.blocks[bid]
+        p = block.p
+        gate = self._gates.get(bid)
+        if gate is not None:
+            gate.retune(
+                deadband=float(p.get("deadband", 0) or 0),
+                min_interval=float(p.get("min_interval_s", 0) or 0),
+                fallback=p.get("fallback"),
+            )
+        ngate = self._net.get(bid)
+        if ngate is not None:
+            ngate.trigger_only = str(p.get("mode") or "change") == "trigger"
+            ngate.gate.retune(
+                deadband=0.0, min_interval=float(p.get("min_interval_s") or 0), fallback=None
+            )
+        if self.write_back and isinstance(block, _In):
+            for entity, readers in list(self._readers.items()):
+                if bid in readers:
+                    readers.remove(bid)
+                    if not readers:
+                        del self._readers[entity]
+            if entity := _reader_entity(block):
+                self._readers.setdefault(entity, []).append(bid)
+
+    def _preset_gates(self, outputs: Mapping[str, Value]) -> None:
+        """Start value of the output gates: the entity's current value (``outputs``) or the
+        start value of an input block reading the same entity state."""
+        seen: dict[tuple[str, PortType], Value] = {}
+        for block in self.rt.blocks.values():
+            if _reader_entity(block) and not block.p.get("attribute") and not block.p.get("match"):
+                key = (_reader_entity(block), type(block).outputs["OUT"])
+                if block.value is not None:
+                    seen.setdefault(key, block.value)
+        for bid, gate in self._gates.items():
+            block = self.rt.blocks[bid]
+            port_type = type(block).inputs["IN"]
+            if port_type not in SCALAR_TYPES:
+                continue
+            value = outputs.get(bid)
+            if value is None:
+                value = seen.get((str(block.p.get("entity_id") or "").strip(), port_type))
+            if value is None:
+                continue
+            try:
+                gate.last = gate.previous = coerce(port_type, value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+
+    def _sync_back(self) -> None:
+        """Write-back starts (end of the history): the readers take the entity states the
+        plan's writes left."""
+        for entity, readers in list(self._readers.items()):
+            for rid in readers:
+                if rid in self._hand:
+                    continue
+                p = self.rt.blocks[rid].p
+                known, new = self._entities.read(
+                    entity,
+                    str(p.get("attribute") or ""),
+                    type(self.rt.blocks[rid]).outputs["OUT"],
+                    str(p.get("match") or ""),
+                )
+                if known:
+                    self._guard(self._fed, rid, entity, new)
 
     def values(self) -> dict[str, Value]:
         """Current value of every port as ``"block.port"``."""
@@ -594,6 +682,8 @@ class SimSession:
         if effect is None:
             return
         self._entities.apply(entity, effect)
+        if self.write_back_from is not None and self.now < self.write_back_from:
+            return  # the history holds what the writes did; ``_sync_back`` catches up
         for rid in readers:
             if rid in self._hand:
                 continue

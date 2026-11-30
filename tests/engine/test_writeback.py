@@ -210,3 +210,62 @@ def test_hand_change_while_paused_settles_the_write_back() -> None:
     assert sim.now == sim_module.WRITE_BACK_DELAY and live.target is None and not live.playing
     live.apply("set_input", "i", value=3)  # nothing pending: the clock stays
     assert sim.now == sim_module.WRITE_BACK_DELAY
+
+
+def history_plan() -> Plan:
+    """``h`` (hand) drives ``o``, which writes the entity ``i`` reads from the history."""
+    n = "input_number.yaac_test_x"
+    return plan(
+        [("h", "IN_REAL"), ("i", "IN_REAL", {"entity_id": n}), ("o", "OUT_REAL", {"entity_id": n})],
+        ["h.OUT>o.IN"],
+    )
+
+
+def test_write_back_waits_for_the_end_of_the_history() -> None:
+    history = {"h": [(0, 7.0)], "i": [(0, 5.0), (60, 2.0)]}
+    sim = SimSession(
+        history_plan(), history, 0, 86400, keys=["i.OUT"], write_back=True, write_back_from=100
+    )
+    sim.run_until(99)
+    # the recorded history plays as it was, the plan's write of 7 does not overwrite it
+    assert sim.result.series["i.OUT"] == [(0, 5.0), (60, 2.0)] and sim.fed_back == 0
+    sim.run_until(101)  # from the end of the history on: the entity state the writes left
+    assert sim.values()["i.OUT"] == 7.0 and sim.fed_back == 1
+    sim.set_input("h", 9)
+    sim.run_until(102)
+    assert sim.values()["i.OUT"] == 9.0
+    assert LiveSim(sim).info()["write_back_from"] == 100
+
+
+def test_output_gates_start_at_the_entity_state() -> None:
+    p = history_plan()
+    # the input reads the entity at 7: writing 7 again is no write (like live)
+    sim = SimSession(p, {"h": [(0, 7.0)], "i": [(0, 7.0)]}, 0, 3600, keys=[])
+    assert sim.result.writes["o"] == []
+    sim.set_input("h", 8)
+    assert sim.result.writes["o"] == [(0, 8.0)]
+    # given by the caller (the current HA state)
+    sim = SimSession(p, {"h": [(0, 3.0)]}, 0, 3600, keys=[], outputs={"o": 3})
+    assert sim.result.writes["o"] == []
+    # unknown: the first value is written
+    sim = SimSession(p, {"h": [(0, 3.0)]}, 0, 3600, keys=[])
+    assert sim.result.writes["o"] == [(0, 3.0)]
+
+
+def test_param_changes_reach_the_gates_and_the_readers() -> None:
+    p = history_plan()
+    sim = SimSession(p, {"h": [(0, 1.0)], "i": [(0, 1.0)]}, 0, 3600, keys=[], write_back=True)
+    sim.set_params("o", {"entity_id": "input_number.yaac_test_x", "deadband": 5})
+    sim.set_input("h", 3)  # within the new deadband: not written
+    assert sim.result.writes["o"] == []
+    sim.set_input("h", 7)
+    assert sim.result.writes["o"] == [(0, 7.0)]
+    # the input reads another entity now: the writes no longer reach it
+    sim.set_params("i", {"entity_id": "input_number.yaac_test_y"})
+    sim.set_input("h", 20)
+    sim.run_until(1)
+    assert sim.values()["i.OUT"] == 7.0
+    sim.set_params("i", {"entity_id": "input_number.yaac_test_x"})
+    sim.set_input("h", 30)
+    sim.run_until(2)
+    assert sim.values()["i.OUT"] == 30.0

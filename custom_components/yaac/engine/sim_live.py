@@ -229,6 +229,7 @@ class LiveSim:
             "writes": dict(self.writes),
             "overrides_full": sim.overrides_full,
             "write_back": sim.write_back,
+            "write_back_from": sim.write_back_from,
             "fed_back": sim.fed_back,
         }
 
