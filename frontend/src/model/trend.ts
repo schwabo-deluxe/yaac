@@ -37,6 +37,8 @@ export interface ReplayRequest {
   points?: number;
   /** Longest computing time (seconds); the run stops there with ``truncated``. */
   max_seconds?: number;
+  /** Name of a scenario in ``plan.sim.scenarios``: its hand changes are applied. */
+  scenario?: string;
 }
 
 /** Time ranges of the backtest (seconds back from now). */

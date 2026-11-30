@@ -2,8 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+- Simulation from now can take over the block states of the running plan (timers, counters, latches, ...: "States: from the running plan" in the simulation bar, `yaac/sim/subscribe` `states: "live"`), so it continues where the live plan is instead of starting with fresh timers; a state that does not fit its block (changed plan) starts fresh.
+- Simulation scenarios: "Scenarios" in the simulation bar saves the hand changes of the running simulation (set inputs, forces and releases, parameters, signals, each with its time since the start) under a name with the plan (`sim.scenarios`, one undo step; an existing name is replaced) and deletes scenarios. A scenario chosen in the simulation bar or the backtest bar is applied again at the same times after the start (after the input changes of the same moment); changes of blocks that are gone are skipped. Websocket: `yaac/sim/scenario` (the hand changes of a session), `scenario` in `yaac/sim/subscribe` and `yaac/replay`.
+
 ### Changed
 - The Simulation button carries a "BETA" badge: the mode is still being tested and may change.
+- Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.
+
+### Fixed
+- Simulation: while a simulation starts (e.g. history loading) the Simulation and Restart buttons wait and show "Starting…", so a second click no longer starts a second session that blocked one of the two slots for 10 minutes. A restart keeps the running simulation until the new one runs; if the new start fails (e.g. the history cannot be loaded) the old one stays and the error is shown.
+- Simulation: inputs without a start value stay listed in a chip in the simulation bar until set by hand (before only a short message); a chip lists the inputs not fed from Home Assistant (test signals, assumptions); after the end of the recorded history a chip says that the inputs hold their last value (`yaac/sim/subscribe` sends `history_end`).
+- Simulation and backtest: an input whose recorder history has no value at the start time is reported as missing instead of silently starting without a value; the load time limit now also covers the history queries themselves (a slow recorder no longer blocks past it).
+- Simulation: the start can be at most 31 days back (date field limit, client and server check); the simulation and backtest error messages are translated into German.
+- Simulation from now: a FORECAST block whose series no running plan has fetched fetches it once at the start (up to 10 s) instead of starting without a value; a failed fetch is listed as missing. Forecasts in a simulation from now are marked as assumed ("fetched at the start, not refreshed").
+- Simulation: changing a parameter of a block type instance in the simulation now changes it (before: "unknown block").
+- Simulation: a simulation shown in a visible tab no longer ends after 10 minutes just because nobody clicked (the panel sends a keepalive every minute; `yaac/sim/control` action `keepalive`).
+- Simulation: a paused session no longer builds a full live snapshot ten times a second; the recorded hand changes of a session are capped at 1000 (`overrides_full` in the `sim` state).
 
 ## [0.19.0] – 2026-11-30
 

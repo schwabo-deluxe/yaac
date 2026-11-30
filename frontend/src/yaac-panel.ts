@@ -13,6 +13,7 @@ import type { BlockDialogResult } from "./dialogs/yaac-block-dialog";
 import "./dialogs/yaac-plan-dialog";
 import "./dialogs/yaac-ref-rename-dialog";
 import "./dialogs/yaac-signal-dialog";
+import "./dialogs/yaac-scenario-dialog";
 import "./dialogs/yaac-history-dialog";
 import { formatTime } from "./dialogs/yaac-history-dialog";
 import "./dialogs/yaac-type-dialog";
@@ -22,8 +23,9 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { formatSimTime, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, type SimControl, type SimMessage } from "./model/sim";
-import { assumedText, checkStart, fromLocalInput, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
+import { formatSimTime, keepsAlive, parseStartChoice, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
+import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenario } from "./model/scenarios";
+import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
@@ -70,6 +72,7 @@ type Dialog =
   | { kind: "block"; id: string }
   | { kind: "plan" }
   | { kind: "signals" }
+  | { kind: "scenarios" }
   | { kind: "history" }
   | { kind: "areaType"; frame: string }
   | { kind: "typeSettings"; id: string }
@@ -127,11 +130,18 @@ export class YaacPanel extends LitElement {
   /** Simulation mode (phase 9c): the plan runs in a sandbox on the server; ``live`` is its live state. */
   @state() private sim: SimState | null = null;
   private simUnsub?: () => void;
-  /** Start of the next simulation: current HA states or the history from ``simAt`` (``datetime-local`` text) on. */
-  @state() private simFrom: "now" | "history" = "now";
-  @state() private simAt = "";
+  /** Start of the next simulation (also the first one): current HA states or the history from ``at`` on; remembered. */
+  @state() private simStart: SimStartChoice = parseStartChoice(localStorage.getItem("yaac-simstart"));
+  /** A simulation is starting (history loading): the buttons wait, a second click starts nothing. */
+  @state() private simStarting = false;
+  /** Keepalive timer of the shown simulation session. */
+  private simAlive?: ReturnType<typeof setInterval>;
+  /** Token of the start in progress; ``stopLive`` or another start drops it. */
+  private simPending: object | null = null;
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
   @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
+  /** Scenario the backtest applies ("" = none). */
+  @state() private btScenario = "";
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
   @state() private dropSheet = "";
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
@@ -940,42 +950,110 @@ export class YaacPanel extends LitElement {
     this.liveUnsub = undefined;
     this.simUnsub?.();
     this.simUnsub = undefined;
+    clearInterval(this.simAlive);
+    this.simAlive = undefined;
     this.sim = null;
+    this.simPending = null;
+    this.simStarting = false;
     this.live = undefined;
     this.drill = [];
     this.backtest = null;
   }
 
   /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states or a past
-   * point of the history (played forward). Writes nothing. */
-  private async goSim(start: SimStart = "now"): Promise<void> {
+   * point of the history (played forward), as chosen in the simulation bar. Writes nothing. */
+  private async goSim(): Promise<void> {
     const ed = this.editor;
-    if (!ed || this.sim) return;
+    if (!ed || this.sim || this.simStarting) return;
+    const start = this.chosenStart();
+    if (!start) return;
     if (this.live || this.backtest) this.stopLive();
     this.closeRevision();
-    const sim = new SimState();
     this.dialog = null;
+    await this.openSim(ed, start);
+  }
+
+  /** The start chosen in the simulation bar; null (with a message) when it cannot be used. */
+  private chosenStart(): SimStart | null {
+    const res = startOf(this.simStart, Date.now() / 1000);
+    if ("error" in res) {
+      this.notify(res.error, "error");
+      return null;
+    }
+    return res.start;
+  }
+
+  private setSimStart(patch: Partial<SimStartChoice>): void {
+    this.simStart = { ...this.simStart, ...patch };
+    localStorage.setItem("yaac-simstart", JSON.stringify(this.simStart));
+  }
+
+  /** Start a session; a running one (restart) is replaced only once the new one runs, so a failed
+   * start (e.g. history not loadable) keeps it and shows the error. */
+  private async openSim(ed: Editor, start: SimStart): Promise<void> {
+    const sim = new SimState();
+    const token = {};
+    const before = this.sim;
+    this.simPending = token;
+    this.simStarting = true;
+    const states = start === "now" ? statesOf(this.simStart, this.planRunning(ed)) : "fresh";
+    const scenario = scenarioIn(ed.model.plan, this.simStart.scenario);
+    const req = { plan: ed.model.plan, start, states, speed: 1, playing: true, ...(scenario ? { scenario } : {}) };
+    const onMsg = (msg: SimMessage) => {
+      const wasError = sim.info?.error;
+      sim.apply(msg);
+      if (this.sim !== sim) return;
+      this.liveVersion = sim.version;
+      this.requestUpdate();
+      if (msg.ended) {
+        this.stopLive();
+        this.notify(msg.ended === "idle" ? t("Simulation ended after 10 minutes without use") : t("Simulation ended"), "error");
+      } else if (sim.info?.error && !wasError) this.notify(`${t("Simulation stopped with an error")}: ${serverText(sim.info.error)}`, "error");
+    };
     try {
-      const unsub = await this.api!.subscribeSim({ plan: ed.model.plan, start, speed: 1, playing: true }, (msg: SimMessage) => {
-        const wasError = sim.info?.error;
-        sim.apply(msg);
-        if (this.sim !== sim) return;
-        this.liveVersion = sim.version;
-        this.requestUpdate();
-        if (msg.ended) {
-          this.stopLive();
-          this.notify(msg.ended === "idle" ? t("Simulation ended after 10 minutes without use") : t("Simulation ended"), "error");
-        } else if (sim.info?.error && !wasError) this.notify(`${t("Simulation stopped with an error")}: ${serverText(sim.info.error)}`, "error");
-      });
-      if (this.editor !== ed) return unsub();
+      let unsub: () => void;
+      try {
+        unsub = await this.api!.subscribeSim(req, onMsg);
+      } catch (err) {
+        // both slots taken, one by the session being restarted: end that one and try again
+        if (!(err instanceof ApiError && err.code === "too_many_sessions" && before && this.sim === before)) throw err;
+        this.simUnsub?.();
+        this.simUnsub = undefined;
+        if (this.simPending !== token) return;
+        unsub = await this.api!.subscribeSim(req, onMsg);
+      }
+      // stopped, another mode or another plan meanwhile: drop the new session
+      const elsewhere = this.backtest || (this.live && this.live !== before?.live);
+      if (this.simPending !== token || this.editor !== ed || elsewhere) return unsub();
+      this.simUnsub?.();
       this.simUnsub = unsub;
       this.sim = sim;
+      // a session nobody sends requests to ends after 10 min: keep a watched one alive
+      clearInterval(this.simAlive);
+      this.simAlive = setInterval(() => {
+        const cur = this.sim;
+        if (cur && keepsAlive(cur, document.visibilityState === "visible"))
+          this.api!.simControl(cur.session, { action: "keepalive" }).catch(() => undefined);
+      }, SIM_KEEPALIVE_MS);
       this.live = sim.live;
+      this.drill = [];
       this.liveVersion = sim.version;
       if (sim.missing.length) this.notify(t("No start value for {ids}: click the input to set one", { ids: sim.missing.join(", ") }), "error");
     } catch (err) {
-      this.fail(err);
+      if (this.simPending === token) this.fail(err);
+    } finally {
+      if (this.simPending === token) {
+        this.simPending = null;
+        this.simStarting = false;
+        // the restarted session was ended for the retry and the retry failed: back to editing
+        if (this.sim === before && before && !this.simUnsub) this.stopLive();
+      }
     }
+  }
+
+  /** The plan shown in ``ed`` runs in Home Assistant (as saved). */
+  private planRunning(ed: Editor): boolean {
+    return this.plans.find((p) => p.id === ed.model.plan.id)?.status === "running";
   }
 
   private async simControl(ctl: SimControl): Promise<void> {
@@ -994,15 +1072,11 @@ export class YaacPanel extends LitElement {
 
   /** End the running simulation and start it again from the chosen start (now or a history point). */
   private async restartSim(): Promise<void> {
-    let start: SimStart = "now";
-    if (this.simFrom === "history") {
-      const at = fromLocalInput(this.simAt);
-      const err = checkStart(at, Date.now() / 1000);
-      if (err) return this.notify(err, "error");
-      start = { at: at! };
-    }
-    this.stopLive();
-    await this.goSim(start);
+    const ed = this.editor;
+    if (!ed || this.simStarting) return;
+    const start = this.chosenStart();
+    if (!start) return;
+    await this.openSim(ed, start);
   }
 
   /** Test signals of the inputs changed in the dialog: one undo step; the simulation follows at once, a backtest runs again. */
@@ -1027,6 +1101,44 @@ export class YaacPanel extends LitElement {
     } else if (this.backtest) await this.goBacktest();
   }
 
+  /** Choice of the scenario a simulation start or backtest applies (hidden while the plan has none). */
+  private scenarioSelect(value: string, pick: (name: string) => void, disabled = false) {
+    const ed = this.editor;
+    const list = ed ? planScenarios(ed.model.plan) : [];
+    if (!list.length) return "";
+    const cur = ed ? scenarioIn(ed.model.plan, value) : "";
+    return html`<select title=${t("Scenario: hand changes applied at their time after the start")} ?disabled=${disabled}
+      @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
+      <option value="" ?selected=${!cur}>${t("Scenario: none")}</option>
+      ${list.map((s) => html`<option value=${s.name} title=${scenarioSummary(s)} ?selected=${s.name === cur}>${t("Scenario: {name}", { name: s.name })}</option>`)}
+    </select>`;
+  }
+
+  /** Save the hand changes of the running simulation as scenario ``name`` (one undo step; an existing one is replaced). */
+  private async saveScenario(name: string): Promise<void> {
+    const ed = this.editor;
+    const sim = this.sim;
+    if (!ed || !sim?.session) return;
+    try {
+      const res = await this.api!.simScenario(sim.session);
+      if (this.editor !== ed) return;
+      ed.setScenarios(withScenario(planScenarios(ed.model.plan), name, res.overrides));
+      this.closeDialog();
+      this.requestUpdate();
+      if (res.full) this.notify(t("Scenario “{name}” saved with the first {n} hand changes only (save the plan to keep it)", { name, n: res.overrides.length }), "error");
+      else this.notify(t("Scenario “{name}” saved with {n} changes (save the plan to keep it)", { name, n: res.overrides.length }));
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private deleteScenario(name: string): void {
+    const ed = this.editor;
+    if (!ed) return;
+    ed.setScenarios(withoutScenario(planScenarios(ed.model.plan), name));
+    this.requestUpdate();
+  }
+
   /** Button that opens the test signal dialog; the count of inputs with a signal. */
   private signalButton() {
     const ed = this.editor;
@@ -1036,6 +1148,33 @@ export class YaacPanel extends LitElement {
     const tip = [t("Test signals: inputs follow a step, ramp, sine or pulse instead of their history"), ...signals.map(([id, s]) => `${id}: ${signalSummary(s)}`)];
     return html`<button class=${n ? "on" : ""} title=${tip.join("\n")}
       @click=${() => (this.dialog = { kind: "signals" })}>${t("Signals")}${n ? ` (${n})` : ""}</button>`;
+  }
+
+  /** Chips of the simulation bar: inputs still without a value, inputs not fed from HA, history over. */
+  private simNotes(sim: SimState) {
+    const missing = sim.stillMissing();
+    const assumed = Object.entries(sim.assumed);
+    const tip = [t("Inputs not fed from Home Assistant:"), ...assumed.map(([id, why]) => `${id}: ${assumedText(why)}`)].join("\n");
+    return html`${missing.length
+      ? html`<span class="chip warn" title=${t("Click an input to set its value")}>${icon("warning", 12)} ${t("No start value: {ids}", { ids: missing.join(", ") })}</span>`
+      : ""}
+    ${assumed.length ? html`<span class="chip" title=${tip}>${t("Assumed inputs: {n}", { n: assumed.length })}</span>` : ""}
+    ${sim.pastHistory && sim.historyEnd !== null
+      ? html`<span class="chip warn" title=${t("The recorded history ends at {time}: the inputs hold their last value since", { time: formatSimTime(sim.historyEnd) })}>${t("History over")}</span>`
+      : ""}`;
+  }
+
+  /** Block states at the start: fresh or taken over from the running plan (start from now only). */
+  private statesSelect() {
+    const ed = this.editor;
+    const usable = !!ed && this.simStart.from === "now" && this.planRunning(ed);
+    const tip = t("Block states (timers, counters, latches, ...) at the start: fresh, or where the running plan is now");
+    const live = usable && this.simStart.states === "live";
+    return html`<select title=${usable ? tip : `${tip}\n${t("Only for a start from now while the plan is running")}`} ?disabled=${!usable}
+      @change=${(e: Event) => this.setSimStart({ states: (e.target as HTMLSelectElement).value as SimStates })}>
+      <option value="fresh" ?selected=${!live}>${t("States: fresh")}</option>
+      <option value="live" ?selected=${live}>${t("States: from the running plan")}</option>
+    </select>`;
   }
 
   private renderSimBar() {
@@ -1064,21 +1203,29 @@ export class YaacPanel extends LitElement {
       ${info.slow ? html`<span class="chip warn" title=${t("The plan cannot keep up with this speed: the simulated time runs slower")}>${t("slow")}</span>` : ""}
       ${info.done && !info.error ? html`<span class="chip warn">${t("End of the simulated span")}</span>` : ""}
       ${info.error ? html`<span class="chip warn" title=${serverText(info.error)}>${icon("warning", 12)} ${t("Error")}</span>` : ""}
+      ${this.simNotes(sim)}
+      ${info.overrides_full
+        ? html`<span class="chip warn" title=${t("A scenario saved from this simulation misses the later hand changes")}>${t("Only the first 1000 hand changes recorded")}</span>`
+        : ""}
       <span class="sep"></span>
       ${this.signalButton()}
+      <button title=${t("Save the hand changes of this simulation as a scenario, delete scenarios")} @click=${() => (this.dialog = { kind: "scenarios" })}>${t("Scenarios")}</button>
       <span class="spacer"></span>
       <select title=${t("Start of the simulation")} @change=${(e: Event) => {
-        this.simFrom = (e.target as HTMLSelectElement).value as "now" | "history";
-        if (this.simFrom === "history" && !this.simAt) this.simAt = toLocalInput(Date.now() / 1000 - 86400);
+        const from = (e.target as HTMLSelectElement).value as "now" | "history";
+        this.setSimStart(from === "history" && !this.simStart.at ? { from, at: toLocalInput(Date.now() / 1000 - 86400) } : { from });
       }}>
-        <option value="now" ?selected=${this.simFrom === "now"}>${t("Start: now")}</option>
-        <option value="history" ?selected=${this.simFrom === "history"}>${t("Start: history point")}</option>
+        <option value="now" ?selected=${this.simStart.from === "now"}>${t("Start: now")}</option>
+        <option value="history" ?selected=${this.simStart.from === "history"}>${t("Start: history point")}</option>
       </select>
-      ${this.simFrom === "history"
-        ? html`<input type="datetime-local" title=${t("The inputs play their recorded history forward from this time")} .value=${this.simAt}
-            max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => (this.simAt = (e.target as HTMLInputElement).value)} />`
+      ${this.simStart.from === "history"
+        ? html`<input type="datetime-local" title=${t("The inputs play their recorded history forward from this time")} .value=${this.simStart.at}
+            min=${toLocalInput(Date.now() / 1000 - MAX_TIME)} max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => this.setSimStart({ at: (e.target as HTMLInputElement).value })} />`
         : ""}
-      <button title=${t("Start the simulation again from the chosen start")} @click=${() => this.restartSim()}>${t("Restart")}</button>
+      ${this.statesSelect()}
+      ${this.scenarioSelect(this.simStart.scenario, (scenario) => this.setSimStart({ scenario }))}
+      <button title=${t("Start the simulation again from the chosen start")} ?disabled=${this.simStarting} @click=${() => this.restartSim()}>${t("Restart")}</button>
+      ${this.simStarting ? html`<span class="muted">${t("Starting…")}</span>` : ""}
       <span class="sep"></span>
       <span class="muted" title=${writes || t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${sim.writes()}</span>
       <button title=${t("End the simulation")} @click=${() => this.stopLive()}>${icon("stop", 14)} ${t("Stop")}</button>
@@ -1099,7 +1246,8 @@ export class YaacPanel extends LitElement {
     this.dialog = null;
     try {
       const plan = ed.model.plan;
-      const result = await this.api!.replay({ plan, t0: t1 - span, t1, points: 1500, max_seconds: this.btLimit });
+      const scenario = scenarioIn(plan, this.btScenario);
+      const result = await this.api!.replay({ plan, t0: t1 - span, t1, points: 1500, max_seconds: this.btLimit, ...(scenario ? { scenario } : {}) });
       if (this.backtest !== bt || this.editor !== ed) return;
       const keys = bt.keys.length ? bt.keys.filter((k) => k in result.series) : defaultKeys(plan, result);
       this.backtest = { ...bt, loading: false, result, keys, live: liveAt(result, t1) };
@@ -1168,6 +1316,10 @@ export class YaacPanel extends LitElement {
           ${LIMITS.map((s) => html`<option value=${s} ?selected=${s === this.btLimit}>${t("max. {s} s", { s })}</option>`)}
         </select>
         ${this.signalButton()}
+        ${this.scenarioSelect(this.btScenario, (name) => {
+          this.btScenario = name;
+          void this.goBacktest();
+        }, bt.loading)}
         ${bt.loading ? html`<span class="muted">${t("Running…")}</span>` : ""}
         <span class="spacer"></span>
         ${res ? html`<span class="muted" title=${t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${writes || "–"}</span>` : ""}
@@ -1360,6 +1512,12 @@ export class YaacPanel extends LitElement {
         mode=${this.sim ? "sim" : "backtest"}
         @close=${() => this.closeDialog()}
         @apply=${(e: CustomEvent<Record<string, SignalSpec>>) => this.applySignals(e.detail)}></yaac-signal-dialog>`;
+    }
+    if (d.kind === "scenarios") {
+      return html`<yaac-scenario-dialog .scenarios=${planScenarios(ed.model.plan)} ?canSave=${!!this.sim?.session && !this.sim.ended}
+        @close=${() => this.closeDialog()}
+        @save=${(e: CustomEvent<{ name: string }>) => void this.saveScenario(e.detail.name)}
+        @delete=${(e: CustomEvent<{ name: string }>) => this.deleteScenario(e.detail.name)}></yaac-scenario-dialog>`;
     }
     if (d.kind === "plan") {
       return html`<yaac-plan-dialog .plan=${ed.model.plan} .groups=${[...new Set(this.plans.map((p) => p.group ?? "").filter(Boolean))]} ?saved=${this.plans.some((p) => p.id === ed.model.plan.id)}
@@ -2048,9 +2206,9 @@ export class YaacPanel extends LitElement {
           <button class="${this.backtest ? "on backtest" : ""}" ?disabled=${!ed || !!this.typeEdit}
             title=${t("Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them")}
             @click=${() => (this.backtest ? undefined : this.goBacktest())}>${icon("chart")}<span class="label">${t("Backtest")}</span></button>
-          <button class="${this.sim ? "on sim" : ""}" ?disabled=${!ed || !!this.typeEdit}
-            title=${t("Simulation: run the plan in a sandbox from the current states, set inputs by hand, play fast (nothing is written)")}
-            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${t("Simulation")}</span><span class="beta" title=${t("Beta: still being tested, may change")}>${t("BETA")}</span></button>
+          <button class="${this.sim ? "on sim" : ""}" ?disabled=${!ed || !!this.typeEdit || this.simStarting}
+            title=${t("Simulation: run the plan in a sandbox from the current states or from a point of the history (chosen in the simulation bar), set inputs by hand, play fast (nothing is written)")}
+            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${this.simStarting ? t("Starting…") : t("Simulation")}</span><span class="beta" title=${t("Beta: still being tested, may change")}>${t("BETA")}</span></button>
           <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!ed || !summary}
             title=${summary
               ? t("Online: live values, click an output to force it")

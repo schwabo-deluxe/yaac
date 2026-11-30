@@ -1,11 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { formatElapsed, formatSimTime, isSimInput, simSetFor, SimState, type SimInfo, type SimMessage } from "../src/model/sim";
+import { serverText, setLang } from "../src/i18n";
+import { DE } from "../src/i18n-de";
+import { formatElapsed, formatSimTime, isSimInput, keepsAlive, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
   now: 1000, t0: 1000, t1: 1000 + 31 * 86400, playing: true, speed: 1, target: null, slow: false, done: false, error: null, writes: {}, ...over,
 });
+
+afterEach(() => setLang("en"));
 
 const plan: PlanData = {
   id: "p", name: "P", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
@@ -41,6 +45,31 @@ describe("SimState", () => {
     expect(s.active).toBe(false);
   });
 
+  it("keeps the inputs without a value until set and notes the end of the history", () => {
+    const s = new SimState();
+    s.apply({ session: "a", missing: ["in", "x"], values: { "in.OUT": null, "x.OUT": null }, sim: info(), history_end: 2000 });
+    expect(s.stillMissing()).toEqual(["in", "x"]);
+    expect(s.pastHistory).toBe(false);
+    s.apply({ values: { "in.OUT": true }, sim: info({ now: 2000 }) });
+    expect(s.stillMissing()).toEqual(["x"]);
+    expect(s.historyEnd).toBe(2000);
+    expect(s.pastHistory).toBe(true);
+    const now = new SimState();
+    now.apply({ session: "b", history_end: null, sim: info({ now: 1e12 }) });
+    expect(now.pastHistory).toBe(false);
+  });
+
+  it("is kept alive while shown, not ended and the page is visible", () => {
+    const s = new SimState();
+    expect(keepsAlive(null, true)).toBe(false);
+    expect(keepsAlive(s, true)).toBe(false); // no session yet
+    s.apply({ session: "a", sim: info({ done: true }) });
+    expect(keepsAlive(s, true)).toBe(true); // the end of the span can still be looked at
+    expect(keepsAlive(s, false)).toBe(false);
+    s.apply({ ended: "idle" } as SimMessage);
+    expect(keepsAlive(s, true)).toBe(false);
+  });
+
   it("is not active at the end of the span", () => {
     const s = new SimState();
     s.setInfo(info({ done: true }));
@@ -58,6 +87,46 @@ describe("sim helpers", () => {
     expect(simSetFor("IN_REAL", "a", "OUT", null)).toEqual({ action: "release", block_id: "a", port: "OUT" });
     expect(simSetFor("TON", "t", "Q", true)).toEqual({ action: "force", block_id: "t", port: "Q", value: true });
     expect(simSetFor("FORECAST", "f", "VALID", false)).toEqual({ action: "force", block_id: "f", port: "VALID", value: false });
+  });
+
+  it("remembers the chosen start and uses it for the first start too", () => {
+    const fresh = { from: "now", at: "", states: "fresh", scenario: "" };
+    expect(parseStartChoice(null)).toEqual(fresh);
+    expect(parseStartChoice("{bad")).toEqual(fresh);
+    expect(parseStartChoice('{"from":"later"}')).toEqual(fresh);
+    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05","states":"live","scenario":"door"}');
+    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05", states: "live", scenario: "door" });
+    // the states of the running plan only from now and while it runs
+    expect(statesOf(choice, true)).toBe("fresh");
+    expect(statesOf({ ...choice, from: "now" }, true)).toBe("live");
+    expect(statesOf({ ...choice, from: "now" }, false)).toBe("fresh");
+    const at = new Date(2026, 10, 29, 14, 5).getTime() / 1000;
+    expect(startOf(choice, at + 3600)).toEqual({ start: { at } });
+    expect(startOf(choice, at)).toEqual({ error: "The start must be in the past" });
+    expect(startOf({ ...choice, at: "" }, at)).toEqual({ error: "Choose a date and time" });
+    expect(startOf({ ...choice, from: "now" }, at)).toEqual({ start: "now" });
+  });
+
+  it("has German labels for the jumps and the server texts", () => {
+    for (const j of SIM_JUMPS) expect(DE[j.label], j.label).toBeTruthy();
+    setLang("de");
+    for (const text of [
+      "the simulation has ended",
+      "at most 2 simulations at a time",
+      "the start must be in the past",
+      "the start can be at most 31 days back",
+      "unknown simulation session",
+      "speed must be one of 1, 10, 60, 600",
+      "jump must be between 0 and 604800 s",
+      "t is not an input block",
+      "unknown block nope",
+      "r.NOPE is not an output",
+      "r: ports change, restart needed",
+      "a signal must be an object or null",
+      "bad value 'x' for REAL: could not convert",
+    ])
+      expect(serverText(text), text).not.toBe(text);
+    expect(serverText("at most 2 simulations at a time")).toBe("höchstens 2 Simulationen gleichzeitig");
   });
 
   it("formats the simulated clock", () => {
@@ -104,7 +173,17 @@ describe("MockApi simulation", () => {
     expect((await api.simSet(session, { action: "release", block_id: "t", port: "Q" })).forces).toEqual({});
     await expect(api.simSet(session, { action: "set_input", block_id: "t", value: 1 })).rejects.toThrow("not an input");
     await expect(api.simControl("nope", { action: "play" })).rejects.toThrow("unknown");
+    expect((await api.simControl(session, { action: "keepalive" })).speed).toBe(60);
     unsub();
+  });
+
+  it("takes the states of the running plan only from now and while it runs", async () => {
+    const api = new MockApi([{ ...plan, enabled: true }, { ...plan, id: "q", enabled: false }]);
+    api.liveInterval = 0;
+    const unsub = await api.subscribeSim({ plan_id: "p", start: "now", states: "live" }, () => undefined);
+    unsub();
+    await expect(api.subscribeSim({ plan_id: "q", states: "live" }, () => undefined)).rejects.toThrow("not running");
+    await expect(api.subscribeSim({ plan_id: "p", start: "hand", states: "live" }, () => undefined)).rejects.toThrow("start from now");
   });
 
   it("allows two sessions at a time", async () => {

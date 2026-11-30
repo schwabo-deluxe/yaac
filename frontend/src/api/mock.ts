@@ -10,8 +10,8 @@ import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
-import { isSimInput, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimSet } from "../model/sim";
-import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, SignalSpec, Value } from "../model/types";
+import { isSimInput, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SignalSpec, Value } from "../model/types";
 import { signalValue } from "../model/signals";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
@@ -413,6 +413,13 @@ export class MockApi implements YaacApi {
     const src = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
     if (!src) throw new ApiError("invalid_format", "plan or plan_id required");
     if (typeof req.start === "object" && req.start.at >= this.now()) throw new ApiError("sim_failed", "the start must be in the past");
+    if (typeof req.start === "object" && req.start.at < this.now() - 31 * 86400) throw new ApiError("sim_failed", "the start can be at most 31 days back");
+    if (req.states === "live") {
+      if ((req.start ?? "now") !== "now") throw new ApiError("sim_failed", "the states of the running plan need a start from now");
+      if (!this.find(src.id)?.enabled) throw new ApiError("sim_failed", `plan ${src.id} is not running`);
+    }
+    const script = req.scenario === undefined ? [] : src.sim?.scenarios?.find((s) => s.name === req.scenario)?.overrides;
+    if (!script) throw new ApiError("sim_failed", `unknown scenario ${req.scenario}`);
     const t0 = typeof req.start === "object" ? req.start.at : (req.t0 ?? Math.floor(this.now()));
     const session = `mock${++this.simSeq}`;
     const sim: MockSim = {
@@ -422,12 +429,20 @@ export class MockApi implements YaacApi {
       forces: new Map(),
       signals: new Map(Object.entries(src.sim?.signals ?? {})),
       wall: Date.now(),
+      overrides: [],
+      script: structuredClone(script).sort((a, b) => a.dt - b.dt),
     };
     this.sims.set(session, sim);
+    this.simScript(sim);
     const missing =
       req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id) && !sim.signals.has(b.id)).map((b) => b.id) : [];
-    const assumed = Object.fromEntries([...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]));
-    cb({ ...this.simSnapshot(sim), session, missing, assumed });
+    const frozen = req.start === "now" ? sim.plan.blocks.filter((b) => b.type === "FORECAST" && !sim.signals.has(b.id)) : [];
+    const assumed = Object.fromEntries([
+      ...frozen.map((b) => [b.id, "forecast_frozen"]),
+      ...[...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]),
+    ]);
+    const history_end = typeof req.start === "object" ? Math.floor(this.now()) : null;
+    cb({ ...this.simSnapshot(sim), session, missing, assumed, history_end });
     const timer = this.liveInterval
       ? setInterval(() => {
           this.simAdvance(sim);
@@ -458,10 +473,37 @@ export class MockApi implements YaacApi {
       info.target = null;
     } else if (info.playing) info.now += info.speed * dt;
     info.now = Math.min(info.now, info.t1);
+    this.simScript(sim);
     if (info.now >= info.t1) Object.assign(info, { done: true, playing: false });
     // outputs "write" once a simulated minute
     const n = Math.floor(info.now / 60) - Math.floor(before / 60);
     if (n > 0) for (const b of sim.plan.blocks) if (/^(OUT_|NET_)/.test(b.type)) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
+  }
+
+  /** Apply the scripted hand changes due by now (a block that is gone is skipped). */
+  private simScript(sim: MockSim): void {
+    while (sim.script.length && sim.info.t0 + sim.script[0].dt <= sim.info.now) {
+      const o = sim.script.shift()!;
+      const id = o.kind === "force" || (o.kind === "release" && !sim.plan.blocks.some((b) => b.id === o.key)) ? o.key.slice(0, o.key.lastIndexOf(".")) : o.key;
+      const b = sim.plan.blocks.find((x) => x.id === id);
+      if (!b) continue;
+      if (o.kind === "input") {
+        sim.inputs.set(id, o.value as Value);
+        sim.signals.delete(id);
+      } else if (o.kind === "signal") {
+        if (o.value === null) sim.signals.delete(id);
+        else sim.signals.set(id, structuredClone(o.value) as SignalSpec);
+      } else if (o.kind === "params") b.params = structuredClone(o.value) as typeof b.params;
+      else if (o.kind === "force") sim.forces.set(o.key, o.value as Value);
+      else for (const k of [...sim.forces.keys()]) if (k === o.key || k.startsWith(`${o.key}.`)) sim.forces.delete(k);
+      sim.overrides.push({ ...structuredClone(o), dt: sim.info.now - sim.info.t0 });
+    }
+  }
+
+  async simScenario(session: string): Promise<SimScenarioResult> {
+    const sim = this.simOf(session);
+    const all = [...structuredClone(sim.overrides), ...structuredClone(sim.script)];
+    return { overrides: all.sort((a, b) => a.dt - b.dt), full: false };
   }
 
   simSnapshot(sim: MockSim): SimMessage {
@@ -498,6 +540,7 @@ export class MockApi implements YaacApi {
   async simControl(session: string, ctl: SimControl): Promise<SimInfo> {
     const sim = this.simOf(session);
     const info = sim.info;
+    if (ctl.action === "keepalive") return structuredClone(info);
     if (ctl.action === "pause") Object.assign(info, { playing: false, target: null });
     else if (ctl.action === "speed") {
       if (!(SIM_SPEEDS as readonly number[]).includes(ctl.speed)) throw new ApiError("sim_failed", "bad speed");
@@ -530,6 +573,11 @@ export class MockApi implements YaacApi {
         for (const k of [...sim.forces.keys()]) if (k === `${b.id}.${port}` || (!set.port && k.startsWith(`${b.id}.`))) sim.forces.delete(k);
       } else sim.forces.set(`${b.id}.${port}`, set.value);
     }
+    const dt = sim.info.now - sim.info.t0;
+    const key = set.action === "force" || (set.action === "release" && set.port) ? `${b.id}.${set.port}` : b.id;
+    const kind = ({ set_input: "input", force: "force", release: "release", set_params: "params", set_signal: "signal" } as const)[set.action];
+    const value = set.action === "set_params" ? set.params : set.action === "release" ? null : set.value;
+    sim.overrides.push({ dt, kind, key, value: structuredClone(value) });
     return { sim: structuredClone(sim.info), forces: Object.fromEntries(sim.forces) };
   }
 
@@ -547,6 +595,8 @@ export class MockApi implements YaacApi {
     const wave = (t: number, i: number) => Math.round((20 + 2 * Math.sin((t / 86400) * 2 * Math.PI + i)) * 100) / 100;
     const bool = (t: number, i: number) => Math.floor(t / (3600 * (2 + (i % 3)))) % 2 === 0;
     const signals = p.sim?.signals ?? {};
+    const script = req.scenario === undefined ? [] : p.sim?.scenarios?.find((s) => s.name === req.scenario)?.overrides;
+    if (!script) throw new ApiError("replay_failed", `unknown scenario ${req.scenario}`);
     const assumed: Record<string, string> = {};
     p.blocks.forEach((b, i) => {
       for (const [port, type] of Object.entries(cat.get(b.type)?.outputs ?? {})) {
@@ -559,6 +609,9 @@ export class MockApi implements YaacApi {
           const v = sig ? signalValue(sig, t - t0, type) : type === "BOOL" ? bool(t, i) : wave(t, i);
           if (!pts.length || pts[pts.length - 1][1] !== v) pts.push([t, v]);
         }
+        // a scripted input value: shown as one point at its time
+        for (const o of script) if (port === "OUT" && o.kind === "input" && o.key === b.id && o.dt <= t1 - t0) pts.push([t0 + o.dt, o.value as Value]);
+        pts.sort((x, y) => x[0] - y[0]);
         series[`${b.id}.${port}`] = pts;
       }
     });
@@ -630,4 +683,8 @@ export interface MockSim {
   signals: Map<string, SignalSpec>;
   /** Browser time (ms) of the last advance. */
   wall: number;
+  /** Hand changes so far (``dt`` from the start), like the server records them. */
+  overrides: ScenarioEntry[];
+  /** Scripted hand changes of the chosen scenario still to come, in time order. */
+  script: ScenarioEntry[];
 }

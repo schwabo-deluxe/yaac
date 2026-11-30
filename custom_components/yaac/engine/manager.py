@@ -55,6 +55,23 @@ def _log_value(value: Value) -> Value:
     return value
 
 
+def forecast_request(p: dict[str, Any]) -> SeriesRequest:
+    """The hourly series a FORECAST block with the params ``p`` fetches."""
+    return SeriesRequest(
+        entity_id=str(p.get("entity_id") or ""),
+        field=str(p.get("field") or "temperature"),
+        history_entity=str(p.get("history_entity") or ""),
+        hours_back=max(int(float(p.get("hours_back") or 0)), 0),
+        hours_ahead=max(int(float(p.get("hours_ahead") or 0)), 0),
+        solar_field=str(p.get("solar_field") or ""),
+        solar_factor=float(p.get("solar_factor") or 0),
+        attribute=str(p.get("attribute") or ""),
+        more_entities=tuple(
+            e.strip() for e in str(p.get("more_entities") or "").split(",") if e.strip()
+        ),
+    )
+
+
 class PlanIO(Protocol):
     def read(
         self, entity_id: str, attribute: str, port_type: PortType, match: str = ""
@@ -484,19 +501,7 @@ class Manager:
     ) -> Callable[[], None]:
         """Fetch now and every ``refresh_min``; returns the cancel function."""
         p = block.p
-        request = SeriesRequest(
-            entity_id=str(p["entity_id"]),
-            field=str(p["field"] or "temperature"),
-            history_entity=str(p["history_entity"] or ""),
-            hours_back=max(int(float(p["hours_back"] or 0)), 0),
-            hours_ahead=max(int(float(p["hours_ahead"] or 0)), 0),
-            solar_field=str(p.get("solar_field") or ""),
-            solar_factor=float(p.get("solar_factor") or 0),
-            attribute=str(p.get("attribute") or ""),
-            more_entities=tuple(
-                e.strip() for e in str(p.get("more_entities") or "").split(",") if e.strip()
-            ),
-        )
+        request = forecast_request(p)
         interval = max(float(p["refresh_min"] or 60), 1.0) * 60
         timer: list[Any] = [None]
         active = [True]
@@ -1301,6 +1306,16 @@ class Manager:
             else:
                 values[spec.id] = value
         return values, missing
+
+    def live_states(self, plan_id: str) -> dict[str, dict[str, Any]] | None:
+        """Copy of the retained states of every block with a state of the running plan
+        ``plan_id`` (``Runtime.retained_states``, also blocks with retaining switched off), to
+        start a simulation from; ``None`` when the plan is not running."""
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state is not None else None
+        if rt is None:
+            return None
+        return copy.deepcopy(rt.retained_states(every=True))
 
     def _forecast_now(self, params: dict[str, Any]) -> Any:
         """Values and offsets of a running FORECAST block with the same source and range."""

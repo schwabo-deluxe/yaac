@@ -132,8 +132,16 @@ async def test_sim_unsaved_plan_limit_and_idle(hass: HomeAssistant, hass_ws_clie
     res = await other.call("yaac/sim/control", session=first["session"], action="pause")
     assert res["error"]["code"] == "not_found"
 
-    # 10 min without a request: the session ends and tells the subscriber
+    # a keepalive counts as use
     sims = hass.data[SIM_SESSIONS]
+    sims[first["session"]].used -= 601
+    res = await ws.call("yaac/sim/control", session=first["session"], action="keepalive")
+    assert res["success"], res
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    assert first["session"] in sims
+
+    # 10 min without a request: the session ends and tells the subscriber
     sims[first["session"]].used -= 601
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
     await hass.async_block_till_done()

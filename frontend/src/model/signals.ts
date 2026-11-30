@@ -284,6 +284,7 @@ export function assumedText(why: string): string {
   if (why.startsWith("signal:")) return t("test signal ({kind})", { kind: kindLabel(why.slice(7)) });
   if (why.startsWith("ref:")) return t("replayed from plan {id}", { id: why.slice(4) });
   if (why === "perfect_forecast") return t("forecast = the measured values (perfect forecast)");
+  if (why === "forecast_frozen") return t("forecast fetched at the start, not refreshed during the simulation");
   return why;
 }
 
@@ -306,10 +307,11 @@ export function fromLocalInput(s: string): number | null {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-/** Error text for a history start point, or "" when it can be used. */
+/** Error text for a history start point, or "" when it can be used (in the past, at most 31 days back). */
 export function checkStart(at: number | null, now: number): string {
   if (at === null) return t("Choose a date and time");
   if (at >= now) return t("The start must be in the past");
+  if (at < now - MAX_TIME) return t("The start can be at most 31 days back");
   return "";
 }
 

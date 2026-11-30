@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import Plan, validate
-from custom_components.yaac.engine.manager import Manager
+from custom_components.yaac.engine.manager import Manager, forecast_request
 from custom_components.yaac.engine.series import HOUR, SeriesRequest, aggregate, hourly_means
 
 from .test_manager import DST, FakeIO
@@ -248,3 +248,27 @@ def test_forecast_outputs_with_and_without_sun() -> None:
     io.reply, io.offsets = [4.0, 6.0], None
     clock.advance(3600)
     assert [rt.get_output("fc", p) for p in ("OUT", "BASE", "SUN")] == [5.0, 5.0, 0.0]
+
+
+def test_forecast_request_from_params() -> None:
+    req = forecast_request(
+        {
+            "entity_id": "weather.w",
+            "field": "",
+            "hours_back": "2.7",
+            "hours_ahead": -3,
+            "solar_factor": 0.5,
+            "more_entities": " sensor.a, ,sensor.b ",
+        }
+    )
+    assert req == SeriesRequest(
+        entity_id="weather.w",
+        field="temperature",
+        history_entity="",
+        hours_back=2,
+        hours_ahead=0,
+        solar_field="",
+        solar_factor=0.5,
+        attribute="",
+        more_entities=("sensor.a", "sensor.b"),
+    )

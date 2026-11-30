@@ -3,15 +3,18 @@ point; the recorder history is stubbed (HassIO.samples)."""
 
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
-from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
+from test_init import IN, OUT, SW, _mgr, _set, _setup, ramp_plan
 from test_sim import Ws
 
+from custom_components.yaac import websocket
 from custom_components.yaac.ha_io import HassIO
 from custom_components.yaac.websocket import SIM_SESSIONS
 
@@ -136,3 +139,157 @@ async def test_sim_from_a_history_point(
     res = await ws.call("yaac/sim/subscribe", plan_id="nope", start={"at": at})
     assert res["error"]["code"] == "not_found"
     assert hass.data[SIM_SESSIONS] == {}
+
+
+async def test_inputs_without_history_at_the_start_are_missing(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    async def late_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        return [(args[-2] + 600, 5.0)]  # recorded only after the start
+
+    monkeypatch.setattr(HassIO, "samples", late_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    ws = Ws(await hass_ws_client(hass))
+    now = dt_util.utcnow().timestamp()
+    res = await ws.call("yaac/replay", plan_id="ramp", t0=now - 3600, t1=now)
+    assert res["success"], res
+    assert res["result"]["missing"] == ["i"]
+    assert res["result"]["series"]["i.OUT"][-1][1] == 5.0  # the later history still plays
+
+    res = await ws.call(
+        "yaac/sim/subscribe", plan_id="ramp", start={"at": now - 3600}, playing=False
+    )
+    assert res["success"], res
+    sub = ws.id
+    first = await ws.event(sub)
+    assert first["missing"] == ["i"]
+    assert first["history_end"] is not None and first["history_end"] >= now
+    await ws.call("unsubscribe_events", subscription=sub)
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", start={"at": now - 32 * 86400})
+    assert res["error"] == {
+        "code": "sim_failed",
+        "message": "the start can be at most 31 days back",
+    }
+
+
+async def test_history_queries_stop_at_the_deadline(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    async def slow_samples(self: Any, entity: str, *args: Any) -> list[tuple[float, Any]]:
+        await asyncio.sleep(30)
+        return [(args[-2], 5.0)]
+
+    monkeypatch.setattr(HassIO, "samples", slow_samples)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan())
+    ws = Ws(await hass_ws_client(hass))
+    now = dt_util.utcnow().timestamp()
+    started = time.monotonic()
+    res = await ws.call("yaac/replay", plan_id="ramp", t0=now - 3600, t1=now, max_seconds=1)
+    assert res["success"], res
+    assert res["result"]["missing"] == ["i"]
+    assert time.monotonic() - started < 10
+
+
+def forecast_plan() -> dict[str, Any]:
+    return {
+        "id": "fc",
+        "name": "Forecast",
+        "blocks": [
+            {
+                "id": "f",
+                "type": "FORECAST",
+                "params": {"entity_id": "weather.home", "hours_back": 0, "hours_ahead": 3},
+            },
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": OUT}},
+        ],
+        "wires": [{"from": ["f", "OUT"], "to": ["o", "IN"]}],
+    }
+
+
+async def test_sim_from_now_fetches_forecasts(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    answers: list[Any] = [([1.0, 2.0, 6.0], [0.0, 0.0, 0.0]), (None, None), "never"]
+    requests: list[Any] = []
+
+    def fake_fetch(self: Any, request: Any, done: Any) -> None:
+        requests.append(request)
+        answer = answers.pop(0)
+        if answer != "never":
+            done(*answer)
+
+    monkeypatch.setattr(HassIO, "fetch_hourly", fake_fetch)
+    monkeypatch.setattr(websocket, "FORECAST_WAIT", 0.05)
+    await _setup(hass)
+    _mgr(hass).save(forecast_plan())
+    ws = Ws(await hass_ws_client(hass))
+
+    async def first() -> dict[str, Any]:
+        res = await ws.call("yaac/sim/subscribe", plan_id="fc", start="now", playing=False)
+        assert res["success"], res
+        sub = ws.id
+        event = await ws.event(sub)
+        await ws.call("unsubscribe_events", subscription=sub)
+        return event
+
+    got = await first()  # no running plan fetched it: fetched once for the simulation
+    assert requests[0].entity_id == "weather.home" and requests[0].hours_ahead == 3
+    assert got["missing"] == [] and got["assumed"] == {"f": "forecast_frozen"}
+    assert got["values"]["f.OUT"] == 3.0 and got["values"]["f.VALID"] is True
+    got = await first()  # the fetch fails: missing, the simulation still starts
+    assert got["missing"] == ["f"] and got["assumed"] == {}
+    got = await first()  # no answer in time
+    assert got["missing"] == ["f"] and len(requests) == 3
+    # given by hand: nothing is fetched
+    res = await ws.call(
+        "yaac/sim/subscribe",
+        plan_id="fc",
+        start="now",
+        playing=False,
+        inputs={"f": [4.0, 6.0]},
+    )
+    assert res["success"], res
+    got = await ws.event(ws.id)
+    assert got["missing"] == [] and got["values"]["f.OUT"] == 5.0 and len(requests) == 3
+
+
+async def test_sim_starts_from_the_states_of_the_running_plan(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    await _setup(hass)
+    latch = {
+        "id": "latch",
+        "name": "Latch",
+        "blocks": [
+            {"id": "s", "type": "IN_BOOL", "params": {"entity_id": SW}},
+            {"id": "l", "type": "SR"},
+        ],
+        "wires": [{"from": ["s", "OUT"], "to": ["l", "S1"]}],
+    }
+    _mgr(hass).save(latch)
+    ws = Ws(await hass_ws_client(hass))
+
+    async def first(**data: Any) -> dict[str, Any]:
+        res = await ws.call("yaac/sim/subscribe", plan_id="latch", playing=False, **data)
+        if not res["success"]:
+            return res
+        sub = ws.id
+        event = await ws.event(sub)
+        await ws.call("unsubscribe_events", subscription=sub)
+        return event
+
+    res = await first(states="live")
+    assert res["error"] == {"code": "sim_failed", "message": "plan latch is not running"}
+    res = await ws.call("yaac/plans/enable", plan_id="latch", enabled=True)
+    assert res["result"]["status"] == "running"
+    for service in ("turn_on", "turn_off"):  # the running plan latches
+        await hass.services.async_call("input_boolean", service, {"entity_id": SW}, blocking=True)
+        await hass.async_block_till_done()
+    assert _mgr(hass).live_states("latch")["l"]["type"] == "SR"
+
+    assert (await first())["values"]["l.Q1"] is False  # fresh states
+    assert (await first(states="live"))["values"]["l.Q1"] is True
+    res = await first(states="live", start="hand")
+    assert res["error"]["message"] == "the states of the running plan need a start from now"

@@ -32,7 +32,8 @@ MAX_TICK_GAP = 1.0
 MAX_STEP = 3600.0
 #: longest jump ahead
 MAX_JUMP = 7 * 86400.0
-CONTROLS = ("play", "pause", "step", "speed", "jump")
+#: ``keepalive`` only marks the session as in use (a page watching it without input)
+CONTROLS = ("play", "pause", "step", "speed", "jump", "keepalive")
 SETS = ("set_input", "force", "release", "set_params", "set_signal")
 
 
@@ -61,6 +62,8 @@ class LiveSim:
         #: OUT block -> number of values its output gate would have written
         self.writes: dict[str, int] = {}
         self._last: dict[str, Any] | None = None
+        #: something may have changed since the last ``message`` (time, values, controls)
+        self._dirty = True
         self._count_writes()
 
     # -- time ---------------------------------------------------------------
@@ -68,7 +71,8 @@ class LiveSim:
         """Advance by ``speed * wall_dt`` (playing) or towards the jump target."""
         sim = self.sim
         if sim.done:
-            self._stop()
+            if self.playing or self.target is not None or self.slow:
+                self._stop()
             return
         if self.target is not None:
             goal = self.target
@@ -76,6 +80,7 @@ class LiveSim:
             goal = sim.now + self.speed * max(0.0, min(wall_dt, MAX_TICK_GAP))
         else:
             return
+        self._dirty = True
         reached = sim.run_until(goal, Budget(executions=None, seconds=self.budget))
         self.slow = not reached and not sim.done
         if reached and self.target is not None:
@@ -86,8 +91,12 @@ class LiveSim:
 
     def control(self, action: str, speed: int | None = None, seconds: float | None = None) -> None:
         """``play``, ``pause``, ``step`` (to the next timer or input change, pauses),
-        ``speed`` (one of ``SPEEDS``) or ``jump`` (``seconds`` ahead, driven by the ticks)."""
+        ``speed`` (one of ``SPEEDS``), ``jump`` (``seconds`` ahead, driven by the ticks) or
+        ``keepalive`` (nothing; the caller counts it as use)."""
         sim = self.sim
+        if action == "keepalive":
+            return
+        self._dirty = True
         if action == "speed":
             if speed not in SPEEDS:
                 raise ValueError(f"speed must be one of {', '.join(map(str, SPEEDS))}")
@@ -117,6 +126,7 @@ class LiveSim:
             self.target = min(sim.now + seconds, sim.result.t1)
 
     def _stop(self) -> None:
+        self._dirty = True
         self.playing = False
         self.target = None
         self.slow = False
@@ -131,12 +141,14 @@ class LiveSim:
         params: dict[str, Any] | None = None,
     ) -> None:
         """``set_input`` (input block value), ``force``/``release`` (an output, also of a block
-        type instance), ``set_params`` (in place, the ports must stay) or ``set_signal``
-        (``value``: a synthetic signal for an input block, ``None``: back to its series). A bad
-        request raises ValueError and leaves the session running."""
+        type instance), ``set_params`` (in place, the ports must stay; of a block type
+        instance: its params, each set as ``IN`` of the area input behind it; params left out
+        stay) or ``set_signal`` (``value``: a synthetic signal for an input block, ``None``:
+        back to its series). A bad request raises ValueError and leaves the session running."""
         sim = self.sim
         if sim.done:
             raise ValueError("the simulation has ended")
+        self._dirty = True
         rt = sim.rt
         if action == "set_input":
             block = rt.blocks.get(block_id)
@@ -164,14 +176,35 @@ class LiveSim:
                 raise ValueError("a signal must be an object or null")
             sim.set_signal(block_id, value)
         elif action == "set_params":
+            changes = self._param_targets(block_id, params or {})
             try:
-                rt.check_params(block_id, params or {})
+                for bid, p in changes:
+                    rt.check_params(bid, p)
             except EngineError as err:
                 raise ValueError(str(err)) from err
-            sim.set_params(block_id, dict(params or {}))
+            for bid, p in changes:
+                sim.set_params(bid, p)
         else:
             raise ValueError(f"unknown action {action}")
         self._count_writes()
+
+    def _param_targets(
+        self, block_id: str, params: dict[str, Any]
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """The blocks and params a ``set_params`` changes: the block itself, or for a block
+        type instance the area input behind each given param (``IN`` = the value)."""
+        inputs = {
+            pid: real
+            for (inst, pid, direction), (real, _) in (self.flat.ports if self.flat else {}).items()
+            if inst == block_id and direction == "in"
+        }
+        if not inputs or block_id in self.sim.rt.blocks:
+            return [(block_id, dict(params))]
+        unknown = sorted(set(params) - set(inputs))
+        if unknown:
+            raise ValueError(f"{block_id}: unknown param {', '.join(unknown)}")
+        blocks = self.sim.rt.blocks
+        return [(inputs[pid], {**blocks[inputs[pid]].p, "IN": v}) for pid, v in params.items()]
 
     def _resolve(self, block_id: str, port: str) -> tuple[str, str]:
         return self.flat.resolve(block_id, port, "out") if self.flat else (block_id, port)
@@ -190,6 +223,7 @@ class LiveSim:
             "done": sim.done,
             "error": sim.result.error,
             "writes": dict(self.writes),
+            "overrides_full": sim.overrides_full,
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -198,7 +232,10 @@ class LiveSim:
 
     def message(self) -> dict[str, Any] | None:
         """First call: the full snapshot; then what changed since the last message (``None``:
-        nothing)."""
+        nothing; not even built while nothing ran or was set, e.g. paused)."""
+        if not self._dirty and self._last is not None:
+            return None
+        self._dirty = False
         snap = self.snapshot()
         last, self._last = self._last, snap
         if last is None:

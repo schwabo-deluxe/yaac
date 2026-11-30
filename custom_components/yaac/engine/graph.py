@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..blocks.base import N_INPUTS, get_block_class
+from .scenarios import check_scenarios
 from .signals import check_signals
 from .types import SCALAR_TYPES, CodePolicy, PortType, coerce, compatible
 
@@ -176,14 +177,16 @@ class Plan:
 
 
 def _sim_dict(sim: Any) -> dict[str, Any]:
-    """``sim`` of a stored plan: an object (missing/null = empty); empty ``signals`` dropped."""
+    """``sim`` of a stored plan: an object (missing/null = empty); empty ``signals`` and
+    ``scenarios`` dropped."""
     if sim is None:
         return {}
     if not isinstance(sim, dict):
         raise TypeError("sim must be an object")
     out = copy.deepcopy(sim)
-    if "signals" in out and not out["signals"]:
-        del out["signals"]
+    for key in ("signals", "scenarios"):
+        if key in out and not out[key]:
+            del out[key]
     return out
 
 
@@ -431,6 +434,7 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
     if code_blocks:
         errors.insert(0, CODE_DISABLED)
     errors.extend(check_signals(plan.sim, {b.id: b.type for b in specs.values()}))
+    errors.extend(check_scenarios(plan.sim))
 
     drivers: set[tuple[str, str]] = set()
     edges: list[tuple[str, str]] = []

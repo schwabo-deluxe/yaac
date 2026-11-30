@@ -3,10 +3,12 @@ yaac/live, yaac/force, yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
@@ -28,10 +30,17 @@ from .data import YaacData, loaded_data
 from .engine.composite import TypeDef, interface
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
-from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
+from .engine.manager import (
+    ConflictError,
+    Manager,
+    TypeImpactError,
+    UnknownPlanError,
+    forecast_request,
+)
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.runtime import live_diff as _diff
+from .engine.scenarios import scenario_overrides
 from .engine.series import HOUR, is_weather
 from .engine.signals import input_type, plan_signals
 from .engine.sim import MAX_SECONDS, MAX_SPAN, SimSession
@@ -401,6 +410,8 @@ MAX_REPLAY_SECONDS = 600.0
         vol.Optional("inputs", default={}): {str: [[vol.Any(int, float, bool, str, None, list)]]},
         vol.Optional("points", default=REPLAY_POINTS): vol.All(int, vol.Range(min=10, max=20000)),
         vol.Optional("keys"): [str],
+        #: name of a scenario in ``plan.sim.scenarios``: its hand changes are applied
+        vol.Optional("scenario"): str,
         #: longest computing time of the whole request (history sources included), seconds
         vol.Optional("max_seconds", default=MAX_SECONDS): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=MAX_REPLAY_SECONDS)
@@ -431,6 +442,10 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     except ValidationError as err:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
+    script = _scenario(plan, msg)
+    if script is None:
+        conn.send_error(msg["id"], "replay_failed", f"unknown scenario {msg['scenario']}")
+        return
     t0, t1 = msg["t0"], msg["t1"]
     io: HassIO = _data(hass).io
     given = {
@@ -446,7 +461,16 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     loaded = time.monotonic()
     try:
         res = await hass.async_add_executor_job(
-            replay, plan, inputs, t0, t1, mgr.policy, msg.get("keys"), _budget(deadline)
+            replay,
+            plan,
+            inputs,
+            t0,
+            t1,
+            mgr.policy,
+            msg.get("keys"),
+            _budget(deadline),
+            None,
+            script,
         )
     except ValidationError as err:  # an unsaved plan is checked only here
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
@@ -471,6 +495,13 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
 
 
+def _scenario(plan: Plan, msg: dict) -> list[dict[str, Any]] | None:
+    """Hand changes of the scenario named in ``msg`` (none named: empty; unknown: None)."""
+    if "scenario" not in msg:
+        return []
+    return scenario_overrides(plan.sim, msg["scenario"])
+
+
 def _signal_blocks(plan: Plan) -> dict[str, str]:
     """Input blocks of ``plan`` that follow a synthetic signal -> ``"signal:<kind>"``."""
     types = {b.id: b.type for b in plan.blocks}
@@ -484,6 +515,23 @@ def _signal_blocks(plan: Plan) -> dict[str, str]:
 def _budget(deadline: float) -> Budget:
     """Budget of one replay: the time left until ``deadline`` (no execution limit)."""
     return Budget(executions=None, seconds=max(0.0, deadline - time.monotonic()))
+
+
+async def _until[T](deadline: float, fn: Callable[..., Awaitable[T]], *args: Any) -> T | None:
+    """Await ``fn(*args)`` until ``deadline`` (monotonic); ``None`` when the time is up (a
+    recorder query is not started at all once the time is up)."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None
+    try:
+        return await asyncio.wait_for(fn(*args), left)
+    except TimeoutError:
+        return None
+
+
+def _starts_at(samples: list[tuple[float, Any]], t0: float) -> bool:
+    """Whether a recorded series has a value at ``t0`` (its first point at or before)."""
+    return bool(samples) and samples[0][0] <= t0 and samples[0][1] is not None
 
 
 def _ref_source(mgr: Manager, name: str, skip: set[str]) -> tuple[Plan, str] | None:
@@ -511,7 +559,9 @@ async def _replay_inputs(
 ) -> tuple[dict[str, list[tuple[float, Any]]], list[str], dict[str, str]]:
     """Input series per input block: given > recorder history; page references by replaying
     their source plan; forecasts from the measured values ("perfect foresight"). ``skip``:
-    blocks fed otherwise (synthetic signals), nothing is fetched for them."""
+    blocks fed otherwise (synthetic signals), nothing is fetched for them. ``missing``: input
+    blocks without a value at ``t0`` (no entity, no recorded value then, or the recorder did
+    not answer before ``deadline``)."""
     inputs = dict(given)
     missing: list[str] = []
     assumed: dict[str, str] = {}
@@ -565,14 +615,23 @@ async def _replay_inputs(
             ahead = max(float(p.get("hours_ahead") or 0), 0.0)
             now = dt_util.utcnow().timestamp()
             end = min(t1 + ahead * HOUR, now)
-            raw = await io.samples(src_entity, attr, PortType.REAL, "", t0 - back * HOUR, end)
+            raw = await _until(
+                deadline, io.samples, src_entity, attr, PortType.REAL, "", t0 - back * HOUR, end
+            )
+            if not raw:
+                missing.append(spec.id)
+                continue
             nums = [(t, None if v is None else float(v)) for t, v in raw]
             inputs[spec.id] = forecast_inputs(
                 nums, t0, t1, back, ahead, float(p.get("refresh_min") or 60) * 60, end
             )
+            if inputs[spec.id][0][1] is None:
+                missing.append(spec.id)
             assumed[spec.id] = "perfect_forecast"
             continue
-        inputs[spec.id] = await io.samples(
+        samples = await _until(
+            deadline,
+            io.samples,
             entity,
             str(p.get("attribute", "") or ""),
             cls.outputs["OUT"],
@@ -580,6 +639,9 @@ async def _replay_inputs(
             t0,
             t1,
         )
+        inputs[spec.id] = samples or []
+        if not _starts_at(inputs[spec.id], t0):
+            missing.append(spec.id)
     return inputs, missing, assumed
 
 
@@ -731,6 +793,51 @@ MAX_SIM_SESSIONS = 2
 #: a session without any request for this long ends (seconds)
 SIM_IDLE = 600.0
 SIM_TICK = timedelta(seconds=TICK_SECONDS)
+#: longest wait for a forecast fetched for a simulation from now (seconds)
+FORECAST_WAIT = 10.0
+
+
+async def _fetch_forecast(io: HassIO, params: dict[str, Any]) -> Any:
+    """Values and offsets a FORECAST block with ``params`` would fetch now; ``None`` when the
+    fetch fails or takes longer than ``FORECAST_WAIT``."""
+    fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+
+    def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
+        if not fut.done():
+            fut.set_result(None if values is None else (values, offsets))
+
+    io.fetch_hourly(forecast_request(params), done)
+    try:
+        return await asyncio.wait_for(fut, FORECAST_WAIT)
+    except TimeoutError:
+        return None
+
+
+async def _now_inputs(
+    mgr: Manager, io: HassIO, plan: Plan, given: dict[str, Any], skip: set[str]
+) -> tuple[dict[str, Any], list[str], dict[str, str]]:
+    """Start values of a simulation from now: the current states (``Manager.sim_inputs``) and
+    ``given``; FORECAST blocks without a running twin fetch their series once. Also the input
+    blocks still without a value (``missing``, without ``skip``) and the forecasts, which stay
+    as fetched (``assumed``: ``forecast_frozen``)."""
+    values, missing = mgr.sim_inputs(plan)
+    values.update(given)
+    specs = {s.id: s for s in plan.blocks}
+    forecasts = {s.id for s in plan.blocks if _is_forecast(s.type) and s.id not in skip}
+    fetch = [bid for bid in missing if bid in forecasts and bid not in values]
+    if fetch:
+        got = await asyncio.gather(
+            *(_fetch_forecast(io, {**Forecast.params, **specs[bid].params}) for bid in fetch)
+        )
+        values.update({bid: v for bid, v in zip(fetch, got, strict=True) if v is not None})
+    missing = [bid for bid in missing if bid not in values and bid not in skip]
+    assumed = {bid: "forecast_frozen" for bid in forecasts if bid in values}
+    return values, missing, assumed
+
+
+def _is_forecast(block_type: str) -> bool:
+    cls = get_block_class(block_type)
+    return cls is not None and issubclass(cls, Forecast)
 
 
 @dataclass
@@ -800,6 +907,11 @@ def _is_input(block_type: str) -> bool:
         #: start values per input block (override the HA states; from a history point: a
         #: fixed value instead of the history)
         vol.Optional("inputs", default={}): {str: vol.Any(bool, int, float, str, None, list, dict)},
+        #: retained block states (timers, counters, ...): "fresh" or "live" = those of the
+        #: running plan with the same id (start "now" only)
+        vol.Optional("states", default="fresh"): vol.In(["fresh", "live"]),
+        #: name of a scenario in ``plan.sim.scenarios``: its hand changes are applied on time
+        vol.Optional("scenario"): str,
         vol.Optional("speed", default=1): vol.In(SPEEDS),
         vol.Optional("playing", default=True): bool,
     }
@@ -811,10 +923,13 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
 
     First event: the full live snapshot (like ``yaac/live/subscribe``) plus ``session``,
     ``missing`` (input blocks without a start value), ``assumed`` (inputs fed by a synthetic
-    signal or an assumption) and ``sim`` (clock and play state); then only what changed, about
-    ten times a second. Input blocks with a signal in ``plan.sim.signals`` follow it over the
-    simulated time. Ends on unsubscribe or after 10 min without a request (event
-    ``{"ended": "idle"}``)."""
+    signal or an assumption), ``history_end`` (start from a history point: the end of the
+    recorded history, after it the inputs hold their last value; else null) and ``sim`` (clock
+    and play state); then only what changed, about ten times a second. Input blocks with a
+    signal in ``plan.sim.signals`` follow it over the simulated time. ``states: "live"`` starts
+    the blocks with a state (timers, counters, ...) where the running plan with the same id is.
+    ``scenario``: the hand changes of that scenario are applied at their time after the start.
+    Ends on unsubscribe or after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:
         conn.send_error(msg["id"], "not_loaded", "YAAC is not loaded")
@@ -841,14 +956,36 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
     plan = flat.flat
+    script = _scenario(plan, msg)
+    if script is None:
+        conn.send_error(msg["id"], "sim_failed", f"unknown scenario {msg['scenario']}")
+        return
     start = msg["start"]
+    states: dict[str, Any] | None = None
+    if msg["states"] == "live":
+        if start != "now":
+            conn.send_error(
+                msg["id"], "sim_failed", "the states of the running plan need a start from now"
+            )
+            return
+        states = mgr.live_states(plan.id)
+        if states is None:
+            conn.send_error(msg["id"], "sim_failed", f"plan {plan.id} is not running")
+            return
     now = dt_util.utcnow().timestamp()
     signals = _signal_blocks(plan)
+    #: end of the recorded history the inputs play (start from a history point): from then on
+    #: they hold their last value
+    history_end: float | None = None
     if isinstance(start, dict):  # from a history point: the recorder history played forward
         t0 = start["at"]
         if t0 >= now:
             conn.send_error(msg["id"], "sim_failed", "the start must be in the past")
             return
+        if t0 < now - MAX_SPAN:
+            conn.send_error(msg["id"], "sim_failed", "the start can be at most 31 days back")
+            return
+        history_end = now
         given = {bid: [(t0, v)] for bid, v in msg["inputs"].items()}
         inputs, missing, assumed = await _replay_inputs(
             hass,
@@ -856,28 +993,32 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             _data(hass).io,
             plan,
             t0,
-            min(t0 + MAX_SPAN, now),
+            history_end,
             given,
             {plan.id},
             time.monotonic() + MAX_SECONDS,
             skip=set(signals),
         )
-        if len(sims) >= MAX_SIM_SESSIONS:  # another one started meanwhile
-            conn.send_error(
-                msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
-            )
-            return
-    else:
+    elif start == "now":
         t0 = msg["t0"] if "t0" in msg else now
-        values, _ = mgr.sim_inputs(plan) if start == "now" else ({}, [])
-        values.update(msg["inputs"])
+        values, missing, assumed = await _now_inputs(
+            mgr, _data(hass).io, plan, msg["inputs"], set(signals)
+        )
         inputs = {bid: [(t0, v)] for bid, v in values.items()}
+    else:  # by hand: every input starts without a value
+        t0 = msg["t0"] if "t0" in msg else now
+        inputs = {bid: [(t0, v)] for bid, v in msg["inputs"].items()}
         missing = [
             s.id
             for s in plan.blocks
-            if s.id not in values and s.id not in signals and _is_input(s.type)
+            if s.id not in inputs and s.id not in signals and _is_input(s.type)
         ]
         assumed = {}
+    if len(sims) >= MAX_SIM_SESSIONS:  # another one started while the inputs loaded
+        conn.send_error(
+            msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
+        )
+        return
     assumed.update(signals)
     try:
         sim = SimSession(
@@ -887,6 +1028,8 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             t0 + MAX_SPAN,
             mgr.policy,
             keys=[],  # no series: the session sends live snapshots
+            states=states,
+            scenario=script,
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
     except ValidationError as err:
@@ -925,7 +1068,14 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     first = live.message() or {}
     conn.send_message(
         websocket_api.event_message(
-            msg["id"], {**first, "session": sid, "missing": missing, "assumed": assumed}
+            msg["id"],
+            {
+                **first,
+                "session": sid,
+                "missing": missing,
+                "assumed": assumed,
+                "history_end": history_end,
+            },
         )
     )
 
@@ -984,6 +1134,21 @@ def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     snap = entry.live.snapshot()
     conn.send_result(msg["id"], {"sim": snap["sim"], "forces": snap["forces"]})
     _sim_push(entry)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/sim/scenario", vol.Required("session"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_sim_scenario(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """The hand changes of the session as scenario entries (``dt`` from the start), to save
+    in ``plan.sim.scenarios``; ``full``: more changes than recorded (the later ones miss)."""
+    entry = _sim_entry(hass, conn, msg)
+    if entry is None:
+        return
+    sim = entry.live.sim
+    conn.send_result(msg["id"], {"overrides": sim.scenario(), "full": sim.overrides_full})
 
 
 LOG_FILTERS = {
@@ -1097,6 +1262,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_sim_subscribe,
         ws_sim_control,
         ws_sim_set,
+        ws_sim_scenario,
         ws_load,
         ws_code_policy,
         ws_code_check,

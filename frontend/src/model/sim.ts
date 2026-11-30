@@ -1,8 +1,9 @@
 /** Simulation mode: the plan runs in a sandbox on the server (``yaac/sim/*``), nothing is written to HA. */
 
 import { formatDuration, LiveState, type LiveMessage } from "./live";
+import { checkStart, fromLocalInput, type SimStart } from "./signals";
 import { IN_TYPES } from "./trend";
-import type { PlanData, SignalSpec, Value } from "./types";
+import type { PlanData, ScenarioEntry, SignalSpec, Value } from "./types";
 
 /** Simulated seconds per wall-clock second. */
 export const SIM_SPEEDS = [1, 10, 60, 600] as const;
@@ -28,6 +29,16 @@ export interface SimInfo {
   error: string | null;
   /** Values per output block its output gate would have written (nothing is written). */
   writes: Record<string, number>;
+  /** More hand changes than the session records (a scenario saved from it misses the later ones). */
+  overrides_full?: boolean;
+}
+
+/** Interval of the keepalive the panel sends while it shows a simulation (the server ends a session after 10 min without a request). */
+export const SIM_KEEPALIVE_MS = 60_000;
+
+/** Send a keepalive now: a session is shown, has not ended and the page is visible. */
+export function keepsAlive(sim: SimState | null, visible: boolean): boolean {
+  return !!sim && sim.session !== "" && sim.ended === null && visible;
 }
 
 /** Event of ``yaac/sim/subscribe``: live snapshot/diff plus the simulation state. */
@@ -41,6 +52,8 @@ export interface SimMessage extends LiveMessage {
   assumed?: Record<string, string>;
   /** Last event: why the session ended (``idle``, ``unloaded``, ``error``). */
   ended?: string;
+  /** First event, start from a history point: end of the recorded history (epoch s); later the inputs hold their last value. */
+  history_end?: number | null;
 }
 
 export interface SimRequest {
@@ -52,12 +65,16 @@ export interface SimRequest {
   start?: "now" | "hand" | { at: number };
   t0?: number;
   inputs?: Record<string, Value>;
+  /** Block states: fresh (default) or those of the running plan with the same id (start ``now`` only). */
+  states?: SimStates;
+  /** Name of a scenario in ``plan.sim.scenarios``: its hand changes are applied at their time. */
+  scenario?: string;
   speed?: number;
   playing?: boolean;
 }
 
 export type SimControl =
-  | { action: "play" | "pause" | "step" }
+  | { action: "play" | "pause" | "step" | "keepalive" }
   | { action: "speed"; speed: number }
   | { action: "jump"; seconds: number };
 
@@ -94,9 +111,12 @@ export class SimState {
   missing: string[] = [];
   assumed: Record<string, string> = {};
   ended: string | null = null;
+  /** End of the recorded history the inputs play (start from a history point), else null. */
+  historyEnd: number | null = null;
 
   apply(msg: SimMessage): void {
     if (msg.session) this.session = msg.session;
+    if (msg.history_end !== undefined) this.historyEnd = msg.history_end;
     if (msg.missing) this.missing = msg.missing;
     if (msg.assumed) this.assumed = msg.assumed;
     if (msg.ended) this.ended = msg.ended;
@@ -125,6 +145,16 @@ export class SimState {
     return `+${formatElapsed(this.info.now - this.info.t0)}`;
   }
 
+  /** Inputs without a start value that still have none (an input set by hand drops out). */
+  stillMissing(): string[] {
+    return this.missing.filter((id) => this.live.value(id, "OUT") == null);
+  }
+
+  /** The simulated time is past the recorded history: the inputs hold their last value. */
+  get pastHistory(): boolean {
+    return this.historyEnd !== null && !!this.info && this.info.now >= this.historyEnd;
+  }
+
   /** Total values the outputs would have written. */
   writes(): number {
     return Object.values(this.info?.writes ?? {}).reduce((a, b) => a + b, 0);
@@ -148,4 +178,53 @@ export function formatSimTime(epoch: number): string {
   const d = new Date(epoch * 1000);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** Start chosen in the simulation bar: the current HA states or the history from ``at`` (``datetime-local`` text) on;
+ * the block states (timers, counters, ...) fresh or taken over from the running plan (start from now only). */
+export interface SimStartChoice {
+  from: "now" | "history";
+  at: string;
+  states: SimStates;
+  /** Scenario to apply ("" = none). */
+  scenario: string;
+}
+
+/** The hand changes of a session as scenario entries (``yaac/sim/scenario``). */
+export interface SimScenarioResult {
+  overrides: ScenarioEntry[];
+  /** More changes than the session records: the later ones are missing. */
+  full: boolean;
+}
+
+export type SimStates = "fresh" | "live";
+
+/** The remembered start choice (``localStorage`` text), "now" with fresh states when missing or broken. */
+export function parseStartChoice(raw: string | null | undefined): SimStartChoice {
+  try {
+    const v = JSON.parse(raw ?? "") as Partial<SimStartChoice>;
+    if (v && (v.from === "now" || v.from === "history"))
+      return {
+        from: v.from,
+        at: typeof v.at === "string" ? v.at : "",
+        states: v.states === "live" ? "live" : "fresh",
+        scenario: typeof v.scenario === "string" ? v.scenario : "",
+      };
+  } catch {
+    // not JSON: start from now
+  }
+  return { from: "now", at: "", states: "fresh", scenario: "" };
+}
+
+/** The block states a start uses: those of the running plan only from now and while the plan runs. */
+export function statesOf(choice: SimStartChoice, running: boolean): SimStates {
+  return choice.from === "now" && choice.states === "live" && running ? "live" : "fresh";
+}
+
+/** The start a simulation uses for ``choice``, or the reason it cannot start (history point in the future, too old, empty). */
+export function startOf(choice: SimStartChoice, now: number): { start: SimStart } | { error: string } {
+  if (choice.from === "now") return { start: "now" };
+  const at = fromLocalInput(choice.at);
+  const error = checkStart(at, now);
+  return error ? { error } : { start: { at: at! } };
 }

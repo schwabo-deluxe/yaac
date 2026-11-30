@@ -9,7 +9,7 @@ import pytest
 from custom_components.yaac.engine.composite import expand
 from custom_components.yaac.engine.graph import Plan
 from custom_components.yaac.engine.runtime import live_diff
-from custom_components.yaac.engine.sim import SimSession
+from custom_components.yaac.engine.sim import MAX_OVERRIDES, SimSession
 from custom_components.yaac.engine.sim_live import MAX_STEP, LiveSim
 
 from .helpers import plan
@@ -186,6 +186,46 @@ def test_instance_outputs_resolve_to_their_blocks() -> None:
     assert "b.y" not in live.snapshot()["forces"]
 
 
+def test_instance_params_set_its_area_inputs() -> None:
+    flat = expand(Plan.from_dict(two_delays()), types(delay_type()))
+    sim = SimSession(flat.flat, {"e": [(0, False)]}, 0, 3600, keys=[])
+    live = LiveSim(sim, flat, playing=False)
+    assert live.snapshot()["values"]["b.y"] == 7
+    live.apply("set_params", "b", params={"x": 9})
+    assert live.snapshot()["values"]["b.y"] == 9
+    assert sim.overrides[-1]["kind"] == "params" and sim.overrides[-1]["key"] == "b/x"
+    live.apply("set_params", "a", params={"x": 2})  # an instance without params so far
+    assert live.sim.values()["a/y.OUT"] == 2
+    with pytest.raises(ValueError, match="unknown param nope"):
+        live.apply("set_params", "b", params={"nope": 1})
+    with pytest.raises(ValueError, match="unknown block"):
+        live.apply("set_params", "zz", params={})
+
+
+def test_paused_session_builds_no_messages_and_keeps_alive() -> None:
+    live = session(playing=False)
+    assert live.message() is not None
+    calls = []
+    live.snapshot = lambda: calls.append(1) or {}  # type: ignore[method-assign]
+    for _ in range(5):
+        live.tick()
+        assert live.message() is None
+    live.control("keepalive")
+    assert live.message() is None and calls == []  # nothing changed, nothing built
+    live.control("play")
+    live.message()
+    assert calls == [1]
+
+
+def test_overrides_are_capped() -> None:
+    live = session(playing=False)
+    for i in range(MAX_OVERRIDES + 5):
+        live.apply("set_input", "b", value=i % 2 == 1)
+    assert len(live.sim.overrides) == MAX_OVERRIDES
+    assert live.info()["overrides_full"] is True
+    assert live.sim.values()["b.OUT"] is False  # still applied
+
+
 def test_ended_session_refuses_controls() -> None:
     live = LiveSim(SimSession(timer_plan(), {"b": [(0, False)]}, 0, 5, keys=[]))
     live.control("jump", seconds=60)
@@ -196,6 +236,7 @@ def test_ended_session_refuses_controls() -> None:
     with pytest.raises(ValueError, match="ended"):
         live.apply("set_input", "b", value=True)
     live.control("pause")  # harmless
+    live.control("keepalive")  # harmless too
 
 
 def test_manager_sim_inputs_reads_states_and_reports_missing() -> None:

@@ -537,6 +537,22 @@ class Runtime:
             self._last_state[bid] = st
             self._on_state(bid, st)
 
+    def retained_states(self, every: bool = False) -> dict[str, dict[str, Any]]:
+        """State of each retaining block: ``{STATE_KEY: state, "dt": seconds since the block last
+        ran, "type": block type}``; ``every``: also the blocks a plan switched retaining off for.
+        The states are the blocks' own (copy them before keeping them)."""
+        now = self.clock.now()
+        types = {b.id: b.type for b in self.plan.blocks}
+        return {
+            bid: {
+                STATE_KEY: block.get_state(),
+                "dt": now - self._last_exec.get(bid, now),
+                "type": types.get(bid, ""),
+            }
+            for bid, block in self.blocks.items()
+            if self.retains(bid) or (every and type(block).retain)
+        }
+
     def flush(self) -> None:
         """Report every retained state with the time since its block last ran (before ``stop``).
 
@@ -544,21 +560,26 @@ class Runtime:
         """
         if self._on_state is None:
             return
-        now = self.clock.now()
-        for bid, block in self.blocks.items():
-            if self.retains(bid):
-                st = block.get_state()
-                self._last_state[bid] = st
-                self._on_state(bid, {STATE_KEY: st, "dt": now - self._last_exec.get(bid, now)})
+        for bid, raw in self.retained_states().items():
+            self._last_state[bid] = raw[STATE_KEY]
+            self._on_state(bid, {STATE_KEY: raw[STATE_KEY], "dt": raw["dt"]})
 
-    def restore(self, states: dict[str, Any]) -> None:
-        """Hand retained states to their blocks; call before ``start``."""
+    def restore(self, states: dict[str, Any], every: bool = False) -> None:
+        """Hand retained states to their blocks; call before ``start``.
+
+        ``every``: also blocks the plan switched retaining off for (a simulation taking over the
+        states of the running plan). A state with a ``type`` other than the block's is skipped.
+        """
+        types = {b.id: b.type for b in self.plan.blocks}
         for bid, raw in states.items():
             block = self.blocks.get(bid)
             st, dt = raw, 0.0
             if isinstance(raw, dict) and STATE_KEY in raw:
                 st, dt = raw[STATE_KEY], float(raw.get("dt") or 0.0)
-            if block is not None and self.retains(bid) and st is not None:
+                if raw.get("type", types.get(bid)) != types.get(bid):
+                    continue
+            keeps = block is not None and (self.retains(bid) or (every and type(block).retain))
+            if block is not None and keeps and st is not None:
                 block.set_state(st)
                 self._last_state[bid] = block.get_state()
                 if dt > 0:  # the first run after the start sees the time that was still missing

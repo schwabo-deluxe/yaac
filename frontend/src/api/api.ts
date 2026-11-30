@@ -5,7 +5,7 @@ import type { HandEntry } from "../model/types";
 import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 
 import type { LiveMessage } from "../model/live";
-import type { SimControl, SimInfo, SimMessage, SimRequest, SimSet, SimSetResult } from "../model/sim";
+import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SnippetData, Value } from "../model/types";
 
@@ -109,6 +109,8 @@ export interface YaacApi {
   simControl(session: string, ctl: SimControl): Promise<SimInfo>;
   /** Set an input, force/release an output or change parameters in the simulation. */
   simSet(session: string, set: SimSet): Promise<SimSetResult>;
+  /** The hand changes of the session so far (plus scripted ones still to come) as scenario entries. */
+  simScenario(session: string): Promise<SimScenarioResult>;
 }
 
 export class ApiError extends Error {
@@ -254,5 +256,8 @@ export class HassApi implements YaacApi {
   }
   simSet(session: string, set: SimSet) {
     return this.ws<SimSetResult>({ type: "yaac/sim/set", session, ...set });
+  }
+  simScenario(session: string) {
+    return this.ws<SimScenarioResult>({ type: "yaac/sim/scenario", session });
   }
 }
