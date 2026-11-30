@@ -492,4 +492,13 @@ export const DE: Record<string, string> = {
   "The chart could not be loaded.": "Das Diagramm konnte nicht geladen werden.",
   "Click outputs or inputs on the canvas to chart them.": "Ausgänge oder Eingänge im Plan anklicken, um sie im Trend zu zeigen.",
   "Time": "Zeit",
+  "Color {hex}": "Farbe {hex}",
+  "Color from wired inputs (shown online)": "Farbe aus verdrahteten Eingängen (online sichtbar)",
+  "Color mixer": "Farbmischer",
+  "Pick a color": "Farbe wählen",
+  "Hex code": "Hex-Code",
+  "live": "live",
+  "All channels are wired: the color comes from the inputs.": "Alle Kanäle sind verdrahtet: Die Farbe kommt von den Eingängen.",
+  "Only the unwired channels are set here; wired channels follow their wire.": "Hier werden nur die unverdrahteten Kanäle eingestellt; verdrahtete folgen ihrem Draht.",
+  "Sets the constants R, G and B (0–255).": "Setzt die Konstanten R, G und B (0–255).",
 };

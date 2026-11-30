@@ -6,7 +6,8 @@ import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
-import { renderBlock, renderFrame } from "../blocks/block-view";
+import { renderBlock, renderFrame, renderSwatch } from "../blocks/block-view";
+import { COLOR, liveChannels, swatchColor, swatchRect } from "../model/color";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
 import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
@@ -115,6 +116,12 @@ export class YaacCanvas extends LitElement {
     .block.note .note-text { font-size: 12px; fill: var(--yaac-note-text); }
     .block.note.empty-note .note-text { font-style: italic; opacity: 0.6; }
     .block .comment { text-anchor: middle; font-size: 9.5px; font-style: italic; fill: var(--yaac-text); opacity: 0.75; }
+    .swatch rect { fill: none; stroke: var(--yaac-border); stroke-width: 1; }
+    .swatch.unknown rect, .swatch.invalid rect { fill: var(--yaac-surface-2); stroke: var(--yaac-muted); stroke-dasharray: 3 2; }
+    .swatch text { font: 600 8px var(--yaac-font, system-ui, sans-serif); text-anchor: middle; pointer-events: none; }
+    .swatch .q { font-size: 14px; fill: var(--yaac-muted); }
+    .swatch path { stroke: var(--yaac-muted); stroke-width: 1.2; stroke-linecap: round; }
+    .color-live .swatch:not(.invalid) rect { stroke: var(--yaac-ok); stroke-width: 1.5; }
     .const { cursor: text; }
     .const.BOOL { cursor: pointer; }
     .const rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
@@ -837,6 +844,7 @@ export class YaacCanvas extends LitElement {
             <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
         })}
         ${b.type === "SEL" || b.type === "SEL_DATA" ? this.renderSelLive(b, entry, live, wired) : ""}
+        ${b.type === COLOR ? this.renderColorLive(b, entry, live) : ""}
         ${ports(b, entry).filter((p) => p.dir === "in").map((p) => {
           const src = wired.get(`${b.id}.${p.name}`);
           if (!src) return "";
@@ -878,6 +886,13 @@ export class YaacCanvas extends LitElement {
           <text x="14" y="9.5">${text}</text>
         </g></g>`;
     })}`;
+  }
+
+  /** COLOR online (also backtest and simulation): swatch of the output channels RO/GO/BO over the edit-mode one. */
+  private renderColorLive(b: BlockData, entry: CatalogEntry, live: LiveState) {
+    const color = swatchColor(liveChannels((p) => live.value(b.id, p)));
+    return svg`<g class="color-live" pointer-events="none">
+      ${renderSwatch(swatchRect(entry), color, "", !color, b.x, b.y)}</g>`;
   }
 
   /** SEL online: lever of the pictogram points to the selected input, its label lights up green. */
@@ -1024,7 +1039,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             ? svg`<g class="drag" transform="translate(${drag.dx} ${drag.dy})" opacity="0.6">
                 ${ed.shownBlocks
                   .filter((b) => drag.ids.has(b.id))
-                  .map((b) => renderBlock(b, ed.entryOf(b), true))}
+                  .map((b) => renderBlock(b, ed.entryOf(b), true, open(b)))}
               </g>`
             : ""}
           ${preview ? this.renderPreview(preview, v.scale) : ""}

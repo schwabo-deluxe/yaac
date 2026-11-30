@@ -494,6 +494,74 @@
   }
  },
  {
+  "type": "COLOR",
+  "category": "io",
+  "symbol": "RGB",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "Colour from R, G, B (0..255): the clamped channels, ``{\"rgb_color\": [r, g, b]}`` and",
+  "title": "Color",
+  "desc": "Mixes a color from red, green and blue (0–255 each). Unwired channels are constants, set with the color mixer in the properties (picker, sliders, hex code); the block shows the color as a swatch, online the current one. Channels are clamped to 0–255 and rounded. RGB is ready for `light.turn_on` (via `OUT_DATA` or a Python block), HEX is the color as text (`#ff8000`). An invalid channel makes all outputs invalid.",
+  "port_desc": {
+   "R": "Red 0–255",
+   "G": "Green 0–255",
+   "B": "Blue 0–255",
+   "RO": "Red, clamped to 0–255 and rounded",
+   "GO": "Green, clamped to 0–255 and rounded",
+   "BO": "Blue, clamped to 0–255 and rounded",
+   "RGB": "Light data `{\"rgb_color\": [r, g, b]}`",
+   "HEX": "Color as text `#rrggbb`"
+  },
+  "i18n": {
+   "de": {
+    "title": "Farbe",
+    "desc": "Mischt eine Farbe aus Rot, Grün und Blau (je 0–255). Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler, Schieberegler, Hex-Code); der Baustein zeigt die Farbe als Farbfeld, online die aktuelle. Die Kanäle werden auf 0–255 begrenzt und gerundet. RGB passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist die Farbe als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",
+    "port_desc": {
+     "R": "Rot 0–255",
+     "G": "Grün 0–255",
+     "B": "Blau 0–255",
+     "RO": "Rot, auf 0–255 begrenzt und gerundet",
+     "GO": "Grün, auf 0–255 begrenzt und gerundet",
+     "BO": "Blau, auf 0–255 begrenzt und gerundet",
+     "RGB": "Licht-Daten `{\"rgb_color\": [r, g, b]}`",
+     "HEX": "Farbe als Text `#rrggbb`"
+    }
+   }
+  },
+  "inputs": {
+   "R": "REAL",
+   "G": "REAL",
+   "B": "REAL"
+  },
+  "outputs": {
+   "RO": "REAL",
+   "GO": "REAL",
+   "BO": "REAL",
+   "RGB": "DATA",
+   "HEX": "TEXT"
+  },
+  "params": {},
+  "input_defaults": {
+   "R": 255.0,
+   "G": 255.0,
+   "B": 255.0
+  },
+  "meta": {
+   "R": {
+    "min": 0,
+    "max": 255
+   },
+   "G": {
+    "min": 0,
+    "max": 255
+   },
+   "B": {
+    "min": 0,
+    "max": 255
+   }
+  }
+ },
+ {
   "type": "CONST",
   "category": "io",
   "symbol": "K",

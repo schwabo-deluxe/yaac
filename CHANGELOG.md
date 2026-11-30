@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `COLOR` block (inputs/outputs): mixes a color from `R`, `G`, `B` (0–255). Outputs the clamped and rounded channels (`RO`, `GO`, `BO`), `RGB` as light data `{"rgb_color": [r, g, b]}` for `OUT_DATA` → `light.turn_on`, and `HEX` as text `#rrggbb`; an invalid channel makes all outputs invalid. The properties dialog has a color mixer (color picker, sliders with number fields and a hex code, kept in sync; wired channels are read-only) that sets the constants of the unwired channels, with undo. The block face shows the color as a swatch: the constants in edit mode, the current color online and in backtest.
+
 ## [0.18.0] – 2026-11-29
 
 ### Added

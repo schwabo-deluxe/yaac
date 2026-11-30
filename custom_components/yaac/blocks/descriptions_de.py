@@ -145,6 +145,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "z. B. die Daten einer Lichtszene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
         "ports": {"value": "Ausgegebener Wert (JSON oder YAML)"},
     },
+    "COLOR": {
+        "title": "Farbe",
+        "text": "Mischt eine Farbe aus Rot, Grün und Blau (je 0–255). Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler, Schieberegler, Hex-Code); der Baustein zeigt die Farbe als Farbfeld, online die aktuelle. Die Kanäle werden auf 0–255 begrenzt und gerundet. RGB passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist die Farbe als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",
+        "ports": {
+            "R": "Rot 0–255",
+            "G": "Grün 0–255",
+            "B": "Blau 0–255",
+            "RO": "Rot, auf 0–255 begrenzt und gerundet",
+            "GO": "Grün, auf 0–255 begrenzt und gerundet",
+            "BO": "Blau, auf 0–255 begrenzt und gerundet",
+            "RGB": 'Licht-Daten `{"rgb_color": [r, g, b]}`',
+            "HEX": "Farbe als Text `#rrggbb`",
+        },
+    },
     "IN_REAL": {
         "title": "Eingang Zahl",
         "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "

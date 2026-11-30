@@ -151,6 +151,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "the data of a light scene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
         "ports": {"value": "Output value (JSON or YAML)"},
     },
+    "COLOR": {
+        "title": "Color",
+        "text": "Mixes a color from red, green and blue (0–255 each). Unwired channels are constants, set with the color mixer in the properties (picker, sliders, hex code); the block shows the color as a swatch, online the current one. Channels are clamped to 0–255 and rounded. RGB is ready for `light.turn_on` (via `OUT_DATA` or a Python block), HEX is the color as text (`#ff8000`). An invalid channel makes all outputs invalid.",
+        "ports": {
+            "R": "Red 0–255",
+            "G": "Green 0–255",
+            "B": "Blue 0–255",
+            "RO": "Red, clamped to 0–255 and rounded",
+            "GO": "Green, clamped to 0–255 and rounded",
+            "BO": "Blue, clamped to 0–255 and rounded",
+            "RGB": 'Light data `{"rgb_color": [r, g, b]}`',
+            "HEX": "Color as text `#rrggbb`",
+        },
+    },
     "IN_REAL": {
         "title": "Number input",
         "text": "Reads a number from an entity (e.g. a temperature). "
