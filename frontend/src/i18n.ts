@@ -107,6 +107,8 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
   [/^bad value (?<value>.+) for (?<type>\w+): (?<why>.*)$/, (g) => t("bad value {value} for {type}: {why}", g)],
   [/^replay span is limited to 31 days$/, () => t("the span is limited to 31 days")],
   [/^t1 must be after t0$/, () => t("the end must be after the start")],
+  [/^the states of the running plan need a start from now$/, () => t("the states of the running plan need a start from now")],
+  [/^plan (?<id>\S+) is not running$/, (g) => t("plan {id} is not running", g)],
   [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),

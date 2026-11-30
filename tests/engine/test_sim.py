@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import math
 
+from custom_components.yaac.engine.clock import FakeClock
+from custom_components.yaac.engine.graph import Plan
+from custom_components.yaac.engine.runtime import STATE_KEY, Runtime
 from custom_components.yaac.engine.sim import Budget, SimSession, replay
 
 from .helpers import plan
@@ -101,3 +104,31 @@ def test_keys_record_only_the_requested_series() -> None:
     res = replay(timer_plan(), {"b": [(0, False), (5, True)]}, 0, 100, keys=["o.IN"])
     assert set(res.series) == {"o.IN"} and res.series["o.IN"] == [(0, False), (15, True)]
     assert res.writes["o"] == [(0, False), (15, True)]  # writes are always kept
+
+
+def test_starts_from_the_states_of_a_running_plan() -> None:
+    data = timer_plan().to_dict()
+    data["blocks"][1]["retain"] = False  # switched off in the plan: still taken over
+    live_plan = Plan.from_dict(data)
+    clock = FakeClock(100)
+    rt = Runtime(live_plan, clock)
+    rt.start()
+    rt.set_input("b", True)
+    clock.advance(4)  # the live TON runs since 4 s
+    assert rt.retained_states() == {}
+    states = rt.retained_states(every=True)
+    assert states["t"]["type"] == "TON" and states["t"]["dt"] == 4
+    assert states["t"][STATE_KEY]["running"] is True
+
+    sim = SimSession(live_plan, {"b": [(500.0, True)]}, 500, 600, states=states)
+    assert sim.run_until(505.9) and sim.rt.get_output("t", "Q") is False
+    assert sim.run_until(506) and sim.rt.get_output("t", "Q") is True  # 10 s - 4 s
+    fresh = SimSession(live_plan, {"b": [(500.0, True)]}, 500, 600)
+    assert fresh.run_until(509.9) and fresh.rt.get_output("t", "Q") is False
+    assert fresh.run_until(510) and fresh.rt.get_output("t", "Q") is True
+
+    # another type under the same id, a broken state, an unknown block: start fresh
+    other = {"t": {**states["t"], "type": "TOF"}, "o": {STATE_KEY: 5, "dt": 0}, "x": states["t"]}
+    sim = SimSession(live_plan, {"b": [(500.0, True)]}, 500, 600, states=other)
+    assert sim.run_until(509.9) and sim.rt.get_output("t", "Q") is False
+    assert sim.run_until(510) and sim.rt.get_output("t", "Q") is True

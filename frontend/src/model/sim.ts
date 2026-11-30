@@ -55,6 +55,8 @@ export interface SimRequest {
   start?: "now" | "hand" | { at: number };
   t0?: number;
   inputs?: Record<string, Value>;
+  /** Block states: fresh (default) or those of the running plan with the same id (start ``now`` only). */
+  states?: SimStates;
   speed?: number;
   playing?: boolean;
 }
@@ -166,21 +168,31 @@ export function formatSimTime(epoch: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-/** Start chosen in the simulation bar: the current HA states or the history from ``at`` (``datetime-local`` text) on. */
+/** Start chosen in the simulation bar: the current HA states or the history from ``at`` (``datetime-local`` text) on;
+ * the block states (timers, counters, ...) fresh or taken over from the running plan (start from now only). */
 export interface SimStartChoice {
   from: "now" | "history";
   at: string;
+  states: SimStates;
 }
 
-/** The remembered start choice (``localStorage`` text), "now" when missing or broken. */
+export type SimStates = "fresh" | "live";
+
+/** The remembered start choice (``localStorage`` text), "now" with fresh states when missing or broken. */
 export function parseStartChoice(raw: string | null | undefined): SimStartChoice {
   try {
     const v = JSON.parse(raw ?? "") as Partial<SimStartChoice>;
-    if (v && (v.from === "now" || v.from === "history")) return { from: v.from, at: typeof v.at === "string" ? v.at : "" };
+    if (v && (v.from === "now" || v.from === "history"))
+      return { from: v.from, at: typeof v.at === "string" ? v.at : "", states: v.states === "live" ? "live" : "fresh" };
   } catch {
     // not JSON: start from now
   }
-  return { from: "now", at: "" };
+  return { from: "now", at: "", states: "fresh" };
+}
+
+/** The block states a start uses: those of the running plan only from now and while the plan runs. */
+export function statesOf(choice: SimStartChoice, running: boolean): SimStates {
+  return choice.from === "now" && choice.states === "live" && running ? "live" : "fresh";
 }
 
 /** The start a simulation uses for ``choice``, or the reason it cannot start (history point in the future, too old, empty). */

@@ -22,7 +22,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { formatSimTime, parseStartChoice, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, startOf, type SimControl, type SimMessage, type SimStartChoice } from "./model/sim";
+import { formatSimTime, parseStartChoice, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
@@ -985,7 +985,8 @@ export class YaacPanel extends LitElement {
     const before = this.sim;
     this.simPending = token;
     this.simStarting = true;
-    const req = { plan: ed.model.plan, start, speed: 1, playing: true };
+    const states = start === "now" ? statesOf(this.simStart, this.planRunning(ed)) : "fresh";
+    const req = { plan: ed.model.plan, start, states, speed: 1, playing: true };
     const onMsg = (msg: SimMessage) => {
       const wasError = sim.info?.error;
       sim.apply(msg);
@@ -1029,6 +1030,11 @@ export class YaacPanel extends LitElement {
         if (this.sim === before && before && !this.simUnsub) this.stopLive();
       }
     }
+  }
+
+  /** The plan shown in ``ed`` runs in Home Assistant (as saved). */
+  private planRunning(ed: Editor): boolean {
+    return this.plans.find((p) => p.id === ed.model.plan.id)?.status === "running";
   }
 
   private async simControl(ctl: SimControl): Promise<void> {
@@ -1101,6 +1107,19 @@ export class YaacPanel extends LitElement {
       : ""}`;
   }
 
+  /** Block states at the start: fresh or taken over from the running plan (start from now only). */
+  private statesSelect() {
+    const ed = this.editor;
+    const usable = !!ed && this.simStart.from === "now" && this.planRunning(ed);
+    const tip = t("Block states (timers, counters, latches, ...) at the start: fresh, or where the running plan is now");
+    const live = usable && this.simStart.states === "live";
+    return html`<select title=${usable ? tip : `${tip}\n${t("Only for a start from now while the plan is running")}`} ?disabled=${!usable}
+      @change=${(e: Event) => this.setSimStart({ states: (e.target as HTMLSelectElement).value as SimStates })}>
+      <option value="fresh" ?selected=${!live}>${t("States: fresh")}</option>
+      <option value="live" ?selected=${live}>${t("States: from the running plan")}</option>
+    </select>`;
+  }
+
   private renderSimBar() {
     const sim = this.sim;
     const info = sim?.info;
@@ -1142,6 +1161,7 @@ export class YaacPanel extends LitElement {
         ? html`<input type="datetime-local" title=${t("The inputs play their recorded history forward from this time")} .value=${this.simStart.at}
             min=${toLocalInput(Date.now() / 1000 - MAX_TIME)} max=${toLocalInput(Date.now() / 1000)} @change=${(e: Event) => this.setSimStart({ at: (e.target as HTMLInputElement).value })} />`
         : ""}
+      ${this.statesSelect()}
       <button title=${t("Start the simulation again from the chosen start")} ?disabled=${this.simStarting} @click=${() => this.restartSim()}>${t("Restart")}</button>
       ${this.simStarting ? html`<span class="muted">${t("Starting…")}</span>` : ""}
       <span class="sep"></span>

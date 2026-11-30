@@ -884,6 +884,9 @@ def _is_input(block_type: str) -> bool:
         #: start values per input block (override the HA states; from a history point: a
         #: fixed value instead of the history)
         vol.Optional("inputs", default={}): {str: vol.Any(bool, int, float, str, None, list, dict)},
+        #: retained block states (timers, counters, ...): "fresh" or "live" = those of the
+        #: running plan with the same id (start "now" only)
+        vol.Optional("states", default="fresh"): vol.In(["fresh", "live"]),
         vol.Optional("speed", default=1): vol.In(SPEEDS),
         vol.Optional("playing", default=True): bool,
     }
@@ -898,8 +901,9 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     signal or an assumption), ``history_end`` (start from a history point: the end of the
     recorded history, after it the inputs hold their last value; else null) and ``sim`` (clock
     and play state); then only what changed, about ten times a second. Input blocks with a
-    signal in ``plan.sim.signals`` follow it over the simulated time. Ends on unsubscribe or
-    after 10 min without a request (event ``{"ended": "idle"}``)."""
+    signal in ``plan.sim.signals`` follow it over the simulated time. ``states: "live"`` starts
+    the blocks with a state (timers, counters, ...) where the running plan with the same id is.
+    Ends on unsubscribe or after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:
         conn.send_error(msg["id"], "not_loaded", "YAAC is not loaded")
@@ -927,6 +931,17 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     plan = flat.flat
     start = msg["start"]
+    states: dict[str, Any] | None = None
+    if msg["states"] == "live":
+        if start != "now":
+            conn.send_error(
+                msg["id"], "sim_failed", "the states of the running plan need a start from now"
+            )
+            return
+        states = mgr.live_states(plan.id)
+        if states is None:
+            conn.send_error(msg["id"], "sim_failed", f"plan {plan.id} is not running")
+            return
     now = dt_util.utcnow().timestamp()
     signals = _signal_blocks(plan)
     #: end of the recorded history the inputs play (start from a history point): from then on
@@ -983,6 +998,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             t0 + MAX_SPAN,
             mgr.policy,
             keys=[],  # no series: the session sends live snapshots
+            states=states,
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
     except ValidationError as err:

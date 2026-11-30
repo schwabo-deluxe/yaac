@@ -1307,6 +1307,16 @@ class Manager:
                 values[spec.id] = value
         return values, missing
 
+    def live_states(self, plan_id: str) -> dict[str, dict[str, Any]] | None:
+        """Copy of the retained states of every block with a state of the running plan
+        ``plan_id`` (``Runtime.retained_states``, also blocks with retaining switched off), to
+        start a simulation from; ``None`` when the plan is not running."""
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state is not None else None
+        if rt is None:
+            return None
+        return copy.deepcopy(rt.retained_states(every=True))
+
     def _forecast_now(self, params: dict[str, Any]) -> Any:
         """Values and offsets of a running FORECAST block with the same source and range."""
         same = (

@@ -414,6 +414,10 @@ export class MockApi implements YaacApi {
     if (!src) throw new ApiError("invalid_format", "plan or plan_id required");
     if (typeof req.start === "object" && req.start.at >= this.now()) throw new ApiError("sim_failed", "the start must be in the past");
     if (typeof req.start === "object" && req.start.at < this.now() - 31 * 86400) throw new ApiError("sim_failed", "the start can be at most 31 days back");
+    if (req.states === "live") {
+      if ((req.start ?? "now") !== "now") throw new ApiError("sim_failed", "the states of the running plan need a start from now");
+      if (!this.find(src.id)?.enabled) throw new ApiError("sim_failed", `plan ${src.id} is not running`);
+    }
     const t0 = typeof req.start === "object" ? req.start.at : (req.t0 ?? Math.floor(this.now()));
     const session = `mock${++this.simSeq}`;
     const sim: MockSim = {

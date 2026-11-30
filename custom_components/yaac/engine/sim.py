@@ -14,6 +14,7 @@ from __future__ import annotations
 import bisect
 import copy
 import dataclasses
+import logging
 import random
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -30,6 +31,8 @@ from .io import OutputGate
 from .runtime import EngineError, Runtime
 from .signals import Signal, plan_signals
 from .types import CodePolicy, Value
+
+_LOGGER = logging.getLogger(__name__)
 
 Sample = tuple[float, Any]
 
@@ -139,9 +142,11 @@ class SimSession:
     ``keys``: record only these ``"block.port"`` series (``None`` = all).
     ``policy``: whether code blocks may run (default: a plan with code blocks is refused).
     ``seed``: random blocks without their own seed draw from ``seed`` + block id (``None``:
-    a new random sequence like live). Retained states start fresh, nothing is restored.
+    a new random sequence like live). Retained states start fresh unless ``states`` is given.
     ``signals``: synthetic signals per input block (``engine/signals.py``, times from ``t0``),
     they replace the block's series; ``None``: the plan's ``sim.signals``.
+    ``states``: retained states to start from (``Runtime.retained_states``, e.g. those of the
+    running plan); a state that does not fit its block (other type, broken) is left out.
     """
 
     def __init__(
@@ -154,6 +159,7 @@ class SimSession:
         keys: Iterable[str] | None = None,
         seed: str | None = SIM_SEED,
         signals: Mapping[str, Mapping[str, Any]] | None = None,
+        states: Mapping[str, Any] | None = None,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -233,6 +239,11 @@ class SimSession:
         )
         self._next = 0
         self._extend()
+        for bid, raw in (states or {}).items():
+            try:
+                self.rt.restore({bid: raw}, every=True)
+            except Exception:  # noqa: BLE001 - a state that does not fit starts fresh
+                _LOGGER.debug("simulation: state of %s not restored", bid, exc_info=True)
         self._orig_run = self.rt._run
         self.rt.changed = set()
         self.rt._run = self._run  # type: ignore[method-assign]

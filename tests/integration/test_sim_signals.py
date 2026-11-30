@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
-from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
+from test_init import IN, OUT, SW, _mgr, _set, _setup, ramp_plan
 from test_sim import Ws
 
 from custom_components.yaac import websocket
@@ -253,3 +253,43 @@ async def test_sim_from_now_fetches_forecasts(
     assert res["success"], res
     got = await ws.event(ws.id)
     assert got["missing"] == [] and got["values"]["f.OUT"] == 5.0 and len(requests) == 3
+
+
+async def test_sim_starts_from_the_states_of_the_running_plan(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    await _setup(hass)
+    latch = {
+        "id": "latch",
+        "name": "Latch",
+        "blocks": [
+            {"id": "s", "type": "IN_BOOL", "params": {"entity_id": SW}},
+            {"id": "l", "type": "SR"},
+        ],
+        "wires": [{"from": ["s", "OUT"], "to": ["l", "S1"]}],
+    }
+    _mgr(hass).save(latch)
+    ws = Ws(await hass_ws_client(hass))
+
+    async def first(**data: Any) -> dict[str, Any]:
+        res = await ws.call("yaac/sim/subscribe", plan_id="latch", playing=False, **data)
+        if not res["success"]:
+            return res
+        sub = ws.id
+        event = await ws.event(sub)
+        await ws.call("unsubscribe_events", subscription=sub)
+        return event
+
+    res = await first(states="live")
+    assert res["error"] == {"code": "sim_failed", "message": "plan latch is not running"}
+    res = await ws.call("yaac/plans/enable", plan_id="latch", enabled=True)
+    assert res["result"]["status"] == "running"
+    for service in ("turn_on", "turn_off"):  # the running plan latches
+        await hass.services.async_call("input_boolean", service, {"entity_id": SW}, blocking=True)
+        await hass.async_block_till_done()
+    assert _mgr(hass).live_states("latch")["l"]["type"] == "SR"
+
+    assert (await first())["values"]["l.Q1"] is False  # fresh states
+    assert (await first(states="live"))["values"]["l.Q1"] is True
+    res = await first(states="live", start="hand")
+    assert res["error"]["message"] == "the states of the running plan need a start from now"

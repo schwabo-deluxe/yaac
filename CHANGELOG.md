@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Simulation from now can take over the block states of the running plan (timers, counters, latches, ...: "States: from the running plan" in the simulation bar, `yaac/sim/subscribe` `states: "live"`), so it continues where the live plan is instead of starting with fresh timers; a state that does not fit its block (changed plan) starts fresh.
+
 ### Changed
 - Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.
 

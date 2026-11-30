@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { serverText, setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { formatElapsed, formatSimTime, isSimInput, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, type SimInfo, type SimMessage } from "../src/model/sim";
+import { formatElapsed, formatSimTime, isSimInput, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -79,16 +79,21 @@ describe("sim helpers", () => {
   });
 
   it("remembers the chosen start and uses it for the first start too", () => {
-    expect(parseStartChoice(null)).toEqual({ from: "now", at: "" });
-    expect(parseStartChoice("{bad")).toEqual({ from: "now", at: "" });
-    expect(parseStartChoice('{"from":"later"}')).toEqual({ from: "now", at: "" });
-    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05"}');
-    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05" });
+    const fresh = { from: "now", at: "", states: "fresh" };
+    expect(parseStartChoice(null)).toEqual(fresh);
+    expect(parseStartChoice("{bad")).toEqual(fresh);
+    expect(parseStartChoice('{"from":"later"}')).toEqual(fresh);
+    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05","states":"live"}');
+    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05", states: "live" });
+    // the states of the running plan only from now and while it runs
+    expect(statesOf(choice, true)).toBe("fresh");
+    expect(statesOf({ ...choice, from: "now" }, true)).toBe("live");
+    expect(statesOf({ ...choice, from: "now" }, false)).toBe("fresh");
     const at = new Date(2026, 10, 29, 14, 5).getTime() / 1000;
     expect(startOf(choice, at + 3600)).toEqual({ start: { at } });
     expect(startOf(choice, at)).toEqual({ error: "The start must be in the past" });
-    expect(startOf({ from: "history", at: "" }, at)).toEqual({ error: "Choose a date and time" });
-    expect(startOf({ from: "now", at: "2026-11-29T14:05" }, at)).toEqual({ start: "now" });
+    expect(startOf({ ...choice, at: "" }, at)).toEqual({ error: "Choose a date and time" });
+    expect(startOf({ ...choice, from: "now" }, at)).toEqual({ start: "now" });
   });
 
   it("has German labels for the jumps and the server texts", () => {
@@ -158,6 +163,15 @@ describe("MockApi simulation", () => {
     await expect(api.simSet(session, { action: "set_input", block_id: "t", value: 1 })).rejects.toThrow("not an input");
     await expect(api.simControl("nope", { action: "play" })).rejects.toThrow("unknown");
     unsub();
+  });
+
+  it("takes the states of the running plan only from now and while it runs", async () => {
+    const api = new MockApi([{ ...plan, enabled: true }, { ...plan, id: "q", enabled: false }]);
+    api.liveInterval = 0;
+    const unsub = await api.subscribeSim({ plan_id: "p", start: "now", states: "live" }, () => undefined);
+    unsub();
+    await expect(api.subscribeSim({ plan_id: "q", states: "live" }, () => undefined)).rejects.toThrow("not running");
+    await expect(api.subscribeSim({ plan_id: "p", start: "hand", states: "live" }, () => undefined)).rejects.toThrow("start from now");
   });
 
   it("allows two sessions at a time", async () => {
