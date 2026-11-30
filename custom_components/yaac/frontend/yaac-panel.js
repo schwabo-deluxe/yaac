@@ -8526,7 +8526,7 @@ class at {
     return s.blocks.length ? (this.placeOnSheet(s.blocks), this.history.run(s), this.selection.set(s.blocks.map((o) => o.id)), this.emit(), !0) : !1;
   }
   fit(e, t) {
-    this.viewport.fit(this.model.bounds(), e, t), this.emit();
+    this.viewport.fit(this.model.bounds(new Set(this.blocks.map((n) => n.id))), e, t), this.emit();
   }
 }
 const rr = (i, e) => za(i) + [...e].map(([t, n]) => `;${t}=${n.width}x${n.height}`).join("");

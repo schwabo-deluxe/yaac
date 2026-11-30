@@ -11,6 +11,7 @@
 - Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.
 
 ### Fixed
+- Fit (`F`, fit button) fits the view to the blocks of the open sheet; before, it took the blocks of all sheets, so a small sheet stayed small in a corner.
 - Simulation: while a simulation starts (e.g. history loading) the Simulation and Restart buttons wait and show "Starting…", so a second click no longer starts a second session that blocked one of the two slots for 10 minutes. A restart keeps the running simulation until the new one runs; if the new start fails (e.g. the history cannot be loaded) the old one stays and the error is shown.
 - Simulation: inputs without a start value stay listed in a chip in the simulation bar until set by hand (before only a short message); a chip lists the inputs not fed from Home Assistant (test signals, assumptions); after the end of the recorded history a chip says that the inputs hold their last value (`yaac/sim/subscribe` sends `history_end`).
 - Simulation and backtest: an input whose recorder history has no value at the start time is reported as missing instead of silently starting without a value; the load time limit now also covers the history queries themselves (a slow recorder no longer blocks past it).

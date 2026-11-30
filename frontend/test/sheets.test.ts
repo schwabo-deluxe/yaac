@@ -40,6 +40,20 @@ describe("sheets", () => {
     expect(ed.model.plan.sheets).toBeUndefined();
   });
 
+  it("fits the view to the blocks of the open sheet only", () => {
+    const ed = new Editor(plan(), cat);
+    const id = ed.addSheet();
+    ed.addBlock("AND", { x: 5000, y: 3000 });
+    ed.setSheet(ed.sheets[0].id);
+    ed.fit(1000, 600);
+    const s = ed.viewport.scale;
+    expect(s).toBeGreaterThan(1); // three small blocks near 0,0, not stretched to 5000,3000
+    ed.setSheet(id);
+    ed.fit(1000, 600);
+    expect(ed.viewport.x + 5000 * ed.viewport.scale).toBeGreaterThan(0);
+    expect(ed.viewport.x + 5000 * ed.viewport.scale).toBeLessThan(1000);
+  });
+
   it("moves blocks only when no wire would cross sheets", () => {
     const ed = new Editor(plan(), cat);
     const s2 = ed.addSheet();

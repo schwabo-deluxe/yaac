@@ -1236,7 +1236,7 @@ export class Editor {
   }
 
   fit(width: number, height: number): void {
-    this.viewport.fit(this.model.bounds(), width, height);
+    this.viewport.fit(this.model.bounds(new Set(this.blocks.map((b) => b.id))), width, height); // this sheet only
     this.emit();
   }
 }
