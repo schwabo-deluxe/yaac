@@ -3,8 +3,10 @@
 The websocket session (``yaac/sim/*``) owns one ``LiveSim``. ``tick(wall_dt)`` runs about ten
 times a second and advances the simulated time by ``speed * wall_dt`` within a wall-time budget:
 a plan too slow for the chosen speed falls behind (``slow``) instead of blocking. ``control``
-plays, pauses, steps, changes the speed or jumps ahead (a jump is driven by the ticks too, so it
-never blocks); ``apply`` takes hand-set inputs, forces and parameter changes; ``message`` returns
+plays, pauses, steps, changes the speed or jumps ahead; the caller drives a jump (or a step
+that did not finish in one tick) with ``run_chunk`` instead, in a worker thread, one chunk of
+``JUMP_CHUNK`` seconds at a time, so it neither blocks the event loop nor crawls at the tick
+budget; ``apply`` takes hand-set inputs, forces and parameter changes; ``message`` returns
 what changed since the last message, in the shape of the online live messages plus ``sim``.
 
 Nothing is ever written to HA: the session has no ``PlanIO``, OUT blocks only count what their
@@ -25,6 +27,8 @@ SPEEDS = (1, 10, 60, 600)
 #: wall-clock interval of the ticks and the computing time one tick may use (seconds)
 TICK_SECONDS = 0.1
 TICK_BUDGET = 0.02
+#: computing time of one jump chunk (``run_chunk``, in a worker thread)
+JUMP_CHUNK = 0.25
 #: longest wall-clock gap one tick catches up (e.g. after the event loop was busy)
 MAX_TICK_GAP = 1.0
 #: a step without a pending timer or input change advances this far
@@ -66,8 +70,9 @@ class LiveSim:
         self._count_writes()
 
     # -- time ---------------------------------------------------------------
-    def tick(self, wall_dt: float = TICK_SECONDS) -> None:
-        """Advance by ``speed * wall_dt`` (playing) or towards the jump target."""
+    def tick(self, wall_dt: float = TICK_SECONDS, budget: float | None = None) -> None:
+        """Advance by ``speed * wall_dt`` (playing) or towards the jump target, computing at
+        most ``budget`` seconds (default: the tick budget)."""
         sim = self.sim
         if sim.done:
             if self.playing or self.target is not None or self.slow:
@@ -80,13 +85,25 @@ class LiveSim:
         else:
             return
         self._dirty = True
-        reached = sim.run_until(goal, Budget(executions=None, seconds=self.budget))
+        seconds = self.budget if budget is None else budget
+        reached = sim.run_until(goal, Budget(executions=None, seconds=seconds))
         self.slow = not reached and not sim.done
         if reached and self.target is not None:
             self.target = None
         self._count_writes()
         if sim.done:
             self._stop()
+
+    @property
+    def jumping(self) -> bool:
+        """A jump or step target is still ahead (``run_chunk`` gets there)."""
+        return self.target is not None and not self.sim.done
+
+    def run_chunk(self, budget: float = JUMP_CHUNK) -> None:
+        """Run towards the jump target for at most ``budget`` seconds. The only method that
+        may run in a worker thread; nothing else may touch the session meanwhile."""
+        if self.target is not None:
+            self.tick(0.0, budget)
 
     def control(self, action: str, speed: int | None = None, seconds: float | None = None) -> None:
         """``play``, ``pause``, ``step`` (to the next timer or input change, pauses),

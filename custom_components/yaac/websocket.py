@@ -864,6 +864,11 @@ class _SimEntry:
     ticked: float
     unsub: Any = None
     ended: bool = False
+    sid: str = ""
+    #: the task driving a jump in the executor (one chunk at a time), else None
+    running: asyncio.Task | None = None
+    #: requests waiting for the running chunk (no new chunk starts meanwhile)
+    waiting: int = 0
 
 
 def _sims(hass: HomeAssistant) -> dict[str, _SimEntry]:
@@ -879,7 +884,8 @@ def _end_sim(hass: HomeAssistant, sid: str, reason: str | None = None) -> None:
     entry.ended = True
     if entry.unsub is not None:
         entry.unsub()
-    entry.live.close()
+    if entry.running is None:  # else the jump task closes it after its chunk
+        entry.live.close()
     if reason is not None:
         entry.conn.subscriptions.pop(entry.msg_id, None)
         entry.conn.send_message(websocket_api.event_message(entry.msg_id, {"ended": reason}))
@@ -900,6 +906,59 @@ def _sim_push(entry: _SimEntry) -> None:
     diff = entry.live.message()
     if diff:
         entry.conn.send_message(websocket_api.event_message(entry.msg_id, diff))
+
+
+async def _sim_ready(hass: HomeAssistant, conn: Any, msg: dict) -> _SimEntry | None:
+    """The caller's session once no jump chunk runs in the executor (requests never touch a
+    session while a chunk does; no new chunk starts while one waits)."""
+    entry = _sim_entry(hass, conn, msg)
+    if entry is None or entry.running is None:
+        return entry
+    entry.waiting += 1
+    try:
+        while entry.running is not None:
+            await asyncio.shield(entry.running)
+    finally:
+        entry.waiting -= 1
+    if entry.ended:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "unknown simulation session")
+        return None
+    return entry
+
+
+@callback
+def _sim_kick(hass: HomeAssistant, entry: _SimEntry) -> None:
+    """Drive a pending jump (or a long step) in the executor, one chunk at a time."""
+    if entry.ended or entry.running is not None or entry.waiting or not entry.live.jumping:
+        return
+    task = hass.async_create_background_task(
+        _sim_jump(hass, entry), f"yaac simulation {entry.sid} jump"
+    )
+    if not task.done():  # an eagerly started task that already ended cleared nothing
+        entry.running = task
+
+
+async def _sim_jump(hass: HomeAssistant, entry: _SimEntry) -> None:
+    """Chunks of ``JUMP_CHUNK`` s computing time until the target, a request waits or the
+    session ends; the clock (``sim``) goes out after each chunk, everything else at the end."""
+    live = entry.live
+    try:
+        while live.jumping and not entry.ended and not entry.waiting:
+            await hass.async_add_executor_job(live.run_chunk)
+            if not entry.ended:
+                entry.conn.send_message(
+                    websocket_api.event_message(entry.msg_id, {"sim": live.info()})
+                )
+    except Exception:
+        _LOGGER.exception("simulation jump failed")
+        _end_sim(hass, entry.sid, "error")
+    finally:
+        entry.running = None
+        entry.ticked = time.monotonic()  # the play ticks do not catch up the jump time
+        if entry.ended:
+            live.close()
+    if not entry.ended:
+        _sim_push(entry)
 
 
 def _is_input(block_type: str) -> bool:
@@ -1083,7 +1142,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     sid = secrets.token_hex(6)
     now = time.monotonic()
-    entry = _SimEntry(live, conn, msg["id"], used=now, ticked=now)
+    entry = _SimEntry(live, conn, msg["id"], used=now, ticked=now, sid=sid)
     sims[sid] = entry
 
     @callback
@@ -1097,8 +1156,13 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         if t - entry.used > SIM_IDLE:
             _end_sim(hass, sid, "idle")
             return
+        if entry.running is not None:  # a jump chunk runs in the executor
+            return
         wall_dt, entry.ticked = t - entry.ticked, t
         try:
+            if live.jumping:
+                _sim_kick(hass, entry)
+                return
             live.tick(wall_dt)
             _sim_push(entry)
         except Exception:
@@ -1133,19 +1197,21 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     }
 )
 @websocket_api.require_admin
-@callback
-def ws_sim_control(hass: HomeAssistant, conn: Any, msg: dict) -> None:
-    """Play, pause, step, change the speed or jump ahead; result: the ``sim`` state."""
-    entry = _sim_entry(hass, conn, msg)
+@websocket_api.async_response
+async def ws_sim_control(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """Play, pause, step, change the speed or jump ahead; result: the ``sim`` state. A jump
+    runs in the executor; the ``sim`` events show its progress."""
+    entry = await _sim_ready(hass, conn, msg)
     if entry is None:
         return
     try:
         entry.live.control(msg["action"], msg.get("speed"), msg.get("seconds"))
     except ValueError as err:
         conn.send_error(msg["id"], "sim_failed", str(err))
-        return
-    conn.send_result(msg["id"], entry.live.info())
-    _sim_push(entry)
+    else:
+        conn.send_result(msg["id"], entry.live.info())
+        _sim_push(entry)
+    _sim_kick(hass, entry)  # last: the chunk may start right away
 
 
 @websocket_api.websocket_command(
@@ -1160,11 +1226,11 @@ def ws_sim_control(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     }
 )
 @websocket_api.require_admin
-@callback
-def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+@websocket_api.async_response
+async def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     """Hand-set an input, force/release an output or change parameters in the simulation;
     result: the ``sim`` state and the active forces."""
-    entry = _sim_entry(hass, conn, msg)
+    entry = await _sim_ready(hass, conn, msg)
     if entry is None:
         return
     try:
@@ -1173,25 +1239,27 @@ def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         )
     except (ValueError, TypeError, EngineError) as err:
         conn.send_error(msg["id"], "sim_failed", str(err))
-        return
-    snap = entry.live.snapshot()
-    conn.send_result(msg["id"], {"sim": snap["sim"], "forces": snap["forces"]})
-    _sim_push(entry)
+    else:
+        snap = entry.live.snapshot()
+        conn.send_result(msg["id"], {"sim": snap["sim"], "forces": snap["forces"]})
+        _sim_push(entry)
+    _sim_kick(hass, entry)  # last: the chunk may start right away
 
 
 @websocket_api.websocket_command(
     {vol.Required("type"): "yaac/sim/scenario", vol.Required("session"): str}
 )
 @websocket_api.require_admin
-@callback
-def ws_sim_scenario(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+@websocket_api.async_response
+async def ws_sim_scenario(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     """The hand changes of the session as scenario entries (``dt`` from the start), to save
     in ``plan.sim.scenarios``; ``full``: more changes than recorded (the later ones miss)."""
-    entry = _sim_entry(hass, conn, msg)
+    entry = await _sim_ready(hass, conn, msg)
     if entry is None:
         return
     sim = entry.live.sim
     conn.send_result(msg["id"], {"overrides": sim.scenario(), "full": sim.overrides_full})
+    _sim_kick(hass, entry)  # a jump a waiting request held up goes on
 
 
 LOG_FILTERS = {

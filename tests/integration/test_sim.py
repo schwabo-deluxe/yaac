@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
 
+from custom_components.yaac.engine.sim_live import JUMP_CHUNK, LiveSim
 from custom_components.yaac.websocket import SIM_SESSIONS
 
 
@@ -152,3 +156,64 @@ async def test_sim_unsaved_plan_limit_and_idle(hass: HomeAssistant, hass_ws_clie
     assert list(sims) == [second["session"]]
     res = await ws.call("unsubscribe_events", subscription=b)
     assert res["success"] and sims == {}
+
+
+async def test_a_jump_runs_in_the_executor_and_requests_wait_for_its_chunk(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    started, release = threading.Event(), threading.Event()
+    real = LiveSim.run_chunk
+
+    def gated(self: LiveSim, budget: float = JUMP_CHUNK) -> None:
+        started.set()
+        release.wait(5)
+        real(self, budget)
+
+    monkeypatch.setattr(LiveSim, "run_chunk", gated)
+    await _setup(hass)
+    _mgr(hass).save(ramp_plan(rate=1))
+    await _set(hass, IN, 5)
+    ws = Ws(await hass_ws_client(hass))
+    res = await ws.call("yaac/sim/subscribe", plan_id="ramp", playing=False)
+    sub = ws.id
+    first = await ws.event(sub)
+    sid, t0 = first["session"], first["sim"]["t0"]
+    entry = hass.data[SIM_SESSIONS][sid]
+
+    res = await ws.call("yaac/sim/control", session=sid, action="jump", seconds=3600)
+    assert res["success"] and res["result"]["target"] == pytest.approx(t0 + 3600, abs=0.01)
+    assert await hass.async_add_executor_job(started.wait, 5)
+    assert entry.running is not None  # the chunk runs in a worker thread
+    # a request waits until the chunk is done, the session is not touched meanwhile
+    ws.id += 1
+    pause = ws.id
+    await ws.ws.send_json(
+        {"id": pause, "type": "yaac/sim/control", "session": sid, "action": "pause"}
+    )
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert entry.waiting == 1 and entry.running is not None
+    release.set()
+    while True:
+        msg = await ws.ws.receive_json()
+        if msg["type"] == "event":
+            ws.events.setdefault(msg["id"], []).append(msg["event"])
+        elif msg["id"] == pause:
+            break
+    assert msg["success"] and msg["result"]["target"] is None
+    assert msg["result"]["now"] == pytest.approx(t0 + 3600, abs=0.01)
+    assert entry.running is None and entry.waiting == 0
+    assert any("sim" in e and "values" not in e for e in ws.events[sub])  # the clock per chunk
+
+    # the session ends while a chunk runs: it is closed once the chunk is done
+    started.clear()
+    release.clear()
+    res = await ws.call("yaac/sim/control", session=sid, action="jump", seconds=600)
+    assert await hass.async_add_executor_job(started.wait, 5)
+    task = entry.running
+    res = await ws.call("unsubscribe_events", subscription=sub)
+    assert res["success"] and hass.data[SIM_SESSIONS] == {}
+    assert not entry.live.sim._closed  # not closed yet: the chunk still runs
+    release.set()
+    await task
+    assert entry.running is None and entry.live.sim._closed

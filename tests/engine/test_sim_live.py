@@ -81,6 +81,24 @@ def test_jump_is_driven_by_the_ticks_within_the_budget() -> None:
         live.control("jump", seconds=30 * 86400)
 
 
+def test_run_chunk_drives_a_jump_with_its_own_budget() -> None:
+    p = plan([("x", "IN_REAL"), ("c", "PID", {"SP": 21})], ["x.OUT>c.PV"], cycle_ms=100)
+    sim = SimSession(p, {"x": [(0, 20.0)]}, 0, 31 * 86400, keys=[])
+    live = LiveSim(sim, playing=False, budget=1e-9)  # the ticks get nowhere
+    assert not live.jumping
+    live.control("jump", seconds=600)
+    assert live.jumping
+    live.run_chunk(budget=1e-9)  # a chunk ends at its budget, the jump goes on
+    assert live.jumping and sim.now < 600
+    chunks = 0
+    while live.jumping:
+        live.run_chunk(budget=10.0)
+        chunks += 1
+    assert chunks == 1 and sim.now == pytest.approx(600) and live.target is None
+    live.run_chunk()  # no target: nothing happens
+    assert sim.now == pytest.approx(600)
+
+
 def test_jumps_while_one_runs_add_up() -> None:
     live = session(playing=False)
     for _ in range(3):  # quick clicks on "+1 h" before a tick ran
