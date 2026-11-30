@@ -1133,7 +1133,7 @@ def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         entry.live.apply(
             msg["action"], msg["block_id"], msg.get("port"), msg.get("value"), msg.get("params")
         )
-    except ValueError as err:
+    except (ValueError, TypeError, EngineError) as err:
         conn.send_error(msg["id"], "sim_failed", str(err))
         return
     snap = entry.live.snapshot()

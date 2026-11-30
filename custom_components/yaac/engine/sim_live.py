@@ -16,11 +16,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..blocks.inout import Forecast, _In
 from .composite import Expansion
 from .runtime import EngineError, live_diff
 from .sim import Budget, SimSession
-from .types import coerce
 
 #: simulated seconds per wall-clock second the user can choose
 SPEEDS = (1, 10, 60, 600)
@@ -154,14 +152,6 @@ class LiveSim:
         self._dirty = True
         rt = sim.rt
         if action == "set_input":
-            block = rt.blocks.get(block_id)
-            if not isinstance(block, _In):
-                raise ValueError(f"{block_id} is not an input block")
-            if isinstance(block, Forecast):
-                if isinstance(value, int | float) and not isinstance(value, bool):
-                    value = [float(value)]  # one hourly value: the aggregate is that value
-            else:
-                value = _coerced(type(block).outputs["OUT"], value)
             sim.set_input(block_id, value)
         elif action in ("force", "release"):
             bid, real = (block_id, port) if port is None else self._resolve(block_id, port)
@@ -173,7 +163,7 @@ class LiveSim:
             elif real is None or real not in block.out_ports:
                 raise ValueError(f"{block_id}.{port} is not an output")
             else:
-                sim.force(bid, real, _coerced(block.out_ports[real], value))
+                sim.force(bid, real, value)
         elif action == "set_signal":
             if value is not None and not isinstance(value, dict):
                 raise ValueError("a signal must be an object or null")
@@ -266,10 +256,3 @@ class LiveSim:
         for bid, points in self.sim.result.writes.items():
             self.writes[bid] = self.writes.get(bid, 0) + len(points)
             points.clear()
-
-
-def _coerced(port_type: Any, value: Any) -> Any:
-    try:
-        return coerce(port_type, value)
-    except (TypeError, ValueError, OverflowError) as err:
-        raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err

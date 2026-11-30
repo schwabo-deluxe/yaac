@@ -12,7 +12,7 @@ from custom_components.yaac.engine.scenarios import (
     plan_scenarios,
     scenario_overrides,
 )
-from custom_components.yaac.engine.sim import SimSession, replay
+from custom_components.yaac.engine.sim import MAX_OVERRIDES, SimSession, replay
 from custom_components.yaac.engine.sim_live import LiveSim
 
 from .helpers import plan
@@ -128,3 +128,70 @@ def test_scripted_changes_come_after_inputs_of_the_same_time_and_skip_gone_block
     assert sim.result.error is None
     kept = sim.scenario()
     assert [(o["dt"], o["key"]) for o in kept] == [(0, "b"), (300, "x"), (5000, "b")]
+
+
+def test_a_scripted_value_that_does_not_fit_is_skipped() -> None:
+    script = [
+        {"dt": 10, "kind": "force", "key": "r.OUT", "value": "abc"},
+        {"dt": 10, "kind": "input", "key": "x", "value": {"no": "number"}},
+        {"dt": 20, "kind": "force", "key": "r.OUT", "value": 7},
+    ]
+    sim = SimSession(scenario_plan(), INPUTS, T0, T0 + 3600, keys=[], scenario=script)
+    assert sim.run_until(T0 + 50) is True
+    assert sim.result.error is None and not sim.done
+    assert [o["value"] for o in sim.overrides] == [7.0]  # the bad ones were not recorded
+    assert sim.values()["r.OUT"] == 7.0 and sim.values()["x.OUT"] == 0.0
+    res = replay(scenario_plan(), INPUTS, T0, T0 + 50, scenario=script)
+    assert res.error is None
+
+
+def test_bad_hand_values_change_and_record_nothing() -> None:
+    sim = SimSession(scenario_plan(), INPUTS, T0, T0 + 3600, keys=[])
+    with pytest.raises(ValueError, match="bad value 'abc' for REAL"):
+        sim.force("r", "OUT", "abc")
+    with pytest.raises(ValueError, match="bad value"):
+        sim.set_input("x", [1, 2])
+    with pytest.raises(ValueError, match="is not an input block"):
+        sim.set_input("r", 1)
+    assert sim.overrides == [] and sim.rt.forces == {} and sim.result.error is None
+    sim.set_input("x", "3")  # converted like a value from HA
+    assert sim.overrides[-1]["value"] == 3.0
+
+
+def test_forecast_hand_values_are_checked() -> None:
+    p = plan([("f", "FORECAST", {"entity_id": "weather.x"}), ("o", "OUT_REAL")], ["f.OUT>o.IN"])
+    sim = SimSession(p, {}, T0, T0 + 3600, keys=[])
+    sim.set_input("f", 4)
+    assert sim.values()["f.OUT"] == 4.0
+    sim.set_input("f", [1, 3])
+    assert sim.values()["f.OUT"] == 2.0
+    for bad in ("abc", ["x"], {"a": 1}):
+        with pytest.raises(ValueError, match="bad value"):
+            sim.set_input("f", bad)
+    assert len(sim.overrides) == 2 and sim.result.error is None
+
+
+def test_scenario_is_capped_and_replayed_entries_do_not_count() -> None:
+    script = [{"dt": 1000 + i, "kind": "input", "key": "x", "value": float(i)} for i in range(900)]
+    sim = SimSession(scenario_plan(), INPUTS, T0, T0 + 86400, keys=[], scenario=script)
+    for i in range(200):
+        sim.set_input("b", i % 2 == 1)
+    assert sim.overrides_full is True  # 1100 entries: the scenario is cut
+    out = sim.scenario()
+    assert len(out) == MAX_OVERRIDES
+    assert validate(scenario_plan(sim={"scenarios": [{"name": "s", "overrides": out}]})) == []
+    sim.run_until(T0 + 5000)  # the scripted entries are applied and recorded ...
+    assert len(sim.overrides) == 1100
+    for i in range(800):  # ... without using up the hand changes
+        sim.set_input("b", i % 2 == 0)
+    assert len(sim.overrides) == 1900 and sim._dropped is False
+    sim.set_input("b", True)
+    assert sim._dropped is True and len(sim.scenario()) == MAX_OVERRIDES
+
+
+def test_small_scenario_is_not_full() -> None:
+    script = [{"dt": 10, "kind": "input", "key": "x", "value": 2.0}]
+    sim = SimSession(scenario_plan(), INPUTS, T0, T0 + 3600, keys=[], scenario=script)
+    sim.set_input("b", True)
+    sim.run_until(T0 + 20)
+    assert sim.overrides_full is False and len(sim.scenario()) == 2

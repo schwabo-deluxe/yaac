@@ -41,7 +41,7 @@ from .io import OutputGate
 from .runtime import EngineError, Runtime
 from .scenarios import KINDS
 from .signals import Signal, plan_signals
-from .types import CodePolicy, Value
+from .types import CodePolicy, PortType, Value, coerce
 from .writeback import EntityModel, write_effect
 
 _LOGGER = logging.getLogger(__name__)
@@ -159,6 +159,14 @@ def _event_key(e: tuple[float, str, Any]) -> tuple[float, str]:
     return e[0], e[1]
 
 
+def coerced(port_type: PortType, value: Any) -> Any:
+    """``value`` converted to ``port_type``; ValueError (for the websocket) when it does not fit."""
+    try:
+        return coerce(port_type, value)
+    except (TypeError, ValueError, OverflowError) as err:
+        raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err
+
+
 def _value_at(samples: Sequence[Sample], t: float) -> Any:
     times = [s[0] for s in samples]
     i = bisect.bisect_right(times, t) - 1
@@ -207,8 +215,11 @@ class SimSession:
         self.result = ReplayResult(t0, t1)
         #: hand-set values in order: ``{"t", "kind", "key", "value"}`` (re-runnable as a batch)
         self.overrides: list[dict[str, Any]] = []
-        #: more than ``MAX_OVERRIDES`` hand-set values: the later ones were not recorded
-        self.overrides_full = False
+        #: hand changes recorded (at most ``MAX_OVERRIDES``; replayed scenario entries are
+        #: recorded too but do not count), more were dropped, a scenario entry is applied
+        self._hand_changes = 0
+        self._dropped = False
+        self._scripting = False
         self._rec = _Recorder(self.clock, self.result, None if keys is None else set(keys))
         self._budget: Budget | None = None
         self._started_exec = 0
@@ -388,11 +399,21 @@ class SimSession:
             for o in self.overrides
         ]
         rest = [o for _, o in self._script[self._snext :]]
-        return copy.deepcopy(sorted(done + rest, key=lambda o: float(o["dt"])))
+        entries = sorted(done + rest, key=lambda o: float(o["dt"]))
+        return copy.deepcopy(entries[:MAX_OVERRIDES])  # a scenario holds at most that many
+
+    @property
+    def overrides_full(self) -> bool:
+        """Hand changes were dropped (more than ``MAX_OVERRIDES``) or ``scenario`` cuts its
+        entries to ``MAX_OVERRIDES``: a scenario saved from this session misses the later ones."""
+        rest = len(self._script) - self._snext
+        return self._dropped or len(self.overrides) + rest > MAX_OVERRIDES
 
     def set_input(self, block_id: str, value: Any) -> None:
         """Hand-set the value of an input block (until its series changes again; write-back
-        leaves it alone from now on)."""
+        leaves it alone from now on). A value the block cannot take raises ValueError and
+        changes nothing; a FORECAST block takes one number as its only hourly value."""
+        value = self._input_value(block_id, value)
         self._override("input", block_id, value)
         self._hand.add(block_id)
         self._guard(self.rt.set_input, block_id, value)
@@ -433,8 +454,15 @@ class SimSession:
         self._extend()
 
     def force(self, block_id: str, port: str, value: Any) -> None:
-        self._guard(self.rt.force, block_id, port, value)  # a bad value is not recorded
-        self._override("force", f"{block_id}.{port}", value)
+        """Hold an output at ``value``; a value that does not fit the output raises ValueError
+        and is neither applied nor recorded."""
+        block = self.rt.blocks.get(block_id)
+        if block is None or port not in block.out_ports:
+            raise ValueError(f"{block_id}.{port} is not an output")
+        value = coerced(block.out_ports[port], value)
+        self._guard(self.rt.force, block_id, port, value)
+        if self.result.error is None:
+            self._override("force", f"{block_id}.{port}", value)
 
     def release(self, block_id: str, port: str | None = None) -> None:
         self._override("release", block_id if port is None else f"{block_id}.{port}", None)
@@ -478,6 +506,27 @@ class SimSession:
         return self.result
 
     # -- internals --------------------------------------------------------
+    def _input_value(self, bid: str, value: Any) -> Any:
+        """``value`` as the input block ``bid`` takes it; ValueError when it does not fit."""
+        block = self.rt.blocks.get(bid)
+        if not isinstance(block, _In):
+            raise ValueError(f"{bid} is not an input block")
+        port_type = type(block).outputs["OUT"]
+        if not isinstance(block, Forecast):
+            return coerced(port_type, value)
+        if value is None:
+            return None
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return [coerced(port_type, value)]  # one hourly value: the aggregate is that value
+        raw, offsets = value if isinstance(value, tuple) else (value, None)
+        try:
+            if not isinstance(raw, list) or not isinstance(offsets, list | None):
+                raise TypeError("a list of hourly numbers needed")
+            values = [float(v) for v in raw]
+            return values if offsets is None else (values, [float(o) for o in offsets])
+        except (TypeError, ValueError) as err:
+            raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err
+
     def _accept(self, bid: str, value: Any) -> None:
         block = self.rt.blocks[bid]
         assert isinstance(block, _In)
@@ -597,9 +646,11 @@ class SimSession:
     def _override(self, kind: str, key: str, value: Any) -> None:
         if self._closed:
             raise ValueError("simulation is closed")
-        if len(self.overrides) >= MAX_OVERRIDES:
-            self.overrides_full = True
-            return
+        if not self._scripting:
+            if self._hand_changes >= MAX_OVERRIDES:
+                self._dropped = True
+                return
+            self._hand_changes += 1
         self.overrides.append({"t": self.now, "kind": kind, "key": key, "value": value})
 
     def _run(self, dirty: set[str]) -> None:
@@ -652,13 +703,17 @@ class SimSession:
         ):
             entry = self._script[self._snext][1]
             self._snext += 1
+            self._scripting = True
             try:
                 self._apply_scripted(entry)
             except (EngineError, ValueError, TypeError, KeyError):
                 _LOGGER.debug("simulation: scenario entry %s skipped", entry, exc_info=True)
+            finally:
+                self._scripting = False
 
     def _apply_scripted(self, o: Mapping[str, Any]) -> None:
-        """One scripted hand change; skipped when its block is gone or does not fit."""
+        """One scripted hand change; skipped when its block is gone or does not fit (a value
+        that does not fit raises ValueError before anything changes)."""
         kind, key, value = o["kind"], str(o["key"]), o.get("value")
         blocks = self.rt.blocks
         if kind in ("input", "signal"):
