@@ -1,5 +1,6 @@
 /** Free-text field with a filtered suggestion dropdown (same look as the entity picker). */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -148,4 +149,4 @@ export class YaacCombo extends LitElement {
   }
 }
 
-customElements.define("yaac-combo", YaacCombo);
+defineOnce("yaac-combo", YaacCombo);

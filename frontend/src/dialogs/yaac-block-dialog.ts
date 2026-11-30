@@ -1,5 +1,6 @@
 /** Parameter dialog generated from the catalog: params, input constants, entity picker and comment. */
 
+import { defineOnce } from "../define";
 import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -774,4 +775,4 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-block-dialog", YaacBlockDialog);
+defineOnce("yaac-block-dialog", YaacBlockDialog);

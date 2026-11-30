@@ -1,5 +1,6 @@
 /** Plan versions: the current version and the archived revisions; show one read-only or restore it. */
 
+import { defineOnce } from "../define";
 import { locale, t } from "../i18n";
 import { css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -123,4 +124,4 @@ export class YaacHistoryDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-history-dialog", YaacHistoryDialog);
+defineOnce("yaac-history-dialog", YaacHistoryDialog);

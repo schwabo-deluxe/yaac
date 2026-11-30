@@ -1,5 +1,6 @@
 /** Plan settings: name, mode, cycle time, enabled. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -106,4 +107,4 @@ export class YaacPlanDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-plan-dialog", YaacPlanDialog);
+defineOnce("yaac-plan-dialog", YaacPlanDialog);

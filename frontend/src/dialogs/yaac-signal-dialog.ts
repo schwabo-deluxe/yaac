@@ -1,5 +1,6 @@
 /** Test signals: per input block a step, ramp, sine, pulse or constant instead of its history (backtest, simulation). */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, nothing, svg } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -153,4 +154,4 @@ export class YaacSignalDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-signal-dialog", YaacSignalDialog);
+defineOnce("yaac-signal-dialog", YaacSignalDialog);

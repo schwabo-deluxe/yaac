@@ -1,5 +1,6 @@
 /** SVG canvas: renders an Editor and forwards pointer/keyboard/drop events to it. */
 
+import { defineOnce } from "../define";
 import { serverText, t } from "../i18n";
 import { refLinks } from "../model/sheets";
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
@@ -1087,4 +1088,4 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
   }
 }
 
-customElements.define("yaac-canvas", YaacCanvas);
+defineOnce("yaac-canvas", YaacCanvas);

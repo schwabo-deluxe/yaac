@@ -1,5 +1,6 @@
 /** Combobox for a Home Assistant entity: free text plus a filtered suggestion list from ``hass.states``. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -133,4 +134,4 @@ export class YaacEntityPicker extends LitElement {
   }
 }
 
-customElements.define("yaac-entity-picker", YaacEntityPicker);
+defineOnce("yaac-entity-picker", YaacEntityPicker);

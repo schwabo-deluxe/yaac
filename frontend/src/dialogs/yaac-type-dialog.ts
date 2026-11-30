@@ -1,5 +1,6 @@
 /** Block type: save an area as a type (name, id, description, replace the area) or change name and description. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -127,4 +128,4 @@ export class YaacTypeDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-type-dialog", YaacTypeDialog);
+defineOnce("yaac-type-dialog", YaacTypeDialog);

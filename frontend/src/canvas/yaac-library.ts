@@ -1,5 +1,6 @@
 /** Block library sidebar: catalog grouped by category, drag onto the canvas. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -191,4 +192,4 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
   }
 }
 
-customElements.define("yaac-library", YaacLibrary);
+defineOnce("yaac-library", YaacLibrary);

@@ -3,6 +3,7 @@
  * BOOL series as lanes below. Hovering moves the time cursor (``yaac-cursor``), dragging zooms,
  * a double-click shows the whole range again.
  */
+import { defineOnce } from "../define";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import type uPlotType from "uplot";
@@ -180,4 +181,4 @@ export class YaacTrend extends LitElement {
   }
 }
 
-customElements.define("yaac-trend", YaacTrend);
+defineOnce("yaac-trend", YaacTrend);

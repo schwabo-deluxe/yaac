@@ -3,6 +3,7 @@
  * loading fails) a plain text area is shown. Fires ``change`` with ``{ value }``.
  */
 
+import { defineOnce } from "../define";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { t } from "../i18n";
@@ -72,4 +73,4 @@ export class YaacCodeEditor extends LitElement {
   }
 }
 
-customElements.define("yaac-code-editor", YaacCodeEditor);
+defineOnce("yaac-code-editor", YaacCodeEditor);

@@ -1,5 +1,6 @@
 /** Simulation scenarios of the plan: save the hand changes of the running simulation under a name, delete scenarios. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -89,4 +90,4 @@ export class YaacScenarioDialog extends YaacDialogBase {
   }
 }
 
-customElements.define("yaac-scenario-dialog", YaacScenarioDialog);
+defineOnce("yaac-scenario-dialog", YaacScenarioDialog);

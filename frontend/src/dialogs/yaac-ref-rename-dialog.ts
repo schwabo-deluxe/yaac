@@ -1,5 +1,6 @@
 /** Asks which linked reference inputs get the new name when a reference output is renamed. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { html } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -78,4 +79,4 @@ export class YaacRefRenameDialog extends YaacDialogBase {
 
 const key = (r: RefInfo) => `${r.plan_id}/${r.block_id}`;
 
-customElements.define("yaac-ref-rename-dialog", YaacRefRenameDialog);
+defineOnce("yaac-ref-rename-dialog", YaacRefRenameDialog);

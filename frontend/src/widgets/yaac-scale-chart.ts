@@ -1,5 +1,6 @@
 /** SCALE characteristic: axes, curve, support points, crosshair with x → y, live point. */
 
+import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement, svg } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -85,4 +86,4 @@ export class YaacScaleChart extends LitElement {
   }
 }
 
-customElements.define("yaac-scale-chart", YaacScaleChart);
+defineOnce("yaac-scale-chart", YaacScaleChart);

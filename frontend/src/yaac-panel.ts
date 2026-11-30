@@ -1,5 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
+import { defineOnce } from "./define";
 import { UndoStore } from "./model/undo-store";
 import { localizeCatalog, localizeSnippets, serverText, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
@@ -2311,4 +2312,4 @@ export class YaacPanel extends LitElement {
   }
 }
 
-customElements.define("yaac-panel", YaacPanel);
+defineOnce("yaac-panel", YaacPanel);
