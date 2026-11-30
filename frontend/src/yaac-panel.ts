@@ -22,7 +22,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { formatSimTime, parseStartChoice, SIM_JUMPS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
+import { formatSimTime, keepsAlive, parseStartChoice, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
@@ -131,6 +131,8 @@ export class YaacPanel extends LitElement {
   @state() private simStart: SimStartChoice = parseStartChoice(localStorage.getItem("yaac-simstart"));
   /** A simulation is starting (history loading): the buttons wait, a second click starts nothing. */
   @state() private simStarting = false;
+  /** Keepalive timer of the shown simulation session. */
+  private simAlive?: ReturnType<typeof setInterval>;
   /** Token of the start in progress; ``stopLive`` or another start drops it. */
   private simPending: object | null = null;
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
@@ -941,6 +943,8 @@ export class YaacPanel extends LitElement {
     this.liveUnsub = undefined;
     this.simUnsub?.();
     this.simUnsub = undefined;
+    clearInterval(this.simAlive);
+    this.simAlive = undefined;
     this.sim = null;
     this.simPending = null;
     this.simStarting = false;
@@ -1016,6 +1020,13 @@ export class YaacPanel extends LitElement {
       this.simUnsub?.();
       this.simUnsub = unsub;
       this.sim = sim;
+      // a session nobody sends requests to ends after 10 min: keep a watched one alive
+      clearInterval(this.simAlive);
+      this.simAlive = setInterval(() => {
+        const cur = this.sim;
+        if (cur && keepsAlive(cur, document.visibilityState === "visible"))
+          this.api!.simControl(cur.session, { action: "keepalive" }).catch(() => undefined);
+      }, SIM_KEEPALIVE_MS);
       this.live = sim.live;
       this.drill = [];
       this.liveVersion = sim.version;

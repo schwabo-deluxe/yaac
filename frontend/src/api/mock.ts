@@ -508,6 +508,7 @@ export class MockApi implements YaacApi {
   async simControl(session: string, ctl: SimControl): Promise<SimInfo> {
     const sim = this.simOf(session);
     const info = sim.info;
+    if (ctl.action === "keepalive") return structuredClone(info);
     if (ctl.action === "pause") Object.assign(info, { playing: false, target: null });
     else if (ctl.action === "speed") {
       if (!(SIM_SPEEDS as readonly number[]).includes(ctl.speed)) throw new ApiError("sim_failed", "bad speed");

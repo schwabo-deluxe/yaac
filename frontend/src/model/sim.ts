@@ -29,6 +29,16 @@ export interface SimInfo {
   error: string | null;
   /** Values per output block its output gate would have written (nothing is written). */
   writes: Record<string, number>;
+  /** More hand changes than the session records (a scenario saved from it misses the later ones). */
+  overrides_full?: boolean;
+}
+
+/** Interval of the keepalive the panel sends while it shows a simulation (the server ends a session after 10 min without a request). */
+export const SIM_KEEPALIVE_MS = 60_000;
+
+/** Send a keepalive now: a session is shown, has not ended and the page is visible. */
+export function keepsAlive(sim: SimState | null, visible: boolean): boolean {
+  return !!sim && sim.session !== "" && sim.ended === null && visible;
 }
 
 /** Event of ``yaac/sim/subscribe``: live snapshot/diff plus the simulation state. */
@@ -62,7 +72,7 @@ export interface SimRequest {
 }
 
 export type SimControl =
-  | { action: "play" | "pause" | "step" }
+  | { action: "play" | "pause" | "step" | "keepalive" }
   | { action: "speed"; speed: number }
   | { action: "jump"; seconds: number };
 

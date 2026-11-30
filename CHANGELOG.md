@@ -14,6 +14,9 @@
 - Simulation and backtest: an input whose recorder history has no value at the start time is reported as missing instead of silently starting without a value; the load time limit now also covers the history queries themselves (a slow recorder no longer blocks past it).
 - Simulation: the start can be at most 31 days back (date field limit, client and server check); the simulation and backtest error messages are translated into German.
 - Simulation from now: a FORECAST block whose series no running plan has fetched fetches it once at the start (up to 10 s) instead of starting without a value; a failed fetch is listed as missing. Forecasts in a simulation from now are marked as assumed ("fetched at the start, not refreshed").
+- Simulation: changing a parameter of a block type instance in the simulation now changes it (before: "unknown block").
+- Simulation: a simulation shown in a visible tab no longer ends after 10 minutes just because nobody clicked (the panel sends a keepalive every minute; `yaac/sim/control` action `keepalive`).
+- Simulation: a paused session no longer builds a full live snapshot ten times a second; the recorded hand changes of a session are capped at 1000 (`overrides_full` in the `sim` state).
 
 ## [0.19.0] – 2026-11-30
 

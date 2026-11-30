@@ -40,6 +40,8 @@ MAX_SPAN = 31 * 86400.0
 #: default budget of one batch run: block executions and wall-clock seconds
 MAX_EXECUTIONS = 5_000_000
 MAX_SECONDS = 20.0
+#: most hand-set values one session records in ``overrides`` (later ones still apply)
+MAX_OVERRIDES = 1000
 #: seed of random blocks without their own ``seed``: a simulation is reproducible
 SIM_SEED = "yaac-sim"
 #: synthetic signals are turned into input changes this far ahead of the clock (seconds)
@@ -171,6 +173,8 @@ class SimSession:
         self.result = ReplayResult(t0, t1)
         #: hand-set values in order: ``{"t", "kind", "key", "value"}`` (re-runnable as a batch)
         self.overrides: list[dict[str, Any]] = []
+        #: more than ``MAX_OVERRIDES`` hand-set values: the later ones were not recorded
+        self.overrides_full = False
         self._rec = _Recorder(self.clock, self.result, None if keys is None else set(keys))
         self._budget: Budget | None = None
         self._started_exec = 0
@@ -452,6 +456,9 @@ class SimSession:
     def _override(self, kind: str, key: str, value: Any) -> None:
         if self._closed:
             raise ValueError("simulation is closed")
+        if len(self.overrides) >= MAX_OVERRIDES:
+            self.overrides_full = True
+            return
         self.overrides.append({"t": self.now, "kind": kind, "key": key, "value": value})
 
     def _run(self, dirty: set[str]) -> None:

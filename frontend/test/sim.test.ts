@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { serverText, setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { formatElapsed, formatSimTime, isSimInput, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
+import { formatElapsed, formatSimTime, isSimInput, keepsAlive, parseStartChoice, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -57,6 +57,17 @@ describe("SimState", () => {
     const now = new SimState();
     now.apply({ session: "b", history_end: null, sim: info({ now: 1e12 }) });
     expect(now.pastHistory).toBe(false);
+  });
+
+  it("is kept alive while shown, not ended and the page is visible", () => {
+    const s = new SimState();
+    expect(keepsAlive(null, true)).toBe(false);
+    expect(keepsAlive(s, true)).toBe(false); // no session yet
+    s.apply({ session: "a", sim: info({ done: true }) });
+    expect(keepsAlive(s, true)).toBe(true); // the end of the span can still be looked at
+    expect(keepsAlive(s, false)).toBe(false);
+    s.apply({ ended: "idle" } as SimMessage);
+    expect(keepsAlive(s, true)).toBe(false);
   });
 
   it("is not active at the end of the span", () => {
@@ -162,6 +173,7 @@ describe("MockApi simulation", () => {
     expect((await api.simSet(session, { action: "release", block_id: "t", port: "Q" })).forces).toEqual({});
     await expect(api.simSet(session, { action: "set_input", block_id: "t", value: 1 })).rejects.toThrow("not an input");
     await expect(api.simControl("nope", { action: "play" })).rejects.toThrow("unknown");
+    expect((await api.simControl(session, { action: "keepalive" })).speed).toBe(60);
     unsub();
   });
 
