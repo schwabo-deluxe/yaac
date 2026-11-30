@@ -1,0 +1,167 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_light_color",
+    "name": "Example: light color by day and evening (RGBWW)",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 40,
+        "y": -160,
+        "params": {
+          "width": 700
+        },
+        "comment": "How it works: the RGBWW block mixes the light from red, green, blue, cold white, warm white and a brightness, and its LIGHT output goes into OUT_DATA as light.turn_on data (rgbww_color and brightness_pct). By day (SUN DAY) the lamp gets cold white with a little warm white, after sunset warm white with an amber tint. B2R turns DAY into 0/1 and two SEL blocks pick the white channels; the amber tint is the constant R, G, B at the RGBWW block (double click it for the color mixer). The brightness comes from a number entity in %.\nWire: enter your light (light.* with color mode RGBWW) in lamp and the brightness entity in dim. A light without RGBWW mode gets an RGB approximation from Home Assistant."
+      },
+      {
+        "id": "sun",
+        "type": "SUN",
+        "x": 40,
+        "y": 70,
+        "params": {},
+        "comment": "DAY: sun up"
+      },
+      {
+        "id": "b2r",
+        "type": "B2R",
+        "x": 220,
+        "y": 70,
+        "params": {}
+      },
+      {
+        "id": "cw",
+        "type": "SEL",
+        "x": 400,
+        "y": 70,
+        "params": {
+          "n_inputs": 3,
+          "IN0": 0,
+          "IN1": 255
+        },
+        "comment": "Cold white: evening 0, day 255"
+      },
+      {
+        "id": "ww",
+        "type": "SEL",
+        "x": 400,
+        "y": 250,
+        "params": {
+          "n_inputs": 3,
+          "IN0": 255,
+          "IN1": 60
+        },
+        "comment": "Warm white: evening 255, day 60"
+      },
+      {
+        "id": "dim",
+        "type": "IN_REAL",
+        "x": 40,
+        "y": 410,
+        "params": {
+          "entity_id": "input_number.yaac_test_in"
+        },
+        "comment": "Brightness in %"
+      },
+      {
+        "id": "mix",
+        "type": "RGBWW",
+        "x": 600,
+        "y": 10,
+        "params": {
+          "R": 255,
+          "G": 140,
+          "B": 40
+        },
+        "comment": "Amber tint as R, G, B"
+      },
+      {
+        "id": "lamp",
+        "type": "OUT_DATA",
+        "x": 820,
+        "y": 130,
+        "params": {
+          "entity_id": "light.yaac_test_lamp",
+          "service": "light.turn_on",
+          "min_interval_s": 2
+        },
+        "comment": "light.turn_on with rgbww_color and brightness_pct"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "sun",
+          "DAY"
+        ],
+        "to": [
+          "b2r",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "b2r",
+          "OUT"
+        ],
+        "to": [
+          "cw",
+          "K"
+        ]
+      },
+      {
+        "from": [
+          "b2r",
+          "OUT"
+        ],
+        "to": [
+          "ww",
+          "K"
+        ]
+      },
+      {
+        "from": [
+          "cw",
+          "OUT"
+        ],
+        "to": [
+          "mix",
+          "CW"
+        ]
+      },
+      {
+        "from": [
+          "ww",
+          "OUT"
+        ],
+        "to": [
+          "mix",
+          "WW"
+        ]
+      },
+      {
+        "from": [
+          "dim",
+          "OUT"
+        ],
+        "to": [
+          "mix",
+          "BRI"
+        ]
+      },
+      {
+        "from": [
+          "mix",
+          "LIGHT"
+        ],
+        "to": [
+          "lamp",
+          "IN"
+        ]
+      }
+    ],
+    "version": 3
+  }
+}
