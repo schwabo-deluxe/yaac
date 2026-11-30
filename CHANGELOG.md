@@ -19,6 +19,7 @@
 - Simulation and backtest: a scenario entry whose value does not fit (e.g. a force of `"abc"` on a number output) is skipped as documented instead of ending the run with an error; a force is only recorded once it applied.
 - Simulation: a hand-set input value the block cannot take (e.g. text for a FORECAST block) is refused with a clear error and no longer stays recorded in the hand changes; the websocket reports it as `sim_failed` instead of an internal error.
 - Simulation: "Save as scenario" keeps at most 1000 entries (the plan limit) and says so, so a session that replayed a long scenario and got more hand changes no longer produces a plan that cannot be saved; the replayed scenario entries no longer count against the 1000 recorded hand changes.
+- Online clicked while a simulation was still starting (or the reverse, or Edit/Backtest meanwhile): the start that arrives late is dropped; before, the simulation bar and online live values could end up mixed with a session left running.
 - Simulation: a session no longer keeps running (and holding one of the two slots) when the browser closes the connection while the start values load, e.g. during a slow history query.
 - Simulation from now with the states of the running plan: those states and the input states are read after the forecasts loaded, so they belong to the same moment.
 - Simulation and backtest requests refuse times that are not finite numbers (`nan`, `inf`) for the start, the span and jumps.

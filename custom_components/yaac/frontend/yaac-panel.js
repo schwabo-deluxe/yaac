@@ -9133,7 +9133,7 @@ ${Se(i.error ?? "")}` : Se(i.error ?? "") : "";
 const Mp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" }, Fi = class Fi extends _e {
   constructor() {
     var e;
-    super(...arguments), this.narrow = !1, this.catalog = [], this.codePolicy = null, this.blockTypes = [], this.plans = [], this.message = "", this.messageKind = "ok", this.dialog = null, this.revView = null, this.deleted = [], this.themeMode = bp(), this.liveVersion = 0, this.backtest = null, this.sim = null, this.simStart = $h(localStorage.getItem("yaac-simstart")), this.starting = null, this.simPending = null, this.btLimit = zd(localStorage.getItem("yaac-btlimit")), this.btScenario = "", this.navOpen = localStorage.getItem("yaac-nav") !== "0", this.dropSheet = "", this.navCtx = null, this.renaming = null, this.dragPlan = "", this.haLog = [], this.logOpen = !1, this.logTab = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events", this.evFilter = lp, this.evVersion = 0, this.tail = new hp(), this.logSeen = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}"), this.logTimer = 0, this.dropGroup = "", this.refs = [], this.snippets = [], this.typeEdit = null, this.drill = [], this.loaded = !1, this.messageTimer = 0, this.media = (e = window.matchMedia) == null ? void 0 : e.call(window, "(prefers-color-scheme: dark)"), this.onMedia = () => this.requestUpdate();
+    super(...arguments), this.narrow = !1, this.catalog = [], this.codePolicy = null, this.blockTypes = [], this.plans = [], this.message = "", this.messageKind = "ok", this.dialog = null, this.revView = null, this.deleted = [], this.themeMode = bp(), this.liveVersion = 0, this.backtest = null, this.sim = null, this.simStart = $h(localStorage.getItem("yaac-simstart")), this.starting = null, this.simPending = null, this.onlinePending = null, this.btLimit = zd(localStorage.getItem("yaac-btlimit")), this.btScenario = "", this.navOpen = localStorage.getItem("yaac-nav") !== "0", this.dropSheet = "", this.navCtx = null, this.renaming = null, this.dragPlan = "", this.haLog = [], this.logOpen = !1, this.logTab = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events", this.evFilter = lp, this.evVersion = 0, this.tail = new hp(), this.logSeen = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}"), this.logTimer = 0, this.dropGroup = "", this.refs = [], this.snippets = [], this.typeEdit = null, this.drill = [], this.loaded = !1, this.messageTimer = 0, this.media = (e = window.matchMedia) == null ? void 0 : e.call(window, "(prefers-color-scheme: dark)"), this.onMedia = () => this.requestUpdate();
   }
   get simStarting() {
     return this.starting === "sim";
@@ -9536,25 +9536,25 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
     const e = this.editor;
     if (!e || this.live && !this.sim) return;
     const t = e.model.plan.id;
-    if (!this.plans.some((s) => s.id === t)) return this.notify(l("Save the plan first"), "error");
-    this.sim && this.stopLive(), this.closeRevision();
-    const n = new ms();
-    this.dialog = null, this.starting = "online";
+    if (!this.plans.some((o) => o.id === t)) return this.notify(l("Save the plan first"), "error");
+    (this.sim || this.simPending) && this.stopLive(), this.closeRevision();
+    const n = new ms(), s = {};
+    this.dialog = null, this.onlinePending = s, this.starting = "online";
     try {
-      const s = await this.api.subscribeLive(t, (o) => {
-        n.apply(o), this.live === n && (this.liveVersion = n.version, n.deleted && (this.stopLive(), this.notify(l("Plan was deleted"), "error")));
+      const o = await this.api.subscribeLive(t, (r) => {
+        n.apply(r), this.live === n && (this.liveVersion = n.version, n.deleted && (this.stopLive(), this.notify(l("Plan was deleted"), "error")));
       });
-      if (this.editor !== e) return s();
-      this.liveUnsub = s, this.live = n, this.liveVersion = n.version, e.history.dirty ? this.notify(l("Unsaved changes: live values show the saved version"), "error") : n.status === "fallback" ? this.notify(l("This version does not run – live values of the last working version"), "error") : n.status !== "running" && this.notify(l("Plan is not running – no live values"));
-    } catch (s) {
-      this.fail(s);
+      if (this.onlinePending !== s || this.editor !== e || this.sim || this.backtest) return o();
+      this.liveUnsub = o, this.live = n, this.liveVersion = n.version, e.history.dirty ? this.notify(l("Unsaved changes: live values show the saved version"), "error") : n.status === "fallback" ? this.notify(l("This version does not run – live values of the last working version"), "error") : n.status !== "running" && this.notify(l("Plan is not running – no live values"));
+    } catch (o) {
+      this.onlinePending === s && this.fail(o);
     } finally {
-      this.starting === "online" && (this.starting = null);
+      this.onlinePending === s && (this.onlinePending = null, this.starting === "online" && (this.starting = null));
     }
   }
   stopLive() {
     var e, t;
-    (e = this.liveUnsub) == null || e.call(this), this.liveUnsub = void 0, (t = this.simUnsub) == null || t.call(this), this.simUnsub = void 0, clearInterval(this.simAlive), this.simAlive = void 0, this.sim = null, this.simPending = null, this.starting = null, this.live = void 0, this.drill = [], this.backtest = null;
+    (e = this.liveUnsub) == null || e.call(this), this.liveUnsub = void 0, (t = this.simUnsub) == null || t.call(this), this.simUnsub = void 0, clearInterval(this.simAlive), this.simAlive = void 0, this.sim = null, this.simPending = null, this.onlinePending = null, this.starting = null, this.live = void 0, this.drill = [], this.backtest = null;
   }
   /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states or a past
    * point of the history (played forward), as chosen in the simulation bar. Writes nothing. */
@@ -9562,7 +9562,7 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
     const e = this.editor;
     if (!e || this.sim || this.simStarting) return;
     const t = this.chosenStart();
-    t && ((this.live || this.backtest) && this.stopLive(), this.closeRevision(), this.dialog = null, await this.openSim(e, t));
+    t && ((this.live || this.backtest || this.onlinePending) && this.stopLive(), this.closeRevision(), this.dialog = null, await this.openSim(e, t));
   }
   /** The start chosen in the simulation bar; null (with a message) when it cannot be used. */
   chosenStart() {

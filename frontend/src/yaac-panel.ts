@@ -143,6 +143,8 @@ export class YaacPanel extends LitElement {
   }
   /** Token of the start in progress; ``stopLive`` or another start drops it. */
   private simPending: object | null = null;
+  /** Same for online mode: a subscription that arrives after a stop or another start is dropped. */
+  private onlinePending: object | null = null;
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
   @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
   /** Scenario the backtest applies ("" = none). */
@@ -924,10 +926,13 @@ export class YaacPanel extends LitElement {
     if (!ed || (this.live && !this.sim)) return;
     const id = ed.model.plan.id;
     if (!this.plans.some((p) => p.id === id)) return this.notify(t("Save the plan first"), "error");
-    if (this.sim) this.stopLive();
+    // a running or starting simulation ends (a late session would mix with online mode)
+    if (this.sim || this.simPending) this.stopLive();
     this.closeRevision();
     const live = new LiveState();
+    const token = {};
     this.dialog = null;
+    this.onlinePending = token;
     this.starting = "online";
     try {
       const unsub = await this.api!.subscribeLive(id, (msg: LiveMessage) => {
@@ -939,7 +944,8 @@ export class YaacPanel extends LitElement {
           this.notify(t("Plan was deleted"), "error");
         }
       });
-      if (this.editor !== ed) return unsub();
+      // stopped, another mode or another plan meanwhile: drop the subscription
+      if (this.onlinePending !== token || this.editor !== ed || this.sim || this.backtest) return unsub();
       this.liveUnsub = unsub;
       this.live = live;
       this.liveVersion = live.version;
@@ -948,9 +954,12 @@ export class YaacPanel extends LitElement {
         this.notify(t("This version does not run – live values of the last working version"), "error");
       else if (live.status !== "running") this.notify(t("Plan is not running – no live values"));
     } catch (err) {
-      this.fail(err);
+      if (this.onlinePending === token) this.fail(err);
     } finally {
-      if (this.starting === "online") this.starting = null;
+      if (this.onlinePending === token) {
+        this.onlinePending = null;
+        if (this.starting === "online") this.starting = null;
+      }
     }
   }
 
@@ -963,6 +972,7 @@ export class YaacPanel extends LitElement {
     this.simAlive = undefined;
     this.sim = null;
     this.simPending = null;
+    this.onlinePending = null;
     this.starting = null;
     this.live = undefined;
     this.drill = [];
@@ -976,7 +986,7 @@ export class YaacPanel extends LitElement {
     if (!ed || this.sim || this.simStarting) return;
     const start = this.chosenStart();
     if (!start) return;
-    if (this.live || this.backtest) this.stopLive();
+    if (this.live || this.backtest || this.onlinePending) this.stopLive();
     this.closeRevision();
     this.dialog = null;
     await this.openSim(ed, start);
