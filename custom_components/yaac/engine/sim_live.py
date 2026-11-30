@@ -8,7 +8,8 @@ never blocks); ``apply`` takes hand-set inputs, forces and parameter changes; ``
 what changed since the last message, in the shape of the online live messages plus ``sim``.
 
 Nothing is ever written to HA: the session has no ``PlanIO``, OUT blocks only count what their
-output gate would have written (``writes`` in ``info``).
+output gate would have written (``writes`` in ``info``). With write-back on (the websocket
+session) inputs follow those writes; ``fed_back`` in ``info`` counts the input updates.
 """
 
 from __future__ import annotations
@@ -226,6 +227,8 @@ class LiveSim:
             "error": sim.result.error,
             "writes": dict(self.writes),
             "overrides_full": sim.overrides_full,
+            "write_back": sim.write_back,
+            "fed_back": sim.fed_back,
         }
 
     def snapshot(self) -> dict[str, Any]:

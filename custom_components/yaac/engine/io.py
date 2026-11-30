@@ -13,6 +13,11 @@ from .types import PortType, Value, coerce
 TRUE_STATES = {"on", "true", "home", "open", "unlocked", "detected", "active", "1"}
 FALSE_STATES = {"off", "false", "not_home", "closed", "locked", "clear", "idle", "0"}
 TEST_PREFIX = "yaac_test_"
+#: HA states without a value
+UNAVAILABLE_STATES = {"unavailable", "unknown"}
+#: domains a number is written to with ``set_value``, a bool with ``turn_on``/``turn_off``
+SET_VALUE_DOMAINS = {"number", "input_number"}
+ON_OFF_DOMAINS = {"input_boolean", "switch", "light", "fan", "automation", "script", "siren"}
 
 
 def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
@@ -53,6 +58,25 @@ def light_percent(state: str, attributes: dict[str, Any]) -> float | None:
         return round(float(raw) * 100 / 255, 1)
     except (TypeError, ValueError):
         return None
+
+
+def entity_value(
+    entity_id: str,
+    state: str,
+    attributes: dict[str, Any],
+    attribute: str,
+    port_type: PortType,
+    match: str = "",
+) -> Value:
+    """What an input block reading ``entity_id`` (``attribute``: one of its attributes, empty =
+    the state) gets from this entity state: lights read as REAL give their brightness in %."""
+    if attribute:
+        return parse_state(attributes.get(attribute), port_type, match)
+    if state in UNAVAILABLE_STATES:
+        return None
+    if port_type is PortType.REAL and entity_id.startswith("light."):
+        return light_percent(state, attributes)
+    return parse_state(state, port_type, match)
 
 
 _TEST_ENTITY = re.compile(rf"[a-z0-9_]+\.{TEST_PREFIX}[a-z0-9_]*")

@@ -7,6 +7,12 @@ and stops at a budget (block executions or wall time) with ``truncated`` set. It
 HA: OUT blocks only record what their output gate would have written. Network blocks (NET_*)
 record what they would send, nothing goes out; they get ``net.SIM_RESULT`` as their answer
 (OK false, STATUS 0, RESPONSE ``{"simulated": true}``).
+
+``write_back`` (the interactive simulation): input blocks follow what the plan's own outputs
+write to the entity they read (``engine/writeback.py``), like they would in HA, e.g. a lamp
+brightness set by ``OUT_DATA`` ``light.turn_on``. Inputs set by hand or following a test signal
+are left alone from then on. A backtest keeps it off: its inputs replay the recorded history,
+which already holds what the real writes did.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from typing import Any
 
 from ..blocks.inout import Forecast, _In, _Out
 from ..blocks.net import NetBlock
+from ..blocks.refs import RefIn
 from . import net
 from .clock import FakeClock
 from .composite import Expansion
@@ -32,6 +39,7 @@ from .runtime import EngineError, Runtime
 from .scenarios import KINDS
 from .signals import Signal, plan_signals
 from .types import CodePolicy, Value
+from .writeback import EntityModel, write_effect
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,6 +170,7 @@ class SimSession:
     ``scenario``: scripted hand changes ``{"dt", "kind", "key", "value"}`` (``engine/scenarios``)
     applied at ``t0 + dt`` like hand changes (after the input changes of the same time); one
     whose block is gone or does not fit is skipped.
+    ``write_back``: inputs follow the plan's own writes to the entity they read (see above).
     """
 
     def __init__(
@@ -176,6 +185,7 @@ class SimSession:
         signals: Mapping[str, Mapping[str, Any]] | None = None,
         states: Mapping[str, Any] | None = None,
         scenario: Iterable[Mapping[str, Any]] | None = None,
+        write_back: bool = False,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -200,6 +210,14 @@ class SimSession:
         self.rt.measure = False  # no compute-time statistics in a simulation
         self._gates: dict[str, OutputGate] = {}
         self._net: dict[str, net.NetGate] = {}
+        self.write_back = write_back
+        #: input updates from write-back so far
+        self.fed_back = 0
+        self._entities = EntityModel()
+        #: entity -> input blocks reading it (write-back)
+        self._readers: dict[str, list[str]] = {}
+        #: input blocks set by hand or following a signal: write-back leaves them alone
+        self._hand: set[str] = set()
         for spec in plan.blocks:
             block = self.rt.blocks[spec.id]
             rng = getattr(block, "rng", None)
@@ -210,7 +228,7 @@ class SimSession:
                 points = self.result.writes.setdefault(spec.id, [])
                 self._gates[spec.id] = OutputGate(
                     self.clock,
-                    self._writer(points),
+                    self._writer(spec.id, points),
                     type(block).inputs["IN"],
                     deadband=float(p.get("deadband", 0) or 0),
                     min_interval=float(p.get("min_interval_s", 0) or 0),
@@ -224,6 +242,10 @@ class SimSession:
                     str(block.p.get("mode") or "change"),
                     float(block.p.get("min_interval_s") or 0),
                 )
+            elif write_back and isinstance(block, _In) and not isinstance(block, Forecast | RefIn):
+                entity = str(block.p.get("entity_id") or "").strip()
+                if entity:
+                    self._readers.setdefault(entity, []).append(spec.id)
         series = {bid: sorted(samples, key=lambda s: s[0]) for bid, samples in inputs.items()}
         unknown = [bid for bid in series if not isinstance(self.rt.blocks.get(bid), _In)]
         if unknown:
@@ -239,6 +261,7 @@ class SimSession:
             sig = self._signal(bid, sig_spec)
             if sig is not None:
                 self._signals[bid] = sig
+                self._hand.add(bid)
         for bid, samples in series.items():
             if bid not in self._signals:
                 self._accept(bid, _value_at(samples, t0))
@@ -348,8 +371,10 @@ class SimSession:
         return copy.deepcopy(sorted(done + rest, key=lambda o: float(o["dt"])))
 
     def set_input(self, block_id: str, value: Any) -> None:
-        """Hand-set the value of an input block (until its series changes again)."""
+        """Hand-set the value of an input block (until its series changes again; write-back
+        leaves it alone from now on)."""
         self._override("input", block_id, value)
+        self._hand.add(block_id)
         self._guard(self.rt.set_input, block_id, value)
 
     def set_signal(self, block_id: str, spec: Mapping[str, Any] | None) -> None:
@@ -367,6 +392,7 @@ class SimSession:
         feed = True
         if sig is None:
             self._signals.pop(block_id, None)
+            self._hand.discard(block_id)
             samples = self._series.get(block_id, [])
             rest += [(t, block_id, v) for t, v in samples if now < t <= self.result.t1]
             value, feed = _value_at(samples, now), bool(samples)
@@ -374,6 +400,7 @@ class SimSession:
             if not self._signals:
                 self._horizon = now
             self._signals[block_id] = sig
+            self._hand.add(block_id)
             rest += [
                 (t, block_id, self._signal_value(block_id, v))
                 for t, v in sig.points(now, self._horizon)
@@ -476,8 +503,50 @@ class SimSession:
                 rest.sort(key=_event_key)
                 self._events, self._next = rest, 0
 
-    def _writer(self, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
-        return lambda v: points.append((self.clock.now(), v))
+    def _writer(self, bid: str, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
+        def write(value: Value) -> None:
+            points.append((self.clock.now(), value))
+            if self.write_back:
+                self._feed_back(bid, value)
+
+        return write
+
+    def _feed_back(self, bid: str, value: Value) -> None:
+        """Write-back: the entity takes what the OUT block ``bid`` wrote; the input blocks
+        reading it get their new value right after the run, like a state change from HA."""
+        block = self.rt.blocks[bid]
+        entity = str(block.p.get("entity_id") or "").strip()
+        readers = self._readers.get(entity)
+        if not readers:
+            return
+        effect = write_effect(
+            entity, str(block.p.get("service") or ""), type(block).inputs["IN"], value
+        )
+        if effect is None:
+            return
+        self._entities.apply(entity, effect)
+        for rid in readers:
+            if rid in self._hand:
+                continue
+            p = self.rt.blocks[rid].p
+            known, new = self._entities.read(
+                entity,
+                str(p.get("attribute") or ""),
+                type(self.rt.blocks[rid]).outputs["OUT"],
+                str(p.get("match") or ""),
+            )
+            if known:
+                self.clock.call_later(0, self._feeder(rid, new))
+
+    def _feeder(self, bid: str, value: Value) -> Callable[[], None]:
+        return lambda: self._guard(self._fed, bid, value)
+
+    def _fed(self, bid: str, value: Value) -> None:
+        block = self.rt.blocks[bid]
+        if bid in self._hand or (isinstance(block, _In) and block.value == value):
+            return  # set by hand meanwhile, or nothing changes
+        self.fed_back += 1
+        self.rt.set_input(bid, value)
 
     def _net_writer(self, bid: str, points: list[tuple[float, Value]]) -> Callable[[Value], None]:
         def send(value: Value) -> None:

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { serverText, setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { canJump, formatElapsed, formatSimTime, isSimInput, jumpTarget, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, type SimInfo, type SimMessage } from "../src/model/sim";
+import { canJump, formatElapsed, formatSimTime, isSimInput, jumpTarget, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, simSetFor, SimState, startOf, statesOf, writesTip, type SimInfo, type SimMessage } from "../src/model/sim";
 import type { PlanData } from "../src/model/types";
 
 const info = (over: Partial<SimInfo> = {}): SimInfo => ({
@@ -207,6 +207,14 @@ describe("MockApi simulation", () => {
     expect(canJump(end)).toBe(false);
     expect(canJump(i)).toBe(true);
     expect(canJump(info({ done: true }))).toBe(false);
+  });
+
+  it("names the writes and whether the inputs follow them", () => {
+    expect(writesTip(info())).toBe("Values the outputs would have written (nothing is written)");
+    expect(writesTip(info({ writes: { o: 3 }, write_back: true, fed_back: 2 })).split("\n")).toEqual([
+      "o: 3",
+      "Inputs follow these writes to the entity they read, unless set by hand (2 updates)",
+    ]);
   });
 
   it("allows two sessions at a time", async () => {

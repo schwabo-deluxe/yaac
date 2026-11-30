@@ -23,7 +23,7 @@ import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
 import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
-import { canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
+import { canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, writesTip, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenario } from "./model/scenarios";
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
@@ -1191,7 +1191,6 @@ export class YaacPanel extends LitElement {
     const info = sim?.info;
     if (!sim || !info) return "";
     const off = !sim.active;
-    const writes = Object.entries(info.writes).map(([o, n]) => `${o}: ${n}`).join("\n");
     return html`<div class="sim-bar">
       ${info.playing
         ? html`<button title=${t("Pause")} ?disabled=${off} @click=${() => this.simControl({ action: "pause" })}>${icon("pause", 14)}</button>`
@@ -1236,7 +1235,7 @@ export class YaacPanel extends LitElement {
       <button title=${t("Start the simulation again from the chosen start")} ?disabled=${this.simStarting} @click=${() => this.restartSim()}>${t("Restart")}</button>
       ${this.simStarting ? html`<span class="muted">${t("Starting…")}</span>` : ""}
       <span class="sep"></span>
-      <span class="muted" title=${writes || t("Values the outputs would have written (nothing is written)")}>${t("Writes")}: ${sim.writes()}</span>
+      <span class="muted" title=${writesTip(info)}>${t("Writes")}: ${sim.writes()}</span>
       <button title=${t("End the simulation")} @click=${() => this.stopLive()}>${icon("stop", 14)} ${t("Stop")}</button>
     </div>`;
   }

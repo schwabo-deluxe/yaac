@@ -1,5 +1,6 @@
 /** Simulation mode: the plan runs in a sandbox on the server (``yaac/sim/*``), nothing is written to HA. */
 
+import { t } from "../i18n";
 import { formatDuration, LiveState, type LiveMessage } from "./live";
 import { checkStart, fromLocalInput, type SimStart } from "./signals";
 import { IN_TYPES } from "./trend";
@@ -49,6 +50,10 @@ export interface SimInfo {
   writes: Record<string, number>;
   /** More hand changes than the session records (a scenario saved from it misses the later ones). */
   overrides_full?: boolean;
+  /** Inputs follow what the outputs write to the entity they read (unless set by hand). */
+  write_back?: boolean;
+  /** Input updates from those writes so far. */
+  fed_back?: number;
 }
 
 /** Interval of the keepalive the panel sends while it shows a simulation (the server ends a session after 10 min without a request). */
@@ -57,6 +62,15 @@ export const SIM_KEEPALIVE_MS = 60_000;
 /** Send a keepalive now: a session is shown, has not ended and the page is visible. */
 export function keepsAlive(sim: SimState | null, visible: boolean): boolean {
   return !!sim && sim.session !== "" && sim.ended === null && visible;
+}
+
+/** Tooltip of the write count: the writes per output and whether the inputs follow them. */
+export function writesTip(info: SimInfo): string {
+  const lines = Object.entries(info.writes).map(([o, n]) => `${o}: ${n}`);
+  if (!lines.length) lines.push(t("Values the outputs would have written (nothing is written)"));
+  if (info.write_back)
+    lines.push(t("Inputs follow these writes to the entity they read, unless set by hand ({n} updates)", { n: info.fed_back ?? 0 }));
+  return lines.join("\n");
 }
 
 /** Event of ``yaac/sim/subscribe``: live snapshot/diff plus the simulation state. */
@@ -89,6 +103,8 @@ export interface SimRequest {
   scenario?: string;
   speed?: number;
   playing?: boolean;
+  /** Inputs follow what the outputs write (default on). */
+  write_back?: boolean;
 }
 
 export type SimControl =

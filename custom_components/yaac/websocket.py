@@ -914,6 +914,8 @@ def _is_input(block_type: str) -> bool:
         vol.Optional("scenario"): str,
         vol.Optional("speed", default=1): vol.In(SPEEDS),
         vol.Optional("playing", default=True): bool,
+        #: inputs follow what the plan's own outputs write to the entity they read
+        vol.Optional("write_back", default=True): bool,
     }
 )
 @websocket_api.require_admin
@@ -929,6 +931,8 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     signal in ``plan.sim.signals`` follow it over the simulated time. ``states: "live"`` starts
     the blocks with a state (timers, counters, ...) where the running plan with the same id is.
     ``scenario``: the hand changes of that scenario are applied at their time after the start.
+    With ``write_back`` (default) inputs follow what the plan's outputs write to the entity
+    they read, unless set by hand (also by the scenario).
     Ends on unsubscribe or after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:
@@ -1030,6 +1034,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             keys=[],  # no series: the session sends live snapshots
             states=states,
             scenario=script,
+            write_back=msg["write_back"],
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
     except ValidationError as err:

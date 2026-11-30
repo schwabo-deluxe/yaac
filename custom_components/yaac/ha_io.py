@@ -6,13 +6,12 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine import net
-from .engine.io import light_percent, parse_state
+from .engine.io import ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value, parse_state
 from .engine.series import (
     HOUR,
     SeriesRequest,
@@ -30,8 +29,6 @@ _LOGGER = logging.getLogger(__name__)
 
 #: fired before each write; the service call runs in its context (logbook: "caused by")
 EVENT_WRITE = "yaac_write"
-SET_VALUE_DOMAINS = {"number", "input_number"}
-ON_OFF_DOMAINS = {"input_boolean", "switch", "light", "fan", "automation", "script", "siren"}
 
 
 class HassIO:
@@ -42,13 +39,9 @@ class HassIO:
         state = self.hass.states.get(entity_id)
         if state is None:
             return None
-        if attribute:
-            return parse_state(state.attributes.get(attribute), port_type, match)
-        if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return None
-        if port_type is PortType.REAL and entity_id.startswith("light."):
-            return light_percent(state.state, dict(state.attributes))
-        return parse_state(state.state, port_type, match)
+        return entity_value(
+            entity_id, state.state, dict(state.attributes), attribute, port_type, match
+        )
 
     def subscribe(self, entity_id: str, cb: Callable[[], None]) -> Callable[[], None]:
         @callback
@@ -163,14 +156,7 @@ class HassIO:
         for st in states.get(entity_id, []):
             if not hasattr(st, "attributes"):
                 continue
-            if attribute:
-                v = parse_state(st.attributes.get(attribute), port_type, match)
-            elif st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                v = None
-            elif port_type is PortType.REAL and entity_id.startswith("light."):
-                v = light_percent(st.state, dict(st.attributes))
-            else:
-                v = parse_state(st.state, port_type, match)
+            v = entity_value(entity_id, st.state, dict(st.attributes), attribute, port_type, match)
             t = max(st.last_updated.timestamp(), start)
             if out and out[-1][1] == v:
                 continue
