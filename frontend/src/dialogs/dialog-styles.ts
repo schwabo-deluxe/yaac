@@ -55,6 +55,26 @@ export const dialogStyles = css`
   button.primary:hover:not(:disabled) { background: var(--yaac-accent); filter: brightness(1.1); }
   button:disabled { opacity: 0.4; cursor: default; }
   .link { all: unset; cursor: pointer; font-size: 12px; color: var(--yaac-accent); }
+  /* colour mixer (COLOR) */
+  .mixer { display: flex; flex-direction: column; gap: 8px; }
+  .mix-top { display: flex; align-items: center; gap: 8px; }
+  .swatch-big { flex: 0 0 72px; height: 34px; border-radius: 8px; border: 1px solid var(--yaac-border); display: flex;
+    align-items: center; justify-content: center; font: 600 11px var(--yaac-font, system-ui, sans-serif); }
+  .swatch-big.unknown { border-style: dashed; color: var(--yaac-muted); background: var(--yaac-surface-2); }
+  .mix-top input[type="color"] { flex: 0 0 44px; height: 34px; padding: 2px; border-radius: 8px; border: 1px solid var(--yaac-border);
+    background: var(--yaac-surface-2); cursor: pointer; }
+  .mix-top input[type="color"]:disabled { opacity: 0.45; cursor: default; }
+  .mix-top .hex { flex: 1; font-family: ui-monospace, monospace; }
+  .mix-rows { display: grid; grid-template-columns: 28px 1fr 64px auto; align-items: center; gap: 8px; }
+  .mix-row { display: contents; }
+  .mix-row > label { font-size: 13px; font-weight: 600; }
+  .mix-row input[type="range"] { width: 100%; margin: 0; accent-color: var(--yaac-accent); }
+  .mix-row input.ch-R { accent-color: #e53935; }
+  .mix-row input.ch-G { accent-color: #43a047; }
+  .mix-row input.ch-B { accent-color: #1e88e5; }
+  .mix-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mix-row .help { margin: 0; white-space: nowrap; }
+  .mix-row .err { grid-column: 2 / -1; margin-top: 0; }
   /* Python code block */
   .card.wide { width: min(760px, calc(100% - 32px)); position: relative; }
   .card.wide .body > * { flex-shrink: 0; }

@@ -4,6 +4,7 @@ from . import (  # noqa: F401
     analog,
     area,
     code,
+    color,
     compare,
     daytime,
     inout,

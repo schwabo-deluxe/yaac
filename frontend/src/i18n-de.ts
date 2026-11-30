@@ -579,4 +579,13 @@ export const DE: Record<string, string> = {
   "Start: history point": "Start: Zeitpunkt im Verlauf",
   "The inputs play their recorded history forward from this time": "Die Eingänge spielen ihren aufgezeichneten Verlauf ab diesem Zeitpunkt ab",
   "Start the simulation again from the chosen start": "Simulation ab dem gewählten Start neu beginnen",
+  "Color {hex}": "Farbe {hex}",
+  "Color from wired inputs (shown online)": "Farbe aus verdrahteten Eingängen (online sichtbar)",
+  "Color mixer": "Farbmischer",
+  "Pick a color": "Farbe wählen",
+  "Hex code": "Hex-Code",
+  "live": "live",
+  "All channels are wired: the color comes from the inputs.": "Alle Kanäle sind verdrahtet: Die Farbe kommt von den Eingängen.",
+  "Only the unwired channels are set here; wired channels follow their wire.": "Hier werden nur die unverdrahteten Kanäle eingestellt; verdrahtete folgen ihrem Draht.",
+  "Sets the constants R, G and B (0–255).": "Setzt die Konstanten R, G und B (0–255).",
 };
