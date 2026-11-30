@@ -44,6 +44,7 @@ import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMod
 import { codeBlockIds, entryOf } from "./model/code-block";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
+import { version } from "../../custom_components/yaac/manifest.json";
 
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
@@ -173,6 +174,7 @@ export class YaacPanel extends LitElement {
         position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
         box-shadow: 0 1px 3px var(--yaac-shadow); }
       .brand { display: flex; align-items: center; gap: 10px; padding-right: 6px; font-weight: 650; letter-spacing: 0.02em; }
+      .version { margin-left: 6px; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--yaac-muted); }
       .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff;
         background: linear-gradient(135deg, var(--yaac-accent), var(--yaac-accent-2));
         box-shadow: 0 2px 8px color-mix(in srgb, var(--yaac-accent) 35%, transparent); }
@@ -2000,7 +2002,7 @@ export class YaacPanel extends LitElement {
     const themeIcon = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
     return html`
       <div class="toolbar">
-        <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC</span></div>
+        <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC<span class="version">${version}</span></span></div>
         <div class="select">
           <select title=${t("Choose plan")} @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
             ${this.plans.map(

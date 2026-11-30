@@ -8817,13 +8817,13 @@ const Gp = Nt`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`;
-var Xp = Object.defineProperty, J = (i, t, e, n) => {
+`, Xp = "0.18.0";
+var Jp = Object.defineProperty, J = (i, t, e, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(t, e, s) || s);
-  return s && Xp(t, e, s), s;
+  return s && Jp(t, e, s), s;
 };
-const xn = "\0new", Jp = /* @__PURE__ */ new Set(), rr = {
+const xn = "\0new", Zp = /* @__PURE__ */ new Set(), rr = {
   running: "Running",
   stopped: "Stopped",
   error: "Error",
@@ -8834,7 +8834,7 @@ function ar(i) {
   return i ? i.status === "fallback" && i.fallback_rev != null ? `${l("This version fails, version {rev} (the last working one) runs until an edit runs.", { rev: i.fallback_rev })}
 ${St(i.error ?? "")}` : St(i.error ?? "") : "";
 }
-const Zp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" }, Bi = class Bi extends Ot {
+const Yp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" }, Bi = class Bi extends Ot {
   constructor() {
     var t;
     super(...arguments), this.narrow = !1, this.catalog = [], this.codePolicy = null, this.blockTypes = [], this.plans = [], this.message = "", this.messageKind = "ok", this.dialog = null, this.revView = null, this.deleted = [], this.themeMode = Kp(), this.liveVersion = 0, this.backtest = null, this.sim = null, this.simFrom = "now", this.simAt = "", this.btLimit = kd(localStorage.getItem("yaac-btlimit")), this.navOpen = localStorage.getItem("yaac-nav") !== "0", this.dropSheet = "", this.navCtx = null, this.renaming = null, this.dragPlan = "", this.haLog = [], this.logOpen = !1, this.logTab = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events", this.evFilter = Bp, this.evVersion = 0, this.tail = new Ip(), this.logSeen = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}"), this.logTimer = 0, this.dropGroup = "", this.refs = [], this.snippets = [], this.typeEdit = null, this.drill = [], this.loaded = !1, this.messageTimer = 0, this.media = (t = window.matchMedia) == null ? void 0 : t.call(window, "(prefers-color-scheme: dark)"), this.onMedia = () => this.requestUpdate();
@@ -10067,7 +10067,7 @@ ${l("Click to restore")}`}
 `), c = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
     return b`
       <div class="toolbar">
-        <div class="brand"><span class="logo">${tt("logo", 18)}</span><span>YAAC</span></div>
+        <div class="brand"><span class="logo">${tt("logo", 18)}</span><span>YAAC<span class="version">${Xp}</span></span></div>
         <div class="select">
           <select title=${l("Choose plan")} @change=${(m) => this.open(m.target.value)}>
             ${this.plans.map(
@@ -10124,7 +10124,7 @@ ${l("Click to restore")}`}
               ${o && ((y = this.live) != null && y.load) ? b`<span class="chip count" title=${gd(this.live.load)}>${yd(this.live.load)}</span>` : ""}
               ${this.codePolicy && !this.codePolicy.code && yo(t.model.plan.blocks).length ? b`<span class="chip warn" title=${l("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}>${l("Python off")}</span>` : ""}
               <span class="chip count">${l("{n} blocks", { n: t.model.plan.blocks.length })}</span>` : ""}
-        <button title=${l(Zp[this.themeMode])} @click=${() => this.toggleTheme()}>${tt(c)}</button>
+        <button title=${l(Yp[this.themeMode])} @click=${() => this.toggleTheme()}>${tt(c)}</button>
         <span class="divider"></span>
         <button class="primary" title=${l("Save (Ctrl+S)")} ?disabled=${!t || !!this.revView} @click=${() => this.save()}>
           ${tt("save")}<span class="label">${l("Save")}</span>${t != null && t.history.dirty ? b`<span class="dirty"></span>` : ""}
@@ -10148,7 +10148,7 @@ ${l("Click to restore")}`}
           ${this.renderLog()}
           ${this.renderCrumbs()}${this.renderRevBar()}
           <yaac-canvas .editor=${((v = this.revView) == null ? void 0 : v.editor) ?? ((f = this.drill.at(-1)) == null ? void 0 : f.editor) ?? t} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
-            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${((g = this.drill.at(-1)) == null ? void 0 : g.fed) ?? Jp}
+            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${((g = this.drill.at(-1)) == null ? void 0 : g.fed) ?? Zp}
             @yaac-snippet-inserted=${(m) => this.snippetInserted(m.detail.name, m.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
           ${this.renderSimBar()}
@@ -10168,6 +10168,7 @@ Bi.styles = [
         position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
         box-shadow: 0 1px 3px var(--yaac-shadow); }
       .brand { display: flex; align-items: center; gap: 10px; padding-right: 6px; font-weight: 650; letter-spacing: 0.02em; }
+      .version { margin-left: 6px; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--yaac-muted); }
       .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff;
         background: linear-gradient(135deg, var(--yaac-accent), var(--yaac-accent-2));
         box-shadow: 0 2px 8px color-mix(in srgb, var(--yaac-accent) 35%, transparent); }
