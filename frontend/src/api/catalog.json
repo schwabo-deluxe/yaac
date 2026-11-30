@@ -2656,7 +2656,7 @@
    "K": "Gain",
    "T": "Time constant in seconds (63 % reached after T)",
    "OUT": "Result",
-   "step_s": "Calculation step in seconds while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
+   "step_s": "Calculation step in seconds (at least 0.01) while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
    "init": "Initial output value (empty = first input value)"
   },
   "i18n": {
@@ -2668,7 +2668,7 @@
      "K": "Verstärkung",
      "T": "Zeitkonstante in Sekunden (nach T sind 63 % erreicht)",
      "OUT": "Ergebnis",
-     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
+     "step_s": "Rechenschritt in Sekunden (mindestens 0,01), solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
      "init": "Startwert des Ausgangs (leer = erster Eingangswert)"
     }
    }
@@ -2862,7 +2862,7 @@
    "RESET": "Jump to the target value immediately",
    "OUT": "Current ramp value",
    "BUSY": "True while the ramp is moving",
-   "step_s": "Calculation step in seconds while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)"
+   "step_s": "Calculation step in seconds (at least 0.01) while the output is moving (empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)"
   },
   "i18n": {
    "de": {
@@ -2877,7 +2877,7 @@
      "RESET": "Springt sofort auf den Zielwert",
      "OUT": "Aktueller Rampenwert",
      "BUSY": "Wahr, solange die Rampe läuft",
-     "step_s": "Rechenschritt in Sekunden, solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)"
+     "step_s": "Rechenschritt in Sekunden (mindestens 0,01), solange sich der Ausgang bewegt (leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)"
     }
    }
   },
@@ -3456,7 +3456,7 @@
   "symbol": "RGBWW",
   "color": "#4caf50",
   "retain": false,
-  "doc": "Light colour from R, G, B, cold white CW, warm white WW (0..255) and brightness BRI (0..100 %):",
+  "doc": "Light colour from R, G, B, cold white CW, warm white WW (0..255) and brightness BRI",
   "title": "RGBWW light color",
   "desc": "Mixes a light color from red, green, blue, cold white and warm white (0–255 each) plus a brightness in % (0–100), for lights with RGBWW color mode. Unwired channels are constants, set with the color mixer in the properties (picker and hex code for RGB, sliders for every channel); the block shows an approximation of the light as a swatch, online the current one. Channels are clamped and rounded. LIGHT is ready for `light.turn_on` (via `OUT_DATA` or a Python block), HEX is the RGB part as text (`#ff8000`). An invalid channel makes all outputs invalid.",
   "port_desc": {

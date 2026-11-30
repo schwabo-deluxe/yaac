@@ -125,6 +125,8 @@ describe("sim helpers", () => {
       "a signal must be an object or null",
       "bad value 'x' for REAL: could not convert",
       "write-back loop on input_number.x",
+      "block 'r': step_s must be at least 0.01 s (empty = automatic)",
+      "r: step_s must be at least 0.01 s (empty = automatic)",
     ])
       expect(serverText(text), text).not.toBe(text);
     expect(serverText("at most 2 simulations at a time")).toBe("höchstens 2 Simulationen gleichzeitig");

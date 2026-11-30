@@ -111,6 +111,8 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
   [/^plan (?<id>\S+) is not running$/, (g) => t("plan {id} is not running", g)],
   [/^unknown scenario (?<name>.+)$/, (g) => t("unknown scenario {name}", g)],
   [/^scenario (?<name>.+): name used twice$/, (g) => t("scenario {name}: name used twice", g)],
+  [/^block '(?<id>[^']+)': step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (g) => t("{id}: step_s must be at least {min} s (empty = automatic)", g)],
+  [/^(?<id>\S+): step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (g) => t("{id}: step_s must be at least {min} s (empty = automatic)", g)],
   [
     /^write-back loop on (?<entity>\S+)$/,
     (g) => t("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", g),

@@ -125,14 +125,40 @@ class SolarTemp(Block):
 
 
 AUTO_STEP_MIN, AUTO_STEP_MAX = 1.0, 60.0
+#: smallest ``step_s`` (the ``min`` of its meta); smaller given steps are raised to it
+STEP_MIN = 0.01
+
+
+def _given_step(step_s: Any) -> float | None:
+    """``step_s`` as a number when given (``None``: empty, automatic)."""
+    if step_s is None or step_s == "":
+        return None
+    return float(step_s)
 
 
 def auto_step(step_s: Any, scale: float, parts: float) -> float:
-    """Wake-up interval of a moving block: ``step_s`` when given, else ``scale / parts``
-    between 1 and 60 s (fine enough for the curve, without waking every second for hours)."""
-    if step_s is not None and step_s != "":
-        return float(step_s)
+    """Wake-up interval of a moving block: ``step_s`` when given (at least ``STEP_MIN``), else
+    ``scale / parts`` between 1 and 60 s (fine enough for the curve, without waking every second
+    for hours). A step that is not a positive number (only in a plan saved before it was
+    checked) counts as automatic, so the block never wakes at the same instant again and again."""
+    try:
+        step = _given_step(step_s)
+    except (TypeError, ValueError):
+        step = None
+    if step is not None and math.isfinite(step) and step > 0:
+        return max(step, STEP_MIN)
     return min(max(scale / parts, AUTO_STEP_MIN), AUTO_STEP_MAX)
+
+
+def check_step(params: dict[str, Any]) -> list[str]:
+    """``step_s`` is empty (automatic) or a number of at least ``STEP_MIN`` seconds."""
+    try:
+        step = _given_step(params.get("step_s"))
+    except (TypeError, ValueError):
+        step = math.nan
+    if step is not None and not (math.isfinite(step) and step >= STEP_MIN):
+        return [f"step_s must be at least {STEP_MIN} s (empty = automatic)"]
+    return []
 
 
 @register("RAMP", "analog", "TIMERAMP")
@@ -150,6 +176,10 @@ class Ramp(Block):
     outputs = {"OUT": R, "BUSY": B}
     input_defaults = {"UP": 1.0, "T_UP": 1.0, "DOWN": 1.0, "T_DOWN": 1.0}
     params = {"step_s": None}
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        return check_step(params)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -196,6 +226,10 @@ class Pt1(Block):
     outputs = {"OUT": R}
     input_defaults = {"K": 1.0, "T": 10.0}
     params = {"step_s": None, "init": None}
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        return check_step(params)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

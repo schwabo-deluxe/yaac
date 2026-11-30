@@ -33,7 +33,7 @@ COMMON_PORTS: dict[str, str] = {
     "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal",
     "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
     "fallback": "Value written when the input turns invalid (empty = hold the last value)",
-    "step_s": "Calculation step in seconds while the output is moving "
+    "step_s": "Calculation step in seconds (at least 0.01) while the output is moving "
     "(empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
 }
 

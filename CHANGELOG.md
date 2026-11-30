@@ -13,6 +13,7 @@
 
 ### Fixed
 - Simulation write-back: a plan that feeds its output back to the input reading the same entity (e.g. `IN_REAL` x → `ADD 1` → `OUT_REAL` x) froze the simulated clock, every write fed the input again at the same instant. The inputs now see a write 0.1 s of simulated time after it (about what the service call and state change take in Home Assistant), so such a loop runs at that pace; more than 1000 input updates at one instant end the simulation with "write-back loop on <entity>" (translated).
+- `RAMP`/`PT1`: a `step_s` of 0 or less (possible through an import or the API, the block dialog already refused it) woke the block at the same instant again and again, so a simulation or backtest stood still. `step_s` must now be empty (automatic) or at least 0.01 s (plan check and parameter changes in a simulation, translated); a smaller step is raised to 0.01 s, an unusable one counts as automatic.
 - Simulation: a hand change while paused shows its write-back at once (the clock moves on by the 0.1 s write-back delay) instead of leaving the inputs reading the written entity stale until the next play or step.
 - Simulation with the states of the running plan could hang at one point in time: a running timer (TON etc.) whose rest was below the float resolution of epoch times woke at the same instant again and again. Wake-ups are now at least 1 ms.
 - Fit (`F`, fit button) fits the view to the blocks of the open sheet; before, it took the blocks of all sheets, so a small sheet stayed small in a corner.

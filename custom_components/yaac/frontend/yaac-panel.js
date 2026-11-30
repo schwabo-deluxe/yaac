@@ -707,6 +707,7 @@ const Xa = {
   "plan {id} is not running": "Plan {id} läuft nicht",
   "unknown scenario {name}": "unbekanntes Szenario {name}",
   "scenario {name}: name used twice": "Szenario {name}: Name doppelt vergeben",
+  "{id}: step_s must be at least {min} s (empty = automatic)": "{id}: step_s muss mindestens {min} s sein (leer = automatisch)",
   "write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant": "Rückschreib-Schleife auf {entity}: die Schreibvorgänge des Plans speisen seine eigenen Eingänge immer wieder im selben Moment",
   "States: fresh": "Zustände: neu",
   "States: from the running plan": "Zustände: vom laufenden Plan",
@@ -874,6 +875,8 @@ const Ya = [
   [/^plan (?<id>\S+) is not running$/, (i) => l("plan {id} is not running", i)],
   [/^unknown scenario (?<name>.+)$/, (i) => l("unknown scenario {name}", i)],
   [/^scenario (?<name>.+): name used twice$/, (i) => l("scenario {name}: name used twice", i)],
+  [/^block '(?<id>[^']+)': step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (i) => l("{id}: step_s must be at least {min} s (empty = automatic)", i)],
+  [/^(?<id>\S+): step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (i) => l("{id}: step_s must be at least {min} s (empty = automatic)", i)],
   [
     /^write-back loop on (?<entity>\S+)$/,
     (i) => l("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", i)

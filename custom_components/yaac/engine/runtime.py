@@ -307,6 +307,9 @@ class Runtime:
         new_p = {**cls.params, **params}
         if cls.input_ports(new_p) != block.in_ports or cls.output_ports(new_p) != block.out_ports:
             raise EngineError(f"{block_id}: ports change, restart needed")
+        errors = cls.check_params(new_p)
+        if errors:
+            raise EngineError(f"{block_id}: {errors[0]}")
         return block
 
     @property

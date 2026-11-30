@@ -3,6 +3,9 @@ from __future__ import annotations
 import pytest
 
 from custom_components.yaac.blocks import REGISTRY
+from custom_components.yaac.blocks.analog import auto_step
+from custom_components.yaac.engine.graph import ValidationError
+from custom_components.yaac.engine.runtime import EngineError
 
 from .helpers import Rig, calc, plan
 
@@ -296,6 +299,31 @@ def test_ramp_automatic_step() -> None:
 
 def test_pt1_zero_time_constant() -> None:
     assert calc("PT1", {"IN": 3, "T": 0}) == 3.0
+
+
+@pytest.mark.parametrize("step", [0, -1, "abc", float("nan"), float("inf")])
+def test_bad_step_is_refused_and_counts_as_automatic(step: object) -> None:
+    """A step <= 0 woke RAMP/PT1 at the same instant again and again (simulation hang)."""
+    for block in ("RAMP", "PT1"):
+        assert REGISTRY[block].check_params({"step_s": step}) == [
+            "step_s must be at least 0.01 s (empty = automatic)"
+        ]
+    with pytest.raises(ValidationError, match="step_s must be at least"):
+        Rig(plan([("i", "IN_REAL"), ("r", "RAMP", {"step_s": step})], ["i.OUT>r.IN"]))
+    assert auto_step(step, 3600, 100) == 36.0  # defensive: automatic, never 0
+
+
+def test_good_steps_pass_and_a_tiny_step_is_raised_to_the_minimum() -> None:
+    for step in (None, "", 0.01, 0.5, "2"):
+        assert REGISTRY["PT1"].check_params({"step_s": step}) == []
+    assert auto_step(1e-9, 3600, 100) == 0.01
+    assert auto_step("2", 3600, 100) == 2.0
+
+
+def test_set_params_refuses_a_bad_step() -> None:
+    rig = ramp_rig(UP=1)
+    with pytest.raises(EngineError, match="r: step_s must be at least"):
+        rig.rt.set_params("r", {"UP": 1, "step_s": 0})
 
 
 # -- MOVE (sample and hold) -------------------------------------------------
