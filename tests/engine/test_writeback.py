@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from custom_components.yaac.engine import sim as sim_module
 from custom_components.yaac.engine.graph import Plan
 from custom_components.yaac.engine.sim import SimSession, replay
 from custom_components.yaac.engine.sim_live import LiveSim
@@ -164,3 +165,48 @@ def test_scenario_changes_win_over_write_back() -> None:
     sim.release("is_on", "OUT")  # the force ends: the input shows what the lamp is now
     sim.run_until(4)
     assert sim.values()["is_on.OUT"] is True
+
+
+def loop_plan() -> Plan:
+    """``x`` reads the entity ``o`` writes ``x + 1`` to: the plan feeds its own output back."""
+    n = "input_number.yaac_test_x"
+    return plan(
+        [
+            ("i", "IN_REAL", {"entity_id": n}),
+            ("a", "ADD", {"IN2": 1}),
+            ("o", "OUT_REAL", {"entity_id": n}),
+        ],
+        ["i.OUT>a.IN1", "a.OUT>o.IN"],
+    )
+
+
+def test_write_back_arrives_after_a_delay_so_a_loop_moves_the_clock() -> None:
+    sim = SimSession(loop_plan(), {"i": [(0, 0.0)]}, 0, 86400, keys=[], write_back=True)
+    assert sim.run_until(1.05) is True
+    assert sim.result.error is None and sim.now == 1.05
+    # one update per WRITE_BACK_DELAY (0.1 s): 0 -> 1 at 0.1 s, ..., 10 at 1.0 s
+    assert sim.values()["i.OUT"] == 10.0 and sim.fed_back == 10
+
+
+def test_write_back_loop_at_one_instant_ends_with_an_error(monkeypatch: Any) -> None:
+    monkeypatch.setattr(sim_module, "WRITE_BACK_DELAY", 0.0)
+    sim = SimSession(loop_plan(), {"i": [(0, 0.0)]}, 0, 86400, keys=[], write_back=True)
+    assert sim.run_until(1) is False
+    assert sim.result.error == "write-back loop on input_number.yaac_test_x"
+    assert sim.result.error_t == 0 and sim.fed_back == sim_module.MAX_FEEDS_PER_INSTANT
+
+
+def test_hand_change_while_paused_settles_the_write_back() -> None:
+    n = "input_number.yaac_test_x"
+    p = plan(
+        [("h", "IN_REAL"), ("i", "IN_REAL", {"entity_id": n}), ("o", "OUT_REAL", {"entity_id": n})],
+        ["h.OUT>o.IN"],
+    )
+    sim = SimSession(p, {"h": [(0, 1.0)], "i": [(0, 1.0)]}, 0, 86400, keys=[], write_back=True)
+    live = LiveSim(sim, playing=False, budget=10.0)
+    live.tick(0.1)
+    live.apply("set_input", "h", value=7)
+    assert sim.values()["i.OUT"] == 7.0
+    assert sim.now == sim_module.WRITE_BACK_DELAY and live.target is None and not live.playing
+    live.apply("set_input", "i", value=3)  # nothing pending: the clock stays
+    assert sim.now == sim_module.WRITE_BACK_DELAY

@@ -596,6 +596,8 @@ export const DE: Record<string, string> = {
   "plan {id} is not running": "Plan {id} läuft nicht",
   "unknown scenario {name}": "unbekanntes Szenario {name}",
   "scenario {name}: name used twice": "Szenario {name}: Name doppelt vergeben",
+  "write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant":
+    "Rückschreib-Schleife auf {entity}: die Schreibvorgänge des Plans speisen seine eigenen Eingänge immer wieder im selben Moment",
   "States: fresh": "Zustände: neu",
   "States: from the running plan": "Zustände: vom laufenden Plan",
   "Block states (timers, counters, latches, ...) at the start: fresh, or where the running plan is now": "Bausteinzustände (Timer, Zähler, Speicher, ...) beim Start: neu oder wie im laufenden Plan gerade",

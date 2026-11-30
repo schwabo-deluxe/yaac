@@ -10,9 +10,12 @@ record what they would send, nothing goes out; they get ``net.SIM_RESULT`` as th
 
 ``write_back`` (the interactive simulation): input blocks follow what the plan's own outputs
 write to the entity they read (``engine/writeback.py``), like they would in HA, e.g. a lamp
-brightness set by ``OUT_DATA`` ``light.turn_on``. Inputs set by hand or following a test signal
-are left alone from then on. A backtest keeps it off: its inputs replay the recorded history,
-which already holds what the real writes did.
+brightness set by ``OUT_DATA`` ``light.turn_on``. The inputs see a write ``WRITE_BACK_DELAY``
+(0.1 s simulated) after it, so a plan that feeds its output back to its own input moves the
+clock on; more than ``MAX_FEEDS_PER_INSTANT`` updates at one instant end the run with "write-back
+loop on <entity>". Inputs set by hand or following a test signal are left alone from then on.
+A backtest keeps it off: its inputs replay the recorded history, which already holds what the
+real writes did.
 """
 
 from __future__ import annotations
@@ -55,6 +58,13 @@ MAX_OVERRIDES = 1000
 SIM_SEED = "yaac-sim"
 #: synthetic signals are turned into input changes this far ahead of the clock (seconds)
 SIGNAL_CHUNK = 3600.0
+#: write-back: simulated time from an OUT block's write until the inputs reading the entity
+#: see the new state (in HA the service call and the state change take about as long); a plan
+#: that feeds its own output back (IN -> ... -> OUT on the same entity) so runs at this pace
+#: instead of looping at one instant
+WRITE_BACK_DELAY = 0.1
+#: write-back: most input updates at one simulated instant, then the run ends with an error
+MAX_FEEDS_PER_INSTANT = 1000
 
 
 @dataclass
@@ -213,6 +223,11 @@ class SimSession:
         self.write_back = write_back
         #: input updates from write-back so far
         self.fed_back = 0
+        #: write-back: time of the last pending input update (``settle``), updates at the
+        #: current instant (loop guard)
+        self._feed_due: float | None = None
+        self._feed_t: float | None = None
+        self._feed_n = 0
         self._entities = EntityModel()
         #: entity -> input blocks reading it (write-back)
         self._readers: dict[str, list[str]] = {}
@@ -358,6 +373,11 @@ class SimSession:
         if script is not None:
             due.append(script)
         return min(min(due), self.result.t1) if due else None
+
+    def pending_feed(self) -> float | None:
+        """Time the last write-back update now pending arrives (``None``: none pending)."""
+        due = self._feed_due
+        return due if due is not None and due > self.now and not self.done else None
 
     def scenario(self) -> list[dict[str, Any]]:
         """The hand changes so far plus the scripted ones still to come, as scenario entries
@@ -536,15 +556,22 @@ class SimSession:
                 str(p.get("match") or ""),
             )
             if known:
-                self.clock.call_later(0, self._feeder(rid, new))
+                self._feed_due = self.now + WRITE_BACK_DELAY
+                self.clock.call_later(WRITE_BACK_DELAY, self._feeder(rid, entity, new))
 
-    def _feeder(self, bid: str, value: Value) -> Callable[[], None]:
-        return lambda: self._guard(self._fed, bid, value)
+    def _feeder(self, bid: str, entity: str, value: Value) -> Callable[[], None]:
+        return lambda: self._guard(self._fed, bid, entity, value)
 
-    def _fed(self, bid: str, value: Value) -> None:
+    def _fed(self, bid: str, entity: str, value: Value) -> None:
         block = self.rt.blocks[bid]
         if bid in self._hand or (isinstance(block, _In) and block.value == value):
             return  # set by hand meanwhile, or nothing changes
+        now = self.now
+        if now != self._feed_t:
+            self._feed_t, self._feed_n = now, 0
+        self._feed_n += 1
+        if self._feed_n > MAX_FEEDS_PER_INSTANT:
+            raise EngineError(f"write-back loop on {entity}")
         self.fed_back += 1
         self.rt.set_input(bid, value)
 

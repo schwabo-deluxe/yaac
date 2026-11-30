@@ -112,6 +112,10 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
   [/^unknown scenario (?<name>.+)$/, (g) => t("unknown scenario {name}", g)],
   [/^scenario (?<name>.+): name used twice$/, (g) => t("scenario {name}: name used twice", g)],
   [
+    /^write-back loop on (?<entity>\S+)$/,
+    (g) => t("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", g),
+  ],
+  [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),
   ],

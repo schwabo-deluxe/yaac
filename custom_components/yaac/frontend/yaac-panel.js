@@ -707,6 +707,7 @@ const Xa = {
   "plan {id} is not running": "Plan {id} läuft nicht",
   "unknown scenario {name}": "unbekanntes Szenario {name}",
   "scenario {name}: name used twice": "Szenario {name}: Name doppelt vergeben",
+  "write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant": "Rückschreib-Schleife auf {entity}: die Schreibvorgänge des Plans speisen seine eigenen Eingänge immer wieder im selben Moment",
   "States: fresh": "Zustände: neu",
   "States: from the running plan": "Zustände: vom laufenden Plan",
   "Block states (timers, counters, latches, ...) at the start: fresh, or where the running plan is now": "Bausteinzustände (Timer, Zähler, Speicher, ...) beim Start: neu oder wie im laufenden Plan gerade",
@@ -873,6 +874,10 @@ const Ya = [
   [/^plan (?<id>\S+) is not running$/, (i) => l("plan {id} is not running", i)],
   [/^unknown scenario (?<name>.+)$/, (i) => l("unknown scenario {name}", i)],
   [/^scenario (?<name>.+): name used twice$/, (i) => l("scenario {name}: name used twice", i)],
+  [
+    /^write-back loop on (?<entity>\S+)$/,
+    (i) => l("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", i)
+  ],
   [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
     () => l('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan')

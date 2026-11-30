@@ -170,10 +170,10 @@ class LiveSim:
                 raise ValueError(f"unknown block {block_id}")
             if action == "release":
                 sim.release(bid, None if port is None else real)
-                return
-            if real is None or real not in block.out_ports:
+            elif real is None or real not in block.out_ports:
                 raise ValueError(f"{block_id}.{port} is not an output")
-            sim.force(bid, real, _coerced(block.out_ports[real], value))
+            else:
+                sim.force(bid, real, _coerced(block.out_ports[real], value))
         elif action == "set_signal":
             if value is not None and not isinstance(value, dict):
                 raise ValueError("a signal must be an object or null")
@@ -190,6 +190,17 @@ class LiveSim:
         else:
             raise ValueError(f"unknown action {action}")
         self._count_writes()
+        self._settle()
+
+    def _settle(self) -> None:
+        """Paused: let the write-back of a hand change arrive (the clock moves on by the
+        write-back delay, 0.1 s), so the inputs reading the written entity do not look stale."""
+        if self.playing or self.target is not None:
+            return
+        due = self.sim.pending_feed()
+        if due is not None:
+            self.target = due
+            self.tick(0.0)
 
     def _param_targets(
         self, block_id: str, params: dict[str, Any]
