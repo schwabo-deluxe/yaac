@@ -23,6 +23,7 @@
 - Simulation: a paused session no longer builds a full live snapshot ten times a second; the recorded hand changes of a session are capped at 1000 (`overrides_full` in the `sim` state).
 - Simulation: quick clicks on "+10 min", "+1 h" or "+1 d" while a jump is still running add up (three clicks on "+1 h" run three hours ahead) instead of being dropped; the bar shows the simulated time still to run. A jump never goes past the end of the simulated span (31 days).
 - Sheet tabs: the × to delete a sheet only shows on an empty sheet (set apart from the arrows), so a click on a tab with blocks can no longer end in "Sheet is not empty". While online mode or a simulation is starting (e.g. after "Restart" in the simulation bar) the tabs stay read-only like in the running mode instead of briefly showing the edit controls.
+- Panel: after an update that only changes the frontend, a reload of the page loads the new panel without restarting Home Assistant. `yaac-panel.js` is now served with `Cache-Control: no-cache` (the browser checks it on every load, an unchanged file costs a short 304), the other bundle files have content hashes in their names and are cached for a year.
 
 ## [0.19.0] – 2026-11-30
 

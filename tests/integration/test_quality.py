@@ -111,6 +111,39 @@ async def test_frontend_hash_without_a_build(hass: HomeAssistant, tmp_path: Any)
     assert len(yaac._frontend_hash()) == 8
 
 
+async def test_panel_bundle_is_revalidated_chunks_are_cached(
+    hass: HomeAssistant, hass_client_no_auth: Any, tmp_path: Any
+) -> None:
+    """A frontend-only deploy keeps ``yaac-panel.js?v=<hash>``: the entry module must be
+    revalidated on every page load, so the new build shows without an HA restart."""
+    from custom_components.yaac import static
+
+    (tmp_path / "yaac-panel.js").write_bytes(b"export const v = 1;\n")
+    (tmp_path / "yaac-x-AbC123.js").write_bytes(b"export const c = 1;\n")
+    with patch("custom_components.yaac._FRONTEND", tmp_path / "yaac-panel.js"):
+        await _setup(hass)
+    client = await hass_client_no_auth()
+    res = await client.get("/yaac_static/yaac-panel.js?v=abc")
+    text = await res.text()
+    assert res.status == 200 and text == "export const v = 1;\n", text
+    assert res.headers["Cache-Control"] == static.ENTRY_CACHE == "no-cache"
+    assert res.headers["Content-Type"].startswith("text/javascript")
+    # a new build behind the same URL arrives (a revalidation of the old one would not match)
+    etag = res.headers["ETag"]
+    (tmp_path / "yaac-panel.js").write_bytes(b"export const v = 22;\n")
+    res = await client.get("/yaac_static/yaac-panel.js?v=abc", headers={"If-None-Match": etag})
+    assert res.status == 200 and "22" in await res.text()
+    res = await client.get(
+        "/yaac_static/yaac-panel.js", headers={"If-None-Match": res.headers["ETag"]}
+    )
+    assert res.status == 304
+    res = await client.get("/yaac_static/yaac-x-AbC123.js")
+    assert res.status == 200 and "immutable" in res.headers["Cache-Control"]
+    for bad in ("missing.js", "..%2Fyaac-panel.js", "..%2F__init__.py", ".hidden.js", "x.py"):
+        # 400: HA's request filter refuses a traversal before the view sees it
+        assert (await client.get(f"/yaac_static/{bad}")).status in (400, 404), bad
+
+
 async def test_stop_event_stops_the_plans(hass: HomeAssistant) -> None:
     await _setup(hass)
     mgr = _mgr(hass)

@@ -61,7 +61,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:
     """Register panel, websocket API and start the plan manager after HA has started."""
     from homeassistant.components import panel_custom
-    from homeassistant.components.http import StaticPathConfig
     from homeassistant.const import EVENT_HOMEASSISTANT_STOP
     from homeassistant.core import CoreState, callback
     from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
@@ -81,6 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .ha_io import HassIO
     from .history import HistoryStore
     from .issues import async_sync_issues
+    from .static import FrontendView
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
@@ -212,9 +212,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
 
     version = await hass.async_add_executor_job(_frontend_hash)
     if not hass.data.get(f"{DOMAIN}_static"):
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(STATIC_URL, str(_FRONTEND.parent), cache_headers=False)]
-        )
+        # yaac-panel.js always revalidated: a new build shows on the next page load (static.py)
+        hass.http.register_view(FrontendView(hass, _FRONTEND.parent))
         hass.data[f"{DOMAIN}_static"] = True
     await panel_custom.async_register_panel(
         hass,
