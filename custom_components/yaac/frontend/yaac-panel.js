@@ -622,6 +622,9 @@ const Lr = {
   "Step: to the next timer or input change": "Schritt: bis zum nächsten Timer oder zur nächsten Eingangsänderung",
   "Speed: {n} simulated seconds per second": "Tempo: {n} simulierte Sekunden pro Sekunde",
   "Jump ahead": "Vorspringen",
+  "+10 min": "+10 min",
+  "+1 h": "+1 Std.",
+  "+1 d": "+1 Tag",
   "Simulated time": "Simulierte Zeit",
   "The plan cannot keep up with this speed: the simulated time runs slower": "Der Plan kommt bei diesem Tempo nicht mit: die simulierte Zeit läuft langsamer",
   slow: "langsam",
@@ -8254,7 +8257,7 @@ ${d("Save anyway? Plans that no longer run keep running their last working versi
     )}
       <span class="sep"></span>
       ${gc.map(
-      (o) => b`<button title=${d("Jump ahead")} ?disabled=${n || e.target !== null} @click=${() => this.simControl({ action: "jump", seconds: o.s })}>${o.label}</button>`
+      (o) => b`<button title=${d("Jump ahead")} ?disabled=${n || e.target !== null} @click=${() => this.simControl({ action: "jump", seconds: o.s })}>${d(o.label)}</button>`
     )}
       <span class="clock" title=${d("Simulated time")}>${$c(e.now)}</span>
       <span class="muted">${t.elapsed()}</span>

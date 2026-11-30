@@ -506,6 +506,9 @@ export const DE: Record<string, string> = {
   "Step: to the next timer or input change": "Schritt: bis zum nächsten Timer oder zur nächsten Eingangsänderung",
   "Speed: {n} simulated seconds per second": "Tempo: {n} simulierte Sekunden pro Sekunde",
   "Jump ahead": "Vorspringen",
+  "+10 min": "+10 min",
+  "+1 h": "+1 Std.",
+  "+1 d": "+1 Tag",
   "Simulated time": "Simulierte Zeit",
   "The plan cannot keep up with this speed: the simulated time runs slower":
     "Der Plan kommt bei diesem Tempo nicht mit: die simulierte Zeit läuft langsamer",

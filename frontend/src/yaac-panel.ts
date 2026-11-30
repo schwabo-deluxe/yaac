@@ -901,7 +901,7 @@ export class YaacPanel extends LitElement {
       )}
       <span class="sep"></span>
       ${SIM_JUMPS.map(
-        (j) => html`<button title=${t("Jump ahead")} ?disabled=${off || info.target !== null} @click=${() => this.simControl({ action: "jump", seconds: j.s })}>${j.label}</button>`,
+        (j) => html`<button title=${t("Jump ahead")} ?disabled=${off || info.target !== null} @click=${() => this.simControl({ action: "jump", seconds: j.s })}>${t(j.label)}</button>`,
       )}
       <span class="clock" title=${t("Simulated time")}>${formatSimTime(info.now)}</span>
       <span class="muted">${sim.elapsed()}</span>
