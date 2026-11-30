@@ -681,6 +681,7 @@ const ja = {
   "test signal ({kind})": "Testsignal ({kind})",
   "replayed from plan {id}": "nachgespielt aus Plan {id}",
   "forecast = the measured values (perfect forecast)": "Prognose = die gemessenen Werte (perfekte Prognose)",
+  "forecast fetched at the start, not refreshed during the simulation": "Prognose beim Start abgerufen, während der Simulation nicht aktualisiert",
   "Choose a date and time": "Datum und Uhrzeit wählen",
   "The start must be in the past": "Der Start muss in der Vergangenheit liegen",
   "The start can be at most 31 days back": "Der Start darf höchstens 31 Tage zurückliegen",
@@ -4112,7 +4113,7 @@ class Xd {
   }
 }
 function Co(i) {
-  return i.startsWith("signal:") ? l("test signal ({kind})", { kind: ga(i.slice(7)) }) : i.startsWith("ref:") ? l("replayed from plan {id}", { id: i.slice(4) }) : i === "perfect_forecast" ? l("forecast = the measured values (perfect forecast)") : i;
+  return i.startsWith("signal:") ? l("test signal ({kind})", { kind: ga(i.slice(7)) }) : i.startsWith("ref:") ? l("replayed from plan {id}", { id: i.slice(4) }) : i === "perfect_forecast" ? l("forecast = the measured values (perfect forecast)") : i === "forecast_frozen" ? l("forecast fetched at the start, not refreshed during the simulation") : i;
 }
 function Ls(i) {
   const t = new Date(i * 1e3), e = (n) => String(n).padStart(2, "0");

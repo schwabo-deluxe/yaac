@@ -163,6 +163,7 @@ describe("signals in the plan", () => {
     setLang("de");
     expect(assumedText("perfect_forecast")).toBe("Prognose = die gemessenen Werte (perfekte Prognose)");
     expect(assumedText("signal:step")).toBe("Testsignal (Sprung)");
+    expect(assumedText("forecast_frozen")).toBe("Prognose beim Start abgerufen, während der Simulation nicht aktualisiert");
   });
 });
 

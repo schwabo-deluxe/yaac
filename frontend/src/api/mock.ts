@@ -427,7 +427,11 @@ export class MockApi implements YaacApi {
     this.sims.set(session, sim);
     const missing =
       req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id) && !sim.signals.has(b.id)).map((b) => b.id) : [];
-    const assumed = Object.fromEntries([...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]));
+    const frozen = req.start === "now" ? sim.plan.blocks.filter((b) => b.type === "FORECAST" && !sim.signals.has(b.id)) : [];
+    const assumed = Object.fromEntries([
+      ...frozen.map((b) => [b.id, "forecast_frozen"]),
+      ...[...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]),
+    ]);
     const history_end = typeof req.start === "object" ? Math.floor(this.now()) : null;
     cb({ ...this.simSnapshot(sim), session, missing, assumed, history_end });
     const timer = this.liveInterval

@@ -30,7 +30,13 @@ from .data import YaacData, loaded_data
 from .engine.composite import TypeDef, interface
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
-from .engine.manager import ConflictError, Manager, TypeImpactError, UnknownPlanError
+from .engine.manager import (
+    ConflictError,
+    Manager,
+    TypeImpactError,
+    UnknownPlanError,
+    forecast_request,
+)
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.runtime import live_diff as _diff
@@ -764,6 +770,51 @@ MAX_SIM_SESSIONS = 2
 #: a session without any request for this long ends (seconds)
 SIM_IDLE = 600.0
 SIM_TICK = timedelta(seconds=TICK_SECONDS)
+#: longest wait for a forecast fetched for a simulation from now (seconds)
+FORECAST_WAIT = 10.0
+
+
+async def _fetch_forecast(io: HassIO, params: dict[str, Any]) -> Any:
+    """Values and offsets a FORECAST block with ``params`` would fetch now; ``None`` when the
+    fetch fails or takes longer than ``FORECAST_WAIT``."""
+    fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+
+    def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
+        if not fut.done():
+            fut.set_result(None if values is None else (values, offsets))
+
+    io.fetch_hourly(forecast_request(params), done)
+    try:
+        return await asyncio.wait_for(fut, FORECAST_WAIT)
+    except TimeoutError:
+        return None
+
+
+async def _now_inputs(
+    mgr: Manager, io: HassIO, plan: Plan, given: dict[str, Any], skip: set[str]
+) -> tuple[dict[str, Any], list[str], dict[str, str]]:
+    """Start values of a simulation from now: the current states (``Manager.sim_inputs``) and
+    ``given``; FORECAST blocks without a running twin fetch their series once. Also the input
+    blocks still without a value (``missing``, without ``skip``) and the forecasts, which stay
+    as fetched (``assumed``: ``forecast_frozen``)."""
+    values, missing = mgr.sim_inputs(plan)
+    values.update(given)
+    specs = {s.id: s for s in plan.blocks}
+    forecasts = {s.id for s in plan.blocks if _is_forecast(s.type) and s.id not in skip}
+    fetch = [bid for bid in missing if bid in forecasts and bid not in values]
+    if fetch:
+        got = await asyncio.gather(
+            *(_fetch_forecast(io, {**Forecast.params, **specs[bid].params}) for bid in fetch)
+        )
+        values.update({bid: v for bid, v in zip(fetch, got, strict=True) if v is not None})
+    missing = [bid for bid in missing if bid not in values and bid not in skip]
+    assumed = {bid: "forecast_frozen" for bid in forecasts if bid in values}
+    return values, missing, assumed
+
+
+def _is_forecast(block_type: str) -> bool:
+    cls = get_block_class(block_type)
+    return cls is not None and issubclass(cls, Forecast)
 
 
 @dataclass
@@ -903,22 +954,26 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             time.monotonic() + MAX_SECONDS,
             skip=set(signals),
         )
-        if len(sims) >= MAX_SIM_SESSIONS:  # another one started meanwhile
-            conn.send_error(
-                msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
-            )
-            return
-    else:
+    elif start == "now":
         t0 = msg["t0"] if "t0" in msg else now
-        values, _ = mgr.sim_inputs(plan) if start == "now" else ({}, [])
-        values.update(msg["inputs"])
+        values, missing, assumed = await _now_inputs(
+            mgr, _data(hass).io, plan, msg["inputs"], set(signals)
+        )
         inputs = {bid: [(t0, v)] for bid, v in values.items()}
+    else:  # by hand: every input starts without a value
+        t0 = msg["t0"] if "t0" in msg else now
+        inputs = {bid: [(t0, v)] for bid, v in msg["inputs"].items()}
         missing = [
             s.id
             for s in plan.blocks
-            if s.id not in values and s.id not in signals and _is_input(s.type)
+            if s.id not in inputs and s.id not in signals and _is_input(s.type)
         ]
         assumed = {}
+    if len(sims) >= MAX_SIM_SESSIONS:  # another one started while the inputs loaded
+        conn.send_error(
+            msg["id"], "too_many_sessions", f"at most {MAX_SIM_SESSIONS} simulations at a time"
+        )
+        return
     assumed.update(signals)
     try:
         sim = SimSession(

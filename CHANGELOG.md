@@ -10,6 +10,7 @@
 - Simulation: inputs without a start value stay listed in a chip in the simulation bar until set by hand (before only a short message); a chip lists the inputs not fed from Home Assistant (test signals, assumptions); after the end of the recorded history a chip says that the inputs hold their last value (`yaac/sim/subscribe` sends `history_end`).
 - Simulation and backtest: an input whose recorder history has no value at the start time is reported as missing instead of silently starting without a value; the load time limit now also covers the history queries themselves (a slow recorder no longer blocks past it).
 - Simulation: the start can be at most 31 days back (date field limit, client and server check); the simulation and backtest error messages are translated into German.
+- Simulation from now: a FORECAST block whose series no running plan has fetched fetches it once at the start (up to 10 s) instead of starting without a value; a failed fetch is listed as missing. Forecasts in a simulation from now are marked as assumed ("fetched at the start, not refreshed").
 
 ## [0.19.0] – 2026-11-30
 

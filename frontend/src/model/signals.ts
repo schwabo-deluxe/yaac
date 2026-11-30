@@ -284,6 +284,7 @@ export function assumedText(why: string): string {
   if (why.startsWith("signal:")) return t("test signal ({kind})", { kind: kindLabel(why.slice(7)) });
   if (why.startsWith("ref:")) return t("replayed from plan {id}", { id: why.slice(4) });
   if (why === "perfect_forecast") return t("forecast = the measured values (perfect forecast)");
+  if (why === "forecast_frozen") return t("forecast fetched at the start, not refreshed during the simulation");
   return why;
 }
 

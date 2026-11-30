@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
 from test_sim import Ws
 
+from custom_components.yaac import websocket
 from custom_components.yaac.ha_io import HassIO
 from custom_components.yaac.websocket import SIM_SESSIONS
 
@@ -189,3 +190,66 @@ async def test_history_queries_stop_at_the_deadline(
     assert res["success"], res
     assert res["result"]["missing"] == ["i"]
     assert time.monotonic() - started < 10
+
+
+def forecast_plan() -> dict[str, Any]:
+    return {
+        "id": "fc",
+        "name": "Forecast",
+        "blocks": [
+            {
+                "id": "f",
+                "type": "FORECAST",
+                "params": {"entity_id": "weather.home", "hours_back": 0, "hours_ahead": 3},
+            },
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": OUT}},
+        ],
+        "wires": [{"from": ["f", "OUT"], "to": ["o", "IN"]}],
+    }
+
+
+async def test_sim_from_now_fetches_forecasts(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    answers: list[Any] = [([1.0, 2.0, 6.0], [0.0, 0.0, 0.0]), (None, None), "never"]
+    requests: list[Any] = []
+
+    def fake_fetch(self: Any, request: Any, done: Any) -> None:
+        requests.append(request)
+        answer = answers.pop(0)
+        if answer != "never":
+            done(*answer)
+
+    monkeypatch.setattr(HassIO, "fetch_hourly", fake_fetch)
+    monkeypatch.setattr(websocket, "FORECAST_WAIT", 0.05)
+    await _setup(hass)
+    _mgr(hass).save(forecast_plan())
+    ws = Ws(await hass_ws_client(hass))
+
+    async def first() -> dict[str, Any]:
+        res = await ws.call("yaac/sim/subscribe", plan_id="fc", start="now", playing=False)
+        assert res["success"], res
+        sub = ws.id
+        event = await ws.event(sub)
+        await ws.call("unsubscribe_events", subscription=sub)
+        return event
+
+    got = await first()  # no running plan fetched it: fetched once for the simulation
+    assert requests[0].entity_id == "weather.home" and requests[0].hours_ahead == 3
+    assert got["missing"] == [] and got["assumed"] == {"f": "forecast_frozen"}
+    assert got["values"]["f.OUT"] == 3.0 and got["values"]["f.VALID"] is True
+    got = await first()  # the fetch fails: missing, the simulation still starts
+    assert got["missing"] == ["f"] and got["assumed"] == {}
+    got = await first()  # no answer in time
+    assert got["missing"] == ["f"] and len(requests) == 3
+    # given by hand: nothing is fetched
+    res = await ws.call(
+        "yaac/sim/subscribe",
+        plan_id="fc",
+        start="now",
+        playing=False,
+        inputs={"f": [4.0, 6.0]},
+    )
+    assert res["success"], res
+    got = await ws.event(ws.id)
+    assert got["missing"] == [] and got["values"]["f.OUT"] == 5.0 and len(requests) == 3
