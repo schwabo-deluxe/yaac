@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
 import { Editor } from "../src/model/editor";
 import { catalogMap } from "../src/model/plan-model";
-import { crossingWires, planTree, sheetOf } from "../src/model/sheets";
+import { crossingWires, planTree, sheetOf, sheetTabActions } from "../src/model/sheets";
 import { emptyPlan, type PlanData, type PlanSummary } from "../src/model/types";
 
 const cat = catalogMap(CATALOG);
@@ -76,6 +76,18 @@ describe("sheets", () => {
     expect(ed.removeSheet("1")).toBe("Sheet is not empty");
     expect(ed.removeSheet(s2)).toBeNull();
     expect(ed.removeSheet("1")).toMatch(/last sheet/);
+  });
+
+  it("offers tab controls only in edit mode, delete only for an empty shown sheet", () => {
+    const ed = new Editor(plan(), cat);
+    const p = () => ed.model.plan;
+    expect(sheetTabActions(p(), "1", true, true)).toEqual({ move: false, remove: false }); // the only sheet
+    const s2 = ed.addSheet();
+    expect(sheetTabActions(p(), "1", true, true)).toEqual({ move: true, remove: false }); // not empty
+    expect(sheetTabActions(p(), s2, true, true)).toEqual({ move: true, remove: true });
+    expect(sheetTabActions(p(), s2, false, true)).toEqual({ move: false, remove: false }); // not shown
+    // online, backtest, simulation or while one is starting: nothing but switching sheets
+    expect(sheetTabActions(p(), s2, true, false)).toEqual({ move: false, remove: false });
   });
 
   it("groups plans for the navigator", () => {

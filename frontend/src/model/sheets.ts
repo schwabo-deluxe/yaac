@@ -32,6 +32,18 @@ export function sheetOf(p: Pick<PlanData, "sheets">, b: BlockData): string {
   return b.sheet && s.some((x) => x.id === b.sheet) ? b.sheet : s[0].id;
 }
 
+/** Controls a sheet tab offers: move only on the shown sheet in edit mode, delete only when that
+ * sheet is also empty (a click next to the name of a full sheet must never try to delete it). */
+export function sheetTabActions(
+  p: Pick<PlanData, "sheets" | "blocks">,
+  id: string,
+  shown: boolean,
+  editable: boolean,
+): { move: boolean; remove: boolean } {
+  const move = editable && shown && sheetsOf(p).length > 1;
+  return { move, remove: move && !p.blocks.some((b) => sheetOf(p, b) === id) };
+}
+
 export function newSheetId(p: Pick<PlanData, "sheets">): string {
   const ids = new Set(sheetsOf(p).map((s) => s.id));
   let n = ids.size + 1;

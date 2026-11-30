@@ -30,7 +30,7 @@ import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import { countMissingEntities, type PlanSettings } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
-import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, type RefRename } from "./model/sheets";
+import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetsOf, sheetTabActions, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
@@ -132,10 +132,15 @@ export class YaacPanel extends LitElement {
   private simUnsub?: () => void;
   /** Start of the next simulation (also the first one): current HA states or the history from ``at`` on; remembered. */
   @state() private simStart: SimStartChoice = parseStartChoice(localStorage.getItem("yaac-simstart"));
-  /** A simulation is starting (history loading): the buttons wait, a second click starts nothing. */
-  @state() private simStarting = false;
+  /** Online mode or a simulation is starting (subscription pending, history loading): the sheet tabs
+   * stay read-only like in the running mode; while a simulation starts its buttons wait and a second
+   * click starts nothing. */
+  @state() private starting: "online" | "sim" | null = null;
   /** Keepalive timer of the shown simulation session. */
   private simAlive?: ReturnType<typeof setInterval>;
+  private get simStarting(): boolean {
+    return this.starting === "sim";
+  }
   /** Token of the start in progress; ``stopLive`` or another start drops it. */
   private simPending: object | null = null;
   /** Longest computing time of a backtest (seconds), chosen in the trend bar. */
@@ -362,6 +367,7 @@ export class YaacPanel extends LitElement {
       .tab .n { font-size: 11px; opacity: 0.6; }
       .tab .tb { padding: 0 3px; border-radius: 4px; opacity: 0.6; }
       .tab .tb:hover { opacity: 1; background: var(--yaac-surface); }
+      .tab .tb.del { margin-left: 8px; }
       .tabs button { height: 26px; min-width: 26px; padding: 0 6px; }
       @media (max-width: 760px) {
         yaac-library, .nav { display: none; }
@@ -922,6 +928,7 @@ export class YaacPanel extends LitElement {
     this.closeRevision();
     const live = new LiveState();
     this.dialog = null;
+    this.starting = "online";
     try {
       const unsub = await this.api!.subscribeLive(id, (msg: LiveMessage) => {
         live.apply(msg);
@@ -942,6 +949,8 @@ export class YaacPanel extends LitElement {
       else if (live.status !== "running") this.notify(t("Plan is not running – no live values"));
     } catch (err) {
       this.fail(err);
+    } finally {
+      if (this.starting === "online") this.starting = null;
     }
   }
 
@@ -954,7 +963,7 @@ export class YaacPanel extends LitElement {
     this.simAlive = undefined;
     this.sim = null;
     this.simPending = null;
-    this.simStarting = false;
+    this.starting = null;
     this.live = undefined;
     this.drill = [];
     this.backtest = null;
@@ -995,7 +1004,7 @@ export class YaacPanel extends LitElement {
     const token = {};
     const before = this.sim;
     this.simPending = token;
-    this.simStarting = true;
+    this.starting = "sim";
     const states = start === "now" ? statesOf(this.simStart, this.planRunning(ed)) : "fresh";
     const scenario = scenarioIn(ed.model.plan, this.simStart.scenario);
     const req = { plan: ed.model.plan, start, states, speed: 1, playing: true, ...(scenario ? { scenario } : {}) };
@@ -1044,7 +1053,7 @@ export class YaacPanel extends LitElement {
     } finally {
       if (this.simPending === token) {
         this.simPending = null;
-        this.simStarting = false;
+        if (this.starting === "sim") this.starting = null;
         // the restarted session was ended for the retry and the retry failed: back to editing
         if (this.sim === before && before && !this.simUnsub) this.stopLive();
       }
@@ -2073,30 +2082,35 @@ export class YaacPanel extends LitElement {
   private renderTabs(ed: Editor, online: boolean) {
     const counts = new Map<string, number>();
     for (const b of ed.model.plan.blocks) counts.set(sheetOf(ed.model.plan, b), (counts.get(sheetOf(ed.model.plan, b)) ?? 0) + 1);
+    // the tab controls only in edit mode, not while online mode or a simulation is starting
+    const editable = !online && !this.starting;
     return html`<div class="tabs">
-      ${ed.sheets.map(
-        (s, i) => html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
-          title=${online ? s.name : t("Click: show · double-click: rename")}
+      ${ed.sheets.map((s, i) => {
+        const can = sheetTabActions(ed.model.plan, s.id, ed.sheet === s.id, editable);
+        return html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
+          title=${editable ? t("Click: show · double-click: rename") : s.name}
           @click=${() => {
             ed.setSheet(s.id);
             this.fitSoon();
           }}
-          @dblclick=${() => !online && this.renameSheet(ed, s.id)}>
+          @dblclick=${() => editable && this.renameSheet(ed, s.id)}>
           ${s.name}<span class="n">${counts.get(s.id) ?? 0}</span>
-          ${!online && ed.sheet === s.id && ed.sheets.length > 1
+          ${can.move
             ? html`<span class="tb" title=${t("Move left")} @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
-                <span class="tb" title=${t("Move right")} @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>
-                <span class="tb" title=${t("Delete empty sheet")} @click=${(e: Event) => this.sheetOp(e, () => {
-                  const err = ed.removeSheet(s.id);
-                  if (err) this.notify(err, "error");
-                })}>×</span>`
-            : ""}</div>`,
-      )}
-      ${online ? "" : html`<button title=${t("Add sheet")} @click=${() => {
+                <span class="tb" title=${t("Move right")} @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>`
+            : ""}
+          ${can.remove
+            ? html`<span class="tb del" title=${t("Delete empty sheet")} @click=${(e: Event) => this.sheetOp(e, () => {
+                const err = ed.removeSheet(s.id);
+                if (err) this.notify(err, "error");
+              })}>×</span>`
+            : ""}</div>`;
+      })}
+      ${!editable ? "" : html`<button title=${t("Add sheet")} @click=${() => {
         ed.addSheet();
         this.requestUpdate();
       }}>+</button>`}
-      ${!online && ed.selection.size && ed.sheets.length > 1
+      ${editable && ed.selection.size && ed.sheets.length > 1
         ? html`<select title=${t("Move selection to another sheet")} @change=${(e: Event) => {
             const t = (e.target as HTMLSelectElement).value;
             (e.target as HTMLSelectElement).value = "";

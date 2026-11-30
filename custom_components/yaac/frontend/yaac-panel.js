@@ -1194,9 +1194,9 @@ Xt.elementStyles = [], Xt.shadowRootOptions = { mode: "open" }, Xt[An("elementPr
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const On = globalThis, Zi = (i) => i, is = On.trustedTypes, Yi = is ? is.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, wr = "$lit$", ct = `lit$${Math.random().toFixed(9).slice(2)}$`, $r = "?" + ct, ll = `<${$r}>`, zt = document, Tn = () => zt.createComment(""), Pn = (i) => i === null || typeof i != "object" && typeof i != "function", ai = Array.isArray, cl = (i) => ai(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", Es = `[ 	
+const On = globalThis, Zi = (i) => i, is = On.trustedTypes, Yi = is ? is.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, wr = "$lit$", dt = `lit$${Math.random().toFixed(9).slice(2)}$`, $r = "?" + dt, ll = `<${$r}>`, zt = document, Tn = () => zt.createComment(""), Pn = (i) => i === null || typeof i != "object" && typeof i != "function", ai = Array.isArray, cl = (i) => ai(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", Es = `[ 	
 \f\r]`, bn = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Qi = /-->/g, eo = />/g, St = RegExp(`>|${Es}(?:([^\\s"'>=/]+)(${Es}*=${Es}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), to = /'/g, no = /"/g, kr = /^(?:script|style|textarea|title)$/i, Sr = (i) => (e, ...t) => ({ _$litType$: i, strings: e, values: t }), v = Sr(1), L = Sr(2), Ye = Symbol.for("lit-noChange"), z = Symbol.for("lit-nothing"), so = /* @__PURE__ */ new WeakMap(), Ct = zt.createTreeWalker(zt, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), to = /'/g, no = /"/g, kr = /^(?:script|style|textarea|title)$/i, Sr = (i) => (e, ...t) => ({ _$litType$: i, strings: e, values: t }), v = Sr(1), L = Sr(2), Qe = Symbol.for("lit-noChange"), z = Symbol.for("lit-nothing"), so = /* @__PURE__ */ new WeakMap(), Ct = zt.createTreeWalker(zt, 129);
 function Mr(i, e) {
   if (!ai(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return Yi !== void 0 ? Yi.createHTML(e) : e;
@@ -1209,7 +1209,7 @@ const dl = (i, e) => {
     let d, u, h = -1, p = 0;
     for (; p < c.length && (r.lastIndex = p, u = r.exec(c), u !== null); ) p = r.lastIndex, r === bn ? u[1] === "!--" ? r = Qi : u[1] !== void 0 ? r = eo : u[2] !== void 0 ? (kr.test(u[2]) && (s = RegExp("</" + u[2], "g")), r = St) : u[3] !== void 0 && (r = St) : r === St ? u[0] === ">" ? (r = s ?? bn, h = -1) : u[1] === void 0 ? h = -2 : (h = r.lastIndex - u[2].length, d = u[1], r = u[3] === void 0 ? St : u[3] === '"' ? no : to) : r === no || r === to ? r = St : r === Qi || r === eo ? r = bn : (r = St, s = void 0);
     const m = r === St && i[a + 1].startsWith("/>") ? " " : "";
-    o += r === bn ? c + ll : h >= 0 ? (n.push(d), c.slice(0, h) + wr + c.slice(h) + ct + m) : c + ct + (h === -2 ? a : m);
+    o += r === bn ? c + ll : h >= 0 ? (n.push(d), c.slice(0, h) + wr + c.slice(h) + dt + m) : c + dt + (h === -2 ? a : m);
   }
   return [Mr(i, o + (i[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), n];
 };
@@ -1226,11 +1226,11 @@ class Nn {
     for (; (s = Ct.nextNode()) !== null && c.length < a; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const h of s.getAttributeNames()) if (h.endsWith(wr)) {
-          const p = u[r++], m = s.getAttribute(h).split(ct), g = /([.?@])?(.*)/.exec(p);
+          const p = u[r++], m = s.getAttribute(h).split(dt), g = /([.?@])?(.*)/.exec(p);
           c.push({ type: 1, index: o, name: g[2], strings: m, ctor: g[1] === "." ? ul : g[1] === "?" ? pl : g[1] === "@" ? fl : hs }), s.removeAttribute(h);
-        } else h.startsWith(ct) && (c.push({ type: 6, index: o }), s.removeAttribute(h));
+        } else h.startsWith(dt) && (c.push({ type: 6, index: o }), s.removeAttribute(h));
         if (kr.test(s.tagName)) {
-          const h = s.textContent.split(ct), p = h.length - 1;
+          const h = s.textContent.split(dt), p = h.length - 1;
           if (p > 0) {
             s.textContent = is ? is.emptyScript : "";
             for (let m = 0; m < p; m++) s.append(h[m], Tn()), Ct.nextNode(), c.push({ type: 2, index: ++o });
@@ -1240,7 +1240,7 @@ class Nn {
       } else if (s.nodeType === 8) if (s.data === $r) c.push({ type: 2, index: o });
       else {
         let h = -1;
-        for (; (h = s.data.indexOf(ct, h + 1)) !== -1; ) c.push({ type: 7, index: o }), h += ct.length - 1;
+        for (; (h = s.data.indexOf(dt, h + 1)) !== -1; ) c.push({ type: 7, index: o }), h += dt.length - 1;
       }
       o++;
     }
@@ -1252,7 +1252,7 @@ class Nn {
 }
 function cn(i, e, t = i, n) {
   var r, a;
-  if (e === Ye) return e;
+  if (e === Qe) return e;
   let s = n !== void 0 ? (r = t._$Co) == null ? void 0 : r[n] : t._$Cl;
   const o = Pn(e) ? void 0 : e._$litDirective$;
   return (s == null ? void 0 : s.constructor) !== o && ((a = s == null ? void 0 : s._$AO) == null || a.call(s, !1), o === void 0 ? s = void 0 : (s = new o(i), s._$AT(i, t, n)), n !== void 0 ? (t._$Co ?? (t._$Co = []))[n] = s : t._$Cl = s), s !== void 0 && (e = cn(i, s._$AS(i, e.values), s, n)), e;
@@ -1305,7 +1305,7 @@ class un {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = cn(this, e, t), Pn(e) ? e === z || e == null || e === "" ? (this._$AH !== z && this._$AR(), this._$AH = z) : e !== this._$AH && e !== Ye && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : cl(e) ? this.k(e) : this._(e);
+    e = cn(this, e, t), Pn(e) ? e === z || e == null || e === "" ? (this._$AH !== z && this._$AR(), this._$AH = z) : e !== this._$AH && e !== Qe && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : cl(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -1361,11 +1361,11 @@ let hs = class {
   _$AI(e, t = this, n, s) {
     const o = this.strings;
     let r = !1;
-    if (o === void 0) e = cn(this, e, t, 0), r = !Pn(e) || e !== this._$AH && e !== Ye, r && (this._$AH = e);
+    if (o === void 0) e = cn(this, e, t, 0), r = !Pn(e) || e !== this._$AH && e !== Qe, r && (this._$AH = e);
     else {
       const a = e;
       let c, d;
-      for (e = o[0], c = 0; c < o.length - 1; c++) d = cn(this, a[n + c], t, c), d === Ye && (d = this._$AH[c]), r || (r = !Pn(d) || d !== this._$AH[c]), d === z ? e = z : e !== z && (e += (d ?? "") + o[c + 1]), this._$AH[c] = d;
+      for (e = o[0], c = 0; c < o.length - 1; c++) d = cn(this, a[n + c], t, c), d === Qe && (d = this._$AH[c]), r || (r = !Pn(d) || d !== this._$AH[c]), d === z ? e = z : e !== z && (e += (d ?? "") + o[c + 1]), this._$AH[c] = d;
     }
     r && !s && this.j(e);
   }
@@ -1394,7 +1394,7 @@ class fl extends hs {
     super(e, t, n, s, o), this.type = 5;
   }
   _$AI(e, t = this) {
-    if ((e = cn(this, e, t, 0) ?? z) === Ye) return;
+    if ((e = cn(this, e, t, 0) ?? z) === Qe) return;
     const n = this._$AH, s = e === z && n !== z || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, o = e !== z && (n === z || s);
     s && this.element.removeEventListener(this.name, this, n), o && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
@@ -1453,7 +1453,7 @@ let Oe = class extends Xt {
     super.disconnectedCallback(), (e = this._$Do) == null || e.setConnected(!1);
   }
   render() {
-    return Ye;
+    return Qe;
   }
 };
 var vr;
@@ -1655,7 +1655,7 @@ class $l {
     return this.ws({ type: "yaac/sim/scenario", session: e });
   }
 }
-const kl = { id: "1", name: "Sheet 1" }, Ze = "General", Sl = [
+const kl = { id: "1", name: "Sheet 1" }, Ye = "General", Sl = [
   "REF_IN_REAL",
   "REF_IN_BOOL",
   "REF_IN_TEXT",
@@ -1665,33 +1665,37 @@ const kl = { id: "1", name: "Sheet 1" }, Ze = "General", Sl = [
   "REF_OUT_TEXT",
   "REF_OUT_DATA"
 ], Er = (i) => Sl.includes(i), Ar = (i) => i.startsWith("REF_OUT_"), Ml = (i) => Er(i) && /_(TEXT|DATA)$/.test(i);
-function dt(i) {
+function Ze(i) {
   var e;
   return (e = i.sheets) != null && e.length ? i.sheets : [kl];
 }
-function qe(i, e) {
-  const t = dt(i);
+function De(i, e) {
+  const t = Ze(i);
   return e.sheet && t.some((n) => n.id === e.sheet) ? e.sheet : t[0].id;
 }
-function El(i) {
-  const e = new Set(dt(i).map((n) => n.id));
+function El(i, e, t, n) {
+  const s = n && t && Ze(i).length > 1;
+  return { move: s, remove: s && !i.blocks.some((o) => De(i, o) === e) };
+}
+function Al(i) {
+  const e = new Set(Ze(i).map((n) => n.id));
   let t = e.size + 1;
   for (; e.has(String(t)); ) t++;
   return String(t);
 }
-function Al(i, e, t) {
-  const n = new Map(i.blocks.map((s) => [s.id, e.has(s.id) ? t : qe(i, s)]));
+function Ol(i, e, t) {
+  const n = new Map(i.blocks.map((s) => [s.id, e.has(s.id) ? t : De(i, s)]));
   return i.wires.filter((s) => n.get(s.from[0]) !== n.get(s.to[0]));
 }
-function Ol(i) {
+function _l(i) {
   var n;
   const e = /* @__PURE__ */ new Map();
   for (const s of i) {
-    const o = ((n = s.group) == null ? void 0 : n.trim()) || Ze;
+    const o = ((n = s.group) == null ? void 0 : n.trim()) || Ye;
     (e.get(o) ?? e.set(o, []).get(o)).push(s);
   }
   const t = (s) => (s.name || s.id).toLocaleLowerCase();
-  return [...e.entries()].sort(([s], [o]) => s === Ze ? -1 : o === Ze ? 1 : s.localeCompare(o)).map(([s, o]) => ({ group: s, plans: o.sort((r, a) => t(r).localeCompare(t(a))) }));
+  return [...e.entries()].sort(([s], [o]) => s === Ye ? -1 : o === Ye ? 1 : s.localeCompare(o)).map(([s, o]) => ({ group: s, plans: o.sort((r, a) => t(r).localeCompare(t(a))) }));
 }
 class xn {
   constructor(e, t = l("Change sheets")) {
@@ -1721,11 +1725,11 @@ class io {
     }
   }
 }
-function _l(i) {
-  const e = dt(i);
+function Cl(i) {
+  const e = Ze(i);
   return i.blocks.filter((t) => Er(t.type)).map((t) => {
     var s;
-    const n = qe(i, t);
+    const n = De(i, t);
     return {
       name: String(t.params.name ?? ""),
       dir: Ar(t.type) ? "out" : "in",
@@ -1740,7 +1744,7 @@ function _l(i) {
   });
 }
 function Or(i, e) {
-  return [...i.filter((t) => t.plan_id !== e.id), ..._l(e)];
+  return [...i.filter((t) => t.plan_id !== e.id), ...Cl(e)];
 }
 function _r(i, e) {
   const t = /* @__PURE__ */ new Map(), n = (s) => s.plan_id === e.id ? s.sheet_name || s.sheet : `${s.plan_name} / ${s.sheet_name || s.sheet}`;
@@ -1752,11 +1756,11 @@ function _r(i, e) {
   }
   return t;
 }
-function Cl(i, e, t, n) {
+function Tl(i, e, t, n) {
   const s = e.blocks.find((o) => o.id === t);
   return !s || !Ar(s.type) || Ml(s.type) || !n ? [] : Or(i, e).filter((o) => o.dir === "in" && o.name === n);
 }
-class Tl {
+class Pl {
   constructor(e) {
     this.renames = e, this.label = l("Rename reference"), this.before = /* @__PURE__ */ new Map();
   }
@@ -1781,7 +1785,7 @@ class Tl {
     }
   }
 }
-function Pl(i, e) {
+function Nl(i, e) {
   let t = 0;
   for (const n of e) {
     const s = i.blocks.find((o) => o.id === n.block_id && o.params.name === n.from);
@@ -1789,7 +1793,7 @@ function Pl(i, e) {
   }
   return t;
 }
-function Nl(i) {
+function Rl(i) {
   const e = i.filter((t) => t.dir === "out").map((t) => t.name);
   return [.../* @__PURE__ */ new Set([...e, ...i.map((t) => t.name)])].filter(Boolean).sort((t, n) => t.localeCompare(n));
 }
@@ -1798,7 +1802,7 @@ function Nl(i) {
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Rl = { CHILD: 2 }, Cr = (i) => (...e) => ({ _$litDirective$: i, values: e });
+const Bl = { CHILD: 2 }, Cr = (i) => (...e) => ({ _$litDirective$: i, values: e });
 let Tr = class {
   constructor(e) {
   }
@@ -1820,17 +1824,17 @@ let Tr = class {
  * Copyright 2018 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Bl = {}, Vt = Cr(class extends Tr {
+const zl = {}, Vt = Cr(class extends Tr {
   constructor() {
-    super(...arguments), this.ot = Bl;
+    super(...arguments), this.ot = zl;
   }
   render(i, e) {
     return e();
   }
   update(i, [e, t]) {
     if (Array.isArray(e)) {
-      if (Array.isArray(this.ot) && this.ot.length === e.length && e.every((n, s) => n === this.ot[s])) return Ye;
-    } else if (this.ot === e) return Ye;
+      if (Array.isArray(this.ot) && this.ot.length === e.length && e.every((n, s) => n === this.ot[s])) return Qe;
+    } else if (this.ot === e) return Qe;
     return this.ot = Array.isArray(e) ? Array.from(e) : e, this.render(e, t);
   }
 });
@@ -1839,12 +1843,12 @@ const Bl = {}, Vt = Cr(class extends Tr {
  * Copyright 2020 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { I: zl } = yl, oo = (i) => i, ro = () => document.createComment(""), wn = (i, e, t) => {
+const { I: Ll } = yl, oo = (i) => i, ro = () => document.createComment(""), wn = (i, e, t) => {
   var o;
   const n = i._$AA.parentNode, s = e === void 0 ? i._$AB : e._$AA;
   if (t === void 0) {
     const r = n.insertBefore(ro(), s), a = n.insertBefore(ro(), s);
-    t = new zl(r, a, i, i.options);
+    t = new Ll(r, a, i, i.options);
   } else {
     const r = t._$AB.nextSibling, a = t._$AM, c = a !== i;
     if (c) {
@@ -1860,7 +1864,7 @@ const { I: zl } = yl, oo = (i) => i, ro = () => document.createComment(""), wn =
     }
   }
   return t;
-}, Mt = (i, e, t = i) => (i._$AI(e, t), i), Ll = {}, Il = (i, e = Ll) => i._$AH = e, Dl = (i) => i._$AH, _s = (i) => {
+}, Mt = (i, e, t = i) => (i._$AI(e, t), i), Il = {}, Dl = (i, e = Il) => i._$AH = e, jl = (i) => i._$AH, _s = (i) => {
   i._$AR(), i._$AA.remove();
 };
 /**
@@ -1874,7 +1878,7 @@ const ao = (i, e, t) => {
   return n;
 }, Cs = Cr(class extends Tr {
   constructor(i) {
-    if (super(i), i.type !== Rl.CHILD) throw Error("repeat() can only be used in text expressions");
+    if (super(i), i.type !== Bl.CHILD) throw Error("repeat() can only be used in text expressions");
   }
   dt(i, e, t) {
     let n;
@@ -1888,7 +1892,7 @@ const ao = (i, e, t) => {
     return this.dt(i, e, t).values;
   }
   update(i, [e, t, n]) {
-    const s = Dl(i), { values: o, keys: r } = this.dt(e, t, n);
+    const s = jl(i), { values: o, keys: r } = this.dt(e, t, n);
     if (!Array.isArray(s)) return this.ut = r, o;
     const a = this.ut ?? (this.ut = []), c = [];
     let d, u, h = 0, p = s.length - 1, m = 0, g = o.length - 1;
@@ -1915,9 +1919,9 @@ const ao = (i, e, t) => {
       const f = s[h++];
       f !== null && _s(f);
     }
-    return this.ut = r, Il(i, c), Ye;
+    return this.ut = r, Dl(i, c), Qe;
   }
-}), pt = 24, sn = 16, jl = "M2 15V1M0.8 2.6 2 1l1.2 1.6M2 15H23M21.4 13.8 23 15l-1.6 1.2", Hl = {
+}), pt = 24, sn = 16, Hl = "M2 15V1M0.8 2.6 2 1l1.2 1.6M2 15H23M21.4 13.8 23 15l-1.6 1.2", Ul = {
   // edges: level change with arrow on the edge
   R_TRIG: { main: "M1 13H11V3H23", thin: "M9 9.5 11 7l2 2.5" },
   F_TRIG: { main: "M1 3H11V13H23", thin: "M9 6.5 11 9l2-2.5" },
@@ -1946,7 +1950,7 @@ const ao = (i, e, t) => {
   }
 };
 function us(i) {
-  return Hl[i];
+  return Ul[i];
 }
 const Rt = "n_inputs";
 function Pr(i, e = "") {
@@ -1962,7 +1966,7 @@ function os(i, e = {}) {
   const n = e[Rt];
   return typeof n == "number" && Number.isInteger(n) ? Math.min(Math.max(n, t.min), t.max) : t.min;
 }
-function je(i, e = {}) {
+function He(i, e = {}) {
   return i ? i.variadic ? Object.fromEntries(Object.entries(i.inputs).slice(0, os(i, e))) : i.inputs : {};
 }
 function Me(i, e) {
@@ -1977,13 +1981,13 @@ function Rn(i) {
     h: se(Math.min(4e3, Math.max(60, e(i.height, 240))), Z)
   };
 }
-const Br = 10, Ul = 14, Fl = 6.4;
-function Wl(i) {
+const Br = 10, Fl = 14, Wl = 6.4;
+function Vl(i) {
   const e = typeof i.width == "number" ? i.width : 200;
   return se(Math.min(800, Math.max(80, e)), Z);
 }
 function zr(i, e) {
-  return Lr(i, Math.max(4, Math.floor((e - 2 * Br) / Fl)));
+  return Lr(i, Math.max(4, Math.floor((e - 2 * Br) / Wl)));
 }
 function Lr(i, e) {
   const t = [];
@@ -2000,8 +2004,8 @@ function Lr(i, e) {
   return t;
 }
 function Ir(i, e) {
-  const t = Wl(i), n = e ? zr(e, t).length : 1;
-  return { w: t, h: se(n * Ul + 2 * Br, Z) };
+  const t = Vl(i), n = e ? zr(e, t).length : 1;
+  return { w: t, h: se(n * Fl + 2 * Br, Z) };
 }
 function we(i, e = {}, t) {
   if (!i) return { w: Gs, h: _e + xe };
@@ -2009,7 +2013,7 @@ function we(i, e = {}, t) {
   if (i.type === gt) return Ir(e, t);
   if (i.type === ie) return Rn(e);
   if (i.category === "ref") return { w: 6 * Z, h: 2 * xe };
-  const n = je(i, e), s = Math.max(Object.keys(n).length, Object.keys(i.outputs).length, 1), o = (u) => Me(i, u).length, r = Math.max(0, ...Object.keys(n).map(o)) + Math.max(0, ...Object.keys(i.outputs).map(o)), a = us(i.type) ? pt + 8 : 0, c = i.labels ? i.symbol.length * 7 + 24 : 0;
+  const n = He(i, e), s = Math.max(Object.keys(n).length, Object.keys(i.outputs).length, 1), o = (u) => Me(i, u).length, r = Math.max(0, ...Object.keys(n).map(o)) + Math.max(0, ...Object.keys(i.outputs).map(o)), a = us(i.type) ? pt + 8 : 0, c = i.labels ? i.symbol.length * 7 + 24 : 0;
   return { w: Math.max(Gs, se(Math.max(r * 7 + 30 + a, c), Z * 2)), h: _e + s * xe + (i.variadic ? Nr : 0) };
 }
 function li(i) {
@@ -2040,7 +2044,7 @@ function Hr(i, e) {
   const t = Dr(i), n = jr(i.comment), s = Math.max(t.length, ...n.map((o) => o.length), 0) * 5;
   return { ext: Math.max(0, (s - e) / 2), h: (t ? 13 : 0) + n.length * 11 + 8 };
 }
-function Qe(i, e) {
+function et(i, e) {
   const { w: t, h: n } = we(e, i.params, i.comment);
   return { x: i.x, y: i.y, w: t, h: n };
 }
@@ -2055,7 +2059,7 @@ function ue(i, e) {
     for (const o of Object.keys(e.outputs)) n.push({ name: o, x: i.x + t, y: s, dir: "out" });
     return n;
   }
-  return Object.keys(je(e, i.params)).forEach(
+  return Object.keys(He(e, i.params)).forEach(
     (s, o) => n.push({ name: s, x: i.x, y: i.y + _e + o * xe + xe / 2, dir: "in" })
   ), Object.keys(e.outputs).forEach(
     (s, o) => n.push({ name: s, x: i.x + t, y: i.y + _e + o * xe + xe / 2, dir: "out" })
@@ -2092,7 +2096,7 @@ function qt(i, e, t, n, s) {
     if (c)
       for (const d of c) {
         const u = Math.min(n, d.hi) - Math.max(t, d.lo);
-        d.net !== s && u > 0.5 && (r += Xl + u);
+        d.net !== s && u > 0.5 && (r += Jl + u);
       }
   }
   return r;
@@ -2100,23 +2104,23 @@ function qt(i, e, t, n, s) {
 function Ps(i, e, t, n, s) {
   return Fr(i, e, Math.min(t, n), Math.max(t, n), s) ? Kr : 0;
 }
-const Wr = 300, Xs = 120, Vl = 60;
+const Wr = 300, Xs = 120, Kl = 60;
 function Vr(i, e) {
   if (i.type === ie) return [];
   const { w: t, h: n } = we(e, i.params, i.comment), [s, o] = Dn(i, e), r = [{ x: i.x, y: i.y, w: t, h: n, hit: Wr }];
   return s && r.push({ ...s, hit: Xs }), o && r.push({ ...o, hit: Xs / 2 }), r;
 }
-const Kl = Z;
+const ql = Z;
 function Dn(i, e) {
   if (i.type === ie || i.type === gt) return [void 0, void 0];
-  const { w: t, h: n } = we(e, i.params, i.comment), s = Hr(i, t), o = Kl;
+  const { w: t, h: n } = we(e, i.params, i.comment), s = Hr(i, t), o = ql;
   return [s.h > 8 ? { x: i.x - s.ext - o, y: i.y + n, w: t + 2 * s.ext + 2 * o, h: s.h - 8 + o } : void 0, { x: i.x - o, y: i.y - 14 - o, w: Math.min(t, 60) + 2 * o, h: 12 + o }];
 }
 const Pe = 100;
-class ql {
+class Gl {
   constructor(e) {
     this.cells = /* @__PURE__ */ new Map();
-    const t = e.filter((n) => n.hit === Wr).map((n) => ({ x: n.x - _, y: n.y - _, w: n.w + 2 * _, h: n.h + 2 * _, hit: Vl }));
+    const t = e.filter((n) => n.hit === Wr).map((n) => ({ x: n.x - _, y: n.y - _, w: n.w + 2 * _, h: n.h + 2 * _, hit: Kl }));
     this.halos = new Set(t), this.list = [...e, ...t];
     for (const n of this.list)
       for (let s = Math.floor(n.x / Pe); s <= Math.floor((n.x + n.w) / Pe); s++)
@@ -2153,16 +2157,16 @@ class ql {
     return [...o].sort((c, d) => Math.abs(c - (n + s) / 2) - Math.abs(d - (n + s) / 2)).slice(0, 12);
   }
 }
-const Gl = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((i) => i * _), Kr = 1e3, co = [...Gl, ...[1, -1, 3, -3, 5, -5, 7, -7].map((i) => i * Z)], Xl = 100, Jl = 30, Zl = 50, Yl = 25, ho = 80, Ke = (i) => Math.abs(i % _) > 0.5 ? 1 : 0;
+const Xl = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((i) => i * _), Kr = 1e3, co = [...Xl, ...[1, -1, 3, -3, 5, -5, 7, -7].map((i) => i * Z)], Jl = 100, Zl = 30, Yl = 50, Ql = 25, ho = 80, qe = (i) => Math.abs(i % _) > 0.5 ? 1 : 0;
 function Ns(i, e, t) {
   const n = [];
   for (let s = Math.ceil(i / Z) * Z; s <= e; s += Z) n.push(s);
-  return n.sort((s, o) => Ke(s) - Ke(o) || Math.abs(s - t) - Math.abs(o - t) || o - s);
+  return n.sort((s, o) => qe(s) - qe(o) || Math.abs(s - t) - Math.abs(o - t) || o - s);
 }
-function Ql(i, e, t = 15) {
+function ec(i, e, t = 15) {
   return e.x >= i.x + 2 * t;
 }
-function ec(i, e, t, n = []) {
+function tc(i, e, t, n = []) {
   const s = [];
   for (const [h, p] of e) {
     const m = p.filter((k) => i[k].y === void 0 && i[k].xa === void 0 && i[k].xb === void 0);
@@ -2210,9 +2214,9 @@ function ec(i, e, t, n = []) {
   return u;
 }
 function qr(i, e = 15, t = []) {
-  const n = new ql(t), s = /* @__PURE__ */ new Map(), o = /* @__PURE__ */ new Map(), r = new Array(i.length), a = /* @__PURE__ */ new Map();
+  const n = new Gl(t), s = /* @__PURE__ */ new Map(), o = /* @__PURE__ */ new Map(), r = new Array(i.length), a = /* @__PURE__ */ new Map();
   i.forEach((M, E) => {
-    Ql(M.a, M.b, e) && (a.get(M.net) ?? a.set(M.net, []).get(M.net)).push(E);
+    ec(M.a, M.b, e) && (a.get(M.net) ?? a.set(M.net, []).get(M.net)).push(E);
   });
   const c = /* @__PURE__ */ new Map(), d = fn + pn - 1, u = (M, E, A) => M > E + 1 && M < A - 1, h = (M, E) => {
     let A = 0;
@@ -2233,7 +2237,7 @@ function qr(i, e = 15, t = []) {
         for (const ae of c.get(Math.round(U.x) + re) ?? [])
           ae.net !== M && ae.s === Math.sign(U.x - ae.x) && u(ae.y, te, J) && A++;
     }
-    return A * Yl;
+    return A * Ql;
   }, p = (M, E) => {
     let A = 0;
     for (let T = 0; T < E.length - 1; T++) {
@@ -2282,15 +2286,15 @@ function qr(i, e = 15, t = []) {
     const [U, q] = A < T ? [A, T] : [T, A];
     let te = 0;
     for (const J of x.get(Math.round(E)) ?? []) J.net !== M && !w.has(J.net) && J.lo < q - 0.5 && U < J.hi - 0.5 && te++;
-    return te * Zl;
-  }, k = (M) => Math.min(...M.map((E) => i[E].b.x)) - i[M[0]].a.x, B = [...a].sort(([, M], [, E]) => k(M) - k(E)), R = ec(i, a, e, t), V = (M, E, A, T) => Ps(s, E, A, T, M) + n.v(E, A, T), he = (M, E, A, T) => qt(o, E, Math.min(A, T), Math.max(A, T), M) + n.h(E, A, T) + $(M, E, A, T), pe = (M, E, A, T, U, q, te) => {
+    return te * Yl;
+  }, k = (M) => Math.min(...M.map((E) => i[E].b.x)) - i[M[0]].a.x, B = [...a].sort(([, M], [, E]) => k(M) - k(E)), R = tc(i, a, e, t), V = (M, E, A, T) => Ps(s, E, A, T, M) + n.v(E, A, T), he = (M, E, A, T) => qt(o, E, Math.min(A, T), Math.max(A, T), M) + n.h(E, A, T) + $(M, E, A, T), pe = (M, E, A, T, U, q, te) => {
     const J = T.map((ae) => he(A, M.y, M.x, ae)), re = U.map((ae) => he(A, E.y, ae, E.x));
     for (const ae of q) {
-      const ye = T.map((le, ve) => Jl + J[ve] + V(A, le, M.y, ae)), ge = U.map((le, ve) => re[ve] + V(A, le, ae, E.y));
+      const ye = T.map((le, ve) => Zl + J[ve] + V(A, le, M.y, ae)), ge = U.map((le, ve) => re[ve] + V(A, le, ae, E.y));
       T.forEach(
         (le, ve) => U.forEach((S, P) => {
           if (S <= le || ye[ve] + ge[P] >= te.cost) return;
-          let H = ye[ve] + ge[P] + he(A, ae, le, S) + ho * (Ke(ae) + Ke(le) + Ke(S));
+          let H = ye[ve] + ge[P] + he(A, ae, le, S) + ho * (qe(ae) + qe(le) + qe(S));
           if (H >= te.cost) return;
           const W = [M, { x: le, y: M.y }, { x: le, y: ae }, { x: S, y: ae }, { x: S, y: E.y }, E];
           H += h(A, W), H < te.cost && (te = { cost: H, pts: W });
@@ -2299,7 +2303,7 @@ function qr(i, e = 15, t = []) {
     }
     return te;
   }, ke = (M) => {
-    const E = (A) => M.slice().sort((T, U) => Ke(T) - Ke(U) || A * (T - U)).slice(0, 6);
+    const E = (A) => M.slice().sort((T, U) => qe(T) - qe(U) || A * (T - U)).slice(0, 6);
     return [E(1), E(-1)];
   }, Te = (M, E) => {
     const A = Math.round((M.y + E.y) / 2 / _) * _;
@@ -2309,7 +2313,7 @@ function qr(i, e = 15, t = []) {
     w.add(M);
     const A = i[E[0]].a, T = A.x + e / 2, U = E.filter((O) => i[O].y !== void 0 || i[O].xa !== void 0 || i[O].xb !== void 0);
     for (const O of U) {
-      const { b: C, y: j, xa: ne, xb: Y } = i[O], [de, fe] = ke(Ns(T + 0.5, C.x - e / 2 - 0.5, A.x)), Be = ne !== void 0 ? [Math.max(ne, T)] : de, xs = Y !== void 0 ? [Math.min(Y, C.x - e / 2)] : fe, Ue = se((A.x + C.x) / 2), Wt = { cost: 1 / 0, pts: [A, { x: Ue, y: A.y }, { x: Ue, y: C.y }, C] };
+      const { b: C, y: j, xa: ne, xb: Y } = i[O], [de, fe] = ke(Ns(T + 0.5, C.x - e / 2 - 0.5, A.x)), Be = ne !== void 0 ? [Math.max(ne, T)] : de, xs = Y !== void 0 ? [Math.min(Y, C.x - e / 2)] : fe, Fe = se((A.x + C.x) / 2), Wt = { cost: 1 / 0, pts: [A, { x: Fe, y: A.y }, { x: Fe, y: C.y }, C] };
       r[O] = Tt(pe(A, C, M, Be, xs, j !== void 0 ? [j] : Te(A, C), Wt).pts), m(r[O], M);
     }
     const q = E.filter((O) => !U.includes(O));
@@ -2387,13 +2391,13 @@ function qr(i, e = 15, t = []) {
       e: for (const P of ve)
         for (const H of ge)
           for (const W of le) {
-            const D = qt(o, M.y, M.x, H, A) + Ps(s, H, M.y, P, A) + qt(o, P, Math.min(H, W), Math.max(H, W), A) + Ps(s, W, P, E.y, A) + qt(o, E.y, W, E.x, A) + n.h(M.y, M.x, H) + n.v(H, M.y, P) + n.h(P, H, W) + n.v(W, P, E.y) + n.h(E.y, W, E.x) + h(A, [M, { x: H, y: M.y }, { x: H, y: P }, { x: W, y: P }, { x: W, y: E.y }, E]) + ho * Ke(P);
+            const D = qt(o, M.y, M.x, H, A) + Ps(s, H, M.y, P, A) + qt(o, P, Math.min(H, W), Math.max(H, W), A) + Ps(s, W, P, E.y, A) + qt(o, E.y, W, E.x, A) + n.h(M.y, M.x, H) + n.v(H, M.y, P) + n.h(P, H, W) + n.v(W, P, E.y) + n.h(E.y, W, E.x) + h(A, [M, { x: H, y: M.y }, { x: H, y: P }, { x: W, y: P }, { x: W, y: E.y }, E]) + ho * qe(P);
             if (D < S.cost && (S = { cost: D, x1: H, x2: W, y: P }), D === 0) break e;
           }
       J[1] = { x: S.x1, y: M.y }, J[2] = { x: S.x1, y: S.y }, J[3] = { x: S.x2, y: S.y }, J[4] = { x: S.x2, y: E.y };
     }
     r[te] = Tt(J), m(r[te], A);
-  }), { routes: r, junctions: ic(i.map((M) => M.net), r) };
+  }), { routes: r, junctions: oc(i.map((M) => M.net), r) };
 }
 function uo(i, e, t = Z / 2) {
   const n = i.flatMap((o, r) => o.slice(1).map((a, c) => ({ net: e[r], p: o[c], q: a }))), s = [];
@@ -2408,7 +2412,7 @@ function uo(i, e, t = Z / 2) {
     }
   return s;
 }
-function tc(i, e, t, n, s = Z) {
+function nc(i, e, t, n, s = Z) {
   const o = /* @__PURE__ */ new Map();
   e.forEach((c, d) => {
     const u = `${c}|${t[d][1]}`;
@@ -2437,7 +2441,7 @@ function tc(i, e, t, n, s = Z) {
   }
   return a;
 }
-function nc(i, e) {
+function sc(i, e) {
   const t = [];
   return i.forEach((n, s) => {
     for (let o = 0; o < n.length - 1; o++) {
@@ -2447,16 +2451,16 @@ function nc(i, e) {
     }
   }), t;
 }
-function sc(i) {
+function ic(i) {
   const e = [];
   for (const t of i)
     for (let n = 0; n < t.length - 1; n++) {
       const [s, o] = [t[n], t[n + 1]];
-      s.y === o.y && s.x !== o.x && Ke(s.y) ? e.push({ dir: "h", c: s.y }) : s.x === o.x && s.y !== o.y && Ke(s.x) && e.push({ dir: "v", c: s.x });
+      s.y === o.y && s.x !== o.x && qe(s.y) ? e.push({ dir: "h", c: s.y }) : s.x === o.x && s.y !== o.y && qe(s.x) && e.push({ dir: "v", c: s.x });
     }
   return e;
 }
-function ic(i, e) {
+function oc(i, e) {
   const t = /* @__PURE__ */ new Map();
   i.forEach((s, o) => (t.get(s) ?? t.set(s, []).get(s)).push(e[o]));
   const n = [];
@@ -2523,7 +2527,7 @@ function Gr(i, e = pn, t = fn) {
         d++;
         continue;
       }
-      const [p, m] = [o[d], o[h + 1]], g = ($) => $ > 0 && $ < o.length - 1 ? rc : t + e, [f, b] = u > 0 ? [d, h + 1] : [h + 1, d], y = Math.min(p.x, m.x) + g(f), x = Math.max(p.x, m.x) - g(b), w = [];
+      const [p, m] = [o[d], o[h + 1]], g = ($) => $ > 0 && $ < o.length - 1 ? ac : t + e, [f, b] = u > 0 ? [d, h + 1] : [h + 1, d], y = Math.min(p.x, m.x) + g(f), x = Math.max(p.x, m.x) - g(b), w = [];
       for (let $ = s(y); $ < n.length && n[$].x < x; $++) {
         const k = n[$];
         k.net !== r && p.y > k.y1 + 1 && p.y < k.y2 - 1 && w.push(k.x);
@@ -2540,7 +2544,7 @@ function Gr(i, e = pn, t = fn) {
     return a;
   });
 }
-function oc(i, e, t = pn, n = fn) {
+function rc(i, e, t = pn, n = fn) {
   const s = i.map((a, c) => ({ pts: a, net: e[c] })), o = Gr(s, t, n), r = [];
   return s.forEach(
     ({ pts: a }, c) => o[c].forEach((d, u) => {
@@ -2573,7 +2577,7 @@ function fo(i, e = fn, t, n = pn, s) {
   const d = o[o.length - 1];
   return `${a}L${d.x} ${d.y}`;
 }
-const rc = 3;
+const ac = 3;
 function ci(i, e, t, n) {
   const s = /* @__PURE__ */ new Set();
   return { segs: i.slice(0, -1).map((r, a) => {
@@ -2599,12 +2603,12 @@ function ci(i, e, t, n) {
     }), p;
   }), merged: s };
 }
-function ac(i, e, t = pn, n = fn) {
+function lc(i, e, t = pn, n = fn) {
   if (!(e != null && e.some((o) => o == null ? void 0 : o.length))) return "";
   const s = Tt(i);
   return ci(s, e, n, t).segs.flat().map((o) => `M${o.from.x} ${o.from.y}${o.arc}`).join("");
 }
-function lc(i, e, t = pn, n = 50, s = fn) {
+function cc(i, e, t = pn, n = 50, s = fn) {
   if (!(e != null && e.some((d) => d == null ? void 0 : d.length))) return "";
   const o = Tt(i), r = t * Math.cos(n * Math.PI / 180), a = (d) => +d.toFixed(2);
   let c = "";
@@ -2632,40 +2636,40 @@ function Jr(i, e, t, n, s = 1) {
   const r = e - pt * s / 2, a = t - sn * s / 2;
   return L`<g class="glyph" transform="translate(${r} ${a}) scale(${s})" fill="none" stroke-linecap="round"
       stroke-linejoin="round" pointer-events="none" style="--glyph-color:${n}">
-    ${o.axes ? L`<path class="axes" d=${jl} stroke="currentColor" stroke-width=${0.9 / s} opacity="0.45"></path>` : ""}
+    ${o.axes ? L`<path class="axes" d=${Hl} stroke="currentColor" stroke-width=${0.9 / s} opacity="0.45"></path>` : ""}
     ${o.thin ? L`<path class="thin" d=${o.thin} stroke="currentColor" stroke-width=${1 / s} opacity="0.6"></path>` : ""}
     <path class="main" d=${o.main} stroke=${n} stroke-width=${1.6 / Math.sqrt(s)}></path>
   </g>`;
 }
-function cc(i, e = 26) {
+function dc(i, e = 26) {
   if (!us(i)) return "";
   const t = e * sn / pt;
   return L`<svg width=${e} height=${t} viewBox="-1 -1 ${pt + 2} ${sn + 2}" aria-hidden="true">
     ${Jr(i, pt / 2, sn / 2, "currentColor")}</svg>`;
 }
 let Bn = null, zn = null, yo = null;
-const dc = /^(?:yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF)$/, hc = /^(?:yes|Yes|YES|true|True|TRUE|on|On|ON)$/;
-function uc(i) {
+const hc = /^(?:yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF)$/, uc = /^(?:yes|Yes|YES|true|True|TRUE|on|On|ON)$/;
+function pc(i) {
   const e = new i.Type("tag:yaml.org,2002:bool", {
     kind: "scalar",
-    resolve: (t) => t !== null && dc.test(t),
-    construct: (t) => hc.test(t),
+    resolve: (t) => t !== null && hc.test(t),
+    construct: (t) => uc.test(t),
     predicate: (t) => typeof t == "boolean",
     represent: { lowercase: (t) => t ? "true" : "false" },
     defaultStyle: "lowercase"
   });
   return i.CORE_SCHEMA.extend({ implicit: [e] });
 }
-function pc() {
-  return yo ?? (yo = import("./yaac-js-yaml-D_GngZ8w.js").then((i) => fc(i.default ?? i))), yo;
+function fc() {
+  return yo ?? (yo = import("./yaac-js-yaml-D_GngZ8w.js").then((i) => mc(i.default ?? i))), yo;
 }
-function fc(i) {
-  Bn = i, zn = i && uc(i);
+function mc(i) {
+  Bn = i, zn = i && pc(i);
 }
 function Js(i) {
   return typeof i == "number" ? Number.isFinite(i) : Array.isArray(i) ? i.every(Js) : i && typeof i == "object" ? Object.values(i).every(Js) : !0;
 }
-function mc(i) {
+function yc(i) {
   const e = i.trim();
   try {
     return { ok: !0, value: JSON.parse(e) };
@@ -2682,18 +2686,18 @@ function mc(i) {
 function go(i) {
   return Bn && zn && i && typeof i == "object" && !Array.isArray(i) && Object.keys(i).length ? Bn.dump(i, { flowLevel: 1, lineWidth: -1, schema: zn }).trimEnd() : JSON.stringify(i);
 }
-const yc = ["BOOL", "REAL", "INT", "TEXT", "DATA"], gc = new Set(
+const gc = ["BOOL", "REAL", "INT", "TEXT", "DATA"], vc = new Set(
   "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(" ")
 );
 function Zr(i, e) {
-  return /^[A-Za-z][A-Za-z0-9_]*$/.test(i) && !gc.has(i) && !e.includes(i);
+  return /^[A-Za-z][A-Za-z0-9_]*$/.test(i) && !vc.has(i) && !e.includes(i);
 }
 function Yr(i, e, t = []) {
   const n = i == null ? void 0 : i.ports, s = n && typeof n == "object" && !Array.isArray(n) ? n[e] : void 0, o = /* @__PURE__ */ new Set(), r = [];
   for (const a of Array.isArray(s) ? s : []) {
     if (!a || typeof a != "object" || Array.isArray(a)) continue;
     const c = a.name, d = a.type ?? "REAL";
-    typeof c != "string" || !Zr(c, t) || o.has(c) || !yc.includes(d) || (o.add(c), r.push({ ...a, type: d }));
+    typeof c != "string" || !Zr(c, t) || o.has(c) || !gc.includes(d) || (o.add(c), r.push({ ...a, type: d }));
   }
   return r;
 }
@@ -2710,26 +2714,26 @@ function K(i, e) {
   const t = i.get(e.type);
   return t != null && t.code ? hi(t, e.params) : t;
 }
-function vc(i, e) {
+function bc(i, e) {
   const t = (n) => Yr(i, n, e).map((s) => ({ ...s, from: s.name }));
   return { in: t("in"), out: t("out") };
 }
-function bc(i, e) {
+function xc(i, e) {
   const t = new Set([...i.in, ...i.out].map((s) => s.name)), n = e === "in" ? "x" : "y";
   if (!t.has(n)) return n;
   for (let s = 2; ; s++) if (!t.has(`${n}${s}`)) return `${n}${s}`;
 }
-function xc(i, e, t) {
-  return i[e].length >= t ? i : { ...i, [e]: [...i[e], { name: bc(i, e), type: "REAL" }] };
-}
 function wc(i, e, t) {
+  return i[e].length >= t ? i : { ...i, [e]: [...i[e], { name: xc(i, e), type: "REAL" }] };
+}
+function $c(i, e, t) {
   return { ...i, [e]: i[e].filter((n, s) => s !== t) };
 }
 function bo(i, e, t, n) {
   const s = [...i[e]], o = t + n;
   return o < 0 || o >= s.length ? i : ([s[t], s[o]] = [s[o], s[t]], { ...i, [e]: s });
 }
-function $c(i, e, t, n) {
+function kc(i, e, t, n) {
   return { ...i, [e]: i[e].map((s, o) => o === t ? { ...s, ...n } : s) };
 }
 function Rs(i, e) {
@@ -2738,11 +2742,11 @@ function Rs(i, e) {
   for (const s of ["in", "out"])
     i[s].forEach((o, r) => {
       const a = `${s}:${r}`;
-      Zr(o.name, e) ? (n.get(o.name) ?? 0) > 1 ? t.set(a, "twice") : s === "in" && o.invalid === "default" && o.default !== void 0 && o.default !== null && !kc(o.type, o.default) && t.set(a, "default") : t.set(a, "name");
+      Zr(o.name, e) ? (n.get(o.name) ?? 0) > 1 ? t.set(a, "twice") : s === "in" && o.invalid === "default" && o.default !== void 0 && o.default !== null && !Sc(o.type, o.default) && t.set(a, "default") : t.set(a, "name");
     });
   return t;
 }
-function kc(i, e) {
+function Sc(i, e) {
   return i === "BOOL" ? typeof e == "boolean" || typeof e == "number" : i === "REAL" || i === "INT" ? typeof e == "number" || typeof e == "boolean" : i === "TEXT" ? typeof e == "string" : !0;
 }
 function $n(i) {
@@ -2752,7 +2756,7 @@ function $n(i) {
   };
   return { in: i.in.map((t) => e(t, !0)), out: i.out.map((t) => e(t, !1)) };
 }
-function Sc(i, e) {
+function Mc(i, e) {
   const t = (n) => {
     const s = {};
     for (const o of e[n]) s[o.name] = null;
@@ -2761,7 +2765,7 @@ function Sc(i, e) {
   };
   return { in: t("in"), out: t("out") };
 }
-function Mc(i, e) {
+function Ec(i, e) {
   const t = e.trim();
   if (i === "TEXT") return { ok: !0, value: e === "" ? null : e };
   if (!t) return { ok: !0, value: null };
@@ -2776,7 +2780,7 @@ function Mc(i, e) {
   const n = Number(t.replace(",", "."));
   return !Number.isFinite(n) || i === "INT" && !Number.isInteger(n) ? { ok: !1 } : { ok: !0, value: n };
 }
-function Ec(i, e) {
+function Ac(i, e) {
   return e == null ? "" : i === "TEXT" && typeof e == "string" ? e : i === "BOOL" ? e ? "1" : "0" : JSON.stringify(e);
 }
 function Qr(i, e) {
@@ -2795,11 +2799,11 @@ function xo(i, e) {
     (!Number.isInteger(s) || s < i.min[n] || s > i.max[n]) && t.set(n, "range");
   return !t.has("off_ms") && e.off_ms < e.time_ms && t.set("off_ms", "below"), t;
 }
-function Ac(i, e, t) {
+function Oc(i, e, t) {
   const n = Jt(i, Qr(i, e)), s = Jt(i, t);
   return Object.entries(s).some(([o, r]) => n[o] !== r);
 }
-function Oc(i) {
+function _c(i) {
   return i.map((e) => {
     const t = /^line (\d+): (.*)$/s.exec(e);
     return t ? { line: Number(t[1]), text: t[2] } : { line: 0, text: e };
@@ -2832,7 +2836,7 @@ function ui(i) {
 `) } } : e;
   });
 }
-const _c = /^(r|u|f|b|br|rb|fr|rf)$/i;
+const Cc = /^(r|u|f|b|br|rb|fr|rf)$/i;
 function ea(i, e) {
   let t = "", n = 0, s = "";
   const o = (r) => r.replace(/(^|[^\w.])([A-Za-z_]\w*)/g, (a, c, d) => c + e(d));
@@ -2849,7 +2853,7 @@ function ea(i, e) {
       let d = n + 1;
       for (; d < i.length && /\w/.test(i[d]); ) d++;
       const u = i.slice(n, d);
-      if ((i[d] === '"' || i[d] === "'") && _c.test(u))
+      if ((i[d] === '"' || i[d] === "'") && Cc.test(u))
         a = u, t += u, n = d;
       else {
         t += s === "." ? u : e(u), s = "a", n = d;
@@ -2879,11 +2883,11 @@ function ta(i) {
   const e = /* @__PURE__ */ new Set();
   return ea(i, (t) => (e.add(t), t)), e;
 }
-function Cc(i, e, t) {
+function Tc(i, e, t) {
   return !e || e === t || ta(i).has(t) ? i : ea(i, (n) => n === e ? t : n);
 }
 const Zs = "# inputs:", pi = "# outputs:";
-function Tc(i) {
+function Pc(i) {
   const e = (n) => n.map((s) => `${s.name} (${s.type})`).join(", ") || "–", t = `${Zs} ${e(i.in)}   outputs: ${e(i.out)}`;
   return t.length <= 88 ? [t] : [`${Zs} ${e(i.in)}`, `${pi} ${e(i.out)}`];
 }
@@ -2894,11 +2898,11 @@ function na(i, e, t = !1) {
   let s = 0;
   if ((o = n[0]) != null && o.startsWith(Zs)) s = (r = n[1]) != null && r.startsWith(pi) ? 2 : 1;
   else if (!t) return i;
-  return [...Tc(e), ...n.slice(s)].join(`
+  return [...Pc(e), ...n.slice(s)].join(`
 `);
 }
-const Pc = { BOOL: "False", REAL: "0.0", INT: "0", TEXT: '""', DATA: "{}" };
-function Nc(i, e, t, n) {
+const Nc = { BOOL: "False", REAL: "0.0", INT: "0", TEXT: '""', DATA: "{}" };
+function Rc(i, e, t, n) {
   var c;
   const s = na(i, e, !0);
   if (t === "in") return s;
@@ -2906,17 +2910,17 @@ function Nc(i, e, t, n) {
   if (!o || ta(i).has(n)) return s;
   const r = s.split(`
 `), a = (c = r[1]) != null && c.startsWith(pi) ? 2 : 1;
-  return r.splice(a, 0, `${n} = ${Pc[o.type]}`), r.join(`
+  return r.splice(a, 0, `${n} = ${Nc[o.type]}`), r.join(`
 `);
 }
-const $t = "USER:", Rc = "user", Bc = "#5c6bc0";
+const $t = "USER:", Bc = "user", zc = "#5c6bc0";
 function Ee(i) {
   return i.startsWith($t);
 }
 function Lt(i) {
   return $t + i;
 }
-function zc(i) {
+function Lc(i) {
   if (i.ports) return i.ports;
   const e = new Map(i.blocks.map((n) => [n.id, n])), t = (n) => {
     const s = e.get(n), o = s != null && s.type.endsWith("_BOOL") ? "BOOL" : "REAL";
@@ -2924,17 +2928,17 @@ function zc(i) {
   };
   return { inputs: i.inputs.map(t), outputs: i.outputs.map(t) };
 }
-function Lc(i) {
-  const { inputs: e, outputs: t } = zc(i), n = new Map(i.blocks.map((r) => [r.id, r])), s = (r) => {
+function Ic(i) {
+  const { inputs: e, outputs: t } = Lc(i), n = new Map(i.blocks.map((r) => [r.id, r])), s = (r) => {
     var c;
     const a = (c = n.get(r.id)) == null ? void 0 : c.params.IN;
     return a ?? ps(r.type);
   }, o = Object.fromEntries([...e, ...t].map((r) => [r.id, r.label]));
   return {
     type: Lt(i.id),
-    category: Rc,
+    category: Bc,
     symbol: i.name || i.id,
-    color: Bc,
+    color: zc,
     doc: "",
     title: i.name || i.id,
     desc: i.desc ?? "",
@@ -2947,15 +2951,15 @@ function Lc(i) {
     meta: {}
   };
 }
-function Ic(i, e) {
-  return [...i.filter((t) => !Ee(t.type)), ...e.map(Lc)];
+function Dc(i, e) {
+  return [...i.filter((t) => !Ee(t.type)), ...e.map(Ic)];
 }
 function sa(i) {
   if (!Ee(i.type)) return i.symbol;
   const e = i.symbol.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return (e.length > 1 ? e.map((n) => n[0]).join("") : e[0] ?? i.symbol).slice(0, 3).toUpperCase();
 }
-function Dc(i, e, t) {
+function jc(i, e, t) {
   var c, d;
   const n = new Set(e.blocks.filter((u) => u.type === i.type).map((u) => u.id));
   if (!n.size) return i;
@@ -2971,7 +2975,7 @@ function Dc(i, e, t) {
 function Et(i) {
   return new Map(i.map((e) => [e.type, e]));
 }
-class jc {
+class Hc {
   constructor(e, t) {
     this.catalog = t, this.version = 0, this.pendingRefRenames = [], this.listeners = /* @__PURE__ */ new Set(), this.plan = structuredClone(e);
   }
@@ -3004,7 +3008,7 @@ class jc {
   }
   blocksIn(e) {
     return this.plan.blocks.filter((t) => {
-      const n = Qe(t, K(this.catalog, t));
+      const n = et(t, K(this.catalog, t));
       return t.type === ie ? di(e, n) : Xr(e, n);
     }).map((t) => t.id);
   }
@@ -3013,7 +3017,7 @@ class jc {
     if (!t.length) return { x: 0, y: 0, w: 0, h: 0 };
     let n = 1 / 0, s = 1 / 0, o = -1 / 0, r = -1 / 0;
     for (const a of t) {
-      const c = Qe(a, K(this.catalog, a));
+      const c = et(a, K(this.catalog, a));
       n = Math.min(n, c.x), s = Math.min(s, c.y), o = Math.max(o, c.x + c.w), r = Math.max(r, c.y + c.h);
     }
     return { x: n, y: s, w: o - n, h: r - s };
@@ -3022,11 +3026,11 @@ class jc {
     return structuredClone(this.plan);
   }
 }
-const Hc = /^[A-Za-z0-9_]+$/;
+const Uc = /^[A-Za-z0-9_]+$/;
 function ia(i, e, t) {
-  return Hc.test(t) ? t !== e && i.block(t) ? l("Block id already used") : null : l("Only letters, digits and _");
+  return Uc.test(t) ? t !== e && i.block(t) ? l("Block id already used") : null : l("Only letters, digits and _");
 }
-class Uc {
+class Fc {
   constructor(e, t) {
     this.from = e, this.to = t, this.label = l("Rename block");
   }
@@ -3093,7 +3097,7 @@ class Mo {
 function ft(i, e) {
   return i.from[0] === e.from[0] && i.from[1] === e.from[1] && i.to[0] === e.to[0] && i.to[1] === e.to[1];
 }
-class Fc {
+class Wc {
   constructor(e, t = 200) {
     this.model = e, this.limit = t, this.done = [], this.undone = [], this.steps = /* @__PURE__ */ new WeakMap();
   }
@@ -3147,7 +3151,7 @@ function fi(i, e) {
 }
 function ht(i, e, t, n) {
   const s = i.block(e), o = s && K(i.catalog, s);
-  return n === "in" ? s && je(o, s.params)[t] : o == null ? void 0 : o.outputs[t];
+  return n === "in" ? s && He(o, s.params)[t] : o == null ? void 0 : o.outputs[t];
 }
 function Ie(i) {
   return `${i.from[0]}.${i.from[1]}>${i.to[0]}.${i.to[1]}`;
@@ -3162,7 +3166,7 @@ function ra(i, e) {
 function aa(i, e, t) {
   return i.plan.wires.find((n) => n.to[0] === e && n.to[1] === t);
 }
-function Wc(i, e, t, n) {
+function Vc(i, e, t, n) {
   const s = /* @__PURE__ */ new Map();
   for (const a of i.plan.wires)
     a.delay || n && ft(a, n) || (s.get(a.from[0]) ?? s.set(a.from[0], []).get(a.from[0])).push(a.to[0]);
@@ -3186,7 +3190,7 @@ function Bs(i, e, t, n) {
   if (!fi(r, a)) return { ok: !1, reason: l("{a} → {b} needs a conversion block", { a: r, b: a }) };
   const d = { from: [s.id, s.name], to: [o.id, o.name] }, u = aa(i, o.id, o.name), h = u && !(n && ft(u, n)) ? u : void 0;
   if (h && ft(h, d)) return { ok: !1, reason: l("Already connected") };
-  Wc(i, s.id, o.id, h ?? n) && (d.delay = !0);
+  Vc(i, s.id, o.id, h ?? n) && (d.delay = !0);
   const p = ra(i, on(d.from));
   return p !== void 0 && (d.x = p), { ok: !0, wire: d, replaces: h };
 }
@@ -3242,7 +3246,7 @@ class kn {
     t && this.set(t, this.prev);
   }
 }
-class Vc {
+class Kc {
   constructor(e, t) {
     this.id = e, this.port = t, this.label = l("Negate");
   }
@@ -3270,23 +3274,23 @@ class Zt {
     for (const t of [...this.cmds].reverse()) t.undo(e);
   }
 }
-const Kc = /* @__PURE__ */ new Set(["code", "ports", "limits"]);
+const qc = /* @__PURE__ */ new Set(["code", "ports", "limits"]);
 function ps(i) {
   return i === "TEXT" ? "" : i === "DATA" ? {} : i === "BOOL" ? !1 : 0;
 }
-function qc(i) {
+function Gc(i) {
   return i === "BOOL" ? "bool" : i === "TEXT" ? "text" : i === "DATA" ? "json" : "number";
 }
-function Gc(i, e, t) {
+function Xc(i, e, t) {
   var n;
   return t.kind === "entity" || i === "entity_id" ? { kind: "entity" } : (n = t.options) != null && n.length ? { kind: "choice" } : t.kind === "json" || e !== null && typeof e == "object" ? { kind: "json", type: "DATA" } : typeof e == "boolean" ? { kind: "bool", type: "BOOL" } : typeof e == "number" ? { kind: "number", type: "REAL" } : e === null ? { kind: "optional" } : { kind: "text" };
 }
 function Eo(i, e = {}) {
   const t = Object.values(i.inputs)[0] ?? "REAL", n = Object.entries(i.params).filter(([s]) => {
     var o;
-    return !Kc.has(((o = i.meta[s]) == null ? void 0 : o.kind) ?? "");
+    return !qc.has(((o = i.meta[s]) == null ? void 0 : o.kind) ?? "");
   }).map(([s, o]) => {
-    const r = i.meta[s] ?? {}, a = Gc(s, o, r);
+    const r = i.meta[s] ?? {}, a = Xc(s, o, r);
     return {
       key: s,
       ...a,
@@ -3297,10 +3301,10 @@ function Eo(i, e = {}) {
       input: !1
     };
   });
-  for (const [s, o] of Object.entries(je(i, e)))
+  for (const [s, o] of Object.entries(He(i, e)))
     n.push({
       key: s,
-      kind: qc(o),
+      kind: Gc(o),
       type: o,
       default: i.input_defaults[s] ?? ps(o),
       meta: i.meta[s] ?? {},
@@ -3323,7 +3327,7 @@ function Ao(i, e) {
   else if (i.kind === "json") {
     const n = String(e).trim();
     if (!n) return { ok: !0, value: void 0 };
-    const s = mc(n);
+    const s = yc(n);
     if (!s.ok) return { ok: !1, error: l("Not valid JSON or YAML") };
     if (t = s.value, JSON.stringify(t) === JSON.stringify(i.default)) return { ok: !0, value: void 0 };
   } else if (i.kind === "choice") {
@@ -3343,11 +3347,11 @@ function Ao(i, e) {
   }
   return { ok: !0, value: t === i.default ? void 0 : t };
 }
-function lt(i) {
+function ct(i) {
   return i == null ? "" : typeof i == "boolean" ? i ? "1" : "0" : typeof i == "number" ? String(Number(i.toPrecision(6))) : typeof i == "string" ? i : JSON.stringify(i);
 }
-function Xc(i, e, t) {
-  const n = i.block(e), s = n && K(i.catalog, n), o = n && je(s, n.params)[t];
+function Jc(i, e, t) {
+  const n = i.block(e), s = n && K(i.catalog, n), o = n && He(s, n.params)[t];
   if (!n || !s || !o) return null;
   const r = Object.prototype.hasOwnProperty.call(n.params, t);
   return { value: r ? n.params[t] : s.input_defaults[t] ?? ps(o), explicit: r, type: o };
@@ -3356,14 +3360,14 @@ const Oo = 16;
 function la(i, e, t) {
   if (!e || e.box || e.category === "ref" || i.type === gt || i.type === ie) return [];
   const n = [];
-  return Object.entries(je(e, i.params)).forEach(([s, o], r) => {
+  return Object.entries(He(e, i.params)).forEach(([s, o], r) => {
     var m;
     if (!t.has(s)) return;
-    const a = Object.prototype.hasOwnProperty.call(i.params, s), c = a ? i.params[s] : e.input_defaults[s] ?? ps(o), d = o === "TEXT" ? JSON.stringify(c) : lt(c), u = d.length > Oo ? `${d.slice(0, Oo - 1)}…` : d, h = (m = i.neg) != null && m.includes(s) ? -11 : -7, p = u.length * 6 + 6;
+    const a = Object.prototype.hasOwnProperty.call(i.params, s), c = a ? i.params[s] : e.input_defaults[s] ?? ps(o), d = o === "TEXT" ? JSON.stringify(c) : ct(c), u = d.length > Oo ? `${d.slice(0, Oo - 1)}…` : d, h = (m = i.neg) != null && m.includes(s) ? -11 : -7, p = u.length * 6 + 6;
     n.push({ name: s, type: o, explicit: a, full: d, text: u, x: h - p, y: _e + r * xe + xe / 2 - 7, w: p, h: 14 });
   }), n;
 }
-function Jc(i, e, t) {
+function Zc(i, e, t) {
   return Math.max(0, ...la(i, e, t).map((n) => -n.x));
 }
 class _n {
@@ -3382,7 +3386,7 @@ class _n {
     this.apply(e, this.before);
   }
 }
-function Zc(i, e, t, n) {
+function Yc(i, e, t, n) {
   const s = i.block(e);
   if (!s) return null;
   const o = { ...s.params };
@@ -3390,15 +3394,15 @@ function Zc(i, e, t, n) {
   const r = new _n(e, { params: o });
   return r.label = l("Constant"), r;
 }
-function Yc(i, e, t) {
+function Qc(i, e, t) {
   const n = i.block(e), s = n && K(i.catalog, n), o = s == null ? void 0 : s.variadic;
   if (!n || !s || !o || t < o.min || t > o.max || t === os(s, n.params)) return null;
-  const r = new Set(Object.keys(je(s, { [Rt]: t }))), a = (h) => h in s.inputs && !r.has(h), c = Object.fromEntries(Object.entries(n.params).filter(([h]) => !a(h)));
+  const r = new Set(Object.keys(He(s, { [Rt]: t }))), a = (h) => h in s.inputs && !r.has(h), c = Object.fromEntries(Object.entries(n.params).filter(([h]) => !a(h)));
   t === o.min ? delete c[Rt] : c[Rt] = t;
   const d = [], u = i.plan.wires.filter((h) => h.to[0] === e && a(h.to[1]));
   return u.length && d.push(new _t(u, [])), d.push(new _n(e, { params: c, neg: (n.neg ?? []).filter((h) => !a(h)) })), new Zt(d, t > os(s, n.params) ? l("Add input") : l("Remove input"));
 }
-class Qc {
+class ed {
   constructor(e) {
     this.patch = e, this.label = "Planeinstellungen", this.before = {};
   }
@@ -3423,67 +3427,67 @@ function ca(i, e) {
 function da(i) {
   return !!i && i.inputs.IN === "DATA" && "service" in i.params && "entity_id" in i.params;
 }
-function ed(i, e) {
+function td(i, e) {
   return i.filter((t) => ca(t, K(e, t))).length;
 }
-const ha = "COLOR", Ln = "RGBWW", mi = ["R", "G", "B"], td = { R: "RO", G: "GO", B: "BO" }, nd = 255, sd = [207, 227, 255], id = [255, 217, 160];
-function od(i) {
-  const [e, t, n, s, o, r] = i, a = [e, t, n].map((c, d) => Math.min(255, c + s * sd[d] / 255 + o * id[d] / 255) * (r / 100));
+const ha = "COLOR", Ln = "RGBWW", mi = ["R", "G", "B"], nd = { R: "RO", G: "GO", B: "BO" }, sd = 255, id = [207, 227, 255], od = [255, 217, 160];
+function rd(i) {
+  const [e, t, n, s, o, r] = i, a = [e, t, n].map((c, d) => Math.min(255, c + s * id[d] / 255 + o * od[d] / 255) * (r / 100));
   return In(a);
 }
-const it = {
+const ot = {
   type: ha,
   channels: mi,
-  outputs: td,
+  outputs: nd,
   max: { R: 255, G: 255, B: 255 },
   defaults: { R: 255, G: 255, B: 255 },
   swatch: (i) => In(i),
   label: (i) => In(i)
-}, rd = {
+}, ad = {
   type: Ln,
   channels: ["R", "G", "B", "CW", "WW", "BRI"],
   outputs: { R: "RO", G: "GO", B: "BO", CW: "CWO", WW: "WWO", BRI: "BRIO" },
   max: { R: 255, G: 255, B: 255, CW: 255, WW: 255, BRI: 100 },
   defaults: { R: 255, G: 255, B: 255, CW: 0, WW: 0, BRI: 100 },
-  swatch: od,
+  swatch: rd,
   label: (i) => `${i[5]} %`
-}, ad = { [ha]: it, [Ln]: rd };
+}, ld = { [ha]: ot, [Ln]: ad };
 function mt(i) {
-  return ad[i];
+  return ld[i];
 }
-function ld(i) {
+function cd(i) {
   return It(i, 255);
 }
 function It(i, e) {
   return typeof i != "number" || Number.isNaN(i) ? null : Math.round(Math.min(e, Math.max(0, i)));
 }
-function jn(i, e = it) {
+function jn(i, e = ot) {
   return e.max[i] ?? 255;
 }
 function In(i) {
-  return `#${i.map((e) => (ld(e) ?? 0).toString(16).padStart(2, "0")).join("")}`;
+  return `#${i.map((e) => (cd(e) ?? 0).toString(16).padStart(2, "0")).join("")}`;
 }
 function yi(i) {
   let e = i.trim().replace(/^#/, "");
   return /^[0-9a-f]{3}$/i.test(e) && (e = e.replace(/./g, (t) => t + t)), /^[0-9a-f]{6}$/i.test(e) ? [0, 2, 4].map((t) => parseInt(e.slice(t, t + 2), 16)) : null;
 }
-function cd(i, e, t = /* @__PURE__ */ new Set(), n = it) {
+function dd(i, e, t = /* @__PURE__ */ new Set(), n = ot) {
   return n.channels.map((s) => {
     if (t.has(s)) return null;
     const o = s in i.params ? i.params[s] : (e == null ? void 0 : e.input_defaults[s]) ?? n.defaults[s];
     return It(o, jn(s, n));
   });
 }
-function dd(i, e = it) {
+function hd(i, e = ot) {
   return e.channels.map((t) => It(i(e.outputs[t]), jn(t, e)));
 }
 function ua(i, e) {
   return i.length === e.channels.length && i.every((t) => t !== null);
 }
-function fs(i, e = it) {
+function fs(i, e = ot) {
   return ua(i, e) ? e.swatch(i) : null;
 }
-function gi(i, e = it) {
+function gi(i, e = ot) {
   return ua(i, e) ? e.label(i) : null;
 }
 function pa(i) {
@@ -3500,26 +3504,26 @@ function ma(i) {
   const { h: e } = we(i), t = li(i), n = Math.round(pt * t.scale), s = Math.min(n, e - _e - 12);
   return { x: Math.round(t.x - n / 2), y: Math.round(t.y - s / 2), w: n, h: s };
 }
-function hd(i, e = nd, t = 255) {
+function ud(i, e = sd, t = 255) {
   const n = typeof i == "string" ? i.trim() : "";
   if (!n) return It(e, t);
   const s = Ut(n);
   return s === null ? null : It(s, t);
 }
-function ud(i, e, t = {}, n = {}, s = it) {
+function pd(i, e, t = {}, n = {}, s = ot) {
   return s.channels.map((o) => {
     const r = jn(o, s);
     if (e.has(o)) return It(t[o], r);
     const a = n[o];
-    return hd(i[o], typeof a == "number" ? a : s.defaults[o], r);
+    return ud(i[o], typeof a == "number" ? a : s.defaults[o], r);
   });
 }
-function vi(i, e, t, n, s = it) {
+function vi(i, e, t, n, s = ot) {
   if (e.has(t)) return i;
   const o = It(n, jn(t, s));
   return o === null ? i : { ...i, [t]: String(o) };
 }
-function pd(i, e, t, n, s = it) {
+function fd(i, e, t, n, s = ot) {
   if (e.has(t)) return i;
   const o = Ut(n);
   return o === null ? { ...i, [t]: n } : vi(i, e, t, o, s);
@@ -3534,7 +3538,7 @@ const be = 8, Yt = 3.5;
 function ya(i) {
   return `M0 ${_e}V${be}a${be} ${be} 0 0 1 ${be} -${be}H${i - be}a${be} ${be} 0 0 1 ${be} ${be}V${_e}Z`;
 }
-function fd(i, e, t) {
+function md(i, e, t) {
   const n = t - Nr + 2, s = (o, r, a, c) => L`
     <g class="vbtn" data-inputs=${r} transform="translate(${o} ${n})">
       <title>${c}</title>
@@ -3551,7 +3555,7 @@ function ga(i, e, t, n = !1, s = 0, o = 0, r = e) {
     ${e ? L`<text x=${a + i.w / 2} y=${c + i.h - 4} style="fill:${fa(e)}">${r ?? e}</text>` : n ? L`<path d="M${a + 4} ${c + 4}L${a + i.w - 4} ${c + i.h - 4}M${a + i.w - 4} ${c + 4}L${a + 4} ${c + i.h - 4}"></path>` : L`<text class="q" x=${a + i.w / 2} y=${c + i.h / 2 + 4}>?</text>`}
   </g>`;
 }
-function md(i, e) {
+function yd(i, e) {
   return e.type !== Ln ? l("Color {hex}", { hex: fs(i, e) ?? "" }) : l("Light: RGB {hex}, cold white {cw}, warm white {ww}, brightness {bri} %", {
     hex: pa(i) ?? "",
     cw: i[3] ?? "",
@@ -3559,11 +3563,11 @@ function md(i, e) {
     bri: i[5] ?? ""
   });
 }
-function yd(i, e, t, n) {
-  const s = new Set(n.channels.filter((c) => !t.has(c))), o = cd(i, e, s, n), r = fs(o, n), a = r ? md(o, n) : l("Color from wired inputs (shown online)");
+function gd(i, e, t, n) {
+  const s = new Set(n.channels.filter((c) => !t.has(c))), o = dd(i, e, s, n), r = fs(o, n), a = r ? yd(o, n) : l("Color from wired inputs (shown online)");
   return ga(ma(e), r, a, !1, 0, 0, gi(o, n));
 }
-function gd(i, e) {
+function vd(i, e) {
   const { w: t, h: n } = Ir(i.params, i.comment), s = i.comment ? zr(i.comment, t) : [l("Note – double-click to edit")];
   return L`
     <g class="block note ${e ? "selected" : ""} ${i.comment ? "" : "empty-note"}" data-id=${i.id} transform="translate(${i.x} ${i.y})">
@@ -3595,7 +3599,7 @@ function ba(i, e, t, n) {
     <path d=${n ? "M6 4l4 4-4 4" : "M4 6l4 4 4-4"}></path>
   </g>`;
 }
-function vd(i, e, t) {
+function bd(i, e, t) {
   const n = e.box, { w: s, h: o } = n, r = e.symbol || l("Area"), a = (c) => {
     var p;
     const d = (c.dir === "in" ? e.inputs : e.outputs)[c.name], u = ((p = n.labels) == null ? void 0 : p[c.name]) ?? c.name, h = c.dir === "out";
@@ -3620,7 +3624,7 @@ function vd(i, e, t) {
       ${n.ports.map(a)}
     </g>`;
 }
-function bd(i, e, t, n) {
+function xd(i, e, t, n) {
   const { w: s, h: o } = we(e, i.params), r = Object.keys(e.inputs).length > 0, a = o / 2, c = 16, d = r ? s - c - 4 : 4, u = `M${d} ${a - 9} L${d + c} ${a} L${d} ${a + 9} Z`, h = r ? `M0 ${a} H${d}` : `M${d + c} ${a} H${s}`, p = `M${d} ${a - 11} V${a + 11}`, [m, g] = Object.entries(r ? e.inputs : e.outputs)[0], f = r ? 0 : s, b = String(i.params.name ?? "") || "?";
   return L`
     <g class="block ref ${t ? "selected" : ""}" data-id=${i.id} transform="translate(${i.x} ${i.y})">
@@ -3643,11 +3647,11 @@ ${l("Double-click: rename · click target: jump")}</title>
 }
 function To(i, e, t, n = /* @__PURE__ */ new Set(), s) {
   var w;
-  if (i.type === gt) return gd(i, t);
+  if (i.type === gt) return vd(i, t);
   if (i.type === ie) return va(i, t);
-  if ((e == null ? void 0 : e.category) === "ref") return bd(i, e, t, s);
-  if ((w = e == null ? void 0 : e.box) != null && w.collapsed) return vd(i, e, t);
-  const { w: o, h: r } = we(e, i.params), a = (e == null ? void 0 : e.color) ?? "#9e9e9e", c = Object.entries(je(e, i.params)), d = Object.entries((e == null ? void 0 : e.outputs) ?? {}), u = new Set(i.neg ?? []), h = ca(i, e), p = da(e), m = h ? l(p ? "no action" : "no entity") : Dr(i), g = l(p ? "No action set yet – double-click to set one" : "No entity chosen yet – double-click to pick one"), f = e ? `${e.title} (${i.type})
+  if ((e == null ? void 0 : e.category) === "ref") return xd(i, e, t, s);
+  if ((w = e == null ? void 0 : e.box) != null && w.collapsed) return bd(i, e, t);
+  const { w: o, h: r } = we(e, i.params), a = (e == null ? void 0 : e.color) ?? "#9e9e9e", c = Object.entries(He(e, i.params)), d = Object.entries((e == null ? void 0 : e.outputs) ?? {}), u = new Set(i.neg ?? []), h = ca(i, e), p = da(e), m = h ? l(p ? "no action" : "no entity") : Dr(i), g = l(p ? "No action set yet – double-click to set one" : "No entity chosen yet – double-click to pick one"), f = e ? `${e.title} (${i.type})
 ${e.desc}${h ? `
 ${g}` : ""}` : l("Unknown type {type}", { type: i.type }), b = ($) => _e + $ * xe + xe / 2, y = jr(i.comment), x = r + (m ? 26 : 13);
   return L`
@@ -3659,13 +3663,13 @@ ${g}` : ""}` : l("Unknown type {type}", { type: i.type }), b = ($) => _e + $ * x
       <rect class="body" width=${o} height=${r} rx=${be}></rect>
       <path class="header" d=${ya(o)} fill=${a}></path>
       <text class="symbol" x=${o / 2} y="14.5">${(e == null ? void 0 : e.symbol) ?? i.type}</text>
-      ${e && mt(i.type) ? yd(i, e, n, mt(i.type)) : ""}
+      ${e && mt(i.type) ? gd(i, e, n, mt(i.type)) : ""}
       ${e && !mt(i.type) ? (() => {
     const $ = li(e);
     return Jr(i.type, $.x, $.y, a, $.scale);
   })() : ""}
       <text class="id" x="2" y="-5">${i.id}</text>
-      ${e != null && e.variadic ? fd(e.variadic, os(e, i.params), r) : ""}
+      ${e != null && e.variadic ? md(e.variadic, os(e, i.params), r) : ""}
       ${m ? L`<text class="sub" x=${o / 2} y=${r + 13}>${m}</text>` : ""}
       ${y.length ? L`<text class="comment" x=${o / 2} y=${x}>${y.map(
     ($, k) => L`<tspan x=${o / 2} dy=${k ? 12 : 0}>${$}</tspan>`
@@ -3705,43 +3709,43 @@ ${l("Double-click: negate")}` : ""}`}</title>
   )}
     </g>`;
 }
-const xd = 8;
+const wd = 8;
 function xa(i, e, t) {
   var n;
-  return (n = Object.entries(je(i, e)).find(([, s]) => fi(t, s))) == null ? void 0 : n[0];
+  return (n = Object.entries(He(i, e)).find(([, s]) => fi(t, s))) == null ? void 0 : n[0];
 }
-function wd(i, e, t) {
+function $d(i, e, t) {
   const n = t.trim().toLowerCase(), s = (o) => !n || o.type.toLowerCase().startsWith(n) || o.symbol.toLowerCase() === n ? 0 : o.title.toLowerCase().startsWith(n) ? 1 : `${o.type} ${o.symbol} ${o.title} ${o.desc}`.toLowerCase().includes(n) ? 2 : 3;
-  return i.filter((o) => o.type !== gt && o.type !== ie && xa(o, o.params, e) !== void 0).map((o, r) => ({ e: o, r: s(o), i: r })).filter((o) => o.r < 3).sort((o, r) => o.r - r.r || o.i - r.i).slice(0, xd).map((o) => o.e);
+  return i.filter((o) => o.type !== gt && o.type !== ie && xa(o, o.params, e) !== void 0).map((o, r) => ({ e: o, r: s(o), i: r })).filter((o) => o.r < 3).sort((o, r) => o.r - r.r || o.i - r.i).slice(0, wd).map((o) => o.e);
 }
-function $d(i, e, t, n, s, o) {
+function kd(i, e, t, n, s, o) {
   const r = ue({ ...i, x: 0, y: 0 }, e).find((u) => u.dir === "in" && u.name === t), a = Math.ceil((n.x + 3 * _) / _) * _;
   let c = n.y - r.y;
   const d = (u) => !o.some((h) => a < h.x + h.w + Z && h.x < a + s.w + Z && u < h.y + h.h + 2 * Z && h.y < u + s.h + 2 * Z);
   for (let u = 0; u < 50 && !d(c); u++) c += _;
   return { x: a, y: c };
 }
-const kd = 250, Sd = 30;
-class Md {
+const Sd = 250, Md = 30;
+class Ed {
   constructor() {
     this.last = -1 / 0, this.mouse = !1;
   }
   route(e) {
-    const t = (r) => e.deltaMode === 1 ? r * Sd : e.deltaMode === 2 ? r * 400 : r, n = t(e.deltaX), s = t(e.deltaY), o = e.timeStamp - this.last > kd;
-    return this.last = e.timeStamp, e.ctrlKey || e.metaKey ? { kind: "zoom", dy: s } : e.shiftKey ? { kind: "pan", dx: -(n || s), dy: 0 } : (o && (this.mouse = Ed(e)), this.mouse ? { kind: "zoom", dy: s } : { kind: "pan", dx: -n, dy: -s });
+    const t = (r) => e.deltaMode === 1 ? r * Md : e.deltaMode === 2 ? r * 400 : r, n = t(e.deltaX), s = t(e.deltaY), o = e.timeStamp - this.last > Sd;
+    return this.last = e.timeStamp, e.ctrlKey || e.metaKey ? { kind: "zoom", dy: s } : e.shiftKey ? { kind: "pan", dx: -(n || s), dy: 0 } : (o && (this.mouse = Ad(e)), this.mouse ? { kind: "zoom", dy: s } : { kind: "pan", dx: -n, dy: -s });
   }
 }
-function Ed(i) {
+function Ad(i) {
   if (i.deltaMode !== 0) return !0;
   if (i.deltaX !== 0) return !1;
   const e = i.wheelDeltaY;
   return e ? Math.abs(e) % 120 === 0 : Number.isInteger(i.deltaY) && Math.abs(i.deltaY) >= 50;
 }
-function Ad(i) {
+function Od(i) {
   const e = i.cpu_pct;
   return `${e >= 1 ? e.toFixed(1) : e >= 0.01 ? e.toFixed(3) : e > 0 ? "<0.01" : "0"} % CPU`;
 }
-function Od(i) {
+function _d(i) {
   return [
     "Rechenzeit dieses Plans (letzte Minute, Anteil eines CPU-Kerns)",
     `${i.runs_per_min} Auswertungen/min, ${i.ms_per_min} ms/min`,
@@ -3807,9 +3811,9 @@ function Qt(i, e) {
     const t = Math.abs(i), n = t >= 100 ? 1 : t >= 1 ? 2 : 3;
     return String(Number(i.toFixed(n)));
   }
-  return wa(typeof i == "string" ? `"${i}"` : JSON.stringify(i), _d);
+  return wa(typeof i == "string" ? `"${i}"` : JSON.stringify(i), Cd);
 }
-const _d = 24;
+const Cd = 24;
 function wa(i, e) {
   return i.length > e ? `${i.slice(0, e - 1)}…` : i;
 }
@@ -3831,11 +3835,11 @@ function Po(i, e) {
   const n = Number(t.replace(",", "."));
   return Number.isFinite(n) ? e === "INT" ? Math.round(n) : n : null;
 }
-function Cd(i, e) {
+function Td(i, e) {
   const t = typeof i == "boolean" ? Number(i) : typeof i == "number" ? i : Number(i);
   return Number.isFinite(t) ? Math.min(e - 1, Math.max(0, Math.round(t))) : 0;
 }
-function Td(i, e, t = []) {
+function Pd(i, e, t = []) {
   const n = `${e}/`, s = new ms(), o = (a, c) => {
     for (const [d, u] of a) d.startsWith(n) && c.set(d.slice(n.length), u);
   };
@@ -3856,7 +3860,7 @@ function Td(i, e, t = []) {
   }
   return s.skew = i.skew, s.frozenNow = i.frozenNow, s.status = i.status, s.error = i.error, s.load = i.load, s.version = i.version, s;
 }
-const Pd = {
+const Nd = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   undo: "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
@@ -3890,19 +3894,19 @@ const Pd = {
 };
 function Q(i, e = 18) {
   return L`<svg class="icon" width=${e} height=${e} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${Pd[i] ?? ""}></path></svg>`;
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${Nd[i] ?? ""}></path></svg>`;
 }
 const No = [
   { id: "1 h", s: 3600 },
   { id: "6 h", s: 6 * 3600 },
   { id: "24 h", s: 24 * 3600 },
   { id: "7 d", s: 168 * 3600 }
-], $a = [5, 20, 60, 180], Nd = 20;
-function Rd(i) {
+], $a = [5, 20, 60, 180], Rd = 20;
+function Bd(i) {
   const e = Number(i);
-  return $a.includes(e) ? e : Nd;
+  return $a.includes(e) ? e : Rd;
 }
-function Bd(i, e) {
+function zd(i, e) {
   let t = 0, n = i.length - 1, s = -1;
   for (; t <= n; ) {
     const o = t + n >> 1;
@@ -3910,15 +3914,15 @@ function Bd(i, e) {
   }
   return s;
 }
-function zd(i, e) {
+function Ld(i, e) {
   if (!i) return;
-  const t = Bd(i, e);
+  const t = zd(i, e);
   return t < 0 ? void 0 : i[t][1];
 }
 function Ro(i, e) {
   const t = new ms();
   for (const [n, s] of Object.entries(i.series)) {
-    const o = zd(s, e);
+    const o = Ld(s, e);
     o !== void 0 && t.values.set(n, o);
   }
   for (const [n, s] of Object.entries(i.status)) t.blocks.set(n, s);
@@ -3927,29 +3931,29 @@ function Ro(i, e) {
 function ka(i) {
   return !!(i != null && i.length) && i.every(([, e]) => e === null || typeof e == "number" || typeof e == "boolean");
 }
-function Ld(i) {
+function Id(i) {
   return !!(i != null && i.some(([, e]) => typeof e == "boolean")) && i.every(([, e]) => e === null || typeof e == "boolean");
 }
-const bi = /^(IN_|REF_IN|FORECAST)/, Id = /^(OUT_|NET_)/, Dd = 6;
-function jd(i, e) {
+const bi = /^(IN_|REF_IN|FORECAST)/, Dd = /^(OUT_|NET_)/, jd = 6;
+function Hd(i, e) {
   const t = [];
   for (const n of i.blocks)
     if (bi.test(n.type))
       for (const s of Object.keys(e.series)) s.startsWith(`${n.id}.`) && t.push(s);
-  for (const n of i.blocks) Id.test(n.type) && t.push(`${n.id}.IN`);
-  return t.filter((n) => ka(e.series[n])).slice(0, Dd);
+  for (const n of i.blocks) Dd.test(n.type) && t.push(`${n.id}.IN`);
+  return t.filter((n) => ka(e.series[n])).slice(0, jd);
 }
-function Hd(i, e, t, n) {
+function Ud(i, e, t, n) {
   if (n === "in") {
     const s = i.wires.find((o) => o.to[0] === e && o.to[1] === t);
     if (s) return `${s.from[0]}.${s.from[1]}`;
   }
   return `${e}.${t}`;
 }
-function Ud(i, e) {
+function Fd(i, e) {
   return i.includes(e) ? i.filter((t) => t !== e) : [...i, e];
 }
-function Fd(i, e) {
+function Wd(i, e) {
   const t = /* @__PURE__ */ new Set([i.t0, i.t1]);
   for (const o of e) for (const [r] of i.series[o] ?? []) r >= i.t0 && r <= i.t1 && t.add(r);
   const n = [...t].sort((o, r) => o - r), s = e.map((o) => {
@@ -3962,9 +3966,9 @@ function Fd(i, e) {
     }
     return a;
   });
-  return { x: n, ys: s, bool: e.map((o) => Ld(i.series[o])) };
+  return { x: n, ys: s, bool: e.map((o) => Id(i.series[o])) };
 }
-function Wd(i, e, t) {
+function Vd(i, e, t) {
   const n = (r) => new Date(r * 1e3), s = new Intl.DateTimeFormat(t, { hour: "2-digit", minute: "2-digit" }), o = new Intl.DateTimeFormat(t, { day: "numeric", month: "numeric" });
   return e > 2 * 86400 ? i.map((r) => o.format(n(r))) : i.map((r, a) => {
     const c = n(r), d = c.getHours() === 0 && c.getMinutes() === 0;
@@ -3972,18 +3976,18 @@ function Wd(i, e, t) {
 ${o.format(c)}` : s.format(c);
   });
 }
-function Vd(i, e) {
+function Kd(i, e) {
   var t, n;
   return ((t = i.write_counts) == null ? void 0 : t[e]) ?? ((n = i.writes[e]) == null ? void 0 : n.length) ?? 0;
 }
-const Kd = ["constant", "step", "ramp", "sine", "pulse"], qd = ["constant", "step", "pulse"], Sa = 86400, an = 31 * Sa, Ls = 1e-6, Dt = {
+const qd = ["constant", "step", "ramp", "sine", "pulse"], Gd = ["constant", "step", "pulse"], Sa = 86400, an = 31 * Sa, Ls = 1e-6, Dt = {
   constant: { value: 0 },
   step: { from: 0, to: 1, at: 3600 },
   ramp: { from: 0, to: 1, start: 0, duration: 3600 },
   sine: { offset: 0, amplitude: 1, period: Sa, phase: 0 },
   pulse: { low: 0, high: 1, period: 3600, width: 600 }
 }, xi = /* @__PURE__ */ new Set(["value", "from", "to", "low", "high", "offset", "amplitude"]);
-function Gd(i) {
+function Xd(i) {
   return xi.has(i) ? "" : i === "phase" ? "°" : "s";
 }
 function Ma(i) {
@@ -3995,7 +3999,7 @@ function Ma(i) {
     pulse: l("Pulse")
   }[i] ?? i;
 }
-function Xd(i) {
+function Jd(i) {
   return {
     value: l("Value"),
     from: l("From"),
@@ -4013,9 +4017,9 @@ function Xd(i) {
   }[i] ?? i;
 }
 function ys(i) {
-  return i === "BOOL" ? qd : i === "REAL" || i === "INT" ? Kd : [];
+  return i === "BOOL" ? Gd : i === "REAL" || i === "INT" ? qd : [];
 }
-function Jd(i, e, t) {
+function Zd(i, e, t) {
   const n = { kind: i };
   for (const [s, o] of Object.entries(Dt[i])) {
     const r = t == null ? void 0 : t[s];
@@ -4023,7 +4027,7 @@ function Jd(i, e, t) {
   }
   return n;
 }
-function Zd(i, e) {
+function Yd(i, e) {
   var n;
   const t = [];
   for (const s of i.blocks) {
@@ -4044,7 +4048,7 @@ const wi = (i, e) => {
   const t = i[e] ?? ((n = Dt[i.kind]) == null ? void 0 : n[e]) ?? 0;
   return typeof t == "boolean" ? t ? 1 : 0 : Number(t);
 };
-function Yd(i, e, t = "REAL") {
+function Qd(i, e, t = "REAL") {
   const n = (o) => wi(i, o);
   let s;
   switch (i.kind) {
@@ -4069,10 +4073,10 @@ function Yd(i, e, t = "REAL") {
   }
   return t === "BOOL" ? s >= 0.5 : t === "INT" ? Math.round(s) : Math.round(s * 1e6) / 1e6;
 }
-function Qd(i, e, t, n = 120) {
+function eh(i, e, t, n = 120) {
   const s = [];
   for (let o = 0; o <= n; o++) {
-    const r = t * o / n, a = Yd(i, r, e);
+    const r = t * o / n, a = Qd(i, r, e);
     s.push([r, typeof a == "boolean" ? Number(a) : a]);
   }
   return s;
@@ -4082,7 +4086,7 @@ function Is(i) {
   let t = 3600;
   return i.kind === "sine" || i.kind === "pulse" ? t = 2 * e("period") : i.kind === "step" ? t = 2 * Math.max(e("at"), 1) : i.kind === "ramp" && (t = e("start") + e("duration") * 1.5 + 1), Math.min(an, Math.max(60, t || 3600));
 }
-function eh(i, e, t) {
+function th(i, e, t) {
   if (!i.length) return "";
   const n = i.map((h) => h[0]), s = i.map((h) => h[1]), o = Math.min(...n), r = Math.max(...n) - o || 1, a = Math.min(...s), c = Math.max(...s), d = 2, u = (h) => c === a ? t / 2 : d + (c - h) / (c - a) * (t - 2 * d);
   return i.map((h, p) => `${p ? "L" : "M"}${((h[0] - o) / r * e).toFixed(1)},${u(h[1]).toFixed(1)}`).join("");
@@ -4098,9 +4102,9 @@ function Ea(i, e, t) {
     const a = Ut(r ?? "");
     a === null ? s[o] = l("A number is needed") : n[o] = a;
   }
-  return { spec: n, errors: { ...th(n, e), ...s } };
+  return { spec: n, errors: { ...nh(n, e), ...s } };
 }
-function th(i, e) {
+function nh(i, e) {
   const t = {};
   ys(e).includes(i.kind) || (t.kind = l("Not available for this input"));
   const n = (s) => wi(i, s);
@@ -4117,7 +4121,7 @@ function Aa(i) {
   }
   return e;
 }
-function nh(i) {
+function sh(i) {
   const e = (t) => {
     var n;
     return String(i[t] ?? ((n = Dt[i.kind]) == null ? void 0 : n[t]) ?? "");
@@ -4135,13 +4139,13 @@ function nh(i) {
       return l("Constant {value}", { value: e("value") });
   }
 }
-function sh(i, e) {
+function ih(i, e) {
   const t = {};
   for (const n of /* @__PURE__ */ new Set([...Object.keys(i), ...Object.keys(e)]))
     JSON.stringify(i[n] ?? null) !== JSON.stringify(e[n] ?? null) && (t[n] = e[n] ?? null);
   return t;
 }
-class ih {
+class oh {
   constructor(e) {
     this.signals = e, this.label = l("Test signals");
   }
@@ -4163,15 +4167,15 @@ function Ds(i) {
   const e = new Date(i * 1e3), t = (n) => String(n).padStart(2, "0");
   return `${e.getFullYear()}-${t(e.getMonth() + 1)}-${t(e.getDate())}T${t(e.getHours())}:${t(e.getMinutes())}`;
 }
-function oh(i) {
+function rh(i) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(i)) return null;
   const e = new Date(i).getTime();
   return Number.isFinite(e) ? Math.floor(e / 1e3) : null;
 }
-function rh(i, e) {
+function ah(i, e) {
   return i === null ? l("Choose a date and time") : i >= e ? l("The start must be in the past") : i < e - an ? l("The start can be at most 31 days back") : "";
 }
-function ah(i, e) {
+function lh(i, e) {
   const t = {};
   for (const n of i) {
     const s = e[n.id];
@@ -4179,7 +4183,7 @@ function ah(i, e) {
   }
   return t;
 }
-function lh(i, e, t) {
+function ch(i, e, t) {
   if (!e) return { kind: "", raw: {} };
   const n = { kind: e };
   for (const [s, o] of Object.entries(i.raw)) {
@@ -4187,7 +4191,7 @@ function lh(i, e, t) {
     const r = typeof o == "boolean" ? o : Ut(o);
     r !== null && (n[s] = r);
   }
-  return { kind: e, raw: Aa(Jd(e, t, n)) };
+  return { kind: e, raw: Aa(Zd(e, t, n)) };
 }
 function zo(i, e) {
   const t = {}, n = {};
@@ -4199,28 +4203,28 @@ function zo(i, e) {
   }
   return { signals: t, errors: n };
 }
-const ch = [1, 10, 60, 600], dh = [
+const dh = [1, 10, 60, 600], hh = [
   { label: "+10 min", s: 600 },
   { label: "+1 h", s: 3600 },
   { label: "+1 d", s: 86400 }
 ];
-function hh(i) {
+function uh(i) {
   return i.target === null || i.target <= i.now ? "" : `+${Bt(i.target - i.now)}`;
 }
-function uh(i) {
+function ph(i) {
   return !i.done && (i.target ?? i.now) < i.t1;
 }
-const ph = 6e4;
-function fh(i, e) {
+const fh = 6e4;
+function mh(i, e) {
   return !!i && i.session !== "" && i.ended === null && e;
 }
 function Qs(i) {
   return !!i && bi.test(i);
 }
-function mh(i, e, t, n) {
+function yh(i, e, t, n) {
   return Qs(i) && t === "OUT" && n !== null ? { action: "set_input", block_id: e, value: n } : n === null ? { action: "release", block_id: e, port: t } : { action: "force", block_id: e, port: t, value: n };
 }
-class yh {
+class gh {
   constructor() {
     this.live = new ms(), this.info = null, this.session = "", this.missing = [], this.assumed = {}, this.ended = null, this.historyEnd = null;
   }
@@ -4266,7 +4270,7 @@ function Lo(i) {
   const e = new Date(i * 1e3), t = (n) => String(n).padStart(2, "0");
   return `${e.getFullYear()}-${t(e.getMonth() + 1)}-${t(e.getDate())} ${t(e.getHours())}:${t(e.getMinutes())}:${t(e.getSeconds())}`;
 }
-function gh(i) {
+function vh(i) {
   try {
     const e = JSON.parse(i ?? "");
     if (e && (e.from === "now" || e.from === "history"))
@@ -4280,18 +4284,18 @@ function gh(i) {
   }
   return { from: "now", at: "", states: "fresh", scenario: "" };
 }
-function vh(i, e) {
+function bh(i, e) {
   return i.from === "now" && i.states === "live" && e ? "live" : "fresh";
 }
-function bh(i, e) {
+function xh(i, e) {
   if (i.from === "now") return { start: "now" };
-  const t = oh(i.at), n = rh(t, e);
+  const t = rh(i.at), n = ah(t, e);
   return n ? { error: n } : { start: { at: t } };
 }
-var xh = Object.defineProperty, Re = (i, e, t, n) => {
+var wh = Object.defineProperty, Re = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && xh(e, t, s), s;
+  return s && wh(e, t, s), s;
 };
 const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = class Ai extends Oe {
   constructor() {
@@ -4370,7 +4374,7 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
       this.autoFit = !1, e.preventDefault();
       const t = this.wheelRouter.route(e);
       t.kind === "zoom" ? this.editor.wheel(this.local(e), t.dy) : this.editor.panBy(t.dx, t.dy);
-    }, this.wheelRouter = new Md(), this.onDragOver = (e) => {
+    }, this.wheelRouter = new Ed(), this.onDragOver = (e) => {
       var t, n;
       this.live || ((t = e.dataTransfer) != null && t.types.includes(ei) || (n = e.dataTransfer) != null && n.types.includes(ti)) && (e.preventDefault(), e.dataTransfer.dropEffect = "copy");
     }, this.onDrop = (e) => {
@@ -4503,14 +4507,14 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
   }
   /** BOOL constants toggle on click, numeric ones open an inline input over the label. */
   startConstEdit(e, t) {
-    const n = this.editor, s = Xc(n.model, e, t);
+    const n = this.editor, s = Jc(n.model, e, t);
     if (s) {
       if (s.type === "BOOL") {
         n.setConstant(e, t, !s.value) && this.requestTune(e);
         return;
       }
       if (s.type === "TEXT" || s.type === "DATA") return this.requestEdit(e);
-      this.constEdit = { id: e, port: t, text: lt(s.value), error: !1 }, this.updateComplete.then(() => {
+      this.constEdit = { id: e, port: t, text: ct(s.value), error: !1 }, this.updateComplete.then(() => {
         const o = this.renderRoot.querySelector(".const-edit");
         o == null || o.focus(), o == null || o.select();
       });
@@ -4591,7 +4595,7 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
       var f;
       return (f = this.renderRoot.querySelector(".quick-add input")) == null ? void 0 : f.focus();
     }));
-    const c = wd([...e.model.catalog.values()], r, this.qaText), d = Math.min(this.qaIndex, c.length - 1), u = (f) => {
+    const c = $d([...e.model.catalog.values()], r, this.qaText), d = Math.min(this.qaIndex, c.length - 1), u = (f) => {
       var b;
       f && (e.addAfter(f.type), e.quickAdd ? (b = this.renderRoot.querySelector(".quick-add input")) == null || b.focus() : this.focus());
     }, h = () => {
@@ -4700,7 +4704,7 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
    * CWO/WWO/BRIO) over the edit-mode one.
    */
   renderColorLive(e, t, n, s) {
-    const o = dd((a) => n.value(e.id, a), s), r = fs(o, s);
+    const o = hd((a) => n.value(e.id, a), s), r = fs(o, s);
     return L`<g class="color-live" pointer-events="none">
       ${ga(ma(t), r, "", !r, e.x, e.y, gi(o, s))}</g>`;
   }
@@ -4708,7 +4712,7 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
   renderSelLive(e, t, n, s) {
     const o = ue(e, t).filter((g) => g.dir === "in" && /^IN\d+$/.test(g.name));
     if (!o.length) return "";
-    const r = s.get(`${e.id}.K`), a = r ? n.value(r[0], r[1]) : e.params.K ?? t.input_defaults.K ?? 0, c = Cd(a, o.length), d = o[c], u = li(t), h = e.x + u.x - pt * u.scale / 2, p = e.y + u.y - sn * u.scale / 2, m = o.length > 1 ? 4 + 8 * c / (o.length - 1) : 4;
+    const r = s.get(`${e.id}.K`), a = r ? n.value(r[0], r[1]) : e.params.K ?? t.input_defaults.K ?? 0, c = Td(a, o.length), d = o[c], u = li(t), h = e.x + u.x - pt * u.scale / 2, p = e.y + u.y - sn * u.scale / 2, m = o.length > 1 ? 4 + 8 * c / (o.length - 1) : 4;
     return L`<g class="sel-live" pointer-events="none">
       <text x=${d.x + 8} y=${d.y + 3.5}>${d.name}</text>
       <circle cx=${d.x} cy=${d.y} r="4"></circle>
@@ -4732,7 +4736,7 @@ const ei = "application/x-yaac-block", ti = "application/x-yaac-snippet", Ai = c
     return n(e.from[0], e.from[1]) || n(e.to[0], e.to[1]);
   }
   renderWires(e) {
-    const t = this.editor, n = this.live, s = Gr(e.lines), o = e.lines.map((d, u) => ({ l: d, d: ac(d.pts, s[u]), gap: lc(d.pts, s[u]) })).filter((d) => d.d), r = new Set(e.junctions.map((d) => `${d.x},${d.y}`)), a = (d) => t.selection.has(d.from[0]) || t.selection.has(d.to[0]), c = e.lines.map((d, u) => ({ l: d, i: u, flow: a(d.wire) }));
+    const t = this.editor, n = this.live, s = Gr(e.lines), o = e.lines.map((d, u) => ({ l: d, d: lc(d.pts, s[u]), gap: cc(d.pts, s[u]) })).filter((d) => d.d), r = new Set(e.junctions.map((d) => `${d.x},${d.y}`)), a = (d) => t.selection.has(d.from[0]) || t.selection.has(d.to[0]), c = e.lines.map((d, u) => ({ l: d, i: u, flow: a(d.wire) }));
     return c.sort((d, u) => Number(d.flow) - Number(u.flow)), L`${Cs(
       c,
       ({ l: d }) => d.key,
@@ -4770,7 +4774,7 @@ ${l("Click: select · drag: branch · Alt+drag: move junction")}</title>
     var m, g;
     const e = this.editor;
     if (!e) return v``;
-    const t = e.viewport, n = e.dragOffset, s = e.marquee, o = Z * 2 * t.scale, r = e.selection.list().join(","), a = e.wireSelection.list().join(","), c = e.layout(), d = e.wirePreview, u = new Set(e.wires.map((f) => `${f.to[0]}.${f.to[1]}`)), h = _r(e.refs, e.model.plan), p = (f) => e.view.stand.has(f.id) ? /* @__PURE__ */ new Set() : new Set(Object.keys(je(K(e.model.catalog, f), f.params)).filter((b) => !u.has(`${f.id}.${b}`) && !this.fed.has(`${f.id}.${b}`)));
+    const t = e.viewport, n = e.dragOffset, s = e.marquee, o = Z * 2 * t.scale, r = e.selection.list().join(","), a = e.wireSelection.list().join(","), c = e.layout(), d = e.wirePreview, u = new Set(e.wires.map((f) => `${f.to[0]}.${f.to[1]}`)), h = _r(e.refs, e.model.plan), p = (f) => e.view.stand.has(f.id) ? /* @__PURE__ */ new Set() : new Set(Object.keys(He(K(e.model.catalog, f), f.params)).filter((b) => !u.has(`${f.id}.${b}`) && !this.fed.has(`${f.id}.${b}`)));
     return v`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}
@@ -5076,10 +5080,10 @@ Re([
   N()
 ], $e.prototype, "timerTick");
 customElements.define("yaac-canvas", $e);
-var wh = Object.defineProperty, Hn = (i, e, t, n) => {
+var $h = Object.defineProperty, Hn = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && wh(e, t, s), s;
+  return s && $h(e, t, s), s;
 };
 const ni = {
   user: "My blocks",
@@ -5098,7 +5102,7 @@ const ni = {
   random: "Random",
   code: "Code"
 };
-function $h(i, e = "") {
+function kh(i, e = "") {
   const t = e.trim().toLowerCase(), n = /* @__PURE__ */ new Map();
   for (const s of Object.keys(ni)) n.set(s, []);
   for (const s of i) {
@@ -5107,8 +5111,8 @@ function $h(i, e = "") {
   }
   return [...n].filter(([, s]) => s.length);
 }
-const kh = ["math_adv", "templates"];
-function Sh(i, e) {
+const Sh = ["math_adv", "templates"];
+function Mh(i, e) {
   const t = e.trim().toLowerCase(), n = i.filter((o) => !t || `${o.name} ${o.desc ?? ""}`.toLowerCase().includes(t)), s = (o, r) => o.name.localeCompare(r.name);
   return { templates: n.filter((o) => o.builtin).sort(s), own: n.filter((o) => !o.builtin) };
 }
@@ -5117,7 +5121,7 @@ function js(i, e, t) {
 }
 const Oi = class Oi extends Oe {
   constructor() {
-    super(...arguments), this.collapsed = new Set(kh), this.catalog = [], this.snippets = [], this.filter = "", this.closed = localStorage.getItem("yaac-lib") === "0";
+    super(...arguments), this.collapsed = new Set(Sh), this.catalog = [], this.snippets = [], this.filter = "", this.closed = localStorage.getItem("yaac-lib") === "0";
   }
   toggleOpen() {
     this.closed = !this.closed, localStorage.setItem("yaac-lib", this.closed ? "0" : "1");
@@ -5150,7 +5154,7 @@ ${l("{n} blocks – drag or click to insert", { n: e.blocks.length })}`}
     if (this.closed)
       return v`<button class="fold-btn" title=${l("Show blocks")} @click=${() => this.toggleOpen()}>»</button>
         <span class="vlabel" @click=${() => this.toggleOpen()}>${l("Blocks")}</span>`;
-    const e = $h(this.catalog, this.filter), { templates: t, own: n } = Sh(this.snippets, this.filter), s = js("templates", this.collapsed, this.filter);
+    const e = kh(this.catalog, this.filter), { templates: t, own: n } = Mh(this.snippets, this.filter), s = js("templates", this.collapsed, this.filter);
     return v`
       <div class="top"><label class="search">
         ${Q("search", 16)}
@@ -5179,7 +5183,7 @@ ${l("Double-click: edit block type")}` : ""}`}
                      @dragstart=${(c) => {
           c.dataTransfer.setData(ei, a.type), c.dataTransfer.effectAllowed = "copy";
         }}>
-                  <span class="sym" style="background:${a.color}">${us(a.type) ? cc(a.type) : sa(a)}</span>
+                  <span class="sym" style="background:${a.color}">${us(a.type) ? dc(a.type) : sa(a)}</span>
                   <span class="text"><span class="name">${a.title || a.type}</span><span class="type">${a.type}</span></span>
                 </div>`
       )}`
@@ -5246,7 +5250,7 @@ Hn([
   I({ type: Boolean, reflect: !0 })
 ], xt.prototype, "closed");
 customElements.define("yaac-library", xt);
-const Mh = ["number", "input_number"], Eh = [...Mh, "climate", "light"], Ah = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"], Oh = /* @__PURE__ */ new Set([
+const Eh = ["number", "input_number"], Ah = [...Eh, "climate", "light"], Oh = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"], _h = /* @__PURE__ */ new Set([
   "on",
   "off",
   "true",
@@ -5261,7 +5265,7 @@ const Mh = ["number", "input_number"], Eh = [...Mh, "climate", "light"], Ah = ["
   "clear",
   "active",
   "inactive"
-]), _h = [
+]), Ch = [
   "binary_sensor",
   "input_boolean",
   "switch",
@@ -5273,8 +5277,8 @@ const Mh = ["number", "input_number"], Eh = [...Mh, "climate", "light"], Ah = ["
   "device_tracker",
   "automation",
   "siren"
-], Ch = ["sensor", "number", "input_number", "counter"], Th = ["data", "detailedHourly", "detailedForecast", "wh_period", "watts"];
-function Ph(i) {
+], Th = ["sensor", "number", "input_number", "counter"], Ph = ["data", "detailedHourly", "detailedForecast", "wh_period", "watts"];
+function Nh(i) {
   if (Array.isArray(i)) {
     const e = i[0];
     return typeof e == "object" && e !== null && ("datetime" in e || "period_start" in e);
@@ -5288,16 +5292,16 @@ function Ph(i) {
 function Oa(i, e, t = "") {
   if (i.startsWith("weather.")) return !0;
   const n = (e == null ? void 0 : e.attributes) ?? {};
-  return (t ? [t] : Th).some((s) => Ph(n[s]));
+  return (t ? [t] : Ph).some((s) => Nh(n[s]));
 }
-function Nh(i, e) {
+function Rh(i, e) {
   const t = String(e.entity_id ?? ""), n = i[t];
   if (!t) return null;
   if (n && !Oa(t, n, String(e.attribute ?? ""))) return l("{id} has no hourly forecast (neither weather.* nor a forecast attribute such as data, detailedHourly or wh_period).", { id: t });
   const s = e.hours_back, o = s === void 0 || s === "" ? 24 : Number(s), r = String(e.field || "temperature");
   return !t.startsWith("weather.") || !n || !(o > 0) || e.history_entity || r in (n.attributes ?? {}) ? null : l("{id} provides “{field}” only as a forecast, not as a state: choose a history_entity for hours_back or set hours_back = 0.", { id: t, field: r });
 }
-function Rh(i, e = "entity_id") {
+function Bh(i, e = "entity_id") {
   var o, r;
   if (!(e in i.params)) return null;
   if (((o = i.meta[e]) == null ? void 0 : o.filter) === "forecast") return { dir: "in", type: "REAL", forecast: !0 };
@@ -5307,28 +5311,28 @@ function Rh(i, e = "entity_id") {
   const n = Object.values(i.outputs), s = Object.values(i.inputs);
   return !s.length && n.length ? { dir: "in", type: n[0] } : s.length ? { dir: "out", type: s[0] } : null;
 }
-function Bh(i, e, t) {
+function zh(i, e, t) {
   const n = i.split(".")[0];
   if (t.forecast) return Oa(i, e);
   if (t.domains) return t.domains.includes(n);
   if (t.dir === "out" && t.type === "DATA") return !0;
-  if (t.dir === "out") return (t.type === "BOOL" ? Ah : Eh).includes(n);
+  if (t.dir === "out") return (t.type === "BOOL" ? Oh : Ah).includes(n);
   const s = e.state, o = s === "unavailable" || s === "unknown";
-  return t.type === "BOOL" ? _h.includes(n) || Oh.has(s) : Ch.includes(n) && o || s.trim() !== "" && Number.isFinite(Number(s));
+  return t.type === "BOOL" ? Ch.includes(n) || _h.has(s) : Th.includes(n) && o || s.trim() !== "" && Number.isFinite(Number(s));
 }
-function zh(i, e, t = "", n = !1, s = 100) {
+function Lh(i, e, t = "", n = !1, s = 100) {
   var a, c;
   const o = t.toLowerCase().split(/\s+/).filter(Boolean), r = [];
   for (const d of Object.keys(i).sort()) {
     const u = i[d];
-    if (e && !n && !Bh(d, u, e)) continue;
+    if (e && !n && !zh(d, u, e)) continue;
     const h = String(((a = u.attributes) == null ? void 0 : a.friendly_name) ?? ""), p = `${d} ${h}`.toLowerCase();
     if (o.every((m) => p.includes(m)) && (r.push({ id: d, name: h, state: u.state, unit: String(((c = u.attributes) == null ? void 0 : c.unit_of_measurement) ?? "") }), r.length >= s))
       break;
   }
   return r;
 }
-function Lh(i, e) {
+function Ih(i, e) {
   var t;
   return Object.keys(((t = i[e]) == null ? void 0 : t.attributes) ?? {}).filter((n) => n !== "friendly_name").sort();
 }
@@ -5432,10 +5436,10 @@ const Ft = Ce`
     box-shadow: 0 12px 40px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); font-size: 13px; line-height: 1.45; }
   .confirm-card footer { padding: 12px 0 16px; border: none; }
 `, Io = "yaac-dialog-ghost";
-var Ih = Object.defineProperty, $i = (i, e, t, n) => {
+var Dh = Object.defineProperty, $i = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Ih(e, t, s), s;
+  return s && Dh(e, t, s), s;
 };
 class Ge extends Oe {
   constructor() {
@@ -5484,10 +5488,10 @@ $i([
 $i([
   N()
 ], Ge.prototype, "ghost");
-var Dh = Object.defineProperty, mn = (i, e, t, n) => {
+var jh = Object.defineProperty, mn = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Dh(e, t, s), s;
+  return s && jh(e, t, s), s;
 };
 const _i = class _i extends Oe {
   constructor() {
@@ -5502,7 +5506,7 @@ const _i = class _i extends Oe {
   }
   get options() {
     const e = this.value && this.states[this.value] && !this.typed ? "" : this.value;
-    return zh(this.states, this.entityRole, e, this.all, 100);
+    return Lh(this.states, this.entityRole, e, this.all, 100);
   }
   choose(e) {
     this.value = e, this.open = !1, this.typed = !1, this.dispatchEvent(new CustomEvent("change", { detail: { value: e } }));
@@ -5568,27 +5572,27 @@ _i.styles = Ce`
     .empty { padding: 10px; font-size: 12.5px; color: var(--yaac-muted); }
     .warn { margin-top: 4px; font-size: 12px; color: var(--yaac-real); }
   `;
-let et = _i;
+let tt = _i;
 mn([
   I()
-], et.prototype, "value");
+], tt.prototype, "value");
 mn([
   I({ attribute: !1 })
-], et.prototype, "states");
+], tt.prototype, "states");
 mn([
   I({ attribute: !1 })
-], et.prototype, "entityRole");
+], tt.prototype, "entityRole");
 mn([
   N()
-], et.prototype, "open");
+], tt.prototype, "open");
 mn([
   N()
-], et.prototype, "all");
+], tt.prototype, "all");
 mn([
   N()
-], et.prototype, "active");
-customElements.define("yaac-entity-picker", et);
-function jh(i, e, t) {
+], tt.prototype, "active");
+customElements.define("yaac-entity-picker", tt);
+function Hh(i, e, t) {
   const n = [...new Set(i.map((a) => a.trim()).filter(Boolean))], s = e.trim().toLocaleLowerCase();
   if (!t || !s) return n;
   const o = [], r = [];
@@ -5598,10 +5602,10 @@ function jh(i, e, t) {
   }
   return [...o, ...r];
 }
-var Hh = Object.defineProperty, yn = (i, e, t, n) => {
+var Uh = Object.defineProperty, yn = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Hh(e, t, s), s;
+  return s && Uh(e, t, s), s;
 };
 const Ci = class Ci extends Oe {
   constructor() {
@@ -5615,7 +5619,7 @@ const Ci = class Ci extends Oe {
     };
   }
   get shown() {
-    return jh(this.options, this.value, this.typed);
+    return Hh(this.options, this.value, this.typed);
   }
   emit() {
     this.dispatchEvent(new CustomEvent("change", { detail: { value: this.value } }));
@@ -5695,32 +5699,32 @@ Ci.styles = Ce`
     .opt b { font-weight: 700; }
     .empty { padding: 8px 10px; font-size: 12.5px; color: var(--yaac-muted); }
   `;
-let tt = Ci;
+let nt = Ci;
 yn([
   I()
-], tt.prototype, "value");
+], nt.prototype, "value");
 yn([
   I({ attribute: !1 })
-], tt.prototype, "options");
+], nt.prototype, "options");
 yn([
   I()
-], tt.prototype, "placeholder");
+], nt.prototype, "placeholder");
 yn([
   I()
-], tt.prototype, "inputClass");
+], nt.prototype, "inputClass");
 yn([
   N()
-], tt.prototype, "open");
+], nt.prototype, "open");
 yn([
   N()
-], tt.prototype, "active");
-customElements.define("yaac-combo", tt);
+], nt.prototype, "active");
+customElements.define("yaac-combo", nt);
 function Yn(i, e) {
   if (i.x0 === i.x1) return null;
   let t = i.y0 + (e - i.x0) * (i.y1 - i.y0) / (i.x1 - i.x0);
   return i.clamp && (t = Math.min(Math.max(t, Math.min(i.y0, i.y1)), Math.max(i.y0, i.y1))), t;
 }
-function Uh(i, e) {
+function Fh(i, e) {
   let t = Math.min(i.x0, i.x1), n = Math.max(i.x0, i.x1);
   e !== void 0 && Number.isFinite(e) && (t = Math.min(t, e), n = Math.max(n, e));
   const s = n - t || Math.abs(t) || 1, o = t - s * 0.25, r = n + s * 0.25, a = [o, r, i.x0, i.x1].map((h) => Yn(i, h)).filter((h) => h !== null);
@@ -5735,35 +5739,35 @@ function Do(i, e, t = 5) {
   for (let a = Math.ceil(i / o) * o; a <= e + o * 1e-9; a += o) r.push(Math.round(a / o) * o);
   return r;
 }
-var Fh = Object.defineProperty, ki = (i, e, t, n) => {
+var Wh = Object.defineProperty, ki = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Fh(e, t, s), s;
+  return s && Wh(e, t, s), s;
 };
-const Fe = 460, Je = 230, Ne = 44, rt = 12, At = 10, Ot = 26, Ti = class Ti extends Oe {
+const We = 460, Je = 230, Ne = 44, at = 12, At = 10, Ot = 26, Ti = class Ti extends Oe {
   constructor() {
     super(...arguments), this.hoverX = null;
   }
   render() {
     const e = this.cfg;
     if (!e || e.x0 === e.x1) return v`<div class="none">${l("IN_MIN and IN_MAX must differ.")}</div>`;
-    const t = Uh(e, this.live), n = (p) => Ne + (p - t.xmin) / (t.xmax - t.xmin) * (Fe - Ne - rt), s = (p) => At + (1 - (p - t.ymin) / (t.ymax - t.ymin)) * (Je - At - Ot), r = [t.xmin, Math.min(e.x0, e.x1), Math.max(e.x0, e.x1), t.xmax].map((p) => `${n(p)},${s(Yn(e, p))}`).join(" "), a = (p) => Qt(p, "REAL"), c = (p, m, g) => {
-      const f = g.length * 6.2 + 10, b = Math.min(Math.max(p + 8, Ne), Fe - rt - f), y = Math.max(m - 22, At);
+    const t = Fh(e, this.live), n = (p) => Ne + (p - t.xmin) / (t.xmax - t.xmin) * (We - Ne - at), s = (p) => At + (1 - (p - t.ymin) / (t.ymax - t.ymin)) * (Je - At - Ot), r = [t.xmin, Math.min(e.x0, e.x1), Math.max(e.x0, e.x1), t.xmax].map((p) => `${n(p)},${s(Yn(e, p))}`).join(" "), a = (p) => Qt(p, "REAL"), c = (p, m, g) => {
+      const f = g.length * 6.2 + 10, b = Math.min(Math.max(p + 8, Ne), We - at - f), y = Math.max(m - 22, At);
       return L`<g class="lbl"><rect x=${b} y=${y} width=${f} height="17" rx="5"></rect><text x=${b + 5} y=${y + 12.5}>${g}</text></g>`;
     }, d = this.hoverX, u = d === null ? null : Yn(e, d), h = this.live === void 0 ? null : Yn(e, this.live);
-    return v`<svg viewBox="0 0 ${Fe} ${Je}"
+    return v`<svg viewBox="0 0 ${We} ${Je}"
       @pointermove=${(p) => {
-      const m = p.currentTarget.getBoundingClientRect(), g = (p.clientX - m.left) / m.width * Fe;
-      this.hoverX = g < Ne || g > Fe - rt ? null : t.xmin + (g - Ne) / (Fe - Ne - rt) * (t.xmax - t.xmin);
+      const m = p.currentTarget.getBoundingClientRect(), g = (p.clientX - m.left) / m.width * We;
+      this.hoverX = g < Ne || g > We - at ? null : t.xmin + (g - Ne) / (We - Ne - at) * (t.xmax - t.xmin);
     }}
       @pointerleave=${() => this.hoverX = null}>
       ${Do(t.xmin, t.xmax, 6).map((p) => L`<line class="grid" x1=${n(p)} x2=${n(p)} y1=${At} y2=${Je - Ot}></line>
         <text class="tick" x=${n(p)} y=${Je - Ot + 14} text-anchor="middle">${a(p)}</text>`)}
-      ${Do(t.ymin, t.ymax, 5).map((p) => L`<line class="grid" x1=${Ne} x2=${Fe - rt} y1=${s(p)} y2=${s(p)}></line>
+      ${Do(t.ymin, t.ymax, 5).map((p) => L`<line class="grid" x1=${Ne} x2=${We - at} y1=${s(p)} y2=${s(p)}></line>
         <text class="tick" x=${Ne - 5} y=${s(p) + 3.5} text-anchor="end">${a(p)}</text>`)}
-      <line class="axis" x1=${Ne} x2=${Fe - rt} y1=${Je - Ot} y2=${Je - Ot}></line>
+      <line class="axis" x1=${Ne} x2=${We - at} y1=${Je - Ot} y2=${Je - Ot}></line>
       <line class="axis" x1=${Ne} x2=${Ne} y1=${At} y2=${Je - Ot}></line>
-      <text class="tick" x=${Fe - rt} y=${Je - 2} text-anchor="end">IN</text>
+      <text class="tick" x=${We - at} y=${Je - 2} text-anchor="end">IN</text>
       <text class="tick" x="4" y=${At + 8}>OUT</text>
       <polyline class="curve" points=${r}></polyline>
       <circle class="pt" cx=${n(e.x0)} cy=${s(e.y0)} r="4"></circle>
@@ -5771,7 +5775,7 @@ const Fe = 460, Je = 230, Ne = 44, rt = 12, At = 10, Ot = 26, Ti = class Ti exte
       ${h !== null && this.live !== void 0 ? L`<circle class="live" cx=${n(this.live)} cy=${s(h)} r="5.5"><title>${l("current")}</title></circle>
             ${d === null ? c(n(this.live), s(h), `IN ${a(this.live)} → ${a(h)}`) : ""}` : ""}
       ${d !== null && u !== null ? L`<line class="cross" x1=${n(d)} x2=${n(d)} y1=${At} y2=${Je - Ot}></line>
-            <line class="cross" x1=${Ne} x2=${Fe - rt} y1=${s(u)} y2=${s(u)}></line>
+            <line class="cross" x1=${Ne} x2=${We - at} y1=${s(u)} y2=${s(u)}></line>
             <circle class="hit" cx=${n(d)} cy=${s(u)} r="3.5"></circle>
             ${c(n(d), s(u), `${a(d)} → ${a(u)}`)}` : ""}
     </svg>`;
@@ -5803,23 +5807,23 @@ ki([
   N()
 ], dn.prototype, "hoverX");
 customElements.define("yaac-scale-chart", dn);
-function Wh(i) {
+function Vh(i) {
   return i.split(/[;\n]/).map((e) => e.trim()).filter(Boolean).map((e) => {
     const [t, n = ""] = e.split("=", 2), s = t.trim().split(/\s+/), o = s.pop() ?? "";
     return { days: s.join(" "), time: o, value: n.trim() };
   });
 }
 function Hs(i) {
-  return i.filter((e) => e.time.trim()).map((e) => ({ ...e, key: Vh(e.time) })).sort((e, t) => e.key - t.key).map((e) => `${e.days.trim() ? `${e.days.trim()} ` : ""}${e.time.trim()}=${e.value.trim() || "0"}`).join("; ");
+  return i.filter((e) => e.time.trim()).map((e) => ({ ...e, key: Kh(e.time) })).sort((e, t) => e.key - t.key).map((e) => `${e.days.trim() ? `${e.days.trim()} ` : ""}${e.time.trim()}=${e.value.trim() || "0"}`).join("; ");
 }
-function Vh(i) {
+function Kh(i) {
   const [e, t = "0"] = i.split(":"), n = Number(e) * 60 + Number(t);
   return Number.isFinite(n) ? n : 9999;
 }
 function ls(i) {
   return i === "BOOL" || i === "REAL" || i === "INT";
 }
-function Kh(i, e, t, n) {
+function qh(i, e, t, n) {
   var f;
   const s = i.block(e), o = s && i.catalog.get(s.type);
   if (!s || !(o != null && o.code) || !t.params) return { patch: t, remove: [], add: [] };
@@ -5847,10 +5851,10 @@ function Kh(i, e, t, n) {
   const g = p(t.hand ?? s.hand, (b, y) => ls(b) ? y : y.on ? { ...y, ha: !1 } : null);
   return g && (u.hand = g), { patch: u, remove: c, add: d };
 }
-var qh = Object.defineProperty, gs = (i, e, t, n) => {
+var Gh = Object.defineProperty, gs = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && qh(e, t, s), s;
+  return s && Gh(e, t, s), s;
 };
 const Pi = class Pi extends Oe {
   constructor() {
@@ -5910,10 +5914,10 @@ gs([
   N()
 ], jt.prototype, "failed");
 customElements.define("yaac-code-editor", jt);
-var Gh = Object.defineProperty, ce = (i, e, t, n) => {
+var Xh = Object.defineProperty, ce = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Gh(e, t, s), s;
+  return s && Xh(e, t, s), s;
 };
 const Gt = {
   time_ms: () => l("Time per run [ms]"),
@@ -5942,11 +5946,11 @@ const Gt = {
     const e = this.block.params, t = {};
     for (const o of this.fields) {
       const r = Object.prototype.hasOwnProperty.call(e, o.key), a = r ? e[o.key] : o.default;
-      o.kind === "bool" ? t[o.key] = !!a : o.kind === "json" ? t[o.key] = r ? go(a) : "" : o.kind === "optional" ? t[o.key] = a == null ? "" : o.type === "BOOL" ? String(!!a) : lt(a) : o.kind === "number" ? t[o.key] = r ? lt(a) : "" : t[o.key] = String(a ?? "");
+      o.kind === "bool" ? t[o.key] = !!a : o.kind === "json" ? t[o.key] = r ? go(a) : "" : o.kind === "optional" ? t[o.key] = a == null ? "" : o.type === "BOOL" ? String(!!a) : ct(a) : o.kind === "number" ? t[o.key] = r ? ct(a) : "" : t[o.key] = String(a ?? "");
     }
     this.raw = t;
     const n = this.fields.filter((o) => o.kind === "json" && Object.prototype.hasOwnProperty.call(e, o.key));
-    this.fields.some((o) => o.kind === "json") && pc().then(() => {
+    this.fields.some((o) => o.kind === "json") && fc().then(() => {
       const o = { ...this.raw };
       for (const r of n) o[r.key] === JSON.stringify(e[r.key]) && (o[r.key] = go(e[r.key]));
       this.raw = o;
@@ -5954,7 +5958,7 @@ const Gt = {
     }), this.comment = this.block.comment ?? "", this.blockId = this.block.id, this.expose = structuredClone(this.block.expose ?? {}), this.hand = structuredClone(this.block.hand ?? {}), this.retain = this.block.retain !== !1;
     const s = this.entry.code;
     if (s) {
-      this.code = String(e.code ?? this.entry.params.code ?? ""), this.portsBefore = vc("ports" in e ? e : this.entry.params, s.reserved), this.ports = this.portsBefore;
+      this.code = String(e.code ?? this.entry.params.code ?? ""), this.portsBefore = bc("ports" in e ? e : this.entry.params, s.reserved), this.ports = this.portsBefore;
       const o = Qr(s, e.limits);
       this.limits = Object.fromEntries(Object.entries(o).map(([r, a]) => [r, String(a)]));
       for (const r of this.portsBefore.in) r.name in e && (t[r.name] = this.rawConst(r, e[r.name]));
@@ -5980,7 +5984,7 @@ const Gt = {
     return this.entry.code ? new Set(this.ports.in.filter((e) => e.from !== void 0 && this.wired.has(e.from)).map((e) => e.name)) : this.wired;
   }
   rawConst(e, t) {
-    return e.type === "BOOL" ? !!t : t == null ? "" : e.type === "DATA" ? JSON.stringify(t) : e.type === "TEXT" ? String(t) : lt(t);
+    return e.type === "BOOL" ? !!t : t == null ? "" : e.type === "DATA" ? JSON.stringify(t) : e.type === "TEXT" ? String(t) : ct(t);
   }
   parsed() {
     return this.currentFields().map((e) => ({ f: e, r: Ao(e, this.rawOf(e)) }));
@@ -5990,7 +5994,7 @@ const Gt = {
     const t = this.parsed();
     if (t.some(({ r: p }) => !p.ok) || this.idProblem() || this.codeProblems()) return;
     const n = this.entry.code, s = n ? this.limitValues() : {};
-    if (n && !e && Ac(n, this.block.params.limits, s)) {
+    if (n && !e && Oc(n, this.block.params.limits, s)) {
       this.confirmLimits = !0;
       return;
     }
@@ -6007,7 +6011,7 @@ const Gt = {
     const c = {};
     for (const [p, m] of Object.entries(this.hand)) (m.on || m.ha) && (c[p] = { on: m.on, value: m.value, ha: !!m.ha });
     const d = { id: this.blockId.trim(), params: o, comment: this.comment.trim(), expose: a, hand: c };
-    this.entry.retain && (d.retain = this.retain), n && (d.portMap = Sc(this.ports, this.portsBefore)), this.dispatchEvent(new CustomEvent("apply", { detail: d }));
+    this.entry.retain && (d.retain = this.retain), n && (d.portMap = Mc(this.ports, this.portsBefore)), this.dispatchEvent(new CustomEvent("apply", { detail: d }));
   }
   idProblem() {
     const e = this.blockId.trim();
@@ -6030,7 +6034,7 @@ const Gt = {
     var c;
     const n = this.rawOf(e), s = e.input && this.wiredNow().has(e.key), o = (d) => this.set(e.key, d.target.value), r = (d) => this.set(e.key, d.detail.value);
     if (e.kind === "entity")
-      return v`<yaac-entity-picker .value=${String(n)} .states=${this.states} .entityRole=${Rh(this.entry, e.key)}
+      return v`<yaac-entity-picker .value=${String(n)} .states=${this.states} .entityRole=${Bh(this.entry, e.key)}
         @change=${(d) => this.set(e.key, d.detail.value)}></yaac-entity-picker>`;
     if (e.kind === "bool")
       return v`<label class="check"><input type="checkbox" .checked=${!!n} ?disabled=${s}
@@ -6048,7 +6052,7 @@ const Gt = {
     if (e.kind === "text" && ((c = e.meta.suggest) != null && c.length))
       return v`<yaac-combo .value=${String(n)} .options=${e.meta.suggest} @change=${r}></yaac-combo>`;
     if (e.kind === "text" && e.key === "PROGRAM") {
-      const d = Wh(String(n)), u = (p, m, g) => this.set(e.key, Hs(d.map((f, b) => b === p ? { ...f, [m]: g } : f))), h = (p, m, g, f) => v`<input autocomplete="off" data-1p-ignore data-lpignore="true"
+      const d = Vh(String(n)), u = (p, m, g) => this.set(e.key, Hs(d.map((f, b) => b === p ? { ...f, [m]: g } : f))), h = (p, m, g, f) => v`<input autocomplete="off" data-1p-ignore data-lpignore="true"
         type="text" style="width:${f}" placeholder=${g} .value=${d[p][m]} @change=${(b) => u(p, m, b.target.value)} />`;
       return v`<div class="program">
         ${d.map(
@@ -6063,9 +6067,9 @@ const Gt = {
     }
     if (e.kind === "text" && e.key === "attribute") {
       const d = String(this.raw.entity_id ?? "");
-      return v`<yaac-combo .value=${String(n)} placeholder=${l("empty = state")} .options=${Lh(this.states, d)} @change=${r}></yaac-combo>`;
+      return v`<yaac-combo .value=${String(n)} placeholder=${l("empty = state")} .options=${Ih(this.states, d)} @change=${r}></yaac-combo>`;
     }
-    const a = e.kind === "optional" ? l("empty: hold last value") : e.kind === "number" || e.kind === "json" ? l("Default {value}", { value: lt(e.default) }) : "";
+    const a = e.kind === "optional" ? l("empty: hold last value") : e.kind === "number" || e.kind === "json" ? l("Default {value}", { value: ct(e.default) }) : "";
     return e.kind === "json" ? v`<textarea rows=${Math.min(10, Math.max(2, String(n).split(`
 `).length + 1))} spellcheck="false" class=${t ? "bad" : ""} .value=${String(n)} placeholder=${s ? l("wired") : a}
         ?disabled=${s} @input=${o}></textarea>` : v`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${t ? "bad" : ""} inputmode=${e.kind === "text" ? "text" : "decimal"}
@@ -6166,7 +6170,7 @@ const Gt = {
    * channel constants. The big swatch shows the mixed colour (RGBWW: the approximated light).
    */
   renderMixer(e, t) {
-    const n = this.wiredNow(), s = this.entry.input_defaults, o = ud(this.raw, n, this.liveInputs, s, t), r = fs(o, t), a = gi(o, t), c = In(o.slice(0, 3).map((f) => f ?? 0)), d = t.channels.every((f) => n.has(f)), u = mi.every((f) => n.has(f)), h = this.hexDraft ?? pa(o) ?? "", p = this.hexDraft !== null && !yi(this.hexDraft), m = (f, b = null) => {
+    const n = this.wiredNow(), s = this.entry.input_defaults, o = pd(this.raw, n, this.liveInputs, s, t), r = fs(o, t), a = gi(o, t), c = In(o.slice(0, 3).map((f) => f ?? 0)), d = t.channels.every((f) => n.has(f)), u = mi.every((f) => n.has(f)), h = this.hexDraft ?? pa(o) ?? "", p = this.hexDraft !== null && !yi(this.hexDraft), m = (f, b = null) => {
       this.hexDraft = b, f && (this.raw = f);
     }, g = (f, b) => {
       const y = n.has(f), x = o[b], w = y ? void 0 : e.get(f);
@@ -6177,8 +6181,8 @@ const Gt = {
         <input type="text" inputmode="numeric" class="num ${w ? "bad" : ""}" autocomplete="off" data-1p-ignore data-lpignore="true"
           aria-label=${Me(this.entry, f)} ?disabled=${y}
           .value=${y ? x === null ? "" : String(x) : String(this.raw[f] ?? "")}
-          placeholder=${y ? "–" : lt(s[f])} title=${y ? l("wired") : l("Default {value}", { value: lt(s[f]) })}
-          @input=${($) => m(pd(this.raw, n, f, $.target.value, t))} />
+          placeholder=${y ? "–" : ct(s[f])} title=${y ? l("wired") : l("Default {value}", { value: ct(s[f]) })}
+          @input=${($) => m(fd(this.raw, n, f, $.target.value, t))} />
         <span class="help">${y ? x === null ? l("wired") : `${l("wired")} · ${l("live")}` : z}</span>
         ${w ? v`<div class="err">${w}</div>` : z}
       </div>`;
@@ -6205,7 +6209,7 @@ const Gt = {
       </div>`;
   }
   warning() {
-    return this.entry.type === "FORECAST" ? Nh(this.states, this.raw) : null;
+    return this.entry.type === "FORECAST" ? Rh(this.states, this.raw) : null;
   }
   render() {
     const e = this.entry, t = this.parsed(), n = new Map(t.map(({ f: d, r: u }) => [d.key, u.ok ? void 0 : u.error])), s = this.fields.filter((d) => !d.input), o = this.fields.filter((d) => d.input), r = this.idProblem(), a = this.wiredNow(), c = !!r || this.codeProblems() || t.some(({ f: d, r: u }) => !u.ok && !(d.input && a.has(d.key)));
@@ -6259,8 +6263,8 @@ const Gt = {
   }
   /** Add a port: the header lists it, a new output also gets an assignment in the code. */
   addPortTo(e, t) {
-    const n = xc(this.ports, e, t);
-    n !== this.ports && (this.ports = n, this.code = Nc(this.code, $n(n), e, n[e][n[e].length - 1].name));
+    const n = wc(this.ports, e, t);
+    n !== this.ports && (this.ports = n, this.code = Rc(this.code, $n(n), e, n[e][n[e].length - 1].name));
   }
   /** Name field left: the code uses the new name too (when it is valid and not taken). */
   finishRename(e, t) {
@@ -6268,7 +6272,7 @@ const Gt = {
     const n = this.nameBefore;
     this.nameBefore = null;
     const s = (o = this.ports[e][t]) == null ? void 0 : o.name;
-    !n || !s || n === s || Rs(this.ports, this.entry.code.reserved).has(`${e}:${t}`) || (this.code = Cc(this.code, n, s));
+    !n || !s || n === s || Rs(this.ports, this.entry.code.reserved).has(`${e}:${t}`) || (this.code = Tc(this.code, n, s));
   }
   /** Change one port; the constant of an input moves with its name and is dropped when its type changes. */
   changePort(e, t, n) {
@@ -6277,7 +6281,7 @@ const Gt = {
       const o = { ...this.raw };
       (!n.type || n.type === s.type) && (o[n.name] = o[s.name]), delete o[s.name], this.raw = o;
     }
-    this.setPorts($c(this.ports, e, t, n));
+    this.setPorts(kc(this.ports, e, t, n));
   }
   /** Raw text of a field; inputs added in the dialog have none yet. */
   rawOf(e) {
@@ -6299,7 +6303,7 @@ const Gt = {
   renderPortRow(e, t, n, s) {
     var u;
     const o = this.entry.code, r = this.ports[e], a = (h) => this.changePort(e, n, h), c = e === "in" && t.invalid === "default", d = (h) => {
-      const p = Mc(t.type, h);
+      const p = Ec(t.type, h);
       a({ default: p.ok ? p.value : h });
     };
     return v`<div class="prow port-row">
@@ -6317,11 +6321,11 @@ const Gt = {
     })}
           </select>` : z}
       ${c ? v`<input type="text" class="pdef ${s === "default" ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
-            aria-label=${l("Default value")} placeholder=${l("Default value")} .value=${Ec(t.type, t.default)}
+            aria-label=${l("Default value")} placeholder=${l("Default value")} .value=${Ac(t.type, t.default)}
             @change=${(h) => d(h.target.value)} />` : z}
       <button type="button" title=${l("Move up")} ?disabled=${n === 0} @click=${() => this.setPorts(bo(this.ports, e, n, -1))}>↑</button>
       <button type="button" title=${l("Move down")} ?disabled=${n === r.length - 1} @click=${() => this.setPorts(bo(this.ports, e, n, 1))}>↓</button>
-      <button type="button" title=${l("Remove")} @click=${() => this.setPorts(wc(this.ports, e, n))}>✕</button>
+      <button type="button" title=${l("Remove")} @click=${() => this.setPorts($c(this.ports, e, n))}>✕</button>
       ${s ? v`<div class="err">${((u = Fs[s]) == null ? void 0 : u.call(Fs)) ?? s}</div>` : z}
     </div>`;
   }
@@ -6354,7 +6358,7 @@ const Gt = {
     </details>`;
   }
   renderCode() {
-    const e = this.entry.code, t = this.codePolicy, n = this.limitValues(), s = wo(this.code), o = Oc(this.checkErrors ?? []), r = () => this.renderRoot.querySelector("yaac-code-editor");
+    const e = this.entry.code, t = this.codePolicy, n = this.limitValues(), s = wo(this.code), o = _c(this.checkErrors ?? []), r = () => this.renderRoot.querySelector("yaac-code-editor");
     return v`
       ${t && !t.code ? v`<p class="warn">${l("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}</p>` : z}
       ${t != null && t.imports ? v`<p class="warn">${l("Imports are allowed: the code runs with the full rights of Home Assistant.")}</p>` : z}
@@ -6475,10 +6479,10 @@ ce([
   N()
 ], oe.prototype, "hexDraft");
 customElements.define("yaac-block-dialog", oe);
-var Xh = Object.defineProperty, kt = (i, e, t, n) => {
+var Jh = Object.defineProperty, kt = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Xh(e, t, s), s;
+  return s && Jh(e, t, s), s;
 };
 const Ri = class Ri extends Ge {
   constructor() {
@@ -6511,7 +6515,7 @@ const Ri = class Ri extends Ge {
             <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${e.name ? "bad" : ""} .value=${this.name} @input=${t((n) => this.name = n)} />
             ${e.name ? v`<div class="err">${e.name}</div>` : z}</div></div>
           <div class="row"><label>${l("Group")}</label><div>
-            <yaac-combo placeholder=${l(Ze)} .value=${this.group} .options=${this.groups}
+            <yaac-combo placeholder=${l(Ye)} .value=${this.group} .options=${this.groups}
               @change=${(n) => this.group = n.detail.value}></yaac-combo></div></div>
           <div class="row"><label>${l("Mode")}</label><div>
             <select .value=${this.mode} @change=${t((n) => this.mode = n)}>
@@ -6540,36 +6544,36 @@ const Ri = class Ri extends Ge {
   }
 };
 Ri.styles = Ft;
-let De = Ri;
+let je = Ri;
 kt([
   I({ attribute: !1 })
-], De.prototype, "plan");
+], je.prototype, "plan");
 kt([
   I({ type: Boolean })
-], De.prototype, "saved");
+], je.prototype, "saved");
 kt([
   N()
-], De.prototype, "name");
+], je.prototype, "name");
 kt([
   N()
-], De.prototype, "mode");
+], je.prototype, "mode");
 kt([
   N()
-], De.prototype, "cycle");
+], je.prototype, "cycle");
 kt([
   N()
-], De.prototype, "enabled");
+], je.prototype, "enabled");
 kt([
   N()
-], De.prototype, "group");
+], je.prototype, "group");
 kt([
   I({ attribute: !1 })
-], De.prototype, "groups");
-customElements.define("yaac-plan-dialog", De);
-var Jh = Object.defineProperty, Un = (i, e, t, n) => {
+], je.prototype, "groups");
+customElements.define("yaac-plan-dialog", je);
+var Zh = Object.defineProperty, Un = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Jh(e, t, s), s;
+  return s && Zh(e, t, s), s;
 };
 const Bi = class Bi extends Ge {
   constructor() {
@@ -6634,10 +6638,10 @@ Un([
 ], wt.prototype, "picked");
 const Sn = (i) => `${i.plan_id}/${i.block_id}`;
 customElements.define("yaac-ref-rename-dialog", wt);
-var Zh = Object.defineProperty, vs = (i, e, t, n) => {
+var Yh = Object.defineProperty, vs = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Zh(e, t, s), s;
+  return s && Yh(e, t, s), s;
 };
 const Wn = 140, Vn = 30, zi = class zi extends Ge {
   constructor() {
@@ -6646,7 +6650,7 @@ const Wn = 140, Vn = 30, zi = class zi extends Ge {
     };
   }
   connectedCallback() {
-    super.connectedCallback(), this.rows = ah(this.inputs, this.signals), this.addEventListener("keydown", this.onKey);
+    super.connectedCallback(), this.rows = lh(this.inputs, this.signals), this.addEventListener("keydown", this.onKey);
   }
   disconnectedCallback() {
     super.disconnectedCallback(), this.removeEventListener("keydown", this.onKey);
@@ -6663,25 +6667,25 @@ const Wn = 140, Vn = 30, zi = class zi extends Ge {
     Object.keys(e.errors).length || this.dispatchEvent(new CustomEvent("apply", { detail: e.signals }));
   }
   renderInput(e) {
-    const t = this.rows[e.id] ?? { kind: "", raw: {} }, n = t.kind ? Ea(t.kind, e.type, t.raw) : null, s = (n == null ? void 0 : n.errors) ?? {}, o = n && !Object.keys(s).length ? Qd(n.spec, e.type, Is(n.spec)) : null;
+    const t = this.rows[e.id] ?? { kind: "", raw: {} }, n = t.kind ? Ea(t.kind, e.type, t.raw) : null, s = (n == null ? void 0 : n.errors) ?? {}, o = n && !Object.keys(s).length ? eh(n.spec, e.type, Is(n.spec)) : null;
     return v`<div class="sig">
       <div class="head">
         <div class="name">${e.id} <span class="src">${e.source ? `(${e.source})` : ""} · ${e.type}</span></div>
         ${o ? v`<svg width=${Wn} height=${Vn} viewBox="0 0 ${Wn} ${Vn}" role="img"
               aria-label=${l("Preview over {span}", { span: Bt(Is(n.spec)) })}>
               <title>${l("Preview over {span}", { span: Bt(Is(n.spec)) })}</title>
-              ${L`<rect width=${Wn} height=${Vn} rx="4"></rect><path d=${eh(o, Wn, Vn)}></path>`}</svg>` : z}
+              ${L`<rect width=${Wn} height=${Vn} rx="4"></rect><path d=${th(o, Wn, Vn)}></path>`}</svg>` : z}
         <select aria-label=${l("Signal of {id}", { id: e.id })}
-          @change=${(r) => this.setRow(e.id, lh(t, r.target.value, e.type))}>
+          @change=${(r) => this.setRow(e.id, ch(t, r.target.value, e.type))}>
           <option value="" ?selected=${!t.kind}>${this.mode === "sim" ? l("No signal (start value)") : l("No signal (history)")}</option>
           ${ys(e.type).map((r) => v`<option value=${r} ?selected=${t.kind === r}>${Ma(r)}</option>`)}
         </select>
       </div>
       ${t.kind ? v`<div class="fields">
             ${Object.entries(t.raw).map(([r, a]) => {
-      const c = Gd(r), d = c === "s" && typeof a == "string" ? Number(a.replace(",", ".")) : NaN;
+      const c = Xd(r), d = c === "s" && typeof a == "string" ? Number(a.replace(",", ".")) : NaN;
       return v`<label class="field">
-                <span>${Xd(r)}${c ? v` <span class="hint">[${c}]</span>` : z}</span>
+                <span>${Jd(r)}${c ? v` <span class="hint">[${c}]</span>` : z}</span>
                 ${typeof a == "boolean" ? v`<span class="check"><input type="checkbox" .checked=${a}
                       @change=${(u) => this.setField(e.id, r, u.target.checked)} />${l(a ? "on" : "off")}</span>` : v`<input type="text" inputmode="decimal" autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
                       class=${s[r] ? "bad" : ""} .value=${a}
@@ -6750,14 +6754,14 @@ function en(i) {
   const e = (t = i.sim) == null ? void 0 : t.scenarios;
   return Array.isArray(e) ? e.filter((n) => n && typeof n.name == "string") : [];
 }
-function Yh(i, e, t) {
+function Qh(i, e, t) {
   const n = { name: e, overrides: structuredClone(t) }, s = i.findIndex((o) => o.name === e);
   return s < 0 ? [...i, n] : i.map((o, r) => r === s ? n : o);
 }
-function Qh(i, e) {
+function eu(i, e) {
   return i.filter((t) => t.name !== e);
 }
-function eu(i) {
+function tu(i) {
   const e = new Set(i.map((n) => n.name));
   let t = i.length + 1;
   for (; e.has(l("Scenario {n}", { n: t })); ) t++;
@@ -6772,7 +6776,7 @@ function _a(i) {
   const t = Math.max(...i.overrides.map((n) => Number(n.dt) || 0));
   return l("{n} changes within +{time}", { n: e, time: Bt(t) });
 }
-function tu(i) {
+function nu(i) {
   return i.overrides.map((e) => `+${Bt(e.dt)}  ${Uo[e.kind] ? l(Uo[e.kind]) : e.kind} ${e.key}${e.kind === "release" ? "" : ` = ${JSON.stringify(e.value)}`}`);
 }
 const Uo = {
@@ -6785,7 +6789,7 @@ const Uo = {
 function Ws(i, e) {
   return e && en(i).some((t) => t.name === e) ? e : "";
 }
-class nu {
+class su {
   constructor(e) {
     this.scenarios = e, this.label = l("Scenarios");
   }
@@ -6800,10 +6804,10 @@ class nu {
     this.before === void 0 ? delete e.plan.sim : e.plan.sim = structuredClone(this.before);
   }
 }
-var su = Object.defineProperty, Si = (i, e, t, n) => {
+var iu = Object.defineProperty, Si = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && su(e, t, s), s;
+  return s && iu(e, t, s), s;
 };
 const Li = class Li extends Ge {
   constructor() {
@@ -6812,7 +6816,7 @@ const Li = class Li extends Ge {
     };
   }
   connectedCallback() {
-    super.connectedCallback(), this.name = eu(this.scenarios), this.addEventListener("keydown", this.onKey);
+    super.connectedCallback(), this.name = tu(this.scenarios), this.addEventListener("keydown", this.onKey);
   }
   disconnectedCallback() {
     super.disconnectedCallback(), this.removeEventListener("keydown", this.onKey);
@@ -6842,7 +6846,7 @@ const Li = class Li extends Ge {
                 <div class="help">${l("Takes the hand changes of the running simulation (inputs, forces, parameters, signals) with their time since the start. Save the plan to keep the scenario.")}</div>` : v`<div class="help">${l("Start a simulation and change inputs, forces or parameters by hand to record a scenario.")}</div>`}
           <h3>${l("Scenarios of the plan")}</h3>
           ${this.scenarios.length ? this.scenarios.map(
-      (s) => v`<div class="item" title=${tu(s).join(`
+      (s) => v`<div class="item" title=${nu(s).join(`
 `)}>
                   <div class="what"><b>${s.name}</b><span>${_a(s)}</span></div>
                   <button title=${l("Delete scenario")} @click=${() => this.dispatchEvent(new CustomEvent("delete", { detail: { name: s.name } }))}>${l("Delete")}</button>
@@ -6875,21 +6879,21 @@ Si([
   N()
 ], hn.prototype, "name");
 customElements.define("yaac-scenario-dialog", hn);
-function Ve(i) {
-  return Array.isArray(i) ? `[${i.map(Ve).join(",")}]` : i && typeof i == "object" ? `{${Object.keys(i).filter((e) => i[e] !== void 0).sort().map((e) => `${JSON.stringify(e)}:${Ve(i[e])}`).join(",")}}` : JSON.stringify(i);
+function Ke(i) {
+  return Array.isArray(i) ? `[${i.map(Ke).join(",")}]` : i && typeof i == "object" ? `{${Object.keys(i).filter((e) => i[e] !== void 0).sort().map((e) => `${JSON.stringify(e)}:${Ke(i[e])}`).join(",")}}` : JSON.stringify(i);
 }
-const Fo = /* @__PURE__ */ new Set(["x", "y", "sheet"]), iu = ["name", "group", "mode", "cycle_ms", "sheets"];
+const Fo = /* @__PURE__ */ new Set(["x", "y", "sheet"]), ou = ["name", "group", "mode", "cycle_ms", "sheets"];
 function Wo(i, e) {
   return Object.fromEntries(Object.entries(i).filter(([t]) => !e.has(t)));
 }
 const Vo = (i) => `${i.from[0]}.${i.from[1]}>${i.to[0]}.${i.to[1]}${i.delay ? "~" : ""}`;
-function ou(i, e) {
+function ru(i, e) {
   const t = new Map(i.blocks.map((b) => [b.id, b])), n = new Map(e.blocks.map((b) => [b.id, b])), s = [...n.keys()].filter((b) => !t.has(b)), o = [...t.keys()].filter((b) => !n.has(b)), r = [], a = [];
   for (const [b, y] of t) {
     const x = n.get(b);
-    x && (Ve(Wo(y, Fo)) !== Ve(Wo(x, Fo)) ? r.push(b) : Ve(y) !== Ve(x) && a.push(b));
+    x && (Ke(Wo(y, Fo)) !== Ke(Wo(x, Fo)) ? r.push(b) : Ke(y) !== Ke(x) && a.push(b));
   }
-  const c = new Map(i.wires.map((b) => [Vo(b), b])), d = new Map(e.wires.map((b) => [Vo(b), b])), u = [...d.keys()].filter((b) => !c.has(b)).length, h = [...c.keys()].filter((b) => !d.has(b)).length, p = [...c].filter(([b, y]) => d.has(b) && Ve(y) !== Ve(d.get(b))).length, m = iu.filter((b) => Ve(i[b] ?? (b === "group" ? "" : null)) !== Ve(e[b] ?? (b === "group" ? "" : null))), g = s.length + o.length + r.length + u + h + m.length, f = a.length + p;
+  const c = new Map(i.wires.map((b) => [Vo(b), b])), d = new Map(e.wires.map((b) => [Vo(b), b])), u = [...d.keys()].filter((b) => !c.has(b)).length, h = [...c.keys()].filter((b) => !d.has(b)).length, p = [...c].filter(([b, y]) => d.has(b) && Ke(y) !== Ke(d.get(b))).length, m = ou.filter((b) => Ke(i[b] ?? (b === "group" ? "" : null)) !== Ke(e[b] ?? (b === "group" ? "" : null))), g = s.length + o.length + r.length + u + h + m.length, f = a.length + p;
   return {
     blocksAdded: s,
     blocksRemoved: o,
@@ -6903,7 +6907,7 @@ function ou(i, e) {
     same: !g && !f
   };
 }
-function ru(i) {
+function au(i) {
   if (i.same) return l("No differences");
   if (i.layoutOnly) return l("Only the layout differs");
   const e = [], t = [
@@ -6915,7 +6919,7 @@ function ru(i) {
   const n = [i.wiresAdded ? `+${i.wiresAdded}` : "", i.wiresRemoved ? `−${i.wiresRemoved}` : ""].filter(Boolean);
   return n.length && e.push(`${l("Wires")}: ${n.join(" ")}`), i.settings.length && e.push(l("Plan settings")), (i.blocksMoved.length || i.wiresRerouted) && e.push(l("layout")), e.join(" · ");
 }
-function au(i) {
+function lu(i) {
   switch (i) {
     case "save":
       return l("Saved");
@@ -6933,13 +6937,13 @@ function au(i) {
       return "";
   }
 }
-function lu(i) {
+function cu(i) {
   return i < 1e3 ? `${i} B` : i < 1e6 ? `${(i / 1e3).toFixed(i < 1e4 ? 1 : 0)} kB` : `${(i / 1e6).toFixed(1)} MB`;
 }
-var cu = Object.defineProperty, gn = (i, e, t, n) => {
+var du = Object.defineProperty, gn = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && cu(e, t, s), s;
+  return s && du(e, t, s), s;
 };
 function cs(i) {
   return i ? new Date(i * 1e3).toLocaleString(Za(), { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -6967,7 +6971,7 @@ const Ii = class Ii extends Ge {
     this.dispatchEvent(new CustomEvent(e, { detail: { rev: t } }));
   }
   what(e) {
-    const t = au(e.kind);
+    const t = lu(e.kind);
     return v`${t || "—"}${e.restored_from !== void 0 ? v` <span class="tag">${l("from revision {rev}", { rev: e.restored_from })}</span>` : z}
       ${e.note ? v`<div class="note">${e.note}</div>` : z}`;
   }
@@ -6979,7 +6983,7 @@ const Ii = class Ii extends Ge {
       <td class="what">${this.what(e)}</td>
       <td class="num" title=${l("{b} blocks, {w} wires, {s} sheets", { b: e.summary.blocks, w: e.summary.wires, s: e.summary.sheets })}>
         ${e.summary.blocks} / ${e.summary.wires}</td>
-      <td class="num">${lu(e.size)}</td>
+      <td class="num">${cu(e.size)}</td>
       <td class="act">
         <button @click=${() => this.emit("show", e.rev)}>${l("Show")}</button>
         <button @click=${() => this.emit("restore", e.rev)}>${l("Restore")}</button>
@@ -7025,38 +7029,38 @@ Ii.styles = [
       .tag { font-size: 11px; color: var(--yaac-muted); }
     `
 ];
-let nt = Ii;
+let st = Ii;
 gn([
   I({ attribute: !1 })
-], nt.prototype, "api");
+], st.prototype, "api");
 gn([
   I()
-], nt.prototype, "planId");
+], st.prototype, "planId");
 gn([
   I()
-], nt.prototype, "planName");
+], st.prototype, "planName");
 gn([
   I({ type: Number })
-], nt.prototype, "viewing");
+], st.prototype, "viewing");
 gn([
   N()
-], nt.prototype, "data");
+], st.prototype, "data");
 gn([
   N()
-], nt.prototype, "error");
-customElements.define("yaac-history-dialog", nt);
+], st.prototype, "error");
+customElements.define("yaac-history-dialog", st);
 function bs(i, e) {
-  const t = i.filter((s) => s.type === ie).map((s) => ({ id: s.id, r: Qe(s, K(e, s)) })).sort((s, o) => s.r.w * s.r.h - o.r.w * o.r.h), n = /* @__PURE__ */ new Map();
+  const t = i.filter((s) => s.type === ie).map((s) => ({ id: s.id, r: et(s, K(e, s)) })).sort((s, o) => s.r.w * s.r.h - o.r.w * o.r.h), n = /* @__PURE__ */ new Map();
   for (const s of i) {
-    const o = Qe(s, K(e, s)), r = t.find((a) => a.id !== s.id && di(a.r, o));
+    const o = et(s, K(e, s)), r = t.find((a) => a.id !== s.id && di(a.r, o));
     r && n.set(s.id, r.id);
   }
   return n;
 }
 function ln(i, e, t) {
-  const n = [...t].map((o) => i.find((r) => r.id === o && r.type === ie)).filter((o) => !!o).map((o) => ({ id: o.id, r: Qe(o, K(e, o)) })), s = /* @__PURE__ */ new Set();
+  const n = [...t].map((o) => i.find((r) => r.id === o && r.type === ie)).filter((o) => !!o).map((o) => ({ id: o.id, r: et(o, K(e, o)) })), s = /* @__PURE__ */ new Set();
   for (const o of i) {
-    const r = Qe(o, K(e, o));
+    const r = et(o, K(e, o));
     n.some((a) => a.id !== o.id && di(a.r, r)) && s.add(o.id);
   }
   return s;
@@ -7067,7 +7071,7 @@ function Ca(i, e, t, n) {
     type: `${ie}:${i.id}`,
     category: "area",
     symbol: "",
-    color: du,
+    color: hu,
     doc: "",
     title: "",
     desc: "",
@@ -7080,12 +7084,12 @@ function Ca(i, e, t, n) {
     box: n
   };
 }
-const du = "#78909c", Ko = (i) => (i.comment ?? "").split(/\r?\n/)[0].trim();
+const hu = "#78909c", Ko = (i) => (i.comment ?? "").split(/\r?\n/)[0].trim();
 function qo(i, e, t, n) {
   return e.filter((s) => n.test(s.type) && t.get(s.id) === i.id).sort((s, o) => s.y - o.y || s.x - o.x);
 }
 const tn = (i, e, t) => `${i}|${e}|${t}`;
-function hu(i, e) {
+function uu(i, e) {
   const t = { hidden: /* @__PURE__ */ new Set(), stand: /* @__PURE__ */ new Map(), shown: /* @__PURE__ */ new Map(), real: /* @__PURE__ */ new Map() }, n = i.filter(En);
   if (!n.length) return t;
   t.hidden = ln(i, e, n.map((o) => o.id));
@@ -7112,7 +7116,7 @@ function hu(i, e) {
   }
   return t;
 }
-function uu(i, e, t, n) {
+function pu(i, e, t, n) {
   const s = (c, d) => t.filter((u) => c.test(u.type)).flatMap((u) => {
     const h = ue(u, K(n, u)).find((p) => p.dir === d);
     return h ? [{ name: u.id, dir: d, x: d === "in" ? 0 : e.width, y: h.y - i.y, type: K(n, u).inputs.IN }] : [];
@@ -7123,7 +7127,7 @@ function uu(i, e, t, n) {
   });
   return { block: { id: i.id, type: a.type, x: i.x, y: i.y, params: {} }, entry: a };
 }
-const pu = /^(IN_|OUT_|REF_|NET_)|^FORECAST$/, Ta = /^[A-Za-z0-9_]+$/, Go = 2 * _, Pa = (i) => vt.test(i.type) || bt.test(i.type), si = (i, e) => i.y - e.y || i.x - e.x;
+const fu = /^(IN_|OUT_|REF_|NET_)|^FORECAST$/, Ta = /^[A-Za-z0-9_]+$/, Go = 2 * _, Pa = (i) => vt.test(i.type) || bt.test(i.type), si = (i, e) => i.y - e.y || i.x - e.x;
 function Xo(i, e) {
   const t = i.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "block", n = new Set(e);
   if (!n.has(t)) return t;
@@ -7134,7 +7138,7 @@ function Xo(i, e) {
 function Na(i, e, t, n) {
   const s = [];
   for (const o of i)
-    pu.test(o.type) ? s.push(l("{id}: blocks with entities, references or network access cannot be inside a block type – wire them to its connections", { id: o.id })) : !n.has(o.id) && Object.keys(o.expose ?? {}).length ? s.push(l("{id}: outputs inside a block type cannot be sensors", { id: o.id })) : !n.has(o.id) && Object.keys(o.hand ?? {}).length && s.push(l("{id}: no hand values inside a block type", { id: o.id }));
+    fu.test(o.type) ? s.push(l("{id}: blocks with entities, references or network access cannot be inside a block type – wire them to its connections", { id: o.id })) : !n.has(o.id) && Object.keys(o.expose ?? {}).length ? s.push(l("{id}: outputs inside a block type cannot be sensors", { id: o.id })) : !n.has(o.id) && Object.keys(o.hand ?? {}).length && s.push(l("{id}: no hand values inside a block type", { id: o.id }));
   !e.length && !t.length && s.push(l("A block type needs at least one area input or output"));
   for (const o of [e, t]) {
     const r = o.map((c) => String(c.params.name ?? "").trim());
@@ -7148,7 +7152,7 @@ function Jo(i, e, t) {
   const n = structuredClone(i);
   return delete n.sheet, delete n.expose, delete n.hand, n.x += e, n.y += t, n;
 }
-function fu(i, e, t) {
+function mu(i, e, t) {
   const n = structuredClone(i);
   return n.x != null && (n.x += e), n.xa != null && (n.xa += e), n.xb != null && (n.xb += e), n.y != null && (n.y += t), n;
 }
@@ -7171,10 +7175,10 @@ function Zo(i, e, t) {
     inputs: c.map((w) => w.id),
     outputs: d.map((w) => w.id),
     blocks: [Jo(n, f, b), ...h.map((w) => Jo(w, f, b))],
-    wires: i.plan.wires.filter((w) => o.has(w.from[0]) && o.has(w.to[0])).map((w) => fu(w, f, b))
+    wires: i.plan.wires.filter((w) => o.has(w.from[0]) && o.has(w.to[0])).map((w) => mu(w, f, b))
   }, problems: p };
 }
-function mu(i, e, t) {
+function yu(i, e, t) {
   var m, g, f, b;
   const n = i.block(e), s = ln(i.plan.blocks, i.catalog, [e]), o = /* @__PURE__ */ new Set([e, ...s]), r = i.newId(Lt(t.id)), a = { id: r, type: Lt(t.id), x: n.x, y: n.y, params: {} }, c = [];
   for (const y of t.inputs) (g = (m = i.block(y)) == null ? void 0 : m.neg) != null && g.includes("IN") && c.push(y);
@@ -7192,18 +7196,18 @@ function mu(i, e, t) {
   const p = i.plan.blocks.filter((y) => o.has(y.id)).map((y) => y.id);
   return { cmd: new Zt([new oa(p), new as([a], h)], l("Replace area with block")), id: r };
 }
-const yu = (i) => `${$t}${i}`;
+const gu = (i) => `${$t}${i}`;
 function Ra(i) {
-  const e = Pr(yu(i.id), i.name);
+  const e = Pr(gu(i.id), i.name);
   return e.rev = i.rev, e.blocks = structuredClone(i.blocks), e.wires = structuredClone(i.wires), e;
 }
-function gu(i, e, t) {
+function vu(i, e, t) {
   const n = Ra(i), s = /* @__PURE__ */ new Set();
   for (const o of n.blocks)
     i.inputs.includes(o.id) && (t.has(o.id) ? s.add(`${o.id}.IN`) : Object.prototype.hasOwnProperty.call(e.params, o.id) && (o.params = { ...o.params, IN: e.params[o.id] }));
   return { plan: n, fed: s };
 }
-function vu(i, e, t) {
+function bu(i, e, t) {
   const n = i.blocks.map((g) => {
     const f = structuredClone(g);
     return delete f.sheet, f;
@@ -7225,17 +7229,17 @@ function vu(i, e, t) {
     wires: structuredClone(i.wires)
   }, problems: p };
 }
-function bu(i, e) {
+function xu(i, e) {
   return [
     ...Object.entries(i.plans).map(([n, s]) => `• ${l("Plan")} ${e(n)}: ${s[0] ?? ""}`),
     ...Object.entries(i.types).map(([n, s]) => `• ${l("Block type")} ${n}: ${s[0] ?? ""}`)
   ].join(`
 `);
 }
-var xu = Object.defineProperty, He = (i, e, t, n) => {
+var wu = Object.defineProperty, Ue = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && xu(e, t, s), s;
+  return s && wu(e, t, s), s;
 };
 const Di = class Di extends Ge {
   constructor() {
@@ -7300,37 +7304,37 @@ const Di = class Di extends Ge {
 };
 Di.styles = Ft;
 let Ae = Di;
-He([
+Ue([
   I()
 ], Ae.prototype, "mode");
-He([
+Ue([
   I()
 ], Ae.prototype, "typeId");
-He([
+Ue([
   I()
 ], Ae.prototype, "typeName");
-He([
+Ue([
   I()
 ], Ae.prototype, "desc");
-He([
+Ue([
   I({ attribute: !1 })
 ], Ae.prototype, "taken");
-He([
+Ue([
   I({ attribute: !1 })
 ], Ae.prototype, "problems");
-He([
+Ue([
   I({ attribute: !1 })
 ], Ae.prototype, "usedBy");
-He([
+Ue([
   N()
 ], Ae.prototype, "name");
-He([
+Ue([
   N()
 ], Ae.prototype, "newId");
-He([
+Ue([
   N()
 ], Ae.prototype, "text");
-He([
+Ue([
   N()
 ], Ae.prototype, "replace");
 customElements.define("yaac-type-dialog", Ae);
@@ -7342,7 +7346,7 @@ function Ba(i, e) {
     wires: structuredClone(i.plan.wires.filter((n) => t.has(n.from[0]) && t.has(n.to[0])))
   };
 }
-function wu(i) {
+function $u(i) {
   try {
     const e = JSON.parse(i);
     return e && e.yaac === 1 && Array.isArray(e.blocks) && Array.isArray(e.wires) ? { ...e, blocks: ui(e.blocks) } : null;
@@ -7357,34 +7361,34 @@ function Yo(i, e, t, n) {
   }), a = e.wires.filter((d) => o.has(d.from[0]) && o.has(d.to[0])).map((d) => ({ ...d, from: [o.get(d.from[0]), d.from[1]], to: [o.get(d.to[0]), d.to[1]] })), c = new as(r, a);
   return c.label = l("Paste"), c;
 }
-function $u(i, e, t, n) {
+function ku(i, e, t, n) {
   const s = Ba(i, e), o = Math.min(...s.blocks.map((a) => a.x)), r = Math.min(...s.blocks.map((a) => a.y));
   for (const a of s.blocks)
     a.x -= o, a.y -= r, delete a.sheet, delete a.hand;
   return { id: n, name: t.trim(), blocks: s.blocks, wires: s.wires };
 }
-function ku(i, e) {
+function Su(i, e) {
   const t = `snip_${i.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "x"}`, n = new Set(e);
   let s = t;
   for (let o = 2; n.has(s); o++) s = `${t}_${o}`;
   return s;
 }
-const Qo = 1600, Su = [
+const Qo = 1600, Mu = [
   { name: "Signal flow, rows", gap: 90, vgap: 60, skipControl: !0, wrap: !0, centre: !0 },
   { name: "Signal flow", gap: 90, vgap: 60, skipControl: !0, centre: !0 },
   { name: "Signal flow, wide", gap: 150, vgap: 90, skipControl: !0, centre: !0 },
   { name: "Signal flow, compact", gap: 60, vgap: 30, skipControl: !0, centre: !0 },
   { name: "first input straight", gap: 90, vgap: 60, skipControl: !1 }
-], Mu = 2, Eu = _, Au = 2 * _, Ou = 4, _u = 5 * _, Cu = /* @__PURE__ */ new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]), er = /^(OUT_|REF_OUT_|AREA_OUT_)/;
-function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
+], Eu = 2, Au = _, Ou = 2 * _, _u = 4, Cu = 5 * _, Tu = /* @__PURE__ */ new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]), er = /^(OUT_|REF_OUT_|AREA_OUT_)/;
+function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Au) {
   var le, ve;
   const r = new Map(i.map((S) => [S.id, S])), a = (S) => {
     const P = r.get(S);
     return we(K(t.catalog, P), P.params, P.comment);
-  }, c = new Map(i.map((S) => [S.id, Hr(S, a(S.id).w)])), d = (S) => c.get(S).ext, u = (S) => Object.keys(je(K(t.catalog, r.get(S)), r.get(S).params)), h = new Map(
+  }, c = new Map(i.map((S) => [S.id, Hr(S, a(S.id).w)])), d = (S) => c.get(S).ext, u = (S) => Object.keys(He(K(t.catalog, r.get(S)), r.get(S).params)), h = new Map(
     i.map((S) => {
       const P = new Set(u(S.id).filter((H) => !s.has(`${S.id}.${H}`)));
-      return [S.id, Jc(S, K(t.catalog, S), P)];
+      return [S.id, Zc(S, K(t.catalog, S), P)];
     })
   ), p = (S) => Math.max(d(S), h.get(S)), m = new Map(i.map((S) => [S.id, []])), g = new Map(i.map((S) => [S.id, []]));
   for (const S of e)
@@ -7408,9 +7412,9 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
   let R = 0;
   const V = (S, P) => {
     k.set(S, P);
-    const H = m.get(S).filter((C) => $.get(S).has(C.from[0])), W = H.filter((C) => !k.has(C.from[0])), D = (C) => !(n.skipControl && Cu.has(C.to[1]));
+    const H = m.get(S).filter((C) => $.get(S).has(C.from[0])), W = H.filter((C) => !k.has(C.from[0])), D = (C) => !(n.skipControl && Tu.has(C.to[1]));
     let O = W.find((C) => D(C) && !f(C.from[0])) ?? W.find(D) ?? W.find((C) => !f(C.from[0]));
-    O && new Set(W.slice(0, W.indexOf(O)).map((C) => C.from[0])).size >= Mu && (O = W.find(D) ?? O), O && (B.set(S, O), V(O.from[0], P));
+    O && new Set(W.slice(0, W.indexOf(O)).map((C) => C.from[0])).size >= Eu && (O = W.find(D) ?? O), O && (B.set(S, O), V(O.from[0], P));
     for (const C of H) k.has(C.from[0]) || V(C.from[0], R++);
   }, he = w.filter((S) => er.test(S.type) || !g.get(S.id).length && !f(S.id));
   for (const S of he) k.has(S.id) || V(S.id, R++);
@@ -7423,11 +7427,11 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
   if (n.centre)
     for (let S = 0; S < R; S++) {
       const P = ke.find((H) => k.get(H) === S && !f(H));
-      P && pe(P) >= Ou && M.set(S, P);
+      P && pe(P) >= _u && M.set(S, P);
     }
   const E = new Set(M.values()), A = (S) => {
     const P = pe(S), H = E.has(S) ? Math.ceil((P - 1) / 2) : P - 1;
-    return H >= 3 ? (H - 1) * _ + _u : 0;
+    return H >= 3 ? (H - 1) * _ + Cu : 0;
   }, T = (S, P) => Math.ceil((a(S).w + Math.max(n.gap, d(S) + p(P) + 30, A(P))) / _) * _, U = (S) => er.test(r.get(S).type) && !f(S), q = (S) => {
     const P = new Map(i.map((D) => [D.id, 0])), H = () => {
       for (const D of ke)
@@ -7436,7 +7440,7 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
     H();
     for (let D = 0; !n.ragged && D < 8; D++) {
       const O = [...new Set(P.values())].sort((j, ne) => j - ne), C = /* @__PURE__ */ new Map();
-      for (let j = O.length - 1; j >= 0; j--) C.set(O[j], j + 1 < O.length && O[j + 1] - O[j] <= Au ? C.get(O[j + 1]) : O[j]);
+      for (let j = O.length - 1; j >= 0; j--) C.set(O[j], j + 1 < O.length && O[j + 1] - O[j] <= Ou ? C.get(O[j + 1]) : O[j]);
       if (O.every((j) => C.get(j) === j)) break;
       for (const [j, ne] of P) P.set(j, C.get(ne));
       H();
@@ -7489,9 +7493,9 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
       for (const F of O) {
         let ee = 0;
         for (const Xe of m.get(F)) {
-          const ot = Xe.from[0];
-          if (Xe === B.get(F) || !C.has(ot) || ot === F) continue;
-          const Ha = J.get(ot) + a(ot).w, Ua = J.get(F), ws = O.filter((Le) => Le !== ot && Le !== F && J.get(Le) < Ua && J.get(Le) + a(Le).w > Ha);
+          const rt = Xe.from[0];
+          if (Xe === B.get(F) || !C.has(rt) || rt === F) continue;
+          const Ha = J.get(rt) + a(rt).w, Ua = J.get(F), ws = O.filter((Le) => Le !== rt && Le !== F && J.get(Le) < Ua && J.get(Le) + a(Le).w > Ha);
           if (!ws.length) continue;
           const $s = C.get(F) + re(F, "in", Xe.to[1]), Fa = ws.map((Le) => C.get(Le) - 16), Ui = ws.map((Le) => C.get(Le) + a(Le).h + c.get(Le).h);
           $s > Math.min(...Fa) && $s < Math.max(...Ui) && (ee = Math.max(ee, Math.max(...Ui) + Z - $s));
@@ -7500,8 +7504,8 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
         ee = Math.ceil(ee / _) * _;
         const ze = /* @__PURE__ */ new Set([F]);
         for (const Xe of O) {
-          const ot = B.get(Xe);
-          ot && ze.has(ot.from[0]) && ze.add(Xe);
+          const rt = B.get(Xe);
+          rt && ze.has(rt.from[0]) && ze.add(Xe);
         }
         for (const Xe of ze) C.set(Xe, C.get(Xe) + ee);
       }
@@ -7515,7 +7519,7 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
         (ee) => H.some((ze) => ee.x < ze.x + ze.w + 30 && ze.x < ee.x + ee.w + 30 && F + ee.dy < ze.y + ze.h + (ze.src && de.length ? Math.min(o, n.vgap) : n.vgap) && ze.y < F + ee.dy + ee.h)
       );
       let Be = W;
-      const xs = (F, ee) => P.get(ee).x - (J.get(F) + a(F).w) <= T(F, ee), Ue = de.flatMap((F) => g.get(F).filter((ee) => P.has(ee.to[0]) && !E.has(ee.to[0]) && xs(F, ee.to[0])).map((ee) => ({ id: F, w: ee })))[0], Wt = Ue && P.get(Ue.w.to[0]).y + re(Ue.w.to[0], "in", Ue.w.to[1]) - re(Ue.id, "out", Ue.w.from[1]) - (C.get(Ue.id) - ne);
+      const xs = (F, ee) => P.get(ee).x - (J.get(F) + a(F).w) <= T(F, ee), Fe = de.flatMap((F) => g.get(F).filter((ee) => P.has(ee.to[0]) && !E.has(ee.to[0]) && xs(F, ee.to[0])).map((ee) => ({ id: F, w: ee })))[0], Wt = Fe && P.get(Fe.w.to[0]).y + re(Fe.w.to[0], "in", Fe.w.to[1]) - re(Fe.id, "out", Fe.w.from[1]) - (C.get(Fe.id) - ne);
       if (Wt !== void 0 && Wt >= W && !fe(Wt)) Be = Wt;
       else for (; fe(Be); ) Be += _;
       for (const F of Y)
@@ -7532,7 +7536,7 @@ function Vs(i, e, t, n, s = /* @__PURE__ */ new Set(), o = Eu) {
   }
   return ge.size && (ye = ae(ge)), ye;
 }
-function Tu(i, e, t, n) {
+function Pu(i, e, t, n) {
   const s = new Map(i.map((u) => [u.id, { ...u, ...n.get(u.id) ?? {} }])), o = [];
   let r = 0, a = 0, c = 0;
   for (const u of e) {
@@ -7558,7 +7562,7 @@ function tr(i, e, t, n = [], s) {
     h.set(y.id, { x: se(d, _), y: se(p, _) }), p += we(K(t.catalog, y), y.params, y.comment).h + 2 * Z;
   u.length && (p += 2 * Z), p = Math.ceil((p - Z) / _) * _ + Z;
   const m = new Set(e.map((y) => `${y.to[0]}.${y.to[1]}`)), g = /* @__PURE__ */ new Set(), f = [], b = (y) => new Map([...y].map(([x, w]) => [x, Qn(a.get(x), w.x + d, w.y + p, t)]));
-  for (const y of Su) {
+  for (const y of Mu) {
     let x = b(Vs(o, c, t, y, m));
     const w = za(x);
     if (g.has(w)) continue;
@@ -7579,7 +7583,7 @@ function tr(i, e, t, n = [], s) {
             V < B && ([x, B] = [R, V]);
           }
           for (const [R, V] of h) x.set(R, V);
-          n.length && Ru(x, i, n, t), $ = { name: y.name, pos: x, score: Tu(o, c, t, x), left: B };
+          n.length && Bu(x, i, n, t), $ = { name: y.name, pos: x, score: Pu(o, c, t, x), left: B };
         }
         return $;
       }
@@ -7596,15 +7600,15 @@ function nr(i, e) {
   return [n, ...i.filter((s) => s !== n)];
 }
 const za = (i) => [...i].map(([e, t]) => `${e}:${t.x},${t.y}`).join(";"), Pt = 2 * _;
-function Pu(i) {
+function Nu(i) {
   return { x: Math.ceil((i.x + Pt) / _) * _, y: i.y + Rr + _ };
 }
-function Nu(i, e, t, n) {
+function Ru(i, e, t, n) {
   const s = e.flatMap((a) => {
     const c = t.get(a.id);
     if (!c) return [];
     const d = { ...a, ...c }, u = K(n.catalog, a);
-    return [Qe(d, u), ...Dn(d, u)].filter((h) => !!h);
+    return [et(d, u), ...Dn(d, u)].filter((h) => !!h);
   });
   if (!s.length) return { width: i.params.width, height: i.params.height };
   const o = Math.max(...s.map((a) => a.x + a.w)) + Pt, r = Math.max(...s.map((a) => a.y + a.h)) + Pt;
@@ -7613,10 +7617,10 @@ function Nu(i, e, t, n) {
     height: Math.max(60, Math.ceil((r - i.y) / _) * _)
   };
 }
-function Ru(i, e, t, n) {
+function Bu(i, e, t, n) {
   const s = (c) => {
     const d = K(n.catalog, c);
-    return [Qe(c, d), ...Dn(c, d)].filter((u) => !!u);
+    return [et(c, d), ...Dn(c, d)].filter((u) => !!u);
   }, o = e.flatMap((c) => i.has(c.id) ? s({ ...c, ...i.get(c.id) }) : []).map((c) => ({ x: c.x - Pt, y: c.y - Pt, w: c.w + 2 * Pt, h: c.h + 2 * Pt })), r = t.flatMap(s);
   if (!o.length || !r.length) return;
   const a = (c, d) => !o.some((u) => r.some((h) => Xr({ ...u, x: u.x + c, y: u.y + d }, h)));
@@ -7636,7 +7640,7 @@ function Qn(i, e, t, n) {
   const s = ue({ ...i, x: 0, y: 0 }, K(n.catalog, i))[0], o = s ? (s.y % _ + _) % _ : 0;
   return { x: se(e, _), y: se(t + o, _) - o };
 }
-function Bu(i, e, t, n, s = []) {
+function zu(i, e, t, n, s = []) {
   const o = new Map([...s, ...e].map((h) => [h.id, { ...h, ...i.get(h.id) }])), r = [], a = [];
   for (const h of t) {
     const p = o.get(h.from[0]), m = o.get(h.to[0]), g = p && ue(p, K(n.catalog, p)).find((b) => b.dir === "out" && b.name === h.from[1]), f = m && ue(m, K(n.catalog, m)).find((b) => b.dir === "in" && b.name === h.to[1]);
@@ -7648,7 +7652,7 @@ function Bu(i, e, t, n, s = []) {
   return { routes: qr(r, void 0, c).routes, nets: r.map((h) => h.net), ends: a, bodies: d, texts: u };
 }
 function Kn(i, e, t, n, s = []) {
-  const { routes: o, nets: r, ends: a, bodies: c, texts: d } = Bu(i, e, t, n, s), u = new Map(c.map((f) => [f.id, f.r])), h = [], p = (f) => {
+  const { routes: o, nets: r, ends: a, bodies: c, texts: d } = zu(i, e, t, n, s), u = new Map(c.map((f) => [f.id, f.r])), h = [], p = (f) => {
     const b = o[f.n], [y, x] = a[f.n], w = b[0].y === f.c ? y : b[b.length - 1].y === f.c ? x : void 0;
     return w === void 0 ? void 0 : u.get(w);
   }, m = (f, b, y, x) => {
@@ -7662,33 +7666,33 @@ function Kn(i, e, t, n, s = []) {
     };
     return y ? !w || w.y > b.y + 0.5 ? { axis: "y", at: f.c, from: b.y + 0.5, why: x } : w.y < b.y - 0.5 ? { axis: "y", at: f.c, from: b.y - 0.5, why: x } : { axis: "y", at: f.c, from: w.y - 0.5, xr: k(!0), why: x } : !w || w.y < $ - 0.5 ? { axis: "y", at: f.c, from: $ - 0.5, why: x } : w.y > b.y + 0.5 ? { axis: "y", at: f.c, from: b.y + 0.5, why: x } : { axis: "y", at: f.c, from: b.y - 0.5, xr: k(!1), why: x };
   }, g = (f, b) => f.dir === "h" ? f.c > b.y + b.h / 2 : f.c > b.x + b.w / 2;
-  for (const f of tc(o, r, a, c, _)) h.push(m(f, f.r, g(f, f.r), `near ${f.id}`));
-  for (const f of nc(o, d)) {
+  for (const f of nc(o, r, a, c, _)) h.push(m(f, f.r, g(f, f.r), `near ${f.id}`));
+  for (const f of sc(o, d)) {
     const b = u.get(f.id);
     h.push(m(f, b, f.dir === "h" ? f.r.y >= b.y + b.h - 0.5 : g(f, b), `text ${f.id}`));
   }
-  h.push(...zu(o, r));
-  for (const f of sc(o)) h.push({ axis: f.dir === "h" ? "y" : "x", at: f.c, from: f.c - 0.5, why: "off raster" });
+  h.push(...Lu(o, r));
+  for (const f of ic(o)) h.push({ axis: f.dir === "h" ? "y" : "x", at: f.c, from: f.c - 0.5, why: "off raster" });
   if (!h.length)
-    for (const f of oc(o, r)) {
+    for (const f of rc(o, r)) {
       const b = Math.min(f.corner, f.x) - 0.5;
       h.push({ axis: "x", at: b, from: b, cosmetic: !0, why: "tight" });
     }
   return h;
 }
-function zu(i, e) {
+function Lu(i, e) {
   const t = (s) => `${s.dir}${s.c}|${s.lo}|${s.hi}`, n = new Set(uo(i, e).map(t));
   return uo(i, e, _).map((s) => {
     const o = s.dir === "v" ? s.c : s.lo;
     return { axis: "x", at: o, from: o, why: "overlap", hard: n.has(t(s)) || void 0 };
   });
 }
-const qn = (i) => i.length + 1e3 * i.filter((e) => e.hard).length, Lu = 60, Iu = 10;
+const qn = (i) => i.length + 1e3 * i.filter((e) => e.hard).length, Iu = 60, Du = 10;
 function Ks(i, e, t, n, s = []) {
   let o = 3;
   const r = (m) => `${m.axis}|${m.from}|${m.xr ?? ""}`, a = (m) => `${m.why}|${m.axis}`, c = /* @__PURE__ */ new Set(), d = (m) => new Map([...m].map(([g, f]) => [g, { ...f }])), u = /* @__PURE__ */ new Set();
   let h = { n: 1 / 0, pos: d(i), first: "", kind: "" }, p = 0;
-  for (let m = 0; m < Lu; m++) {
+  for (let m = 0; m < Iu; m++) {
     const g = (k) => [...i.values()].some((B) => B[k.axis] > k.from && (!k.xr || B.x > k.xr[0] && B.x < k.xr[1])), f = Kn(i, e, t, n, s).filter((k) => !u.has(r(k)) && (g(k) || k.alt && g(k.alt))), b = f.filter((k) => k.axis === "y").sort((k, B) => k.at - B.at), y = f.filter((k) => k.axis === "x").sort((k, B) => k.at - B.at), x = f.filter((k) => k.hard).sort((k, B) => k.at - B.at)[0] ?? b[0] ?? y[0];
     if (!x) return u.size ? qn(Kn(i, e, t, n, s)) : 0;
     const w = f.length + 1e3 * f.filter((k) => k.hard).length;
@@ -7700,7 +7704,7 @@ function Ks(i, e, t, n, s = []) {
     const $ = x.alt && c.has(a(x)) ? x.alt : x;
     if (w < h.n)
       h = { n: w, pos: d(i), first: r(x), kind: x.alt && !c.has(a(x)) ? a(x) : "" }, p = 0;
-    else if (++p >= Iu) {
+    else if (++p >= Du) {
       for (const [k, B] of h.pos) i.set(k, { ...B });
       h.kind ? c.add(h.kind) : u.add(h.first), h = { n: 1 / 0, pos: d(i), first: "", kind: "" }, p = 0;
       continue;
@@ -7711,7 +7715,7 @@ function Ks(i, e, t, n, s = []) {
   return qn(Kn(i, e, t, n, s));
 }
 const Gn = ["x", "y", "xa", "xb"];
-class Du {
+class ju {
   constructor(e, t = l("Arrange")) {
     this.pos = e, this.label = t, this.prev = /* @__PURE__ */ new Map(), this.prevWires = /* @__PURE__ */ new Map();
   }
@@ -7765,7 +7769,7 @@ class sr {
   }
 }
 const ir = 0.2, or = 4;
-class ju {
+class Hu {
   constructor(e = 0, t = 0, n = 1) {
     this.x = e, this.y = t, this.scale = n;
   }
@@ -7796,11 +7800,11 @@ class ju {
     return `translate(${this.x} ${this.y}) scale(${this.scale})`;
   }
 }
-const Hu = 14, Uu = 2 * Z;
-class at {
+const Uu = 14, Fu = 2 * Z;
+class lt {
   constructor(e, t) {
-    this.selection = new sr(), this.wireSelection = new sr(), this.hint = "", this.quickAdd = null, this.viewport = new ju(), this.serverRefs = [], this.gesture = { kind: "none" }, this.pasteCount = 0, this.layoutKey = "", this.layoutCache = { lines: [], junctions: [] }, this.listeners = /* @__PURE__ */ new Set(), this.viewKey = "", this.viewCache = null, this.typeBase = /* @__PURE__ */ new Map(), this.arrangeState = null, this.model = new jc(e, t), this.history = new Fc(this.model), this.sheet = dt(this.model.plan)[0].id, this.syncStale(), this.model.onChange(() => {
-      this.syncStale(), dt(this.model.plan).some((n) => n.id === this.sheet) || (this.sheet = dt(this.model.plan)[0].id), this.selection.prune(this.model.plan.blocks.map((n) => n.id)), this.wireSelection.prune(this.model.plan.wires.map(Ie)), this.emit();
+    this.selection = new sr(), this.wireSelection = new sr(), this.hint = "", this.quickAdd = null, this.viewport = new Hu(), this.serverRefs = [], this.gesture = { kind: "none" }, this.pasteCount = 0, this.layoutKey = "", this.layoutCache = { lines: [], junctions: [] }, this.listeners = /* @__PURE__ */ new Set(), this.viewKey = "", this.viewCache = null, this.typeBase = /* @__PURE__ */ new Map(), this.arrangeState = null, this.model = new Hc(e, t), this.history = new Wc(this.model), this.sheet = Ze(this.model.plan)[0].id, this.syncStale(), this.model.onChange(() => {
+      this.syncStale(), Ze(this.model.plan).some((n) => n.id === this.sheet) || (this.sheet = Ze(this.model.plan)[0].id), this.selection.prune(this.model.plan.blocks.map((n) => n.id)), this.wireSelection.prune(this.model.plan.wires.map(Ie)), this.emit();
     });
   }
   onChange(e) {
@@ -7839,7 +7843,7 @@ class at {
   /** Blocks on the current sheet. */
   get blocks() {
     const e = this.model.plan;
-    return e.blocks.filter((t) => qe(e, t) === this.sheet);
+    return e.blocks.filter((t) => De(e, t) === this.sheet);
   }
   /** Wires between blocks of the current sheet. */
   get wires() {
@@ -7849,7 +7853,7 @@ class at {
   /** Collapsed areas on the current sheet: hidden blocks, stand-ins, port mapping (cached). */
   get view() {
     const e = `${this.model.version}|${this.sheet}`;
-    return (e !== this.viewKey || !this.viewCache) && (this.viewCache = hu(this.blocks, this.model.catalog), this.viewKey = e), this.viewCache;
+    return (e !== this.viewKey || !this.viewCache) && (this.viewCache = uu(this.blocks, this.model.catalog), this.viewKey = e), this.viewCache;
   }
   /** Blocks as shown: without the contents of collapsed areas, each collapsed area as its stand-in. */
   get shownBlocks() {
@@ -7900,7 +7904,7 @@ class at {
       if (!Ee(t)) continue;
       const s = n.stale ? this.typeBase.get(t) ?? n : n;
       this.typeBase.set(t, s);
-      const o = Dc(s, this.model.plan, e);
+      const o = jc(s, this.model.plan, e);
       (o.stale ?? []).join() !== (n.stale ?? []).join() && e.set(t, o);
     }
   }
@@ -7916,7 +7920,7 @@ class at {
     return Or(this.serverRefs, this.model.plan);
   }
   get sheets() {
-    return dt(this.model.plan);
+    return Ze(this.model.plan);
   }
   /** Show another sheet (selection is cleared). */
   setSheet(e) {
@@ -7958,7 +7962,7 @@ class at {
       const f = this.model.block(m);
       f && (f.params.width !== g.width || f.params.height !== g.height) && h.push(new _n(m, { params: { ...f.params, ...g } }));
     }
-    const p = new Du(d.pos, u);
+    const p = new ju(d.pos, u);
     return this.history.run(h.length ? new Zt([p, ...h], u) : p), r.key = this.posKey(s), this.arrangeState = r, { name: d.name, i: r.i, n: r.variants.length };
   }
   /** Variants of a selection, kept clear of ``others``. */
@@ -8018,7 +8022,7 @@ class at {
     const d = /* @__PURE__ */ new Map();
     for (const y of r) for (const x of ln(this.blocks, n, [y.id])) d.set(x, y.id);
     const u = new Map(n), h = r.map((y) => {
-      const x = this.blocks.filter((k) => t.get(k.id) === y.id && (vt.test(k.type) || bt.test(k.type))).map((k) => ({ ...k, ...a.get(k.id) })), w = this.view.stand.get(y.id), $ = w ? { ...w, entry: { ...w.entry, box: { ...w.entry.box, h: Math.max(w.entry.box.h, c.get(y.id).height) } } } : uu(y, c.get(y.id), x, n);
+      const x = this.blocks.filter((k) => t.get(k.id) === y.id && (vt.test(k.type) || bt.test(k.type))).map((k) => ({ ...k, ...a.get(k.id) })), w = this.view.stand.get(y.id), $ = w ? { ...w, entry: { ...w.entry, box: { ...w.entry.box, h: Math.max(w.entry.box.h, c.get(y.id).height) } } } : pu(y, c.get(y.id), x, n);
       return u.set($.entry.type, $.entry), $.block;
     }), p = (y, x) => {
       var w;
@@ -8046,10 +8050,10 @@ class at {
       const w = new Map(c);
       if (e) {
         const $ = r.map((k) => ({ ...k, params: { ...k.params, ...c.get(k.id) } }));
-        w.set(e.id, Nu(e, [...o, ...$], x, this.model));
+        w.set(e.id, Ru(e, [...o, ...$], x, this.model));
       }
       return { pos: x, sizes: w };
-    }, f = [...o, ...h], b = nr(tr(f, m, { catalog: u }, [], e && Pu(e)), f.length);
+    }, f = [...o, ...h], b = nr(tr(f, m, { catalog: u }, [], e && Nu(e)), f.length);
     return b.length ? b.map((y) => {
       let x;
       return { name: y.name, result: () => x ?? (x = g(y.result().pos)) };
@@ -8058,12 +8062,12 @@ class at {
   /** Give every block an explicit sheet, so reordering sheets does not move blocks. */
   pinSheets() {
     var n;
-    const e = this.model.plan, t = e.blocks.filter((s) => s.sheet !== qe(e, s));
+    const e = this.model.plan, t = e.blocks.filter((s) => s.sheet !== De(e, s));
     (n = e.sheets) != null && n.length || this.history.run(new xn(this.sheets)), t.length && this.history.run(new io(t.map((s) => s.id), this.sheets[0].id));
   }
   addSheet(e) {
     this.pinSheets();
-    const t = El(this.model.plan), n = [...this.sheets, { id: t, name: e || l("Sheet {n}", { n: this.sheets.length + 1 }) }];
+    const t = Al(this.model.plan), n = [...this.sheets, { id: t, name: e || l("Sheet {n}", { n: this.sheets.length + 1 }) }];
     return this.history.run(new xn(n, l("Add sheet"))), this.setSheet(t), t;
   }
   renameSheet(e, t) {
@@ -8076,7 +8080,7 @@ class at {
     var s;
     const t = this.model.plan;
     if (this.sheets.length < 2) return l("The last sheet cannot be deleted");
-    if (t.blocks.some((o) => qe(t, o) === e)) return l("Sheet is not empty");
+    if (t.blocks.some((o) => De(t, o) === e)) return l("Sheet is not empty");
     const n = this.sheets[0].id;
     return this.history.run(new xn(this.sheets.filter((o) => o.id !== e), l("Delete sheet"))), this.sheet === e && this.setSheet(((s = this.sheets[0]) == null ? void 0 : s.id) ?? n), null;
   }
@@ -8089,7 +8093,7 @@ class at {
   moveSelectionToSheet(e) {
     const t = new Set(this.selection.list());
     if (!t.size || e === this.sheet) return null;
-    const n = Al(this.model.plan, t, e);
+    const n = Ol(this.model.plan, t, e);
     return n.length ? l("{n} wire(s) would connect sheets: replace them with page references first or move the other blocks too", { n: n.length }) : (this.pinSheets(), this.history.run(new io([...t], e)), this.setSheet(e), this.selection.set([...t]), this.emit(), null);
   }
   placeOnSheet(e) {
@@ -8148,7 +8152,7 @@ class at {
   }
   /** Port under the cursor; for a wire started at an input also an existing wire (= branch of its net). */
   wireTarget(e) {
-    const t = e.fixed.dir === "out" ? "in" : "out", n = this.viewport.toWorld(e.cursor), s = Hu / this.viewport.scale;
+    const t = e.fixed.dir === "out" ? "in" : "out", n = this.viewport.toWorld(e.cursor), s = Uu / this.viewport.scale;
     let o = null, r = s;
     for (const d of this.shownPorts(t)) {
       const u = Math.hypot(d.x - n.x, d.y - n.y);
@@ -8386,7 +8390,7 @@ class at {
   }
   /** Toggle the negation circle on a BOOL input (double-click). */
   toggleNegation(e, t) {
-    return ht(this.model, e, t, "in") !== "BOOL" ? !1 : (this.history.run(new Vc(e, t)), !0);
+    return ht(this.model, e, t, "in") !== "BOOL" ? !1 : (this.history.run(new Kc(e, t)), !0);
   }
   cancelGesture() {
     this.gesture = { kind: "none" }, this.emit();
@@ -8415,8 +8419,8 @@ class at {
       this.emit();
       return;
     }
-    const c = this.model.createBlock(e, 0, 0), d = this.blocks.filter((p) => p.type !== ie).flatMap((p) => [Qe(p, K(this.model.catalog, p)), ...Dn(p, K(this.model.catalog, p))]).filter((p) => !!p);
-    Object.assign(c, $d(c, s, a, o, we(s, c.params), d)), this.placeOnSheet([c]);
+    const c = this.model.createBlock(e, 0, 0), d = this.blocks.filter((p) => p.type !== ie).flatMap((p) => [et(p, K(this.model.catalog, p)), ...Dn(p, K(this.model.catalog, p))]).filter((p) => !!p);
+    Object.assign(c, kd(c, s, a, o, we(s, c.params), d)), this.placeOnSheet([c]);
     const u = { from: [n.id, t.port], to: [c.id, a] }, h = ra(this.model, on(u.from));
     return h !== void 0 && (u.x = h), this.history.run(new Zt([new as([c]), new _t([], [u])], l("Add block"))), this.selection.set([c.id]), this.wireSelection.clear(), this.offerNext(c.id), this.emit(), c.id;
   }
@@ -8456,12 +8460,12 @@ class at {
   updateBlock(e, t, n = [], s) {
     const o = this.model.block(e);
     if (!o) return !1;
-    const r = s ? Kh(this.model, e, t, s) : null;
+    const r = s ? qh(this.model, e, t, s) : null;
     r && (t = r.patch);
     const a = t.id !== void 0 && t.id !== e ? t.id : void 0;
     if (a !== void 0 && ia(this.model, e, a)) return !1;
     const c = (t.params === void 0 || JSON.stringify(t.params) === JSON.stringify(o.params)) && (t.comment === void 0 || t.comment === (o.comment ?? "")) && (t.expose === void 0 || JSON.stringify(t.expose) === JSON.stringify(o.expose ?? {})) && (t.hand === void 0 || JSON.stringify(t.hand) === JSON.stringify(o.hand ?? {})) && (t.retain === void 0 || t.retain === (o.retain !== !1)) && (t.neg === void 0 || JSON.stringify(t.neg) === JSON.stringify(o.neg ?? [])), d = [];
-    if (c || d.push(new _n(e, t)), r && (r.remove.length || r.add.length) && d.push(new _t(r.remove, r.add)), a !== void 0 && d.push(new Uc(e, a)), n.length && d.push(new Tl(n)), !d.length) return !1;
+    if (c || d.push(new _n(e, t)), r && (r.remove.length || r.add.length) && d.push(new _t(r.remove, r.add)), a !== void 0 && d.push(new Fc(e, a)), n.length && d.push(new Pl(n)), !d.length) return !1;
     const u = a !== void 0 && this.selection.has(e);
     return this.history.run(d.length === 1 ? d[0] : new Zt(d, n.length ? l("Rename reference") : l("Properties"))), u && this.selection.set([a], !0), !0;
   }
@@ -8469,27 +8473,27 @@ class at {
   setConstant(e, t, n) {
     const s = this.model.block(e);
     if (!s || (n === void 0 ? !(t in s.params) : s.params[t] === n)) return !1;
-    const o = Zc(this.model, e, t, n);
+    const o = Yc(this.model, e, t, n);
     return o ? (this.history.run(o), !0) : !1;
   }
   /** Change the input count of a variadic block (removed inputs lose wire, constant, negation). */
   setInputCount(e, t) {
-    const n = Yc(this.model, e, t);
+    const n = Qc(this.model, e, t);
     return n ? (this.history.run(n), !0) : !1;
   }
   /** Replace the simulation scenarios (``plan.sim.scenarios``) as one undo step; false when nothing changed. */
   setScenarios(e) {
-    return JSON.stringify(en(this.model.plan)) === JSON.stringify(e) ? !1 : (this.history.run(new nu(e)), !0);
+    return JSON.stringify(en(this.model.plan)) === JSON.stringify(e) ? !1 : (this.history.run(new su(e)), !0);
   }
   /** Replace the test signals of the inputs (``plan.sim.signals``) as one undo step; returns what changed. */
   setSignals(e) {
-    const t = sh(Ys(this.model.plan), e);
-    return Object.keys(t).length && this.history.run(new ih(e)), t;
+    const t = ih(Ys(this.model.plan), e);
+    return Object.keys(t).length && this.history.run(new oh(e)), t;
   }
   /** Change plan name, mode, cycle or enabled flag as one undo step. */
   setPlanSettings(e) {
     const t = this.model.plan, n = Object.fromEntries(Object.entries(e).filter(([s, o]) => s === "group" ? (t[s] ?? "") !== o : t[s] !== o));
-    return Object.keys(n).length ? (this.history.run(new Qc(n)), !0) : !1;
+    return Object.keys(n).length ? (this.history.run(new ed(n)), !0) : !1;
   }
   /** The only selected block, if exactly one is selected. */
   get singleBlock() {
@@ -8527,10 +8531,10 @@ class at {
     return this.selection.set(a), this.emit(), a;
   }
   paste(e) {
-    const t = typeof e == "string" ? wu(e) : e;
+    const t = typeof e == "string" ? $u(e) : e;
     if (!t || !t.blocks.length) return !1;
     this.pasteCount++;
-    const n = Uu * this.pasteCount, s = Yo(this.model, t, n, n);
+    const n = Fu * this.pasteCount, s = Yo(this.model, t, n, n);
     return s.blocks.length ? (this.placeOnSheet(s.blocks), this.history.run(s), this.selection.set(s.blocks.map((o) => o.id)), this.emit(), !0) : !1;
   }
   fit(e, t) {
@@ -8538,10 +8542,10 @@ class at {
   }
 }
 const rr = (i, e) => za(i) + [...e].map(([t, n]) => `;${t}=${n.width}x${n.height}`).join("");
-var Fu = Object.defineProperty, vn = (i, e, t, n) => {
+var Wu = Object.defineProperty, vn = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && Fu(e, t, s), s;
+  return s && Wu(e, t, s), s;
 };
 let ar = null;
 function lr() {
@@ -8550,7 +8554,7 @@ function lr() {
     css: e.default
   }))), ar;
 }
-const cr = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#c9a800", "#b07aa1", "#ff9da7"], Wu = 0.8, ji = class ji extends Oe {
+const cr = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#c9a800", "#b07aa1", "#ff9da7"], Vu = 0.8, ji = class ji extends Oe {
   constructor() {
     super(...arguments), this.keys = [], this.labels = {}, this.cursor = 0, this.loaded = !1, this.failed = !1, this.frame = 0, this.hovering = !1, this.built = { sig: "" }, this.token = 0;
   }
@@ -8588,13 +8592,13 @@ const cr = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#c9a800", "#
       const y = document.createElement("style");
       y.textContent = o, this.renderRoot.prepend(y);
     }
-    const r = Fd(t, this.keys), a = r.bool.filter(Boolean).length;
+    const r = Wd(t, this.keys), a = r.bool.filter(Boolean).length;
     let c = 0;
-    const d = r.bool.map((y) => y ? c++ : -1), u = [r.x, ...r.ys.map((y, x) => r.bool[x] ? y.map((w) => w === null ? null : w * Wu + d[x]) : y)], h = getComputedStyle(this).getPropertyValue("--yaac-muted").trim() || "#888", p = getComputedStyle(this).getPropertyValue("--yaac-border").trim() || "#8884", m = { stroke: h, grid: { stroke: p, width: 1 }, ticks: { stroke: p, width: 1 } }, g = r.bool.some((y) => !y), f = {
+    const d = r.bool.map((y) => y ? c++ : -1), u = [r.x, ...r.ys.map((y, x) => r.bool[x] ? y.map((w) => w === null ? null : w * Vu + d[x]) : y)], h = getComputedStyle(this).getPropertyValue("--yaac-muted").trim() || "#888", p = getComputedStyle(this).getPropertyValue("--yaac-border").trim() || "#8884", m = { stroke: h, grid: { stroke: p, width: 1 }, ticks: { stroke: p, width: 1 } }, g = r.bool.some((y) => !y), f = {
       ...this.size(n),
       scales: { x: { time: !0 }, y: {}, b: { range: [-0.2, Math.max(1, a)] } },
       axes: [
-        { ...m, values: (y, x) => Wd(x, (y.scales.x.max ?? 0) - (y.scales.x.min ?? 0), Vi()) },
+        { ...m, values: (y, x) => Vd(x, (y.scales.x.max ?? 0) - (y.scales.x.min ?? 0), Vi()) },
         { ...m, scale: "y", show: g, size: 50 },
         { ...m, scale: "b", show: !1 }
       ],
@@ -8652,26 +8656,26 @@ ji.styles = Ce`
     .u-legend td { padding: 1px 6px; }
     .u-select { background: color-mix(in srgb, var(--yaac-accent) 18%, transparent); }
   `;
-let st = ji;
+let it = ji;
 vn([
   I({ attribute: !1 })
-], st.prototype, "result");
+], it.prototype, "result");
 vn([
   I({ attribute: !1 })
-], st.prototype, "keys");
+], it.prototype, "keys");
 vn([
   I({ attribute: !1 })
-], st.prototype, "labels");
+], it.prototype, "labels");
 vn([
   I({ type: Number })
-], st.prototype, "cursor");
+], it.prototype, "cursor");
 vn([
   N()
-], st.prototype, "loaded");
+], it.prototype, "loaded");
 vn([
   N()
-], st.prototype, "failed");
-customElements.define("yaac-trend", st);
+], it.prototype, "failed");
+customElements.define("yaac-trend", it);
 function La(i) {
   return i.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "plan";
 }
@@ -8685,7 +8689,7 @@ function dr(i, e) {
   return t.id = Mi(`${i.id}_copy`, e), t.name = l("{name} (copy)", { name: i.name || i.id }), t.rev = 0, t.enabled = !1, t;
 }
 const Ei = "yaac-plan";
-function Vu(i, e) {
+function Ku(i, e) {
   const t = new Map(e.map((r) => [r.id, r])), n = [], s = /* @__PURE__ */ new Set(), o = (r) => {
     for (const a of r) {
       if (!Ee(a.type)) continue;
@@ -8695,13 +8699,13 @@ function Vu(i, e) {
   };
   return o(i), n;
 }
-function Ku(i, e = []) {
+function qu(i, e = []) {
   const { rev: t, enabled: n, ...s } = structuredClone(i);
   s.blocks = So(s.blocks);
-  const o = Vu(i.blocks, e).map(({ id: r, name: a, desc: c, inputs: d, outputs: u, blocks: h, wires: p }) => ({ id: r, name: a, desc: c, inputs: d, outputs: u, blocks: So(h), wires: p }));
+  const o = Ku(i.blocks, e).map(({ id: r, name: a, desc: c, inputs: d, outputs: u, blocks: h, wires: p }) => ({ id: r, name: a, desc: c, inputs: d, outputs: u, blocks: So(h), wires: p }));
   return JSON.stringify({ kind: Ei, plan: s, ...o.length ? { types: o } : {} }, null, 2);
 }
-function qu(i) {
+function Gu(i) {
   try {
     const e = JSON.parse(i);
     return (e == null ? void 0 : e.kind) !== Ei || !Array.isArray(e.types) ? [] : e.types.filter((t) => t && typeof t.id == "string" && Array.isArray(t.blocks) && Array.isArray(t.wires)).map((t) => ({ ...t, blocks: ui(t.blocks), desc: t.desc ?? "", rev: 0, inputs: t.inputs ?? [], outputs: t.outputs ?? [] }));
@@ -8713,7 +8717,7 @@ function hr(i, e) {
   const t = (n) => JSON.stringify([n.inputs, n.outputs, n.blocks, n.wires]);
   return t(i) === t(e);
 }
-function Gu(i, e, t) {
+function Xu(i, e, t) {
   const n = (s) => {
     for (const o of s) {
       if (!Ee(o.type)) continue;
@@ -8725,10 +8729,10 @@ function Gu(i, e, t) {
   for (const s of e)
     n(s.blocks), s.id = t.get(s.id) ?? s.id;
 }
-function Xu(i) {
+function Ju(i) {
   return `yaac_${La(i.id)}.json`;
 }
-function Ju(i, e) {
+function Zu(i, e) {
   let t;
   try {
     t = JSON.parse(i);
@@ -8749,7 +8753,7 @@ function Ju(i, e) {
     enabled: !1
   };
 }
-function Zu(i) {
+function Yu(i) {
   var t;
   const e = /* @__PURE__ */ new Map();
   for (const n of i) {
@@ -8758,25 +8762,25 @@ function Zu(i) {
   }
   return e;
 }
-const Yu = (i) => i.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const Qu = (i) => i.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function Ia(i) {
   return [...i.message ?? [], i.exception ?? ""].join(`
 `);
 }
-function Qu(i, e) {
-  const t = Zu(e);
+function ep(i, e) {
+  const t = Yu(e);
   if (!t.size) return [];
-  const n = [...t.keys()].map((o) => [o, new RegExp(`(?<![\\w.])${Yu(o)}(?![\\w])`)]), s = [];
+  const n = [...t.keys()].map((o) => [o, new RegExp(`(?<![\\w.])${Qu(o)}(?![\\w])`)]), s = [];
   for (const o of i) {
     const r = Ia(o), a = n.filter(([, c]) => c.test(r)).map(([c]) => c);
     a.length && s.push({ entry: o, entities: a, blocks: [...new Set(a.flatMap((c) => t.get(c)))] });
   }
   return s.sort((o, r) => r.entry.timestamp - o.entry.timestamp);
 }
-function ep(i, e) {
+function tp(i, e) {
   return i.filter((t) => t.entry.timestamp > e).length;
 }
-function tp(i) {
+function np(i) {
   const e = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"];
   let t = "";
   for (const n of i) {
@@ -8785,7 +8789,7 @@ function tp(i) {
   }
   return t;
 }
-const np = ["write", "write_blocked", "write_failed", "hand", "force", "tune", "plan", "save", "block_error"], Da = 2e3;
+const sp = ["write", "write_blocked", "write_failed", "hand", "force", "tune", "plan", "save", "block_error"], Da = 2e3;
 function Xn(i, e, t = Da) {
   if (!e.length) return i;
   const n = /* @__PURE__ */ new Map();
@@ -8794,8 +8798,8 @@ function Xn(i, e, t = Da) {
   const s = [...n.values()].sort((o, r) => o.seq - r.seq);
   return s.length > t ? s.slice(s.length - t) : s;
 }
-const sp = { plan: "", entity: "", kinds: [] };
-function ip(i, e) {
+const ip = { plan: "", entity: "", kinds: [] };
+function op(i, e) {
   const t = new Set(e.kinds), n = [];
   for (let s = i.length - 1; s >= 0; s--) {
     const o = i[s];
@@ -8803,13 +8807,13 @@ function ip(i, e) {
   }
   return n;
 }
-function op(i) {
+function rp(i) {
   const e = /* @__PURE__ */ new Set(), t = /* @__PURE__ */ new Set();
   for (const n of i)
     n.plan && e.add(n.plan), n.entity && t.add(n.entity);
   return { plans: [...e].sort(), entities: [...t].sort() };
 }
-class rp {
+class ap {
   constructor(e = Da) {
     this.max = e, this.entries = [], this.held = [], this.paused = !1;
   }
@@ -8835,13 +8839,13 @@ class rp {
     return this.held.length;
   }
 }
-function ap(i) {
+function lp(i) {
   return i.kind === "write_failed" || i.kind === "block_error" || i.kind === "plan" && i.text.startsWith("error") ? "error" : i.kind === "write_blocked" || i.kind === "plan" && i.text.startsWith("fallback") ? "warning" : "";
 }
-function We(i) {
+function Ve(i) {
   return i == null ? "–" : typeof i == "boolean" ? l(i ? "on" : "off") : String(typeof i == "number" ? Math.round(i * 1e3) / 1e3 : i);
 }
-function lp(i) {
+function cp(i) {
   const e = i.indexOf(":"), t = e < 0 ? i : i.slice(0, e), n = e < 0 ? "" : i.slice(e + 1);
   switch (t) {
     case "entity":
@@ -8905,25 +8909,25 @@ function pr(i) {
   }[t] ?? t;
   return n ? `${o}: ${n}` : o;
 }
-function cp(i) {
-  const e = `${We(i.old)} → ${We(i.new)}`, t = i.block ? i.port ? `${i.block}.${i.port}` : i.block : "";
+function dp(i) {
+  const e = `${Ve(i.old)} → ${Ve(i.new)}`, t = i.block ? i.port ? `${i.block}.${i.port}` : i.block : "";
   switch (i.kind) {
     case "write":
       return l("{entity}: {change}", { entity: i.entity, change: e });
     case "write_blocked":
-      return l("{entity}: {value} not written (write protection)", { entity: i.entity, value: We(i.new) });
+      return l("{entity}: {value} not written (write protection)", { entity: i.entity, value: Ve(i.new) });
     case "write_failed":
-      return l("{entity}: {value} refused: {error}", { entity: i.entity, value: We(i.new), error: i.text });
+      return l("{entity}: {value} refused: {error}", { entity: i.entity, value: Ve(i.new), error: i.text });
     case "hand":
-      return i.new === null || i.new === void 0 ? l("{target}: manual mode off", { target: t }) : l("{target}: manual {value}", { target: t, value: We(i.new) });
+      return i.new === null || i.new === void 0 ? l("{target}: manual mode off", { target: t }) : l("{target}: manual {value}", { target: t, value: Ve(i.new) });
     case "force":
-      return i.new === null || i.new === void 0 ? l("{target}: released", { target: t }) : l("{target}: forced to {value}", { target: t, value: We(i.new) });
+      return i.new === null || i.new === void 0 ? l("{target}: released", { target: t }) : l("{target}: forced to {value}", { target: t, value: Ve(i.new) });
     case "tune":
-      return l("{target}: {what} changed (rev {rev})", { target: t, what: i.text, rev: We(i.new) });
+      return l("{target}: {what} changed (rev {rev})", { target: t, what: i.text, rev: Ve(i.new) });
     case "plan":
-      return i.new !== null && i.new !== void 0 ? `${pr(i.text)} (rev ${We(i.new)})` : pr(i.text);
+      return i.new !== null && i.new !== void 0 ? `${pr(i.text)} (rev ${Ve(i.new)})` : pr(i.text);
     case "save":
-      return i.text === "type" ? l("block type {id} saved (rev {rev})", { id: i.block, rev: We(i.new) }) : l("saved (rev {rev})", { rev: We(i.new) });
+      return i.text === "type" ? l("block type {id} saved (rev {rev})", { id: i.block, rev: Ve(i.new) }) : l("saved (rev {rev})", { rev: Ve(i.new) });
     case "block_error":
       return l("{target}: {error}", { target: t, error: i.text });
     default:
@@ -8935,19 +8939,19 @@ function fr(i) {
 }
 function es(i) {
   const e = i.trim();
-  return e === Ze ? "" : e;
+  return e === Ye ? "" : e;
 }
 function ds(i) {
   var e;
-  return ((e = i.group) == null ? void 0 : e.trim()) || Ze;
+  return ((e = i.group) == null ? void 0 : e.trim()) || Ye;
 }
 function mr(i, e) {
-  return ds(i) === (e.trim() || Ze) ? null : es(e);
+  return ds(i) === (e.trim() || Ye) ? null : es(e);
 }
-function dp(i, e, t) {
+function hp(i, e, t) {
   return !t.trim() || ds({ group: t }) === e ? [] : i.filter((n) => ds(n) === e).map((n) => n.id);
 }
-function hp(i) {
+function up(i) {
   var e, t;
   if (i.kind === "plan") {
     const { plan: n, current: s, saved: o, online: r } = i;
@@ -8975,20 +8979,20 @@ function hp(i) {
   }
   return i.kind === "group" ? [
     { action: "new", label: "New plan in this group" },
-    { action: "rename-group", label: "Rename group", disabled: i.group === Ze }
+    { action: "rename-group", label: "Rename group", disabled: i.group === Ye }
   ] : [
     { action: "new", label: "New plan" },
     { action: "import", label: "Import JSON…" }
   ];
 }
 const ts = ["auto", "light", "dark"], ja = "yaac-theme";
-function up(i, e, t) {
+function pp(i, e, t) {
   return i !== "auto" ? i : e ?? t ? "dark" : "light";
 }
-function pp(i) {
+function fp(i) {
   return ts[(ts.indexOf(i) + 1) % ts.length];
 }
-function fp() {
+function mp() {
   try {
     const i = localStorage.getItem(ja);
     return ts.includes(i) ? i : "auto";
@@ -8996,13 +9000,13 @@ function fp() {
     return "auto";
   }
 }
-function mp(i) {
+function yp(i) {
   try {
     localStorage.setItem(ja, i);
   } catch {
   }
 }
-const yp = Ce`
+const gp = Ce`
   :host {
     --yaac-font: Inter, Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
     --yaac-bg: #f3f4f7;
@@ -9077,13 +9081,13 @@ const yp = Ce`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, gp = "0.19.0";
-var vp = Object.defineProperty, X = (i, e, t, n) => {
+`, vp = "0.19.0";
+var bp = Object.defineProperty, X = (i, e, t, n) => {
   for (var s = void 0, o = i.length - 1, r; o >= 0; o--)
     (r = i[o]) && (s = r(e, t, s) || s);
-  return s && vp(e, t, s), s;
+  return s && bp(e, t, s), s;
 };
-const Mn = "\0new", bp = /* @__PURE__ */ new Set(), yr = {
+const Mn = "\0new", xp = /* @__PURE__ */ new Set(), yr = {
   running: "Running",
   stopped: "Stopped",
   error: "Error",
@@ -9094,10 +9098,13 @@ function gr(i) {
   return i ? i.status === "fallback" && i.fallback_rev != null ? `${l("This version fails, version {rev} (the last working one) runs until an edit runs.", { rev: i.fallback_rev })}
 ${Se(i.error ?? "")}` : Se(i.error ?? "") : "";
 }
-const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" }, Hi = class Hi extends Oe {
+const wp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark" }, Hi = class Hi extends Oe {
   constructor() {
     var e;
-    super(...arguments), this.narrow = !1, this.catalog = [], this.codePolicy = null, this.blockTypes = [], this.plans = [], this.message = "", this.messageKind = "ok", this.dialog = null, this.revView = null, this.deleted = [], this.themeMode = fp(), this.liveVersion = 0, this.backtest = null, this.sim = null, this.simStart = gh(localStorage.getItem("yaac-simstart")), this.simStarting = !1, this.simPending = null, this.btLimit = Rd(localStorage.getItem("yaac-btlimit")), this.btScenario = "", this.navOpen = localStorage.getItem("yaac-nav") !== "0", this.dropSheet = "", this.navCtx = null, this.renaming = null, this.dragPlan = "", this.haLog = [], this.logOpen = !1, this.logTab = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events", this.evFilter = sp, this.evVersion = 0, this.tail = new rp(), this.logSeen = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}"), this.logTimer = 0, this.dropGroup = "", this.refs = [], this.snippets = [], this.typeEdit = null, this.drill = [], this.loaded = !1, this.messageTimer = 0, this.media = (e = window.matchMedia) == null ? void 0 : e.call(window, "(prefers-color-scheme: dark)"), this.onMedia = () => this.requestUpdate();
+    super(...arguments), this.narrow = !1, this.catalog = [], this.codePolicy = null, this.blockTypes = [], this.plans = [], this.message = "", this.messageKind = "ok", this.dialog = null, this.revView = null, this.deleted = [], this.themeMode = mp(), this.liveVersion = 0, this.backtest = null, this.sim = null, this.simStart = vh(localStorage.getItem("yaac-simstart")), this.starting = null, this.simPending = null, this.btLimit = Bd(localStorage.getItem("yaac-btlimit")), this.btScenario = "", this.navOpen = localStorage.getItem("yaac-nav") !== "0", this.dropSheet = "", this.navCtx = null, this.renaming = null, this.dragPlan = "", this.haLog = [], this.logOpen = !1, this.logTab = localStorage.getItem("yaac-logtab") === "ha" ? "ha" : "events", this.evFilter = ip, this.evVersion = 0, this.tail = new ap(), this.logSeen = JSON.parse(localStorage.getItem("yaac-logseen") ?? "{}"), this.logTimer = 0, this.dropGroup = "", this.refs = [], this.snippets = [], this.typeEdit = null, this.drill = [], this.loaded = !1, this.messageTimer = 0, this.media = (e = window.matchMedia) == null ? void 0 : e.call(window, "(prefers-color-scheme: dark)"), this.onMedia = () => this.requestUpdate();
+  }
+  get simStarting() {
+    return this.starting === "sim";
   }
   connectedCallback() {
     var e;
@@ -9109,7 +9116,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
   }
   willUpdate(e) {
     var t, n, s, o;
-    this.hass && Ja(((t = this.hass.locale) == null ? void 0 : t.language) ?? this.hass.language) && this.relocalize(), !this.api && this.hass && (this.api = new $l(this.hass)), this.api && !this.loaded && (this.loaded = !0, this.init()), this.setAttribute("theme", up(this.themeMode, (s = (n = this.hass) == null ? void 0 : n.themes) == null ? void 0 : s.darkMode, !!((o = this.media) != null && o.matches)));
+    this.hass && Ja(((t = this.hass.locale) == null ? void 0 : t.language) ?? this.hass.language) && this.relocalize(), !this.api && this.hass && (this.api = new $l(this.hass)), this.api && !this.loaded && (this.loaded = !0, this.init()), this.setAttribute("theme", pp(this.themeMode, (s = (n = this.hass) == null ? void 0 : n.themes) == null ? void 0 : s.darkMode, !!((o = this.media) != null && o.matches)));
   }
   /** Language changed: catalog texts follow (static UI texts follow on the next render). */
   relocalize() {
@@ -9119,7 +9126,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     (t = this.editor) == null || t.syncStale(), this.snippets = Ss(this.snippets);
   }
   toggleTheme() {
-    this.themeMode = pp(this.themeMode), mp(this.themeMode);
+    this.themeMode = fp(this.themeMode), yp(this.themeMode);
   }
   async init() {
     try {
@@ -9173,7 +9180,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     } catch {
       this.blockTypes = [];
     }
-    this.catalog = Ic(this.catalog, this.blockTypes);
+    this.catalog = Dc(this.catalog, this.blockTypes);
     const e = (t = this.editor) == null ? void 0 : t.model.catalog;
     if (e) {
       for (const n of [...e.keys()]) Ee(n) && e.delete(n);
@@ -9190,7 +9197,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     if (!n) return;
     const s = this.snippets.find((a) => !a.builtin && a.name.toLowerCase() === n.toLowerCase());
     if (s && !confirm(l("Overwrite snippet “{name}”?", { name: s.name }))) return;
-    const o = $u(e.model, t, n, (s == null ? void 0 : s.id) ?? ku(n, this.snippets.map((a) => a.id)));
+    const o = ku(e.model, t, n, (s == null ? void 0 : s.id) ?? Su(n, this.snippets.map((a) => a.id)));
     try {
       await this.api.saveSnippet(o), this.snippets = Ss(await this.api.snippets()), this.notify(l("Snippet “{name}” saved", { name: n }));
     } catch (a) {
@@ -9208,7 +9215,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
   snippetInserted(e, t) {
     const n = this.editor;
     if (!n || !t.length) return;
-    const s = t.map((r) => n.model.block(r)).filter((r) => r !== void 0), o = ed(s, n.model.catalog);
+    const s = t.map((r) => n.model.block(r)).filter((r) => r !== void 0), o = td(s, n.model.catalog);
     this.notify(
       o ? l("Snippet “{name}” inserted – pick entities for {n} marked blocks", { name: e, n: o }) : l("Snippet “{name}” inserted – wire its inputs/outputs", { name: e })
     );
@@ -9246,11 +9253,11 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     var s;
     if ((s = this.editor) != null && s.history.dirty && !confirm(l("Discard unsaved changes?"))) return;
     const t = await this.api.getPlan(e), n = !!this.live && !this.sim;
-    this.setEditor(new at(t, Et(this.catalog))), this.notify(""), n && await this.goOnline();
+    this.setEditor(new lt(t, Et(this.catalog))), this.notify(""), n && await this.goOnline();
   }
   loadUnsaved(e, t) {
     var n;
-    (n = this.editor) != null && n.history.dirty && !confirm(l("Discard unsaved changes?")) || (this.setEditor(new at(e, Et(this.catalog))), this.notify(t));
+    (n = this.editor) != null && n.history.dirty && !confirm(l("Discard unsaved changes?")) || (this.setEditor(new lt(e, Et(this.catalog))), this.notify(t));
   }
   duplicate() {
     const e = this.editor;
@@ -9260,8 +9267,8 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     this.editor && this.download(this.editor.model.toJSON());
   }
   download(e) {
-    const t = URL.createObjectURL(new Blob([Ku(e, this.blockTypes)], { type: "application/json" })), n = document.createElement("a");
-    n.href = t, n.download = Xu(e), n.click(), setTimeout(() => URL.revokeObjectURL(t), 1e3);
+    const t = URL.createObjectURL(new Blob([qu(e, this.blockTypes)], { type: "application/json" })), n = document.createElement("a");
+    n.href = t, n.download = Ju(e), n.click(), setTimeout(() => URL.revokeObjectURL(t), 1e3);
   }
   importFile() {
     const e = document.createElement("input");
@@ -9270,7 +9277,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
       const t = (n = e.files) == null ? void 0 : n[0];
       if (t)
         try {
-          const s = await t.text(), o = Ju(s, this.plans.map((u) => u.id)), r = qu(s), a = await this.importTypes(o, r), c = $o(o.blocks, r), d = a ? l("“{name}” imported with {n} new block types – save to create the plan", { name: o.name, n: a }) : l("“{name}” imported – save to create it", { name: o.name });
+          const s = await t.text(), o = Zu(s, this.plans.map((u) => u.id)), r = Gu(s), a = await this.importTypes(o, r), c = $o(o.blocks, r), d = a ? l("“{name}” imported with {n} new block types – save to create the plan", { name: o.name, n: a }) : l("“{name}” imported – save to create it", { name: o.name });
           this.loadUnsaved(o, c.length ? `${d}. ${l("Contains Python code blocks ({ids}) – read their code before you enable the plan.", { ids: c.join(", ") })}` : d);
         } catch (s) {
           this.notify(s.message, "error");
@@ -9299,7 +9306,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
         }
       }
     }
-    Gu(e, t, o);
+    Xu(e, t, o);
     for (const a of r) await this.api.saveType(a, null);
     return r.length && await this.loadTypes(), r.length;
   }
@@ -9318,7 +9325,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     var s;
     if ((s = this.editor) != null && s.history.dirty && !confirm(l("Discard unsaved changes?"))) return;
     const t = `plan_${Date.now().toString(36)}`, n = Pr(t, l("New plan"));
-    e && (n.group = e), this.setEditor(new at(n, Et(this.catalog)));
+    e && (n.group = e), this.setEditor(new lt(n, Et(this.catalog)));
   }
   async save() {
     const e = this.editor;
@@ -9343,10 +9350,10 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
       try {
         const n = await this.api.planRevision(t.model.plan.id, e);
         this.closeRevision(), (this.live || this.backtest) && this.stopLive();
-        const s = new at(n.plan, Et(this.catalog));
+        const s = new lt(n.plan, Et(this.catalog));
         s.serverRefs = this.refs;
         const o = s.onChange(() => this.requestUpdate());
-        this.revView = { info: n, editor: s, changes: ou(n.plan, t.model.toJSON()), unsub: o }, this.dialog = null, this.fitSoon();
+        this.revView = { info: n, editor: s, changes: ru(n.plan, t.model.toJSON()), unsub: o }, this.dialog = null, this.fitSoon();
       } catch (n) {
         this.fail(n);
       }
@@ -9362,7 +9369,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     if (confirm(l("Restore revision {rev} of “{name}”? It is saved as a new revision; the current version stays in the history.", { rev: e, name: s })) && !(t.history.dirty && !confirm(l("Discard unsaved changes?"))))
       try {
         const o = await this.api.restorePlan(n, e, t.model.plan.rev);
-        t.history.markSaved(), this.setEditor(new at(o.plan, Et(this.catalog))), await this.refresh(), this.notify(l("Revision {rev} restored as revision {next}", { rev: e, next: o.rev }));
+        t.history.markSaved(), this.setEditor(new lt(o.plan, Et(this.catalog))), await this.refresh(), this.notify(l("Revision {rev} restored as revision {next}", { rev: e, next: o.rev }));
       } catch (o) {
         this.fail(o);
       }
@@ -9373,7 +9380,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     if (confirm(l("Restore deleted plan “{name}” (revision {rev})? It comes back disabled.", { name: e.name, rev: e.rev })) && !((t = this.editor) != null && t.history.dirty && !confirm(l("Discard unsaved changes?"))))
       try {
         const s = await this.api.restorePlan(e.id);
-        (n = this.editor) == null || n.history.markSaved(), await this.refresh(), this.setEditor(new at(s.plan, Et(this.catalog))), this.notify(l("Plan “{name}” restored (revision {rev})", { name: s.name || e.id, rev: s.rev }));
+        (n = this.editor) == null || n.history.markSaved(), await this.refresh(), this.setEditor(new lt(s.plan, Et(this.catalog))), this.notify(l("Plan “{name}” restored (revision {rev})", { name: s.name || e.id, rev: s.rev }));
       } catch (s) {
         this.fail(s);
       }
@@ -9386,7 +9393,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     return v`<div class="crumbs revbar">
       <b>${l("Revision {rev} — read only", { rev: t.rev })}</b>
       <span class="ro">${cs(t.ts)}${t.user ? ` · ${t.user}` : ""}</span>
-      <span class="ro" title=${l("Changes from this revision to the current plan")}>${l("Since then")}: ${ru(e.changes)}</span>
+      <span class="ro" title=${l("Changes from this revision to the current plan")}>${l("Since then")}: ${au(e.changes)}</span>
       <button class="txt" @click=${() => this.restoreRevision(t.rev)}>${l("Restore")}</button>
       <button class="txt" @click=${() => this.dialog = { kind: "history" }}>${l("Versions")}</button>
       <button title=${l("Close (Esc)")} @click=${() => this.closeRevision()}>×</button>
@@ -9402,7 +9409,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     if (((s = this.typeEdit) == null ? void 0 : s.id) === e || (o = this.editor) != null && o.history.dirty && !confirm(l("Discard unsaved changes?"))) return;
     const t = this.blockTypes.find((a) => a.id === e);
     if (!t) return this.notify(l("Unknown block type {id}", { id: e }), "error");
-    this.setEditor(new at(Ra(t), Et(this.catalog))), this.typeEdit = t;
+    this.setEditor(new lt(Ra(t), Et(this.catalog))), this.typeEdit = t;
     const n = ((r = t.used_by) == null ? void 0 : r.plans.length) ?? 0;
     this.notify(
       n === 1 ? l("Editing block type “{name}” – saving changes the plan that uses it", { name: t.name }) : n ? l("Editing block type “{name}” – saving changes {n} plans that use it", { name: t.name, n }) : ""
@@ -9413,7 +9420,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
     var o;
     const e = this.editor, t = this.typeEdit;
     if (!e || !t) return;
-    const { type: n, problems: s } = vu(e.model.plan, e.model.catalog, t);
+    const { type: n, problems: s } = bu(e.model.plan, e.model.catalog, t);
     if (s.length) return this.notify(s.join(" · "), "error");
     try {
       let r;
@@ -9421,7 +9428,7 @@ const xp = { auto: "Theme: automatic", light: "Theme: light", dark: "Theme: dark
         r = await this.api.saveType(n, t.rev);
       } catch (c) {
         if (!(c instanceof nn) || c.code !== "type_impact" || !c.impact) throw c;
-        const d = bu(c.impact, (h) => this.planName(h)), u = `${l("This change breaks:")}
+        const d = xu(c.impact, (h) => this.planName(h)), u = `${l("This change breaks:")}
 ${d}
 
 ${l("Save anyway? Plans that no longer run keep running their last working version.")}`;
@@ -9445,7 +9452,7 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
     if (o.length) return this.notify(o.join(" · "), "error");
     try {
       if (await this.api.saveType(s, null), await this.loadTypes(), this.closeDialog(), t.replace) {
-        const { cmd: r, id: a } = mu(n.model, e, s);
+        const { cmd: r, id: a } = yu(n.model, e, s);
         n.history.run(r), n.selection.set([a]);
       }
       this.notify(
@@ -9487,7 +9494,7 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
   async saveRefRenames(e) {
     let t = 0;
     for (const n of new Set(e.map((s) => s.plan_id))) {
-      const s = await this.api.getPlan(n), o = Pl(s, e.filter((r) => r.plan_id === n));
+      const s = await this.api.getPlan(n), o = Nl(s, e.filter((r) => r.plan_id === n));
       o && await this.api.savePlan(s, s.rev ?? 0), t += o;
     }
     return t;
@@ -9500,7 +9507,7 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
     if (!this.plans.some((s) => s.id === t)) return this.notify(l("Save the plan first"), "error");
     this.sim && this.stopLive(), this.closeRevision();
     const n = new ms();
-    this.dialog = null;
+    this.dialog = null, this.starting = "online";
     try {
       const s = await this.api.subscribeLive(t, (o) => {
         n.apply(o), this.live === n && (this.liveVersion = n.version, n.deleted && (this.stopLive(), this.notify(l("Plan was deleted"), "error")));
@@ -9509,11 +9516,13 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
       this.liveUnsub = s, this.live = n, this.liveVersion = n.version, e.history.dirty ? this.notify(l("Unsaved changes: live values show the saved version"), "error") : n.status === "fallback" ? this.notify(l("This version does not run – live values of the last working version"), "error") : n.status !== "running" && this.notify(l("Plan is not running – no live values"));
     } catch (s) {
       this.fail(s);
+    } finally {
+      this.starting === "online" && (this.starting = null);
     }
   }
   stopLive() {
     var e, t;
-    (e = this.liveUnsub) == null || e.call(this), this.liveUnsub = void 0, (t = this.simUnsub) == null || t.call(this), this.simUnsub = void 0, clearInterval(this.simAlive), this.simAlive = void 0, this.sim = null, this.simPending = null, this.simStarting = !1, this.live = void 0, this.drill = [], this.backtest = null;
+    (e = this.liveUnsub) == null || e.call(this), this.liveUnsub = void 0, (t = this.simUnsub) == null || t.call(this), this.simUnsub = void 0, clearInterval(this.simAlive), this.simAlive = void 0, this.sim = null, this.simPending = null, this.starting = null, this.live = void 0, this.drill = [], this.backtest = null;
   }
   /** Simulation: run the shown plan (also unsaved) in a sandbox from the current HA states or a past
    * point of the history (played forward), as chosen in the simulation bar. Writes nothing. */
@@ -9525,7 +9534,7 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
   }
   /** The start chosen in the simulation bar; null (with a message) when it cannot be used. */
   chosenStart() {
-    const e = bh(this.simStart, Date.now() / 1e3);
+    const e = xh(this.simStart, Date.now() / 1e3);
     return "error" in e ? (this.notify(e.error, "error"), null) : e.start;
   }
   setSimStart(e) {
@@ -9535,9 +9544,9 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
    * start (e.g. history not loadable) keeps it and shows the error. */
   async openSim(e, t) {
     var u, h;
-    const n = new yh(), s = {}, o = this.sim;
-    this.simPending = s, this.simStarting = !0;
-    const r = t === "now" ? vh(this.simStart, this.planRunning(e)) : "fresh", a = Ws(e.model.plan, this.simStart.scenario), c = { plan: e.model.plan, start: t, states: r, speed: 1, playing: !0, ...a ? { scenario: a } : {} }, d = (p) => {
+    const n = new gh(), s = {}, o = this.sim;
+    this.simPending = s, this.starting = "sim";
+    const r = t === "now" ? bh(this.simStart, this.planRunning(e)) : "fresh", a = Ws(e.model.plan, this.simStart.scenario), c = { plan: e.model.plan, start: t, states: r, speed: 1, playing: !0, ...a ? { scenario: a } : {} }, d = (p) => {
       var g, f;
       const m = (g = n.info) == null ? void 0 : g.error;
       n.apply(p), this.sim === n && (this.liveVersion = n.version, this.requestUpdate(), p.ended ? (this.stopLive(), this.notify(p.ended === "idle" ? l("Simulation ended after 10 minutes without use") : l("Simulation ended"), "error")) : (f = n.info) != null && f.error && !m && this.notify(`${l("Simulation stopped with an error")}: ${Se(n.info.error)}`, "error"));
@@ -9555,13 +9564,13 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
       if (this.simPending !== s || this.editor !== e || m) return p();
       (h = this.simUnsub) == null || h.call(this), this.simUnsub = p, this.sim = n, clearInterval(this.simAlive), this.simAlive = setInterval(() => {
         const g = this.sim;
-        g && fh(g, document.visibilityState === "visible") && this.api.simControl(g.session, { action: "keepalive" }).catch(() => {
+        g && mh(g, document.visibilityState === "visible") && this.api.simControl(g.session, { action: "keepalive" }).catch(() => {
         });
-      }, ph), this.live = n.live, this.drill = [], this.liveVersion = n.version, n.missing.length && this.notify(l("No start value for {ids}: click the input to set one", { ids: n.missing.join(", ") }), "error");
+      }, fh), this.live = n.live, this.drill = [], this.liveVersion = n.version, n.missing.length && this.notify(l("No start value for {ids}: click the input to set one", { ids: n.missing.join(", ") }), "error");
     } catch (p) {
       this.simPending === s && this.fail(p);
     } finally {
-      this.simPending === s && (this.simPending = null, this.simStarting = !1, this.sim === o && o && !this.simUnsub && this.stopLive());
+      this.simPending === s && (this.simPending = null, this.starting === "sim" && (this.starting = null), this.sim === o && o && !this.simUnsub && this.stopLive());
     }
   }
   /** The plan shown in ``ed`` runs in Home Assistant (as saved). */
@@ -9625,20 +9634,20 @@ ${l("Save anyway? Plans that no longer run keep running their last working versi
       try {
         const s = await this.api.simScenario(n.session);
         if (this.editor !== t) return;
-        t.setScenarios(Yh(en(t.model.plan), e, s.overrides)), this.closeDialog(), this.requestUpdate(), s.full ? this.notify(l("Scenario “{name}” saved with the first {n} hand changes only (save the plan to keep it)", { name: e, n: s.overrides.length }), "error") : this.notify(l("Scenario “{name}” saved with {n} changes (save the plan to keep it)", { name: e, n: s.overrides.length }));
+        t.setScenarios(Qh(en(t.model.plan), e, s.overrides)), this.closeDialog(), this.requestUpdate(), s.full ? this.notify(l("Scenario “{name}” saved with the first {n} hand changes only (save the plan to keep it)", { name: e, n: s.overrides.length }), "error") : this.notify(l("Scenario “{name}” saved with {n} changes (save the plan to keep it)", { name: e, n: s.overrides.length }));
       } catch (s) {
         this.fail(s);
       }
   }
   deleteScenario(e) {
     const t = this.editor;
-    t && (t.setScenarios(Qh(en(t.model.plan), e)), this.requestUpdate());
+    t && (t.setScenarios(eu(en(t.model.plan), e)), this.requestUpdate());
   }
   /** Button that opens the test signal dialog; the count of inputs with a signal. */
   signalButton() {
     const e = this.editor;
     if (!e) return "";
-    const t = Object.entries(Ys(e.model.plan)), n = t.length, s = [l("Test signals: inputs follow a step, ramp, sine or pulse instead of their history"), ...t.map(([o, r]) => `${o}: ${nh(r)}`)];
+    const t = Object.entries(Ys(e.model.plan)), n = t.length, s = [l("Test signals: inputs follow a step, ramp, sine or pulse instead of their history"), ...t.map(([o, r]) => `${o}: ${sh(r)}`)];
     return v`<button class=${n ? "on" : ""} title=${s.join(`
 `)}
       @click=${() => this.dialog = { kind: "signals" }}>${l("Signals")}${n ? ` (${n})` : ""}</button>`;
@@ -9670,17 +9679,17 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
       ${t.playing ? v`<button title=${l("Pause")} ?disabled=${n} @click=${() => this.simControl({ action: "pause" })}>${Q("pause", 14)}</button>` : v`<button title=${l("Play")} ?disabled=${n} @click=${() => this.simControl({ action: "play" })}>${Q("play", 14)}</button>`}
       <button title=${l("Step: to the next timer or input change")} ?disabled=${n} @click=${() => this.simControl({ action: "step" })}>${Q("step", 14)}</button>
       <span class="sep"></span>
-      ${ch.map(
+      ${dh.map(
       (o) => v`<button class=${t.speed === o ? "on" : ""} title=${l("Speed: {n} simulated seconds per second", { n: o })}
           @click=${() => this.simControl({ action: "speed", speed: o })}>${o}×</button>`
     )}
       <span class="sep"></span>
-      ${dh.map(
-      (o) => v`<button title=${l("Jump ahead (clicks while a jump runs add up)")} ?disabled=${n || !uh(t)} @click=${() => this.simControl({ action: "jump", seconds: o.s })}>${l(o.label)}</button>`
+      ${hh.map(
+      (o) => v`<button title=${l("Jump ahead (clicks while a jump runs add up)")} ?disabled=${n || !ph(t)} @click=${() => this.simControl({ action: "jump", seconds: o.s })}>${l(o.label)}</button>`
     )}
       <span class="clock" title=${l("Simulated time")}>${Lo(t.now)}</span>
       <span class="muted">${e.elapsed()}</span>
-      ${t.target !== null ? v`<span class="muted" title=${l("Simulated time still to run")}>${l("Running…")} ${hh(t)}</span>` : ""}
+      ${t.target !== null ? v`<span class="muted" title=${l("Simulated time still to run")}>${l("Running…")} ${uh(t)}</span>` : ""}
       ${t.slow ? v`<span class="chip warn" title=${l("The plan cannot keep up with this speed: the simulated time runs slower")}>${l("slow")}</span>` : ""}
       ${t.done && !t.error ? v`<span class="chip warn">${l("End of the simulated span")}</span>` : ""}
       ${t.error ? v`<span class="chip warn" title=${Se(t.error)}>${Q("warning", 12)} ${l("Error")}</span>` : ""}
@@ -9719,7 +9728,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
     try {
       const d = n.model.plan, u = Ws(d, this.btScenario), h = await this.api.replay({ plan: d, t0: o - s, t1: o, points: 1500, max_seconds: this.btLimit, ...u ? { scenario: u } : {} });
       if (this.backtest !== a || this.editor !== n) return;
-      const p = a.keys.length ? a.keys.filter((m) => m in h.series) : jd(d, h);
+      const p = a.keys.length ? a.keys.filter((m) => m in h.series) : Hd(d, h);
       this.backtest = { ...a, loading: !1, result: h, keys: p, live: Ro(h, o) }, this.liveVersion++, h.error ? this.notify(`${l("Backtest stopped with an error")}: ${Se(h.error)}`, "error") : h.truncated && h.t_end && this.notify(l("Backtest stopped at {time}: time limit of {s} s reached, choose a longer limit or a shorter range", { time: this.when(h.t_end), s: this.btLimit }), "error");
     } catch (d) {
       this.backtest === a && (this.backtest = { ...a, loading: !1 }), this.fail(d);
@@ -9735,11 +9744,11 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
   pickPort(e, t, n) {
     const s = this.backtest, o = this.editor;
     if (!(s != null && s.result) || !o) return;
-    const r = Hd(o.model.plan, e, t, n);
+    const r = Ud(o.model.plan, e, t, n);
     if (!(r in s.result.series)) return this.notify(l("No values recorded for {key}", { key: r }), "error");
     if (!ka(s.result.series[r]) && !s.keys.includes(r))
       return this.notify(l("{key} is text or data: shown on the canvas at the cursor, not in the chart", { key: r }));
-    this.backtest = { ...s, keys: Ud(s.keys, r) };
+    this.backtest = { ...s, keys: Fd(s.keys, r) };
   }
   /** Legend names: block id and port, with the entity of input/output blocks. */
   trendLabels(e) {
@@ -9757,7 +9766,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
     const t = e.result, n = [];
     t != null && t.missing.length && n.push(l("No history: {ids}", { ids: t.missing.join(", ") }));
     for (const [r, a] of Object.entries((t == null ? void 0 : t.assumed) ?? {})) n.push(`${r}: ${Bo(a)}`);
-    const o = Object.keys((t == null ? void 0 : t.writes) ?? {}).map((r) => `${r}: ${Vd(t, r)}`).join(" · ");
+    const o = Object.keys((t == null ? void 0 : t.writes) ?? {}).map((r) => `${r}: ${Kd(t, r)}`).join(" · ");
     return v`<div class="trend">
       <div class="trend-bar">
         ${No.map(
@@ -9789,7 +9798,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
     if (!this.live || !t || !n || !Ee(n.type)) return;
     const s = this.blockTypes.find((h) => Lt(h.id) === n.type);
     if (!s) return this.notify(l("Block type {id} not found", { id: n.type }), "error");
-    const o = this.drill.length ? `${this.drill.at(-1).id}/${e}` : e, r = new Set(t.model.plan.wires.filter((h) => h.to[0] === e).map((h) => h.to[1])), { plan: a, fed: c } = gu(s, n, r), d = new at(a, new Map(this.editor.model.catalog));
+    const o = this.drill.length ? `${this.drill.at(-1).id}/${e}` : e, r = new Set(t.model.plan.wires.filter((h) => h.to[0] === e).map((h) => h.to[1])), { plan: a, fed: c } = vu(s, n, r), d = new lt(a, new Map(this.editor.model.catalog));
     this.drill = [...this.drill, { id: o, name: s.name, editor: d, fed: c }], this.updateComplete.then(() => {
       var h;
       return (h = this.canvas) == null ? void 0 : h.fit();
@@ -9804,7 +9813,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
     const s = e.editor.model.plan.blocks.filter((r) => Ee(r.type)).map((r) => {
       var a;
       return { id: r.id, outputs: ((a = this.blockTypes.find((c) => Lt(c.id) === r.type)) == null ? void 0 : a.outputs) ?? [] };
-    }), o = Td(t, e.id, s);
+    }), o = Pd(t, e.id, s);
     return this.scoped = { live: t, prefix: e.id, version: t.version, view: o }, o;
   }
   renderCrumbs() {
@@ -9825,7 +9834,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
         const r = this.sim;
         let a;
         if (r) {
-          const d = await this.api.simSet(r.session, mh((o = s.model.block(e)) == null ? void 0 : o.type, e, t, n));
+          const d = await this.api.simSet(r.session, yh((o = s.model.block(e)) == null ? void 0 : o.type, e, t, n));
           r.setInfo(d.sim), a = d.forces;
         } else a = await this.api.force(s.model.plan.id, e, t, n);
         const c = this.live;
@@ -9926,7 +9935,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
         e.updateBlock(t.id, t.patch, m), this.closeDialog();
       }}></yaac-ref-rename-dialog>`;
     if (t.kind === "signals")
-      return v`<yaac-signal-dialog .inputs=${Zd(e.model.plan, e.model.catalog)} .signals=${Ys(e.model.plan)}
+      return v`<yaac-signal-dialog .inputs=${Yd(e.model.plan, e.model.catalog)} .signals=${Ys(e.model.plan)}
         mode=${this.sim ? "sim" : "backtest"}
         @close=${() => this.closeDialog()}
         @apply=${(p) => this.applySignals(p.detail)}></yaac-signal-dialog>`;
@@ -9963,7 +9972,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
         const m = this.live.value(p.from[0], p.from[1]);
         typeof m == "number" && (r[p.to[1]] = m);
       }
-    return v`<yaac-block-dialog .block=${n} .refNames=${Nl(e.refs)} .entry=${s} .wired=${o} .states=${((h = this.hass) == null ? void 0 : h.states) ?? {}} .liveInputs=${r}
+    return v`<yaac-block-dialog .block=${n} .refNames=${Rl(e.refs)} .entry=${s} .wired=${o} .states=${((h = this.hass) == null ? void 0 : h.states) ?? {}} .liveInputs=${r}
       .codePolicy=${this.codePolicy} .codeCheck=${(p) => this.api.codeCheck(p)}
       .idError=${this.live ? void 0 : (p) => ia(e.model, n.id, p)}
       ?typeActions=${!this.live}
@@ -9974,7 +9983,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
       @close=${() => this.closeDialog()}
       @apply=${(p) => {
       var y;
-      const m = String(n.params.name ?? ""), g = String(((y = p.detail.params) == null ? void 0 : y.name) ?? m), f = g !== m ? Cl(e.refs, e.model.plan, n.id, m) : [];
+      const m = String(n.params.name ?? ""), g = String(((y = p.detail.params) == null ? void 0 : y.name) ?? m), f = g !== m ? Tl(e.refs, e.model.plan, n.id, m) : [];
       if (f.length) {
         this.dialog = { kind: "refRename", id: n.id, patch: p.detail, from: m, to: g, links: f };
         return;
@@ -9999,7 +10008,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
     return v`<nav class="nav" @contextmenu=${(a) => this.openNavMenu(a, { kind: "empty" })}>
       <div class="navhead"><span>${l("Plans")}</span><button class="navbtn" title=${l("Collapse navigator")} @click=${() => this.toggleNav()}>«</button></div>
       <div class="navtree">
-      ${Ol(n).map(
+      ${_l(n).map(
       (a) => {
         var c;
         return v`<details open class=${this.dropGroup === a.group ? "drop" : ""}
@@ -10015,7 +10024,7 @@ ${l("Only for a start from now while the plan is running")}`} ?disabled=${!t}
           <summary @contextmenu=${(d) => this.openNavMenu(d, { kind: "group", group: a.group })}>${((c = this.renaming) == null ? void 0 : c.kind) === "group" && this.renaming.key === a.group ? this.renameInput(a.group, (d) => this.renameGroup(a.group, d)) : l(a.group)}</summary>
           ${a.plans.map((d) => {
           var g;
-          const u = d.id === t, h = u ? e.sheets : dt(d), p = (u ? e.model.plan.name : d.name) || d.id, m = ((g = this.renaming) == null ? void 0 : g.kind) === "plan" && this.renaming.key === d.id;
+          const u = d.id === t, h = u ? e.sheets : Ze(d), p = (u ? e.model.plan.name : d.name) || d.id, m = ((g = this.renaming) == null ? void 0 : g.kind) === "plan" && this.renaming.key === d.id;
           return v`<div class="plan ${u ? "on" : ""} ${this.dragPlan === d.id ? "dragging" : ""}" title=${gr(d) || l(yr[d.status] ?? d.status)}
                 draggable=${m ? "false" : "true"}
                 @dragstart=${(f) => {
@@ -10089,7 +10098,7 @@ ${l("Click to restore")}`}
     return v`<div class="ctxback" @pointerdown=${t} @contextmenu=${t}></div>
       <div class="ctxmenu" role="menu" style="left:${e.x}px;top:${e.y}px"
         @keydown=${(n) => n.key === "Escape" && t(n)}>
-        ${hp(e.target).map(
+        ${up(e.target).map(
       (n) => n ? v`<button role="menuitem" class=${n.danger ? "danger" : ""} ?disabled=${n.disabled}
                 @click=${() => void this.navAction(n.action, e.target)}>${l(n.label)}</button>` : v`<hr />`
     )}
@@ -10169,7 +10178,7 @@ ${l("Click to restore")}`}
     }
   }
   async renameGroup(e, t) {
-    const n = dp(this.plans, e, t), s = this.editor;
+    const n = hp(this.plans, e, t), s = this.editor;
     try {
       for (const o of n) await this.setMeta(o, { group: es(t) });
       s && !this.plans.some((o) => o.id === s.model.plan.id) && ds(s.model.plan) === e && s.setPlanSettings({ group: es(t) }), await this.refresh();
@@ -10191,7 +10200,7 @@ ${l("Click to restore")}`}
     const s = mr(n, e);
     if (s !== null)
       try {
-        await this.setMeta(t, { group: s }), await this.refresh(), this.notify(l("“{name}” moved to {group}", { name: n.name || t, group: l(s || Ze) }));
+        await this.setMeta(t, { group: s }), await this.refresh(), this.notify(l("“{name}” moved to {group}", { name: n.name || t, group: l(s || Ye) }));
       } catch (a) {
         this.fail(a);
       }
@@ -10199,7 +10208,7 @@ ${l("Click to restore")}`}
   /** HA log entries naming entities of the open plan (all sheets). */
   get logHits() {
     const e = this.editor;
-    return e ? Qu(this.haLog, e.model.plan.blocks) : [];
+    return e ? ep(this.haLog, e.model.plan.blocks) : [];
   }
   /**
    * Console button at the top right of the canvas: a warning sign while the HA log has unread
@@ -10209,7 +10218,7 @@ ${l("Click to restore")}`}
   renderLog() {
     const e = this.editor;
     if (!e) return "";
-    const t = this.logHits, n = e.model.plan.id, s = this.logSeen[n] ?? 0, o = ep(t, s), r = tp(o ? t.filter((d) => d.entry.timestamp > s) : t), a = o ? r === "ERROR" || r === "CRITICAL" ? "error" : "warning" : "seen", c = this.logTab;
+    const t = this.logHits, n = e.model.plan.id, s = this.logSeen[n] ?? 0, o = tp(t, s), r = np(o ? t.filter((d) => d.entry.timestamp > s) : t), a = o ? r === "ERROR" || r === "CRITICAL" ? "error" : "warning" : "seen", c = this.logTab;
     return v`<button class="logbtn ${a}" title=${l("Event log and Home Assistant log")} @click=${() => this.toggleConsole()}>
         ${Q(o ? "warning" : "list")}
         ${o ? v`<span class="n"><span>${o}</span></span>` : t.length ? v`<span>${t.length}</span>` : ""}</button>
@@ -10235,7 +10244,7 @@ ${l("Click to restore")}`}
   /** YAAC event log: filters and the entries, newest first (click opens the plan at the block). */
   renderEvents() {
     this.evVersion;
-    const e = this.evFilter, t = this.tail.entries, { plans: n, entities: s } = op(t), o = new Map(this.plans.map((h) => [h.id, h.name || h.id])), r = (h) => o.get(h) ?? h, a = ip(t, e), c = 300, d = (h) => this.evFilter = { ...e, ...h }, u = (h) => h.target.value;
+    const e = this.evFilter, t = this.tail.entries, { plans: n, entities: s } = rp(t), o = new Map(this.plans.map((h) => [h.id, h.name || h.id])), r = (h) => o.get(h) ?? h, a = op(t, e), c = 300, d = (h) => this.evFilter = { ...e, ...h }, u = (h) => h.target.value;
     return v`<div class="evfilter">
         <select title=${l("Plan")} @change=${(h) => d({ plan: u(h) })}>
           <option value="" ?selected=${!e.plan}>${l("All plans")}</option>
@@ -10247,7 +10256,7 @@ ${l("Click to restore")}`}
         </select>
         <select title=${l("Kind")} @change=${(h) => d({ kinds: u(h) ? [u(h)] : [] })}>
           <option value="" ?selected=${!e.kinds.length}>${l("All kinds")}</option>
-          ${np.map((h) => v`<option value=${h} ?selected=${e.kinds[0] === h}>${ur(h)}</option>`)}
+          ${sp.map((h) => v`<option value=${h} ?selected=${e.kinds[0] === h}>${ur(h)}</option>`)}
         </select>
       </div>
       ${a.slice(0, c).map((h) => this.renderEvent(h, r))}
@@ -10255,12 +10264,12 @@ ${l("Click to restore")}`}
       <div class="hint">${t.length ? l("What YAAC wrote and changed, and why (newest first). Click an entry to open the plan at the block.") : l("No entries yet. YAAC records its writes, manual mode, force and plan changes here.")}</div>`;
   }
   renderEvent(e, t) {
-    const n = ap(e), s = fr(e);
+    const n = lp(e), s = fr(e);
     return v`<div class="logitem ${n}" title=${s != null && s.block ? l("Click to open the plan and select the block") : ""}
         @click=${() => void this.showEvent(e)}>
         <div class="meta"><span class="lvl ${n}">${ur(e.kind)}</span><span>${this.when(e.ts)}</span>
           ${e.plan ? v`<span>${t(e.plan)}</span>` : ""}</div>
-        <div class="msg">${cp(e)}${e.trigger ? v`<span class="trg"> ← ${lp(e.trigger)}</span>` : ""}</div></div>`;
+        <div class="msg">${dp(e)}${e.trigger ? v`<span class="trg"> ← ${cp(e.trigger)}</span>` : ""}</div></div>`;
   }
   renderHaLog(e, t) {
     const n = (s) => {
@@ -10326,7 +10335,7 @@ ${l("Click to restore")}`}
     if (!t || !this.plans.some((a) => a.id === t.plan)) return;
     ((o = this.editor) == null ? void 0 : o.model.plan.id) !== t.plan && await this.open(t.plan);
     const n = this.editor, s = t.block && (n == null ? void 0 : n.model.plan.id) === t.plan ? n.model.block(t.block) : void 0;
-    !n || !s || (n.setSheet(qe(n.model.plan, s)), n.selection.set([s.id]), (r = this.canvas) == null || r.focus());
+    !n || !s || (n.setSheet(De(n.model.plan, s)), n.selection.set([s.id]), (r = this.canvas) == null || r.focus());
   }
   markLogSeen(e, t) {
     this.logSeen = { ...this.logSeen, [e]: Math.max(...t.map((n) => n.entry.timestamp)) }, localStorage.setItem("yaac-logseen", JSON.stringify(this.logSeen));
@@ -10336,10 +10345,10 @@ ${l("Click to restore")}`}
     var o;
     const t = this.editor, n = t && e.blocks.length ? t.model.block(e.blocks[0]) : void 0;
     if (!t || !n) return;
-    const s = qe(t.model.plan, n);
+    const s = De(t.model.plan, n);
     t.setSheet(s), t.selection.set(e.blocks.filter((r) => {
       const a = t.model.block(r);
-      return !!a && qe(t.model.plan, a) === s;
+      return !!a && De(t.model.plan, a) === s;
     })), (o = this.canvas) == null || o.focus();
   }
   toggleNav() {
@@ -10360,34 +10369,36 @@ ${l("Click to restore")}`}
   /** Sheet tabs under the canvas; drop selected blocks on a tab to move them. */
   renderTabs(e, t) {
     const n = /* @__PURE__ */ new Map();
-    for (const s of e.model.plan.blocks) n.set(qe(e.model.plan, s), (n.get(qe(e.model.plan, s)) ?? 0) + 1);
+    for (const o of e.model.plan.blocks) n.set(De(e.model.plan, o), (n.get(De(e.model.plan, o)) ?? 0) + 1);
+    const s = !t && !this.starting;
     return v`<div class="tabs">
-      ${e.sheets.map(
-      (s, o) => v`<div class="tab ${e.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""}"
-          title=${t ? s.name : l("Click: show · double-click: rename")}
+      ${e.sheets.map((o, r) => {
+      const a = El(e.model.plan, o.id, e.sheet === o.id, s);
+      return v`<div class="tab ${e.sheet === o.id ? "on" : ""} ${this.dropSheet === o.id ? "drop" : ""}"
+          title=${s ? l("Click: show · double-click: rename") : o.name}
           @click=${() => {
-        e.setSheet(s.id), this.fitSoon();
+        e.setSheet(o.id), this.fitSoon();
       }}
-          @dblclick=${() => !t && this.renameSheet(e, s.id)}>
-          ${s.name}<span class="n">${n.get(s.id) ?? 0}</span>
-          ${!t && e.sheet === s.id && e.sheets.length > 1 ? v`<span class="tb" title=${l("Move left")} @click=${(r) => this.sheetOp(r, () => o > 0 && e.moveSheet(s.id, -1))}>‹</span>
-                <span class="tb" title=${l("Move right")} @click=${(r) => this.sheetOp(r, () => e.moveSheet(s.id, 1))}>›</span>
-                <span class="tb" title=${l("Delete empty sheet")} @click=${(r) => this.sheetOp(r, () => {
-        const a = e.removeSheet(s.id);
-        a && this.notify(a, "error");
-      })}>×</span>` : ""}</div>`
-    )}
-      ${t ? "" : v`<button title=${l("Add sheet")} @click=${() => {
+          @dblclick=${() => s && this.renameSheet(e, o.id)}>
+          ${o.name}<span class="n">${n.get(o.id) ?? 0}</span>
+          ${a.move ? v`<span class="tb" title=${l("Move left")} @click=${(c) => this.sheetOp(c, () => r > 0 && e.moveSheet(o.id, -1))}>‹</span>
+                <span class="tb" title=${l("Move right")} @click=${(c) => this.sheetOp(c, () => e.moveSheet(o.id, 1))}>›</span>` : ""}
+          ${a.remove ? v`<span class="tb del" title=${l("Delete empty sheet")} @click=${(c) => this.sheetOp(c, () => {
+        const d = e.removeSheet(o.id);
+        d && this.notify(d, "error");
+      })}>×</span>` : ""}</div>`;
+    })}
+      ${s ? v`<button title=${l("Add sheet")} @click=${() => {
       e.addSheet(), this.requestUpdate();
-    }}>+</button>`}
-      ${!t && e.selection.size && e.sheets.length > 1 ? v`<select title=${l("Move selection to another sheet")} @change=${(s) => {
-      const o = s.target.value;
-      s.target.value = "";
-      const r = o && e.moveSelectionToSheet(o);
-      r && this.notify(r, "error"), this.requestUpdate();
+    }}>+</button>` : ""}
+      ${s && e.selection.size && e.sheets.length > 1 ? v`<select title=${l("Move selection to another sheet")} @change=${(o) => {
+      const r = o.target.value;
+      o.target.value = "";
+      const a = r && e.moveSelectionToSheet(r);
+      a && this.notify(a, "error"), this.requestUpdate();
     }}>
             <option value="">${l("Move selection to …")}</option>
-            ${e.sheets.filter((s) => s.id !== e.sheet).map((s) => v`<option value=${s.id}>${s.name}</option>`)}
+            ${e.sheets.filter((o) => o.id !== e.sheet).map((o) => v`<option value=${o.id}>${o.name}</option>`)}
           </select>` : ""}
     </div>`;
   }
@@ -10418,7 +10429,7 @@ ${l("Click to restore")}`}
 `), c = this.themeMode === "auto" ? "auto" : this.themeMode === "dark" ? "moon" : "sun";
     return v`
       <div class="toolbar">
-        <div class="brand"><span class="logo">${Q("logo", 18)}</span><span>YAAC<span class="version">${gp}</span></span></div>
+        <div class="brand"><span class="logo">${Q("logo", 18)}</span><span>YAAC<span class="version">${vp}</span></span></div>
         <div class="select">
           <select title=${l("Choose plan")} @change=${(y) => this.open(y.target.value)}>
             ${this.plans.map(
@@ -10472,10 +10483,10 @@ ${l("Click to restore")}`}
         ${r ? v`<span class="chip forces" title="${a}\n${l("Click: release all")}" @click=${() => this.releaseAll()}>
               F ${r === 1 ? l("1 force active") : l("{n} forces active", { n: r })}</span>` : ""}
         ${e ? v`${this.typeEdit ? v`<span class="chip" title=${this.typeEdit.desc ?? ""}>${l("Block type")} · ${(((h = this.typeEdit.used_by) == null ? void 0 : h.plans.length) ?? 0) === 1 ? l("used by 1 plan") : l("used by {n} plans", { n: ((p = this.typeEdit.used_by) == null ? void 0 : p.plans.length) ?? 0 })}</span>` : v`<span class="chip ${s}" title=${gr(n)}><span class="led"></span>${l(yr[s] ?? s)}</span>`}
-              ${o && ((m = this.live) != null && m.load) ? v`<span class="chip count" title=${Od(this.live.load)}>${Ad(this.live.load)}</span>` : ""}
+              ${o && ((m = this.live) != null && m.load) ? v`<span class="chip count" title=${_d(this.live.load)}>${Od(this.live.load)}</span>` : ""}
               ${this.codePolicy && !this.codePolicy.code && $o(e.model.plan.blocks).length ? v`<span class="chip warn" title=${l("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}>${l("Python off")}</span>` : ""}
               <span class="chip count">${l("{n} blocks", { n: e.model.plan.blocks.length })}</span>` : ""}
-        <button title=${l(xp[this.themeMode])} @click=${() => this.toggleTheme()}>${Q(c)}</button>
+        <button title=${l(wp[this.themeMode])} @click=${() => this.toggleTheme()}>${Q(c)}</button>
         <span class="divider"></span>
         <button class="primary" title=${l("Save (Ctrl+S)")} ?disabled=${!e || !!this.revView} @click=${() => this.save()}>
           ${Q("save")}<span class="label">${l("Save")}</span>${e != null && e.history.dirty ? v`<span class="dirty"></span>` : ""}
@@ -10499,7 +10510,7 @@ ${l("Click to restore")}`}
           ${this.renderLog()}
           ${this.renderCrumbs()}${this.renderRevBar()}
           <yaac-canvas .editor=${((g = this.revView) == null ? void 0 : g.editor) ?? ((f = this.drill.at(-1)) == null ? void 0 : f.editor) ?? e} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
-            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${((b = this.drill.at(-1)) == null ? void 0 : b.fed) ?? bp}
+            .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest} .sim=${!!this.sim} .fed=${((b = this.drill.at(-1)) == null ? void 0 : b.fed) ?? xp}
             @yaac-snippet-inserted=${(y) => this.snippetInserted(y.detail.name, y.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
           ${this.renderSimBar()}
@@ -10511,7 +10522,7 @@ ${l("Click to restore")}`}
   }
 };
 Hi.styles = [
-  yp,
+  gp,
   Ce`
       :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; box-sizing: border-box; overflow: hidden; color: var(--yaac-text);
         font: 14px var(--yaac-font); background: var(--yaac-bg); -webkit-font-smoothing: antialiased; }
@@ -10697,6 +10708,7 @@ Hi.styles = [
       .tab .n { font-size: 11px; opacity: 0.6; }
       .tab .tb { padding: 0 3px; border-radius: 4px; opacity: 0.6; }
       .tab .tb:hover { opacity: 1; background: var(--yaac-surface); }
+      .tab .tb.del { margin-left: 8px; }
       .tabs button { height: 26px; min-width: 26px; padding: 0 6px; }
       @media (max-width: 760px) {
         yaac-library, .nav { display: none; }
@@ -10761,7 +10773,7 @@ X([
 ], G.prototype, "simStart");
 X([
   N()
-], G.prototype, "simStarting");
+], G.prototype, "starting");
 X([
   N()
 ], G.prototype, "btLimit");
