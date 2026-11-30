@@ -221,6 +221,25 @@ describe("branches (Abzweigungen)", () => {
     }
   });
 
+  it("a fan-in lines its buses up side by side; dragging one bus leaves the others in place", async () => {
+    const { routeNets } = await import("../src/model/geometry");
+    // sources stacked below the targets, ten inputs of one block (a straight wire on top needs no column)
+    const ys = [100, 200, 320, 440, 540, 640, 740, 840, 860, 880];
+    const mk = (manual: Record<number, number> = {}) => [
+      { a: { x: 140, y: 40 }, b: { x: 420, y: 40 }, net: "top" },
+      ...ys.map((y, i) => ({ a: { x: i >= 7 ? 160 : 140, y }, b: { x: 420, y: 60 + 20 * i }, net: `n${i}`, x: manual[i] })),
+    ];
+    const cols = (m?: Record<number, number>) => routeNets(mk(m)).routes.slice(1).map((pts) => pts[1].x);
+    const stair = [180, 200, 220, 240, 260, 280, 300, 320, 340, 360];
+    expect(cols()).toEqual(stair);
+    // the third bus dragged within its room: the ones before it stay, the ones after it stay or step aside
+    expect(cols({ 2: 210 })).toEqual(stair.map((x, i) => (i === 2 ? 210 : x)));
+    expect(cols({ 2: 230 })).toEqual(stair.map((x, i) => (i === 2 ? 230 : x)));
+    expect(cols({ 2: 260 })).toEqual([180, 200, 260, 280, 300, 320, 340, 360, 380, 400]);
+    // dragged beyond the room of the buses after it: they keep their columns
+    expect(cols({ 2: 340 }).slice(3)).toEqual(stair.slice(3));
+  });
+
   it("click on a wire selects it, dragging it branches from its source", () => {
     const p = plan();
     p.blocks.find((b) => b.id === "o")!.y = 150;

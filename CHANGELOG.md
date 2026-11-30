@@ -16,6 +16,7 @@
 
 ### Fixed
 - Wire routing moves buses before it bridges: once all wires are placed, buses with crossings are moved to a free column or swap columns with another crossing bus (e.g. many sources fanned into one Python block). A hand-placed bus that its target block has moved past is placed again instead of being pinned to the edge, where it crossed all other wires.
+- Wire routing lines up buses that share a gap (e.g. sources fanned into the inputs of one block) side by side, one raster step apart and in an order without crossings, centred in the gap, instead of putting each one near the middle. Dragging one of them no longer makes the others jump: the automatic buses keep their columns and only step aside as far as there is room.
 - Backtest and simulation no longer reach outside through Python blocks with the import option: `socket` is a dummy that sends nothing (e.g. no UDP packets to a lamp in fast motion), only modules without side effects can be imported (`json`, `base64`, `colorsys`, …; others stop the block with an error) and files cannot be opened.
 - Backtest: TEXT and DATA values (e.g. `OUT_DATA` data, Python block texts) are recorded too, so the canvas shows them on their wires at the cursor; they are not charted (clicking such a port says so). Thinning a backtest with many DATA writes no longer fails.
 

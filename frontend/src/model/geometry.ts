@@ -411,6 +411,88 @@ export function isForward(a: XY, b: XY, stub = 15): boolean {
 }
 
 /**
+ * Preferred bus columns of automatic nets that share a gap with other buses. Nets whose column
+ * ranges and vertical spans overlap form a group; the group gets an order without crossings and
+ * its buses sit side by side, one raster step apart, centred in the gap. Manual buses keep their
+ * column and the automatic ones of the group stay on their side of them, so dragging one bus does
+ * not move the others. A net alone keeps the middle (no entry).
+ */
+function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number): Map<string, number> {
+  interface G {
+    net: string;
+    lo: number; // vertical span
+    hi: number;
+    minX: number;
+    maxX: number;
+    src: number; // output row
+    dst: number[]; // input rows
+    manual?: number;
+  }
+  const gs: G[] = [];
+  for (const [net, all] of nets) {
+    const idx = all.filter((i) => wires[i].y === undefined && wires[i].xa === undefined && wires[i].xb === undefined);
+    if (!idx.length) continue;
+    const a = wires[idx[0]].a;
+    const dst = idx.map((i) => wires[i].b.y);
+    const [lo, hi] = [Math.min(a.y, ...dst), Math.max(a.y, ...dst)];
+    if (hi - lo < 0.5) continue; // a straight wire needs no column
+    const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
+    const farX = Math.max(...idx.map((i) => wires[i].b.x)) - stub / 2;
+    const maxX = Math.min(...idx.map((i) => wires[i].b.x)) - stub / 2;
+    gs.push({ net, lo, hi, minX: a.x + stub / 2, maxX, src: a.y, dst, manual: manual !== undefined && manual <= farX ? manual : undefined });
+  }
+  // groups: column ranges and vertical spans overlap
+  const parent = gs.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  for (let i = 0; i < gs.length; i++)
+    for (let j = i + 1; j < gs.length; j++) {
+      const [p, q] = [gs[i], gs[j]];
+      if (p.minX < q.maxX && q.minX < p.maxX && p.lo < q.hi && q.lo < p.hi) parent[root(i)] = root(j);
+    }
+  const groups = new Map<number, G[]>();
+  gs.forEach((g, i) => (groups.get(root(i)) ?? groups.set(root(i), []).get(root(i))!).push(g));
+  const inside = (y: number, g: G) => y > g.lo + 0.5 && y < g.hi - 0.5;
+  // crossings when p's bus runs left of q's: q's vertical cuts p's input rows, p's vertical q's output row
+  const left = (p: G, q: G) => p.dst.filter((y) => inside(y, q)).length + (inside(q.src, p) ? 1 : 0);
+  const prefs = new Map<string, number>();
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    // insert each bus where it adds the fewest crossings (the input order breaks ties)
+    members.sort((p, q) => Math.min(...p.dst) - Math.min(...q.dst));
+    const order: G[] = [];
+    for (const g of members) {
+      let best = 0;
+      let bestCost = Infinity;
+      for (let k = 0; k <= order.length; k++) {
+        const cost = order.slice(0, k).reduce((s, o) => s + left(o, g), 0) + order.slice(k).reduce((s, o) => s + left(g, o), 0);
+        if (cost < bestCost) [best, bestCost] = [k, cost];
+      }
+      order.splice(best, 0, g);
+    }
+    const lo = Math.min(...order.map((g) => g.minX));
+    const hi = Math.min(...order.map((g) => g.maxX));
+    const [first, last] = [Math.ceil(lo / RASTER) * RASTER, Math.floor(hi / RASTER) * RASTER];
+    const start = Math.max(first, Math.floor(((lo + hi) / 2 - ((order.length - 1) * RASTER) / 2) / RASTER) * RASTER);
+    // the buses between two manual ones (or the gap's edges) move aside only as far as there is room;
+    // without room for their order they stay where they are
+    const anchors = [{ k: -1, x: first - RASTER }];
+    order.forEach((g, k) => g.manual !== undefined && anchors.push({ k, x: g.manual }));
+    anchors.push({ k: order.length, x: last + RASTER });
+    for (let s = 0; s < anchors.length - 1; s++) {
+      const [l, r] = [anchors[s], anchors[s + 1]];
+      // raster columns at least one step away from both anchors
+      const [from, to] = [Math.floor(l.x / RASTER + 1 + 1e-6) * RASTER, Math.ceil(r.x / RASTER - 1 - 1e-6) * RASTER];
+      const fits = from + (r.k - l.k - 2) * RASTER <= to;
+      for (let k = l.k + 1; k < r.k; k++) {
+        const ideal = start + k * RASTER;
+        prefs.set(order[k].net, fits ? Math.min(Math.max(ideal, from + (k - l.k - 1) * RASTER), to - (r.k - k - 1) * RASTER) : ideal);
+      }
+    }
+  }
+  return prefs;
+}
+
+/**
  * Route all wires. Forward wires of one net share a vertical bus (manual ``x`` or an automatic
  * free lane); backward wires loop around with a free horizontal lane. Wires of different nets never
  * run on top of each other. Junction dots mark where a net splits.
@@ -542,6 +624,7 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   // nets with the least room between output and first target choose their bus first
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
   const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
+  const prefs = busPrefs(wires, nets, stub);
   const ySpan = (net: string, x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
   const xSpan = (net: string, y: number, x1: number, x2: number) =>
     overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + pending(net, y, x1, x2);
@@ -627,8 +710,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       obs.v(x, lo, hi) +
       idx.reduce((s, i) => s + overlap(horiz, wires[i].b.y, x, wires[i].b.x, net) + obs.h(wires[i].b.y, x, wires[i].b.x), 0);
     const pick = () => {
-      // near the moved manual bus, else near the middle
-      const pref = manual !== undefined ? maxX : x0;
+      // near the moved manual bus, else at its place among the neighbouring buses, else the middle
+      const pref = manual !== undefined ? maxX : (prefs.get(net) ?? x0);
       const frees = columnsNear(minX + 0.5, maxX - 0.5, pref).filter((x) => busCost(x) === 0);
       // of the good columns the one with the fewest crossings (raster and nearness break ties)
       const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0));
