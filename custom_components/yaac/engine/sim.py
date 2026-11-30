@@ -29,6 +29,7 @@ from .composite import Expansion
 from .graph import Plan
 from .io import OutputGate
 from .runtime import EngineError, Runtime
+from .scenarios import KINDS
 from .signals import Signal, plan_signals
 from .types import CodePolicy, Value
 
@@ -128,6 +129,14 @@ class _Recorder:
             self.put(name, values[key])
 
 
+def _scripted(o: Any) -> bool:
+    """A usable scenario entry (the shape; whether its block fits is checked when due)."""
+    if not isinstance(o, Mapping) or o.get("kind") not in KINDS or not o.get("key"):
+        return False
+    dt = o.get("dt")
+    return not isinstance(dt, bool) and isinstance(dt, int | float) and dt >= 0
+
+
 def _event_key(e: tuple[float, str, Any]) -> tuple[float, str]:
     return e[0], e[1]
 
@@ -149,6 +158,10 @@ class SimSession:
     they replace the block's series; ``None``: the plan's ``sim.signals``.
     ``states``: retained states to start from (``Runtime.retained_states``, e.g. those of the
     running plan); a state that does not fit its block (other type, broken) is left out.
+
+    ``scenario``: scripted hand changes ``{"dt", "kind", "key", "value"}`` (``engine/scenarios``)
+    applied at ``t0 + dt`` like hand changes (after the input changes of the same time); one
+    whose block is gone or does not fit is skipped.
     """
 
     def __init__(
@@ -162,6 +175,7 @@ class SimSession:
         seed: str | None = SIM_SEED,
         signals: Mapping[str, Mapping[str, Any]] | None = None,
         states: Mapping[str, Any] | None = None,
+        scenario: Iterable[Mapping[str, Any]] | None = None,
     ) -> None:
         if t1 <= t0:
             raise ValueError("t1 must be after t0")
@@ -251,7 +265,14 @@ class SimSession:
         self._orig_run = self.rt._run
         self.rt.changed = set()
         self.rt._run = self._run  # type: ignore[method-assign]
+        #: scripted hand changes ``(t, entry)`` in time order; ``_snext``: the first not applied
+        self._script: list[tuple[float, dict[str, Any]]] = sorted(
+            ((t0 + float(o["dt"]), dict(o)) for o in scenario or () if _scripted(o)),
+            key=lambda e: e[0],
+        )
+        self._snext = 0
         self._guard(self.rt.start)
+        self._play_script()
 
     # -- public API -------------------------------------------------------
     @property
@@ -271,7 +292,15 @@ class SimSession:
             while not self.done and self.now < target:
                 self._extend()
                 limit = min(target, self._horizon) if self._signals else target
-                if self._next < len(self._events) and self._events[self._next][0] <= limit:
+                ts = self._script_due()
+                te = self._events[self._next][0] if self._next < len(self._events) else None
+                if ts is not None and ts <= limit and (te is None or ts < te):
+                    # a scripted hand change (input changes of the same time come first)
+                    self._guard(self.clock.advance, ts - self.now, self._stopped)
+                    if self._stopped():
+                        break
+                    self._play_script()
+                elif te is not None and te <= limit:
                     te, bid, value = self._events[self._next]
                     self._guard(self.clock.advance, te - self.now, self._stopped)
                     if self._stopped():
@@ -282,6 +311,8 @@ class SimSession:
                     self._guard(self.clock.advance, limit - self.now, self._stopped)
                 if self._stopped():
                     break
+            if not self._stopped():
+                self._play_script()  # the ones due right at the target
         finally:
             self._budget = None
         return not self._stopped() and self.now >= target
@@ -300,7 +331,21 @@ class SimSession:
         timer = self.clock.next_due()
         if timer is not None:
             due.append(timer)
+        script = self._script_due()
+        if script is not None:
+            due.append(script)
         return min(min(due), self.result.t1) if due else None
+
+    def scenario(self) -> list[dict[str, Any]]:
+        """The hand changes so far plus the scripted ones still to come, as scenario entries
+        (``dt`` from ``t0``): saved as a scenario, a new session or backtest repeats them."""
+        t0 = self.result.t0
+        done = [
+            {"dt": o["t"] - t0, "kind": o["kind"], "key": o["key"], "value": o["value"]}
+            for o in self.overrides
+        ]
+        rest = [o for _, o in self._script[self._snext :]]
+        return copy.deepcopy(sorted(done + rest, key=lambda o: float(o["dt"])))
 
     def set_input(self, block_id: str, value: Any) -> None:
         """Hand-set the value of an input block (until its series changes again)."""
@@ -341,16 +386,16 @@ class SimSession:
         self._extend()
 
     def force(self, block_id: str, port: str, value: Any) -> None:
+        self._guard(self.rt.force, block_id, port, value)  # a bad value is not recorded
         self._override("force", f"{block_id}.{port}", value)
-        self._guard(self.rt.force, block_id, port, value)
 
     def release(self, block_id: str, port: str | None = None) -> None:
         self._override("release", block_id if port is None else f"{block_id}.{port}", None)
         self._guard(self.rt.release, block_id, port)
 
     def set_params(self, block_id: str, params: dict[str, Any]) -> None:
+        self._guard(self.rt.set_params, block_id, params)  # a bad value is not recorded
         self._override("params", block_id, params)
-        self._guard(self.rt.set_params, block_id, params)
 
     def values(self) -> dict[str, Value]:
         """Current value of every port as ``"block.port"``."""
@@ -498,6 +543,51 @@ class SimSession:
     def _stopped(self) -> bool:
         return self.result.truncated or self.result.error is not None
 
+    def _script_due(self) -> float | None:
+        return self._script[self._snext][0] if self._snext < len(self._script) else None
+
+    def _play_script(self) -> None:
+        """Apply the scripted hand changes due by now."""
+        while (
+            self._snext < len(self._script)
+            and self._script[self._snext][0] <= self.now
+            and self.result.error is None
+            and not self._closed
+        ):
+            entry = self._script[self._snext][1]
+            self._snext += 1
+            try:
+                self._apply_scripted(entry)
+            except (EngineError, ValueError, TypeError, KeyError):
+                _LOGGER.debug("simulation: scenario entry %s skipped", entry, exc_info=True)
+
+    def _apply_scripted(self, o: Mapping[str, Any]) -> None:
+        """One scripted hand change; skipped when its block is gone or does not fit."""
+        kind, key, value = o["kind"], str(o["key"]), o.get("value")
+        blocks = self.rt.blocks
+        if kind in ("input", "signal"):
+            if not isinstance(blocks.get(key), _In):
+                return
+            if kind == "input":
+                self.set_input(key, value)
+            else:
+                self.set_signal(key, value)
+        elif kind == "force":
+            bid, _, port = key.rpartition(".")
+            block = blocks.get(bid)
+            if block is not None and port in block.out_ports:
+                self.force(bid, port, value)
+        elif kind == "release":
+            if key in blocks:
+                self.release(key)
+            else:
+                bid, _, port = key.rpartition(".")
+                if bid in blocks:
+                    self.release(bid, port)
+        elif kind == "params" and isinstance(value, dict):
+            self.rt.check_params(key, value)
+            self.set_params(key, dict(value))
+
 
 def replay(
     plan: Plan | dict[str, Any],
@@ -508,10 +598,12 @@ def replay(
     keys: Iterable[str] | None = None,
     budget: Budget | None = None,
     signals: Mapping[str, Mapping[str, Any]] | None = None,
+    scenario: Iterable[Mapping[str, Any]] | None = None,
 ) -> ReplayResult:
     """Run ``plan`` from ``t0`` to ``t1`` (seconds) on the given input series.
 
-    ``budget``: stop early with ``truncated`` (default: no limit; the websocket passes one)."""
-    sim = SimSession(plan, inputs, t0, t1, policy, keys, signals=signals)
+    ``budget``: stop early with ``truncated`` (default: no limit; the websocket passes one).
+    ``scenario``: scripted hand changes (see ``SimSession``)."""
+    sim = SimSession(plan, inputs, t0, t1, policy, keys, signals=signals, scenario=scenario)
     sim.run_until(t1, budget)
     return sim.close()

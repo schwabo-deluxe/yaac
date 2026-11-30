@@ -4,6 +4,7 @@
 
 ### Added
 - Simulation from now can take over the block states of the running plan (timers, counters, latches, ...: "States: from the running plan" in the simulation bar, `yaac/sim/subscribe` `states: "live"`), so it continues where the live plan is instead of starting with fresh timers; a state that does not fit its block (changed plan) starts fresh.
+- Simulation scenarios: "Scenarios" in the simulation bar saves the hand changes of the running simulation (set inputs, forces and releases, parameters, signals, each with its time since the start) under a name with the plan (`sim.scenarios`, one undo step; an existing name is replaced) and deletes scenarios. A scenario chosen in the simulation bar or the backtest bar is applied again at the same times after the start (after the input changes of the same moment); changes of blocks that are gone are skipped. Websocket: `yaac/sim/scenario` (the hand changes of a session), `scenario` in `yaac/sim/subscribe` and `yaac/replay`.
 
 ### Changed
 - Simulation: the Simulation button starts from the start chosen in the simulation bar (now or a history point), which is remembered in the browser; before, the first start always used the current states.

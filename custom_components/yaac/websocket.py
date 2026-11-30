@@ -40,6 +40,7 @@ from .engine.manager import (
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
 from .engine.runtime import live_diff as _diff
+from .engine.scenarios import scenario_overrides
 from .engine.series import HOUR, is_weather
 from .engine.signals import input_type, plan_signals
 from .engine.sim import MAX_SECONDS, MAX_SPAN, SimSession
@@ -409,6 +410,8 @@ MAX_REPLAY_SECONDS = 600.0
         vol.Optional("inputs", default={}): {str: [[vol.Any(int, float, bool, str, None, list)]]},
         vol.Optional("points", default=REPLAY_POINTS): vol.All(int, vol.Range(min=10, max=20000)),
         vol.Optional("keys"): [str],
+        #: name of a scenario in ``plan.sim.scenarios``: its hand changes are applied
+        vol.Optional("scenario"): str,
         #: longest computing time of the whole request (history sources included), seconds
         vol.Optional("max_seconds", default=MAX_SECONDS): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=MAX_REPLAY_SECONDS)
@@ -439,6 +442,10 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     except ValidationError as err:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
+    script = _scenario(plan, msg)
+    if script is None:
+        conn.send_error(msg["id"], "replay_failed", f"unknown scenario {msg['scenario']}")
+        return
     t0, t1 = msg["t0"], msg["t1"]
     io: HassIO = _data(hass).io
     given = {
@@ -454,7 +461,16 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     loaded = time.monotonic()
     try:
         res = await hass.async_add_executor_job(
-            replay, plan, inputs, t0, t1, mgr.policy, msg.get("keys"), _budget(deadline)
+            replay,
+            plan,
+            inputs,
+            t0,
+            t1,
+            mgr.policy,
+            msg.get("keys"),
+            _budget(deadline),
+            None,
+            script,
         )
     except ValidationError as err:  # an unsaved plan is checked only here
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
@@ -477,6 +493,13 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         ", truncated" if res.truncated else "",
     )
     conn.send_result(msg["id"], {**res.as_dict(), "missing": missing, "assumed": assumed})
+
+
+def _scenario(plan: Plan, msg: dict) -> list[dict[str, Any]] | None:
+    """Hand changes of the scenario named in ``msg`` (none named: empty; unknown: None)."""
+    if "scenario" not in msg:
+        return []
+    return scenario_overrides(plan.sim, msg["scenario"])
 
 
 def _signal_blocks(plan: Plan) -> dict[str, str]:
@@ -887,6 +910,8 @@ def _is_input(block_type: str) -> bool:
         #: retained block states (timers, counters, ...): "fresh" or "live" = those of the
         #: running plan with the same id (start "now" only)
         vol.Optional("states", default="fresh"): vol.In(["fresh", "live"]),
+        #: name of a scenario in ``plan.sim.scenarios``: its hand changes are applied on time
+        vol.Optional("scenario"): str,
         vol.Optional("speed", default=1): vol.In(SPEEDS),
         vol.Optional("playing", default=True): bool,
     }
@@ -903,6 +928,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     and play state); then only what changed, about ten times a second. Input blocks with a
     signal in ``plan.sim.signals`` follow it over the simulated time. ``states: "live"`` starts
     the blocks with a state (timers, counters, ...) where the running plan with the same id is.
+    ``scenario``: the hand changes of that scenario are applied at their time after the start.
     Ends on unsubscribe or after 10 min without a request (event ``{"ended": "idle"}``)."""
     mgr = _manager(hass)
     if mgr is None:
@@ -930,6 +956,10 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
     plan = flat.flat
+    script = _scenario(plan, msg)
+    if script is None:
+        conn.send_error(msg["id"], "sim_failed", f"unknown scenario {msg['scenario']}")
+        return
     start = msg["start"]
     states: dict[str, Any] | None = None
     if msg["states"] == "live":
@@ -999,6 +1029,7 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             mgr.policy,
             keys=[],  # no series: the session sends live snapshots
             states=states,
+            scenario=script,
         )
         live = LiveSim(sim, flat, msg["speed"], msg["playing"])
     except ValidationError as err:
@@ -1103,6 +1134,21 @@ def ws_sim_set(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     snap = entry.live.snapshot()
     conn.send_result(msg["id"], {"sim": snap["sim"], "forces": snap["forces"]})
     _sim_push(entry)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/sim/scenario", vol.Required("session"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_sim_scenario(hass: HomeAssistant, conn: Any, msg: dict) -> None:
+    """The hand changes of the session as scenario entries (``dt`` from the start), to save
+    in ``plan.sim.scenarios``; ``full``: more changes than recorded (the later ones miss)."""
+    entry = _sim_entry(hass, conn, msg)
+    if entry is None:
+        return
+    sim = entry.live.sim
+    conn.send_result(msg["id"], {"overrides": sim.scenario(), "full": sim.overrides_full})
 
 
 LOG_FILTERS = {
@@ -1216,6 +1262,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_sim_subscribe,
         ws_sim_control,
         ws_sim_set,
+        ws_sim_scenario,
         ws_load,
         ws_code_policy,
         ws_code_check,

@@ -54,6 +54,8 @@ import { isInstance, staleEntry } from "./block-types";
 import { entryOf } from "./code-block";
 import { codeUpdate, type PortMap } from "./code-edit";
 import { changedSignals, planSignals, SetSignals, type SignalSpec } from "./signals";
+import { planScenarios, SetScenarios } from "./scenarios";
+import type { Scenario } from "./types";
 
 export type Target =
   | { kind: "block"; id: string }
@@ -1136,6 +1138,13 @@ export class Editor {
     const cmd = inputCountCommand(this.model, id, n);
     if (!cmd) return false;
     this.history.run(cmd);
+    return true;
+  }
+
+  /** Replace the simulation scenarios (``plan.sim.scenarios``) as one undo step; false when nothing changed. */
+  setScenarios(scenarios: Scenario[]): boolean {
+    if (JSON.stringify(planScenarios(this.model.plan)) === JSON.stringify(scenarios)) return false;
+    this.history.run(new SetScenarios(scenarios));
     return true;
   }
 

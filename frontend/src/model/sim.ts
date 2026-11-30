@@ -3,7 +3,7 @@
 import { formatDuration, LiveState, type LiveMessage } from "./live";
 import { checkStart, fromLocalInput, type SimStart } from "./signals";
 import { IN_TYPES } from "./trend";
-import type { PlanData, SignalSpec, Value } from "./types";
+import type { PlanData, ScenarioEntry, SignalSpec, Value } from "./types";
 
 /** Simulated seconds per wall-clock second. */
 export const SIM_SPEEDS = [1, 10, 60, 600] as const;
@@ -67,6 +67,8 @@ export interface SimRequest {
   inputs?: Record<string, Value>;
   /** Block states: fresh (default) or those of the running plan with the same id (start ``now`` only). */
   states?: SimStates;
+  /** Name of a scenario in ``plan.sim.scenarios``: its hand changes are applied at their time. */
+  scenario?: string;
   speed?: number;
   playing?: boolean;
 }
@@ -184,6 +186,15 @@ export interface SimStartChoice {
   from: "now" | "history";
   at: string;
   states: SimStates;
+  /** Scenario to apply ("" = none). */
+  scenario: string;
+}
+
+/** The hand changes of a session as scenario entries (``yaac/sim/scenario``). */
+export interface SimScenarioResult {
+  overrides: ScenarioEntry[];
+  /** More changes than the session records: the later ones are missing. */
+  full: boolean;
 }
 
 export type SimStates = "fresh" | "live";
@@ -193,11 +204,16 @@ export function parseStartChoice(raw: string | null | undefined): SimStartChoice
   try {
     const v = JSON.parse(raw ?? "") as Partial<SimStartChoice>;
     if (v && (v.from === "now" || v.from === "history"))
-      return { from: v.from, at: typeof v.at === "string" ? v.at : "", states: v.states === "live" ? "live" : "fresh" };
+      return {
+        from: v.from,
+        at: typeof v.at === "string" ? v.at : "",
+        states: v.states === "live" ? "live" : "fresh",
+        scenario: typeof v.scenario === "string" ? v.scenario : "",
+      };
   } catch {
     // not JSON: start from now
   }
-  return { from: "now", at: "", states: "fresh" };
+  return { from: "now", at: "", states: "fresh", scenario: "" };
 }
 
 /** The block states a start uses: those of the running plan only from now and while the plan runs. */

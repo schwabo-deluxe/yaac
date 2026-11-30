@@ -109,6 +109,8 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
   [/^t1 must be after t0$/, () => t("the end must be after the start")],
   [/^the states of the running plan need a start from now$/, () => t("the states of the running plan need a start from now")],
   [/^plan (?<id>\S+) is not running$/, (g) => t("plan {id} is not running", g)],
+  [/^unknown scenario (?<name>.+)$/, (g) => t("unknown scenario {name}", g)],
+  [/^scenario (?<name>.+): name used twice$/, (g) => t("scenario {name}: name used twice", g)],
   [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),

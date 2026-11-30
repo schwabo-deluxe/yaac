@@ -90,12 +90,12 @@ describe("sim helpers", () => {
   });
 
   it("remembers the chosen start and uses it for the first start too", () => {
-    const fresh = { from: "now", at: "", states: "fresh" };
+    const fresh = { from: "now", at: "", states: "fresh", scenario: "" };
     expect(parseStartChoice(null)).toEqual(fresh);
     expect(parseStartChoice("{bad")).toEqual(fresh);
     expect(parseStartChoice('{"from":"later"}')).toEqual(fresh);
-    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05","states":"live"}');
-    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05", states: "live" });
+    const choice = parseStartChoice('{"from":"history","at":"2026-11-29T14:05","states":"live","scenario":"door"}');
+    expect(choice).toEqual({ from: "history", at: "2026-11-29T14:05", states: "live", scenario: "door" });
     // the states of the running plan only from now and while it runs
     expect(statesOf(choice, true)).toBe("fresh");
     expect(statesOf({ ...choice, from: "now" }, true)).toBe("live");

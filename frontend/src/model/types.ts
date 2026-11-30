@@ -147,6 +147,22 @@ export interface SignalSpec {
 export interface SimSettings {
   /** Test signal per input block id: replaces the history in backtest and simulation. */
   signals?: Record<string, SignalSpec>;
+  /** Named lists of hand changes a simulation or backtest can apply (``model/scenarios.ts``). */
+  scenarios?: Scenario[];
+}
+
+/** One hand change of a scenario: at ``dt`` seconds after the start, ``kind`` is applied to ``key``
+ * (input/params/signal: a block id; force: "block.port"; release: "block" or "block.port"). */
+export interface ScenarioEntry {
+  dt: number;
+  kind: "input" | "force" | "release" | "params" | "signal";
+  key: string;
+  value: unknown;
+}
+
+export interface Scenario {
+  name: string;
+  overrides: ScenarioEntry[];
 }
 
 /** Reusable group of blocks (wires between them included), positions relative to 0/0. */
