@@ -10,7 +10,8 @@ import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
 import { isSimInput, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimSet } from "../model/sim";
-import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, Value } from "../model/types";
+import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, SignalSpec, Value } from "../model/types";
+import { signalValue } from "../model/signals";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
 import catalogJson from "./catalog.json";
@@ -339,18 +340,22 @@ export class MockApi implements YaacApi {
     if (this.sims.size >= 2) throw new ApiError("too_many_sessions", "at most 2 simulations at a time");
     const src = req.plan ?? (req.plan_id ? this.find(req.plan_id) : undefined);
     if (!src) throw new ApiError("invalid_format", "plan or plan_id required");
-    const t0 = req.t0 ?? Math.floor(this.now());
+    if (typeof req.start === "object" && req.start.at >= this.now()) throw new ApiError("sim_failed", "the start must be in the past");
+    const t0 = typeof req.start === "object" ? req.start.at : (req.t0 ?? Math.floor(this.now()));
     const session = `mock${++this.simSeq}`;
     const sim: MockSim = {
       plan: structuredClone(src),
       info: { now: t0, t0, t1: t0 + 31 * 86400, playing: req.playing ?? true, speed: req.speed ?? 1, target: null, slow: false, done: false, error: null, writes: {} },
       inputs: new Map(Object.entries(req.inputs ?? {})),
       forces: new Map(),
+      signals: new Map(Object.entries(src.sim?.signals ?? {})),
       wall: Date.now(),
     };
     this.sims.set(session, sim);
-    const missing = req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id)).map((b) => b.id) : [];
-    cb({ ...this.simSnapshot(sim), session, missing });
+    const missing =
+      req.start === "hand" ? sim.plan.blocks.filter((b) => isSimInput(b.type) && !sim.inputs.has(b.id) && !sim.signals.has(b.id)).map((b) => b.id) : [];
+    const assumed = Object.fromEntries([...sim.signals].map(([id, sig]) => [id, `signal:${sig.kind}`]));
+    cb({ ...this.simSnapshot(sim), session, missing, assumed });
     const timer = this.liveInterval
       ? setInterval(() => {
           this.simAdvance(sim);
@@ -398,8 +403,11 @@ export class MockApi implements YaacApi {
       blocks[b.id] = entry ? "ok" : "error";
       for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
         const key = `${b.id}.${port}`;
+        const sig = port === "OUT" ? sim.signals.get(b.id) : undefined;
         values[key] = sim.forces.has(key)
           ? sim.forces.get(key)!
+          : sig
+            ? signalValue(sig, t - sim.info.t0, type)
           : port === "OUT" && sim.inputs.has(b.id)
             ? sim.inputs.get(b.id)!
             : type === "BOOL"
@@ -437,6 +445,11 @@ export class MockApi implements YaacApi {
     if (set.action === "set_input") {
       if (!isSimInput(b.type)) throw new ApiError("sim_failed", `${b.id} is not an input block`);
       sim.inputs.set(b.id, set.value);
+      sim.signals.delete(b.id);
+    } else if (set.action === "set_signal") {
+      if (!isSimInput(b.type)) throw new ApiError("sim_failed", `${b.id} is not an input block`);
+      if (set.value === null) sim.signals.delete(b.id);
+      else sim.signals.set(b.id, structuredClone(set.value));
     } else if (set.action === "set_params") b.params = structuredClone(set.params) as typeof b.params;
     else {
       const port = set.port ?? "";
@@ -461,13 +474,17 @@ export class MockApi implements YaacApi {
     const writes: Record<string, Point[]> = {};
     const wave = (t: number, i: number) => Math.round((20 + 2 * Math.sin((t / 86400) * 2 * Math.PI + i)) * 100) / 100;
     const bool = (t: number, i: number) => Math.floor(t / (3600 * (2 + (i % 3)))) % 2 === 0;
+    const signals = p.sim?.signals ?? {};
+    const assumed: Record<string, string> = {};
     p.blocks.forEach((b, i) => {
       for (const [port, type] of Object.entries(cat.get(b.type)?.outputs ?? {})) {
         if (type !== "BOOL" && type !== "REAL" && type !== "INT") continue;
+        const sig = port === "OUT" && isSimInput(b.type) ? signals[b.id] : undefined;
+        if (sig) assumed[b.id] = `signal:${sig.kind}`;
         const pts: Point[] = [];
         for (let k = 0; k <= n; k++) {
           const t = t0 + k * step;
-          const v = type === "BOOL" ? bool(t, i) : wave(t, i);
+          const v = sig ? signalValue(sig, t - t0, type) : type === "BOOL" ? bool(t, i) : wave(t, i);
           if (!pts.length || pts[pts.length - 1][1] !== v) pts.push([t, v]);
         }
         series[`${b.id}.${port}`] = pts;
@@ -480,7 +497,7 @@ export class MockApi implements YaacApi {
       if (src) series[`${b.id}.IN`] = writes[b.id] = src;
     }
     const status = Object.fromEntries(p.blocks.map((b) => [b.id, "ok"]));
-    return { t0, t1, series, writes, status, error: null, error_t: null, missing: [], assumed: {} };
+    return { t0, t1, series, writes, status, error: null, error_t: null, missing: [], assumed };
   }
 
   async tune(id: string, block: string, patch: BlockTune, rev: number) {
@@ -537,6 +554,8 @@ export interface MockSim {
   info: SimInfo;
   inputs: Map<string, Value>;
   forces: Map<string, Value>;
+  /** Test signal per input block (follows the simulated time from ``info.t0``). */
+  signals: Map<string, SignalSpec>;
   /** Browser time (ms) of the last advance. */
   wall: number;
 }

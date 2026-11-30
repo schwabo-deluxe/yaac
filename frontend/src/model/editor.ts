@@ -53,6 +53,7 @@ import { firstInput, placeAfter } from "./quick-add";
 import { isInstance, staleEntry } from "./block-types";
 import { entryOf } from "./code-block";
 import { codeUpdate, type PortMap } from "./code-edit";
+import { changedSignals, planSignals, SetSignals, type SignalSpec } from "./signals";
 
 export type Target =
   | { kind: "block"; id: string }
@@ -1136,6 +1137,13 @@ export class Editor {
     if (!cmd) return false;
     this.history.run(cmd);
     return true;
+  }
+
+  /** Replace the test signals of the inputs (``plan.sim.signals``) as one undo step; returns what changed. */
+  setSignals(signals: Record<string, SignalSpec>): Record<string, SignalSpec | null> {
+    const changed = changedSignals(planSignals(this.model.plan), signals);
+    if (Object.keys(changed).length) this.history.run(new SetSignals(signals));
+    return changed;
   }
 
   /** Change plan name, mode, cycle or enabled flag as one undo step. */

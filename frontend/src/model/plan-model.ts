@@ -128,6 +128,11 @@ export class RenameBlock implements Command {
       if (w.from[0] === a) w.from = [b, w.from[1]];
       if (w.to[0] === a) w.to = [b, w.to[1]];
     }
+    const signals = m.plan.sim?.signals; // the test signal follows the block
+    if (signals && a in signals) {
+      signals[b] = signals[a];
+      delete signals[a];
+    }
   }
 
   do(m: PlanModel): void {

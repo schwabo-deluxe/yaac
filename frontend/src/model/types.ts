@@ -134,6 +134,19 @@ export interface PlanData {
   group?: string;
   /** Sheets (pages) of the plan; missing = one default sheet. */
   sheets?: SheetData[];
+  /** Backtest/simulation settings; the live runtime ignores them. */
+  sim?: SimSettings;
+}
+
+/** A synthetic test signal of an input block (``model/signals.ts``): its kind plus the fields of that kind. */
+export interface SignalSpec {
+  kind: "constant" | "step" | "ramp" | "sine" | "pulse";
+  [field: string]: number | boolean | string;
+}
+
+export interface SimSettings {
+  /** Test signal per input block id: replaces the history in backtest and simulation. */
+  signals?: Record<string, SignalSpec>;
 }
 
 /** Reusable group of blocks (wires between them included), positions relative to 0/0. */
