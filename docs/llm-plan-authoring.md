@@ -72,7 +72,7 @@ Do not write `rev` (save counter, set by YAAC).
 | `retain` | bool | `false` = do not keep timer/latch/ramp state across restarts. Default: kept. Omit normally. |
 | `hand` | object | Manual mode per output. Do not write it; the user sets it in the editor. |
 
-**Inputs and constants.** An unwired input takes `params[<port>]`, else the block's input default (column "Inputs" shows it as `PORT TYPE=default`), else `false` / `0` / `0.0` / `""` / `{}`. A constant is ignored once the input is wired. Write BOOL constants as JSON `true`/`false` – a string such as `"false"` counts as true. `AND` and `MUL` default open inputs to `true`/`1`.
+**Inputs and constants.** An unwired input takes `params[<port>]`, else the block's input default (column "Inputs" shows it as `PORT TYPE=default`), else `false` / `0` / `0.0` / `""` / `{}`. A constant is ignored once the input is wired. **Set fixed values directly on the input** (`params[<port>]`) instead of wiring a `CONST`/`CONST_BOOL`/`CONST_DATA` block into it: fewer blocks and wires, and the value shows and is edited at the input. Use a constant block only when one value feeds several blocks (or a `REF_OUT`). Explain such settings in the block `comment` or in a `NOTE` (one line per input: `name = value: meaning`). Write BOOL constants as JSON `true`/`false` – a string such as `"false"` counts as true. `AND` and `MUL` default open inputs to `true`/`1`.
 
 **Variadic blocks** (`AND`, `OR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG`, `SEL`, `SEL_DATA`): only the first `params.n_inputs` inputs exist (an integer in the listed range, default = minimum). `AND` with `"n_inputs": 3` has `IN1`…`IN3`. For `SEL`/`SEL_DATA` the count includes `K`: `"n_inputs": 4` gives `K`, `IN0`, `IN1`, `IN2`.
 
@@ -156,7 +156,7 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 }
 ```
 
-- `params.ports.in` / `.out`: lists of `{"name", "type"}`; type `BOOL`, `REAL`, `INT`, `TEXT` or `DATA` (default `REAL`). Names are Python identifiers, unique, not starting with `_`, not `state dt now wake log print math code ports limits`. At most **8 inputs and 8 outputs** by default; `"limits": {"ports": 12}` allows more (up to 32). Prefer one DATA input (a `CONST_DATA` dict of settings) over many REAL constants.
+- `params.ports.in` / `.out`: lists of `{"name", "type"}`; type `BOOL`, `REAL`, `INT`, `TEXT` or `DATA` (default `REAL`). Names are Python identifiers, unique, not starting with `_`, not `state dt now wake log print math code ports limits`. At most **8 inputs and 8 outputs** by default; `"limits": {"ports": 12}` allows more (up to 32). Settings are constants on unwired inputs (`params[<port>]`, see below), not wired `CONST` blocks; for many settings one DATA input with a dict constant is also fine.
 - Per input `"invalid"`: `"skip"` (default: code does not run, outputs invalid), `"none"` (runs with `None`), `"last"` (last valid value), `"default"` (uses `"default"`).
 - Constants for unwired PY inputs go into `params` under the port name (`"n": 10` above). Wires use the port names: `"to": ["avg", "t"]`.
 - The code sees its inputs as variables and assigns its outputs (an unassigned output keeps its last value). Also available: `state` (dict, survives restarts, JSON values only), `dt` (seconds since the last run), `now` (epoch seconds), `wake(seconds)` (run again later, ≥ 0.1 s), `log(...)`/`print(...)`, `math`.
@@ -174,6 +174,7 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 - Short lowercase ids, a `comment` on every non-trivial block, one explaining `NOTE` – all texts in the user's language.
 - Invalid inputs: decide with the user; `OUT_*` `fallback` writes a safe value when the input turns invalid (e.g. `false` for a heater).
 - Do not set `expose`, `hand` or `retain` unless asked.
+- Fixed values go directly on the inputs (`params[<port>]`), not into wired `CONST*` blocks, unless one value feeds several blocks. Color blocks (`COLOR`, `RGBWW`) may stay as blocks: their mixer is easier to edit than a JSON constant.
 
 ### 12. Example
 
@@ -361,7 +362,7 @@ The panel reports these when importing (first two) or saving:
 - [ ] Every `type`, port and param name appears in the block reference; no invented fields.
 - [ ] Every wire goes output → input, types compatible, each input driven at most once, no loop without `delay`.
 - [ ] Variadic blocks have `n_inputs` large enough for the wired ports.
-- [ ] Constants have the port's type (BOOL as `true`/`false`).
+- [ ] Constants have the port's type (BOOL as `true`/`false`) and sit on the inputs, not in wired `CONST*` blocks feeding a single input.
 - [ ] Entity ids come from the user; outputs write to `*yaac_test_*` helpers while testing; `OUT_REAL` has `deadband`/`min_interval_s`.
 - [ ] Ref names set; a REAL/BOOL `REF_OUT` name is unique.
 - [ ] Layout left → right, `x` multiples of 20, `y` ≡ 10 mod 20, ≈ 220 px between columns, one `NOTE` explaining the plan.
