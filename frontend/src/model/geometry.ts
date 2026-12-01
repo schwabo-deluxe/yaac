@@ -439,7 +439,13 @@ function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number, o
     const manual = idx.map((i) => wires[i].x).find((x) => x !== undefined);
     const farX = Math.max(...idx.map((i) => wires[i].b.x)) - stub / 2;
     const maxX = Math.min(...idx.map((i) => wires[i].b.x)) - stub / 2;
-    gs.push({ net, lo, hi, minX: a.x + stub / 2, maxX, src: a.y, dst, manual: manual !== undefined && manual <= farX ? manual : undefined });
+    // a bus runs right of the blocks and texts its net passes on the way to the target (sources in
+    // several columns: the buses of the far ones share the gap behind the nearest column, not the
+    // gaps further left)
+    const out = a.x + stub / 2;
+    const wall = Math.max(out, ...obstacles.filter((o) => o.hit >= LABEL_HIT && o.y < hi && lo < o.y + o.h && o.x + o.w > out && o.x + o.w < maxX).map((o) => o.x + o.w));
+    const minX = maxX - wall >= 2 * RASTER ? wall : out;
+    gs.push({ net, lo, hi, minX, maxX, src: a.y, dst, manual: manual !== undefined && manual <= farX ? manual : undefined });
   }
   // groups: column ranges and vertical spans overlap
   const parent = gs.map((_, i) => i);

@@ -65,6 +65,13 @@ interface Options {
   ragged?: boolean;
   /** A block fed by many sources moves in among them (wires from above and below). */
   centre?: boolean;
+  /**
+   * The sources of a fan-in stand in this many staggered columns right in front of the block they feed
+   * (in the order of its inputs, column by column in turn), instead of in one tall stack on the left.
+   */
+  fold?: number;
+  /** The columns of a folded stack are filled from the farthest one on (else from the nearest). */
+  farFirst?: boolean;
 }
 
 /** Sheets wider than this get wrapped into rows (``wrap`` variant). */
@@ -91,6 +98,14 @@ const COLUMN_SNAP = 2 * RASTER;
 const FAN_MIN = 4;
 /** Room around the buses in front of a fan-in: three steps after the sources, two before the block. */
 const BUS_ROOM = 5 * RASTER;
+/** A sheet more than this many times as high as wide gets its source stacks folded into columns. */
+const TALL = 2;
+/** The shape folding aims at, height by width: from 16:9 to about 1:1 (the fewest columns that get there). */
+const SHAPE: [number, number] = [9 / 16, 1.25];
+/** Most columns a stack of sources is folded into. */
+const FOLD_MAX = 6;
+/** Room between the columns of a folded stack (blocks closer than 30 count as one column). */
+const FOLD_GAP = 2 * RASTER;
 
 /** Inputs that steer a block rather than carry its main signal. */
 const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
@@ -154,6 +169,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   // lanes: walk back from each output; the straight-through input continues the lane, other inputs open new lanes
   const lane = new Map<string, number>();
   const primary = new Map<string, WireData>();
+  /** The block a lane was opened for (source -> the block it feeds). */
+  const owner = new Map<string, string>();
   let lanes = 0;
   const assign = (id: string, l: number) => {
     lane.set(id, l);
@@ -170,7 +187,11 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       primary.set(id, pick);
       assign(pick.from[0], l);
     }
-    for (const w of ins) if (!lane.has(w.from[0])) assign(w.from[0], lanes++);
+    for (const w of ins)
+      if (!lane.has(w.from[0])) {
+        owner.set(w.from[0], id);
+        assign(w.from[0], lanes++);
+      }
   };
   const sinks = byPos.filter((b) => SINK_TYPES.test(b.type) || (!outgoing.get(b.id)!.length && !isSource(b.id)));
   for (const s of sinks) if (!lane.has(s.id)) assign(s.id, lanes++);
@@ -188,13 +209,23 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   };
   byPos.forEach((b) => !seen.has(b.id) && post(b.id));
   topo.reverse();
+  /** The stacks that get folded (``fold``): block -> the sources with a lane of their own that feed it, in the order of its inputs. */
+  const stacks = new Map<string, string[]>();
+  if ((o.fold ?? 1) > 1) {
+    for (const id of [...owner.keys()].filter(isSource).sort((a, b) => lane.get(a)! - lane.get(b)!)) {
+      const to = owner.get(id)!;
+      stacks.set(to, [...(stacks.get(to) ?? []), id]);
+    }
+    for (const [to, ids] of stacks) if (ids.length < FAN_MIN) stacks.delete(to);
+  }
   // the first block of a lane fed by many sources moves in among them, so their wires come from above
-  // and below in two staircases that share the bus columns (lane -> that block)
+  // and below in two staircases that share the bus columns (lane -> that block); with a folded stack
+  // it stays on top, right of its sources
   const heads = new Map<number, string>();
   if (o.centre)
     for (let l = 0; l < lanes; l++) {
       const head = topo.find((id) => lane.get(id) === l && !isSource(id));
-      if (head && fanIn(head) >= FAN_MIN) heads.set(l, head);
+      if (head && fanIn(head) >= FAN_MIN && !stacks.has(head)) heads.set(l, head);
     }
   const isHead = new Set(heads.values());
   /** Room for the buses in front of a block fed by many sources, so they do not hug the blocks. */
@@ -204,14 +235,49 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
     return cols >= 3 ? (cols - 1) * RASTER + BUS_ROOM : 0;
   };
   // whole raster steps, so the arranged blocks need no rounding
-  const step = (id: string, n: string) => Math.ceil((size(id).w + Math.max(o.gap, ext(id) + extL(n) + 30, busGap(n))) / RASTER) * RASTER;
+  // (the buses of a folded stack start right of the texts of its nearest column)
+  const step = (id: string, n: string) =>
+    Math.ceil((size(id).w + Math.max(o.gap, ext(id) + extL(n) + 30, busGap(n) + (stacks.has(n) ? ext(id) : 0))) / RASTER) * RASTER;
   const isOut = (id: string) => SINK_TYPES.test(byId.get(id)!.type) && !isSource(id);
+  // folded stacks: the sources with a lane of their own feeding one block, in the order of its inputs,
+  // go to the columns in turn (column 0 is the one next to the block), each with its outputs a bit
+  // lower than the one before: the wires of the far columns run between the blocks of the near ones
+  // and the buses keep their order (one staircase without crossings)
+  interface Fold {
+    to: string;
+    cols: number;
+    /** Step from column to column. */
+    cs: number;
+    col: Map<string, number>;
+    /** Right edge of the nearest column (texts included). */
+    right: number;
+  }
+  const folds: Fold[] = [];
+  const foldOf = new Map<string, Fold>();
+  /** Room a folded stack takes left of the block it feeds: that block stands this far right of the blocks before it, so the stack fits below them. */
+  const reach = new Map<string, number>();
+  for (const [to, ids] of stacks) {
+    // the source on the lane of the block itself (its straight input) ends the first row
+    const first = primary.get(to)?.from[0];
+    const lead = first !== undefined && isSource(first) && lane.get(first) === lane.get(to) ? [first] : [];
+    const cols = Math.min(o.fold!, Math.floor((ids.length + lead.length) / 2));
+    // (the columns start at one left edge each: room for the widest texts and constant fields left of it)
+    const wide = Math.max(...[...lead, ...ids].map(extL)) + Math.max(...[...lead, ...ids].map((id) => size(id).w + ext(id)));
+    const col = new Map([...lead.map((id) => [id, 0] as const), ...ids.map((id, i) => [id, o.farFirst ? cols - 1 - (i % cols) : (i + lead.length) % cols] as const)]);
+    const f: Fold = { to, cols, cs: Math.ceil((wide + FOLD_GAP) / RASTER) * RASTER, col, right: 0 };
+    folds.push(f);
+    for (const id of col.keys()) foldOf.set(id, f);
+    reach.set(to, Math.ceil(((cols - 1) * f.cs + Math.max(...[...col.keys()].map((id) => step(id, to) + extL(id)))) / RASTER) * RASTER);
+  }
   /** x positions and total width when the links in ``cut`` (``from>to``) do not push right. */
   const columns = (cut: Set<string>) => {
+    // a folded stack needs its columns left of the block it feeds
     const x = new Map(blocks.map((b) => [b.id, 0]));
+    for (const [id, f] of foldOf) x.set(id, (f.cols - 1 - f.col.get(id)!) * f.cs);
     const push = () => {
       for (const id of topo)
-        for (const n of dag.get(id)!) if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + step(id, n)));
+        for (const n of dag.get(id)!)
+          if (!cut.has(`${id}>${n}`)) x.set(n, Math.max(x.get(n)!, x.get(id)! + Math.max(step(id, n), isSource(id) ? 0 : (reach.get(n) ?? 0))));
     };
     push();
     // blocks a little apart start at one left edge (the rightmost of them), so blocks under each
@@ -229,7 +295,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
     return { x, width: Math.max(0, ...blocks.map((b) => x.get(b.id)! + size(b.id).w)) };
   };
   let cols = columns(new Set());
-  if (o.wrap && cols.width > WRAP_WIDTH) {
+  // (not with folded stacks: that sheet is too high, not too wide)
+  if (o.wrap && !stacks.size && cols.width > WRAP_WIDTH) {
     // a group = one lane plus the lanes that feed it; cutting the group's links to the rest lets the
     // group start on the left in its own rows (it feeds the rest with backward wires). Greedy: cut the
     // group that narrows the sheet most, while the sheet is too wide.
@@ -263,15 +330,49 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
     }
   }
   const x = cols.x;
+  // a folded stack stands right in front of the block it feeds (below what comes before that block),
+  // unless one of its sources feeds a block further left as well
+  for (const f of folds) {
+    const ids = [...f.col.keys()];
+    const near = x.get(f.to)! - Math.max(...ids.map((id) => step(id, f.to)));
+    const at = (id: string) => near - f.col.get(id)! * f.cs;
+    if (ids.every((id) => at(id) >= x.get(id)! && dag.get(id)!.every((n) => at(id) + step(id, n) <= x.get(n)!))) for (const id of ids) x.set(id, at(id));
+    f.right = Math.max(...ids.map((id) => x.get(id)! + size(id).w + ext(id)));
+  }
 
   // y: inside a lane, line up each straight input with its predecessor's output; then drop the lane
   // as high as it fits below the lanes already placed
   const portY = (id: string, dir: "in" | "out", name: string) =>
     ports({ ...byId.get(id)!, x: 0, y: 0 }, entryOf(m.catalog, byId.get(id)!)).find((p) => p.dir === dir && p.name === name)?.y ?? 0;
+  /** Rows of the outputs of ``id`` below its top, top-down. */
+  const outRows = (id: string) =>
+    ports({ ...byId.get(id)!, x: 0, y: 0 }, entryOf(m.catalog, byId.get(id)!))
+      .filter((p) => p.dir === "out")
+      .map((p) => p.y)
+      .sort((a, b) => a - b);
+  /** A block with its texts (or the rows a source's wires run on, ``wire``) that is placed already. */
+  interface Placed {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    src: boolean;
+    wire?: boolean;
+  }
   /** Place the lanes top-down; ``lower`` moves the blocks of a lane (not its sources) further down. */
   const placeLanes = (lower: ReadonlyMap<number, number>): Positions => {
     const pos: Positions = new Map();
-    const placed: { x: number; y: number; w: number; h: number; src: boolean }[] = [];
+    const placed: Placed[] = [];
+    /** Where each lane starts, and the lowest output row of a folded stack so far. */
+    const laneBase = new Map<number, number>();
+    const foldRow = new Map<Fold, number>();
+    /** Row of the straight input of ``to`` when ``src`` feeds an input below it (else none). */
+    const straightRow = (to: string, src: string) => {
+      const w = primary.get(to);
+      const order = inPorts(to);
+      const mine = Math.min(...incoming.get(to)!.filter((v) => v.from[0] === src).map((v) => order.indexOf(v.to[1])));
+      return w && pos.has(to) && mine > order.indexOf(w.to[1]) ? pos.get(to)!.y + portY(to, "in", w.to[1]) : -Infinity;
+    };
     let minBase = 0;
     for (let l = 0; l < lanes; l++) {
       const ids = topo.filter((id) => lane.get(id) === l);
@@ -310,30 +411,74 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       const down = lower.get(l) ?? 0;
       if (down) for (const id of ids) if (!isSource(id)) rel.set(id, rel.get(id)! + down);
       const top = Math.min(...rel.values());
-      const rects = ids.map((id) => {
+      const rects: { id: string; x: number; dy: number; w: number; h: number }[] = ids.map((id) => {
         const s = size(id);
         return { id, x: x.get(id)! - extL(id), dy: rel.get(id)! - top, w: s.w + extL(id) + ext(id), h: s.h + label.get(id)!.h };
       });
       // a source below another source needs no lane for wires in between: both feed to the right
       const lone = ids.length === 1 && isSource(ids[0]) ? ids : [];
-      const hits = (base: number) =>
-        rects.some((r) =>
-          placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && base + r.dy < p.y + p.h + (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap) && p.y < base + r.dy + r.h),
-        );
+      // a source in a far column of a folded stack: its wires pass the columns in front of it, so the
+      // rows of its outputs stay free there (a rect without id)
+      const fold = lone.length ? foldOf.get(ids[0]) : undefined;
+      const outs = fold ? outRows(ids[0]) : [];
+      if (fold && outs.length) {
+        const from = x.get(ids[0])! + size(ids[0]).w;
+        if (fold.right > from) rects.push({ id: "", x: from, dy: outs[0], w: fold.right - from, h: outs[outs.length - 1] - outs[0] });
+      }
+      // likewise the wires of other blocks into a block with a folded stack, from left of that stack
+      if (!fold)
+        for (const id of ids)
+          for (const w of outgoing.get(id)!) {
+            const f = folds.find((g) => g.to === w.to[0]);
+            const from = x.get(id)! + size(id).w;
+            if (f && lane.get(f.to) !== l && f.right > from) rects.push({ id: "", x: from, dy: rel.get(id)! - top + portY(id, "out", w.from[1]), w: f.right - from, h: 0 });
+          }
+      const gap = (p: Placed) => (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap);
+      /** ``r`` at ``y`` too close to ``p``: blocks keep their gap, a wire row one raster step to blocks and rows, half a step to texts. */
+      const clash = (r: { id: string; h: number }, y: number, p: Placed) => {
+        if (!r.id && p.wire) return y < p.y + p.h + RASTER && p.y < y + r.h + RASTER;
+        if (!r.id) return y < p.y + p.h + gap(p) && p.y - GRID < y + r.h;
+        if (p.wire) return y - 16 - GRID < p.y + p.h && p.y < y + r.h + RASTER;
+        return y < p.y + p.h + gap(p) && p.y < y + r.h;
+      };
+      const hits = (base: number) => rects.some((r) => placed.some((p) => r.x < p.x + p.w + 30 && p.x < r.x + r.w + 30 && clash(r, base + r.dy, p)));
+      // the sources of a folded stack start level with the block they feed; each one's outputs below
+      // those of the one before, so the buses keep the order of the inputs
+      // (and below the row of the block's straight input when they feed the inputs after it)
+      const above = fold ? Math.max(foldRow.get(fold) ?? -Infinity, straightRow(fold.to, ids[0])) : 0;
+      const floor = fold && Math.max(laneBase.get(lane.get(fold.to)!) ?? 0, outs.length ? Math.ceil((above + RASTER - outs[0]) / RASTER) * RASTER : 0);
       // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
-      let base = minBase;
+      let base = floor ?? minBase;
       // only next to it: a long wire could run on another one
       const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
       // (not into a block among its sources: the stack would tear apart)
-      const feed = lone.flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && !isHead.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
+      const feed = (fold ? [] : lone).flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && !isHead.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
       const level = feed && pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top);
       if (level !== undefined && level >= minBase && !hits(level)) base = level;
       else while (hits(base)) base += RASTER;
       for (const r of rects) {
+        if (!r.id) {
+          placed.push({ x: r.x, y: base + r.dy, w: r.w, h: r.h, src: true, wire: true });
+          continue;
+        }
         pos.set(r.id, { x: r.x + extL(r.id), y: base + r.dy });
         placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id) });
+        const f = foldOf.get(r.id);
+        const rows = f ? outRows(r.id) : [];
+        if (f && rows.length) foldRow.set(f, Math.max(foldRow.get(f) ?? -Infinity, base + r.dy + rows[rows.length - 1]));
+        // the straight wire into a block with a folded stack: the stack stands below the block before
+        // it (not beside it, where that wire runs and the buses of the stack turn in)
+        const w = stacks.has(r.id) ? primary.get(r.id) : undefined;
+        if (w && rel.has(w.from[0])) {
+          const src = w.from[0];
+          const from = x.get(src)! + size(src).w;
+          const row = base + r.dy + portY(r.id, "in", w.to[1]);
+          const bottom = base + rel.get(src)! - top + size(src).h + label.get(src)!.h;
+          placed.push({ x: from, y: row, w: x.get(r.id)! - from, h: Math.max(0, bottom - row), src: true, wire: true });
+        }
       }
-      minBase = base;
+      laneBase.set(l, base);
+      minBase = Math.max(minBase, base);
     }
     return pos;
   };
@@ -352,6 +497,47 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   }
   if (lower.size) pos = placeLanes(lower);
   return pos;
+}
+
+/** Width and height of the blocks at ``pos`` (bodies and texts). */
+export function extent(pos: Positions, blocks: BlockData[], m: Cat): { w: number; h: number } {
+  const rects = blocks.flatMap((b) => {
+    const p = pos.get(b.id);
+    if (!p) return [];
+    const at = { ...b, ...p };
+    const e = entryOf(m.catalog, b);
+    return [blockRect(at, e), ...textRects(at, e)].filter((r): r is Rect => !!r);
+  });
+  if (!rects.length) return { w: 0, h: 0 };
+  return {
+    w: Math.max(...rects.map((r) => r.x + r.w)) - Math.min(...rects.map((r) => r.x)),
+    h: Math.max(...rects.map((r) => r.y + r.h)) - Math.min(...rects.map((r) => r.y)),
+  };
+}
+
+/**
+ * The layout for ``o``, kept in shape: a sheet that comes out more than twice as high as wide (stacks
+ * of sources make it grow downwards only) gets its stacks folded into columns, as few as bring it
+ * back to about 1:1 … 16:9 (or else as close to that as it gets).
+ */
+function shaped(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wired: ReadonlySet<string>, sourceGap?: number): Positions {
+  const tall = (p: Positions) => {
+    const { w, h } = extent(p, blocks, m);
+    return h / Math.max(w, 1);
+  };
+  const off = (r: number) => (r > SHAPE[1] ? r / SHAPE[1] : r < SHAPE[0] ? SHAPE[0] / r : 1);
+  let best = layout(blocks, wires, m, o, wired, sourceGap);
+  let least = tall(best);
+  if (least <= TALL) return best;
+  least = off(least);
+  for (let fold = 2; fold <= FOLD_MAX && least > 1; fold++) {
+    // both ways to fill the columns: which one packs closer depends on where the outputs sit on the sources
+    const [near, far] = [false, true].map((farFirst) => layout(blocks, wires, m, { ...o, fold, farFirst }, wired, sourceGap));
+    const p = extent(far, blocks, m).h < extent(near, blocks, m).h ? far : near;
+    const d = off(tall(p));
+    if (d < least - 1e-6) [best, least] = [p, d];
+  }
+  return best;
 }
 
 /** Crossings + bends + total wire length (lower is better). */
@@ -420,7 +606,7 @@ export function lazyVariants(
   const out: LazyVariant[] = [];
   const place = (raw: Positions): Positions => new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
   for (const o of VARIANTS) {
-    let pos = place(layout(movable, inner, m, o, wired));
+    let pos = place(shaped(movable, inner, m, o, wired));
     const key = posKey(pos);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -433,13 +619,13 @@ export function lazyVariants(
           let left = widenForWires(pos, movable, inner, m, placed);
           if (left) {
             // the wires found no clean way around the closely stacked sources: try again with full lanes between them
-            const loose = place(layout(movable, inner, m, o, wired, o.vgap));
+            const loose = place(shaped(movable, inner, m, o, wired, o.vgap));
             const l = widenForWires(loose, movable, inner, m, placed);
             if (l < left) [pos, left] = [loose, l];
           }
           if (left) {
             // common left edges can put port rows of neighbouring columns on one line: try without
-            const ragged = place(layout(movable, inner, m, { ...o, ragged: true }, wired));
+            const ragged = place(shaped(movable, inner, m, { ...o, ragged: true }, wired));
             const l = widenForWires(ragged, movable, inner, m, placed);
             if (l < left) [pos, left] = [ragged, l];
           }
