@@ -8,9 +8,12 @@ import { emptyPlan, type BlockData, type PlanData, type WireData } from "../src/
 
 const cat = catalogMap(CATALOG);
 
-/** A PY block ``id`` with ``n`` inputs, each fed by a source of its own (every third one an RGBWW block when ``mixed``). */
-function fan(p: PlanData, id: string, n: number, mixed = false): void {
-  const data = (i: number) => mixed && i % 3 === 1;
+/**
+ * A PY block ``id`` with ``n`` inputs, each fed by a source of its own: constants, or RGBWW blocks
+ * where ``mixed`` says so (``true``: every third one).
+ */
+function fan(p: PlanData, id: string, n: number, mixed: boolean | ((i: number) => boolean) = false): void {
+  const data = (i: number) => (typeof mixed === "function" ? mixed(i) : mixed && i % 3 === 1);
   const inputs = Array.from({ length: n }, (_, i) => ({ name: `i${i}`, type: data(i) ? "DATA" : "REAL" }));
   p.blocks.push({ id, type: "PY", x: 0, y: 0, params: { code: "y = 0", ports: { in: inputs, out: [{ name: "y", type: "REAL" }] } } });
   for (let i = 0; i < n; i++) {
@@ -39,9 +42,13 @@ function arranged(p: PlanData) {
   for (const a of p.blocks)
     for (const b of p.blocks)
       if (a.id < b.id && rects(at(a.id)).some((r) => rects(at(b.id)).some((q) => intersects(r, q)))) overlaps.push(`${a.id}/${b.id}`);
-  const out = (id: string) => ports(at(id), entryOf(m.catalog, at(id))).find((q) => q.dir === "out")!;
+  // the wired output of a source
+  const out = (id: string) => ports(at(id), entryOf(m.catalog, at(id))).find((q) => q.dir === "out" && p.wires.some((w) => w.from[0] === id && w.from[1] === q.name))!;
+  const size = (id: string) => blockRect(at(id), entryOf(m.catalog, at(id)));
   const { w, h } = extent(v.pos, p.blocks, m);
-  return { m, pos: v.pos, at, out, overlaps, tall: h / w, left: problems(v.pos, p.blocks, p.wires, m) };
+  /** Bottom of a block and the texts below it. */
+  const bottom = (id: string) => Math.max(...rects(at(id)).map((q) => q.y + q.h));
+  return { m, pos: v.pos, at, out, size, bottom, overlaps, tall: h / w, left: problems(v.pos, p.blocks, p.wires, m) };
 }
 
 /** Crossings between the routed wires of different nets. */
@@ -102,6 +109,68 @@ describe("arrange keeps the sheet in shape", () => {
       expect(r.at(`b${i}`).y).toBeGreaterThan(r.at("a").y);
     }
     for (let i = 0; i < 14; i++) expect(r.at(`a${i}`).x).toBeLessThan(r.at("a").x);
+  });
+
+  it("sources of one size zigzag in two interlocking columns, each run of a size in a pair of its own", () => {
+    // like a hand-drawn sheet: seven light colours, then six constants into one block, which feeds the next one
+    const p = emptyPlan("p", "P");
+    fan(p, "a", 13, (i) => i < 7);
+    fan(p, "b", 17);
+    drop(p, "b0");
+    p.wires.push({ from: ["a", "y"], to: ["b", "i0"] });
+    p.blocks.push({ id: "out", type: "OUT_REAL", x: 0, y: 0, params: {} });
+    p.wires.push({ from: ["b", "y"], to: ["out", "IN"] });
+    const r = arranged(p);
+    expect(r.tall).toBeLessThanOrEqual(1.25);
+    expect(r.tall).toBeGreaterThan(0.45);
+    expect(r.overlaps).toEqual([]);
+    expect(r.left).toEqual([]);
+    expect(crossings(r.pos, p.blocks, p.wires, r.m)).toBe(0);
+    const ids = Array.from({ length: 13 }, (_, i) => `a${i}`);
+    const [lights, consts] = [ids.slice(0, 7), ids.slice(7)];
+    for (const run of [lights, consts]) {
+      // two columns, the sources in them by turns
+      const xs = [...new Set(run.map((id) => r.at(id).x))];
+      expect(xs.length, run[0]).toBe(2);
+      for (let i = 1; i < run.length; i++) expect(r.at(run[i]).x, run[i]).not.toBe(r.at(run[i - 1]).x);
+      // like a zip: each one starts before the one before it (texts included) ends, its output below that one's
+      for (let i = 1; i < run.length; i++) {
+        expect(r.at(run[i]).y, run[i]).toBeLessThan(r.bottom(run[i - 1]));
+        expect(r.out(run[i]).y, run[i]).toBeGreaterThan(r.out(run[i - 1]).y);
+      }
+    }
+    // less high than the bare blocks one below the other (let alone their texts)
+    const top = Math.min(...lights.map((id) => r.at(id).y));
+    const bottom = Math.max(...lights.map((id) => r.at(id).y + r.size(id).h));
+    expect(bottom - top).toBeLessThan(0.8 * lights.reduce((s, id) => s + r.size(id).h, 0));
+    // the constants: below the lights, in columns of their own closer to the block they feed
+    for (const id of consts) expect(r.at(id).y, id).toBeGreaterThan(Math.max(...lights.map((l) => r.at(l).y)));
+    const right = (run: string[]) => Math.max(...run.map((id) => r.at(id).x + r.size(id).w));
+    expect(right(consts)).toBeGreaterThan(right(lights));
+    expect(right(consts)).toBeLessThan(r.at("a").x);
+    // every wire of a far column runs through a gap of the near one
+    for (const run of [lights, consts]) {
+      const near = Math.max(...run.map((id) => r.at(id).x));
+      for (const far of run.filter((id) => r.at(id).x < near))
+        for (const id of run.filter((n) => r.at(n).x === near)) {
+          const y = r.out(far).y;
+          expect(y < r.at(id).y || y > r.at(id).y + r.size(id).h, `${far} past ${id}`).toBe(true);
+        }
+    }
+  });
+
+  it("of the layouts in shape the best one wins: no more columns than it takes", () => {
+    const p = emptyPlan("p", "P");
+    fan(p, "a", 12);
+    p.blocks.push({ id: "out", type: "OUT_REAL", x: 0, y: 0, params: {} });
+    p.wires.push({ from: ["a", "y"], to: ["out", "IN"] });
+    const r = arranged(p);
+    const srcs = Array.from({ length: 12 }, (_, i) => `a${i}`);
+    expect(r.tall).toBeLessThanOrEqual(1.25);
+    expect(r.tall).toBeGreaterThan(0.45);
+    expect(new Set(srcs.map((id) => r.at(id).x)).size).toBeLessThanOrEqual(3);
+    expect(r.overlaps).toEqual([]);
+    expect(r.left).toEqual([]);
   });
 
   it("a small fan-in keeps its one column of sources with the block among them", () => {

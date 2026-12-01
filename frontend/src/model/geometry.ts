@@ -500,6 +500,13 @@ function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number, o
         prefs.set(order[k].net, fits ? Math.min(Math.max(ideal, from + (k - l.k - 1) * RASTER), to - (r.k - k - 1) * RASTER) : ideal);
       }
     }
+    // a bus stands right of the blocks its own net passes (sources further right than the others of
+    // the group): it and the buses after it move right, as long as all of them still fit in the gap
+    if (anchors.length === 2) {
+      const xs: number[] = [];
+      order.forEach((g, k) => xs.push(Math.max(prefs.get(g.net)!, g.minX > lo ? (Math.floor(g.minX / RASTER + 1e-6) + 1) * RASTER : -Infinity, k ? xs[k - 1] + RASTER : -Infinity)));
+      if (xs[xs.length - 1] <= last) order.forEach((g, k) => prefs.set(g.net, xs[k]));
+    }
   }
   return prefs;
 }
