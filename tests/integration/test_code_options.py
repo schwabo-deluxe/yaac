@@ -66,6 +66,9 @@ async def test_code_off_plan_saved_but_not_enabled(
     policy = (await _call(ws, 3, type="yaac/code/policy"))["result"]
     assert policy["code"] is False and policy["imports"] is False
     assert policy["limits"]["time_ms"] == 20 and policy["max"]["time_ms"] == 1000
+    # soft limits: default 4 ports per side, no maximum for ports and code length
+    assert policy["limits"]["ports"] == 4 and policy["limits"]["chars"] == 4000
+    assert "ports" not in policy["max"] and "chars" not in policy["max"]
     replay = await _call(ws, 4, type="yaac/replay", plan=code_plan(), t0=0, t1=60)
     assert replay["error"]["errors"] == [CODE_DISABLED]
 
@@ -90,6 +93,21 @@ async def test_code_on_runs_and_check_reports_lines(
     replay = await _call(ws, 4, type="yaac/replay", plan=code_plan("y = now % 100"), t0=0, t1=60)
     assert replay["success"], replay
     assert replay["result"]["series"]["c.y"][0] == [0.0, 0.0]
+    # no engine limit on port count or code length: 60 ports and 100 000 characters pass the
+    # check and a save over the websocket, without a limits override
+    many = {
+        "in": [{"name": f"i{n}"} for n in range(60)],
+        "out": [{"name": "y"}, *({"name": f"o{n}"} for n in range(59))],
+    }
+    big = "y = 7\n" + "#" * (100_000 - 6)
+    res = await _call(ws, 5, type="yaac/code/check", params={"code": big, "ports": many})
+    assert res["result"]["errors"] == []
+    plan = code_plan(big)
+    plan["id"] = "big"
+    plan["blocks"][0]["params"]["ports"] = many
+    saved = await _call(ws, 6, type="yaac/plans/save", plan=plan)
+    assert saved["success"], saved
+    assert len(mgr.get("big").data["blocks"][0]["params"]["code"]) == 100_000
 
 
 async def test_imports_need_confirmation(hass: HomeAssistant, hass_ws_client: Any) -> None:

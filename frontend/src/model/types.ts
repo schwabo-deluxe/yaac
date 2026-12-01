@@ -67,7 +67,8 @@ export interface CatalogEntry {
 export interface CodeInfo {
   limits: Record<string, number>;
   min: Record<string, number>;
-  max: Record<string, number>;
+  /** Maxima of the runtime limits; the soft limits (`chars`, `ports`) have none. */
+  max: Partial<Record<string, number>>;
   types: PortType[];
   invalid: string[];
   reserved: string[];

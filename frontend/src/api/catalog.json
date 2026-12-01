@@ -3582,20 +3582,20 @@
   "retain": true,
   "doc": "Python code with typed ports (BOOL, REAL, INT, TEXT, DATA).",
   "title": "Python code",
-  "desc": "A few lines of Python with your own inputs and outputs (BOOL, REAL, INT, TEXT, DATA). Inputs and outputs are variables of the same name; an output the code does not assign keeps its last value. Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), wake(seconds) (run again later), log(...) and math. Runs only when the integration option \"Allow Python code blocks\" is on; import needs \"Allow imports in Python blocks\". Modules for the network and other processes (socket, http, urllib, requests, aiohttp, asyncio, subprocess and others) are refused also then: output the message as DATA and send it with a network block (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), 100 000 loop iterations and calls per run, 4000 characters, 8 inputs and 8 outputs. The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant. In a backtest or simulation socket is a dummy that sends nothing, only modules without side effects can be imported and no file can be opened.",
+  "desc": "A few lines of Python with your own inputs and outputs (BOOL, REAL, INT, TEXT, DATA). Inputs and outputs are variables of the same name; an output the code does not assign keeps its last value. Also available: state (dict that survives restarts), dt (seconds since the last run), now (epoch seconds), wake(seconds) (run again later), log(...) and math. Runs only when the integration option \"Allow Python code blocks\" is on; import needs \"Allow imports in Python blocks\". Modules for the network and other processes (socket, http, urllib, requests, aiohttp, asyncio, subprocess and others) are refused also then: output the message as DATA and send it with a network block (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Limits: 20 ms per run (3 times in a row or one run over 200 ms switch the block off until the plan restarts), 100 000 loop iterations and calls per run. The editor allows 4000 characters and 4 inputs and 4 outputs; raise them under Limits as needed, there is no maximum. The checks prevent accidents, they are no sandbox: the code runs inside Home Assistant. In a backtest or simulation socket is a dummy that sends nothing, only modules without side effects can be imported and no file can be opened.",
   "port_desc": {
    "code": "The Python program",
    "ports": "Inputs and outputs: name, type and (inputs) what an invalid value does",
-   "limits": "Deviations from the default limits (time, loop iterations, length, ports)"
+   "limits": "Deviations from the default limits (time, loop iterations; length and ports without a maximum)"
   },
   "i18n": {
    "de": {
     "title": "Python-Code",
-    "desc": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption \"Python-Code-Bausteine erlauben\" an ist; import braucht \"Importe in Python-Bausteinen erlauben\". Module für Netzwerk und andere Prozesse (socket, http, urllib, requests, aiohttp, asyncio, subprocess und weitere) sind auch dann gesperrt: die Nachricht als DATA ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), 100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
+    "desc": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption \"Python-Code-Bausteine erlauben\" an ist; import braucht \"Importe in Python-Bausteinen erlauben\". Module für Netzwerk und andere Prozesse (socket, http, urllib, requests, aiohttp, asyncio, subprocess und weitere) sind auch dann gesperrt: die Nachricht als DATA ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, NET_TCP). Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), 100 000 Schleifendurchläufe und Aufrufe pro Lauf. Der Editor erlaubt 4000 Zeichen sowie 4 Eingänge und 4 Ausgänge; bei Bedarf unter Grenzen erhöhen, ein Maximum gibt es nicht. Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
     "port_desc": {
      "code": "Das Python-Programm",
      "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",
-     "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe, Länge, Anschlüsse)"
+     "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe; Länge und Anschlüsse ohne Maximum)"
     }
    }
   },
@@ -3638,7 +3638,7 @@
     "off_ms": 200,
     "loops": 100000,
     "chars": 4000,
-    "ports": 8
+    "ports": 4
    },
    "min": {
     "time_ms": 1,
@@ -3652,9 +3652,7 @@
     "time_ms": 1000,
     "strikes": 100,
     "off_ms": 5000,
-    "loops": 10000000,
-    "chars": 50000,
-    "ports": 32
+    "loops": 10000000
    },
    "types": [
     "BOOL",

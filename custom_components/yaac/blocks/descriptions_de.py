@@ -908,14 +908,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, "
         "NET_TCP). "
         "Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), "
-        "100 000 Schleifendurchläufe und Aufrufe pro Lauf, 4000 Zeichen, 8 Eingänge und 8 Ausgänge. "
+        "100 000 Schleifendurchläufe und Aufrufe pro Lauf. Der Editor erlaubt 4000 Zeichen sowie 4 Eingänge und 4 Ausgänge; "
+        "bei Bedarf unter Grenzen erhöhen, ein Maximum gibt es nicht. "
         "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. "
         "Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module "
         "ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
         "ports": {
             "code": "Das Python-Programm",
             "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",
-            "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe, Länge, Anschlüsse)",
+            "limits": "Abweichungen von den Standardgrenzen (Zeit, Schleifendurchläufe; Länge und Anschlüsse ohne Maximum)",
         },
     },
     # -- random -------------------------------------------------------------

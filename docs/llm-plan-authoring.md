@@ -156,12 +156,12 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 }
 ```
 
-- `params.ports.in` / `.out`: lists of `{"name", "type"}`; type `BOOL`, `REAL`, `INT`, `TEXT` or `DATA` (default `REAL`). Names are Python identifiers, unique, not starting with `_`, not `state dt now wake log print math code ports limits`. At most **8 inputs and 8 outputs** by default; `"limits": {"ports": 12}` allows more (up to 32). Settings are constants on unwired inputs (`params[<port>]`, see below), not wired `CONST` blocks; for many settings one DATA input with a dict constant is also fine.
+- `params.ports.in` / `.out`: lists of `{"name", "type"}`; type `BOOL`, `REAL`, `INT`, `TEXT` or `DATA` (default `REAL`). Names are Python identifiers, unique, not starting with `_`, not `state dt now wake log print math code ports limits`. The editor allows **4 inputs and 4 outputs** by default; with more, set `"limits": {"ports": 12}` (any whole number, no maximum) so the block can be edited without the editor raising the limit. Settings are constants on unwired inputs (`params[<port>]`, see below), not wired `CONST` blocks; for many settings one DATA input with a dict constant is also fine.
 - Per input `"invalid"`: `"skip"` (default: code does not run, outputs invalid), `"none"` (runs with `None`), `"last"` (last valid value), `"default"` (uses `"default"`).
 - Constants for unwired PY inputs go into `params` under the port name (`"n": 10` above). Wires use the port names: `"to": ["avg", "t"]`.
 - The code sees its inputs as variables and assigns its outputs (an unassigned output keeps its last value). Also available: `state` (dict, survives restarts, JSON values only), `dt` (seconds since the last run), `now` (epoch seconds), `wake(seconds)` (run again later, ≥ 0.1 s), `log(...)`/`print(...)`, `math`.
 - Without the import option: no `import`, no `__dunder__` names or attributes, no `str.format` (use f-strings), only safe builtins (no `open`, `eval`, `exec`, `getattr`, `globals`).
-- Limits: 20 ms per run, 4000 characters, 100 000 loop iterations and calls. Keep `"limits": {}`. Never use blocking calls (`time.sleep`, network).
+- Limits: 20 ms per run and 100 000 loop iterations and calls (hard maxima, they protect Home Assistant); keep those at their defaults. Code length is 4000 characters by default; longer code needs `"limits": {"chars": 8000}` (no maximum, like `ports`). Otherwise keep `"limits": {}`. Never use blocking calls (`time.sleep`, network).
 - Write `code` as a **list of lines** (one JSON string per line, `\"` for quotes); YAAC joins them with new lines. A single string with `\n` works too. Start the code with a header comment that lists the ports (`# inputs: t (REAL), n (INT)   outputs: mean (REAL)`); the block dialog keeps it up to date.
 
 ### 11. Best practices

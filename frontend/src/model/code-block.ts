@@ -192,14 +192,36 @@ export function defaultText(type: PortType, v: Value | undefined): string {
 
 // -- limits -------------------------------------------------------------------
 
-/** Effective limits: defaults with the block's overrides (clamped like the engine). */
+/**
+ * Whether ``key`` is a soft limit (``chars``, ``ports``): it has no maximum and only the editor
+ * enforces it. The runtime limits have a maximum and protect Home Assistant.
+ */
+export function softLimit(info: CodeInfo, key: string): boolean {
+  return info.max[key] === undefined;
+}
+
+/** Effective limits: defaults with the block's overrides (clamped like the engine; soft limits only to the minimum). */
 export function effectiveLimits(info: CodeInfo, raw: Value | undefined): Record<string, number> {
   const out = { ...info.limits };
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw)) {
-      if (k in out && typeof v === "number") out[k] = Math.round(Math.min(Math.max(v, info.min[k]), info.max[k]));
+      if (k in out && typeof v === "number") out[k] = Math.round(Math.min(Math.max(v, info.min[k]), info.max[k] ?? Infinity));
     }
   }
+  return out;
+}
+
+/**
+ * Limits raised to what the block already has: a block with more ports or longer code than its
+ * limit (e.g. made with the old default of 8 ports) gets the limit raised to its port count or
+ * code length instead of an error when the dialog opens.
+ */
+export function fitLimits(limits: Record<string, number>, ports: { in: unknown[]; out: unknown[] }, code: string): Record<string, number> {
+  const out = { ...limits };
+  const n = Math.max(ports.in.length, ports.out.length);
+  if ("ports" in out && n > out.ports) out.ports = n;
+  const len = codeLength(code);
+  if ("chars" in out && len > out.chars) out.chars = len;
   return out;
 }
 
@@ -208,20 +230,30 @@ export function limitDeviations(info: CodeInfo, limits: Record<string, number>):
   return Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in info.limits && v !== info.limits[k]));
 }
 
-/** Problems per limit key (English, translated by the caller): range and ``off_ms >= time_ms``. */
+/**
+ * Problems per limit key (English, translated by the caller): ``range`` (outside min..max),
+ * ``min`` (soft limit: not a whole number of at least min) and ``below`` (``off_ms < time_ms``).
+ */
 export function limitProblems(info: CodeInfo, limits: Record<string, number>): Map<string, string> {
   const out = new Map<string, string>();
   for (const [k, v] of Object.entries(limits)) {
-    if (!Number.isInteger(v) || v < info.min[k] || v > info.max[k]) out.set(k, "range");
+    const max = info.max[k] ?? Infinity;
+    if (!Number.isInteger(v) || v < info.min[k] || v > max) out.set(k, softLimit(info, k) ? "min" : "range");
   }
   if (!out.has("off_ms") && limits.off_ms < limits.time_ms) out.set("off_ms", "below");
   return out;
 }
 
-/** Whether a change of the limits needs the confirmation (new or changed deviations from the defaults). */
+/** Deviations of the runtime limits (the ones that protect Home Assistant and need the confirmation). */
+export function runtimeDeviations(info: CodeInfo, limits: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(limitDeviations(info, limits)).filter(([k]) => !softLimit(info, k)));
+}
+
+/** Whether a change of the limits needs the confirmation (new or changed deviations of the runtime limits;
+ *  the soft limits ``chars`` and ``ports`` change without one). */
 export function needsLimitConfirm(info: CodeInfo, before: Value | undefined, after: Record<string, number>): boolean {
-  const old = limitDeviations(info, effectiveLimits(info, before));
-  const now = limitDeviations(info, after);
+  const old = runtimeDeviations(info, effectiveLimits(info, before));
+  const now = runtimeDeviations(info, after);
   return Object.entries(now).some(([k, v]) => old[k] !== v);
 }
 

@@ -13,6 +13,7 @@ from custom_components.yaac.blocks.code import (
     DEFAULT_LIMITS,
     MAX_LIMITS,
     PY,
+    SOFT_LIMITS,
     compile_code,
     limits,
 )
@@ -195,8 +196,9 @@ def test_ports_from_params() -> None:
         (py("", ["a:STRING"], []), "port 'a': unknown type 'STRING'"),
         (py("", [{"name": "a", "invalid": "x"}], []), "port 'a': invalid must be one of"),
         (py("", [{"name": "a", "invalid": "default", "default": "x"}], []), "bad default 'x'"),
-        (py("", [f"i{n}" for n in range(9)], []), "at most 8 inputs"),
-        (py("x" * 4001), "code is longer than 4000 characters"),
+        (py("", limits={"ports": 0}), "limit 'ports' must be at least 1"),
+        (py("", limits={"chars": -5}), "limit 'chars' must be at least 1"),
+        (py("", limits={"ports": 2.5}), "limit 'ports' must be an integer"),
         (py("", limits={"loops": 0}), "limit 'loops' must be 1..10000000"),
         (py("", limits={"time_ms": 5000}), "limit 'time_ms' must be 1..1000"),
         (py("", limits={"nope": 1}), "unknown limit 'nope'"),
@@ -217,13 +219,38 @@ def test_param_errors(params: dict[str, Any], error: str) -> None:
 
 def test_limits_override_and_hard_maxima() -> None:
     assert limits({}) == DEFAULT_LIMITS
+    assert DEFAULT_LIMITS["ports"] == 4 and DEFAULT_LIMITS["chars"] == 4000
     assert limits({"limits": {"loops": 10**9, "time_ms": 0, "chars": True}}) == {
         **DEFAULT_LIMITS,
         "loops": MAX_LIMITS["loops"],
         "time_ms": 1,
     }
+    # the runtime limits keep their maxima (they protect Home Assistant's event loop)
+    assert MAX_LIMITS == {"time_ms": 1000, "strikes": 100, "off_ms": 5000, "loops": 10_000_000}
+    for k, top in MAX_LIMITS.items():
+        assert limits({"limits": {k: top * 10}})[k] == top
+        bad = {**PY.params, **py("", limits={k: top + 1})}
+        assert f"limit {k!r} must be 1..{top}" in PY.check_params(bad)
     params = py("x" * 5000, [f"i{n}" for n in range(10)], limits={"chars": 6000, "ports": 10})
     assert PY.check_params({**PY.params, **params}) == []
+
+
+def test_soft_limits_have_no_maximum_and_are_not_checked_by_the_engine() -> None:
+    assert SOFT_LIMITS == {"chars", "ports"} and SOFT_LIMITS.isdisjoint(MAX_LIMITS)
+    # no clamping to the old maxima (50 000 characters, 32 ports)
+    assert limits({"limits": {"chars": 10**7, "ports": 1000}}) == {
+        **DEFAULT_LIMITS,
+        "chars": 10**7,
+        "ports": 1000,
+    }
+    assert limits({"limits": {"ports": 0}})["ports"] == 1
+    # above the old maxima as overrides: accepted
+    big = py("y = 1", [], ["y"], limits={"chars": 200_000, "ports": 100})
+    assert PY.check_params({**PY.params, **big}) == []
+    # more ports and longer code than the (default) limits: accepted, the editor enforces them
+    params = py("y = 1\n" + "#" * 100_000, [f"i{n}" for n in range(40)], ["y"])
+    assert PY.check_params({**PY.params, **params}) == []
+    assert PY.check_code({**PY.params, **params}, ON) == []
 
 
 def test_default_params_are_valid() -> None:
@@ -604,6 +631,25 @@ def _mgr(policy: CodePolicy | None = None, start: bool = True) -> tuple[Manager,
 
 def rev(mgr: Manager) -> int:
     return int(mgr.get("p").data["rev"])
+
+
+def test_old_block_with_more_ports_than_the_default_still_loads_and_runs() -> None:
+    """Plans from before the default went down to 4 ports (or over the old maxima) keep
+    working: store load, validation on save and run, with 60 ports and 100 000 characters."""
+    ins = ["x", *(f"i{n}" for n in range(59))]
+    outs = ["y", *(f"o{n}" for n in range(59))]
+    code = "y = x * 2\n" + "\n".join(f"o{n} = i{n}" for n in range(59)) + "\n"
+    code += "#" * (100_000 - len(code))
+    assert len(code) == 100_000
+    data = code_plan(py(code, ins, outs)).to_dict()
+    mgr, io, _ = _mgr(ON, start=False)
+    mgr.load([{**data, "enabled": True}])
+    mgr.start()
+    io.set(SRC, "3")
+    assert mgr.get("p").status == "running", mgr.get("p").error
+    assert io.writes[-1] == (DST, "", 6.0)
+    mgr.save({**data, "enabled": True, "name": "Q"}, rev(mgr))  # validated again on save
+    assert mgr.get("p").status == "running"
 
 
 def test_manager_saves_but_does_not_enable_code_when_off() -> None:

@@ -38,24 +38,28 @@ PORT_TYPES = tuple(t.value for t in PortType)
 #: the last valid value (None if there was none) or the port's configured default
 INVALID_MODES = ("skip", "none", "last", "default")
 
-#: limits per block (``params.limits`` overrides them within ``MIN_LIMITS``..``MAX_LIMITS``)
+#: limits per block (``params.limits`` overrides them: at least ``MIN_LIMITS``, at most
+#: ``MAX_LIMITS`` where one is given)
 DEFAULT_LIMITS: dict[str, int] = {
     "time_ms": 20,  # an execution longer than this is a strike
     "strikes": 3,  # this many strikes in a row switch the block off
     "off_ms": 200,  # one execution longer than this switches the block off at once
     "loops": 100_000,  # loop iterations + function calls per execution
-    "chars": 4000,  # length of the program
-    "ports": 8,  # inputs and outputs each
+    "chars": 4000,  # length of the program (editor only, see SOFT_LIMITS)
+    "ports": 4,  # inputs and outputs each (editor only, see SOFT_LIMITS)
 }
+#: limits only the editor enforces, without an upper bound: they keep a block readable but do
+#: not protect Home Assistant, so the engine never rejects a plan for its port count or code
+#: length (old plans and imports keep working whatever these limits are)
+SOFT_LIMITS = frozenset({"chars", "ports"})
 MIN_LIMITS: dict[str, int] = {k: 1 for k in DEFAULT_LIMITS}
-#: hard maxima the engine enforces whatever a plan says
+#: hard maxima of the runtime limits, enforced whatever a plan says (the code runs on Home
+#: Assistant's event loop); the soft limits have none
 MAX_LIMITS: dict[str, int] = {
     "time_ms": 1000,
     "strikes": 100,
     "off_ms": 5000,
     "loops": 10_000_000,
-    "chars": 50_000,
-    "ports": 32,
 }
 
 #: names the block provides (a port must not use them)
@@ -239,13 +243,15 @@ class _Limit(BaseException):
 
 
 def limits(params: dict[str, Any]) -> dict[str, int]:
-    """Effective limits: the defaults with the block's overrides, clamped to the maxima."""
+    """Effective limits: the defaults with the block's overrides, clamped to the minimum and
+    (runtime limits only) to the maximum."""
     raw = params.get("limits")
     out = dict(DEFAULT_LIMITS)
     if isinstance(raw, dict):
         for k, v in raw.items():
             if k in out and isinstance(v, int | float) and not isinstance(v, bool):
-                out[k] = int(min(max(v, MIN_LIMITS[k]), MAX_LIMITS[k]))
+                v = max(v, MIN_LIMITS[k])
+                out[k] = int(min(v, MAX_LIMITS[k]) if k in MAX_LIMITS else v)
     return out
 
 
@@ -508,17 +514,18 @@ class PY(Block):
                     errors.append(f"unknown limit {k!r}")
                 elif not isinstance(v, int) or isinstance(v, bool):
                     errors.append(f"limit {k!r} must be an integer")
-                elif not MIN_LIMITS[k] <= v <= MAX_LIMITS[k]:
+                elif k not in MAX_LIMITS and v < MIN_LIMITS[k]:
+                    errors.append(f"limit {k!r} must be at least {MIN_LIMITS[k]}")
+                elif k in MAX_LIMITS and not MIN_LIMITS[k] <= v <= MAX_LIMITS[k]:
                     errors.append(f"limit {k!r} must be {MIN_LIMITS[k]}..{MAX_LIMITS[k]}")
         lim = limits(params)
         if lim["off_ms"] < lim["time_ms"]:
             errors.append("limit 'off_ms' must not be below 'time_ms'")
-        errors.extend(_check_ports(params, lim["ports"]))
+        # port count and code length (SOFT_LIMITS) are left to the editor
+        errors.extend(_check_ports(params))
         code = params.get("code")
         if not isinstance(code, str):
             return [*errors, "code must be a text"]
-        if len(code) > lim["chars"]:
-            errors.append(f"code is longer than {lim['chars']} characters")
         try:
             _parse(code)
         except SyntaxError as err:
@@ -761,7 +768,7 @@ class PY(Block):
                         continue
 
 
-def _check_ports(params: dict[str, Any], max_ports: int) -> list[str]:
+def _check_ports(params: dict[str, Any]) -> list[str]:
     ports = params.get("ports")
     if not isinstance(ports, dict):
         return ["ports must be an object with 'in' and 'out' lists"]
@@ -772,8 +779,6 @@ def _check_ports(params: dict[str, Any], max_ports: int) -> list[str]:
         if not isinstance(raw, list):
             errors.append(f"ports.{side} must be a list")
             continue
-        if len(raw) > max_ports:
-            errors.append(f"at most {max_ports} {'inputs' if side == 'in' else 'outputs'}")
         for p in raw:
             if not isinstance(p, dict):
                 errors.append(f"ports.{side}: bad entry {p!r}")

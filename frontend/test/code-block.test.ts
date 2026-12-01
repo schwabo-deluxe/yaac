@@ -9,6 +9,7 @@ import {
   effectiveLimits,
   entryOf,
   errorLines,
+  fitLimits,
   limitDeviations,
   limitProblems,
   movePort,
@@ -18,9 +19,12 @@ import {
   portMap,
   portProblems,
   removePort,
+  runtimeDeviations,
   setPort,
+  softLimit,
   storedPorts,
   validPortName,
+  type EditPort,
 } from "../src/model/code-block";
 import { codeUpdate, scalar } from "../src/model/code-edit";
 import { clip, formatLive, LIVE_TEXT, LiveState, parseForce, scopeLive } from "../src/model/live";
@@ -42,6 +46,10 @@ describe("code block ports", () => {
   it("has the catalog info of the engine", () => {
     expect(info.limits.time_ms).toBe(20);
     expect(info.max.time_ms).toBe(1000);
+    expect(info.limits.ports).toBe(4);
+    expect(info.limits.chars).toBe(4000);
+    expect(info.max.ports).toBeUndefined(); // soft limits: no maximum
+    expect(info.max.chars).toBeUndefined();
     expect(info.types).toEqual(["BOOL", "REAL", "INT", "TEXT", "DATA"]);
     expect(info.invalid).toEqual(["skip", "none", "last", "default"]);
     expect(reserved).toContain("state");
@@ -152,6 +160,67 @@ describe("code block ports", () => {
   });
 });
 
+describe("code block soft limits (ports, chars)", () => {
+  const ports = (n: number, m = 1): { in: EditPort[]; out: EditPort[] } => ({
+    in: Array.from({ length: n }, (_, i) => ({ name: `i${i}`, type: "REAL" })),
+    out: Array.from({ length: m }, (_, i) => ({ name: `o${i}`, type: "REAL" })),
+  });
+
+  it("allows 4 ports per side by default; a 5th needs a raised limit", () => {
+    const lim = effectiveLimits(info, {});
+    let p = ports(4);
+    expect(addPort(p, "in", lim.ports)).toBe(p); // at the limit: refused
+    const raised = { ...lim, ports: 5 };
+    p = addPort(p, "in", raised.ports);
+    expect(p.in).toHaveLength(5);
+    expect(limitDeviations(info, raised)).toEqual({ ports: 5 });
+  });
+
+  it("has no maximum and only a minimum of 1", () => {
+    expect(softLimit(info, "ports")).toBe(true);
+    expect(softLimit(info, "chars")).toBe(true);
+    expect(softLimit(info, "time_ms")).toBe(false);
+    const lim = effectiveLimits(info, { ports: 500, chars: 1_000_000 });
+    expect(lim.ports).toBe(500);
+    expect(lim.chars).toBe(1_000_000);
+    expect(effectiveLimits(info, { ports: 0 }).ports).toBe(1);
+    expect(limitProblems(info, lim).size).toBe(0);
+    expect([...limitProblems(info, { ...info.limits, ports: 0 })]).toEqual([["ports", "min"]]);
+    expect([...limitProblems(info, { ...info.limits, chars: 2.5 })]).toEqual([["chars", "min"]]);
+    expect([...limitProblems(info, { ...info.limits, ports: Number.NaN })]).toEqual([["ports", "min"]]);
+  });
+
+  it("raises the limits to an old block's port count and code length when the dialog opens", () => {
+    // an old block: 6 inputs, 2 outputs, no override (the default used to be 8)
+    const old = editPorts(pyBlock("c", ports(6, 2) as unknown as Value).params, reserved);
+    const lim = fitLimits(effectiveLimits(info, {}), old, "y = x");
+    expect(lim.ports).toBe(6);
+    expect(limitDeviations(info, lim)).toEqual({ ports: 6 }); // stored on apply
+    expect(addPort(old, "in", lim.ports)).toBe(old);
+    const long = "x".repeat(100_000);
+    expect(fitLimits(effectiveLimits(info, {}), ports(1), long).chars).toBe(100_000);
+    // a block within its limits keeps them
+    expect(fitLimits(effectiveLimits(info, { ports: 10 }), ports(3), "y = x")).toEqual(effectiveLimits(info, { ports: 10 }));
+  });
+
+  it("works with 60 ports and 100 000 characters", () => {
+    const p = ports(60, 60);
+    const lim = fitLimits(effectiveLimits(info, {}), p, "y".repeat(100_000));
+    expect(lim.ports).toBe(60);
+    expect(limitProblems(info, lim).size).toBe(0);
+    expect(portProblems(p, reserved).size).toBe(0);
+    const e = entryOf(cat, pyBlock("c", storedPorts(p) as unknown as Value))!;
+    expect(Object.keys(e.inputs)).toHaveLength(60);
+    expect(Object.keys(e.outputs)).toHaveLength(60);
+  });
+
+  it("changes without the confirmation the runtime limits need", () => {
+    expect(needsLimitConfirm(info, {}, { ...info.limits, ports: 12, chars: 20_000 })).toBe(false);
+    expect(runtimeDeviations(info, { ...info.limits, ports: 12, time_ms: 50 })).toEqual({ time_ms: 50 });
+    expect(needsLimitConfirm(info, { ports: 12 }, { ...info.limits, ports: 12, time_ms: 50 })).toBe(true);
+  });
+});
+
 describe("code block limits", () => {
   it("applies overrides clamped to the maxima and lists deviations", () => {
     const lim = effectiveLimits(info, { time_ms: 50, loops: 1e12, nope: 3, chars: "x" } as unknown as Value);
@@ -178,9 +247,9 @@ describe("code block limits", () => {
   });
 
   it("turns server check errors into line markers", () => {
-    expect(errorLines(["line 3: NameError: x", "code is longer than 4000 characters"])).toEqual([
+    expect(errorLines(["line 3: NameError: x", "port name 'x' is used twice"])).toEqual([
       { line: 3, text: "NameError: x" },
-      { line: 0, text: "code is longer than 4000 characters" },
+      { line: 0, text: "port name 'x' is used twice" },
     ]);
   });
 });

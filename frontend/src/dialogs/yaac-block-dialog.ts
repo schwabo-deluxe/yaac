@@ -28,6 +28,7 @@ import {
   editPorts,
   effectiveLimits,
   errorLines,
+  fitLimits,
   limitDeviations,
   limitProblems,
   movePort,
@@ -36,7 +37,9 @@ import {
   portMap,
   portProblems,
   removePort,
+  runtimeDeviations,
   setPort,
+  softLimit,
   storedPorts,
   type EditPort,
   type InvalidMode,
@@ -181,7 +184,9 @@ export class YaacBlockDialog extends YaacDialogBase {
       this.code = String(p.code ?? this.entry.params.code ?? "");
       this.portsBefore = editPorts("ports" in p ? p : this.entry.params, info.reserved);
       this.ports = this.portsBefore;
-      const lim = effectiveLimits(info, p.limits);
+      // a block with more ports or longer code than its limit (e.g. from before the default
+      // went down to 4 ports) gets the limit raised instead of an error; stored on apply
+      const lim = fitLimits(effectiveLimits(info, p.limits), this.ports, this.code);
       this.limits = Object.fromEntries(Object.entries(lim).map(([k, v]) => [k, String(v)]));
       for (const port of this.portsBefore.in) if (port.name in p) raw[port.name] = this.rawConst(port, p[port.name]);
       this.raw = raw;
@@ -705,7 +710,8 @@ export class YaacBlockDialog extends YaacDialogBase {
       ${list.map((p, i) => this.renderPortRow(side, p, i, problems.get(`${side}:${i}`)))}
       ${list.length > max ? html`<div class="err">${t("At most {n}", { n: max })}</div>` : nothing}
       <button type="button" class="port-add" ?disabled=${list.length >= max} @click=${() => this.addPortTo(side, max)}>
-        + ${side === "in" ? t("Input") : t("Output")}</button>`;
+        + ${side === "in" ? t("Input") : t("Output")}</button>
+      ${list.length === max ? html`<div class="help">${t("At most {n}: raise the limit under Limits for more.", { n: max })}</div>` : nothing}`;
   }
 
   private renderLimits() {
@@ -722,13 +728,20 @@ export class YaacBlockDialog extends YaacDialogBase {
           <div>
             <input type="text" inputmode="numeric" class=${prob ? "bad" : ""} autocomplete="off" data-1p-ignore data-lpignore="true" .value=${this.limits[k] ?? ""}
               @input=${(ev: Event) => (this.limits = { ...this.limits, [k]: (ev.target as HTMLInputElement).value })} />
-            ${prob ? html`<div class="err">${prob === "below" ? t("Must not be below the time per run") : t("{min} to {max}", { min: info.min[k], max: info.max[k] })}</div>` : nothing}
-            <div class="help">${t("Default {value}", { value: info.limits[k] })} · ${t("max. {n}", { n: info.max[k] })}</div>
+            ${prob ? html`<div class="err">${this.limitProblemText(k, prob)}</div>` : nothing}
+            <div class="help">${t("Default {value}", { value: info.limits[k] })} · ${softLimit(info, k) ? t("no maximum") : t("max. {n}", { n: info.max[k] ?? "" })}</div>
           </div>
         </div>`;
       })}
       <button type="button" @click=${() => (this.limits = Object.fromEntries(Object.entries(info.limits).map(([k, v]) => [k, String(v)])))}>${t("Reset to defaults")}</button>
     </details>`;
+  }
+
+  private limitProblemText(k: string, prob: string): string {
+    const info = this.entry.code!;
+    if (prob === "below") return t("Must not be below the time per run");
+    if (prob === "min") return t("A whole number of at least {min}", { min: info.min[k] });
+    return t("{min} to {max}", { min: info.min[k], max: info.max[k] ?? "" });
   }
 
   private renderCode() {
@@ -770,7 +783,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private renderLimitConfirm() {
     const info = this.entry.code!;
-    const dev = limitDeviations(info, this.limitValues());
+    const dev = runtimeDeviations(info, this.limitValues());
     const list = Object.entries(dev).map(([k, v]) => `${LIMIT_LABELS[k]?.() ?? k}: ${v} (${t("default")} ${info.limits[k]})`);
     return html`<div class="confirm" role="alertdialog" aria-label=${t("Change the limits?")}>
       <div class="confirm-card">

@@ -41,7 +41,8 @@ export interface CodePolicyInfo {
   imports: boolean;
   limits: Record<string, number>;
   min: Record<string, number>;
-  max: Record<string, number>;
+  /** Maxima of the runtime limits; the soft limits (`chars`, `ports`) have none. */
+  max: Partial<Record<string, number>>;
 }
 
 export interface YaacApi {
