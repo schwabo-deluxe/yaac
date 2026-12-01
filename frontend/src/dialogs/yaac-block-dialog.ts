@@ -65,6 +65,7 @@ import {
 import type { CodePolicyInfo } from "../api/api";
 import type { YaacCodeEditor } from "./yaac-code-editor";
 import "./yaac-code-editor";
+import { WEBHOOK, webhookUrl } from "../model/webhook";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
 
@@ -111,6 +112,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** Known page reference names (suggestions for REF blocks). */
   @property({ attribute: false }) refNames: string[] = [];
   @property({ attribute: false }) states: HassStates = {};
+  /** Home Assistant address for webhook URLs (empty: the page's origin). */
+  @property({ attribute: false }) baseUrl = "";
   /** Checks a new block id (null = ok); missing = id not editable (online mode). */
   @property({ attribute: false }) idError?: (id: string) => string | null;
   /** Live values of the block inputs (online mode). */
@@ -137,6 +140,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private retain = true;
   /** Colour mixer: the hex text while it is typed (null = show the mixed colour). */
   @state() private hexDraft: string | null = null;
+  @state() private copied = false;
   private fields: ParamField[] = [];
 
   static styles = dialogStyles;
@@ -355,8 +359,22 @@ export class YaacBlockDialog extends YaacDialogBase {
         ${f.desc || f.type === "DATA" || f.type === "TEXT"
           ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON or YAML value, e.g. brightness_pct: 40") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
           : nothing}
+        ${this.entry.type === WEBHOOK && f.key === "webhook_id" ? this.renderWebhookUrl() : nothing}
       </div>
     </div>`;
+  }
+
+  /** Full URL of a webhook block with a copy button (from the id as typed). */
+  private renderWebhookUrl() {
+    const id = String(this.raw.webhook_id ?? "").trim();
+    if (!id) return html`<div class="help">${t("The id is made when the plan is saved.")}</div>`;
+    const url = webhookUrl(id, this.baseUrl || location.origin);
+    const copy = () => void navigator.clipboard?.writeText(url).then(() => (this.copied = true)).catch(() => undefined);
+    return html`<div class="webhook-url">
+      <code>${url}</code>
+      <button type="button" title=${t("Copy URL")} @click=${copy}>${this.copied ? t("Copied") : t("Copy")}</button>
+    </div>
+    <div class="help">${t("Anyone who knows this URL can send to the block: share it like a password.")}</div>`;
   }
 
   private setExpose(port: string, meta: ExposeMeta | null): void {

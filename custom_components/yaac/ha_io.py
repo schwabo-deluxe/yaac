@@ -10,7 +10,7 @@ from homeassistant.core import Context, Event, EventStateChangedData, HomeAssist
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .engine import net
+from .engine import net, net_in
 from .engine.io import ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value, parse_state
 from .engine.series import (
     HOUR,
@@ -89,6 +89,18 @@ class HassIO:
         from .net_io import make_link
 
         return make_link(self.hass, kind, params, report)
+
+    def net_listen(
+        self,
+        kind: str,
+        params: dict[str, Any],
+        deliver: net_in.Deliver,
+        status: net_in.Status,
+    ) -> net_in.NetListener:
+        """Listener of a receiver block (MQTT, UDP, webhook), see ``net_listen``."""
+        from .net_listen import make_listener
+
+        return make_listener(self.hass, kind, params, deliver, status)
 
     def fetch_hourly(
         self,

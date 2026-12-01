@@ -16,8 +16,9 @@ from typing import Any, Protocol
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _In, _Out
 from ..blocks.net import NetBlock
+from ..blocks.net_in import NetIn
 from ..blocks.refs import RefIn, RefInChannel, RefOut, is_channel
-from . import net
+from . import net, net_in
 from .calendar import wall
 from .clock import Clock
 from .composite import (
@@ -121,6 +122,21 @@ class PlanIO(Protocol):
         WS/TCP connect at once, keep one connection and reconnect with backoff; what arrives
         on it, and a lost connection, go to ``report`` (an incoming message carries only
         ``response``). ``close()`` when the plan stops."""
+        ...
+
+    def net_listen(
+        self,
+        kind: str,
+        params: dict[str, Any],
+        deliver: net_in.Deliver,
+        status: net_in.Status,
+    ) -> net_in.NetListener:
+        """The listener of one receiver block (``kind`` mqtt/udp/webhook, the block's params).
+
+        Every raw message goes to ``deliver`` (``net_in.Incoming``), which returns why it was
+        dropped (None: accepted; a webhook answers with it). ``status(text)`` reports a problem
+        of the listener (port in use, MQTT not set up, ...), ``status(None)`` that it works.
+        ``close()`` when the plan stops or the block's sheet is switched off."""
         ...
 
 
@@ -389,6 +405,8 @@ class Manager:
             )
         elif isinstance(block, NetBlock):
             self._start_net(state, rt, spec.id, block)
+        elif isinstance(block, NetIn):
+            self._start_listen(state, rt, spec.id, block)
         elif isinstance(block, RefIn):
             # a channel delivers only new messages, not the last one again
             block.value = (
@@ -934,6 +952,117 @@ class Manager:
 
         return send
 
+    # -- network receivers ---------------------------------------------------
+    def _start_listen(self, state: PlanState, rt: Runtime, bid: str, block: NetIn) -> None:
+        """Listener of a receiver block (also in dev mode: it only receives). What arrives is
+        checked by the block's ``Intake`` and fed in as a message (trigger ``net_in:<id>``); a
+        dropped message only counts (DROPPED is updated at most every ``REFRESH_S``)."""
+        kind, params = block.kind, dict(block.p)
+        gap = net_in.missing(kind, params)
+        if gap is not None:
+            block.fault = gap
+            return
+        intake = net_in.Intake(kind, params, self.clock)
+        block.drops = intake.counts
+        active = [True]
+        timer: list[Any] = [None]
+
+        def alive() -> bool:
+            return active[0] and state.runtime is rt and bid not in rt.off
+
+        def refresh() -> None:
+            timer[0] = None
+            if not alive():
+                return
+            try:
+                rt.trigger = f"net_in:{bid}"
+                rt.set_inputs(bid, [])
+            except EngineError as err:
+                self._fail(state, err)
+
+        def later(delay: float) -> None:
+            if timer[0] is None:
+                timer[0] = self.clock.call_later(delay, refresh)
+
+        def deliver(inc: net_in.Incoming) -> str | None:
+            if not alive():
+                return "stopped"
+            msg, reason = intake.check(inc)
+            if msg is None:
+                block.refused = intake.dropped
+                later(net_in.REFRESH_S)
+                return reason
+            try:
+                rt.trigger = f"net_in:{bid}"
+                rt.set_inputs(bid, [msg])
+            except EngineError as err:
+                self._fail(state, err)
+            return None
+
+        def status(text: str | None) -> None:
+            if alive() and block.fault != text:
+                block.fault = text
+                later(0)
+
+        listener = self.io.net_listen(kind, params, deliver, status)
+
+        def close() -> None:
+            active[0] = False
+            if timer[0] is not None:
+                timer[0].cancel()
+                timer[0] = None
+            listener.close()
+
+        state.block_unsubs.setdefault(bid, []).append(close)
+
+    def listeners(self) -> list[dict[str, Any]]:
+        """Running receiver blocks (diagnostics): plan, block, what they listen on (no webhook
+        id), messages dropped per reason and the listener's problem."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            rt = state.runtime
+            if rt is None:
+                continue
+            for bid, block in rt.blocks.items():
+                if not isinstance(block, NetIn) or bid in rt.off:
+                    continue
+                out.append(
+                    {
+                        "plan": state.id,
+                        "block": bid,
+                        "type": block.kind,
+                        "where": net_in.where(block.kind, block.p),
+                        "dropped": dict(block.drops),
+                        "error": block.error(),
+                    }
+                )
+        return out
+
+    def _check_webhooks(self, plan: Plan) -> None:
+        """Every NET_WEBHOOK gets an id (a random one when empty) that no other webhook block in
+        any plan uses; raises ValidationError."""
+        errors: list[str] = []
+        own: dict[str, str] = {}
+        for spec in plan.blocks:
+            if spec.type != "NET_WEBHOOK":
+                continue
+            wid = str(spec.params.get("webhook_id") or "").strip()
+            if not wid:
+                wid = spec.params["webhook_id"] = net_in.new_webhook_id()
+            if wid in own:
+                errors.append(f"{spec.id}: webhook id already used by {own[wid]}")
+            own.setdefault(wid, spec.id)
+        for other in self.plans.values():
+            if other.id == plan.id or other.plan is None:
+                continue
+            for spec in other.plan.blocks:
+                wid = str(spec.params.get("webhook_id") or "").strip()
+                if spec.type == "NET_WEBHOOK" and wid in own:
+                    name = other.plan.name or other.id
+                    errors.append(f"{own[wid]}: webhook id already used in plan {name!r}")
+        if errors:
+            raise ValidationError(errors)
+
     def _allowed(self, entity: str) -> bool:
         return not self.dev_only or is_test_entity(entity)
 
@@ -957,6 +1086,11 @@ class Manager:
                 ):
                     warnings.append(f"{spec.id}: action of another domain blocked (dev mode)")
                 outs.append((spec.id, entity))
+            elif spec.type in net_in.KINDS:
+                cls = get_block_class(spec.type)
+                p = {**(cls.params if cls else {}), **spec.params}
+                if (gap := net_in.missing(net_in.KINDS[spec.type], p)) is not None:
+                    warnings.append(f"{spec.id}: {gap}")
             elif spec.type in net.KINDS:
                 kind = net.KINDS[spec.type]
                 cls = get_block_class(spec.type)
@@ -1022,6 +1156,7 @@ class Manager:
             plan.rev = rev + 1
         else:
             plan.rev, plan.enabled = base_rev + 1, False  # new plans always start disabled
+        self._check_webhooks(plan)
         check(self.expand(plan).flat, self.save_policy)
         self._check_refs(plan)
         if old is not None:

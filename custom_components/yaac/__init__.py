@@ -250,6 +250,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     from homeassistant.components import frontend
 
     from .issues import async_clear_issues
+    from .net_listen import close_udp
 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
@@ -259,6 +260,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
         data.unsub_start()
         data.unsub_start = None
     data.manager.stop()
+    close_udp(hass)
     await data.events.async_close()
     await data.history.async_close()
     async_clear_issues(hass, data)

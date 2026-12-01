@@ -7,6 +7,7 @@ import type { RefRename } from "./sheets";
 import { planDiff, planHash, StoredCommand, type StoredStep, type UndoStore } from "./undo-store";
 import type { BlockData, CatalogEntry, PlanData, WireData } from "./types";
 import { entryOf } from "./code-block";
+import { newWebhookId, WEBHOOK } from "./webhook";
 
 export type Catalog = Map<string, CatalogEntry>;
 
@@ -58,7 +59,9 @@ export class PlanModel {
     const entry = this.catalog.get(type);
     if (!entry) throw new Error(`unknown block type ${type}`);
     // code blocks store code and ports from the start (they are edited, not just overridden)
-    const params = entry.code ? structuredClone(entry.params) : {};
+    const params: BlockData["params"] = entry.code ? structuredClone(entry.params) : {};
+    // a webhook gets its secret id at once, so its URL is known before the first save
+    if (type === WEBHOOK) params.webhook_id = newWebhookId();
     return { id: this.newId(type, taken), type, x, y, params };
   }
 

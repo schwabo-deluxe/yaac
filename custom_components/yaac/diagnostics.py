@@ -3,8 +3,9 @@ size of the revision history.
 
 The full plans (blocks, wires, entity ids, comments) and the stored revisions are only
 included when the integration option "Include full plans in diagnostics" is on; secret
-headers and URL credentials of network blocks are redacted there. YAAC stores no tokens;
-the home coordinates are not included.
+headers, URL credentials and webhook ids of network blocks are redacted there. The open
+listeners of the receiver blocks (topic, UDP port; never the webhook id) are listed. YAAC
+stores no tokens; the home coordinates are not included.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_DIAG_PLANS, DOMAIN
 from .data import YaacConfigEntry
-from .engine import net
+from .engine import net, net_in
 
 #: newest event log entries in the download
 EVENTS = 200
@@ -57,16 +58,25 @@ async def async_get_config_entry_diagnostics(
         "write_counts": mgr.log.write_counts(),
         "events": mgr.log.query(limit=EVENTS),
         "history": data.history.stats(),
+        "listeners": mgr.listeners(),
     }
     if entry.options.get(CONF_DIAG_PLANS, False):
         out["plan_data"] = [_redact_plan(p) for p in mgr.dump()]
         out["type_data"] = mgr.dump_types()
-        out["history_data"] = data.history.history.snapshot()
+        snap = data.history.history.snapshot()
+        snap["plans"] = {
+            pid: [
+                {**e, "plan": _redact_plan(e["plan"])} if isinstance(e.get("plan"), dict) else e
+                for e in entries
+            ]
+            for pid, entries in snap["plans"].items()
+        }
+        out["history_data"] = snap
     return out
 
 
 def _redact_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    """Network blocks without secret header values and URL credentials."""
+    """Network blocks without secret header values, URL credentials and webhook ids."""
     blocks = plan.get("blocks")
     if not isinstance(blocks, list):
         return plan
@@ -75,6 +85,8 @@ def _redact_plan(plan: dict[str, Any]) -> dict[str, Any]:
         "blocks": [
             {**b, "params": net.redact(dict(b.get("params") or {}))}
             if isinstance(b, dict) and b.get("type") in net.KINDS
+            else {**b, "params": net_in.redact(dict(b.get("params") or {}))}
+            if isinstance(b, dict) and b.get("type") in net_in.KINDS
             else b
             for b in blocks
         ],

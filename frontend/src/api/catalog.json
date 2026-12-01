@@ -1917,6 +1917,124 @@
   }
  },
  {
+  "type": "NET_MQTT_IN",
+  "category": "net",
+  "symbol": "MQTT",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Receives the messages of an MQTT topic through the Home Assistant MQTT integration.",
+  "title": "MQTT receive",
+  "desc": "Receives the messages of an MQTT topic (wildcards `+` and `#` allowed) through the Home Assistant MQTT integration (it must be set up, else the block shows an error). Every message is an event on OUT (the blocks wired to it run again even when it equals the one before); the mode decides what happens with messages that arrive at once or while the block is busy (gap_s), like a message channel input. Payload size and messages per second are limited; dropped messages are counted on DROPPED. Invalid until the first message; nothing is received while the plan is stopped or the sheet is off. Also listens in dev mode. In a simulation or backtest nothing is received: hand values, signals and scenarios are the messages.",
+  "port_desc": {
+   "OUT": "Message delivered last: JSON as data, else text (see decode)",
+   "TOPIC": "Topic of the message (with wildcards: the actual topic)",
+   "RETAIN": "The message was kept by the broker (retained, sent on subscribing)",
+   "DROPPED": "Messages dropped since the start (sender not allowed, too large, rate limit, cannot be decoded)",
+   "topic": "MQTT topic, wildcards `+` (one level) and `#` (all levels below, last) allowed",
+   "qos": "Quality of service of the subscription 0, 1 or 2",
+   "retained": "Deliver retained messages the broker sends on subscribing (off: ignore them)",
+   "decode": "How the payload becomes OUT: auto = JSON if it parses, else text; text = always text (UTF-8); json = only JSON, anything else is dropped; hex = the bytes as hex digits",
+   "max_bytes": "Largest payload in bytes (larger messages are dropped and counted)",
+   "rate_per_s": "Most messages per second (more are dropped and counted)",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
+  },
+  "i18n": {
+   "de": {
+    "title": "MQTT empfangen",
+    "desc": "Empfängt die Nachrichten eines MQTT-Topics (Platzhalter `+` und `#` erlaubt) über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler). Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: Handwerte, Signale und Szenarien sind die Nachrichten.",
+    "port_desc": {
+     "OUT": "Zuletzt gelieferte Nachricht: JSON als Daten, sonst Text (siehe decode)",
+     "TOPIC": "Topic der Nachricht (bei Platzhaltern: das tatsächliche Topic)",
+     "RETAIN": "Die Nachricht war beim Broker gespeichert (retained, beim Abonnieren geschickt)",
+     "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, Ratengrenze, nicht dekodierbar)",
+     "topic": "MQTT-Topic, Platzhalter `+` (eine Ebene) und `#` (alle Ebenen darunter, zuletzt) erlaubt",
+     "qos": "Dienstgüte des Abonnements 0, 1 oder 2",
+     "retained": "Gespeicherte Nachrichten liefern, die der Broker beim Abonnieren schickt (aus: ignorieren)",
+     "decode": "Wie die Nutzlast zu OUT wird: auto = JSON, wenn es sich parsen lässt, sonst Text; text = immer Text (UTF-8); json = nur JSON, alles andere wird verworfen; hex = die Bytes als Hex-Ziffern",
+     "max_bytes": "Größte Nutzlast in Bytes (größere Nachrichten werden verworfen und gezählt)",
+     "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA",
+   "TOPIC": "TEXT",
+   "RETAIN": "BOOL",
+   "DROPPED": "INT"
+  },
+  "params": {
+   "topic": "",
+   "qos": 0,
+   "retained": true,
+   "decode": "auto",
+   "max_bytes": 4096,
+   "rate_per_s": 20,
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
+  },
+  "input_defaults": {},
+  "meta": {
+   "topic": {
+    "desc": "MQTT topic, wildcards + and # allowed"
+   },
+   "qos": {
+    "min": 0,
+    "max": 2,
+    "desc": "quality of service 0, 1 or 2"
+   },
+   "retained": {
+    "desc": "deliver retained messages"
+   },
+   "decode": {
+    "options": [
+     "auto",
+     "text",
+     "json",
+     "hex"
+    ],
+    "desc": "how the payload becomes OUT"
+   },
+   "max_bytes": {
+    "unit": "B",
+    "min": 1,
+    "max": 16384,
+    "desc": "largest payload"
+   },
+   "rate_per_s": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most messages per second"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
+   }
+  }
+ },
+ {
   "type": "NET_TCP",
   "category": "net",
   "symbol": "TCP",
@@ -2123,6 +2241,246 @@
     "unit": "s",
     "min": 0,
     "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
+  "type": "NET_UDP_IN",
+  "category": "net",
+  "symbol": "UDP",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Listens for UDP datagrams on a port of the Home Assistant host.",
+  "title": "UDP receive",
+  "desc": "Listens for UDP datagrams on a port (1024–65535) of the Home Assistant host, e.g. from a sensor or a script. Only senders in the allow list are taken (default: private networks), others are dropped and counted. Several blocks may listen on the same address and port: they share the socket, each gets every datagram (with its own allow list and limits). A port taken by another program shows as block error. Every message is an event on OUT (the blocks wired to it run again even when it equals the one before); the mode decides what happens with messages that arrive at once or while the block is busy (gap_s), like a message channel input. Payload size and messages per second are limited; dropped messages are counted on DROPPED. Invalid until the first message; nothing is received while the plan is stopped or the sheet is off. Also listens in dev mode. In a simulation or backtest nothing is received: hand values, signals and scenarios are the messages.",
+  "port_desc": {
+   "OUT": "Message delivered last: JSON as data, else text (see decode)",
+   "FROM": "Sender of the message as ip:port",
+   "DROPPED": "Messages dropped since the start (sender not allowed, too large, rate limit, cannot be decoded)",
+   "port": "UDP port to listen on (1024–65535)",
+   "bind": "Local address to listen on: 0.0.0.0 = all IPv4 interfaces, :: = all IPv6, or one address of the host",
+   "allow": "Allowed senders: comma-separated IP addresses or networks (CIDR, e.g. `192.168.1.0/24`). Empty = private networks only (10/8, 172.16/12, 192.168/16, 127/8, IPv6 link-local and ULA)",
+   "decode": "How the payload becomes OUT: auto = JSON if it parses, else text; text = always text (UTF-8); json = only JSON, anything else is dropped; hex = the bytes as hex digits",
+   "max_bytes": "Largest datagram in bytes (larger ones are dropped and counted)",
+   "rate_per_s": "Most messages per second (more are dropped and counted)",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
+  },
+  "i18n": {
+   "de": {
+    "title": "UDP empfangen",
+    "desc": "Lauscht auf UDP-Datagramme an einem Port (1024–65535) des Home-Assistant-Hosts, z. B. von einem Sensor oder Skript. Nur Absender aus der Erlaubt-Liste werden angenommen (Standard: private Netze), andere verworfen und gezählt. Mehrere Bausteine dürfen auf derselben Adresse und demselben Port lauschen: sie teilen sich den Socket, jeder bekommt jedes Datagramm (mit eigener Erlaubt-Liste und eigenen Grenzen). Ein von einem anderen Programm belegter Port erscheint als Bausteinfehler. Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: Handwerte, Signale und Szenarien sind die Nachrichten.",
+    "port_desc": {
+     "OUT": "Zuletzt gelieferte Nachricht: JSON als Daten, sonst Text (siehe decode)",
+     "FROM": "Absender der Nachricht als ip:port",
+     "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, Ratengrenze, nicht dekodierbar)",
+     "port": "UDP-Port, auf dem gelauscht wird (1024–65535)",
+     "bind": "Lokale Adresse: 0.0.0.0 = alle IPv4-Schnittstellen, :: = alle IPv6, oder eine Adresse des Hosts",
+     "allow": "Erlaubte Absender: IP-Adressen oder Netze (CIDR, z. B. `192.168.1.0/24`), durch Komma getrennt. Leer = nur private Netze (10/8, 172.16/12, 192.168/16, 127/8, IPv6 link-local und ULA)",
+     "decode": "Wie die Nutzlast zu OUT wird: auto = JSON, wenn es sich parsen lässt, sonst Text; text = immer Text (UTF-8); json = nur JSON, alles andere wird verworfen; hex = die Bytes als Hex-Ziffern",
+     "max_bytes": "Größtes Datagramm in Bytes (größere werden verworfen und gezählt)",
+     "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA",
+   "FROM": "TEXT",
+   "DROPPED": "INT"
+  },
+  "params": {
+   "port": 0,
+   "bind": "0.0.0.0",
+   "allow": "",
+   "decode": "auto",
+   "max_bytes": 2048,
+   "rate_per_s": 20,
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
+  },
+  "input_defaults": {},
+  "meta": {
+   "port": {
+    "min": 1024,
+    "max": 65535,
+    "desc": "UDP port"
+   },
+   "bind": {
+    "desc": "local address, 0.0.0.0 = all"
+   },
+   "allow": {
+    "desc": "allowed senders, empty = private networks"
+   },
+   "decode": {
+    "options": [
+     "auto",
+     "text",
+     "json",
+     "hex"
+    ],
+    "desc": "how the payload becomes OUT"
+   },
+   "max_bytes": {
+    "unit": "B",
+    "min": 1,
+    "max": 16384,
+    "desc": "largest payload"
+   },
+   "rate_per_s": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most messages per second"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
+   }
+  }
+ },
+ {
+  "type": "NET_WEBHOOK",
+  "category": "net",
+  "symbol": "HOOK",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Receives HTTP requests to a Home Assistant webhook (``/api/webhook/<webhook_id>``).",
+  "title": "Webhook receive",
+  "desc": "Receives HTTP requests to a Home Assistant webhook, URL `<HA address>/api/webhook/<webhook_id>` (shown with a copy button in the block dialog). The id is a random secret made when the block is created: anyone who knows it can send, so share it like a password; it must be unique across all plans. OUT is the body (JSON as data, else text); a request without body (GET) gives the query parameters. The answer is 200 `{\"ok\": true}`; 405 for a method not allowed, 413 for a body too large, 429 over the rate limit, 400 for a body that cannot be decoded. With local_only, requests from outside the local network are ignored. Every message is an event on OUT (the blocks wired to it run again even when it equals the one before); the mode decides what happens with messages that arrive at once or while the block is busy (gap_s), like a message channel input. Payload size and messages per second are limited; dropped messages are counted on DROPPED. Invalid until the first message; nothing is received while the plan is stopped or the sheet is off. Also listens in dev mode. In a simulation or backtest nothing is received: hand values, signals and scenarios are the messages.",
+  "port_desc": {
+   "OUT": "Message delivered last: JSON as data, else text (see decode)",
+   "QUERY": "Query parameters of the URL as a dict",
+   "METHOD": "HTTP method of the request",
+   "DROPPED": "Messages dropped since the start (sender not allowed, too large, rate limit, cannot be decoded)",
+   "webhook_id": "Secret part of the URL (16–128 letters, digits, _ or -), made at random; unique across all plans",
+   "local_only": "Only take requests from the local network (off: also from the internet, e.g. through Nabu Casa)",
+   "methods": "Allowed HTTP methods, comma-separated: POST, PUT, GET",
+   "decode": "How the payload becomes OUT: auto = JSON if it parses, else text; text = always text (UTF-8); json = only JSON, anything else is dropped; hex = the bytes as hex digits",
+   "max_bytes": "Largest body in bytes (larger requests get 413 and are counted)",
+   "rate_per_s": "Most messages per second (more are dropped and counted)",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
+  },
+  "i18n": {
+   "de": {
+    "title": "Webhook empfangen",
+    "desc": "Empfängt HTTP-Anfragen an einen Home-Assistant-Webhook, URL `<HA-Adresse>/api/webhook/<webhook_id>` (im Bausteindialog mit Kopierknopf). Die Id ist ein zufälliges Geheimnis, erzeugt beim Anlegen des Bausteins: wer sie kennt, kann senden, also wie ein Passwort weitergeben; sie muss über alle Pläne eindeutig sein. OUT ist der Body (JSON als Daten, sonst Text); eine Anfrage ohne Body (GET) liefert die Query-Parameter. Die Antwort ist 200 `{\"ok\": true}`; 405 für eine nicht erlaubte Methode, 413 für einen zu großen Body, 429 über der Ratengrenze, 400 für einen nicht dekodierbaren Body. Mit local_only werden Anfragen von außerhalb des lokalen Netzes ignoriert. Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: Handwerte, Signale und Szenarien sind die Nachrichten.",
+    "port_desc": {
+     "OUT": "Zuletzt gelieferte Nachricht: JSON als Daten, sonst Text (siehe decode)",
+     "QUERY": "Query-Parameter der URL als Dict",
+     "METHOD": "HTTP-Methode der Anfrage",
+     "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, Ratengrenze, nicht dekodierbar)",
+     "webhook_id": "Geheimer Teil der URL (16–128 Buchstaben, Ziffern, _ oder -), zufällig erzeugt; über alle Pläne eindeutig",
+     "local_only": "Nur Anfragen aus dem lokalen Netz annehmen (aus: auch aus dem Internet, z. B. über Nabu Casa)",
+     "methods": "Erlaubte HTTP-Methoden, durch Komma getrennt: POST, PUT, GET",
+     "decode": "Wie die Nutzlast zu OUT wird: auto = JSON, wenn es sich parsen lässt, sonst Text; text = immer Text (UTF-8); json = nur JSON, alles andere wird verworfen; hex = die Bytes als Hex-Ziffern",
+     "max_bytes": "Größter Body in Bytes (größere Anfragen bekommen 413 und werden gezählt)",
+     "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA",
+   "QUERY": "DATA",
+   "METHOD": "TEXT",
+   "DROPPED": "INT"
+  },
+  "params": {
+   "webhook_id": "",
+   "local_only": true,
+   "methods": "POST",
+   "decode": "auto",
+   "max_bytes": 4096,
+   "rate_per_s": 20,
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
+  },
+  "input_defaults": {},
+  "meta": {
+   "webhook_id": {
+    "kind": "webhook",
+    "desc": "secret part of the webhook URL"
+   },
+   "local_only": {
+    "desc": "only from the local network"
+   },
+   "methods": {
+    "suggest": [
+     "POST",
+     "PUT",
+     "GET",
+     "POST,PUT",
+     "POST,GET",
+     "POST,PUT,GET"
+    ],
+    "desc": "allowed HTTP methods"
+   },
+   "decode": {
+    "options": [
+     "auto",
+     "text",
+     "json",
+     "hex"
+    ],
+    "desc": "how the payload becomes OUT"
+   },
+   "max_bytes": {
+    "unit": "B",
+    "min": 1,
+    "max": 16384,
+    "desc": "largest payload"
+   },
+   "rate_per_s": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most messages per second"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
    }
   }
  },

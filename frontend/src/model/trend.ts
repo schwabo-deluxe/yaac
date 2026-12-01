@@ -107,10 +107,10 @@ export function isBoolSeries(points: Point[] | undefined): boolean {
   return !!points?.some(([, v]) => typeof v === "boolean") && points.every(([, v]) => v === null || typeof v === "boolean");
 }
 
-/** Input block types (fed from HA, a reference or a forecast). */
-export const IN_TYPES = /^(IN_|REF_IN|FORECAST)/;
-/** Output block types (write to HA or send over the network). */
-const OUT_TYPES = /^(OUT_|NET_)/;
+/** Input block types (fed from HA, a reference, a forecast or network messages). */
+export const IN_TYPES = /^(IN_|REF_IN|FORECAST|NET_MQTT_IN$|NET_UDP_IN$|NET_WEBHOOK$)/;
+/** Output block types (write to HA or send over the network; not the network receivers). */
+export const OUT_TYPES = /^(OUT_|NET_(?!MQTT_IN$|UDP_IN$|WEBHOOK$))/;
 export const MAX_DEFAULT_KEYS = 6;
 
 /** What to chart first: the inputs and what the outputs write (chartable ones, at most 6). */

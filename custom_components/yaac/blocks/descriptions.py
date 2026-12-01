@@ -55,6 +55,28 @@ _NET_PORTS: dict[str, str] = {
     "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)",
 }
 
+_NET_IN_COMMON = (
+    "Every message is an event on OUT (the blocks wired to it run again even when it "
+    "equals the one before); the mode decides what happens with messages that arrive at "
+    "once or while the block is busy (gap_s), like a message channel input. Payload size and "
+    "messages per second are limited; dropped messages are counted on DROPPED. Invalid until "
+    "the first message; nothing is received while the plan is stopped or the sheet is off. "
+    "Also listens in dev mode. In a simulation or backtest nothing is received: hand "
+    "values, signals and scenarios are the messages."
+)
+_NET_IN_PORTS: dict[str, str] = {
+    "OUT": "Message delivered last: JSON as data, else text (see decode)",
+    "DROPPED": "Messages dropped since the start (sender not allowed, too large, rate "
+    "limit, cannot be decoded)",
+    "decode": "How the payload becomes OUT: auto = JSON if it parses, else text; text = "
+    "always text (UTF-8); json = only JSON, anything else is dropped; hex = the bytes as hex "
+    "digits",
+    "rate_per_s": "Most messages per second (more are dropped and counted)",
+    "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+    "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+    "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again",
+}
+
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
     "NOTE": {
@@ -382,6 +404,66 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "split_list": "A list is one message per item (off: the list as one JSON message)",
             "newline": "Every message ends with a line break and replies are read as lines",
             "timeout_s": "Give up connecting or sending after this many seconds",
+        },
+    },
+    "NET_MQTT_IN": {
+        "title": "MQTT receive",
+        "text": "Receives the messages of an MQTT topic (wildcards `+` and `#` allowed) through "
+        "the Home Assistant MQTT integration (it must be set up, else the block shows an "
+        "error). " + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "TOPIC": "Topic of the message (with wildcards: the actual topic)",
+            "RETAIN": "The message was kept by the broker (retained, sent on subscribing)",
+            "topic": "MQTT topic, wildcards `+` (one level) and `#` (all levels below, last) "
+            "allowed",
+            "qos": "Quality of service of the subscription 0, 1 or 2",
+            "retained": "Deliver retained messages the broker sends on subscribing (off: "
+            "ignore them)",
+            "max_bytes": "Largest payload in bytes (larger messages are dropped and counted)",
+        },
+    },
+    "NET_UDP_IN": {
+        "title": "UDP receive",
+        "text": "Listens for UDP datagrams on a port (1024–65535) of the Home Assistant host, "
+        "e.g. from a sensor or a script. Only senders in the allow list are taken (default: "
+        "private networks), others are dropped and counted. Several blocks may listen on the "
+        "same address and port: they share the socket, each gets every datagram (with its own "
+        "allow list and limits). A port taken by another program shows as block error. "
+        + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "FROM": "Sender of the message as ip:port",
+            "port": "UDP port to listen on (1024–65535)",
+            "bind": "Local address to listen on: 0.0.0.0 = all IPv4 interfaces, :: = all "
+            "IPv6, or one address of the host",
+            "allow": "Allowed senders: comma-separated IP addresses or networks (CIDR, e.g. "
+            "`192.168.1.0/24`). Empty = private networks only (10/8, 172.16/12, 192.168/16, "
+            "127/8, IPv6 link-local and ULA)",
+            "max_bytes": "Largest datagram in bytes (larger ones are dropped and counted)",
+        },
+    },
+    "NET_WEBHOOK": {
+        "title": "Webhook receive",
+        "text": "Receives HTTP requests to a Home Assistant webhook, URL "
+        "`<HA address>/api/webhook/<webhook_id>` (shown with a copy button in the block "
+        "dialog). The id is a random secret made when the block is created: anyone who knows "
+        "it can send, so share it like a password; it must be unique across all plans. OUT is "
+        "the body (JSON as data, else text); a request without body (GET) gives the query "
+        'parameters. The answer is 200 `{"ok": true}`; 405 for a method not allowed, 413 '
+        "for a body too large, 429 over the rate limit, 400 for a body that cannot be "
+        "decoded. With local_only, requests from outside the local network are ignored. "
+        + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "QUERY": "Query parameters of the URL as a dict",
+            "METHOD": "HTTP method of the request",
+            "webhook_id": "Secret part of the URL (16–128 letters, digits, _ or -), made at "
+            "random; unique across all plans",
+            "local_only": "Only take requests from the local network (off: also from the "
+            "internet, e.g. through Nabu Casa)",
+            "methods": "Allowed HTTP methods, comma-separated: POST, PUT, GET",
+            "max_bytes": "Largest body in bytes (larger requests get 413 and are counted)",
         },
     },
     # -- logic ----------------------------------------------------------------

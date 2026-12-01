@@ -175,6 +175,8 @@ export function triggerText(trigger: string): string {
       return t("forecast of {id}", { id });
     case "net":
       return t("answer to {id}", { id });
+    case "net_in":
+      return t("message to {id}", { id });
     case "sheet":
       return t("sheet {id} switched on", { id });
     case "sheet_off":

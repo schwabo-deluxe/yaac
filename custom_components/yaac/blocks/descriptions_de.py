@@ -54,6 +54,29 @@ _NET_PORTS: dict[str, str] = {
     "wartet)",
 }
 
+_NET_IN_COMMON = (
+    "Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, "
+    "auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, "
+    "die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem "
+    "Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; "
+    "verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der "
+    "Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im "
+    "Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: "
+    "Handwerte, Signale und Szenarien sind die Nachrichten."
+)
+_NET_IN_PORTS: dict[str, str] = {
+    "OUT": "Zuletzt gelieferte Nachricht: JSON als Daten, sonst Text (siehe decode)",
+    "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, "
+    "Ratengrenze, nicht dekodierbar)",
+    "decode": "Wie die Nutzlast zu OUT wird: auto = JSON, wenn es sich parsen lässt, sonst "
+    "Text; text = immer Text (UTF-8); json = nur JSON, alles andere wird verworfen; hex = "
+    "die Bytes als Hex-Ziffern",
+    "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
+    "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+    "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+    "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+}
+
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- io -------------------------------------------------------------------
     "NOTE": {
@@ -387,6 +410,68 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "newline": "Jede Nachricht endet mit einem Zeilenumbruch, Antworten werden als "
             "Zeilen gelesen",
             "timeout_s": "Verbinden oder Senden nach so vielen Sekunden aufgeben",
+        },
+    },
+    "NET_MQTT_IN": {
+        "title": "MQTT empfangen",
+        "text": "Empfängt die Nachrichten eines MQTT-Topics (Platzhalter `+` und `#` erlaubt) "
+        "über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt "
+        "der Baustein einen Fehler). " + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "TOPIC": "Topic der Nachricht (bei Platzhaltern: das tatsächliche Topic)",
+            "RETAIN": "Die Nachricht war beim Broker gespeichert (retained, beim Abonnieren "
+            "geschickt)",
+            "topic": "MQTT-Topic, Platzhalter `+` (eine Ebene) und `#` (alle Ebenen darunter, "
+            "zuletzt) erlaubt",
+            "qos": "Dienstgüte des Abonnements 0, 1 oder 2",
+            "retained": "Gespeicherte Nachrichten liefern, die der Broker beim Abonnieren "
+            "schickt (aus: ignorieren)",
+            "max_bytes": "Größte Nutzlast in Bytes (größere Nachrichten werden verworfen und "
+            "gezählt)",
+        },
+    },
+    "NET_UDP_IN": {
+        "title": "UDP empfangen",
+        "text": "Lauscht auf UDP-Datagramme an einem Port (1024–65535) des Home-Assistant-"
+        "Hosts, z. B. von einem Sensor oder Skript. Nur Absender aus der Erlaubt-Liste werden "
+        "angenommen (Standard: private Netze), andere verworfen und gezählt. Mehrere Bausteine "
+        "dürfen auf derselben Adresse und demselben Port lauschen: sie teilen sich den Socket, "
+        "jeder bekommt jedes Datagramm (mit eigener Erlaubt-Liste und eigenen Grenzen). Ein "
+        "von einem anderen Programm belegter Port erscheint als Bausteinfehler. " + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "FROM": "Absender der Nachricht als ip:port",
+            "port": "UDP-Port, auf dem gelauscht wird (1024–65535)",
+            "bind": "Lokale Adresse: 0.0.0.0 = alle IPv4-Schnittstellen, :: = alle IPv6, oder "
+            "eine Adresse des Hosts",
+            "allow": "Erlaubte Absender: IP-Adressen oder Netze (CIDR, z. B. "
+            "`192.168.1.0/24`), durch Komma getrennt. Leer = nur private Netze (10/8, "
+            "172.16/12, 192.168/16, 127/8, IPv6 link-local und ULA)",
+            "max_bytes": "Größtes Datagramm in Bytes (größere werden verworfen und gezählt)",
+        },
+    },
+    "NET_WEBHOOK": {
+        "title": "Webhook empfangen",
+        "text": "Empfängt HTTP-Anfragen an einen Home-Assistant-Webhook, URL "
+        "`<HA-Adresse>/api/webhook/<webhook_id>` (im Bausteindialog mit Kopierknopf). Die Id "
+        "ist ein zufälliges Geheimnis, erzeugt beim Anlegen des Bausteins: wer sie kennt, kann "
+        "senden, also wie ein Passwort weitergeben; sie muss über alle Pläne eindeutig sein. "
+        "OUT ist der Body (JSON als Daten, sonst Text); eine Anfrage ohne Body (GET) liefert "
+        'die Query-Parameter. Die Antwort ist 200 `{"ok": true}`; 405 für eine nicht '
+        "erlaubte Methode, 413 für einen zu großen Body, 429 über der Ratengrenze, 400 für "
+        "einen nicht dekodierbaren Body. Mit local_only werden Anfragen von außerhalb des "
+        "lokalen Netzes ignoriert. " + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "QUERY": "Query-Parameter der URL als Dict",
+            "METHOD": "HTTP-Methode der Anfrage",
+            "webhook_id": "Geheimer Teil der URL (16–128 Buchstaben, Ziffern, _ oder -), "
+            "zufällig erzeugt; über alle Pläne eindeutig",
+            "local_only": "Nur Anfragen aus dem lokalen Netz annehmen (aus: auch aus dem "
+            "Internet, z. B. über Nabu Casa)",
+            "methods": "Erlaubte HTTP-Methoden, durch Komma getrennt: POST, PUT, GET",
+            "max_bytes": "Größter Body in Bytes (größere Anfragen bekommen 413 und werden gezählt)",
         },
     },
     # -- logic ----------------------------------------------------------------

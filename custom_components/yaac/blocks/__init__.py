@@ -12,6 +12,7 @@ from . import (  # noqa: F401
     math,
     math_adv,
     net,
+    net_in,
     note,
     pid,
     rand,

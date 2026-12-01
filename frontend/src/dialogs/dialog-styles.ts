@@ -35,6 +35,10 @@ export const dialogStyles = css`
   .program .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
   .program .prow input { min-width: 0; }
   .err { margin-top: 4px; font-size: 12px; color: var(--yaac-error); }
+  .webhook-url { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .webhook-url code { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--yaac-surface-2); font-size: 12px;
+    overflow-wrap: anywhere; user-select: all; }
+  .webhook-url button { flex: none; height: 30px; padding: 0 10px; }
   .warn { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.35;
     background: color-mix(in srgb, var(--yaac-real) 16%, transparent); color: var(--yaac-text); }
   input[type="text"], select, textarea { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px;

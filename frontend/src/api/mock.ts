@@ -9,7 +9,7 @@ import { planRefs } from "../model/sheets";
 import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
-import type { Point, ReplayRequest, ReplayResult } from "../model/trend";
+import { OUT_TYPES, type Point, type ReplayRequest, type ReplayResult } from "../model/trend";
 import { isSimInput, jumpTarget, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SheetData, SignalSpec, Value } from "../model/types";
 import { signalValue } from "../model/signals";
@@ -477,7 +477,7 @@ export class MockApi implements YaacApi {
     if (info.now >= info.t1) Object.assign(info, { done: true, playing: false });
     // outputs "write" once a simulated minute
     const n = Math.floor(info.now / 60) - Math.floor(before / 60);
-    if (n > 0) for (const b of sim.plan.blocks) if (/^(OUT_|NET_)/.test(b.type)) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
+    if (n > 0) for (const b of sim.plan.blocks) if (OUT_TYPES.test(b.type)) info.writes[b.id] = (info.writes[b.id] ?? 0) + n;
   }
 
   /** Apply the scripted hand changes due by now (a block that is gone is skipped). */
@@ -616,7 +616,7 @@ export class MockApi implements YaacApi {
       }
     });
     for (const b of p.blocks) {
-      if (!/^(OUT_|NET_)/.test(b.type)) continue;
+      if (!OUT_TYPES.test(b.type)) continue;
       const w = p.wires.find((x) => x.to[0] === b.id && x.to[1] === "IN");
       const src = w ? series[`${w.from[0]}.${w.from[1]}`] : undefined;
       if (src) series[`${b.id}.IN`] = writes[b.id] = src;

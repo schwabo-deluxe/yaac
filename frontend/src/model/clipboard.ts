@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { AddBlocks, type PlanModel } from "./plan-model";
 import { codeAsText } from "./code-block";
 import type { BlockData, SnippetData, WireData } from "./types";
+import { freshWebhookIds } from "./webhook";
 
 export interface ClipboardData {
   yaac: 1;
@@ -45,6 +46,7 @@ export function pasteCommand(model: PlanModel, data: ClipboardData, dx: number, 
   const wires = data.wires
     .filter((w) => map.has(w.from[0]) && map.has(w.to[0]))
     .map((w) => ({ ...w, from: [map.get(w.from[0])!, w.from[1]] as [string, string], to: [map.get(w.to[0])!, w.to[1]] as [string, string] }));
+  freshWebhookIds(blocks);
   const cmd = new AddBlocks(blocks, wires);
   cmd.label = t("Paste");
   return cmd;

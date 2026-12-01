@@ -9,13 +9,14 @@ import { areaAsType } from "../src/model/type-edit";
 import { emptyPlan, type PlanData } from "../src/model/types";
 
 const NET = ["NET_HTTP", "NET_UDP", "NET_MQTT", "NET_WS", "NET_TCP"];
+const NET_IN = ["NET_MQTT_IN", "NET_UDP_IN", "NET_WEBHOOK"];
 
 afterEach(() => setLang("en"));
 
 describe("network blocks", () => {
   it("are their own library group, found by protocol and by the German group name", () => {
     const groups = new Map(groupCatalog(CATALOG));
-    expect(groups.get("net")!.map((e) => e.type).sort()).toEqual([...NET].sort());
+    expect(groups.get("net")!.map((e) => e.type).sort()).toEqual([...NET, ...NET_IN].sort());
     expect(groupCatalog(CATALOG, "mqtt").flatMap(([, l]) => l.map((e) => e.type))).toContain("NET_MQTT");
     setLang("de");
     expect(groupCatalog(CATALOG, "netzwerk").map(([c]) => c)).toEqual(["net"]);

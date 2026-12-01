@@ -51,6 +51,7 @@ import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
 import { defaultLocked, keyboardInset, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
+import { adoptWebhookIds } from "./model/webhook";
 
 const mq = (q: string) => !!window.matchMedia?.(q).matches;
 
@@ -62,6 +63,8 @@ interface Hass {
   language?: string;
   locale?: { language?: string };
   dockedSidebar?: string;
+  /** Absolute URL of a path on the HA server (its external address when set). */
+  hassUrl?(path?: string): string;
 }
 
 interface Backtest {
@@ -976,6 +979,7 @@ export class YaacPanel extends LitElement {
       const res = await this.api!.savePlan(data, data.rev);
       ed.model.plan.rev = res.rev;
       ed.model.plan.enabled = res.enabled;
+      adoptWebhookIds(ed.model.plan, res.plan); // ids the server made for webhooks without one
       ed.history.markSaved();
       const renamed = await this.saveRefRenames(ed.model.pendingRefRenames);
       ed.model.pendingRefRenames = [];
@@ -1862,7 +1866,7 @@ export class YaacPanel extends LitElement {
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .liveInputs=${liveInputs}
+    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
