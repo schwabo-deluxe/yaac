@@ -9808,7 +9808,7 @@ const Nf = Vt`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, Bf = "0.19.0";
+`, Bf = "0.20.0";
 var zf = Object.defineProperty, Q = (i, t, e, n) => {
   for (var s = void 0, o = i.length - 1, a; o >= 0; o--)
     (a = i[o]) && (s = a(t, e, s) || s);

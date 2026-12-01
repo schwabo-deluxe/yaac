@@ -548,7 +548,9 @@ class SimSession:
         start value of an input block reading the same entity state."""
         seen: dict[tuple[str, PortType], Value] = {}
         for block in self.rt.blocks.values():
-            if _reader_entity(block) and not block.p.get("attribute") and not block.p.get("match"):
+            if not isinstance(block, _In) or not _reader_entity(block):
+                continue
+            if not block.p.get("attribute") and not block.p.get("match"):
                 key = (_reader_entity(block), type(block).outputs["OUT"])
                 if block.value is not None:
                     seen.setdefault(key, block.value)
