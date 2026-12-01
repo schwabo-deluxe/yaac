@@ -319,6 +319,96 @@ async def test_climate_write_uses_entity_range(hass: HomeAssistant) -> None:
     assert calls == [{"entity_id": "climate.t", "temperature": 10.0}]
 
 
+def test_service_for_covers() -> None:
+    c = "cover.x"
+    assert service_for(c, "", PortType.REAL, 42.6) == (
+        "cover",
+        "set_cover_position",
+        {"entity_id": c, "position": 43},
+    )
+    assert service_for(c, "", PortType.REAL, 140)[2]["position"] == 100  # type: ignore[index]
+    assert service_for(c, "", PortType.REAL, -3)[2]["position"] == 0  # type: ignore[index]
+    assert service_for(c, "cover.set_cover_tilt_position", PortType.REAL, 30.2) == (
+        "cover",
+        "set_cover_tilt_position",
+        {"entity_id": c, "tilt_position": 30},
+    )
+    assert service_for(c, "", PortType.BOOL, True) == ("cover", "open_cover", {"entity_id": c})
+    assert service_for(c, "", PortType.BOOL, False) == ("cover", "close_cover", {"entity_id": c})
+    data = {"position": 20}
+    assert service_for(c, "cover.set_cover_position", PortType.DATA, data) == (
+        "cover",
+        "set_cover_position",
+        {"position": 20, "entity_id": c},
+    )
+
+
+async def test_cover_position_tilt_and_open_close(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def record(call: Any) -> None:
+        calls.append((call.service, dict(call.data)))
+
+    for name in ("set_cover_position", "set_cover_tilt_position", "open_cover", "close_cover"):
+        hass.services.async_register("cover", name, record)
+    blind = "cover.yaac_test_blind"
+    attrs = {"current_position": 20, "current_tilt_position": 50}
+    hass.states.async_set(blind, "open", attrs)
+    from custom_components.yaac.ha_io import HassIO
+
+    io = HassIO(hass)
+    assert io.read(blind, "", PortType.REAL) == 20.0
+    assert io.read(blind, "current_tilt_position", PortType.REAL) == 50.0
+    assert io.read(blind, "", PortType.BOOL) is True
+    hass.states.async_set(blind, "closing", attrs)
+    assert io.read(blind, "", PortType.BOOL) is True
+    hass.states.async_set(blind, "unavailable", {})
+    assert io.read(blind, "", PortType.REAL) is None
+    assert io.read(blind, "", PortType.BOOL) is None
+    hass.states.async_set(blind, "open", attrs)
+
+    mgr = _mgr(hass)
+    mgr.save({
+        "id": "blind",
+        "blocks": [
+            {"id": "i", "type": "IN_REAL", "params": {"entity_id": IN}},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": blind}},
+            {"id": "t", "type": "OUT_REAL", "params": {"entity_id": blind, "cover": "tilt"}},
+            {"id": "s", "type": "IN_BOOL", "params": {"entity_id": SW}},
+            {"id": "b", "type": "OUT_BOOL", "params": {"entity_id": blind}},
+        ],
+        "wires": [
+            {"from": ["i", "OUT"], "to": ["o", "IN"]},
+            {"from": ["i", "OUT"], "to": ["t", "IN"]},
+            {"from": ["s", "OUT"], "to": ["b", "IN"]},
+        ],
+    })  # fmt: skip
+    await _set(hass, IN, 50)
+    mgr.set_enabled("blind", True)
+    await hass.async_block_till_done()
+    # the tilt is already at 50: only the position is written; the switch is off: close
+    assert sorted(calls, key=lambda c: c[0]) == [
+        ("close_cover", {"entity_id": blind}),
+        ("set_cover_position", {"entity_id": blind, "position": 50}),
+    ]
+    calls.clear()
+    # the cover reports its way there: nothing is sent again
+    for pos in (30, 40, 50):
+        hass.states.async_set(blind, "opening", {**attrs, "current_position": pos})
+        await hass.async_block_till_done()
+    assert calls == []
+    await _set(hass, IN, 75.4)
+    assert sorted(calls, key=lambda c: c[0]) == [
+        ("set_cover_position", {"entity_id": blind, "position": 75}),
+        ("set_cover_tilt_position", {"entity_id": blind, "tilt_position": 75}),
+    ]
+    calls.clear()
+    await hass.services.async_call("input_boolean", "turn_on", {"entity_id": SW}, blocking=True)
+    await hass.async_block_till_done()
+    assert calls == [("open_cover", {"entity_id": blind})]
+
+
 async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     from custom_components.yaac.engine.series import SeriesRequest
     from custom_components.yaac.ha_io import HassIO

@@ -43,7 +43,14 @@ from .graph import (
     off_blocks,
     off_sheets,
 )
-from .io import OutputGate, data_call_error, is_test_entity, same_action_domain
+from .io import (
+    OutputGate,
+    data_call_error,
+    is_test_entity,
+    same_action_domain,
+    write_service,
+    written_attribute,
+)
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
@@ -401,15 +408,18 @@ class Manager:
         if isinstance(block, _Out):
             port_type = type(block).inputs["IN"]
             p = block.p
+            service = write_service(entity, p, port_type)
+            # starts at the entity's value: an unchanged value is not written again; later
+            # it compares with what it wrote, so a cover still moving there is not sent again
             state.gates[spec.id] = OutputGate(
                 self.clock,
-                self._writer(state, spec.id, entity, str(p.get("service", "")), port_type),
+                self._writer(state, spec.id, entity, service, port_type),
                 port_type,
                 deadband=float(p.get("deadband", 0) or 0),
                 min_interval=float(p.get("min_interval_s", 0) or 0),
                 fallback=p.get("fallback"),
                 current=(
-                    self.io.read(entity, "", port_type)
+                    self.io.read(entity, written_attribute(entity, service, port_type), port_type)
                     if entity and port_type in SCALAR_TYPES
                     else None
                 ),
@@ -1701,7 +1711,10 @@ class Manager:
             entity = str(spec.params.get("entity_id", "") or "")
             port_type = cls.inputs["IN"]
             if entity and port_type in SCALAR_TYPES:
-                value = self.io.read(entity, "", port_type)
+                service = write_service(entity, {**cls.params, **spec.params}, port_type)
+                value = self.io.read(
+                    entity, written_attribute(entity, service, port_type), port_type
+                )
                 if value is not None:
                     out[spec.id] = value
         return out

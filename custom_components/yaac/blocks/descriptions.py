@@ -241,7 +241,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Number input",
         "text": "Reads a number from an entity (e.g. a temperature). "
         "Unreadable states such as `unavailable` give an invalid value. "
-        "light.*: brightness in % (0 = off), as `OUT_REAL` writes it.",
+        "light.*: brightness in % (0 = off), as `OUT_REAL` writes it. "
+        "cover.*: position in % (`current_position`, 0 = closed; while it moves the "
+        "intermediate positions), the slat tilt with attribute `current_tilt_position`.",
         "ports": {},
     },
     "FORECAST": {
@@ -282,23 +284,30 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "IN_BOOL": {
         "title": "Binary input",
-        "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.).",
+        "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). "
+        "cover.*: 1 = open (every state but `closed`, also opening/closing).",
         "ports": {},
     },
     "OUT_REAL": {
         "title": "Number output",
         "text": "Writes a number to an entity, only on change. "
         "Writes only after the value has been valid once; an unwired IN writes nothing. "
-        "climate.*: target temperature; light.*: brightness in % (0 = off).",
+        "climate.*: target temperature; light.*: brightness in % (0 = off); "
+        "cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt "
+        "in %. A cover that is still moving is not sent the value again: the output compares "
+        "with what it wrote, not with the reported position.",
         "ports": {
             "deadband": "Changes smaller than this are not written",
             "min_interval_s": "Minimum time between two writes in seconds",
+            "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt "
+            "with `cover.set_cover_tilt_position`",
         },
     },
     "OUT_BOOL": {
         "title": "Binary output",
         "text": "Switches an entity on or off, only on change. "
-        "Writes only after the value has been valid once; an unwired IN writes nothing.",
+        "Writes only after the value has been valid once; an unwired IN writes nothing. "
+        "cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`).",
         "ports": {},
     },
     "OUT_DATA": {

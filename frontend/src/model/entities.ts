@@ -20,9 +20,11 @@ export interface EntityOption {
 
 /** Same domains ha_io.py writes to. */
 export const SET_VALUE_DOMAINS = ["number", "input_number"];
-/** Targets of a REAL output: set_value domains, climate (set_temperature) and light (brightness in %). */
-export const OUT_REAL_DOMAINS = [...SET_VALUE_DOMAINS, "climate", "light"];
+/** Targets of a REAL output: set_value domains, climate (set_temperature), light (brightness in %) and cover (position/tilt in %). */
+export const OUT_REAL_DOMAINS = [...SET_VALUE_DOMAINS, "climate", "light", "cover"];
 export const ON_OFF_DOMAINS = ["input_boolean", "switch", "light", "fan", "automation", "script", "siren"];
+/** Targets of a BOOL output: turn_on/turn_off domains and cover (open_cover/close_cover). */
+export const OUT_BOOL_DOMAINS = [...ON_OFF_DOMAINS, "cover"];
 const BOOL_STATES = new Set(["on", "off", "true", "false", "home", "not_home", "open", "closed", "locked", "unlocked",
   "detected", "clear", "active", "inactive"]);
 const BOOL_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan", "lock", "cover", "person",
@@ -94,10 +96,11 @@ export function matches(id: string, st: HassState, role: EntityRole): boolean {
   if (role.forecast) return isForecastSource(id, st);
   if (role.domains) return role.domains.includes(domain);
   if (role.dir === "out" && role.type === "DATA") return true; // OUT_DATA: target of any action
-  if (role.dir === "out") return (role.type === "BOOL" ? ON_OFF_DOMAINS : OUT_REAL_DOMAINS).includes(domain);
+  if (role.dir === "out") return (role.type === "BOOL" ? OUT_BOOL_DOMAINS : OUT_REAL_DOMAINS).includes(domain);
   const s = st.state;
   const unknown = s === "unavailable" || s === "unknown";
   if (role.type === "BOOL") return BOOL_DOMAINS.includes(domain) || BOOL_STATES.has(s);
+  if (domain === "cover") return "current_position" in (st.attributes ?? {}) || unknown; // reads the position in %
   return (REAL_DOMAINS.includes(domain) && unknown) || (s.trim() !== "" && Number.isFinite(Number(s)));
 }
 

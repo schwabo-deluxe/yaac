@@ -241,7 +241,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Eingang Zahl",
         "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
         "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. "
-        "light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt.",
+        "light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. "
+        "cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die "
+        "Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`.",
         "ports": {},
     },
     "FORECAST": {
@@ -283,23 +285,31 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "IN_BOOL": {
         "title": "Eingang Binär",
         "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
-        "(on/off, true/false, home/not_home usw.).",
+        "(on/off, true/false, home/not_home usw.). "
+        "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing).",
         "ports": {},
     },
     "OUT_REAL": {
         "title": "Ausgang Zahl",
         "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
         "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt "
-        "nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
+        "nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); "
+        "cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die "
+        "Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut "
+        "gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der "
+        "gemeldeten Position.",
         "ports": {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
+            "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = "
+            "Lamellenneigung mit `cover.set_cover_tilt_position`",
         },
     },
     "OUT_BOOL": {
         "title": "Ausgang Binär",
         "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts.",
+        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. "
+        "cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`).",
         "ports": {},
     },
     "OUT_DATA": {

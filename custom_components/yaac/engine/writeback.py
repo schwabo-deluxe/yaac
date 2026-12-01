@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .io import ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value
+from .io import COVER_POSITION, COVER_SERVICES, ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value
 from .types import PortType, Value
 
 _ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
@@ -64,6 +64,25 @@ def _light_on(data: dict[str, Any]) -> Effect | None:
     return Effect("on", {"brightness": bri})
 
 
+def _cover(name: str, data: dict[str, Any]) -> Effect | None:
+    """A cover action as it ends once the cover stopped (the moving states are not simulated):
+    position 0 is ``closed``, every other ``open``; the tilt leaves the state alone."""
+    if name == "open_cover":
+        return Effect("open", {"current_position": 100})
+    if name == "close_cover":
+        return Effect("closed", {"current_position": 0})
+    keys = COVER_SERVICES.get(f"cover.{name}")
+    if keys is None or keys[0] not in data:
+        return None
+    raw = _number(data[keys[0]])
+    if raw is None:
+        return None
+    pct = round(max(0.0, min(100.0, raw)))
+    if keys[1] == "current_position":
+        return Effect("closed" if pct <= 0 else "open", {"current_position": pct})
+    return Effect(None, {keys[1]: pct})
+
+
 def action_effect(domain: str, name: str, data: dict[str, Any]) -> Effect | None:
     """Effect of the action ``domain.name`` with ``data`` on an entity of ``domain``."""
     if domain == "light" and name == "turn_on":
@@ -72,6 +91,8 @@ def action_effect(domain: str, name: str, data: dict[str, Any]) -> Effect | None
         return Effect("off", {"brightness": None})
     if name in ("turn_on", "turn_off") and domain in ON_OFF_DOMAINS:
         return Effect("on" if name == "turn_on" else "off")
+    if domain == "cover":
+        return _cover(name, data)
     if name == "set_value" and domain in SET_VALUE_DOMAINS and "value" in data:
         value = _number(data["value"])
         return None if value is None else Effect(_state_number(value))
@@ -106,6 +127,8 @@ def write_effect(entity_id: str, service: str, port_type: PortType, value: Value
         s_domain, _, name = service.partition(".")
         if s_domain != domain:
             return None
+        if service in COVER_SERVICES and port_type is PortType.REAL:
+            return action_effect(domain, name, {COVER_SERVICES[service][0]: value})
         return action_effect(domain, name, {"value": value})
     if domain == "climate" and port_type is PortType.REAL:
         return action_effect(domain, "set_temperature", {"temperature": value})
@@ -114,6 +137,10 @@ def write_effect(entity_id: str, service: str, port_type: PortType, value: Value
         if pct is None:
             return None
         return _light_on({"brightness_pct": round(max(0.0, min(100.0, pct)))})
+    if domain == "cover" and port_type is PortType.REAL:
+        return write_effect(entity_id, COVER_POSITION, port_type, value)
+    if domain == "cover" and port_type is PortType.BOOL:
+        return action_effect(domain, "open_cover" if value else "close_cover", {})
     if domain in SET_VALUE_DOMAINS:
         return action_effect(domain, "set_value", {"value": value})
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:

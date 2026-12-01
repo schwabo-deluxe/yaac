@@ -39,7 +39,7 @@ from . import net
 from .clock import FakeClock
 from .composite import Expansion
 from .graph import Plan
-from .io import OutputGate
+from .io import OutputGate, write_service, written_attribute
 from .runtime import EngineError, Runtime
 from .scenarios import KINDS
 from .signals import Signal, plan_signals
@@ -545,13 +545,15 @@ class SimSession:
 
     def _preset_gates(self, outputs: Mapping[str, Value]) -> None:
         """Start value of the output gates: the entity's current value (``outputs``) or the
-        start value of an input block reading the same entity state."""
-        seen: dict[tuple[str, PortType], Value] = {}
+        start value of an input block reading the same entity state (cover tilt: the same
+        attribute, ``io.written_attribute``)."""
+        seen: dict[tuple[str, str, PortType], Value] = {}
         for block in self.rt.blocks.values():
             if not isinstance(block, _In) or not _reader_entity(block):
                 continue
-            if not block.p.get("attribute") and not block.p.get("match"):
-                key = (_reader_entity(block), type(block).outputs["OUT"])
+            if not block.p.get("match"):
+                attr = str(block.p.get("attribute") or "")
+                key = (_reader_entity(block), attr, type(block).outputs["OUT"])
                 if block.value is not None:
                     seen.setdefault(key, block.value)
         for bid, gate in self._gates.items():
@@ -561,7 +563,11 @@ class SimSession:
                 continue
             value = outputs.get(bid)
             if value is None:
-                value = seen.get((str(block.p.get("entity_id") or "").strip(), port_type))
+                entity = str(block.p.get("entity_id") or "").strip()
+                attr = written_attribute(
+                    entity, write_service(entity, block.p, port_type), port_type
+                )
+                value = seen.get((entity, attr, port_type))
             if value is None:
                 continue
             try:
@@ -702,9 +708,8 @@ class SimSession:
         readers = self._readers.get(entity)
         if not readers:
             return
-        effect = write_effect(
-            entity, str(block.p.get("service") or ""), type(block).inputs["IN"], value
-        )
+        port_type = type(block).inputs["IN"]
+        effect = write_effect(entity, write_service(entity, block.p, port_type), port_type, value)
         if effect is None:
             return
         self._entities.apply(entity, effect)

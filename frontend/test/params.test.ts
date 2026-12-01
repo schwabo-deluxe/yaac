@@ -7,6 +7,7 @@ import { Editor } from "../src/model/editor";
 import { attributeNames, entityOptions, entityRole, forecastWarning, type HassStates } from "../src/model/entities";
 import {
   constantOf,
+  fieldApplies,
   formatValue,
   isActionOutput,
   missingEntity,
@@ -210,6 +211,29 @@ describe("entity picker filter", () => {
     expect(opts("IN_BOOL")).toEqual(["binary_sensor.fenster", "light.kueche", "switch.pumpe"]);
     expect(opts("OUT_REAL")).toEqual(["climate.wz", "input_number.yaac_test_out", "light.kueche", "number.ventil"]);
     expect(opts("OUT_BOOL")).toEqual(["light.kueche", "switch.pumpe"]);
+  });
+
+  it("offers covers to number and binary inputs and outputs", () => {
+    const covers: HassStates = {
+      "cover.blind": { state: "open", attributes: { current_position: 40, current_tilt_position: 70 } },
+      "cover.garage": { state: "closed", attributes: {} }, // open/close only, no position
+      "cover.gone": { state: "unavailable", attributes: {} },
+    };
+    const opts = (t: string) => ids(entityOptions(covers, entityRole(cat.get(t)!)));
+    expect(opts("IN_REAL")).toEqual(["cover.blind", "cover.gone"]);
+    expect(opts("IN_BOOL")).toEqual(["cover.blind", "cover.garage", "cover.gone"]);
+    expect(opts("OUT_REAL")).toEqual(["cover.blind", "cover.garage", "cover.gone"]);
+    expect(opts("OUT_BOOL")).toEqual(["cover.blind", "cover.garage", "cover.gone"]);
+  });
+
+  it("shows the cover param of a number output only for covers", () => {
+    const f = field("OUT_REAL", "cover");
+    expect([f.kind, f.default, f.meta.options]).toEqual(["choice", "position", ["position", "tilt"]]);
+    expect(fieldApplies(f, { entity_id: "cover.blind" })).toBe(true);
+    expect(fieldApplies(f, { entity_id: " cover.blind " })).toBe(true);
+    expect(fieldApplies(f, { entity_id: "input_number.x" })).toBe(false);
+    expect(fieldApplies(f, {})).toBe(false);
+    expect(fieldApplies(field("OUT_REAL", "deadband"), {})).toBe(true);
   });
 
   it("offers every entity as target of an action output", () => {

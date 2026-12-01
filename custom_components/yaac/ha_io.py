@@ -11,7 +11,14 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine import net, net_in, net_poll
-from .engine.io import ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value, parse_state
+from .engine.io import (
+    COVER_POSITION,
+    COVER_SERVICES,
+    ON_OFF_DOMAINS,
+    SET_VALUE_DOMAINS,
+    entity_value,
+    parse_state,
+)
 from .engine.series import (
     HOUR,
     SeriesRequest,
@@ -303,6 +310,8 @@ def service_for(
     Numbers written to climate/number/input_number are clamped to ``limits`` (the entity's
     accepted range), so e.g. a frost setpoint of 7 °C becomes the thermostat's minimum.
     Numbers written to a light set its brightness in % (rounded, 0 = off).
+    Numbers written to a cover set its position in % (0–100, rounded; with the action
+    ``cover.set_cover_tilt_position`` the slat tilt), a bool opens or closes it.
     A DATA value (OUT_DATA) is the data of ``service``; ``entity_id`` (if set) is the target.
     """
     data: dict[str, Any] = {"entity_id": entity_id}
@@ -311,6 +320,10 @@ def service_for(
         if not domain or not name or not isinstance(value, dict):
             return None
         return domain, name, {**value, **data} if entity_id else dict(value)
+    if service in COVER_SERVICES and port_type is PortType.REAL:
+        key = COVER_SERVICES[service][0]
+        pct = round(clamp(float(value or 0), (0.0, 100.0)))
+        return "cover", service.partition(".")[2], {**data, key: pct}
     if service:
         domain, _, name = service.partition(".")
         if not name:
@@ -324,6 +337,10 @@ def service_for(
         if pct <= 0:
             return domain, "turn_off", data
         return domain, "turn_on", {**data, "brightness_pct": pct}
+    if domain == "cover" and port_type is PortType.REAL:
+        return service_for(entity_id, COVER_POSITION, port_type, value)
+    if domain == "cover" and port_type is PortType.BOOL:
+        return domain, "open_cover" if value else "close_cover", data
     if domain in SET_VALUE_DOMAINS:
         return domain, "set_value", {**data, "value": clamp(float(value or 0), limits)}
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:

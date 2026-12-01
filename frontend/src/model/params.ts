@@ -53,6 +53,16 @@ function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kin
   return { kind: "text" };
 }
 
+/**
+ * False when the field only applies to entities of other domains (``meta.entity_domains``, e.g. the
+ * OUT_REAL param ``cover`` for ``cover.*``): the dialog hides it while ``entity_id`` is not one of them.
+ */
+export function fieldApplies(f: ParamField, params: Record<string, unknown>): boolean {
+  const domains = f.meta.entity_domains;
+  if (!domains?.length) return true;
+  return domains.includes(String(params.entity_id ?? "").trim().split(".")[0]);
+}
+
 /** Editable fields of a block: parameters first, then constants of its inputs. */
 export function paramFields(entry: CatalogEntry, params: Record<string, Value> = {}): ParamField[] {
   const valueType = (Object.values(entry.inputs)[0] ?? "REAL") as PortType;

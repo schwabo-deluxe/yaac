@@ -1244,7 +1244,7 @@
   "retain": false,
   "doc": "",
   "title": "Binary input",
-  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.).",
+  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing).",
   "port_desc": {
    "OUT": "Result",
    "entity_id": "Home Assistant entity",
@@ -1254,7 +1254,7 @@
   "i18n": {
    "de": {
     "title": "Eingang Binär",
-    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.).",
+    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing).",
     "port_desc": {
      "OUT": "Ergebnis",
      "entity_id": "Home-Assistant-Entität",
@@ -1291,7 +1291,7 @@
   "retain": false,
   "doc": "",
   "title": "Number input",
-  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value. light.*: brightness in % (0 = off), as `OUT_REAL` writes it.",
+  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value. light.*: brightness in % (0 = off), as `OUT_REAL` writes it. cover.*: position in % (`current_position`, 0 = closed; while it moves the intermediate positions), the slat tilt with attribute `current_tilt_position`.",
   "port_desc": {
    "OUT": "Result",
    "entity_id": "Home Assistant entity",
@@ -1300,7 +1300,7 @@
   "i18n": {
    "de": {
     "title": "Eingang Zahl",
-    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt.",
+    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`.",
     "port_desc": {
      "OUT": "Ergebnis",
      "entity_id": "Home-Assistant-Entität",
@@ -3233,7 +3233,7 @@
   "retain": false,
   "doc": "",
   "title": "Binary output",
-  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing.",
+  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`).",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -3243,7 +3243,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Binär",
-    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts.",
+    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`).",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
@@ -3335,26 +3335,28 @@
   "retain": false,
   "doc": "",
   "title": "Number output",
-  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off).",
+  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off); cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt in %. A cover that is still moving is not sent the value again: the output compares with what it wrote, not with the reported position.",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
    "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
    "fallback": "Value written when the input turns invalid (empty = hold the last value)",
    "deadband": "Changes smaller than this are not written",
-   "min_interval_s": "Minimum time between two writes in seconds"
+   "min_interval_s": "Minimum time between two writes in seconds",
+   "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt with `cover.set_cover_tilt_position`"
   },
   "i18n": {
    "de": {
     "title": "Ausgang Zahl",
-    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
+    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der gemeldeten Position.",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
      "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
      "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
      "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
-     "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden"
+     "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
+     "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = Lamellenneigung mit `cover.set_cover_tilt_position`"
     }
    }
   },
@@ -3367,7 +3369,8 @@
    "service": "",
    "fallback": null,
    "deadband": 0.0,
-   "min_interval_s": 0.0
+   "min_interval_s": 0.0,
+   "cover": "position"
   },
   "input_defaults": {},
   "meta": {
@@ -3389,6 +3392,16 @@
     "unit": "s",
     "min": 0,
     "desc": "minimum time between writes"
+   },
+   "cover": {
+    "options": [
+     "position",
+     "tilt"
+    ],
+    "entity_domains": [
+     "cover"
+    ],
+    "desc": "cover.*: position or slat tilt in %"
    }
   }
  },

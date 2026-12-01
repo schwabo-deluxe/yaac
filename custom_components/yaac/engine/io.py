@@ -18,6 +18,16 @@ UNAVAILABLE_STATES = {"unavailable", "unknown"}
 #: domains a number is written to with ``set_value``, a bool with ``turn_on``/``turn_off``
 SET_VALUE_DOMAINS = {"number", "input_number"}
 ON_OFF_DOMAINS = {"input_boolean", "switch", "light", "fan", "automation", "script", "siren"}
+#: cover actions a number is written with: the data key of the value and the attribute that
+#: shows the result (position by default, ``cover: tilt`` of OUT_REAL: the slats)
+COVER_POSITION = "cover.set_cover_position"
+COVER_TILT = "cover.set_cover_tilt_position"
+COVER_SERVICES = {
+    COVER_POSITION: ("position", "current_position"),
+    COVER_TILT: ("tilt_position", "current_tilt_position"),
+}
+#: states of a cover; every one but ``closed`` counts as open (also while moving)
+COVER_STATES = {"open", "opening", "closing", "closed"}
 
 
 def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
@@ -60,6 +70,36 @@ def light_percent(state: str, attributes: dict[str, Any]) -> float | None:
         return None
 
 
+def cover_value(
+    state: str, attributes: dict[str, Any], port_type: PortType, match: str = ""
+) -> Value:
+    """A ``cover.*`` as read without attribute: REAL = ``current_position`` (0–100), BOOL = open
+    (every state but ``closed``: also opening/closing); ``match`` compares the state text."""
+    if port_type is PortType.REAL:
+        return parse_state(attributes.get("current_position"), port_type)
+    text = state.strip().lower()
+    if match:
+        return parse_state(text, port_type, match)
+    return text != "closed" if text in COVER_STATES else None
+
+
+def write_service(entity_id: str, params: dict[str, Any], port_type: PortType) -> str:
+    """The action an OUT block writes with (empty = by domain): its ``service`` or, for a number
+    written to a cover's slats (OUT_REAL ``cover: tilt``), ``cover.set_cover_tilt_position``."""
+    service = str(params.get("service") or "").strip()
+    if service or port_type is not PortType.REAL or not entity_id.startswith("cover."):
+        return service
+    return COVER_TILT if params.get("cover") == "tilt" else ""
+
+
+def written_attribute(entity_id: str, service: str, port_type: PortType) -> str:
+    """The attribute that shows what an OUT block writing with ``service`` set (empty = what an
+    input reads from the state): the start value of its output gate. Only cover tilt has one."""
+    if port_type is PortType.REAL and entity_id.startswith("cover.") and service == COVER_TILT:
+        return COVER_SERVICES[COVER_TILT][1]
+    return ""
+
+
 def entity_value(
     entity_id: str,
     state: str,
@@ -69,13 +109,16 @@ def entity_value(
     match: str = "",
 ) -> Value:
     """What an input block reading ``entity_id`` (``attribute``: one of its attributes, empty =
-    the state) gets from this entity state: lights read as REAL give their brightness in %."""
+    the state) gets from this entity state: lights read as REAL give their brightness in %,
+    covers their position (REAL) or whether they are open (BOOL)."""
     if attribute:
         return parse_state(attributes.get(attribute), port_type, match)
     if state in UNAVAILABLE_STATES:
         return None
     if port_type is PortType.REAL and entity_id.startswith("light."):
         return light_percent(state, attributes)
+    if entity_id.startswith("cover."):
+        return cover_value(state, attributes, port_type, match)
     return parse_state(state, port_type, match)
 
 

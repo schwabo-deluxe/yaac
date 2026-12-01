@@ -19,6 +19,8 @@ export interface ParamMeta {
   filter?: string;
   /** Suggested values for a text field. */
   suggest?: string[];
+  /** Only for entities of these domains (e.g. OUT_REAL ``cover``): the dialog hides it for others. */
+  entity_domains?: string[];
 }
 
 export interface CatalogEntry {

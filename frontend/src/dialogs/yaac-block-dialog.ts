@@ -5,7 +5,7 @@ import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
-import { formatValue, paramFields, parseField, type ParamField } from "../model/params";
+import { fieldApplies, formatValue, paramFields, parseField, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
 import { dataText, loadYaml } from "../model/data-text";
 import { isInstance } from "../model/block-types";
@@ -550,7 +550,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const e = this.entry;
     const res = this.parsed();
     const err = new Map(res.map(({ f, r }) => [f.key, r.ok ? undefined : r.error]));
-    const params = this.fields.filter((f) => !f.input);
+    const params = this.fields.filter((f) => !f.input && fieldApplies(f, this.raw));
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
     const wired = this.wiredNow();

@@ -200,7 +200,15 @@ class _Out(Block):
 @register("OUT_REAL", "io", "OUT")
 class OutReal(_Out):
     inputs = {"IN": R}
-    params = {**_Out.params, "deadband": 0.0, "min_interval_s": 0.0}
+    params = {**_Out.params, "deadband": 0.0, "min_interval_s": 0.0, "cover": "position"}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        # only for cover.* (the editor hides it for other entities)
+        "cover": {
+            "options": ["position", "tilt"],
+            "entity_domains": ["cover"],
+            "desc": "cover.*: position or slat tilt in %",
+        },
+    }
 
 
 @register("OUT_BOOL", "io", "OUT")

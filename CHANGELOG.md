@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Covers (blinds, shutters, venetian blinds) in the I/O blocks: `OUT_REAL` on a `cover.*` sets the position in % with `cover.set_cover_position` (`position`, clamped to 0–100 and rounded); its new param `cover` (`position` default, `tilt`; the block dialog shows it only for covers) switches to the slat tilt with `cover.set_cover_tilt_position` (`tilt_position`). A `service` of `cover.set_cover_position`/`cover.set_cover_tilt_position` gets `position`/`tilt_position` instead of `value`. `OUT_BOOL` on a cover calls `cover.open_cover`/`cover.close_cover`. `IN_REAL` on a cover reads `current_position` (invalid without one or while unavailable), `attribute: current_tilt_position` the tilt; `IN_BOOL` is true for every state but `closed` (also opening/closing), invalid for unavailable/unknown. The output gate starts at the current position (tilt: `current_tilt_position`), so a plan start does not resend it, and later compares with what it wrote: the intermediate positions a moving cover reports cause no new writes. Simulation write-back: a position write sets `current_position` and the state (`closed` at 0, else `open`), a tilt write `current_tilt_position`, open/close 100/0. The entity pickers offer covers for `OUT_REAL`, `OUT_BOOL` and `IN_REAL` (covers with a position).
+
 ## [0.20.0] – 2026-12-01
 
 ### Added
