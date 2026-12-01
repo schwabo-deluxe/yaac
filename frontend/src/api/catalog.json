@@ -1746,7 +1746,7 @@
   "retain": true,
   "doc": "HTTP request with IN as JSON body (GET: as query string); RESPONSE is the answer.",
   "title": "HTTP request",
-  "desc": "Sends an HTTP request to a URL with IN as body: a dict or list as JSON, text as plain text, an empty dict without body; GET puts a dict into the query string. STATUS is the HTTP status code, RESPONSE the answer (JSON when it parses, else text), OK true for 2xx. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "desc": "Sends an HTTP request to a URL with IN as body: a dict or list as JSON, text as plain text, an empty dict without body; GET puts a dict into the query string. STATUS is the HTTP status code, RESPONSE the answer (JSON when it parses, else text), OK true for 2xx. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. An unwired IN sends nothing. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
   "port_desc": {
    "IN": "Value to send (data or text)",
    "TRIG": "Rising edge sends IN again, also unchanged",
@@ -1763,7 +1763,7 @@
   "i18n": {
    "de": {
     "title": "HTTP-Anfrage",
-    "desc": "Sendet eine HTTP-Anfrage an eine URL mit IN als Inhalt: ein Dict oder eine Liste als JSON, Text als reiner Text, ein leeres Dict ohne Inhalt; GET setzt ein Dict in die Query. STATUS ist der HTTP-Statuscode, RESPONSE die Antwort (JSON, wenn es sich lesen lässt, sonst Text), OK wahr bei 2xx. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "desc": "Sendet eine HTTP-Anfrage an eine URL mit IN als Inhalt: ein Dict oder eine Liste als JSON, Text als reiner Text, ein leeres Dict ohne Inhalt; GET setzt ein Dict in die Query. STATUS ist der HTTP-Statuscode, RESPONSE die Antwort (JSON, wenn es sich lesen lässt, sonst Text), OK wahr bei 2xx. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
     "port_desc": {
      "IN": "Zu sendender Wert (Daten oder Text)",
      "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -1842,7 +1842,7 @@
   "retain": true,
   "doc": "MQTT message through the Home Assistant MQTT integration.",
   "title": "MQTT publish",
-  "desc": "Publishes IN to an MQTT topic through the Home Assistant MQTT integration (it must be set up, else the block shows an error): text as is, anything else as JSON. STATUS is 1 after a publish. In dev mode only topics starting with `yaac_test/` are allowed. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`.",
+  "desc": "Publishes IN to an MQTT topic through the Home Assistant MQTT integration (it must be set up, else the block shows an error): text as is, anything else as JSON. STATUS is 1 after a publish. In dev mode only topics starting with `yaac_test/` are allowed. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. An unwired IN sends nothing. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`.",
   "port_desc": {
    "IN": "Value to send (data or text)",
    "TRIG": "Rising edge sends IN again, also unchanged",
@@ -1858,7 +1858,7 @@
   "i18n": {
    "de": {
     "title": "MQTT veröffentlichen",
-    "desc": "Veröffentlicht IN auf einem MQTT-Topic über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler): Text unverändert, alles andere als JSON. STATUS ist 1 nach dem Veröffentlichen. Im Entwicklungsmodus sind nur Topics erlaubt, die mit `yaac_test/` beginnen. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`.",
+    "desc": "Veröffentlicht IN auf einem MQTT-Topic über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler): Text unverändert, alles andere als JSON. STATUS ist 1 nach dem Veröffentlichen. Im Entwicklungsmodus sind nur Topics erlaubt, die mit `yaac_test/` beginnen. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`.",
     "port_desc": {
      "IN": "Zu sendender Wert (Daten oder Text)",
      "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -1924,7 +1924,7 @@
   "retain": true,
   "doc": "TCP client: one connection per block, reconnects; RESPONSE = last line received.",
   "title": "TCP send",
-  "desc": "Keeps one TCP connection to host:port while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as UTF-8 (or decoded from base64 or hex), a dict as JSON, a list as one message per item. RESPONSE is the last line (or chunk) received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "desc": "Keeps one TCP connection to host:port while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as UTF-8 (or decoded from base64 or hex), a dict as JSON, a list as one message per item. RESPONSE is the last line (or chunk) received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. An unwired IN sends nothing. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
   "port_desc": {
    "IN": "Value to send (data or text)",
    "TRIG": "Rising edge sends IN again, also unchanged",
@@ -1943,7 +1943,7 @@
   "i18n": {
    "de": {
     "title": "TCP senden",
-    "desc": "Hält eine TCP-Verbindung zu Host:Port, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als UTF-8 (oder aus base64 bzw. hex dekodiert), ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile (bzw. das letzte Stück). Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "desc": "Hält eine TCP-Verbindung zu Host:Port, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als UTF-8 (oder aus base64 bzw. hex dekodiert), ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile (bzw. das letzte Stück). Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
     "port_desc": {
      "IN": "Zu sendender Wert (Daten oder Text)",
      "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -2032,7 +2032,7 @@
   "retain": true,
   "doc": "UDP datagrams to host:port (a list = one datagram per item).",
   "title": "UDP send",
-  "desc": "Sends IN as UDP datagram to host:port: text as UTF-8 (or decoded from base64 or hex, see encoding), a dict as compact JSON, a list as one datagram per item. STATUS is the number of datagrams sent; with a reply wait time RESPONSE is the first reply. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "desc": "Sends IN as UDP datagram to host:port: text as UTF-8 (or decoded from base64 or hex, see encoding), a dict as compact JSON, a list as one datagram per item. STATUS is the number of datagrams sent; with a reply wait time RESPONSE is the first reply. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. An unwired IN sends nothing. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
   "port_desc": {
    "IN": "Value to send (data or text)",
    "TRIG": "Rising edge sends IN again, also unchanged",
@@ -2050,7 +2050,7 @@
   "i18n": {
    "de": {
     "title": "UDP senden",
-    "desc": "Sendet IN als UDP-Datagramm an Host:Port: Text als UTF-8 (oder aus base64 bzw. hex dekodiert, siehe encoding), ein Dict als kompaktes JSON, eine Liste als ein Datagramm je Eintrag. STATUS ist die Zahl gesendeter Datagramme; mit Wartezeit ist RESPONSE die erste Antwort. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "desc": "Sendet IN als UDP-Datagramm an Host:Port: Text als UTF-8 (oder aus base64 bzw. hex dekodiert, siehe encoding), ein Dict als kompaktes JSON, eine Liste als ein Datagramm je Eintrag. STATUS ist die Zahl gesendeter Datagramme; mit Wartezeit ist RESPONSE die erste Antwort. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
     "port_desc": {
      "IN": "Zu sendender Wert (Daten oder Text)",
      "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -2134,7 +2134,7 @@
   "retain": true,
   "doc": "WebSocket client: one connection per block, reconnects; RESPONSE = last message.",
   "title": "WebSocket",
-  "desc": "Keeps one WebSocket connection to the URL while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as text message, a dict as JSON, a list as one message per item. RESPONSE is the last message received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
+  "desc": "Keeps one WebSocket connection to the URL while the plan runs (reconnects with a growing pause after a loss) and sends IN over it: text as text message, a dict as JSON, a list as one message per item. RESPONSE is the last message received. Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The last sent value is retained: after a restart only a different value is sent. An unwired IN sends nothing. In a backtest or simulation nothing is sent: the sends are recorded and RESPONSE is `{\"simulated\": true}`. In dev mode the block is blocked (no network).",
   "port_desc": {
    "IN": "Value to send (data or text)",
    "TRIG": "Rising edge sends IN again, also unchanged",
@@ -2152,7 +2152,7 @@
   "i18n": {
    "de": {
     "title": "WebSocket",
-    "desc": "Hält eine WebSocket-Verbindung zur URL, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Nachricht. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "desc": "Hält eine WebSocket-Verbindung zur URL, solange der Plan läuft (verbindet sich nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Nachricht. Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. Im Backtest und in der Simulation wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{\"simulated\": true}`. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
     "port_desc": {
      "IN": "Zu sendender Wert (Daten oder Text)",
      "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -2361,7 +2361,7 @@
   "retain": false,
   "doc": "",
   "title": "Binary output",
-  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once.",
+  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing.",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -2371,7 +2371,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Binär",
-    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war.",
+    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts.",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
@@ -2411,7 +2411,7 @@
   "retain": true,
   "doc": "Calls a Home Assistant action with the DATA value (a dict) as its data, only on",
   "title": "Action output",
-  "desc": "Calls a Home Assistant action with the DATA value (a dict) as its data, only on change, e.g. `light.turn_on` with `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. The entity is the target (empty = none, e.g. for `notify.*`); target keys such as entity_id in the data are refused. Writes only after the value has been valid once. The last sent data is retained: after a restart only different data is sent (switch off retaining to send on every start). In dev mode the action must belong to the domain of the test entity.",
+  "desc": "Calls a Home Assistant action with the DATA value (a dict) as its data, only on change, e.g. `light.turn_on` with `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. The entity is the target (empty = none, e.g. for `notify.*`); target keys such as entity_id in the data are refused. Writes only after the value has been valid once; an unwired IN sends nothing. The last sent data is retained: after a restart only different data is sent (switch off retaining to send on every start). In dev mode the action must belong to the domain of the test entity.",
   "port_desc": {
    "IN": "Data of the action (dict)",
    "entity_id": "Target entity (empty = no target)",
@@ -2421,7 +2421,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Aktion",
-    "desc": "Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, nur bei Änderung, z. B. `light.turn_on` mit `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war. Die zuletzt gesendeten Daten bleiben gespeichert: nach einem Neustart wird nur gesendet, was sich unterscheidet (Speichern ausschalten, um bei jedem Start zu senden). Im Entwicklungsmodus muss die Aktion zur Domäne der Test-Entität gehören.",
+    "desc": "Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, nur bei Änderung, z. B. `light.turn_on` mit `{\"rgb_color\": [255, 0, 0], \"brightness_pct\": 40}`. Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN sendet nichts. Die zuletzt gesendeten Daten bleiben gespeichert: nach einem Neustart wird nur gesendet, was sich unterscheidet (Speichern ausschalten, um bei jedem Start zu senden). Im Entwicklungsmodus muss die Aktion zur Domäne der Test-Entität gehören.",
     "port_desc": {
      "IN": "Daten der Aktion (Dict)",
      "entity_id": "Ziel-Entität (leer = kein Ziel)",
@@ -2463,7 +2463,7 @@
   "retain": false,
   "doc": "",
   "title": "Number output",
-  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once. climate.*: target temperature; light.*: brightness in % (0 = off).",
+  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off).",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -2475,7 +2475,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Zahl",
-    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
+    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
@@ -3306,7 +3306,7 @@
   "retain": false,
   "doc": "",
   "title": "Page reference out (binary)",
-  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
+  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing.",
   "port_desc": {
    "IN": "Published value",
    "name": "Name of the reference, unique across plans"
@@ -3314,7 +3314,7 @@
   "i18n": {
    "de": {
     "title": "Seitenverweis Ausgang (Binär)",
-    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan. Ein unverbundenes IN stellt nichts bereit.",
     "port_desc": {
      "IN": "Bereitgestellter Wert",
      "name": "Name des Verweises, planübergreifend eindeutig"
@@ -3382,7 +3382,7 @@
   "retain": false,
   "doc": "",
   "title": "Page reference out (number)",
-  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
+  "desc": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing.",
   "port_desc": {
    "IN": "Published value",
    "name": "Name of the reference, unique across plans"
@@ -3390,7 +3390,7 @@
   "i18n": {
    "de": {
     "title": "Seitenverweis Ausgang (Zahl)",
-    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+    "desc": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan. Ein unverbundenes IN stellt nichts bereit.",
     "port_desc": {
      "IN": "Bereitgestellter Wert",
      "name": "Name des Verweises, planübergreifend eindeutig"

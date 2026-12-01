@@ -226,7 +226,7 @@ export interface RefInfo {
 export interface SheetData {
   id: string;
   name: string;
-  /** ``false``: switched off - the blocks compute, but outputs (OUT, NET, REF_OUT) send nothing. */
+  /** ``false``: switched off - the blocks do not run, as in a stopped plan. */
   enabled?: boolean;
 }
 

@@ -105,7 +105,7 @@ export class YaacPlanDialog extends YaacDialogBase {
               (s) => html`<label class="check"><input type="checkbox" .checked=${this.sheetsOn[s.id] !== false}
                 @change=${(e: Event) => (this.sheetsOn = { ...this.sheetsOn, [s.id]: (e.target as HTMLInputElement).checked })} />${s.name}</label>`,
             )}
-            <div class="help">${t("A switched-off sheet keeps computing, but its outputs send nothing.")}</div></div></div>
+            <div class="help">${t("A switched-off sheet is stopped like a stopped plan: its blocks do not run and send nothing.")}</div></div></div>
         </div>
         <footer>
           <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>${t("Cancel")}</button>

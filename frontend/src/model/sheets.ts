@@ -32,7 +32,7 @@ export function sheetOf(p: Pick<PlanData, "sheets">, b: BlockData): string {
   return b.sheet && s.some((x) => x.id === b.sheet) ? b.sheet : s[0].id;
 }
 
-/** A switched-off sheet (``enabled: false``): its blocks compute, its outputs send nothing. */
+/** A switched-off sheet (``enabled: false``): its blocks do not run, as in a stopped plan. */
 export const sheetOn = (s: Pick<SheetData, "enabled">): boolean => s.enabled !== false;
 
 /** ``sheets`` with sheet ``id`` switched on or off (``enabled`` is only stored when off). */
@@ -44,7 +44,7 @@ export function withSheetOn(sheets: SheetData[], id: string, on: boolean): Sheet
   });
 }
 
-/** Ids of the blocks on switched-off sheets (their outputs send nothing). */
+/** Ids of the blocks on switched-off sheets (they do not run). */
 export function offBlocks(p: Pick<PlanData, "sheets" | "blocks">): Set<string> {
   const off = new Set(sheetsOf(p).filter((s) => !sheetOn(s)).map((s) => s.id));
   return new Set(off.size ? p.blocks.filter((b) => off.has(sheetOf(p, b))).map((b) => b.id) : []);

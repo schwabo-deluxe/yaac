@@ -79,7 +79,7 @@ class Plan:
     wires: list[WireSpec] = field(default_factory=list)
     group: str = ""  # folder in the plan list
     # sheets (pages) of the plan: [{"id": str, "name": str}], editor layout; a sheet with
-    # ``"enabled": False`` is switched off: its blocks compute, but its outputs send nothing
+    # ``"enabled": False`` is switched off: its blocks do not run (like a stopped plan)
     sheets: list[dict[str, Any]] = field(default_factory=list)
     #: simulation/backtest settings (``signals``: synthetic inputs); the live runtime ignores it
     sim: dict[str, Any] = field(default_factory=dict)
@@ -187,9 +187,9 @@ def off_sheets(plan: Plan) -> set[str]:
     return {s["id"] for s in plan.sheets if s.get("enabled", True) is False}
 
 
-def muted_blocks(plan: Plan) -> set[str]:
+def off_blocks(plan: Plan) -> set[str]:
     """Blocks on a switched-off sheet (a block without a known sheet is on the first one): they
-    keep computing, but their outputs (OUT_*, NET_*, REF_OUT_*) send nothing."""
+    do not run at all, as if their plan were stopped."""
     off = off_sheets(plan)
     if not off:
         return set()

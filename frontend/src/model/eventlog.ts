@@ -177,6 +177,8 @@ export function triggerText(trigger: string): string {
       return t("answer to {id}", { id });
     case "sheet":
       return t("sheet {id} switched on", { id });
+    case "sheet_off":
+      return t("sheet {id} switched off", { id });
     case "":
       return "";
     default:

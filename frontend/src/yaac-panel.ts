@@ -1907,7 +1907,7 @@ export class YaacPanel extends LitElement {
               ${sheets.length > 1 || on
                 ? sheets.map(
                     (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""} ${sheetOn(s) ? "" : "off"}"
-                      title=${sheetOn(s) ? s.name : `${s.name}: ${t("switched off, outputs send nothing")}`}
+                      title=${sheetOn(s) ? s.name : `${s.name}: ${t("switched off, stopped")}`}
                       @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, on ? this.sheetTarget(ed!, s) : planTarget(p))}
                       @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}</div>`,
                   )
@@ -2381,7 +2381,7 @@ export class YaacPanel extends LitElement {
         const can = sheetTabActions(ed.model.plan, s.id, ed.sheet === s.id, editable);
         const tip = editable ? t("Click: show · double-click: rename · right-click: menu") : s.name;
         return html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""} ${sheetOn(s) ? "" : "off"}"
-          title=${sheetOn(s) ? tip : `${tip}\n${t("Switched off: the blocks compute, but outputs send nothing")}`}
+          title=${sheetOn(s) ? tip : `${tip}\n${t("Switched off: the blocks do not run")}`}
           @click=${() => {
             ed.setSheet(s.id);
             this.fitSoon();
@@ -2434,7 +2434,7 @@ export class YaacPanel extends LitElement {
   }
 
   /**
-   * Switch a sheet of the open plan off (its blocks compute, outputs send nothing) or back on. Edit mode:
+   * Switch a sheet of the open plan off (its blocks stop as in a stopped plan) or back on. Edit mode:
    * an undoable change saved with the plan. Online: sent at once, applied without a restart.
    */
   private async setSheetOn(id: string, on: boolean): Promise<void> {
@@ -2471,7 +2471,7 @@ export class YaacPanel extends LitElement {
     if (!s || sheetOn(s)) return "";
     return html`<div class="crumbs sheetoff" role="status">
       <span class="offb">${t("off")}</span>
-      <span>${t("This sheet is switched off: its blocks compute, but outputs send nothing.")}</span>
+      <span>${t("This sheet is switched off: its blocks do not run, as if the plan were stopped.")}</span>
       <button class="txt" @click=${() => void this.setSheetOn(s.id, true)}>${t("Switch sheet on")}</button>
     </div>`;
   }

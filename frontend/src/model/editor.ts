@@ -589,7 +589,7 @@ export class Editor {
     return null;
   }
 
-  /** Switch a sheet off (its outputs send nothing) or back on: one undo step; false if unchanged. */
+  /** Switch a sheet off (its blocks stop) or back on: one undo step; false if unchanged. */
   setSheetOn(id: string, on: boolean): boolean {
     return this.setSheetsOn({ [id]: on });
   }

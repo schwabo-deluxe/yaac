@@ -41,7 +41,8 @@ _NET_COMMON_NO_DEV = (
     "Sends only when IN changes (mode change) and on a rising edge of TRIG, also with the same "
     "value (mode trigger: only then). Never waits: the answer arrives later and becomes OK, "
     "STATUS and RESPONSE; a failed send shows as block error with the text in RESPONSE. The "
-    "last sent value is retained: after a restart only a different value is sent. In a "
+    "last sent value is retained: after a restart only a different value is sent. An unwired "
+    "IN sends nothing. In a "
     "backtest or simulation nothing is sent: the sends are recorded and RESPONSE is "
     '`{"simulated": true}`.'
 )
@@ -108,7 +109,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_REAL": {
         "title": "Page reference out (number)",
-        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
+        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing.",
         "ports": {
             "IN": "Published value",
             "name": "Name of the reference, unique across plans",
@@ -116,7 +117,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_BOOL": {
         "title": "Page reference out (binary)",
-        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan.",
+        "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing.",
         "ports": {
             "IN": "Published value",
             "name": "Name of the reference, unique across plans",
@@ -253,7 +254,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_REAL": {
         "title": "Number output",
         "text": "Writes a number to an entity, only on change. "
-        "Writes only after the value has been valid once. "
+        "Writes only after the value has been valid once; an unwired IN writes nothing. "
         "climate.*: target temperature; light.*: brightness in % (0 = off).",
         "ports": {
             "deadband": "Changes smaller than this are not written",
@@ -263,7 +264,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_BOOL": {
         "title": "Binary output",
         "text": "Switches an entity on or off, only on change. "
-        "Writes only after the value has been valid once.",
+        "Writes only after the value has been valid once; an unwired IN writes nothing.",
         "ports": {},
     },
     "OUT_DATA": {
@@ -272,7 +273,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "only on change, e.g. `light.turn_on` with "
         '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
         "The entity is the target (empty = none, e.g. for `notify.*`); target keys such as "
-        "entity_id in the data are refused. Writes only after the value has been valid once. "
+        "entity_id in the data are refused. Writes only after the value has been valid once; "
+        "an unwired IN sends nothing. "
         "The last sent data is retained: after a restart only different data is sent "
         "(switch off retaining to send on every start). In dev mode the action must belong to "
         "the domain of the test entity.",

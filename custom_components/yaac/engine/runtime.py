@@ -12,7 +12,7 @@ from ..blocks.base import Block, get_block_class
 from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
-from .graph import Plan, check, muted_blocks, topo_sort
+from .graph import Plan, check, off_blocks, topo_sort
 from .types import CodePolicy, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,8 +146,9 @@ class Runtime:
         self._on_state = on_state
         self._last_state: dict[str, Any] = {}
         self._no_retain = {b.id for b in plan.blocks if not b.retain}
-        #: blocks on a switched-off sheet: they compute, but their outputs send nothing
-        self.muted: set[str] = muted_blocks(plan)
+        #: blocks on a switched-off sheet: they do not run (no computing, no timers, no sends),
+        #: their outputs are invalid, as if their plan were stopped
+        self.off: set[str] = off_blocks(plan)
         self._on_error = on_error
         self.plan = plan
         self.clock = clock
@@ -206,6 +207,8 @@ class Runtime:
             self._neg[bid] = set(spec.neg)
             self.status[bid] = "ok"
         edges: list[tuple[str, str]] = []
+        #: initial value of each feedback wire (``_delayed`` again when its block starts)
+        self._delayed_init: dict[tuple[str, str], Value] = {}
         for w in self.plan.wires:
             self._driver[(w.dst, w.dst_port)] = (w.src, w.src_port, w.delay)
             self._consumers.setdefault((w.src, w.src_port), []).append((w.dst, w.dst_port, w.delay))
@@ -214,9 +217,20 @@ class Runtime:
                 ptype = self.blocks[w.dst].in_ports[w.dst_port]
                 raw = specs[w.dst].params.get(w.dst_port)
                 init = default_for(ptype) if raw is None else coerce(ptype, raw)
-                self._delayed[(w.dst, w.dst_port)] = init
+                self._delayed_init[(w.dst, w.dst_port)] = init
+                # fed from a switched-off sheet: invalid like any of its values
+                self._delayed[(w.dst, w.dst_port)] = (
+                    None if w.src in self.off and w.dst not in self.off else init
+                )
             else:
                 edges.append((w.src, w.dst))
+        #: output blocks whose IN has no wire: they never send (a constant is no value to write,
+        #: e.g. after the wire into an OUT_DATA was removed)
+        self._unwired = {
+            bid
+            for bid, block in self.blocks.items()
+            if type(block).is_output and (bid, "IN") not in self._driver
+        }
         order, _ = topo_sort([b.id for b in self.plan.blocks], edges)
         self.order = order
         self.rank = {bid: i for i, bid in enumerate(order)}
@@ -237,11 +251,14 @@ class Runtime:
         return self.plan.mode == "cycle"
 
     def start(self) -> None:
-        """Compute every block once; in cycle mode also start the periodic cycle."""
+        """Compute every block once (not those on switched-off sheets); in cycle mode also
+        start the periodic cycle."""
         if self.cycle_mode:
             self._cycle_t0, self._cycle_n = self.clock.now(), 0
             self._next_cycle = self._cycle_t0 + self.plan.cycle_ms / 1000.0
-        self._run(set(self.blocks))
+        for bid in self.off:
+            self.status.pop(bid, None)
+        self._run(set(self.blocks) - self.off)
         if self.cycle_mode:
             self._schedule_cycle()
 
@@ -388,6 +405,8 @@ class Runtime:
 
         def wake() -> None:
             timers.pop(bid, None)
+            if bid in self.off:
+                return
             self.trigger = trigger
             self._guarded({bid})
 
@@ -527,36 +546,84 @@ class Runtime:
                 self._on_block_error(bid, soft)
             self.status[bid] = "error"
             self.errors[bid] = soft
-        if cls.is_output and bid not in self.muted:
+        if cls.is_output and bid not in self._unwired:
             # network blocks: a rising edge of TRIG (``kick``) sends an unchanged value again
             self._emit_output(bid, inp["IN"], bool(getattr(block, "kick", False)))
         return out
 
-    def set_muted(self, muted: set[str]) -> list[str]:
-        """Switch sheets off/on while running (``muted``: the blocks on switched-off sheets).
+    # -- sheets switched off / on ---------------------------------------------
+    def switch_off(self, bids: set[str]) -> None:
+        """Stop the blocks ``bids`` (a sheet switched off) as a plan stop would: their retained
+        states are reported with the time since they last ran (like ``flush``), timers and
+        forces end, their outputs turn invalid (the blocks they feed elsewhere recompute now)
+        and they do not run until ``switch_on``."""
+        new = {b for b in bids if b in self.blocks} - self.off
+        if not new:
+            return
+        if self._on_state is not None:
+            for bid, raw in self.retained_states().items():
+                if bid in new:
+                    self._last_state[bid] = raw[STATE_KEY]
+                    self._on_state(bid, {STATE_KEY: raw[STATE_KEY], "dt": raw["dt"]})
+        self.off |= new
+        dirty: set[str] = set()
+        for bid in new:
+            timer = self._timers.pop(bid, None)
+            if timer is not None:
+                timer.cancel()
+            self._due.pop(bid, None)
+            self._deferred.pop(bid, None)
+            self._last_out.pop(bid, None)
+            self.status.pop(bid, None)
+            self.errors.pop(bid, None)
+            for key in [k for k in self._forces if k[0] == bid]:
+                del self._forces[key]
+            for _port, key, consumers in self._outs[bid]:
+                if key not in self.values:
+                    continue
+                del self.values[key]
+                if self.changed is not None:
+                    self.changed.add(key)
+                for dst, dst_port, delay in consumers:
+                    if dst in self.off:
+                        continue
+                    if delay:
+                        self._delayed[(dst, dst_port)] = None
+                    dirty.add(dst)
+        self._run(dirty)
 
-        Outputs of muted blocks send nothing (the blocks keep computing). An output switched
-        back on reports its current input once via ``on_output`` when it is valid (the caller's
-        gates decide what is written). A message channel (REF_OUT_TEXT/DATA) sends nothing: a
-        message made while muted is dropped, the next new one goes out. A TRIG edge seen while
-        muted is not sent afterwards. Returns the output blocks switched back on (topological
-        order)."""
-        back = sorted(
-            (b for b in self.muted - muted if b in self.blocks and type(self.blocks[b]).is_output),
-            key=self.rank.__getitem__,
-        )
-        self.muted = set(muted)
+    def renew(self, bids: set[str]) -> None:
+        """New instances of the switched-off blocks ``bids`` with their current parameters, as
+        a plan start builds them; call before ``restore`` and ``switch_on``."""
+        for bid in bids & self.off:
+            old = self.blocks[bid]
+            block = type(old)(bid, old.p, self._scheduler_for(bid))
+            block.clock = self.clock
+            block.policy = self.policy
+            self.blocks[bid] = block
+            self._last_exec.pop(bid, None)
+            self._last_state.pop(bid, None)
+            self._last_out.pop(bid, None)
+            for key, init in self._delayed_init.items():
+                if key[0] == bid:
+                    src = self._driver[key][0]
+                    self._delayed[key] = None if src in self.off and src not in bids else init
+
+    def switch_on(self, bids: set[str]) -> None:
+        """Start the switched-off blocks ``bids`` again as a plan start does: they compute once
+        (with ``trigger`` as the caller set it), their outputs send under the start rules and
+        the blocks they feed elsewhere recompute."""
+        back = bids & self.off
+        if not back:
+            return
+        self.off -= back
         for bid in back:
-            block = self.blocks[bid]
-            if getattr(block, "kick", False):
-                block.kick = False  # type: ignore[attr-defined]
-            value = self._gather(bid).get("IN")
-            if value is None:
-                continue
-            self._last_out[bid] = value
-            if not getattr(block, "channel", False) and self._on_output is not None:
-                self._on_output(bid, value)
-        return back
+            self.status[bid] = "ok"
+            for _port, _key, consumers in self._outs[bid]:
+                for dst, dst_port, delay in consumers:
+                    if delay and dst not in self.off and self._delayed[(dst, dst_port)] is None:
+                        self._delayed[(dst, dst_port)] = self._delayed_init[(dst, dst_port)]
+        self._run(back)
 
     def retains(self, bid: str) -> bool:
         """The block keeps its state across restarts (has one, not switched off)."""
@@ -598,7 +665,7 @@ class Runtime:
                 "type": types.get(bid, ""),
             }
             for bid, block in self.blocks.items()
-            if self.retains(bid) or (every and type(block).retain)
+            if bid not in self.off and (self.retains(bid) or (every and type(block).retain))
         }
 
     def flush(self) -> None:
@@ -665,7 +732,7 @@ class Runtime:
         topological order; returns the blocks of changed feedback (next wave)."""
         delayed_updates: dict[tuple[str, str], Value] = {}
         next_dirty: set[str] = set()
-        values, changed, rank = self.values, self.changed, self.rank
+        values, changed, rank, off = self.values, self.changed, self.rank, self.off
         if len(dirty) == len(self.order):  # every block: plain topological order
             heap: list[tuple[int, str]] = []
             queued = dirty
@@ -681,6 +748,8 @@ class Runtime:
                 if not heap:
                     break
                 bid = heapq.heappop(heap)[1]
+            if bid in off:
+                continue  # switched-off sheet: does not run
             out = self._execute(bid)
             for port, key, consumers in self._outs[bid]:
                 value = out[port]

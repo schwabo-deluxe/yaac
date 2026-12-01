@@ -37,7 +37,7 @@ from .graph import (
     ValidationError,
     check,
     migrate,
-    muted_blocks,
+    off_blocks,
     off_sheets,
 )
 from .io import OutputGate, data_call_error, is_test_entity, same_action_domain
@@ -154,6 +154,9 @@ class PlanState:
     #: network block id -> its send gate
     net_gates: dict[str, net.NetGate] = field(default_factory=dict)
     unsubs: list[Callable[[], None]] = field(default_factory=list)
+    #: block id -> what to undo when the block stops (input subscription, network link, ...);
+    #: a sheet switched off stops its blocks alone
+    block_unsubs: dict[str, list[Callable[[], None]]] = field(default_factory=dict)
     #: the running plan with its block type instances expanded
     flat: Expansion | None = None
     #: OUT block id -> trigger of the evaluation that last changed its value (event log)
@@ -347,59 +350,87 @@ class Manager:
         state.runtime = rt
         state.warnings = self._warnings(plan)
         for spec in plan.blocks:
-            block = rt.blocks[spec.id]
-            entity = str(spec.params.get("entity_id", ""))
-            if isinstance(block, _Out):
-                port_type = type(block).inputs["IN"]
-                p = block.p
-                state.gates[spec.id] = OutputGate(
-                    self.clock,
-                    self._writer(state, spec.id, entity, str(p.get("service", "")), port_type),
-                    port_type,
-                    deadband=float(p.get("deadband", 0) or 0),
-                    min_interval=float(p.get("min_interval_s", 0) or 0),
-                    fallback=p.get("fallback"),
-                    current=(
-                        self.io.read(entity, "", port_type)
-                        if entity and port_type in SCALAR_TYPES
-                        else None
-                    ),
-                )
-            elif isinstance(block, NetBlock):
-                self._start_net(state, rt, spec.id, block)
-            elif isinstance(block, RefIn):
-                # a channel delivers only new messages, not the last one again
-                block.value = (
-                    None if is_channel(type(block)) else self.ref_values.get(str(block.p["name"]))
-                )
-            elif isinstance(block, Forecast):
-                if entity:
-                    state.unsubs.append(self._start_forecast(state, rt, spec.id, block))
-            elif isinstance(block, _In) and entity:
-                attr = str(spec.params.get("attribute", ""))
-                port_type = type(block).outputs["OUT"]
-                match = str(spec.params.get("match", "") or "")
-                block.value = self.io.read(entity, attr, port_type, match)
-                state.unsubs.append(
-                    self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
-                )
+            if spec.id not in rt.off:  # a switched-off sheet starts when it is switched on
+                self._start_block(state, rt, spec)
         kept = {bid: st for bid, st in self.retained.get(plan.id, {}).items() if rt.retains(bid)}
         if kept != self.retained.get(plan.id, {}):  # drop states of removed blocks
             self._set_retained(plan.id, kept)
         rt.restore(kept)
-        for bid, gate in state.gates.items():  # OUT_DATA: compare with the last sent data
-            out = rt.blocks.get(bid)
-            if isinstance(out, OutData) and out.sent and out.sent["to"] == out.target():
-                gate.last = gate.previous = out.sent["data"]
-        for bid, ngate in state.net_gates.items():  # network blocks: the same
-            nb = rt.blocks.get(bid)
-            if isinstance(nb, NetBlock) and nb.sent and nb.sent["to"] == nb.target():
-                ngate.gate.last = ngate.gate.previous = nb.sent["data"]
+        self._sent_gates(state, rt, set(rt.blocks))
         state.status = "fallback" if fallback else "running"
         if not fallback:  # a fallback start is logged as "fallback" by _fail
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
         rt.trigger = "start"
         rt.start()
+
+    def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
+        """What a block needs from outside when its plan (or its sheet) starts: output gate,
+        network link, input value and subscription, reference value, forecast fetches."""
+        block = rt.blocks[spec.id]
+        entity = str(spec.params.get("entity_id", ""))
+        unsubs = state.block_unsubs.setdefault(spec.id, [])
+        if isinstance(block, _Out):
+            port_type = type(block).inputs["IN"]
+            p = block.p
+            state.gates[spec.id] = OutputGate(
+                self.clock,
+                self._writer(state, spec.id, entity, str(p.get("service", "")), port_type),
+                port_type,
+                deadband=float(p.get("deadband", 0) or 0),
+                min_interval=float(p.get("min_interval_s", 0) or 0),
+                fallback=p.get("fallback"),
+                current=(
+                    self.io.read(entity, "", port_type)
+                    if entity and port_type in SCALAR_TYPES
+                    else None
+                ),
+            )
+        elif isinstance(block, NetBlock):
+            self._start_net(state, rt, spec.id, block)
+        elif isinstance(block, RefIn):
+            # a channel delivers only new messages, not the last one again
+            block.value = (
+                None if is_channel(type(block)) else self.ref_values.get(str(block.p["name"]))
+            )
+        elif isinstance(block, Forecast):
+            if entity:
+                unsubs.append(self._start_forecast(state, rt, spec.id, block))
+        elif isinstance(block, _In) and entity:
+            attr = str(spec.params.get("attribute", ""))
+            port_type = type(block).outputs["OUT"]
+            match = str(spec.params.get("match", "") or "")
+            block.value = self.io.read(entity, attr, port_type, match)
+            unsubs.append(
+                self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
+            )
+
+    @staticmethod
+    def _sent_gates(state: PlanState, rt: Runtime, bids: set[str]) -> None:
+        """OUT_DATA and network blocks of ``bids`` compare with the data they last sent
+        (retained), so a start sends only data that differs."""
+        for bid in bids:
+            gate, ngate, block = state.gates.get(bid), state.net_gates.get(bid), rt.blocks.get(bid)
+            if isinstance(block, OutData | NetBlock) and block.sent:
+                if block.sent["to"] != block.target():
+                    continue
+                if gate is not None:
+                    gate.last = gate.previous = block.sent["data"]
+                elif ngate is not None:
+                    ngate.gate.last = ngate.gate.previous = block.sent["data"]
+
+    def _stop_blocks(self, state: PlanState, bids: set[str]) -> None:
+        """Undo ``_start_block`` for ``bids``: a write or send put off by ``min_interval`` is
+        dropped, subscriptions, forecast fetches and network links end."""
+        for bid in bids:
+            for unsub in state.block_unsubs.pop(bid, []):
+                unsub()
+            gate = state.gates.pop(bid, None)
+            if gate is not None:
+                gate.close()
+            ngate = state.net_gates.pop(bid, None)
+            if ngate is not None:
+                ngate.close()
+            state.triggers.pop(bid, None)
 
     def _stop_plan(self, state: PlanState) -> None:
         state.flat = None
@@ -416,6 +447,10 @@ class Manager:
         for unsub in state.unsubs:
             unsub()
         state.unsubs.clear()
+        for unsubs in state.block_unsubs.values():
+            for unsub in unsubs:
+                unsub()
+        state.block_unsubs.clear()
         for gate in state.gates.values():
             gate.close()
         state.gates.clear()
@@ -547,7 +582,7 @@ class Manager:
             if state.runtime is None:
                 continue
             for bid, block in state.runtime.blocks.items():
-                if isinstance(block, RefOut):
+                if isinstance(block, RefOut) and bid not in state.runtime.off:
                     out[str(block.p["name"])] = (state.id, bid)
         return out
 
@@ -662,30 +697,43 @@ class Manager:
             state.triggers[bid] = rt.trigger if rt else ""
             gate.update(value)
 
-    def _mute(self, state: PlanState, muted: set[str], trigger: str) -> None:
-        """Apply switched-off sheets to the running plan without a restart: a write or send
-        put off by ``min_interval`` of a newly muted output is dropped; an output switched back
-        on compares with the entity's current state (like at a plan start) and sends its value
-        once through its gate (``trigger`` in the event log)."""
+    def _switch_sheets(self, state: PlanState, off: set[str], names: str) -> None:
+        """Apply switched-off sheets to the running plan without restarting the rest of it
+        (``off``: the blocks on switched-off sheets, ``names``: the sheets just switched off).
+
+        Blocks switched off stop as with a plan stop: nothing runs or is sent, a write put off
+        by ``min_interval`` is dropped, their retained states are kept, their references count
+        as not running (``REF_IN`` elsewhere turns invalid) and the blocks they feed on other
+        sheets see invalid values. Blocks switched on start as with a plan start: new block
+        instances with their retained states, outputs compared with the entities' states and
+        sent under the start rules (trigger ``start``)."""
         rt = state.runtime
-        if rt is None:
+        flat = state.flat
+        if rt is None or flat is None:
             return
-        for bid in muted - rt.muted:
-            if bid in state.gates:
-                state.gates[bid].close()
-            if bid in state.net_gates:
-                state.net_gates[bid].close()
-        for bid in rt.muted - muted:
-            gate, block = state.gates.get(bid), rt.blocks.get(bid)
-            if gate is None or not isinstance(block, _Out):
-                continue
-            entity = str(block.p.get("entity_id", "") or "")
-            port_type = type(block).inputs["IN"]
-            if entity and port_type in SCALAR_TYPES:
-                gate.last = self.io.read(entity, "", port_type)
-        rt.trigger = trigger
+        stop, back = off - rt.off, rt.off - off
         try:
-            rt.set_muted(muted)
+            if stop:
+                self._stop_blocks(state, stop)
+                refs = [
+                    str(b.p["name"])
+                    for bid, b in rt.blocks.items()
+                    if bid in stop and isinstance(b, RefOut) and not b.channel
+                ]
+                rt.trigger = f"sheet_off:{names}"
+                rt.switch_off(stop)
+                self._orphan_refs(refs)
+            if back:
+                rt.renew(back)
+                for spec in flat.flat.blocks:
+                    if spec.id in back:
+                        self._start_block(state, rt, spec)
+                rt.restore(
+                    {b: st for b, st in self.retained.get(state.id, {}).items() if b in back}
+                )
+                self._sent_gates(state, rt, back)
+                rt.trigger = "start"
+                rt.switch_on(back)
         except EngineError as err:
             self._fail(state, err)
 
@@ -703,8 +751,9 @@ class Manager:
         self, plan_id: str, sheets: list[dict[str, Any]], rev: int, kind: str = "sheet"
     ) -> PlanState:
         """Replace the sheet list of a saved plan (names, order, on/off) and persist it (rev + 1)
-        without restarting it: a switched-off sheet's outputs stop sending at once, a sheet
-        switched on sends its outputs' current values once. Raises ConflictError/ValidationError."""
+        without restarting the plan: a sheet switched off stops at once like a stopped plan, a
+        sheet switched on starts like a plan start (``_switch_sheets``). Raises
+        ConflictError/ValidationError."""
         state = self.get(plan_id)
         if rev != int(state.data.get("rev", 0)):
             raise ConflictError(plan_id)
@@ -722,9 +771,7 @@ class Manager:
             raise ValidationError(["sheet ids must be unique"])
         plan.rev = rev + 1
         names = {s["id"]: s.get("name") or s["id"] for s in plan.sheets}
-        trigger = "sheet:" + ", ".join(
-            names.get(s, s) for s in sorted(off_sheets(old) - off_sheets(plan))
-        )
+        went_off = ", ".join(names.get(s, s) for s in sorted(off_sheets(plan) - off_sheets(old)))
         before = self._before(state)
         self._log_sheets(plan_id, old, plan)
         state.plan = plan
@@ -735,7 +782,7 @@ class Manager:
             # the running (flat) plan may be the old plan object itself
             flat.flat.sheets = copy.deepcopy(plan.sheets)
             flat.flat.rev = plan.rev
-            self._mute(state, muted_blocks(flat.flat), trigger)
+            self._switch_sheets(state, off_blocks(flat.flat), went_off)
         self._changed(state)
         return state
 
@@ -805,7 +852,7 @@ class Manager:
                 self._net_result(state, rt, bid, result)
 
             link = self.io.net_link(kind, params, report)
-            state.unsubs.append(link.close)
+            state.block_unsubs.setdefault(bid, []).append(link.close)
         state.net_gates[bid] = net.NetGate(
             self.clock,
             self._net_sender(state, rt, bid, block, link),
@@ -1139,6 +1186,8 @@ class Manager:
         """Force an output; ``value`` None releases it."""
         rt = self._runtime(plan_id)
         block_id, port = self._resolve(plan_id, block_id, port, "out")
+        if block_id in rt.off and value is not None:
+            raise EngineError(f"{block_id} is on a switched-off sheet")
         old = rt.forces.get((block_id, port))
         rt.trigger = "force"
         try:
@@ -1439,7 +1488,9 @@ class Manager:
             rt = state.runtime
             if rt is None or not params.get("entity_id"):
                 continue
-            for block in rt.blocks.values():
+            for bid, block in rt.blocks.items():
+                if bid in rt.off:
+                    continue
                 if isinstance(block, Forecast) and block.values is not None:
                     if all(block.p.get(k) == params.get(k) for k in same):
                         return (list(block.values), list(block.offsets))

@@ -36,7 +36,8 @@ _NET_COMMON_NO_DEV = (
     "auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und "
     "wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als "
     "Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: "
-    "nach einem Neustart wird nur ein anderer Wert gesendet. Im Backtest und in der Simulation "
+    "nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. "
+    "Im Backtest und in der Simulation "
     'wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{"simulated": '
     "true}`."
 )
@@ -107,7 +108,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_REAL": {
         "title": "Seitenverweis Ausgang (Zahl)",
-        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan. Ein unverbundenes IN stellt nichts bereit.",
         "ports": {
             "IN": "Bereitgestellter Wert",
             "name": "Name des Verweises, planübergreifend eindeutig",
@@ -115,7 +116,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_BOOL": {
         "title": "Seitenverweis Ausgang (Binär)",
-        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan.",
+        "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan. Ein unverbundenes IN stellt nichts bereit.",
         "ports": {
             "IN": "Bereitgestellter Wert",
             "name": "Name des Verweises, planübergreifend eindeutig",
@@ -253,8 +254,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_REAL": {
         "title": "Ausgang Zahl",
         "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war. "
-        "climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
+        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt "
+        "nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus).",
         "ports": {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
@@ -263,7 +264,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_BOOL": {
         "title": "Ausgang Binär",
         "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war.",
+        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts.",
         "ports": {},
     },
     "OUT_DATA": {
@@ -272,7 +273,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "nur bei Änderung, z. B. `light.turn_on` mit "
         '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
         "Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie "
-        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war. "
+        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war; "
+        "ein unverbundenes IN sendet nichts. "
         "Die zuletzt gesendeten Daten bleiben gespeichert: nach einem Neustart wird nur gesendet, "
         "was sich unterscheidet (Speichern ausschalten, um bei jedem Start zu senden). Im "
         "Entwicklungsmodus muss die Aktion zur Domäne der Test-Entität gehören.",
