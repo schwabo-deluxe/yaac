@@ -1,4 +1,4 @@
-"""Network links of the NET_* blocks: HTTP, UDP, MQTT, WebSocket and TCP in HA's event loop.
+"""Network links of the NET_* blocks (HTTP, UDP, MQTT, WebSocket, TCP, Modbus) in HA's loop.
 
 Every send runs as a task and reports its result through ``done``; nothing blocks the loop.
 WebSocket and TCP keep one connection per block (reconnect with backoff) and report what
@@ -17,8 +17,9 @@ import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .engine import net
+from .engine import modbus, net
 from .engine.types import Value
+from .poll_io import modbus_pool
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ def make_link(
         "mqtt": MqttLink,
         "ws": WsLink,
         "tcp": TcpLink,
+        "modbus": ModbusWriteLink,
     }
     return links[kind](hass, params, report)
 
@@ -132,6 +134,42 @@ class HttpLink(_Link):
                 if ok
                 else f"HTTP {resp.status} {getattr(resp, 'reason', None) or ''}".strip(),
             }
+
+
+class ModbusWriteLink(_Link):
+    """Writes through the shared connection to the device (``poll_io.modbus_pool``)."""
+
+    def __init__(self, hass: HomeAssistant, params: dict[str, Any], report: net.Done) -> None:
+        super().__init__(hass, params, report)
+        self.timeout = float(params.get("timeout_s") or 3.0)
+        self.pool = modbus_pool(hass)
+        self.client = self.pool.acquire(
+            str(params.get("host") or "").strip(), int(params.get("port") or modbus.DEFAULT_PORT)
+        )
+
+    def where(self) -> str:
+        return modbus.where(self.p)
+
+    async def _send(self, value: Value) -> net.Result:
+        table = str(self.p.get("table") or "holding")
+        regs = modbus.write_values(value, self.p)
+        try:
+            await self.client.write(
+                int(self.p.get("unit") or 0),
+                table,
+                int(self.p.get("address") or 0),
+                regs,
+                multiple=bool(self.p.get("write_multiple")),
+                timeout=self.timeout,
+            )
+        except modbus.ModbusError as err:
+            return net.failed(str(err), err.code)
+        return {"ok": True, "status": 0, "response": {}, "error": None}
+
+    def close(self) -> None:
+        if not self.closed:
+            super().close()
+            self.pool.release(self.client)
 
 
 class _Udp(asyncio.DatagramProtocol):

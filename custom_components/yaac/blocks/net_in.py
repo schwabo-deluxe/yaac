@@ -115,6 +115,30 @@ class NetUdpIn(NetIn):
     }
 
 
+@register("NET_SSE", "net", "SSE")
+class NetSse(NetIn):
+    """Server-Sent Events client: one HTTP(S) event stream, every event is a message."""
+
+    kind = "sse"
+    outputs = {"OUT": D, "EVENT": PortType.TEXT, "DROPPED": PortType.INT}
+    params: ClassVar[dict[str, Any]] = {
+        "url": "",
+        "headers": {},
+        "event": "",
+        "decode": "auto",
+        "max_bytes": 8192,
+        "rate_per_s": 20,
+        **RECEIVE_PARAMS,
+    }
+    meta = {
+        **_COMMON_META,
+        "decode": {"options": list(net_in.SSE_DECODES), "desc": "how the data becomes OUT"},
+        "url": {"desc": "http(s)://host/path of the event stream"},
+        "headers": {"kind": "json", "desc": "HTTP headers as name: value"},
+        "event": {"desc": "only events of this name, empty = all"},
+    }
+
+
 @register("NET_WEBHOOK", "net", "HOOK")
 class NetWebhook(NetIn):
     """Receives HTTP requests to a Home Assistant webhook (``/api/webhook/<webhook_id>``)."""

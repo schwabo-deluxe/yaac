@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ..engine import net
+from ..engine import modbus, net
 from ..engine.types import PortType, coerce
 from .base import Block, Inputs, Outputs, register
 
@@ -211,3 +211,43 @@ class NetTcp(NetBlock):
         "port",
         newline={"desc": "messages end with a line break, replies are lines"},
     )
+
+
+@register("NET_MODBUS_WRITE", "net", "MB-W")
+class NetModbusWrite(NetBlock):
+    """Writes IN (number or bool) to a coil or holding register of a Modbus TCP device."""
+
+    kind = "modbus"
+    inputs = {"IN": PortType.REAL, "TRIG": PortType.BOOL}
+    outputs = {"OK": PortType.BOOL, "STATUS": PortType.INT}
+    params: ClassVar[dict[str, Any]] = {
+        "host": "",
+        "port": modbus.DEFAULT_PORT,
+        "unit": 1,
+        "table": "holding",
+        "address": 0,
+        "data_type": "uint16",
+        "word_order": "big",
+        "scale": 1.0,
+        "write_multiple": False,
+        "timeout_s": 3.0,
+        **_COMMON,
+    }
+    meta = _meta(
+        "mode",
+        "min_interval_s",
+        "host",
+        port={"min": 1, "max": 65535, "desc": "TCP port"},
+        unit={"min": 0, "max": 255, "desc": "unit id (slave id)"},
+        table={"options": list(modbus.WRITE_TABLES)},
+        address={"min": 0, "max": 65535, "desc": "register or coil, counted from 0"},
+        data_type={"options": list(modbus.DATA_TYPES)},
+        word_order={"options": list(modbus.WORD_ORDERS)},
+        scale={"desc": "IN is divided by it before writing"},
+        write_multiple={"desc": "always function 15/16"},
+        timeout_s={"unit": "s", "min": 0.1, "max": 60, "desc": "give up after"},
+    )
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        out = super().execute(inp, dt)
+        return {"OK": out["OK"], "STATUS": out["STATUS"]}

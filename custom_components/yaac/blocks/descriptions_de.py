@@ -474,6 +474,167 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "max_bytes": "Größter Body in Bytes (größere Anfragen bekommen 413 und werden gezählt)",
         },
     },
+    "NET_SSE": {
+        "title": "Ereignisstrom empfangen (SSE)",
+        "text": "Hält eine HTTP(S)-Verbindung zu einem Server-Sent-Events-Strom "
+        "(`text/event-stream`), solange der Plan läuft, z. B. die Live-Daten einer Wallbox, "
+        "eines Wechselrichter-Gateways oder einer Cloud-API. Jedes Ereignis (oder nur "
+        "Ereignisse eines Namens) ist eine Nachricht: OUT sind seine Daten, EVENT sein Name. "
+        "Ein abgerissener oder abgewiesener Strom verbindet sich mit wachsender Pause neu "
+        "(1 s, verdoppelt bis 60 s; ein `retry:` des Servers legt die erste Pause fest) und "
+        "schickt die Id des letzten Ereignisses als `Last-Event-ID` mit, damit der Server "
+        "Verpasstes nachliefern kann. HTTP 204 beendet den Strom endgültig (Bausteinfehler). "
+        + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "OUT": "Daten des zuletzt gelieferten Ereignisses: JSON als Daten, sonst Text "
+            "(siehe decode)",
+            "EVENT": "Name des Ereignisses (`message`, wenn der Server keinen angibt)",
+            "url": "URL des Ereignisstroms, `http://` oder `https://`",
+            "headers": "HTTP-Header als Dict Name: Wert, z. B. "
+            '`{"Authorization": "Bearer …"}` (in der Diagnose verborgen)',
+            "event": "Nur Ereignisse dieses Namens annehmen (z. B. `power`), leer = alle",
+            "decode": "Wie die Daten zu OUT werden: auto = JSON, wenn es sich parsen lässt, "
+            "sonst Text; text = immer Text; json = nur JSON, alles andere wird verworfen",
+            "max_bytes": "Größte Ereignisdaten in Bytes (größere Ereignisse werden verworfen "
+            "und gezählt)",
+        },
+    },
+    "NET_HTTP_POLL": {
+        "title": "HTTP-Abfrage",
+        "text": "Fragt eine HTTP(S)-API nach einem Wert: beim Planstart, alle interval_s "
+        "Sekunden und bei einer steigenden Flanke von TRIG (immer nur eine Anfrage "
+        "gleichzeitig). OUT ist die Antwort (JSON als Daten, sonst Text) oder, mit path, ein "
+        "Teil davon, z. B. `data.items[0].power`; VALUE ist OUT als Zahl (Zahlen, Text mit "
+        "einer Zahl, true/false als 1/0), sonst ungültig. Mit emit change ist nur ein neuer "
+        "Wert ein Ereignis, mit every jede Antwort. Eine fehlgeschlagene Anfrage (keine "
+        "Antwort, Zeitüberschreitung, HTTP-Status nicht 2xx, path nicht gefunden) setzt OK "
+        "auf falsch und zeigt sich als Bausteinfehler; OUT und VALUE behalten den letzten "
+        "guten Wert. Bis zur ersten Antwort ungültig; solange der Plan gestoppt oder das "
+        "Blatt aus ist, wird nichts abgefragt. Im Entwicklungsmodus ist nur GET erlaubt (POST "
+        "ist gesperrt). In einer Simulation oder einem Backtest wird nichts abgefragt: "
+        "Handwerte, Signale und Szenarien sind OUT.",
+        "ports": {
+            "TRIG": "Steigende Flanke fragt sofort ab (zusätzlich zum Intervall)",
+            "OUT": "Die Antwort oder ihr Teil an path (JSON als Daten, sonst Text)",
+            "VALUE": "OUT als Zahl (ungültig, wenn es keine Zahl ist)",
+            "OK": "Die letzte Abfrage hat geklappt",
+            "STATUS": "HTTP-Statuscode der letzten Abfrage (0 = keine Antwort)",
+            "url": "URL, `http://` oder `https://`; ein Query-String darf einen API-Schlüssel "
+            "enthalten (er fehlt in Diagnose und Ereignisprotokoll)",
+            "method": "GET (Standard) oder POST mit Body",
+            "headers": "HTTP-Header als Dict Name: Wert, z. B. "
+            '`{"Authorization": "Bearer …"}` (in der Diagnose verborgen)',
+            "body": "Body eines POST: ein Dict oder eine Liste wird als JSON gesendet, Text als "
+            "reiner Text; leer = kein Body. Bei GET ohne Wirkung",
+            "path": "Welcher Teil der Antwort: Schlüssel mit Punkten, Listeneinträge mit [n] "
+            "(ab 0 gezählt, [-1] = der letzte), Schlüssel mit Punkten oder Leerzeichen in "
+            'Anführungszeichen, z. B. `data.items[0].power` oder `["sensor.temp"].value`; '
+            "leer = die ganze Antwort",
+            "interval_s": "Sekunden zwischen zwei Abfragen (mindestens 5, Standard 60)",
+            "timeout_s": "Eine Abfrage nach so vielen Sekunden aufgeben",
+            "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede "
+            "Antwort ist ein Ereignis, auch wenn sie gleich ist",
+        },
+    },
+    "NET_MODBUS_READ": {
+        "title": "Modbus lesen",
+        "text": "Liest Werte eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Energiezähler, "
+        "Batterie, Wallbox oder ein RS485-Gateway): beim Planstart, alle interval_s Sekunden "
+        "und bei einer steigenden Flanke von TRIG. Die Register stehen in der Anleitung des "
+        "Geräts: z. B. ein Wechselrichter mit der AC-Leistung im Input-Register 30775 als "
+        "int32, oder eine Wärmepumpe mit der Vorlauftemperatur im Holding-Register 40001 als "
+        "int16 in 0,1 °C. Viele Anleitungen zählen ab 1 und stellen die Tabellennummer voran "
+        "(4xxxx = holding, 3xxxx = input, 1xxxx = discrete, 0xxxx = coil): dann ist Holding "
+        "40001 die Adresse 0, 40002 die Adresse 1. Sieht der Wert falsch aus, die Adresse um "
+        "eins kleiner oder größer versuchen. OUT ist der erste Wert als Zahl (Rohwert × scale "
+        "+ offset; eine Coil oder ein Discrete Input als 1/0), DATA alle count Werte als "
+        "Liste. Ein fehlgeschlagenes Lesen (keine Verbindung, Zeitüberschreitung, "
+        "Modbus-Exception) setzt OK auf falsch, STATUS auf den Exception-Code und zeigt sich "
+        "als Bausteinfehler; OUT und DATA behalten den letzten guten Wert. Bausteine, die "
+        "denselben Host und Port lesen oder schreiben, teilen sich eine Verbindung (immer nur "
+        "eine Anfrage; viele Geräte und Gateways erlauben nur eine oder zwei). Liest auch im "
+        "Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts gelesen: "
+        "Handwerte, Signale und Szenarien sind OUT.",
+        "ports": {
+            "TRIG": "Steigende Flanke liest sofort (zusätzlich zum Intervall)",
+            "OUT": "Erster gelesener Wert, skaliert (Rohwert × scale + offset)",
+            "DATA": "Alle gelesenen Werte als Liste, skaliert",
+            "OK": "Das letzte Lesen hat geklappt",
+            "STATUS": "Modbus-Exception-Code des letzten Lesens (0 = keiner; 1 unzulässige "
+            "Funktion, 2 unzulässige Datenadresse, 3 unzulässiger Datenwert, 4 Gerätefehler, "
+            "6 beschäftigt, 10/11 Gateway-Problem)",
+            "host": "Hostname oder IP-Adresse des Geräts oder Gateways",
+            "port": "TCP-Port (Modbus TCP: 502)",
+            "unit": "Unit-Id (Slave-Id) des Geräts, oft 1; hinter einem Gateway die "
+            "RS485-Adresse des Geräts; manche Geräte brauchen 0 oder 255",
+            "table": "Welche Tabelle: holding = Holding-Register (lesen/schreiben, Funktion 3, "
+            "4xxxx); input = Input-Register (nur lesen, Funktion 4, 3xxxx); coil = Coils "
+            "(einzelne Bits lesen/schreiben, Funktion 1, 0xxxx); discrete = Discrete Inputs "
+            "(einzelne Bits nur lesen, Funktion 2, 1xxxx)",
+            "address": "Adresse des ersten Registers oder Bits, ab 0 gezählt (Holding 40001 in "
+            "der Anleitung = 0)",
+            "count": "Anzahl der zu lesenden Werte (1–125; ein 32-Bit-Typ belegt zwei "
+            "Register pro Wert)",
+            "data_type": "Wie Register zu Zahlen werden: uint16 (0…65535), int16 "
+            "(−32768…32767), uint32/int32 (zwei Register), float32 (zwei Register, IEEE 754), "
+            "bool (Register nicht 0). Bei Coils und Discrete Inputs ohne Wirkung",
+            "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes "
+            "Wort zuerst (AB CD, die meisten Geräte), little = unteres Wort zuerst (CD AB, "
+            "„Word Swap“). Liest sich eine Leistung von 1500 W als 98 304 000, umstellen",
+            "scale": "Faktor für den Rohwert: 0,1 macht aus 215 21,5 °C, 0,001 aus Wh kWh",
+            "offset": "Wird nach dem Skalieren addiert (z. B. −273,15 für Kelvin)",
+            "interval_s": "Sekunden zwischen zwei Lesevorgängen (mindestens 1, Standard 10)",
+            "timeout_s": "Ein Lesen nach so vielen Sekunden aufgeben (die Verbindung wird beim "
+            "nächsten Lesen neu aufgebaut)",
+            "emit": "change = nur ein Ereignis, wenn sich ein Wert ändert (Standard); every = "
+            "jedes Lesen ist ein Ereignis, auch ohne Änderung",
+        },
+    },
+    "NET_MODBUS_WRITE": {
+        "title": "Modbus schreiben",
+        "text": "Schreibt IN in ein Holding-Register oder eine Coil eines Modbus-TCP-Geräts, "
+        "z. B. die Solltemperatur einer Wärmepumpe oder die Leistungsgrenze eines "
+        "Wechselrichters. Eine Zahl wird zuerst durch scale geteilt und gerundet (scale 0,1: "
+        "21,5 °C wird als 215 geschrieben); eine Coil bekommt 1 für wahr oder eine Zahl "
+        "ungleich 0. Ein Register nutzt Funktion 6 (Coil: 5), ein 32-Bit-Typ oder "
+        "write_multiple Funktion 16 (Coil: 15). Die Adresse in der Anleitung des Geräts "
+        "prüfen (Holding 40001 = Adresse 0) und wie oft das Gerät beschrieben werden darf: "
+        "manche speichern jeden Schreibvorgang im Flash, dafür min_interval_s nutzen. STATUS "
+        "ist der Modbus-Exception-Code eines abgewiesenen Schreibens. Teilt die Verbindung mit "
+        "den anderen Modbus-Bausteinen desselben Hosts und Ports. Schreibt nur, wenn sich IN "
+        "ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem "
+        "Wert (mode trigger: nur dann). Wartet nie: das Ergebnis kommt später und wird zu OK "
+        "und STATUS; ein fehlgeschlagenes Schreiben zeigt sich als Bausteinfehler. Der zuletzt "
+        "geschriebene Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert "
+        "geschrieben. Ein unverbundenes IN schreibt nichts. Im Backtest und in der Simulation "
+        "wird nichts geschrieben: die Schreibvorgänge werden nur aufgezeichnet. Im "
+        "Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+        "ports": {
+            **_NET_PORTS,
+            "IN": "Zu schreibender Wert (Zahl, oder bool für eine Coil)",
+            "OK": "Das letzte Schreiben hat geklappt",
+            "STATUS": "Modbus-Exception-Code des letzten Schreibens (0 = keiner; 2 unzulässige "
+            "Datenadresse, 3 unzulässiger Datenwert, 4 Gerätefehler)",
+            "host": "Hostname oder IP-Adresse des Geräts oder Gateways",
+            "port": "TCP-Port (Modbus TCP: 502)",
+            "unit": "Unit-Id (Slave-Id) des Geräts, oft 1; hinter einem Gateway die "
+            "RS485-Adresse des Geräts",
+            "table": "holding = Holding-Register (Funktion 6/16, 4xxxx), coil = einzelnes Bit "
+            "(Funktion 5/15, 0xxxx)",
+            "address": "Adresse des Registers oder der Coil, ab 0 gezählt (Holding 40001 in der "
+            "Anleitung = 0)",
+            "data_type": "Wie IN zu Registern wird: uint16, int16, uint32/int32 (zwei "
+            "Register), float32 (zwei Register), bool (1/0). Ein Wert außerhalb des Bereichs "
+            "wird nicht geschrieben (Bausteinfehler)",
+            "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes "
+            "Wort zuerst (AB CD), little = unteres Wort zuerst (CD AB, „Word Swap“)",
+            "scale": "IN wird vor dem Schreiben dadurch geteilt: 0,1 schreibt 21,5 als 215",
+            "write_multiple": "Immer Funktion 16 (Coil: 15) nutzen, auch für ein Register; "
+            "manche Geräte nehmen nur das an",
+            "timeout_s": "Ein Schreiben nach so vielen Sekunden aufgeben",
+        },
+    },
     # -- logic ----------------------------------------------------------------
     "AND": {
         "title": "UND",

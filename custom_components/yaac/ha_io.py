@@ -10,7 +10,7 @@ from homeassistant.core import Context, Event, EventStateChangedData, HomeAssist
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .engine import net, net_in
+from .engine import net, net_in, net_poll
 from .engine.io import ON_OFF_DOMAINS, SET_VALUE_DOMAINS, entity_value, parse_state
 from .engine.series import (
     HOUR,
@@ -97,10 +97,16 @@ class HassIO:
         deliver: net_in.Deliver,
         status: net_in.Status,
     ) -> net_in.NetListener:
-        """Listener of a receiver block (MQTT, UDP, webhook), see ``net_listen``."""
+        """Listener of a receiver block (MQTT, UDP, webhook, SSE), see ``net_listen``."""
         from .net_listen import make_listener
 
         return make_listener(self.hass, kind, params, deliver, status)
+
+    def net_poll(self, kind: str, params: dict[str, Any]) -> net_poll.PollLink:
+        """Link of a poller block (HTTP, Modbus read), see ``poll_io``."""
+        from .poll_io import make_poll_link
+
+        return make_poll_link(self.hass, kind, params)
 
     def fetch_hourly(
         self,

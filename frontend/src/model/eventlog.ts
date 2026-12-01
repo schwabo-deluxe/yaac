@@ -177,6 +177,8 @@ export function triggerText(trigger: string): string {
       return t("answer to {id}", { id });
     case "net_in":
       return t("message to {id}", { id });
+    case "poll":
+      return t("poll of {id}", { id });
     case "sheet":
       return t("sheet {id} switched on", { id });
     case "sheet_off":

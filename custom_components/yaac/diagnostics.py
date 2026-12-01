@@ -4,8 +4,9 @@ size of the revision history.
 The full plans (blocks, wires, entity ids, comments) and the stored revisions are only
 included when the integration option "Include full plans in diagnostics" is on; secret
 headers, URL credentials and webhook ids of network blocks are redacted there. The open
-listeners of the receiver blocks (topic, UDP port; never the webhook id) are listed. YAAC
-stores no tokens; the home coordinates are not included.
+listeners of the receiver blocks (topic, UDP port, event stream URL without query; never the
+webhook id), the pollers (URL without query, Modbus host:port) and the open Modbus connections
+are listed. YAAC stores no tokens; the home coordinates are not included.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_DIAG_PLANS, DOMAIN
 from .data import YaacConfigEntry
-from .engine import net, net_in
+from .engine import net, net_in, net_poll
+from .poll_io import modbus_summary
 
 #: newest event log entries in the download
 EVENTS = 200
@@ -59,6 +61,8 @@ async def async_get_config_entry_diagnostics(
         "events": mgr.log.query(limit=EVENTS),
         "history": data.history.stats(),
         "listeners": mgr.listeners(),
+        "pollers": mgr.pollers(),
+        "modbus": modbus_summary(hass),
     }
     if entry.options.get(CONF_DIAG_PLANS, False):
         out["plan_data"] = [_redact_plan(p) for p in mgr.dump()]
@@ -87,6 +91,8 @@ def _redact_plan(plan: dict[str, Any]) -> dict[str, Any]:
             if isinstance(b, dict) and b.get("type") in net.KINDS
             else {**b, "params": net_in.redact(dict(b.get("params") or {}))}
             if isinstance(b, dict) and b.get("type") in net_in.KINDS
+            else {**b, "params": net_poll.redact(dict(b.get("params") or {}))}
+            if isinstance(b, dict) and b.get("type") in net_poll.KINDS
             else b
             for b in blocks
         ],

@@ -395,6 +395,7 @@ export const DE: Record<string, string> = {
   "forecast of {id}": "Prognose von {id}",
   "answer to {id}": "Antwort an {id}",
   "message to {id}": "Nachricht an {id}",
+  "poll of {id}": "Abfrage von {id}",
   "The id is made when the plan is saved.": "Die Id wird beim Speichern des Plans erzeugt.",
   "Copy URL": "URL kopieren",
   "Copied": "Kopiert",

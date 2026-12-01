@@ -466,6 +466,155 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "max_bytes": "Largest body in bytes (larger requests get 413 and are counted)",
         },
     },
+    "NET_SSE": {
+        "title": "Event stream receive (SSE)",
+        "text": "Keeps one HTTP(S) connection to a Server-Sent Events stream "
+        "(`text/event-stream`) while the plan runs, e.g. the live data of a charger, an "
+        "inverter gateway or a cloud API. Every event (or only events of one name) is a "
+        "message: OUT is its data, EVENT its name. A lost or refused stream reconnects with a "
+        "growing pause (1 s doubling up to 60 s; a `retry:` of the server sets the first "
+        "pause) and sends the id of the last event as `Last-Event-ID`, so the server can "
+        "resend what was missed. HTTP 204 ends the stream for good (block error). "
+        + _NET_IN_COMMON,
+        "ports": {
+            **_NET_IN_PORTS,
+            "OUT": "Data of the event delivered last: JSON as data, else text (see decode)",
+            "EVENT": "Name of the event (`message` when the server gives none)",
+            "url": "URL of the event stream, `http://` or `https://`",
+            "headers": "HTTP headers as a dict name: value, e.g. "
+            '`{"Authorization": "Bearer …"}` (hidden in diagnostics)',
+            "event": "Only take events of this name (e.g. `power`), empty = all events",
+            "decode": "How the data becomes OUT: auto = JSON if it parses, else text; text = "
+            "always text; json = only JSON, anything else is dropped",
+            "max_bytes": "Largest event data in bytes (larger events are dropped and counted)",
+        },
+    },
+    "NET_HTTP_POLL": {
+        "title": "HTTP poll",
+        "text": "Asks an HTTP(S) API for a value: at the plan start, every interval_s seconds "
+        "and on a rising edge of TRIG (one request at a time). OUT is the answer (JSON as "
+        "data, else text) or, with path, one part of it, e.g. `data.items[0].power`; VALUE is "
+        "OUT as number (numbers, numeric text, true/false as 1/0), else invalid. With emit "
+        "change only a new value is an event, with every each answer. A failed request (no "
+        "answer, timeout, HTTP status not 2xx, path not found) sets OK false and shows as "
+        "block error; OUT and VALUE keep the last good value. Invalid until the first answer; "
+        "nothing is polled while the plan is stopped or the sheet is off. In dev mode only GET "
+        "is allowed (POST is blocked). In a simulation or backtest nothing is polled: hand "
+        "values, signals and scenarios are OUT.",
+        "ports": {
+            "TRIG": "Rising edge polls now (in addition to the interval)",
+            "OUT": "The answer, or its part at path (JSON as data, else text)",
+            "VALUE": "OUT as number (invalid when it is no number)",
+            "OK": "The last poll worked",
+            "STATUS": "HTTP status code of the last poll (0 = no answer)",
+            "url": "URL, `http://` or `https://`; a query string may hold an API key (it is "
+            "left out in diagnostics and the event log)",
+            "method": "GET (default) or POST with body",
+            "headers": "HTTP headers as a dict name: value, e.g. "
+            '`{"Authorization": "Bearer …"}` (hidden in diagnostics)',
+            "body": "Body of a POST: a dict or list is sent as JSON, text as plain text; "
+            "empty = no body. Not used with GET",
+            "path": "Part of the answer to take: keys with dots, list items with [n] "
+            "(counted from 0, [-1] = the last), keys with dots or spaces in quotes, e.g. "
+            '`data.items[0].power` or `["sensor.temp"].value`; empty = the whole answer',
+            "interval_s": "Seconds between two polls (at least 5, default 60)",
+            "timeout_s": "Give up a poll after this many seconds",
+            "emit": "change = an event only when OUT changes (default); every = every "
+            "answer is an event, also when it is the same",
+        },
+    },
+    "NET_MODBUS_READ": {
+        "title": "Modbus read",
+        "text": "Reads values of a Modbus TCP device (heat pump, inverter, energy meter, "
+        "battery, wallbox or an RS485 gateway): at the plan start, every interval_s seconds "
+        "and on a rising edge of TRIG. The device manual lists the registers: e.g. an inverter "
+        "with the AC power in input register 30775 as int32, or a heat pump with the flow "
+        "temperature in holding register 40001 as int16 in 0.1 °C. Many manuals count from 1 "
+        "and add the table number in front (4xxxx = holding, 3xxxx = input, 1xxxx = discrete, "
+        "0xxxx = coil): then holding 40001 is address 0, 40002 address 1. If the value looks "
+        "wrong, try the address one lower or higher. OUT is the first value as number "
+        "(raw × scale + offset; a coil or discrete input as 1/0), DATA all count values as a "
+        "list. A failed read (no connection, timeout, Modbus exception) sets OK false, STATUS "
+        "to the exception code and shows as block error; OUT and DATA keep the last good "
+        "value. Blocks reading or writing the same host and port share one connection "
+        "(one request at a time; many devices and gateways allow only one or two). Also reads "
+        "in dev mode. In a simulation or backtest nothing is read: hand values, signals and "
+        "scenarios are OUT.",
+        "ports": {
+            "TRIG": "Rising edge reads now (in addition to the interval)",
+            "OUT": "First value read, scaled (raw × scale + offset)",
+            "DATA": "All values read as a list, scaled",
+            "OK": "The last read worked",
+            "STATUS": "Modbus exception code of the last read (0 = none; 1 illegal function, "
+            "2 illegal data address, 3 illegal data value, 4 device failure, 6 busy, 10/11 "
+            "gateway problem)",
+            "host": "Host name or IP address of the device or gateway",
+            "port": "TCP port (Modbus TCP: 502)",
+            "unit": "Unit id (slave id) of the device, often 1; behind a gateway the RS485 "
+            "address of the device; some devices need 0 or 255",
+            "table": "Which table: holding = holding registers (read/write, function 3, "
+            "4xxxx); input = input registers (read only, function 4, 3xxxx); coil = coils "
+            "(single bits read/write, function 1, 0xxxx); discrete = discrete inputs (single "
+            "bits read only, function 2, 1xxxx)",
+            "address": "Address of the first register or bit, counted from 0 (holding 40001 "
+            "in the manual = 0)",
+            "count": "Number of values to read (1–125; a 32-bit type uses two registers per value)",
+            "data_type": "How registers become numbers: uint16 (0…65535), int16 (−32768…32767), "
+            "uint32/int32 (two registers), float32 (two registers, IEEE 754), bool (register "
+            "not 0). Not used for coils and discrete inputs",
+            "word_order": "Order of the two registers of a 32-bit value: big = high word "
+            'first (AB CD, most devices), little = low word first (CD AB, "word swap"). If '
+            "a power of 1500 W reads as 98 304 000, switch it",
+            "scale": "Factor for the raw value: 0.1 turns 215 into 21.5 °C, 0.001 Wh into kWh",
+            "offset": "Added after scaling (e.g. −273.15 for Kelvin)",
+            "interval_s": "Seconds between two reads (at least 1, default 10)",
+            "timeout_s": "Give up a read after this many seconds (the connection is opened "
+            "again on the next read)",
+            "emit": "change = an event only when a value changes (default); every = every "
+            "read is an event, also when nothing changed",
+        },
+    },
+    "NET_MODBUS_WRITE": {
+        "title": "Modbus write",
+        "text": "Writes IN to a holding register or coil of a Modbus TCP device, e.g. the "
+        "set temperature of a heat pump or the power limit of an inverter. A number is "
+        "divided by scale and rounded first (scale 0.1: 21.5 °C is written as 215); a coil "
+        "gets 1 for true or a number not 0. One register uses function 6 (coil: 5), a "
+        "32-bit type or write_multiple function 16 (coil: 15). Check the address in the "
+        "device manual (holding 40001 = address 0) and how often the device may be written: "
+        "some store every write in flash, use min_interval_s. STATUS is the Modbus exception "
+        "code of a refused write. Shares the connection with the other Modbus blocks of the "
+        "same host and port. Writes only when IN changes (mode change) and on a rising edge "
+        "of TRIG, also with the same value (mode trigger: only then). Never waits: the result "
+        "arrives later and becomes OK and STATUS; a failed write shows as block error. The "
+        "last written value is retained: after a restart only a different value is written. "
+        "An unwired IN writes nothing. In a backtest or simulation nothing is written: the "
+        "writes are only recorded. In dev mode the block is blocked (no network).",
+        "ports": {
+            **_NET_PORTS,
+            "IN": "Value to write (number, or bool for a coil)",
+            "OK": "The last write worked",
+            "STATUS": "Modbus exception code of the last write (0 = none; 2 illegal data "
+            "address, 3 illegal data value, 4 device failure)",
+            "host": "Host name or IP address of the device or gateway",
+            "port": "TCP port (Modbus TCP: 502)",
+            "unit": "Unit id (slave id) of the device, often 1; behind a gateway the RS485 "
+            "address of the device",
+            "table": "holding = holding register (function 6/16, 4xxxx), coil = single bit "
+            "(function 5/15, 0xxxx)",
+            "address": "Address of the register or coil, counted from 0 (holding 40001 in the "
+            "manual = 0)",
+            "data_type": "How IN becomes registers: uint16, int16, uint32/int32 (two "
+            "registers), float32 (two registers), bool (1/0). A value out of range is not "
+            "written (block error)",
+            "word_order": "Order of the two registers of a 32-bit value: big = high word first "
+            '(AB CD), little = low word first (CD AB, "word swap")',
+            "scale": "IN is divided by it before writing: 0.1 writes 21.5 as 215",
+            "write_multiple": "Always use function 16 (coil: 15), also for one register; some "
+            "devices accept only that",
+            "timeout_s": "Give up a write after this many seconds",
+        },
+    },
     # -- logic ----------------------------------------------------------------
     "AND": {
         "title": "AND",

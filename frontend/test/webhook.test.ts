@@ -66,16 +66,19 @@ describe("webhook ids", () => {
 
 describe("network receivers", () => {
   it("are inputs, not outputs", () => {
-    for (const type of ["NET_MQTT_IN", "NET_UDP_IN", "NET_WEBHOOK"]) {
+    for (const type of ["NET_MQTT_IN", "NET_UDP_IN", "NET_WEBHOOK", "NET_SSE"]) {
       expect([IN_TYPES.test(type), OUT_TYPES.test(type), NET_IN_TYPES.test(type)]).toEqual([true, false, true]);
     }
-    for (const type of ["NET_MQTT", "NET_UDP", "NET_HTTP", "OUT_REAL"]) {
+    for (const type of ["NET_HTTP_POLL", "NET_MODBUS_READ"]) {
+      expect([IN_TYPES.test(type), OUT_TYPES.test(type), NET_IN_TYPES.test(type)]).toEqual([true, false, false]);
+    }
+    for (const type of ["NET_MQTT", "NET_UDP", "NET_HTTP", "NET_MODBUS_WRITE", "NET_HTTP_POLLX", "OUT_REAL"]) {
       expect([IN_TYPES.test(type), OUT_TYPES.test(type), NET_IN_TYPES.test(type)]).toEqual([false, true, false]);
     }
   });
 
   it("are in the catalog with OUT as message port", () => {
-    for (const type of ["NET_MQTT_IN", "NET_UDP_IN", "NET_WEBHOOK"]) {
+    for (const type of ["NET_MQTT_IN", "NET_UDP_IN", "NET_WEBHOOK", "NET_SSE"]) {
       const e = cat.get(type);
       expect(e?.outputs.OUT).toBe("DATA");
       expect(e?.inputs).toEqual({});
@@ -84,5 +87,6 @@ describe("network receivers", () => {
 
   it("names the trigger of a network message in the event log", () => {
     expect(triggerText("net_in:r1")).toBe("message to r1");
+    expect(triggerText("poll:p1")).toBe("poll of p1");
   });
 });

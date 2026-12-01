@@ -3,7 +3,7 @@ import type { BlockData, PlanData } from "./types";
 
 export const WEBHOOK = "NET_WEBHOOK";
 /** Network receivers: input blocks fed by messages (MQTT, UDP, webhook). */
-export const NET_IN_TYPES = /^NET_(MQTT_IN|UDP_IN|WEBHOOK)$/;
+export const NET_IN_TYPES = /^NET_(MQTT_IN|UDP_IN|WEBHOOK|SSE)$/;
 
 /** Random, hard-to-guess webhook id (32 hex digits, like the server makes one). */
 export function newWebhookId(rand: (bytes: Uint8Array) => Uint8Array = (b) => crypto.getRandomValues(b)): string {

@@ -19,15 +19,23 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from . import net
 from .clock import Clock
 from .types import MAX_VALUE_BYTES, PortType, Value, coerce
 
 #: protocol of each receiver block type
-KINDS = {"NET_MQTT_IN": "mqtt", "NET_UDP_IN": "udp", "NET_WEBHOOK": "webhook"}
+KINDS = {
+    "NET_MQTT_IN": "mqtt",
+    "NET_UDP_IN": "udp",
+    "NET_WEBHOOK": "webhook",
+    "NET_SSE": "sse",
+}
 #: how a payload becomes the message: auto = JSON when it parses, else text
 DECODES = ("auto", "text", "json", "hex")
+#: an event stream is text: no hex
+SSE_DECODES = ("auto", "text", "json")
 WEBHOOK_METHODS = ("POST", "PUT", "GET")
 #: default allow list of NET_UDP_IN: private networks and the host itself
 PRIVATE_NETS = (
@@ -144,6 +152,8 @@ def default_meta(kind: str, params: dict[str, Any]) -> dict[str, Value]:
         return {"TOPIC": str(params.get("topic") or ""), "RETAIN": False}
     if kind == "udp":
         return {"FROM": ""}
+    if kind == "sse":
+        return {"EVENT": "message"}
     return {"QUERY": {}, "METHOD": methods(params)[0] if methods(params) else "POST"}
 
 
@@ -245,6 +255,8 @@ def missing(kind: str, params: dict[str, Any]) -> str | None:
         return None if str(params.get("topic") or "").strip() else "no topic"
     if kind == "udp":
         return None if params.get("port") else "no port"
+    if kind == "sse":
+        return None if str(params.get("url") or "").strip() else "no URL"
     return None if str(params.get("webhook_id") or "").strip() else "no webhook id"
 
 
@@ -254,12 +266,15 @@ def where(kind: str, params: dict[str, Any]) -> str:
         return f"mqtt:{params.get('topic') or ''}"
     if kind == "udp":
         return f"udp://{params.get('bind') or '0.0.0.0'}:{params.get('port') or 0}"
+    if kind == "sse":
+        return net.safe_url(str(params.get("url") or ""))
     return "webhook"
 
 
 def redact(params: dict[str, Any]) -> dict[str, Any]:
-    """Params of a receiver for diagnostics: the webhook id hidden."""
-    out = dict(params)
+    """Params of a receiver for diagnostics: the webhook id, secret header values and URL
+    credentials hidden."""
+    out = net.redact(params)
     if out.get("webhook_id"):
         out["webhook_id"] = net.REDACTED
     return out
@@ -291,8 +306,9 @@ def _number(params: dict[str, Any], key: str, lo: float, hi: float, whole: bool)
 def check_params(kind: str, params: dict[str, Any]) -> list[str]:
     """Wrong settings (an empty topic/port is only a warning, see ``missing``)."""
     errors: list[str] = []
-    if params.get("decode", "auto") not in DECODES:
-        errors.append(f"decode: one of {', '.join(DECODES)}")
+    decodes = SSE_DECODES if kind == "sse" else DECODES
+    if params.get("decode", "auto") not in decodes:
+        errors.append(f"decode: one of {', '.join(decodes)}")
     for key, lo, hi in (("max_bytes", 1, MAX_BYTES), ("rate_per_s", 1, MAX_RATE)):
         if (err := _number(params, key, lo, hi, True)) is not None:
             errors.append(err)
@@ -318,6 +334,8 @@ def check_params(kind: str, params: dict[str, Any]) -> list[str]:
             parse_allow(params.get("allow"))
         except ValueError as err:
             errors.append(str(err))
+    elif kind == "sse":
+        errors.extend(_sse_errors(params))
     else:
         wid = str(params.get("webhook_id") or "").strip()
         if wid and not WEBHOOK_ID.match(wid):
@@ -325,4 +343,23 @@ def check_params(kind: str, params: dict[str, Any]) -> list[str]:
         ms = methods(params)
         if not ms or any(m not in WEBHOOK_METHODS for m in ms):
             errors.append(f"methods: one or more of {', '.join(WEBHOOK_METHODS)}")
+    return errors
+
+
+def _sse_errors(params: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    url = str(params.get("url") or "")
+    if url:
+        try:
+            parts = urlsplit(url)
+            ok = parts.scheme in ("http", "https") and bool(parts.hostname)
+            _ = parts.port
+        except ValueError:
+            ok = False
+        if not ok:
+            errors.append("url: must be http://host/… or https://host/…")
+    if not isinstance(params.get("headers", {}), dict):
+        errors.append("headers: must be a dict of name: value")
+    if any(c in str(params.get("event") or "") for c in "\r\n"):
+        errors.append("event: one line")
     return errors

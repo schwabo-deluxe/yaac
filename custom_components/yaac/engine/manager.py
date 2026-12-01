@@ -17,8 +17,9 @@ from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
+from ..blocks.net_poll import NetPoll
 from ..blocks.refs import RefIn, RefInChannel, RefOut, is_channel
-from . import net, net_in
+from . import net, net_in, net_poll
 from .calendar import wall
 from .clock import Clock
 from .composite import (
@@ -139,6 +140,14 @@ class PlanIO(Protocol):
         ``close()`` when the plan stops or the block's sheet is switched off."""
         ...
 
+    def net_poll(self, kind: str, params: dict[str, Any]) -> net_poll.PollLink:
+        """The link of one poller block (``kind`` http/modbus, the block's params).
+
+        ``poll(done)`` asks once without blocking and ends with ``done(PollResult)``;
+        the manager decides when (``net_poll.Poller``). ``close()`` when the plan stops, the
+        block's sheet is switched off or its params change."""
+        ...
+
 
 class ConflictError(Exception):
     """Plan was saved by someone else since it was loaded (rev mismatch)."""
@@ -170,6 +179,8 @@ class PlanState:
     gates: dict[str, OutputGate] = field(default_factory=dict)
     #: network block id -> its send gate
     net_gates: dict[str, net.NetGate] = field(default_factory=dict)
+    #: poller block id -> its schedule (diagnostics)
+    pollers: dict[str, net_poll.Poller] = field(default_factory=dict)
     unsubs: list[Callable[[], None]] = field(default_factory=list)
     #: block id -> what to undo when the block stops (input subscription, network link, ...);
     #: a sheet switched off stops its blocks alone
@@ -407,6 +418,8 @@ class Manager:
             self._start_net(state, rt, spec.id, block)
         elif isinstance(block, NetIn):
             self._start_listen(state, rt, spec.id, block)
+        elif isinstance(block, NetPoll):
+            self._start_poll(state, rt, spec.id, block)
         elif isinstance(block, RefIn):
             # a channel delivers only new messages, not the last one again
             block.value = (
@@ -1015,6 +1028,69 @@ class Manager:
 
         state.block_unsubs.setdefault(bid, []).append(close)
 
+    # -- pollers -------------------------------------------------------------
+    def _start_poll(self, state: PlanState, rt: Runtime, bid: str, block: NetPoll) -> None:
+        """Link and schedule of a poller block: polls at the start (after ``rt.start()``),
+        every ``interval_s`` and on a rising edge of TRIG; every answer is fed in (trigger
+        ``poll:<id>``). Reading also works in dev mode, an HTTP POST does not."""
+        kind, params = block.kind, dict(block.p)
+        gap = net_poll.missing(kind, params)
+        if gap is None and self.dev_only and not net_poll.dev_allowed(kind, params):
+            gap = net_poll.DEV_BLOCKED
+        if gap is not None:
+            block.fault = gap
+            return
+
+        def done(result: net_poll.PollResult) -> None:
+            if state.runtime is not rt or bid in rt.off:
+                return
+            try:
+                rt.trigger = f"poll:{bid}"
+                rt.set_inputs(bid, [result])
+            except EngineError as err:
+                self._fail(state, err)
+
+        link = self.io.net_poll(kind, params)
+        poller = net_poll.Poller(self.clock, net_poll.interval(kind, params), link, done)
+        block.poll_now = poller.kick
+        state.pollers[bid] = poller
+        poller.start()
+
+        def close() -> None:
+            poller.close()
+            link.close()
+            block.poll_now = None
+            if state.pollers.get(bid) is poller:
+                del state.pollers[bid]
+
+        state.block_unsubs.setdefault(bid, []).append(close)
+
+    def pollers(self) -> list[dict[str, Any]]:
+        """Running poller blocks (diagnostics): plan, block, what they ask (no headers, no URL
+        credentials or query), polls, failures and the last error."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            rt = state.runtime
+            if rt is None:
+                continue
+            for bid, poller in state.pollers.items():
+                block = rt.blocks.get(bid)
+                if not isinstance(block, NetPoll) or bid in rt.off:
+                    continue
+                out.append(
+                    {
+                        "plan": state.id,
+                        "block": bid,
+                        "type": block.kind,
+                        "where": net_poll.where(block.kind, block.p),
+                        "interval_s": poller.interval,
+                        "polls": poller.polls,
+                        "failed": poller.failed,
+                        "error": block.error(),
+                    }
+                )
+        return out
+
     def listeners(self) -> list[dict[str, Any]]:
         """Running receiver blocks (diagnostics): plan, block, what they listen on (no webhook
         id), messages dropped per reason and the listener's problem."""
@@ -1091,6 +1167,14 @@ class Manager:
                 p = {**(cls.params if cls else {}), **spec.params}
                 if (gap := net_in.missing(net_in.KINDS[spec.type], p)) is not None:
                     warnings.append(f"{spec.id}: {gap}")
+            elif spec.type in net_poll.KINDS:
+                kind = net_poll.KINDS[spec.type]
+                cls = get_block_class(spec.type)
+                p = {**(cls.params if cls else {}), **spec.params}
+                if (gap := net_poll.missing(kind, p)) is not None:
+                    warnings.append(f"{spec.id}: {gap}")
+                elif self.dev_only and not net_poll.dev_allowed(kind, p):
+                    warnings.append(f"{spec.id}: {net_poll.DEV_BLOCKED}")
             elif spec.type in net.KINDS:
                 kind = net.KINDS[spec.type]
                 cls = get_block_class(spec.type)

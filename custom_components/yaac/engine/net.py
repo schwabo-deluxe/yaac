@@ -27,6 +27,7 @@ KINDS = {
     "NET_MQTT": "mqtt",
     "NET_WS": "ws",
     "NET_TCP": "tcp",
+    "NET_MODBUS_WRITE": "modbus",
 }
 #: protocols that keep one connection per block (reconnect with backoff)
 PERSISTENT = frozenset({"ws", "tcp"})
@@ -39,6 +40,7 @@ SEND_MODES = ("change", "trigger")
 TEST_TOPIC = "yaac_test/"
 #: header names whose values are hidden in diagnostics
 SECRET_HEADER = re.compile(r"auth|token|key|secret|password|cookie|session", re.IGNORECASE)
+SECRET_QUERY = re.compile(r"auth|token|key|secret|pass|sig|appid|code|session", re.IGNORECASE)
 REDACTED = "**REDACTED**"
 #: most datagrams/messages one value may produce (a list payload)
 MAX_PARTS = 64
@@ -166,11 +168,16 @@ def target(kind: str, params: dict[str, Any]) -> str:
         return safe_url(str(params.get("url") or ""))
     if kind == "mqtt":
         return f"mqtt:{params.get('topic') or ''}"
+    if kind == "modbus":
+        from .modbus import where
+
+        return where(params)
     return f"{kind}://{params.get('host') or ''}:{params.get('port') or 0}"
 
 
 def redact(params: dict[str, Any]) -> dict[str, Any]:
-    """Params of a NET_* block for diagnostics: secret header values and URL credentials hidden."""
+    """Params of a NET_* block for diagnostics: secret header values, URL credentials and
+    secret-looking query values (``?apikey=``, ``?token=``, ``?appid=``) hidden."""
     out = dict(params)
     hdrs = out.get("headers")
     if isinstance(hdrs, dict):
@@ -178,16 +185,19 @@ def redact(params: dict[str, Any]) -> dict[str, Any]:
             k: REDACTED if SECRET_HEADER.search(str(k)) else v for k, v in hdrs.items()
         }
     url = out.get("url")
-    if isinstance(url, str) and "@" in url:
+    if isinstance(url, str) and ("@" in url or "?" in url):
         try:
             parts = urlsplit(url)
+            netloc = parts.netloc
             if parts.username or parts.password:
                 netloc = f"{REDACTED}@{parts.hostname or ''}"
                 if parts.port:
                     netloc += f":{parts.port}"
-                out["url"] = urlunsplit(
-                    (parts.scheme, netloc, parts.path, parts.query, parts.fragment)
-                )
+            query = "&".join(
+                f"{k}={REDACTED}" if sep and SECRET_QUERY.search(k) else f"{k}{sep}{v}"
+                for k, sep, v in (q.partition("=") for q in parts.query.split("&") if q)
+            )
+            out["url"] = urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
         except ValueError:
             out["url"] = REDACTED
     return out
@@ -241,6 +251,10 @@ def check_params(kind: str, params: dict[str, Any]) -> list[str]:
             errors.append("topic: no wildcards (+, #) when publishing")
         if params.get("qos", 0) not in (0, 1, 2):
             errors.append("qos: 0, 1 or 2")
+    if kind == "modbus":
+        from .modbus import check_params as modbus_check
+
+        errors.extend(modbus_check(params, write=True))
     if params.get("mode", "change") not in SEND_MODES:
         errors.append(f"mode: one of {', '.join(SEND_MODES)}")
     for key in ("timeout_s", "wait_reply_s", "min_interval_s"):
@@ -267,3 +281,24 @@ class NetGate:
 
     def close(self) -> None:
         self.gate.close()
+
+
+class Backoff:
+    """Pause before the next connection attempt: ``lo`` after the first failure, doubling up
+    to ``hi``; ``reset`` after a connection worked (``lo``: a new start pause, e.g. the
+    ``retry:`` of an event stream)."""
+
+    def __init__(self, lo: float = BACKOFF_MIN, hi: float = BACKOFF_MAX) -> None:
+        self.lo, self.hi = lo, hi
+        self.delay = lo
+
+    def fail(self) -> float:
+        """The pause now; the next one is twice as long (at most ``hi``, or ``lo`` if larger)."""
+        delay = self.delay
+        self.delay = min(self.delay * 2, max(self.hi, self.lo))
+        return delay
+
+    def reset(self, lo: float | None = None) -> None:
+        if lo is not None:
+            self.lo = lo
+        self.delay = self.lo

@@ -13,6 +13,7 @@ from . import (  # noqa: F401
     math_adv,
     net,
     net_in,
+    net_poll,
     note,
     pid,
     rand,

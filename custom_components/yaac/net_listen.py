@@ -1,4 +1,4 @@
-"""Listeners of the receiver blocks NET_MQTT_IN, NET_UDP_IN, NET_WEBHOOK in HA's event loop.
+"""Listeners of the receivers NET_MQTT_IN, NET_UDP_IN, NET_WEBHOOK, NET_SSE in HA's event loop.
 
 A listener only receives: every raw message goes to the manager's ``deliver`` as
 ``net_in.Incoming``, which checks, decodes and counts it (``engine/net_in.Intake``). Problems of
@@ -16,11 +16,14 @@ import asyncio
 import logging
 from typing import Any
 
+import aiohttp
 from aiohttp import web
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import DOMAIN
-from .engine import net_in
+from .engine import net, net_in
+from .engine.sse import SseParser
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,6 +44,8 @@ def make_listener(
         return MqttListener(hass, params, deliver, status)
     if kind == "udp":
         return UdpListener(hass, params, deliver, status)
+    if kind == "sse":
+        return SseListener(hass, params, deliver, status)
     return WebhookListener(hass, params, deliver, status)
 
 
@@ -257,3 +262,68 @@ class WebhookListener(_Listener):
 
             webhook.async_unregister(self.hass, self.webhook_id)
             self.registered = False
+
+
+# -- Server-Sent Events ---------------------------------------------------------------------
+class SseListener(_Listener):
+    """HTTP(S) event stream (``text/event-stream``): every event (of the name ``event``, empty =
+    all) is a message, EVENT its name. A lost or refused stream reconnects with backoff (1 s,
+    doubling up to 60 s; the server's ``retry:`` is the first pause) and sends the id of the
+    last event as ``Last-Event-ID``. HTTP 204 means the server wants no more connections."""
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        self.parser = SseParser()
+        self.backoff = net.Backoff()
+        self.only = str(self.p.get("event") or "").strip()
+        self.connected = False
+        self._task = self.hass.async_create_background_task(self._run(), "yaac event stream")
+
+    async def _run(self) -> None:
+        session = async_get_clientsession(self.hass)
+        url = str(self.p.get("url") or "")
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=None)
+        while not self.closed:
+            headers = net.headers(self.p)
+            if not any(k.lower() == "accept" for k in headers):
+                headers["Accept"] = "text/event-stream"
+            headers["Cache-Control"] = "no-cache"
+            if self.parser.last_id:
+                headers["Last-Event-ID"] = self.parser.last_id
+            self.parser.reset()
+            error: str | None = None
+            try:
+                async with session.get(url, headers=headers, timeout=timeout) as resp:
+                    if resp.status == 204:
+                        self.status("the server ended the stream (HTTP 204)")
+                        return
+                    if resp.status != 200:
+                        raise ConnectionError(f"HTTP {resp.status} {resp.reason or ''}".strip())
+                    if "text/event-stream" not in resp.headers.get("Content-Type", ""):
+                        raise ConnectionError("the answer is not an event stream")
+                    self.connected = True
+                    self.status(None)
+                    async for chunk in resp.content.iter_any():
+                        for ev in self.parser.feed(chunk):
+                            if not self.only or ev.event == self.only:
+                                data = ev.data.encode()
+                                self.deliver(net_in.Incoming(data, {"EVENT": ev.event}))
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - a lost stream reconnects
+                error = "timeout" if isinstance(err, TimeoutError) else str(err) or repr(err)
+            if self.closed:
+                return
+            if self.connected:  # the stream ran: start again with the shortest pause
+                self.backoff.reset(self.parser.retry_s)
+            self.connected = False
+            delay = self.backoff.fail()
+            if error is not None:
+                self.status(f"{error}; next try in {delay:.0f} s"[:300])
+            await asyncio.sleep(delay)
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        super().close()
+        self._task.cancel()

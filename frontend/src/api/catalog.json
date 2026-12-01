@@ -1835,6 +1835,407 @@
   }
  },
  {
+  "type": "NET_HTTP_POLL",
+  "category": "net",
+  "symbol": "POLL",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Polls an HTTP(S) API; OUT is the answer or the part at ``path``, VALUE as number.",
+  "title": "HTTP poll",
+  "desc": "Asks an HTTP(S) API for a value: at the plan start, every interval_s seconds and on a rising edge of TRIG (one request at a time). OUT is the answer (JSON as data, else text) or, with path, one part of it, e.g. `data.items[0].power`; VALUE is OUT as number (numbers, numeric text, true/false as 1/0), else invalid. With emit change only a new value is an event, with every each answer. A failed request (no answer, timeout, HTTP status not 2xx, path not found) sets OK false and shows as block error; OUT and VALUE keep the last good value. Invalid until the first answer; nothing is polled while the plan is stopped or the sheet is off. In dev mode only GET is allowed (POST is blocked). In a simulation or backtest nothing is polled: hand values, signals and scenarios are OUT.",
+  "port_desc": {
+   "TRIG": "Rising edge polls now (in addition to the interval)",
+   "OUT": "The answer, or its part at path (JSON as data, else text)",
+   "VALUE": "OUT as number (invalid when it is no number)",
+   "OK": "The last poll worked",
+   "STATUS": "HTTP status code of the last poll (0 = no answer)",
+   "url": "URL, `http://` or `https://`; a query string may hold an API key (it is left out in diagnostics and the event log)",
+   "method": "GET (default) or POST with body",
+   "headers": "HTTP headers as a dict name: value, e.g. `{\"Authorization\": \"Bearer …\"}` (hidden in diagnostics)",
+   "body": "Body of a POST: a dict or list is sent as JSON, text as plain text; empty = no body. Not used with GET",
+   "path": "Part of the answer to take: keys with dots, list items with [n] (counted from 0, [-1] = the last), keys with dots or spaces in quotes, e.g. `data.items[0].power` or `[\"sensor.temp\"].value`; empty = the whole answer",
+   "interval_s": "Seconds between two polls (at least 5, default 60)",
+   "timeout_s": "Give up a poll after this many seconds",
+   "emit": "change = an event only when OUT changes (default); every = every answer is an event, also when it is the same"
+  },
+  "i18n": {
+   "de": {
+    "title": "HTTP-Abfrage",
+    "desc": "Fragt eine HTTP(S)-API nach einem Wert: beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG (immer nur eine Anfrage gleichzeitig). OUT ist die Antwort (JSON als Daten, sonst Text) oder, mit path, ein Teil davon, z. B. `data.items[0].power`; VALUE ist OUT als Zahl (Zahlen, Text mit einer Zahl, true/false als 1/0), sonst ungültig. Mit emit change ist nur ein neuer Wert ein Ereignis, mit every jede Antwort. Eine fehlgeschlagene Anfrage (keine Antwort, Zeitüberschreitung, HTTP-Status nicht 2xx, path nicht gefunden) setzt OK auf falsch und zeigt sich als Bausteinfehler; OUT und VALUE behalten den letzten guten Wert. Bis zur ersten Antwort ungültig; solange der Plan gestoppt oder das Blatt aus ist, wird nichts abgefragt. Im Entwicklungsmodus ist nur GET erlaubt (POST ist gesperrt). In einer Simulation oder einem Backtest wird nichts abgefragt: Handwerte, Signale und Szenarien sind OUT.",
+    "port_desc": {
+     "TRIG": "Steigende Flanke fragt sofort ab (zusätzlich zum Intervall)",
+     "OUT": "Die Antwort oder ihr Teil an path (JSON als Daten, sonst Text)",
+     "VALUE": "OUT als Zahl (ungültig, wenn es keine Zahl ist)",
+     "OK": "Die letzte Abfrage hat geklappt",
+     "STATUS": "HTTP-Statuscode der letzten Abfrage (0 = keine Antwort)",
+     "url": "URL, `http://` oder `https://`; ein Query-String darf einen API-Schlüssel enthalten (er fehlt in Diagnose und Ereignisprotokoll)",
+     "method": "GET (Standard) oder POST mit Body",
+     "headers": "HTTP-Header als Dict Name: Wert, z. B. `{\"Authorization\": \"Bearer …\"}` (in der Diagnose verborgen)",
+     "body": "Body eines POST: ein Dict oder eine Liste wird als JSON gesendet, Text als reiner Text; leer = kein Body. Bei GET ohne Wirkung",
+     "path": "Welcher Teil der Antwort: Schlüssel mit Punkten, Listeneinträge mit [n] (ab 0 gezählt, [-1] = der letzte), Schlüssel mit Punkten oder Leerzeichen in Anführungszeichen, z. B. `data.items[0].power` oder `[\"sensor.temp\"].value`; leer = die ganze Antwort",
+     "interval_s": "Sekunden zwischen zwei Abfragen (mindestens 5, Standard 60)",
+     "timeout_s": "Eine Abfrage nach so vielen Sekunden aufgeben",
+     "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede Antwort ist ein Ereignis, auch wenn sie gleich ist"
+    }
+   }
+  },
+  "inputs": {
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OUT": "DATA",
+   "VALUE": "REAL",
+   "OK": "BOOL",
+   "STATUS": "INT"
+  },
+  "params": {
+   "url": "",
+   "method": "GET",
+   "headers": {},
+   "body": {},
+   "path": "",
+   "interval_s": 60.0,
+   "timeout_s": 10.0,
+   "emit": "change"
+  },
+  "input_defaults": {},
+  "meta": {
+   "url": {
+    "desc": "http(s)://host/path"
+   },
+   "method": {
+    "options": [
+     "GET",
+     "POST"
+    ]
+   },
+   "headers": {
+    "kind": "json",
+    "desc": "HTTP headers as name: value"
+   },
+   "body": {
+    "kind": "json",
+    "desc": "POST body, empty = none"
+   },
+   "path": {
+    "desc": "part of the answer, e.g. data.items[0].power"
+   },
+   "interval_s": {
+    "unit": "s",
+    "min": 5.0,
+    "max": 86400
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 300,
+    "desc": "give up after"
+   },
+   "emit": {
+    "options": [
+     "change",
+     "every"
+    ],
+    "desc": "when a poll is an event"
+   }
+  }
+ },
+ {
+  "type": "NET_MODBUS_READ",
+  "category": "net",
+  "symbol": "MB-R",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Reads registers or bits of a Modbus TCP device; OUT is the first value, scaled.",
+  "title": "Modbus read",
+  "desc": "Reads values of a Modbus TCP device (heat pump, inverter, energy meter, battery, wallbox or an RS485 gateway): at the plan start, every interval_s seconds and on a rising edge of TRIG. The device manual lists the registers: e.g. an inverter with the AC power in input register 30775 as int32, or a heat pump with the flow temperature in holding register 40001 as int16 in 0.1 °C. Many manuals count from 1 and add the table number in front (4xxxx = holding, 3xxxx = input, 1xxxx = discrete, 0xxxx = coil): then holding 40001 is address 0, 40002 address 1. If the value looks wrong, try the address one lower or higher. OUT is the first value as number (raw × scale + offset; a coil or discrete input as 1/0), DATA all count values as a list. A failed read (no connection, timeout, Modbus exception) sets OK false, STATUS to the exception code and shows as block error; OUT and DATA keep the last good value. Blocks reading or writing the same host and port share one connection (one request at a time; many devices and gateways allow only one or two). Also reads in dev mode. In a simulation or backtest nothing is read: hand values, signals and scenarios are OUT.",
+  "port_desc": {
+   "TRIG": "Rising edge reads now (in addition to the interval)",
+   "OUT": "First value read, scaled (raw × scale + offset)",
+   "DATA": "All values read as a list, scaled",
+   "OK": "The last read worked",
+   "STATUS": "Modbus exception code of the last read (0 = none; 1 illegal function, 2 illegal data address, 3 illegal data value, 4 device failure, 6 busy, 10/11 gateway problem)",
+   "host": "Host name or IP address of the device or gateway",
+   "port": "TCP port (Modbus TCP: 502)",
+   "unit": "Unit id (slave id) of the device, often 1; behind a gateway the RS485 address of the device; some devices need 0 or 255",
+   "table": "Which table: holding = holding registers (read/write, function 3, 4xxxx); input = input registers (read only, function 4, 3xxxx); coil = coils (single bits read/write, function 1, 0xxxx); discrete = discrete inputs (single bits read only, function 2, 1xxxx)",
+   "address": "Address of the first register or bit, counted from 0 (holding 40001 in the manual = 0)",
+   "count": "Number of values to read (1–125; a 32-bit type uses two registers per value)",
+   "data_type": "How registers become numbers: uint16 (0…65535), int16 (−32768…32767), uint32/int32 (two registers), float32 (two registers, IEEE 754), bool (register not 0). Not used for coils and discrete inputs",
+   "word_order": "Order of the two registers of a 32-bit value: big = high word first (AB CD, most devices), little = low word first (CD AB, \"word swap\"). If a power of 1500 W reads as 98 304 000, switch it",
+   "scale": "Factor for the raw value: 0.1 turns 215 into 21.5 °C, 0.001 Wh into kWh",
+   "offset": "Added after scaling (e.g. −273.15 for Kelvin)",
+   "interval_s": "Seconds between two reads (at least 1, default 10)",
+   "timeout_s": "Give up a read after this many seconds (the connection is opened again on the next read)",
+   "emit": "change = an event only when a value changes (default); every = every read is an event, also when nothing changed"
+  },
+  "i18n": {
+   "de": {
+    "title": "Modbus lesen",
+    "desc": "Liest Werte eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Energiezähler, Batterie, Wallbox oder ein RS485-Gateway): beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. Die Register stehen in der Anleitung des Geräts: z. B. ein Wechselrichter mit der AC-Leistung im Input-Register 30775 als int32, oder eine Wärmepumpe mit der Vorlauftemperatur im Holding-Register 40001 als int16 in 0,1 °C. Viele Anleitungen zählen ab 1 und stellen die Tabellennummer voran (4xxxx = holding, 3xxxx = input, 1xxxx = discrete, 0xxxx = coil): dann ist Holding 40001 die Adresse 0, 40002 die Adresse 1. Sieht der Wert falsch aus, die Adresse um eins kleiner oder größer versuchen. OUT ist der erste Wert als Zahl (Rohwert × scale + offset; eine Coil oder ein Discrete Input als 1/0), DATA alle count Werte als Liste. Ein fehlgeschlagenes Lesen (keine Verbindung, Zeitüberschreitung, Modbus-Exception) setzt OK auf falsch, STATUS auf den Exception-Code und zeigt sich als Bausteinfehler; OUT und DATA behalten den letzten guten Wert. Bausteine, die denselben Host und Port lesen oder schreiben, teilen sich eine Verbindung (immer nur eine Anfrage; viele Geräte und Gateways erlauben nur eine oder zwei). Liest auch im Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts gelesen: Handwerte, Signale und Szenarien sind OUT.",
+    "port_desc": {
+     "TRIG": "Steigende Flanke liest sofort (zusätzlich zum Intervall)",
+     "OUT": "Erster gelesener Wert, skaliert (Rohwert × scale + offset)",
+     "DATA": "Alle gelesenen Werte als Liste, skaliert",
+     "OK": "Das letzte Lesen hat geklappt",
+     "STATUS": "Modbus-Exception-Code des letzten Lesens (0 = keiner; 1 unzulässige Funktion, 2 unzulässige Datenadresse, 3 unzulässiger Datenwert, 4 Gerätefehler, 6 beschäftigt, 10/11 Gateway-Problem)",
+     "host": "Hostname oder IP-Adresse des Geräts oder Gateways",
+     "port": "TCP-Port (Modbus TCP: 502)",
+     "unit": "Unit-Id (Slave-Id) des Geräts, oft 1; hinter einem Gateway die RS485-Adresse des Geräts; manche Geräte brauchen 0 oder 255",
+     "table": "Welche Tabelle: holding = Holding-Register (lesen/schreiben, Funktion 3, 4xxxx); input = Input-Register (nur lesen, Funktion 4, 3xxxx); coil = Coils (einzelne Bits lesen/schreiben, Funktion 1, 0xxxx); discrete = Discrete Inputs (einzelne Bits nur lesen, Funktion 2, 1xxxx)",
+     "address": "Adresse des ersten Registers oder Bits, ab 0 gezählt (Holding 40001 in der Anleitung = 0)",
+     "count": "Anzahl der zu lesenden Werte (1–125; ein 32-Bit-Typ belegt zwei Register pro Wert)",
+     "data_type": "Wie Register zu Zahlen werden: uint16 (0…65535), int16 (−32768…32767), uint32/int32 (zwei Register), float32 (zwei Register, IEEE 754), bool (Register nicht 0). Bei Coils und Discrete Inputs ohne Wirkung",
+     "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes Wort zuerst (AB CD, die meisten Geräte), little = unteres Wort zuerst (CD AB, „Word Swap“). Liest sich eine Leistung von 1500 W als 98 304 000, umstellen",
+     "scale": "Faktor für den Rohwert: 0,1 macht aus 215 21,5 °C, 0,001 aus Wh kWh",
+     "offset": "Wird nach dem Skalieren addiert (z. B. −273,15 für Kelvin)",
+     "interval_s": "Sekunden zwischen zwei Lesevorgängen (mindestens 1, Standard 10)",
+     "timeout_s": "Ein Lesen nach so vielen Sekunden aufgeben (die Verbindung wird beim nächsten Lesen neu aufgebaut)",
+     "emit": "change = nur ein Ereignis, wenn sich ein Wert ändert (Standard); every = jedes Lesen ist ein Ereignis, auch ohne Änderung"
+    }
+   }
+  },
+  "inputs": {
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "DATA": "DATA",
+   "OK": "BOOL",
+   "STATUS": "INT"
+  },
+  "params": {
+   "host": "",
+   "port": 502,
+   "unit": 1,
+   "table": "holding",
+   "address": 0,
+   "count": 1,
+   "data_type": "uint16",
+   "word_order": "big",
+   "scale": 1.0,
+   "offset": 0.0,
+   "interval_s": 10.0,
+   "timeout_s": 3.0,
+   "emit": "change"
+  },
+  "input_defaults": {},
+  "meta": {
+   "host": {
+    "desc": "host name or IP address"
+   },
+   "port": {
+    "min": 1,
+    "max": 65535,
+    "desc": "TCP port"
+   },
+   "unit": {
+    "min": 0,
+    "max": 255,
+    "desc": "unit id (slave id)"
+   },
+   "table": {
+    "options": [
+     "coil",
+     "discrete",
+     "holding",
+     "input"
+    ]
+   },
+   "address": {
+    "min": 0,
+    "max": 65535,
+    "desc": "first register, counted from 0"
+   },
+   "count": {
+    "min": 1,
+    "max": 125,
+    "desc": "number of values"
+   },
+   "data_type": {
+    "options": [
+     "uint16",
+     "int16",
+     "uint32",
+     "int32",
+     "float32",
+     "bool"
+    ]
+   },
+   "word_order": {
+    "options": [
+     "big",
+     "little"
+    ]
+   },
+   "scale": {
+    "desc": "factor"
+   },
+   "offset": {
+    "desc": "added after scaling"
+   },
+   "interval_s": {
+    "unit": "s",
+    "min": 1.0,
+    "max": 86400
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 60,
+    "desc": "give up after"
+   },
+   "emit": {
+    "options": [
+     "change",
+     "every"
+    ],
+    "desc": "when a poll is an event"
+   }
+  }
+ },
+ {
+  "type": "NET_MODBUS_WRITE",
+  "category": "net",
+  "symbol": "MB-W",
+  "color": "#009688",
+  "retain": true,
+  "doc": "Writes IN (number or bool) to a coil or holding register of a Modbus TCP device.",
+  "title": "Modbus write",
+  "desc": "Writes IN to a holding register or coil of a Modbus TCP device, e.g. the set temperature of a heat pump or the power limit of an inverter. A number is divided by scale and rounded first (scale 0.1: 21.5 °C is written as 215); a coil gets 1 for true or a number not 0. One register uses function 6 (coil: 5), a 32-bit type or write_multiple function 16 (coil: 15). Check the address in the device manual (holding 40001 = address 0) and how often the device may be written: some store every write in flash, use min_interval_s. STATUS is the Modbus exception code of a refused write. Shares the connection with the other Modbus blocks of the same host and port. Writes only when IN changes (mode change) and on a rising edge of TRIG, also with the same value (mode trigger: only then). Never waits: the result arrives later and becomes OK and STATUS; a failed write shows as block error. The last written value is retained: after a restart only a different value is written. An unwired IN writes nothing. In a backtest or simulation nothing is written: the writes are only recorded. In dev mode the block is blocked (no network).",
+  "port_desc": {
+   "IN": "Value to write (number, or bool for a coil)",
+   "TRIG": "Rising edge sends IN again, also unchanged",
+   "OK": "The last write worked",
+   "STATUS": "Modbus exception code of the last write (0 = none; 2 illegal data address, 3 illegal data value, 4 device failure)",
+   "host": "Host name or IP address of the device or gateway",
+   "port": "TCP port (Modbus TCP: 502)",
+   "unit": "Unit id (slave id) of the device, often 1; behind a gateway the RS485 address of the device",
+   "table": "holding = holding register (function 6/16, 4xxxx), coil = single bit (function 5/15, 0xxxx)",
+   "address": "Address of the register or coil, counted from 0 (holding 40001 in the manual = 0)",
+   "data_type": "How IN becomes registers: uint16, int16, uint32/int32 (two registers), float32 (two registers), bool (1/0). A value out of range is not written (block error)",
+   "word_order": "Order of the two registers of a 32-bit value: big = high word first (AB CD), little = low word first (CD AB, \"word swap\")",
+   "scale": "IN is divided by it before writing: 0.1 writes 21.5 as 215",
+   "write_multiple": "Always use function 16 (coil: 15), also for one register; some devices accept only that",
+   "timeout_s": "Give up a write after this many seconds",
+   "mode": "change = send every change of IN, trigger = send only on a rising edge of TRIG",
+   "min_interval_s": "Minimum time between two sends in seconds (a newer value waits)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Modbus schreiben",
+    "desc": "Schreibt IN in ein Holding-Register oder eine Coil eines Modbus-TCP-Geräts, z. B. die Solltemperatur einer Wärmepumpe oder die Leistungsgrenze eines Wechselrichters. Eine Zahl wird zuerst durch scale geteilt und gerundet (scale 0,1: 21,5 °C wird als 215 geschrieben); eine Coil bekommt 1 für wahr oder eine Zahl ungleich 0. Ein Register nutzt Funktion 6 (Coil: 5), ein 32-Bit-Typ oder write_multiple Funktion 16 (Coil: 15). Die Adresse in der Anleitung des Geräts prüfen (Holding 40001 = Adresse 0) und wie oft das Gerät beschrieben werden darf: manche speichern jeden Schreibvorgang im Flash, dafür min_interval_s nutzen. STATUS ist der Modbus-Exception-Code eines abgewiesenen Schreibens. Teilt die Verbindung mit den anderen Modbus-Bausteinen desselben Hosts und Ports. Schreibt nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: das Ergebnis kommt später und wird zu OK und STATUS; ein fehlgeschlagenes Schreiben zeigt sich als Bausteinfehler. Der zuletzt geschriebene Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert geschrieben. Ein unverbundenes IN schreibt nichts. Im Backtest und in der Simulation wird nichts geschrieben: die Schreibvorgänge werden nur aufgezeichnet. Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+    "port_desc": {
+     "IN": "Zu schreibender Wert (Zahl, oder bool für eine Coil)",
+     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
+     "OK": "Das letzte Schreiben hat geklappt",
+     "STATUS": "Modbus-Exception-Code des letzten Schreibens (0 = keiner; 2 unzulässige Datenadresse, 3 unzulässiger Datenwert, 4 Gerätefehler)",
+     "host": "Hostname oder IP-Adresse des Geräts oder Gateways",
+     "port": "TCP-Port (Modbus TCP: 502)",
+     "unit": "Unit-Id (Slave-Id) des Geräts, oft 1; hinter einem Gateway die RS485-Adresse des Geräts",
+     "table": "holding = Holding-Register (Funktion 6/16, 4xxxx), coil = einzelnes Bit (Funktion 5/15, 0xxxx)",
+     "address": "Adresse des Registers oder der Coil, ab 0 gezählt (Holding 40001 in der Anleitung = 0)",
+     "data_type": "Wie IN zu Registern wird: uint16, int16, uint32/int32 (zwei Register), float32 (zwei Register), bool (1/0). Ein Wert außerhalb des Bereichs wird nicht geschrieben (Bausteinfehler)",
+     "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes Wort zuerst (AB CD), little = unteres Wort zuerst (CD AB, „Word Swap“)",
+     "scale": "IN wird vor dem Schreiben dadurch geteilt: 0,1 schreibt 21,5 als 215",
+     "write_multiple": "Immer Funktion 16 (Coil: 15) nutzen, auch für ein Register; manche Geräte nehmen nur das an",
+     "timeout_s": "Ein Schreiben nach so vielen Sekunden aufgeben",
+     "mode": "change = jede Änderung von IN senden, trigger = nur bei steigender Flanke von TRIG senden",
+     "min_interval_s": "Mindestabstand zwischen zwei Sendungen in Sekunden (ein neuerer Wert wartet)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL",
+   "TRIG": "BOOL"
+  },
+  "outputs": {
+   "OK": "BOOL",
+   "STATUS": "INT"
+  },
+  "params": {
+   "host": "",
+   "port": 502,
+   "unit": 1,
+   "table": "holding",
+   "address": 0,
+   "data_type": "uint16",
+   "word_order": "big",
+   "scale": 1.0,
+   "write_multiple": false,
+   "timeout_s": 3.0,
+   "mode": "change",
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "host": {
+    "desc": "host name or IP address"
+   },
+   "port": {
+    "min": 1,
+    "max": 65535,
+    "desc": "TCP port"
+   },
+   "unit": {
+    "min": 0,
+    "max": 255,
+    "desc": "unit id (slave id)"
+   },
+   "table": {
+    "options": [
+     "coil",
+     "holding"
+    ]
+   },
+   "address": {
+    "min": 0,
+    "max": 65535,
+    "desc": "register or coil, counted from 0"
+   },
+   "data_type": {
+    "options": [
+     "uint16",
+     "int16",
+     "uint32",
+     "int32",
+     "float32",
+     "bool"
+    ]
+   },
+   "word_order": {
+    "options": [
+     "big",
+     "little"
+    ]
+   },
+   "scale": {
+    "desc": "IN is divided by it before writing"
+   },
+   "write_multiple": {
+    "desc": "always function 15/16"
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": 0.1,
+    "max": 60,
+    "desc": "give up after"
+   },
+   "mode": {
+    "options": [
+     "change",
+     "trigger"
+    ],
+    "desc": "change = send every change of IN"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between two sends"
+   }
+  }
+ },
+ {
   "type": "NET_MQTT",
   "category": "net",
   "symbol": "MQTT",
@@ -2000,6 +2401,119 @@
      "hex"
     ],
     "desc": "how the payload becomes OUT"
+   },
+   "max_bytes": {
+    "unit": "B",
+    "min": 1,
+    "max": 16384,
+    "desc": "largest payload"
+   },
+   "rate_per_s": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most messages per second"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
+   }
+  }
+ },
+ {
+  "type": "NET_SSE",
+  "category": "net",
+  "symbol": "SSE",
+  "color": "#009688",
+  "retain": false,
+  "doc": "Server-Sent Events client: one HTTP(S) event stream, every event is a message.",
+  "title": "Event stream receive (SSE)",
+  "desc": "Keeps one HTTP(S) connection to a Server-Sent Events stream (`text/event-stream`) while the plan runs, e.g. the live data of a charger, an inverter gateway or a cloud API. Every event (or only events of one name) is a message: OUT is its data, EVENT its name. A lost or refused stream reconnects with a growing pause (1 s doubling up to 60 s; a `retry:` of the server sets the first pause) and sends the id of the last event as `Last-Event-ID`, so the server can resend what was missed. HTTP 204 ends the stream for good (block error). Every message is an event on OUT (the blocks wired to it run again even when it equals the one before); the mode decides what happens with messages that arrive at once or while the block is busy (gap_s), like a message channel input. Payload size and messages per second are limited; dropped messages are counted on DROPPED. Invalid until the first message; nothing is received while the plan is stopped or the sheet is off. Also listens in dev mode. In a simulation or backtest nothing is received: hand values, signals and scenarios are the messages.",
+  "port_desc": {
+   "OUT": "Data of the event delivered last: JSON as data, else text (see decode)",
+   "EVENT": "Name of the event (`message` when the server gives none)",
+   "DROPPED": "Messages dropped since the start (sender not allowed, too large, rate limit, cannot be decoded)",
+   "url": "URL of the event stream, `http://` or `https://`",
+   "headers": "HTTP headers as a dict name: value, e.g. `{\"Authorization\": \"Bearer …\"}` (hidden in diagnostics)",
+   "event": "Only take events of this name (e.g. `power`), empty = all events",
+   "decode": "How the data becomes OUT: auto = JSON if it parses, else text; text = always text; json = only JSON, anything else is dropped",
+   "max_bytes": "Largest event data in bytes (larger events are dropped and counted)",
+   "rate_per_s": "Most messages per second (more are dropped and counted)",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ereignisstrom empfangen (SSE)",
+    "desc": "Hält eine HTTP(S)-Verbindung zu einem Server-Sent-Events-Strom (`text/event-stream`), solange der Plan läuft, z. B. die Live-Daten einer Wallbox, eines Wechselrichter-Gateways oder einer Cloud-API. Jedes Ereignis (oder nur Ereignisse eines Namens) ist eine Nachricht: OUT sind seine Daten, EVENT sein Name. Ein abgerissener oder abgewiesener Strom verbindet sich mit wachsender Pause neu (1 s, verdoppelt bis 60 s; ein `retry:` des Servers legt die erste Pause fest) und schickt die Id des letzten Ereignisses als `Last-Event-ID` mit, damit der Server Verpasstes nachliefern kann. HTTP 204 beendet den Strom endgültig (Bausteinfehler). Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: Handwerte, Signale und Szenarien sind die Nachrichten.",
+    "port_desc": {
+     "OUT": "Daten des zuletzt gelieferten Ereignisses: JSON als Daten, sonst Text (siehe decode)",
+     "EVENT": "Name des Ereignisses (`message`, wenn der Server keinen angibt)",
+     "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, Ratengrenze, nicht dekodierbar)",
+     "url": "URL des Ereignisstroms, `http://` oder `https://`",
+     "headers": "HTTP-Header als Dict Name: Wert, z. B. `{\"Authorization\": \"Bearer …\"}` (in der Diagnose verborgen)",
+     "event": "Nur Ereignisse dieses Namens annehmen (z. B. `power`), leer = alle",
+     "decode": "Wie die Daten zu OUT werden: auto = JSON, wenn es sich parsen lässt, sonst Text; text = immer Text; json = nur JSON, alles andere wird verworfen",
+     "max_bytes": "Größte Ereignisdaten in Bytes (größere Ereignisse werden verworfen und gezählt)",
+     "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA",
+   "EVENT": "TEXT",
+   "DROPPED": "INT"
+  },
+  "params": {
+   "url": "",
+   "headers": {},
+   "event": "",
+   "decode": "auto",
+   "max_bytes": 8192,
+   "rate_per_s": 20,
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
+  },
+  "input_defaults": {},
+  "meta": {
+   "url": {
+    "desc": "http(s)://host/path of the event stream"
+   },
+   "headers": {
+    "kind": "json",
+    "desc": "HTTP headers as name: value"
+   },
+   "event": {
+    "desc": "only events of this name, empty = all"
+   },
+   "decode": {
+    "options": [
+     "auto",
+     "text",
+     "json"
+    ],
+    "desc": "how the data becomes OUT"
    },
    "max_bytes": {
     "unit": "B",

@@ -148,6 +148,10 @@ def test_redact_hides_secrets() -> None:
     }
     assert "pw" not in r["url"] and "user" not in r["url"] and r["url"].endswith("h.example/p")
     assert p["headers"]["Authorization"] == "Bearer x"  # input untouched
+    q = net.redact({"url": "https://h.example/w?q=Berlin&appid=SECRET&apiKey=K2&flag"})
+    assert (
+        q["url"] == f"https://h.example/w?q=Berlin&appid={net.REDACTED}&apiKey={net.REDACTED}&flag"
+    )
 
 
 def test_check_params() -> None:
