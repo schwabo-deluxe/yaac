@@ -32,7 +32,7 @@ import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
-import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refLinks, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefRename } from "./model/sheets";
+import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refMenu, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefMenuEntry, type RefRename } from "./model/sheets";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
@@ -174,6 +174,8 @@ export class YaacPanel extends LitElement {
   @state() private dropSheet = "";
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
   @state() private navCtx: { x: number; y: number; target: NavTarget } | null = null;
+  /** jump menu of a reference with several senders or targets */
+  @state() private refCtx: { x: number; y: number; entries: RefMenuEntry[] } | null = null;
   @state() private renaming: { kind: "plan" | "group"; key: string } | null = null;
   @state() private dragPlan = "";
   /** HA log (system_log) and whether its popover is open. */
@@ -382,6 +384,8 @@ export class YaacPanel extends LitElement {
       .ctxmenu button[disabled] { opacity: 0.4; cursor: default; }
       .ctxmenu button.danger { color: var(--yaac-error); }
       .ctxmenu hr { border: 0; border-top: 1px solid var(--yaac-border); margin: 4px 6px; }
+      .ctxmenu .ctxhead { padding: 5px 12px 3px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+      .ctxmenu button.cur { font-weight: 600; }
       .nav .sheet { padding: 3px 8px 3px 26px; border-radius: 6px; cursor: pointer; color: var(--yaac-muted); }
       .nav .sheet:hover { background: var(--yaac-surface-2); }
       .nav .sheet.on { color: var(--yaac-accent); font-weight: 600; }
@@ -777,15 +781,51 @@ export class YaacPanel extends LitElement {
     }
   }
 
-  /** Click on a reference target label: open the counterpart (another sheet or plan). */
-  private async jumpRef(id: string): Promise<void> {
+  /** Click on a reference target label: open the counterpart (another sheet or plan); with
+   * several senders or targets a menu at the click position lists them all. */
+  private async jumpRef(id: string, x?: number, y?: number): Promise<void> {
     const ed = this.editor;
-    const link = ed && refLinks(ed.refs, ed.model.plan).get(id);
-    const tgt = link?.targets[0];
-    if (!ed || !tgt) return this.notify(t("No counterpart for this reference"), "error");
+    const entries = ed ? refMenu(ed.refs, ed.model.plan, id) : [];
+    if (!ed || !entries.length) return this.notify(t("No counterpart for this reference"), "error");
+    if (entries.length > 1) {
+      // stays on screen on a phone (about 260 px wide, 32 px per item); updated() clamps exactly
+      const cx = x ?? window.innerWidth / 2;
+      const cy = y ?? window.innerHeight / 3;
+      const h = (entries.length + 1) * 32 + 20;
+      this.refCtx = {
+        x: Math.max(4, Math.min(cx, window.innerWidth - 264)),
+        y: cy + h > this.viewBottom() - 8 ? Math.max(8, cy - h) : cy,
+        entries,
+      };
+      return;
+    }
+    await this.jumpTo(entries[0]);
+  }
+
+  private async jumpTo(tgt: RefMenuEntry): Promise<void> {
+    this.refCtx = null;
+    const ed = this.editor;
+    if (!ed) return;
     if (tgt.plan_id !== ed.model.plan.id && ed.history.dirty && !this.live)
       return this.notify(t("Unsaved changes: save first"), "error");
     await this.gotoSheet(tgt.plan_id, tgt.sheet, tgt.block_id);
+  }
+
+  private renderRefMenu() {
+    const m = this.refCtx;
+    if (!m) return "";
+    const close = (e: Event) => {
+      e.preventDefault();
+      this.refCtx = null;
+    };
+    return html`<div class="ctxback" @pointerdown=${close} @contextmenu=${close}></div>
+      <div class="ctxmenu" role="menu" aria-label=${t("Jump to")} style="left:${m.x}px;top:${m.y}px"
+        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
+        <div class="ctxhead">${t("Jump to")}</div>
+        ${m.entries.map(
+          (i) => html`<button role="menuitem" class=${i.current ? "cur" : ""} @click=${() => void this.jumpTo(i)}>${i.label}</button>`,
+        )}
+      </div>`;
   }
 
   private setEditor(ed: Editor): void {
@@ -2011,7 +2051,9 @@ export class YaacPanel extends LitElement {
       input?.focus();
       input?.select();
     }
-    if (!changed.has("navCtx" as keyof YaacPanel) || !this.navCtx) return;
+    const nav = changed.has("navCtx" as keyof YaacPanel) && this.navCtx;
+    const ref = changed.has("refCtx" as keyof YaacPanel) && this.refCtx;
+    if (!nav && !ref) return;
     const menu = this.renderRoot.querySelector<HTMLElement>(".ctxmenu");
     if (!menu) return;
     const r = menu.getBoundingClientRect();
@@ -2638,7 +2680,7 @@ export class YaacPanel extends LitElement {
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
         @yaac-arrange=${() => this.arrange()}
-        @yaac-ref-jump=${(e: CustomEvent<{ id: string }>) => this.jumpRef(e.detail.id)}
+        @yaac-ref-jump=${(e: CustomEvent<{ id: string; x?: number; y?: number }>) => this.jumpRef(e.detail.id, e.detail.x, e.detail.y)}
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
@@ -2680,7 +2722,7 @@ export class YaacPanel extends LitElement {
           ? html`<div class="scrim" @click=${() => (this.navDrawer = this.libDrawer = false)}></div>`
           : ""}
         ${drawers && this.navDrawer ? this.renderNav(true) : ""}
-        ${this.renderDialog()}${this.renderNavMenu()}${this.renderToolMenu()}
+        ${this.renderDialog()}${this.renderNavMenu()}${this.renderRefMenu()}${this.renderToolMenu()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;
   }

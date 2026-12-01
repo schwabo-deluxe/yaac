@@ -184,6 +184,35 @@ export function refLinks(refs: RefInfo[], p: PlanData): Map<string, RefLink> {
   return out;
 }
 
+/** One counterpart in the jump menu of a reference block with several senders or targets. */
+export interface RefMenuEntry {
+  /** "plan / sheet / block" */
+  label: string;
+  plan_id: string;
+  sheet: string;
+  block_id: string;
+  /** the counterpart is in the open plan */
+  current: boolean;
+}
+
+/**
+ * Counterparts of the reference block ``blockId`` of ``p`` for its jump menu: those in the open
+ * plan first, then by plan, sheet and block name.
+ */
+export function refMenu(refs: RefInfo[], p: PlanData, blockId: string): RefMenuEntry[] {
+  const link = refLinks(refs, p).get(blockId);
+  if (!link) return [];
+  const entries = link.targets.map((r) => ({
+    label: `${r.plan_name || r.plan_id} / ${r.sheet_name || r.sheet} / ${r.block_id}`,
+    plan_id: r.plan_id,
+    sheet: r.sheet,
+    block_id: r.block_id,
+    current: r.plan_id === p.id,
+  }));
+  const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  return entries.sort((a, b) => Number(b.current) - Number(a.current) || cmp(a.label, b.label));
+}
+
 /** Rename of a linked page reference input (``plan_id`` may be another plan). */
 export interface RefRename {
   plan_id: string;

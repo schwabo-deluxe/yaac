@@ -184,6 +184,9 @@ class Runtime:
         self.measure = True
         #: block executions since the start (simulation budget)
         self.executions = 0
+        #: called after each evaluation that was not started from within another one (the
+        #: manager delivers the page reference messages of a computation then, all at once)
+        self.on_idle: Callable[[], None] | None = None
         self._build()
 
     def _build(self) -> None:
@@ -244,6 +247,11 @@ class Runtime:
         }
         #: blocks a cycle runs; pure blocks run only when an input changed
         self._cycle_set = {bid for bid in order if not type(self.blocks[bid]).pure}
+        #: blocks that deliver events (messages): ``Block.events``
+        self._eventful = {bid for bid in order if type(self.blocks[bid]).events}
+        #: output blocks that get an event (a message equal to the one before) in this run:
+        #: they send their unchanged value again (a channel output forwards every message)
+        self._kicked: set[str] = set()
 
     # -- public API -------------------------------------------------------
     @property
@@ -353,10 +361,16 @@ class Runtime:
 
     def set_input(self, block_id: str, value: Any) -> None:
         """Feed an external value (None = unavailable) into an IN block."""
+        self.set_inputs(block_id, [value])
+
+    def set_inputs(self, block_id: str, values: list[Any]) -> None:
+        """Feed several values that arrive at once (messages of one delivery) into an IN block,
+        then compute once; the block decides what it makes of them (a channel receiver queues)."""
         block = self.blocks[block_id]
         if not isinstance(block, _In):
             raise EngineError(f"{block_id!r} is not an input block")
-        block.accept(value)
+        for value in values:
+            block.accept(value)
         if not self.cycle_mode:  # cycle mode samples inputs at the next cycle
             self._run({block_id})
 
@@ -407,7 +421,7 @@ class Runtime:
             timers.pop(bid, None)
             if bid in self.off:
                 return
-            self.trigger = trigger
+            self.trigger = self.blocks[bid].wake_trigger() or trigger
             self._guarded({bid})
 
         def schedule(seconds: float) -> None:
@@ -547,8 +561,13 @@ class Runtime:
             self.status[bid] = "error"
             self.errors[bid] = soft
         if cls.is_output and bid not in self._unwired:
-            # network blocks: a rising edge of TRIG (``kick``) sends an unchanged value again
-            self._emit_output(bid, inp["IN"], bool(getattr(block, "kick", False)))
+            # network blocks: a rising edge of TRIG (``kick``) sends an unchanged value again,
+            # so does a message delivered again to IN
+            kick = bool(getattr(block, "kick", False))
+            if self._kicked and bid in self._kicked:
+                self._kicked.discard(bid)
+                kick = True
+            self._emit_output(bid, inp["IN"], kick)
         return out
 
     # -- sheets switched off / on ---------------------------------------------
@@ -724,8 +743,17 @@ class Runtime:
                 self._pending = set()
         finally:
             self._running = False
+            if self._kicked:
+                self._kicked.clear()
             if self.measure:
                 self.load.add(time.perf_counter() - t_start)
+        if self.on_idle is not None:
+            self.on_idle()
+
+    @property
+    def running(self) -> bool:
+        """An evaluation is in progress (a value fed now is handled at its end)."""
+        return self._running
 
     def _wave(self, dirty: set[str]) -> set[str]:
         """Execute the dirty blocks and the blocks downstream of changed values in
@@ -733,6 +761,7 @@ class Runtime:
         delayed_updates: dict[tuple[str, str], Value] = {}
         next_dirty: set[str] = set()
         values, changed, rank, off = self.values, self.changed, self.rank, self.off
+        eventful = self._eventful
         if len(dirty) == len(self.order):  # every block: plain topological order
             heap: list[tuple[int, str]] = []
             queued = dirty
@@ -751,9 +780,21 @@ class Runtime:
             if bid in off:
                 continue  # switched-off sheet: does not run
             out = self._execute(bid)
+            fired = bid in eventful and self.blocks[bid].fired
             for port, key, consumers in self._outs[bid]:
                 value = out[port]
                 if values.get(key, _UNSET) == value:
+                    if not fired or key in self._forces or key in self._hand:
+                        continue
+                    # the same message again: an event for the blocks wired to it
+                    for dst, _dst_port, delay in consumers:
+                        if delay or dst in off:
+                            continue  # feedback follows values only
+                        if type(self.blocks[dst]).is_output:
+                            self._kicked.add(dst)
+                        if dst not in queued:
+                            queued.add(dst)
+                            heapq.heappush(heap, (rank[dst], dst))
                     continue
                 values[key] = value
                 if changed is not None:

@@ -3192,18 +3192,24 @@
   "retain": false,
   "doc": "",
   "title": "Message channel in (data)",
-  "desc": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+  "desc": "Delivers the messages sent to this channel by any message channel output of the same name, on any sheet and in any plan. Invalid until the first message after the plan start. The mode decides what happens with messages that arrive at the same time or while the input is still busy with the previous one (busy time gap_s): latest keeps only the newest, fifo and pipeline deliver every message one after the other, first and last_pending drop messages while busy. Every delivered message is an event: the blocks wired to OUT run again even when it equals the one before. Waiting messages are not kept: they are dropped when the plan stops or the sheet is switched off, and nothing arrives while it is stopped or off.",
   "port_desc": {
-   "OUT": "Latest message",
-   "name": "Name of the channel"
+   "OUT": "Message delivered last",
+   "name": "Name of the channel",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
   },
   "i18n": {
    "de": {
     "title": "Nachrichtenkanal Eingang (Daten)",
-    "desc": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+    "desc": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
     "port_desc": {
-     "OUT": "Letzte Nachricht",
-     "name": "Name des Kanals"
+     "OUT": "Zuletzt gelieferte Nachricht",
+     "name": "Name des Kanals",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
     }
    }
   },
@@ -3212,13 +3218,36 @@
    "OUT": "DATA"
   },
   "params": {
-   "name": ""
+   "name": "",
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
   },
   "input_defaults": {},
   "meta": {
    "name": {
     "kind": "ref",
-    "desc": "reference name, unique across all plans"
+    "desc": "channel name"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
    }
   }
  },
@@ -3268,18 +3297,24 @@
   "retain": false,
   "doc": "",
   "title": "Message channel in (text)",
-  "desc": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
+  "desc": "Delivers the messages sent to this channel by any message channel output of the same name, on any sheet and in any plan. Invalid until the first message after the plan start. The mode decides what happens with messages that arrive at the same time or while the input is still busy with the previous one (busy time gap_s): latest keeps only the newest, fifo and pipeline deliver every message one after the other, first and last_pending drop messages while busy. Every delivered message is an event: the blocks wired to OUT run again even when it equals the one before. Waiting messages are not kept: they are dropped when the plan stops or the sheet is switched off, and nothing arrives while it is stopped or off.",
   "port_desc": {
-   "OUT": "Latest message",
-   "name": "Name of the channel"
+   "OUT": "Message delivered last",
+   "name": "Name of the channel",
+   "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+   "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+   "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again"
   },
   "i18n": {
    "de": {
     "title": "Nachrichtenkanal Eingang (Text)",
-    "desc": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
+    "desc": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
     "port_desc": {
-     "OUT": "Letzte Nachricht",
-     "name": "Name des Kanals"
+     "OUT": "Zuletzt gelieferte Nachricht",
+     "name": "Name des Kanals",
+     "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+     "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+     "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist"
     }
    }
   },
@@ -3288,13 +3323,36 @@
    "OUT": "TEXT"
   },
   "params": {
-   "name": ""
+   "name": "",
+   "mode": "latest",
+   "gap_s": 0.0,
+   "max_queue": 20
   },
   "input_defaults": {},
   "meta": {
    "name": {
     "kind": "ref",
-    "desc": "reference name, unique across all plans"
+    "desc": "channel name"
+   },
+   "mode": {
+    "options": [
+     "latest",
+     "fifo",
+     "pipeline",
+     "first",
+     "last_pending"
+    ],
+    "desc": "what happens with messages at once"
+   },
+   "gap_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "busy time after each message"
+   },
+   "max_queue": {
+    "min": 1,
+    "max": 1000,
+    "desc": "most waiting messages"
    }
   }
  },
@@ -3344,7 +3402,7 @@
   "retain": false,
   "doc": "",
   "title": "Message channel out (data)",
-  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers.",
   "port_desc": {
    "IN": "Message",
    "name": "Name of the channel"
@@ -3352,7 +3410,7 @@
   "i18n": {
    "de": {
     "title": "Nachrichtenkanal Ausgang (Daten)",
-    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
     "port_desc": {
      "IN": "Nachricht",
      "name": "Name des Kanals"
@@ -3420,7 +3478,7 @@
   "retain": false,
   "doc": "",
   "title": "Message channel out (text)",
-  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+  "desc": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers.",
   "port_desc": {
    "IN": "Message",
    "name": "Name of the channel"
@@ -3428,7 +3486,7 @@
   "i18n": {
    "de": {
     "title": "Nachrichtenkanal Ausgang (Text)",
-    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+    "desc": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
     "port_desc": {
      "IN": "Nachricht",
      "name": "Name des Kanals"

@@ -134,23 +134,35 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_TEXT": {
         "title": "Nachrichtenkanal Ausgang (Text)",
-        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
         "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
     },
     "REF_OUT_DATA": {
         "title": "Nachrichtenkanal Ausgang (Daten)",
-        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander kommt einmal an.",
+        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
         "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
     },
     "REF_IN_TEXT": {
         "title": "Nachrichtenkanal Eingang (Text)",
-        "text": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
-        "ports": {"OUT": "Letzte Nachricht", "name": "Name des Kanals"},
+        "text": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
+        "ports": {
+            "OUT": "Zuletzt gelieferte Nachricht",
+            "name": "Name des Kanals",
+            "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+        },
     },
     "REF_IN_DATA": {
         "title": "Nachrichtenkanal Eingang (Daten)",
-        "text": "Liefert die letzte Nachricht, die ein Nachrichtenkanal-Ausgang mit gleichem Namen geschickt hat. Bis zur ersten Nachricht nach dem Planstart ungültig.",
-        "ports": {"OUT": "Letzte Nachricht", "name": "Name des Kanals"},
+        "text": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
+        "ports": {
+            "OUT": "Zuletzt gelieferte Nachricht",
+            "name": "Name des Kanals",
+            "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+        },
     },
     "CONST": {
         "title": "Konstante (Zahl)",

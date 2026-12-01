@@ -116,6 +116,29 @@ describe("page references", () => {
     expect(refNames(refs)).toEqual(["nope", "sw"]);
   });
 
+  it("lists every counterpart of a channel for the jump menu, the open plan first", async () => {
+    const { planRefs, refLinks, refMenu } = await import("../src/model/sheets");
+    const sender = (id: string, name: string, sheet: string) => {
+      const p = emptyPlan(id, name);
+      p.sheets = [{ id: "s", name: sheet }];
+      p.blocks = [{ id: "tx", type: "REF_OUT_TEXT", x: 0, y: 0, params: { name: "msg" }, sheet: "s" }];
+      return p;
+    };
+    const dst = plan();
+    dst.blocks.push(
+      { id: "rx", type: "REF_IN_TEXT", x: 0, y: 0, params: { name: "msg" } },
+      { id: "own", type: "REF_OUT_TEXT", x: 0, y: 0, params: { name: "msg" } },
+    );
+    const refs = [...planRefs(sender("z", "Zimmer", "Main")), ...planRefs(sender("a", "Bad", "Licht")), ...planRefs(dst)];
+    expect(refLinks(refs, dst).get("rx")?.label).toBe("← 3 senders");
+    const menu = refMenu(refs, dst, "rx");
+    expect(menu.map((m) => m.label)).toEqual(["P / Sheet 1 / own", "Bad / Licht / tx", "Zimmer / Main / tx"]);
+    expect(menu[0]).toMatchObject({ plan_id: "p", sheet: "1", block_id: "own", current: true });
+    expect(menu[1]).toMatchObject({ plan_id: "a", sheet: "s", block_id: "tx", current: false });
+    expect(refMenu(refs, dst, "own").map((m) => m.label)).toEqual(["P / Sheet 1 / rx"]);
+    expect(refMenu(refs, dst, "a")).toEqual([]);
+  });
+
   it("renaming an output renames the picked linked inputs, other plans on save", async () => {
     const { applyRefRenames, linkedRefInputs, planRefs } = await import("../src/model/sheets");
     const other = emptyPlan("o", "Other");

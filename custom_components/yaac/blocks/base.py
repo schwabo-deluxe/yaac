@@ -55,7 +55,9 @@ COMMON_META: dict[str, dict[str, Any]] = {
 }
 
 
-_BASE_ATTRS = frozenset({"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy"})
+_BASE_ATTRS = frozenset(
+    {"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy", "fired"}
+)
 
 
 def _plain(v: Any) -> bool:
@@ -95,6 +97,12 @@ class Block:
     #: the outputs depend only on the current inputs and params (no state, no time, no
     #: wake-ups, no side effects): a cycle skips the block while its inputs stay the same
     pure: ClassVar[bool] = False
+    #: the block delivers events (messages): after an execution with ``fired`` set, the blocks
+    #: wired to its outputs run again even when the values are unchanged (a message that equals
+    #: the one before is still a new message)
+    events: ClassVar[bool] = False
+    #: ``events`` blocks: the last execution delivered a new event
+    fired: bool = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
     #: set by the runtime: what code blocks may do
@@ -155,6 +163,10 @@ class Block:
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         raise NotImplementedError
+
+    def wake_trigger(self) -> str | None:
+        """Cause shown for a run started by this block's wake-up (``None``: ``timer:<id>``)."""
+        return None
 
     def timer(self) -> float | None:
         """PT (s) of a timer that is running now, else None (shown online with its wake-up)."""

@@ -135,23 +135,35 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_TEXT": {
         "title": "Message channel out (text)",
-        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers.",
         "ports": {"IN": "Message", "name": "Name of the channel"},
     },
     "REF_OUT_DATA": {
         "title": "Message channel out (data)",
-        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row arrives once.",
+        "text": "Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers.",
         "ports": {"IN": "Message", "name": "Name of the channel"},
     },
     "REF_IN_TEXT": {
         "title": "Message channel in (text)",
-        "text": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
-        "ports": {"OUT": "Latest message", "name": "Name of the channel"},
+        "text": "Delivers the messages sent to this channel by any message channel output of the same name, on any sheet and in any plan. Invalid until the first message after the plan start. The mode decides what happens with messages that arrive at the same time or while the input is still busy with the previous one (busy time gap_s): latest keeps only the newest, fifo and pipeline deliver every message one after the other, first and last_pending drop messages while busy. Every delivered message is an event: the blocks wired to OUT run again even when it equals the one before. Waiting messages are not kept: they are dropped when the plan stops or the sheet is switched off, and nothing arrives while it is stopped or off.",
+        "ports": {
+            "OUT": "Message delivered last",
+            "name": "Name of the channel",
+            "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+            "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+            "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again",
+        },
     },
     "REF_IN_DATA": {
         "title": "Message channel in (data)",
-        "text": "Delivers the latest message sent to this channel by any message channel output of the same name. Invalid until the first message after the plan start.",
-        "ports": {"OUT": "Latest message", "name": "Name of the channel"},
+        "text": "Delivers the messages sent to this channel by any message channel output of the same name, on any sheet and in any plan. Invalid until the first message after the plan start. The mode decides what happens with messages that arrive at the same time or while the input is still busy with the previous one (busy time gap_s): latest keeps only the newest, fifo and pipeline deliver every message one after the other, first and last_pending drop messages while busy. Every delivered message is an event: the blocks wired to OUT run again even when it equals the one before. Waiting messages are not kept: they are dropped when the plan stops or the sheet is switched off, and nothing arrives while it is stopped or off.",
+        "ports": {
+            "OUT": "Message delivered last",
+            "name": "Name of the channel",
+            "mode": "What happens with several messages at once or while busy: latest = only the newest message counts, of several at once only the last arrives (default); fifo = every message in arrival order, each in a computation of its own, none is lost (up to max_queue); pipeline = like fifo, but the next message only gap_s seconds after the previous one, the others wait; first = keep the first message, drop all others that arrive within gap_s; last_pending = while busy (gap_s) keep only the newest waiting message and deliver it when free",
+            "gap_s": "Busy time in seconds after each delivered message (pipeline, first, last_pending; not used by latest and fifo). 0 = busy only for messages that arrive at the same moment",
+            "max_queue": "Most waiting messages (fifo, pipeline, 1–1000). When full, the oldest is dropped and the block shows an error until the queue is empty again",
+        },
     },
     "CONST": {
         "title": "Constant (number)",

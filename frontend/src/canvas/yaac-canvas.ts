@@ -455,7 +455,8 @@ export class YaacCanvas extends LitElement {
     }
     if (target.kind === "refjump" && e.button === 0) {
       this.pointerId = null;
-      this.dispatchEvent(new CustomEvent("yaac-ref-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
+      const detail = { id: target.id, x: e.clientX, y: e.clientY };
+      this.dispatchEvent(new CustomEvent("yaac-ref-jump", { detail, bubbles: true, composed: true }));
       return;
     }
     if (this.live || this.locked) {

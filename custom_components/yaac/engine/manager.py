@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -15,7 +16,7 @@ from typing import Any, Protocol
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _In, _Out
 from ..blocks.net import NetBlock
-from ..blocks.refs import RefIn, RefOut, is_channel
+from ..blocks.refs import RefIn, RefInChannel, RefOut, is_channel
 from . import net
 from .calendar import wall
 from .clock import Clock
@@ -225,9 +226,9 @@ class Manager:
         #: plan id -> data of the last version that ran GOOD_AFTER without an error (persisted)
         self.last_good: dict[str, dict[str, Any]] = {}
         self.started = False
-        # page references: last published value per name, delivery queue
+        # page references: last published value per name, delivery queue of (name, value)
         self.ref_values: dict[str, Value] = {}
-        self._ref_queue: list[str] = []
+        self._ref_queue: deque[tuple[str, Value]] = deque()
         self._ref_busy = False
 
     # -- persistence --------------------------------------------------------
@@ -347,6 +348,7 @@ class Manager:
             on_block_error=lambda bid, text: self._block_error(state, bid, text),
             policy=self.policy,
         )
+        rt.on_idle = self._deliver_refs
         state.runtime = rt
         state.warnings = self._warnings(plan)
         for spec in plan.blocks:
@@ -586,12 +588,25 @@ class Manager:
                     out[str(block.p["name"])] = (state.id, bid)
         return out
 
-    def _publish(self, name: str, value: Value) -> None:
-        """Deliver a reference value to every running REF_IN of that name (queued, so
-        references between plans cannot recurse)."""
+    def _publish(self, name: str, value: Value, hold: bool = False) -> None:
+        """Send a reference value or message to every running REF_IN of that name.
+
+        Queued as (name, value), so every message keeps its own value (several senders in one
+        computation, a receiver that sends on) and references between plans cannot recurse.
+        ``hold``: the sender's plan is computing, its messages go out together when it is done
+        (``Runtime.on_idle``), so messages of one computation arrive at once."""
         self.ref_values[name] = value
-        self._ref_queue.append(name)
-        if self._ref_busy:
+        self._ref_queue.append((name, value))
+        if not hold:
+            self._deliver_refs()
+
+    def _deliver_refs(self) -> None:
+        """Deliver the queued reference messages: those queued so far arrive at once (one
+        ``set_inputs`` per receiver), what the receivers send in turn in the next round.
+        A value reference and a channel receiver in mode ``latest`` get only the newest message
+        of a round, the other receive modes all of them (``RefInChannel``). Receivers on a
+        switched-off sheet get nothing (no retain)."""
+        if self._ref_busy or not self._ref_queue:
             return
         self._ref_busy = True
         try:
@@ -599,24 +614,34 @@ class Manager:
             while self._ref_queue:
                 rounds += 1
                 if rounds > 1000:
-                    _LOGGER.error("page references do not settle (loop?): %s", self._ref_queue)
+                    names = sorted({n for n, _ in self._ref_queue})
+                    _LOGGER.error("page references do not settle (loop?): %s", names)
                     self._ref_queue.clear()
                     break
-                ref = self._ref_queue.pop(0)
-                for state in list(self.plans.values()):
-                    rt = state.runtime
-                    if rt is None:
-                        continue
-                    for bid, block in list(rt.blocks.items()):
-                        if isinstance(block, RefIn) and str(block.p["name"]) == ref:
-                            try:
-                                rt.trigger = f"ref:{ref}"
-                                rt.set_input(bid, self.ref_values.get(ref))
-                            except EngineError as err:
-                                self._fail(state, err)
-                                break
+                batch: dict[str, list[Value]] = {}
+                for name, msg in self._ref_queue:
+                    batch.setdefault(name, []).append(msg)
+                self._ref_queue.clear()
+                for name, msgs in batch.items():
+                    self._deliver_ref(name, msgs)
         finally:
             self._ref_busy = False
+
+    def _deliver_ref(self, name: str, msgs: list[Value]) -> None:
+        for state in list(self.plans.values()):
+            rt = state.runtime
+            if rt is None:
+                continue
+            for bid, block in list(rt.blocks.items()):
+                if not isinstance(block, RefIn) or str(block.p["name"]) != name or bid in rt.off:
+                    continue
+                every = isinstance(block, RefInChannel) and block.takes_every()
+                try:
+                    rt.trigger = f"ref:{name}"
+                    rt.set_inputs(bid, msgs if every else msgs[-1:])
+                except EngineError as err:
+                    self._fail(state, err)
+                    break
 
     def refs(self) -> list[dict[str, Any]]:
         """All references of all plans (for the editor: targets, jump links)."""
@@ -684,7 +709,7 @@ class Manager:
         if isinstance(block, RefOut):
             if block.channel and (value is None or (rt is not None and rt.trigger == "start")):
                 return  # a channel sends messages: no value at the start, no "gone" message
-            self._publish(str(block.p["name"]), value)
+            self._publish(str(block.p["name"]), value, hold=rt is not None and rt.running)
             return
         if isinstance(block, NetBlock):
             ngate = state.net_gates.get(bid)
