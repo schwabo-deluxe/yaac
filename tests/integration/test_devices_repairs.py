@@ -70,6 +70,31 @@ async def test_default_only_the_load_sensor_has_a_device(hass: HomeAssistant) ->
     assert hass.states.get(HAND_VALUE).attributes["friendly_name"] == "Ramp r OUT manual value"
 
 
+async def test_yaac_never_unpacks_a_device_info(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Home Assistant 2026.12 deprecates DeviceInfo.keys() / unpacking (``**info``) by custom
+    integrations; YAAC passes plain arguments instead."""
+    import sys
+
+    from custom_components.yaac import exposed
+
+    callers: list[str] = []
+
+    class Watched(dict):  # type: ignore[type-arg]
+        # an own __iter__ makes ``**info`` go through keys() (no dict fast path)
+        def __iter__(self):  # type: ignore[no-untyped-def]
+            return super().__iter__()
+
+        def keys(self):  # type: ignore[no-untyped-def]
+            callers.append(sys._getframe(1).f_code.co_filename)
+            return super().keys()
+
+    monkeypatch.setattr(exposed, "DeviceInfo", Watched)
+    await _with_plan(hass, options={CONF_EXPOSE_DEVICE: "plan"})
+    assert [c for c in callers if "custom_components" in c and "yaac" in c] == []
+
+
 async def test_mode_yaac_puts_the_entities_on_the_yaac_device(hass: HomeAssistant) -> None:
     entry = await _with_plan(hass, options={CONF_EXPOSE_DEVICE: "yaac"})
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)

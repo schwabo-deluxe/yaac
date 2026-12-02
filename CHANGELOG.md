@@ -16,6 +16,10 @@
 ### Changed
 - `scripts/thermal_identify.py`: `--heat valves` now reads the long-term statistics of a mean valve level per room (room key `valve`, e.g. `sensor.ventil_mittel_<room>` in %), so the fit is no longer limited to the recorder's state history; the old path is `--heat valves_history`. `--load` of an older `raw.json` takes room keys added since from the current room table.
 
+### Fixed
+- Blind template and `examples/blind_automation.json`: at night (sun below the horizon) the end of a manual position (release after `t_release_min`, nobody home, `auto`, the next switch point) or of `close` (`auto`, the next switch point) no longer drives the blind up; it stays where it is without a command (reason `why_night` "Released at night") until the next switch point or `auto` by day. Down moves, wind guard, door and the reopening of `close` when everybody has left are unchanged. A privacy hold now goes back down after the door (it kept the door's 100 %); a command after a pause without one is sent again even if the output wrote that value before.
+- Home Assistant 2026.12 warning "calls DeviceInfo.keys() or unpacks it": the YAAC device is created with plain arguments.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

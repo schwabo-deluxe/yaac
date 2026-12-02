@@ -42,13 +42,17 @@ def unique_id(key: str) -> str:
     return f"{DOMAIN}_{key}"
 
 
+def _service_device_args(entry: YaacConfigEntry) -> dict[str, Any]:
+    return {
+        "identifiers": {(DOMAIN, entry.entry_id)},
+        "name": DEVICE_NAME,
+        "entry_type": DeviceEntryType.SERVICE,
+    }
+
+
 def service_device(entry: YaacConfigEntry) -> DeviceInfo:
     """The YAAC service device (load sensor; exposed entities in mode ``yaac``)."""
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        name=DEVICE_NAME,
-        entry_type=DeviceEntryType.SERVICE,
-    )
+    return DeviceInfo(**_service_device_args(entry))
 
 
 def _plan_identifier(entry: YaacConfigEntry, plan_id: str) -> tuple[str, str]:
@@ -87,7 +91,10 @@ def async_sync_devices(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
     data = entry.runtime_data
-    yaac = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **service_device(entry))
+    # plain arguments: unpacking a DeviceInfo is deprecated (Home Assistant 2026.12)
+    yaac = dev_reg.async_get_or_create(
+        config_entry_id=entry.entry_id, **_service_device_args(entry)
+    )
     devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
     keep = {yaac.id}
     if device_mode(entry) == EXPOSE_DEVICE_PLAN:
