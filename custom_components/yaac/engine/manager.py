@@ -382,7 +382,7 @@ class Manager:
             on_state=lambda bid, st: self._on_state(state.id, bid, st),
             on_block_error=lambda bid, text: self._block_error(state, bid, text),
             policy=self.policy,
-            compute=getattr(self.io, "compute", None),
+            compute=self._compute_hook(state.id),
         )
         rt.on_idle = self._deliver_refs
         state.runtime = rt
@@ -1897,6 +1897,16 @@ class Manager:
             return None if t is None else interface(t)[0].outputs
         cls = get_block_class(spec.type)
         return None if cls is None else dict(cls.output_ports(spec.params))
+
+    def _compute_hook(
+        self, plan_id: str
+    ) -> Callable[[str, Callable[[], Any], Callable[[Any], None]], None] | None:
+        """The IO's compute hook for one plan, the job keyed ``plan/block`` (a failure is
+        logged once per plan and block)."""
+        compute = getattr(self.io, "compute", None)
+        if compute is None:
+            return None
+        return lambda bid, fn, done: compute(f"{plan_id}/{bid}", fn, done)
 
     def compute_load(self) -> dict[str, Any]:
         """Compute load of every running plan and the sum (``cpu_pct`` of one core)."""

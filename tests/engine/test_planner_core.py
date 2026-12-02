@@ -333,3 +333,72 @@ def test_offload_result_after_stop_is_dropped() -> None:
     rt.stop()
     hook.run()
     assert rt.blocks["b"].__dict__.get("res") is None
+
+
+def test_offload_stale_result_after_restart_is_dropped() -> None:
+    """S14: a job submitted before stop must not deliver after the runtime started again."""
+    hook = _Later()
+    rt = Runtime(PL, FakeClock(0), compute=hook)
+    rt.start()
+    rt.set_input("i", 5.0)
+    old = hook.jobs[:]
+    rt.stop()
+    rt.start()
+    for _, fn, done in old:
+        done(fn())
+    assert rt.blocks["b"].__dict__.get("res") is None
+
+
+def test_offload_one_job_per_block_coalesces_to_the_newest() -> None:
+    """S14: while a job runs, newer requests wait and only the newest is submitted next."""
+    hook = _Later()
+    rt = Runtime(PL, FakeClock(0), compute=hook)
+    rt.start()
+    SOLVES.clear()
+    rt.set_input("i", 1.0)
+    rt.set_input("i", 2.0)
+    rt.set_input("i", 3.0)
+    assert len(hook.jobs) == 1
+    hook.run()  # the job for 1 finishes, the one for 3 starts (2 was replaced)
+    assert len(hook.jobs) == 1
+    hook.run()
+    assert SOLVES == [1.0, 3.0] and rt.get_output("b") == 6.0
+
+
+def test_offload_exception_in_done_sets_block_error() -> None:
+    """S14: a failing result handler puts the block in error instead of raising into the loop."""
+    hook = _Later()
+    errors: list[tuple[str, str]] = []
+    rt = Runtime(
+        PL, FakeClock(0), compute=hook, on_block_error=lambda bid, t: errors.append((bid, t))
+    )
+    rt.start()
+    rt.set_input("i", 1.0)
+    bid, fn, _ = hook.jobs.pop()
+
+    def bad(_: Any) -> None:
+        raise ValueError("boom")
+
+    hook.jobs.clear()
+    rt._inflight.clear()
+    rt._offload(bid, fn, bad)
+    hook.run()
+    assert rt.status["b"] == "error" and "boom" in rt.errors["b"]
+    assert errors == [("b", "ValueError: boom")]
+
+
+def test_manager_keys_compute_jobs_by_plan_and_block() -> None:
+    """S14: the IO sees ``plan/block`` so failure logging is per plan."""
+    from custom_components.yaac.engine.manager import Manager
+
+    seen: list[str] = []
+
+    class IO:
+        def compute(self, key: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
+            seen.append(key)
+
+    fake = type("M", (), {"io": IO()})()
+    hook = Manager._compute_hook(fake, "plan1")  # type: ignore[arg-type]
+    assert hook is not None
+    hook("b", lambda: 1, lambda r: None)
+    assert seen == ["plan1/b"]

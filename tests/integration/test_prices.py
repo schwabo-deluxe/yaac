@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -110,3 +111,16 @@ async def test_compute_runs_in_executor_and_reports_failures(hass: HomeAssistant
     io.compute("b", lambda: 1 / 0, got.append)
     await hass.async_block_till_done()
     assert sorted(got, key=str) == [42, None]
+
+
+async def test_compute_failure_logged_once_until_success(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """S14: a job failing repeatedly logs once per key; a success re-arms the log."""
+    io = HassIO(hass)
+    got: list[Any] = []
+    for fn in (lambda: 1 / 0, lambda: 1 / 0, lambda: 1, lambda: 1 / 0):
+        io.compute("p/b", fn, got.append)
+        await hass.async_block_till_done()
+    assert got == [None, None, 1, None]
+    assert caplog.text.count("computation of p/b failed") == 2

@@ -70,6 +70,7 @@
   - `BATTERY_STRATEGY`: the grid-charge power is capped at `p_charge_w` (also when the residual load is higher); an unwired `SOC` (now −1) is missing data instead of 0 % (which started grid charging); MiSpeL *flat* without `pv_kwp` acts like *exclusive* (the MiSpeL accounting is not implemented yet, documented); under `LIMIT` the power is at most `LIMIT_W`, below 100 W it holds.
   - `BAT_SIM`: `P_SET` is a magnitude: unwired (−1) = maximum, 0 = 0 W (was: 0 = maximum).
   - `FORECAST.SERIES`: an hour without data (a missing forecast entry, a gap in the history, a source whose first entry is the next hour) is `null` instead of shifting all later hours one hour early; `N` counts only hours with data. The backtest gives the forecast hours from the full hour like the live fetch (it started them at the refresh time).
+  - Planner compute hook: a result handler that raises puts the block in status error instead of reaching the event loop; a job started before a plan stop never delivers after the restart; one job per block at a time, newer requests coalesce to the newest; failures are logged once per plan and block and re-armed after a success.
   - Settings blocks: a `CFG` of another kind no longer sets keys both kinds share (`hyst_w`, `on_delay_s` …); wiring one to an input of another kind is a plan error.
 
 ## [0.20.0] – 2026-12-01

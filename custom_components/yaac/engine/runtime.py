@@ -143,6 +143,11 @@ class Runtime:
         self._compute_hook = compute
         #: set by ``stop``: results of offloaded jobs that arrive later are dropped
         self._stopped = False
+        #: counts the stops: a job submitted before a stop never delivers after a restart
+        self._generation = 0
+        #: offloaded jobs: one in flight per block; a newer request waits (only the newest)
+        self._inflight: set[str] = set()
+        self._queued: dict[str, tuple[Callable[[], Any], Callable[[Any], None]]] = {}
         #: text of the last failure per block in status error (online view)
         self.errors: dict[str, str] = {}
         self._on_block_error = on_block_error
@@ -282,22 +287,50 @@ class Runtime:
 
     def _offload(self, bid: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
         """Hand ``fn`` to the compute hook; its result goes to ``done`` and the block runs again
-        (trigger ``compute:<id>``), unless the runtime stopped or the block was switched off."""
+        (trigger ``compute:<id>``), unless the runtime stopped since (also when it started
+        again), the block was switched off or replaced. One job per block runs at a time; a
+        request while one runs waits, and a newer one replaces it (coalesced). An exception in
+        ``done`` puts the block in status error instead of reaching the event loop."""
+        if bid in self._inflight:
+            self._queued[bid] = (fn, done)
+            return
         hook = self._compute_hook
         assert hook is not None
+        gen, block = self._generation, self.blocks.get(bid)
+        self._inflight.add(bid)
 
         def finish(result: Any) -> None:
-            if self._stopped or bid in self.off or bid not in self.blocks:
+            if gen != self._generation:
+                return  # stopped since: the sets were cleared, the job belongs to the old run
+            self._inflight.discard(bid)
+            queued = self._queued.pop(bid, None)
+            if self._stopped or bid in self.off or self.blocks.get(bid) is not block:
                 return
-            done(result)
-            if not self.cycle_mode:  # cycle mode shows it at the next cycle
-                self.trigger = f"compute:{bid}"
-                self._guarded({bid})
+            try:
+                done(result)
+            except Exception as err:  # noqa: BLE001 - a bad result must not stop the plan
+                text = f"{type(err).__name__}: {err}"
+                if self.status.get(bid) != "error":
+                    _LOGGER.exception("block %s: computation result failed", bid)
+                    if self._on_block_error is not None:
+                        self._on_block_error(bid, text)
+                self.status[bid] = "error"
+                self.errors[bid] = text
+                queued = None
+            else:
+                if not self.cycle_mode:  # cycle mode shows it at the next cycle
+                    self.trigger = f"compute:{bid}"
+                    self._guarded({bid})
+            if queued is not None and bid not in self._inflight:
+                self._offload(bid, *queued)
 
         hook(bid, fn, finish)
 
     def stop(self) -> None:
         self._stopped = True
+        self._generation += 1
+        self._inflight.clear()
+        self._queued.clear()
         for timer in self._timers.values():
             timer.cancel()
         self._timers.clear()

@@ -165,7 +165,8 @@ class HassIO:
 
     def compute(self, block_id: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
         """Run a block's long computation in an executor thread; ``done(result)`` on the event
-        loop, ``done(None)`` when it raised (logged once per block)."""
+        loop, ``done(None)`` when it raised (logged once per ``block_id``, ``plan/block``,
+        until it succeeds again)."""
 
         async def run() -> None:
             try:
@@ -175,6 +176,8 @@ class HassIO:
                     self._compute_failed.add(block_id)
                     _LOGGER.exception("yaac: computation of %s failed", block_id)
                 result = None
+            else:
+                self._compute_failed.discard(block_id)
             done(result)
 
         self.hass.async_create_task(run(), eager_start=True)
