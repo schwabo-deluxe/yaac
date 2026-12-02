@@ -679,6 +679,66 @@ def test_blind_auto_weather_station_stops_reporting(berlin: None) -> None:
     assert rt.get_output("blind", "wind") is False
 
 
+def test_blind_auto_button_back_to_automatic(berlin: None) -> None:
+    """auto (rising edge, e.g. a dashboard button): the manual position ends at once and the
+    blind is sent to the automatic target again; holding it true does nothing more; the
+    re-sent position is not taken for a manual move."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blind_runtime(clock, writes)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    rt.set_input("auto", False)
+    run_blind(rt, clock, writes, 12)
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+    rt.set_input("now", 40.0)  # moved by hand
+    clock.advance(180)
+    assert rt.get_output("blind", "hand") is True
+    n = len(writes["out_pos"])
+    rt.set_input("auto", True)
+    assert rt.get_output("blind", "hand") is False
+    assert writes["out_pos"][n:] == [0.4]  # the same target again, at once (+0.4: sent again)
+    clock.advance(60)
+    rt.set_input("auto", True)  # still pressed: no new edge
+    assert writes["out_pos"][n:] == [0.4]
+    run_blind(rt, clock, writes, 5)  # the blind follows: no manual move
+    assert rt.get_output("blind", "hand") is False and rt.get_output("blind", "pos") == 0.4
+    # moved again, released by the next press (falling edge first)
+    rt.set_input("auto", False)
+    rt.set_input("now", 60.0)
+    clock.advance(180)
+    assert rt.get_output("blind", "hand") is True
+    rt.set_input("auto", True)
+    assert rt.get_output("blind", "hand") is False and writes["out_pos"][-1] == 0
+
+
+def test_blind_auto_end_position_ends_manual(berlin: None) -> None:
+    """auto_on_end: a manual move all the way up (100 %) ends the manual position and the blind
+    goes back to the automatic target; off (default): it stays manual."""
+    for on in (False, True):
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(at(2026, 7, 15, 12, 0))
+        rt = blind_runtime(clock, writes, **({"auto_on_end": True} if on else {}))
+        for bid, v in BLIND_INPUTS:
+            rt.set_input(bid, v)
+        run_blind(rt, clock, writes, 12)
+        assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+        rt.set_input("now", 40.0)  # manual, not at the end: manual either way
+        clock.advance(180)
+        assert rt.get_output("blind", "hand") is True, on
+        n = len(writes["out_pos"])
+        rt.set_input("now", 100.0)  # all the way up
+        clock.advance(60)
+        if on:
+            assert rt.get_output("blind", "hand") is False
+            assert writes["out_pos"][n:] == [0.4]  # back to the shading position
+            run_blind(rt, clock, writes, 5)
+            assert rt.get_output("blind", "hand") is False
+        else:
+            run_blind(rt, clock, writes, 30)
+            assert rt.get_output("blind", "hand") is True and writes["out_pos"][n:] == []
+
+
 def test_blind_auto_wind_note() -> None:
     """The template warns in large type that it needs wind data, in both languages, and the
     gust forecast fails when the weather entity stops reporting."""

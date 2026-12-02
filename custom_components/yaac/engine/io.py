@@ -28,6 +28,32 @@ COVER_SERVICES = {
 }
 #: states of a cover; every one but ``closed`` counts as open (also while moving)
 COVER_STATES = {"open", "opening", "closing", "closed"}
+#: domains whose state is the time stamp of the last press or event (``event.*`` with the
+#: attribute ``event_type``): an IN_BOOL on them gives a short pulse per new press/event
+EVENT_DOMAINS = {"input_button", "button", "event"}
+
+
+def is_event_entity(entity_id: str) -> bool:
+    """True for a button or event entity (its state is the time of the last press/event)."""
+    return entity_id.strip().partition(".")[0] in EVENT_DOMAINS
+
+
+def event_value(
+    state: str, attributes: dict[str, Any], port_type: PortType, match: str = ""
+) -> Value:
+    """A button or event entity as read: BOOL = False (no press now; a new press is a pulse made
+    by the plan manager), TEXT = the stamp that tells presses apart: its state (the time of the
+    last press/event), ``""`` for none yet or, with ``match``, an event of another
+    ``event_type``; ``unavailable`` = None."""
+    if state == "unavailable":
+        return None
+    if port_type is not PortType.TEXT:
+        return False
+    if state == "unknown":
+        return ""
+    if match and str(attributes.get("event_type", "")).strip().lower() != match.strip().lower():
+        return ""
+    return state
 
 
 def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
@@ -110,9 +136,12 @@ def entity_value(
 ) -> Value:
     """What an input block reading ``entity_id`` (``attribute``: one of its attributes, empty =
     the state) gets from this entity state: lights read as REAL give their brightness in %,
-    covers their position (REAL) or whether they are open (BOOL)."""
+    covers their position (REAL) or whether they are open (BOOL), buttons and event entities
+    see ``event_value``."""
     if attribute:
         return parse_state(attributes.get(attribute), port_type, match)
+    if is_event_entity(entity_id):
+        return event_value(state, attributes, port_type, match)
     if state in UNAVAILABLE_STATES:
         return None
     if port_type is PortType.REAL and entity_id.startswith("light."):

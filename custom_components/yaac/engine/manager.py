@@ -48,6 +48,7 @@ from .graph import (
 from .io import (
     OutputGate,
     data_call_error,
+    is_event_entity,
     is_test_entity,
     same_action_domain,
     write_service,
@@ -453,6 +454,8 @@ class Manager:
             match = str(spec.params.get("match", "") or "")
             block.value = self.io.read(entity, attr, port_type, match)
             cb = self._input_cb(state, spec.id, entity, attr, match)
+            if port_type is PortType.BOOL and not attr and is_event_entity(entity):
+                cb = self._event_cb(state, spec.id, entity, match)
             if isinstance(block, _EntityIn) and "VALID" in block.out_ports:
                 # the data check: unchanged reports count as a sign of life too
                 block.reported(self._age(entity))
@@ -599,6 +602,30 @@ class Manager:
             try:
                 rt.trigger = f"entity:{entity}"
                 rt.set_input(bid, self.io.read(entity, attr, port_type, match))
+            except EngineError as err:
+                self._fail(state, err)
+
+        return changed
+
+    def _event_cb(
+        self, state: PlanState, bid: str, entity: str, match: str = ""
+    ) -> Callable[[], None]:
+        """A button or event entity on an IN_BOOL: each new press/event (a new time stamp in its
+        state; with ``match`` only events of that ``event_type``) pulses the block. Becoming
+        available again with the old stamp (restart) is no press."""
+        last: list[Value] = [self.io.read(entity, "", PortType.TEXT, match)]
+
+        def changed() -> None:
+            rt = state.runtime
+            stamp = self.io.read(entity, "", PortType.TEXT, match)
+            if rt is None or stamp is None:
+                return  # unavailable: keep the last stamp
+            prev, last[0] = last[0], stamp
+            if prev is None or not stamp or stamp == prev:
+                return
+            try:
+                rt.trigger = f"entity:{entity}"
+                rt.set_input(bid, True)
             except EngineError as err:
                 self._fail(state, err)
 

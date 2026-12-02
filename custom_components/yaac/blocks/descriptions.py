@@ -459,6 +459,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Binary input",
         "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). "
         "cover.*: 1 = open (every state but `closed`, also opening/closing). "
+        "input_button.*, button.*, event.*: a 1 s pulse per press (event.* with match: only "
+        "that event type, e.g. double_push). "
         "With stale_min the output VALID shows whether the entity still delivers data.",
         "ports": {
             "VALID": "Data check (only with stale_min > 0): false while the entity is "
@@ -1244,6 +1246,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_door_min": "Door: stays up this long afterwards (min)",
             "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
             "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
+            "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
         },
     },
     "power_balance": {

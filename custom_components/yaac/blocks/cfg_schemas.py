@@ -201,6 +201,7 @@ BLIND = register_schema(
             "t_door_min": Field("presence", 5.0, "min", 0, 1440),
             "t_release_min": Field("presence", 60.0, "min", 0, 1440),
             "t_away_min": Field("presence", 5.0, "min", 0, 1440),
+            "auto_on_end": Field("presence", False),
         },
         {
             # 80 mm slats, 0 % and 100 % closed (the other way round), 50 % horizontal = most open

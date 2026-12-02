@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from ..engine import calendar as cal
+from ..engine.io import is_event_entity
 from ..engine.series import (
     ANGLE_FIELDS,
     FORECAST_FIELDS,
@@ -151,10 +152,39 @@ class InReal(_EntityIn):
     outputs = {"OUT": R, "VALID": B}
 
 
+#: how long an IN_BOOL on a button or event entity stays true per press (s)
+PULSE_S = 1.0
+
+
 @register("IN_BOOL", "io", "IN")
 class InBool(_EntityIn):
+    """On a button or event entity (``input_button.*``, ``button.*``, ``event.*``) each new
+    press/event is a pulse: true for ``PULSE_S``, then false (also a hand value true in a
+    simulation)."""
+
     outputs = {"OUT": B, "VALID": B}
     params = {**_EntityIn.params, "match": ""}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: clock time the running pulse ends (None: no pulse)
+        self.pulse_until: float | None = None
+
+    def accept(self, value: Any) -> None:
+        super().accept(value)
+        if self.value is True and is_event_entity(str(self.p.get("entity_id") or "")):
+            self.pulse_until = self._now() + PULSE_S
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        out = super().execute(inp, dt)
+        if self.pulse_until is not None:
+            left = self.pulse_until - self._now()
+            if left > 0:
+                self.schedule(left)
+            else:
+                self.value, self.pulse_until = False, None
+                out["OUT"] = False
+        return out
 
 
 class _Fetched(_In):

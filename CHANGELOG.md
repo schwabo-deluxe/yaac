@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- `IN_BOOL` on buttons and events: on an `input_button.*`, `button.*` or `event.*` entity the block outputs a 1 s pulse (true) per press (their state is the time of the last press); on `event.*` with `match` only that `event_type` counts (e.g. `double_push`). The plan start and `unavailable` → back are no press. The entity picker offers these domains.
+- Blind template and `examples/blind_automation.json`: input `auto` (back to automatic): a rising edge, e.g. a dashboard `input_button`, ends the manual position at once and sends the blind to the automation's target (log "Release: button"); one button can feed several blinds. Setting `auto_on_end` (Settings block kind Blind, group presence/door/manual, off by default): a manual move all the way up (100 %) ends the manual position the same way.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

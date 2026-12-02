@@ -28,7 +28,7 @@ export const OUT_BOOL_DOMAINS = [...ON_OFF_DOMAINS, "cover"];
 const BOOL_STATES = new Set(["on", "off", "true", "false", "home", "not_home", "open", "closed", "locked", "unlocked",
   "detected", "clear", "active", "inactive"]);
 const BOOL_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan", "lock", "cover", "person",
-  "device_tracker", "automation", "siren"];
+  "device_tracker", "automation", "siren", "input_button", "button", "event"];
 const REAL_DOMAINS = ["sensor", "number", "input_number", "counter"];
 
 export type EntityRole = { dir: "in" | "out"; type: PortType; domains?: string[]; forecast?: boolean };

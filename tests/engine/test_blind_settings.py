@@ -47,6 +47,7 @@ OLD_DEFAULTS: dict[str, Any] = {
     "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0, "t_door_min": 5.0,
     "t_release_min": 60.0,
     "t_away_min": 5.0,
+    "auto_on_end": False,  # added after BLIND_CFG (at the end: the old keys keep their order)
 }  # fmt: skip
 
 #: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)
@@ -187,7 +188,7 @@ def test_pack_check_params(keys: Any, problem: str) -> None:
 
 def test_blind_auto_defaults_match_the_settings_block() -> None:
     """The defaults in the template's code are the ones of the Blind settings block, the
-    template's cfg block is empty (only deviations are stored), the blind has 8 inputs."""
+    template's cfg block is empty (only deviations are stored), the blind has 9 inputs."""
     blocks = {b["id"]: b for b in SNIPPETS["builtin_blind_auto"]["blocks"]}
     tree = ast.parse(blocks["blind"]["params"]["code"])
     node = next(
@@ -199,7 +200,7 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
     assert blocks["cfg"]["type"] == "CFG" and blocks["cfg"]["params"] == {"kind": "blind"}
     ports = blocks["blind"]["params"]["ports"]
     assert [p["name"] for p in ports["in"]] == [
-        "env", "facade", "cfg", "door", "pos_now", "window", "override", "texts",
+        "env", "facade", "cfg", "door", "pos_now", "auto", "window", "override", "texts",
     ]  # fmt: skip
     de = SNIPPETS["builtin_blind_auto"]["i18n"]["de"]["params"]["blind"]
     assert set(de["texts"]) == set(blocks["blind"]["params"]["texts"])

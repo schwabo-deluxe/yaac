@@ -463,6 +463,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
         "(on/off, true/false, home/not_home usw.). "
         "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). "
+        "input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: "
+        "nur dieser Ereignistyp, z. B. double_push). "
         "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
         "ports": {
             "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
@@ -1270,6 +1272,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_door_min": "Tür: bleibt danach so lange oben (min)",
             "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
             "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
+            "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
         },
     },
     "power_balance": {
