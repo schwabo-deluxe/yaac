@@ -21,6 +21,10 @@ export interface ParamMeta {
   suggest?: string[];
   /** Only for entities of these domains (e.g. OUT_REAL ``cover``): the dialog hides it for others. */
   entity_domains?: string[];
+  /** Group of the setting in the dialog (BLIND_CFG). */
+  group?: string;
+  /** Values per preset name (BLIND_CFG ``preset``). */
+  presets?: Record<string, Record<string, Value>>;
 }
 
 export interface CatalogEntry {

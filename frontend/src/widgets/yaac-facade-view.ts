@@ -39,6 +39,8 @@ const pct = (v: number) => `${Math.round(v * 100)} %`;
 /** Fallback location when Home Assistant has none (Munich, as the template tests). */
 const FALLBACK = { lat: 48.14, lon: 11.58 };
 
+export type FacadeViewKind = "front" | "top" | "side";
+
 export interface SunState {
   elev: number;
   az: number;
@@ -55,14 +57,18 @@ export class YaacFacadeView extends LitElement {
   @property({ attribute: false }) lon: number | null = null;
   @state() date = dateText(new Date());
   @state() minutes = Math.round((new Date().getHours() * 60 + new Date().getMinutes()) / 5) * 5;
+  /** The drawing shown (one at a time, tabs above it). */
+  @state() view: FacadeViewKind = "front";
 
   static styles = css`
     :host { display: block; }
-    .views { display: flex; flex-wrap: wrap; gap: 10px; }
-    .col { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-    figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    figcaption { font-size: 12px; font-weight: 600; color: var(--yaac-muted); }
-    svg { width: 100%; height: auto; display: block; border-radius: 10px; background: var(--yaac-surface-2); }
+    .bar { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .cap { font-size: 12px; color: var(--yaac-muted); }
+    .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--yaac-surface-2); border: 1px solid var(--yaac-border); }
+    .tabs button { font: inherit; font-size: 12px; padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: var(--yaac-muted); cursor: pointer; white-space: nowrap; }
+    .tabs button[aria-selected="true"] { background: var(--yaac-surface); color: var(--yaac-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+    .drawing { display: flex; justify-content: center; border-radius: 10px; background: var(--yaac-surface-2); }
+    svg { width: 100%; max-width: 520px; height: auto; max-height: 250px; display: block; }
     .lbl { fill: var(--yaac-muted); font: 10px var(--yaac-font, system-ui, sans-serif); }
     .lbl.strong { fill: var(--yaac-text); font-weight: 600; }
     .lbl.mid { text-anchor: middle; }
@@ -83,11 +89,11 @@ export class YaacFacadeView extends LitElement {
     .compass circle { fill: var(--yaac-surface); stroke: var(--yaac-border); }
     .needle { stroke: var(--yaac-error); stroke-width: 2; stroke-linecap: round; }
     .normal { stroke: var(--yaac-accent); stroke-width: 1.5; marker-end: none; }
-    .preview { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 10px; font-size: 13px; }
-    .preview input[type="range"] { width: 100%; accent-color: #eab308; }
-    .preview input[type="date"] { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); }
-    .readout { grid-column: 1 / -1; color: var(--yaac-muted); font-size: 12px; }
-    .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+    .preview { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 13px; }
+    .preview input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: #eab308; }
+    .preview input[type="date"] { font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); }
+    .readout { flex: 1 1 100%; color: var(--yaac-muted); font-size: 12px; }
+    .chips { display: contents; }
     .chip { padding: 3px 9px; border-radius: 999px; background: var(--yaac-surface-2); border: 1px solid var(--yaac-border); font-size: 12px; }
     .chip b { font-variant-numeric: tabular-nums; }
     .chip.sunny { background: rgba(250, 204, 21, 0.25); border-color: #eab308; }
@@ -106,13 +112,21 @@ export class YaacFacadeView extends LitElement {
   render() {
     const sun = this.sun();
     const lit = this.windows.map((w) => sunlitStrips(this.geo, w, sun.elev, sun.az));
-    return html`<div class="views">
-        <div class="col"><figure><figcaption>${t("Top view (outside up)")}</figcaption>${this.topView(sun, lit)}</figure></div>
-        <div class="col">
-          <figure><figcaption>${t("View from inside")}</figcaption>${this.frontView(lit)}</figure>
-          <figure><figcaption>${t("Side cut (outside right)")}</figcaption>${this.sideView(sun)}</figure>
+    const tabs: [FacadeViewKind, string, string][] = [
+      ["front", t("Inside"), t("View from inside")],
+      ["top", t("Top"), t("Top view (outside up)")],
+      ["side", t("Side"), t("Side cut (outside right)")],
+    ];
+    const drawing = this.view === "top" ? this.topView(sun, lit) : this.view === "side" ? this.sideView(sun) : this.frontView(lit);
+    return html`<div class="bar"><div class="tabs" role="tablist" aria-label=${t("Drawing")}>
+        ${tabs.map(
+          ([k, label, full]) => html`<button type="button" role="tab" title=${full} aria-selected=${this.view === k ? "true" : "false"}
+            @click=${() => (this.view = k)}>${label}</button>`,
+        )}
         </div>
+        <span class="cap">${tabs.find(([k]) => k === this.view)![2]}</span>
       </div>
+      <div class="drawing" role="tabpanel">${drawing}</div>
       ${this.renderPreview(sun, lit)}`;
   }
 
@@ -120,23 +134,22 @@ export class YaacFacadeView extends LitElement {
     const side = sun.g < 0 ? t("from the left") : t("from the right");
     const noAz = typeof this.geo.facade_az !== "number";
     return html`<div class="preview">
-      <label for="fd">${t("Date")}</label>
-      <input id="fd" type="date" .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value || this.date)} />
-      <label for="ft">${t("Time")} <span class="time">${timeText(this.minutes)}</span></label>
+      <input id="fd" type="date" aria-label=${t("Date")} .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value || this.date)} />
+      <label for="ft"><span class="time">${timeText(this.minutes)}</span></label>
       <input id="ft" type="range" min="0" max="1435" step="5" .value=${String(this.minutes)} aria-label=${t("Time")}
         @input=${(e: Event) => (this.minutes = Number((e.target as HTMLInputElement).value))} />
+      <div class="chips">
+        ${this.windows.length
+          ? this.windows.map(
+              (w, i) => html`<span class="chip ${lit[i].lit > 0 ? "sunny" : ""}" title=${t("sunlit")}>${windowLabel(w, i)} <b>${pct(lit[i].lit)}</b></span>`,
+            )
+          : html`<span class="readout">${t("Add windows to see the sunlit share of the glass.")}</span>`}
+      </div>
       <div class="readout">
         ${t("Sun elevation {elev}°, azimuth {az}°", { elev: f1(sun.elev), az: f1(sun.az) })} ·
         ${sun.elev <= 0 ? t("below the horizon") : sun.on ? `${Math.round(Math.abs(sun.g))}° ${side}` : t("not on the facade")}
         ${noAz ? html` · ${t("facade azimuth empty: preview with {az}°", { az: DEFAULT_AZ })}` : nothing}
         ${this.lat === null ? html` · ${t("location unknown: preview for Munich")}` : nothing}
-      </div>
-      <div class="chips">
-        ${this.windows.length
-          ? this.windows.map(
-              (w, i) => html`<span class="chip ${lit[i].lit > 0 ? "sunny" : ""}">${windowLabel(w, i)}: <b>${pct(lit[i].lit)}</b> ${t("sunlit")}</span>`,
-            )
-          : html`<span class="readout">${t("Add windows to see the sunlit share of the glass.")}</span>`}
       </div>
     </div>`;
   }

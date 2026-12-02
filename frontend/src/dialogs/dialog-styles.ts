@@ -26,6 +26,7 @@ export const dialogStyles = css`
   header .sub input.id.bad { border-color: var(--yaac-error); }
   .body { min-height: 0; padding: 14px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
   .desc { margin: 0; color: var(--yaac-muted); font-size: 13px; line-height: 1.45; }
+  .desc.clamp { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
   h3 { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
     color: var(--yaac-muted); }
   .row { display: grid; grid-template-columns: 130px 1fr; align-items: start; gap: 10px; }
@@ -83,7 +84,33 @@ export const dialogStyles = css`
   .mix-row .help { margin: 0; white-space: nowrap; }
   .mix-row .err { grid-column: 2 / -1; margin-top: 0; }
   /* balcony / facade (FACADE) */
-  .fac-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; margin-top: 10px; }
+  .fac-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 10px; margin-top: 8px; }
+  .fac-az { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fac-az label { font-size: 12px; font-weight: 550; }
+  .fac-az input { width: 6em; flex: 0 0 auto; }
+  .fac-az .help { margin: 0; flex: 1 1 12em; }
+  .fac-win-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .fac-win-bar .help { margin: 0; flex: 1; }
+  /* collapsible groups (FACADE balcony, BLIND_CFG settings) */
+  details.grp { border: 1px solid var(--yaac-border); border-radius: 10px; padding: 0 10px; }
+  details.grp + details.grp { margin-top: 6px; }
+  details.grp > summary { cursor: pointer; padding: 7px 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; list-style: none; }
+  details.grp > summary::-webkit-details-marker { display: none; }
+  details.grp > summary::before { content: "▸"; color: var(--yaac-muted); font-size: 11px; transition: transform 0.15s; }
+  details.grp[open] > summary::before { transform: rotate(90deg); }
+  details.grp > summary .sum { font-weight: 400; font-size: 12px; color: var(--yaac-muted); margin-left: auto; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.grp[open] { padding-bottom: 10px; }
+  .dev-badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--yaac-accent) 22%, transparent); color: var(--yaac-text); white-space: nowrap; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 12px; }
+  .cfg-field { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: 2px 8px; align-items: center; min-width: 0; padding: 2px 0 2px 8px; border-left: 3px solid transparent; }
+  .cfg-field.set { border-left-color: var(--yaac-accent); }
+  .cfg-field.preset { border-left-color: color-mix(in srgb, var(--yaac-accent) 40%, transparent); }
+  .cfg-field > label { font-size: 12px; font-family: var(--yaac-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+  .cfg-field > label .unit { color: var(--yaac-muted); font-family: var(--yaac-font, system-ui, sans-serif); }
+  .cfg-field input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; text-align: right; font-variant-numeric: tabular-nums; }
+  .cfg-field .help, .cfg-field .err { grid-column: 1 / -1; margin: 0; font-size: 11px; }
+  .cfg-preset { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cfg-preset select { width: auto; flex: 1 1 14em; }
   .fac-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .fac-field > label { font-size: 12px; font-weight: 550; }
   .fac-field .unit { color: var(--yaac-muted); font-weight: 400; }

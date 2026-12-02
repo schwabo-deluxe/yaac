@@ -3,6 +3,7 @@
  * server check results. Pure, no DOM; mirrors ``blocks/code.py``.
  */
 
+import { PACK, packEntry } from "./bundle";
 import type { BlockData, CatalogEntry, CodeInfo, PortType, Value } from "./types";
 
 export type Side = "in" | "out";
@@ -75,6 +76,7 @@ export function codeEntry(base: CatalogEntry, own: Record<string, Value> | undef
 export function entryOf(catalog: ReadonlyMap<string, CatalogEntry>, b: Pick<BlockData, "type" | "params"> | undefined): CatalogEntry | undefined {
   if (!b) return undefined;
   const e = catalog.get(b.type);
+  if (e?.type === PACK) return packEntry(e, b.params);
   return e?.code ? codeEntry(e, b.params) : e;
 }
 

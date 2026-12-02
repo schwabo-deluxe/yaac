@@ -74,6 +74,7 @@ import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
 import "../widgets/yaac-facade-view";
+import { BLIND_CFG, baseValue, cfgGroups, deviation, GROUP_TITLES, groupDeviations, PRESET, PRESET_TITLES, type Deviation } from "../model/blind-cfg";
 import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowLabel, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
@@ -156,6 +157,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private help = false;
   /** FACADE: window cells while they are typed (``<row>:<key>`` -> text). */
   @state() private winDraft: Record<string, string> = {};
+  /** Long descriptions (FACADE, BLIND_CFG) start as two lines; a click shows them whole. */
+  @state() private descOpen = false;
   private fields: ParamField[] = [];
 
   static styles = [dialogStyles, helpStyles];
@@ -227,6 +230,11 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   /** Fields shown now: for code blocks the constants of the edited inputs. */
   private currentFields(): ParamField[] {
+    if (this.entry.type === BLIND_CFG) {
+      // a setting left empty takes the preset's value: typing exactly that stores nothing
+      const preset = String(this.raw[PRESET] ?? "");
+      return this.fields.map((f) => (f.meta.group ? { ...f, default: baseValue(this.entry, preset, f.key) } : f));
+    }
     if (!this.entry.code) return this.fields;
     const e = codeEntry(this.entry, { ports: storedPorts(this.ports) as unknown as Value });
     return paramFields(e, {}).filter((f) => f.input);
@@ -598,7 +606,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     return this.facadeWindows().some((w) => windowProblems(w).length > 0);
   }
 
-  /** FACADE: drawing with sun preview, the measurements and the window list. */
+  /** FACADE: facade azimuth, one drawing (tabs) with the sun preview, the window table, the balcony collapsed. */
   private renderFacade(err: Map<string, string | undefined>) {
     const list = this.facadeWindows();
     const badList = parseWindows(String(this.raw.windows ?? "")) === null;
@@ -613,6 +621,37 @@ export class YaacBlockDialog extends YaacDialogBase {
         ${e ? html`<div class="err">${e}</div>` : nothing}
       </div>`;
     };
+    const az = byKey.get("facade_az");
+    const azErr = err.get("facade_az");
+    const geo = geometryFromRaw(this.raw);
+    const m = (k: keyof typeof geo) => Number(geo[k]) || 0;
+    const parts = [
+      m("ovh_depth") > 0 ? `${t("ceiling")} ${formatValue(m("ovh_depth"))} m` : "",
+      m("wall_l_depth") > 0 ? `${t("left")} ${formatValue(m("wall_l_depth"))} m` : "",
+      m("wall_r_x") > 0 && m("wall_r_depth") > 0 ? `${t("right")} ${formatValue(m("wall_r_depth"))} m` : "",
+    ].filter(Boolean);
+    const geoErr = GEOMETRY.some((k) => err.get(k));
+    return html`<h3>${t("Balcony / facade")}</h3>
+      ${az
+        ? html`<div class="fac-az">
+            <label for="fac-az">facade_az <span class="unit">[°]</span></label>
+            <input id="fac-az" type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${azErr ? "bad" : ""}
+              .value=${String(this.raw.facade_az ?? "")} placeholder=${t("empty")} @input=${(ev: Event) => this.set("facade_az", (ev.target as HTMLInputElement).value)} />
+            <div class="help">${az.desc}</div>
+            ${azErr ? html`<div class="err">${azErr}</div>` : nothing}
+          </div>`
+        : nothing}
+      <yaac-facade-view .geo=${geo} .windows=${list} .lat=${this.site?.lat ?? null} .lon=${this.site?.lon ?? null}></yaac-facade-view>
+      <details class="grp" ?open=${geoErr}>
+        <summary>${t("Balcony: ceiling and side walls")}<span class="sum">${parts.length ? parts.join(" · ") : t("none")}</span></summary>
+        <div class="help">${t("All lengths in metres. Reference point (red dot): the inner face of the left wall at the glass, on the floor, seen from inside looking out; x runs to the right. Depth 0 = no wall or ceiling, wall height 0 = higher than the windows.")}</div>
+        <div class="fac-fields">${GEOMETRY.map(field)}</div>
+      </details>
+      ${this.renderFacadeWindows(list, badList)}`;
+  }
+
+  /** FACADE window table: number, name, the four lengths, delete. */
+  private renderFacadeWindows(list: FacadeWindow[], badList: boolean) {
     const cell = (i: number, w: FacadeWindow, key: WindowKey) => {
       const draft = this.winDraft[`${i}:${key}`];
       const bad = draft !== undefined && (parseNumber(draft) === null || parseNumber(draft)! < 0);
@@ -620,11 +659,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         aria-label="${windowLabel(w, i)} ${key}" .value=${draft ?? String(w[key])}
         @input=${(ev: Event) => this.typeWindowCell(list, i, key, (ev.target as HTMLInputElement).value)} />`;
     };
-    return html`<h3>${t("Balcony / facade")}</h3>
-      <yaac-facade-view .geo=${geometryFromRaw(this.raw)} .windows=${list} .lat=${this.site?.lat ?? null} .lon=${this.site?.lon ?? null}></yaac-facade-view>
-      <div class="help">${t("All lengths in metres. Reference point (red dot): the inner face of the left wall at the glass, on the floor, seen from inside looking out; x runs to the right. Depth 0 = no wall or ceiling, wall height 0 = higher than the windows.")}</div>
-      <div class="fac-fields">${["facade_az", ...GEOMETRY].map(field)}</div>
-      <h3>${t("Windows")}</h3>
+    return html`<h3>${t("Windows")}</h3>
       <div class="fac-win">
         <span class="hd wnum" title=${t("Window number: the window input of the blind template")}>#</span><span class="hd wname">${t("Name")}</span>${WINDOW_KEYS.map((k) => html`<span class="hd">${k} [m]</span>`)}<span></span>
         ${list.map((w, i) => {
@@ -638,9 +673,57 @@ export class YaacBlockDialog extends YaacDialogBase {
         })}
       </div>
       ${badList ? html`<div class="err">${t("Not valid JSON or YAML")}</div>` : nothing}
-      <button type="button" class="port-add" ?disabled=${list.length >= 20}
-        @click=${() => this.setWindows([...list, nextWindow(list, "")])}>+ ${t("Window")}</button>
-      <div class="help">${t("Each window has a number (first column, 1 = first): set it as the window input of a blind block and the blind takes its glass from here (window 0 = the blind's own win_x, win_w, win_bottom, win_top). The order of the list is the number: removing or reordering windows renumbers the ones after it, so check the blinds' window inputs.")}</div>`;
+      <div class="fac-win-bar">
+        <button type="button" class="port-add" ?disabled=${list.length >= 20}
+          @click=${() => this.setWindows([...list, nextWindow(list, "")])}>+ ${t("Window")}</button>
+        <div class="help">${t("# = the window input of a blind (1 = first, 0 = none: the sun counts as on the glass). Removing a window renumbers the ones after it.")}</div>
+      </div>`;
+  }
+
+  // -- Blind settings ------------------------------------------------------------------
+
+  /** BLIND_CFG: the preset, then one collapsible group per topic with its deviations marked. */
+  private renderBlindCfg(err: Map<string, string | undefined>) {
+    const e = this.entry;
+    const params = this.currentParams();
+    const preset = String(this.raw[PRESET] ?? "");
+    const fields = new Map(this.currentFields().map((f) => [f.key, f]));
+    const options = e.meta[PRESET]?.options ?? [""];
+    return html`<h3>${t("Settings")}</h3>
+      <div class="cfg-preset">
+        <label for="cfg-preset">${t("Blind type (preset)")}</label>
+        <select id="cfg-preset" @change=${(ev: Event) => this.set(PRESET, (ev.target as HTMLSelectElement).value)}>
+          ${options.map((o) => html`<option value=${o} ?selected=${o === preset}>${PRESET_TITLES[o]?.() ?? o}</option>`)}
+        </select>
+      </div>
+      <div class="help">${t("Empty fields use the value shown in grey: the preset's, else the default. Only deviations are stored; a blind's override input wins over these settings.")}</div>
+      ${cfgGroups(e).map(({ group, keys }) => {
+        const dev = groupDeviations(e, params, keys);
+        return html`<details class="grp cfg-group" ?open=${keys.some((k) => err.get(k))}>
+          <summary>${GROUP_TITLES[group]()}${dev.length ? html`<span class="dev-badge">${t("{n} changed", { n: dev.length })}</span>` : nothing}
+            <span class="sum">${dev.join(", ")}</span></summary>
+          <div class="cfg-grid">${keys.map((k) => this.renderCfgField(fields.get(k)!, err.get(k), deviation(e, params, k)))}</div>
+        </details>`;
+      })}`;
+  }
+
+  private renderCfgField(f: ParamField, error: string | undefined, dev: Deviation | null) {
+    const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
+    const id = `cfg-${f.key}`;
+    const v = this.rawOf(f);
+    const input =
+      f.kind === "bool"
+        ? html`<input id=${id} type="checkbox" .checked=${!!v} @change=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).checked)} />`
+        : html`<input id=${id} type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${error ? "bad" : ""}
+            .value=${String(v)} placeholder=${f.default === null ? t("auto") : formatValue(f.default)}
+            @input=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).value)} />`;
+    const title = dev === "set" ? t("Changed here") : dev === "preset" ? t("Changed by the preset") : t("Default");
+    return html`<div class="cfg-field ${dev ?? ""}" title=${title}>
+      <label for=${id}>${f.key}${unit}</label>
+      ${input}
+      ${error ? html`<div class="err">${error}</div>` : nothing}
+      ${f.desc ? html`<div class="help">${f.desc}</div>` : nothing}
+    </div>`;
   }
 
   private warning(): string | null {
@@ -657,7 +740,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === BLIND_CFG || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -666,7 +749,11 @@ export class YaacBlockDialog extends YaacDialogBase {
             aria-pressed=${this.help ? "true" : "false"} @click=${() => (this.help = !this.help)}>?</button>
           ${this.ghostButton()}</header>
         ${this.help ? this.renderHelp() : html`<div class="body">
-          ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
+          ${e.desc
+            ? (e.type === FACADE || e.type === BLIND_CFG) && !this.descOpen
+              ? html`<p class="desc clamp" title=${t("Show the whole description")} @click=${() => (this.descOpen = true)}>${e.desc}</p>`
+              : html`<p class="desc">${e.desc}</p>`
+            : nothing}
           ${idErr ? html`<p class="err">${idErr}</p>` : nothing}
           ${this.blockId.trim() !== this.block.id && !idErr && Object.keys(this.block.expose ?? {}).length
             ? html`<p class="warn">${t("Exposed outputs of this block become new HA entities after renaming.")}</p>`
@@ -674,8 +761,9 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
-          ${params.length && e.type !== FACADE ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${params.length && e.type !== FACADE && e.type !== BLIND_CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
+          ${e.type === BLIND_CFG ? this.renderBlindCfg(err) : nothing}
           ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}
           ${inputs.length && !mixSpec(e.type) ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}
