@@ -372,14 +372,15 @@ class SgReady(_Daytime, CfgBlock):
     cfg_kind = SG_READY.kind
     retain = True
 
-    inputs = {"LOCK": B, "BOOST": B, "FORCE": B, "EN": B, "CFG": D}
-    outputs = {"SG1": B, "SG2": B, "STATE": R, "LOCK_LEFT": R}
+    inputs = {"LOCK": B, "BOOST": B, "FORCE": B, "EN": B, "COOL": B, "CFG": D}
+    outputs = {"SG1": B, "SG2": B, "STATE": R, "LOCK_LEFT": R, "ROOM_OFS": R}
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
-    input_defaults = {"LOCK": False, "BOOST": False, "FORCE": False, "EN": True}
+    input_defaults = {"LOCK": False, "BOOST": False, "FORCE": False, "EN": True, "COOL": False}
     params: ClassVar[dict[str, Any]] = cfg_params(SG_READY.kind)
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **cfg_meta(SG_READY.kind),
         "LOCK_LEFT": {"unit": "min"},
+        "ROOM_OFS": {"unit": "K"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -418,9 +419,14 @@ class SgReady(_Daytime, CfgBlock):
         midnight = cal.at(today + timedelta(days=1), (0, 0))
         self.wake_at(now, midnight if wait is None else min(now + wait, midnight))
         sg1, sg2 = sg_rules.contacts(self.m.state, bool(c["swap"]))
+        # boost / force store heat (or cold) in the rooms: setpoint +K heating, −K cooling
+        ofs = 0.0
+        if self.m.state in (3, 4):  # boost, force
+            ofs = float(c["boost_room_k"]) * (-1.0 if _flag(inp.get("COOL"), False) else 1.0)
         return {
             "SG1": sg1,
             "SG2": sg2,
             "STATE": float(self.m.state),
             "LOCK_LEFT": round(self.m.lock_left_min(r), 1),
+            "ROOM_OFS": ofs + 0.0,
         }

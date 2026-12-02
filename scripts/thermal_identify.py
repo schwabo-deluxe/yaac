@@ -1,14 +1,19 @@
 """Fit the building model (engine/thermal.py) to a Home Assistant's history. Read-only.
 
 Pulls hourly long-term statistics (room temperatures, outdoor temperature, measured global
-irradiance, heating duty, window-open flags) and optionally the recorder state history of the
-floor-heating valve levels over SSH (``scripts/ha_ws.py`` run inside the SSH add-on, settings
-from ``.env``: HA_HOST, HA_SSH_PORT, HA_SSH_USER, HA_SSH_KEY), fits ``engine/thermal_id.fit``
-per room and for the whole flat, prints a table and writes ``fit.json`` plus one CSV per fit
-(measured vs. simulated) to ``--out``.
+irradiance, heating duty, mean valve level, window-open flags) and optionally the recorder state
+history of the single floor-heating valve levels over SSH (``scripts/ha_ws.py`` run inside the
+SSH add-on, settings from ``.env``: HA_HOST, HA_SSH_PORT, HA_SSH_USER, HA_SSH_KEY), fits
+``engine/thermal_id.fit`` per room and for the whole flat, prints a table and writes
+``fit.json`` plus one CSV per fit (measured vs. simulated) to ``--out``.
 
-    python scripts/thermal_identify.py --days 60 --heat duty --out <dir>
-    python scripts/thermal_identify.py --load <dir>/raw.json --heat valves    # offline re-run
+Heat input ``--heat``: ``duty`` = LTS of the duty-cycle sensor (``duty``), ``valves`` = LTS of
+the mean valve level per room (``valve``, a template sensor in %, kept as long as the
+statistics), ``valves_history`` = recorder state history of the single valve levels
+(``valves``, only as far back as the recorder keeps states).
+
+    python scripts/thermal_identify.py --days 60 --heat valves --out <dir>
+    python scripts/thermal_identify.py --load <dir>/raw.json --heat duty    # offline re-run
 
 Re-run it as the duty-cycle statistics grow; the result is provisional until the checks pass
 and the validation meets the acceptance (RMSE at +24 h <= 0.5 K and <= 70 % of persistence).
@@ -37,10 +42,13 @@ HOUR = 3600.0
 OUTDOOR = "sensor.schwabisch_gmund_stundlich_temperatur"
 SUN = "sensor.dwd_globalstrahlung_gemessen"
 _VALVE = "number.{room}_fussbodenheizungsaktor_level_ch{ch}"
+#: template sensor: mean valve level of the room in % (state_class measurement -> hourly LTS)
+_VALVE_MEAN = "sensor.ventil_mittel_{room}"
 ROOMS: dict[str, dict[str, Any]] = {
     "wohnzimmer": {
         "temp": "sensor.wohnzimmer_wandthermostat_temperatur",
         "duty": "sensor.heizung_aktiv_wohnzimmer",
+        "valve": _VALVE_MEAN.format(room="wohnzimmer"),
         "valves": [_VALVE.format(room="wohnzimmer", ch=c) for c in (6, 7)],
         "window": "sensor.yaac_wohnzimmer_fenster_offen",
         "weight": 1.0,
@@ -48,6 +56,7 @@ ROOMS: dict[str, dict[str, Any]] = {
     "schlafzimmer": {
         "temp": "sensor.schlafzimmer_wandthermostat_temperatur",
         "duty": "sensor.heizung_aktiv_schlafzimmer",
+        "valve": _VALVE_MEAN.format(room="schlafzimmer"),
         "valves": [_VALVE.format(room="schlafzimmer", ch=8)],
         "window": "sensor.yaac_schlafzimmer_fenster_offen",
         "weight": 1.0,
@@ -55,6 +64,7 @@ ROOMS: dict[str, dict[str, Any]] = {
     "arbeitszimmer": {
         "temp": "sensor.arbeitszimmer_wandthermostat_temperatur",
         "duty": "sensor.heizung_aktiv_arbeitszimmer",
+        "valve": _VALVE_MEAN.format(room="arbeitszimmer"),
         "valves": [_VALVE.format(room="arbeitszimmer", ch=c) for c in (2, 3)],
         "window": "sensor.yaac_arbeitszimmer_fenster_offen",
         "weight": 1.0,
@@ -62,6 +72,7 @@ ROOMS: dict[str, dict[str, Any]] = {
     "badezimmer": {
         "temp": "sensor.badezimmer_wandthermostat_temperatur",
         "duty": "sensor.heizung_aktiv_badezimmer",
+        "valve": _VALVE_MEAN.format(room="badezimmer"),
         "valves": [_VALVE.format(room="badezimmer", ch=c) for c in (4, 5)],
         "window": "sensor.yaac_bad_fenster_offen",
         "weight": 1.0,
@@ -123,7 +134,7 @@ def fetch(rooms: dict[str, dict[str, Any]], days: float, history: bool) -> dict[
     start = end - days * 24 * HOUR
     ids = [OUTDOOR, SUN]
     for r in rooms.values():
-        ids += [r[k] for k in ("temp", "duty", "window") if r.get(k)]
+        ids += [r[k] for k in ("temp", "duty", "valve", "window") if r.get(k)]
     cmds: list[dict[str, Any]] = [
         {
             "type": "recorder/statistics_during_period",
@@ -180,9 +191,11 @@ def room_series(raw: dict[str, Any], name: str, heat: str) -> dict[str, list[Any
     n = int(round((raw["end"] - raw["start"]) / HOUR))
     r = raw["rooms"][name]
     temp = tid.fill_gaps(_lts(raw, r["temp"], n))
-    if heat == "duty":
-        u = tid.heat_input("duty", tid.fill_gaps(_lts(raw, r["duty"], n)))
-    else:
+    if heat in ("duty", "valves"):
+        sid = r.get("duty" if heat == "duty" else "valve")
+        lts = tid.fill_gaps(_lts(raw, sid, n)) if sid else [None] * n
+        u = tid.heat_input("duty", lts)  # both in % (0..100)
+    else:  # valves_history
         chans = []
         for v in r.get("valves", []):
             pts = [(float(t), x) for t, x in raw["history"].get(v, []) if t is not None]
@@ -271,9 +284,10 @@ def main() -> None:
     ap.add_argument("--days", type=float, default=60.0, help="history span (default 60)")
     ap.add_argument(
         "--heat",
-        choices=("duty", "valves"),
+        choices=("duty", "valves", "valves_history"),
         default="duty",
-        help="heat input: duty LTS (heizung_aktiv) or valve level state history",
+        help="heat input: duty LTS (heizung_aktiv), mean valve level LTS (ventil_mittel) "
+        "or the single valve levels' state history",
     )
     ap.add_argument("--out", type=Path, default=Path("thermal_fit"), help="output folder")
     ap.add_argument("--load", type=Path, help="use a raw.json from an earlier run (offline)")
@@ -292,9 +306,11 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     if args.load:
         raw = json.loads(args.load.read_text(encoding="utf-8"))
-        rooms = {k: v for k, v in raw["rooms"].items() if k in rooms}
+        # the stored room table wins; keys added since (e.g. "valve") come from the current one
+        rooms = {k: {**rooms[k], **v} for k, v in raw["rooms"].items() if k in rooms}
+        raw["rooms"] = rooms
     else:
-        raw = fetch(rooms, args.days, history=args.heat == "valves")
+        raw = fetch(rooms, args.days, history=args.heat == "valves_history")
         (args.out / "raw.json").write_text(json.dumps(raw), encoding="utf-8")
     t_out, sun = common(raw)
     fixed = {"k_s": args.fix_ks} if args.fix_ks is not None else {}

@@ -9,6 +9,12 @@
 - Block `TAPS` (multi-tap, timers): Q pulses when IN changed N times (default 3) within PT seconds (default 3); `edges` both (switches), rising or falling (button presses). E.g. a wall switch flipped on-off-on quickly as a gesture.
 - Block `SEQ` (sequence, timers): a rising TRIG plays value:seconds steps at OUT (default the cover jog `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`), then `idle` and a DONE pulse; INV mirrors the values, EN false skips the steps (DONE at once).
 - `OUT_REAL` on `cover.*`: `cover` = `move` – the sign of the number calls `cover.open_cover` (> 0), `cover.close_cover` (< 0) or `cover.stop_cover` (0); a plan start never sends anything.
+- Heat-pump schedule `engine/thermal_plan.py` (engine only, the THERMAL_PLAN block follows): SG-Ready state per stage over 36 h by a forward DP with exact states (room, floor lag, tank) merged per 0.1 K × 1 K cell, SG timing rules along each path (hold, boost hold, lock max/pause, daily lock budget), comfort and DHW penalties, switching cost, import cap, FORCE only at low prices. Falls back to all-normal when the saving is below `min_saving_ct`. Replaces the grid DP for the heat pump: on a 0.25 K / 3 K grid with 15-minute stages interpolation smeared the slow drift and the edge clamp made the low edge free, so it planned long locks that took the room kelvins below the band. See `docs/energy-planner.md`.
+- Heat-pump presets by size (heat output at A-7/W35 incl. hot water): `hp_5kw` (small / passive house), `hp_7kw` (new build 150–200 m², floor heating), `hp_10kw` (renovated 150–180 m², 45/30 °C), `hp_14kw` (partly renovated 200–250 m², radiators 55/35 °C, 300 l buffer, 400 l tank). Starting points; size from DIN EN 12831.
+- `SG_READY`: input `COOL` and output `ROOM_OFS` (K) – +`boost_room_k` (new setting of kind `sg_ready`, group Rooms, default 1 K) in boost / force while heating, −`boost_room_k` with COOL, else 0, for room thermostats of heat pumps that do not raise the rooms themselves. Not for `HP_SIM`, which applies its own `room_ofs_k`.
+
+### Changed
+- `scripts/thermal_identify.py`: `--heat valves` now reads the long-term statistics of a mean valve level per room (room key `valve`, e.g. `sensor.ventil_mittel_<room>` in %), so the fit is no longer limited to the recorder's state history; the old path is `--heat valves_history`. `--load` of an older `raw.json` takes room keys added since from the current room table.
 
 ## [0.21.0] – 2026-12-02
 

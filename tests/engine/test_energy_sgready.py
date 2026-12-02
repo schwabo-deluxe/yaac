@@ -164,3 +164,38 @@ def test_en_false_releases_a_lock_at_once() -> None:
     r.set(en=False)
     assert st(r) == 2
     assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, False)
+
+
+def test_room_offset_in_boost_and_force_with_sign_by_season() -> None:
+    """ROOM_OFS = +boost_room_k in boost / force (heating), −boost_room_k with COOL, else 0."""
+    p = plan(
+        [
+            ("boost", "IN_BOOL"),
+            ("force", "IN_BOOL"),
+            ("lock", "IN_BOOL"),
+            ("cool", "IN_BOOL"),
+            ("sg", "SG_READY", {**FAST, "boost_room_k": 1.5}),
+        ],
+        ["boost.OUT>sg.BOOST", "force.OUT>sg.FORCE", "lock.OUT>sg.LOCK", "cool.OUT>sg.COOL"],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(boost=False, force=False, lock=False, cool=False)
+    assert r.out("sg", "ROOM_OFS") == 0.0
+    r.set(boost=True)
+    assert r.out("sg", "ROOM_OFS") == 1.5
+    r.set(force=True)
+    assert st(r) == 4 and r.out("sg", "ROOM_OFS") == 1.5
+    r.set(cool=True)
+    assert r.out("sg", "ROOM_OFS") == -1.5
+    r.set(force=False, boost=False)
+    r.clock.advance(120.01)
+    assert st(r) == 2 and r.out("sg", "ROOM_OFS") == 0.0
+    r.set(lock=True)
+    assert st(r) == 1 and r.out("sg", "ROOM_OFS") == 0.0
+
+
+def test_room_offset_default_is_one_kelvin() -> None:
+    r = rig()
+    r.set(boost=True)
+    assert r.out("sg", "ROOM_OFS") == 1.0
