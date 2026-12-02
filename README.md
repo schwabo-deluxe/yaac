@@ -193,6 +193,7 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 | Wire | drag from output to input (or vice versa) |
 | Move a wire segment | select the wire, drag the grip on the segment (double-click = automatic); a branched wire can be dragged past nearer targets, they branch off along the way |
 | Properties | double click or Enter |
+| What do the inputs, outputs and parameters do? | properties → `?` in the header |
 | Label an area of the sheet | library → "Area", double click to set the title, drag the bottom-right corner to resize; dragging the area takes the blocks inside it along |
 | Rename block id | properties → click the id below the title |
 | Negate BOOL input | double click on the input |

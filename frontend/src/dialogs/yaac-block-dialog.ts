@@ -69,6 +69,8 @@ import type { CodePolicyInfo } from "../api/api";
 import type { YaacCodeEditor } from "./yaac-code-editor";
 import "./yaac-code-editor";
 import { WEBHOOK, webhookUrl } from "../model/webhook";
+import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
+import { helpStyles } from "./help-styles";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
 
@@ -144,9 +146,11 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** Colour mixer: the hex text while it is typed (null = show the mixed colour). */
   @state() private hexDraft: string | null = null;
   @state() private copied = false;
+  /** Help view ("?"): inputs, outputs and parameters with their descriptions. */
+  @state() private help = false;
   private fields: ParamField[] = [];
 
-  static styles = dialogStyles;
+  static styles = [dialogStyles, helpStyles];
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -560,8 +564,11 @@ export class YaacBlockDialog extends YaacDialogBase {
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
-        <span class="grow"></span>${this.ghostButton()}</header>
-        <div class="body">
+        <span class="grow"></span>
+          <button class="ghost-btn ${this.help ? "on" : ""}" title=${t("Help: what the inputs, outputs and parameters do")}
+            aria-pressed=${this.help ? "true" : "false"} @click=${() => (this.help = !this.help)}>?</button>
+          ${this.ghostButton()}</header>
+        ${this.help ? this.renderHelp() : html`<div class="body">
           ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
           ${idErr ? html`<p class="err">${idErr}</p>` : nothing}
           ${this.blockId.trim() !== this.block.id && !idErr && Object.keys(this.block.expose ?? {}).length
@@ -580,7 +587,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           <textarea rows=${e.type === "NOTE" ? 6 : 2}
             placeholder=${e.type === "NOTE" ? t("Text of the note") : e.type === "FRAME" ? t("e.g. Outdoor temperature") : t("Shown below the block")} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
-        </div>
+        </div>`}
         <footer>
           ${this.typeActions && e.type === "FRAME"
             ? html`<button style="margin-right:auto" @click=${() => this.dispatchEvent(new CustomEvent("save-type"))}>${t("Save as block type…")}</button>`
@@ -593,6 +600,66 @@ export class YaacBlockDialog extends YaacDialogBase {
         </footer>
         ${this.confirmLimits ? this.renderLimitConfirm() : nothing}
       </div>`;
+  }
+
+  // -- Help view ---------------------------------------------------------------------
+
+  /** Params as they are edited now (unparseable fields keep their saved value). */
+  private currentParams(): Record<string, Value> {
+    const params: Record<string, Value> = { ...this.block.params };
+    for (const { f, r } of this.parsed()) {
+      if (!r.ok) continue;
+      if (r.value === undefined) delete params[f.key];
+      else params[f.key] = r.value;
+    }
+    return params;
+  }
+
+  private renderHelpPort(p: HelpPort | null, side: "in" | "out") {
+    if (!p) return html`<div class="bh-txt ${side}"></div>`;
+    const live = side === "in" ? this.liveInputs[p.name] : undefined;
+    return html`<div class="bh-txt ${side}">
+      <div class="bh-name"><b>${p.label}</b> <span class="bh-type t-${p.type}">${p.type}</span>
+        ${p.wired ? html`<span class="bh-val">${t("wired")}${typeof live === "number" ? ` · ${formatValue(live)}` : ""}</span>`
+          : side === "in" ? html`<span class="bh-val ${p.changed ? "set" : ""}">= ${p.value || "—"}</span>` : nothing}</div>
+      <div class="help">${p.desc || t("No description")}</div></div>`;
+  }
+
+  private renderHelp() {
+    const e = this.entry;
+    const params = this.currentParams();
+    const entry = e.code ? codeEntry(e, { ports: storedPorts(this.ports) as unknown as Value }) : e;
+    const h = blockHelp(entry, params, this.wiredNow());
+    const rows = helpRows(h);
+    const n = rows.length;
+    return html`<div class="body bh">
+      ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
+      ${n
+        ? html`<div class="bh-cols"><h3 class="in">${h.inputs.length ? t("Inputs") : ""}</h3><span></span><span></span><span></span><h3 class="out">${h.outputs.length ? t("Outputs") : ""}</h3></div>
+          <div class="bh-grid" style="--bh-color:${e.color}">
+            ${rows.map(([i, o], k) => html`
+              ${this.renderHelpPort(i, "in")}
+              <div class="bh-pin in ${i ? `t-${i.type}` : "none"} ${i?.wired ? "wired" : ""}"></div>
+              <div class="bh-body ${k === 0 ? "top" : ""} ${k === n - 1 ? "bottom" : ""}">
+                <span class="pn">${i?.label ?? ""}</span>
+                ${k === 0 ? html`<span class="bh-sym" style="background:${e.color}">${e.symbol}</span>` : html`<span></span>`}
+                <span class="pn r">${o?.label ?? ""}</span></div>
+              <div class="bh-pin out ${o ? `t-${o.type}` : "none"}"></div>
+              ${this.renderHelpPort(o, "out")}`)}
+          </div>`
+        : nothing}
+      ${h.params.length
+        ? html`<h3>${t("Parameters")}</h3>
+          <div class="bh-params">
+            ${h.params.map((p) => html`<div class="bh-param">
+              <div class="bh-name"><b>${p.key}</b>${p.unit ? html` <span class="unit">[${p.unit}]</span>` : nothing}</div>
+              <div><span class="bh-val ${p.changed ? "set" : ""}">= ${p.value || "—"}</span>
+                ${p.changed ? html`<span class="help"> · ${t("Default {value}", { value: p.def || "—" })}</span>` : nothing}
+                <div class="help">${p.desc || t("No description")}</div></div></div>`)}
+          </div>`
+        : nothing}
+      <p class="help">${t("Highlighted values differ from the default. Inputs without a wire use their constant.")}</p>
+    </div>`;
   }
 
   // -- Python code block ---------------------------------------------------------
