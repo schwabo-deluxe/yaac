@@ -84,22 +84,75 @@ class _In(Block):
         return {"OUT": self.value}
 
 
+class _EntityIn(_In):
+    """Entity input with an optional data check: with ``stale_min`` > 0 the output ``VALID``
+    tells whether the entity delivers: false while it is unavailable or has not reported for
+    ``stale_min`` minutes (an unchanged report counts too). OUT keeps the last value.
+    In backtest/simulation only unavailable counts (the history has no reports)."""
+
+    params: ClassVar[dict[str, Any]] = {**_In.params, "stale_min": 0.0}
+    optional_outputs: ClassVar[dict[str, str]] = {"VALID": "stale_min"}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "stale_min": {
+            "unit": "min",
+            "min": 0,
+            "desc": "VALID false after this long without a report, 0 = no VALID output",
+        },
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: clock time of the last report (``None``: not yet known, counts as now)
+        self.seen: float | None = None
+
+    def _now(self) -> float:
+        return float(self.clock.now()) if self.clock is not None else 0.0
+
+    def accept(self, value: Any) -> None:
+        super().accept(value)
+        self.seen = self._now()
+
+    def reported(self, age: float | None) -> None:
+        """The entity last reported ``age`` seconds ago (plan start; None = unknown = now)."""
+        self.seen = self._now() - max(float(age or 0.0), 0.0)
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        if "VALID" not in self.out_ports:
+            return {"OUT": self.value}
+        return {"OUT": self.value, "VALID": self._valid()}
+
+    def _valid(self) -> bool:
+        if self.value is None:
+            return False
+        limit = float(self.p.get("stale_min") or 0) * 60
+        if limit <= 0 or self.policy.sandbox:
+            return True
+        if self.seen is None:
+            self.seen = self._now()
+        left = self.seen + limit - self._now()
+        if left <= 0:
+            return False
+        self.schedule(left)
+        return True
+
+
 @register("IN_REAL", "io", "IN")
-class InReal(_In):
-    outputs = {"OUT": R}
+class InReal(_EntityIn):
+    outputs = {"OUT": R, "VALID": B}
 
 
 @register("IN_BOOL", "io", "IN")
-class InBool(_In):
-    outputs = {"OUT": B}
-    params = {**_In.params, "match": ""}
+class InBool(_EntityIn):
+    outputs = {"OUT": B, "VALID": B}
+    params = {**_EntityIn.params, "match": ""}
 
 
 @register("FORECAST", "io", "FC")
 class Forecast(_In):
     """Mean/median/min/max of hourly values: ``hours_back`` from history plus
     ``hours_ahead`` from the hourly weather forecast. The manager fetches the values every
-    ``refresh_min`` minutes; ``None`` (fetch failed) -> VALID false, outputs hold.
+    ``refresh_min`` minutes; ``None`` (fetch failed, or the source has not reported for
+    ``max_age_min`` minutes) -> VALID false, outputs hold.
 
     OUT includes the solar correction, BASE is the same aggregate without it and
     SUN = OUT - BASE (the solar offset in K, 0 without ``solar_factor``).
@@ -118,6 +171,7 @@ class Forecast(_In):
         "solar_factor": 0.0,
         "attribute": "",
         "more_entities": "",
+        "max_age_min": 0.0,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "entity_id": {
@@ -152,6 +206,11 @@ class Forecast(_In):
             "desc": "forecast attribute of a sensor, empty = auto",
         },
         "more_entities": {"desc": "further forecast sensors, comma-separated"},
+        "max_age_min": {
+            "unit": "min",
+            "min": 0,
+            "desc": "VALID false when the source has not reported for this long, 0 = off",
+        },
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

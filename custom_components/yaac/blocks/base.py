@@ -88,6 +88,9 @@ class Block:
     #: only the editor uses it (own colour); the type stays DATA
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {}
     params: ClassVar[dict[str, Any]] = {}
+    #: outputs that exist only while a param is set (not 0/empty): ``{port: param}``, e.g. the
+    #: VALID output of an input block with ``stale_min``; ``outputs`` lists them all
+    optional_outputs: ClassVar[dict[str, str]] = {}
     input_defaults: ClassVar[dict[str, Value]] = {}
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
@@ -145,8 +148,15 @@ class Block:
 
     @classmethod
     def output_ports(cls, params: dict[str, Any]) -> dict[str, PortType]:
-        """Outputs of an instance with these params (only code blocks depend on them)."""
-        return cls.outputs
+        """Outputs of an instance with these params (code blocks, ``optional_outputs``)."""
+        if not cls.optional_outputs:
+            return cls.outputs
+        merged = {**cls.params, **params}
+        return {
+            k: v
+            for k, v in cls.outputs.items()
+            if k not in cls.optional_outputs or bool(merged.get(cls.optional_outputs[k]))
+        }
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -234,6 +244,7 @@ class Block:
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},
             **({"labels": dict(cls.labels)} if cls.labels else {}),
+            **({"optional_outputs": dict(cls.optional_outputs)} if cls.optional_outputs else {}),
             **(
                 {"bundles": {side: list(names) for side, names in cls.bundles.items()}}
                 if cls.bundles

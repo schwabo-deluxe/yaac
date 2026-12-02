@@ -6,7 +6,8 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.helpers import event as event_helpers
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -50,12 +51,33 @@ class HassIO:
             entity_id, state.state, dict(state.attributes), attribute, port_type, match
         )
 
-    def subscribe(self, entity_id: str, cb: Callable[[], None]) -> Callable[[], None]:
+    def subscribe(
+        self, entity_id: str, cb: Callable[[], None], reports: bool = False
+    ) -> Callable[[], None]:
         @callback
-        def changed(event: Event[EventStateChangedData]) -> None:
+        def changed(event: Event[Any]) -> None:
             cb()
 
-        return async_track_state_change_event(self.hass, [entity_id], changed)
+        unsub = async_track_state_change_event(self.hass, [entity_id], changed)
+        track_reports = getattr(event_helpers, "async_track_state_report_event", None)
+        if not reports or track_reports is None:
+            return unsub
+        # an unchanged value written again (``last_reported``) is a sign of life too
+        unsub_reports = track_reports(self.hass, [entity_id], changed)
+
+        def cancel() -> None:
+            unsub()
+            unsub_reports()
+
+        return cancel
+
+    def age(self, entity_id: str) -> float | None:
+        """Seconds since the entity last reported (``last_reported``, else ``last_updated``)."""
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        when = getattr(state, "last_reported", None) or state.last_updated
+        return max(0.0, (dt_util.utcnow() - when).total_seconds())
 
     def write(
         self,

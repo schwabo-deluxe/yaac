@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..blocks.base import get_block_class
-from ..blocks.inout import Forecast, OutData, _In, _Out
+from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
@@ -95,7 +95,12 @@ class PlanIO(Protocol):
     def read(
         self, entity_id: str, attribute: str, port_type: PortType, match: str = ""
     ) -> Value: ...
-    def subscribe(self, entity_id: str, callback: Callable[[], None]) -> Callable[[], None]: ...
+    def subscribe(
+        self, entity_id: str, callback: Callable[[], None], reports: bool = False
+    ) -> Callable[[], None]:
+        """Call ``callback`` on state changes; ``reports``: also on unchanged reports."""
+        ...
+
     def write(
         self,
         entity_id: str,
@@ -447,9 +452,13 @@ class Manager:
             port_type = type(block).outputs["OUT"]
             match = str(spec.params.get("match", "") or "")
             block.value = self.io.read(entity, attr, port_type, match)
-            unsubs.append(
-                self.io.subscribe(entity, self._input_cb(state, spec.id, entity, attr, match))
-            )
+            cb = self._input_cb(state, spec.id, entity, attr, match)
+            if isinstance(block, _EntityIn) and "VALID" in block.out_ports:
+                # the data check: unchanged reports count as a sign of life too
+                block.reported(self._age(entity))
+                unsubs.append(self.io.subscribe(entity, cb, reports=True))
+            else:
+                unsubs.append(self.io.subscribe(entity, cb))
 
     @staticmethod
     def _sent_gates(state: PlanState, rt: Runtime, bids: set[str]) -> None:
@@ -595,6 +604,11 @@ class Manager:
 
         return changed
 
+    def _age(self, entity: str) -> float | None:
+        """Seconds since ``entity`` last reported (None: unknown or no such entity)."""
+        age = getattr(self.io, "age", None)
+        return None if age is None else age(entity)
+
     def _start_forecast(
         self, state: PlanState, rt: Runtime, bid: str, block: Forecast
     ) -> Callable[[], None]:
@@ -606,9 +620,27 @@ class Manager:
         timer: list[Any] = [None]
         active = [True]
 
+        max_age = float(p.get("max_age_min") or 0) * 60
+        source = (
+            str(p.get("history_entity") or "")
+            if float(p["hours_ahead"] or 0) <= 0 and float(p["hours_back"] or 0) <= 0
+            else ""
+        ) or str(p["entity_id"])
+
         def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
             if not active[0] or state.runtime is not rt:
                 return
+            if values is not None and max_age > 0:
+                age = self._age(source)
+                if age is not None and age > max_age:
+                    _LOGGER.warning(
+                        "plan %s: forecast %s: %s has not reported for %.0f min",
+                        state.id,
+                        bid,
+                        source,
+                        age / 60,
+                    )
+                    values, offsets = None, None
             try:
                 rt.trigger = f"forecast:{bid}"
                 rt.set_input(bid, None if values is None else (values, offsets))

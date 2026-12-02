@@ -52,6 +52,9 @@ export interface CatalogEntry {
   /** DATA ports that carry a bundle of named values (PACK, BLIND_CFG, FACADE; code blocks: ``bundle``
    * on the port); shown in their own colour, the type stays DATA. */
   bundles?: { in?: string[]; out?: string[] };
+  /** Outputs that exist only while a param is set (not 0/empty): ``{port: param}``, e.g. VALID of an
+   * input block with ``stale_min``; ``outputs`` lists them all (see ``entryOf``). */
+  optional_outputs?: Record<string, string>;
   /** Block type instances: ports the type no longer has that wires still use (shown marked). */
   stale?: string[];
   /** Python code block: ports come from ``params.ports`` per instance (see ``model/code-block.ts``). */

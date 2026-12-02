@@ -217,3 +217,28 @@ def test_logbook_texts_complete() -> None:
     for key in en:
         fields = {f for _, f, _, _ in string.Formatter().parse(en[key]) if f}
         assert fields == {f for _, f, _, _ in string.Formatter().parse(de[key]) if f}, key
+
+
+async def test_subscribe_reports_and_age(hass: HomeAssistant) -> None:
+    """``reports=True`` also calls back when the same value is written again (last_reported);
+    ``age`` is the time since the last report."""
+    hass.states.async_set("sensor.gust", "12")
+    io = HassIO(hass)
+    plain: list[int] = []
+    with_reports: list[int] = []
+    unsub = io.subscribe("sensor.gust", lambda: plain.append(1))
+    unsub_r = io.subscribe("sensor.gust", lambda: with_reports.append(1), reports=True)
+    hass.states.async_set("sensor.gust", "12")  # unchanged: a report
+    await hass.async_block_till_done()
+    assert (plain, with_reports) == ([], [1])
+    hass.states.async_set("sensor.gust", "14")
+    await hass.async_block_till_done()
+    assert (plain, with_reports) == ([1], [1, 1])
+    age = io.age("sensor.gust")
+    assert age is not None and 0 <= age < 5
+    assert io.age("sensor.none") is None
+    unsub()
+    unsub_r()
+    hass.states.async_set("sensor.gust", "14")
+    await hass.async_block_till_done()
+    assert with_reports == [1, 1]

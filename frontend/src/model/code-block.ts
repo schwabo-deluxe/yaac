@@ -76,11 +76,34 @@ export function codeEntry(base: CatalogEntry, own: Record<string, Value> | undef
   return entry;
 }
 
+const optCache = new WeakMap<CatalogEntry, Map<string, CatalogEntry>>();
+
+/** The entry with only the optional outputs whose param is set (like the engine's ``output_ports``). */
+export function optionalEntry(e: CatalogEntry, params: Record<string, Value> = {}): CatalogEntry {
+  const opt = e.optional_outputs;
+  if (!opt) return e;
+  const on = (port: string) => {
+    const v = params[opt[port]] ?? e.params[opt[port]];
+    return v !== null && v !== undefined && v !== 0 && v !== "" && v !== false;
+  };
+  const key = Object.keys(opt).map((p) => (on(p) ? "1" : "0")).join("");
+  let byKey = optCache.get(e);
+  if (!byKey) optCache.set(e, (byKey = new Map()));
+  let hit = byKey.get(key);
+  if (!hit) {
+    const outputs = Object.fromEntries(Object.entries(e.outputs).filter(([p]) => !(p in opt) || on(p)));
+    hit = Object.keys(outputs).length === Object.keys(e.outputs).length ? e : { ...e, outputs };
+    byKey.set(key, hit);
+  }
+  return hit;
+}
+
 /** Catalog entry of a block: per instance for code blocks, else the catalog entry of its type. */
 export function entryOf(catalog: ReadonlyMap<string, CatalogEntry>, b: Pick<BlockData, "type" | "params"> | undefined): CatalogEntry | undefined {
   if (!b) return undefined;
   const e = catalog.get(b.type);
   if (e?.type === PACK) return packEntry(e, b.params);
+  if (e?.optional_outputs) return optionalEntry(e, b.params);
   return e?.code ? codeEntry(e, b.params) : e;
 }
 

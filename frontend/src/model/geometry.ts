@@ -80,9 +80,25 @@ export function noteWidth(params: Record<string, Value>): number {
   return snap(Math.min(800, Math.max(80, w)), GRID);
 }
 
-/** Word-wrapped lines of a note text for a box of width ``w``. */
-export function noteLines(text: string | undefined, w: number): string[] {
-  return wrapText(text, Math.max(4, Math.floor((w - 2 * NOTE_PAD) / NOTE_CHAR)));
+/** Font size of a note in px from its ``font_size`` param (12 = normal), clamped to 8..48. */
+export function noteFont(params: Record<string, Value> = {}): number {
+  const f = typeof params.font_size === "number" ? params.font_size : 12;
+  return Math.min(48, Math.max(8, f));
+}
+
+/** Line height of a note in px for its font size. */
+export function noteLineHeight(font = 12): number {
+  return Math.round((NOTE_LINE * font) / 12);
+}
+
+/** Baseline of the first note line (block-local y). */
+export function noteBaseline(font = 12): number {
+  return NOTE_PAD + Math.round(font * 0.85);
+}
+
+/** Word-wrapped lines of a note text for a box of width ``w`` at font size ``font``. */
+export function noteLines(text: string | undefined, w: number, font = 12): string[] {
+  return wrapText(text, Math.max(4, Math.floor((w - 2 * NOTE_PAD) / ((NOTE_CHAR * font) / 12))));
 }
 
 /** Word-wrap ``text`` at ``max`` characters per line; line breaks are kept, overlong words split. */
@@ -113,8 +129,9 @@ export function wrapText(text: string | undefined, max: number): string[] {
 /** Size of a note box (text = block comment). */
 export function noteSize(params: Record<string, Value>, text: string | undefined): { w: number; h: number } {
   const w = noteWidth(params);
-  const lines = text ? noteLines(text, w).length : 1;
-  return { w, h: snap(lines * NOTE_LINE + 2 * NOTE_PAD, GRID) };
+  const font = noteFont(params);
+  const lines = text ? noteLines(text, w, font).length : 1;
+  return { w, h: snap(lines * noteLineHeight(font) + 2 * NOTE_PAD + (noteBaseline(font) - NOTE_PAD - 10), GRID) };
 }
 
 export function blockSize(entry: CatalogEntry | undefined, params: Record<string, Value> = {}, text?: string): { w: number; h: number } {

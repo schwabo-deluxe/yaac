@@ -82,7 +82,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "NOTE": {
         "title": "Notiz",
         "text": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
-        "ports": {"width": "Breite der Notiz in Pixel"},
+        "ports": {
+            "width": "Breite der Notiz in Pixel",
+            "font_size": "Schriftgröße in Pixel (12 = normal); größer für Warnungen, die "
+            "niemand übersehen soll",
+        },
     },
     "FRAME": {
         "title": "Bereich",
@@ -327,8 +331,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. "
         "light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. "
         "cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die "
-        "Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`.",
-        "ports": {},
+        "Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`. "
+        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+        "ports": {
+            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
+            "verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den "
+            "letzten Wert",
+            "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
+            "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
+            "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+        },
     },
     "FORECAST": {
         "title": "Wetter-Vorhersage",
@@ -343,7 +355,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
             "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
             "N": "Anzahl der verwendeten Stundenwerte",
-            "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+            "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich "
+            "innerhalb von max_age_min gemeldet hat)",
+            "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), "
+            "wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine "
+            "Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf",
             "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut "
             "(data, detailedHourly, wh_period …)",
             "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne "
@@ -370,8 +386,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Eingang Binär",
         "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
         "(on/off, true/false, home/not_home usw.). "
-        "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing).",
-        "ports": {},
+        "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). "
+        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+        "ports": {
+            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
+            "verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den "
+            "letzten Wert",
+            "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
+            "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
+            "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+        },
     },
     "OUT_REAL": {
         "title": "Ausgang Zahl",

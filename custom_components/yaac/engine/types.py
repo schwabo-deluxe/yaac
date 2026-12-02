@@ -34,7 +34,7 @@ class CodePolicy:
     ``code``: Python code blocks may run at all; ``imports``: they may use ``import`` and
     dunder attributes (the code then runs with the full rights of Home Assistant);
     ``sandbox``: backtest/simulation: ``socket`` is a dummy that sends nothing and only
-    modules without side effects can be imported."""
+    modules without side effects can be imported; input blocks skip their staleness check."""
 
     code: bool = False
     imports: bool = False

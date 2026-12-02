@@ -452,16 +452,18 @@ def blind_runtime(
     template default), the settings ``params`` (in the Blind settings block cfg; win_* = a
     window of the facade block, ``window`` = the blind's input) and the ``balcony`` params of
     the facade block); OUT writes go to ``writes``. ``gust``: "forecast" (as shipped),
-    "station" (an IN_REAL on a gust sensor, the forecast's VALID wire gone) or "none" (gust
-    and wind_ok not wired)."""
+    "station" (an IN_REAL on a gust sensor, the forecast's VALID wire gone), "station_valid" (an
+    IN_REAL with stale_min 10, its VALID on wind_ok) or "none" (gust and wind_ok not wired)."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
     blocks = {b["id"]: b for b in snip["blocks"]}
-    if gust != "forecast":
+    if gust not in ("forecast", "station_valid"):
         snip["wires"] = [w for w in snip["wires"] if w["from"] != ["gust", "VALID"]]
     if gust == "station":
         blocks["gust"].update(type="IN_REAL", params={"entity_id": "sensor.gust"})
+    elif gust == "station_valid":
+        blocks["gust"].update(type="IN_REAL", params={"entity_id": "sensor.gust", "stale_min": 10})
     elif gust == "none":
         snip["wires"] = [w for w in snip["wires"] if w["from"][0] != "gust"]
     win = {k: params.pop(k) for k in WIN_KEYS if k in params}
@@ -646,6 +648,44 @@ def test_blind_auto_weather_station_unavailable(berlin: None) -> None:
                 rt.set_input(bid, v)
         run_blind(rt, clock, writes, 90)
         assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0, kind
+
+
+def test_blind_auto_weather_station_stops_reporting(berlin: None) -> None:
+    """A weather station that stays available but stops reporting: its IN_REAL (stale_min 10)
+    turns VALID false, wired to wind_ok; after t_wind_fail_min more -> up. A new report ends
+    it t_wind_min later."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blind_runtime(clock, writes, gust="station_valid")
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, 12.0 if bid == "gust" else v)
+    for _ in range(4):  # the station reports every 5 min
+        run_blind(rt, clock, writes, 5)
+        rt.set_input("gust", 12.0)
+    assert rt.get_output("gust", "VALID") is True
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+    run_blind(rt, clock, writes, 11)  # no report for 11 min: stale
+    assert rt.get_output("gust", "VALID") is False and rt.get_output("gust") == 12.0
+    run_blind(rt, clock, writes, 29)
+    assert rt.get_output("blind", "wind") is False
+    run_blind(rt, clock, writes, 2)
+    assert rt.get_output("blind", "wind") is True and writes["out_pos"][-1] == 100
+    rt.set_input("gust", 12.0)
+    assert rt.get_output("gust", "VALID") is True
+    run_blind(rt, clock, writes, 21)
+    assert rt.get_output("blind", "wind") is False
+
+
+def test_blind_auto_wind_note() -> None:
+    """The template warns in large type that it needs wind data, in both languages, and the
+    gust forecast fails when the weather entity stops reporting."""
+    snip = SNIPPETS["builtin_blind_auto"]
+    blocks = {b["id"]: b for b in snip["blocks"]}
+    note = blocks["wind_note"]
+    assert note["type"] == "NOTE" and note["params"]["font_size"] >= 18
+    assert note["comment"].startswith("WIND DATA REQUIRED")
+    assert snip["i18n"]["de"]["comments"]["wind_note"].startswith("WINDDATEN NÖTIG")
+    assert blocks["gust"]["params"]["max_age_min"] == 180
 
 
 def test_blind_auto_restart_moves_nothing(berlin: None) -> None:

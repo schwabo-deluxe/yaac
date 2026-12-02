@@ -82,7 +82,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "NOTE": {
         "title": "Note",
         "text": "Comment on the canvas. The text is the block's comment field; the engine ignores the block.",
-        "ports": {"width": "Width of the note in pixels"},
+        "ports": {
+            "width": "Width of the note in pixels",
+            "font_size": "Font size in pixels (12 = normal); larger for warnings that must "
+            "not be missed",
+        },
     },
     "FRAME": {
         "title": "Area",
@@ -327,8 +331,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Unreadable states such as `unavailable` give an invalid value. "
         "light.*: brightness in % (0 = off), as `OUT_REAL` writes it. "
         "cover.*: position in % (`current_position`, 0 = closed; while it moves the "
-        "intermediate positions), the slat tilt with attribute `current_tilt_position`.",
-        "ports": {},
+        "intermediate positions), the slat tilt with attribute `current_tilt_position`. "
+        "With stale_min the output VALID shows whether the entity still delivers data.",
+        "ports": {
+            "VALID": "Data check (only with stale_min > 0): false while the entity is "
+            "unavailable or has not reported for stale_min minutes; OUT keeps the last value",
+            "stale_min": "Minutes without a report (an unchanged value written again counts) "
+            "after which VALID turns false; 0 = no data check and no VALID output. "
+            "Backtest and simulation check only unavailable",
+        },
     },
     "FORECAST": {
         "title": "Weather forecast",
@@ -343,7 +354,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "BASE": "Result without the solar correction (forecast only)",
             "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
             "N": "Number of hourly values used",
-            "VALID": "True if the last fetch delivered values",
+            "VALID": "True if the last fetch delivered values (and the source reported "
+            "within max_age_min)",
+            "max_age_min": "Data check: a fetch counts as failed (VALID false) when the "
+            "source entity has not reported for this many minutes, e.g. an integration that "
+            "stopped updating; 0 = off. Checked at each fetch",
             "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute "
             "(data, detailedHourly, wh_period …)",
             "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. "
@@ -369,8 +384,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "IN_BOOL": {
         "title": "Binary input",
         "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). "
-        "cover.*: 1 = open (every state but `closed`, also opening/closing).",
-        "ports": {},
+        "cover.*: 1 = open (every state but `closed`, also opening/closing). "
+        "With stale_min the output VALID shows whether the entity still delivers data.",
+        "ports": {
+            "VALID": "Data check (only with stale_min > 0): false while the entity is "
+            "unavailable or has not reported for stale_min minutes; OUT keeps the last value",
+            "stale_min": "Minutes without a report (an unchanged value written again counts) "
+            "after which VALID turns false; 0 = no data check and no VALID output. "
+            "Backtest and simulation check only unavailable",
+        },
     },
     "OUT_REAL": {
         "title": "Number output",

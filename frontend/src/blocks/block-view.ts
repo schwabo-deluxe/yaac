@@ -2,7 +2,7 @@
 
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, portTip, ROW, subtitle, VAR_BAR } from "../model/geometry";
+import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteBaseline, noteFont, noteLineHeight, noteLines, noteSize, portLabel, portTip, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { curveGlyph } from "../model/curve";
 import type { Glyph } from "../model/glyphs";
@@ -91,12 +91,15 @@ function colorFace(b: BlockData, entry: CatalogEntry, open: Set<string>, spec: M
 /** Sticky note: comment text, word-wrapped, no ports. */
 function renderNote(b: BlockData, selected: boolean): SVGTemplateResult {
   const { w, h } = noteSize(b.params, b.comment);
-  const lines = b.comment ? noteLines(b.comment, w) : [t("Note – double-click to edit")];
+  const font = noteFont(b.params);
+  const lines = b.comment ? noteLines(b.comment, w, font) : [t("Note – double-click to edit")];
+  const lh = noteLineHeight(font);
+  const y0 = noteBaseline(font);
   return svg`
     <g class="block note ${selected ? "selected" : ""} ${b.comment ? "" : "empty-note"}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
       ${selected ? svg`<rect class="halo" x="-4" y="-4" width=${w + 8} height=${h + 8} rx="8"></rect>` : ""}
       <rect class="note-bg" width=${w} height=${h} rx="4"></rect>
-      <text class="note-text">${lines.map((l, i) => svg`<tspan x="10" y=${20 + i * 14}>${l}</tspan>`)}</text>
+      <text class="note-text" style=${font === 12 ? "" : `font-size:${font}px;font-weight:${font >= 16 ? 600 : 400}`}>${lines.map((l, i) => svg`<tspan x="10" y=${y0 + i * lh}>${l}</tspan>`)}</text>
     </g>`;
 }
 

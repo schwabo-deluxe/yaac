@@ -251,8 +251,9 @@ class SimSession:
         self._started_exec = 0
         self._started_wall = 0.0
         self._closed = False
-        if policy is not None:  # code may not reach outside: socket is a dummy (no UDP to a lamp)
-            policy = dataclasses.replace(policy, sandbox=True)
+        # code may not reach outside (socket is a dummy, no UDP to a lamp); input blocks skip
+        # their staleness check (the history records changes, not unchanged reports)
+        policy = dataclasses.replace(policy or CodePolicy(), sandbox=True)
         self.rt = Runtime(
             plan,
             self.clock,

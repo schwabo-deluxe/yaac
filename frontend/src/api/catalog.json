@@ -1358,7 +1358,7 @@
    "BASE": "Result without the solar correction (forecast only)",
    "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
    "N": "Number of hourly values used",
-   "VALID": "True if the last fetch delivered values",
+   "VALID": "True if the last fetch delivered values (and the source reported within max_age_min)",
    "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute (data, detailedHourly, wh_period …)",
    "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged on the circle",
    "history_entity": "Sensor for the history; empty = attribute of the weather entity",
@@ -1369,7 +1369,8 @@
    "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
    "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected",
    "attribute": "Forecast attribute of a sensor: data (DWD), detailedHourly or detailedForecast (Solcast), wh_period or watts (Open-Meteo Solar Forecast); empty = first one present",
-   "more_entities": "Further sensors with the same attribute, comma-separated, merged by time, e.g. the tomorrow sensor of Solcast or Open-Meteo for a window past midnight"
+   "more_entities": "Further sensors with the same attribute, comma-separated, merged by time, e.g. the tomorrow sensor of Solcast or Open-Meteo for a window past midnight",
+   "max_age_min": "Data check: a fetch counts as failed (VALID false) when the source entity has not reported for this many minutes, e.g. an integration that stopped updating; 0 = off. Checked at each fetch"
   },
   "i18n": {
    "de": {
@@ -1380,7 +1381,7 @@
      "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
      "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
      "N": "Anzahl der verwendeten Stundenwerte",
-     "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat",
+     "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich innerhalb von max_age_min gemeldet hat)",
      "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut (data, detailedHourly, wh_period …)",
      "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und wird als Richtung gemittelt",
      "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
@@ -1391,7 +1392,8 @@
      "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
      "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert",
      "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); leer = das erste vorhandene",
-     "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für ein Fenster über Mitternacht"
+     "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für ein Fenster über Mitternacht",
+     "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf"
     }
    }
   },
@@ -1414,7 +1416,8 @@
    "solar_field": "sun_irradiance",
    "solar_factor": 0.0,
    "attribute": "",
-   "more_entities": ""
+   "more_entities": "",
+   "max_age_min": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -1492,6 +1495,11 @@
    },
    "more_entities": {
     "desc": "further forecast sensors, comma-separated"
+   },
+   "max_age_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "VALID false when the source has not reported for this long, 0 = off"
    }
   }
  },
@@ -1743,32 +1751,38 @@
   "retain": false,
   "doc": "",
   "title": "Binary input",
-  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing).",
+  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). With stale_min the output VALID shows whether the entity still delivers data.",
   "port_desc": {
    "OUT": "Result",
+   "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
    "entity_id": "Home Assistant entity",
    "attribute": "Read this attribute instead of the state (empty = state)",
+   "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable",
    "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal"
   },
   "i18n": {
    "de": {
     "title": "Eingang Binär",
-    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing).",
+    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
     "port_desc": {
      "OUT": "Ergebnis",
+     "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
      "entity_id": "Home-Assistant-Entität",
      "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+     "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
      "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
     }
    }
   },
   "inputs": {},
   "outputs": {
-   "OUT": "BOOL"
+   "OUT": "BOOL",
+   "VALID": "BOOL"
   },
   "params": {
    "entity_id": "",
    "attribute": "",
+   "stale_min": 0.0,
    "match": ""
   },
   "input_defaults": {},
@@ -1779,7 +1793,15 @@
    },
    "attribute": {
     "desc": "read this attribute instead of the state"
+   },
+   "stale_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "VALID false after this long without a report, 0 = no VALID output"
    }
+  },
+  "optional_outputs": {
+   "VALID": "stale_min"
   }
  },
  {
@@ -1790,30 +1812,36 @@
   "retain": false,
   "doc": "",
   "title": "Number input",
-  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value. light.*: brightness in % (0 = off), as `OUT_REAL` writes it. cover.*: position in % (`current_position`, 0 = closed; while it moves the intermediate positions), the slat tilt with attribute `current_tilt_position`.",
+  "desc": "Reads a number from an entity (e.g. a temperature). Unreadable states such as `unavailable` give an invalid value. light.*: brightness in % (0 = off), as `OUT_REAL` writes it. cover.*: position in % (`current_position`, 0 = closed; while it moves the intermediate positions), the slat tilt with attribute `current_tilt_position`. With stale_min the output VALID shows whether the entity still delivers data.",
   "port_desc": {
    "OUT": "Result",
+   "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
    "entity_id": "Home Assistant entity",
-   "attribute": "Read this attribute instead of the state (empty = state)"
+   "attribute": "Read this attribute instead of the state (empty = state)",
+   "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable"
   },
   "i18n": {
    "de": {
     "title": "Eingang Zahl",
-    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`.",
+    "desc": "Liest eine Zahl aus einer Entität (z. B. Temperatur). Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`. Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
     "port_desc": {
      "OUT": "Ergebnis",
+     "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
      "entity_id": "Home-Assistant-Entität",
-     "attribute": "Attribut statt Zustand lesen (leer = Zustand)"
+     "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+     "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar"
     }
    }
   },
   "inputs": {},
   "outputs": {
-   "OUT": "REAL"
+   "OUT": "REAL",
+   "VALID": "BOOL"
   },
   "params": {
    "entity_id": "",
-   "attribute": ""
+   "attribute": "",
+   "stale_min": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -1823,7 +1851,15 @@
    },
    "attribute": {
     "desc": "read this attribute instead of the state"
+   },
+   "stale_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "VALID false after this long without a report, 0 = no VALID output"
    }
+  },
+  "optional_outputs": {
+   "VALID": "stale_min"
   }
  },
  {
@@ -3637,25 +3673,28 @@
   "symbol": "✎",
   "color": "#e6c34a",
   "retain": false,
-  "doc": "The note text is the block's ``comment``; ``width`` is the box width in px.",
+  "doc": "The note text is the block's ``comment``; ``width`` is the box width in px,",
   "title": "Note",
   "desc": "Comment on the canvas. The text is the block's comment field; the engine ignores the block.",
   "port_desc": {
-   "width": "Width of the note in pixels"
+   "width": "Width of the note in pixels",
+   "font_size": "Font size in pixels (12 = normal); larger for warnings that must not be missed"
   },
   "i18n": {
    "de": {
     "title": "Notiz",
     "desc": "Kommentar auf der Zeichenfläche. Der Text steht im Feld Kommentar, die Engine ignoriert den Baustein.",
     "port_desc": {
-     "width": "Breite der Notiz in Pixel"
+     "width": "Breite der Notiz in Pixel",
+     "font_size": "Schriftgröße in Pixel (12 = normal); größer für Warnungen, die niemand übersehen soll"
     }
    }
   },
   "inputs": {},
   "outputs": {},
   "params": {
-   "width": 200
+   "width": 200,
+   "font_size": 12
   },
   "input_defaults": {},
   "meta": {
@@ -3663,6 +3702,11 @@
     "unit": "px",
     "min": 80,
     "max": 800
+   },
+   "font_size": {
+    "unit": "px",
+    "min": 8,
+    "max": 48
    }
   }
  },

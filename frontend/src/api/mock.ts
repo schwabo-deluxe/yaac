@@ -15,6 +15,7 @@ import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry,
 import { signalValue } from "../model/signals";
 import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../model/block-types";
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
+import { optionalEntry } from "../model/code-block";
 import catalogJson from "./catalog.json";
 
 /** Shipped templates, read like the backend does (``builtin_<file stem>``). */
@@ -364,7 +365,7 @@ export class MockApi implements YaacApi {
     p.blocks.forEach((b, i) => {
       const entry = cat.get(b.type);
       blocks[b.id] = entry ? "ok" : "error";
-      for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
+      for (const [port, type] of Object.entries(entry ? optionalEntry(entry, b.params).outputs : {})) {
         const key = `${b.id}.${port}`;
         const hand = b.hand?.[port];
         values[key] = forces.has(key)
@@ -515,7 +516,7 @@ export class MockApi implements YaacApi {
     sim.plan.blocks.forEach((b, i) => {
       const entry = cat.get(b.type);
       blocks[b.id] = entry ? "ok" : "error";
-      for (const [port, type] of Object.entries(entry?.outputs ?? {})) {
+      for (const [port, type] of Object.entries(entry ? optionalEntry(entry, b.params).outputs : {})) {
         const key = `${b.id}.${port}`;
         const sig = port === "OUT" ? sim.signals.get(b.id) : undefined;
         values[key] = sim.forces.has(key)
@@ -599,7 +600,8 @@ export class MockApi implements YaacApi {
     if (!script) throw new ApiError("replay_failed", `unknown scenario ${req.scenario}`);
     const assumed: Record<string, string> = {};
     p.blocks.forEach((b, i) => {
-      for (const [port, type] of Object.entries(cat.get(b.type)?.outputs ?? {})) {
+      const be = cat.get(b.type);
+      for (const [port, type] of Object.entries(be ? optionalEntry(be, b.params).outputs : {})) {
         if (type !== "BOOL" && type !== "REAL" && type !== "INT") continue;
         const sig = port === "OUT" && isSimInput(b.type) ? signals[b.id] : undefined;
         if (sig) assumed[b.id] = `signal:${sig.kind}`;

@@ -7,12 +7,16 @@ from .base import Block, Inputs, Outputs, register
 
 @register("NOTE", "note", "✎")
 class Note(Block):
-    """The note text is the block's ``comment``; ``width`` is the box width in px."""
+    """The note text is the block's ``comment``; ``width`` is the box width in px,
+    ``font_size`` the text size in px (12 = normal)."""
 
     pure = True
 
-    params = {"width": 200}
-    meta = {"width": {"unit": "px", "min": 80, "max": 800}}
+    params = {"width": 200, "font_size": 12}
+    meta = {
+        "width": {"unit": "px", "min": 80, "max": 800},
+        "font_size": {"unit": "px", "min": 8, "max": 48},
+    }
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {}
