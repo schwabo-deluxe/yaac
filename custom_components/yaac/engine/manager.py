@@ -398,6 +398,7 @@ class Manager:
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
         rt.trigger = "start"
         rt.start()
+        self._started_gates(state, set(rt.blocks))
 
     def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
         """What a block needs from outside when its plan (or its sheet) starts: output gate,
@@ -424,6 +425,9 @@ class Manager:
                     else None
                 ),
             )
+            # a cover takes over what the start computes (restored states) instead of being
+            # driven there: a restart or save never moves a blind (until _started_gates)
+            state.gates[spec.id].adopt = entity.strip().startswith("cover.")
         elif isinstance(block, NetBlock):
             self._start_net(state, rt, spec.id, block)
         elif isinstance(block, NetIn):
@@ -460,6 +464,14 @@ class Manager:
                     gate.last = gate.previous = block.sent["data"]
                 elif ngate is not None:
                     ngate.gate.last = ngate.gate.previous = block.sent["data"]
+
+    @staticmethod
+    def _started_gates(state: PlanState, bids: set[str]) -> None:
+        """The start computation of ``bids`` is done: cover gates write changes from now on."""
+        for bid in bids:
+            gate = state.gates.get(bid)
+            if gate is not None:
+                gate.adopt = False
 
     def _stop_blocks(self, state: PlanState, bids: set[str]) -> None:
         """Undo ``_start_block`` for ``bids``: a write or send put off by ``min_interval`` is
@@ -800,6 +812,7 @@ class Manager:
                 self._sent_gates(state, rt, back)
                 rt.trigger = "start"
                 rt.switch_on(back)
+                self._started_gates(state, back)
         except EngineError as err:
             self._fail(state, err)
 

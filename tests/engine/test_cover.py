@@ -23,6 +23,7 @@ from .test_manager import setup
 R, B, D = PortType.REAL, PortType.BOOL, PortType.DATA
 BLIND = "cover.yaac_test_blind"
 POS = {"current_position": 40, "current_tilt_position": 70}
+OUT = "input_number.yaac_test_out"
 
 
 @pytest.mark.parametrize(
@@ -183,21 +184,124 @@ def test_manager_writes_covers_and_ignores_the_moving_position() -> None:
     mgr.start()
     mgr.save(cover_plan())
     mgr.set_enabled("c", True)
+    # a plan start never moves a cover: the gates take over 80, 50 and True
+    assert io.writes == []
+    io.set("input_number.yaac_test_h", "60")
+    io.set("input_boolean.yaac_test_s", "off")
     assert sorted(io.writes) == [
-        (BLIND, "", 80.0),  # position: by domain (set_cover_position)
-        ("cover.yaac_test_shutter", "", True),  # open_cover
-    ]  # tilt already at 50: not written
+        (BLIND, "", 60.0),  # position: by domain (set_cover_position)
+        ("cover.yaac_test_shutter", "", False),  # close_cover
+    ]
     io.writes.clear()
     # the cover reports intermediate positions while it moves: the gate compares with what it
-    # wrote (80), not with the entity, so nothing is sent again
-    for moving in ("35", "50", "65", "80"):
+    # wrote (60), not with the entity, so nothing is sent again
+    for moving in ("75", "70", "65", "60"):
         io.set(BLIND, moving)
         clock.advance(1)
     assert io.writes == []
     # a simulation from now starts the gates at the same values
     out = mgr.sim_outputs(mgr.get("c").plan)  # type: ignore[arg-type]
-    assert out["o"] == 80.0 and out["ot"] == 50.0
-    io.set("input_number.yaac_test_h", "81")  # within the deadband
+    assert out["o"] == 60.0 and out["ot"] == 50.0
+    io.set("input_number.yaac_test_h", "61")  # within the deadband
     io.set("input_number.yaac_test_t", "30")
     clock.advance(1)
     assert io.writes == [(BLIND, COVER_TILT, 30.0)]
+
+
+def test_cover_without_a_start_value_writes_the_first_value_after_the_start() -> None:
+    mgr, io, _clock, _ = setup()
+    io.states.update({"input_number.yaac_test_h": "unavailable", BLIND: "20"})
+    mgr.start()
+    mgr.save(cover_plan())
+    mgr.set_enabled("c", True)
+    assert io.writes == []
+    io.set("input_number.yaac_test_h", "40")  # after the start: a normal write
+    assert io.writes == [(BLIND, "", 40.0)]
+
+
+def held_plan(**extra: Any) -> dict[str, Any]:
+    """``h`` -> MOVE ``mem`` (retained, follows ``h`` while ``en``) -> the blind; an input
+    ``h2`` -> ``o2`` on sheet b (a non-cover output, written at the start as before)."""
+    en = "input_boolean.yaac_test_en"
+    return {
+        "id": "m", "name": "Held", "enabled": True,
+        "sheets": [{"id": "a", "name": "Main"}, {"id": "b", "name": "Blind"}],
+        "blocks": [
+            {"id": "h", "type": "IN_REAL", "params": {"entity_id": "input_number.yaac_test_h"}},
+            {"id": "e", "type": "IN_BOOL", "params": {"entity_id": en}},
+            {"id": "mem", "type": "MOVE", "params": {"mode": "level"}, "sheet": "b"},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": BLIND, **extra}, "sheet": "b"},
+            {"id": "o2", "type": "OUT_REAL",
+             "params": {"entity_id": OUT}},
+        ],
+        "wires": [
+            {"from": ["h", "OUT"], "to": ["mem", "IN"]},
+            {"from": ["e", "OUT"], "to": ["mem", "EN"]},
+            {"from": ["mem", "OUT"], "to": ["o", "IN"]},
+            {"from": ["h", "OUT"], "to": ["o2", "IN"]},
+        ],
+    }  # fmt: skip
+
+
+def test_restart_takes_over_the_restored_value_and_never_moves_the_cover() -> None:
+    """The blind block computed 0 and the user moved the blind up by hand: saving (restart)
+    or an HA restart restores 0, which must not drive the blind down again."""
+    en = "input_boolean.yaac_test_en"
+    mgr, io, clock, _ = setup()
+    io.states.update({"input_number.yaac_test_h": "100", en: "on", BLIND: "100", OUT: "100"})
+    mgr.load([held_plan()])
+    mgr.start()
+    io.set("input_number.yaac_test_h", "0")
+    assert sorted(io.writes) == [(BLIND, "", 0.0), (OUT, "", 0.0)]
+    io.set(en, "off")  # mem holds 0
+    io.set(BLIND, "100")  # moved up by hand
+    io.writes.clear()
+    # save with a real change: the plan restarts with the restored 0
+    data = mgr.dump()[0]
+    data["blocks"][3]["params"]["deadband"] = 1
+    rt = mgr.get("m").runtime
+    mgr.save(data, int(mgr.get("m").data.get("rev", 0)))
+    assert mgr.get("m").runtime is not rt  # restarted
+    assert mgr.value("m", "mem", "OUT") == 0.0
+    assert io.writes == []
+    clock.advance(60)
+    assert io.writes == []
+    # a later change is written as usual (compared with the taken over 0)
+    io.set(en, "on")
+    io.set("input_number.yaac_test_h", "50")
+    assert sorted(io.writes) == [(BLIND, "", 50.0), (OUT, "", 50.0)]
+    io.set(en, "off")
+    io.set("input_number.yaac_test_h", "0")
+    io.set(BLIND, "100")
+    io.writes.clear()
+    mgr.stop()
+
+    # HA restart: a new manager with the retained states, the blind still up
+    mgr2, io2, _clock2, _ = setup()
+    io2.states.update({"input_number.yaac_test_h": "20", en: "off", BLIND: "100"})
+    mgr2.load(mgr.dump())
+    mgr2.retained = mgr.retained
+    mgr2.start()
+    assert mgr2.value("m", "mem", "OUT") == 50.0
+    assert io2.writes == [(OUT, "", 20.0)]  # only the non-cover
+
+
+def test_sheet_switched_on_never_moves_the_cover() -> None:
+    en = "input_boolean.yaac_test_en"
+    mgr, io, _clock, _ = setup()
+    io.states.update({"input_number.yaac_test_h": "30", en: "on", BLIND: "100"})
+    data = held_plan()
+    data["sheets"][1]["enabled"] = False
+    mgr.load([data])
+    mgr.start()
+    state = mgr.get("m")
+    sheets = [{"id": "a", "name": "Main"}, {"id": "b", "name": "Blind"}]
+    mgr.set_sheets("m", sheets, int(state.data.get("rev", 0)))
+    assert mgr.value("m", "mem", "OUT") == 30.0
+    assert writes_to_blind(io) == []  # switched on like a plan start: taken over
+    io.set("input_number.yaac_test_h", "40")
+    assert writes_to_blind(io) == [40.0]
+
+
+def writes_to_blind(io: Any) -> list[Any]:
+    return [v for e, _s, v in io.writes if e == BLIND]

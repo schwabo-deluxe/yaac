@@ -387,14 +387,16 @@ async def test_cover_position_tilt_and_open_close(hass: HomeAssistant) -> None:
     await _set(hass, IN, 50)
     mgr.set_enabled("blind", True)
     await hass.async_block_till_done()
-    # the tilt is already at 50: only the position is written; the switch is off: close
+    # a plan start never moves a cover: the gates take over 50 and closed (switch off)
+    assert calls == []
+    await _set(hass, IN, 30)
     assert sorted(calls, key=lambda c: c[0]) == [
-        ("close_cover", {"entity_id": blind}),
-        ("set_cover_position", {"entity_id": blind, "position": 50}),
+        ("set_cover_position", {"entity_id": blind, "position": 30}),
+        ("set_cover_tilt_position", {"entity_id": blind, "tilt_position": 30}),
     ]
     calls.clear()
     # the cover reports its way there: nothing is sent again
-    for pos in (30, 40, 50):
+    for pos in (25, 28, 30):
         hass.states.async_set(blind, "opening", {**attrs, "current_position": pos})
         await hass.async_block_till_done()
     assert calls == []

@@ -295,7 +295,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "climate.*: target temperature; light.*: brightness in % (0 = off); "
         "cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt "
         "in %. A cover that is still moving is not sent the value again: the output compares "
-        "with what it wrote, not with the reported position.",
+        "with what it wrote, not with the reported position. A plan start (also a save or a "
+        "sheet switched on) never moves a cover: the value computed at the start counts as "
+        "written.",
         "ports": {
             "deadband": "Changes smaller than this are not written",
             "min_interval_s": "Minimum time between two writes in seconds",
@@ -307,7 +309,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Binary output",
         "text": "Switches an entity on or off, only on change. "
         "Writes only after the value has been valid once; an unwired IN writes nothing. "
-        "cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`).",
+        "cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`); a plan "
+        "start never moves a cover (the value computed at the start counts as written).",
         "ports": {},
     },
     "OUT_DATA": {

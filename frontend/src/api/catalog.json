@@ -3233,7 +3233,7 @@
   "retain": false,
   "doc": "",
   "title": "Binary output",
-  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`).",
+  "desc": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. cover.*: 1 opens (`cover.open_cover`), 0 closes (`cover.close_cover`); a plan start never moves a cover (the value computed at the start counts as written).",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -3243,7 +3243,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Binär",
-    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`).",
+    "desc": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`); ein Plan-Start fährt nie einen Rollladen (der beim Start berechnete Wert gilt als geschrieben).",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
@@ -3335,7 +3335,7 @@
   "retain": false,
   "doc": "",
   "title": "Number output",
-  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off); cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt in %. A cover that is still moving is not sent the value again: the output compares with what it wrote, not with the reported position.",
+  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off); cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt in %. A cover that is still moving is not sent the value again: the output compares with what it wrote, not with the reported position. A plan start (also a save or a sheet switched on) never moves a cover: the value computed at the start counts as written.",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -3348,7 +3348,7 @@
   "i18n": {
    "de": {
     "title": "Ausgang Zahl",
-    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der gemeldeten Position.",
+    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",

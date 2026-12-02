@@ -166,6 +166,9 @@ class OutputGate:
     - Invalid (None): hold, or write ``fallback`` - but never before the first
       valid value, so a HA restart does not toggle actuators.
     - ``force`` (network blocks: rising edge of TRIG) writes also an unchanged value.
+    - ``adopt`` (the manager sets it for covers while their plan or sheet starts): a valid
+      value is taken over as written instead of being written, so a start never moves a
+      cover; later values compare with it.
     """
 
     def __init__(
@@ -192,6 +195,7 @@ class OutputGate:
         self._pending: Value = None
         self._pending_force = False
         self._timer: Timer | None = None
+        self.adopt = False
 
     def retune(self, *, deadband: float, min_interval: float, fallback: Any) -> None:
         """New ``deadband``/``min_interval``/``fallback`` (changed params); what was written
@@ -208,6 +212,10 @@ class OutputGate:
             value, exact = self._fallback, True
         else:
             self._ever_valid = True
+            if self.adopt:
+                self._cancel()
+                self.last = value
+                return
         if not force and (
             value == self.last
             if self._type is not PortType.DATA

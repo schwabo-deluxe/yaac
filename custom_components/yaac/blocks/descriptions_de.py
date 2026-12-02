@@ -297,7 +297,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die "
         "Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut "
         "gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der "
-        "gemeldeten Position.",
+        "gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) "
+        "fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
         "ports": {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
@@ -309,7 +310,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Ausgang Binär",
         "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
         "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. "
-        "cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`).",
+        "cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`); ein "
+        "Plan-Start fährt nie einen Rollladen (der beim Start berechnete Wert gilt als "
+        "geschrieben).",
         "ports": {},
     },
     "OUT_DATA": {
