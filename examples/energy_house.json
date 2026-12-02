@@ -1,0 +1,645 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_energy_house",
+    "name": "Example: energy house (PV, battery, EV, heat pump)",
+    "enabled": false,
+    "mode": "event",
+    "version": 4,
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 300,
+        "y": -460,
+        "params": {
+          "width": 800
+        },
+        "comment": "Simulated house with PV, home battery, electric car and heat pump: the planners run on the price and PV forecasts, the simulators (EV_SIM, BAT_SIM, HP_SIM) stand in for the devices, so the plan can run in the simulation without hardware. Test helpers: input_number.yaac_test_pv (PV power now, W), yaac_test_load (house base load, W), yaac_test_tout (outdoor temperature, °C); written: yaac_test_ev_amps (charge current) and yaac_test_bat_mode (battery mode).\n\nHow it works (cascade, one planner after another on the same ledger): EV_PLAN (evp) plans the car first: the cheapest 15-minute and hourly stages of PRICES and PV that bring the car to 80 % by 07:00 (DEPART). ACTIVE switches the charger (evc, mode 4 = plan) to full power; outside the plan it charges PV surplus from the balance (bal). evp.USED is the power the car takes, with hold flags where it charges from the grid. BATTERY_STRATEGY (bs) gets it at TAKEN and plans the battery by dynamic programming over the rest: grid charge in cheap hours, hold, discharge in the expensive ones, never into the car while it charges from the grid. bs.MODE / P_SET / TARGET_SOC drive the battery (here BAT_SIM; real: map the mode to the inverter's select entity or Modbus register). The heat pump (hp) is not planned yet: its power is a load.\nWire for real devices: prices = your price sensor (PRICES.SERIES), pvfc = PV forecast in W (e.g. Open-Meteo Solar Forecast attribute watts), replace the simulators by the wallbox, the battery and the heat pump entities. Settings in cfg_ev / cfg_bat (grid charging needs the MiSpeL option delimitation). Simulation only: check the MiSpeL rules for an EEG-funded PV system before grid charging."
+      },
+      {
+        "id": "note_hp",
+        "type": "NOTE",
+        "x": 300,
+        "y": -200,
+        "params": {
+          "width": 420
+        },
+        "comment": "Spot for THERMAL_PLAN: a heat-pump planner goes between evp and bs: TAKEN from evp.USED, its USED (with the hold flags passed on) to bs.TAKEN, its SG Ready outputs to hp.SG1 / SG2."
+      },
+      {
+        "id": "prices",
+        "type": "PRICES",
+        "x": 0,
+        "y": -190,
+        "params": {
+          "entity_id": "sensor.electricity_price"
+        },
+        "comment": "Price forecast (ct/kWh)"
+      },
+      {
+        "id": "pvfc",
+        "type": "FORECAST",
+        "x": 0,
+        "y": 70,
+        "params": {
+          "entity_id": "sensor.energy_production_today",
+          "attribute": "watts",
+          "hours_back": 0,
+          "hours_ahead": 36
+        },
+        "comment": "PV forecast (W)"
+      },
+      {
+        "id": "load",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 350,
+        "params": {
+          "entity_id": "input_number.yaac_test_load"
+        },
+        "comment": "House base load (W)"
+      },
+      {
+        "id": "pv_now",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 1390,
+        "params": {
+          "entity_id": "input_number.yaac_test_pv"
+        },
+        "comment": "PV power now (W)"
+      },
+      {
+        "id": "t_out",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 1090,
+        "params": {
+          "entity_id": "input_number.yaac_test_tout"
+        },
+        "comment": "Outdoor temperature (°C)"
+      },
+      {
+        "id": "cfg_ev",
+        "type": "CFG",
+        "x": 0,
+        "y": 450,
+        "params": {
+          "kind": "ev_charger",
+          "capacity_kwh": 60,
+          "start_ct": 2
+        },
+        "comment": "Wallbox and car"
+      },
+      {
+        "id": "cfg_bat",
+        "type": "CFG",
+        "x": 0,
+        "y": 1490,
+        "params": {
+          "kind": "battery",
+          "capacity_kwh": 10,
+          "mispel": "delimitation"
+        },
+        "comment": "Battery"
+      },
+      {
+        "id": "cfg_bld",
+        "type": "CFG",
+        "x": 0,
+        "y": 1190,
+        "params": {
+          "kind": "building",
+          "preset": "medium"
+        },
+        "comment": "House model"
+      },
+      {
+        "id": "cfg_hp",
+        "type": "CFG",
+        "x": 0,
+        "y": 1290,
+        "params": {
+          "kind": "heat_pump"
+        },
+        "comment": "Heat pump model"
+      },
+      {
+        "id": "evp",
+        "type": "EV_PLAN",
+        "x": 300,
+        "y": 150,
+        "params": {
+          "DEPART": 7,
+          "TARGET": 80
+        },
+        "comment": "Car to 80 % by 07:00, cheapest stages",
+        "expose": {
+          "COST": {
+            "name": "Car charging cost",
+            "unit": "€"
+          }
+        }
+      },
+      {
+        "id": "evc",
+        "type": "EV_CHARGER",
+        "x": 680,
+        "y": 110,
+        "params": {
+          "MODE": 4
+        },
+        "comment": "Mode 4: plan, else PV surplus"
+      },
+      {
+        "id": "evsim",
+        "type": "EV_SIM",
+        "x": 280,
+        "y": 810,
+        "params": {},
+        "comment": "Simulated car: away Mo-Fr 07:30-17:30"
+      },
+      {
+        "id": "hp",
+        "type": "HP_SIM",
+        "x": 280,
+        "y": 1050,
+        "params": {},
+        "comment": "Simulated heat pump (not planned yet)"
+      },
+      {
+        "id": "sum",
+        "type": "ADD",
+        "x": 580,
+        "y": 790,
+        "params": {
+          "n_inputs": 3
+        },
+        "comment": "House + car + heat pump (W)"
+      },
+      {
+        "id": "bs",
+        "type": "BATTERY_STRATEGY",
+        "x": 1140,
+        "y": 770,
+        "params": {},
+        "comment": "Battery plan after the car (TAKEN)",
+        "expose": {
+          "SAVING": {
+            "name": "Battery plan saving",
+            "unit": "€"
+          }
+        }
+      },
+      {
+        "id": "bsim",
+        "type": "BAT_SIM",
+        "x": 860,
+        "y": 770,
+        "params": {
+          "soc0": 30
+        },
+        "comment": "Simulated battery, closes the balance (GRID)"
+      },
+      {
+        "id": "bal",
+        "type": "POWER_BALANCE",
+        "x": 1100,
+        "y": 1490,
+        "params": {},
+        "comment": "PV surplus for the car (battery charge counts as available)"
+      },
+      {
+        "id": "cfg_bal",
+        "type": "CFG",
+        "x": 0,
+        "y": 1630,
+        "params": {
+          "kind": "power_balance",
+          "bat_share": 100
+        },
+        "comment": "The car comes before the battery"
+      },
+      {
+        "id": "o_amps",
+        "type": "OUT_REAL",
+        "x": 1380,
+        "y": 130,
+        "params": {
+          "entity_id": "input_number.yaac_test_ev_amps"
+        },
+        "comment": "Charge current (A)"
+      },
+      {
+        "id": "o_mode",
+        "type": "OUT_REAL",
+        "x": 1380,
+        "y": 770,
+        "params": {
+          "entity_id": "input_number.yaac_test_bat_mode"
+        },
+        "comment": "Battery mode"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "prices",
+          "SERIES"
+        ],
+        "to": [
+          "evp",
+          "PRICES"
+        ]
+      },
+      {
+        "from": [
+          "pvfc",
+          "SERIES"
+        ],
+        "to": [
+          "evp",
+          "PV"
+        ]
+      },
+      {
+        "from": [
+          "load",
+          "OUT"
+        ],
+        "to": [
+          "evp",
+          "LOAD"
+        ]
+      },
+      {
+        "from": [
+          "evsim",
+          "SOC"
+        ],
+        "to": [
+          "evp",
+          "SOC"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "evsim",
+          "CONNECTED"
+        ],
+        "to": [
+          "evp",
+          "CONNECTED"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "cfg_ev",
+          "OUT"
+        ],
+        "to": [
+          "evp",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "evp",
+          "ACTIVE"
+        ],
+        "to": [
+          "evc",
+          "PLAN"
+        ]
+      },
+      {
+        "from": [
+          "bal",
+          "BUDGET"
+        ],
+        "to": [
+          "evc",
+          "BUDGET"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "evsim",
+          "CONNECTED"
+        ],
+        "to": [
+          "evc",
+          "CONNECTED"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "evsim",
+          "P"
+        ],
+        "to": [
+          "evc",
+          "P_ACT"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "evsim",
+          "SOC"
+        ],
+        "to": [
+          "evc",
+          "SOC"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "cfg_ev",
+          "OUT"
+        ],
+        "to": [
+          "evc",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "evc",
+          "ENABLE"
+        ],
+        "to": [
+          "evsim",
+          "ENABLE"
+        ]
+      },
+      {
+        "from": [
+          "evc",
+          "AMPS"
+        ],
+        "to": [
+          "evsim",
+          "AMPS"
+        ]
+      },
+      {
+        "from": [
+          "evc",
+          "PHASES"
+        ],
+        "to": [
+          "evsim",
+          "PHASES"
+        ]
+      },
+      {
+        "from": [
+          "cfg_ev",
+          "OUT"
+        ],
+        "to": [
+          "evsim",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "evc",
+          "AMPS"
+        ],
+        "to": [
+          "o_amps",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "t_out",
+          "OUT"
+        ],
+        "to": [
+          "hp",
+          "T_OUT"
+        ]
+      },
+      {
+        "from": [
+          "cfg_bld",
+          "OUT"
+        ],
+        "to": [
+          "hp",
+          "BUILDING"
+        ]
+      },
+      {
+        "from": [
+          "cfg_hp",
+          "OUT"
+        ],
+        "to": [
+          "hp",
+          "HP"
+        ]
+      },
+      {
+        "from": [
+          "load",
+          "OUT"
+        ],
+        "to": [
+          "sum",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "evsim",
+          "P"
+        ],
+        "to": [
+          "sum",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "P_EL"
+        ],
+        "to": [
+          "sum",
+          "IN3"
+        ]
+      },
+      {
+        "from": [
+          "bsim",
+          "SOC"
+        ],
+        "to": [
+          "bs",
+          "SOC"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "prices",
+          "SERIES"
+        ],
+        "to": [
+          "bs",
+          "PRICES"
+        ]
+      },
+      {
+        "from": [
+          "pvfc",
+          "SERIES"
+        ],
+        "to": [
+          "bs",
+          "PV"
+        ]
+      },
+      {
+        "from": [
+          "load",
+          "OUT"
+        ],
+        "to": [
+          "bs",
+          "LOAD"
+        ]
+      },
+      {
+        "from": [
+          "evp",
+          "USED"
+        ],
+        "to": [
+          "bs",
+          "TAKEN"
+        ]
+      },
+      {
+        "from": [
+          "cfg_bat",
+          "OUT"
+        ],
+        "to": [
+          "bs",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "bs",
+          "MODE"
+        ],
+        "to": [
+          "o_mode",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "pv_now",
+          "OUT"
+        ],
+        "to": [
+          "bsim",
+          "PV"
+        ]
+      },
+      {
+        "from": [
+          "sum",
+          "OUT"
+        ],
+        "to": [
+          "bsim",
+          "LOAD"
+        ]
+      },
+      {
+        "from": [
+          "bs",
+          "MODE"
+        ],
+        "to": [
+          "bsim",
+          "MODE"
+        ]
+      },
+      {
+        "from": [
+          "bs",
+          "P_SET"
+        ],
+        "to": [
+          "bsim",
+          "P_SET"
+        ]
+      },
+      {
+        "from": [
+          "bs",
+          "TARGET_SOC"
+        ],
+        "to": [
+          "bsim",
+          "TARGET_SOC"
+        ]
+      },
+      {
+        "from": [
+          "cfg_bat",
+          "OUT"
+        ],
+        "to": [
+          "bsim",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "bsim",
+          "GRID"
+        ],
+        "to": [
+          "bal",
+          "GRID"
+        ]
+      },
+      {
+        "from": [
+          "bsim",
+          "P_BAT"
+        ],
+        "to": [
+          "bal",
+          "BAT"
+        ]
+      },
+      {
+        "from": [
+          "cfg_bal",
+          "OUT"
+        ],
+        "to": [
+          "bal",
+          "CFG"
+        ]
+      }
+    ]
+  }
+}
