@@ -618,6 +618,70 @@ def test_page_references_between_plans() -> None:
     assert mgr.get("r").data["blocks"][0]["sheet"] == "b"
 
 
+ARRIVE = "input_boolean.yaac_test_arrive"
+LATCHED = "input_boolean.yaac_test_latched"
+
+
+def pulse_plans(mode: str) -> list[dict[str, Any]]:
+    """Event-mode sender IN_BOOL -> REF_OUT_BOOL, receiver REF_IN_BOOL -> SR -> OUT_BOOL."""
+    src = {
+        "id": "g", "name": "Global", "enabled": True, "rev": 1,
+        "blocks": [
+            {"id": "i", "type": "IN_BOOL", "params": {"entity_id": ARRIVE}},
+            {"id": "ro", "type": "REF_OUT_BOOL", "params": {"name": "ankunft"}},
+        ],
+        "wires": [{"from": ["i", "OUT"], "to": ["ro", "IN"]}],
+    }  # fmt: skip
+    cycle = {"mode": "cycle", "cycle_ms": 1000} if mode == "cycle" else {}
+    dst = {
+        "id": "r", "name": "Raum", "enabled": True, "rev": 1, **cycle,
+        "blocks": [
+            {"id": "ri", "type": "REF_IN_BOOL", "params": {"name": "ankunft"}},
+            {"id": "sr", "type": "SR"},
+            {"id": "o", "type": "OUT_BOOL", "params": {"entity_id": LATCHED}},
+        ],
+        "wires": [
+            {"from": ["ri", "OUT"], "to": ["sr", "S1"]},
+            {"from": ["sr", "Q1"], "to": ["o", "IN"]},
+        ],
+    }  # fmt: skip
+    return [src, dst]
+
+
+def test_bool_reference_pulse_reaches_cycle_plan() -> None:
+    """A pulse sent between two cycles of the receiving plan is seen at its next cycle."""
+    mgr, io, clock, _ = setup()
+    io.states[ARRIVE] = "off"
+    mgr.load(pulse_plans("cycle"))
+    mgr.start()
+    clock.advance(1.2)
+    assert mgr.value("r", "sr", "Q1") is False
+    io.set(ARRIVE, "on")
+    io.set(ARRIVE, "off")  # back at once, long before the cycle at 2.0
+    assert mgr.value("r", "ri", "OUT") is False
+    clock.advance(0.8)
+    assert mgr.value("r", "ri", "OUT") is True
+    assert mgr.value("r", "sr", "Q1") is True and io.states[LATCHED] is True
+    clock.advance(1)
+    assert mgr.value("r", "ri", "OUT") is False
+
+
+def test_bool_reference_messages_of_one_round_each_delivered() -> None:
+    """Two messages of a BOOL reference in one delivery round: an event-mode receiver
+    computes each change (the pulse is not reduced to its last value)."""
+    mgr, io, clock, _ = setup()
+    io.states[ARRIVE] = "off"
+    mgr.load(pulse_plans("event"))
+    mgr.start()
+    assert mgr.value("r", "sr", "Q1") is False
+    mgr._publish("ankunft", True, hold=True)
+    mgr._publish("ankunft", True, hold=True)
+    mgr._publish("ankunft", False, hold=True)
+    mgr._deliver_refs()
+    assert mgr.value("r", "ri", "OUT") is False
+    assert mgr.value("r", "sr", "Q1") is True and io.states[LATCHED] is True
+
+
 def test_page_reference_names_unique_and_required() -> None:
     mgr, _, _, _ = setup()
     src, dst = ref_plans()

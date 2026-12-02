@@ -13,7 +13,7 @@ from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
 from .graph import Plan, check, off_blocks, topo_sort
-from .types import CodePolicy, Value, coerce, default_for
+from .types import CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
 MAX_WAVES = 1000
@@ -201,17 +201,25 @@ class Runtime:
         self.on_idle: Callable[[], None] | None = None
         self._build()
 
+    def _make(self, cls: type[Block], bid: str, params: dict[str, Any]) -> Block:
+        """A block instance wired to this runtime (clock, policy, compute hook, scheduler)."""
+        block = cls(bid, params, self._scheduler_for(bid))
+        block.clock = self.clock
+        block.policy = self.policy
+        if self._compute_hook is not None:
+            block._compute = self._offload
+        if isinstance(block, _In) and self.cycle_mode:
+            # pulse catching: a BOOL input shows a change that went back before the next cycle
+            block.latch = block.out_ports.get("OUT") == PortType.BOOL
+        return block
+
     def _build(self) -> None:
         specs = {b.id: b for b in self.plan.blocks}
         for spec in self.plan.blocks:
             cls = get_block_class(spec.type)
             assert cls is not None  # checked by validate
             bid = spec.id
-            block = cls(bid, spec.params, self._scheduler_for(bid))
-            block.clock = self.clock
-            block.policy = self.policy
-            if self._compute_hook is not None:
-                block._compute = self._offload
+            block = self._make(cls, bid, spec.params)
             self.blocks[bid] = block
             consts: dict[str, Value] = {}
             for port, ptype in block.in_ports.items():
@@ -676,11 +684,7 @@ class Runtime:
         a plan start builds them; call before ``restore`` and ``switch_on``."""
         for bid in bids & self.off:
             old = self.blocks[bid]
-            block = type(old)(bid, old.p, self._scheduler_for(bid))
-            block.clock = self.clock
-            block.policy = self.policy
-            if self._compute_hook is not None:
-                block._compute = self._offload
+            block = self._make(type(old), bid, old.p)
             self.blocks[bid] = block
             self._last_exec.pop(bid, None)
             self._last_state.pop(bid, None)

@@ -19,7 +19,7 @@ from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
 from ..blocks.prices import Prices
-from ..blocks.refs import RefIn, RefInChannel, RefOut, is_channel
+from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
 from . import net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
@@ -75,6 +75,11 @@ def _log_value(value: Value) -> Value:
         text = json.dumps(value, separators=(",", ":"))
         return value if len(text) <= LOG_DATA_CHARS else text[: LOG_DATA_CHARS - 1] + "…"
     return value
+
+
+def _changes(msgs: list[Value]) -> list[Value]:
+    """The messages without a repeat of the one before (``[T, T, F]`` -> ``[T, F]``)."""
+    return [m for i, m in enumerate(msgs) if i == 0 or m != msgs[i - 1]]
 
 
 class PlanIO(Protocol):
@@ -789,6 +794,12 @@ class Manager:
                 every = isinstance(block, RefInChannel) and block.takes_every()
                 try:
                     rt.trigger = f"ref:{name}"
+                    if isinstance(block, RefInBool):
+                        # every change counts (a pulse sent within one round is not lost): one
+                        # delivery per change; a cycle-mode plan catches it until its next cycle
+                        for msg in _changes(msgs):
+                            rt.set_inputs(bid, [msg])
+                        continue
                     rt.set_inputs(bid, msgs if every else msgs[-1:])
                 except EngineError as err:
                     self._fail(state, err)

@@ -160,7 +160,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_BOOL": {
         "title": "Seitenverweis Eingang (Binär)",
-        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig. "
+        "In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
         "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
     },
     "REF_OUT_TEXT": {
@@ -469,7 +470,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). "
         "input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: "
         "nur dieser Ereignistyp, z. B. double_push). "
-        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert. "
+        "In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus "
+        "zurückgeht, trotzdem einen Zyklus lang gesehen.",
         "ports": {
             "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
             "verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den "
