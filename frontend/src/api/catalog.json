@@ -5293,7 +5293,7 @@
   "retain": false,
   "doc": "On a button or event entity (``input_button.*``, ``button.*``, ``event.*``) each new",
   "title": "Binary input",
-  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). input_button.*, button.*, event.*: a 1 s pulse per press (event.* with match: only that event type, e.g. double_push). With stale_min the output VALID shows whether the entity still delivers data.",
+  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). input_button.*, button.*, event.*: a 1 s pulse per press (event.* with match: only that event type, e.g. double_push). With stale_min the output VALID shows whether the entity still delivers data. In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
   "port_desc": {
    "OUT": "Result",
    "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
@@ -5305,7 +5305,7 @@
   "i18n": {
    "de": {
     "title": "Eingang Binär",
-    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: nur dieser Ereignistyp, z. B. double_push). Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: nur dieser Ereignistyp, z. B. double_push). Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert. In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
     "port_desc": {
      "OUT": "Ergebnis",
      "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
@@ -8795,7 +8795,7 @@
   "retain": false,
   "doc": "",
   "title": "Page reference in (binary)",
-  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
+  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid. In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
   "port_desc": {
    "OUT": "Value of the reference",
    "name": "Name of the reference"
@@ -8803,7 +8803,7 @@
   "i18n": {
    "de": {
     "title": "Seitenverweis Eingang (Binär)",
-    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
+    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig. In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
     "port_desc": {
      "OUT": "Wert des Verweises",
      "name": "Name des Verweises"
