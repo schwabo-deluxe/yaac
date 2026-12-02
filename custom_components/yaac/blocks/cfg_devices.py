@@ -84,6 +84,48 @@ HEAT_PUMP = register_schema(
                 "flow_at_p15": 35.0,
                 "buffer_l": 200.0,
             },
+            # sized by heat output at A-7/W35 incl. hot water (always size from DIN EN 12831;
+            # these are starting points): small / passive house
+            "hp_5kw": {
+                "q_at_m7_w": 5000.0,
+                "q_at_p7_w": 6500.0,
+                "eta": 0.45,
+                "flow_at_m12": 35.0,
+                "flow_at_p15": 24.0,
+                "dhw_l": 200.0,
+                "dhw_kwh_day": 4.0,
+            },
+            # new build / KfW 150-200 m² (20-40 W/m²), floor heating
+            "hp_7kw": {
+                "q_at_m7_w": 7000.0,
+                "q_at_p7_w": 9000.0,
+                "eta": 0.45,
+                "flow_at_m12": 35.0,
+                "flow_at_p15": 24.0,
+                "dhw_l": 300.0,
+                "dhw_kwh_day": 6.0,
+            },
+            # renovated stock 150-180 m² (50-60 W/m²), floor heating or large radiators
+            "hp_10kw": {
+                "q_at_m7_w": 10000.0,
+                "q_at_p7_w": 12500.0,
+                "eta": 0.44,
+                "flow_at_m12": 45.0,
+                "flow_at_p15": 30.0,
+                "dhw_l": 300.0,
+                "dhw_kwh_day": 6.0,
+            },
+            # partly renovated 200-250 m² (55-70 W/m²), radiators, buffer
+            "hp_14kw": {
+                "q_at_m7_w": 14000.0,
+                "q_at_p7_w": 17500.0,
+                "eta": 0.42,
+                "flow_at_m12": 55.0,
+                "flow_at_p15": 35.0,
+                "dhw_l": 400.0,
+                "dhw_kwh_day": 8.0,
+                "buffer_l": 300.0,
+            },
             # brine: source temperature nearly constant -> flat datasheet curves, no defrost
             "brine_8kw": {
                 "q_at_m7_w": 8000.0,
@@ -183,7 +225,7 @@ BATTERY = register_schema(
 SG_READY = register_schema(
     Schema(
         "sg_ready",
-        ("timing", "lock", "contacts"),
+        ("timing", "lock", "contacts", "room"),
         {
             "hold_min": Field("timing", 10.0, "min", 0, 240),
             "boost_hold_min": Field("timing", 20.0, "min", 0, 240),
@@ -192,6 +234,7 @@ SG_READY = register_schema(
             "lock_day_max_min": Field("lock", 360.0, "min", 0, 1440),
             "swap": Field("contacts", False),
             "use_force": Field("contacts", True),
+            "boost_room_k": Field("room", 1.0, "K", 0, 5),
         },
     )
 )

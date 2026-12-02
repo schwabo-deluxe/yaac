@@ -1913,6 +1913,43 @@
       "flow_at_p15": 35.0,
       "buffer_l": 200.0
      },
+     "hp_5kw": {
+      "q_at_m7_w": 5000.0,
+      "q_at_p7_w": 6500.0,
+      "eta": 0.45,
+      "flow_at_m12": 35.0,
+      "flow_at_p15": 24.0,
+      "dhw_l": 200.0,
+      "dhw_kwh_day": 4.0
+     },
+     "hp_7kw": {
+      "q_at_m7_w": 7000.0,
+      "q_at_p7_w": 9000.0,
+      "eta": 0.45,
+      "flow_at_m12": 35.0,
+      "flow_at_p15": 24.0,
+      "dhw_l": 300.0,
+      "dhw_kwh_day": 6.0
+     },
+     "hp_10kw": {
+      "q_at_m7_w": 10000.0,
+      "q_at_p7_w": 12500.0,
+      "eta": 0.44,
+      "flow_at_m12": 45.0,
+      "flow_at_p15": 30.0,
+      "dhw_l": 300.0,
+      "dhw_kwh_day": 6.0
+     },
+     "hp_14kw": {
+      "q_at_m7_w": 14000.0,
+      "q_at_p7_w": 17500.0,
+      "eta": 0.42,
+      "flow_at_m12": 55.0,
+      "flow_at_p15": 35.0,
+      "dhw_l": 400.0,
+      "dhw_kwh_day": 8.0,
+      "buffer_l": 300.0
+     },
      "brine_8kw": {
       "q_at_m7_w": 8000.0,
       "q_at_p7_w": 8300.0,
@@ -1938,6 +1975,10 @@
       "": "None (defaults: air/water 8 kW, floor heating)",
       "air_8kw_floor": "Air/water 8 kW, floor heating (35/24 °C)",
       "air_12kw_radiators": "Air/water 12 kW, radiators (55/35 °C), 200 l buffer",
+      "hp_5kw": "5 kW at A-7/W35: small or passive house, floor heating, 200 l tank",
+      "hp_7kw": "7 kW at A-7/W35: new build 150–200 m² (20–40 W/m²), floor heating",
+      "hp_10kw": "10 kW at A-7/W35: renovated house 150–180 m² (50–60 W/m²), 45/30 °C",
+      "hp_14kw": "14 kW at A-7/W35: partly renovated 200–250 m² (55–70 W/m²), radiators 55/35 °C, 300 l buffer, 400 l tank",
       "brine_8kw": "Brine/water 8 kW (flat COP curves, no defrost)"
      },
      "fields": {
@@ -1958,7 +1999,7 @@
       "boost_dhw_k": "Boost raises the tank setpoint by (K)",
       "force_dhw_k": "Force raises the tank setpoint by (K)",
       "force_heater_w": "Electric heater in force (W); 0 = none",
-      "room_ofs_k": "Boost / force raise the room setpoint by (K)",
+      "room_ofs_k": "Boost / force raise the room setpoint by (K); the heat pump's own SG setting, used by HP_SIM and the planner",
       "min_run_min": "Minimum run time of the compressor (min)",
       "min_off_min": "Minimum off time of the compressor (min)",
       "dhw_l": "Tank volume (l); 0 = no tank",
@@ -1988,7 +2029,11 @@
        "": "Keine (Standard: Luft/Wasser 8 kW, Fußbodenheizung)",
        "air_8kw_floor": "Luft/Wasser 8 kW, Fußbodenheizung (35/24 °C)",
        "air_12kw_radiators": "Luft/Wasser 12 kW, Heizkörper (55/35 °C), 200 l Puffer",
-       "brine_8kw": "Sole/Wasser 8 kW (flache COP-Kurven, kein Abtauen)"
+       "brine_8kw": "Sole/Wasser 8 kW (flache COP-Kurven, kein Abtauen)",
+       "hp_5kw": "5 kW bei A-7/W35: kleines Haus oder Passivhaus, Fußbodenheizung, 200-l-Speicher",
+       "hp_7kw": "7 kW bei A-7/W35: Neubau 150–200 m² (20–40 W/m²), Fußbodenheizung",
+       "hp_10kw": "10 kW bei A-7/W35: sanierter Bestand 150–180 m² (50–60 W/m²), 45/30 °C",
+       "hp_14kw": "14 kW bei A-7/W35: teilsaniert 200–250 m² (55–70 W/m²), Heizkörper 55/35 °C, 300-l-Puffer, 400-l-Speicher"
       },
       "fields": {
        "q_at_m7_w": "Heizleistung bei −7 °C außen (W)",
@@ -2008,7 +2053,7 @@
        "boost_dhw_k": "Anhebung erhöht den Speicher-Sollwert um (K)",
        "force_dhw_k": "Zwang erhöht den Speicher-Sollwert um (K)",
        "force_heater_w": "Heizstab bei Zwang (W); 0 = keiner",
-       "room_ofs_k": "Anhebung / Zwang erhöhen den Raum-Sollwert um (K)",
+       "room_ofs_k": "Anhebung / Zwang erhöhen den Raum-Sollwert um (K); SG-Einstellung der Wärmepumpe selbst, genutzt von HP_SIM und dem Planer",
        "min_run_min": "Mindestlaufzeit des Verdichters (min)",
        "min_off_min": "Mindeststillstand des Verdichters (min)",
        "dhw_l": "Speichervolumen (l); 0 = kein Speicher",
@@ -2553,7 +2598,8 @@
     "groups": [
      "timing",
      "lock",
-     "contacts"
+     "contacts",
+     "room"
     ],
     "fields": {
      "hold_min": {
@@ -2598,16 +2644,24 @@
      "use_force": {
       "default": true,
       "group": "contacts"
+     },
+     "boost_room_k": {
+      "default": 1.0,
+      "group": "room",
+      "unit": "K",
+      "min": 0,
+      "max": 5
      }
     },
     "presets": {},
     "texts": {
      "title": "SG Ready",
-     "text": "Hold times and lock limits of the SG_READY block.",
+     "text": "Hold times, lock limits and the room setpoint offset of the SG_READY block.",
      "groups": {
       "timing": "Hold times",
       "lock": "Lock",
-      "contacts": "Contacts"
+      "contacts": "Contacts",
+      "room": "Rooms"
      },
      "presets": {},
      "fields": {
@@ -2617,17 +2671,19 @@
       "lock_pause_min": "Normal operation after a lock before the next one (min)",
       "lock_day_max_min": "Lock budget per day (min)",
       "swap": "Exchange SG1 and SG2",
-      "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)"
+      "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
+      "boost_room_k": "Room setpoint offset in boost / force (K): + heating, − cooling (COOL)"
      }
     },
     "i18n": {
      "de": {
       "title": "SG Ready",
-      "text": "Haltezeiten und Sperrgrenzen des Bausteins SG_READY.",
+      "text": "Haltezeiten, Sperrgrenzen und der Raum-Sollwertversatz des Bausteins SG_READY.",
       "groups": {
        "timing": "Haltezeiten",
        "lock": "Sperre",
-       "contacts": "Kontakte"
+       "contacts": "Kontakte",
+       "room": "Räume"
       },
       "presets": {},
       "fields": {
@@ -2637,7 +2693,8 @@
        "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
        "lock_day_max_min": "Sperrbudget je Tag (min)",
        "swap": "SG1 und SG2 tauschen",
-       "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)"
+       "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
+       "boost_room_k": "Raum-Sollwertversatz bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL)"
       }
      }
     }
@@ -8913,7 +8970,7 @@
   "retain": true,
   "doc": "SG Ready contacts of a heat pump from lock / boost / force requests, with hold times",
   "title": "SG Ready (heat pump)",
-  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only.",
+  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only. ROOM_OFS stores heat in the rooms during boost / force: +`boost_room_k` (default 1 K) for the room thermostats' setpoint while heating, −`boost_room_k` with COOL true (cooling season), else 0. Wire it only where the heat pump does not raise the rooms itself; HP_SIM already applies its own `room_ofs_k`, so do not also feed ROOM_OFS into HP_SIM.ROOM_OFS.",
   "port_desc": {
    "hold_min": "Minimum time in lock or normal (min)",
    "boost_hold_min": "Minimum time in boost / force (min)",
@@ -8922,20 +8979,23 @@
    "lock_day_max_min": "Lock budget per day (min)",
    "swap": "Exchange SG1 and SG2",
    "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
+   "boost_room_k": "Room setpoint offset in boost / force (K): + heating, − cooling (COOL)",
    "LOCK": "Request lock (state 1), e.g. expensive price",
    "BOOST": "Request boost (state 3), e.g. PV surplus or cheap price",
    "FORCE": "Request force (state 4), e.g. very cheap or negative price",
    "EN": "false = normal operation (state 2), hold times still apply",
+   "COOL": "true = cooling season: ROOM_OFS lowers the setpoint in boost / force",
    "CFG": "Settings (Settings block of kind SG Ready); a value set on this block wins",
    "SG1": "Contact SG1",
    "SG2": "Contact SG2",
    "STATE": "SG Ready state 1–4",
-   "LOCK_LEFT": "Lock minutes still allowed today"
+   "LOCK_LEFT": "Lock minutes still allowed today",
+   "ROOM_OFS": "Room setpoint offset (K): +boost_room_k in boost / force, negative with COOL, else 0"
   },
   "i18n": {
    "de": {
     "title": "SG Ready (Wärmepumpe)",
-    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren.",
+    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren. ROOM_OFS speichert bei Anhebung / Zwang Wärme in den Räumen: +`boost_room_k` (Vorgabe 1 K) für den Sollwert der Raumthermostate beim Heizen, −`boost_room_k` mit COOL true (Kühlperiode), sonst 0. Nur verdrahten, wo die Wärmepumpe die Räume nicht selbst anhebt; HP_SIM wendet sein eigenes `room_ofs_k` schon an, ROOM_OFS also nicht zusätzlich in HP_SIM.ROOM_OFS führen.",
     "port_desc": {
      "hold_min": "Mindestzeit in Sperre oder normal (min)",
      "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
@@ -8944,15 +9004,18 @@
      "lock_day_max_min": "Sperrbudget je Tag (min)",
      "swap": "SG1 und SG2 tauschen",
      "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
+     "boost_room_k": "Raum-Sollwertversatz bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL)",
      "LOCK": "Sperre anfordern (Zustand 1), z. B. teurer Preis",
      "BOOST": "Anhebung anfordern (Zustand 3), z. B. PV-Überschuss oder günstiger Preis",
      "FORCE": "Zwang anfordern (Zustand 4), z. B. sehr günstiger oder negativer Preis",
      "EN": "false = Normalbetrieb (Zustand 2), Haltezeiten gelten weiter",
+     "COOL": "true = Kühlperiode: ROOM_OFS senkt den Sollwert bei Anhebung / Zwang",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art SG Ready); ein hier gesetzter Wert gewinnt",
      "SG1": "Kontakt SG1",
      "SG2": "Kontakt SG2",
      "STATE": "SG-Ready-Zustand 1–4",
-     "LOCK_LEFT": "Heute noch erlaubte Sperrminuten"
+     "LOCK_LEFT": "Heute noch erlaubte Sperrminuten",
+     "ROOM_OFS": "Versatz des Raum-Sollwerts (K): +boost_room_k bei Anhebung / Zwang, negativ mit COOL, sonst 0"
     }
    }
   },
@@ -8961,13 +9024,15 @@
    "BOOST": "BOOL",
    "FORCE": "BOOL",
    "EN": "BOOL",
+   "COOL": "BOOL",
    "CFG": "DATA"
   },
   "outputs": {
    "SG1": "BOOL",
    "SG2": "BOOL",
    "STATE": "REAL",
-   "LOCK_LEFT": "REAL"
+   "LOCK_LEFT": "REAL",
+   "ROOM_OFS": "REAL"
   },
   "params": {
    "hold_min": null,
@@ -8976,17 +9041,22 @@
    "lock_pause_min": null,
    "lock_day_max_min": null,
    "swap": null,
-   "use_force": null
+   "use_force": null,
+   "boost_room_k": null
   },
   "input_defaults": {
    "LOCK": false,
    "BOOST": false,
    "FORCE": false,
-   "EN": true
+   "EN": true,
+   "COOL": false
   },
   "meta": {
    "LOCK_LEFT": {
     "unit": "min"
+   },
+   "ROOM_OFS": {
+    "unit": "K"
    },
    "hold_min": {
     "group": "timing",
@@ -9025,6 +9095,12 @@
    "use_force": {
     "group": "contacts",
     "kind": "bool"
+   },
+   "boost_room_k": {
+    "group": "room",
+    "unit": "K",
+    "min": 0,
+    "max": 5
    }
   },
   "bundles": {

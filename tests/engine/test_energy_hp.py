@@ -61,6 +61,32 @@ def test_schema_defaults_equal_the_thermal_defaults() -> None:
         assert hp[k] == v, k
 
 
+def test_size_presets_cover_the_design_load_with_plausible_cop() -> None:
+    """hp_5kw … hp_14kw: capacity at A-7 as named, rising with size; hotter heating curves for
+    the older houses; COP at 2 °C outdoor on the own heating curve 2.2–5 (radiators … floor heating)."""
+    names = ("hp_5kw", "hp_7kw", "hp_10kw", "hp_14kw")
+    hps = [thermal.heat_pump_from(cfg_schemas.effective("heat_pump", {"preset": n})) for n in names]
+    for n, hp in zip(names, hps, strict=True):
+        kw = float(n[3:-2])
+        assert thermal.q_max(hp, -7.0) == pytest.approx(kw * 1000.0)
+        assert thermal.q_max(hp, 7.0) > thermal.q_max(hp, -7.0)
+        c = thermal.cop(hp, 2.0, thermal.flow_temp(hp, 2.0))
+        assert 2.2 < c < 5.0, (n, c)
+    flows = [hp.flow_at_m12 for hp in hps]
+    assert flows == sorted(flows)
+    cops = [thermal.cop(hp, 2.0, thermal.flow_temp(hp, 2.0)) for hp in hps]
+    assert cops == sorted(cops, reverse=True)
+
+
+def test_size_preset_holds_its_house_at_design_temperature() -> None:
+    """hp_10kw in a house with 10 kW heat loss at −12 °C (UA ≈ 300 W/K) keeps 21 °C at −7 °C."""
+    r = rig(building={"tau_h": 100.0, "k_h": 33.0, "q_nom_w": 10000.0}, hp={"preset": "hp_10kw"})
+    r.set(tout=-7.0)
+    r.clock.advance(24 * 3600)
+    assert o(r, "VALID") is True
+    assert o(r, "T_ROOM") == pytest.approx(21.0, abs=0.5)
+
+
 def test_missing_building_model_is_an_error() -> None:
     r = rig(building={})
     assert o(r, "VALID") is False
