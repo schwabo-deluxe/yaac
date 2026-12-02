@@ -57,12 +57,16 @@ def window_problems(windows: Any) -> list[str]:
 
 @register("FACADE", "io", "FAC")
 class Facade(Block):
-    """Balcony / facade geometry as DATA for the blind template: ceiling, side walls, optional
-    facade azimuth and the windows; the editor draws it and previews the sunlit glass."""
+    """Facade and balcony geometry as DATA for the blind template: optional facade azimuth and
+    the windows (FACADE), plus the ceiling and side walls of a balcony (OUT, shown as
+    BALCONY); the editor draws it and previews the sunlit glass."""
 
     pure = True
 
-    outputs = {"OUT": PortType.DATA}
+    #: OUT (shown as BALCONY, the port id of the first version): facade + balcony geometry;
+    #: FACADE: only the facade (facade_az, windows), for blinds without a balcony in front
+    outputs = {"OUT": PortType.DATA, "FACADE": PortType.DATA}
+    labels: ClassVar[dict[str, str]] = {"OUT": "BALCONY"}
     params: ClassVar[dict[str, Any]] = {
         "facade_az": None,
         **dict.fromkeys(GEOMETRY, 0.0),
@@ -87,12 +91,12 @@ class Facade(Block):
         return out + window_problems(params.get("windows", []))
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        value: dict[str, Value] = {k: float(self.p.get(k) or 0.0) for k in GEOMETRY}
+        face: dict[str, Value] = {}
         az = self.p.get("facade_az")
         if _num(az):
-            value["facade_az"] = float(az)
+            face["facade_az"] = float(az)
         windows = self.p.get("windows")
-        value["windows"] = [
+        face["windows"] = [
             {
                 "name": str(w.get("name", "")),
                 **{k: float(w.get(k, 0.0)) for k in WINDOW_KEYS},
@@ -100,7 +104,11 @@ class Facade(Block):
             for w in (windows if isinstance(windows, list) else [])
             if isinstance(w, dict)
         ]
-        return {"OUT": coerce(PortType.DATA, value)}
+        value: dict[str, Value] = {k: float(self.p.get(k) or 0.0) for k in GEOMETRY}
+        return {
+            "OUT": coerce(PortType.DATA, {**value, **face}),
+            "FACADE": coerce(PortType.DATA, face),
+        }
 
 
 def sunlit(

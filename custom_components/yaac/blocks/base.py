@@ -81,6 +81,9 @@ class Block:
     meta: ClassVar[dict[str, dict[str, Any]]] = {}
     inputs: ClassVar[dict[str, PortType]] = {}
     outputs: ClassVar[dict[str, PortType]] = {}
+    #: shown port names where they differ from the port id (e.g. a renamed output whose id
+    #: stays for the wires of older plans)
+    labels: ClassVar[dict[str, str]] = {}
     params: ClassVar[dict[str, Any]] = {}
     input_defaults: ClassVar[dict[str, Value]] = {}
     handles_invalid: ClassVar[bool] = False
@@ -227,6 +230,7 @@ class Block:
             "params": dict(cls.params),
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},
+            **({"labels": dict(cls.labels)} if cls.labels else {}),
             **(
                 {"variadic": {"min": cls.variadic[0], "max": cls.variadic[1]}}
                 if cls.variadic

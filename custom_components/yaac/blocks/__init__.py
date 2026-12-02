@@ -3,6 +3,8 @@
 from . import (  # noqa: F401
     analog,
     area,
+    blind_cfg,
+    bundle,
     code,
     color,
     compare,

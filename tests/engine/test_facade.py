@@ -46,6 +46,20 @@ def test_facade_outputs_the_balcony_value() -> None:
     assert rig.out("f") == out
 
 
+def test_facade_two_outputs() -> None:
+    """FACADE: the facade only (facade_az, windows); OUT (shown as BALCONY, the port id of
+    the first version, so older plans keep their wires) adds the balcony geometry."""
+    rig = Rig(plan([("f", "FACADE", {**EXAMPLE, "windows": [LEFT, RIGHT]})], []))
+    assert rig.out("f", "FACADE") == {"facade_az": 216.0, "windows": [LEFT, RIGHT]}
+    assert rig.out("f") == {**EXAMPLE, "windows": [LEFT, RIGHT]}
+    rig = Rig(plan([("f", "FACADE", {"windows": [LEFT]})], []))
+    assert rig.out("f", "FACADE") == {"windows": [LEFT]}
+    cls = get_block_class("FACADE")
+    assert cls is not None
+    entry = cls.catalog()
+    assert list(entry["outputs"]) == ["OUT", "FACADE"] and entry["labels"] == {"OUT": "BALCONY"}
+
+
 def test_facade_defaults_and_optional_azimuth() -> None:
     rig = Rig(
         plan([("f", "FACADE", {"ovh_depth": 1, "windows": [{"win_w": 1, "win_top": 2}]})], [])
@@ -103,11 +117,11 @@ def template_lit(
     """(lit, elev, az) of the blind template fed by a FACADE block with ``geo`` at ``when``."""
     snips = {s["id"]: s for s in load_builtin_snippets()}
     snip = copy.deepcopy(snips["builtin_blind_auto"])
-    fac = next(b for b in snip["blocks"] if b["id"] == "balcony")
+    fac = next(b for b in snip["blocks"] if b["id"] == "facade")
     assert fac["type"] == "FACADE"
     fac["params"] = {**geo, "windows": [win]}
     blind = next(b for b in snip["blocks"] if b["id"] == "blind")
-    blind["params"].update({k: v for k, v in win.items() if k != "name"})
+    assert blind["params"]["window"] == 1
     clock = FakeClock(when)
     p = Plan.from_dict({"id": "t", "blocks": snip["blocks"], "wires": snip["wires"]})
     rt = Runtime(p, clock, lambda *_: None, policy=CodePolicy(code=True))
