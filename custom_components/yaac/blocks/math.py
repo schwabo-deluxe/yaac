@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import cast
+from typing import Any, cast
 
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
@@ -122,20 +122,38 @@ class Limit(Block):
 
 @register("ROUND", "math", "ROUND")
 class Round(Block):
-    """Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged."""
+    """Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged.
 
-    pure = True
+    HYST > 0: the last output is kept while IN stays within STEP/2 + HYST of it
+    (no flapping when IN hovers around a rounding edge).
+    """
 
-    inputs = {"IN": R, "STEP": R}
+    pure = False  # keeps the last output for HYST
+    retain = True
+
+    inputs = {"IN": R, "STEP": R, "HYST": R}
     outputs = {"OUT": R}
-    input_defaults = {"STEP": 1.0}
+    input_defaults = {"STEP": 1.0, "HYST": 0.0}
     params = {"MODE": "nearest"}
     meta = {"MODE": {"options": ["nearest", "up", "down"]}}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.last: float | None = None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         x, step = _f(inp, "IN"), _f(inp, "STEP")
         if step <= 0:
             return {"OUT": x}
+        hyst = max(0.0, _f(inp, "HYST"))
+        last = self.last
+        if hyst > 0 and last is not None and abs(x - last) <= step / 2 + hyst + 1e-9:
+            return {"OUT": last}
+        out = self._round(x, step)
+        self.last = out
+        return {"OUT": out}
+
+    def _round(self, x: float, step: float) -> float:
         q = x / step
         mode = self.p.get("MODE", "nearest")
         if mode == "up":
@@ -145,4 +163,4 @@ class Round(Block):
         else:  # half away from zero (2.5 -> 3, -2.5 -> -3)
             n = int(math.copysign(math.floor(abs(q) + 0.5 + 1e-9), q))
         digits = max(0, -math.floor(math.log10(step)) + 3)
-        return {"OUT": round(n * step, digits) + 0.0}
+        return round(n * step, digits) + 0.0

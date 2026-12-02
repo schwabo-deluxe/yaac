@@ -448,7 +448,7 @@ Generated from the block registry (`custom_components/yaac/blocks`). Inputs show
 | `MAX` | `IN1`…`IN8` REAL (`n_inputs` 2–8, default 2) | `OUT` REAL | – | Maximum: The largest of all inputs. |
 | `MIN` | `IN1`…`IN8` REAL (`n_inputs` 2–8, default 2) | `OUT` REAL | – | Minimum: The smallest of all inputs. |
 | `MUL` | `IN1`…`IN8` REAL=1.0 (`n_inputs` 2–8, default 2) | `OUT` REAL | – | Multiplication: Product of all inputs. Open inputs count as 1. |
-| `ROUND` | `IN` REAL, `STEP` REAL=1.0 | `OUT` REAL | `MODE`="nearest" (nearest/up/down) | Round: Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, 0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down. |
+| `ROUND` | `IN` REAL, `STEP` REAL=1.0, `HYST` REAL=0.0 | `OUT` REAL | `MODE`="nearest" (nearest/up/down) | Round: Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, 0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down. HYST > 0 keeps the last value until IN is more than STEP/2 + HYST away from it (e.g. STEP 0.5, HYST 0.1 for thermostats with half-degree steps); retained. |
 | `SUB` | `IN1` REAL, `IN2` REAL | `OUT` REAL | – | Subtraction: OUT = IN1 − IN2. |
 
 ### Advanced math

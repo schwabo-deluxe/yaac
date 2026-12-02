@@ -964,9 +964,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "ROUND": {
         "title": "Runden",
         "text": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, "
-        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab. "
+        "HYST > 0 hält den letzten Wert, bis IN mehr als STEP/2 + HYST davon entfernt ist – so springt "
+        "ein Wert um eine Rundungsgrenze nicht hin und her (z. B. STEP 0,5, HYST 0,1 für Thermostate "
+        "mit halben Graden).",
         "ports": {
             "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+            "HYST": "Hysterese über den halben Schritt hinaus (0 = aus)",
             "MODE": "nearest, up oder down",
         },
     },

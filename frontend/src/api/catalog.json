@@ -8597,23 +8597,25 @@
   "category": "math",
   "symbol": "ROUND",
   "color": "#ff9800",
-  "retain": false,
+  "retain": true,
   "doc": "Round IN to a multiple of STEP (1 = integer, 0.5 = half steps); STEP <= 0 -> IN unchanged.",
   "title": "Round",
-  "desc": "Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, 0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down.",
+  "desc": "Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, 0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down. HYST > 0 keeps the last value until IN is more than STEP/2 + HYST away from it, so a value hovering around a rounding edge does not flap (e.g. STEP 0.5, HYST 0.1 for thermostats with half-degree steps).",
   "port_desc": {
    "IN": "Input",
    "STEP": "Step, e.g. 1, 0.5 or 0.1 (≤ 0 = no rounding)",
+   "HYST": "Hysteresis beyond half a step (0 = off)",
    "OUT": "Result",
    "MODE": "nearest, up or down"
   },
   "i18n": {
    "de": {
     "title": "Runden",
-    "desc": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab.",
+    "desc": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab. HYST > 0 hält den letzten Wert, bis IN mehr als STEP/2 + HYST davon entfernt ist – so springt ein Wert um eine Rundungsgrenze nicht hin und her (z. B. STEP 0,5, HYST 0,1 für Thermostate mit halben Graden).",
     "port_desc": {
      "IN": "Eingang",
      "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
+     "HYST": "Hysterese über den halben Schritt hinaus (0 = aus)",
      "OUT": "Ergebnis",
      "MODE": "nearest, up oder down"
     }
@@ -8621,7 +8623,8 @@
   },
   "inputs": {
    "IN": "REAL",
-   "STEP": "REAL"
+   "STEP": "REAL",
+   "HYST": "REAL"
   },
   "outputs": {
    "OUT": "REAL"
@@ -8630,7 +8633,8 @@
    "MODE": "nearest"
   },
   "input_defaults": {
-   "STEP": 1.0
+   "STEP": 1.0,
+   "HYST": 0.0
   },
   "meta": {
    "MODE": {

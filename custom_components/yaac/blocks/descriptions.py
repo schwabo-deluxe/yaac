@@ -939,9 +939,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "ROUND": {
         "title": "Round",
         "text": "Rounds IN to a multiple of STEP: 1 = integer, 0.5 = half steps, "
-        "0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down.",
+        "0.1 = one decimal. MODE: nearest = half up (2.5 → 3), up, down. HYST > 0 keeps the last "
+        "value until IN is more than STEP/2 + HYST away from it, so a value hovering around a "
+        "rounding edge does not flap (e.g. STEP 0.5, HYST 0.1 for thermostats with half-degree steps).",
         "ports": {
             "STEP": "Step, e.g. 1, 0.5 or 0.1 (≤ 0 = no rounding)",
+            "HYST": "Hysteresis beyond half a step (0 = off)",
             "MODE": "nearest, up or down",
         },
     },

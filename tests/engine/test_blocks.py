@@ -235,7 +235,7 @@ PURE = {
     "ABS", "ADD", "AND", "AREA_IN_BOOL", "AREA_IN_REAL", "AREA_OUT_BOOL", "AREA_OUT_REAL",
     "ATAN2", "AVG", "B2R", "COLOR", "CONST", "CONST_BOOL", "CONST_DATA", "FACADE", "CFG", "PACK", "COS", "DEWPOINT", "DIV",
     "EQ", "EXP", "FRAME", "GT", "HYPOT", "INTERP", "LIMIT", "LN", "LOG10", "LT", "MAX",
-    "MIN", "MOD", "MUL", "NOT", "NOTE", "OR", "POW", "R2B", "RGBWW", "ROUND", "SCALE", "SEL",
+    "MIN", "MOD", "MUL", "NOT", "NOTE", "OR", "POW", "R2B", "RGBWW", "SCALE", "SEL",
     "SEL_DATA", "SIGN", "SIN", "SOLAR_TEMP", "SQRT", "SUB", "XOR",
 }  # fmt: skip
 
@@ -260,3 +260,18 @@ def test_pure_blocks() -> None:
         first = block.execute(dict(inp), 1.0)
         assert block.execute(dict(inp), 5.0) == first, name
         assert vars(block) == before, name
+
+
+def test_round_hysteresis_holds_near_edge() -> None:
+    blk = REGISTRY["ROUND"]("r", {})
+
+    def run(x: float, hyst: float = 0.1) -> Any:
+        return blk.execute({"IN": x, "STEP": 0.5, "HYST": hyst}, 0.0)["OUT"]
+
+    xs = (22.87, 22.74, 22.80, 22.66, 22.49, 22.60, 22.90, 23.11, 22.95)
+    # 22.87 -> 23.0, held until IN < 22.65; 22.49 -> 22.5, back up only beyond 22.85
+    assert [run(x) for x in xs] == [23.0, 23.0, 23.0, 23.0, 22.5, 22.5, 23.0, 23.0, 23.0]
+    blk.set_state({"last": 21.5})
+    assert run(21.7) == 21.5
+    assert run(21.8, 0.0) == 22.0  # HYST 0 = plain rounding
+    assert blk.get_state() == {"last": 22.0}
