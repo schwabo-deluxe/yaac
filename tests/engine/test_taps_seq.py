@@ -169,6 +169,18 @@ def test_seq_first_trig_is_the_reference() -> None:
     assert rig.out("s", "BUSY") is False
 
 
+def test_seq_invalid_inputs_keep_it_valid() -> None:
+    rig = seq(steps="1:1")  # v (INV) never set: invalid counts as false
+    rig.set(g=False)
+    assert rig.out("s", "OUT") == 0.0 and rig.out("s", "DONE") is False
+    rig.set(g=None)  # unavailable: no edge, still valid
+    assert rig.out("s", "BUSY") is False
+    rig.set(g=True)
+    assert rig.out("s", "OUT") == 1.0
+    rig.clock.advance(1)
+    assert dones(rig) == [False, True, False]
+
+
 def test_cover_move_service() -> None:
     assert write_service(BLIND, {"cover": "move"}, R) == COVER_MOVE
     assert written_attribute(BLIND, COVER_MOVE, R) == NO_ATTRIBUTE

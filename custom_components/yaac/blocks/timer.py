@@ -278,8 +278,11 @@ def parse_steps(text: str) -> list[tuple[float, float]]:
 class Seq(Block):
     """Sequence: a rising TRIG plays ``steps`` (value:seconds, ...) at OUT, then OUT goes back to
     ``idle`` and DONE pulses (one evaluation). INV mirrors the values (taken at the start), EN
-    false skips the steps (DONE at once). A trigger while it plays is ignored."""
+    false skips the steps (DONE at once). A trigger while it plays is ignored. Invalid inputs do
+    not make it invalid (DONE often feeds a shared release): an invalid TRIG is no edge, an
+    invalid EN counts as true, an invalid INV as false."""
 
+    handles_invalid = True
     inputs = {"TRIG": B, "EN": B, "INV": B}
     outputs = {"OUT": R, "BUSY": B, "DONE": B}
     input_defaults = {"EN": True, "INV": False}
@@ -311,9 +314,10 @@ class Seq(Block):
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         steps = _steps(str(self.p.get("steps", "")))
         idle = float(self.p.get("idle") or 0.0)
-        cur = bool(inp["TRIG"])
-        rising = self.prev is not None and cur and not self.prev
-        self.prev = cur
+        trig = inp["TRIG"]
+        rising = trig is not None and self.prev is not None and bool(trig) and not self.prev
+        if trig is not None:
+            self.prev = bool(trig)
         done = False
         if self.step >= 0:
             self.et += dt
@@ -323,7 +327,7 @@ class Seq(Block):
             if self.step >= len(steps):
                 self.step, self.et, done = -1, 0.0, True
         elif rising:
-            if inp["EN"] and steps:
+            if inp["EN"] is not False and steps:
                 self.step, self.et, self.sign = 0, 0.0, -1.0 if inp["INV"] else 1.0
                 while self.step < len(steps) and steps[self.step][1] <= EPS:
                     self.step += 1  # zero-length steps are skipped

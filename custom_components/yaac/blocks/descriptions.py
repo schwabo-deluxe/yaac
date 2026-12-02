@@ -938,7 +938,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "start), EN false skips the steps (DONE follows the trigger at once). A trigger while "
         "it plays is ignored. With a Number output (cover = move) on a cover.* this is a short "
         "jog: > 0 opens, < 0 closes, 0 stops; end with a 0 step so the cover has stopped "
-        "before DONE.",
+        "before DONE. Invalid inputs do not make it invalid: TRIG is then no edge, EN counts "
+        "as true, INV as false.",
         "ports": {
             "TRIG": "A rising edge starts the sequence",
             "EN": "False: skip the steps, DONE at once",

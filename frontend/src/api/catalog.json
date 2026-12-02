@@ -8920,7 +8920,7 @@
   "retain": false,
   "doc": "Sequence: a rising TRIG plays ``steps`` (value:seconds, ...) at OUT, then OUT goes back to",
   "title": "Sequence",
-  "desc": "A rising edge at TRIG plays the `steps` at OUT: value:seconds pairs, separated by commas, e.g. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Afterwards OUT goes back to `idle` and DONE is true for one evaluation. INV mirrors the values (taken at the start), EN false skips the steps (DONE follows the trigger at once). A trigger while it plays is ignored. With a Number output (cover = move) on a cover.* this is a short jog: > 0 opens, < 0 closes, 0 stops; end with a 0 step so the cover has stopped before DONE.",
+  "desc": "A rising edge at TRIG plays the `steps` at OUT: value:seconds pairs, separated by commas, e.g. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Afterwards OUT goes back to `idle` and DONE is true for one evaluation. INV mirrors the values (taken at the start), EN false skips the steps (DONE follows the trigger at once). A trigger while it plays is ignored. With a Number output (cover = move) on a cover.* this is a short jog: > 0 opens, < 0 closes, 0 stops; end with a 0 step so the cover has stopped before DONE. Invalid inputs do not make it invalid: TRIG is then no edge, EN counts as true, INV as false.",
   "port_desc": {
    "TRIG": "A rising edge starts the sequence",
    "EN": "False: skip the steps, DONE at once",
@@ -8934,7 +8934,7 @@
   "i18n": {
    "de": {
     "title": "Sequenz",
-    "desc": "Eine steigende Flanke an TRIG spielt die `steps` an OUT ab: Paare Wert:Sekunden, durch Kommas getrennt, z. B. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Danach geht OUT auf `idle` zurück und DONE ist für einen Rechenschritt wahr. INV spiegelt die Werte (beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl (cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht.",
+    "desc": "Eine steigende Flanke an TRIG spielt die `steps` an OUT ab: Paare Wert:Sekunden, durch Kommas getrennt, z. B. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Danach geht OUT auf `idle` zurück und DONE ist für einen Rechenschritt wahr. INV spiegelt die Werte (beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl (cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht. Ungültige Eingänge machen ihn nicht ungültig: TRIG ist dann keine Flanke, EN gilt als wahr, INV als falsch.",
     "port_desc": {
      "TRIG": "Eine steigende Flanke startet die Sequenz",
      "EN": "Falsch: Schritte überspringen, DONE sofort",

@@ -964,7 +964,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem "
         "Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl "
         "(cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 "
-        "schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht.",
+        "schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht. "
+        "Ungültige Eingänge machen ihn nicht ungültig: TRIG ist dann keine Flanke, EN gilt als "
+        "wahr, INV als falsch.",
         "ports": {
             "TRIG": "Eine steigende Flanke startet die Sequenz",
             "EN": "Falsch: Schritte überspringen, DONE sofort",
