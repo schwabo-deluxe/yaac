@@ -248,6 +248,50 @@ all-normal with `why = "no_gain"`; an invalid ledger gives `why = "no_data"`.
 Brute-force tested over 8 stages × 3 states (within 1 %). The merge is a heuristic: a finer
 cell is not always cheaper, but the costs differ by well under 1 %.
 
+## Heat-pump planner block — `THERMAL_PLAN`
+
+Wraps `engine/thermal_plan.py` (`blocks/energy_thermal_plan.py`). Settings kind `thermal_plan`
+(the `Settings` fields plus season and re-plan settings); the model comes from the `BUILDING`
+and `HP` settings (the same as `HP_SIM`), the SG rules and the room raise (`boost_room_k`) from
+`SG` (kind `sg_ready`, the same as `SG_READY`).
+
+* **State now:** `T_ROOM` (required), `T_DHW` (missing: the lower switching point,
+  `assumed` `no_dhw`), floor lag = the steady-state heat that holds the room at the current
+  weather. SG timing from `SG_STATE` (state time, lock run, pause left after the last lock) and
+  `LOCK_LEFT` (daily budget); unwired, the block follows its own requests.
+* **Forecasts per stage:** `T_OUT_FC` (gaps hold the last value, `T_OUT` first), `SUN_FC`
+  (missing 0), `T_SET` constant, hot-water draw from the heat-pump profile (local hour).
+* **Outputs:** `LOCK` / `BOOST` / `FORCE` of the current stage → `SG_READY`; `STATE`;
+  `COST` (€, energy only over the horizon, `Plan.money`), `SAVING` (€, against all normal incl.
+  comfort and end value); `USED` = TAKEN + planned power, TAKEN's `hold` flags passed on;
+  `PLAN = {t0, n, step, now, a, t_room, t_dhw, p, season, money, cost, saving, why, assumed}`.
+* **Re-plan:** at once on changed prices, T_SET, LOAD, FEED_IN, settings, model, season or
+  `slots.changed` TAKEN/PV; at a new stage after `replan_min` (60), when the room is more than
+  `replan_dev_k` (0.5 K) off the plan's course or the SG state is not the planned one.
+  Solves via `offload`.
+
+### Season
+
+`season` setting: `auto` (default), `heating`, `off` (hot water only), `cooling`. `auto` takes
+the time-weighted mean of the outdoor forecast over the next `season_h` (24) hours (the outdoor
+temperature now when there is no forecast) and `engine.thermal_plan.season`:
+
+* heating starts below `heat_limit_c` (15 °C, the *Heizgrenze*) and ends above
+  `heat_limit_c + season_hyst_k` (1 K);
+* with `cool_limit_c` (empty = never) cooling starts above it and ends below
+  `cool_limit_c − season_hyst_k`;
+* in between: hot water only. No temperature at all keeps the last season (heating at first).
+
+The season is retained across restarts. The `COOL` input forces cooling (the detected season
+is kept underneath and returns when COOL drops); `COOLING` → `SG_READY.COOL` flips the sign of
+`ROOM_OFS`. Outside heating the planner sets the model's room setpoint to −100 °C (no room heat),
+drops the room comfort band and the value of room heat (`Problem.heating = False`), so it plans
+the hot water only (WHY `hot_water` / `cooling`). Cooling itself is not modelled.
+
+Closed loop `THERMAL_PLAN → SG_READY → HP_SIM` (house_10kw / hp_10kw, 0 °C, peak prices, 36 h,
+`tests/engine/test_thermal_plan_block.py`): ≈ 10 % less energy cost than plain operation, room
+within 20.2 … 22.8 °C.
+
 ## Compute hook — long solves off the event loop
 
 ```python

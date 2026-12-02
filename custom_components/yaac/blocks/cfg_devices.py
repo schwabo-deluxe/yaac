@@ -319,3 +319,31 @@ STAGES = register_schema(
         },
     )
 )
+
+#: heat-pump planner THERMAL_PLAN; the comfort/sg/solver fields are ``thermal_plan.Settings``
+THERMAL_PLAN = register_schema(
+    Schema(
+        "thermal_plan",
+        ("comfort", "sg", "season", "solver"),
+        {
+            "comfort_low_k": Field("comfort", 0.5, "K", 0, 5),
+            "comfort_high_k": Field("comfort", 1.5, "K", 0, 5),
+            "penalty_ct_kh": Field("comfort", 200.0, "ct/(K·h)", 0, 10000),
+            "penalty_dhw_ct_kh": Field("comfort", 50.0, "ct/(K·h)", 0, 10000),
+            "use_lock": Field("sg", True),
+            "use_force": Field("sg", False),
+            "force_below_ct": Field("sg", 0.0, "ct/kWh", -100, 100),
+            "switch_ct": Field("sg", 2.0, "ct", 0, 100),
+            "min_saving_ct": Field("sg", 5.0, "ct", 0, 1000),
+            "season": Field("season", "auto", options=("auto", "heating", "off", "cooling")),
+            "heat_limit_c": Field("season", 15.0, "°C", 0, 25),
+            "cool_limit_c": Field("season", None, "°C", 15, 40),
+            "season_hyst_k": Field("season", 1.0, "K", 0, 5),
+            "season_h": Field("season", 24.0, "h", 1, 36),
+            "replan_min": Field("solver", 60.0, "min", 15, 360),
+            "replan_dev_k": Field("solver", 0.5, "K", 0.1, 5),
+            "cell_room_k": Field("solver", 0.1, "K", 0.02, 1),
+            "cell_dhw_k": Field("solver", 1.0, "K", 0.2, 5),
+        },
+    )
+)

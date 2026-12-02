@@ -945,7 +945,8 @@
      "ev_charger",
      "battery",
      "sg_ready",
-     "stages"
+     "stages",
+     "thermal_plan"
     ]
    }
   },
@@ -3023,6 +3024,204 @@
        "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
        "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
        "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)"
+      }
+     }
+    }
+   },
+   "thermal_plan": {
+    "groups": [
+     "comfort",
+     "sg",
+     "season",
+     "solver"
+    ],
+    "fields": {
+     "comfort_low_k": {
+      "default": 0.5,
+      "group": "comfort",
+      "unit": "K",
+      "min": 0,
+      "max": 5
+     },
+     "comfort_high_k": {
+      "default": 1.5,
+      "group": "comfort",
+      "unit": "K",
+      "min": 0,
+      "max": 5
+     },
+     "penalty_ct_kh": {
+      "default": 200.0,
+      "group": "comfort",
+      "unit": "ct/(K·h)",
+      "min": 0,
+      "max": 10000
+     },
+     "penalty_dhw_ct_kh": {
+      "default": 50.0,
+      "group": "comfort",
+      "unit": "ct/(K·h)",
+      "min": 0,
+      "max": 10000
+     },
+     "use_lock": {
+      "default": true,
+      "group": "sg"
+     },
+     "use_force": {
+      "default": false,
+      "group": "sg"
+     },
+     "force_below_ct": {
+      "default": 0.0,
+      "group": "sg",
+      "unit": "ct/kWh",
+      "min": -100,
+      "max": 100
+     },
+     "switch_ct": {
+      "default": 2.0,
+      "group": "sg",
+      "unit": "ct",
+      "min": 0,
+      "max": 100
+     },
+     "min_saving_ct": {
+      "default": 5.0,
+      "group": "sg",
+      "unit": "ct",
+      "min": 0,
+      "max": 1000
+     },
+     "season": {
+      "default": "auto",
+      "group": "season",
+      "options": [
+       "auto",
+       "heating",
+       "off",
+       "cooling"
+      ]
+     },
+     "heat_limit_c": {
+      "default": 15.0,
+      "group": "season",
+      "unit": "°C",
+      "min": 0,
+      "max": 25
+     },
+     "cool_limit_c": {
+      "default": null,
+      "group": "season",
+      "unit": "°C",
+      "min": 15,
+      "max": 40
+     },
+     "season_hyst_k": {
+      "default": 1.0,
+      "group": "season",
+      "unit": "K",
+      "min": 0,
+      "max": 5
+     },
+     "season_h": {
+      "default": 24.0,
+      "group": "season",
+      "unit": "h",
+      "min": 1,
+      "max": 36
+     },
+     "replan_min": {
+      "default": 60.0,
+      "group": "solver",
+      "unit": "min",
+      "min": 15,
+      "max": 360
+     },
+     "replan_dev_k": {
+      "default": 0.5,
+      "group": "solver",
+      "unit": "K",
+      "min": 0.1,
+      "max": 5
+     },
+     "cell_room_k": {
+      "default": 0.1,
+      "group": "solver",
+      "unit": "K",
+      "min": 0.02,
+      "max": 1
+     },
+     "cell_dhw_k": {
+      "default": 1.0,
+      "group": "solver",
+      "unit": "K",
+      "min": 0.2,
+      "max": 5
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "Heat-pump plan",
+     "text": "Comfort band, SG options, season detection and solver settings of the THERMAL_PLAN block.",
+     "groups": {
+      "comfort": "Comfort",
+      "sg": "SG Ready",
+      "season": "Season",
+      "solver": "Planning"
+     },
+     "presets": {},
+     "fields": {
+      "comfort_low_k": "Room may drop this far below the setpoint (K)",
+      "comfort_high_k": "Room may rise this far above the setpoint (K)",
+      "penalty_ct_kh": "Cost per K·h outside the room comfort band (ct)",
+      "penalty_dhw_ct_kh": "Cost per K·h below the tank minimum (ct)",
+      "use_lock": "Plan locks (state 1)",
+      "use_force": "Plan forced operation (state 4) at very low prices",
+      "force_below_ct": "Forced operation only at prices up to (ct/kWh)",
+      "switch_ct": "Cost per change of the SG state (ct, wear)",
+      "min_saving_ct": "Below this saving the plan stays all normal (ct)",
+      "season": "Season: auto (from the outdoor forecast), heating, off (hot water only), cooling",
+      "heat_limit_c": "Heating limit: heating below this mean outdoor temperature (°C)",
+      "cool_limit_c": "Cooling limit: cooling above this mean outdoor temperature (°C); empty = never cool",
+      "season_hyst_k": "Hysteresis of the season change (K)",
+      "season_h": "Hours of the outdoor forecast averaged for the season (h)",
+      "replan_min": "Re-plan at the latest after (min)",
+      "replan_dev_k": "Re-plan when the room is this far off the plan (K)",
+      "cell_room_k": "Solver: room temperature cell (K); smaller = closer to the optimum, slower",
+      "cell_dhw_k": "Solver: tank temperature cell (K)"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Wärmepumpen-Plan",
+      "text": "Komfortband, SG-Optionen, Saisonerkennung und Planungseinstellungen des Bausteins THERMAL_PLAN.",
+      "groups": {
+       "comfort": "Komfort",
+       "sg": "SG Ready",
+       "season": "Saison",
+       "solver": "Planung"
+      },
+      "presets": {},
+      "fields": {
+       "comfort_low_k": "So weit darf der Raum unter den Sollwert fallen (K)",
+       "comfort_high_k": "So weit darf der Raum über den Sollwert steigen (K)",
+       "penalty_ct_kh": "Kosten je K·h außerhalb des Raum-Komfortbands (ct)",
+       "penalty_dhw_ct_kh": "Kosten je K·h unter dem Speicherminimum (ct)",
+       "use_lock": "Sperren planen (Zustand 1)",
+       "use_force": "Zwangsbetrieb (Zustand 4) bei sehr niedrigen Preisen planen",
+       "force_below_ct": "Zwangsbetrieb nur bei Preisen bis (ct/kWh)",
+       "switch_ct": "Kosten je Wechsel des SG-Zustands (ct, Verschleiß)",
+       "min_saving_ct": "Unter dieser Ersparnis bleibt der Plan ganz normal (ct)",
+       "season": "Saison: auto (aus der Außentemperatur-Prognose), heating (Heizen), off (nur Warmwasser), cooling (Kühlen)",
+       "heat_limit_c": "Heizgrenze: Heizen unter dieser mittleren Außentemperatur (°C)",
+       "cool_limit_c": "Kühlgrenze: Kühlen über dieser mittleren Außentemperatur (°C); leer = nie kühlen",
+       "season_hyst_k": "Hysterese des Saisonwechsels (K)",
+       "season_h": "Gemittelte Stunden der Außentemperatur-Prognose für die Saison (h)",
+       "replan_min": "Spätestens neu planen nach (min)",
+       "replan_dev_k": "Neu planen, wenn der Raum so weit vom Plan abweicht (K)",
+       "cell_room_k": "Planer: Zelle der Raumtemperatur (K); kleiner = näher am Optimum, langsamer",
+       "cell_dhw_k": "Planer: Zelle der Speichertemperatur (K)"
       }
      }
     }
@@ -10230,6 +10429,336 @@
     "desc": "changes counted"
    }
   }
+ },
+ {
+  "type": "THERMAL_PLAN",
+  "category": "energy",
+  "symbol": "HP€",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Heat-pump plan over the price, PV and weather forecast: one SG Ready state per stage",
+  "title": "Heat-pump plan",
+  "desc": "Plans the SG Ready state of a heat pump for every stage (15 min for 8 h, then hourly up to 36 h) over the price, PV and weather forecast: heat is stored in cheap hours (boost: room setpoint + `boost_room_k` of the SG Ready settings, tank to its boost temperature) and the heat pump is locked in dear ones, as long as the room stays in its comfort band (T_SET − comfort_low_k … T_SET + comfort_high_k) and the tank above its minimum. The model is the building and heat-pump settings (BUILDING, HP, the same ones as HP_SIM), the SG Ready rules (SG: hold times, single lock, pause, daily lock budget) are kept along the plan. Each stage costs what the heat-pump power costs on the ledger (surplus PV first, then grid), plus `penalty_ct_kh` per K·h outside the comfort band and `switch_ct` per change; a plan saving less than `min_saving_ct` against plain operation stays all normal (WHY no_gain). Season: `auto` takes the mean outdoor forecast (T_OUT_FC, else T_OUT) over the next `season_h` hours: heating below `heat_limit_c`, ending above heat_limit_c + `season_hyst_k`; with `cool_limit_c` cooling above it, ending below cool_limit_c − season_hyst_k; in between hot water only (the rooms get no planned heat). COOL forces cooling; cooling itself is not modelled, the plan then covers the hot water only. Re-plans at a new stage after `replan_min`, when the room is more than `replan_dev_k` off the plan or the SG state is not the planned one, and at once on changed prices, settings, season, TAKEN or PV forecast. LOCK / BOOST / FORCE go to SG_READY, its STATE and LOCK_LEFT come back; USED = TAKEN + the planned heat-pump power (hold flags of TAKEN passed on) for lower planners.",
+  "port_desc": {
+   "comfort_low_k": "Room may drop this far below the setpoint (K)",
+   "comfort_high_k": "Room may rise this far above the setpoint (K)",
+   "penalty_ct_kh": "Cost per K·h outside the room comfort band (ct)",
+   "penalty_dhw_ct_kh": "Cost per K·h below the tank minimum (ct)",
+   "use_lock": "Plan locks (state 1)",
+   "use_force": "Plan forced operation (state 4) at very low prices",
+   "force_below_ct": "Forced operation only at prices up to (ct/kWh)",
+   "switch_ct": "Cost per change of the SG state (ct, wear)",
+   "min_saving_ct": "Below this saving the plan stays all normal (ct)",
+   "season": "Season: auto (from the outdoor forecast), heating, off (hot water only), cooling",
+   "heat_limit_c": "Heating limit: heating below this mean outdoor temperature (°C)",
+   "cool_limit_c": "Cooling limit: cooling above this mean outdoor temperature (°C); empty = never cool",
+   "season_hyst_k": "Hysteresis of the season change (K)",
+   "season_h": "Hours of the outdoor forecast averaged for the season (h)",
+   "replan_min": "Re-plan at the latest after (min)",
+   "replan_dev_k": "Re-plan when the room is this far off the plan (K)",
+   "cell_room_k": "Solver: room temperature cell (K); smaller = closer to the optimum, slower",
+   "cell_dhw_k": "Solver: tank temperature cell (K)",
+   "T_ROOM": "Room temperature (°C, reference room or mean); −273 = not known (VALID false)",
+   "T_DHW": "Hot-water tank temperature (°C); −273 = not known (taken at its lower switching point)",
+   "T_OUT": "Outdoor temperature now (°C); without forecast it stands for the whole horizon",
+   "T_OUT_FC": "Outdoor temperature forecast (series in °C)",
+   "SUN_FC": "Irradiance forecast (series in W/m²); missing = 0",
+   "T_SET": "Room setpoint (°C)",
+   "PRICES": "Price series (PRICES.SERIES, ct/kWh)",
+   "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES)",
+   "LOAD": "Base load of the house (W)",
+   "FEED_IN": "Feed-in tariff (ct/kWh)",
+   "TAKEN": "Power already planned by higher planners (USED, series in W)",
+   "SG_STATE": "SG Ready state running now (SG_READY.STATE); −1 = not known (own requests)",
+   "LOCK_LEFT": "Lock minutes left today (SG_READY.LOCK_LEFT); −1 = full budget",
+   "COOL": "Force the cooling season",
+   "EN": "May plan; false = no plan, all requests off",
+   "BUILDING": "Building model (Settings block of kind Building)",
+   "HP": "Heat pump (Settings block of kind Heat pump)",
+   "SG": "SG Ready rules and the room raise (Settings block of kind SG Ready)",
+   "CFG": "Settings (Settings block of kind Heat-pump plan); a value set on this block wins",
+   "LOCK": "Lock requested in the current stage (to SG_READY.LOCK)",
+   "BOOST": "Boost requested in the current stage (to SG_READY.BOOST)",
+   "FORCE": "Forced operation requested (to SG_READY.FORCE; only with use_force)",
+   "STATE": "Planned SG state of the current stage (1 lock, 2 normal, 3 boost, 4 force)",
+   "COOLING": "Cooling season (to SG_READY.COOL)",
+   "SEASON": "Season: 1 heating, 0 hot water only, −1 cooling",
+   "USED": "TAKEN + planned heat-pump power (series in W) for lower planners",
+   "PLAN": "The plan: t0, n/step of the stages, a (SG state), t_room, t_dhw, p (W) per stage, season, money (ct energy), cost, saving (ct), why, assumed",
+   "COST": "Energy cost of the plan over the horizon (€)",
+   "SAVING": "Saving against plain operation (€, comfort and stored heat included)",
+   "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait",
+   "VALID": "A plan exists (false: model, room temperature or weather missing)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wärmepumpen-Plan",
+    "desc": "Plant den SG-Ready-Zustand einer Wärmepumpe für jede Stufe (8 h in 15 min, dann stündlich bis 36 h) über die Preis-, PV- und Wetterprognose: Wärme wird in günstigen Stunden gespeichert (Anhebung: Raum-Sollwert + `boost_room_k` der SG-Ready-Einstellungen, Speicher auf seine Anhebetemperatur) und die Wärmepumpe in teuren gesperrt, solange der Raum in seinem Komfortband (T_SET − comfort_low_k … T_SET + comfort_high_k) und der Speicher über seinem Minimum bleibt. Das Modell sind die Gebäude- und Wärmepumpen-Einstellungen (BUILDING, HP, dieselben wie bei HP_SIM), die SG-Ready-Regeln (SG: Haltezeiten, Einzelsperre, Pause, Tages-Sperrbudget) werden im Plan eingehalten. Jede Stufe kostet, was die Wärmepumpenleistung auf dem Kontobuch kostet (erst PV-Überschuss, dann Netz), dazu `penalty_ct_kh` je K·h außerhalb des Komfortbands und `switch_ct` je Wechsel; spart ein Plan weniger als `min_saving_ct` gegenüber Normalbetrieb, bleibt alles normal (WHY no_gain). Saison: `auto` nimmt das Mittel der Außentemperatur-Prognose (T_OUT_FC, sonst T_OUT) über die nächsten `season_h` Stunden: Heizen unter `heat_limit_c` (Heizgrenze), Ende über heat_limit_c + `season_hyst_k`; mit `cool_limit_c` Kühlen darüber, Ende unter cool_limit_c − season_hyst_k; dazwischen nur Warmwasser (die Räume bekommen keine geplante Wärme). COOL erzwingt Kühlen; Kühlen selbst ist nicht modelliert, der Plan deckt dann nur das Warmwasser. Neu geplant wird bei einer neuen Stufe nach `replan_min`, wenn der Raum mehr als `replan_dev_k` vom Plan abweicht oder der SG-Zustand nicht der geplante ist, und sofort bei geänderten Preisen, Einstellungen, Saison, TAKEN oder PV-Prognose. LOCK / BOOST / FORCE gehen an SG_READY, dessen STATE und LOCK_LEFT kommen zurück; USED = TAKEN + geplante Wärmepumpenleistung (Halte-Flags von TAKEN weitergereicht) für nachrangige Planer.",
+    "port_desc": {
+     "comfort_low_k": "So weit darf der Raum unter den Sollwert fallen (K)",
+     "comfort_high_k": "So weit darf der Raum über den Sollwert steigen (K)",
+     "penalty_ct_kh": "Kosten je K·h außerhalb des Raum-Komfortbands (ct)",
+     "penalty_dhw_ct_kh": "Kosten je K·h unter dem Speicherminimum (ct)",
+     "use_lock": "Sperren planen (Zustand 1)",
+     "use_force": "Zwangsbetrieb (Zustand 4) bei sehr niedrigen Preisen planen",
+     "force_below_ct": "Zwangsbetrieb nur bei Preisen bis (ct/kWh)",
+     "switch_ct": "Kosten je Wechsel des SG-Zustands (ct, Verschleiß)",
+     "min_saving_ct": "Unter dieser Ersparnis bleibt der Plan ganz normal (ct)",
+     "season": "Saison: auto (aus der Außentemperatur-Prognose), heating (Heizen), off (nur Warmwasser), cooling (Kühlen)",
+     "heat_limit_c": "Heizgrenze: Heizen unter dieser mittleren Außentemperatur (°C)",
+     "cool_limit_c": "Kühlgrenze: Kühlen über dieser mittleren Außentemperatur (°C); leer = nie kühlen",
+     "season_hyst_k": "Hysterese des Saisonwechsels (K)",
+     "season_h": "Gemittelte Stunden der Außentemperatur-Prognose für die Saison (h)",
+     "replan_min": "Spätestens neu planen nach (min)",
+     "replan_dev_k": "Neu planen, wenn der Raum so weit vom Plan abweicht (K)",
+     "cell_room_k": "Planer: Zelle der Raumtemperatur (K); kleiner = näher am Optimum, langsamer",
+     "cell_dhw_k": "Planer: Zelle der Speichertemperatur (K)",
+     "T_ROOM": "Raumtemperatur (°C, Referenzraum oder Mittel); −273 = unbekannt (VALID false)",
+     "T_DHW": "Warmwasserspeicher-Temperatur (°C); −273 = unbekannt (am unteren Schaltpunkt angenommen)",
+     "T_OUT": "Außentemperatur jetzt (°C); ohne Prognose gilt sie für den ganzen Horizont",
+     "T_OUT_FC": "Prognose der Außentemperatur (Reihe in °C)",
+     "SUN_FC": "Prognose der Einstrahlung (Reihe in W/m²); fehlt = 0",
+     "T_SET": "Raum-Sollwert (°C)",
+     "PRICES": "Preisreihe (PRICES.SERIES, ct/kWh)",
+     "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES)",
+     "LOAD": "Grundlast des Hauses (W)",
+     "FEED_IN": "Einspeisevergütung (ct/kWh)",
+     "TAKEN": "Von vorrangigen Planern schon verplante Leistung (USED, Reihe in W)",
+     "SG_STATE": "Laufender SG-Ready-Zustand (SG_READY.STATE); −1 = unbekannt (eigene Anforderungen)",
+     "LOCK_LEFT": "Heute verbleibende Sperrminuten (SG_READY.LOCK_LEFT); −1 = volles Budget",
+     "COOL": "Kühlsaison erzwingen",
+     "EN": "Darf planen; false = kein Plan, alle Anforderungen aus",
+     "BUILDING": "Gebäudemodell (Einstellungsbaustein Art Gebäude)",
+     "HP": "Wärmepumpe (Einstellungsbaustein Art Wärmepumpe)",
+     "SG": "SG-Ready-Regeln und die Raumanhebung (Einstellungsbaustein Art SG Ready)",
+     "CFG": "Einstellungen (Einstellungsbaustein Art Wärmepumpen-Plan); ein am Baustein gesetzter Wert gewinnt",
+     "LOCK": "Sperre in der aktuellen Stufe angefordert (an SG_READY.LOCK)",
+     "BOOST": "Anhebung in der aktuellen Stufe angefordert (an SG_READY.BOOST)",
+     "FORCE": "Zwangsbetrieb angefordert (an SG_READY.FORCE; nur mit use_force)",
+     "STATE": "Geplanter SG-Zustand der aktuellen Stufe (1 Sperre, 2 normal, 3 Anhebung, 4 Zwang)",
+     "COOLING": "Kühlsaison (an SG_READY.COOL)",
+     "SEASON": "Saison: 1 Heizen, 0 nur Warmwasser, −1 Kühlen",
+     "USED": "TAKEN + geplante Wärmepumpenleistung (Reihe in W) für nachrangige Planer",
+     "PLAN": "Der Plan: t0, n/step der Stufen, a (SG-Zustand), t_room, t_dhw, p (W) je Stufe, season, money (ct Energie), cost, saving (ct), why, assumed",
+     "COST": "Energiekosten des Plans über den Horizont (€)",
+     "SAVING": "Ersparnis gegenüber Normalbetrieb (€, Komfort und gespeicherte Wärme eingerechnet)",
+     "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait",
+     "VALID": "Ein Plan liegt vor (false: Modell, Raumtemperatur oder Wetter fehlt)"
+    }
+   }
+  },
+  "inputs": {
+   "T_ROOM": "REAL",
+   "T_DHW": "REAL",
+   "T_OUT": "REAL",
+   "T_OUT_FC": "DATA",
+   "SUN_FC": "DATA",
+   "T_SET": "REAL",
+   "PRICES": "DATA",
+   "PV": "DATA",
+   "LOAD": "REAL",
+   "FEED_IN": "REAL",
+   "TAKEN": "DATA",
+   "SG_STATE": "REAL",
+   "LOCK_LEFT": "REAL",
+   "COOL": "BOOL",
+   "EN": "BOOL",
+   "BUILDING": "DATA",
+   "HP": "DATA",
+   "SG": "DATA",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "LOCK": "BOOL",
+   "BOOST": "BOOL",
+   "FORCE": "BOOL",
+   "STATE": "REAL",
+   "COOLING": "BOOL",
+   "SEASON": "REAL",
+   "USED": "DATA",
+   "PLAN": "DATA",
+   "COST": "REAL",
+   "SAVING": "REAL",
+   "WHY": "TEXT",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "comfort_low_k": null,
+   "comfort_high_k": null,
+   "penalty_ct_kh": null,
+   "penalty_dhw_ct_kh": null,
+   "use_lock": null,
+   "use_force": null,
+   "force_below_ct": null,
+   "switch_ct": null,
+   "min_saving_ct": null,
+   "season": null,
+   "heat_limit_c": null,
+   "cool_limit_c": null,
+   "season_hyst_k": null,
+   "season_h": null,
+   "replan_min": null,
+   "replan_dev_k": null,
+   "cell_room_k": null,
+   "cell_dhw_k": null
+  },
+  "input_defaults": {
+   "T_ROOM": -273.0,
+   "T_DHW": -273.0,
+   "T_OUT": -273.0,
+   "T_SET": 21.0,
+   "LOAD": 400.0,
+   "FEED_IN": 8.0,
+   "SG_STATE": -1.0,
+   "LOCK_LEFT": -1.0,
+   "COOL": false,
+   "EN": true
+  },
+  "meta": {
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "T_DHW": {
+    "unit": "°C"
+   },
+   "T_OUT": {
+    "unit": "°C"
+   },
+   "T_SET": {
+    "unit": "°C"
+   },
+   "LOAD": {
+    "unit": "W"
+   },
+   "FEED_IN": {
+    "unit": "ct/kWh"
+   },
+   "LOCK_LEFT": {
+    "unit": "min"
+   },
+   "COST": {
+    "unit": "€"
+   },
+   "SAVING": {
+    "unit": "€"
+   },
+   "comfort_low_k": {
+    "group": "comfort",
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "comfort_high_k": {
+    "group": "comfort",
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "penalty_ct_kh": {
+    "group": "comfort",
+    "unit": "ct/(K·h)",
+    "min": 0,
+    "max": 10000
+   },
+   "penalty_dhw_ct_kh": {
+    "group": "comfort",
+    "unit": "ct/(K·h)",
+    "min": 0,
+    "max": 10000
+   },
+   "use_lock": {
+    "group": "sg",
+    "kind": "bool"
+   },
+   "use_force": {
+    "group": "sg",
+    "kind": "bool"
+   },
+   "force_below_ct": {
+    "group": "sg",
+    "unit": "ct/kWh",
+    "min": -100,
+    "max": 100
+   },
+   "switch_ct": {
+    "group": "sg",
+    "unit": "ct",
+    "min": 0,
+    "max": 100
+   },
+   "min_saving_ct": {
+    "group": "sg",
+    "unit": "ct",
+    "min": 0,
+    "max": 1000
+   },
+   "season": {
+    "group": "season",
+    "options": [
+     "auto",
+     "heating",
+     "off",
+     "cooling"
+    ]
+   },
+   "heat_limit_c": {
+    "group": "season",
+    "unit": "°C",
+    "min": 0,
+    "max": 25
+   },
+   "cool_limit_c": {
+    "group": "season",
+    "unit": "°C",
+    "min": 15,
+    "max": 40
+   },
+   "season_hyst_k": {
+    "group": "season",
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "season_h": {
+    "group": "season",
+    "unit": "h",
+    "min": 1,
+    "max": 36
+   },
+   "replan_min": {
+    "group": "solver",
+    "unit": "min",
+    "min": 15,
+    "max": 360
+   },
+   "replan_dev_k": {
+    "group": "solver",
+    "unit": "K",
+    "min": 0.1,
+    "max": 5
+   },
+   "cell_room_k": {
+    "group": "solver",
+    "unit": "K",
+    "min": 0.02,
+    "max": 1
+   },
+   "cell_dhw_k": {
+    "group": "solver",
+    "unit": "K",
+    "min": 0.2,
+    "max": 5
+   }
+  },
+  "bundles": {
+   "in": [
+    "BUILDING",
+    "HP",
+    "SG",
+    "CFG"
+   ]
+  },
+  "cfg": "thermal_plan"
  },
  {
   "type": "TIME_WINDOW",
