@@ -33,7 +33,7 @@ import type { Command, PlanModel } from "./plan-model";
 export type Cat = Pick<PlanModel, "catalog">;
 import type { BlockData, WireData } from "./types";
 import { entryOf } from "./code-block";
-import { constantsExt } from "./params";
+import { constantBoxes, constantsExt } from "./params";
 
 export type Positions = Map<string, { x: number; y: number }>;
 
@@ -679,10 +679,103 @@ export function score(blocks: BlockData[], wires: WireData[], m: Cat, pos: Posit
   return cross * 1000 + back * 500 + bends * 40 + len / 10;
 }
 
+/** Room between notes stacked one below the other. */
+const NOTE_GAP = 2 * GRID;
+/** Places tried for the notes (the best ones first) before they go to the top left. */
+const NOTE_TRIES = 6;
+
+/**
+ * Put ``notes`` (one below the other, in their order) above the column of the main consumer they
+ * describe: the block fed by the most inputs (of equals the leftmost, then the topmost), left-aligned
+ * with it, or further left so they stay within the right edge of the sheet; above and clear of
+ * everything under them (blocks, texts, constant fields, wires), so lower down where that column starts
+ * lower. Of those places the one with the smallest sheet wins (of equals the one nearest the consumer);
+ * the top left is the fallback (no consumer, or the wires get worse with the notes there). The sheet
+ * then moves down until the notes start at the top of ``anchor``.
+ * Sets the places in ``pos``; returns the problems left (``weight``).
+ */
+function placeNotes(pos: Positions, notes: BlockData[], blocks: BlockData[], wires: WireData[], m: Cat, wired: ReadonlySet<string>, anchor: XY, left: number): number {
+  const sizes = notes.map((n) => blockSize(entryOf(m.catalog, n), n.params, n.comment));
+  const nw = Math.max(...sizes.map((s) => s.w));
+  const nh = sizes.reduce((a, s) => a + s.h, 0) + (notes.length - 1) * NOTE_GAP;
+  // what the sheet holds, with the room the notes keep from it: bodies, constant fields and wires one
+  // raster step, texts half a step (the room their boxes have around them already)
+  const rects: Rect[] = [];
+  const all: { r: Rect; gap: number }[] = [];
+  for (const b of blocks) {
+    const at = { ...b, ...pos.get(b.id)! };
+    const e = entryOf(m.catalog, at);
+    const texts = textRects(at, e).filter((r): r is Rect => !!r);
+    const open = new Set(Object.keys(inputsOf(e, at.params)).filter((p) => !wired.has(`${b.id}.${p}`)));
+    const consts = constantBoxes(at, e, open).map((c) => ({ x: at.x + c.x, y: at.y + c.y, w: c.w, h: c.h }));
+    rects.push(blockRect(at, e), ...texts);
+    all.push(...[blockRect(at, e), ...consts].map((r) => ({ r, gap: RASTER })), ...texts.map((r) => ({ r, gap: 0 })));
+  }
+  for (const pts of routesAt(pos, blocks, wires, m).routes)
+    for (let i = 1; i < pts.length; i++) {
+      const [p, q] = [pts[i - 1], pts[i]];
+      all.push({ r: { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) }, gap: RASTER });
+    }
+  const sheet = {
+    x: Math.min(...rects.map((r) => r.x)),
+    y: Math.min(...rects.map((r) => r.y)),
+    r: Math.max(...rects.map((r) => r.x + r.w)),
+    b: Math.max(...rects.map((r) => r.y + r.h)),
+  };
+  /** Top of the notes at ``x``: clear above everything under them. */
+  const yAt = (x: number) => {
+    const under = all.filter(({ r }) => r.x < x + nw + RASTER && r.x + r.w > x - RASTER);
+    return Math.floor(((under.length ? Math.min(...under.map(({ r, gap }) => r.y - gap)) : sheet.y) - nh) / RASTER) * RASTER;
+  };
+  // the main consumer: fed by the most inputs (not an output)
+  const fed = new Map<string, Set<string>>();
+  for (const w of wires) if (w.from[0] !== w.to[0]) fed.set(w.to[0], (fed.get(w.to[0]) ?? new Set()).add(w.to[1]));
+  const main = blocks
+    .filter((b) => fed.has(b.id) && !SINK_TYPES.test(b.type))
+    .map((b) => ({ id: b.id, ...pos.get(b.id)! }))
+    .sort((a, b) => fed.get(b.id)!.size - fed.get(a.id)!.size || a.x - b.x || a.y - b.y)[0];
+  const fallback = snap(anchor.x, RASTER);
+  const xs: number[] = [];
+  if (main) {
+    // left-aligned with its column, else moved left (not past the left edge) until within the sheet
+    const lo = Math.max(fallback, Math.floor((sheet.r - nw) / RASTER) * RASTER);
+    for (let x = snap(main.x, RASTER); !xs.length || x >= lo; x -= RASTER) xs.push(x);
+  }
+  // the smallest sheet wins, of equals the one nearest the consumer
+  const cands = [...new Set([...xs, fallback])]
+    .map((x, i) => {
+      const y = yAt(x);
+      return { x, y, i, area: (Math.max(sheet.r, x + nw) - Math.min(sheet.x, x)) * (sheet.b - Math.min(sheet.y, y)) };
+    })
+    .sort((a, b) => a.area - b.area || a.i - b.i);
+  const tries = cands.slice(0, NOTE_TRIES - 1);
+  if (!tries.some((c) => c.x === fallback)) tries.push(cands.find((c) => c.x === fallback)!);
+  const stack = (x: number, y: number) => {
+    let at = y;
+    return notes.map((n, i) => {
+      const p = { ...n, x, y: at };
+      at += sizes[i].h + NOTE_GAP;
+      return p;
+    });
+  };
+  let best: { y: number; placed: BlockData[]; left: number } | undefined;
+  for (const c of tries) {
+    const placed = stack(c.x, c.y);
+    const l = weight(problems(pos, blocks, wires, m, placed));
+    if (!best || l < best.left) best = { y: c.y, placed, left: l };
+    if (l <= left) break;
+  }
+  // the sheet keeps its top: everything down until the notes start there
+  const down = Math.max(0, snap(anchor.y, RASTER) - best!.y);
+  if (down) for (const p of pos.values()) p.y += down;
+  for (const n of best!.placed) pos.set(n.id, { x: n.x, y: n.y + down });
+  return best!.left;
+}
+
 /**
  * The variants for the blocks, in a fixed order, anchored at the current top-left; the raw layouts are
  * computed at once (variants with the same raw layout only once), the clean-up of each on first use.
- * Notes go on top, one below the other in their current order, and the blocks below them. With
+ * Notes go one below the other in their current order above the main consumer (see ``placeNotes``). With
  * ``others`` (the blocks around a selection) the arranged blocks move down or right until they keep
  * clear of them. ``at`` sets the top-left instead of the blocks' current one.
  */
@@ -700,15 +793,9 @@ export function lazyVariants(
   const inner = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
   const x0 = at?.x ?? Math.min(...blocks.map((b) => b.x));
   const notes = blocks.filter((b) => b.type === NOTE).sort((a, b) => a.y - b.y || a.x - b.x);
-  const notePos: Positions = new Map();
-  let y0 = at?.y ?? Math.min(...blocks.map((b) => b.y));
-  for (const n of notes) {
-    notePos.set(n.id, { x: snap(x0, RASTER), y: snap(y0, RASTER) });
-    y0 += blockSize(entryOf(m.catalog, n), n.params, n.comment).h + 2 * GRID;
-  }
-  if (notes.length) y0 += 2 * GRID; // room for the id labels of the top lane
+  const top = at?.y ?? Math.min(...blocks.map((b) => b.y));
   // the ports of the top lane on a raster line (they sit half a raster step into the rows)
-  y0 = Math.ceil((y0 - GRID) / RASTER) * RASTER + GRID;
+  const y0 = Math.ceil((top - GRID) / RASTER) * RASTER + GRID;
   // inputs fed by any wire (also from outside the arranged blocks) show no constant field
   const wired = new Set(wires.map((w) => `${w.to[0]}.${w.to[1]}`));
   const seen = new Set<string>();
@@ -724,21 +811,20 @@ export function lazyVariants(
       name: o.name,
       result: () => {
         if (!done) {
-          const placed = notes.map((n) => ({ ...n, ...notePos.get(n.id) }));
-          let left = widenForWires(pos, movable, inner, m, placed);
+          let left = widenForWires(pos, movable, inner, m);
           if (left) {
             // the wires found no clean way around the closely stacked sources: try again with full lanes between them
             const loose = place(shaped(movable, inner, m, o, wired, o.vgap));
-            const l = widenForWires(loose, movable, inner, m, placed);
+            const l = widenForWires(loose, movable, inner, m);
             if (l < left) [pos, left] = [loose, l];
           }
           if (left) {
             // common left edges can put port rows of neighbouring columns on one line: try without
             const ragged = place(shaped(movable, inner, m, { ...o, ragged: true }, wired));
-            const l = widenForWires(ragged, movable, inner, m, placed);
+            const l = widenForWires(ragged, movable, inner, m);
             if (l < left) [pos, left] = [ragged, l];
           }
-          for (const [id, p] of notePos) pos.set(id, p);
+          if (notes.length) left = placeNotes(pos, notes, movable, inner, m, wired, { x: x0, y: top }, left);
           if (others.length) clearOf(pos, blocks, others, m);
           done = { name: o.name, pos, score: score(movable, inner, m, pos), left };
         }

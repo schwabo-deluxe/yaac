@@ -100,7 +100,7 @@ describe("signal-flow layout", () => {
 });
 
 describe("arrange with notes and comments", () => {
-  it("puts notes on top and keeps long comments apart", () => {
+  it("puts notes on top, above the block they describe, and keeps long comments apart", () => {
     const p = emptyPlan("p", "P");
     const long = "A rather long comment under the block";
     p.blocks = [
@@ -117,7 +117,8 @@ describe("arrange with notes and comments", () => {
     ed.arrange();
     const at = (id: string) => ed.model.block(id)!;
     const box = (id: string) => ({ ...blockRect(at(id), cat.get(at(id).type)), ...labelBox(at(id), blockRect(at(id), cat.get(at(id).type)).w) });
-    expect(at("n").x).toBe(at("a").x);
+    // (left-aligned with the consumer, the note still within the sheet)
+    expect(at("n").x).toBe(at("b").x);
     expect(at("n").y + box("n").h).toBeLessThan(Math.min(at("a").y, at("b").y, at("c").y));
     for (const [l, r] of [["a", "b"], ["b", "c"]]) {
       const L = box(l);
