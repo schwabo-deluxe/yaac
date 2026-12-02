@@ -694,7 +694,20 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   };
   // nets with the least room between output and first target choose their bus first
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
-  const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
+  // with the same room: the ones with the fewest raster columns clear of blocks and texts first (a bus
+  // that has to pass a gap between blocks further down, before the others take the columns of that gap)
+  const clear = new Map<string, number>();
+  for (const [net, idx] of nets) {
+    const a = wires[idx[0]].a;
+    const ys = idx.map((i) => wires[i].b.y);
+    const [lo, hi] = [Math.min(a.y, ...ys), Math.max(a.y, ...ys)];
+    let n = 0;
+    if (hi - lo > 0.5)
+      for (let x = Math.ceil((a.x + stub / 2 + 0.5) / RASTER) * RASTER; x <= room(idx) + a.x - stub / 2 - 0.5; x += RASTER)
+        if (obs.v(x, lo, hi) + obs.h(a.y, a.x, x) + idx.reduce((s, i) => s + obs.h(wires[i].b.y, x, wires[i].b.x), 0) === 0) n++;
+    clear.set(net, hi - lo > 0.5 ? n : Infinity);
+  }
+  const order = [...nets].sort(([n1, p], [n2, q]) => room(p) - room(q) || clear.get(n1)! - clear.get(n2)!);
   const prefs = busPrefs(wires, nets, stub, obstacles);
   // the columns right in front of the inputs that backward wires come in on (routed last): one per
   // wire, over the rows these wires pass; buses stay left of them when another column is as good
