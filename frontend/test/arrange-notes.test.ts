@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import blindExample from "../../examples/blind_automation.json";
+import blindExample from "./fixtures/blind_two_blinds.json";
 import { BUILTIN_SNIPPETS, CATALOG } from "../src/api/mock";
 import { codeAsText, entryOf } from "../src/model/code-block";
 import { blockRect, intersects, textRects, type Rect } from "../src/model/geometry";

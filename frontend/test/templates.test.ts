@@ -58,13 +58,13 @@ describe("built-in templates", () => {
       localizeSnippets(list, l).find((s) => s.id === "builtin_blind_auto")!.blocks.find((b) => b.id === "blind")!;
     const de = blind("de");
     const ports = de.params.ports as { in: { name: string; desc: string }[] };
-    expect(ports.in.find((p) => p.name === "presence")!.desc).toBe("Präsenz im Raum");
+    expect(ports.in.find((p) => p.name === "override")!.desc).toMatch(/^Einstellungen nur dieser Jalousie/);
     expect((de.params.texts as { title: string }).title).toBe("Jalousie");
-    expect(de.params.t_release_min).toBe(60);
+    expect(de.params.window).toBe(1);
     const en = blind("en", localizeSnippets(BUILTIN_SNIPPETS, "de"));
-    expect((en.params.ports as { in: { name: string; desc: string }[] }).in.find((p) => p.name === "presence")!.desc).toBe("Presence in the room");
+    expect((en.params.ports as { in: { name: string; desc: string }[] }).in.find((p) => p.name === "override")!.desc).toMatch(/^Settings of this blind only/);
     expect((en.params.texts as { title: string }).title).toBe("Blind");
-    expect(entryOf(cat, de)!.port_desc!.presence).toBe("Präsenz im Raum");
+    expect(entryOf(cat, de)!.port_desc!.override).toMatch(/^Einstellungen nur dieser Jalousie/);
   });
 
   it("leave user snippets without i18n untouched", () => {

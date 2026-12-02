@@ -74,7 +74,7 @@ Do not write `rev` (save counter, set by YAAC).
 
 **Inputs and constants.** An unwired input takes `params[<port>]`, else the block's input default (column "Inputs" shows it as `PORT TYPE=default`), else `false` / `0` / `0.0` / `""` / `{}`. A constant is ignored once the input is wired. **Set fixed values directly on the input** (`params[<port>]`) instead of wiring a `CONST`/`CONST_BOOL`/`CONST_DATA` block into it: fewer blocks and wires, and the value shows and is edited at the input. Use a constant block only when one value feeds several blocks (or a `REF_OUT`). Explain such settings in the block `comment` or in a `NOTE` (one line per input: `name = value: meaning`). Write BOOL constants as JSON `true`/`false` – a string such as `"false"` counts as true. `AND` and `MUL` default open inputs to `true`/`1`.
 
-**Variadic blocks** (`AND`, `OR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG`, `SEL`, `SEL_DATA`): only the first `params.n_inputs` inputs exist (an integer in the listed range, default = minimum). `AND` with `"n_inputs": 3` has `IN1`…`IN3`. For `SEL`/`SEL_DATA` the count includes `K`: `"n_inputs": 4` gives `K`, `IN0`, `IN1`, `IN2`.
+**Variadic blocks** (`AND`, `OR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG`, `SEL`, `SEL_DATA`, `PACK`): only the first `params.n_inputs` inputs exist (an integer in the listed range, default = minimum). `AND` with `"n_inputs": 3` has `IN1`…`IN3`. For `SEL`/`SEL_DATA` the count includes `K`: `"n_inputs": 4` gives `K`, `IN0`, `IN1`, `IN2`. `PACK` (Bundle) puts its inputs into one DATA dict keyed by `params.keys` (comma-separated, e.g. `"elev, az, t_room"`; a missing or invalid name = the port name).
 
 ### 5. Wires
 

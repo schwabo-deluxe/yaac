@@ -1,0 +1,1309 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_blind_automation",
+    "name": "Example: blind automation (Python)",
+    "enabled": false,
+    "mode": "event",
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 0,
+        "y": -510,
+        "params": {
+          "width": 760
+        },
+        "comment": "How it works: one Python block per blind. Shading: sun on the facade (azimuth az_from–az_to, elevation ≥ elev_min), sunny (radiation ≥ sun_min) and warm (highest temperature ≥ t_max_min or room ≥ t_room_min) for t_on_min → down to pos_shade, then the slats; t_off_min without these conditions → up. Slats (tilt_track): as open as possible while direct sun stays out, so plants still get light: from the sun's profile angle on the facade (facade_az) and the slat geometry (slat_ratio = spacing / width) the cut-off angle + tilt_margin, converted to % with slat_deg_closed (0 %) and slat_deg_open (100 %), limited to tilt_min–tilt_max (default scale: 0 % and 100 % closed, 50 % horizontal = tilt_max; slats closed only at 0 %: slat_deg_open 0, tilt_max 100): low sun (winter) fairly closed, high sun more open. A new angle at most every t_tilt_min and only for a change ≥ tilt_step or when the sun gets through (motor noise); tilt_track off = fixed tilt_shade. Light shading (sun_light_min > 0): a radiation from sun_light_min shades too, below sun_min with the slats tilt_light more open. Manual: if the blind is moved by hand (> 5 % off), the automation leaves it alone until the next switch point or the release. Door: motion or contact at the door → this blind up and no lowering (t_door_min afterwards). Privacy: if the shading ends while someone is in the room, the blind stays down and a push message is sent. Release: t_release_min without presence, or nobody in the home zone for t_away_min → privacy and manual positions end, the blind goes to the automation's target. Wind guard: gusts ≥ wind_max_present (presence in the room within t_wind_presence_min) or wind_max_absent (nobody there to react, e.g. asleep in another room or away) → up with a push message, ends after t_wind_min below that limit − 10. The plan start moves nothing: before the first switch point and in manual mode pos and tilt stay invalid (nothing is written). Push texts in the data constant texts. Balcony (optional): the Balcony / facade block balcony holds the shared geometry of the facade (m, from the left wall's corner at the glass, seen from inside; its properties draw it and preview the sun on each window) and the windows (numbered 1, 2, … in its list), each blind its window number window (or, with window 0, its own win_x, win_w, win_bottom, win_top); lit = share of the glass in direct sun, shading needs lit ≥ sunlit_min. Heat mode (t_heat_min > 0): shades anyway while the sun is on the facade, slats at tilt_heat. Winter mode: while the heating is on (and t_heating_min after) the shading slats open by heat_gain of the way to tilt_max (solar heat gain). Measuring sketch: README.\nExample: two blinds of a living room share the inputs; only the left one has the balcony door (motion sensor), the right one keeps shading. Both send their push messages to the channel push_all_data (the notifications example delivers them; the same message from both arrives once). Replace the entities (weather.home: a DWD weather entity has sun_irradiance and wind_gust_speed) and enable \"Allow Python code blocks\" in the YAAC options; read the code before you enable the plan. The Balcony / facade block holds example measurements of a balcony facing south-west (216°): a 2.62 m deep ceiling, a full-height wall 1.18 m deep on the left and a 1.89 m high wall on the right; the left blind is a 1.05 m balcony door (window 1 of the facade block), the right one a 2.34 m window (window 2). The sun is on this facade from azimuth 126° to 306°: az_from and az_to are set accordingly."
+      },
+      {
+        "id": "sun",
+        "type": "SUN",
+        "x": 0,
+        "y": 10,
+        "params": {},
+        "comment": "Sun position"
+      },
+      {
+        "id": "tmax",
+        "type": "FORECAST",
+        "x": 0,
+        "y": 170,
+        "params": {
+          "entity_id": "weather.home",
+          "field": "temperature",
+          "function": "max",
+          "hours_back": 0,
+          "hours_ahead": 12,
+          "refresh_min": 60
+        },
+        "comment": "Highest temperature next 12 h (°C)"
+      },
+      {
+        "id": "rad",
+        "type": "FORECAST",
+        "x": 0,
+        "y": 330,
+        "params": {
+          "entity_id": "weather.home",
+          "field": "sun_irradiance",
+          "function": "mean",
+          "hours_back": 0,
+          "hours_ahead": 1,
+          "refresh_min": 60
+        },
+        "comment": "Radiation next hour (W/m²)"
+      },
+      {
+        "id": "troom",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 490,
+        "params": {
+          "entity_id": "sensor.living_room_temperature"
+        },
+        "comment": "Room temperature (°C)"
+      },
+      {
+        "id": "door",
+        "type": "IN_BOOL",
+        "x": 0,
+        "y": 570,
+        "params": {
+          "entity_id": "binary_sensor.balcony_door_motion"
+        },
+        "comment": "Motion at the balcony door"
+      },
+      {
+        "id": "pres",
+        "type": "IN_BOOL",
+        "x": 0,
+        "y": 650,
+        "params": {
+          "entity_id": "binary_sensor.living_room_presence"
+        },
+        "comment": "Presence in the living room"
+      },
+      {
+        "id": "home",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 730,
+        "params": {
+          "entity_id": "zone.home"
+        },
+        "comment": "Persons at home"
+      },
+      {
+        "id": "gust",
+        "type": "FORECAST",
+        "x": 0,
+        "y": 810,
+        "params": {
+          "entity_id": "weather.home",
+          "field": "wind_gust_speed",
+          "function": "max",
+          "hours_back": 0,
+          "hours_ahead": 2,
+          "refresh_min": 30
+        },
+        "comment": "Gusts next 2 h (km/h)"
+      },
+      {
+        "id": "now_l",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 970,
+        "params": {
+          "entity_id": "cover.living_room_blind_left"
+        },
+        "comment": "Left blind position now"
+      },
+      {
+        "id": "now_r",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 1050,
+        "params": {
+          "entity_id": "cover.living_room_blind_right"
+        },
+        "comment": "Right blind position now"
+      },
+      {
+        "id": "heating",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 1130,
+        "params": {
+          "entity_id": "sensor.living_room_heating_demand"
+        },
+        "comment": "Heating active (demand %)"
+      },
+      {
+        "id": "balcony",
+        "type": "FACADE",
+        "x": 0,
+        "y": 1210,
+        "params": {
+          "facade_az": 216,
+          "ovh_depth": 2.62,
+          "ovh_height": 2.52,
+          "wall_l_depth": 1.18,
+          "wall_l_height": 0,
+          "wall_r_x": 3.39,
+          "wall_r_depth": 2.62,
+          "wall_r_height": 1.89,
+          "windows": [
+            {
+              "name": "left",
+              "win_x": 0.0,
+              "win_w": 1.05,
+              "win_bottom": 0.0,
+              "win_top": 2.1
+            },
+            {
+              "name": "right",
+              "win_x": 1.05,
+              "win_w": 2.34,
+              "win_bottom": 0.0,
+              "win_top": 2.1
+            }
+          ]
+        },
+        "comment": "Balcony geometry (m): ceiling 2.62 m deep, full wall left, 1.89 m wall right"
+      },
+      {
+        "id": "blind_l",
+        "type": "PY",
+        "x": 260,
+        "y": 10,
+        "params": {
+          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), heating (REAL), balcony (DATA), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_track (BOOL), tilt_shade (REAL), facade_az (REAL), slat_ratio (REAL), slat_deg_closed (REAL), slat_deg_open (REAL), tilt_margin (REAL), tilt_min (REAL), tilt_max (REAL), tilt_step (REAL), t_tilt_min (REAL), sun_light_min (REAL), tilt_light (REAL), sunlit_min (REAL), window (REAL), win_x (REAL), win_w (REAL), win_bottom (REAL), win_top (REAL), t_heat_min (REAL), tilt_heat (REAL), heat_gain (REAL), t_heating_min (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL), lit (REAL)\n# One blind: sun protection with slats that follow the sun (cut-off), window shading geometry\n# (overhang, side walls), heat mode, winter mode (heating), manual override, door, privacy, release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\ns.setdefault(\"tilt\", None)\ns.setdefault(\"t_tilt\", 0.0)\ns.setdefault(\"tilt_cycle\", -1)\ns.setdefault(\"heating_until\", 0.0)\nif heating is not None and heating > 0:\n    s[\"heating_until\"] = now + t_heating_min * 60  # counts as heating for t_heating_min more\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\n# Balcony (shared DATA constant of the facade, metres): ovh_depth, ovh_height, wall_l_depth,\n# wall_l_height, wall_r_x, wall_r_depth, wall_r_height, optionally facade_az; missing = 0\nbal = balcony if isinstance(balcony, dict) else {}\n# The glass: window number `window` (1 = first) of the balcony's windows list; 0 or no such\n# entry = the inputs win_x, win_w, win_bottom, win_top of this block\nwins = bal.get(\"windows\") if isinstance(bal.get(\"windows\"), list) else []\nif window is not None and 1 <= window <= len(wins) and isinstance(wins[int(window) - 1], dict):\n    w = wins[int(window) - 1]\n    win_x, win_w, win_bottom, win_top = (float(w.get(k) or 0) for k in\n                                         (\"win_x\", \"win_w\", \"win_bottom\", \"win_top\"))\n\n\ndef geo(key, default=0.0):\n    v = bal.get(key)\n    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default\n\n\nfaz = geo(\"facade_az\", facade_az)\nhas_geo = bool(bal) and win_top > win_bottom\n\n\ndef sunlit():\n    # Share of the glass in direct sun (0..1). Reference point: the left corner of the balcony\n    # (seen from inside looking out) = inner face of the left wall at the glass plane, floor;\n    # x to the right along the facade, heights above the floor. A ray from the glass to the\n    # sun climbs tan p per metre out from the facade (profile angle p) and goes tan|g|\n    # sideways (g = azimuth - facade_az, < 0 = sun from the left). Overhang (as wide as the\n    # balcony): shades the glass above ovh_height - ovh_depth * tan p. Side wall on the sun\n    # side (left at x = 0, right at wall_r_x, from the floor): reaches the ray of a glass\n    # point d metres away if d < depth * tan|g|, d * tan(elev) / sin|g| higher, so it shades\n    # the glass below wall height - that. Per strip (16 across the glass) the lit part lies\n    # between both shadows; without a balcony or a window height: 1 while the sun is on it\n    g = (az - faz + 180) % 360 - 180\n    if elev <= 0 or abs(g) >= 89.5:\n        return 0.0  # no direct sun on the facade\n    if not has_geo:\n        return 1.0\n    te = math.tan(math.radians(elev))\n    top = win_top\n    if geo(\"ovh_depth\") > 0:\n        top = min(top, (geo(\"ovh_height\") or win_top) - geo(\"ovh_depth\") * te / math.cos(math.radians(g)))\n    side = \"l\" if g < 0 else \"r\"\n    depth, high, wx = geo(f\"wall_{side}_depth\"), geo(f\"wall_{side}_height\"), geo(\"wall_r_x\")\n    sg = math.sin(math.radians(abs(g)))\n    lit = 0.0\n    for i in range(16):\n        x = win_x + (i + 0.5) / 16 * win_w\n        d = x if g < 0 else wx - x\n        bot = win_bottom\n        if depth > 0 and (g < 0 or wx > 0) and sg > 0.01 and d < depth * sg / math.cos(math.radians(g)):\n            bot = max(bot, (high or math.inf) - max(d, 0.0) * te / sg)  # height 0: full height\n        lit += max(0.0, top - bot)\n    return min(lit / 16 / (win_top - win_bottom), 1.0)\n\n\ndef slat_tilt(margin):\n    # Winter mode: while the heating counts as active the slats open by heat_gain of the way to\n    # the most open angle tilt_max (solar heat gain): t + (tilt_max - t) * heat_gain\n    t = shade_tilt(margin)\n    if heat_gain > 0 and now < s[\"heating_until\"] and t < tilt_max:\n        t += (tilt_max - t) * min(heat_gain, 1.0)\n    return t\n\n\ndef shade_tilt(margin):\n    # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the\n    # profile angle p of the sun on the facade: tan p = tan(elev) / cos(az - facade_az), and\n    # slats (0 deg = horizontal) block it from asin(slat_ratio * cos p) - p. Tilt % to angle:\n    # linear from slat_deg_closed (0 %) to slat_deg_open (100 %); tilt_max = the most open\n    # setting (50 % for slats that close both ways: -80 deg at 100 %). Light shading:\n    # tilt_light more open. Heat mode without direct sun on the glass: tilt_heat\n    if heat and not direct:\n        return min(max(tilt_heat, tilt_min, 0.0), tilt_max, 100.0)\n    if not tilt_track:\n        return tilt_shade\n    g = math.radians(az - faz)\n    if elev <= 0 or math.cos(g) <= 0.01 or not direct:\n        t = 100.0  # no direct sun on the facade or the glass\n    else:\n        p = math.atan(math.tan(math.radians(elev)) / math.cos(g))\n        x = slat_ratio * math.cos(p)\n        deg = slat_deg_closed if x >= 1 else math.degrees(math.asin(x) - p) + margin\n        t = (deg - slat_deg_closed) / (slat_deg_open - slat_deg_closed) * 100\n    if sun_light_min > 0 and sun is not None and sun < sun_min:\n        t += tilt_light\n    return min(max(t, tilt_min, 0.0), tilt_max, 100.0)\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room);\n# with sun_light_min > 0 a radiation from sun_light_min shades too, with the slats more open;\n# with a balcony geometry the sun has to reach at least sunlit_min of the glass, or it is hot\n# (heat mode, t_heat_min > 0): then down with the slats at tilt_heat against the heat\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nheat = t_heat_min > 0 and ((t_max is not None and t_max >= t_heat_min) or\n                           (t_room is not None and t_room >= t_heat_min))\nsunny = sun is None or sun >= (min(sun_min, sun_light_min) if sun_light_min > 0 else sun_min)\nlit = round(sunlit(), 2)\ndirect = sunlit_min <= 0 or not has_geo or lit >= sunlit_min\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and (hot and direct or heat)\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# The blind has reached its position: pos_now within 2 % of the command for 2 s (at the\n# latest 90 s after the command, also without pos_now)\nat_pos = pos_now is not None and s[\"cmd\"] is not None and abs(pos_now - s[\"cmd\"]) <= 2\nif not at_pos:\n    s[\"at_pos\"] = None\nelif s.get(\"at_pos\") is None or s[\"at_pos\"][0] != s[\"t_cmd\"]:\n    s[\"at_pos\"] = [s[\"t_cmd\"], now]\nsettled = now - s[\"t_cmd\"] >= 90 or (s.get(\"at_pos\") is not None and now - s[\"at_pos\"][1] >= 2)\n# Slats once the position is reached, only while shading: at once after a lowering,\n# then a new angle at most every t_tilt_min (motor noise) and only when it differs by\n# tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every\n# second lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and settled:\n    want = round(slat_tilt(tilt_margin))\n    if s[\"tilt\"] is None or s[\"tilt_cycle\"] != s[\"cycles\"]:\n        s[\"tilt\"], s[\"t_tilt\"], s[\"tilt_cycle\"] = want, now, s[\"cycles\"]\n    elif want != s[\"tilt\"] and now - s[\"t_tilt\"] >= t_tilt_min * 60 and (\n            abs(want - s[\"tilt\"]) >= tilt_step or want in (tilt_min, tilt_max, 0, 100)\n            or s[\"tilt\"] > slat_tilt(0)):\n        s[\"tilt\"], s[\"t_tilt\"] = want, now\n        log(\"Slats\", want)\n    tilt = s[\"tilt\"] + (-0.4 if s[\"tilt\"] >= min(tilt_max, 100) else 0.4) * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60 if settled or not at_pos else 2)",
+          "ports": {
+            "in": [
+              {
+                "name": "elev",
+                "type": "REAL",
+                "desc": "Sun elevation (°)"
+              },
+              {
+                "name": "az",
+                "type": "REAL",
+                "desc": "Sun azimuth (°)"
+              },
+              {
+                "name": "t_max",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Highest temperature of the next hours (°C); unwired: 30 = warm"
+              },
+              {
+                "name": "sun",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Solar radiation (W/m²); unwired: 1000 = sunny"
+              },
+              {
+                "name": "t_room",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Room temperature (°C)"
+              },
+              {
+                "name": "door",
+                "type": "BOOL",
+                "invalid": "none",
+                "desc": "Motion or contact at the door: up, no lowering"
+              },
+              {
+                "name": "presence",
+                "type": "BOOL",
+                "invalid": "none",
+                "desc": "Presence in the room"
+              },
+              {
+                "name": "home",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Persons in the home zone (zone.home); 0 for t_away_min = nobody: release"
+              },
+              {
+                "name": "gust",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Wind gusts (km/h), e.g. forecast maximum of the next 2 h"
+              },
+              {
+                "name": "pos_now",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Current position of the blind (%)"
+              },
+              {
+                "name": "heating",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Heating in the room active (on or > 0, e.g. valve or demand %): winter mode"
+              },
+              {
+                "name": "balcony",
+                "type": "DATA",
+                "invalid": "none",
+                "desc": "Balcony geometry (Balcony / facade block, m): ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, optionally facade_az and the windows; unwired = no geometry"
+              },
+              {
+                "name": "az_from",
+                "type": "REAL",
+                "desc": "Sun on the facade from azimuth (°)"
+              },
+              {
+                "name": "az_to",
+                "type": "REAL",
+                "desc": "Sun on the facade up to azimuth (°)"
+              },
+              {
+                "name": "elev_min",
+                "type": "REAL",
+                "desc": "Minimum sun elevation (°)"
+              },
+              {
+                "name": "t_max_min",
+                "type": "REAL",
+                "desc": "Shade from a highest temperature of (°C)"
+              },
+              {
+                "name": "t_room_min",
+                "type": "REAL",
+                "desc": "… or from a room temperature of (°C)"
+              },
+              {
+                "name": "sun_min",
+                "type": "REAL",
+                "desc": "Shade from a radiation of (W/m²)"
+              },
+              {
+                "name": "pos_shade",
+                "type": "REAL",
+                "desc": "Position while shading (%)"
+              },
+              {
+                "name": "tilt_track",
+                "type": "BOOL",
+                "desc": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)"
+              },
+              {
+                "name": "tilt_shade",
+                "type": "REAL",
+                "desc": "Slats while shading when tilt_track is off (%)"
+              },
+              {
+                "name": "facade_az",
+                "type": "REAL",
+                "desc": "The facade faces azimuth (°), e.g. 180 = south"
+              },
+              {
+                "name": "slat_ratio",
+                "type": "REAL",
+                "desc": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9"
+              },
+              {
+                "name": "slat_deg_closed",
+                "type": "REAL",
+                "desc": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)"
+              },
+              {
+                "name": "slat_deg_open",
+                "type": "REAL",
+                "desc": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0"
+              },
+              {
+                "name": "tilt_margin",
+                "type": "REAL",
+                "desc": "Slats this much more closed than the cut-off angle (°)"
+              },
+              {
+                "name": "tilt_min",
+                "type": "REAL",
+                "desc": "Slats following the sun: at least (%)"
+              },
+              {
+                "name": "tilt_max",
+                "type": "REAL",
+                "desc": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %"
+              },
+              {
+                "name": "tilt_step",
+                "type": "REAL",
+                "desc": "Slats move only for a change of at least (%)"
+              },
+              {
+                "name": "t_tilt_min",
+                "type": "REAL",
+                "desc": "… and at most every (min)"
+              },
+              {
+                "name": "sun_light_min",
+                "type": "REAL",
+                "desc": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off"
+              },
+              {
+                "name": "tilt_light",
+                "type": "REAL",
+                "desc": "Light shading: slats this much more open (%)"
+              },
+              {
+                "name": "sunlit_min",
+                "type": "REAL",
+                "desc": "With a balcony geometry: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore"
+              },
+              {
+                "name": "window",
+                "type": "REAL",
+                "desc": "Number of this window in the Balcony / facade block (1 = first); 0 = the glass from win_x, win_w, win_bottom, win_top of this block"
+              },
+              {
+                "name": "win_x",
+                "type": "REAL",
+                "desc": "Left glass edge of this window from the balcony's reference corner (left wall, seen from inside) (m)"
+              },
+              {
+                "name": "win_w",
+                "type": "REAL",
+                "desc": "Glass width of this window (m)"
+              },
+              {
+                "name": "win_bottom",
+                "type": "REAL",
+                "desc": "Bottom edge of this window's glass above the floor (m)"
+              },
+              {
+                "name": "win_top",
+                "type": "REAL",
+                "desc": "Top edge of this window's glass above the floor (m); 0 = no geometry"
+              },
+              {
+                "name": "t_heat_min",
+                "type": "REAL",
+                "desc": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off"
+              },
+              {
+                "name": "tilt_heat",
+                "type": "REAL",
+                "desc": "Heat mode without direct sun on the glass: slats (%)"
+              },
+              {
+                "name": "heat_gain",
+                "type": "REAL",
+                "desc": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off"
+              },
+              {
+                "name": "t_heating_min",
+                "type": "REAL",
+                "desc": "Winter mode: heating counts as active this long after it was last on (min)"
+              },
+              {
+                "name": "t_on_min",
+                "type": "REAL",
+                "desc": "Conditions met this long → down (min)"
+              },
+              {
+                "name": "t_off_min",
+                "type": "REAL",
+                "desc": "Conditions gone this long → up (min)"
+              },
+              {
+                "name": "t_door_min",
+                "type": "REAL",
+                "desc": "Door: stays up this long afterwards (min)"
+              },
+              {
+                "name": "t_release_min",
+                "type": "REAL",
+                "desc": "Without presence this long → release for the automation (min)"
+              },
+              {
+                "name": "t_away_min",
+                "type": "REAL",
+                "desc": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart"
+              },
+              {
+                "name": "wind_max_present",
+                "type": "REAL",
+                "desc": "Wind guard from gusts of (km/h) while somebody is in the room"
+              },
+              {
+                "name": "wind_max_absent",
+                "type": "REAL",
+                "desc": "Wind guard from gusts of (km/h) while nobody is in the room"
+              },
+              {
+                "name": "t_wind_presence_min",
+                "type": "REAL",
+                "desc": "Presence counts this long for the wind limit (min)"
+              },
+              {
+                "name": "t_wind_min",
+                "type": "REAL",
+                "desc": "Gusts below the limit − 10 this long → wind guard off (min)"
+              },
+              {
+                "name": "texts",
+                "type": "DATA",
+                "desc": "Push texts: title, privacy, wind ({gust} = km/h)"
+              }
+            ],
+            "out": [
+              {
+                "name": "pos",
+                "type": "REAL",
+                "desc": "Position (%)"
+              },
+              {
+                "name": "tilt",
+                "type": "REAL",
+                "desc": "Slats (%)"
+              },
+              {
+                "name": "push",
+                "type": "DATA",
+                "desc": "Push message {title, message}; {} between messages"
+              },
+              {
+                "name": "shade",
+                "type": "BOOL",
+                "desc": "Shading active"
+              },
+              {
+                "name": "privacy",
+                "type": "BOOL",
+                "desc": "Privacy: stays down although the sun is gone"
+              },
+              {
+                "name": "wind",
+                "type": "BOOL",
+                "desc": "Wind guard active: blind up"
+              },
+              {
+                "name": "hand",
+                "type": "BOOL",
+                "desc": "Manual position (automation pauses)"
+              },
+              {
+                "name": "lit",
+                "type": "REAL",
+                "desc": "Share of the glass in direct sun (0–1; without a geometry 1 while the sun is on the facade)"
+              }
+            ]
+          },
+          "limits": {
+            "ports": 52,
+            "chars": 14000
+          },
+          "t_max": 30,
+          "sun": 1000,
+          "t_room": 0,
+          "door": false,
+          "presence": false,
+          "home": 1,
+          "gust": 0,
+          "heating": 0,
+          "az_from": 126,
+          "az_to": 300,
+          "elev_min": 15,
+          "t_max_min": 25,
+          "t_room_min": 24,
+          "sun_min": 250,
+          "pos_shade": 0,
+          "tilt_track": true,
+          "tilt_shade": 25,
+          "facade_az": 216,
+          "slat_ratio": 0.9,
+          "slat_deg_closed": 80,
+          "slat_deg_open": -80,
+          "tilt_margin": 5,
+          "tilt_min": 0,
+          "tilt_max": 50,
+          "tilt_step": 10,
+          "t_tilt_min": 10,
+          "sun_light_min": 0,
+          "tilt_light": 25,
+          "sunlit_min": 0.1,
+          "window": 1,
+          "win_x": 0,
+          "win_w": 0,
+          "win_bottom": 0,
+          "win_top": 0,
+          "t_heat_min": 0,
+          "tilt_heat": 30,
+          "heat_gain": 0.5,
+          "t_heating_min": 30,
+          "t_on_min": 10,
+          "t_off_min": 30,
+          "t_door_min": 5,
+          "t_release_min": 60,
+          "t_away_min": 5,
+          "wind_max_present": 55,
+          "wind_max_absent": 40,
+          "t_wind_presence_min": 30,
+          "t_wind_min": 20,
+          "texts": {
+            "title": "Living room",
+            "privacy": "The sun is gone. The blind stays down because someone is in the room.",
+            "wind": "Gusts up to {gust} km/h expected, the blind moves up."
+          }
+        },
+        "comment": "Blind left (settings at the inputs)",
+        "expose": {
+          "shade": {
+            "name": "Living room shading left"
+          }
+        }
+      },
+      {
+        "id": "pos_l",
+        "type": "OUT_REAL",
+        "x": 540,
+        "y": 10,
+        "params": {
+          "entity_id": "cover.living_room_blind_left",
+          "deadband": 0,
+          "min_interval_s": 30
+        },
+        "comment": "Blind left position"
+      },
+      {
+        "id": "tilt_l",
+        "type": "OUT_REAL",
+        "x": 540,
+        "y": 90,
+        "params": {
+          "entity_id": "cover.living_room_blind_left",
+          "cover": "tilt"
+        },
+        "comment": "Blind left slats"
+      },
+      {
+        "id": "push_l",
+        "type": "REF_OUT_DATA",
+        "x": 540,
+        "y": 170,
+        "params": {
+          "name": "push_all_data"
+        },
+        "comment": "Push messages"
+      },
+      {
+        "id": "blind_r",
+        "type": "PY",
+        "x": 260,
+        "y": 1130,
+        "params": {
+          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), heating (REAL), balcony (DATA), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_track (BOOL), tilt_shade (REAL), facade_az (REAL), slat_ratio (REAL), slat_deg_closed (REAL), slat_deg_open (REAL), tilt_margin (REAL), tilt_min (REAL), tilt_max (REAL), tilt_step (REAL), t_tilt_min (REAL), sun_light_min (REAL), tilt_light (REAL), sunlit_min (REAL), window (REAL), win_x (REAL), win_w (REAL), win_bottom (REAL), win_top (REAL), t_heat_min (REAL), tilt_heat (REAL), heat_gain (REAL), t_heating_min (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL), lit (REAL)\n# One blind: sun protection with slats that follow the sun (cut-off), window shading geometry\n# (overhang, side walls), heat mode, winter mode (heating), manual override, door, privacy, release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\ns.setdefault(\"tilt\", None)\ns.setdefault(\"t_tilt\", 0.0)\ns.setdefault(\"tilt_cycle\", -1)\ns.setdefault(\"heating_until\", 0.0)\nif heating is not None and heating > 0:\n    s[\"heating_until\"] = now + t_heating_min * 60  # counts as heating for t_heating_min more\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\n# Balcony (shared DATA constant of the facade, metres): ovh_depth, ovh_height, wall_l_depth,\n# wall_l_height, wall_r_x, wall_r_depth, wall_r_height, optionally facade_az; missing = 0\nbal = balcony if isinstance(balcony, dict) else {}\n# The glass: window number `window` (1 = first) of the balcony's windows list; 0 or no such\n# entry = the inputs win_x, win_w, win_bottom, win_top of this block\nwins = bal.get(\"windows\") if isinstance(bal.get(\"windows\"), list) else []\nif window is not None and 1 <= window <= len(wins) and isinstance(wins[int(window) - 1], dict):\n    w = wins[int(window) - 1]\n    win_x, win_w, win_bottom, win_top = (float(w.get(k) or 0) for k in\n                                         (\"win_x\", \"win_w\", \"win_bottom\", \"win_top\"))\n\n\ndef geo(key, default=0.0):\n    v = bal.get(key)\n    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default\n\n\nfaz = geo(\"facade_az\", facade_az)\nhas_geo = bool(bal) and win_top > win_bottom\n\n\ndef sunlit():\n    # Share of the glass in direct sun (0..1). Reference point: the left corner of the balcony\n    # (seen from inside looking out) = inner face of the left wall at the glass plane, floor;\n    # x to the right along the facade, heights above the floor. A ray from the glass to the\n    # sun climbs tan p per metre out from the facade (profile angle p) and goes tan|g|\n    # sideways (g = azimuth - facade_az, < 0 = sun from the left). Overhang (as wide as the\n    # balcony): shades the glass above ovh_height - ovh_depth * tan p. Side wall on the sun\n    # side (left at x = 0, right at wall_r_x, from the floor): reaches the ray of a glass\n    # point d metres away if d < depth * tan|g|, d * tan(elev) / sin|g| higher, so it shades\n    # the glass below wall height - that. Per strip (16 across the glass) the lit part lies\n    # between both shadows; without a balcony or a window height: 1 while the sun is on it\n    g = (az - faz + 180) % 360 - 180\n    if elev <= 0 or abs(g) >= 89.5:\n        return 0.0  # no direct sun on the facade\n    if not has_geo:\n        return 1.0\n    te = math.tan(math.radians(elev))\n    top = win_top\n    if geo(\"ovh_depth\") > 0:\n        top = min(top, (geo(\"ovh_height\") or win_top) - geo(\"ovh_depth\") * te / math.cos(math.radians(g)))\n    side = \"l\" if g < 0 else \"r\"\n    depth, high, wx = geo(f\"wall_{side}_depth\"), geo(f\"wall_{side}_height\"), geo(\"wall_r_x\")\n    sg = math.sin(math.radians(abs(g)))\n    lit = 0.0\n    for i in range(16):\n        x = win_x + (i + 0.5) / 16 * win_w\n        d = x if g < 0 else wx - x\n        bot = win_bottom\n        if depth > 0 and (g < 0 or wx > 0) and sg > 0.01 and d < depth * sg / math.cos(math.radians(g)):\n            bot = max(bot, (high or math.inf) - max(d, 0.0) * te / sg)  # height 0: full height\n        lit += max(0.0, top - bot)\n    return min(lit / 16 / (win_top - win_bottom), 1.0)\n\n\ndef slat_tilt(margin):\n    # Winter mode: while the heating counts as active the slats open by heat_gain of the way to\n    # the most open angle tilt_max (solar heat gain): t + (tilt_max - t) * heat_gain\n    t = shade_tilt(margin)\n    if heat_gain > 0 and now < s[\"heating_until\"] and t < tilt_max:\n        t += (tilt_max - t) * min(heat_gain, 1.0)\n    return t\n\n\ndef shade_tilt(margin):\n    # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the\n    # profile angle p of the sun on the facade: tan p = tan(elev) / cos(az - facade_az), and\n    # slats (0 deg = horizontal) block it from asin(slat_ratio * cos p) - p. Tilt % to angle:\n    # linear from slat_deg_closed (0 %) to slat_deg_open (100 %); tilt_max = the most open\n    # setting (50 % for slats that close both ways: -80 deg at 100 %). Light shading:\n    # tilt_light more open. Heat mode without direct sun on the glass: tilt_heat\n    if heat and not direct:\n        return min(max(tilt_heat, tilt_min, 0.0), tilt_max, 100.0)\n    if not tilt_track:\n        return tilt_shade\n    g = math.radians(az - faz)\n    if elev <= 0 or math.cos(g) <= 0.01 or not direct:\n        t = 100.0  # no direct sun on the facade or the glass\n    else:\n        p = math.atan(math.tan(math.radians(elev)) / math.cos(g))\n        x = slat_ratio * math.cos(p)\n        deg = slat_deg_closed if x >= 1 else math.degrees(math.asin(x) - p) + margin\n        t = (deg - slat_deg_closed) / (slat_deg_open - slat_deg_closed) * 100\n    if sun_light_min > 0 and sun is not None and sun < sun_min:\n        t += tilt_light\n    return min(max(t, tilt_min, 0.0), tilt_max, 100.0)\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room);\n# with sun_light_min > 0 a radiation from sun_light_min shades too, with the slats more open;\n# with a balcony geometry the sun has to reach at least sunlit_min of the glass, or it is hot\n# (heat mode, t_heat_min > 0): then down with the slats at tilt_heat against the heat\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nheat = t_heat_min > 0 and ((t_max is not None and t_max >= t_heat_min) or\n                           (t_room is not None and t_room >= t_heat_min))\nsunny = sun is None or sun >= (min(sun_min, sun_light_min) if sun_light_min > 0 else sun_min)\nlit = round(sunlit(), 2)\ndirect = sunlit_min <= 0 or not has_geo or lit >= sunlit_min\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and (hot and direct or heat)\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# The blind has reached its position: pos_now within 2 % of the command for 2 s (at the\n# latest 90 s after the command, also without pos_now)\nat_pos = pos_now is not None and s[\"cmd\"] is not None and abs(pos_now - s[\"cmd\"]) <= 2\nif not at_pos:\n    s[\"at_pos\"] = None\nelif s.get(\"at_pos\") is None or s[\"at_pos\"][0] != s[\"t_cmd\"]:\n    s[\"at_pos\"] = [s[\"t_cmd\"], now]\nsettled = now - s[\"t_cmd\"] >= 90 or (s.get(\"at_pos\") is not None and now - s[\"at_pos\"][1] >= 2)\n# Slats once the position is reached, only while shading: at once after a lowering,\n# then a new angle at most every t_tilt_min (motor noise) and only when it differs by\n# tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every\n# second lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and settled:\n    want = round(slat_tilt(tilt_margin))\n    if s[\"tilt\"] is None or s[\"tilt_cycle\"] != s[\"cycles\"]:\n        s[\"tilt\"], s[\"t_tilt\"], s[\"tilt_cycle\"] = want, now, s[\"cycles\"]\n    elif want != s[\"tilt\"] and now - s[\"t_tilt\"] >= t_tilt_min * 60 and (\n            abs(want - s[\"tilt\"]) >= tilt_step or want in (tilt_min, tilt_max, 0, 100)\n            or s[\"tilt\"] > slat_tilt(0)):\n        s[\"tilt\"], s[\"t_tilt\"] = want, now\n        log(\"Slats\", want)\n    tilt = s[\"tilt\"] + (-0.4 if s[\"tilt\"] >= min(tilt_max, 100) else 0.4) * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60 if settled or not at_pos else 2)",
+          "ports": {
+            "in": [
+              {
+                "name": "elev",
+                "type": "REAL",
+                "desc": "Sun elevation (°)"
+              },
+              {
+                "name": "az",
+                "type": "REAL",
+                "desc": "Sun azimuth (°)"
+              },
+              {
+                "name": "t_max",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Highest temperature of the next hours (°C); unwired: 30 = warm"
+              },
+              {
+                "name": "sun",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Solar radiation (W/m²); unwired: 1000 = sunny"
+              },
+              {
+                "name": "t_room",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Room temperature (°C)"
+              },
+              {
+                "name": "door",
+                "type": "BOOL",
+                "invalid": "none",
+                "desc": "Motion or contact at the door: up, no lowering"
+              },
+              {
+                "name": "presence",
+                "type": "BOOL",
+                "invalid": "none",
+                "desc": "Presence in the room"
+              },
+              {
+                "name": "home",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Persons in the home zone (zone.home); 0 for t_away_min = nobody: release"
+              },
+              {
+                "name": "gust",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Wind gusts (km/h), e.g. forecast maximum of the next 2 h"
+              },
+              {
+                "name": "pos_now",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Current position of the blind (%)"
+              },
+              {
+                "name": "heating",
+                "type": "REAL",
+                "invalid": "none",
+                "desc": "Heating in the room active (on or > 0, e.g. valve or demand %): winter mode"
+              },
+              {
+                "name": "balcony",
+                "type": "DATA",
+                "invalid": "none",
+                "desc": "Balcony geometry (Balcony / facade block, m): ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, optionally facade_az and the windows; unwired = no geometry"
+              },
+              {
+                "name": "az_from",
+                "type": "REAL",
+                "desc": "Sun on the facade from azimuth (°)"
+              },
+              {
+                "name": "az_to",
+                "type": "REAL",
+                "desc": "Sun on the facade up to azimuth (°)"
+              },
+              {
+                "name": "elev_min",
+                "type": "REAL",
+                "desc": "Minimum sun elevation (°)"
+              },
+              {
+                "name": "t_max_min",
+                "type": "REAL",
+                "desc": "Shade from a highest temperature of (°C)"
+              },
+              {
+                "name": "t_room_min",
+                "type": "REAL",
+                "desc": "… or from a room temperature of (°C)"
+              },
+              {
+                "name": "sun_min",
+                "type": "REAL",
+                "desc": "Shade from a radiation of (W/m²)"
+              },
+              {
+                "name": "pos_shade",
+                "type": "REAL",
+                "desc": "Position while shading (%)"
+              },
+              {
+                "name": "tilt_track",
+                "type": "BOOL",
+                "desc": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)"
+              },
+              {
+                "name": "tilt_shade",
+                "type": "REAL",
+                "desc": "Slats while shading when tilt_track is off (%)"
+              },
+              {
+                "name": "facade_az",
+                "type": "REAL",
+                "desc": "The facade faces azimuth (°), e.g. 180 = south"
+              },
+              {
+                "name": "slat_ratio",
+                "type": "REAL",
+                "desc": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9"
+              },
+              {
+                "name": "slat_deg_closed",
+                "type": "REAL",
+                "desc": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)"
+              },
+              {
+                "name": "slat_deg_open",
+                "type": "REAL",
+                "desc": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0"
+              },
+              {
+                "name": "tilt_margin",
+                "type": "REAL",
+                "desc": "Slats this much more closed than the cut-off angle (°)"
+              },
+              {
+                "name": "tilt_min",
+                "type": "REAL",
+                "desc": "Slats following the sun: at least (%)"
+              },
+              {
+                "name": "tilt_max",
+                "type": "REAL",
+                "desc": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %"
+              },
+              {
+                "name": "tilt_step",
+                "type": "REAL",
+                "desc": "Slats move only for a change of at least (%)"
+              },
+              {
+                "name": "t_tilt_min",
+                "type": "REAL",
+                "desc": "… and at most every (min)"
+              },
+              {
+                "name": "sun_light_min",
+                "type": "REAL",
+                "desc": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off"
+              },
+              {
+                "name": "tilt_light",
+                "type": "REAL",
+                "desc": "Light shading: slats this much more open (%)"
+              },
+              {
+                "name": "sunlit_min",
+                "type": "REAL",
+                "desc": "With a balcony geometry: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore"
+              },
+              {
+                "name": "window",
+                "type": "REAL",
+                "desc": "Number of this window in the Balcony / facade block (1 = first); 0 = the glass from win_x, win_w, win_bottom, win_top of this block"
+              },
+              {
+                "name": "win_x",
+                "type": "REAL",
+                "desc": "Left glass edge of this window from the balcony's reference corner (left wall, seen from inside) (m)"
+              },
+              {
+                "name": "win_w",
+                "type": "REAL",
+                "desc": "Glass width of this window (m)"
+              },
+              {
+                "name": "win_bottom",
+                "type": "REAL",
+                "desc": "Bottom edge of this window's glass above the floor (m)"
+              },
+              {
+                "name": "win_top",
+                "type": "REAL",
+                "desc": "Top edge of this window's glass above the floor (m); 0 = no geometry"
+              },
+              {
+                "name": "t_heat_min",
+                "type": "REAL",
+                "desc": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off"
+              },
+              {
+                "name": "tilt_heat",
+                "type": "REAL",
+                "desc": "Heat mode without direct sun on the glass: slats (%)"
+              },
+              {
+                "name": "heat_gain",
+                "type": "REAL",
+                "desc": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off"
+              },
+              {
+                "name": "t_heating_min",
+                "type": "REAL",
+                "desc": "Winter mode: heating counts as active this long after it was last on (min)"
+              },
+              {
+                "name": "t_on_min",
+                "type": "REAL",
+                "desc": "Conditions met this long → down (min)"
+              },
+              {
+                "name": "t_off_min",
+                "type": "REAL",
+                "desc": "Conditions gone this long → up (min)"
+              },
+              {
+                "name": "t_door_min",
+                "type": "REAL",
+                "desc": "Door: stays up this long afterwards (min)"
+              },
+              {
+                "name": "t_release_min",
+                "type": "REAL",
+                "desc": "Without presence this long → release for the automation (min)"
+              },
+              {
+                "name": "t_away_min",
+                "type": "REAL",
+                "desc": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart"
+              },
+              {
+                "name": "wind_max_present",
+                "type": "REAL",
+                "desc": "Wind guard from gusts of (km/h) while somebody is in the room"
+              },
+              {
+                "name": "wind_max_absent",
+                "type": "REAL",
+                "desc": "Wind guard from gusts of (km/h) while nobody is in the room"
+              },
+              {
+                "name": "t_wind_presence_min",
+                "type": "REAL",
+                "desc": "Presence counts this long for the wind limit (min)"
+              },
+              {
+                "name": "t_wind_min",
+                "type": "REAL",
+                "desc": "Gusts below the limit − 10 this long → wind guard off (min)"
+              },
+              {
+                "name": "texts",
+                "type": "DATA",
+                "desc": "Push texts: title, privacy, wind ({gust} = km/h)"
+              }
+            ],
+            "out": [
+              {
+                "name": "pos",
+                "type": "REAL",
+                "desc": "Position (%)"
+              },
+              {
+                "name": "tilt",
+                "type": "REAL",
+                "desc": "Slats (%)"
+              },
+              {
+                "name": "push",
+                "type": "DATA",
+                "desc": "Push message {title, message}; {} between messages"
+              },
+              {
+                "name": "shade",
+                "type": "BOOL",
+                "desc": "Shading active"
+              },
+              {
+                "name": "privacy",
+                "type": "BOOL",
+                "desc": "Privacy: stays down although the sun is gone"
+              },
+              {
+                "name": "wind",
+                "type": "BOOL",
+                "desc": "Wind guard active: blind up"
+              },
+              {
+                "name": "hand",
+                "type": "BOOL",
+                "desc": "Manual position (automation pauses)"
+              },
+              {
+                "name": "lit",
+                "type": "REAL",
+                "desc": "Share of the glass in direct sun (0–1; without a geometry 1 while the sun is on the facade)"
+              }
+            ]
+          },
+          "limits": {
+            "ports": 52,
+            "chars": 14000
+          },
+          "t_max": 30,
+          "sun": 1000,
+          "t_room": 0,
+          "door": false,
+          "presence": false,
+          "home": 1,
+          "gust": 0,
+          "heating": 0,
+          "az_from": 126,
+          "az_to": 300,
+          "elev_min": 15,
+          "t_max_min": 25,
+          "t_room_min": 24,
+          "sun_min": 250,
+          "pos_shade": 0,
+          "tilt_track": true,
+          "tilt_shade": 25,
+          "facade_az": 216,
+          "slat_ratio": 0.9,
+          "slat_deg_closed": 80,
+          "slat_deg_open": -80,
+          "tilt_margin": 5,
+          "tilt_min": 0,
+          "tilt_max": 50,
+          "tilt_step": 10,
+          "t_tilt_min": 10,
+          "sun_light_min": 0,
+          "tilt_light": 25,
+          "sunlit_min": 0.1,
+          "window": 2,
+          "win_x": 0,
+          "win_w": 0,
+          "win_bottom": 0,
+          "win_top": 0,
+          "t_heat_min": 0,
+          "tilt_heat": 30,
+          "heat_gain": 0.5,
+          "t_heating_min": 30,
+          "t_on_min": 10,
+          "t_off_min": 30,
+          "t_door_min": 5,
+          "t_release_min": 60,
+          "t_away_min": 5,
+          "wind_max_present": 55,
+          "wind_max_absent": 40,
+          "t_wind_presence_min": 30,
+          "t_wind_min": 20,
+          "texts": {
+            "title": "Living room",
+            "privacy": "The sun is gone. The blind stays down because someone is in the room.",
+            "wind": "Gusts up to {gust} km/h expected, the blind moves up."
+          }
+        },
+        "comment": "Blind right (settings at the inputs)",
+        "expose": {
+          "shade": {
+            "name": "Living room shading right"
+          }
+        }
+      },
+      {
+        "id": "pos_r",
+        "type": "OUT_REAL",
+        "x": 540,
+        "y": 1130,
+        "params": {
+          "entity_id": "cover.living_room_blind_right",
+          "deadband": 0,
+          "min_interval_s": 30
+        },
+        "comment": "Blind right position"
+      },
+      {
+        "id": "tilt_r",
+        "type": "OUT_REAL",
+        "x": 540,
+        "y": 1210,
+        "params": {
+          "entity_id": "cover.living_room_blind_right",
+          "cover": "tilt"
+        },
+        "comment": "Blind right slats"
+      },
+      {
+        "id": "push_r",
+        "type": "REF_OUT_DATA",
+        "x": 540,
+        "y": 1290,
+        "params": {
+          "name": "push_all_data"
+        },
+        "comment": "Push messages"
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "sun",
+          "ELEV"
+        ],
+        "to": [
+          "blind_l",
+          "elev"
+        ]
+      },
+      {
+        "from": [
+          "sun",
+          "AZ"
+        ],
+        "to": [
+          "blind_l",
+          "az"
+        ]
+      },
+      {
+        "from": [
+          "tmax",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "t_max"
+        ]
+      },
+      {
+        "from": [
+          "rad",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "sun"
+        ]
+      },
+      {
+        "from": [
+          "troom",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "t_room"
+        ]
+      },
+      {
+        "from": [
+          "door",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "door"
+        ]
+      },
+      {
+        "from": [
+          "pres",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "presence"
+        ]
+      },
+      {
+        "from": [
+          "home",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "home"
+        ]
+      },
+      {
+        "from": [
+          "gust",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "gust"
+        ]
+      },
+      {
+        "from": [
+          "now_l",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "pos_now"
+        ]
+      },
+      {
+        "from": [
+          "heating",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "heating"
+        ]
+      },
+      {
+        "from": [
+          "balcony",
+          "OUT"
+        ],
+        "to": [
+          "blind_l",
+          "balcony"
+        ]
+      },
+      {
+        "from": [
+          "blind_l",
+          "pos"
+        ],
+        "to": [
+          "pos_l",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "blind_l",
+          "tilt"
+        ],
+        "to": [
+          "tilt_l",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "blind_l",
+          "push"
+        ],
+        "to": [
+          "push_l",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "sun",
+          "ELEV"
+        ],
+        "to": [
+          "blind_r",
+          "elev"
+        ]
+      },
+      {
+        "from": [
+          "sun",
+          "AZ"
+        ],
+        "to": [
+          "blind_r",
+          "az"
+        ]
+      },
+      {
+        "from": [
+          "tmax",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "t_max"
+        ]
+      },
+      {
+        "from": [
+          "rad",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "sun"
+        ]
+      },
+      {
+        "from": [
+          "troom",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "t_room"
+        ]
+      },
+      {
+        "from": [
+          "pres",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "presence"
+        ]
+      },
+      {
+        "from": [
+          "home",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "home"
+        ]
+      },
+      {
+        "from": [
+          "gust",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "gust"
+        ]
+      },
+      {
+        "from": [
+          "now_r",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "pos_now"
+        ]
+      },
+      {
+        "from": [
+          "heating",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "heating"
+        ]
+      },
+      {
+        "from": [
+          "balcony",
+          "OUT"
+        ],
+        "to": [
+          "blind_r",
+          "balcony"
+        ]
+      },
+      {
+        "from": [
+          "blind_r",
+          "pos"
+        ],
+        "to": [
+          "pos_r",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "blind_r",
+          "tilt"
+        ],
+        "to": [
+          "tilt_r",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "blind_r",
+          "push"
+        ],
+        "to": [
+          "push_r",
+          "IN"
+        ]
+      }
+    ]
+  }
+}

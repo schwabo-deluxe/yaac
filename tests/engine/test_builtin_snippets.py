@@ -433,25 +433,38 @@ def test_light_sun_dim(berlin: None) -> None:
 ONE_WAY = {"slat_deg_open": 0, "tilt_max": 100, "tilt_heat": 60, "tilt_shade": 50}
 
 
+#: the sun range of the first template version (now derived from the facade: 90..270 at 180)
+LEGACY_AZ = {"az_from": 120, "az_to": 240}
+WIN_KEYS = ("win_x", "win_w", "win_bottom", "win_top")
+
+
 def blind_runtime(
     clock: FakeClock,
     writes: dict[str, list[Any]],
     states: dict[str, Any] | None = None,
     balcony: dict[str, Any] | None = None,
     scale: dict[str, Any] | None = ONE_WAY,
+    override: dict[str, Any] | None = None,
     **params: Any,
 ) -> Runtime:
     """The blind template started (with retained ``states``, the slat ``scale`` (None =
-    template default), the block settings ``params`` and the values of the ``balcony`` data
-    constant); OUT writes go to ``writes``."""
+    template default), the settings ``params`` (in the Blind settings block cfg; win_* = a
+    window of the facade block, ``window`` = the blind's input) and the ``balcony`` params of
+    the facade block); OUT writes go to ``writes``."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
-    next(b for b in snip["blocks"] if b["id"] == "blind")["params"].update(
-        {**(scale or {}), **params}
-    )
-    if balcony is not None:
-        next(b for b in snip["blocks"] if b["id"] == "balcony")["params"] = dict(balcony)
+    blocks = {b["id"]: b for b in snip["blocks"]}
+    win = {k: params.pop(k) for k in WIN_KEYS if k in params}
+    if "window" in params:
+        blocks["blind"]["params"]["window"] = params.pop("window")
+    if override is not None:
+        blocks["blind"]["params"]["override"] = override
+    blocks["cfg"]["params"] = {**LEGACY_AZ, **(scale or {}), **params}
+    fac = dict(balcony) if balcony is not None else {}
+    if win:
+        fac["windows"] = [{k: win.get(k, 0) for k in WIN_KEYS}]
+    blocks["facade"]["params"] = fac
     rt = Runtime(
         as_plan(snip),
         clock,
@@ -701,16 +714,26 @@ def test_blind_auto_slats_light_shading_and_rate(berlin: None) -> None:
 WINDOW = {"win_x": 0.2, "win_w": 1.0, "win_bottom": 0.0, "win_top": 2.2}
 
 
-def blind_lit(when: float, balcony: dict[str, Any], rel_az: float = 0.0, **params: Any) -> Runtime:
+def blind_lit(
+    when: float,
+    balcony: dict[str, Any],
+    rel_az: float = 0.0,
+    blind: dict[str, Any] | None = None,
+    window: bool = True,
+    **params: Any,
+) -> Runtime:
     """The blind template at ``when`` with the sun ``rel_az`` degrees off the facade normal
-    (< 0 = from the left, seen from inside), the ``balcony`` geometry and ``WINDOW``."""
+    (< 0 = from the left, seen from inside), the ``balcony`` geometry (its windows, else
+    ``WINDOW`` as window 1 unless ``window`` is False) and ``blind`` params of the PY block."""
     clock = FakeClock(when)
     rt = blind_runtime(clock, {})
     clock.advance(60)
     az = rt.get_output("sun", "AZ")
     rt.stop()
     clock = FakeClock(when)
-    rt = blind_runtime(clock, {}, None, balcony, facade_az=az - rel_az, **{**WINDOW, **params})
+    if window and "windows" not in balcony:
+        params = {**WINDOW, **params}
+    rt = blind_runtime(clock, {}, None, balcony, facade_az=az - rel_az, **(blind or {}), **params)
     for bid, v in BLIND_INPUTS:
         rt.set_input(bid, v)
     clock.advance(60)
@@ -746,7 +769,7 @@ def test_blind_auto_geometry_sunlit_share(berlin: None) -> None:
     assert lit == pytest.approx(expect, abs=0.006) and 0.5 < lit < 0.8
     # zero geometry (the template's constant) or no window height: 1, as without geometry
     assert blind_lit(summer, {"ovh_depth": 0}).get_output("blind", "lit") == 1.0
-    assert blind_lit(summer, ceiling, win_top=0).get_output("blind", "lit") == 1.0
+    assert blind_lit(summer, ceiling, window=False).get_output("blind", "lit") == 1.0
     # facade_az from the balcony constant wins over the input: sun far off = not on the facade
     rt = blind_lit(summer, {**ceiling, "facade_az": 0.0})
     assert rt.get_output("blind", "lit") == 0.0
@@ -754,26 +777,20 @@ def test_blind_auto_geometry_sunlit_share(berlin: None) -> None:
 
 def test_blind_auto_window_number(berlin: None) -> None:
     """Input window: the glass comes from that entry of the facade block's windows list (1 =
-    first), the same lit as with the explicit win_* constants; 0, out of range or no windows =
-    the block's own win_* constants."""
+    first); 0, out of range or no windows = no glass geometry (lit 1 while the sun is on the
+    facade)."""
     winter = at(2026, 12, 2, 12, 15)
     railing = {"wall_l_depth": 1.5, "wall_l_height": 1.0}
     other = {"name": "door", "win_x": 1.5, "win_w": 0.8, "win_bottom": 0.0, "win_top": 2.0}
     wins = {**railing, "windows": [other, {"name": "window", **WINDOW}]}
-    no_win = {k: 0 for k in WINDOW}
-    explicit = blind_lit(winter, railing, -60).get_output("blind", "lit")
-    assert 0.5 < explicit < 0.8
-    assert blind_lit(winter, wins, -60, window=2, **no_win).get_output("blind", "lit") == explicit
-    first = blind_lit(winter, wins, -60, window=1, **no_win).get_output("blind", "lit")
-    assert first > explicit  # farther from the wall: a lower shadow
-    # a window number wins over the block's own constants
-    assert blind_lit(winter, wins, -60, window=2, win_x=3.0).get_output("blind", "lit") == explicit
-    # 0, out of range, no windows list: the constants (here WINDOW), as before
-    for prm in ({"window": 0}, {"window": 3}):
-        assert blind_lit(winter, wins, -60, **prm).get_output("blind", "lit") == explicit
-    assert blind_lit(winter, railing, -60, window=1).get_output("blind", "lit") == explicit
-    # out of range without constants: no window height = 1, as without geometry
-    assert blind_lit(winter, wins, -60, window=5, **no_win).get_output("blind", "lit") == 1.0
+    single = blind_lit(winter, railing, -60).get_output("blind", "lit")  # WINDOW as window 1
+    assert 0.5 < single < 0.8
+    assert blind_lit(winter, wins, -60, {"window": 2}).get_output("blind", "lit") == single
+    first = blind_lit(winter, wins, -60, {"window": 1}).get_output("blind", "lit")
+    assert first > single  # farther from the wall: a lower shadow
+    for n in (0, 3):
+        assert blind_lit(winter, wins, -60, {"window": n}).get_output("blind", "lit") == 1.0
+    assert blind_lit(winter, railing, -60, {"window": 1}, False).get_output("blind", "lit") == 1.0
 
 
 def run_blind(rt: Runtime, clock: FakeClock, writes: dict[str, list[Any]], minutes: int) -> None:
