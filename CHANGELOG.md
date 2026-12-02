@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Pulse catching in cycle mode: BOOL inputs (`IN_BOOL`, `REF_IN_BOOL`) of a plan in cycle mode no longer lose a change that goes back before the next cycle. The first change since the last cycle is held and shown at the next cycle, the current value at the one after (like a PLC input latch); every change is seen for at least one cycle, delayed by at most one more cycle. REAL inputs, message channels and event mode are unchanged; simulation and replay behave the same (the latch lives in the runtime). Pulses sent to a cycle plan no longer need stretching.
+- BOOL page references deliver every change of a delivery round, one after the other, instead of only the last value: a pulse sent twice within one round (e.g. by a plan that computes twice while references are delivered) reaches event-mode receivers too.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

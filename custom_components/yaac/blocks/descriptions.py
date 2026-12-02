@@ -156,7 +156,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_BOOL": {
         "title": "Page reference in (binary)",
-        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
+        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid. "
+        "In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
         "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
     },
     "REF_OUT_TEXT": {
@@ -459,7 +460,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Binary input",
         "text": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). "
         "cover.*: 1 = open (every state but `closed`, also opening/closing). "
-        "With stale_min the output VALID shows whether the entity still delivers data.",
+        "With stale_min the output VALID shows whether the entity still delivers data. "
+        "In a plan in cycle mode a pulse that goes back before the next cycle is still seen "
+        "for one cycle.",
         "ports": {
             "VALID": "Data check (only with stale_min > 0): false while the entity is "
             "unavailable or has not reported for stale_min minutes; OUT keeps the last value",

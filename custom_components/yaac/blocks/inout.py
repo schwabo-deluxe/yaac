@@ -77,21 +77,46 @@ class ConstData(Block):
 
 
 class _In(Block):
-    """External input; the runtime sets ``value`` (None = invalid/unavailable)."""
+    """External input; the runtime sets ``value`` (None = invalid/unavailable).
+
+    Pulse catching (``latch``, set by the runtime for BOOL inputs of a cycle-mode plan): a cycle
+    plan samples its inputs only at the next cycle, so a value that changes and changes back in
+    between would be lost. With ``latch`` the first change since the last sample is held and
+    shown at the next execution, the current value (``value``) at the one after; every change
+    is seen for at least one execution, delayed by at most one more cycle."""
 
     handles_invalid = True
     params = {"entity_id": "", "attribute": ""}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        #: the current (newest) value
         self.value: Value = None
+        #: pulse catching on (runtime: BOOL input in a cycle-mode plan)
+        self.latch = False
+        #: the value the last execution showed
+        self._shown: Value = None
+        #: a change since the last execution waits to be shown (``_held``)
+        self._holding = False
+        self._held: Value = None
 
     def accept(self, value: Any) -> None:
         """Take an external value (from HA) before the next execution."""
         self.value = coerce(type(self).outputs["OUT"], value)
+        if self.latch and not self._holding and self.value != self._shown:
+            self._holding, self._held = True, self.value
+
+    def _sample(self) -> Value:
+        """The value this execution shows: the held first change, else the current value. A
+        current value that differs from it is held for the next execution."""
+        out = self._held if self._holding else self.value
+        self._shown = out
+        self._holding = self.latch and self.value != out
+        self._held = self.value
+        return out
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": self.value}
+        return {"OUT": self._sample()}
 
 
 class _EntityIn(_In):
@@ -128,8 +153,8 @@ class _EntityIn(_In):
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         if "VALID" not in self.out_ports:
-            return {"OUT": self.value}
-        return {"OUT": self.value, "VALID": self._valid()}
+            return {"OUT": self._sample()}
+        return {"OUT": self._sample(), "VALID": self._valid()}
 
     def _valid(self) -> bool:
         if self.value is None:
