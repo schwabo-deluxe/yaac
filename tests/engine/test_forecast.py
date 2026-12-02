@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.yaac.blocks.inout import Forecast
+from custom_components.yaac.engine import calendar as cal
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import Plan, validate
 from custom_components.yaac.engine.manager import Manager, forecast_request
-from custom_components.yaac.engine.series import HOUR, SeriesRequest, aggregate, hourly_means
+from custom_components.yaac.engine.series import (
+    HOUR,
+    SeriesRequest,
+    aggregate,
+    ahead_hours,
+    hourly_buckets,
+    hourly_means,
+    series_attribute,
+    series_points,
+)
 
 from .test_manager import DST, FakeIO
 
@@ -21,14 +34,11 @@ class ForecastIO(FakeIO):
         self.requests: list[SeriesRequest] = []
         self.reply: list[float] | None = None
         self.offsets: list[float] | None = None
+        self.past: int | None = None
 
-    def fetch_hourly(
-        self,
-        request: SeriesRequest,
-        done: Callable[[list[float] | None, list[float] | None], None],
-    ) -> None:
+    def fetch_hourly(self, request: SeriesRequest, done: Callable[..., None]) -> None:
         self.requests.append(request)
-        done(self.reply, self.offsets)
+        done(self.reply, self.offsets, self.past)
 
 
 def forecast_plan(**params: Any) -> dict[str, Any]:
@@ -288,3 +298,72 @@ def test_forecast_refresh_on_the_clock_grid() -> None:
     assert len(io.requests) == 2
     clock.advance(15 * 60)  # 10:30
     assert len(io.requests) == 3
+
+
+def test_forecast_series_output_and_sum() -> None:
+    """SERIES: the forecast part (solar-corrected) as a compact hourly series from the hour of
+    the fetch; function sum adds the hourly values (e.g. PV energy of the next hours)."""
+    clock, io = FakeClock(10 * HOUR + 600), ForecastIO()  # 10:10
+    mgr = Manager(clock, io)
+    io.reply, io.offsets = [1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 1.0, 1.0]
+    io.past = 2
+    mgr.load([forecast_plan(hours_back=2, hours_ahead=2, function="sum")])
+    mgr.start()
+    clock.advance(0)
+    rt = mgr.get("f").runtime
+    assert rt is not None
+    assert rt.get_output("fc", "SERIES") == {"t0": 10 * HOUR, "step": 3600, "v": [4.0, 5.0]}
+    assert rt.get_output("fc", "OUT") == 12.0 and rt.get_output("fc", "BASE") == 10.0
+    # a plain list without the history count: the last hours_ahead values are the forecast
+    io.reply, io.offsets, io.past = [7.0, 8.0, 9.0], None, None
+    clock.advance(3600)
+    assert rt.get_output("fc", "SERIES") == {"t0": 11 * HOUR, "step": 3600, "v": [8.0, 9.0]}
+    io.reply = None  # failed fetch: SERIES holds, VALID false
+    clock.advance(3600)
+    assert rt.get_output("fc", "SERIES")["t0"] == 11 * HOUR
+    assert rt.get_output("fc", "VALID") is False
+
+
+def test_forecast_series_flat_for_a_single_value_and_none_without_forecast() -> None:
+    fc = Forecast("fc", {"hours_back": 0, "hours_ahead": 3})
+    fc.clock = FakeClock(HOUR + 5)
+    fc.accept([5.0])  # a hand-set number (simulation): held for all forecast hours
+    assert fc.series == {"t0": HOUR, "step": 3600, "v": [5.0, 5.0, 5.0]}
+    hist = Forecast("h", {"hours_back": 3, "hours_ahead": 0})
+    hist.clock = FakeClock(0)
+    hist.accept(([1.0, 2.0], None, 2))
+    assert hist.series is None
+
+
+def test_ahead_hours_until_midnight() -> None:
+    old = cal.SITE.tz
+    cal.configure(ZoneInfo("Europe/Berlin"))
+    try:
+        base = datetime(2026, 12, 2, tzinfo=ZoneInfo("Europe/Berlin")).timestamp()
+        req = SeriesRequest("sensor.pv", "", "", 0, 24, until="midnight")
+        assert ahead_hours(req, base + 10 * HOUR + 600) == 14  # 10:10 -> 10:00 … 23:00
+        assert ahead_hours(req, base + 23 * HOUR + 3000) == 1
+        assert ahead_hours(SeriesRequest("s", "", "", 0, 5, until="midnight"), base) == 5
+        assert ahead_hours(SeriesRequest("s", "", "", 0, 30), base + 20 * HOUR) == 30
+        assert forecast_request({"entity_id": "s", "until": "midnight"}).until == "midnight"
+    finally:
+        cal.SITE.tz = old
+
+
+def test_hourly_buckets_sum_and_price_keys() -> None:
+    pts = [(0.0, 100.0), (900.0, 200.0), (1800.0, 300.0), (2700.0, 400.0), (HOUR, 50.0)]
+    assert hourly_buckets(pts, 10.0, 2) == [250.0, 50.0]
+    assert hourly_buckets(pts, 10.0, 2, total=True) == [1000.0, 50.0]
+    assert aggregate([1.0, 2.0, 3.5], "sum") == 6.5
+    assert series_attribute({"watts": {"x": 1}, "wh_period": {"x": 1}}, "") == "wh_period"
+    assert series_attribute({"watts": {"x": 1}}, "data") == "data"
+    # price lists: start_time/price, aWATTar start_timestamp in ms
+    raw = [
+        {"start_timestamp": 1_764_633_600_000, "marketprice": 80.0},
+        {"start_time": "1970-01-01T00:00:00+00:00", "price": 0.25},
+    ]
+
+    def parse(s: str) -> float | None:
+        return 0.0 if s.startswith("1970") else None
+
+    assert series_points(raw, parse) == [(0.0, 0.25), (1_764_633_600.0, 80.0)]

@@ -639,12 +639,15 @@ class SimSession:
             return None
         if isinstance(value, int | float) and not isinstance(value, bool):
             return [coerced(port_type, value)]  # one hourly value: the aggregate is that value
-        raw, offsets = value if isinstance(value, tuple) else (value, None)
+        raw, offsets, *rest = value if isinstance(value, tuple) else (value, None)
         try:
             if not isinstance(raw, list) or not isinstance(offsets, list | None):
                 raise TypeError("a list of hourly numbers needed")
             values = [float(v) for v in raw]
-            return values if offsets is None else (values, [float(o) for o in offsets])
+            past = int(rest[0]) if rest and rest[0] is not None else None
+            if offsets is None and past is None:
+                return values
+            return (values, None if offsets is None else [float(o) for o in offsets], past)
         except (TypeError, ValueError) as err:
             raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err
 

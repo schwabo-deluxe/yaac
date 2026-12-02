@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `FORECAST`: output `SERIES` (the forecast hours as a compact series `{t0, step: 3600, v}` from the hour of the fetch, solar-corrected, history left out; for planner blocks), function `sum` (e.g. PV energy of the next hours) and param `until` (`midnight` = forecast only up to local midnight, e.g. PV energy still to come today). Open-Meteo `wh_period` (Wh per period) is summed per hour instead of averaged, so 15-minute periods give Wh per hour.
 - Energy blocks (new library section "Energy"; see README "Energy: PV surplus and load priority"). Sign convention: grid power + = import, − = export.
   - `POWER_BALANCE` ("Power balance"): surplus from the grid meter (export + `ALREADY`, the power the controlled loads draw now, + a share of the battery charging power − `RESERVE`), time-weighted moving average over `avg_s`, `BUDGET` = surplus + allowed import `IMPORT_MAX`, capped at `LIMIT_W` (4200 W) while the §14a signal `LIMIT` is on; `EXPORT`/`IMPORT` with hysteresis; a missing or stale (`stale_s`) meter value makes the outputs invalid. Wakes only while the average still moves.
   - `LOAD_SWITCH` ("Load (surplus switch)"): one load of a priority chain, `BUDGET` in, `REST` out to the next load; on/off delays, minimum on/off times, hysteresis, `EN` (off at once), `FORCE`, optional measured power. A load waiting to switch on reserves its power in `REST`, so lower loads do not take it while the budget rises. Retains its state.

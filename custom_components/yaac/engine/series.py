@@ -5,10 +5,15 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
+from . import calendar as cal
+
 HOUR = 3600.0
-FUNCTIONS = ("mean", "median", "min", "max")
+FUNCTIONS = ("mean", "median", "min", "max", "sum")
+#: ``until`` options of FORECAST: "" = hours_ahead only, "midnight" = also end at local midnight
+UNTIL = ("", "midnight")
 # Numeric fields of HA's weather forecast entries (weather.get_forecasts).
 FORECAST_FIELDS = (
     "temperature",
@@ -45,8 +50,19 @@ def compass_degrees(raw: Any) -> float | None:
 #: DWD (``data``), Solcast (``detailedHourly``/``detailedForecast``, kW),
 #: Open-Meteo Solar Forecast (``wh_period`` Wh, ``watts`` W)
 SERIES_ATTRIBUTES = ("data", "detailedHourly", "detailedForecast", "wh_period", "watts")
-_TIME_KEYS = ("datetime", "period_start", "time", "start")
-_VALUE_KEYS = ("value", "pv_estimate")
+#: attributes holding energies per period (Wh): sub-hourly values are summed per hour, not
+#: averaged (Open-Meteo Solar Forecast ``wh_period`` at 15 min -> Wh per hour)
+SUM_ATTRIBUTES = ("wh_period",)
+#: time and value keys of series entries; the extra ones serve price lists (``prices``):
+#: Tibber/EPEX ``start_time``, ``from``, aWATTar ``start_timestamp`` (ms), ENTSO-e ``time``;
+#: values ``price``/``price_per_kwh``/``total``/``marketprice``
+_TIME_KEYS = (
+    "datetime", "period_start", "time", "start", "start_time", "startsAt", "hour", "from",
+    "start_timestamp",
+)  # fmt: skip
+_VALUE_KEYS = (
+    "value", "pv_estimate", "price", "price_per_kwh", "total", "marketprice", "price_ct_per_kwh",
+)  # fmt: skip
 
 # Irradiance fields (W/m²) of forecast entries, for the solar correction (e.g. DWD).
 SOLAR_FIELDS = ("sun_irradiance",)
@@ -81,6 +97,37 @@ class SeriesRequest:
     solar_factor: float = 0.0
     attribute: str = ""
     more_entities: tuple[str, ...] = ()
+    #: "midnight": the forecast also ends at the next local midnight (rest of today)
+    until: str = ""
+
+
+def forecast_request(p: Mapping[str, Any]) -> SeriesRequest:
+    """The hourly series a FORECAST block with the params ``p`` fetches."""
+    return SeriesRequest(
+        entity_id=str(p.get("entity_id") or ""),
+        field=str(p.get("field") or "temperature"),
+        history_entity=str(p.get("history_entity") or ""),
+        hours_back=max(int(float(p.get("hours_back") or 0)), 0),
+        hours_ahead=max(int(float(p.get("hours_ahead") or 0)), 0),
+        solar_field=str(p.get("solar_field") or ""),
+        solar_factor=float(p.get("solar_factor") or 0),
+        attribute=str(p.get("attribute") or ""),
+        more_entities=tuple(
+            e.strip() for e in str(p.get("more_entities") or "").split(",") if e.strip()
+        ),
+        until=str(p.get("until") or ""),
+    )
+
+
+def ahead_hours(req: SeriesRequest, now: float) -> int:
+    """Forecast hours from the current hour: ``hours_ahead``, with ``until`` "midnight" at
+    most up to the next local midnight (23:10 -> 1 hour)."""
+    hours = req.hours_ahead
+    if req.until == "midnight":
+        start = now - now % HOUR
+        midnight = cal.at(cal.local(now).date() + timedelta(days=1), (0, 0))
+        hours = min(hours, max(int(math.ceil((midnight - start) / HOUR - 1e-9)), 0))
+    return hours
 
 
 def hourly_means(
@@ -123,7 +170,8 @@ def forecast_values(
     ``solar_factor * irradiance`` (0 without ``solar`` or factor; an entry without the
     irradiance field counts as 0 W/m²). ``solar``: weather entities only.
     """
-    end = now + req.hours_ahead * HOUR
+    hours = ahead_hours(req, now)
+    end = now + hours * HOUR
     out: list[float] = []
     offsets: list[float] = []
     for e in entries:
@@ -139,7 +187,7 @@ def forecast_values(
             off = req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
         out.append(v)
         offsets.append(off)
-    return out[: req.hours_ahead], offsets[: req.hours_ahead]
+    return out[:hours], offsets[:hours]
 
 
 def sensor_series(attributes: Mapping[str, Any], name: str) -> Any:
@@ -149,12 +197,20 @@ def sensor_series(attributes: Mapping[str, Any], name: str) -> Any:
     return next((attributes[k] for k in SERIES_ATTRIBUTES if attributes.get(k)), None)
 
 
+def series_attribute(attributes: Mapping[str, Any], name: str) -> str:
+    """The attribute ``sensor_series`` reads: ``name`` or the first known one present."""
+    if name:
+        return name
+    return next((k for k in SERIES_ATTRIBUTES if attributes.get(k)), "")
+
+
 def series_points(raw: Any, parse_time: Callable[[str], float | None]) -> list[tuple[float, float]]:
     """Forecast series -> ``(timestamp, value)`` points sorted by time.
 
-    A list of dicts takes the time from datetime/period_start/time/start and the value from
-    value/pv_estimate (DWD, Solcast); a dict maps ISO times to values (Open-Meteo Solar
-    Forecast). Unparsable entries are skipped.
+    A list of dicts takes the time from the first of ``_TIME_KEYS`` present and the value from
+    the first of ``_VALUE_KEYS`` (DWD, Solcast, price lists); a dict maps ISO times to values
+    (Open-Meteo Solar Forecast). A number as time is epoch seconds (milliseconds above
+    1e11). Unparsable entries are skipped.
     """
     items: list[tuple[Any, Any]] = []
     if isinstance(raw, Mapping):
@@ -167,18 +223,26 @@ def series_points(raw: Any, parse_time: Callable[[str], float | None]) -> list[t
                 items.append((t, v))
     points: list[tuple[float, float]] = []
     for t, v in items:
-        when = parse_time(str(t)) if t is not None else None
+        when: float | None
+        if isinstance(t, int | float) and not isinstance(t, bool):
+            when = float(t) / 1000 if t > 1e11 else float(t)
+        else:
+            when = parse_time(str(t)) if t is not None else None
         x = _num(v)
         if when is not None and x is not None:
             points.append((when, x))
     return sorted(points)
 
 
-def hourly_buckets(points: Sequence[tuple[float, float]], now: float, hours: int) -> list[float]:
-    """Mean of the points per hour from the start of the current hour, ``hours`` hours.
+def hourly_buckets(
+    points: Sequence[tuple[float, float]], now: float, hours: int, total: bool = False
+) -> list[float]:
+    """Mean (``total``: sum) of the points per hour from the start of the current hour,
+    ``hours`` hours.
 
-    Points are labelled with their period start, so 15-/30-minute series are averaged to
-    hours and hourly series pass through; hours without points are skipped.
+    Points are labelled with their period start, so 15-/30-minute series are averaged
+    (energies per period: summed) to hours and hourly series pass through; hours without
+    points are skipped.
     """
     start = now - now % HOUR
     out: list[float] = []
@@ -186,7 +250,7 @@ def hourly_buckets(points: Sequence[tuple[float, float]], now: float, hours: int
         a = start + h * HOUR
         vals = [v for t, v in points if a <= t < a + HOUR]
         if vals:
-            out.append(math.fsum(vals) / len(vals))
+            out.append(math.fsum(vals) if total else math.fsum(vals) / len(vals))
     return out
 
 
@@ -202,7 +266,7 @@ def _num(raw: Any) -> float | None:
 
 
 def aggregate(values: Sequence[float], function: str, angle: bool = False) -> float | None:
-    """mean/median/min/max of ``values``; empty or unknown function -> None.
+    """mean/median/min/max/sum of ``values``; empty or unknown function -> None.
 
     ``angle``: values are directions in degrees; mean is the circular mean in [0, 360)
     (350° and 10° -> 0°), calm/opposite directions that cancel out -> None.
@@ -225,6 +289,8 @@ def aggregate(values: Sequence[float], function: str, angle: bool = False) -> fl
         return min(values)
     if function == "max":
         return max(values)
+    if function == "sum":
+        return math.fsum(values)
     return None
 
 

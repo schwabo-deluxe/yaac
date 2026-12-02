@@ -121,8 +121,8 @@ def test_forecast_inputs_perfect_foresight() -> None:
     samples = [(-48 * hour, 10.0), (0.0, 20.0)]  # 10 °C until t=0, then 20 °C
     pts = forecast_inputs(samples, 0, 2 * hour, 2, 2, 3600, known_until=3 * hour)
     assert [t for t, _ in pts] == [0, hour, 2 * hour]
-    assert pts[0][1] == [10.0, 10.0, 20.0, 20.0]
-    assert pts[2][1] == [20.0, 20.0, 20.0]  # only 1 h known ahead
+    assert pts[0][1] == ([10.0, 10.0, 20.0, 20.0], None, 2)
+    assert pts[2][1] == ([20.0, 20.0, 20.0], None, 2)  # only 1 h known ahead
     p = plan([("f", "FORECAST", {"hours_back": 2, "hours_ahead": 2})], [])
     r = replay(p, {"f": pts}, 0, 2 * hour)
     assert r.series["f.OUT"] == [(0, 15.0), (hour, 17.5), (2 * hour, 20.0)]

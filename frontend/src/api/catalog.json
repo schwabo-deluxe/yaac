@@ -3796,48 +3796,52 @@
   "retain": false,
   "doc": "Mean/median/min/max of hourly values: ``hours_back`` from history plus",
   "title": "Weather forecast",
-  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
+  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour (energies per period, wh_period, are summed). With hours_back and hours_ahead both 0 it delivers the current value. SERIES passes the forecast hours on as a series, e.g. to a planner block. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
   "port_desc": {
    "OUT": "Result including the solar correction (holds the last value when fetching fails)",
    "BASE": "Result without the solar correction (forecast only)",
    "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
    "N": "Number of hourly values used",
    "VALID": "True if the last fetch delivered values (and the source reported within max_age_min)",
+   "SERIES": "The forecast hours as a series (DATA `{t0, step: 3600, v}`, t0 = start of the hour of the fetch, solar-corrected, history left out); for planner blocks",
    "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute (data, detailedHourly, wh_period …)",
    "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged on the circle",
    "history_entity": "Sensor for the history; empty = attribute of the weather entity",
    "hours_back": "Hours back, 0 = none (both 0 = current value)",
    "hours_ahead": "Hours ahead, 0 = none",
-   "function": "mean, median, min or max",
+   "function": "mean, median, min, max or sum (e.g. PV energy in Wh over the hours)",
    "refresh_min": "Fetch interval in minutes, on the clock (15 = :00, :15, …)",
    "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
    "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected",
    "attribute": "Forecast attribute of a sensor: data (DWD), detailedHourly or detailedForecast (Solcast), wh_period or watts (Open-Meteo Solar Forecast); empty = first one present",
    "more_entities": "Further sensors with the same attribute, comma-separated, merged by time, e.g. the tomorrow sensor of Solcast or Open-Meteo for a window past midnight",
-   "max_age_min": "Data check: a fetch counts as failed (VALID false) when the source entity has not reported for this many minutes, e.g. an integration that stopped updating; 0 = off. Checked at each fetch"
+   "max_age_min": "Data check: a fetch counts as failed (VALID false) when the source entity has not reported for this many minutes, e.g. an integration that stopped updating; 0 = off. Checked at each fetch",
+   "until": "midnight = the forecast ends at local midnight (rest of today, e.g. PV energy still to come today with function sum); empty = hours_ahead only"
   },
   "i18n": {
    "de": {
     "title": "Wetter-Vorhersage",
-    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
+    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt (Energien je Zeitraum, wh_period, werden summiert). Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. SERIES gibt die Vorhersagestunden als Reihe weiter, z. B. an einen Planer-Baustein. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
     "port_desc": {
      "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn der Abruf fehlschlägt)",
      "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
      "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
      "N": "Anzahl der verwendeten Stundenwerte",
      "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich innerhalb von max_age_min gemeldet hat)",
+     "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit); für Planer-Bausteine",
      "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut (data, detailedHourly, wh_period …)",
      "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und wird als Richtung gemittelt",
      "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
      "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
      "hours_ahead": "Stunden voraus, 0 = keine",
-     "function": "mean = Mittelwert, median = Median, min, max",
+     "function": "mean = Mittelwert, median = Median, min, max, sum = Summe (z. B. PV-Energie in Wh über die Stunden)",
      "refresh_min": "Abrufintervall in Minuten, zur vollen Uhrzeit (15 = :00, :15, …)",
      "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
      "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert",
      "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); leer = das erste vorhandene",
      "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für ein Fenster über Mitternacht",
-     "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf"
+     "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf",
+     "until": "midnight = die Vorhersage endet um Mitternacht (Rest des Tages, z. B. heute noch erwartete PV-Energie mit function sum); leer = nur hours_ahead"
     }
    }
   },
@@ -3847,7 +3851,8 @@
    "BASE": "REAL",
    "SUN": "REAL",
    "N": "REAL",
-   "VALID": "BOOL"
+   "VALID": "BOOL",
+   "SERIES": "DATA"
   },
   "params": {
    "entity_id": "",
@@ -3861,7 +3866,8 @@
    "solar_factor": 0.0,
    "attribute": "",
    "more_entities": "",
-   "max_age_min": 0.0
+   "max_age_min": 0.0,
+   "until": ""
   },
   "input_defaults": {},
   "meta": {
@@ -3908,7 +3914,8 @@
      "mean",
      "median",
      "min",
-     "max"
+     "max",
+     "sum"
     ],
     "desc": "aggregation"
    },
@@ -3944,6 +3951,13 @@
     "unit": "min",
     "min": 0,
     "desc": "VALID false when the source has not reported for this long, 0 = off"
+   },
+   "until": {
+    "options": [
+     "",
+     "midnight"
+    ],
+    "desc": "midnight = forecast only up to local midnight"
    }
   }
  },

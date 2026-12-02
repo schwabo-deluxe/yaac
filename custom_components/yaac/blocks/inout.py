@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from ..engine import calendar as cal
 from ..engine.series import (
     ANGLE_FIELDS,
     FORECAST_FIELDS,
     FUNCTIONS,
+    HOUR,
     SERIES_ATTRIBUTES,
     SOLAR_FIELDS,
+    UNTIL,
     aggregate,
+    ahead_hours,
+    forecast_request,
 )
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
@@ -156,9 +161,12 @@ class Forecast(_In):
 
     OUT includes the solar correction, BASE is the same aggregate without it and
     SUN = OUT - BASE (the solar offset in K, 0 without ``solar_factor``).
-    The input is a list of values or ``(values, offsets)``."""
+    SERIES is the forecast part as a compact hourly series ``{"t0", "step": 3600, "v"}``
+    (t0 = start of the hour of the fetch, solar-corrected, history left out).
+    The input is a list of values or ``(values, offsets[, past])`` (``past``: number of
+    leading history values; missing: all but the last ``hours_ahead``)."""
 
-    outputs = {"OUT": R, "BASE": R, "SUN": R, "N": R, "VALID": B}
+    outputs = {"OUT": R, "BASE": R, "SUN": R, "N": R, "VALID": B, "SERIES": PortType.DATA}
     params = {
         "entity_id": "",
         "field": "temperature",
@@ -172,6 +180,7 @@ class Forecast(_In):
         "attribute": "",
         "more_entities": "",
         "max_age_min": 0.0,
+        "until": "",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "entity_id": {
@@ -195,6 +204,7 @@ class Forecast(_In):
         },
         "hours_ahead": {"unit": "h", "min": 0, "max": 168, "desc": "hours of forecast, 0 = none"},
         "function": {"options": list(FUNCTIONS), "desc": "aggregation"},
+        "until": {"options": list(UNTIL), "desc": "midnight = forecast only up to local midnight"},
         "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval, on the clock"},
         "solar_field": {
             "suggest": list(SOLAR_FIELDS),
@@ -217,16 +227,42 @@ class Forecast(_In):
         super().__init__(*args, **kwargs)
         self.values: list[float] | None = None
         self.offsets: list[float] = []
+        #: number of leading history values in ``values``
+        self.past: int = 0
+        self.series: dict[str, Any] | None = None
         self.last: dict[str, float | None] = {"OUT": None, "BASE": None, "SUN": None}
 
     def accept(self, value: Any) -> None:
         offsets: Any = None
+        past: Any = None
         if isinstance(value, tuple):
-            value, offsets = value
+            value, offsets, *rest = value
+            past = rest[0] if rest else None
         self.values = None if value is None else [float(v) for v in value]
         n = len(self.values or [])
         self.offsets = [float(o) for o in (offsets or [])][:n]
         self.offsets += [0.0] * (n - len(self.offsets))
+        if self.values is not None:
+            self.series = self._series(self.values, self.offsets, past)
+
+    def _series(
+        self, values: list[float], offsets: list[float], past: int | None
+    ) -> dict[str, Any] | None:
+        """The forecast hours as a compact series from the current hour; a single value
+        without history information (a hand-set number) is held for all forecast hours."""
+        ahead = max(int(float(self.p.get("hours_ahead") or 0)), 0)
+        if ahead <= 0:
+            return None
+        now = cal.wall(self.clock)
+        flat = past is None and len(values) == 1
+        if past is None:
+            past = max(len(values) - ahead, 0)
+        part = [v + o for v, o in zip(values[past:], offsets[past:], strict=True)]
+        if flat:
+            part = part * max(ahead_hours(forecast_request(self.p), now), 1)
+        if not part:
+            return None
+        return {"t0": now - now % HOUR, "step": int(HOUR), "v": [round(v, 3) for v in part]}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         values = self.values or []
@@ -234,7 +270,7 @@ class Forecast(_In):
         angle = str(self.p["field"]) in ANGLE_FIELDS
         base = aggregate(values, function, angle)
         if base is None:
-            return {**self.last, "N": 0.0, "VALID": False}
+            return {**self.last, "N": 0.0, "VALID": False, "SERIES": self.series}
         out = base
         if not angle and any(self.offsets):
             corrected = aggregate(
@@ -242,7 +278,7 @@ class Forecast(_In):
             )
             out = base if corrected is None else corrected
         self.last = {"OUT": out, "BASE": base, "SUN": out - base}
-        return {**self.last, "N": float(len(values)), "VALID": True}
+        return {**self.last, "N": float(len(values)), "VALID": True, "SERIES": self.series}
 
 
 class _Out(Block):

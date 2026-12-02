@@ -656,7 +656,14 @@ async def _replay_inputs(
                 continue
             nums = [(t, None if v is None else float(v)) for t, v in raw]
             inputs[spec.id] = forecast_inputs(
-                nums, t0, t1, back, ahead, float(p.get("refresh_min") or 60) * 60, end
+                nums,
+                t0,
+                t1,
+                back,
+                ahead,
+                float(p.get("refresh_min") or 60) * 60,
+                end,
+                str(p.get("until") or ""),
             )
             if inputs[spec.id][0][1] is None:
                 missing.append(spec.id)
@@ -835,9 +842,11 @@ async def _fetch_forecast(io: HassIO, params: dict[str, Any]) -> Any:
     fetch fails or takes longer than ``FORECAST_WAIT``."""
     fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
 
-    def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
+    def done(
+        values: list[float] | None, offsets: list[float] | None = None, past: int | None = None
+    ) -> None:
         if not fut.done():
-            fut.set_result(None if values is None else (values, offsets))
+            fut.set_result(None if values is None else (values, offsets, past))
 
     io.fetch_hourly(forecast_request(params), done)
     try:

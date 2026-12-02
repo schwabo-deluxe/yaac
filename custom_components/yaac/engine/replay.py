@@ -3,7 +3,8 @@
 The run itself is ``sim.SimSession``; this module keeps the batch helpers (thinning, forecast).
 
 Inputs are given per input block (IN_*, REF_IN_*, FORECAST) as ``[(t, value), ...]``, already
-parsed for that block (number/bool/None; FORECAST: list of hourly values). The value at ``t0`` is
+parsed for that block (number/bool/None; FORECAST: list of hourly values or
+``(values, offsets, past)``; PRICES: ``(points, unit)``). The value at ``t0`` is
 the last sample at or before ``t0``. Every block output is recorded as change points; OUT/REF_OUT
 blocks record their input, and OUT blocks also the values their output gate would have written
 (deadband, minimum interval, fallback).
@@ -12,8 +13,9 @@ blocks record their input, and OUT blocks also the values their output gate woul
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
-from .series import HOUR, hourly_means, next_refresh
+from .series import HOUR, SeriesRequest, ahead_hours, hourly_means, next_refresh
 from .sim import MAX_SPAN, Budget, ReplayResult, Sample, SimSession, replay
 from .types import Value
 
@@ -78,10 +80,14 @@ def forecast_inputs(
     hours_ahead: float,
     refresh_s: float,
     known_until: float,
+    until: str = "",
 ) -> list[Sample]:
     """FORECAST input for a backtest with "perfect foresight": at every refresh the block gets
-    the hourly means of the *measured* values ``hours_back`` before and ``hours_ahead`` after,
-    the future limited to ``known_until`` (end of the recorded data)."""
+    the hourly means of the *measured* values ``hours_back`` before and ``hours_ahead`` after
+    (``until`` "midnight": at most up to local midnight), the future limited to
+    ``known_until`` (end of the recorded data). With forecast hours the value is
+    ``(values, None, number of history values)``; the forecast hours start at the refresh
+    time, not at the full hour (SERIES labels them with the hour start)."""
     out: list[Sample] = []
     t = t0
     step = max(refresh_s, 60.0)
@@ -92,9 +98,13 @@ def forecast_inputs(
             t = next_refresh(t, step)
             continue
         past = hourly_means(samples, t - hours_back * HOUR, t) if hours_back > 0 else []
-        end = min(t + hours_ahead * HOUR, known_until)
-        ahead = hourly_means(samples, t, end) if hours_ahead > 0 and end > t else []
+        hours = ahead_hours(SeriesRequest("", "", "", 0, int(hours_ahead), until=until), t)
+        end = min(t + hours * HOUR, known_until)
+        ahead = hourly_means(samples, t, end) if hours > 0 and end > t else []
         values = past + ahead
-        out.append((t, values or None))
+        value: Any = values or None
+        if values and hours_ahead > 0:
+            value = (values, None, len(past))
+        out.append((t, value))
         t = next_refresh(t, step)
     return out

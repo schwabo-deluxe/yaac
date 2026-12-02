@@ -22,13 +22,16 @@ from .engine.io import (
 )
 from .engine.series import (
     HOUR,
+    SUM_ATTRIBUTES,
     SeriesRequest,
+    ahead_hours,
     compass_degrees,
     forecast_values,
     hourly_buckets,
     hourly_means,
     is_weather,
     sensor_series,
+    series_attribute,
     series_points,
 )
 from .engine.types import PortType, Value
@@ -140,40 +143,44 @@ class HassIO:
     def fetch_hourly(
         self,
         request: SeriesRequest,
-        done: Callable[[list[float] | None, list[float] | None], None],
+        done: Callable[[list[float] | None, list[float] | None, int], None],
     ) -> None:
+        """Fetch ``request``; ``done(values, offsets, past)`` (``past``: the number of leading
+        history values), ``done(None, None, 0)`` when it fails."""
+
         async def run() -> None:
-            result: tuple[list[float], list[float]] | None
+            result: tuple[list[float], list[float], int] | None
             try:
                 result = await self._hourly(request)
             except Exception as err:  # noqa: BLE001 - a failed fetch only invalidates the block
                 _LOGGER.warning("yaac: forecast %s failed: %s", request.entity_id, err)
                 result = None
-            done(*(result or (None, None)))
+            done(*(result or (None, None, 0)))
 
         self.hass.async_create_task(run(), eager_start=True)
 
-    async def _hourly(self, req: SeriesRequest) -> tuple[list[float], list[float]] | None:
-        """``(values, solar offsets)``; history hours have offset 0."""
+    async def _hourly(self, req: SeriesRequest) -> tuple[list[float], list[float], int] | None:
+        """``(values, solar offsets, number of history values)``; history hours have offset 0."""
         now = dt_util.utcnow().timestamp()
         values: list[float] = []
         offsets: list[float] = []
         if req.hours_back <= 0 and req.hours_ahead <= 0:
             cur = self._current(req)
-            return None if cur is None else (cur, [0.0])
+            return None if cur is None else (cur, [0.0], 0)
         if req.hours_back > 0:
             past = await self._history(req, now - req.hours_back * HOUR, now)
             if not past:
                 return None
             values += past
             offsets += [0.0] * len(past)
-        if req.hours_ahead > 0:
+        past = len(values)
+        if req.hours_ahead > 0 and ahead_hours(req, now) > 0:
             ahead, ahead_off = await self._forecast(req, now)
             if not ahead:
                 return None
             values += ahead
             offsets += ahead_off
-        return values, offsets
+        return (values, offsets, past) if values else None
 
     async def samples(
         self,
@@ -257,12 +264,14 @@ class HassIO:
             entries = ((resp or {}).get(req.entity_id) or {}).get("forecast") or []
             return forecast_values(entries, req, now, key, _timestamp, solar=True)
         points: list[tuple[float, float]] = []
+        total = False
         for entity in (req.entity_id, *req.more_entities):
             state = self.hass.states.get(entity)
             if state is not None:
                 raw = sensor_series(state.attributes, req.attribute)
+                total = total or series_attribute(state.attributes, req.attribute) in SUM_ATTRIBUTES
                 points += series_points(raw, _timestamp)
-        values = hourly_buckets(sorted(points), now, req.hours_ahead)
+        values = hourly_buckets(sorted(points), now, ahead_hours(req, now), total)
         return values, [0.0] * len(values)
 
     async def _call(

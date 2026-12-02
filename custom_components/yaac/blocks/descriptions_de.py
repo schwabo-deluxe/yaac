@@ -367,7 +367,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
         "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD "
         "(Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast "
-        "(wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
+        "(wh_period, watts); feinere Werte werden je Stunde gemittelt (Energien je Zeitraum, wh_period, werden summiert). Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. SERIES gibt die Vorhersagestunden als Reihe weiter, z. B. an einen Planer-Baustein. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
         "ports": {
             "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn "
             "der Abruf fehlschlägt)",
@@ -376,6 +376,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "N": "Anzahl der verwendeten Stundenwerte",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich "
             "innerhalb von max_age_min gemeldet hat)",
+            "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn "
+            "der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit); für "
+            "Planer-Bausteine",
+            "until": "midnight = die Vorhersage endet um Mitternacht (Rest des Tages, z. B. "
+            "heute noch erwartete PV-Energie mit function sum); leer = nur hours_ahead",
             "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), "
             "wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine "
             "Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf",
@@ -387,7 +392,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
             "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
-            "function": "mean = Mittelwert, median = Median, min, max",
+            "function": "mean = Mittelwert, median = Median, min, max, sum = Summe (z. B. "
+            "PV-Energie in Wh über die Stunden)",
             "refresh_min": "Abrufintervall in Minuten, zur vollen Uhrzeit (15 = :00, :15, …)",
             "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
             "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "

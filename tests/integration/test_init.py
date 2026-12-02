@@ -423,13 +423,13 @@ async def test_forecast_from_sensor_data_attribute(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.dwd_strahlung", "0", {"data": data})
     got: list[Any] = []
     req = SeriesRequest("sensor.dwd_strahlung", "temperature", "", 0, 24)
-    HassIO(hass).fetch_hourly(req, lambda v, o: got.append(v))
+    HassIO(hass).fetch_hourly(req, lambda v, o, *_: got.append(v))
     await hass.async_block_till_done()
     assert got == [[float(h) for h in range(24)]]
 
     got.clear()
     HassIO(hass).fetch_hourly(
-        SeriesRequest("sensor.missing", "", "", 0, 24), lambda v, o: got.append(v)
+        SeriesRequest("sensor.missing", "", "", 0, 24), lambda v, o, *_: got.append(v)
     )
     await hass.async_block_till_done()
     assert got == [None]
@@ -462,15 +462,16 @@ async def test_forecast_from_solar_sensors(hass: HomeAssistant) -> None:
         SeriesRequest(
             "sensor.solcast_today", "", "", 0, 4, more_entities=("sensor.solcast_tomorrow",)
         ),
-        lambda v, o: got.append(v),
+        lambda v, o, *_: got.append(v),
     )
     io.fetch_hourly(
         SeriesRequest("sensor.solcast_today", "", "", 0, 4, attribute="detailedForecast"),
-        lambda v, o: got.append(v),
+        lambda v, o, *_: got.append(v),
     )
-    io.fetch_hourly(SeriesRequest("sensor.om_today", "", "", 0, 3), lambda v, o: got.append(v))
+    io.fetch_hourly(SeriesRequest("sensor.om_today", "", "", 0, 3), lambda v, o, *_: got.append(v))
     await hass.async_block_till_done()
-    assert got == [[0.0, 1.0, 2.0, 3.0], [1.0, 1.0], [150.0, 550.0]]
+    # wh_period: Wh per period, summed per hour
+    assert got == [[0.0, 1.0, 2.0, 3.0], [1.0, 1.0], [600.0, 2200.0]]
 
 
 async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
@@ -494,7 +495,7 @@ async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
     )
     got: list[Any] = []
     req = SeriesRequest("weather.dwd", "temperature", "", 0, 3, "sun_irradiance", 0.0125)
-    HassIO(hass).fetch_hourly(req, lambda v, o: got.append((v, o)))
+    HassIO(hass).fetch_hourly(req, lambda v, o, *_: got.append((v, o)))
     await hass.async_block_till_done()
     assert got == [([20.0, 20.0, 20.0], [0.0, 1.25, 2.5])]
 

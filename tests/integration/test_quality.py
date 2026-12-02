@@ -296,14 +296,18 @@ async def test_forecast_failures(hass: HomeAssistant, caplog: pytest.LogCaptureF
     hass.services.async_register(
         "weather", "get_forecasts", broken, supports_response=SupportsResponse.ONLY
     )
-    io.fetch_hourly(SeriesRequest("weather.w", "temperature", "", 0, 3), lambda v, o: got.append(v))
+    io.fetch_hourly(
+        SeriesRequest("weather.w", "temperature", "", 0, 3), lambda v, o, *_: got.append(v)
+    )
     await hass.async_block_till_done()
     assert got == [None] and "forecast weather.w failed: no forecast" in caplog.text
 
     hass.services.async_register(
         "weather", "get_forecasts", empty, supports_response=SupportsResponse.ONLY
     )
-    io.fetch_hourly(SeriesRequest("weather.w", "temperature", "", 0, 3), lambda v, o: got.append(v))
+    io.fetch_hourly(
+        SeriesRequest("weather.w", "temperature", "", 0, 3), lambda v, o, *_: got.append(v)
+    )
     await hass.async_block_till_done()
     assert got == [None, None]
 
@@ -314,7 +318,7 @@ async def test_current_value_of_a_forecast_source(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.h", "7")
     got: list[Any] = []
 
-    def done(v: Any, o: Any) -> None:
+    def done(v: Any, o: Any, *_: Any) -> None:
         got.append((v, o))
 
     io.fetch_hourly(SeriesRequest("weather.w", "temperature", "", 0, 0), done)
@@ -378,11 +382,13 @@ async def test_history_and_samples_from_the_recorder(hass: HomeAssistant) -> Non
         assert got == [(at(-5).timestamp(), 50.2)]
 
         res: list[Any] = []
-        io.fetch_hourly(SeriesRequest("sensor.h", "", "", 2, 0), lambda v, o: res.append((v, o)))
+        io.fetch_hourly(
+            SeriesRequest("sensor.h", "", "", 2, 0), lambda v, o, *_: res.append((v, o))
+        )
         await hass.async_block_till_done()
         assert res == [([1.0, 3.0], [0.0, 0.0])]
 
-        io.fetch_hourly(SeriesRequest("sensor.none", "", "", 2, 0), lambda v, o: res.append(v))
+        io.fetch_hourly(SeriesRequest("sensor.none", "", "", 2, 0), lambda v, o, *_: res.append(v))
         await hass.async_block_till_done()
         assert res[-1] is None
 

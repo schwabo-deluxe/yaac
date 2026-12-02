@@ -52,7 +52,7 @@ from .io import (
     written_attribute,
 )
 from .runtime import EngineError, Runtime
-from .series import SeriesRequest, next_refresh
+from .series import SeriesRequest, forecast_request, next_refresh
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,23 +72,6 @@ def _log_value(value: Value) -> Value:
         text = json.dumps(value, separators=(",", ":"))
         return value if len(text) <= LOG_DATA_CHARS else text[: LOG_DATA_CHARS - 1] + "…"
     return value
-
-
-def forecast_request(p: dict[str, Any]) -> SeriesRequest:
-    """The hourly series a FORECAST block with the params ``p`` fetches."""
-    return SeriesRequest(
-        entity_id=str(p.get("entity_id") or ""),
-        field=str(p.get("field") or "temperature"),
-        history_entity=str(p.get("history_entity") or ""),
-        hours_back=max(int(float(p.get("hours_back") or 0)), 0),
-        hours_ahead=max(int(float(p.get("hours_ahead") or 0)), 0),
-        solar_field=str(p.get("solar_field") or ""),
-        solar_factor=float(p.get("solar_factor") or 0),
-        attribute=str(p.get("attribute") or ""),
-        more_entities=tuple(
-            e.strip() for e in str(p.get("more_entities") or "").split(",") if e.strip()
-        ),
-    )
 
 
 class PlanIO(Protocol):
@@ -118,12 +101,13 @@ class PlanIO(Protocol):
     def fetch_hourly(
         self,
         request: SeriesRequest,
-        done: Callable[[list[float] | None, list[float] | None], None],
+        done: Callable[..., None],
     ) -> None:
         """Fetch hourly values (history + forecast) asynchronously.
 
-        ``done(values, offsets)``: uncorrected values and their solar offsets (K, same
-        length; None = none); ``done(None, None)`` on failure.
+        ``done(values, offsets, past)``: uncorrected values and their solar offsets (K, same
+        length; None = none), ``past`` = number of leading history values (may be left out:
+        all but the last ``hours_ahead`` values); ``done(None, None)`` on failure.
         """
 
     def net_link(
@@ -627,7 +611,9 @@ class Manager:
             else ""
         ) or str(p["entity_id"])
 
-        def done(values: list[float] | None, offsets: list[float] | None = None) -> None:
+        def done(
+            values: list[float] | None, offsets: list[float] | None = None, past: int | None = None
+        ) -> None:
             if not active[0] or state.runtime is not rt:
                 return
             if values is not None and max_age > 0:
@@ -643,7 +629,7 @@ class Manager:
                     values, offsets = None, None
             try:
                 rt.trigger = f"forecast:{bid}"
-                rt.set_input(bid, None if values is None else (values, offsets))
+                rt.set_input(bid, None if values is None else (values, offsets, past))
             except EngineError as err:
                 self._fail(state, err)
 
@@ -1810,6 +1796,7 @@ class Manager:
             "attribute",
             "more_entities",
             "solar_field",
+            "until",
         )
         for state in self.plans.values():
             rt = state.runtime
@@ -1820,7 +1807,7 @@ class Manager:
                     continue
                 if isinstance(block, Forecast) and block.values is not None:
                     if all(block.p.get(k) == params.get(k) for k in same):
-                        return (list(block.values), list(block.offsets))
+                        return (list(block.values), list(block.offsets), block.past)
         return None
 
     def value(self, plan_id: str, block_id: str, port: str) -> Value:

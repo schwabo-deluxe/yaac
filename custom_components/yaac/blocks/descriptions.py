@@ -366,7 +366,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(recorder) and hours_ahead hours of hourly forecast. The source is a weather entity "
         "(quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast "
         "(detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly "
-        "values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
+        "values are averaged per hour (energies per period, wh_period, are summed). With hours_back and hours_ahead both 0 it delivers the current value. SERIES passes the forecast hours on as a series, e.g. to a planner block. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
         "ports": {
             "OUT": "Result including the solar correction (holds the last value when "
             "fetching fails)",
@@ -375,6 +375,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "N": "Number of hourly values used",
             "VALID": "True if the last fetch delivered values (and the source reported "
             "within max_age_min)",
+            "SERIES": "The forecast hours as a series (DATA `{t0, step: 3600, v}`, t0 = start "
+            "of the hour of the fetch, solar-corrected, history left out); for planner blocks",
+            "until": "midnight = the forecast ends at local midnight (rest of today, e.g. PV "
+            "energy still to come today with function sum); empty = hours_ahead only",
             "max_age_min": "Data check: a fetch counts as failed (VALID false) when the "
             "source entity has not reported for this many minutes, e.g. an integration that "
             "stopped updating; 0 = off. Checked at each fetch",
@@ -386,7 +390,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "history_entity": "Sensor for the history; empty = attribute of the weather entity",
             "hours_back": "Hours back, 0 = none (both 0 = current value)",
             "hours_ahead": "Hours ahead, 0 = none",
-            "function": "mean, median, min or max",
+            "function": "mean, median, min, max or sum (e.g. PV energy in Wh over the hours)",
             "refresh_min": "Fetch interval in minutes, on the clock (15 = :00, :15, …)",
             "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
             "solar_factor": "Solar correction in K per W/m², added to every forecast hour "
