@@ -266,7 +266,8 @@ def migrate_blocks(blocks: Any) -> Any:
     for b in blocks:
         if isinstance(b, dict) and b.get("type") in _V4_TYPES:
             new, extra = _V4_TYPES[b["type"]]
-            params = b.get("params") if isinstance(b.get("params"), dict) else {}
+            raw = b.get("params")
+            params: dict[str, Any] = raw if isinstance(raw, dict) else {}
             b = {**b, "type": new, "params": {**extra, **params}}
         out.append(b)
     return out
