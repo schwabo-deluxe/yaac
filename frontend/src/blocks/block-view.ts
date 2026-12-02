@@ -2,7 +2,7 @@
 
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
-import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, ROW, subtitle, VAR_BAR } from "../model/geometry";
+import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, portTip, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
 import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
@@ -251,7 +251,7 @@ ${c.type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       ${ins.map(
         ([name, type], i) => svg`
           <g class="port in ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="in">
-            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}`}</title>
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portTip(entry, name, type)}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}`}</title>
             <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`
@@ -262,7 +262,7 @@ ${c.type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       ${outs.map(
         ([name, type], i) => svg`
           <g class="port out ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="out">
-            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portLabel(entry, name)} (${type}): ${entry?.port_desc[name] ?? ""}`}</title>
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : portTip(entry, name, type)}</title>
             <circle class="hit" cx=${w} cy=${py(i)} r="8"></circle>
             <circle class="dot" cx=${w} cy=${py(i)} r=${PORT_R}></circle>
             <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${portLabel(entry, name)}</text>

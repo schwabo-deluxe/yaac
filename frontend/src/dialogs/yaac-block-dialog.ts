@@ -764,6 +764,8 @@ export class YaacBlockDialog extends YaacDialogBase {
       <button type="button" title=${t("Move up")} ?disabled=${i === 0} @click=${() => this.setPorts(movePort(this.ports, side, i, -1))}>↑</button>
       <button type="button" title=${t("Move down")} ?disabled=${i === list.length - 1} @click=${() => this.setPorts(movePort(this.ports, side, i, 1))}>↓</button>
       <button type="button" title=${t("Remove")} @click=${() => this.setPorts(removePort(this.ports, side, i))}>✕</button>
+      <input type="text" class="pdesc" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label=${t("Description")}
+        placeholder=${t("Description (tooltip)")} .value=${p.desc ?? ""} @change=${(ev: Event) => set({ desc: (ev.target as HTMLInputElement).value })} />
       ${problem ? html`<div class="err">${PORT_PROBLEMS[problem]?.() ?? problem}</div>` : nothing}
     </div>`;
   }

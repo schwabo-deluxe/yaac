@@ -322,6 +322,7 @@ export const DE: Record<string, string> = {
   "Id": "ID",
   "Cannot be changed later.": "Kann später nicht geändert werden.",
   "Description": "Beschreibung",
+  "Description (tooltip)": "Beschreibung (Tooltip)",
   "Replace the area with the new block": "Bereich durch den neuen Baustein ersetzen",
   "The area's input and output connections become the block's ports.": "Die Ein- und Ausgangs-Anschlüsse des Bereichs werden zu den Anschlüssen des Bausteins.",
   "Used by": "Verwendet von",

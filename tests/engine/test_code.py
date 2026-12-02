@@ -196,6 +196,7 @@ def test_ports_from_params() -> None:
         (py("", ["a:STRING"], []), "port 'a': unknown type 'STRING'"),
         (py("", [{"name": "a", "invalid": "x"}], []), "port 'a': invalid must be one of"),
         (py("", [{"name": "a", "invalid": "default", "default": "x"}], []), "bad default 'x'"),
+        (py("", [{"name": "a", "desc": 5}], []), "port 'a': desc must be a text"),
         (py("", limits={"ports": 0}), "limit 'ports' must be at least 1"),
         (py("", limits={"chars": -5}), "limit 'chars' must be at least 1"),
         (py("", limits={"ports": 2.5}), "limit 'ports' must be an integer"),

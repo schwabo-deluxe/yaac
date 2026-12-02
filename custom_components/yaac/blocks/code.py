@@ -796,6 +796,8 @@ def _check_ports(params: dict[str, Any]) -> list[str]:
             if ptype not in PORT_TYPES:
                 errors.append(f"port {name!r}: unknown type {ptype!r}")
                 continue
+            if not isinstance(p.get("desc", ""), str):
+                errors.append(f"port {name!r}: desc must be a text")
             if side == "in":
                 mode = p.get("invalid", "skip")
                 if mode not in INVALID_MODES:

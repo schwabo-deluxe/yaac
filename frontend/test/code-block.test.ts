@@ -32,6 +32,7 @@ import { Editor } from "../src/model/editor";
 import { catalogMap, PlanModel } from "../src/model/plan-model";
 import { formatValue, paramFields, parseField, typeDefault } from "../src/model/params";
 import { emptyPlan, type BlockData, type Value } from "../src/model/types";
+import { portTip } from "../src/model/geometry";
 
 const cat = catalogMap(CATALOG);
 const PY = cat.get("PY")!;
@@ -122,6 +123,19 @@ describe("code block ports", () => {
       { name: "c", type: "REAL", invalid: "last" },
       { name: "d", type: "REAL", invalid: "default", default: 3 },
     ]);
+  });
+
+  it("keeps port descriptions for the tooltip and the help", () => {
+    const p = {
+      in: [{ name: "t", type: "REAL" as const, desc: "  Room temperature " }, { name: "n", type: "INT" as const, desc: " " }],
+      out: [{ name: "q", type: "BOOL" as const, desc: "Shading on" }],
+    };
+    const stored = storedPorts(p);
+    expect(stored).toEqual({ in: [{ name: "t", type: "REAL", desc: "Room temperature" }, { name: "n", type: "INT" }], out: [{ name: "q", type: "BOOL", desc: "Shading on" }] });
+    const e = entryOf(cat, pyBlock("c", stored as unknown as Value))!;
+    expect(e.port_desc).toEqual({ t: "Room temperature", q: "Shading on" });
+    expect(portTip(e, "t", "REAL")).toBe("t (REAL): Room temperature");
+    expect(portTip(e, "n", "INT")).toBe("n (INT)");
   });
 
   it("reports port problems: bad name, used twice, default of the wrong type", () => {

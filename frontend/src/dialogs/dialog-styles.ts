@@ -91,6 +91,8 @@ export const dialogStyles = css`
   .port-row select { width: auto; flex: 0 0 auto; }
   .port-row .pdef { flex: 1 1 8em; min-width: 5em; }
   .port-row button { padding: 0 10px; }
+  .port-row .pdesc { flex-basis: 100%; font-size: 12px; }
+  .port-row + .port-row { margin-top: 6px; }
   .port-row .err { flex-basis: 100%; margin-top: 0; }
   .code-bar { display: flex; align-items: center; gap: 8px; }
   .code-bar .grow { flex: 1; }

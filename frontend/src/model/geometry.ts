@@ -48,6 +48,12 @@ export function portLabel(entry: CatalogEntry | undefined, port: string): string
   return entry?.labels?.[port] ?? port;
 }
 
+/** Tooltip of a port: "name (TYPE): description", without the colon when there is no description. */
+export function portTip(entry: CatalogEntry | undefined, port: string, type: string): string {
+  const desc = entry?.port_desc?.[port];
+  return `${portLabel(entry, port)} (${type})${desc ? `: ${desc}` : ""}`;
+}
+
 /** Height of the +/− bar at the bottom of variadic blocks. */
 export const VAR_BAR = 14;
 

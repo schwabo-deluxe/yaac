@@ -16,6 +16,8 @@ export interface CodePort {
   invalid?: InvalidMode;
   /** Inputs only, mode ``default``: the value used instead. */
   default?: Value;
+  /** Short description (port tooltip and block help). */
+  desc?: string;
 }
 
 export interface CodePorts {
@@ -60,8 +62,11 @@ export function codeEntry(base: CatalogEntry, own: Record<string, Value> | undef
   const hit = key && typeof key === "object" ? cache.get(key) : undefined;
   if (hit && hit.base === base) return hit.entry;
   const reserved = base.code?.reserved ?? [];
-  const side = (s: Side) => Object.fromEntries(portList(params, s, reserved).map((p) => [p.name, p.type]));
-  const entry: CatalogEntry = { ...base, inputs: side("in"), outputs: side("out") };
+  const lists = { in: portList(params, "in", reserved), out: portList(params, "out", reserved) };
+  const side = (s: Side) => Object.fromEntries(lists[s].map((p) => [p.name, p.type]));
+  const port_desc: Record<string, string> = {};
+  for (const p of [...lists.in, ...lists.out]) if (typeof p.desc === "string" && p.desc.trim()) port_desc[p.name] = p.desc.trim();
+  const entry: CatalogEntry = { ...base, inputs: side("in"), outputs: side("out"), port_desc };
   if (key && typeof key === "object") cache.set(key, { base, entry });
   return entry;
 }
@@ -138,12 +143,14 @@ function fitsType(type: PortType, v: Value): boolean {
   return true;
 }
 
-/** Stored form of edited ports: no ``from``, ``invalid``/``default`` only where they matter. */
+/** Stored form of edited ports: no ``from``, ``invalid``/``default``/``desc`` only where they matter. */
 export function storedPorts(ports: { in: EditPort[]; out: EditPort[] }): CodePorts {
   const clean = (p: EditPort, input: boolean): CodePort => {
     const c: CodePort = { name: p.name, type: p.type };
     if (input && p.invalid && p.invalid !== "skip") c.invalid = p.invalid;
     if (input && p.invalid === "default" && p.default !== undefined && p.default !== null) c.default = p.default;
+    const desc = typeof p.desc === "string" ? p.desc.trim() : "";
+    if (desc) c.desc = desc;
     return c;
   };
   return { in: ports.in.map((p) => clean(p, true)), out: ports.out.map((p) => clean(p, false)) };
