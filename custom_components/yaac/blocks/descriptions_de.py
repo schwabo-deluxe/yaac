@@ -151,8 +151,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_REAL": {
         "title": "Seitenverweis Eingang (Zahl)",
-        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig.",
-        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig, außer `default` ist gesetzt: dann ist OUT dieser Wert, solange die Quelle fehlt oder ungültig ist (z. B. 0 für einen optionalen Versatz, der auf einen Sollwert addiert wird).",
+        "ports": {
+            "OUT": "Wert des Verweises",
+            "name": "Name des Verweises",
+            "default": "Wert, solange keine gültige Quelle da ist (leer = OUT ungültig)",
+        },
     },
     "REF_IN_BOOL": {
         "title": "Seitenverweis Eingang (Binär)",

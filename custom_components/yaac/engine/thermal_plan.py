@@ -24,8 +24,9 @@ force and on typical days.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, fields
+from typing import Any
 
 from . import slots
 from . import thermal as th
@@ -33,13 +34,17 @@ from .sg_rules import SgRules
 from .thermal import BOOST, FORCE, LOCK, NORMAL
 
 _INF = math.inf
+#: room setpoint of the model outside the heating season: the rooms get no heat
+NO_HEAT_C = -100.0
+#: seasons (``season``): heating, none (hot water only), cooling
+HEATING, NO_SEASON, COOLING = 1, 0, -1
 #: SG timing tags beyond this many quarter hours count as "plenty" (merge)
 _TAG_CAP = 8
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Planner settings (keys of the later settings kind ``thermal_plan``)."""
+    """Planner settings (fields of the settings kind ``thermal_plan``, see ``settings_from``)."""
 
     comfort_low_k: float = 0.5
     comfort_high_k: float = 1.5
@@ -84,6 +89,9 @@ class Problem:
     settings: Settings = field(default_factory=Settings)
     #: per stage: extra K the room may drop below the band (comfort program), () = none
     extra_low: tuple[float, ...] = ()
+    #: heating season; False = hot water only (rooms get no heat, no room comfort band, no
+    #: value of room heat)
+    heating: bool = True
 
 
 @dataclass
@@ -102,6 +110,8 @@ class Plan:
     assumed: tuple[str, ...] = ()
     #: model evaluations (bounds the work instead of the wall-clock time)
     transitions: int = 0
+    #: ct for the energy alone (no penalties, switching or end value)
+    money: float = 0.0
 
     @property
     def saving(self) -> float:
@@ -128,8 +138,8 @@ def heat_values(p: Problem) -> tuple[float, float, float]:
     m = p.model
     price = math.fsum(p.led.price) / len(p.led.price)
     per_wh = price / 1000.0 / _cop_mean(m, p.t_out, False, False)
-    lam_b = m.b.c_wh_k * per_wh
-    lam_f = m.b.q_nom_w * m.b.tau_floor_h * per_wh
+    lam_b = m.b.c_wh_k * per_wh if p.heating else 0.0
+    lam_f = m.b.q_nom_w * m.b.tau_floor_h * per_wh if p.heating else 0.0
     lam_w = m.hp.c_dhw_wh_k * price / 1000.0 / _cop_mean(m, p.t_out, False, True)
     return lam_b, lam_f, lam_w
 
@@ -208,7 +218,13 @@ def _allowed_actions(p: Problem, k: int) -> list[int]:
 def _drives(p: Problem) -> list[th.Drive]:
     st = p.led.stages
     return [
-        th.Drive(st.hours(k), p.t_out[k], p.sun[k], p.t_set[k], p.draw_wh[k])
+        th.Drive(
+            st.hours(k),
+            p.t_out[k],
+            p.sun[k],
+            p.t_set[k] if p.heating else NO_HEAT_C,
+            p.draw_wh[k],
+        )
         for k in range(len(st))
     ]
 
@@ -241,6 +257,7 @@ def simulate(p: Problem, actions: Sequence[int]) -> Plan:
         r = th.prepare_slot(p.model, a, d).run(t_b, u_f, t_w)
         t_b, u_f, t_w, e = r[0], r[1], r[2], r[3]
         money = _money(p.led, k, e, d.dt_h)
+        plan.money += money
         cost += money + _penalty(p, k, d.dt_h, t_b, t_w) + (s.switch_ct if a != mode else 0.0)
         mode = a
         plan.actions.append(a)
@@ -254,16 +271,18 @@ def simulate(p: Problem, actions: Sequence[int]) -> Plan:
 
 def _penalty(p: Problem, k: int, dt: float, t_b: float, t_w: float) -> float:
     s = p.settings
+    out = 0.0
+    hp = p.model.hp
+    if hp.c_dhw_wh_k > 0 and t_w < hp.dhw_min:
+        out += s.penalty_dhw_ct_kh * dt * (hp.dhw_min - t_w)
+    if not p.heating:
+        return out
     lo = p.t_set[k] - s.comfort_low_k - (p.extra_low[k] if p.extra_low else 0.0)
     hi = p.t_set[k] + s.comfort_high_k
-    out = 0.0
     if t_b < lo:
         out += s.penalty_ct_kh * dt * (lo - t_b)
     elif t_b > hi:
         out += s.penalty_ct_kh * dt * (t_b - hi)
-    hp = p.model.hp
-    if hp.c_dhw_wh_k > 0 and t_w < hp.dhw_min:
-        out += s.penalty_dhw_ct_kh * dt * (hp.dhw_min - t_w)
     return out
 
 
@@ -393,3 +412,39 @@ def solve(p: Problem) -> Plan:
         base.transitions = calls
         return base
     return plan
+
+
+def season(
+    prev: int | None,
+    t_mean: float | None,
+    heat_limit_c: float,
+    cool_limit_c: float | None = None,
+    hyst_k: float = 1.0,
+) -> int:
+    """Season from the mean outdoor temperature ``t_mean`` of the coming hours, with
+    hysteresis: heating starts below ``heat_limit_c`` and ends above ``heat_limit_c + hyst_k``;
+    cooling (only with ``cool_limit_c``) starts above it and ends below ``cool_limit_c -
+    hyst_k``; in between none (hot water only). ``t_mean`` None keeps ``prev`` (heating when
+    that is unknown too)."""
+    if t_mean is None:
+        return HEATING if prev is None else prev
+    hyst = max(hyst_k, 0.0)
+    if t_mean < heat_limit_c or (prev == HEATING and t_mean <= heat_limit_c + hyst):
+        return HEATING
+    if cool_limit_c is not None and (
+        t_mean > cool_limit_c or (prev == COOLING and t_mean >= cool_limit_c - hyst)
+    ):
+        return COOLING
+    return NO_SEASON
+
+
+def settings_from(cfg: Mapping[str, Any]) -> Settings:
+    """Settings from a settings dict (kind ``thermal_plan``); missing keys take the defaults."""
+    kw: dict[str, Any] = {}
+    for f in fields(Settings):
+        v = cfg.get(f.name)
+        if isinstance(f.default, bool):
+            kw[f.name] = v if isinstance(v, bool) else f.default
+        elif isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v):
+            kw[f.name] = float(v)
+    return Settings(**kw)

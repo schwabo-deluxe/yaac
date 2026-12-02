@@ -53,7 +53,24 @@ class RefOut(Block):
 
 @register("REF_IN_REAL", "ref", "|>")
 class RefInReal(RefIn):
+    """``default`` (empty = none) stands in while there is no source or its value is invalid,
+    e.g. 0 for an optional offset that must never invalidate a sum."""
+
     outputs = {"OUT": R}
+    params: ClassVar[dict[str, Any]] = {"name": "", "default": None}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        **_META,
+        "default": {"desc": "value while there is no valid source (empty = invalid)"},
+    }
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        d = self.p.get("default")
+        if self.value is None and d is not None and d != "":
+            try:
+                return {"OUT": float(d)}
+            except (TypeError, ValueError):
+                return {"OUT": None}
+        return {"OUT": self.value}
 
 
 @register("REF_IN_BOOL", "ref", "|>")

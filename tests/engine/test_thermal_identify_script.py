@@ -57,6 +57,51 @@ def test_room_table_has_a_valve_mean_per_room(ti: ModuleType) -> None:
         assert r["valve"] == f"sensor.ventil_mittel_{name}"
 
 
+def test_kitchen_is_in_the_room_table(ti: ModuleType) -> None:
+    k = ti.ROOMS["kueche"]
+    assert k["temp"] == "sensor.kuche_wandthermostat_temperatur"
+    assert k["valve"] == "sensor.ventil_mittel_kueche"
+    assert k["valves"] == ["number.kuche_fussbodenheizungsaktor_level_ch1"]
+    assert "duty" not in k and "window" not in k
+
+
+def test_kitchen_fetch_and_series_without_duty_or_window(
+    ti: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The kitchen has no duty and no window sensor: fetch asks only for what exists, the valve
+    LTS gives the heat input and no hour is excluded; duty mode gives no heat input."""
+    sent: list[list[dict[str, Any]]] = []
+
+    def fake_ws(cmds: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        sent.append(cmds)
+        return [{}] + ([{}] if len(cmds) > 1 else [])
+
+    monkeypatch.setattr(ti, "ws", fake_ws)
+    rooms = {"kueche": ti.ROOMS["kueche"]}
+    ti.fetch(rooms, 1.0, history=True)
+    ids = sent[-1][0]["statistic_ids"]
+    assert "sensor.kuche_wandthermostat_temperatur" in ids
+    assert "sensor.ventil_mittel_kueche" in ids
+    assert sent[-1][1]["entity_ids"] == ["number.kuche_fussbodenheizungsaktor_level_ch1"]
+    n = 3
+    raw = {
+        "start": T0,
+        "end": T0 + n * H,
+        "stats": {
+            "sensor.kuche_wandthermostat_temperatur": [[T0 + k * H, 19.0] for k in range(n)],
+            "sensor.ventil_mittel_kueche": [[T0 + k * H, 40.0] for k in range(n)],
+        },
+        "history": {},
+        "rooms": rooms,
+    }
+    s = ti.room_series(raw, "kueche", "valves")
+    assert s["temp"] == [19.0] * n
+    assert s["u"] == pytest.approx([0.4] * n)
+    assert not any(s["exclude"])
+    u = ti.room_series(raw, "kueche", "duty")["u"]
+    assert all(v is None or math.isnan(v) for v in u)
+
+
 def test_valves_reads_the_mean_valve_lts_in_percent(ti: ModuleType) -> None:
     raw = _raw(4, [0.0, 50.0, None, 100.0], [10.0, 10.0, 10.0, 10.0])
     u = ti.room_series(raw, "x", "valves")["u"]

@@ -63,7 +63,6 @@ HEAT_PUMP_DEFAULTS: dict[str, Any] = {
     "boost_dhw_k": 8.0,
     "force_dhw_k": 12.0,
     "force_heater_w": 0.0,
-    "room_ofs_k": 1.0,
     # timing (used by the plant simulation, not by slot_step)
     "min_run_min": 10.0,
     "min_off_min": 10.0,
@@ -237,6 +236,8 @@ class HeatPump:
     boost_dhw_k: float = 8.0
     force_dhw_k: float = 12.0
     force_heater_w: float = 0.0
+    #: room raise in boost / force (K); not a heat_pump setting: the caller passes
+    #: ``sg_ready.boost_room_k`` (the planner) or 0 (HP_SIM takes it on its ROOM_OFS input)
     room_ofs_k: float = 1.0
     min_run_min: float = 10.0
     min_off_min: float = 10.0
@@ -293,12 +294,15 @@ def _interp(pts: Sequence[tuple[float, float]], x: float) -> float:
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
 
 
-def heat_pump_from(cfg: Mapping[str, Any]) -> HeatPump:
+def heat_pump_from(cfg: Mapping[str, Any], room_ofs_k: float = 1.0) -> HeatPump:
     """Heat pump from a settings dict; missing or invalid values take the defaults.
 
+    ``room_ofs_k`` is the room raise in boost / force (``sg_ready.boost_room_k``); the retired
+    heat_pump key ``room_ofs_k`` of an older stored plan wins when it is set.
     Raises ValueError for unparsable COP curves when ``cop_mode`` is ``curve``.
     """
-    kw: dict[str, Any] = {}
+    legacy = _num(cfg.get("room_ofs_k"))
+    kw: dict[str, Any] = {"room_ofs_k": room_ofs_k if legacy is None else legacy}
     for k, d in HEAT_PUMP_DEFAULTS.items():
         raw = cfg.get(k, d)
         if isinstance(d, str):
