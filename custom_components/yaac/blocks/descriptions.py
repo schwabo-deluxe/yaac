@@ -825,7 +825,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "NOT": {"title": "NOT", "text": "Inverts the input.", "ports": {}},
     "XOR": {
         "title": "Exclusive OR",
-        "text": "True if exactly one input is true.",
+        "text": "True if an odd number of inputs is true (with two inputs: exactly one). Each change of any single input flips the output, so several switches can feed one TAPS. Open inputs count as false.",
         "ports": {},
     },
     "SR": {

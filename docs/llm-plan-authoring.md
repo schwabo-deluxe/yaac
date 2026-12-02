@@ -419,7 +419,7 @@ Generated from the block registry (`custom_components/yaac/blocks`). Inputs show
 | `OR` | `IN1`…`IN8` BOOL (`n_inputs` 2–8, default 2) | `OUT` BOOL | – | OR: True if at least one input is true. Open inputs count as false. |
 | `RS` | `S` BOOL, `R1` BOOL | `Q1` BOOL | – | Latch, reset dominant: S sets Q1, R1 resets it. If both are true, reset wins. |
 | `SR` | `S1` BOOL, `R` BOOL | `Q1` BOOL | – | Latch, set dominant: S1 sets Q1, R resets it. If both are true, set wins. |
-| `XOR` | `IN1` BOOL, `IN2` BOOL | `OUT` BOOL | – | Exclusive OR: True if exactly one input is true. |
+| `XOR` | `IN1`…`INn` BOOL (variadic, 2…) | `OUT` BOOL | – | Exclusive OR / parity: True if an odd number of inputs is true (two inputs: exactly one). Any single input change flips OUT – several wall switches into one `TAPS`. |
 
 ### Comparison
 

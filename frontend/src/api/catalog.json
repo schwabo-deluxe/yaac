@@ -10399,32 +10399,54 @@
   "retain": false,
   "doc": "",
   "title": "Exclusive OR",
-  "desc": "True if exactly one input is true.",
+  "desc": "True if an odd number of inputs is true (with two inputs: exactly one). Each change of any single input flips the output, so several switches can feed one TAPS. Open inputs count as false.",
   "port_desc": {
    "IN1": "Input 1",
    "IN2": "Input 2",
+   "IN3": "Input 3",
+   "IN4": "Input 4",
+   "IN5": "Input 5",
+   "IN6": "Input 6",
+   "IN7": "Input 7",
+   "IN8": "Input 8",
    "OUT": "Result"
   },
   "i18n": {
    "de": {
     "title": "Exklusiv-ODER",
-    "desc": "Wahr, wenn genau ein Eingang wahr ist.",
+    "desc": "Wahr, wenn eine ungerade Anzahl Eingänge wahr ist (bei zwei Eingängen: genau einer). Jede Änderung eines einzelnen Eingangs kippt den Ausgang, so können mehrere Schalter auf ein TAPS gehen. Offene Eingänge zählen als falsch.",
     "port_desc": {
      "IN1": "Eingang 1",
      "IN2": "Eingang 2",
+     "IN3": "Eingang 3",
+     "IN4": "Eingang 4",
+     "IN5": "Eingang 5",
+     "IN6": "Eingang 6",
+     "IN7": "Eingang 7",
+     "IN8": "Eingang 8",
      "OUT": "Ergebnis"
     }
    }
   },
   "inputs": {
    "IN1": "BOOL",
-   "IN2": "BOOL"
+   "IN2": "BOOL",
+   "IN3": "BOOL",
+   "IN4": "BOOL",
+   "IN5": "BOOL",
+   "IN6": "BOOL",
+   "IN7": "BOOL",
+   "IN8": "BOOL"
   },
   "outputs": {
    "OUT": "BOOL"
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "variadic": {
+   "min": 2,
+   "max": 8
+  }
  }
 ]

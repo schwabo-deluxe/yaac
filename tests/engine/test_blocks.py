@@ -50,6 +50,8 @@ def test_base_execute_not_implemented() -> None:
         ("NOT", {"IN": True}, False),
         ("XOR", {"IN1": True}, True),
         ("XOR", {"IN1": True, "IN2": True}, False),
+        ("XOR", {"n_inputs": 3, "IN1": True, "IN2": True, "IN3": True}, True),
+        ("XOR", {"n_inputs": 4, "IN1": True, "IN2": False, "IN3": True, "IN4": False}, False),
         ("ADD", {"IN1": 2, "IN2": 3.5}, 5.5),
         ("SUB", {"IN1": 2, "IN2": 3.5}, -1.5),
         ("MUL", {"IN1": 4}, 4.0),  # unwired factor is 1

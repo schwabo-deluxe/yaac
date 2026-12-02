@@ -851,7 +851,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "NOT": {"title": "NICHT", "text": "Kehrt den Eingang um.", "ports": {}},
     "XOR": {
         "title": "Exklusiv-ODER",
-        "text": "Wahr, wenn genau ein Eingang wahr ist.",
+        "text": "Wahr, wenn eine ungerade Anzahl Eingänge wahr ist (bei zwei Eingängen: genau einer). Jede Änderung eines einzelnen Eingangs kippt den Ausgang, so können mehrere Schalter auf ein TAPS gehen. Offene Eingänge zählen als falsch.",
         "ports": {},
     },
     "SR": {

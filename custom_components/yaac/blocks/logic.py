@@ -48,8 +48,11 @@ class Not(Block):
 class Xor(Block):
     pure = True
 
-    inputs = {"IN1": B, "IN2": B}
+    inputs = dict.fromkeys(INS, B)
     outputs = {"OUT": B}
+    variadic = (2, MAX_INPUTS)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": bool(inp["IN1"]) != bool(inp["IN2"])}
+        # Parity: true for an odd number of true inputs (two inputs: exactly one).
+        # Every change of any single input flips OUT, e.g. several switches -> one TAPS.
+        return {"OUT": sum(bool(v) for v in inp.values()) % 2 == 1}
