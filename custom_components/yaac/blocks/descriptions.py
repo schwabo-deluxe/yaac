@@ -256,6 +256,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
             "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
             "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
+            "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
             "t_door_min": "Door: stays up this long afterwards (min)",
             "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
             "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",

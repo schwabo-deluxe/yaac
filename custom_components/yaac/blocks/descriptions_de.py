@@ -256,6 +256,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
             "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
             "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
+            "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
             "t_door_min": "Tür: bleibt danach so lange oben (min)",
             "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
             "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",

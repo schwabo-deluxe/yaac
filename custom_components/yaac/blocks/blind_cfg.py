@@ -55,6 +55,7 @@ SETTINGS: dict[str, tuple[str, Any, str, float | None, float | None]] = {
     "wind_max_absent": ("wind", 40.0, "km/h", 0, 300),
     "t_wind_presence_min": ("wind", 30.0, "min", 0, 1440),
     "t_wind_min": ("wind", 20.0, "min", 0, 1440),
+    "t_wind_fail_min": ("wind", 30.0, "min", 0, 1440),
     # Presence, door and manual
     "t_door_min": ("presence", 5.0, "min", 0, 1440),
     "t_release_min": ("presence", 60.0, "min", 0, 1440),

@@ -445,16 +445,25 @@ def blind_runtime(
     balcony: dict[str, Any] | None = None,
     scale: dict[str, Any] | None = ONE_WAY,
     override: dict[str, Any] | None = None,
+    gust: str = "forecast",
     **params: Any,
 ) -> Runtime:
     """The blind template started (with retained ``states``, the slat ``scale`` (None =
     template default), the settings ``params`` (in the Blind settings block cfg; win_* = a
     window of the facade block, ``window`` = the blind's input) and the ``balcony`` params of
-    the facade block); OUT writes go to ``writes``."""
+    the facade block); OUT writes go to ``writes``. ``gust``: "forecast" (as shipped),
+    "station" (an IN_REAL on a gust sensor, the forecast's VALID wire gone) or "none" (gust
+    and wind_ok not wired)."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
     blocks = {b["id"]: b for b in snip["blocks"]}
+    if gust != "forecast":
+        snip["wires"] = [w for w in snip["wires"] if w["from"] != ["gust", "VALID"]]
+    if gust == "station":
+        blocks["gust"].update(type="IN_REAL", params={"entity_id": "sensor.gust"})
+    elif gust == "none":
+        snip["wires"] = [w for w in snip["wires"] if w["from"][0] != "gust"]
     win = {k: params.pop(k) for k in WIN_KEYS if k in params}
     if "window" in params:
         blocks["blind"]["params"]["window"] = params.pop("window")
@@ -581,6 +590,62 @@ def test_blind_auto(berlin: None) -> None:
     assert rt.get_output("blind", "hand") is True  # 4 of t_away_min 5
     run(1)
     assert rt.get_output("blind", "hand") is False and pos() == 99.6
+
+
+def test_blind_auto_wind_data_fails(berlin: None) -> None:
+    """No wind data: the gust forecast cannot be fetched (VALID false, its value held) for
+    t_wind_fail_min (30 min) -> up with a push message and the reason; ends t_wind_min (20 min)
+    after the data is back."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blind_runtime(clock, writes)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    run_blind(rt, clock, writes, 12)
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+    rt.set_input("gust", None)  # fetch failed: the forecast holds 10 km/h, VALID false
+    run_blind(rt, clock, writes, 29)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0
+    run_blind(rt, clock, writes, 2)
+    assert rt.get_output("blind", "wind") is True and writes["out_pos"][-1] == 100
+    assert writes["push"][-1]["message"] == "No wind data for 30 min, the blind moves up."
+    assert rt.get_output("blind", "why") == "Wind guard: no wind data for 31 min, up"
+    rt.set_input("gust", [10.0])
+    run_blind(rt, clock, writes, 19)
+    assert rt.get_output("blind", "wind") is True
+    assert rt.get_output("blind", "why") == "Wind guard: gusts 10 km/h (limit 40), up"
+    run_blind(rt, clock, writes, 2)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0
+
+
+def test_blind_auto_weather_station_unavailable(berlin: None) -> None:
+    """A weather station on gust (IN_REAL): no value for less than t_wind_fail_min at the start
+    does nothing; unavailable (None) for 30 min -> up; t_wind_fail_min 0 = off; a gust input
+    that is not wired never counts as failed."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blind_runtime(clock, writes, gust="station")
+    for bid, v in BLIND_INPUTS:
+        if bid != "gust":
+            rt.set_input(bid, v)
+    run_blind(rt, clock, writes, 20)  # no gust value yet
+    rt.set_input("gust", 12.0)
+    run_blind(rt, clock, writes, 20)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0
+    rt.set_input("gust", None)  # station unavailable
+    run_blind(rt, clock, writes, 31)
+    assert rt.get_output("blind", "wind") is True and writes["out_pos"][-1] == 100
+    assert rt.get_output("blind", "why") == "Wind guard: no wind data for 31 min, up"
+
+    for kind, params in (("station", {"t_wind_fail_min": 0}), ("none", {})):
+        writes = {}
+        clock = FakeClock(at(2026, 7, 15, 12, 0))
+        rt = blind_runtime(clock, writes, gust=kind, **params)
+        for bid, v in BLIND_INPUTS:
+            if bid != "gust":
+                rt.set_input(bid, v)
+        run_blind(rt, clock, writes, 90)
+        assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0, kind
 
 
 def test_blind_auto_restart_moves_nothing(berlin: None) -> None:
