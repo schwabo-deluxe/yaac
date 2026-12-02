@@ -107,6 +107,7 @@ export class YaacCanvas extends LitElement {
     :host(.panning) svg.canvas, :host(.space) svg.canvas { cursor: grab; }
     :host(.panning) svg.canvas { cursor: grabbing; }
     .grid-dot { fill: var(--yaac-grid); }
+    .grid-line { stroke: var(--yaac-grid); stroke-width: 1; fill: none; opacity: 0.5; }
     .block { cursor: pointer; }
     .block .shadow { fill: var(--yaac-block-shadow); }
     .block .body { fill: var(--yaac-block-body, var(--yaac-surface)); stroke: var(--yaac-block-border, var(--yaac-border)); stroke-width: 1; }
@@ -1284,6 +1285,8 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
     const drag = ed.dragOffset;
     const marquee = ed.marquee;
     const g = GRID * 2 * v.scale;
+    // a soft line every 5 grid points
+    const g5 = g * 5;
     const sel = ed.selection.list().join(",");
     const wsel = ed.wireSelection.list().join(",");
     const layout = ed.layout();
@@ -1301,7 +1304,12 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
                    x=${((v.x % g) + g) % g} y=${((v.y % g) + g) % g}>
             <circle class="grid-dot" cx="1" cy="1" r=${v.scale > 0.5 ? 1 : 0.7}></circle>
           </pattern>
+          <pattern id="grid-major" width=${g5} height=${g5} patternUnits="userSpaceOnUse"
+                   x=${((v.x % g5) + g5) % g5} y=${((v.y % g5) + g5) % g5}>
+            <path class="grid-line" shape-rendering="crispEdges" d=${`M1 0V${g5}M0 1H${g5}`}></path>
+          </pattern>
         </defs>
+        ${g5 >= 40 ? svg`<rect width="100%" height="100%" fill="url(#grid-major)"></rect>` : ""}
         <rect width="100%" height="100%" fill="url(#grid)"></rect>
         <g transform=${v.transform}>
           <g class="frames">

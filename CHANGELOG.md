@@ -10,6 +10,7 @@
 - Python block ports have an optional description (`desc` in `params.ports`): a line under each port in the dialog, shown as the port's tooltip and in the block help. A port tooltip without a description no longer ends with a colon.
 
 ### Changed
+- Canvas: a soft horizontal and vertical line every 5 grid points (hidden when zoomed far out).
 - LLM authoring guide: port order follows the sources (PY ports and commutative inputs sorted by the height of the feeding port, unwired constants last) so wires do not cross; also in the final checklist.
 
 ## [0.20.0] – 2026-12-01
