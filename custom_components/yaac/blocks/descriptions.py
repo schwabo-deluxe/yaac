@@ -203,6 +203,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "the data of a light scene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
         "ports": {"value": "Output value (JSON or YAML)"},
     },
+    "FACADE": {
+        "title": "Balcony / facade",
+        "text": "The geometry of a balcony or facade as one DATA value for the blind template: wire OUT to the `balcony` input of every blind of this facade. All lengths in metres; reference point: the inner face of the LEFT balcony wall (seen from inside looking out) at the glass plane, on the floor; x runs to the right along the facade. The properties draw it (top view and front view) and preview the sun on the glass for a date and time: the lit part of each window and its share, computed like the template's `lit` output. Each blind block still gets its own glass as `win_x`, `win_w`, `win_bottom`, `win_top`; the windows listed here are for the preview and the documentation (they are part of OUT as `windows`).",
+        "ports": {
+            "OUT": "The geometry: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (if set) and windows",
+            "facade_az": "The facade faces azimuth (°), e.g. 180 = south; empty = each blind uses its own facade_az input",
+            "ovh_depth": "Balcony ceiling: glass plane to its front edge (m); 0 = no ceiling",
+            "ovh_height": "Balcony ceiling: underside at the front edge above the floor (m); 0 = at the top of the glass",
+            "wall_l_depth": "Left wall: how far it reaches out from the glass plane (m); 0 = no wall",
+            "wall_l_height": "Left wall: height above the floor (m); 0 = higher than the windows",
+            "wall_r_x": "Right wall: its inner face from the reference corner (m)",
+            "wall_r_depth": "Right wall: how far it reaches out from the glass plane (m); 0 = no wall",
+            "wall_r_height": "Right wall: height above the floor (m), e.g. 1.0 for a railing; 0 = higher than the windows",
+            "windows": "Windows for the preview: name, win_x (left glass edge), win_w (glass width), win_bottom, win_top (m)",
+        },
+    },
     "COLOR": {
         "title": "Color",
         "text": "Mixes a color from red, green and blue (0–255 each). Unwired channels are constants, set with the color mixer in the properties (picker, sliders, hex code); the block shows the color as a swatch, online the current one. Channels are clamped to 0–255 and rounded. RGB is ready for `light.turn_on` (via `OUT_DATA` or a Python block), HEX is the color as text (`#ff8000`). An invalid channel makes all outputs invalid.",

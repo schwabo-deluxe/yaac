@@ -7,6 +7,7 @@ from . import (  # noqa: F401
     color,
     compare,
     daytime,
+    facade,
     inout,
     logic,
     math,

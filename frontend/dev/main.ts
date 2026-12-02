@@ -100,7 +100,7 @@ api.blockTypes.set("smooth_limit", {
 });
 const panel = document.querySelector("yaac-panel") as YaacPanel;
 panel.api = api;
-panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES, language: params.get("lang") ?? navigator.language };
+panel.hass = { callWS: () => Promise.reject(new Error("dev page uses the mock api")), states: MOCK_STATES, language: params.get("lang") ?? navigator.language, config: { latitude: 48.14, longitude: 11.58 } };
 if (themeParam) panel.themeMode = themeParam;
 // like HA: "narrow" below 870 px (the sidebar becomes a drawer, the panel shows the menu button)
 const narrow = window.matchMedia("(max-width: 870px)");

@@ -82,6 +82,20 @@ export const dialogStyles = css`
   .mix-row .num { text-align: right; font-variant-numeric: tabular-nums; }
   .mix-row .help { margin: 0; white-space: nowrap; }
   .mix-row .err { grid-column: 2 / -1; margin-top: 0; }
+  /* balcony / facade (FACADE) */
+  .fac-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; margin-top: 10px; }
+  .fac-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .fac-field > label { font-size: 12px; font-weight: 550; }
+  .fac-field .unit { color: var(--yaac-muted); font-weight: 400; }
+  .fac-win { display: grid; grid-template-columns: minmax(5em, 1.4fr) repeat(4, minmax(3.6em, 1fr)) auto; gap: 4px 6px; align-items: center; }
+  .fac-win .hd { font-size: 11px; font-weight: 600; color: var(--yaac-muted); }
+  .fac-win input { min-width: 0; width: 100%; box-sizing: border-box; }
+  .fac-win .err { grid-column: 1 / -1; margin-top: 0; }
+  @media (max-width: 600px) {
+    .fac-win { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+    .fac-win .wname { grid-column: 1 / -1; }
+    .fac-win .hd.wname { display: none; }
+  }
   /* Python code block */
   .card.wide { width: min(760px, calc(100% - 32px)); position: relative; }
   .card.wide .body > * { flex-shrink: 0; }

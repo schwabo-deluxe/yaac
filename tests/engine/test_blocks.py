@@ -233,7 +233,7 @@ def test_area_connections_pass_the_value_through(kind: str) -> None:
 
 PURE = {
     "ABS", "ADD", "AND", "AREA_IN_BOOL", "AREA_IN_REAL", "AREA_OUT_BOOL", "AREA_OUT_REAL",
-    "ATAN2", "AVG", "B2R", "COLOR", "CONST", "CONST_BOOL", "CONST_DATA", "COS", "DEWPOINT", "DIV",
+    "ATAN2", "AVG", "B2R", "COLOR", "CONST", "CONST_BOOL", "CONST_DATA", "FACADE", "COS", "DEWPOINT", "DIV",
     "EQ", "EXP", "FRAME", "GT", "HYPOT", "INTERP", "LIMIT", "LN", "LOG10", "LT", "MAX",
     "MIN", "MOD", "MUL", "NOT", "NOTE", "OR", "POW", "R2B", "RGBWW", "ROUND", "SCALE", "SEL",
     "SEL_DATA", "SIGN", "SIN", "SOLAR_TEMP", "SQRT", "SUB", "XOR",

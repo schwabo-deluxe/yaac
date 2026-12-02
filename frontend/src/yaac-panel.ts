@@ -55,6 +55,13 @@ import { adoptWebhookIds } from "./model/webhook";
 
 const mq = (q: string) => !!window.matchMedia?.(q).matches;
 
+/** Home Assistant location, null when it has none. */
+function siteOf(hass: Hass | undefined): { lat: number; lon: number } | null {
+  const lat = hass?.config?.latitude;
+  const lon = hass?.config?.longitude;
+  return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null;
+}
+
 interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
   connection?: { subscribeMessage<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void> | void> };
@@ -63,6 +70,8 @@ interface Hass {
   language?: string;
   locale?: { language?: string };
   dockedSidebar?: string;
+  /** Home Assistant location (sun preview of the balcony / facade block). */
+  config?: { latitude?: number; longitude?: number };
   /** Absolute URL of a path on the HA server (its external address when set). */
   hassUrl?(path?: string): string;
 }
@@ -1887,7 +1896,7 @@ export class YaacPanel extends LitElement {
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs}
+    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .site=${siteOf(this.hass)}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}

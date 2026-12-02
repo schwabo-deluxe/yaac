@@ -203,6 +203,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "z. B. die Daten einer Lichtszene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`).",
         "ports": {"value": "Ausgegebener Wert (JSON oder YAML)"},
     },
+    "FACADE": {
+        "title": "Balkon / Fassade",
+        "text": "Die Geometrie eines Balkons oder einer Fassade als ein DATA-Wert für die Jalousie-Vorlage: OUT an den Eingang `balcony` jeder Jalousie dieser Fassade verdrahten. Alle Längen in Metern; Bezugspunkt: die Innenseite der LINKEN Balkonwand (von innen nach draußen gesehen) in der Glasebene, auf dem Boden; x läuft nach rechts entlang der Fassade. Die Eigenschaften zeichnen sie (Draufsicht und Ansicht von innen) und zeigen die Sonne auf den Scheiben für ein Datum und eine Uhrzeit: den besonnten Teil jedes Fensters und seinen Anteil, berechnet wie der Ausgang `lit` der Vorlage. Jeder Jalousie-Baustein bekommt weiter seine eigene Scheibe als `win_x`, `win_w`, `win_bottom`, `win_top`; die Fenster hier sind für die Vorschau und die Dokumentation (sie sind als `windows` Teil von OUT).",
+        "ports": {
+            "OUT": "Die Geometrie: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (falls gesetzt) und windows",
+            "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; leer = jede Jalousie nimmt ihren eigenen Eingang facade_az",
+            "ovh_depth": "Balkondecke: Glasebene bis zur Vorderkante (m); 0 = keine Decke",
+            "ovh_height": "Balkondecke: Unterseite an der Vorderkante über dem Boden (m); 0 = an der Oberkante der Scheibe",
+            "wall_l_depth": "Linke Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
+            "wall_l_height": "Linke Wand: Höhe über dem Boden (m); 0 = höher als die Fenster",
+            "wall_r_x": "Rechte Wand: ihre Innenseite ab der Bezugsecke (m)",
+            "wall_r_depth": "Rechte Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
+            "wall_r_height": "Rechte Wand: Höhe über dem Boden (m), z. B. 1,0 für ein Geländer; 0 = höher als die Fenster",
+            "windows": "Fenster für die Vorschau: name, win_x (linke Glaskante), win_w (Glasbreite), win_bottom, win_top (m)",
+        },
+    },
     "COLOR": {
         "title": "Farbe",
         "text": "Mischt eine Farbe aus Rot, Grün und Blau (je 0–255). Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler, Schieberegler, Hex-Code); der Baustein zeigt die Farbe als Farbfeld, online die aktuelle. Die Kanäle werden auf 0–255 begrenzt und gerundet. RGB passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist die Farbe als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",

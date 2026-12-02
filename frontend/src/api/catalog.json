@@ -856,6 +856,107 @@
   "meta": {}
  },
  {
+  "type": "FACADE",
+  "category": "io",
+  "symbol": "FAC",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "Balcony / facade geometry as DATA for the blind template: ceiling, side walls, optional",
+  "title": "Balcony / facade",
+  "desc": "The geometry of a balcony or facade as one DATA value for the blind template: wire OUT to the `balcony` input of every blind of this facade. All lengths in metres; reference point: the inner face of the LEFT balcony wall (seen from inside looking out) at the glass plane, on the floor; x runs to the right along the facade. The properties draw it (top view and front view) and preview the sun on the glass for a date and time: the lit part of each window and its share, computed like the template's `lit` output. Each blind block still gets its own glass as `win_x`, `win_w`, `win_bottom`, `win_top`; the windows listed here are for the preview and the documentation (they are part of OUT as `windows`).",
+  "port_desc": {
+   "OUT": "The geometry: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (if set) and windows",
+   "facade_az": "The facade faces azimuth (°), e.g. 180 = south; empty = each blind uses its own facade_az input",
+   "ovh_depth": "Balcony ceiling: glass plane to its front edge (m); 0 = no ceiling",
+   "ovh_height": "Balcony ceiling: underside at the front edge above the floor (m); 0 = at the top of the glass",
+   "wall_l_depth": "Left wall: how far it reaches out from the glass plane (m); 0 = no wall",
+   "wall_l_height": "Left wall: height above the floor (m); 0 = higher than the windows",
+   "wall_r_x": "Right wall: its inner face from the reference corner (m)",
+   "wall_r_depth": "Right wall: how far it reaches out from the glass plane (m); 0 = no wall",
+   "wall_r_height": "Right wall: height above the floor (m), e.g. 1.0 for a railing; 0 = higher than the windows",
+   "windows": "Windows for the preview: name, win_x (left glass edge), win_w (glass width), win_bottom, win_top (m)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Balkon / Fassade",
+    "desc": "Die Geometrie eines Balkons oder einer Fassade als ein DATA-Wert für die Jalousie-Vorlage: OUT an den Eingang `balcony` jeder Jalousie dieser Fassade verdrahten. Alle Längen in Metern; Bezugspunkt: die Innenseite der LINKEN Balkonwand (von innen nach draußen gesehen) in der Glasebene, auf dem Boden; x läuft nach rechts entlang der Fassade. Die Eigenschaften zeichnen sie (Draufsicht und Ansicht von innen) und zeigen die Sonne auf den Scheiben für ein Datum und eine Uhrzeit: den besonnten Teil jedes Fensters und seinen Anteil, berechnet wie der Ausgang `lit` der Vorlage. Jeder Jalousie-Baustein bekommt weiter seine eigene Scheibe als `win_x`, `win_w`, `win_bottom`, `win_top`; die Fenster hier sind für die Vorschau und die Dokumentation (sie sind als `windows` Teil von OUT).",
+    "port_desc": {
+     "OUT": "Die Geometrie: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (falls gesetzt) und windows",
+     "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; leer = jede Jalousie nimmt ihren eigenen Eingang facade_az",
+     "ovh_depth": "Balkondecke: Glasebene bis zur Vorderkante (m); 0 = keine Decke",
+     "ovh_height": "Balkondecke: Unterseite an der Vorderkante über dem Boden (m); 0 = an der Oberkante der Scheibe",
+     "wall_l_depth": "Linke Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
+     "wall_l_height": "Linke Wand: Höhe über dem Boden (m); 0 = höher als die Fenster",
+     "wall_r_x": "Rechte Wand: ihre Innenseite ab der Bezugsecke (m)",
+     "wall_r_depth": "Rechte Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
+     "wall_r_height": "Rechte Wand: Höhe über dem Boden (m), z. B. 1,0 für ein Geländer; 0 = höher als die Fenster",
+     "windows": "Fenster für die Vorschau: name, win_x (linke Glaskante), win_w (Glasbreite), win_bottom, win_top (m)"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "facade_az": null,
+   "ovh_depth": 0.0,
+   "ovh_height": 0.0,
+   "wall_l_depth": 0.0,
+   "wall_l_height": 0.0,
+   "wall_r_x": 0.0,
+   "wall_r_depth": 0.0,
+   "wall_r_height": 0.0,
+   "windows": []
+  },
+  "input_defaults": {},
+  "meta": {
+   "facade_az": {
+    "unit": "°",
+    "min": 0,
+    "max": 360
+   },
+   "ovh_depth": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "ovh_height": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "wall_l_depth": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "wall_l_height": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "wall_r_x": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "wall_r_depth": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "wall_r_height": {
+    "unit": "m",
+    "min": 0,
+    "max": 100
+   },
+   "windows": {
+    "kind": "json"
+   }
+  }
+ },
+ {
   "type": "FORECAST",
   "category": "io",
   "symbol": "FC",
@@ -863,7 +964,7 @@
   "retain": false,
   "doc": "Mean/median/min/max of hourly values: ``hours_back`` from history plus",
   "title": "Weather forecast",
-  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
+  "desc": "Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
   "port_desc": {
    "OUT": "Result including the solar correction (holds the last value when fetching fails)",
    "BASE": "Result without the solar correction (forecast only)",
@@ -876,7 +977,7 @@
    "hours_back": "Hours back, 0 = none (both 0 = current value)",
    "hours_ahead": "Hours ahead, 0 = none",
    "function": "mean, median, min or max",
-   "refresh_min": "Refresh interval in minutes",
+   "refresh_min": "Fetch interval in minutes, on the clock (15 = :00, :15, …)",
    "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
    "solar_factor": "Solar correction in K per W/m², added to every forecast hour (0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay uncorrected",
    "attribute": "Forecast attribute of a sensor: data (DWD), detailedHourly or detailedForecast (Solcast), wh_period or watts (Open-Meteo Solar Forecast); empty = first one present",
@@ -885,7 +986,7 @@
   "i18n": {
    "de": {
     "title": "Wetter-Vorhersage",
-    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+    "desc": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD (Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast (wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
     "port_desc": {
      "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn der Abruf fehlschlägt)",
      "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
@@ -898,7 +999,7 @@
      "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
      "hours_ahead": "Stunden voraus, 0 = keine",
      "function": "mean = Mittelwert, median = Median, min, max",
-     "refresh_min": "Abrufintervall in Minuten",
+     "refresh_min": "Abrufintervall in Minuten, zur vollen Uhrzeit (15 = :00, :15, …)",
      "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
      "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden bleiben unkorrigiert",
      "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); leer = das erste vorhandene",
@@ -979,7 +1080,7 @@
    "refresh_min": {
     "unit": "min",
     "min": 1,
-    "desc": "fetch interval"
+    "desc": "fetch interval, on the clock"
    },
    "solar_field": {
     "suggest": [

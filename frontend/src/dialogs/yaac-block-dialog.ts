@@ -5,7 +5,7 @@ import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
-import { fieldApplies, formatValue, paramFields, parseField, type ParamField } from "../model/params";
+import { fieldApplies, formatValue, paramFields, parseField, parseNumber, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
 import { dataText, loadYaml } from "../model/data-text";
 import { isInstance } from "../model/block-types";
@@ -71,6 +71,8 @@ import "./yaac-code-editor";
 import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
+import "../widgets/yaac-facade-view";
+import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
 
@@ -128,6 +130,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** Code blocks: integration options and the server check (``yaac/code/check``). */
   @property({ attribute: false }) codePolicy: CodePolicyInfo | null = null;
   @property({ attribute: false }) codeCheck?: (params: Record<string, Value>) => Promise<{ errors: string[] }>;
+  /** Home Assistant location (FACADE sun preview); null = unknown. */
+  @property({ attribute: false }) site: { lat: number; lon: number } | null = null;
 
   @state() private code = "";
   @state() private ports: Ports = { in: [], out: [] };
@@ -148,6 +152,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private copied = false;
   /** Help view ("?"): inputs, outputs and parameters with their descriptions. */
   @state() private help = false;
+  /** FACADE: window cells while they are typed (``<row>:<key>`` -> text). */
+  @state() private winDraft: Record<string, string> = {};
   private fields: ParamField[] = [];
 
   static styles = [dialogStyles, helpStyles];
@@ -546,6 +552,79 @@ export class YaacBlockDialog extends YaacDialogBase {
       </div>`;
   }
 
+  // -- Balcony / facade -------------------------------------------------------------
+
+  /** FACADE windows as typed (the raw ``windows`` text; unparseable = none). */
+  private facadeWindows(): FacadeWindow[] {
+    return parseWindows(String(this.raw.windows ?? "")) ?? [];
+  }
+
+  private setWindows(list: FacadeWindow[], draft: Record<string, string> = {}): void {
+    this.winDraft = draft;
+    this.set("windows", windowsText(list));
+  }
+
+  /** One window cell typed: kept as text, the window takes the number when it parses. */
+  private typeWindowCell(list: FacadeWindow[], i: number, key: WindowKey | "name", text: string): void {
+    const next = list.map((w) => ({ ...w }));
+    if (key === "name") next[i].name = text;
+    else {
+      const n = parseNumber(text);
+      if (n !== null) next[i][key] = n;
+    }
+    this.setWindows(next, key === "name" ? this.winDraft : { ...this.winDraft, [`${i}:${key}`]: text });
+  }
+
+  /** FACADE: a window cell does not parse or a window is not valid (Apply is disabled). */
+  private facadeProblems(): boolean {
+    if (Object.values(this.winDraft).some((v) => parseNumber(v) === null || parseNumber(v)! < 0)) return true;
+    return this.facadeWindows().some((w) => windowProblems(w).length > 0);
+  }
+
+  /** FACADE: drawing with sun preview, the measurements and the window list. */
+  private renderFacade(err: Map<string, string | undefined>) {
+    const list = this.facadeWindows();
+    const badList = parseWindows(String(this.raw.windows ?? "")) === null;
+    const byKey = new Map(this.fields.map((f) => [f.key, f]));
+    const field = (key: string) => {
+      const f = byKey.get(key);
+      if (!f) return nothing;
+      const e = err.get(key);
+      return html`<div class="fac-field">
+        <label title=${f.desc}>${key}${f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing}</label>
+        ${this.renderInput(f, e)}
+        ${e ? html`<div class="err">${e}</div>` : nothing}
+      </div>`;
+    };
+    const cell = (i: number, w: FacadeWindow, key: WindowKey) => {
+      const draft = this.winDraft[`${i}:${key}`];
+      const bad = draft !== undefined && (parseNumber(draft) === null || parseNumber(draft)! < 0);
+      return html`<input type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad ? "bad" : ""}
+        aria-label="${w.name || `#${i + 1}`} ${key}" .value=${draft ?? String(w[key])}
+        @input=${(ev: Event) => this.typeWindowCell(list, i, key, (ev.target as HTMLInputElement).value)} />`;
+    };
+    return html`<h3>${t("Balcony / facade")}</h3>
+      <yaac-facade-view .geo=${geometryFromRaw(this.raw)} .windows=${list} .lat=${this.site?.lat ?? null} .lon=${this.site?.lon ?? null}></yaac-facade-view>
+      <div class="help">${t("All lengths in metres. Reference point (red dot): the inner face of the left wall at the glass, on the floor, seen from inside looking out; x runs to the right. Depth 0 = no wall or ceiling, wall height 0 = higher than the windows.")}</div>
+      <div class="fac-fields">${["facade_az", ...GEOMETRY].map(field)}</div>
+      <h3>${t("Windows")}</h3>
+      <div class="fac-win">
+        <span class="hd wname">${t("Name")}</span>${WINDOW_KEYS.map((k) => html`<span class="hd">${k} [m]</span>`)}<span></span>
+        ${list.map((w, i) => {
+          const probs = windowProblems(w);
+          return html`<input class="wname" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" maxlength="40" .value=${w.name}
+              aria-label=${t("Name")} placeholder=${`#${i + 1}`} @input=${(ev: Event) => this.typeWindowCell(list, i, "name", (ev.target as HTMLInputElement).value)} />
+            ${WINDOW_KEYS.map((k) => cell(i, w, k))}
+            <button type="button" title=${t("Delete window")} aria-label=${t("Delete window")} @click=${() => this.setWindows(list.filter((_, j) => j !== i))}>✕</button>
+            ${probs.length ? html`<div class="err">${probs.includes("top") ? t("win_top must be above win_bottom") : t("Lengths must be numbers ≥ 0")}</div>` : nothing}`;
+        })}
+      </div>
+      ${badList ? html`<div class="err">${t("Not valid JSON or YAML")}</div>` : nothing}
+      <button type="button" class="port-add" ?disabled=${list.length >= 20}
+        @click=${() => this.setWindows([...list, nextWindow(list, `${t("window")} ${list.length + 1}`)])}>+ ${t("Window")}</button>
+      <div class="help">${t("The windows are for the drawing and the preview; each blind block keeps its own win_x, win_w, win_bottom and win_top.")}</div>`;
+  }
+
   private warning(): string | null {
     return this.entry.type === "FORECAST" ? forecastWarning(this.states, this.raw) : null;
   }
@@ -558,9 +637,9 @@ export class YaacBlockDialog extends YaacDialogBase {
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
     const wired = this.wiredNow();
-    const invalid = !!idErr || this.codeProblems() || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
+    const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -576,7 +655,8 @@ export class YaacBlockDialog extends YaacDialogBase {
             : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
-          ${params.length ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${params.length && e.type !== FACADE ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}
           ${inputs.length && !mixSpec(e.type) ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}
