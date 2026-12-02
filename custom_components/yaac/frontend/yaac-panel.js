@@ -11149,7 +11149,7 @@ const Vg = It`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, Kg = "0.20.0";
+`, Kg = "0.21.0";
 var qg = Object.defineProperty, nt = (s, t, e, n) => {
   for (var i = void 0, o = s.length - 1, a; o >= 0; o--)
     (a = s[o]) && (i = a(t, e, i) || i);
