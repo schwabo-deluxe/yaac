@@ -4480,7 +4480,7 @@ function Ec(s) {
 function ku(s) {
   return !!(s != null && s.some(([, t]) => typeof t == "boolean")) && s.every(([, t]) => t === null || typeof t == "boolean");
 }
-const Wo = /^(IN_|REF_IN|FORECAST|NET_(MQTT_IN|UDP_IN|WEBHOOK|SSE|HTTP_POLL|MODBUS_READ)$)/, Su = /^(OUT_|NET_(?!(MQTT_IN|UDP_IN|WEBHOOK|SSE|HTTP_POLL|MODBUS_READ)$))/, Mu = 6;
+const Wo = /^(IN_|REF_IN|FORECAST|PRICES$|NET_(MQTT_IN|UDP_IN|WEBHOOK|SSE|HTTP_POLL|MODBUS_READ)$)/, Su = /^(OUT_|NET_(?!(MQTT_IN|UDP_IN|WEBHOOK|SSE|HTTP_POLL|MODBUS_READ)$))/, Mu = 6;
 function Eu(s, t) {
   const e = [];
   for (const n of s.blocks)
@@ -4578,10 +4578,10 @@ function Du(s, t) {
   const e = [];
   for (const i of s.blocks) {
     if (!Wo.test(i.type)) continue;
-    const o = (n = t.get(i.type)) == null ? void 0 : n.outputs.OUT;
-    if (!o || !Ai(o).length) continue;
-    const a = i.params.entity_id ?? i.params.name ?? "";
-    e.push({ id: i.id, type: o, source: typeof a == "string" ? a : "" });
+    const o = (n = t.get(i.type)) == null ? void 0 : n.outputs, a = (o == null ? void 0 : o.OUT) ?? (o == null ? void 0 : o.NOW);
+    if (!a || !Ai(a).length) continue;
+    const r = i.params.entity_id ?? i.params.name ?? "";
+    e.push({ id: i.id, type: a, source: typeof r == "string" ? r : "" });
   }
   return e;
 }
@@ -8923,7 +8923,7 @@ function Dm(s, t, e, n) {
   });
   return { block: { id: s.id, type: r.type, x: s.x, y: s.y, params: {} }, entry: r };
 }
-const Lm = /^(IN_|OUT_|REF_|NET_)|^FORECAST$/, Rc = /^[A-Za-z0-9_]+$/, Dr = 2 * A, Dc = (s) => Qe.test(s.type) || tn.test(s.type), So = (s, t) => s.y - t.y || s.x - t.x;
+const Lm = /^(IN_|OUT_|REF_|NET_)|^(FORECAST|PRICES)$/, Rc = /^[A-Za-z0-9_]+$/, Dr = 2 * A, Dc = (s) => Qe.test(s.type) || tn.test(s.type), So = (s, t) => s.y - t.y || s.x - t.x;
 function Lr(s, t) {
   const e = s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "block", n = new Set(t);
   if (!n.has(e)) return e;
