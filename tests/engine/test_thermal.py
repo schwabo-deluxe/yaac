@@ -178,3 +178,80 @@ def test_slot_energy_balance_heating_only() -> None:
     c = th.cop(m.hp, 5.0, th.flow_temp(m.hp, 5.0))
     assert r.e_wh == pytest.approx(r.q_room_wh / c)
     assert r.t_b == pytest.approx(21.0)
+
+
+def _reference_slot_step(
+    m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Drive
+) -> tuple[float, ...]:
+    """``slot_step`` written with the primitives (the version before ``prepare_slot``)."""
+    b, hp = m.b, m.hp
+    dt = d.dt_h
+    draw_w = d.draw_wh / dt if dt > 0 else 0.0
+    if action == LOCK:
+        t_w1 = th.dhw_step(hp, t_w, 0.0, draw_w, dt)
+        t_b1, u_f1 = th.building_step(b, t_b, u_f, d.t_out, d.sun, 0.0, dt)
+        return (t_b1, u_f1, t_w1, hp.p_standby_w * dt, 0.0, 0.0)
+    raised = action in (BOOST, FORCE)
+    if action == NORMAL:
+        tgt_w, tgt_b = hp.dhw_set - hp.dhw_hyst, d.t_set
+    else:
+        tgt_w = hp.dhw_set + (hp.force_dhw_k if action == FORCE else hp.boost_dhw_k)
+        tgt_b = d.t_set + hp.room_ofs_k
+    heater = hp.force_heater_w if action == FORCE else 0.0
+    cap_hp = th.q_max(hp, d.t_out) * dt
+    cap = cap_hp + heater * dt
+    q_w = 0.0
+    if hp.c_dhw_wh_k > 0:
+        t_w_free = th.dhw_step(hp, t_w, 0.0, draw_w, dt)
+        if t_w_free < tgt_w:
+            q_w = min(cap, (tgt_w - t_w_free) * hp.c_dhw_wh_k)
+    q_b = 0.0
+    if cap - q_w > 0:
+        u_need = th.heat_to_hold(b, t_b, d.t_out, d.sun, tgt_b, dt)
+        q_b = min(cap - q_w, u_need * b.q_nom_w * dt)
+    t_w1 = th.dhw_step(hp, t_w, q_w / dt, draw_w, dt) if hp.c_dhw_wh_k > 0 else t_w
+    t_b1, u_f1 = th.building_step(b, t_b, u_f, d.t_out, d.sun, q_b / (b.q_nom_w * dt), dt)
+    q_hp = q_w + q_b
+    q_heater = max(q_hp - cap_hp, 0.0)
+    q_comp = q_hp - q_heater
+    share_w = q_w / q_hp if q_hp > 0 else 0.0
+    if q_comp > 0:
+        cop_b = th.cop(hp, d.t_out, th.flow_temp(hp, d.t_out, boost=raised))
+        cop_w = th.cop(hp, d.t_out, max(t_w, t_w1) + 5.0)
+        e = q_comp * (share_w / cop_w + (1.0 - share_w) / cop_b)
+    else:
+        e = 0.0
+    run = min(q_comp / cap_hp, 1.0) if cap_hp > 0 else 0.0
+    e += q_heater + hp.p_aux_w * dt * run + hp.p_standby_w * dt * (1.0 - run)
+    return (t_b1, u_f1, t_w1, e, q_b, q_w)
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        {},
+        {"cop_mode": "curve", "cop_w35": "-7:2.9; 7:4.8", "cop_w55": "-7:2;7:3",
+         "force_heater_w": 3000},
+        {"dhw_l": 0},
+        {"dhw_loss_wk": 0, "defrost_pct": 0},
+    ],
+)  # fmt: skip
+def test_prepared_slot_matches_the_primitives(cfg: dict[str, object]) -> None:
+    """S15: ``prepare_slot`` + ``Slot.step`` (and ``slot_step``) give the same slot as the
+    building/tank/COP primitives, for every SG state, with and without floor lag and tank."""
+    import random
+
+    rnd = random.Random(5)
+    for b in (Building(100.0, 40.0), Building(60.0, 30.0, tau_floor_h=6.0)):
+        m = Model(b, th.heat_pump_from(cfg))
+        for _ in range(200):
+            a = rnd.choice((LOCK, NORMAL, BOOST, FORCE))
+            dt = rnd.choice((0.25, 1.0))
+            d = Drive(dt, rnd.uniform(-15, 20), rnd.uniform(0, 800), rnd.uniform(18, 23),
+                      rnd.uniform(0, 2000))  # fmt: skip
+            s = (rnd.uniform(15, 25), rnd.uniform(0, 1), rnd.uniform(10, 65))
+            want = _reference_slot_step(m, *s, a, d)
+            r = th.prepare_slot(m, a, d).step(*s)
+            got = (r.t_b, r.u_f, r.t_w, r.e_wh, r.q_room_wh, r.q_dhw_wh)
+            assert got == pytest.approx(want, rel=1e-12, abs=1e-9)
+            assert th.slot_step(m, *s, a, d) == r

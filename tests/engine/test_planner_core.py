@@ -266,6 +266,76 @@ def test_dp_benchmark_two_states_sixty_stages() -> None:
     assert took < 5.0
 
 
+def test_dp_benchmark_real_heat_pump_step() -> None:
+    """S15: the real slot model (``thermal.prepare_slot`` once per stage and action), room 21 ×
+    tank 9 nodes, 4 SG states, 60 stages. Dev PC about 50 ms (was 140 ms with ``slot_step``
+    per transition); checked loosely."""
+    from custom_components.yaac.engine import thermal as th
+
+    st = sl.stages(T0)
+    m = th.Model(th.Building(100.0, 40.0), th.HeatPump())
+    rooms = [18 + i * 0.25 for i in range(21)]
+    tanks = [38 + i * 3 for i in range(9)]
+    prices = [0.30 + 0.10 * math.sin(k / 5) for k in range(len(st))]
+    pre = [
+        [th.prepare_slot(m, a + 1, th.Drive(st.hours(k), 2.0, 0.0, 21.0, 250.0 * st.hours(k)))
+         for a in range(4)]
+        for k in range(len(st))
+    ]  # fmt: skip
+
+    def step(k: int, x: tuple[float, ...], a: int) -> tuple[tuple[float, ...], float]:
+        r = pre[k][a].run(x[0], 0.0, x[1])
+        return (r[0], r[2]), r[3] / 1000 * prices[k]
+
+    def terminal(x: tuple[float, ...]) -> float:
+        return 50.0 * max(20.5 - x[0], 0.0) + 5.0 * max(42.0 - x[1], 0.0)
+
+    t = time.perf_counter()
+    pol = dp.solve(len(st), [rooms, tanks], 4, step, terminal, switch_cost=0.01)
+    path = dp.forward(pol, (21.0, 48.0), mode0=1)
+    took = time.perf_counter() - t
+    print(f"dp heat pump 60 stages x 189 nodes x 4 SG states: {took * 1000:.0f} ms")
+    assert pol.transitions == len(st) * 189 * 4
+    assert path.feasible and len(path.actions) == len(st)
+    assert took < 2.0
+
+
+def _choose_naive(
+    q: list[list[float]], actions: int, modes: int, sc: float
+) -> tuple[list[list[float]], list[list[int]]]:
+    vk, bk = [], []
+    for m in range(modes):
+        vm, bm = [], []
+        for n in range(len(q[0])):
+            b, bv = -1, math.inf
+            for a in range(actions):
+                c = q[a][n] + (sc if modes > 1 and a != m else 0.0)
+                if c < bv:
+                    b, bv = a, c
+            vm.append(bv)
+            bm.append(b)
+        vk.append(vm)
+        bk.append(bm)
+    return vk, bk
+
+
+def test_dp_choose_matches_the_naive_mode_loop() -> None:
+    """S15: best/second-best per node gives the same values and actions (ties: lowest index,
+    nothing feasible: -1) as trying every action for every mode."""
+    import random
+
+    rnd = random.Random(3)
+    for _ in range(500):
+        actions = rnd.randint(1, 5)
+        n = rnd.randint(1, 6)
+        sc = rnd.choice((0.0, 1.0, 2.0))
+        modes = actions if sc else 1
+        pool = (math.inf, 0.0, 1.0, 2.0, 3.0)
+        q = [[rnd.choice(pool) if rnd.random() < 0.6 else rnd.uniform(-2, 4) for _ in range(n)]
+             for _ in range(actions)]  # fmt: skip
+        assert dp._choose(q, n, actions, modes, sc) == _choose_naive(q, actions, modes, sc)
+
+
 # --- compute hook ----------------------------------------------------------------------------
 
 

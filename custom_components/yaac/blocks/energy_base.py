@@ -50,6 +50,29 @@ def round_to(v: float, step: float) -> float:
     return v + 0.0
 
 
+class CfgCache:
+    """``cfg_schemas.resolve(kind, value, {})`` for a block without own settings params (the
+    simulators), cached while the wired ``CFG`` value stays equal: they execute every step."""
+
+    __slots__ = ("_src", "_val", "kind")
+
+    def __init__(self, kind: str) -> None:
+        self.kind = kind
+        self._src: Any = None
+        self._val: dict[str, Any] | None = None
+
+    def changed(self, src: Any) -> bool:
+        """True when ``src`` differs from the value of the last ``get``."""
+        return self._val is None or src != self._src
+
+    def get(self, src: Any) -> dict[str, Any]:
+        """The effective settings (read-only: shared between executions)."""
+        if self._val is None or src != self._src:
+            self._val = cfg_schemas.resolve(self.kind, src, {})
+            self._src = src
+        return self._val
+
+
 class CfgBlock(Block):
     """Base of a block with a ``CFG`` input: settings of ``cfg_kind``, own param > CFG > default."""
 

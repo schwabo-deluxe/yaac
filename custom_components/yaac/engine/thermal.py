@@ -420,15 +420,149 @@ def slot_step(m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Driv
     (tank >= dhw_set - dhw_hyst, room >= t_set); boost and force charge towards the raised
     setpoints as far as the capacity of the slot allows, DHW first; force adds the electric heater.
     The building end state comes from ``building_step`` (floor lag included).
+
+    A planner calls this for every grid node of a stage: ``prepare_slot`` once per stage and
+    action, then ``Slot.step`` per node gives the same result without recomputing what does not
+    depend on the state (COP of the space heating, capacity, decay factors, draw).
     """
+    global _LAST_SLOT  # noqa: PLW0603 - a one-entry cache, replaced as a whole (thread-safe)
+    hit = _LAST_SLOT
+    if hit is not None and hit[0] is m and hit[1] == action and hit[2] == d:
+        slot = hit[3]
+    else:
+        slot = prepare_slot(m, action, d)
+        _LAST_SLOT = (m, action, d, slot)
+    return slot.step(t_b, u_f, t_w)
+
+
+#: the last ``prepare_slot`` of ``slot_step`` (callers iterate the nodes of one stage/action)
+_LAST_SLOT: tuple[Model, int, Drive, Slot] | None = None
+
+
+@dataclass(slots=True)
+class Slot:
+    """Everything of one slot and action that does not depend on the state (``prepare_slot``).
+    Treat as read-only (not frozen: a frozen dataclass is slow to build, one per stage and
+    action)."""
+
+    lock: bool
+    dt: float
+    # building (``building_step`` / ``heat_to_hold``)
+    t_out: float
+    ks_sun: float
+    k_0: float
+    k_h: float
+    q_nom: float
+    a_b: float  # exp(-dt / tau_h)
+    a_f: float  # exp(-dt / tau_floor_h); < 0 = no floor lag
+    # tank (``dhw_step``): 0 no tank, 1 no losses (linear), 2 with losses
+    tank: int
+    c_w: float
+    ua_w: float
+    a_w: float  # exp(-dt * ua / c)
+    draw_w: float
+    #: without heat: tank 2 = its equilibrium temperature, tank 1 = the change in the slot
+    w_free: float
+    # controllers and energy
+    tgt_w: float
+    tgt_b: float
+    cap_hp: float
+    cap: float
+    cop_b: float
+    #: curve: (c35, c55, cop_max, defrost); carnot: (eta, cop_max, defrost, t_out)
+    cop_w: tuple[float, ...]
+    curve: bool
+    p_aux: float
+    p_standby: float
+
+    def _tank(self, t_w: float, q_w: float) -> float:
+        if self.tank == 0:
+            return t_w
+        if self.tank == 1:
+            return t_w + (q_w - self.draw_w) * self.dt / self.c_w
+        t_eq = TANK_AMBIENT + (q_w - self.draw_w) / self.ua_w
+        return t_eq + (t_w - t_eq) * self.a_w
+
+    def _cop_w(self, t_flow: float) -> float:
+        p = self.cop_w
+        if self.curve:
+            c35, c55, cop_max, defrost = p
+            tf = min(max(t_flow, 25.0), 65.0)
+            raw = c35 + (c55 - c35) * (tf - 35.0) / 20.0
+            return max(min(raw, cop_max) * defrost, 1.0)
+        eta, cop_max, defrost, t_out = p
+        hot = t_flow + _HX_APPROACH_K + 273.15
+        lift = (t_flow + _HX_APPROACH_K) - (t_out - _HX_APPROACH_K)
+        raw = eta * hot / lift if lift > 1.0 else cop_max
+        return max(min(raw, cop_max) * defrost, 1.0)
+
+    def step(self, t_b: float, u_f: float, t_w: float) -> SlotResult:
+        """The slot from the state ``(t_b, u_f, t_w)`` (same result as ``slot_step``)."""
+        return SlotResult(*self.run(t_b, u_f, t_w))
+
+    def run(
+        self, t_b: float, u_f: float, t_w: float
+    ) -> tuple[float, float, float, float, float, float]:
+        """``step`` as a plain tuple ``(t_b, u_f, t_w, e_wh, q_room_wh, q_dhw_wh)`` (the
+        planner's inner loop; the building and tank steps are inlined)."""
+        dt = self.dt
+        tank = self.tank
+        if self.lock:
+            t_w1 = self._tank(t_w, 0.0)
+            u_f1 = 0.0 if self.a_f < 0 else u_f * self.a_f
+            t_eq = self.t_out + self.ks_sun + self.k_0 + self.k_h * u_f1
+            return (t_eq + (t_b - t_eq) * self.a_b, u_f1, t_w1, self.p_standby * dt, 0.0, 0.0)
+        cap = self.cap
+        q_w = 0.0
+        if tank:
+            w0 = self.w_free
+            t_w_free = w0 + (t_w - w0) * self.a_w if tank == 2 else t_w + w0
+            if t_w_free < self.tgt_w:
+                q_w = min(cap, (self.tgt_w - t_w_free) * self.c_w)
+        q_b = 0.0
+        if cap - q_w > 0:
+            a = self.a_b
+            t_eq = (self.tgt_b - a * t_b) / (1.0 - a)
+            u_need = (t_eq - self.t_out - self.ks_sun - self.k_0) / self.k_h
+            if u_need > 0.0:
+                q_b = min(cap - q_w, u_need * self.q_nom * dt)
+        if tank == 2:
+            t_eq = TANK_AMBIENT + (q_w / dt - self.draw_w) / self.ua_w
+            t_w1 = t_eq + (t_w - t_eq) * self.a_w
+        elif tank == 1:
+            t_w1 = t_w + (q_w / dt - self.draw_w) * dt / self.c_w
+        else:
+            t_w1 = t_w
+        u = q_b / (self.q_nom * dt)
+        u_f1 = u if self.a_f < 0 else u + (u_f - u) * self.a_f
+        t_eq = self.t_out + self.ks_sun + self.k_0 + self.k_h * u_f1
+        t_b1 = t_eq + (t_b - t_eq) * self.a_b
+
+        # electric energy: heater first covers what the compressor cannot (force only)
+        cap_hp = self.cap_hp
+        q_hp = q_w + q_b
+        q_heater = q_hp - cap_hp if q_hp > cap_hp else 0.0
+        q_comp = q_hp - q_heater
+        if q_comp > 0:
+            share_w = q_w / q_hp
+            if share_w > 0:
+                cop_w = self._cop_w((t_w if t_w > t_w1 else t_w1) + _DHW_APPROACH_K)
+                e = q_comp * (share_w / cop_w + (1.0 - share_w) / self.cop_b)
+            else:
+                e = q_comp * ((1.0 - share_w) / self.cop_b)
+        else:
+            e = 0.0
+        run = min(q_comp / cap_hp, 1.0) if cap_hp > 0 else 0.0
+        e += q_heater + self.p_aux * dt * run + self.p_standby * dt * (1.0 - run)
+        return t_b1, u_f1, t_w1, e, q_b, q_w
+
+
+def prepare_slot(m: Model, action: int, d: Drive) -> Slot:
+    """The state-independent part of ``slot_step`` for one slot and SG ``action``."""
     b, hp = m.b, m.hp
     dt = d.dt_h
     draw_w = d.draw_wh / dt if dt > 0 else 0.0
-    if action == LOCK:
-        t_w1 = dhw_step(hp, t_w, 0.0, draw_w, dt)
-        t_b1, u_f1 = building_step(b, t_b, u_f, d.t_out, d.sun, 0.0, dt)
-        return SlotResult(t_b1, u_f1, t_w1, hp.p_standby_w * dt, 0.0, 0.0)
-
+    lock = action == LOCK
     raised = action in (BOOST, FORCE)
     if action == NORMAL:
         tgt_w, tgt_b = hp.dhw_set - hp.dhw_hyst, d.t_set
@@ -437,31 +571,44 @@ def slot_step(m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Driv
         tgt_b = d.t_set + hp.room_ofs_k
     heater = hp.force_heater_w if action == FORCE else 0.0
     cap_hp = q_max(hp, d.t_out) * dt  # Wh of the compressor
-    cap = cap_hp + heater * dt
-
-    q_w = 0.0
-    if hp.c_dhw_wh_k > 0:
-        t_w_free = dhw_step(hp, t_w, 0.0, draw_w, dt)
-        if t_w_free < tgt_w:
-            q_w = min(cap, (tgt_w - t_w_free) * hp.c_dhw_wh_k)
-    q_b = 0.0
-    if cap - q_w > 0:
-        u_need = heat_to_hold(b, t_b, d.t_out, d.sun, tgt_b, dt)
-        q_b = min(cap - q_w, u_need * b.q_nom_w * dt)
-    t_w1 = dhw_step(hp, t_w, q_w / dt, draw_w, dt) if hp.c_dhw_wh_k > 0 else t_w
-    t_b1, u_f1 = building_step(b, t_b, u_f, d.t_out, d.sun, q_b / (b.q_nom_w * dt), dt)
-
-    # electric energy: heater first covers what the compressor cannot (force only)
-    q_hp = q_w + q_b
-    q_heater = max(q_hp - cap_hp, 0.0)
-    q_comp = q_hp - q_heater
-    share_w = q_w / q_hp if q_hp > 0 else 0.0
-    if q_comp > 0:
-        cop_b = cop(hp, d.t_out, flow_temp(hp, d.t_out, boost=raised))
-        cop_w = cop(hp, d.t_out, max(t_w, t_w1) + _DHW_APPROACH_K)
-        e = q_comp * (share_w / cop_w + (1.0 - share_w) / cop_b)
+    c_w, ua_w = hp.c_dhw_wh_k, hp.dhw_loss_wk
+    defrost = defrost_factor(hp, d.t_out)
+    curve = hp.cop_mode == "curve" and bool(hp.cop_w35)
+    cop_w: tuple[float, ...]
+    if curve:
+        c35 = _interp(hp.cop_w35, d.t_out)
+        cop_w = (c35, _interp(hp.cop_w55 or hp.cop_w35, d.t_out), hp.cop_max, defrost)
     else:
-        e = 0.0
-    run = min(q_comp / cap_hp, 1.0) if cap_hp > 0 else 0.0
-    e += q_heater + hp.p_aux_w * dt * run + hp.p_standby_w * dt * (1.0 - run)
-    return SlotResult(t_b1, u_f1, t_w1, e, q_b, q_w)
+        cop_w = (hp.eta, hp.cop_max, defrost, d.t_out)
+    return Slot(
+        lock=lock,
+        dt=dt,
+        t_out=d.t_out,
+        ks_sun=b.k_s * d.sun,
+        k_0=b.k_0,
+        k_h=b.k_h,
+        q_nom=b.q_nom_w,
+        a_b=math.exp(-dt / b.tau_h),
+        a_f=math.exp(-dt / b.tau_floor_h) if b.tau_floor_h > 0 else -1.0,
+        tank=0 if c_w <= 0 else 1 if ua_w <= 0 else 2,
+        c_w=c_w,
+        ua_w=ua_w,
+        a_w=math.exp(-dt * ua_w / c_w) if c_w > 0 and ua_w > 0 else 0.0,
+        draw_w=draw_w,
+        w_free=(
+            0.0
+            if c_w <= 0
+            else (0.0 - draw_w) * dt / c_w
+            if ua_w <= 0
+            else TANK_AMBIENT + (0.0 - draw_w) / ua_w
+        ),
+        tgt_w=tgt_w,
+        tgt_b=tgt_b,
+        cap_hp=cap_hp,
+        cap=cap_hp + heater * dt,
+        cop_b=1.0 if lock else cop(hp, d.t_out, flow_temp(hp, d.t_out, boost=raised)),
+        cop_w=cop_w,
+        curve=curve,
+        p_aux=hp.p_aux_w,
+        p_standby=hp.p_standby_w,
+    )

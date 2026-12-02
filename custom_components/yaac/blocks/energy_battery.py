@@ -14,11 +14,13 @@ from typing import Any, ClassVar
 
 from ..engine import battery as bm
 from ..engine.types import PortType
-from . import cfg_schemas
 from .base import Block, Inputs, Outputs, register
 from .cfg_devices import BATTERY
 from .daytime import _Daytime
-from .energy_base import CfgBlock, cfg_meta, cfg_params, num
+from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
+
+#: an idle battery (no power, none due) wakes only every this many steps
+IDLE_STEPS = 15
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -70,6 +72,8 @@ class BatSim(Block):
         self.e_out = 0.0
         #: residual, mode, P_SET, TARGET_SOC of the last execution (held until the next)
         self._inp: tuple[float, int, float | None, float | None] | None = None
+        self._cfg = CfgCache("battery")
+        self._bat: bm.Battery | None = None
 
     def _target(self, bat: bm.Battery, soc: float) -> float:
         assert self._inp is not None
@@ -97,8 +101,17 @@ class BatSim(Block):
             self.p_bat = bm.limit(bat, p1, self.soc, 0.0)
             done += h_s
 
+    def _idle(self, bat: bm.Battery, sim_s: float) -> bool:
+        """True when the battery stays at 0 W for ``sim_s`` with the inputs held: also after the
+        standby loss of that time (a full battery with surplus starts charging again)."""
+        soc = bm.soc_step(bat, self.soc, 0.0, sim_s / 3600.0)
+        return bm.limit(bat, self._target(bat, soc), soc, 0.0) == 0.0
+
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        bat = bm.battery_from(cfg_schemas.resolve("battery", inp.get("CFG"), {}))
+        src = inp.get("CFG")
+        if self._bat is None or self._cfg.changed(src):
+            self._bat = bm.battery_from(self._cfg.get(src))
+        bat = self._bat
         scale = max(float(self.p.get("time_scale") or 1.0), 0.01)
         step = max(float(self.p.get("step_s") or 60.0), 1.0)
         sim_dt = max(dt, 0.0) * scale
@@ -119,6 +132,8 @@ class BatSim(Block):
         wait = step / scale
         if abs(pt - self.p_bat) > 1.0 and tau > 0:
             wait = min(wait, max(tau / scale, 0.5))
+        elif pt == 0.0 and self.p_bat == 0.0 and self._idle(bat, IDLE_STEPS * step):
+            wait = IDLE_STEPS * step / scale  # an input change wakes it earlier
         self.schedule(wait)
         return {
             "SOC": round(self.soc, 2),

@@ -332,3 +332,78 @@ def test_mispel_flat_needs_pv_kwp_for_grid_charging() -> None:
     assert (s(r2, "MODE"), s(r2, "WHY")) == (2, "rule:negative_price")
     r3 = strat({"mispel": "flat", "pv_kwp": 9.5})
     assert (s(r3, "MODE"), s(r3, "WHY")) == (1, "rule:cheap_slot")
+
+
+def _count_runs(r: Rig, bid: str) -> list[int]:
+    blk = r.rt.blocks[bid]
+    runs = [0]
+    orig = blk.execute
+
+    def counted(inp: Any, dt: float) -> Any:
+        runs[0] += 1
+        return orig(inp, dt)
+
+    blk.execute = counted  # type: ignore[method-assign]
+    return runs
+
+
+def test_bat_sim_idle_sleeps_and_keeps_the_standby_loss() -> None:
+    """S16: an idle battery (0 W, nothing due) wakes every 15 steps, not every step; the SoC
+    still loses the standby power of the whole time."""
+    r = sim({"soc0": 50.0})
+    runs = _count_runs(r, "bat")
+    for _ in range(60):
+        r.clock.advance(60.0)
+    assert runs[0] <= 5
+    bat = bm.battery_from({})
+    soc = 50.0
+    for _ in range(60):
+        soc = bm.soc_step(bat, soc, 0.0, 60.0 / 3600.0)
+    assert b(r, "SOC") == pytest.approx(round(soc, 2), abs=0.011)
+    r.set(load=800.0)  # an input change wakes it at once
+    assert b(r, "P_BAT") == -800
+
+
+def test_bat_sim_full_with_surplus_keeps_stepping() -> None:
+    """S16: full battery with PV surplus is not idle: the standby loss makes room to charge."""
+    r = sim({"soc0": 100.0})
+    r.set(pv=3000.0)
+    runs = _count_runs(r, "bat")
+    for _ in range(30):
+        r.clock.advance(60.0)
+    assert runs[0] >= 25
+
+
+def test_simulators_resolve_settings_only_when_cfg_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S16: BAT_SIM, EV_SIM and HP_SIM resolve their settings once per CFG value, not per step."""
+    from custom_components.yaac.blocks import cfg_schemas
+
+    calls: list[str] = []
+    real = cfg_schemas.resolve
+
+    def counting(kind: str, src: Any, params: Any) -> Any:
+        calls.append(kind)
+        return real(kind, src, params)
+
+    monkeypatch.setattr(cfg_schemas, "resolve", counting)
+    p = plan(
+        [
+            ("pv", "IN_REAL"),
+            ("t", "IN_REAL"),
+            ("bc", "CFG", {"kind": "battery"}),
+            ("bat", "BAT_SIM", {"tau_s": 0}),
+            ("ev", "EV_SIM", {"home_program": ""}),
+            ("bld", "CFG", {"kind": "building", "preset": "medium"}),
+            ("hp", "HP_SIM", {}),
+        ],
+        ["pv.OUT>bat.PV", "bc.OUT>bat.CFG", "t.OUT>hp.T_OUT", "bld.OUT>hp.BUILDING"],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(pv=2000.0, t=2.0)
+    calls.clear()
+    for _ in range(30):
+        r.clock.advance(60.0)
+    assert calls == []

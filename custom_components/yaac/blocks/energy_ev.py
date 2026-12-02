@@ -14,11 +14,10 @@ from typing import Any, ClassVar
 from ..engine import calendar as cal
 from ..engine import ev
 from ..engine.types import PortType
-from . import cfg_schemas
 from .base import Inputs, Outputs, register
 from .cfg_devices import EV_CHARGER
 from .daytime import _Daytime, _err
-from .energy_base import CfgBlock, cfg_meta, cfg_params, num
+from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -465,6 +464,7 @@ class EvSim(_Daytime):
         #: target power and phases of the last execution (held until the next)
         self.p_target = 0.0
         self._inp: tuple[float, int, bool] = (0.0, 0, False)
+        self._cfg = CfgCache("ev_charger")
 
     def _car(self, c: dict[str, Any]) -> tuple[float, float]:
         return max(c["capacity_kwh"], 0.1), c["efficiency"]
@@ -507,7 +507,7 @@ class EvSim(_Daytime):
             done += h
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        c = cfg_schemas.resolve("ev_charger", inp.get("CFG"), {})
+        c = self._cfg.get(inp.get("CFG"))
         scale = max(float(self.p.get("time_scale") or 1.0), 0.01)
         step = max(float(self.p.get("step_s") or 60.0), 1.0)
         sim_dt = max(dt, 0.0) * scale

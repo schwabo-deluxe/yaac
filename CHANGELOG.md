@@ -71,6 +71,7 @@
   - `BAT_SIM`: `P_SET` is a magnitude: unwired (−1) = maximum, 0 = 0 W (was: 0 = maximum).
   - `FORECAST.SERIES`: an hour without data (a missing forecast entry, a gap in the history, a source whose first entry is the next hour) is `null` instead of shifting all later hours one hour early; `N` counts only hours with data. The backtest gives the forecast hours from the full hour like the live fetch (it started them at the refresh time).
   - Planner compute hook: a result handler that raises puts the block in status error instead of reaching the event loop; a job started before a plan stop never delivers after the restart; one job per block at a time, newer requests coalesce to the newest; failures are logged once per plan and block and re-armed after a success.
+  - Speed: the heat-pump DP (21×9 nodes, 4 SG states, 36 h) takes about 50 ms on a desktop PC (was 140 ms): `thermal.prepare_slot` computes the state-independent part of a slot once per stage and action, the DP picks the action per mode from the best and second-best action. `HP_SIM`, `BAT_SIM` and `EV_SIM` resolve their settings only when the `CFG` value changes; an idle `BAT_SIM` wakes every 15 steps instead of every step. A 24 h simulation: `HP_SIM` 48 ms (was 81), `BAT_SIM` 6 ms (was 18).
   - Settings blocks: a `CFG` of another kind no longer sets keys both kinds share (`hyst_w`, `on_delay_s` …); wiring one to an input of another kind is a plan error.
 
 ## [0.20.0] – 2026-12-01

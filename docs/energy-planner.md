@@ -12,7 +12,7 @@ Units: W, kWh, ct/kWh, epoch seconds. Grid power + = import, battery + = chargin
 | Source | Content |
 |---|---|
 | `PRICES.SERIES` | ct/kWh import, all-in, the step of the source (15 or 60 min), today and tomorrow when published |
-| `FORECAST.SERIES` | the forecast hours (step 3600), e.g. PV power W with `sum` over several arrays |
+| `FORECAST.SERIES` | the forecast hours (step 3600, `t0` = start of the current hour). The planner expects W (PV power, house load): use a forecast in W, or one in Wh per hour (same number). `sum` over several arrays adds them. An hour without data is `null`; later hours keep their time |
 | planner `USED` / `TAKEN` | W per 15 minutes, 36 h (144 values, about 1 KB) |
 
 ## Stage grid — `engine/slots.py`
@@ -71,6 +71,20 @@ The arguments `load`, `feed_in` and `cap_w` accept either a number or a series.
 
 **Commit:** `slots.commit(led, own_w)` returns `USED = TAKEN + own` as the emitted series.
 
+## Device settings
+
+The device kinds of the `CFG` block hold what a planner and its driver need about a device:
+`building`, `heat_pump`, `battery`, `ev_charger`, `sg_ready` and `stages` (multi-stage
+drive); see `docs/llm-plan-authoring.md`. A device block takes them on its `CFG` input (`HP_SIM`:
+`BUILDING` and `HP`); wiring a `CFG` of another kind is a plan error. A planner reads the same
+settings value as the device it plans for, so model and plant agree.
+
+**MiSpeL (battery):** the `battery` kind has the option `mispel` (`exclusive`,
+`delimitation`, `flat`). `BATTERY_STRATEGY` charges from the grid only where the option allows
+it: never with `exclusive`, with `delimitation`, and with `flat` only when `pv_kwp` is set. The
+accounting (flat: the yearly budget of 500 kWh per kWp; delimitation: the green/grey share of
+the stored energy) is not implemented yet and comes with the battery DP.
+
 ## Cascade
 
 Planners are wired in priority order:
@@ -121,9 +135,20 @@ path = dp.forward(pol, x0, mode0=None)
 **Receding horizon:** solve, apply `path.actions[0]`, and solve again at the next stage.
 
 **Cost and size:** the solver calls `step` `stages × nodes × actions` times
-(`pol.transitions`). For 60 stages × 21×9 nodes × 3 actions this takes about 35 ms on the dev
-PC. The test HA is 10–15× slower, so solve through `offload`. The tests bound
-`pol.transitions` instead of the wall-clock time.
+(`pol.transitions`); the tests bound that instead of the wall-clock time. With switching cost
+the choice per mode costs nothing extra (best and second-best action per node).
+
+| Problem (dev PC, 36 h = 60 stages) | Time |
+|---|---|
+| 1 state, 41 nodes, 4 actions | 6 ms |
+| 2 states 21×9, 3 actions, toy `step` | 25 ms |
+| heat pump: 21×9, 4 SG states, `thermal.slot_step` per transition | 100 ms |
+| heat pump: the same with `thermal.prepare_slot` per stage and action | 50 ms |
+
+The test HA is 10–15× slower, so solve through `offload`. A heat-pump planner builds
+`prepare_slot(model, action, drive)` once per stage and action (COP of the space heating,
+capacity, decay factors, draw) and calls `slot.run(t_b, u_f, t_w)` per node. In simulations
+and backtests the solve runs inline: re-plan per hour there, not per stage.
 
 ## Compute hook — long solves off the event loop
 
@@ -134,11 +159,14 @@ self.offload(fn, done)   # in Block.execute
 * `fn`: a pure function of an immutable snapshot (stages, ledger tuples, parameters). It must
   not touch the block, because it runs in an executor thread.
 * `done(result)`: runs on the event loop. It stores the result on the block. `None` means the
-  job raised; HassIO logs the exception once per block.
+  job raised; HassIO logs the exception once per plan and block until a job succeeds again.
+  If `done` itself raises, the block goes to status error.
+* One job per block runs at a time. Asking again while one runs queues the request; a newer
+  request replaces the queued one, so only the newest snapshot is solved next.
 * After `done`, the runtime executes the block again with the trigger `compute:<id>`, so its
   outputs follow.
-* If the plan stops or the block's sheet is switched off before the result arrives, the result
-  is dropped.
+* If the plan stops (also when it starts again before the job ends), the block is replaced or
+  its sheet is switched off before the result arrives, the result is dropped.
 
 Where `fn` runs:
 

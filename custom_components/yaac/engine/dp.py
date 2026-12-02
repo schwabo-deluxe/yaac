@@ -96,14 +96,55 @@ def _weights(grid: Sequence[float], x: float) -> tuple[int, int, float]:
 
 
 def _interp(grids: Sequence[Sequence[float]], v: Sequence[float], x: State) -> float:
-    i0, j0, w0 = _weights(grids[0], x[0])
     if len(grids) == 1:
-        return _mix(v[i0], v[j0], w0)
-    n1 = len(grids[1])
-    i1, j1, w1 = _weights(grids[1], x[1])
-    lo = _mix(v[i0 * n1 + i1], v[i0 * n1 + j1], w1)
-    hi = _mix(v[j0 * n1 + i1], v[j0 * n1 + j1], w1)
-    return _mix(lo, hi, w0)
+        return _interp1(grids[0], v, x)
+    return _interp2(grids[0], grids[1], v, x)
+
+
+def _interp1(g: Sequence[float], v: Sequence[float], x: State) -> float:
+    """``_interp`` for one grid (the inner loop of ``solve``: weights and mix inlined)."""
+    x0 = x[0]
+    if x0 <= g[0] or len(g) == 1:
+        return v[0]
+    if x0 >= g[-1]:
+        return v[-1]
+    j = bisect.bisect_right(g, x0)
+    i = j - 1
+    w = (x0 - g[i]) / (g[j] - g[i])
+    return v[i] if w <= 0.0 else (1.0 - w) * v[i] + w * v[j]
+
+
+def _interp2(g0: Sequence[float], g1: Sequence[float], v: Sequence[float], x: State) -> float:
+    """``_interp`` for two grids, bilinear (same result as ``_weights``/``_mix``)."""
+    a, b = x
+    n0, n1 = len(g0), len(g1)
+    if n0 == 1 or a <= g0[0]:
+        i0 = j0 = 0
+        w0 = 0.0
+    elif a >= g0[-1]:
+        i0 = j0 = n0 - 1
+        w0 = 0.0
+    else:
+        j0 = bisect.bisect_right(g0, a)
+        i0 = j0 - 1
+        w0 = (a - g0[i0]) / (g0[j0] - g0[i0])
+    if n1 == 1 or b <= g1[0]:
+        i1 = j1 = 0
+        w1 = 0.0
+    elif b >= g1[-1]:
+        i1 = j1 = n1 - 1
+        w1 = 0.0
+    else:
+        j1 = bisect.bisect_right(g1, b)
+        i1 = j1 - 1
+        w1 = (b - g1[i1]) / (g1[j1] - g1[i1])
+    r = i0 * n1
+    lo = v[r + i1] if w1 <= 0.0 else (1.0 - w1) * v[r + i1] + w1 * v[r + j1]
+    if w0 <= 0.0:
+        return lo
+    r = j0 * n1
+    hi = v[r + i1] if w1 <= 0.0 else (1.0 - w1) * v[r + i1] + w1 * v[r + j1]
+    return (1.0 - w0) * lo + w0 * hi
 
 
 def _mix(a: float, b: float, w: float) -> float:
@@ -138,6 +179,8 @@ def solve(
     values: list[list[list[float]]] = [[end] * modes]
     best: list[list[list[int]]] = []
     calls = 0
+    two = len(gs) == 2
+    g0, g1 = gs[0], gs[-1]
     for k in range(n_stages - 1, -1, -1):
         nxt = values[0]
         q: list[list[float]] = []
@@ -146,31 +189,64 @@ def solve(
                 q.append([INF] * len(pts))
                 continue
             v_next = nxt[a if modes > 1 else 0]
-            row = []
-            for x in pts:
-                x2, c = step(k, x, a)
-                calls += 1
-                row.append(INF if c == INF else c + _interp(gs, v_next, x2))
+            row: list[float] = []
+            put = row.append
+            if two:
+                for x in pts:
+                    x2, c = step(k, x, a)
+                    put(INF if c == INF else c + _interp2(g0, g1, v_next, x2))
+            else:
+                for x in pts:
+                    x2, c = step(k, x, a)
+                    put(INF if c == INF else c + _interp1(g0, v_next, x2))
+            calls += len(pts)
             q.append(row)
-        vk: list[list[float]] = []
-        bk: list[list[int]] = []
-        for m in range(modes):
-            vm, bm = [], []
-            for n in range(len(pts)):
-                b, bv = -1, INF
-                for a in range(actions):
-                    c = q[a][n]
-                    if modes > 1 and a != m:
-                        c += switch_cost
-                    if c < bv:
-                        b, bv = a, c
-                vm.append(bv)
-                bm.append(b)
-            vk.append(vm)
-            bk.append(bm)
+        vk, bk = _choose(q, len(pts), actions, modes, switch_cost)
         values.insert(0, vk)
         best.insert(0, bk)
     return Policy(gs, actions, modes, values, best, step, mask, float(switch_cost), calls)
+
+
+def _choose(
+    q: list[list[float]], n_pts: int, actions: int, modes: int, switch_cost: float
+) -> tuple[list[list[float]], list[list[int]]]:
+    """Per mode and node the best action (lowest index on ties, -1 = none feasible) and its
+    value. With modes, the best and second-best action per node decide every mode at once:
+    staying in mode ``m`` costs ``q[m]``, any other action its value plus ``switch_cost``."""
+    if modes == 1:
+        vm, bm = [], []
+        for n in range(n_pts):
+            b, bv = -1, INF
+            for a in range(actions):
+                c = q[a][n]
+                if c < bv:
+                    b, bv = a, c
+            vm.append(bv)
+            bm.append(b)
+        return [vm], [bm]
+    vk: list[list[float]] = [[] for _ in range(modes)]
+    bk: list[list[int]] = [[] for _ in range(modes)]
+    for n in range(n_pts):
+        b1, v1, b2, v2 = -1, INF, -1, INF
+        for a in range(actions):
+            c = q[a][n]
+            if c < v1:
+                b1, v1, b2, v2 = a, c, b1, v1
+            elif c < v2:
+                b2, v2 = a, c
+        for m in range(modes):
+            own = q[m][n]
+            ao, o = (b2, v2) if m == b1 else (b1, v1)
+            other = o + switch_cost
+            if own < other or (own == other and m < ao):
+                b, bv = m, own
+            else:
+                b, bv = ao, other
+            if bv == INF:
+                b = -1
+            vk[m].append(bv)
+            bk[m].append(b)
+    return vk, bk
 
 
 def forward(policy: Policy, x0: Sequence[float], mode0: int | None = None) -> Path:

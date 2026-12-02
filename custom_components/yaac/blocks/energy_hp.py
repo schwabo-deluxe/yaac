@@ -16,9 +16,8 @@ from ..engine import calendar as cal
 from ..engine import sg_rules, thermal
 from ..engine.hp_plant import Plant, PlantDrive
 from ..engine.types import PortType
-from . import cfg_schemas
 from .base import Block, Inputs, Outputs, register
-from .energy_base import num
+from .energy_base import CfgCache, num
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -105,6 +104,7 @@ class HpSim(Block):
         super().__init__(*args, **kwargs)
         self.plant: Plant | None = None
         self._key: Any = None
+        self._b_cfg, self._hp_cfg = CfgCache("building"), CfgCache("heat_pump")
         self._drive: PlantDrive | None = None
         self._t_prev: float | None = None
         self._err: str | None = None
@@ -126,8 +126,12 @@ class HpSim(Block):
             self._saved = {k: state[k] for k in STATE_KEYS if k in state}
 
     def _plant(self, inp: Inputs) -> Plant | None:
-        b_cfg = cfg_schemas.resolve("building", inp.get("BUILDING"), {})
-        hp_cfg = cfg_schemas.resolve("heat_pump", inp.get("HP"), {})
+        b_src, hp_src = inp.get("BUILDING"), inp.get("HP")
+        if self._key is not None and not (
+            self._b_cfg.changed(b_src) or self._hp_cfg.changed(hp_src)
+        ):
+            return self.plant  # same settings values as last time (every step)
+        b_cfg, hp_cfg = self._b_cfg.get(b_src), self._hp_cfg.get(hp_src)
         key = (sorted(b_cfg.items()), sorted(hp_cfg.items()))
         if key == self._key:
             return self.plant
