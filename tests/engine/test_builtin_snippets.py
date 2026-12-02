@@ -451,7 +451,7 @@ def blind_runtime(
         {**(scale or {}), **params}
     )
     if balcony is not None:
-        next(b for b in snip["blocks"] if b["id"] == "balcony")["params"]["value"] = balcony
+        next(b for b in snip["blocks"] if b["id"] == "balcony")["params"] = dict(balcony)
     rt = Runtime(
         as_plan(snip),
         clock,
