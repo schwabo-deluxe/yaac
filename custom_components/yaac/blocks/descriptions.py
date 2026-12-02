@@ -205,7 +205,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FACADE": {
         "title": "Balcony / facade",
-        "text": "The geometry of a balcony or facade as one DATA value for the blind template: wire OUT to the `balcony` input of every blind of this facade. All lengths in metres; reference point: the inner face of the LEFT balcony wall (seen from inside looking out) at the glass plane, on the floor; x runs to the right along the facade. The properties draw it (top view and front view) and preview the sun on the glass for a date and time: the lit part of each window and its share, computed like the template's `lit` output. Each blind block still gets its own glass as `win_x`, `win_w`, `win_bottom`, `win_top`; the windows listed here are for the preview and the documentation (they are part of OUT as `windows`).",
+        "text": "The geometry of a balcony or facade as one DATA value for the blind template: wire OUT to the `balcony` input of every blind of this facade. All lengths in metres; reference point: the inner face of the LEFT balcony wall (seen from inside looking out) at the glass plane, on the floor; x runs to the right along the facade. The properties draw it (top view and front view) and preview the sun on the glass for a date and time: the lit part of each window and its share, computed like the template's `lit` output. The windows are numbered in the order of the list (1 = first, shown in the table and the drawings): set a blind block's `window` input to that number and it takes its glass from here (they are part of OUT as `windows`); `window` 0 keeps the blind's own `win_x`, `win_w`, `win_bottom`, `win_top`. Removing or reordering windows renumbers the ones after it.",
         "ports": {
             "OUT": "The geometry: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (if set) and windows",
             "facade_az": "The facade faces azimuth (°), e.g. 180 = south; empty = each blind uses its own facade_az input",
@@ -216,7 +216,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wall_r_x": "Right wall: its inner face from the reference corner (m)",
             "wall_r_depth": "Right wall: how far it reaches out from the glass plane (m); 0 = no wall",
             "wall_r_height": "Right wall: height above the floor (m), e.g. 1.0 for a railing; 0 = higher than the windows",
-            "windows": "Windows for the preview: name, win_x (left glass edge), win_w (glass width), win_bottom, win_top (m)",
+            "windows": "Windows, numbered 1, 2, … in this order (the blinds' `window` input): name, win_x (left glass edge), win_w (glass width), win_bottom, win_top (m)",
         },
     },
     "COLOR": {

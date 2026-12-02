@@ -11,6 +11,7 @@ import {
   sunPosition,
   timeText,
   topViewDir,
+  windowLabel,
   windowProblems,
   windowsText,
   type FacadeWindow,
@@ -113,6 +114,12 @@ describe("facade editing", () => {
   it("a new window follows the last one", () => {
     expect(nextWindow([], "a")).toEqual({ name: "a", win_x: 0, win_w: 1, win_bottom: 0, win_top: 2 });
     expect(nextWindow([L], "b")).toEqual({ ...L, name: "b", win_x: 1.05 });
+  });
+
+  it("window labels: number (1 = first) and name", () => {
+    expect(windowLabel({ ...L, name: "left" }, 0)).toBe("1 left");
+    expect(windowLabel({ ...L, name: "  " }, 1)).toBe("2");
+    expect(windowLabel({ ...L, name: "" }, 4)).toBe("5");
   });
 
   it("window problems", () => {

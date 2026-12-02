@@ -752,6 +752,30 @@ def test_blind_auto_geometry_sunlit_share(berlin: None) -> None:
     assert rt.get_output("blind", "lit") == 0.0
 
 
+def test_blind_auto_window_number(berlin: None) -> None:
+    """Input window: the glass comes from that entry of the facade block's windows list (1 =
+    first), the same lit as with the explicit win_* constants; 0, out of range or no windows =
+    the block's own win_* constants."""
+    winter = at(2026, 12, 2, 12, 15)
+    railing = {"wall_l_depth": 1.5, "wall_l_height": 1.0}
+    other = {"name": "door", "win_x": 1.5, "win_w": 0.8, "win_bottom": 0.0, "win_top": 2.0}
+    wins = {**railing, "windows": [other, {"name": "window", **WINDOW}]}
+    no_win = {k: 0 for k in WINDOW}
+    explicit = blind_lit(winter, railing, -60).get_output("blind", "lit")
+    assert 0.5 < explicit < 0.8
+    assert blind_lit(winter, wins, -60, window=2, **no_win).get_output("blind", "lit") == explicit
+    first = blind_lit(winter, wins, -60, window=1, **no_win).get_output("blind", "lit")
+    assert first > explicit  # farther from the wall: a lower shadow
+    # a window number wins over the block's own constants
+    assert blind_lit(winter, wins, -60, window=2, win_x=3.0).get_output("blind", "lit") == explicit
+    # 0, out of range, no windows list: the constants (here WINDOW), as before
+    for prm in ({"window": 0}, {"window": 3}):
+        assert blind_lit(winter, wins, -60, **prm).get_output("blind", "lit") == explicit
+    assert blind_lit(winter, railing, -60, window=1).get_output("blind", "lit") == explicit
+    # out of range without constants: no window height = 1, as without geometry
+    assert blind_lit(winter, wins, -60, window=5, **no_win).get_output("blind", "lit") == 1.0
+
+
 def run_blind(rt: Runtime, clock: FakeClock, writes: dict[str, list[Any]], minutes: int) -> None:
     for _ in range(minutes):
         clock.advance(60)

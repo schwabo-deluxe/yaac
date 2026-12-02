@@ -72,7 +72,7 @@ import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
 import "../widgets/yaac-facade-view";
-import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
+import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowLabel, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
 
@@ -600,7 +600,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       const draft = this.winDraft[`${i}:${key}`];
       const bad = draft !== undefined && (parseNumber(draft) === null || parseNumber(draft)! < 0);
       return html`<input type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad ? "bad" : ""}
-        aria-label="${w.name || `#${i + 1}`} ${key}" .value=${draft ?? String(w[key])}
+        aria-label="${windowLabel(w, i)} ${key}" .value=${draft ?? String(w[key])}
         @input=${(ev: Event) => this.typeWindowCell(list, i, key, (ev.target as HTMLInputElement).value)} />`;
     };
     return html`<h3>${t("Balcony / facade")}</h3>
@@ -609,11 +609,12 @@ export class YaacBlockDialog extends YaacDialogBase {
       <div class="fac-fields">${["facade_az", ...GEOMETRY].map(field)}</div>
       <h3>${t("Windows")}</h3>
       <div class="fac-win">
-        <span class="hd wname">${t("Name")}</span>${WINDOW_KEYS.map((k) => html`<span class="hd">${k} [m]</span>`)}<span></span>
+        <span class="hd wnum" title=${t("Window number: the window input of the blind template")}>#</span><span class="hd wname">${t("Name")}</span>${WINDOW_KEYS.map((k) => html`<span class="hd">${k} [m]</span>`)}<span></span>
         ${list.map((w, i) => {
           const probs = windowProblems(w);
-          return html`<input class="wname" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" maxlength="40" .value=${w.name}
-              aria-label=${t("Name")} placeholder=${`#${i + 1}`} @input=${(ev: Event) => this.typeWindowCell(list, i, "name", (ev.target as HTMLInputElement).value)} />
+          return html`<span class="wnum" title=${t("Window number: the window input of the blind template")}>${i + 1}</span>
+            <input class="wname" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" maxlength="40" .value=${w.name}
+              aria-label=${t("Name of window {n}", { n: i + 1 })} @input=${(ev: Event) => this.typeWindowCell(list, i, "name", (ev.target as HTMLInputElement).value)} />
             ${WINDOW_KEYS.map((k) => cell(i, w, k))}
             <button type="button" title=${t("Delete window")} aria-label=${t("Delete window")} @click=${() => this.setWindows(list.filter((_, j) => j !== i))}>✕</button>
             ${probs.length ? html`<div class="err">${probs.includes("top") ? t("win_top must be above win_bottom") : t("Lengths must be numbers ≥ 0")}</div>` : nothing}`;
@@ -621,8 +622,8 @@ export class YaacBlockDialog extends YaacDialogBase {
       </div>
       ${badList ? html`<div class="err">${t("Not valid JSON or YAML")}</div>` : nothing}
       <button type="button" class="port-add" ?disabled=${list.length >= 20}
-        @click=${() => this.setWindows([...list, nextWindow(list, `${t("window")} ${list.length + 1}`)])}>+ ${t("Window")}</button>
-      <div class="help">${t("The windows are for the drawing and the preview; each blind block keeps its own win_x, win_w, win_bottom and win_top.")}</div>`;
+        @click=${() => this.setWindows([...list, nextWindow(list, "")])}>+ ${t("Window")}</button>
+      <div class="help">${t("Each window has a number (first column, 1 = first): set it as the window input of a blind block and the blind takes its glass from here (window 0 = the blind's own win_x, win_w, win_bottom, win_top). The order of the list is the number: removing or reordering windows renumbers the ones after it, so check the blinds' window inputs.")}</div>`;
   }
 
   private warning(): string | null {

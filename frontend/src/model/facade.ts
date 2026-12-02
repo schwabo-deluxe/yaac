@@ -156,6 +156,13 @@ export function geometryFromRaw(raw: Record<string, string | boolean>): Geometry
   return geo;
 }
 
+/** Label of window ``i`` (0-based) in the drawings and the preview: its number (1 = first, the
+ *  blind template's ``window`` input) and its name. */
+export function windowLabel(w: FacadeWindow, i: number): string {
+  const name = w.name.trim();
+  return name ? `${i + 1} ${name}` : String(i + 1);
+}
+
 /** A new window right of the last one (or at the reference corner). */
 export function nextWindow(list: FacadeWindow[], name: string): FacadeWindow {
   const last = list[list.length - 1];

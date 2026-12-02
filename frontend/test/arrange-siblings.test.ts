@@ -63,8 +63,8 @@ describe("arrange: siblings (blocks side by side sharing their sources)", () => 
     const { v, m, blocks, rect, bottom } = arranged();
     const { w, h } = extent(v.pos, blocks, m);
     expect(w).toBeLessThan(1000);
-    // the two Python blocks (51 inputs each) stacked set the height, the sources fit beside them;
+    // the two Python blocks (52 inputs each) stacked set the height, the sources fit beside them;
     // the rest is the note above them
-    expect(h - (bottom("blind_r") - rect("blind_l").y)).toBeLessThan(500);
+    expect(h - (bottom("blind_r") - rect("blind_l").y)).toBeLessThan(540);
   });
 });

@@ -205,7 +205,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FACADE": {
         "title": "Balkon / Fassade",
-        "text": "Die Geometrie eines Balkons oder einer Fassade als ein DATA-Wert für die Jalousie-Vorlage: OUT an den Eingang `balcony` jeder Jalousie dieser Fassade verdrahten. Alle Längen in Metern; Bezugspunkt: die Innenseite der LINKEN Balkonwand (von innen nach draußen gesehen) in der Glasebene, auf dem Boden; x läuft nach rechts entlang der Fassade. Die Eigenschaften zeichnen sie (Draufsicht und Ansicht von innen) und zeigen die Sonne auf den Scheiben für ein Datum und eine Uhrzeit: den besonnten Teil jedes Fensters und seinen Anteil, berechnet wie der Ausgang `lit` der Vorlage. Jeder Jalousie-Baustein bekommt weiter seine eigene Scheibe als `win_x`, `win_w`, `win_bottom`, `win_top`; die Fenster hier sind für die Vorschau und die Dokumentation (sie sind als `windows` Teil von OUT).",
+        "text": "Die Geometrie eines Balkons oder einer Fassade als ein DATA-Wert für die Jalousie-Vorlage: OUT an den Eingang `balcony` jeder Jalousie dieser Fassade verdrahten. Alle Längen in Metern; Bezugspunkt: die Innenseite der LINKEN Balkonwand (von innen nach draußen gesehen) in der Glasebene, auf dem Boden; x läuft nach rechts entlang der Fassade. Die Eigenschaften zeichnen sie (Draufsicht und Ansicht von innen) und zeigen die Sonne auf den Scheiben für ein Datum und eine Uhrzeit: den besonnten Teil jedes Fensters und seinen Anteil, berechnet wie der Ausgang `lit` der Vorlage. Die Fenster sind in der Reihenfolge der Liste nummeriert (1 = erstes, angezeigt in der Tabelle und den Zeichnungen): den Eingang `window` eines Jalousie-Bausteins auf diese Nummer setzen, dann nimmt er seine Scheibe von hier (sie sind als `windows` Teil von OUT); `window` 0 behält das eigene `win_x`, `win_w`, `win_bottom`, `win_top` der Jalousie. Entfernen oder Umsortieren nummeriert die folgenden Fenster neu.",
         "ports": {
             "OUT": "Die Geometrie: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (falls gesetzt) und windows",
             "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; leer = jede Jalousie nimmt ihren eigenen Eingang facade_az",
@@ -216,7 +216,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wall_r_x": "Rechte Wand: ihre Innenseite ab der Bezugsecke (m)",
             "wall_r_depth": "Rechte Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
             "wall_r_height": "Rechte Wand: Höhe über dem Boden (m), z. B. 1,0 für ein Geländer; 0 = höher als die Fenster",
-            "windows": "Fenster für die Vorschau: name, win_x (linke Glaskante), win_w (Glasbreite), win_bottom, win_top (m)",
+            "windows": "Fenster, in dieser Reihenfolge mit 1, 2, … nummeriert (Eingang `window` der Jalousien): name, win_x (linke Glaskante), win_w (Glasbreite), win_bottom, win_top (m)",
         },
     },
     "COLOR": {

@@ -780,12 +780,13 @@ export const DE: Record<string, string> = {
   "Side cut (outside right)": "Schnitt (außen rechts)",
   "Sun elevation {elev}°, azimuth {az}°": "Sonnenhöhe {elev}°, Azimut {az}°",
   "sunlit": "besonnt",
-  "The windows are for the drawing and the preview; each blind block keeps its own win_x, win_w, win_bottom and win_top.":
-    "Die Fenster sind für die Zeichnung und die Vorschau; jeder Jalousie-Baustein behält sein eigenes win_x, win_w, win_bottom und win_top.",
+  "Each window has a number (first column, 1 = first): set it as the window input of a blind block and the blind takes its glass from here (window 0 = the blind's own win_x, win_w, win_bottom, win_top). The order of the list is the number: removing or reordering windows renumbers the ones after it, so check the blinds' window inputs.":
+    "Jedes Fenster hat eine Nummer (erste Spalte, 1 = erstes): als Eingang window eines Jalousie-Bausteins gesetzt, nimmt die Jalousie ihre Scheibe von hier (window 0 = eigenes win_x, win_w, win_bottom, win_top der Jalousie). Die Reihenfolge der Liste ist die Nummer: Entfernen oder Umsortieren nummeriert die folgenden Fenster neu, dann die Eingänge window der Jalousien prüfen.",
+  "Name of window {n}": "Name von Fenster {n}",
   "Top view (outside up)": "Draufsicht (außen oben)",
   "View from inside": "Ansicht von innen",
   "win_top must be above win_bottom": "win_top muss über win_bottom liegen",
-  "window": "Fenster",
+  "Window number: the window input of the blind template": "Fensternummer: der Eingang window der Jalousie-Vorlage",
   "Window": "Fenster",
   "Windows": "Fenster",
 };

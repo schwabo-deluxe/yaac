@@ -19,6 +19,7 @@ import {
   sunPosition,
   timeText,
   topViewDir,
+  windowLabel,
   type FacadeWindow,
   type Geometry,
   type Sunlit,
@@ -133,7 +134,7 @@ export class YaacFacadeView extends LitElement {
       <div class="chips">
         ${this.windows.length
           ? this.windows.map(
-              (w, i) => html`<span class="chip ${lit[i].lit > 0 ? "sunny" : ""}">${w.name || `#${i + 1}`}: <b>${pct(lit[i].lit)}</b> ${t("sunlit")}</span>`,
+              (w, i) => html`<span class="chip ${lit[i].lit > 0 ? "sunny" : ""}">${windowLabel(w, i)}: <b>${pct(lit[i].lit)}</b> ${t("sunlit")}</span>`,
             )
           : html`<span class="readout">${t("Add windows to see the sunlit share of the glass.")}</span>`}
       </div>
@@ -191,7 +192,7 @@ export class YaacFacadeView extends LitElement {
         const b = X(w.win_x + w.win_w);
         return svg`<line class="glass-top" x1=${a + 1} y1=${Y(0)} x2=${b - 1} y2=${Y(0)} />
           ${lit[i].lit > 0 ? svg`<line class="glass-top" style="stroke:#facc15" x1=${a + 1} y1=${Y(0)} x2=${a + 1 + (b - a - 2) * lit[i].lit} y2=${Y(0)} />` : nothing}
-          <text class="lbl mid" x=${(a + b) / 2} y=${Y(0) + 14}>${w.name || `#${i + 1}`}</text>`;
+          <text class="lbl mid" x=${(a + b) / 2} y=${Y(0) + 14}>${windowLabel(w, i)}</text>`;
       })}
       <circle cx=${X(0)} cy=${Y(0)} r="3" fill="var(--yaac-error)" />
       <g class="compass">
@@ -243,7 +244,7 @@ export class YaacFacadeView extends LitElement {
             const tp = Math.min(st.top, w.win_top);
             return tp > b ? svg`<rect class="lit" x=${X(st.x0)} y=${Y(tp)} width=${(st.x1 - st.x0) * s + 0.4} height=${(tp - b) * s} />` : nothing;
           })}
-          <text class="lbl strong mid" x=${X(w.win_x + w.win_w / 2)} y=${Y(w.win_top) + 12}>${w.name || `#${i + 1}`}</text>
+          <text class="lbl strong mid" x=${X(w.win_x + w.win_w / 2)} y=${Y(w.win_top) + 12}>${windowLabel(w, i)}</text>
           <text class="lbl strong mid" x=${X(w.win_x + w.win_w / 2)} y=${Y(w.win_bottom) - 6}>${pct(lit[i].lit)}</text>`;
       })}
       <line class="floor" x1=${X(x0)} y1=${Y(0)} x2=${X(x1)} y2=${Y(0)} />
