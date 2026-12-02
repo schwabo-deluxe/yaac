@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.21.0] – 2026-12-02
+
 ### Added
 - `ROUND`: input `HYST` (default 0 = unchanged). The last value is kept until IN is more than STEP/2 + HYST away from it, so a setpoint hovering around a rounding edge does not flap (e.g. STEP 0.5, HYST 0.1 for thermostats with half-degree steps). The last value is retained.
 - Planner core for the coming planner blocks (see `docs/energy-planner.md`): `engine/slots.py` stage grid (15 min for 8 h, then hourly up to 36 h), `resample`/`emit` of compact series (USED/TAKEN as 15-minute W series), ledger per planner (price, feed-in, net power, §14a cap, TAKEN; fallbacks repeated/flat price, no PV, no data), marginal `cost`, `commit`, re-plan rule `changed`; `engine/dp.py` dynamic programming over one or two continuous states (linear/bilinear interpolation, action masks, switching cost as mode, forward pass from the real state), brute-force tested with a benchmark (60 stages × 189 nodes × 3 actions ≈ 35 ms). Compute hook: `Block.offload(fn, done)` runs long solves in an executor thread live (`PlanIO.compute`, result on the loop, block re-run with trigger `compute:<id>`, dropped after a stop) and inline in simulations and tests.
