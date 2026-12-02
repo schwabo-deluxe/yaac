@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --open /dev/index.html",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"
   },

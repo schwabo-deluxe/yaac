@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  server: { open: "/dev/index.html" },
+  // no server.open: agents start vite for screenshots; `npm run dev` opens the dev UI itself
   build: {
     outDir: "../custom_components/yaac/frontend",
     emptyOutDir: true,
