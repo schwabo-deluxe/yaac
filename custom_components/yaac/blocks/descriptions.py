@@ -1220,6 +1220,12 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
     },
 }
 
+# --- device models and device blocks (own module) ---
+from . import descriptions_devices as _devices  # noqa: E402
+
+DESCRIPTIONS.update(_devices.DESCRIPTIONS)
+CFG_TEXTS.update(_devices.CFG_TEXTS)
+
 _TABLES = {
     "en": (DESCRIPTIONS, COMMON_PORTS),
     "de": (descriptions_de.DESCRIPTIONS, descriptions_de.COMMON_PORTS),

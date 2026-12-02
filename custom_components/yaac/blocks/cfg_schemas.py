@@ -260,3 +260,7 @@ LOAD = register_schema(
         },
     )
 )
+
+# --- device models and device blocks (own module) --------------------------------------------
+
+from . import cfg_devices  # noqa: E402, F401

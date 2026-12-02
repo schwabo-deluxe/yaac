@@ -449,6 +449,428 @@
   "meta": {}
  },
  {
+  "type": "BATTERY_STRATEGY",
+  "category": "energy",
+  "symbol": "BAT",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Battery mode from state of charge, prices and the expected demand: self-consumption,",
+  "title": "Battery strategy",
+  "desc": "Battery mode from state of charge, the price series and the expected demand (rule heuristic, no forecast yet): charge from the grid in the cheapest chunks before the expensive peak when the price difference beats the losses (`efficiency`) plus `spread_min` and the demand until then is not covered by the battery and PV_REST (MODE 1, rule:cheap_slot); hold the charge through cheaper hours when it cannot cover all peak hours (MODE 2, rule:hold_for_peak); charge at negative prices (rule:negative_price); else self-consumption (MODE 0). Chunks of `slot_min` over `horizon_h`. Grid charging needs `grid_charge` and a MiSpeL option other than exclusive. A mode is kept at least `mode_hold_min` (negative price, HOLD_IN and missing data act at once). The block outputs a mode; mapping it to an inverter (select entity, Modbus register) is plan wiring. It never regulates zero export (the storage does). Missing SOC or fewer than two prices: MODE 0, VALID false (no_data).",
+  "port_desc": {
+   "capacity_kwh": "Usable capacity (kWh)",
+   "soc_min": "Lowest state of charge (%)",
+   "soc_max": "Highest state of charge (%)",
+   "soc_reserve": "Backup reserve kept (%), above soc_min",
+   "p_charge_w": "Highest charging power (W)",
+   "p_discharge_w": "Highest discharging power (W)",
+   "efficiency": "Round-trip efficiency",
+   "standby_w": "Standby loss (W)",
+   "spread_min": "Price difference needed beyond the losses (ct/kWh)",
+   "horizon_h": "Look-ahead (h)",
+   "slot_min": "Chunk length (min)",
+   "neg_charge": "Charge at negative prices",
+   "mode_hold_min": "Minimum time in a mode (min)",
+   "cycle_ct": "Wear cost per kWh discharged (ct)",
+   "switch_ct": "Cost per mode change (ct)",
+   "grid_charge": "Charging from the grid allowed",
+   "allow_export": "The battery may feed into the grid",
+   "ev_from_battery": "The battery may discharge into a fast or planned EV charge",
+   "export_max_w": "Feed-in limit (W); empty = none",
+   "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option)",
+   "pv_kwp": "PV peak power (kWp), for the flat-rate option",
+   "SOC": "State of charge of the battery (%)",
+   "PRICES": "Price series (PRICES.SERIES: t0, step, v in ct/kWh)",
+   "PV_REST": "PV energy still expected within the horizon (kWh)",
+   "LOAD": "Average house demand (W)",
+   "HOLD_IN": "Hold the charge (mode 2) at once, e.g. while an EV charges fast",
+   "LIMIT": "§14a limit active (caps P_SET)",
+   "LIMIT_W": "Grid power allowed for charging while LIMIT (W)",
+   "EN": "Strategy active; false = mode 0",
+   "CFG": "Settings (Settings block of kind Battery); a value set on this block wins",
+   "MODE": "0 self-consumption, 1 charge from the grid, 2 hold (no discharge)",
+   "CHARGE": "Mode 1",
+   "HOLD": "Mode 2",
+   "TARGET_SOC": "Charge up to this state of charge in mode 1 (%), else the current one",
+   "P_SET": "Charge power in mode 1 (W), else 0",
+   "WHY": "Reason: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, no_data, off",
+   "VALID": "Decision based on valid data"
+  },
+  "i18n": {
+   "de": {
+    "title": "Akku-Strategie",
+    "desc": "Akku-Modus aus Ladestand, Preisreihe und erwartetem Verbrauch (Regel-Heuristik, noch ohne Prognose): in den günstigsten Abschnitten vor der teuren Spitze aus dem Netz laden, wenn der Preisunterschied die Verluste (`efficiency`) plus `spread_min` übersteigt und der Bedarf bis dahin nicht von Akku und PV_REST gedeckt ist (MODE 1, rule:cheap_slot); die Ladung durch günstigere Stunden halten, wenn sie nicht alle Spitzenstunden decken kann (MODE 2, rule:hold_for_peak); bei negativen Preisen laden (rule:negative_price); sonst Eigenverbrauch (MODE 0). Abschnitte von `slot_min` über `horizon_h`. Netzladen braucht `grid_charge` und eine MiSpeL-Option außer exclusive. Ein Modus bleibt mindestens `mode_hold_min` (negativer Preis, HOLD_IN und fehlende Daten wirken sofort). Der Baustein gibt einen Modus aus; die Umsetzung auf einen Wechselrichter (Select-Entität, Modbus-Register) ist Verdrahtung im Plan. Er regelt nie die Nulleinspeisung (das macht der Speicher). Fehlender SOC oder weniger als zwei Preise: MODE 0, VALID false (no_data).",
+    "port_desc": {
+     "capacity_kwh": "Nutzbare Kapazität (kWh)",
+     "soc_min": "Niedrigster Ladestand (%)",
+     "soc_max": "Höchster Ladestand (%)",
+     "soc_reserve": "Gehaltene Notstromreserve (%), über soc_min",
+     "p_charge_w": "Höchste Ladeleistung (W)",
+     "p_discharge_w": "Höchste Entladeleistung (W)",
+     "efficiency": "Wirkungsgrad Laden und Entladen zusammen",
+     "standby_w": "Standby-Verlust (W)",
+     "spread_min": "Nötiger Preisunterschied über die Verluste hinaus (ct/kWh)",
+     "horizon_h": "Vorausschau (h)",
+     "slot_min": "Abschnittslänge (min)",
+     "neg_charge": "Bei negativen Preisen laden",
+     "mode_hold_min": "Mindestzeit in einem Modus (min)",
+     "cycle_ct": "Verschleißkosten je entladener kWh (ct)",
+     "switch_ct": "Kosten je Moduswechsel (ct)",
+     "grid_charge": "Laden aus dem Netz erlaubt",
+     "allow_export": "Der Akku darf ins Netz einspeisen",
+     "ev_from_battery": "Der Akku darf in schnelles oder geplantes E-Auto-Laden entladen",
+     "export_max_w": "Einspeisegrenze (W); leer = keine",
+     "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption)",
+     "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption",
+     "SOC": "Ladestand des Akkus (%)",
+     "PRICES": "Preisreihe (PRICES.SERIES: t0, step, v in ct/kWh)",
+     "PV_REST": "Im Horizont noch erwartete PV-Energie (kWh)",
+     "LOAD": "Mittlerer Hausverbrauch (W)",
+     "HOLD_IN": "Ladung sofort halten (Modus 2), z. B. während ein E-Auto schnell lädt",
+     "LIMIT": "§14a-Begrenzung aktiv (begrenzt P_SET)",
+     "LIMIT_W": "Erlaubte Netzleistung zum Laden bei LIMIT (W)",
+     "EN": "Strategie aktiv; false = Modus 0",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Akku); ein hier gesetzter Wert gewinnt",
+     "MODE": "0 Eigenverbrauch, 1 aus dem Netz laden, 2 halten (kein Entladen)",
+     "CHARGE": "Modus 1",
+     "HOLD": "Modus 2",
+     "TARGET_SOC": "In Modus 1 bis zu diesem Ladestand laden (%), sonst der aktuelle",
+     "P_SET": "Ladeleistung in Modus 1 (W), sonst 0",
+     "WHY": "Grund: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, no_data, off",
+     "VALID": "Entscheidung auf gültigen Daten"
+    }
+   }
+  },
+  "inputs": {
+   "SOC": "REAL",
+   "PRICES": "DATA",
+   "PV_REST": "REAL",
+   "LOAD": "REAL",
+   "HOLD_IN": "BOOL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
+   "EN": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "MODE": "REAL",
+   "CHARGE": "BOOL",
+   "HOLD": "BOOL",
+   "TARGET_SOC": "REAL",
+   "P_SET": "REAL",
+   "WHY": "TEXT",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "capacity_kwh": null,
+   "soc_min": null,
+   "soc_max": null,
+   "soc_reserve": null,
+   "p_charge_w": null,
+   "p_discharge_w": null,
+   "efficiency": null,
+   "standby_w": null,
+   "spread_min": null,
+   "horizon_h": null,
+   "slot_min": null,
+   "neg_charge": null,
+   "mode_hold_min": null,
+   "cycle_ct": null,
+   "switch_ct": null,
+   "grid_charge": null,
+   "allow_export": null,
+   "ev_from_battery": null,
+   "export_max_w": null,
+   "mispel": null,
+   "pv_kwp": null
+  },
+  "input_defaults": {
+   "PV_REST": 0.0,
+   "LOAD": 400.0,
+   "HOLD_IN": false,
+   "LIMIT": false,
+   "LIMIT_W": 4200.0,
+   "EN": true
+  },
+  "meta": {
+   "SOC": {
+    "unit": "%"
+   },
+   "PV_REST": {
+    "unit": "kWh"
+   },
+   "LOAD": {
+    "unit": "W"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "TARGET_SOC": {
+    "unit": "%"
+   },
+   "P_SET": {
+    "unit": "W"
+   },
+   "capacity_kwh": {
+    "group": "battery",
+    "unit": "kWh",
+    "min": 0.5,
+    "max": 1000
+   },
+   "soc_min": {
+    "group": "battery",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "soc_max": {
+    "group": "battery",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "soc_reserve": {
+    "group": "battery",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "p_charge_w": {
+    "group": "battery",
+    "unit": "W",
+    "min": 100,
+    "max": 100000
+   },
+   "p_discharge_w": {
+    "group": "battery",
+    "unit": "W",
+    "min": 100,
+    "max": 100000
+   },
+   "efficiency": {
+    "group": "battery",
+    "min": 0.5,
+    "max": 1
+   },
+   "standby_w": {
+    "group": "battery",
+    "unit": "W",
+    "min": 0,
+    "max": 500
+   },
+   "spread_min": {
+    "group": "strategy",
+    "unit": "ct/kWh",
+    "min": 0,
+    "max": 100
+   },
+   "horizon_h": {
+    "group": "strategy",
+    "unit": "h",
+    "min": 1,
+    "max": 72
+   },
+   "slot_min": {
+    "group": "strategy",
+    "unit": "min",
+    "min": 15,
+    "max": 240
+   },
+   "neg_charge": {
+    "group": "strategy",
+    "kind": "bool"
+   },
+   "mode_hold_min": {
+    "group": "strategy",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "cycle_ct": {
+    "group": "strategy",
+    "unit": "ct/kWh",
+    "min": 0,
+    "max": 100
+   },
+   "switch_ct": {
+    "group": "strategy",
+    "unit": "ct",
+    "min": 0,
+    "max": 100
+   },
+   "grid_charge": {
+    "group": "grid",
+    "kind": "bool"
+   },
+   "allow_export": {
+    "group": "grid",
+    "kind": "bool"
+   },
+   "ev_from_battery": {
+    "group": "grid",
+    "kind": "bool"
+   },
+   "export_max_w": {
+    "group": "grid",
+    "unit": "W",
+    "min": 0,
+    "max": 100000
+   },
+   "mispel": {
+    "group": "mispel",
+    "options": [
+     "exclusive",
+     "delimitation",
+     "flat"
+    ]
+   },
+   "pv_kwp": {
+    "group": "mispel",
+    "unit": "kWp",
+    "min": 0,
+    "max": 1000
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "battery"
+ },
+ {
+  "type": "BAT_SIM",
+  "category": "energy",
+  "symbol": "BAT~",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Simulated home battery (a model, not a driver): regulates self-consumption itself,",
+  "title": "Home battery (simulation)",
+  "desc": "Simulated home battery – A simulation model, not a driver for a real device. Regulates self-consumption itself (first-order response `tau_s` towards the residual LOAD − PV) and follows MODE: 0 auto (charge from surplus, discharge into demand), 1 charge from the grid with P_SET (or p_charge_w) up to TARGET_SOC, 2 hold (no discharge), 3 no charge, 4 export (discharge regardless of demand). Limits soc_min / soc_reserve / soc_max, powers, efficiency (√ for charging and discharging) and standby loss come from a Settings block of kind Battery. GRID = LOAD − PV + P_BAT closes the household balance for a simulation (+ = import). `time_scale` > 1 runs faster than the clock.",
+  "port_desc": {
+   "PV": "PV power (W)",
+   "LOAD": "House demand (W) incl. EV and heat pump",
+   "MODE": "0 auto, 1 grid charge, 2 hold, 3 no charge, 4 export",
+   "P_SET": "Charge power in mode 1 / discharge power in mode 4 (W); 0 = maximum",
+   "TARGET_SOC": "Mode 1 charges up to this state of charge (%)",
+   "CFG": "Battery settings (Settings block of kind Battery)",
+   "SOC": "State of charge (%)",
+   "P_BAT": "Battery power (W): + charging, − discharging",
+   "GRID": "Grid power (W): + import, − export",
+   "E_IN": "Energy charged (kWh, AC)",
+   "E_OUT": "Energy discharged (kWh, AC)",
+   "VALID": "PV and LOAD valid",
+   "soc0": "State of charge at the start (%)",
+   "tau_s": "Response time of the self-consumption control (s)",
+   "time_scale": "Simulated seconds per second (1 = real time)",
+   "step_s": "Integration step (simulated s)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Hausakku (Simulation)",
+    "desc": "Simulierter Hausakku – Ein Simulationsmodell, kein Treiber für ein echtes Gerät. Regelt den Eigenverbrauch selbst (Verzögerung erster Ordnung `tau_s` zum Rest LOAD − PV) und folgt MODE: 0 automatisch (Laden aus Überschuss, Entladen in den Bedarf), 1 aus dem Netz laden mit P_SET (oder p_charge_w) bis TARGET_SOC, 2 halten (kein Entladen), 3 nicht laden, 4 einspeisen (Entladen unabhängig vom Bedarf). Grenzen soc_min / soc_reserve / soc_max, Leistungen, Wirkungsgrad (√ für Laden und Entladen) und Standby-Verlust kommen von einem Einstellungs-Baustein der Art Akku. GRID = LOAD − PV + P_BAT schließt die Hausbilanz für eine Simulation (+ = Bezug). `time_scale` > 1 läuft schneller als die Uhr.",
+    "port_desc": {
+     "PV": "PV-Leistung (W)",
+     "LOAD": "Hausverbrauch (W) mit E-Auto und Wärmepumpe",
+     "MODE": "0 automatisch, 1 Netzladen, 2 halten, 3 nicht laden, 4 einspeisen",
+     "P_SET": "Ladeleistung in Modus 1 / Entladeleistung in Modus 4 (W); 0 = höchste",
+     "TARGET_SOC": "Modus 1 lädt bis zu diesem Ladestand (%)",
+     "CFG": "Akku-Einstellungen (Einstellungs-Baustein der Art Akku)",
+     "SOC": "Ladestand (%)",
+     "P_BAT": "Akku-Leistung (W): + Laden, − Entladen",
+     "GRID": "Netzleistung (W): + Bezug, − Einspeisung",
+     "E_IN": "Geladene Energie (kWh, AC)",
+     "E_OUT": "Entladene Energie (kWh, AC)",
+     "VALID": "PV und LOAD gültig",
+     "soc0": "Ladestand beim Start (%)",
+     "tau_s": "Reaktionszeit der Eigenverbrauchsregelung (s)",
+     "time_scale": "Simulierte Sekunden je Sekunde (1 = Echtzeit)",
+     "step_s": "Rechenschritt (simulierte s)"
+    }
+   }
+  },
+  "inputs": {
+   "PV": "REAL",
+   "LOAD": "REAL",
+   "MODE": "REAL",
+   "P_SET": "REAL",
+   "TARGET_SOC": "REAL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "SOC": "REAL",
+   "P_BAT": "REAL",
+   "GRID": "REAL",
+   "E_IN": "REAL",
+   "E_OUT": "REAL",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "soc0": 50.0,
+   "tau_s": 5.0,
+   "time_scale": 1.0,
+   "step_s": 60.0
+  },
+  "input_defaults": {
+   "PV": 0.0,
+   "LOAD": 0.0,
+   "MODE": 0.0,
+   "P_SET": 0.0,
+   "TARGET_SOC": 100.0
+  },
+  "meta": {
+   "PV": {
+    "unit": "W"
+   },
+   "LOAD": {
+    "unit": "W"
+   },
+   "P_SET": {
+    "unit": "W"
+   },
+   "TARGET_SOC": {
+    "unit": "%"
+   },
+   "SOC": {
+    "unit": "%"
+   },
+   "P_BAT": {
+    "unit": "W"
+   },
+   "GRID": {
+    "unit": "W"
+   },
+   "E_IN": {
+    "unit": "kWh"
+   },
+   "E_OUT": {
+    "unit": "kWh"
+   },
+   "soc0": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "tau_s": {
+    "unit": "s",
+    "min": 0
+   },
+   "time_scale": {
+    "min": 0.01
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "update interval while moving, empty = automatic"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  }
+ },
+ {
   "type": "CFG",
   "category": "io",
   "symbol": "CFG",
@@ -487,7 +909,13 @@
     "options": [
      "blind",
      "power_balance",
-     "load"
+     "load",
+     "building",
+     "heat_pump",
+     "ev_charger",
+     "battery",
+     "sg_ready",
+     "heating_rod"
     ]
    }
   },
@@ -1054,6 +1482,1200 @@
       }
      }
     }
+   },
+   "building": {
+    "groups": [
+     "envelope",
+     "gains",
+     "floor",
+     "fit"
+    ],
+    "fields": {
+     "tau_h": {
+      "default": null,
+      "group": "envelope",
+      "unit": "h",
+      "min": 5,
+      "max": 2000
+     },
+     "k_h": {
+      "default": null,
+      "group": "envelope",
+      "unit": "K",
+      "min": 1,
+      "max": 500
+     },
+     "q_nom_w": {
+      "default": 8000.0,
+      "group": "envelope",
+      "unit": "W",
+      "min": 100,
+      "max": 100000
+     },
+     "k_s": {
+      "default": 0.02,
+      "group": "gains",
+      "unit": "K/(W/m²)",
+      "min": 0,
+      "max": 0.5
+     },
+     "k_0": {
+      "default": 2.0,
+      "group": "gains",
+      "unit": "K",
+      "min": -10,
+      "max": 30
+     },
+     "tau_floor_h": {
+      "default": 0.0,
+      "group": "floor",
+      "unit": "h",
+      "min": 0,
+      "max": 24
+     },
+     "fit_date": {
+      "default": "",
+      "group": "fit"
+     },
+     "fit_rmse": {
+      "default": null,
+      "group": "fit",
+      "unit": "K",
+      "min": 0,
+      "max": 10
+     }
+    },
+    "presets": {
+     "light": {
+      "tau_h": 50.0,
+      "k_h": 30.0
+     },
+     "medium": {
+      "tau_h": 100.0,
+      "k_h": 40.0
+     },
+     "heavy": {
+      "tau_h": 180.0,
+      "k_h": 45.0
+     }
+    },
+    "texts": {
+     "title": "Building",
+     "text": "Thermal model of the house (first order, model M1): time constant tau_h and heating gain k_h come from a fit (scripts/thermal_identify.py) or an estimate; without them the consumers stay neutral. Presets are starting points for a simulation only.",
+     "groups": {
+      "envelope": "Envelope",
+      "gains": "Gains",
+      "floor": "Floor heating",
+      "fit": "Fit"
+     },
+     "presets": {
+      "": "None (set tau_h and k_h)",
+      "light": "Light construction (tau 50 h, k_h 30 K)",
+      "medium": "Medium construction (tau 100 h, k_h 40 K)",
+      "heavy": "Heavy construction (tau 180 h, k_h 45 K)"
+     },
+     "fields": {
+      "tau_h": "Time constant of the house (h)",
+      "k_h": "Temperature rise at nominal heat q_nom_w (K)",
+      "q_nom_w": "Nominal heat output the model is scaled to (W)",
+      "k_s": "Temperature rise per W/m² irradiance (K)",
+      "k_0": "Temperature rise from internal gains and neighbours (K)",
+      "tau_floor_h": "Lag of the floor heating (h); 0 = none",
+      "fit_date": "Date of the fit (information)",
+      "fit_rmse": "Error of the fit (K, information)"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Gebäude",
+      "text": "Thermisches Modell des Hauses (erster Ordnung, Modell M1): Zeitkonstante tau_h und Heizverstärkung k_h kommen aus einem Fit (scripts/thermal_identify.py) oder einer Schätzung; ohne sie bleiben die Verbraucher neutral. Vorlagen sind nur Startwerte für eine Simulation.",
+      "groups": {
+       "envelope": "Hülle",
+       "gains": "Gewinne",
+       "floor": "Fußbodenheizung",
+       "fit": "Fit"
+      },
+      "presets": {
+       "": "Keine (tau_h und k_h setzen)",
+       "light": "Leichtbau (tau 50 h, k_h 30 K)",
+       "medium": "Mittlere Bauweise (tau 100 h, k_h 40 K)",
+       "heavy": "Massivbau (tau 180 h, k_h 45 K)"
+      },
+      "fields": {
+       "tau_h": "Zeitkonstante des Hauses (h)",
+       "k_h": "Temperaturanstieg bei Nennwärme q_nom_w (K)",
+       "q_nom_w": "Nennwärmeleistung, auf die das Modell bezogen ist (W)",
+       "k_s": "Temperaturanstieg je W/m² Einstrahlung (K)",
+       "k_0": "Temperaturanstieg durch innere Gewinne und Nachbarn (K)",
+       "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine",
+       "fit_date": "Datum des Fits (Information)",
+       "fit_rmse": "Fehler des Fits (K, Information)"
+      }
+     }
+    }
+   },
+   "heat_pump": {
+    "groups": [
+     "capacity",
+     "cop",
+     "flow",
+     "sg",
+     "timing",
+     "dhw",
+     "buffer"
+    ],
+    "fields": {
+     "q_at_m7_w": {
+      "default": 6000.0,
+      "group": "capacity",
+      "unit": "W",
+      "min": 500,
+      "max": 50000
+     },
+     "q_at_p7_w": {
+      "default": 8000.0,
+      "group": "capacity",
+      "unit": "W",
+      "min": 500,
+      "max": 50000
+     },
+     "mod_min_pct": {
+      "default": 30.0,
+      "group": "capacity",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "cop_mode": {
+      "default": "carnot",
+      "group": "cop",
+      "options": [
+       "carnot",
+       "curve"
+      ]
+     },
+     "eta": {
+      "default": 0.45,
+      "group": "cop",
+      "min": 0.1,
+      "max": 0.8
+     },
+     "cop_w35": {
+      "default": "",
+      "group": "cop"
+     },
+     "cop_w55": {
+      "default": "",
+      "group": "cop"
+     },
+     "cop_max": {
+      "default": 7.0,
+      "group": "cop",
+      "min": 1,
+      "max": 15
+     },
+     "defrost_pct": {
+      "default": 10.0,
+      "group": "cop",
+      "unit": "%",
+      "min": 0,
+      "max": 50
+     },
+     "p_aux_w": {
+      "default": 60.0,
+      "group": "cop",
+      "unit": "W",
+      "min": 0,
+      "max": 1000
+     },
+     "p_standby_w": {
+      "default": 15.0,
+      "group": "cop",
+      "unit": "W",
+      "min": 0,
+      "max": 500
+     },
+     "flow_at_m12": {
+      "default": 35.0,
+      "group": "flow",
+      "unit": "°C",
+      "min": 20,
+      "max": 75
+     },
+     "flow_at_p15": {
+      "default": 24.0,
+      "group": "flow",
+      "unit": "°C",
+      "min": 15,
+      "max": 75
+     },
+     "boost_flow_k": {
+      "default": 5.0,
+      "group": "sg",
+      "unit": "K",
+      "min": 0,
+      "max": 20
+     },
+     "boost_dhw_k": {
+      "default": 8.0,
+      "group": "sg",
+      "unit": "K",
+      "min": 0,
+      "max": 30
+     },
+     "force_dhw_k": {
+      "default": 12.0,
+      "group": "sg",
+      "unit": "K",
+      "min": 0,
+      "max": 40
+     },
+     "force_heater_w": {
+      "default": 0.0,
+      "group": "sg",
+      "unit": "W",
+      "min": 0,
+      "max": 15000
+     },
+     "room_ofs_k": {
+      "default": 1.0,
+      "group": "sg",
+      "unit": "K",
+      "min": 0,
+      "max": 5
+     },
+     "min_run_min": {
+      "default": 10.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 120
+     },
+     "min_off_min": {
+      "default": 10.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 120
+     },
+     "dhw_l": {
+      "default": 300.0,
+      "group": "dhw",
+      "unit": "l",
+      "min": 0,
+      "max": 2000
+     },
+     "dhw_set": {
+      "default": 48.0,
+      "group": "dhw",
+      "unit": "°C",
+      "min": 30,
+      "max": 75
+     },
+     "dhw_hyst": {
+      "default": 5.0,
+      "group": "dhw",
+      "unit": "K",
+      "min": 1,
+      "max": 20
+     },
+     "dhw_min": {
+      "default": 42.0,
+      "group": "dhw",
+      "unit": "°C",
+      "min": 20,
+      "max": 70
+     },
+     "dhw_loss_wk": {
+      "default": 2.0,
+      "group": "dhw",
+      "unit": "W/K",
+      "min": 0,
+      "max": 20
+     },
+     "dhw_kwh_day": {
+      "default": 6.0,
+      "group": "dhw",
+      "unit": "kWh",
+      "min": 0,
+      "max": 50
+     },
+     "t_cold": {
+      "default": 12.0,
+      "group": "dhw",
+      "unit": "°C",
+      "min": 0,
+      "max": 25
+     },
+     "buffer_l": {
+      "default": 0.0,
+      "group": "buffer",
+      "unit": "l",
+      "min": 0,
+      "max": 5000
+     }
+    },
+    "presets": {
+     "air_8kw_floor": {
+      "q_at_m7_w": 6000.0,
+      "q_at_p7_w": 8000.0,
+      "eta": 0.45,
+      "flow_at_m12": 35.0,
+      "flow_at_p15": 24.0
+     },
+     "air_12kw_radiators": {
+      "q_at_m7_w": 9500.0,
+      "q_at_p7_w": 12000.0,
+      "eta": 0.42,
+      "flow_at_m12": 55.0,
+      "flow_at_p15": 35.0,
+      "buffer_l": 200.0
+     },
+     "brine_8kw": {
+      "q_at_m7_w": 8000.0,
+      "q_at_p7_w": 8300.0,
+      "cop_mode": "curve",
+      "cop_w35": "-20:4.6; 20:4.8",
+      "cop_w55": "-20:3.0; 20:3.2",
+      "defrost_pct": 0.0
+     }
+    },
+    "texts": {
+     "title": "Heat pump",
+     "text": "Heat pump, hot-water tank and buffer for the simulation and the planner: capacity, COP (Carnot fraction or datasheet curves), heating curve, response to the SG Ready states, minimum times. Preset values are typical examples, not data of a product.",
+     "groups": {
+      "capacity": "Capacity",
+      "cop": "Efficiency",
+      "flow": "Heating curve",
+      "sg": "SG Ready response",
+      "timing": "Minimum times",
+      "dhw": "Hot water",
+      "buffer": "Buffer"
+     },
+     "presets": {
+      "": "None (defaults: air/water 8 kW, floor heating)",
+      "air_8kw_floor": "Air/water 8 kW, floor heating (35/24 °C)",
+      "air_12kw_radiators": "Air/water 12 kW, radiators (55/35 °C), 200 l buffer",
+      "brine_8kw": "Brine/water 8 kW (flat COP curves, no defrost)"
+     },
+     "fields": {
+      "q_at_m7_w": "Heat output at −7 °C outdoor (W)",
+      "q_at_p7_w": "Heat output at +7 °C outdoor (W)",
+      "mod_min_pct": "Lowest modulation (% of the capacity); below it the compressor cycles",
+      "cop_mode": "COP model: carnot (Carnot fraction eta) or curve (datasheet points)",
+      "eta": "Carnot fraction (0.45 = typical air/water)",
+      "cop_w35": "COP at 35 °C flow: outdoor °C:COP points, e.g. -7:2.9; 2:3.8; 7:4.8",
+      "cop_w55": "COP at 55 °C flow, same syntax; empty = as cop_w35",
+      "cop_max": "Highest COP",
+      "defrost_pct": "COP loss by defrosting at −5…5 °C (%)",
+      "p_aux_w": "Pumps and controller while running (W)",
+      "p_standby_w": "Standby power (W)",
+      "flow_at_m12": "Flow temperature at −12 °C outdoor (°C)",
+      "flow_at_p15": "Flow temperature at +15 °C outdoor (°C)",
+      "boost_flow_k": "Boost raises the flow by (K)",
+      "boost_dhw_k": "Boost raises the tank setpoint by (K)",
+      "force_dhw_k": "Force raises the tank setpoint by (K)",
+      "force_heater_w": "Electric heater in force (W); 0 = none",
+      "room_ofs_k": "Boost / force raise the room setpoint by (K)",
+      "min_run_min": "Minimum run time of the compressor (min)",
+      "min_off_min": "Minimum off time of the compressor (min)",
+      "dhw_l": "Tank volume (l); 0 = no tank",
+      "dhw_set": "Tank setpoint (°C)",
+      "dhw_hyst": "Tank hysteresis (K): charging starts below dhw_set − dhw_hyst",
+      "dhw_min": "Lowest usable tank temperature (°C)",
+      "dhw_loss_wk": "Tank heat loss (W/K)",
+      "dhw_kwh_day": "Hot-water use per day (kWh)",
+      "t_cold": "Cold-water temperature (°C)",
+      "buffer_l": "Buffer volume (l), adds to the building's heat capacity"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Wärmepumpe",
+      "text": "Wärmepumpe, Warmwasserspeicher und Puffer für Simulation und Planer: Leistung, Arbeitszahl (Carnot-Gütegrad oder Datenblattkurven), Heizkurve, Reaktion auf die SG-Ready-Zustände, Mindestzeiten. Die Vorlagenwerte sind typische Beispiele, keine Daten eines Produkts.",
+      "groups": {
+       "capacity": "Leistung",
+       "cop": "Effizienz",
+       "flow": "Heizkurve",
+       "sg": "SG-Ready-Reaktion",
+       "timing": "Mindestzeiten",
+       "dhw": "Warmwasser",
+       "buffer": "Puffer"
+      },
+      "presets": {
+       "": "Keine (Standard: Luft/Wasser 8 kW, Fußbodenheizung)",
+       "air_8kw_floor": "Luft/Wasser 8 kW, Fußbodenheizung (35/24 °C)",
+       "air_12kw_radiators": "Luft/Wasser 12 kW, Heizkörper (55/35 °C), 200 l Puffer",
+       "brine_8kw": "Sole/Wasser 8 kW (flache COP-Kurven, kein Abtauen)"
+      },
+      "fields": {
+       "q_at_m7_w": "Heizleistung bei −7 °C außen (W)",
+       "q_at_p7_w": "Heizleistung bei +7 °C außen (W)",
+       "mod_min_pct": "Kleinste Modulation (% der Leistung); darunter taktet der Verdichter",
+       "cop_mode": "COP-Modell: carnot (Gütegrad eta) oder curve (Datenblattpunkte)",
+       "eta": "Carnot-Gütegrad (0,45 = typisch Luft/Wasser)",
+       "cop_w35": "COP bei 35 °C Vorlauf: Punkte Außen-°C:COP, z. B. -7:2.9; 2:3.8; 7:4.8",
+       "cop_w55": "COP bei 55 °C Vorlauf, gleiche Schreibweise; leer = wie cop_w35",
+       "cop_max": "Höchster COP",
+       "defrost_pct": "COP-Verlust durch Abtauen bei −5…5 °C (%)",
+       "p_aux_w": "Pumpen und Regler im Betrieb (W)",
+       "p_standby_w": "Standby-Leistung (W)",
+       "flow_at_m12": "Vorlauftemperatur bei −12 °C außen (°C)",
+       "flow_at_p15": "Vorlauftemperatur bei +15 °C außen (°C)",
+       "boost_flow_k": "Anhebung erhöht den Vorlauf um (K)",
+       "boost_dhw_k": "Anhebung erhöht den Speicher-Sollwert um (K)",
+       "force_dhw_k": "Zwang erhöht den Speicher-Sollwert um (K)",
+       "force_heater_w": "Heizstab bei Zwang (W); 0 = keiner",
+       "room_ofs_k": "Anhebung / Zwang erhöhen den Raum-Sollwert um (K)",
+       "min_run_min": "Mindestlaufzeit des Verdichters (min)",
+       "min_off_min": "Mindeststillstand des Verdichters (min)",
+       "dhw_l": "Speichervolumen (l); 0 = kein Speicher",
+       "dhw_set": "Speicher-Sollwert (°C)",
+       "dhw_hyst": "Speicher-Hysterese (K): Laden beginnt unter dhw_set − dhw_hyst",
+       "dhw_min": "Niedrigste nutzbare Speichertemperatur (°C)",
+       "dhw_loss_wk": "Wärmeverlust des Speichers (W/K)",
+       "dhw_kwh_day": "Warmwasserbedarf je Tag (kWh)",
+       "t_cold": "Kaltwassertemperatur (°C)",
+       "buffer_l": "Puffervolumen (l), erhöht die Wärmekapazität des Gebäudes"
+      }
+     }
+    }
+   },
+   "ev_charger": {
+    "groups": [
+     "current",
+     "phases",
+     "timing",
+     "car",
+     "plan"
+    ],
+    "fields": {
+     "amps_min": {
+      "default": 6.0,
+      "group": "current",
+      "unit": "A",
+      "min": 6,
+      "max": 32
+     },
+     "amps_max": {
+      "default": 16.0,
+      "group": "current",
+      "unit": "A",
+      "min": 6,
+      "max": 63
+     },
+     "amps_step": {
+      "default": 1.0,
+      "group": "current",
+      "unit": "A",
+      "min": 0.1,
+      "max": 10
+     },
+     "amps_hold_s": {
+      "default": 30.0,
+      "group": "current",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "volt": {
+      "default": 230.0,
+      "group": "current",
+      "unit": "V",
+      "min": 100,
+      "max": 260
+     },
+     "phases": {
+      "default": "auto",
+      "group": "phases",
+      "options": [
+       "1",
+       "3",
+       "auto"
+      ]
+     },
+     "phase_up_s": {
+      "default": 300.0,
+      "group": "phases",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "phase_down_s": {
+      "default": 180.0,
+      "group": "phases",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "phase_hold_min": {
+      "default": 15.0,
+      "group": "phases",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "phase_pause_s": {
+      "default": 30.0,
+      "group": "phases",
+      "unit": "s",
+      "min": 0,
+      "max": 600
+     },
+     "on_delay_s": {
+      "default": 120.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "off_delay_s": {
+      "default": 300.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "min_on_min": {
+      "default": 10.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "min_off_min": {
+      "default": 5.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "hyst_w": {
+      "default": 200.0,
+      "group": "timing",
+      "unit": "W",
+      "min": 0,
+      "max": 5000
+     },
+     "measured": {
+      "default": true,
+      "group": "car"
+     },
+     "capacity_kwh": {
+      "default": 60.0,
+      "group": "car",
+      "unit": "kWh",
+      "min": 1,
+      "max": 250
+     },
+     "efficiency": {
+      "default": 0.9,
+      "group": "car",
+      "min": 0.5,
+      "max": 1
+     },
+     "target_kind": {
+      "default": "soc",
+      "group": "plan",
+      "options": [
+       "soc",
+       "kwh"
+      ]
+     },
+     "p_plan_w": {
+      "default": null,
+      "group": "plan",
+      "unit": "W",
+      "min": 0,
+      "max": 50000
+     },
+     "slot_min": {
+      "default": 15.0,
+      "group": "plan",
+      "unit": "min",
+      "min": 5,
+      "max": 60
+     },
+     "start_ct": {
+      "default": 3.0,
+      "group": "plan",
+      "unit": "ct",
+      "min": 0,
+      "max": 100
+     },
+     "reserve_min": {
+      "default": 30.0,
+      "group": "plan",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "pv_first": {
+      "default": true,
+      "group": "plan"
+     }
+    },
+    "presets": {
+     "wallbox_11kw": {
+      "amps_max": 16.0,
+      "phases": "auto"
+     },
+     "wallbox_22kw": {
+      "amps_max": 32.0,
+      "phases": "auto"
+     },
+     "wallbox_3_phases": {
+      "amps_max": 16.0,
+      "phases": "3"
+     },
+     "wallbox_1_phase": {
+      "amps_max": 16.0,
+      "phases": "1"
+     }
+    },
+    "texts": {
+     "title": "EV charger",
+     "text": "Wallbox and car for EV_CHARGER, EV_SIM and the charging planner: current range, phase switching, start/stop timing, car capacity and planner settings.",
+     "groups": {
+      "current": "Current",
+      "phases": "Phases",
+      "timing": "Start and stop",
+      "car": "Car",
+      "plan": "Planner"
+     },
+     "presets": {
+      "": "None (defaults: 6–16 A, automatic 1/3 phases)",
+      "wallbox_11kw": "11 kW box, automatic 1/3 phases",
+      "wallbox_22kw": "22 kW box (32 A), automatic 1/3 phases",
+      "wallbox_3_phases": "11 kW box, always 3 phases",
+      "wallbox_1_phase": "Single-phase box (3.7 kW)"
+     },
+     "fields": {
+      "amps_min": "Minimum current (A; IEC 61851: 6 A)",
+      "amps_max": "Maximum current (A; 16 A = 11 kW, 32 A = 22 kW)",
+      "amps_step": "Current resolution (A)",
+      "amps_hold_s": "Minimum time between two current changes (s)",
+      "volt": "Phase voltage (V)",
+      "phases": "Phases: 1, 3 or auto (switching)",
+      "phase_up_s": "Budget must allow 3 phases this long before switching up (s)",
+      "phase_down_s": "Budget below the 3-phase minimum this long before switching down (s)",
+      "phase_hold_min": "Minimum time between two phase changes (min)",
+      "phase_pause_s": "Charging stops this long before and after a phase change (s); 0 = the box switches by itself",
+      "on_delay_s": "Budget must cover the minimum power this long before a start (s)",
+      "off_delay_s": "Shortfall this long before a stop (s)",
+      "min_on_min": "Minimum charging time after a start (min)",
+      "min_off_min": "Minimum pause after a stop (min)",
+      "hyst_w": "Shortfall tolerated while charging (W)",
+      "measured": "Learn the real phases and power from P_ACT",
+      "capacity_kwh": "Usable battery capacity of the car (kWh)",
+      "efficiency": "Charging efficiency wall to battery",
+      "target_kind": "Planner target in soc (%) or kwh",
+      "p_plan_w": "Planned charging power (W); empty = amps_max on 3 phases",
+      "slot_min": "Planner slot (min)",
+      "start_ct": "Planner cost of an extra charging start (ct)",
+      "reserve_min": "Planner: finish this long before departure (min)",
+      "pv_first": "Planner counts forecast PV surplus before buying"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Wallbox",
+      "text": "Wallbox und Auto für EV_CHARGER, EV_SIM und den Ladeplaner: Strombereich, Phasenumschaltung, Start/Stopp-Zeitverhalten, Akkugröße des Autos und Planer-Einstellungen.",
+      "groups": {
+       "current": "Strom",
+       "phases": "Phasen",
+       "timing": "Start und Stopp",
+       "car": "Auto",
+       "plan": "Planer"
+      },
+      "presets": {
+       "": "Keine (Standard: 6–16 A, automatisch 1/3 Phasen)",
+       "wallbox_11kw": "11-kW-Box, automatisch 1/3 Phasen",
+       "wallbox_22kw": "22-kW-Box (32 A), automatisch 1/3 Phasen",
+       "wallbox_3_phases": "11-kW-Box, immer 3 Phasen",
+       "wallbox_1_phase": "Einphasige Box (3,7 kW)"
+      },
+      "fields": {
+       "amps_min": "Mindeststrom (A; IEC 61851: 6 A)",
+       "amps_max": "Höchststrom (A; 16 A = 11 kW, 32 A = 22 kW)",
+       "amps_step": "Auflösung des Stroms (A)",
+       "amps_hold_s": "Mindestzeit zwischen zwei Stromänderungen (s)",
+       "volt": "Phasenspannung (V)",
+       "phases": "Phasen: 1, 3 oder auto (Umschaltung)",
+       "phase_up_s": "Das Budget muss so lange 3 Phasen erlauben, bevor hochgeschaltet wird (s)",
+       "phase_down_s": "Das Budget muss so lange unter dem 3-Phasen-Minimum sein, bevor runtergeschaltet wird (s)",
+       "phase_hold_min": "Mindestzeit zwischen zwei Phasenwechseln (min)",
+       "phase_pause_s": "Laden stoppt so lange vor und nach einem Phasenwechsel (s); 0 = die Box schaltet selbst",
+       "on_delay_s": "Das Budget muss die Mindestleistung so lange decken, bevor gestartet wird (s)",
+       "off_delay_s": "So lange zu knapp, bevor gestoppt wird (s)",
+       "min_on_min": "Mindestladezeit nach einem Start (min)",
+       "min_off_min": "Mindestpause nach einem Stopp (min)",
+       "hyst_w": "Geduldeter Fehlbetrag beim Laden (W)",
+       "measured": "Echte Phasen und Leistung aus P_ACT lernen",
+       "capacity_kwh": "Nutzbare Akkugröße des Autos (kWh)",
+       "efficiency": "Ladewirkungsgrad Wand bis Akku",
+       "target_kind": "Planerziel in soc (%) oder kwh",
+       "p_plan_w": "Geplante Ladeleistung (W); leer = amps_max dreiphasig",
+       "slot_min": "Planer-Abschnitt (min)",
+       "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
+       "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
+       "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf"
+      }
+     }
+    }
+   },
+   "battery": {
+    "groups": [
+     "battery",
+     "strategy",
+     "grid",
+     "mispel"
+    ],
+    "fields": {
+     "capacity_kwh": {
+      "default": 10.0,
+      "group": "battery",
+      "unit": "kWh",
+      "min": 0.5,
+      "max": 1000
+     },
+     "soc_min": {
+      "default": 10.0,
+      "group": "battery",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "soc_max": {
+      "default": 100.0,
+      "group": "battery",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "soc_reserve": {
+      "default": 0.0,
+      "group": "battery",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "p_charge_w": {
+      "default": 3000.0,
+      "group": "battery",
+      "unit": "W",
+      "min": 100,
+      "max": 100000
+     },
+     "p_discharge_w": {
+      "default": 3000.0,
+      "group": "battery",
+      "unit": "W",
+      "min": 100,
+      "max": 100000
+     },
+     "efficiency": {
+      "default": 0.9,
+      "group": "battery",
+      "min": 0.5,
+      "max": 1
+     },
+     "standby_w": {
+      "default": 10.0,
+      "group": "battery",
+      "unit": "W",
+      "min": 0,
+      "max": 500
+     },
+     "spread_min": {
+      "default": 5.0,
+      "group": "strategy",
+      "unit": "ct/kWh",
+      "min": 0,
+      "max": 100
+     },
+     "horizon_h": {
+      "default": 36.0,
+      "group": "strategy",
+      "unit": "h",
+      "min": 1,
+      "max": 72
+     },
+     "slot_min": {
+      "default": 60.0,
+      "group": "strategy",
+      "unit": "min",
+      "min": 15,
+      "max": 240
+     },
+     "neg_charge": {
+      "default": true,
+      "group": "strategy"
+     },
+     "mode_hold_min": {
+      "default": 15.0,
+      "group": "strategy",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "cycle_ct": {
+      "default": 4.0,
+      "group": "strategy",
+      "unit": "ct/kWh",
+      "min": 0,
+      "max": 100
+     },
+     "switch_ct": {
+      "default": 1.0,
+      "group": "strategy",
+      "unit": "ct",
+      "min": 0,
+      "max": 100
+     },
+     "grid_charge": {
+      "default": true,
+      "group": "grid"
+     },
+     "allow_export": {
+      "default": false,
+      "group": "grid"
+     },
+     "ev_from_battery": {
+      "default": false,
+      "group": "grid"
+     },
+     "export_max_w": {
+      "default": null,
+      "group": "grid",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "mispel": {
+      "default": "exclusive",
+      "group": "mispel",
+      "options": [
+       "exclusive",
+       "delimitation",
+       "flat"
+      ]
+     },
+     "pv_kwp": {
+      "default": null,
+      "group": "mispel",
+      "unit": "kWp",
+      "min": 0,
+      "max": 1000
+     }
+    },
+    "presets": {
+     "small_5kwh": {
+      "capacity_kwh": 5.0,
+      "p_charge_w": 2500.0,
+      "p_discharge_w": 2500.0
+     },
+     "medium_10kwh": {
+      "capacity_kwh": 10.0,
+      "p_charge_w": 5000.0,
+      "p_discharge_w": 5000.0
+     },
+     "large_15kwh": {
+      "capacity_kwh": 15.0,
+      "p_charge_w": 7000.0,
+      "p_discharge_w": 7000.0
+     }
+    },
+    "texts": {
+     "title": "Battery",
+     "text": "Home battery for BAT_SIM and the battery strategy: capacity, limits, powers, efficiency, strategy settings and the grid rules (grid charging, export, MiSpeL option). Check the MiSpeL rules against the BNetzA determination before using grid charging with an EEG-funded PV system.",
+     "groups": {
+      "battery": "Battery",
+      "strategy": "Strategy",
+      "grid": "Grid",
+      "mispel": "MiSpeL (EEG mixed use)"
+     },
+     "presets": {
+      "": "None (defaults: 10 kWh, 3 kW)",
+      "small_5kwh": "5 kWh, 2.5 kW",
+      "medium_10kwh": "10 kWh, 5 kW",
+      "large_15kwh": "15 kWh, 7 kW"
+     },
+     "fields": {
+      "capacity_kwh": "Usable capacity (kWh)",
+      "soc_min": "Lowest state of charge (%)",
+      "soc_max": "Highest state of charge (%)",
+      "soc_reserve": "Backup reserve kept (%), above soc_min",
+      "p_charge_w": "Highest charging power (W)",
+      "p_discharge_w": "Highest discharging power (W)",
+      "efficiency": "Round-trip efficiency",
+      "standby_w": "Standby loss (W)",
+      "spread_min": "Price difference needed beyond the losses (ct/kWh)",
+      "horizon_h": "Look-ahead (h)",
+      "slot_min": "Chunk length (min)",
+      "neg_charge": "Charge at negative prices",
+      "mode_hold_min": "Minimum time in a mode (min)",
+      "cycle_ct": "Wear cost per kWh discharged (ct)",
+      "switch_ct": "Cost per mode change (ct)",
+      "grid_charge": "Charging from the grid allowed",
+      "allow_export": "The battery may feed into the grid",
+      "ev_from_battery": "The battery may discharge into a fast or planned EV charge",
+      "export_max_w": "Feed-in limit (W); empty = none",
+      "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option)",
+      "pv_kwp": "PV peak power (kWp), for the flat-rate option"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Akku",
+      "text": "Hausakku für BAT_SIM und die Akku-Strategie: Kapazität, Grenzen, Leistungen, Wirkungsgrad, Strategie-Einstellungen und die Netzregeln (Netzladen, Einspeisen, MiSpeL-Option). Die MiSpeL-Regeln vor dem Netzladen mit einer EEG-geförderten PV-Anlage an der BNetzA-Festlegung prüfen.",
+      "groups": {
+       "battery": "Akku",
+       "strategy": "Strategie",
+       "grid": "Netz",
+       "mispel": "MiSpeL (EEG-Mischnutzung)"
+      },
+      "presets": {
+       "": "Keine (Standard: 10 kWh, 3 kW)",
+       "small_5kwh": "5 kWh, 2,5 kW",
+       "medium_10kwh": "10 kWh, 5 kW",
+       "large_15kwh": "15 kWh, 7 kW"
+      },
+      "fields": {
+       "capacity_kwh": "Nutzbare Kapazität (kWh)",
+       "soc_min": "Niedrigster Ladestand (%)",
+       "soc_max": "Höchster Ladestand (%)",
+       "soc_reserve": "Gehaltene Notstromreserve (%), über soc_min",
+       "p_charge_w": "Höchste Ladeleistung (W)",
+       "p_discharge_w": "Höchste Entladeleistung (W)",
+       "efficiency": "Wirkungsgrad Laden und Entladen zusammen",
+       "standby_w": "Standby-Verlust (W)",
+       "spread_min": "Nötiger Preisunterschied über die Verluste hinaus (ct/kWh)",
+       "horizon_h": "Vorausschau (h)",
+       "slot_min": "Abschnittslänge (min)",
+       "neg_charge": "Bei negativen Preisen laden",
+       "mode_hold_min": "Mindestzeit in einem Modus (min)",
+       "cycle_ct": "Verschleißkosten je entladener kWh (ct)",
+       "switch_ct": "Kosten je Moduswechsel (ct)",
+       "grid_charge": "Laden aus dem Netz erlaubt",
+       "allow_export": "Der Akku darf ins Netz einspeisen",
+       "ev_from_battery": "Der Akku darf in schnelles oder geplantes E-Auto-Laden entladen",
+       "export_max_w": "Einspeisegrenze (W); leer = keine",
+       "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption)",
+       "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption"
+      }
+     }
+    }
+   },
+   "sg_ready": {
+    "groups": [
+     "timing",
+     "lock",
+     "contacts"
+    ],
+    "fields": {
+     "hold_min": {
+      "default": 10.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "boost_hold_min": {
+      "default": 20.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 240
+     },
+     "lock_max_min": {
+      "default": 120.0,
+      "group": "lock",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "lock_pause_min": {
+      "default": 120.0,
+      "group": "lock",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "lock_day_max_min": {
+      "default": 360.0,
+      "group": "lock",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "swap": {
+      "default": false,
+      "group": "contacts"
+     },
+     "use_force": {
+      "default": true,
+      "group": "contacts"
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "SG Ready",
+     "text": "Hold times and lock limits of the SG_READY block.",
+     "groups": {
+      "timing": "Hold times",
+      "lock": "Lock",
+      "contacts": "Contacts"
+     },
+     "presets": {},
+     "fields": {
+      "hold_min": "Minimum time in lock or normal (min)",
+      "boost_hold_min": "Minimum time in boost / force (min)",
+      "lock_max_min": "Longest single lock (min)",
+      "lock_pause_min": "Normal operation after a lock before the next one (min)",
+      "lock_day_max_min": "Lock budget per day (min)",
+      "swap": "Exchange SG1 and SG2",
+      "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "SG Ready",
+      "text": "Haltezeiten und Sperrgrenzen des Bausteins SG_READY.",
+      "groups": {
+       "timing": "Haltezeiten",
+       "lock": "Sperre",
+       "contacts": "Kontakte"
+      },
+      "presets": {},
+      "fields": {
+       "hold_min": "Mindestzeit in Sperre oder normal (min)",
+       "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
+       "lock_max_min": "Längste einzelne Sperre (min)",
+       "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
+       "lock_day_max_min": "Sperrbudget je Tag (min)",
+       "swap": "SG1 und SG2 tauschen",
+       "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)"
+      }
+     }
+    }
+   },
+   "heating_rod": {
+    "groups": [
+     "steps",
+     "timing",
+     "temperature"
+    ],
+    "fields": {
+     "mode": {
+      "default": "steps",
+      "group": "steps",
+      "options": [
+       "steps",
+       "analog"
+      ]
+     },
+     "combine": {
+      "default": true,
+      "group": "steps"
+     },
+     "pct_min": {
+      "default": 5.0,
+      "group": "steps",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "pct_step": {
+      "default": 1.0,
+      "group": "steps",
+      "unit": "%",
+      "min": 0.1,
+      "max": 50
+     },
+     "delay_s": {
+      "default": 30.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "hold_s": {
+      "default": 60.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "hyst_w": {
+      "default": 100.0,
+      "group": "timing",
+      "unit": "W",
+      "min": 0,
+      "max": 10000
+     },
+     "t_hyst": {
+      "default": 5.0,
+      "group": "temperature",
+      "unit": "K",
+      "min": 0,
+      "max": 50
+     }
+    },
+    "presets": {
+     "analog": {
+      "mode": "analog",
+      "hold_s": 5.0
+     }
+    },
+    "texts": {
+     "title": "Heating rod",
+     "text": "Levels, timing and temperature hysteresis of the HEATER_STEPS block.",
+     "groups": {
+      "steps": "Levels",
+      "timing": "Timing",
+      "temperature": "Temperature"
+     },
+     "presets": {
+      "": "None (contactor levels)",
+      "analog": "Stepless controller 0–100 % (hold_s 5)"
+     },
+     "fields": {
+      "mode": "steps (contactors) or analog (0–100 %)",
+      "combine": "Any combination of the elements; off = Q1, Q1+Q2, Q1+Q2+Q3",
+      "pct_min": "Analog: below this percentage the output is 0 (%)",
+      "pct_step": "Analog: output resolution (%)",
+      "delay_s": "A new level must be wanted this long before it is switched (s)",
+      "hold_s": "Minimum time between two changes (s)",
+      "hyst_w": "Shortfall tolerated before stepping down (W)",
+      "t_hyst": "Heat again below T_MAX − t_hyst (K)"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Heizstab",
+      "text": "Stufen, Zeitverhalten und Temperatur-Hysterese des Bausteins HEATER_STEPS.",
+      "groups": {
+       "steps": "Stufen",
+       "timing": "Zeitverhalten",
+       "temperature": "Temperatur"
+      },
+      "presets": {
+       "": "Keine (Schützstufen)",
+       "analog": "Stufenloser Steller 0–100 % (hold_s 5)"
+      },
+      "fields": {
+       "mode": "steps (Schütze) oder analog (0–100 %)",
+       "combine": "Jede Kombination der Elemente; aus = Q1, Q1+Q2, Q1+Q2+Q3",
+       "pct_min": "Analog: unter diesem Prozentwert ist der Ausgang 0 (%)",
+       "pct_step": "Analog: Auflösung des Ausgangs (%)",
+       "delay_s": "Eine neue Stufe muss so lange gewünscht sein, bevor geschaltet wird (s)",
+       "hold_s": "Mindestzeit zwischen zwei Wechseln (s)",
+       "hyst_w": "Geduldeter Fehlbetrag vor dem Runterschalten (W)",
+       "t_hyst": "Wieder heizen unter T_MAX − t_hyst (K)"
+      }
+     }
+    }
    }
   }
  },
@@ -1528,6 +3150,499 @@
   "meta": {}
  },
  {
+  "type": "EV_CHARGER",
+  "category": "energy",
+  "symbol": "EV",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Wallbox control in the load chain: charging current and 1/3-phase switching from the",
+  "title": "EV charger (wallbox)",
+  "desc": "Wallbox control as a member of the load chain: charging current (AMPS, per phase) and 1/3-phase switching from the budget. MODE 0 off, 1 PV only (BUDGET), 2 min + PV (at least the minimum power), 3 fast (maximum power), 4 planned (maximum while PLAN, else PV only). Starts when the power reaches the minimum (amps_min on one phase) for `on_delay_s` (modes 2, 3 and an active plan at once) after `min_off_min`; stops when it is short by more than `hyst_w` for `off_delay_s` after `min_on_min`. Phases `auto`: up to 3 when 3 phases at amps_min fit for `phase_up_s`, down to 1 below that for `phase_down_s`, at most every `phase_hold_min`; a change stops charging for `phase_pause_s` before and after the new PHASES (STATE phase_switch). The current changes at most every `amps_hold_s`. LIMIT (§14a) caps modes 3/4 to max(BUDGET, LIMIT_W). With `measured` P_ACT tells the real phases (a 1-phase car on a 3-phase box) and counts for P_ON and REST; a car that takes less than 100 W for 10 min counts as full and frees the budget. CONNECTED false, EN false, mode 0 or SOC ≥ SOC_MAX stop at once. REST = BUDGET − P_ON (fast charging makes it negative, lower loads shed); E is the energy of the session (reset on plug-in).",
+  "port_desc": {
+   "amps_min": "Minimum current (A; IEC 61851: 6 A)",
+   "amps_max": "Maximum current (A; 16 A = 11 kW, 32 A = 22 kW)",
+   "amps_step": "Current resolution (A)",
+   "amps_hold_s": "Minimum time between two current changes (s)",
+   "volt": "Phase voltage (V)",
+   "phases": "Phases: 1, 3 or auto (switching)",
+   "phase_up_s": "Budget must allow 3 phases this long before switching up (s)",
+   "phase_down_s": "Budget below the 3-phase minimum this long before switching down (s)",
+   "phase_hold_min": "Minimum time between two phase changes (min)",
+   "phase_pause_s": "Charging stops this long before and after a phase change (s); 0 = the box switches by itself",
+   "on_delay_s": "Budget must cover the minimum power this long before a start (s)",
+   "off_delay_s": "Shortfall this long before a stop (s)",
+   "min_on_min": "Minimum charging time after a start (min)",
+   "min_off_min": "Minimum pause after a stop (min)",
+   "hyst_w": "Shortfall tolerated while charging (W)",
+   "measured": "Learn the real phases and power from P_ACT",
+   "capacity_kwh": "Usable battery capacity of the car (kWh)",
+   "efficiency": "Charging efficiency wall to battery",
+   "target_kind": "Planner target in soc (%) or kwh",
+   "p_plan_w": "Planned charging power (W); empty = amps_max on 3 phases",
+   "slot_min": "Planner slot (min)",
+   "start_ct": "Planner cost of an extra charging start (ct)",
+   "reserve_min": "Planner: finish this long before departure (min)",
+   "pv_first": "Planner counts forecast PV surplus before buying",
+   "BUDGET": "Power available for this and all lower loads (W)",
+   "MODE": "0 off, 1 PV only, 2 min + PV, 3 fast, 4 planned",
+   "PLAN": "Mode 4: charge from the grid now (planner or price window)",
+   "CONNECTED": "Car plugged in",
+   "P_ACT": "Measured charging power (W); negative or unwired = not measured",
+   "SOC": "State of charge of the car (%), optional",
+   "SOC_MAX": "Stop at this state of charge (%), only with SOC",
+   "LIMIT": "§14a limit active",
+   "LIMIT_W": "Grid power allowed for the charger while LIMIT (W)",
+   "EN": "May charge; false = stop at once",
+   "CFG": "Settings (Settings block of kind EV charger); a value set on this block wins",
+   "ENABLE": "Charging allowed (wallbox switch)",
+   "AMPS": "Current setpoint per phase (A)",
+   "PHASES": "Phases 1 or 3",
+   "P_SET": "Power of the setpoint (W)",
+   "P_ON": "Power drawn by the plan (W): P_ACT with measured, else P_SET; 0 while not charging",
+   "REST": "Budget for the next load (W): BUDGET − P_ON; while waiting to start BUDGET − minimum power",
+   "CHARGING": "Power is flowing (P_ACT > 100 W, without P_ACT: ENABLE)",
+   "E": "Energy of this session (kWh)",
+   "STATE": "off, no_car, wait_surplus, charging, phase_switch, full, limit"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wallbox (E-Auto)",
+    "desc": "Wallbox-Steuerung als Glied der Verbraucherkette: Ladestrom (AMPS, je Phase) und 1/3-Phasen-Umschaltung aus dem Budget. MODE 0 aus, 1 nur PV (BUDGET), 2 Min + PV (mindestens die Mindestleistung), 3 schnell (Höchstleistung), 4 geplant (Höchstleistung bei PLAN, sonst nur PV). Startet, wenn die Leistung `on_delay_s` lang die Mindestleistung (amps_min einphasig) erreicht (Modi 2, 3 und aktiver Plan sofort), nach `min_off_min`; stoppt, wenn sie `off_delay_s` lang um mehr als `hyst_w` zu knapp ist, nach `min_on_min`. Phasen `auto`: auf 3, wenn 3 Phasen mit amps_min `phase_up_s` lang passen, auf 1 darunter nach `phase_down_s`, höchstens alle `phase_hold_min`; ein Wechsel unterbricht das Laden `phase_pause_s` vor und nach den neuen PHASES (STATE phase_switch). Der Strom ändert sich höchstens alle `amps_hold_s`. LIMIT (§14a) begrenzt die Modi 3/4 auf max(BUDGET, LIMIT_W). Mit `measured` zeigt P_ACT die echten Phasen (einphasiges Auto an dreiphasiger Box) und zählt für P_ON und REST; ein Auto, das 10 min unter 100 W nimmt, gilt als voll und gibt das Budget frei. CONNECTED false, EN false, Modus 0 oder SOC ≥ SOC_MAX stoppen sofort. REST = BUDGET − P_ON (Schnellladen macht es negativ, niedrigere Verbraucher werfen ab); E ist die Energie des Ladevorgangs (Rücksetzen beim Einstecken).",
+    "port_desc": {
+     "amps_min": "Mindeststrom (A; IEC 61851: 6 A)",
+     "amps_max": "Höchststrom (A; 16 A = 11 kW, 32 A = 22 kW)",
+     "amps_step": "Auflösung des Stroms (A)",
+     "amps_hold_s": "Mindestzeit zwischen zwei Stromänderungen (s)",
+     "volt": "Phasenspannung (V)",
+     "phases": "Phasen: 1, 3 oder auto (Umschaltung)",
+     "phase_up_s": "Das Budget muss so lange 3 Phasen erlauben, bevor hochgeschaltet wird (s)",
+     "phase_down_s": "Das Budget muss so lange unter dem 3-Phasen-Minimum sein, bevor runtergeschaltet wird (s)",
+     "phase_hold_min": "Mindestzeit zwischen zwei Phasenwechseln (min)",
+     "phase_pause_s": "Laden stoppt so lange vor und nach einem Phasenwechsel (s); 0 = die Box schaltet selbst",
+     "on_delay_s": "Das Budget muss die Mindestleistung so lange decken, bevor gestartet wird (s)",
+     "off_delay_s": "So lange zu knapp, bevor gestoppt wird (s)",
+     "min_on_min": "Mindestladezeit nach einem Start (min)",
+     "min_off_min": "Mindestpause nach einem Stopp (min)",
+     "hyst_w": "Geduldeter Fehlbetrag beim Laden (W)",
+     "measured": "Echte Phasen und Leistung aus P_ACT lernen",
+     "capacity_kwh": "Nutzbare Akkugröße des Autos (kWh)",
+     "efficiency": "Ladewirkungsgrad Wand bis Akku",
+     "target_kind": "Planerziel in soc (%) oder kwh",
+     "p_plan_w": "Geplante Ladeleistung (W); leer = amps_max dreiphasig",
+     "slot_min": "Planer-Abschnitt (min)",
+     "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
+     "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
+     "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+     "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W)",
+     "MODE": "0 aus, 1 nur PV, 2 Min + PV, 3 schnell, 4 geplant",
+     "PLAN": "Modus 4: jetzt aus dem Netz laden (Planer oder Preisfenster)",
+     "CONNECTED": "Auto eingesteckt",
+     "P_ACT": "Gemessene Ladeleistung (W); negativ oder unverbunden = nicht gemessen",
+     "SOC": "Ladestand des Autos (%), optional",
+     "SOC_MAX": "Bei diesem Ladestand stoppen (%), nur mit SOC",
+     "LIMIT": "§14a-Begrenzung aktiv",
+     "LIMIT_W": "Erlaubte Netzleistung für die Wallbox bei LIMIT (W)",
+     "EN": "Darf laden; false = sofort stoppen",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Wallbox); ein hier gesetzter Wert gewinnt",
+     "ENABLE": "Laden erlaubt (Schalter der Wallbox)",
+     "AMPS": "Strom-Sollwert je Phase (A)",
+     "PHASES": "Phasen 1 oder 3",
+     "P_SET": "Leistung des Sollwerts (W)",
+     "P_ON": "Leistung laut Steuerung (W): P_ACT mit measured, sonst P_SET; 0 ohne Laden",
+     "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON; beim Warten auf den Start BUDGET − Mindestleistung",
+     "CHARGING": "Es fließt Leistung (P_ACT > 100 W, ohne P_ACT: ENABLE)",
+     "E": "Energie dieses Ladevorgangs (kWh)",
+     "STATE": "off, no_car, wait_surplus, charging, phase_switch, full, limit"
+    }
+   }
+  },
+  "inputs": {
+   "BUDGET": "REAL",
+   "MODE": "REAL",
+   "PLAN": "BOOL",
+   "CONNECTED": "BOOL",
+   "P_ACT": "REAL",
+   "SOC": "REAL",
+   "SOC_MAX": "REAL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
+   "EN": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "ENABLE": "BOOL",
+   "AMPS": "REAL",
+   "PHASES": "REAL",
+   "P_SET": "REAL",
+   "P_ON": "REAL",
+   "REST": "REAL",
+   "CHARGING": "BOOL",
+   "E": "REAL",
+   "STATE": "TEXT"
+  },
+  "params": {
+   "amps_min": null,
+   "amps_max": null,
+   "amps_step": null,
+   "amps_hold_s": null,
+   "volt": null,
+   "phases": null,
+   "phase_up_s": null,
+   "phase_down_s": null,
+   "phase_hold_min": null,
+   "phase_pause_s": null,
+   "on_delay_s": null,
+   "off_delay_s": null,
+   "min_on_min": null,
+   "min_off_min": null,
+   "hyst_w": null,
+   "measured": null,
+   "capacity_kwh": null,
+   "efficiency": null,
+   "target_kind": null,
+   "p_plan_w": null,
+   "slot_min": null,
+   "start_ct": null,
+   "reserve_min": null,
+   "pv_first": null
+  },
+  "input_defaults": {
+   "MODE": 1.0,
+   "P_ACT": -1.0,
+   "PLAN": false,
+   "CONNECTED": true,
+   "SOC_MAX": 100.0,
+   "LIMIT": false,
+   "LIMIT_W": 4200.0,
+   "EN": true
+  },
+  "meta": {
+   "BUDGET": {
+    "unit": "W"
+   },
+   "P_ACT": {
+    "unit": "W"
+   },
+   "SOC": {
+    "unit": "%"
+   },
+   "SOC_MAX": {
+    "unit": "%"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "AMPS": {
+    "unit": "A"
+   },
+   "P_SET": {
+    "unit": "W"
+   },
+   "P_ON": {
+    "unit": "W"
+   },
+   "REST": {
+    "unit": "W"
+   },
+   "E": {
+    "unit": "kWh"
+   },
+   "amps_min": {
+    "group": "current",
+    "unit": "A",
+    "min": 6,
+    "max": 32
+   },
+   "amps_max": {
+    "group": "current",
+    "unit": "A",
+    "min": 6,
+    "max": 63
+   },
+   "amps_step": {
+    "group": "current",
+    "unit": "A",
+    "min": 0.1,
+    "max": 10
+   },
+   "amps_hold_s": {
+    "group": "current",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "volt": {
+    "group": "current",
+    "unit": "V",
+    "min": 100,
+    "max": 260
+   },
+   "phases": {
+    "group": "phases",
+    "options": [
+     "1",
+     "3",
+     "auto"
+    ]
+   },
+   "phase_up_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "phase_down_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "phase_hold_min": {
+    "group": "phases",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "phase_pause_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 600
+   },
+   "on_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "off_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "min_on_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "min_off_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "hyst_w": {
+    "group": "timing",
+    "unit": "W",
+    "min": 0,
+    "max": 5000
+   },
+   "measured": {
+    "group": "car",
+    "kind": "bool"
+   },
+   "capacity_kwh": {
+    "group": "car",
+    "unit": "kWh",
+    "min": 1,
+    "max": 250
+   },
+   "efficiency": {
+    "group": "car",
+    "min": 0.5,
+    "max": 1
+   },
+   "target_kind": {
+    "group": "plan",
+    "options": [
+     "soc",
+     "kwh"
+    ]
+   },
+   "p_plan_w": {
+    "group": "plan",
+    "unit": "W",
+    "min": 0,
+    "max": 50000
+   },
+   "slot_min": {
+    "group": "plan",
+    "unit": "min",
+    "min": 5,
+    "max": 60
+   },
+   "start_ct": {
+    "group": "plan",
+    "unit": "ct",
+    "min": 0,
+    "max": 100
+   },
+   "reserve_min": {
+    "group": "plan",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "pv_first": {
+    "group": "plan",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "ev_charger"
+ },
+ {
+  "type": "EV_SIM",
+  "category": "energy",
+  "symbol": "EV~",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Simulated car with wallbox (a model, not a driver): charges with the offered current",
+  "title": "EV (simulation)",
+  "desc": "Simulated car with wallbox – A simulation model, not a driver for a real device. Takes min(AMPS, car_amps_max) × volt × min(PHASES, car_phases) after a ramp (`ramp_s`), nothing below 6 A or when full; above `taper_soc` the power falls linearly to 10 % at 100 %. The car is away by `home_program` (weekly program, 1 = home, 0 = away; empty = always home) and comes back with `trip_kwh` less; PLUG false unplugs it. A change of PHASES while charging puts the box into FAULT for 60 s (what real boxes do; tests phase_pause_s). Capacity, efficiency and volt come from a Settings block of kind EV charger at CFG. `time_scale` > 1 runs faster than the clock.",
+  "port_desc": {
+   "ENABLE": "Charging allowed (EV_CHARGER.ENABLE)",
+   "AMPS": "Offered current per phase (A)",
+   "PHASES": "Offered phases 1 or 3",
+   "PLUG": "Plugged in when at home (false = unplugged)",
+   "CFG": "Settings of kind EV charger (volt, capacity_kwh, efficiency)",
+   "P": "Charging power (W)",
+   "SOC": "State of charge (%)",
+   "CONNECTED": "Car at home and plugged in",
+   "CHARGING": "Power above 100 W",
+   "E": "Energy of this session (kWh)",
+   "FAULT": "Box in fault after a phase change under load",
+   "car_phases": "Phases the car can use (1–3)",
+   "car_amps_max": "Highest current the car takes (A)",
+   "soc0": "State of charge at the start (%)",
+   "home_program": "Weekly program 1 = home, 0 = away, e.g. Mo-Fr 07:30=0; Mo-Fr 17:30=1",
+   "trip_kwh": "Energy used per trip (kWh), taken off at every return",
+   "taper_soc": "Above this state of charge the power falls (%)",
+   "ramp_s": "Time constant of the power ramp (s)",
+   "time_scale": "Simulated seconds per second (1 = real time)",
+   "step_s": "Integration step (simulated s)"
+  },
+  "i18n": {
+   "de": {
+    "title": "E-Auto (Simulation)",
+    "desc": "Simuliertes Auto mit Wallbox – Ein Simulationsmodell, kein Treiber für ein echtes Gerät. Nimmt min(AMPS, car_amps_max) × volt × min(PHASES, car_phases) nach einer Rampe (`ramp_s`), nichts unter 6 A oder wenn voll; über `taper_soc` sinkt die Leistung linear auf 10 % bei 100 %. Das Auto ist laut `home_program` weg (Wochenprogramm, 1 = zu Hause, 0 = weg; leer = immer zu Hause) und kommt mit `trip_kwh` weniger zurück; PLUG false steckt es aus. Ein PHASES-Wechsel unter Last setzt die Box 60 s auf FAULT (wie echte Boxen; prüft phase_pause_s). Kapazität, Wirkungsgrad und volt kommen von einem Einstellungs-Baustein der Art Wallbox an CFG. `time_scale` > 1 läuft schneller als die Uhr.",
+    "port_desc": {
+     "ENABLE": "Laden erlaubt (EV_CHARGER.ENABLE)",
+     "AMPS": "Angebotener Strom je Phase (A)",
+     "PHASES": "Angebotene Phasen 1 oder 3",
+     "PLUG": "Eingesteckt, wenn zu Hause (false = ausgesteckt)",
+     "CFG": "Einstellungen der Art Wallbox (volt, capacity_kwh, efficiency)",
+     "P": "Ladeleistung (W)",
+     "SOC": "Ladestand (%)",
+     "CONNECTED": "Auto zu Hause und eingesteckt",
+     "CHARGING": "Leistung über 100 W",
+     "E": "Energie dieses Ladevorgangs (kWh)",
+     "FAULT": "Box im Fehler nach einem Phasenwechsel unter Last",
+     "car_phases": "Phasen, die das Auto nutzen kann (1–3)",
+     "car_amps_max": "Höchster Strom, den das Auto nimmt (A)",
+     "soc0": "Ladestand beim Start (%)",
+     "home_program": "Wochenprogramm 1 = zu Hause, 0 = weg, z. B. Mo-Fr 07:30=0; Mo-Fr 17:30=1",
+     "trip_kwh": "Verbrauch je Fahrt (kWh), bei jeder Rückkehr abgezogen",
+     "taper_soc": "Über diesem Ladestand sinkt die Leistung (%)",
+     "ramp_s": "Zeitkonstante der Leistungsrampe (s)",
+     "time_scale": "Simulierte Sekunden je Sekunde (1 = Echtzeit)",
+     "step_s": "Rechenschritt (simulierte s)"
+    }
+   }
+  },
+  "inputs": {
+   "ENABLE": "BOOL",
+   "AMPS": "REAL",
+   "PHASES": "REAL",
+   "PLUG": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "P": "REAL",
+   "SOC": "REAL",
+   "CONNECTED": "BOOL",
+   "CHARGING": "BOOL",
+   "E": "REAL",
+   "FAULT": "BOOL"
+  },
+  "params": {
+   "car_phases": 3.0,
+   "car_amps_max": 16.0,
+   "soc0": 50.0,
+   "home_program": "Mo-Fr 07:30=0; Mo-Fr 17:30=1",
+   "trip_kwh": 8.0,
+   "taper_soc": 90.0,
+   "ramp_s": 10.0,
+   "time_scale": 1.0,
+   "step_s": 60.0
+  },
+  "input_defaults": {
+   "ENABLE": false,
+   "AMPS": 0.0,
+   "PHASES": 3.0,
+   "PLUG": true
+  },
+  "meta": {
+   "AMPS": {
+    "unit": "A"
+   },
+   "P": {
+    "unit": "W"
+   },
+   "SOC": {
+    "unit": "%"
+   },
+   "E": {
+    "unit": "kWh"
+   },
+   "car_phases": {
+    "min": 1,
+    "max": 3
+   },
+   "car_amps_max": {
+    "unit": "A",
+    "min": 6
+   },
+   "soc0": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "trip_kwh": {
+    "unit": "kWh",
+    "min": 0
+   },
+   "taper_soc": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "ramp_s": {
+    "unit": "s",
+    "min": 0
+   },
+   "time_scale": {
+    "min": 0.01
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "update interval while moving, empty = automatic"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  }
+ },
+ {
   "type": "EXP",
   "category": "math_adv",
   "symbol": "eˣ",
@@ -1946,6 +4061,362 @@
   "params": {},
   "input_defaults": {},
   "meta": {}
+ },
+ {
+  "type": "HEATER_STEPS",
+  "category": "energy",
+  "symbol": "♨",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Heating rod: up to three elements switched in levels (or one 0-100 % controller) from",
+  "title": "Heating rod",
+  "desc": "Uses the budget with up to three heating elements switched by contactors (Q1–Q3, levels) or one stepless power controller (PCT, mode analog), with a tank temperature limit, and passes the rest on (REST = BUDGET − P_ON, like a Load block). Steps: the largest level that fits the budget; with `combine` every combination of the elements (1/2/4 kW → 7 levels), else Q1, Q1+Q2, Q1+Q2+Q3. A new level must be wanted for `delay_s`, and `hold_s` must have passed since the last change; a small shortfall (`hyst_w`) keeps the level. T ≥ T_MAX switches everything off at once until T ≤ T_MAX − t_hyst; an invalid T or EN false also switch off at once. FORCE = all elements / 100 % regardless of the budget (still limited by T_MAX). Analog: PCT = BUDGET / (P1 + P2 + P3), rounded down to `pct_step`, 0 below `pct_min`, changed at most every `hold_s`; Q1 is the enable contact. Contactors (AC-1) switch the elements, never the relay of a smart plug; the safety temperature limiter stays hardwired; single-phase elements above 4.6 kVA per phase are not allowed; use burst-fire controllers, not phase-angle ones.",
+  "port_desc": {
+   "mode": "steps (contactors) or analog (0–100 %)",
+   "combine": "Any combination of the elements; off = Q1, Q1+Q2, Q1+Q2+Q3",
+   "pct_min": "Analog: below this percentage the output is 0 (%)",
+   "pct_step": "Analog: output resolution (%)",
+   "delay_s": "A new level must be wanted this long before it is switched (s)",
+   "hold_s": "Minimum time between two changes (s)",
+   "hyst_w": "Shortfall tolerated before stepping down (W)",
+   "t_hyst": "Heat again below T_MAX − t_hyst (K)",
+   "BUDGET": "Power available for this and all lower loads (W)",
+   "P1": "Power of element 1 (W); 0 = not present",
+   "P2": "Power of element 2 (W); 0 = not present",
+   "P3": "Power of element 3 (W); 0 = not present",
+   "T": "Tank temperature (°C); unwired = 0 (no limit in effect), invalid = off",
+   "T_MAX": "Temperature limit (°C)",
+   "EN": "May heat; false = off at once",
+   "FORCE": "Full power regardless of the budget (still limited by T_MAX)",
+   "CFG": "Settings (Settings block of kind Heating rod); a value set on this block wins",
+   "Q1": "Contactor element 1 (analog: enable)",
+   "Q2": "Contactor element 2",
+   "Q3": "Contactor element 3",
+   "PCT": "Power in % of P1 + P2 + P3 (analog: the setpoint)",
+   "P_ON": "Power drawn by the plan (W)",
+   "REST": "Budget for the next load (W): BUDGET − P_ON; invalid with an invalid BUDGET"
+  },
+  "i18n": {
+   "de": {
+    "title": "Heizstab",
+    "desc": "Nutzt das Budget mit bis zu drei Heizelementen über Schütze (Q1–Q3, Stufen) oder einem stufenlosen Leistungssteller (PCT, Modus analog), mit Temperaturgrenze im Speicher, und gibt den Rest weiter (REST = BUDGET − P_ON, wie ein Verbraucher-Baustein). Stufen: die größte Stufe, die ins Budget passt; mit `combine` jede Kombination der Elemente (1/2/4 kW → 7 Stufen), sonst Q1, Q1+Q2, Q1+Q2+Q3. Eine neue Stufe muss `delay_s` lang gewünscht sein, und seit dem letzten Wechsel müssen `hold_s` vergangen sein; ein kleiner Fehlbetrag (`hyst_w`) hält die Stufe. T ≥ T_MAX schaltet alles sofort aus, bis T ≤ T_MAX − t_hyst; ein ungültiges T oder EN false schalten ebenfalls sofort aus. FORCE = alle Elemente / 100 % unabhängig vom Budget (T_MAX gilt weiter). Analog: PCT = BUDGET / (P1 + P2 + P3), abgerundet auf `pct_step`, 0 unter `pct_min`, höchstens alle `hold_s` geändert; Q1 ist der Freigabekontakt. Schütze (AC-1) schalten die Elemente, nie das Relais einer Zwischensteckdose; der Sicherheitstemperaturbegrenzer bleibt fest verdrahtet; einphasige Elemente über 4,6 kVA je Phase sind nicht zulässig; Schwingungspaketsteller verwenden, keine Phasenanschnittsteller.",
+    "port_desc": {
+     "mode": "steps (Schütze) oder analog (0–100 %)",
+     "combine": "Jede Kombination der Elemente; aus = Q1, Q1+Q2, Q1+Q2+Q3",
+     "pct_min": "Analog: unter diesem Prozentwert ist der Ausgang 0 (%)",
+     "pct_step": "Analog: Auflösung des Ausgangs (%)",
+     "delay_s": "Eine neue Stufe muss so lange gewünscht sein, bevor geschaltet wird (s)",
+     "hold_s": "Mindestzeit zwischen zwei Wechseln (s)",
+     "hyst_w": "Geduldeter Fehlbetrag vor dem Runterschalten (W)",
+     "t_hyst": "Wieder heizen unter T_MAX − t_hyst (K)",
+     "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W)",
+     "P1": "Leistung Element 1 (W); 0 = nicht vorhanden",
+     "P2": "Leistung Element 2 (W); 0 = nicht vorhanden",
+     "P3": "Leistung Element 3 (W); 0 = nicht vorhanden",
+     "T": "Speichertemperatur (°C); unverbunden = 0 (keine Grenze wirksam), ungültig = aus",
+     "T_MAX": "Temperaturgrenze (°C)",
+     "EN": "Darf heizen; false = sofort aus",
+     "FORCE": "Volle Leistung unabhängig vom Budget (T_MAX gilt weiter)",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Heizstab); ein hier gesetzter Wert gewinnt",
+     "Q1": "Schütz Element 1 (analog: Freigabe)",
+     "Q2": "Schütz Element 2",
+     "Q3": "Schütz Element 3",
+     "PCT": "Leistung in % von P1 + P2 + P3 (analog: der Sollwert)",
+     "P_ON": "Leistung laut Steuerung (W)",
+     "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON; ungültig bei ungültigem BUDGET"
+    }
+   }
+  },
+  "inputs": {
+   "BUDGET": "REAL",
+   "P1": "REAL",
+   "P2": "REAL",
+   "P3": "REAL",
+   "T": "REAL",
+   "T_MAX": "REAL",
+   "EN": "BOOL",
+   "FORCE": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "Q1": "BOOL",
+   "Q2": "BOOL",
+   "Q3": "BOOL",
+   "PCT": "REAL",
+   "P_ON": "REAL",
+   "REST": "REAL"
+  },
+  "params": {
+   "mode": null,
+   "combine": null,
+   "pct_min": null,
+   "pct_step": null,
+   "delay_s": null,
+   "hold_s": null,
+   "hyst_w": null,
+   "t_hyst": null
+  },
+  "input_defaults": {
+   "P1": 2000.0,
+   "P2": 2000.0,
+   "P3": 2000.0,
+   "T": 0.0,
+   "T_MAX": 60.0,
+   "EN": true,
+   "FORCE": false
+  },
+  "meta": {
+   "BUDGET": {
+    "unit": "W"
+   },
+   "P1": {
+    "unit": "W"
+   },
+   "P2": {
+    "unit": "W"
+   },
+   "P3": {
+    "unit": "W"
+   },
+   "T": {
+    "unit": "°C",
+    "min": 0,
+    "desc": "time constant"
+   },
+   "T_MAX": {
+    "unit": "°C"
+   },
+   "PCT": {
+    "unit": "%"
+   },
+   "P_ON": {
+    "unit": "W"
+   },
+   "REST": {
+    "unit": "W"
+   },
+   "mode": {
+    "group": "steps",
+    "options": [
+     "steps",
+     "analog"
+    ]
+   },
+   "combine": {
+    "group": "steps",
+    "kind": "bool"
+   },
+   "pct_min": {
+    "group": "steps",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "pct_step": {
+    "group": "steps",
+    "unit": "%",
+    "min": 0.1,
+    "max": 50
+   },
+   "delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "hold_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "hyst_w": {
+    "group": "timing",
+    "unit": "W",
+    "min": 0,
+    "max": 10000
+   },
+   "t_hyst": {
+    "group": "temperature",
+    "unit": "K",
+    "min": 0,
+    "max": 50
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "heating_rod"
+ },
+ {
+  "type": "HP_SIM",
+  "category": "energy",
+  "symbol": "HP~",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Simulated heat pump, hot-water tank and house (a model, not a driver): SG Ready",
+  "title": "Heat pump (simulation)",
+  "desc": "Simulated heat pump with hot-water tank and house – A simulation model, not a driver for a real device. The SG Ready contacts SG1/SG2 (from SG_READY) select the state: 1 lock = compressor off at once, 2 normal, 3 boost (raised setpoints: tank to dhw_set + boost_dhw_k, rooms + room_ofs_k, flow + boost_flow_k at a worse COP), 4 force (as boost with force_dhw_k and the electric heater force_heater_w). Hot water has priority (two-point control between dhw_set − dhw_hyst and dhw_set); the rooms are heated to T_SET + ROOM_OFS, modulating down to mod_min_pct of the capacity and cycling below it with min_run_min / min_off_min. The building (Settings block of kind Building, tau_h and k_h required) and the heat pump (kind Heat pump) use the same model as the planner. Integrates in steps of `step_s` (simulated seconds; `time_scale` > 1 runs faster than the clock, for test rigs); after a gap of more than 2000 steps the state is held. T_OUT invalid: outputs hold, VALID false. Temperatures and compressor state survive a restart.",
+  "port_desc": {
+   "SG1": "SG Ready contact 1 (SG_READY.SG1)",
+   "SG2": "SG Ready contact 2 (SG_READY.SG2)",
+   "T_OUT": "Outdoor temperature (°C)",
+   "SUN": "Global irradiance (W/m²), solar gain of the house",
+   "T_SET": "Room setpoint (°C)",
+   "ROOM_OFS": "Offset on the room setpoint (K), e.g. ROOM_OFS of the planner",
+   "DRAW": "Hot-water draw (W); negative or unwired = daily profile from dhw_kwh_day",
+   "BUILDING": "Building model (Settings block of kind Building)",
+   "HP": "Heat pump settings (Settings block of kind Heat pump)",
+   "P_EL": "Electric power (W) incl. pumps, heater and standby",
+   "Q": "Heat output (W) to rooms and tank",
+   "T_ROOM": "Room temperature (°C), with noise_k noise",
+   "T_DHW": "Tank temperature (°C); invalid without a tank (dhw_l 0)",
+   "T_FLOW": "Flow temperature (°C): tank + 5 K while charging, else the heating curve",
+   "COP": "Coefficient of performance now (0 while off)",
+   "RUN": "Compressor runs",
+   "MODE": "0 off, 1 heating, 2 hot water, 3 heater",
+   "STATE": "Decoded SG Ready state 1–4",
+   "VALID": "Model set and T_OUT valid",
+   "step_s": "Integration step (simulated s); the block wakes every step_s / time_scale",
+   "time_scale": "Simulated seconds per second (1 = real time)",
+   "swap": "Exchange SG1 and SG2 (as on SG_READY)",
+   "t_room0": "Room temperature at the start (°C)",
+   "t_dhw0": "Tank temperature at the start (°C)",
+   "noise_k": "Standard deviation of the noise on T_ROOM (K); 0 = none"
+  },
+  "i18n": {
+   "de": {
+    "title": "Wärmepumpe (Simulation)",
+    "desc": "Simulierte Wärmepumpe mit Warmwasserspeicher und Haus – Ein Simulationsmodell, kein Treiber für ein echtes Gerät. Die SG-Ready-Kontakte SG1/SG2 (von SG_READY) wählen den Zustand: 1 Sperre = Verdichter sofort aus, 2 normal, 3 Anhebung (höhere Sollwerte: Speicher auf dhw_set + boost_dhw_k, Räume + room_ofs_k, Vorlauf + boost_flow_k bei schlechterer Arbeitszahl), 4 Zwang (wie Anhebung mit force_dhw_k und dem Heizstab force_heater_w). Warmwasser hat Vorrang (Zweipunktregelung zwischen dhw_set − dhw_hyst und dhw_set); die Räume werden auf T_SET + ROOM_OFS geheizt, modulierend bis mod_min_pct der Leistung, darunter taktend mit min_run_min / min_off_min. Gebäude (Einstellungs-Baustein der Art Gebäude, tau_h und k_h nötig) und Wärmepumpe (Art Wärmepumpe) nutzen dasselbe Modell wie der Planer. Rechnet in Schritten von `step_s` (simulierte Sekunden; `time_scale` > 1 läuft schneller als die Uhr, für Prüfstände); nach einer Lücke von mehr als 2000 Schritten bleibt der Zustand stehen. T_OUT ungültig: Ausgänge halten, VALID false. Temperaturen und Verdichterzustand überstehen einen Neustart.",
+    "port_desc": {
+     "SG1": "SG-Ready-Kontakt 1 (SG_READY.SG1)",
+     "SG2": "SG-Ready-Kontakt 2 (SG_READY.SG2)",
+     "T_OUT": "Außentemperatur (°C)",
+     "SUN": "Globalstrahlung (W/m²), solarer Gewinn des Hauses",
+     "T_SET": "Raum-Sollwert (°C)",
+     "ROOM_OFS": "Versatz auf den Raum-Sollwert (K), z. B. ROOM_OFS des Planers",
+     "DRAW": "Warmwasser-Zapfung (W); negativ oder unverbunden = Tagesprofil aus dhw_kwh_day",
+     "BUILDING": "Gebäudemodell (Einstellungs-Baustein der Art Gebäude)",
+     "HP": "Wärmepumpen-Einstellungen (Einstellungs-Baustein der Art Wärmepumpe)",
+     "P_EL": "Elektrische Leistung (W) mit Pumpen, Heizstab und Standby",
+     "Q": "Wärmeleistung (W) an Räume und Speicher",
+     "T_ROOM": "Raumtemperatur (°C), mit Rauschen noise_k",
+     "T_DHW": "Speichertemperatur (°C); ungültig ohne Speicher (dhw_l 0)",
+     "T_FLOW": "Vorlauftemperatur (°C): Speicher + 5 K beim Laden, sonst Heizkurve",
+     "COP": "Momentane Leistungszahl (0 im Stillstand)",
+     "RUN": "Verdichter läuft",
+     "MODE": "0 aus, 1 Heizen, 2 Warmwasser, 3 Heizstab",
+     "STATE": "Erkannter SG-Ready-Zustand 1–4",
+     "VALID": "Modell gesetzt und T_OUT gültig",
+     "step_s": "Rechenschritt (simulierte s); der Baustein wacht alle step_s / time_scale auf",
+     "time_scale": "Simulierte Sekunden je Sekunde (1 = Echtzeit)",
+     "swap": "SG1 und SG2 tauschen (wie bei SG_READY)",
+     "t_room0": "Raumtemperatur beim Start (°C)",
+     "t_dhw0": "Speichertemperatur beim Start (°C)",
+     "noise_k": "Standardabweichung des Rauschens auf T_ROOM (K); 0 = keins"
+    }
+   }
+  },
+  "inputs": {
+   "SG1": "BOOL",
+   "SG2": "BOOL",
+   "T_OUT": "REAL",
+   "SUN": "REAL",
+   "T_SET": "REAL",
+   "ROOM_OFS": "REAL",
+   "DRAW": "REAL",
+   "BUILDING": "DATA",
+   "HP": "DATA"
+  },
+  "outputs": {
+   "P_EL": "REAL",
+   "Q": "REAL",
+   "T_ROOM": "REAL",
+   "T_DHW": "REAL",
+   "T_FLOW": "REAL",
+   "COP": "REAL",
+   "RUN": "BOOL",
+   "MODE": "REAL",
+   "STATE": "REAL",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "step_s": 60.0,
+   "time_scale": 1.0,
+   "swap": false,
+   "t_room0": 21.0,
+   "t_dhw0": 48.0,
+   "noise_k": 0.0
+  },
+  "input_defaults": {
+   "SG1": false,
+   "SG2": false,
+   "SUN": 0.0,
+   "T_SET": 21.0,
+   "ROOM_OFS": 0.0,
+   "DRAW": -1.0
+  },
+  "meta": {
+   "T_OUT": {
+    "unit": "°C"
+   },
+   "SUN": {
+    "unit": "W/m²"
+   },
+   "T_SET": {
+    "unit": "°C"
+   },
+   "ROOM_OFS": {
+    "unit": "K"
+   },
+   "DRAW": {
+    "unit": "W"
+   },
+   "P_EL": {
+    "unit": "W"
+   },
+   "Q": {
+    "unit": "W"
+   },
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "T_DHW": {
+    "unit": "°C"
+   },
+   "T_FLOW": {
+    "unit": "°C"
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "update interval while moving, empty = automatic"
+   },
+   "time_scale": {
+    "min": 0.01
+   },
+   "swap": {
+    "kind": "bool"
+   },
+   "t_room0": {
+    "unit": "°C"
+   },
+   "t_dhw0": {
+    "unit": "°C"
+   },
+   "noise_k": {
+    "unit": "K",
+    "min": 0
+   }
+  },
+  "bundles": {
+   "in": [
+    "BUILDING",
+    "HP"
+   ]
+  }
  },
  {
   "type": "HYPOT",
@@ -6092,6 +8563,135 @@
    "min": 3,
    "max": 9
   }
+ },
+ {
+  "type": "SG_READY",
+  "category": "energy",
+  "symbol": "SG",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "SG Ready contacts of a heat pump from lock / boost / force requests, with hold times",
+  "title": "SG Ready (heat pump)",
+  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once and ends at once when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only.",
+  "port_desc": {
+   "hold_min": "Minimum time in lock or normal (min)",
+   "boost_hold_min": "Minimum time in boost / force (min)",
+   "lock_max_min": "Longest single lock (min)",
+   "lock_pause_min": "Normal operation after a lock before the next one (min)",
+   "lock_day_max_min": "Lock budget per day (min)",
+   "swap": "Exchange SG1 and SG2",
+   "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
+   "LOCK": "Request lock (state 1), e.g. expensive price",
+   "BOOST": "Request boost (state 3), e.g. PV surplus or cheap price",
+   "FORCE": "Request force (state 4), e.g. very cheap or negative price",
+   "EN": "false = normal operation (state 2), hold times still apply",
+   "CFG": "Settings (Settings block of kind SG Ready); a value set on this block wins",
+   "SG1": "Contact SG1",
+   "SG2": "Contact SG2",
+   "STATE": "SG Ready state 1–4",
+   "LOCK_LEFT": "Lock minutes still allowed today"
+  },
+  "i18n": {
+   "de": {
+    "title": "SG Ready (Wärmepumpe)",
+    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt sofort und endet sofort, wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren.",
+    "port_desc": {
+     "hold_min": "Mindestzeit in Sperre oder normal (min)",
+     "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
+     "lock_max_min": "Längste einzelne Sperre (min)",
+     "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
+     "lock_day_max_min": "Sperrbudget je Tag (min)",
+     "swap": "SG1 und SG2 tauschen",
+     "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
+     "LOCK": "Sperre anfordern (Zustand 1), z. B. teurer Preis",
+     "BOOST": "Anhebung anfordern (Zustand 3), z. B. PV-Überschuss oder günstiger Preis",
+     "FORCE": "Zwang anfordern (Zustand 4), z. B. sehr günstiger oder negativer Preis",
+     "EN": "false = Normalbetrieb (Zustand 2), Haltezeiten gelten weiter",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art SG Ready); ein hier gesetzter Wert gewinnt",
+     "SG1": "Kontakt SG1",
+     "SG2": "Kontakt SG2",
+     "STATE": "SG-Ready-Zustand 1–4",
+     "LOCK_LEFT": "Heute noch erlaubte Sperrminuten"
+    }
+   }
+  },
+  "inputs": {
+   "LOCK": "BOOL",
+   "BOOST": "BOOL",
+   "FORCE": "BOOL",
+   "EN": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "SG1": "BOOL",
+   "SG2": "BOOL",
+   "STATE": "REAL",
+   "LOCK_LEFT": "REAL"
+  },
+  "params": {
+   "hold_min": null,
+   "boost_hold_min": null,
+   "lock_max_min": null,
+   "lock_pause_min": null,
+   "lock_day_max_min": null,
+   "swap": null,
+   "use_force": null
+  },
+  "input_defaults": {
+   "LOCK": false,
+   "BOOST": false,
+   "FORCE": false,
+   "EN": true
+  },
+  "meta": {
+   "LOCK_LEFT": {
+    "unit": "min"
+   },
+   "hold_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "boost_hold_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "lock_max_min": {
+    "group": "lock",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
+   "lock_pause_min": {
+    "group": "lock",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
+   "lock_day_max_min": {
+    "group": "lock",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
+   "swap": {
+    "group": "contacts",
+    "kind": "bool"
+   },
+   "use_force": {
+    "group": "contacts",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "sg_ready"
  },
  {
   "type": "SIGN",

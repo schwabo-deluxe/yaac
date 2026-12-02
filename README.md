@@ -46,7 +46,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Retain:** blocks with a state (timers, latches, edges, hysteresis, ramp, PT1, PID, `MOVE`) keep it across Home Assistant restarts; timers continue where they were. Switch it off per block in the properties.
 - **Safe saving:** plans are checked when saved (an invalid plan is rejected and the running version stays). If a saved plan fails when it starts or later while running, its last working version keeps running until an edited version runs (status "Last working version").
 - **Phones and tablets:** the panel works in the Home Assistant companion apps and mobile browsers: the toolbar folds into two rows with an overflow menu (⋯), plans and the library open as drawers, dialogs fill the screen, the HA menu button and the safe areas (notch, Android navigation bar) are respected. On a touch-only device the sheet opens view-only (tap shows a value or tooltip, drag pans, pinch zooms); the lock button switches editing on. See [Touch](#touch).
-- **Energy (library → Energy):** PV surplus and a priority chain of loads (`POWER_BALANCE`, `LOAD_SWITCH`), energy and cost counters (`ENERGY_COUNTER`), §14a limit, templates for the Shelly Pro 3EM; see [Energy](#energy-pv-surplus).
+- **Energy (library → Energy):** PV surplus and a priority chain of loads (`POWER_BALANCE`, `LOAD_SWITCH`), energy and cost counters (`ENERGY_COUNTER`), §14a limit, templates for the Shelly Pro 3EM, device blocks (SG Ready, heating rod, wallbox, battery strategy) and simulators (heat pump, car, battery); see [Energy](#energy-pv-surplus).
 - **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 
 ## Templates in action
@@ -191,6 +191,21 @@ Shared settings: one **Settings** block (`CFG`) of kind *Power balance* for the 
 - **Meter direction:** with export the grid power must be negative. If a current transformer is mounted the other way round, set `invert` in the Settings block instead of rewiring.
 - **§14a (Germany):** wire the control box contact to `LIMIT`; while it is on, the grid share of the loads (`IMPORT_MAX`) is capped at `LIMIT_W` (4200 W total). PV surplus stays free. The hard-wired cut-off of the control box and the safety devices (STB, thermal protection) stay in hardware.
 - **Shelly Pro 3EM:** two templates read the meter directly: **Shelly Pro 3EM (Modbus)** (Modbus TCP every 2 s: total and phase power, energy counters; enable Modbus in the Shelly settings) and **Shelly Pro 3EM (HTTP RPC)** (`EM.GetStatus` every 5 s). Both are **untested on a device**: compare the values with the Shelly app before relying on them. The Home Assistant Shelly integration's power sensor works with `IN_REAL` as well.
+
+### Devices: heat pump, heating rod, wallbox, battery
+
+Device blocks are members of the same chain (`BUDGET` in, `REST` out) or decide a mode; their settings come from a Settings block of the device's kind (*Building*, *Heat pump*, *EV charger*, *Battery*, *SG Ready*, *Heating rod*, each with presets), a value set on the block wins.
+
+- **`SG_READY`** maps lock / boost / force requests to the two SG Ready contacts (1 lock = 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1; `swap` for the other wiring), with hold times that protect the compressor and limits for economic locking (single lock, pause, daily budget). The legally relevant lock of the grid operator (§14a) stays hard-wired.
+- **`HEATER_STEPS`** runs a heating rod with up to three elements on contactors (every combination or in order) or one stepless controller (0–100 %) from the budget, with delay, hold time and a tank temperature limit with hysteresis. Use contactors (AC-1), keep the safety temperature limiter hard-wired, no single-phase element above 4.6 kVA, burst-fire instead of phase-angle controllers.
+- **`EV_CHARGER`** sets the charging current and 1/3-phase switching: modes off, PV only, min + PV, fast, planned (fast while `PLAN`); start/stop delays, minimum times, phase switching with a charging pause before and after, §14a cap for fast and planned charging, measured power (a 1-phase car on a 3-phase box), full detection.
+- **`BATTERY_STRATEGY`** outputs a battery mode (0 self-consumption, 1 charge from the grid, 2 hold) from the state of charge and the price series: charge in the cheapest hours before an expensive peak when the price gap beats the losses, hold the charge through cheaper hours when it cannot cover the whole peak, charge at negative prices; `WHY` names the rule. Grid charging needs `grid_charge` and a MiSpeL option other than *exclusive* (the default; check the MiSpeL rules for an EEG-funded PV system first). Mapping the mode to an inverter is plan wiring.
+
+**Simulators** for tests, test rigs and simulations (models, not drivers; `time_scale` > 1 runs faster than the clock):
+
+- **`HP_SIM`**: heat pump, hot-water tank and house from the *Building* and *Heat pump* settings, driven by the SG Ready contacts: DHW priority, modulation and cycling, minimum times, boost/force setpoints and electric heater, outputs electric power, heat, room / tank / flow temperature and COP. It uses the thermal model below; a 48 h check keeps it within 0.2 K room, 3 K DHW (mean) and 5 % energy of the planner's 15-min slot model.
+- **`EV_SIM`**: a car that takes the offered current (car phases and maximum current, ramp, taper above `taper_soc`), drives away by a weekly program and comes back with `trip_kwh` less, faults for 60 s on a phase change under load.
+- **`BAT_SIM`**: a home battery that regulates self-consumption itself and follows the strategy mode (also no charge and export), with limits, efficiency and standby loss; `GRID` closes the household balance.
 
 ## Examples
 
@@ -391,7 +406,7 @@ Setup, tests, dev page and deploying to a test instance: [CONTRIBUTING.md](CONTR
 
 ### Thermal model (groundwork for heat-pump planning)
 
-Not a block yet. `engine/thermal.py` holds an HA-free building and heat-pump model: a first-order
+The simulator `HP_SIM` runs it; the planner is not a block yet. `engine/thermal.py` holds an HA-free building and heat-pump model: a first-order
 building in temperature units (`tau_h` time constant, `k_h` K at full heat, `k_s` K per W/m² of
 irradiance, `k_0` internal and neighbour gains, optional floor lag `tau_floor_h`), heat pump COP
 (Carnot fraction or datasheet curves, defrost), heating curve, capacity, DHW tank and one
