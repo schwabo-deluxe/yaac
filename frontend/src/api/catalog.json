@@ -456,7 +456,7 @@
   "retain": true,
   "doc": "Battery mode from state of charge, prices and the expected demand: self-consumption,",
   "title": "Battery strategy",
-  "desc": "Battery mode from state of charge, the price series and the expected demand (rule heuristic, no forecast yet): charge from the grid in the cheapest chunks before the expensive peak when the price difference beats the losses (`efficiency`) plus `spread_min` and the demand until then is not covered by the battery and PV_REST (MODE 1, rule:cheap_slot); hold the charge through cheaper hours when it cannot cover all peak hours (MODE 2, rule:hold_for_peak); charge at negative prices (rule:negative_price); else self-consumption (MODE 0). Chunks of `slot_min` over `horizon_h`. Grid charging needs `grid_charge` and a MiSpeL option other than exclusive. A mode is kept at least `mode_hold_min` (negative price, HOLD_IN and missing data act at once). The block outputs a mode; mapping it to an inverter (select entity, Modbus register) is plan wiring. It never regulates zero export (the storage does). Missing SOC or fewer than two prices: MODE 0, VALID false (no_data).",
+  "desc": "Battery mode from state of charge, the price series and the expected demand (rule heuristic, no forecast yet): charge from the grid in the cheapest chunks before the expensive peak when the price difference beats the losses (`efficiency`) plus `spread_min` and the demand until then is not covered by the battery and PV_REST (MODE 1, rule:cheap_slot); hold the charge through cheaper hours when it cannot cover all peak hours (MODE 2, rule:hold_for_peak); charge at negative prices (rule:negative_price); else self-consumption (MODE 0). Chunks of `slot_min` over `horizon_h`. Grid charging needs `grid_charge` and the MiSpeL option delimitation, or flat with `pv_kwp` (flat without `pv_kwp` acts like exclusive); the MiSpeL accounting (flat: yearly feed-in budget; delimitation: green/grey share) is not implemented yet, the heuristic never discharges into the grid. Under LIMIT (§14a) P_SET is at most LIMIT_W; below 100 W it holds instead (MODE 2, limit). A mode is kept at least `mode_hold_min` (negative price, HOLD_IN and missing data act at once). The block outputs a mode; mapping it to an inverter (select entity, Modbus register) is plan wiring. It never regulates zero export (the storage does). Missing SOC (also unwired) or fewer than two prices: MODE 0, VALID false (no_data).",
   "port_desc": {
    "capacity_kwh": "Usable capacity (kWh)",
    "soc_min": "Lowest state of charge (%)",
@@ -477,9 +477,9 @@
    "allow_export": "The battery may feed into the grid",
    "ev_from_battery": "The battery may discharge into a fast or planned EV charge",
    "export_max_w": "Feed-in limit (W); empty = none",
-   "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option)",
-   "pv_kwp": "PV peak power (kWp), for the flat-rate option",
-   "SOC": "State of charge of the battery (%)",
+   "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
+   "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
+   "SOC": "State of charge of the battery (%); unwired = missing (no_data)",
    "PRICES": "Price series (PRICES.SERIES: t0, step, v in ct/kWh)",
    "PV_REST": "PV energy still expected within the horizon (kWh)",
    "LOAD": "Average house demand (W)",
@@ -493,13 +493,13 @@
    "HOLD": "Mode 2",
    "TARGET_SOC": "Charge up to this state of charge in mode 1 (%), else the current one",
    "P_SET": "Charge power in mode 1 (W), else 0",
-   "WHY": "Reason: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, no_data, off",
+   "WHY": "Reason: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, limit, no_data, off",
    "VALID": "Decision based on valid data"
   },
   "i18n": {
    "de": {
     "title": "Akku-Strategie",
-    "desc": "Akku-Modus aus Ladestand, Preisreihe und erwartetem Verbrauch (Regel-Heuristik, noch ohne Prognose): in den günstigsten Abschnitten vor der teuren Spitze aus dem Netz laden, wenn der Preisunterschied die Verluste (`efficiency`) plus `spread_min` übersteigt und der Bedarf bis dahin nicht von Akku und PV_REST gedeckt ist (MODE 1, rule:cheap_slot); die Ladung durch günstigere Stunden halten, wenn sie nicht alle Spitzenstunden decken kann (MODE 2, rule:hold_for_peak); bei negativen Preisen laden (rule:negative_price); sonst Eigenverbrauch (MODE 0). Abschnitte von `slot_min` über `horizon_h`. Netzladen braucht `grid_charge` und eine MiSpeL-Option außer exclusive. Ein Modus bleibt mindestens `mode_hold_min` (negativer Preis, HOLD_IN und fehlende Daten wirken sofort). Der Baustein gibt einen Modus aus; die Umsetzung auf einen Wechselrichter (Select-Entität, Modbus-Register) ist Verdrahtung im Plan. Er regelt nie die Nulleinspeisung (das macht der Speicher). Fehlender SOC oder weniger als zwei Preise: MODE 0, VALID false (no_data).",
+    "desc": "Akku-Modus aus Ladestand, Preisreihe und erwartetem Verbrauch (Regel-Heuristik, noch ohne Prognose): in den günstigsten Abschnitten vor der teuren Spitze aus dem Netz laden, wenn der Preisunterschied die Verluste (`efficiency`) plus `spread_min` übersteigt und der Bedarf bis dahin nicht von Akku und PV_REST gedeckt ist (MODE 1, rule:cheap_slot); die Ladung durch günstigere Stunden halten, wenn sie nicht alle Spitzenstunden decken kann (MODE 2, rule:hold_for_peak); bei negativen Preisen laden (rule:negative_price); sonst Eigenverbrauch (MODE 0). Abschnitte von `slot_min` über `horizon_h`. Netzladen braucht `grid_charge` und die MiSpeL-Option delimitation oder flat mit `pv_kwp` (flat ohne `pv_kwp` wirkt wie exclusive); die MiSpeL-Abrechnung (flat: jährliches Einspeisebudget; delimitation: Grün-/Grauanteil) ist noch nicht umgesetzt, die Heuristik entlädt nie ins Netz. Bei LIMIT (§14a) ist P_SET höchstens LIMIT_W; unter 100 W hält sie stattdessen (MODE 2, limit). Ein Modus bleibt mindestens `mode_hold_min` (negativer Preis, HOLD_IN und fehlende Daten wirken sofort). Der Baustein gibt einen Modus aus; die Umsetzung auf einen Wechselrichter (Select-Entität, Modbus-Register) ist Verdrahtung im Plan. Er regelt nie die Nulleinspeisung (das macht der Speicher). Fehlender SOC (auch unverbunden) oder weniger als zwei Preise: MODE 0, VALID false (no_data).",
     "port_desc": {
      "capacity_kwh": "Nutzbare Kapazität (kWh)",
      "soc_min": "Niedrigster Ladestand (%)",
@@ -520,9 +520,9 @@
      "allow_export": "Der Akku darf ins Netz einspeisen",
      "ev_from_battery": "Der Akku darf in schnelles oder geplantes E-Auto-Laden entladen",
      "export_max_w": "Einspeisegrenze (W); leer = keine",
-     "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption)",
-     "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption",
-     "SOC": "Ladestand des Akkus (%)",
+     "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
+     "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
+     "SOC": "Ladestand des Akkus (%); unverbunden = fehlt (no_data)",
      "PRICES": "Preisreihe (PRICES.SERIES: t0, step, v in ct/kWh)",
      "PV_REST": "Im Horizont noch erwartete PV-Energie (kWh)",
      "LOAD": "Mittlerer Hausverbrauch (W)",
@@ -536,7 +536,7 @@
      "HOLD": "Modus 2",
      "TARGET_SOC": "In Modus 1 bis zu diesem Ladestand laden (%), sonst der aktuelle",
      "P_SET": "Ladeleistung in Modus 1 (W), sonst 0",
-     "WHY": "Grund: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, no_data, off",
+     "WHY": "Grund: rule:cheap_slot, rule:hold_for_peak, rule:negative_price, rule:self_consumption, mode_hold, hold_in, limit, no_data, off",
      "VALID": "Entscheidung auf gültigen Daten"
     }
    }
@@ -590,7 +590,8 @@
    "HOLD_IN": false,
    "LIMIT": false,
    "LIMIT_W": 4200.0,
-   "EN": true
+   "EN": true,
+   "SOC": -1.0
   },
   "meta": {
    "SOC": {
@@ -751,7 +752,7 @@
    "PV": "PV power (W)",
    "LOAD": "House demand (W) incl. EV and heat pump",
    "MODE": "0 auto, 1 grid charge, 2 hold, 3 no charge, 4 export",
-   "P_SET": "Charge power in mode 1 / discharge power in mode 4 (W); 0 = maximum",
+   "P_SET": "Charge power in mode 1 / discharge power in mode 4 (W); unwired (−1) = maximum, 0 = 0 W",
    "TARGET_SOC": "Mode 1 charges up to this state of charge (%)",
    "CFG": "Battery settings (Settings block of kind Battery)",
    "SOC": "State of charge (%)",
@@ -773,7 +774,7 @@
      "PV": "PV-Leistung (W)",
      "LOAD": "Hausverbrauch (W) mit E-Auto und Wärmepumpe",
      "MODE": "0 automatisch, 1 Netzladen, 2 halten, 3 nicht laden, 4 einspeisen",
-     "P_SET": "Ladeleistung in Modus 1 / Entladeleistung in Modus 4 (W); 0 = höchste",
+     "P_SET": "Ladeleistung in Modus 1 / Entladeleistung in Modus 4 (W); unverbunden (−1) = höchste, 0 = 0 W",
      "TARGET_SOC": "Modus 1 lädt bis zu diesem Ladestand (%)",
      "CFG": "Akku-Einstellungen (Einstellungs-Baustein der Art Akku)",
      "SOC": "Ladestand (%)",
@@ -815,7 +816,7 @@
    "PV": 0.0,
    "LOAD": 0.0,
    "MODE": 0.0,
-   "P_SET": 0.0,
+   "P_SET": -1.0,
    "TARGET_SOC": 100.0
   },
   "meta": {
@@ -916,7 +917,7 @@
      "ev_charger",
      "battery",
      "sg_ready",
-     "heating_rod"
+     "stages"
     ]
    }
   },
@@ -2502,8 +2503,8 @@
       "allow_export": "The battery may feed into the grid",
       "ev_from_battery": "The battery may discharge into a fast or planned EV charge",
       "export_max_w": "Feed-in limit (W); empty = none",
-      "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option)",
-      "pv_kwp": "PV peak power (kWp), for the flat-rate option"
+      "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
+      "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive"
      }
     },
     "i18n": {
@@ -2542,8 +2543,8 @@
        "allow_export": "Der Akku darf ins Netz einspeisen",
        "ev_from_battery": "Der Akku darf in schnelles oder geplantes E-Auto-Laden entladen",
        "export_max_w": "Einspeisegrenze (W); leer = keine",
-       "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption)",
-       "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption"
+       "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
+       "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive"
       }
      }
     }
@@ -2641,40 +2642,102 @@
      }
     }
    },
-   "heating_rod": {
+   "stages": {
     "groups": [
-     "steps",
+     "stages",
+     "demand",
      "timing",
      "temperature"
     ],
     "fields": {
+     "stages": {
+      "default": 3.0,
+      "group": "stages",
+      "min": 1,
+      "max": 4
+     },
+     "switching": {
+      "default": "cumulative",
+      "group": "stages",
+      "options": [
+       "cumulative",
+       "selector",
+       "binary"
+      ]
+     },
+     "p1": {
+      "default": 2000.0,
+      "group": "stages",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "p2": {
+      "default": 2000.0,
+      "group": "stages",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "p3": {
+      "default": 2000.0,
+      "group": "stages",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "p4": {
+      "default": 2000.0,
+      "group": "stages",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
      "mode": {
       "default": "steps",
-      "group": "steps",
+      "group": "stages",
       "options": [
        "steps",
        "analog"
       ]
      },
-     "combine": {
-      "default": true,
-      "group": "steps"
-     },
      "pct_min": {
       "default": 5.0,
-      "group": "steps",
+      "group": "stages",
       "unit": "%",
       "min": 0,
       "max": 100
      },
      "pct_step": {
       "default": 1.0,
-      "group": "steps",
+      "group": "stages",
       "unit": "%",
       "min": 0.1,
       "max": 50
      },
-     "delay_s": {
+     "demand_unit": {
+      "default": "pct",
+      "group": "demand",
+      "options": [
+       "pct",
+       "stage"
+      ]
+     },
+     "hyst_pct": {
+      "default": 5.0,
+      "group": "demand",
+      "unit": "%",
+      "min": 0,
+      "max": 50
+     },
+     "up_delay_s": {
+      "default": 30.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "down_delay_s": {
       "default": 30.0,
       "group": "timing",
       "unit": "s",
@@ -2695,6 +2758,26 @@
       "min": 0,
       "max": 10000
      },
+     "min_on_s": {
+      "default": 0.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 86400
+     },
+     "min_off_s": {
+      "default": 0.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 86400
+     },
+     "max_starts_h": {
+      "default": 0.0,
+      "group": "timing",
+      "min": 0,
+      "max": 60
+     },
      "t_hyst": {
       "default": 5.0,
       "group": "temperature",
@@ -2704,56 +2787,128 @@
      }
     },
     "presets": {
+     "heating_rod_3x1kw": {
+      "stages": 3,
+      "switching": "cumulative",
+      "p1": 1000,
+      "p2": 1000,
+      "p3": 1000
+     },
+     "heating_rod_binary": {
+      "stages": 3,
+      "switching": "binary",
+      "p1": 500,
+      "p2": 1000,
+      "p3": 2000
+     },
+     "pump_3stage": {
+      "stages": 3,
+      "switching": "selector",
+      "p1": 30,
+      "p2": 50,
+      "p3": 80,
+      "demand_unit": "stage",
+      "up_delay_s": 0,
+      "down_delay_s": 0,
+      "hold_s": 10,
+      "min_on_s": 120,
+      "min_off_s": 120,
+      "max_starts_h": 6
+     },
+     "fan_3stage": {
+      "stages": 3,
+      "switching": "selector",
+      "p1": 20,
+      "p2": 40,
+      "p3": 80,
+      "up_delay_s": 10,
+      "down_delay_s": 60,
+      "hold_s": 30,
+      "min_on_s": 60,
+      "min_off_s": 30
+     },
      "analog": {
       "mode": "analog",
       "hold_s": 5.0
      }
     },
     "texts": {
-     "title": "Heating rod",
-     "text": "Levels, timing and temperature hysteresis of the HEATER_STEPS block.",
+     "title": "Multi-stage drive",
+     "text": "Stages, powers, demand, timing and temperature hysteresis of the STAGES block.",
      "groups": {
-      "steps": "Levels",
+      "stages": "Stages",
+      "demand": "Demand",
       "timing": "Timing",
       "temperature": "Temperature"
      },
      "presets": {
-      "": "None (contactor levels)",
+      "": "None (3 cumulative stages of 2 kW)",
+      "heating_rod_3x1kw": "Heating rod 3 × 1 kW, cumulative",
+      "heating_rod_binary": "Heating rod 500/1000/2000 W, binary (0–3500 W in 500 W steps)",
+      "pump_3stage": "Pump, 3 speeds (selector, demand as stage, min on/off 2 min, 6 starts/h)",
+      "fan_3stage": "Fan, 3 speeds (selector, demand in %, min on 1 min)",
       "analog": "Stepless controller 0–100 % (hold_s 5)"
      },
      "fields": {
-      "mode": "steps (contactors) or analog (0–100 %)",
-      "combine": "Any combination of the elements; off = Q1, Q1+Q2, Q1+Q2+Q3",
+      "stages": "Number of stages (outputs Q1–Q4)",
+      "switching": "cumulative (stage k = Q1…Qk), selector (stage k = Qk alone) or binary (every combination)",
+      "p1": "Power of stage 1 (W); selector: power at speed 1",
+      "p2": "Power of stage 2 (W)",
+      "p3": "Power of stage 3 (W)",
+      "p4": "Power of stage 4 (W)",
+      "mode": "steps (stage outputs) or analog (0–100 %)",
       "pct_min": "Analog: below this percentage the output is 0 (%)",
       "pct_step": "Analog: output resolution (%)",
-      "delay_s": "A new level must be wanted this long before it is switched (s)",
+      "demand_unit": "DEMAND as pct (% of the top stage) or stage (stage number)",
+      "hyst_pct": "Demand in %: steps down only this far below the stage threshold (%)",
+      "up_delay_s": "A higher stage must be wanted this long before it is switched (s)",
+      "down_delay_s": "A lower stage must be wanted this long before it is switched (s)",
       "hold_s": "Minimum time between two changes (s)",
-      "hyst_w": "Shortfall tolerated before stepping down (W)",
-      "t_hyst": "Heat again below T_MAX − t_hyst (K)"
+      "hyst_w": "Budget mode: shortfall tolerated before stepping down (W)",
+      "min_on_s": "An output stays on at least this long (s)",
+      "min_off_s": "An output stays off at least this long (s)",
+      "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
+      "t_hyst": "Run again below T_MAX − t_hyst (K)"
      }
     },
     "i18n": {
      "de": {
-      "title": "Heizstab",
-      "text": "Stufen, Zeitverhalten und Temperatur-Hysterese des Bausteins HEATER_STEPS.",
+      "title": "Mehrstufiger Antrieb",
+      "text": "Stufen, Leistungen, Anforderung, Zeitverhalten und Temperatur-Hysterese des Bausteins STAGES.",
       "groups": {
-       "steps": "Stufen",
+       "stages": "Stufen",
+       "demand": "Anforderung",
        "timing": "Zeitverhalten",
        "temperature": "Temperatur"
       },
       "presets": {
-       "": "Keine (Schützstufen)",
+       "": "Keine (3 kumulative Stufen à 2 kW)",
+       "heating_rod_3x1kw": "Heizstab 3 × 1 kW, kumulativ",
+       "heating_rod_binary": "Heizstab 500/1000/2000 W, binär (0–3500 W in 500-W-Schritten)",
+       "pump_3stage": "Pumpe, 3 Stufen (Stufenschalter, Anforderung als Stufe, min. ein/aus 2 min, 6 Starts/h)",
+       "fan_3stage": "Lüfter, 3 Stufen (Stufenschalter, Anforderung in %, min. ein 1 min)",
        "analog": "Stufenloser Steller 0–100 % (hold_s 5)"
       },
       "fields": {
-       "mode": "steps (Schütze) oder analog (0–100 %)",
-       "combine": "Jede Kombination der Elemente; aus = Q1, Q1+Q2, Q1+Q2+Q3",
+       "stages": "Anzahl der Stufen (Ausgänge Q1–Q4)",
+       "switching": "cumulative (Stufe k = Q1…Qk), selector (Stufe k = nur Qk) oder binary (jede Kombination)",
+       "p1": "Leistung von Stufe 1 (W); selector: Leistung in Stufe 1",
+       "p2": "Leistung von Stufe 2 (W)",
+       "p3": "Leistung von Stufe 3 (W)",
+       "p4": "Leistung von Stufe 4 (W)",
+       "mode": "steps (Stufenausgänge) oder analog (0–100 %)",
        "pct_min": "Analog: unter diesem Prozentwert ist der Ausgang 0 (%)",
        "pct_step": "Analog: Auflösung des Ausgangs (%)",
-       "delay_s": "Eine neue Stufe muss so lange gewünscht sein, bevor geschaltet wird (s)",
+       "demand_unit": "DEMAND als pct (% der höchsten Stufe) oder stage (Stufennummer)",
+       "hyst_pct": "Anforderung in %: schaltet erst so weit unter der Stufenschwelle zurück (%)",
+       "up_delay_s": "Eine höhere Stufe muss so lange gewünscht sein, bevor sie geschaltet wird (s)",
+       "down_delay_s": "Eine niedrigere Stufe muss so lange gewünscht sein, bevor sie geschaltet wird (s)",
        "hold_s": "Mindestzeit zwischen zwei Wechseln (s)",
-       "hyst_w": "Geduldeter Fehlbetrag vor dem Runterschalten (W)",
-       "t_hyst": "Wieder heizen unter T_MAX − t_hyst (K)"
+       "hyst_w": "Budgetbetrieb: tolerierter Fehlbetrag vor dem Herunterschalten (W)",
+       "min_on_s": "Ein Ausgang bleibt mindestens so lange ein (s)",
+       "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
+       "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
+       "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)"
       }
      }
     }
@@ -3238,7 +3393,7 @@
   "retain": true,
   "doc": "Wallbox control in the load chain: charging current and 1/3-phase switching from the",
   "title": "EV charger (wallbox)",
-  "desc": "Wallbox control as a member of the load chain: charging current (AMPS, per phase) and 1/3-phase switching from the budget. MODE 0 off, 1 PV only (BUDGET), 2 min + PV (at least the minimum power), 3 fast (maximum power), 4 planned (maximum while PLAN, else PV only). Starts when the power reaches the minimum (amps_min on one phase) for `on_delay_s` (modes 2, 3 and an active plan at once) after `min_off_min`; stops when it is short by more than `hyst_w` for `off_delay_s` after `min_on_min`. Phases `auto`: up to 3 when 3 phases at amps_min fit for `phase_up_s`, down to 1 below that for `phase_down_s`, at most every `phase_hold_min`; a change stops charging for `phase_pause_s` before and after the new PHASES (STATE phase_switch). The current changes at most every `amps_hold_s`. LIMIT (§14a) caps modes 3/4 to max(BUDGET, LIMIT_W). With `measured` P_ACT tells the real phases (a 1-phase car on a 3-phase box) and counts for P_ON and REST; a car that takes less than 100 W for 10 min counts as full and frees the budget. CONNECTED false, EN false, mode 0 or SOC ≥ SOC_MAX stop at once. REST = BUDGET − P_ON (fast charging makes it negative, lower loads shed); E is the energy of the session (reset on plug-in).",
+  "desc": "Wallbox control as a member of the load chain: charging current (AMPS, per phase) and 1/3-phase switching from the budget. MODE 0 off, 1 PV only (BUDGET), 2 min + PV (at least the minimum power), 3 fast (maximum power), 4 planned (maximum while PLAN, else PV only). Starts when the power reaches the minimum (amps_min on one phase) for `on_delay_s` (modes 2, 3 and an active plan at once) after `min_off_min`; stops when it is short by more than `hyst_w` for `off_delay_s` after `min_on_min`. Phases `auto`: up to 3 when 3 phases at amps_min fit for `phase_up_s`, down to 1 below that for `phase_down_s`, at most every `phase_hold_min`; a change stops charging for `phase_pause_s` before and after the new PHASES (STATE phase_switch). The current changes at most every `amps_hold_s`; a phase change applies the current of the new phases at once. LIMIT (§14a) caps every mode to max(BUDGET, LIMIT_W): while LIMIT every reduction applies at once, and when the minimum power of the phases in use is above the cap the charger switches down to 1 phase (auto) or pauses (STATE limit) at once, without delays and minimum times. With `measured` P_ACT tells the real phases (a 1-phase car on a 3-phase box; learnt only from a settled measurement, at least `amps_hold_s` and 20 s after a change, so a car ramping up is not taken for fewer phases; a car taking more than the learnt phases resets them at once) and counts for P_ON and REST; a car that takes less than 100 W for 10 min counts as full and frees the budget. CONNECTED false, EN false, mode 0 or SOC ≥ SOC_MAX stop at once. REST = BUDGET − P_ON (fast charging makes it negative, lower loads shed); E is the energy of the session (reset on plug-in).",
   "port_desc": {
    "amps_min": "Minimum current (A; IEC 61851: 6 A)",
    "amps_max": "Maximum current (A; 16 A = 11 kW, 32 A = 22 kW)",
@@ -3271,7 +3426,7 @@
    "P_ACT": "Measured charging power (W); negative or unwired = not measured",
    "SOC": "State of charge of the car (%), optional",
    "SOC_MAX": "Stop at this state of charge (%), only with SOC",
-   "LIMIT": "§14a limit active",
+   "LIMIT": "§14a limit active: at most max(BUDGET, LIMIT_W) in every mode, reductions at once",
    "LIMIT_W": "Grid power allowed for the charger while LIMIT (W)",
    "EN": "May charge; false = stop at once",
    "CFG": "Settings (Settings block of kind EV charger); a value set on this block wins",
@@ -3288,7 +3443,7 @@
   "i18n": {
    "de": {
     "title": "Wallbox (E-Auto)",
-    "desc": "Wallbox-Steuerung als Glied der Verbraucherkette: Ladestrom (AMPS, je Phase) und 1/3-Phasen-Umschaltung aus dem Budget. MODE 0 aus, 1 nur PV (BUDGET), 2 Min + PV (mindestens die Mindestleistung), 3 schnell (Höchstleistung), 4 geplant (Höchstleistung bei PLAN, sonst nur PV). Startet, wenn die Leistung `on_delay_s` lang die Mindestleistung (amps_min einphasig) erreicht (Modi 2, 3 und aktiver Plan sofort), nach `min_off_min`; stoppt, wenn sie `off_delay_s` lang um mehr als `hyst_w` zu knapp ist, nach `min_on_min`. Phasen `auto`: auf 3, wenn 3 Phasen mit amps_min `phase_up_s` lang passen, auf 1 darunter nach `phase_down_s`, höchstens alle `phase_hold_min`; ein Wechsel unterbricht das Laden `phase_pause_s` vor und nach den neuen PHASES (STATE phase_switch). Der Strom ändert sich höchstens alle `amps_hold_s`. LIMIT (§14a) begrenzt die Modi 3/4 auf max(BUDGET, LIMIT_W). Mit `measured` zeigt P_ACT die echten Phasen (einphasiges Auto an dreiphasiger Box) und zählt für P_ON und REST; ein Auto, das 10 min unter 100 W nimmt, gilt als voll und gibt das Budget frei. CONNECTED false, EN false, Modus 0 oder SOC ≥ SOC_MAX stoppen sofort. REST = BUDGET − P_ON (Schnellladen macht es negativ, niedrigere Verbraucher werfen ab); E ist die Energie des Ladevorgangs (Rücksetzen beim Einstecken).",
+    "desc": "Wallbox-Steuerung als Glied der Verbraucherkette: Ladestrom (AMPS, je Phase) und 1/3-Phasen-Umschaltung aus dem Budget. MODE 0 aus, 1 nur PV (BUDGET), 2 Min + PV (mindestens die Mindestleistung), 3 schnell (Höchstleistung), 4 geplant (Höchstleistung bei PLAN, sonst nur PV). Startet, wenn die Leistung `on_delay_s` lang die Mindestleistung (amps_min einphasig) erreicht (Modi 2, 3 und aktiver Plan sofort), nach `min_off_min`; stoppt, wenn sie `off_delay_s` lang um mehr als `hyst_w` zu knapp ist, nach `min_on_min`. Phasen `auto`: auf 3, wenn 3 Phasen mit amps_min `phase_up_s` lang passen, auf 1 darunter nach `phase_down_s`, höchstens alle `phase_hold_min`; ein Wechsel unterbricht das Laden `phase_pause_s` vor und nach den neuen PHASES (STATE phase_switch). Der Strom ändert sich höchstens alle `amps_hold_s`; ein Phasenwechsel setzt den Strom der neuen Phasen sofort. LIMIT (§14a) begrenzt jeden Modus auf max(BUDGET, LIMIT_W): während LIMIT gilt jede Absenkung sofort, und liegt die Mindestleistung der genutzten Phasen über der Grenze, schaltet die Wallbox sofort auf 1 Phase (auto) oder pausiert (STATE limit), ohne Verzögerungen und Mindestzeiten. Mit `measured` zeigt P_ACT die echten Phasen (einphasiges Auto an dreiphasiger Box; gelernt nur aus einer eingeschwungenen Messung, frühestens `amps_hold_s` und 20 s nach einer Änderung, ein hochlaufendes Auto gilt also nicht als weniger Phasen; nimmt das Auto mehr als die gelernten Phasen, werden sie sofort zurückgesetzt) und zählt für P_ON und REST; ein Auto, das 10 min unter 100 W nimmt, gilt als voll und gibt das Budget frei. CONNECTED false, EN false, Modus 0 oder SOC ≥ SOC_MAX stoppen sofort. REST = BUDGET − P_ON (Schnellladen macht es negativ, niedrigere Verbraucher werfen ab); E ist die Energie des Ladevorgangs (Rücksetzen beim Einstecken).",
     "port_desc": {
      "amps_min": "Mindeststrom (A; IEC 61851: 6 A)",
      "amps_max": "Höchststrom (A; 16 A = 11 kW, 32 A = 22 kW)",
@@ -3321,7 +3476,7 @@
      "P_ACT": "Gemessene Ladeleistung (W); negativ oder unverbunden = nicht gemessen",
      "SOC": "Ladestand des Autos (%), optional",
      "SOC_MAX": "Bei diesem Ladestand stoppen (%), nur mit SOC",
-     "LIMIT": "§14a-Begrenzung aktiv",
+     "LIMIT": "§14a-Begrenzung aktiv: höchstens max(BUDGET, LIMIT_W) in jedem Modus, Absenkungen sofort",
      "LIMIT_W": "Erlaubte Netzleistung für die Wallbox bei LIMIT (W)",
      "EN": "Darf laden; false = sofort stoppen",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art Wallbox); ein hier gesetzter Wert gewinnt",
@@ -3882,9 +4037,9 @@
    "OUT": "Result including the solar correction (holds the last value when fetching fails)",
    "BASE": "Result without the solar correction (forecast only)",
    "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
-   "N": "Number of hourly values used",
+   "N": "Number of hourly values used (hours without data not counted)",
    "VALID": "True if the last fetch delivered values (and the source reported within max_age_min)",
-   "SERIES": "The forecast hours as a series (DATA `{t0, step: 3600, v}`, t0 = start of the hour of the fetch, solar-corrected, history left out); for planner blocks",
+   "SERIES": "The forecast hours as a series (DATA `{t0, step: 3600, v}`, t0 = start of the hour of the fetch, solar-corrected, history left out; an hour without data is null, later hours keep their time); for planner blocks",
    "entity_id": "Weather entity (weather.*) or sensor with a forecast attribute (data, detailedHourly, wh_period …)",
    "field": "Quantity from the weather forecast, e.g. temperature; ignored for sensors. wind_bearing accepts degrees or compass directions (N, SSW, O/E …) and is averaged on the circle",
    "history_entity": "Sensor for the history; empty = attribute of the weather entity",
@@ -3907,9 +4062,9 @@
      "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn der Abruf fehlschlägt)",
      "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
      "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
-     "N": "Anzahl der verwendeten Stundenwerte",
+     "N": "Anzahl der verwendeten Stundenwerte (Stunden ohne Daten zählen nicht)",
      "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich innerhalb von max_age_min gemeldet hat)",
-     "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit); für Planer-Bausteine",
+     "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit; eine Stunde ohne Daten ist null, spätere Stunden behalten ihre Zeit); für Planer-Bausteine",
      "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut (data, detailedHourly, wh_period …)",
      "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und wird als Richtung gemittelt",
      "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
@@ -4158,200 +4313,12 @@
   "meta": {}
  },
  {
-  "type": "HEATER_STEPS",
-  "category": "energy",
-  "symbol": "♨",
-  "color": "#c0ca33",
-  "retain": true,
-  "doc": "Heating rod: up to three elements switched in levels (or one 0-100 % controller) from",
-  "title": "Heating rod",
-  "desc": "Uses the budget with up to three heating elements switched by contactors (Q1–Q3, levels) or one stepless power controller (PCT, mode analog), with a tank temperature limit, and passes the rest on (REST = BUDGET − P_ON, like a Load block). Steps: the largest level that fits the budget; with `combine` every combination of the elements (1/2/4 kW → 7 levels), else Q1, Q1+Q2, Q1+Q2+Q3. A new level must be wanted for `delay_s`, and `hold_s` must have passed since the last change; a small shortfall (`hyst_w`) keeps the level. T ≥ T_MAX switches everything off at once until T ≤ T_MAX − t_hyst; an invalid T or EN false also switch off at once. FORCE = all elements / 100 % regardless of the budget (still limited by T_MAX). Analog: PCT = BUDGET / (P1 + P2 + P3), rounded down to `pct_step`, 0 below `pct_min`, changed at most every `hold_s`; Q1 is the enable contact. Contactors (AC-1) switch the elements, never the relay of a smart plug; the safety temperature limiter stays hardwired; single-phase elements above 4.6 kVA per phase are not allowed; use burst-fire controllers, not phase-angle ones.",
-  "port_desc": {
-   "mode": "steps (contactors) or analog (0–100 %)",
-   "combine": "Any combination of the elements; off = Q1, Q1+Q2, Q1+Q2+Q3",
-   "pct_min": "Analog: below this percentage the output is 0 (%)",
-   "pct_step": "Analog: output resolution (%)",
-   "delay_s": "A new level must be wanted this long before it is switched (s)",
-   "hold_s": "Minimum time between two changes (s)",
-   "hyst_w": "Shortfall tolerated before stepping down (W)",
-   "t_hyst": "Heat again below T_MAX − t_hyst (K)",
-   "BUDGET": "Power available for this and all lower loads (W)",
-   "P1": "Power of element 1 (W); 0 = not present",
-   "P2": "Power of element 2 (W); 0 = not present",
-   "P3": "Power of element 3 (W); 0 = not present",
-   "T": "Tank temperature (°C); unwired = 0 (no limit in effect), invalid = off",
-   "T_MAX": "Temperature limit (°C)",
-   "EN": "May heat; false = off at once",
-   "FORCE": "Full power regardless of the budget (still limited by T_MAX)",
-   "CFG": "Settings (Settings block of kind Heating rod); a value set on this block wins",
-   "Q1": "Contactor element 1 (analog: enable)",
-   "Q2": "Contactor element 2",
-   "Q3": "Contactor element 3",
-   "PCT": "Power in % of P1 + P2 + P3 (analog: the setpoint)",
-   "P_ON": "Power drawn by the plan (W)",
-   "REST": "Budget for the next load (W): BUDGET − P_ON; invalid with an invalid BUDGET"
-  },
-  "i18n": {
-   "de": {
-    "title": "Heizstab",
-    "desc": "Nutzt das Budget mit bis zu drei Heizelementen über Schütze (Q1–Q3, Stufen) oder einem stufenlosen Leistungssteller (PCT, Modus analog), mit Temperaturgrenze im Speicher, und gibt den Rest weiter (REST = BUDGET − P_ON, wie ein Verbraucher-Baustein). Stufen: die größte Stufe, die ins Budget passt; mit `combine` jede Kombination der Elemente (1/2/4 kW → 7 Stufen), sonst Q1, Q1+Q2, Q1+Q2+Q3. Eine neue Stufe muss `delay_s` lang gewünscht sein, und seit dem letzten Wechsel müssen `hold_s` vergangen sein; ein kleiner Fehlbetrag (`hyst_w`) hält die Stufe. T ≥ T_MAX schaltet alles sofort aus, bis T ≤ T_MAX − t_hyst; ein ungültiges T oder EN false schalten ebenfalls sofort aus. FORCE = alle Elemente / 100 % unabhängig vom Budget (T_MAX gilt weiter). Analog: PCT = BUDGET / (P1 + P2 + P3), abgerundet auf `pct_step`, 0 unter `pct_min`, höchstens alle `hold_s` geändert; Q1 ist der Freigabekontakt. Schütze (AC-1) schalten die Elemente, nie das Relais einer Zwischensteckdose; der Sicherheitstemperaturbegrenzer bleibt fest verdrahtet; einphasige Elemente über 4,6 kVA je Phase sind nicht zulässig; Schwingungspaketsteller verwenden, keine Phasenanschnittsteller.",
-    "port_desc": {
-     "mode": "steps (Schütze) oder analog (0–100 %)",
-     "combine": "Jede Kombination der Elemente; aus = Q1, Q1+Q2, Q1+Q2+Q3",
-     "pct_min": "Analog: unter diesem Prozentwert ist der Ausgang 0 (%)",
-     "pct_step": "Analog: Auflösung des Ausgangs (%)",
-     "delay_s": "Eine neue Stufe muss so lange gewünscht sein, bevor geschaltet wird (s)",
-     "hold_s": "Mindestzeit zwischen zwei Wechseln (s)",
-     "hyst_w": "Geduldeter Fehlbetrag vor dem Runterschalten (W)",
-     "t_hyst": "Wieder heizen unter T_MAX − t_hyst (K)",
-     "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W)",
-     "P1": "Leistung Element 1 (W); 0 = nicht vorhanden",
-     "P2": "Leistung Element 2 (W); 0 = nicht vorhanden",
-     "P3": "Leistung Element 3 (W); 0 = nicht vorhanden",
-     "T": "Speichertemperatur (°C); unverbunden = 0 (keine Grenze wirksam), ungültig = aus",
-     "T_MAX": "Temperaturgrenze (°C)",
-     "EN": "Darf heizen; false = sofort aus",
-     "FORCE": "Volle Leistung unabhängig vom Budget (T_MAX gilt weiter)",
-     "CFG": "Einstellungen (Einstellungs-Baustein der Art Heizstab); ein hier gesetzter Wert gewinnt",
-     "Q1": "Schütz Element 1 (analog: Freigabe)",
-     "Q2": "Schütz Element 2",
-     "Q3": "Schütz Element 3",
-     "PCT": "Leistung in % von P1 + P2 + P3 (analog: der Sollwert)",
-     "P_ON": "Leistung laut Steuerung (W)",
-     "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON; ungültig bei ungültigem BUDGET"
-    }
-   }
-  },
-  "inputs": {
-   "BUDGET": "REAL",
-   "P1": "REAL",
-   "P2": "REAL",
-   "P3": "REAL",
-   "T": "REAL",
-   "T_MAX": "REAL",
-   "EN": "BOOL",
-   "FORCE": "BOOL",
-   "CFG": "DATA"
-  },
-  "outputs": {
-   "Q1": "BOOL",
-   "Q2": "BOOL",
-   "Q3": "BOOL",
-   "PCT": "REAL",
-   "P_ON": "REAL",
-   "REST": "REAL"
-  },
-  "params": {
-   "mode": null,
-   "combine": null,
-   "pct_min": null,
-   "pct_step": null,
-   "delay_s": null,
-   "hold_s": null,
-   "hyst_w": null,
-   "t_hyst": null
-  },
-  "input_defaults": {
-   "P1": 2000.0,
-   "P2": 2000.0,
-   "P3": 2000.0,
-   "T": 0.0,
-   "T_MAX": 60.0,
-   "EN": true,
-   "FORCE": false
-  },
-  "meta": {
-   "BUDGET": {
-    "unit": "W"
-   },
-   "P1": {
-    "unit": "W"
-   },
-   "P2": {
-    "unit": "W"
-   },
-   "P3": {
-    "unit": "W"
-   },
-   "T": {
-    "unit": "°C",
-    "min": 0,
-    "desc": "time constant"
-   },
-   "T_MAX": {
-    "unit": "°C"
-   },
-   "PCT": {
-    "unit": "%"
-   },
-   "P_ON": {
-    "unit": "W"
-   },
-   "REST": {
-    "unit": "W"
-   },
-   "mode": {
-    "group": "steps",
-    "options": [
-     "steps",
-     "analog"
-    ]
-   },
-   "combine": {
-    "group": "steps",
-    "kind": "bool"
-   },
-   "pct_min": {
-    "group": "steps",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "pct_step": {
-    "group": "steps",
-    "unit": "%",
-    "min": 0.1,
-    "max": 50
-   },
-   "delay_s": {
-    "group": "timing",
-    "unit": "s",
-    "min": 0,
-    "max": 3600
-   },
-   "hold_s": {
-    "group": "timing",
-    "unit": "s",
-    "min": 0,
-    "max": 3600
-   },
-   "hyst_w": {
-    "group": "timing",
-    "unit": "W",
-    "min": 0,
-    "max": 10000
-   },
-   "t_hyst": {
-    "group": "temperature",
-    "unit": "K",
-    "min": 0,
-    "max": 50
-   }
-  },
-  "bundles": {
-   "in": [
-    "CFG"
-   ]
-  },
-  "cfg": "heating_rod"
- },
- {
   "type": "HP_SIM",
   "category": "energy",
   "symbol": "HP~",
   "color": "#c0ca33",
   "retain": true,
-  "doc": "Simulated heat pump, hot-water tank and house (a model, not a driver): SG Ready",
+  "doc": "",
   "title": "Heat pump (simulation)",
   "desc": "Simulated heat pump with hot-water tank and house – A simulation model, not a driver for a real device. The SG Ready contacts SG1/SG2 (from SG_READY) select the state: 1 lock = compressor off at once, 2 normal, 3 boost (raised setpoints: tank to dhw_set + boost_dhw_k, rooms + room_ofs_k, flow + boost_flow_k at a worse COP), 4 force (as boost with force_dhw_k and the electric heater force_heater_w). Hot water has priority (two-point control between dhw_set − dhw_hyst and dhw_set); the rooms are heated to T_SET + ROOM_OFS, modulating down to mod_min_pct of the capacity and cycling below it with min_run_min / min_off_min. The building (Settings block of kind Building, tau_h and k_h required) and the heat pump (kind Heat pump) use the same model as the planner. Integrates in steps of `step_s` (simulated seconds; `time_scale` > 1 runs faster than the clock, for test rigs); after a gap of more than 2000 steps the state is held. T_OUT invalid: outputs hold, VALID false. Temperatures and compressor state survive a restart.",
   "port_desc": {
@@ -4840,7 +4807,7 @@
   "retain": true,
   "doc": "One switchable load of a priority chain: on when the budget covers it (on delay,",
   "title": "Load (surplus switch)",
-  "desc": "Switches one load of a priority chain by the budget: on when BUDGET covers P for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. REST = BUDGET − P_ON goes to the BUDGET of the next (lower-priority) load, so the order of the chain is the priority: a higher load that needs the power takes it, the lower ones shed after their delays. BUDGET includes what the chain draws now (Power balance adds it back via ALREADY), so a running load does not switch itself off. EN false switches off at once (thermostat, tank full, time window); FORCE switches on regardless of the budget (cheap price, manual) but waits for the minimum off time. With `measured` the measured power P_ACT counts for REST and P_ON while on. An invalid BUDGET counts as 0 W: the load sheds after its delays and REST is invalid; a missing value never switches a load on. Settings come from a Settings block of kind Load at CFG (one for the whole chain); a value set here wins.",
+  "desc": "Switches one load of a priority chain by the budget: on when BUDGET covers P for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. REST = BUDGET − P_ON goes to the BUDGET of the next (lower-priority) load, so the order of the chain is the priority: a higher load that needs the power takes it, the lower ones shed after their delays. BUDGET includes what the chain draws now (Power balance adds it back via ALREADY), so a running load does not switch itself off. EN false switches off at once (thermostat, tank full, time window); FORCE switches on regardless of the budget (cheap price, manual) but waits for the minimum off time. LIMIT (§14a) caps the load to max(BUDGET, LIMIT_W), also with FORCE: a load above it switches off at once, without delays or minimum times. With `measured` the measured power P_ACT counts for REST and P_ON while on (unwired P_ACT = not measured, P counts). An invalid BUDGET counts as 0 W: the load sheds after its delays and REST is invalid; a missing value never switches a load on. Settings come from a Settings block of kind Load at CFG (one for the whole chain); a value set here wins.",
   "port_desc": {
    "on_delay_s": "The budget must cover the load this long before it switches on (s)",
    "off_delay_s": "The budget must be short this long before the load switches off (s)",
@@ -4850,9 +4817,11 @@
    "measured": "Use the measured power P_ACT for REST and P_ON while on",
    "BUDGET": "Power available for this and all lower loads (W), from Power balance or the REST of the load before",
    "P": "Nominal power of the load (W)",
-   "P_ACT": "Measured power of the load (W), used only with the setting measured",
+   "P_ACT": "Measured power of the load (W), used only with the setting measured; unwired (−1) = not measured, P counts",
    "EN": "The load may run (thermostat, time window, tank not full); false = off at once",
-   "FORCE": "On regardless of the budget (cheap price, manual, comfort); minimum off time still applies",
+   "FORCE": "On regardless of the budget (cheap price, manual, comfort); minimum off time and LIMIT still apply",
+   "LIMIT": "§14a limit active: the load may draw at most max(BUDGET, LIMIT_W), above it off at once (also with FORCE)",
+   "LIMIT_W": "Grid power allowed for the load while LIMIT (W)",
    "CFG": "Settings (Settings block of kind Load); a value set on this block wins",
    "Q": "Switch the load on",
    "REST": "Budget for the next load (W): BUDGET − P_ON, while waiting to switch on BUDGET − P (the load reserves its power, so lower loads do not take it); may be negative",
@@ -4861,7 +4830,7 @@
   "i18n": {
    "de": {
     "title": "Verbraucher (Überschuss-Schalter)",
-    "desc": "Schaltet einen Verbraucher einer Prioritätskette nach dem Budget: ein, wenn BUDGET die Leistung P `on_delay_s` lang deckt, aus, wenn mehr als `hyst_w` fehlen, `off_delay_s` lang, mit Mindestein- und Mindestauszeit. REST = BUDGET − P_ON geht an BUDGET des nächsten (niedriger priorisierten) Verbrauchers, die Reihenfolge der Kette ist also die Priorität: ein höherer Verbraucher, der die Leistung braucht, nimmt sie, die niedrigeren schalten nach ihren Verzögerungen ab. BUDGET enthält, was die Kette gerade zieht (die Leistungsbilanz rechnet es über ALREADY zurück), ein laufender Verbraucher schaltet sich also nicht selbst ab. EN falsch schaltet sofort aus (Thermostat, Speicher voll, Zeitfenster); FORCE schaltet unabhängig vom Budget ein (günstiger Preis, Hand), wartet aber die Mindestauszeit ab. Mit `measured` zählt im Ein-Zustand die gemessene Leistung P_ACT für REST und P_ON. Ein ungültiges BUDGET zählt als 0 W: der Verbraucher schaltet nach seinen Verzögerungen ab, REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Einstellungen kommen von einem Einstellungs-Baustein der Art Verbraucher an CFG (einer für die ganze Kette); ein hier gesetzter Wert gewinnt.",
+    "desc": "Schaltet einen Verbraucher einer Prioritätskette nach dem Budget: ein, wenn BUDGET die Leistung P `on_delay_s` lang deckt, aus, wenn mehr als `hyst_w` fehlen, `off_delay_s` lang, mit Mindestein- und Mindestauszeit. REST = BUDGET − P_ON geht an BUDGET des nächsten (niedriger priorisierten) Verbrauchers, die Reihenfolge der Kette ist also die Priorität: ein höherer Verbraucher, der die Leistung braucht, nimmt sie, die niedrigeren schalten nach ihren Verzögerungen ab. BUDGET enthält, was die Kette gerade zieht (die Leistungsbilanz rechnet es über ALREADY zurück), ein laufender Verbraucher schaltet sich also nicht selbst ab. EN falsch schaltet sofort aus (Thermostat, Speicher voll, Zeitfenster); FORCE schaltet unabhängig vom Budget ein (günstiger Preis, Hand), wartet aber die Mindestauszeit ab. LIMIT (§14a) begrenzt den Verbraucher auf max(BUDGET, LIMIT_W), auch mit FORCE: ein Verbraucher darüber schaltet sofort aus, ohne Verzögerungen und Mindestzeiten. Mit `measured` zählt im Ein-Zustand die gemessene Leistung P_ACT für REST und P_ON (P_ACT unverbunden = nicht gemessen, P zählt). Ein ungültiges BUDGET zählt als 0 W: der Verbraucher schaltet nach seinen Verzögerungen ab, REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Einstellungen kommen von einem Einstellungs-Baustein der Art Verbraucher an CFG (einer für die ganze Kette); ein hier gesetzter Wert gewinnt.",
     "port_desc": {
      "on_delay_s": "Das Budget muss den Verbraucher so lange decken, bevor er einschaltet (s)",
      "off_delay_s": "Das Budget muss so lange zu knapp sein, bevor der Verbraucher ausschaltet (s)",
@@ -4871,9 +4840,11 @@
      "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
      "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W), von der Leistungsbilanz oder REST des Verbrauchers davor",
      "P": "Nennleistung des Verbrauchers (W)",
-     "P_ACT": "Gemessene Leistung des Verbrauchers (W), nur mit der Einstellung measured",
+     "P_ACT": "Gemessene Leistung des Verbrauchers (W), nur mit der Einstellung measured; unverbunden (−1) = nicht gemessen, P zählt",
      "EN": "Verbraucher darf laufen (Thermostat, Zeitfenster, Speicher nicht voll); falsch = sofort aus",
-     "FORCE": "Ein unabhängig vom Budget (günstiger Preis, Hand, Komfort); die Mindestauszeit gilt weiter",
+     "FORCE": "Ein unabhängig vom Budget (günstiger Preis, Hand, Komfort); Mindestauszeit und LIMIT gelten weiter",
+     "LIMIT": "§14a-Begrenzung aktiv: der Verbraucher darf höchstens max(BUDGET, LIMIT_W) ziehen, darüber sofort aus (auch mit FORCE)",
+     "LIMIT_W": "Erlaubte Netzleistung für den Verbraucher während LIMIT (W)",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art Verbraucher); ein an diesem Baustein gesetzter Wert gewinnt",
      "Q": "Verbraucher einschalten",
      "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON, während er auf das Einschalten wartet BUDGET − P (der Verbraucher reserviert seine Leistung, niedrigere nehmen sie nicht); kann negativ sein",
@@ -4887,6 +4858,8 @@
    "P_ACT": "REAL",
    "EN": "BOOL",
    "FORCE": "BOOL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
    "CFG": "DATA"
   },
   "outputs": {
@@ -4904,9 +4877,11 @@
   },
   "input_defaults": {
    "P": 1000.0,
-   "P_ACT": 0.0,
+   "P_ACT": -1.0,
    "EN": true,
-   "FORCE": false
+   "FORCE": false,
+   "LIMIT": false,
+   "LIMIT_W": 4200.0
   },
   "meta": {
    "BUDGET": {
@@ -4916,6 +4891,9 @@
     "unit": "W"
    },
    "P_ACT": {
+    "unit": "W"
+   },
+   "LIMIT_W": {
     "unit": "W"
    },
    "REST": {
@@ -8935,7 +8913,7 @@
   "retain": true,
   "doc": "SG Ready contacts of a heat pump from lock / boost / force requests, with hold times",
   "title": "SG Ready (heat pump)",
-  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once and ends at once when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only.",
+  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only.",
   "port_desc": {
    "hold_min": "Minimum time in lock or normal (min)",
    "boost_hold_min": "Minimum time in boost / force (min)",
@@ -8957,7 +8935,7 @@
   "i18n": {
    "de": {
     "title": "SG Ready (Wärmepumpe)",
-    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt sofort und endet sofort, wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren.",
+    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren.",
     "port_desc": {
      "hold_min": "Mindestzeit in Sperre oder normal (min)",
      "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
@@ -9235,6 +9213,303 @@
   "params": {},
   "input_defaults": {},
   "meta": {}
+ },
+ {
+  "type": "STAGES",
+  "category": "energy",
+  "symbol": "▤",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Multi-stage drive: up to four stage outputs (cumulative, selector or binary) or one",
+  "title": "Multi-stage drive",
+  "desc": "Runs a drive with up to four stages: heating rod elements on contactors, pump or fan speeds, compressor or ventilation stages, or one stepless controller (PCT, mode analog). Settings `stages` (1–4), powers `p1`–`p4` and `switching`: cumulative (stage k = Q1…Qk, e.g. 3×1 kW rod), selector (stage k = Qk alone, a speed switch; p_k is the power at speed k) or binary (every combination, stage = bit mask Q1=1, Q2=2, Q3=4, Q4=8; 500/1000/2000 W → 0–3500 W in 500 W steps). Budget mode (DEMAND unwired): the largest stage that fits BUDGET, a small shortfall (`hyst_w`) keeps the stage, REST = BUDGET − P_ON passes the rest on (load chain). Demand mode (DEMAND wired, for pumps and fans not driven by surplus): DEMAND in % of the top stage (stage k from k/n × 100 %, down only `hyst_pct` below it) or as a stage number (`demand_unit`); an invalid DEMAND switches off. Up changes wait `up_delay_s`, down changes `down_delay_s`; `hold_s` must have passed since the last change; an output stays on at least `min_on_s` and off at least `min_off_s`; `max_starts_h` limits switch-ons per hour (wear; 0 = no limit). T ≥ T_MAX switches off at once until T ≤ T_MAX − t_hyst; an invalid T or EN false also switch off at once (minimum on times do not hold). FORCE = top stage / 100 % at once (no up delay; minimum times, T_MAX and LIMIT still hold). LIMIT (§14a): at most max(BUDGET, LIMIT_W); a stage above it is reduced at once, without delays and minimum times. A negative BUDGET counts as 0 W. With P_ACT (≥ 0) the measured power counts for P_ON and REST. Unwired T = 0 °C: no temperature limit from YAAC (a heating rod's own thermostat must limit the tank). Analog: PCT from BUDGET / top power or DEMAND, rounded down to `pct_step`, 0 below `pct_min`, changed at most every `hold_s`; Q1 is the enable contact. Heating rods: contactors (AC-1), never the relay of a smart plug; the safety temperature limiter stays hardwired; single-phase elements above 4.6 kVA per phase are not allowed; burst-fire controllers, not phase-angle ones.",
+  "port_desc": {
+   "stages": "Number of stages (outputs Q1–Q4)",
+   "switching": "cumulative (stage k = Q1…Qk), selector (stage k = Qk alone) or binary (every combination)",
+   "p1": "Power of stage 1 (W); selector: power at speed 1",
+   "p2": "Power of stage 2 (W)",
+   "p3": "Power of stage 3 (W)",
+   "p4": "Power of stage 4 (W)",
+   "mode": "steps (stage outputs) or analog (0–100 %)",
+   "pct_min": "Analog: below this percentage the output is 0 (%)",
+   "pct_step": "Analog: output resolution (%)",
+   "demand_unit": "DEMAND as pct (% of the top stage) or stage (stage number)",
+   "hyst_pct": "Demand in %: steps down only this far below the stage threshold (%)",
+   "up_delay_s": "A higher stage must be wanted this long before it is switched (s)",
+   "down_delay_s": "A lower stage must be wanted this long before it is switched (s)",
+   "hold_s": "Minimum time between two changes (s)",
+   "hyst_w": "Budget mode: shortfall tolerated before stepping down (W)",
+   "min_on_s": "An output stays on at least this long (s)",
+   "min_off_s": "An output stays off at least this long (s)",
+   "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
+   "t_hyst": "Run again below T_MAX − t_hyst (K)",
+   "BUDGET": "Power available for this and all lower loads (W); budget mode",
+   "DEMAND": "Demand: % of the top stage or a stage number (demand_unit); unwired (−1) = budget mode, invalid = off",
+   "T": "Temperature (°C, e.g. tank); unwired = 0 (no limit in effect), invalid = off",
+   "T_MAX": "Temperature limit (°C)",
+   "EN": "May run; false = off at once",
+   "FORCE": "Top stage regardless of budget or demand (still limited by T_MAX and LIMIT)",
+   "LIMIT": "§14a limit active: at most max(BUDGET, LIMIT_W), above it reduced at once (also with FORCE)",
+   "LIMIT_W": "Grid power allowed for the drive while LIMIT (W)",
+   "P_ACT": "Measured power (W); negative or unwired = not measured",
+   "CFG": "Settings (Settings block of kind Multi-stage drive); a value set on this block wins",
+   "Q1": "Stage output 1 (analog: enable)",
+   "Q2": "Stage output 2",
+   "Q3": "Stage output 3",
+   "Q4": "Stage output 4",
+   "STAGE": "Stage number (0 = off; binary: the bit mask; analog: 1 while on)",
+   "PCT": "Power in % of the top stage (analog: the setpoint; without powers: stage / top stage)",
+   "P_ON": "Power drawn (W): the stage power, or P_ACT when measured",
+   "REST": "Budget for the next load (W): BUDGET − P_ON; invalid with an invalid BUDGET"
+  },
+  "i18n": {
+   "de": {
+    "title": "Mehrstufiger Antrieb",
+    "desc": "Steuert einen Antrieb mit bis zu vier Stufen: Heizstab-Elemente über Schütze, Pumpen- oder Lüfterdrehzahlen, Verdichter- oder Lüftungsstufen, oder einen stufenlosen Steller (PCT, Modus analog). Einstellungen `stages` (1–4), Leistungen `p1`–`p4` und `switching`: cumulative (Stufe k = Q1…Qk, z. B. Heizstab 3×1 kW), selector (Stufe k = nur Qk, ein Stufenschalter; p_k ist die Leistung in Stufe k) oder binary (jede Kombination, Stufe = Bitmaske Q1=1, Q2=2, Q3=4, Q4=8; 500/1000/2000 W → 0–3500 W in 500-W-Schritten). Budgetbetrieb (DEMAND unverbunden): die größte Stufe, die ins BUDGET passt, ein kleiner Fehlbetrag (`hyst_w`) hält die Stufe, REST = BUDGET − P_ON gibt den Rest weiter (Verbraucherkette). Anforderungsbetrieb (DEMAND verbunden, für Pumpen und Lüfter ohne Überschusssteuerung): DEMAND in % der höchsten Stufe (Stufe k ab k/n × 100 %, zurück erst `hyst_pct` darunter) oder als Stufennummer (`demand_unit`); ein ungültiges DEMAND schaltet aus. Höherschalten wartet `up_delay_s`, Herunterschalten `down_delay_s`; seit dem letzten Wechsel müssen `hold_s` vergangen sein; ein Ausgang bleibt mindestens `min_on_s` ein und `min_off_s` aus; `max_starts_h` begrenzt die Einschaltungen je Stunde (Verschleiß; 0 = keine Grenze). T ≥ T_MAX schaltet sofort aus, bis T ≤ T_MAX − t_hyst; ein ungültiges T oder EN false schalten ebenfalls sofort aus (Mindest-Einschaltzeiten gelten dann nicht). FORCE = höchste Stufe / 100 % sofort (ohne Verzögerung beim Höherschalten; Mindestzeiten, T_MAX und LIMIT gelten weiter). LIMIT (§14a): höchstens max(BUDGET, LIMIT_W); eine Stufe darüber wird sofort reduziert, ohne Verzögerungen und Mindestzeiten. Ein negatives BUDGET zählt als 0 W. Mit P_ACT (≥ 0) zählt die gemessene Leistung für P_ON und REST. T unverbunden = 0 °C: keine Temperaturgrenze durch YAAC (beim Heizstab muss der eigene Thermostat den Speicher begrenzen). Analog: PCT aus BUDGET / höchster Leistung oder DEMAND, abgerundet auf `pct_step`, 0 unter `pct_min`, höchstens alle `hold_s` geändert; Q1 ist der Freigabekontakt. Heizstäbe: Schütze (AC-1), nie das Relais einer Zwischensteckdose; der Sicherheitstemperaturbegrenzer bleibt fest verdrahtet; einphasige Elemente über 4,6 kVA je Phase sind nicht zulässig; Schwingungspaketsteller, keine Phasenanschnittsteller.",
+    "port_desc": {
+     "stages": "Anzahl der Stufen (Ausgänge Q1–Q4)",
+     "switching": "cumulative (Stufe k = Q1…Qk), selector (Stufe k = nur Qk) oder binary (jede Kombination)",
+     "p1": "Leistung von Stufe 1 (W); selector: Leistung in Stufe 1",
+     "p2": "Leistung von Stufe 2 (W)",
+     "p3": "Leistung von Stufe 3 (W)",
+     "p4": "Leistung von Stufe 4 (W)",
+     "mode": "steps (Stufenausgänge) oder analog (0–100 %)",
+     "pct_min": "Analog: unter diesem Prozentwert ist der Ausgang 0 (%)",
+     "pct_step": "Analog: Auflösung des Ausgangs (%)",
+     "demand_unit": "DEMAND als pct (% der höchsten Stufe) oder stage (Stufennummer)",
+     "hyst_pct": "Anforderung in %: schaltet erst so weit unter der Stufenschwelle zurück (%)",
+     "up_delay_s": "Eine höhere Stufe muss so lange gewünscht sein, bevor sie geschaltet wird (s)",
+     "down_delay_s": "Eine niedrigere Stufe muss so lange gewünscht sein, bevor sie geschaltet wird (s)",
+     "hold_s": "Mindestzeit zwischen zwei Wechseln (s)",
+     "hyst_w": "Budgetbetrieb: tolerierter Fehlbetrag vor dem Herunterschalten (W)",
+     "min_on_s": "Ein Ausgang bleibt mindestens so lange ein (s)",
+     "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
+     "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
+     "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)",
+     "BUDGET": "Leistung für diesen und alle nachrangigen Verbraucher (W); Budgetbetrieb",
+     "DEMAND": "Anforderung: % der höchsten Stufe oder Stufennummer (demand_unit); unverbunden (−1) = Budgetbetrieb, ungültig = aus",
+     "T": "Temperatur (°C, z. B. Speicher); unverbunden = 0 (keine Grenze wirksam), ungültig = aus",
+     "T_MAX": "Temperaturgrenze (°C)",
+     "EN": "Darf laufen; false = sofort aus",
+     "FORCE": "Höchste Stufe unabhängig von Budget oder Anforderung (T_MAX und LIMIT gelten weiter)",
+     "LIMIT": "§14a-Begrenzung aktiv: höchstens max(BUDGET, LIMIT_W), darüber sofort reduziert (auch mit FORCE)",
+     "LIMIT_W": "Erlaubte Netzleistung für den Antrieb während LIMIT (W)",
+     "P_ACT": "Gemessene Leistung (W); negativ oder unverbunden = nicht gemessen",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Mehrstufiger Antrieb); ein an diesem Baustein gesetzter Wert gewinnt",
+     "Q1": "Stufenausgang 1 (analog: Freigabe)",
+     "Q2": "Stufenausgang 2",
+     "Q3": "Stufenausgang 3",
+     "Q4": "Stufenausgang 4",
+     "STAGE": "Stufennummer (0 = aus; binary: die Bitmaske; analog: 1 solange ein)",
+     "PCT": "Leistung in % der höchsten Stufe (analog: der Sollwert; ohne Leistungen: Stufe / höchste Stufe)",
+     "P_ON": "Aufgenommene Leistung (W): Stufenleistung, gemessen P_ACT",
+     "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON; ungültig bei ungültigem BUDGET"
+    }
+   }
+  },
+  "inputs": {
+   "BUDGET": "REAL",
+   "DEMAND": "REAL",
+   "T": "REAL",
+   "T_MAX": "REAL",
+   "EN": "BOOL",
+   "FORCE": "BOOL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
+   "P_ACT": "REAL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "Q1": "BOOL",
+   "Q2": "BOOL",
+   "Q3": "BOOL",
+   "Q4": "BOOL",
+   "STAGE": "REAL",
+   "PCT": "REAL",
+   "P_ON": "REAL",
+   "REST": "REAL"
+  },
+  "params": {
+   "stages": null,
+   "switching": null,
+   "p1": null,
+   "p2": null,
+   "p3": null,
+   "p4": null,
+   "mode": null,
+   "pct_min": null,
+   "pct_step": null,
+   "demand_unit": null,
+   "hyst_pct": null,
+   "up_delay_s": null,
+   "down_delay_s": null,
+   "hold_s": null,
+   "hyst_w": null,
+   "min_on_s": null,
+   "min_off_s": null,
+   "max_starts_h": null,
+   "t_hyst": null
+  },
+  "input_defaults": {
+   "DEMAND": -1.0,
+   "T": 0.0,
+   "T_MAX": 60.0,
+   "EN": true,
+   "FORCE": false,
+   "LIMIT": false,
+   "LIMIT_W": 4200.0,
+   "P_ACT": -1.0
+  },
+  "meta": {
+   "BUDGET": {
+    "unit": "W"
+   },
+   "T": {
+    "unit": "°C",
+    "min": 0,
+    "desc": "time constant"
+   },
+   "T_MAX": {
+    "unit": "°C"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "P_ACT": {
+    "unit": "W"
+   },
+   "PCT": {
+    "unit": "%"
+   },
+   "P_ON": {
+    "unit": "W"
+   },
+   "REST": {
+    "unit": "W"
+   },
+   "stages": {
+    "group": "stages",
+    "min": 1,
+    "max": 4
+   },
+   "switching": {
+    "group": "stages",
+    "options": [
+     "cumulative",
+     "selector",
+     "binary"
+    ]
+   },
+   "p1": {
+    "group": "stages",
+    "unit": "W",
+    "min": 0,
+    "max": 100000
+   },
+   "p2": {
+    "group": "stages",
+    "unit": "W",
+    "min": 0,
+    "max": 100000
+   },
+   "p3": {
+    "group": "stages",
+    "unit": "W",
+    "min": 0,
+    "max": 100000
+   },
+   "p4": {
+    "group": "stages",
+    "unit": "W",
+    "min": 0,
+    "max": 100000
+   },
+   "mode": {
+    "group": "stages",
+    "options": [
+     "steps",
+     "analog"
+    ]
+   },
+   "pct_min": {
+    "group": "stages",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "pct_step": {
+    "group": "stages",
+    "unit": "%",
+    "min": 0.1,
+    "max": 50
+   },
+   "demand_unit": {
+    "group": "demand",
+    "options": [
+     "pct",
+     "stage"
+    ]
+   },
+   "hyst_pct": {
+    "group": "demand",
+    "unit": "%",
+    "min": 0,
+    "max": 50
+   },
+   "up_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "down_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "hold_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "hyst_w": {
+    "group": "timing",
+    "unit": "W",
+    "min": 0,
+    "max": 10000
+   },
+   "min_on_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 86400
+   },
+   "min_off_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 86400
+   },
+   "max_starts_h": {
+    "group": "timing",
+    "min": 0,
+    "max": 60
+   },
+   "t_hyst": {
+    "group": "temperature",
+    "unit": "K",
+    "min": 0,
+    "max": 50
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "stages"
  },
  {
   "type": "SUB",

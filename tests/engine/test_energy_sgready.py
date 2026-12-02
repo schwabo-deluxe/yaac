@@ -52,7 +52,9 @@ def test_priorities_and_outputs() -> None:
     assert st(r) == 4  # 3 <-> 4 at once
     assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, True)
     r.set(lock=True)
-    assert st(r) == 1  # lock is immediate
+    assert st(r) == 4  # S5: an economic lock waits for the boost hold
+    r.clock.advance(120.01)
+    assert st(r) == 1
     assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
 
 
@@ -134,3 +136,31 @@ def test_retain_keeps_machine_state() -> None:
     r2.set(lock=True)
     assert st(r2) == 1
     assert r2.rt.blocks["sg"].m.lock_s >= 120
+
+
+def test_lock_from_normal_is_immediate_and_from_boost_waits_for_the_hold() -> None:
+    """S5: a price lock 30 s after a boost start does not stop the compressor inside its
+    minimum run time; from normal it starts at once."""
+    r = rig()
+    r.set(lock=True)
+    assert st(r) == 1
+    r = rig()
+    r.set(boost=True)
+    r.clock.advance(30)
+    r.set(lock=True)
+    assert st(r) == 3
+    r.clock.advance(60)
+    assert st(r) == 3
+    r.clock.advance(30.01)  # woken when boost_hold_min (2 min) has passed
+    assert st(r) == 1
+
+
+def test_en_false_releases_a_lock_at_once() -> None:
+    """S5: EN false ends a running lock at once, not after hold_min."""
+    r = rig({"hold_min": 10})
+    r.set(lock=True)
+    assert st(r) == 1
+    r.clock.advance(10)
+    r.set(en=False)
+    assert st(r) == 2
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, False)

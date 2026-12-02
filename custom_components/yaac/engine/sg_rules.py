@@ -130,12 +130,12 @@ class SgMachine:
         else:
             self.pause_s = max(self.pause_s - dt_s, 0.0)
         want = self.wanted(r, lock, boost, force, en)
-        if self.state == LOCK and not self.lock_allowed(r):
-            self._set(want, r)  # budget used up: at once
+        if self.state == LOCK and (not en or not self.lock_allowed(r)):
+            self._set(want, r)  # released (EN false) or budget used up: at once
         elif want != self.state:
             if (
-                want == LOCK
-                or _group(want) == _group(self.state)
+                (want == LOCK and self.state == NORMAL)  # an (economic) lock starts at once,
+                or _group(want) == _group(self.state)  # after boost/force when its hold ended
                 or self.t_state >= r.hold_s(self.state) - EPS
             ):
                 self._set(want, r)
