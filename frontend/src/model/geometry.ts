@@ -249,6 +249,8 @@ interface Lane {
   lo: number;
   hi: number;
   net: string;
+  /** Wire index of a lane that can be taken out again on its own. */
+  w?: number;
 }
 
 /** Lanes indexed by rounded coordinate. */
@@ -401,6 +403,15 @@ const RESERVED_HIT = 50;
 const TIGHT = 25; // a crossing right next to a corner (its bridge has to merge with the corner): avoid if free, but no detour for it
 /** A detour lane or column between the raster lines (always next to port rows on an arranged sheet). */
 const OFF_RASTER_HIT = 80;
+/** A backward wire crossing another net: more than a crossing next to a corner, less than any unclean lane. */
+const CROSS_HIT = 40;
+/** A backward wire leaving its output on a vertical of its own although the net already has one. */
+const OWN_TRUNK = 10;
+/** A bus on a column backward wires will come in on (see ``landing``), in units of ``pick``: a crossing and a half. */
+const LANDING_HIT = 1500;
+const LANDING_MAX = 4;
+/** Backward wires that may look for a lane with fewer crossings on every row (per routing; keeps dragging in big, messy plans fast). */
+const WIDE_SCANS = 12;
 
 /** 1 for a coordinate between the raster lines. */
 const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
@@ -551,7 +562,7 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     if (isForward(w.a, w.b, stub)) (nets.get(w.net) ?? nets.set(w.net, []).get(w.net)!).push(i);
   });
   // corners of routed wires by rounded x, with the direction of their horizontal (s = ±1)
-  const corners = new Map<number, { x: number; y: number; s: number; net: string }[]>();
+  const corners = new Map<number, { x: number; y: number; s: number; net: string; w?: number }[]>();
   const tightReach = CORNER + HOP - 1;
   const crosses = (y: number, lo: number, hi: number) => y > lo + 1 && y < hi - 1;
   /** Crossings of ``pts`` with other nets right next to a corner (either wire's), times TIGHT. */
@@ -583,25 +594,41 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       const [p, q] = [pts[i], pts[i + 1]];
       const h = p.y === q.y;
       const [c, lo, hi] = h ? [p.y, Math.min(p.x, q.x), Math.max(p.x, q.x)] : [p.x, Math.min(p.y, q.y), Math.max(p.y, q.y)];
-      for (const [k, ls] of h ? vert : horiz)
-        if (crosses(k, lo, hi)) for (const l of ls) if (l.net !== net && crosses(c, l.lo, l.hi)) n++;
+      for (const [k, ls] of h ? vert : horiz) {
+        if (!crosses(k, lo, hi)) continue;
+        // the wires of a net share its bus and its output row: one crossing, not one per wire
+        let seen: string | undefined;
+        let more: Set<string> | undefined;
+        for (const l of ls) {
+          if (l.net === net || l.net === seen || !crosses(c, l.lo, l.hi) || more?.has(l.net)) continue;
+          if (seen === undefined) seen = l.net;
+          else (more ??= new Set()).add(l.net);
+          n++;
+        }
+      }
     }
     return n;
   };
-  const lane = (pts: XY[], net: string) => {
+  /** Enter a routed wire (``w``: its index, for wires that may be taken out again one by one). */
+  const lane = (pts: XY[], net: string, w?: number) => {
     for (let i = 1; i < pts.length - 1; i++) {
       const c = pts[i];
       for (const o of [pts[i - 1], pts[i + 1]])
         if (o.y === c.y && o.x !== c.x) {
           const k = Math.round(c.x);
-          (corners.get(k) ?? corners.set(k, []).get(k)!).push({ x: c.x, y: c.y, s: Math.sign(o.x - c.x), net });
+          (corners.get(k) ?? corners.set(k, []).get(k)!).push({ x: c.x, y: c.y, s: Math.sign(o.x - c.x), net, w });
         }
     }
     for (let i = 0; i < pts.length - 1; i++) {
       const [p, q] = [pts[i], pts[i + 1]];
-      if (p.x === q.x) addLane(vert, { c: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y), net });
-      else addLane(horiz, { c: p.y, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x), net });
+      if (p.x === q.x) addLane(vert, { c: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y), net, w });
+      else addLane(horiz, { c: p.y, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x), net, w });
     }
+  };
+  /** Take one wire entered with its index out again. */
+  const unlaneWire = (w: number) => {
+    for (const m of [vert, horiz]) for (const [k, ls] of m) if (ls.some((l) => l.w === w)) m.set(k, ls.filter((l) => l.w !== w));
+    for (const [k, cs] of corners) if (cs.some((c) => c.w === w)) corners.set(k, cs.filter((c) => c.w !== w));
   };
   // the short stubs at every port are fixed, other nets must not run over them
   const stubs = (net?: string) => {
@@ -669,6 +696,16 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   const room = (idx: number[]) => Math.min(...idx.map((i) => wires[i].b.x)) - wires[idx[0]].a.x;
   const order = [...nets].sort(([, p], [, q]) => room(p) - room(q));
   const prefs = busPrefs(wires, nets, stub, obstacles);
+  // the columns right in front of the inputs that backward wires come in on (routed last): one per
+  // wire, over the rows these wires pass; buses stay left of them when another column is as good
+  const arriving = new Map<number, { n: number; lo: number; hi: number }>();
+  for (const w of wires) {
+    if (isForward(w.a, w.b, stub) || w.xb !== undefined) continue;
+    const t = arriving.get(w.b.x) ?? arriving.set(w.b.x, { n: 0, lo: Infinity, hi: -Infinity }).get(w.b.x)!;
+    [t.n, t.lo, t.hi] = [t.n + 1, Math.min(t.lo, w.a.y, w.b.y), Math.max(t.hi, w.a.y, w.b.y)];
+  }
+  const landing = (x: number, lo: number, hi: number) =>
+    [...arriving].some(([bx, t]) => x < bx && x > (Math.floor((bx - stub) / RASTER) - Math.min(t.n, LANDING_MAX)) * RASTER + GRID / 2 && t.lo < hi && lo < t.hi);
   const ySpan = (net: string, x: number, y1: number, y2: number) => vspan(vert, x, y1, y2, net) + obs.v(x, y1, y2);
   const xSpan = (net: string, y: number, x1: number, x2: number) =>
     overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + pending(net, y, x1, x2);
@@ -762,7 +799,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       const cross = (x: number) =>
         busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
         idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
-        pending(net, a.y, a.x, x);
+        pending(net, a.y, a.x, x) +
+        (landing(x, lo, hi) ? LANDING_HIT : 0);
       return good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
     };
     const free = pick();
@@ -837,51 +875,142 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
         }
     if (!moved) break;
   }
-  wires.forEach(({ a, b, net, y: manualY, xa, xb }, i) => {
-    if (routes[i]) return;
+  // backward wires loop around: of the clean lanes the one with the fewest crossings; the wires of one
+  // net share the vertical at their output
+  const shifts = [0, 1, 2, 3];
+  const placed: { n: number; cost: number }[] = [];
+  let wide = WIDE_SCANS;
+  const backward = (i: number): { n: number; cost: number } => {
+    const { a, b, net, y: manualY, xa, xb } = wires[i];
     const pts = wirePoints(a, b, stub);
-    if (pts.length === 6) {
-      // manual verticals: source side stays right of the output, target side left of the input
-      // automatic ones move a little outwards when another net already runs there
-      const shifts = [0, 1, 2, 3];
-      // automatic lanes stay on the raster, so neighbouring wires keep at least one raster step apart
-      const x1 = Math.ceil(pts[1].x / RASTER) * RASTER;
-      const x2 = Math.floor(pts[3].x / RASTER) * RASTER;
-      pts[2].y = Math.round(pts[2].y / RASTER) * RASTER;
-      const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : shifts.map((k) => x1 + k * RASTER);
-      const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * RASTER);
-      const ys =
-        manualY !== undefined
-          ? [manualY]
-          : [...WIDE_OFFSETS.map((o) => pts[2].y + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
-      let best = { cost: Infinity, x1: x1s[0], x2: x2s[0], y: ys[0] };
-      search: for (const y of ys)
+    // automatic lanes stay on the raster, so neighbouring wires keep at least one raster step apart
+    const x1 = Math.ceil(pts[1].x / RASTER) * RASTER;
+    const x2 = Math.floor(pts[3].x / RASTER) * RASTER;
+    const mid = Math.round(pts[2].y / RASTER) * RASTER;
+    // the verticals the net already has at its output (its bus, an earlier backward wire)
+    const trunks = new Set<number>();
+    wires.forEach((w, j) => {
+      const r = routes[j];
+      if (j !== i && r && w.net === net && r.length > 3 && r[1].y === a.y && r[2].x === r[1].x && r[1].x >= a.x + stub / 2) trunks.add(r[1].x);
+    });
+    // manual verticals: source side stays right of the output, target side left of the input
+    // automatic ones move a little outwards when another net already runs there
+    const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : [...new Set([...shifts.map((k) => x1 + k * RASTER), ...trunks])];
+    const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * RASTER);
+    const ys =
+      manualY !== undefined
+        ? [manualY]
+        : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
+    const path = (x1: number, x2: number, y: number) => [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
+    let best = { cost: Infinity, rank: Infinity, n: 0, x1: x1s[0], x2: x2s[0], y: ys[0] };
+    // the parts of the candidates repeat (4 x 4 columns per row): each one is worked out once
+    const memo = new Map<string, number>();
+    const once = (k: string, f: () => number) => {
+      let v = memo.get(k);
+      if (v === undefined) memo.set(k, (v = f()));
+      return v;
+    };
+    const head = (x1: number) => once(`h${x1}`, () => overlap(horiz, a.y, a.x, x1, net) + obs.h(a.y, a.x, x1));
+    const tail = (x2: number) => once(`t${x2}`, () => overlap(horiz, b.y, x2, b.x, net) + obs.h(b.y, x2, b.x));
+    const up = (x1: number, y: number) => once(`u${x1}|${y}`, () => vspan(vert, x1, a.y, y, net) + obs.v(x1, a.y, y));
+    const down = (x2: number, y: number) => once(`d${x2}|${y}`, () => vspan(vert, x2, y, b.y, net) + obs.v(x2, y, b.y));
+    const cuts = (p: XY, q: XY) => once(`c${p.x}|${p.y}|${q.x}|${q.y}`, () => crossCount(net, [p, q]));
+    // the verticals of other nets a lane on row y would cross, by x (a net's bus once)
+    const [left, right] = [Math.min(...x1s, ...x2s), Math.max(...x1s, ...x2s)];
+    const rowCuts = new Map<number, number[]>();
+    const laneCuts = (y: number, x1: number, x2: number) => {
+      let xs = rowCuts.get(y);
+      if (!xs) {
+        rowCuts.set(y, (xs = []));
+        for (const [k, ls] of vert) {
+          if (!crosses(k, left, right)) continue;
+          const seen = new Set<string>();
+          for (const l of ls)
+            if (l.net !== net && !seen.has(l.net) && crosses(y, l.lo, l.hi)) {
+              seen.add(l.net);
+              xs.push(k);
+            }
+        }
+      }
+      const [lo, hi] = [Math.min(x1, x2), Math.max(x1, x2)];
+      let n = 0;
+      for (const x of xs) if (crosses(x, lo, hi)) n++;
+      return n;
+    };
+    const scan = (rows: number[]) => {
+      for (const y of rows)
         for (const x1 of x1s)
           for (const x2 of x2s) {
             const cost =
-              overlap(horiz, a.y, a.x, x1, net) +
-              vspan(vert, x1, a.y, y, net) +
-              overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) +
-              vspan(vert, x2, y, b.y, net) +
-              overlap(horiz, b.y, x2, b.x, net) +
-              obs.h(a.y, a.x, x1) +
-              obs.v(x1, a.y, y) +
-              obs.h(y, x1, x2) +
-              obs.v(x2, y, b.y) +
-              obs.h(b.y, x2, b.x) +
-              tight(net, [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b]) +
-              OFF_RASTER_HIT * offRaster(y);
-            if (cost < best.cost) best = { cost, x1, x2, y };
-            if (cost === 0) break search;
+              head(x1) + up(x1, y) + overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + down(x2, y) + tail(x2) + OFF_RASTER_HIT * offRaster(y);
+            if (cost > best.cost) continue;
+            // of the clean lanes: few crossings, none right next to a corner, no second vertical at the output
+            const [p1, p2, p3, p4] = [{ x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }];
+            const n = cuts(a, p1) + cuts(p1, p2) + laneCuts(y, x1, x2) + cuts(p3, p4) + cuts(p4, b);
+            if (cost === best.cost && CROSS_HIT * n >= best.rank) continue;
+            const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0);
+            if (cost < best.cost || rank < best.rank) best = { cost, rank, n, x1, x2, y };
+            if (cost === 0 && rank === 0) return true;
           }
-      pts[1] = { x: best.x1, y: a.y };
-      pts[2] = { x: best.x1, y: best.y };
-      pts[3] = { x: best.x2, y: best.y };
-      pts[4] = { x: best.x2, y: b.y };
+      return false;
+    };
+    if (!scan(ys) && manualY === undefined && best.n > 0 && wide-- > 0) {
+      // crossings left: every raster row between the two ports (same length), the near ones first
+      const rows: number[] = [];
+      for (let y = Math.ceil((Math.min(a.y, b.y) + RASTER) / RASTER) * RASTER; y <= Math.max(a.y, b.y) - RASTER; y += RASTER) if (!ys.includes(y)) rows.push(y);
+      scan(rows.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)));
     }
-    routes[i] = cleanPoints(pts);
-    lane(routes[i], net);
+    routes[i] = cleanPoints(path(best.x1, best.x2, best.y));
+    lane(routes[i], net, i);
+    return (placed[i] = best);
+  };
+  const back: number[] = [];
+  wires.forEach((w, i) => {
+    if (routes[i]) return;
+    if (backward(i).n > 0 && w.y === undefined && w.xa === undefined && w.xb === undefined) back.push(i);
   });
+  // the ones that still cross choose again now that all the others are known
+  for (let round = 0, moved = back.length > 0; round < 2 && moved; round++) {
+    moved = false;
+    for (const i of back) {
+      const before = routes[i];
+      unlaneWire(i);
+      backward(i);
+      moved ||= before.length !== routes[i].length || before.some((p, k) => p.x !== routes[i][k].x || p.y !== routes[i][k].y);
+    }
+  }
+  // two that cross each other choose in the other order (the one placed first could not make room
+  // for the second): loops around the same blocks then lie inside each other
+  const segCross = (p: XY[], q: XY[]) => {
+    for (let s = 0; s < p.length - 1; s++)
+      for (let t = 0; t < q.length - 1; t++) {
+        const [h1, h2, v1, v2] = p[s].y === p[s + 1].y ? [p[s], p[s + 1], q[t], q[t + 1]] : [q[t], q[t + 1], p[s], p[s + 1]];
+        if (h1.y !== h2.y || v1.x !== v2.x) continue;
+        if (crosses(v1.x, Math.min(h1.x, h2.x), Math.max(h1.x, h2.x)) && crosses(h1.y, Math.min(v1.y, v2.y), Math.max(v1.y, v2.y))) return true;
+      }
+    return false;
+  };
+  let pairs = 6; // tries, keeps dragging fast
+  for (let p = 0; p < back.length; p++)
+    for (let q = p + 1; q < back.length && pairs > 0; q++) {
+      const [i, j] = [back[p], back[q]];
+      if (wires[i].net === wires[j].net || !segCross(routes[i], routes[j])) continue;
+      pairs--;
+      const count = () => crossCount(wires[i].net, routes[i]) + crossCount(wires[j].net, routes[j]);
+      const [before, dirt, ri, rj, pi, pj] = [count(), placed[i].cost + placed[j].cost, routes[i], routes[j], placed[i], placed[j]];
+      unlaneWire(i);
+      unlaneWire(j);
+      backward(j);
+      backward(i);
+      if (count() < before && placed[i].cost + placed[j].cost <= dirt) continue;
+      [placed[i], placed[j]] = [pi, pj];
+      unlaneWire(i);
+      unlaneWire(j);
+      routes[i] = ri;
+      routes[j] = rj;
+      lane(ri, wires[i].net, i);
+      lane(rj, wires[j].net, j);
+    }
   return { routes, junctions: findJunctions(wires.map((w) => w.net), routes) };
 }
 

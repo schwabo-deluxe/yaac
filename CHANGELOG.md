@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Wire routing of backward wires (a wire to a block left of its source, looping around), learned from a hand-wired sheet: of the clean lanes the wire takes the one with the fewest crossings (before: the first clean one near the middle), also on any raster row between its two ports when the usual ones all cross something; the backward wires of one net leave on one vertical and branch off the net's bus where it has one; wires that still cross choose again once all wires are placed, and two backward wires that cross each other are placed in the other order, so loops around the same blocks lie inside each other. Buses keep off the raster columns right in front of a block's inputs that backward wires come in on (up to four) when another column is as good. A bus or output row shared by several wires of a net counts as one crossing when columns are compared. Hand-placed wire segments stay as they are.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added
