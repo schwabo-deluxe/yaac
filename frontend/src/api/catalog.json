@@ -1174,6 +1174,10 @@
       "unit": "min",
       "min": 0,
       "max": 1440
+     },
+     "auto_on_end": {
+      "default": false,
+      "group": "presence"
      }
     },
     "presets": {
@@ -1248,7 +1252,8 @@
       "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
       "t_door_min": "Door: stays up this long afterwards (min)",
       "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
-      "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart"
+      "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
+      "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)"
      }
     },
     "i18n": {
@@ -1303,7 +1308,8 @@
        "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
        "t_door_min": "Tür: bleibt danach so lange oben (min)",
        "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
-       "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant"
+       "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
+       "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)"
       }
      }
     }
@@ -4611,9 +4617,9 @@
   "symbol": "IN",
   "color": "#4caf50",
   "retain": false,
-  "doc": "",
+  "doc": "On a button or event entity (``input_button.*``, ``button.*``, ``event.*``) each new",
   "title": "Binary input",
-  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). With stale_min the output VALID shows whether the entity still delivers data.",
+  "desc": "Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). input_button.*, button.*, event.*: a 1 s pulse per press (event.* with match: only that event type, e.g. double_push). With stale_min the output VALID shows whether the entity still delivers data.",
   "port_desc": {
    "OUT": "Result",
    "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
@@ -4625,7 +4631,7 @@
   "i18n": {
    "de": {
     "title": "Eingang Binär",
-    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+    "desc": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: nur dieser Ereignistyp, z. B. double_push). Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
     "port_desc": {
      "OUT": "Ergebnis",
      "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
@@ -6885,7 +6891,7 @@
   "retain": false,
   "doc": "",
   "title": "Number output",
-  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off); cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt in %. A cover that is still moving is not sent the value again: the output compares with what it wrote, not with the reported position. A plan start (also a save or a sheet switched on) never moves a cover: the value computed at the start counts as written.",
+  "desc": "Writes a number to an entity, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. climate.*: target temperature; light.*: brightness in % (0 = off); cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt in %; with cover = move the sign moves it: > 0 `cover.open_cover`, < 0 `cover.close_cover`, 0 `cover.stop_cover` (e.g. from a Sequence block for a short jog). A cover that is still moving is not sent the value again: the output compares with what it wrote, not with the reported position. A plan start (also a save or a sheet switched on) never moves a cover: the value computed at the start counts as written.",
   "port_desc": {
    "IN": "Input",
    "entity_id": "Home Assistant entity",
@@ -6893,12 +6899,12 @@
    "fallback": "Value written when the input turns invalid (empty = hold the last value)",
    "deadband": "Changes smaller than this are not written",
    "min_interval_s": "Minimum time between two writes in seconds",
-   "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt with `cover.set_cover_tilt_position`"
+   "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt with `cover.set_cover_tilt_position`, move = > 0 open, < 0 close, 0 stop"
   },
   "i18n": {
    "de": {
     "title": "Ausgang Zahl",
-    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
+    "desc": "Schreibt eine Zahl in eine Entität, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die Lamellenneigung in %; mit cover = move fährt ihn das Vorzeichen: > 0 `cover.open_cover`, < 0 `cover.close_cover`, 0 `cover.stop_cover` (z. B. aus einem Sequenz-Block für ein kurzes Antippen). Einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
     "port_desc": {
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
@@ -6906,7 +6912,7 @@
      "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
      "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
      "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
-     "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = Lamellenneigung mit `cover.set_cover_tilt_position`"
+     "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = Lamellenneigung mit `cover.set_cover_tilt_position`, move = > 0 auf, < 0 zu, 0 stopp"
     }
    }
   },
@@ -6946,12 +6952,13 @@
    "cover": {
     "options": [
      "position",
-     "tilt"
+     "tilt",
+     "move"
     ],
     "entity_domains": [
      "cover"
     ],
-    "desc": "cover.*: position or slat tilt in %"
+    "desc": "cover.*: position or slat tilt in %, or move: > 0 open, < 0 close, 0 stop"
    }
   }
  },
@@ -8906,6 +8913,68 @@
   }
  },
  {
+  "type": "SEQ",
+  "category": "timer",
+  "symbol": "SEQ",
+  "color": "#e91e63",
+  "retain": false,
+  "doc": "Sequence: a rising TRIG plays ``steps`` (value:seconds, ...) at OUT, then OUT goes back to",
+  "title": "Sequence",
+  "desc": "A rising edge at TRIG plays the `steps` at OUT: value:seconds pairs, separated by commas, e.g. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Afterwards OUT goes back to `idle` and DONE is true for one evaluation. INV mirrors the values (taken at the start), EN false skips the steps (DONE follows the trigger at once). A trigger while it plays is ignored. With a Number output (cover = move) on a cover.* this is a short jog: > 0 opens, < 0 closes, 0 stops; end with a 0 step so the cover has stopped before DONE.",
+  "port_desc": {
+   "TRIG": "A rising edge starts the sequence",
+   "EN": "False: skip the steps, DONE at once",
+   "INV": "Mirror the values (e.g. the other direction at an end stop)",
+   "OUT": "Value of the current step, else idle",
+   "BUSY": "The sequence plays",
+   "DONE": "Pulse at the end of the sequence (or at once when skipped)",
+   "steps": "value:seconds, ... played one after the other",
+   "idle": "OUT outside the sequence"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sequenz",
+    "desc": "Eine steigende Flanke an TRIG spielt die `steps` an OUT ab: Paare Wert:Sekunden, durch Kommas getrennt, z. B. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Danach geht OUT auf `idle` zurück und DONE ist für einen Rechenschritt wahr. INV spiegelt die Werte (beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl (cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht.",
+    "port_desc": {
+     "TRIG": "Eine steigende Flanke startet die Sequenz",
+     "EN": "Falsch: Schritte überspringen, DONE sofort",
+     "INV": "Werte spiegeln (z. B. andere Richtung an einer Endlage)",
+     "OUT": "Wert des aktuellen Schritts, sonst idle",
+     "BUSY": "Die Sequenz läuft",
+     "DONE": "Impuls am Ende der Sequenz (oder sofort, wenn übersprungen)",
+     "steps": "Wert:Sekunden, ... nacheinander abgespielt",
+     "idle": "OUT außerhalb der Sequenz"
+    }
+   }
+  },
+  "inputs": {
+   "TRIG": "BOOL",
+   "EN": "BOOL",
+   "INV": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "BUSY": "BOOL",
+   "DONE": "BOOL"
+  },
+  "params": {
+   "steps": "-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5",
+   "idle": 0.0
+  },
+  "input_defaults": {
+   "EN": true,
+   "INV": false
+  },
+  "meta": {
+   "steps": {
+    "desc": "value:seconds, ... (e.g. a cover jog: -1 close, 1 open, 0 stop)"
+   },
+   "idle": {
+    "desc": "OUT outside the sequence"
+   }
+  }
+ },
+ {
   "type": "SG_READY",
   "category": "energy",
   "symbol": "SG",
@@ -9601,6 +9670,73 @@
     "unit": "s",
     "min": 0.01,
     "desc": "update interval while moving, empty = automatic"
+   }
+  }
+ },
+ {
+  "type": "TAPS",
+  "category": "timer",
+  "symbol": "TAP",
+  "color": "#e91e63",
+  "retain": false,
+  "doc": "Multi-tap: Q pulses (one evaluation) when IN changed N times within PT seconds, e.g. a",
+  "title": "Multi-tap",
+  "desc": "Q is true for one evaluation when IN has changed N times within PT seconds, e.g. a wall switch flipped on-off-on quickly or a button pressed three times. `edges` picks what counts: both (every change, for switches), rising or falling (presses of a button). The first valid IN is the reference, not a change; after Q the count starts again. CNT shows the changes counted in the window.",
+  "port_desc": {
+   "IN": "Switch or button state",
+   "N": "Number of changes that trigger Q",
+   "PT": "Window in seconds: the N changes must fall within it",
+   "Q": "Pulse when the pattern is complete",
+   "CNT": "Changes counted within the window",
+   "edges": "Changes counted: both, rising (off→on) or falling (on→off)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Mehrfach-Tippen",
+    "desc": "Q ist für einen Rechenschritt wahr, wenn IN innerhalb von PT Sekunden N-mal gewechselt hat, z. B. ein Wandschalter schnell an-aus-an geschaltet oder ein Taster dreimal gedrückt. `edges` legt fest, was zählt: both (jeder Wechsel, für Schalter), rising oder falling (Tastendrücke). Das erste gültige IN ist die Referenz, kein Wechsel; nach Q beginnt die Zählung neu. CNT zeigt die gezählten Wechsel im Fenster.",
+    "port_desc": {
+     "IN": "Zustand des Schalters oder Tasters",
+     "N": "Anzahl Wechsel, die Q auslösen",
+     "PT": "Fenster in Sekunden: die N Wechsel müssen hineinfallen",
+     "Q": "Impuls, wenn das Muster vollständig ist",
+     "CNT": "Gezählte Wechsel im Fenster",
+     "edges": "Gezählte Wechsel: both, rising (aus→an) oder falling (an→aus)"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "BOOL",
+   "N": "REAL",
+   "PT": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "CNT": "REAL"
+  },
+  "params": {
+   "edges": "both"
+  },
+  "input_defaults": {
+   "N": 3.0,
+   "PT": 3.0
+  },
+  "meta": {
+   "N": {
+    "min": 1,
+    "desc": "number of changes"
+   },
+   "PT": {
+    "unit": "s",
+    "min": 0,
+    "desc": "window: the N changes within this time"
+   },
+   "edges": {
+    "options": [
+     "both",
+     "rising",
+     "falling"
+    ],
+    "desc": "changes counted"
    }
   }
  },

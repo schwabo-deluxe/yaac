@@ -15,10 +15,12 @@ from homeassistant.util import dt as dt_util
 from .engine import net, net_in, net_poll
 from .engine import prices as pr
 from .engine.io import (
+    COVER_MOVE,
     COVER_POSITION,
     COVER_SERVICES,
     ON_OFF_DOMAINS,
     SET_VALUE_DOMAINS,
+    cover_move_action,
     entity_value,
     parse_state,
 )
@@ -458,7 +460,8 @@ def service_for(
     accepted range), so e.g. a frost setpoint of 7 °C becomes the thermostat's minimum.
     Numbers written to a light set its brightness in % (rounded, 0 = off).
     Numbers written to a cover set its position in % (0–100, rounded; with the action
-    ``cover.set_cover_tilt_position`` the slat tilt), a bool opens or closes it.
+    ``cover.set_cover_tilt_position`` the slat tilt; with ``cover.move`` the sign picks
+    open/close/stop), a bool opens or closes it.
     A DATA value (OUT_DATA) is the data of ``service``; ``entity_id`` (if set) is the target.
     """
     data: dict[str, Any] = {"entity_id": entity_id}
@@ -467,6 +470,8 @@ def service_for(
         if not domain or not name or not isinstance(value, dict):
             return None
         return domain, name, {**value, **data} if entity_id else dict(value)
+    if service == COVER_MOVE and port_type is PortType.REAL:
+        return "cover", cover_move_action(value), data
     if service in COVER_SERVICES and port_type is PortType.REAL:
         key = COVER_SERVICES[service][0]
         pct = round(clamp(float(value or 0), (0.0, 100.0)))

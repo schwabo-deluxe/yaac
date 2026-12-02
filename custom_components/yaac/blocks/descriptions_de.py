@@ -481,7 +481,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt "
         "nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); "
         "cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die "
-        "Lamellenneigung in %. Einem Rollladen, der noch fährt, wird der Wert nicht erneut "
+        "Lamellenneigung in %; mit cover = move fährt ihn das Vorzeichen: > 0 "
+        "`cover.open_cover`, < 0 `cover.close_cover`, 0 `cover.stop_cover` (z. B. aus einem "
+        "Sequenz-Block für ein kurzes Antippen). Einem Rollladen, der noch fährt, wird der Wert "
+        "nicht erneut "
         "gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der "
         "gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) "
         "fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
@@ -489,7 +492,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
             "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = "
-            "Lamellenneigung mit `cover.set_cover_tilt_position`",
+            "Lamellenneigung mit `cover.set_cover_tilt_position`, move = > 0 auf, < 0 zu, 0 stopp",
         },
     },
     "OUT_BOOL": {
@@ -936,6 +939,42 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Fallende Flanke",
         "text": "Q ist für einen Rechenschritt wahr, wenn IN von wahr auf falsch wechselt.",
         "ports": {},
+    },
+    "TAPS": {
+        "title": "Mehrfach-Tippen",
+        "text": "Q ist für einen Rechenschritt wahr, wenn IN innerhalb von PT Sekunden N-mal "
+        "gewechselt hat, z. B. ein Wandschalter schnell an-aus-an geschaltet oder ein Taster "
+        "dreimal gedrückt. `edges` legt fest, was zählt: both (jeder Wechsel, für Schalter), "
+        "rising oder falling (Tastendrücke). Das erste gültige IN ist die Referenz, kein "
+        "Wechsel; nach Q beginnt die Zählung neu. CNT zeigt die gezählten Wechsel im Fenster.",
+        "ports": {
+            "IN": "Zustand des Schalters oder Tasters",
+            "N": "Anzahl Wechsel, die Q auslösen",
+            "PT": "Fenster in Sekunden: die N Wechsel müssen hineinfallen",
+            "edges": "Gezählte Wechsel: both, rising (aus→an) oder falling (an→aus)",
+            "Q": "Impuls, wenn das Muster vollständig ist",
+            "CNT": "Gezählte Wechsel im Fenster",
+        },
+    },
+    "SEQ": {
+        "title": "Sequenz",
+        "text": "Eine steigende Flanke an TRIG spielt die `steps` an OUT ab: Paare Wert:Sekunden, "
+        "durch Kommas getrennt, z. B. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Danach geht OUT auf "
+        "`idle` zurück und DONE ist für einen Rechenschritt wahr. INV spiegelt die Werte "
+        "(beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem "
+        "Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl "
+        "(cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 "
+        "schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht.",
+        "ports": {
+            "TRIG": "Eine steigende Flanke startet die Sequenz",
+            "EN": "Falsch: Schritte überspringen, DONE sofort",
+            "INV": "Werte spiegeln (z. B. andere Richtung an einer Endlage)",
+            "steps": "Wert:Sekunden, ... nacheinander abgespielt",
+            "idle": "OUT außerhalb der Sequenz",
+            "OUT": "Wert des aktuellen Schritts, sonst idle",
+            "BUSY": "Die Sequenz läuft",
+            "DONE": "Impuls am Ende der Sequenz (oder sofort, wenn übersprungen)",
+        },
     },
     # -- compare --------------------------------------------------------------
     "GT": {"title": "Größer", "text": "Wahr, wenn IN1 > IN2.", "ports": {}},

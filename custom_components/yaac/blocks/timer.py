@@ -7,7 +7,8 @@ produce a spurious pulse.
 
 from __future__ import annotations
 
-from typing import Any, cast
+import functools
+from typing import Any, ClassVar, cast
 
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
@@ -202,3 +203,148 @@ class Rs(Block):
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         self.q = not inp["R1"] and (bool(inp["S"]) or self.q)
         return {"Q1": self.q}
+
+
+#: which changes of IN a multi-tap counts
+TAP_EDGES = ("both", "rising", "falling")
+
+
+@register("TAPS", "timer", "TAP")
+class Taps(Block):
+    """Multi-tap: Q pulses (one evaluation) when IN changed N times within PT seconds, e.g. a
+    wall switch flipped on-off-on quickly or a button pressed three times. The first valid IN
+    is the reference (no change); after a pulse the count starts again."""
+
+    inputs = {"IN": B, "N": R, "PT": R}
+    outputs = {"Q": B, "CNT": R}
+    input_defaults = {"N": 3.0, "PT": 3.0}
+    params = {"edges": "both"}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "N": {"min": 1, "desc": "number of changes"},
+        "PT": {"unit": "s", "min": 0, "desc": "window: the N changes within this time"},
+        "edges": {"options": list(TAP_EDGES), "desc": "changes counted"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.prev: bool | None = None
+        #: seconds since each counted change that is still inside the window (oldest first)
+        self.ages: list[float] = []
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        edges = params.get("edges", "both")
+        return [] if edges in TAP_EDGES else [f"edges must be one of {', '.join(TAP_EDGES)}"]
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        n = max(round(cast(float, inp["N"])), 1)
+        pt = _pt(inp)
+        cur = bool(inp["IN"])
+        prev, self.prev = self.prev, cur
+        self.ages = [a + dt for a in self.ages if a + dt < pt - EPS]
+        edges = self.p.get("edges", "both")
+        changed = prev is not None and cur != prev
+        if changed and (edges == "both" or (edges == "rising") == cur):
+            self.ages.append(0.0)
+        if len(self.ages) >= n:
+            self.ages = []
+            self.schedule(0.0)  # Q back to false at once
+            return {"Q": True, "CNT": float(n)}
+        if self.ages:
+            self.schedule(pt - self.ages[0])  # the oldest change leaves the window
+        return {"Q": False, "CNT": float(len(self.ages))}
+
+
+def parse_steps(text: str) -> list[tuple[float, float]]:
+    """``"-1:1, 1:0.5, 0:0.2"`` -> ``[(-1, 1), (1, 0.5), (0, 0.2)]`` (value, seconds)."""
+    steps: list[tuple[float, float]] = []
+    for part in text.replace(";", ",").split(","):
+        if not part.strip():
+            continue
+        value, sep, seconds = part.partition(":")
+        if not sep:
+            raise ValueError(f"step {part.strip()!r}: write value:seconds")
+        try:
+            v, s = float(value), float(seconds)
+        except ValueError:
+            raise ValueError(f"step {part.strip()!r}: value and seconds must be numbers") from None
+        if s < 0:
+            raise ValueError(f"step {part.strip()!r}: seconds must not be negative")
+        steps.append((v, s))
+    return steps
+
+
+@register("SEQ", "timer", "SEQ")
+class Seq(Block):
+    """Sequence: a rising TRIG plays ``steps`` (value:seconds, ...) at OUT, then OUT goes back to
+    ``idle`` and DONE pulses (one evaluation). INV mirrors the values (taken at the start), EN
+    false skips the steps (DONE at once). A trigger while it plays is ignored."""
+
+    inputs = {"TRIG": B, "EN": B, "INV": B}
+    outputs = {"OUT": R, "BUSY": B, "DONE": B}
+    input_defaults = {"EN": True, "INV": False}
+    params = {"steps": "-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5", "idle": 0.0}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "steps": {"desc": "value:seconds, ... (e.g. a cover jog: -1 close, 1 open, 0 stop)"},
+        "idle": {"desc": "OUT outside the sequence"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.prev: bool | None = None
+        self.step = -1  # index of the step playing, -1 = idle
+        self.et = 0.0  # seconds into the current step
+        self.sign = 1.0
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        try:
+            parse_steps(str(params.get("steps", "")))
+        except ValueError as err:
+            return [str(err)]
+        return []
+
+    def timer(self) -> float | None:
+        steps = _steps(str(self.p.get("steps", "")))
+        return sum(s for _, s in steps) if self.step >= 0 else None
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        steps = _steps(str(self.p.get("steps", "")))
+        idle = float(self.p.get("idle") or 0.0)
+        cur = bool(inp["TRIG"])
+        rising = self.prev is not None and cur and not self.prev
+        self.prev = cur
+        done = False
+        if self.step >= 0:
+            self.et += dt
+            while self.step < len(steps) and self.et >= steps[self.step][1] - EPS:
+                self.et -= steps[self.step][1]
+                self.step += 1
+            if self.step >= len(steps):
+                self.step, self.et, done = -1, 0.0, True
+        elif rising:
+            if inp["EN"] and steps:
+                self.step, self.et, self.sign = 0, 0.0, -1.0 if inp["INV"] else 1.0
+                while self.step < len(steps) and steps[self.step][1] <= EPS:
+                    self.step += 1  # zero-length steps are skipped
+                if self.step >= len(steps):
+                    self.step, done = -1, True
+            else:
+                done = True
+        if done:
+            self.schedule(0.0)  # DONE back to false at once
+            return {"OUT": idle, "BUSY": False, "DONE": True}
+        if self.step < 0:
+            return {"OUT": idle, "BUSY": False, "DONE": False}
+        value, seconds = steps[self.step]
+        self.schedule(seconds - self.et)
+        return {"OUT": value * self.sign, "BUSY": True, "DONE": False}
+
+
+@functools.lru_cache(maxsize=64)
+def _steps(text: str) -> list[tuple[float, float]]:
+    """Parsed once per parameter text (invalid text: no steps; the plan check reports it)."""
+    try:
+        return parse_steps(text)
+    except ValueError:
+        return []

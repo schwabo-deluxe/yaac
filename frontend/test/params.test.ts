@@ -228,7 +228,7 @@ describe("entity picker filter", () => {
 
   it("shows the cover param of a number output only for covers", () => {
     const f = field("OUT_REAL", "cover");
-    expect([f.kind, f.default, f.meta.options]).toEqual(["choice", "position", ["position", "tilt"]]);
+    expect([f.kind, f.default, f.meta.options]).toEqual(["choice", "position", ["position", "tilt", "move"]]);
     expect(fieldApplies(f, { entity_id: "cover.blind" })).toBe(true);
     expect(fieldApplies(f, { entity_id: " cover.blind " })).toBe(true);
     expect(fieldApplies(f, { entity_id: "input_number.x" })).toBe(false);

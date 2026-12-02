@@ -476,7 +476,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Writes only after the value has been valid once; an unwired IN writes nothing. "
         "climate.*: target temperature; light.*: brightness in % (0 = off); "
         "cover.*: position in % (0 = closed, 100 = open) or, with cover = tilt, the slat tilt "
-        "in %. A cover that is still moving is not sent the value again: the output compares "
+        "in %; with cover = move the sign moves it: > 0 `cover.open_cover`, < 0 "
+        "`cover.close_cover`, 0 `cover.stop_cover` (e.g. from a Sequence block for a short jog). "
+        "A cover that is still moving is not sent the value again: the output compares "
         "with what it wrote, not with the reported position. A plan start (also a save or a "
         "sheet switched on) never moves a cover: the value computed at the start counts as "
         "written.",
@@ -484,7 +486,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "deadband": "Changes smaller than this are not written",
             "min_interval_s": "Minimum time between two writes in seconds",
             "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt "
-            "with `cover.set_cover_tilt_position`",
+            "with `cover.set_cover_tilt_position`, move = > 0 open, < 0 close, 0 stop",
         },
     },
     "OUT_BOOL": {
@@ -911,6 +913,42 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Falling edge",
         "text": "Q is true for one evaluation when IN changes from true to false.",
         "ports": {},
+    },
+    "TAPS": {
+        "title": "Multi-tap",
+        "text": "Q is true for one evaluation when IN has changed N times within PT seconds, "
+        "e.g. a wall switch flipped on-off-on quickly or a button pressed three times. "
+        "`edges` picks what counts: both (every change, for switches), rising or falling "
+        "(presses of a button). The first valid IN is the reference, not a change; after Q "
+        "the count starts again. CNT shows the changes counted in the window.",
+        "ports": {
+            "IN": "Switch or button state",
+            "N": "Number of changes that trigger Q",
+            "PT": "Window in seconds: the N changes must fall within it",
+            "edges": "Changes counted: both, rising (off→on) or falling (on→off)",
+            "Q": "Pulse when the pattern is complete",
+            "CNT": "Changes counted within the window",
+        },
+    },
+    "SEQ": {
+        "title": "Sequence",
+        "text": "A rising edge at TRIG plays the `steps` at OUT: value:seconds pairs, separated "
+        "by commas, e.g. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Afterwards OUT goes back to "
+        "`idle` and DONE is true for one evaluation. INV mirrors the values (taken at the "
+        "start), EN false skips the steps (DONE follows the trigger at once). A trigger while "
+        "it plays is ignored. With a Number output (cover = move) on a cover.* this is a short "
+        "jog: > 0 opens, < 0 closes, 0 stops; end with a 0 step so the cover has stopped "
+        "before DONE.",
+        "ports": {
+            "TRIG": "A rising edge starts the sequence",
+            "EN": "False: skip the steps, DONE at once",
+            "INV": "Mirror the values (e.g. the other direction at an end stop)",
+            "steps": "value:seconds, ... played one after the other",
+            "idle": "OUT outside the sequence",
+            "OUT": "Value of the current step, else idle",
+            "BUSY": "The sequence plays",
+            "DONE": "Pulse at the end of the sequence (or at once when skipped)",
+        },
     },
     # -- compare --------------------------------------------------------------
     "GT": {"title": "Greater than", "text": "True if IN1 > IN2.", "ports": {}},

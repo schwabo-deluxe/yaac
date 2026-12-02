@@ -373,9 +373,9 @@ class OutReal(_Out):
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         # only for cover.* (the editor hides it for other entities)
         "cover": {
-            "options": ["position", "tilt"],
+            "options": ["position", "tilt", "move"],
             "entity_domains": ["cover"],
-            "desc": "cover.*: position or slat tilt in %",
+            "desc": "cover.*: position or slat tilt in %, or move: > 0 open, < 0 close, 0 stop",
         },
     }
 

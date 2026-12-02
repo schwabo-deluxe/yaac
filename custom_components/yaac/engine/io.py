@@ -22,6 +22,11 @@ ON_OFF_DOMAINS = {"input_boolean", "switch", "light", "fan", "automation", "scri
 #: shows the result (position by default, ``cover: tilt`` of OUT_REAL: the slats)
 COVER_POSITION = "cover.set_cover_position"
 COVER_TILT = "cover.set_cover_tilt_position"
+#: OUT_REAL ``cover: move``: the sign of the number picks the action (> 0 ``cover.open_cover``,
+#: < 0 ``cover.close_cover``, 0 ``cover.stop_cover``); not an action of Home Assistant itself
+COVER_MOVE = "cover.move"
+#: an attribute no entity has: an output gate that reads it starts without a value
+NO_ATTRIBUTE = "yaac:none"
 COVER_SERVICES = {
     COVER_POSITION: ("position", "current_position"),
     COVER_TILT: ("tilt_position", "current_tilt_position"),
@@ -115,12 +120,24 @@ def write_service(entity_id: str, params: dict[str, Any], port_type: PortType) -
     service = str(params.get("service") or "").strip()
     if service or port_type is not PortType.REAL or not entity_id.startswith("cover."):
         return service
-    return COVER_TILT if params.get("cover") == "tilt" else ""
+    mode = params.get("cover")
+    return COVER_TILT if mode == "tilt" else COVER_MOVE if mode == "move" else ""
+
+
+def cover_move_action(value: Value) -> str:
+    """The cover action of OUT_REAL ``cover: move`` for ``value``: > 0 opens, < 0 closes,
+    0 stops."""
+    number = float(value) if isinstance(value, int | float) else 0.0
+    return "open_cover" if number > 0 else "close_cover" if number < 0 else "stop_cover"
 
 
 def written_attribute(entity_id: str, service: str, port_type: PortType) -> str:
     """The attribute that shows what an OUT block writing with ``service`` set (empty = what an
-    input reads from the state): the start value of its output gate. Only cover tilt has one."""
+    input reads from the state): the start value of its output gate. Only cover tilt has one;
+    a cover moved by direction (``cover: move``) has none (``NO_ATTRIBUTE``: its gate starts
+    without a value, a plan start takes over the idle value)."""
+    if port_type is PortType.REAL and entity_id.startswith("cover.") and service == COVER_MOVE:
+        return NO_ATTRIBUTE
     if port_type is PortType.REAL and entity_id.startswith("cover.") and service == COVER_TILT:
         return COVER_SERVICES[COVER_TILT][1]
     return ""

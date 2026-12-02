@@ -237,6 +237,17 @@ async def test_bool_output_turns_switch(hass: HomeAssistant) -> None:
     assert hass.states.get(SW).state == "off"
 
 
+def test_service_for_cover_move() -> None:
+    cover = {"entity_id": "cover.x"}
+    assert service_for("cover.x", "cover.move", PortType.REAL, 1) == ("cover", "open_cover", cover)
+    assert service_for("cover.x", "cover.move", PortType.REAL, -1) == (
+        "cover",
+        "close_cover",
+        cover,
+    )
+    assert service_for("cover.x", "cover.move", PortType.REAL, 0) == ("cover", "stop_cover", cover)
+
+
 def test_service_for() -> None:
     assert service_for("light.x", "", PortType.BOOL, True) == (
         "light",
