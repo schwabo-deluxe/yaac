@@ -10,6 +10,9 @@
 - Block `SEQ` (sequence, timers): a rising TRIG plays value:seconds steps at OUT (default the cover jog `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`), then `idle` and a DONE pulse; INV mirrors the values, EN false skips the steps (DONE at once).
 - `OUT_REAL` on `cover.*`: `cover` = `move` – the sign of the number calls `cover.open_cover` (> 0), `cover.close_cover` (< 0) or `cover.stop_cover` (0); a plan start never sends anything.
 
+### Fixed
+- Blind template and `examples/blind_automation.json`: at night (sun below the horizon) the end of a manual position (release after `t_release_min`, nobody home, `auto`, the next switch point) or of `close` (`auto`, the next switch point) no longer drives the blind up; it stays where it is without a command (reason `why_night` "Released at night") until the next switch point or `auto` by day. Down moves, wind guard, door and the reopening of `close` when everybody has left are unchanged. A privacy hold now goes back down after the door (it kept the door's 100 %); a command after a pause without one is sent again even if the output wrote that value before.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added
