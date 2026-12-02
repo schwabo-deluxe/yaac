@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .series import HOUR, hourly_means
+from .series import HOUR, hourly_means, next_refresh
 from .sim import MAX_SPAN, Budget, ReplayResult, Sample, SimSession, replay
 from .types import Value
 
@@ -89,12 +89,12 @@ def forecast_inputs(
         if hours_back <= 0 and hours_ahead <= 0:  # current value
             cur = [v for ts, v in samples if ts <= t]
             out.append((t, [cur[-1]] if cur and cur[-1] is not None else None))
-            t += step
+            t = next_refresh(t, step)
             continue
         past = hourly_means(samples, t - hours_back * HOUR, t) if hours_back > 0 else []
         end = min(t + hours_ahead * HOUR, known_until)
         ahead = hourly_means(samples, t, end) if hours_ahead > 0 and end > t else []
         values = past + ahead
         out.append((t, values or None))
-        t += step
+        t = next_refresh(t, step)
     return out

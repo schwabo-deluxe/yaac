@@ -252,7 +252,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
         "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD "
         "(Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast "
-        "(wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Wird alle refresh_min Minuten neu abgerufen.",
+        "(wh_period, watts); feinere Werte werden je Stunde gemittelt. Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
         "ports": {
             "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn "
             "der Abruf fehlschlägt)",
@@ -269,7 +269,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
             "function": "mean = Mittelwert, median = Median, min, max",
-            "refresh_min": "Abrufintervall in Minuten",
+            "refresh_min": "Abrufintervall in Minuten, zur vollen Uhrzeit (15 = :00, :15, …)",
             "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
             "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "
             "addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden "

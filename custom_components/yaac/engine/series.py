@@ -226,3 +226,10 @@ def aggregate(values: Sequence[float], function: str, angle: bool = False) -> fl
     if function == "max":
         return max(values)
     return None
+
+
+def next_refresh(now: float, step: float) -> float:
+    """The next fetch after ``now`` on the clock grid of ``step`` seconds (15 min -> :00, :15,
+    :30, :45; 60 min -> full hours), so a forecast hour is picked up as soon as it starts."""
+    step = max(step, 60.0)
+    return (now // step + 1) * step

@@ -272,3 +272,19 @@ def test_forecast_request_from_params() -> None:
         attribute="",
         more_entities=("sensor.a", "sensor.b"),
     )
+
+
+def test_forecast_refresh_on_the_clock_grid() -> None:
+    """After the first fetch at the start, fetches follow the clock: 15 min -> :00, :15, ..."""
+    clock, io = FakeClock(10 * HOUR + 7 * 60), ForecastIO()  # start 10:07
+    mgr = Manager(clock, io)
+    mgr.load([forecast_plan(hours_back=0, hours_ahead=1, refresh_min=15)])
+    mgr.start()
+    clock.advance(0)
+    assert len(io.requests) == 1
+    clock.advance(7 * 60)  # 10:14
+    assert len(io.requests) == 1
+    clock.advance(60)  # 10:15
+    assert len(io.requests) == 2
+    clock.advance(15 * 60)  # 10:30
+    assert len(io.requests) == 3

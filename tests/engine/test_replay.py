@@ -131,3 +131,8 @@ def test_forecast_inputs_perfect_foresight() -> None:
 def test_forecast_inputs_current_value() -> None:
     pts = forecast_inputs([(0.0, 10.0), (100.0, 12.0)], 0, 200, 0, 0, 60, known_until=200)
     assert pts[0] == (0, [10.0]) and pts[-1] == (180, [12.0])
+
+
+def test_forecast_inputs_on_the_clock_grid() -> None:
+    pts = forecast_inputs([(0.0, 10.0)], 420, 2000, 0, 0, 900, known_until=2000)
+    assert [t for t, _ in pts] == [420, 900, 1800]

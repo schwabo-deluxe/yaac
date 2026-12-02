@@ -141,7 +141,7 @@ class Forecast(_In):
         },
         "hours_ahead": {"unit": "h", "min": 0, "max": 168, "desc": "hours of forecast, 0 = none"},
         "function": {"options": list(FUNCTIONS), "desc": "aggregation"},
-        "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval"},
+        "refresh_min": {"unit": "min", "min": 1, "desc": "fetch interval, on the clock"},
         "solar_field": {
             "suggest": list(SOLAR_FIELDS),
             "desc": "irradiance field (W/m²) of the forecast",

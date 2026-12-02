@@ -52,7 +52,7 @@ from .io import (
     written_attribute,
 )
 from .runtime import EngineError, Runtime
-from .series import SeriesRequest
+from .series import SeriesRequest, next_refresh
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -598,7 +598,8 @@ class Manager:
     def _start_forecast(
         self, state: PlanState, rt: Runtime, bid: str, block: Forecast
     ) -> Callable[[], None]:
-        """Fetch now and every ``refresh_min``; returns the cancel function."""
+        """Fetch now and then every ``refresh_min`` on the clock grid (15 min -> :00, :15,
+        ...); returns the cancel function."""
         p = block.p
         request = forecast_request(p)
         interval = max(float(p["refresh_min"] or 60), 1.0) * 60
@@ -617,7 +618,8 @@ class Manager:
         def fetch() -> None:
             if not active[0]:
                 return
-            timer[0] = self.clock.call_later(interval, fetch)
+            now = self.clock.now()
+            timer[0] = self.clock.call_later(next_refresh(now, interval) - now, fetch)
             self.io.fetch_hourly(request, done)
 
         timer[0] = self.clock.call_later(0, fetch)  # after rt.start()

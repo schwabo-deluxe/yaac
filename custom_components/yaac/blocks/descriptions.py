@@ -252,7 +252,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(recorder) and hours_ahead hours of hourly forecast. The source is a weather entity "
         "(quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast "
         "(detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly "
-        "values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes.",
+        "values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Fetched at the start, then every refresh_min minutes on the clock (15 → :00, :15, :30, :45; 60 → full hours).",
         "ports": {
             "OUT": "Result including the solar correction (holds the last value when "
             "fetching fails)",
@@ -269,7 +269,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hours_back": "Hours back, 0 = none (both 0 = current value)",
             "hours_ahead": "Hours ahead, 0 = none",
             "function": "mean, median, min or max",
-            "refresh_min": "Refresh interval in minutes",
+            "refresh_min": "Fetch interval in minutes, on the clock (15 = :00, :15, …)",
             "solar_field": "Irradiance field of the forecast in W/m², e.g. sun_irradiance (DWD)",
             "solar_factor": "Solar correction in K per W/m², added to every forecast hour "
             "(0.0125: 20 °C at 800 W/m² counts as 30 °C); 0 = off. History hours stay "
