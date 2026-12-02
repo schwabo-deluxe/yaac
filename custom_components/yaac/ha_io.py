@@ -7,11 +7,13 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import event as event_helpers
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .engine import net, net_in, net_poll
+from .engine import prices as pr
 from .engine.io import (
     COVER_POSITION,
     COVER_SERVICES,
@@ -158,6 +160,97 @@ class HassIO:
             done(*(result or (None, None, 0)))
 
         self.hass.async_create_task(run(), eager_start=True)
+
+    def fetch_prices(self, request: pr.PriceRequest, done: Callable[[Any], None]) -> None:
+        """Fetch a price series; ``done((points, unit))`` or ``done(None)`` when it fails."""
+
+        async def run() -> None:
+            result: tuple[list[tuple[float, float]], str] | None
+            try:
+                result = await self._prices(request)
+            except Exception as err:  # noqa: BLE001 - a failed fetch keeps the old series
+                _LOGGER.warning("yaac: prices %s failed: %s", request.entity_id, err)
+                result = None
+            done(result)
+
+        self.hass.async_create_task(run(), eager_start=True)
+
+    async def _prices(self, req: pr.PriceRequest) -> tuple[list[tuple[float, float]], str] | None:
+        """Raw ``(points, unit)``: ``auto`` picks the source from the platform of the entity
+        (``tibber`` / ``nordpool`` = their actions, anything else = attributes)."""
+        now = dt_util.utcnow().timestamp()
+        entry = er.async_get(self.hass).async_get(req.entity_id)
+        source = req.source
+        if source == "auto":
+            platform = entry.platform if entry is not None else ""
+            source = platform if platform in ("tibber", "nordpool") else "attribute"
+        if source == "tibber":
+            return await self._tibber_prices(req, now)
+        if source == "nordpool":
+            config_entry = entry.config_entry_id if entry is not None else None
+            return await self._nordpool_prices(req, now, config_entry)
+        state = self.hass.states.get(req.entity_id)
+        if state is None:
+            return None
+        pts = pr.attribute_points(state.attributes, req.attribute, now, _timestamp)
+        unit = str(state.attributes.get("unit_of_measurement") or "")
+        return (pts, unit) if pts else None
+
+    async def _tibber_prices(
+        self, req: pr.PriceRequest, now: float
+    ) -> tuple[list[tuple[float, float]], str] | None:
+        """``tibber.get_prices`` from local midnight for ``days`` days; home = ``select``,
+        else the first one. Prices in currency/kWh, all-in."""
+
+        def iso(ts: float) -> str:
+            return dt_util.as_local(dt_util.utc_from_timestamp(ts)).isoformat()
+
+        resp = await self.hass.services.async_call(
+            "tibber",
+            "get_prices",
+            {"start": iso(pr.midnight(now)), "end": iso(pr.midnight(now, req.days))},
+            blocking=True,
+            return_response=True,
+        )
+        homes = (resp or {}).get("prices") or {}
+        if not isinstance(homes, dict) or not homes:
+            return None
+        key = req.select if req.select in homes else next(iter(homes))
+        pts = pr.points(homes.get(key) or [], _timestamp)
+        return (pts, "currency/kWh") if pts else None
+
+    async def _nordpool_prices(
+        self, req: pr.PriceRequest, now: float, config_entry: str | None
+    ) -> tuple[list[tuple[float, float]], str] | None:
+        """Nord Pool (core): one action call per day (``get_price_indices_for_date`` with
+        15-minute resolution, older cores ``get_prices_for_date``); area = ``select``, else the
+        first; tomorrow may fail before publication. Prices in currency/MWh."""
+        if not config_entry:
+            return None
+        indices = self.hass.services.has_service("nordpool", "get_price_indices_for_date")
+        service = "get_price_indices_for_date" if indices else "get_prices_for_date"
+        pts: list[tuple[float, float]] = []
+        for day in range(req.days):
+            date = dt_util.as_local(dt_util.utc_from_timestamp(pr.midnight(now, day))).date()
+            data: dict[str, Any] = {"config_entry": config_entry, "date": date.isoformat()}
+            if req.select:
+                data["areas"] = [req.select.upper()]
+            if indices:
+                data["resolution"] = 15
+            try:
+                resp = await self.hass.services.async_call(
+                    "nordpool", service, data, blocking=True, return_response=True
+                )
+            except Exception:
+                if day == 0:
+                    raise
+                continue  # tomorrow not published yet
+            areas = resp or {}
+            if not isinstance(areas, dict) or not areas:
+                continue
+            key = req.select.upper() if req.select.upper() in areas else next(iter(areas))
+            pts += pr.points(areas.get(key) or [], _timestamp)
+        return (pts, "currency/MWh") if pts else None
 
     async def _hourly(self, req: SeriesRequest) -> tuple[list[float], list[float], int] | None:
         """``(values, solar offsets, number of history values)``; history hours have offset 0."""

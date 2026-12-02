@@ -24,10 +24,12 @@ from homeassistant.util import dt as dt_util
 from .blocks import catalog
 from .blocks.base import get_block_class
 from .blocks.code import DEFAULT_LIMITS, MAX_LIMITS, MIN_LIMITS, PY
-from .blocks.inout import Forecast, _In
+from .blocks.inout import Forecast, _Fetched, _In
+from .blocks.prices import Prices
 from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
 from .data import YaacData, loaded_data
+from .engine import prices as pr
 from .engine.composite import TypeDef, interface
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
@@ -640,6 +642,20 @@ async def _replay_inputs(
         if not entity:
             missing.append(spec.id)
             continue
+        if issubclass(cls, Prices):
+            # the recorded current price of the sensor, known as it would have been published
+            now = dt_util.utcnow().timestamp()
+            end = min(t1 + 2 * 86400, now)
+            raw = await _until(deadline, io.samples, entity, "", PortType.REAL, "", t0 - 86400, end)
+            st = hass.states.get(entity)
+            unit = str(st.attributes.get("unit_of_measurement") or "") if st else ""
+            nums = [(t, None if v is None else float(v)) for t, v in raw or []]
+            feed = pr.replay_inputs(nums, t0, t1, unit, end)
+            inputs[spec.id] = [(t, None if v is None else (*v, True)) for t, v in feed]
+            if feed[0][1] is None:
+                missing.append(spec.id)
+            assumed[spec.id] = "recorded_prices"
+            continue
         if issubclass(cls, Forecast):
             hist = str(p.get("history_entity", "") or "")
             src_entity = hist or entity
@@ -837,10 +853,21 @@ SIM_TICK = timedelta(seconds=TICK_SECONDS)
 FORECAST_WAIT = 10.0
 
 
-async def _fetch_forecast(io: HassIO, params: dict[str, Any]) -> Any:
-    """Values and offsets a FORECAST block with ``params`` would fetch now; ``None`` when the
-    fetch fails or takes longer than ``FORECAST_WAIT``."""
+async def _fetch_forecast(io: HassIO, params: dict[str, Any], block_type: str = "") -> Any:
+    """Values and offsets a FORECAST block with ``params`` would fetch now (a PRICES block: its
+    raw points and unit); ``None`` when the fetch fails or takes longer than ``FORECAST_WAIT``."""
     fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+    if block_type == "PRICES":
+
+        def got(result: Any) -> None:
+            if not fut.done():
+                fut.set_result(result)
+
+        io.fetch_prices(pr.request({**Prices.params, **params}), got)
+        try:
+            return await asyncio.wait_for(fut, FORECAST_WAIT)
+        except TimeoutError:
+            return None
 
     def done(
         values: list[float] | None, offsets: list[float] | None = None, past: int | None = None
@@ -868,7 +895,10 @@ async def _now_inputs(
     fetch = [bid for bid in missing if bid in forecasts and bid not in given]
     if fetch:
         got = await asyncio.gather(
-            *(_fetch_forecast(io, {**Forecast.params, **specs[bid].params}) for bid in fetch)
+            *(
+                _fetch_forecast(io, {**Forecast.params, **specs[bid].params}, specs[bid].type)
+                for bid in fetch
+            )
         )
         # the states as they are now, after the wait (the running plan went on meanwhile)
         values, missing = mgr.sim_inputs(plan)
@@ -882,8 +912,9 @@ async def _now_inputs(
 
 
 def _is_forecast(block_type: str) -> bool:
+    """FORECAST or PRICES: fetched once for a simulation from now, then frozen."""
     cls = get_block_class(block_type)
-    return cls is not None and issubclass(cls, Forecast)
+    return cls is not None and issubclass(cls, _Fetched)
 
 
 @dataclass

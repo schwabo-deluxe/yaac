@@ -7282,6 +7282,138 @@
   "cfg": "power_balance"
  },
  {
+  "type": "PRICES",
+  "category": "energy",
+  "symbol": "€",
+  "color": "#c0ca33",
+  "retain": false,
+  "doc": "Dynamic electricity prices of today and tomorrow as a compact series (ct/kWh).",
+  "title": "Electricity prices",
+  "desc": "Dynamic electricity prices of today and tomorrow (Tibber, Nord Pool, EPEX Spot, ENTSO-E, aWATTar, Octopus … as a sensor) as one compact series in ct/kWh (SERIES: {t0, step, v}, 15-minute, half-hourly or hourly, from local midnight). `source` auto: a Tibber or Nord Pool (core) sensor is read through its action (Nord Pool in 15-minute resolution), any other sensor from its attributes (`attribute` empty = the known names such as data, prices_today/prices_tomorrow, raw_today/raw_tomorrow, today/tomorrow, forecast, rates). `factor` converts the raw value to ct/kWh (empty = from the unit: /MWh × 0.1, €/kWh × 100). All-in price NOW = (spot + adder + adder_program) × (1 + vat_pct/100); SPOT and NEGATIVE use the market price alone. Fetched every `refresh_min` minutes on the clock; a failed fetch keeps the series. In a backtest the recorded sensor state is the series, with tomorrow known from 13:00 (Nord Pool and Tibber data are not recorded). Only Tibber and Nord Pool core shapes are verified against the HA code; other attribute formats are parsed generically.",
+  "port_desc": {
+   "NOW": "All-in price of the current slot (ct/kWh)",
+   "SPOT": "Market price of the current slot (ct/kWh, before adders and VAT)",
+   "SERIES": "All-in prices from local midnight as {t0, step, v} (ct/kWh; null = unknown)",
+   "MIN": "Lowest all-in price of today (ct/kWh)",
+   "MAX": "Highest all-in price of today (ct/kWh)",
+   "AVG": "Mean all-in price of today (ct/kWh)",
+   "TOMORROW": "Prices for tomorrow are known",
+   "NEGATIVE": "The market price is negative now",
+   "VALID": "The current slot has a price",
+   "entity_id": "Price sensor (Tibber, Nord Pool, EPEX Spot, ENTSO-E …)",
+   "source": "auto (Tibber/Nord Pool action by the integration, else attributes), attribute, tibber or nordpool",
+   "attribute": "Attribute(s) with the price list, comma-separated (today, tomorrow); empty = the known names",
+   "select": "Tibber home or Nord Pool area (e.g. DE-LU); empty = the first one",
+   "factor": "Raw value × factor = ct/kWh; empty = from the unit",
+   "adder": "Added before VAT, e.g. grid fee and levies (ct/kWh)",
+   "adder_program": "Time-dependent adder in SCHEDULE syntax, e.g. Mo-So 17:00=5; Mo-So 21:00=0 (ct/kWh)",
+   "vat_pct": "VAT on price and adders (%)",
+   "refresh_min": "Fetch interval (min), on the clock"
+  },
+  "i18n": {
+   "de": {
+    "title": "Strompreise",
+    "desc": "Dynamische Strompreise von heute und morgen (Tibber, Nord Pool, EPEX Spot, ENTSO-E, aWATTar, Octopus … als Sensor) als eine kompakte Reihe in ct/kWh (SERIES: {t0, step, v}, viertelstündlich, halbstündlich oder stündlich, ab lokaler Mitternacht). `source` auto: Ein Tibber- oder Nord-Pool-Sensor (Core) wird über seine Aktion gelesen (Nord Pool in 15-Minuten-Auflösung), jeder andere Sensor aus seinen Attributen (`attribute` leer = die bekannten Namen wie data, prices_today/prices_tomorrow, raw_today/raw_tomorrow, today/tomorrow, forecast, rates). `factor` rechnet den Rohwert in ct/kWh um (leer = aus der Einheit: /MWh × 0,1, €/kWh × 100). Gesamtpreis NOW = (Spot + adder + adder_program) × (1 + vat_pct/100); SPOT und NEGATIVE nutzen nur den Börsenpreis. Abruf alle `refresh_min` Minuten zur vollen Uhrzeit; ein fehlgeschlagener Abruf behält die Reihe. Im Backtest ist der aufgezeichnete Sensorzustand die Reihe, morgen ab 13:00 bekannt (Nord-Pool- und Tibber-Daten werden nicht aufgezeichnet). Nur die Formate von Tibber und Nord Pool (Core) sind am HA-Code geprüft; andere Attributformate werden generisch gelesen.",
+    "port_desc": {
+     "NOW": "Gesamtpreis des aktuellen Abschnitts (ct/kWh)",
+     "SPOT": "Börsenpreis des aktuellen Abschnitts (ct/kWh, ohne Aufschläge und MwSt.)",
+     "SERIES": "Gesamtpreise ab lokaler Mitternacht als {t0, step, v} (ct/kWh; null = unbekannt)",
+     "MIN": "Niedrigster Gesamtpreis von heute (ct/kWh)",
+     "MAX": "Höchster Gesamtpreis von heute (ct/kWh)",
+     "AVG": "Mittlerer Gesamtpreis von heute (ct/kWh)",
+     "TOMORROW": "Preise für morgen sind bekannt",
+     "NEGATIVE": "Der Börsenpreis ist gerade negativ",
+     "VALID": "Der aktuelle Abschnitt hat einen Preis",
+     "entity_id": "Preissensor (Tibber, Nord Pool, EPEX Spot, ENTSO-E …)",
+     "source": "auto (Tibber-/Nord-Pool-Aktion nach Integration, sonst Attribute), attribute, tibber oder nordpool",
+     "attribute": "Attribut(e) mit der Preisliste, durch Kommas getrennt (heute, morgen); leer = die bekannten Namen",
+     "select": "Tibber-Zuhause oder Nord-Pool-Gebiet (z. B. DE-LU); leer = das erste",
+     "factor": "Rohwert × Faktor = ct/kWh; leer = aus der Einheit",
+     "adder": "Aufschlag vor MwSt., z. B. Netzentgelt und Umlagen (ct/kWh)",
+     "adder_program": "Zeitabhängiger Aufschlag in SCHEDULE-Syntax, z. B. Mo-So 17:00=5; Mo-So 21:00=0 (ct/kWh)",
+     "vat_pct": "MwSt. auf Preis und Aufschläge (%)",
+     "refresh_min": "Abrufintervall (min), zur vollen Uhrzeit"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "NOW": "REAL",
+   "SPOT": "REAL",
+   "SERIES": "DATA",
+   "MIN": "REAL",
+   "MAX": "REAL",
+   "AVG": "REAL",
+   "TOMORROW": "BOOL",
+   "NEGATIVE": "BOOL",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "entity_id": "",
+   "source": "auto",
+   "attribute": "",
+   "select": "",
+   "factor": null,
+   "adder": 0.0,
+   "adder_program": "",
+   "vat_pct": 0.0,
+   "refresh_min": 15.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "price sensor"
+   },
+   "source": {
+    "options": [
+     "auto",
+     "attribute",
+     "tibber",
+     "nordpool"
+    ],
+    "desc": "where the series comes from"
+   },
+   "attribute": {
+    "desc": "attribute(s) with the series, empty = auto",
+    "suggest": [
+     "data",
+     "raw_today,raw_tomorrow",
+     "prices_today,prices_tomorrow",
+     "prices",
+     "today,tomorrow",
+     "forecast",
+     "rates"
+    ]
+   },
+   "select": {
+    "desc": "Tibber home / Nord Pool area, empty = first"
+   },
+   "factor": {
+    "min": 0,
+    "desc": "raw value -> ct/kWh, empty = from the unit"
+   },
+   "adder": {
+    "unit": "ct/kWh",
+    "desc": "added before VAT (grid fee, levies)"
+   },
+   "adder_program": {
+    "desc": "time-dependent adder, SCHEDULE syntax"
+   },
+   "vat_pct": {
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "desc": "VAT on price + adders"
+   },
+   "refresh_min": {
+    "unit": "min",
+    "min": 1,
+    "desc": "fetch interval, on the clock"
+   }
+  }
+ },
+ {
   "type": "PT1",
   "category": "analog",
   "symbol": "PT1",

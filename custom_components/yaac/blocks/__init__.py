@@ -24,6 +24,7 @@ from . import (  # noqa: F401
     net_poll,
     note,
     pid,
+    prices,
     rand,
     refs,
     select,

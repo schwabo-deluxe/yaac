@@ -209,14 +209,15 @@ def plan_signals(sim: Mapping[str, Any] | None) -> dict[str, Mapping[str, Any]]:
 
 
 def input_type(block_type: str) -> PortType | None:
-    """OUT type of an input block (IN_*, REF_IN_*, FORECAST); ``None`` for other blocks."""
+    """OUT type of an input block (IN_*, REF_IN_*; FORECAST, PRICES: REAL, a number);
+    ``None`` for other blocks."""
     from ..blocks.base import get_block_class
-    from ..blocks.inout import _In
+    from ..blocks.inout import _Fetched, _In
 
     cls = get_block_class(block_type)
     if cls is None or not issubclass(cls, _In):
         return None
-    return cls.outputs["OUT"]
+    return PortType.REAL if issubclass(cls, _Fetched) else cls.outputs["OUT"]
 
 
 def check_signals(sim: Mapping[str, Any] | None, blocks: Mapping[str, str]) -> list[str]:

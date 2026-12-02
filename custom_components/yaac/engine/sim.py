@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..blocks.inout import Forecast, _In, _Out
+from ..blocks.inout import _Fetched, _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn
 from . import net
@@ -180,8 +180,8 @@ def coerced(port_type: PortType, value: Any) -> Any:
 
 
 def _reader_entity(block: Any) -> str:
-    """The entity an input block reads for write-back (``""``: none, e.g. FORECAST)."""
-    if not isinstance(block, _In) or isinstance(block, Forecast | RefIn):
+    """The entity an input block reads for write-back (``""``: none, e.g. FORECAST, PRICES)."""
+    if not isinstance(block, _In) or isinstance(block, _Fetched | RefIn):
         return ""
     return str(block.p.get("entity_id") or "").strip()
 
@@ -632,24 +632,9 @@ class SimSession:
         block = self.rt.blocks.get(bid)
         if not isinstance(block, _In):
             raise ValueError(f"{bid} is not an input block")
-        port_type = type(block).outputs["OUT"]
-        if not isinstance(block, Forecast):
-            return coerced(port_type, value)
-        if value is None:
-            return None
-        if isinstance(value, int | float) and not isinstance(value, bool):
-            return [coerced(port_type, value)]  # one hourly value: the aggregate is that value
-        raw, offsets, *rest = value if isinstance(value, tuple) else (value, None)
-        try:
-            if not isinstance(raw, list) or not isinstance(offsets, list | None):
-                raise TypeError("a list of hourly numbers needed")
-            values = [float(v) for v in raw]
-            past = int(rest[0]) if rest and rest[0] is not None else None
-            if offsets is None and past is None:
-                return values
-            return (values, None if offsets is None else [float(o) for o in offsets], past)
-        except (TypeError, ValueError) as err:
-            raise ValueError(f"bad value {value!r} for {port_type.value}: {err}") from err
+        if isinstance(block, _Fetched):  # FORECAST, PRICES: their own value forms
+            return block.sim_value(value)
+        return coerced(type(block).outputs["OUT"], value)
 
     def _accept(self, bid: str, value: Any) -> None:
         block = self.rt.blocks[bid]
@@ -662,12 +647,15 @@ class SimSession:
         block = self.rt.blocks.get(bid)
         if not isinstance(block, _In):
             return None
-        return Signal(spec, type(block).outputs["OUT"], self.result.t0)
+        port_type = PortType.REAL if isinstance(block, _Fetched) else type(block).outputs["OUT"]
+        return Signal(spec, port_type, self.result.t0)
 
     def _signal_value(self, bid: str, value: Any) -> Any:
-        """A FORECAST block takes a list of hourly values: one value is that list."""
-        if isinstance(self.rt.blocks.get(bid), Forecast) and value is not None:
-            return [float(value)]
+        """A FORECAST block takes a list of hourly values (one value is that list), a PRICES
+        block a flat price."""
+        block = self.rt.blocks.get(bid)
+        if isinstance(block, _Fetched) and value is not None:
+            return block.sim_value(value)
         return value
 
     def _extend(self, ahead: bool = False) -> None:

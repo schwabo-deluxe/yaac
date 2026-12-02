@@ -152,8 +152,18 @@ class InBool(_EntityIn):
     params = {**_EntityIn.params, "match": ""}
 
 
+class _Fetched(_In):
+    """Input whose value the manager fetches periodically (FORECAST, PRICES) instead of
+    reading an entity state; ``accept`` takes the fetch result (``None`` = the fetch failed)."""
+
+    def sim_value(self, value: Any) -> Any:
+        """A simulation value (hand-set number, signal point or fetched data) as ``accept``
+        takes it; ValueError when it does not fit."""
+        return value
+
+
 @register("FORECAST", "io", "FC")
-class Forecast(_In):
+class Forecast(_Fetched):
     """Mean/median/min/max of hourly values: ``hours_back`` from history plus
     ``hours_ahead`` from the hourly weather forecast. The manager fetches the values every
     ``refresh_min`` minutes; ``None`` (fetch failed, or the source has not reported for
@@ -244,6 +254,25 @@ class Forecast(_In):
         self.offsets += [0.0] * (n - len(self.offsets))
         if self.values is not None:
             self.series = self._series(self.values, self.offsets, past)
+
+    def sim_value(self, value: Any) -> Any:
+        """One number is the only hourly value; a list of hourly numbers or
+        ``(values, offsets[, past])``."""
+        if value is None:
+            return None
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return [float(value)]  # one hourly value: the aggregate is that value
+        raw, offsets, *rest = value if isinstance(value, tuple) else (value, None)
+        try:
+            if not isinstance(raw, list) or not isinstance(offsets, list | None):
+                raise TypeError("a list of hourly numbers needed")
+            values = [float(v) for v in raw]
+            past = int(rest[0]) if rest and rest[0] is not None else None
+            if offsets is None and past is None:
+                return values
+            return (values, None if offsets is None else [float(o) for o in offsets], past)
+        except (TypeError, ValueError) as err:
+            raise ValueError(f"bad value {value!r} for FORECAST: {err}") from err
 
     def _series(
         self, values: list[float], offsets: list[float], past: int | None

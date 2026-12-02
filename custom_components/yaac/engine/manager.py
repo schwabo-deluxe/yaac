@@ -18,8 +18,10 @@ from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
+from ..blocks.prices import Prices
 from ..blocks.refs import RefIn, RefInChannel, RefOut, is_channel
 from . import net, net_in, net_poll
+from . import prices as pr
 from .calendar import wall
 from .clock import Clock
 from .composite import (
@@ -109,6 +111,11 @@ class PlanIO(Protocol):
         length; None = none), ``past`` = number of leading history values (may be left out:
         all but the last ``hours_ahead`` values); ``done(None, None)`` on failure.
         """
+
+    def fetch_prices(self, request: pr.PriceRequest, done: Callable[[Any], None]) -> None:
+        """Fetch a price series asynchronously: ``done((points, unit))`` with the raw
+        ``(timestamp, value)`` points and the unit of the values (``currency/MWh`` …),
+        ``done(None)`` on failure."""
 
     def net_link(
         self, kind: str, params: dict[str, Any], report: Callable[[net.Result], None]
@@ -431,6 +438,9 @@ class Manager:
         elif isinstance(block, Forecast):
             if entity:
                 unsubs.append(self._start_forecast(state, rt, spec.id, block))
+        elif isinstance(block, Prices):
+            if entity:
+                unsubs.append(self._start_prices(state, rt, spec.id, block))
         elif isinstance(block, _In) and entity:
             attr = str(spec.params.get("attribute", ""))
             port_type = type(block).outputs["OUT"]
@@ -639,6 +649,41 @@ class Manager:
             now = self.clock.now()
             timer[0] = self.clock.call_later(next_refresh(now, interval) - now, fetch)
             self.io.fetch_hourly(request, done)
+
+        timer[0] = self.clock.call_later(0, fetch)  # after rt.start()
+
+        def cancel() -> None:
+            active[0] = False
+            if timer[0] is not None:
+                timer[0].cancel()
+
+        return cancel
+
+    def _start_prices(
+        self, state: PlanState, rt: Runtime, bid: str, block: Prices
+    ) -> Callable[[], None]:
+        """Fetch prices now and then every ``refresh_min`` on the clock grid; returns the
+        cancel function. A failed fetch (``None``) keeps the block's series."""
+        request = pr.request(block.p)
+        interval = max(float(block.p.get("refresh_min") or 15), 1.0) * 60
+        timer: list[Any] = [None]
+        active = [True]
+
+        def done(result: Any) -> None:
+            if not active[0] or state.runtime is not rt:
+                return
+            try:
+                rt.trigger = f"prices:{bid}"
+                rt.set_input(bid, result)
+            except EngineError as err:
+                self._fail(state, err)
+
+        def fetch() -> None:
+            if not active[0]:
+                return
+            now = self.clock.now()
+            timer[0] = self.clock.call_later(next_refresh(now, interval) - now, fetch)
+            self.io.fetch_prices(request, done)
 
         timer[0] = self.clock.call_later(0, fetch)  # after rt.start()
 
@@ -1743,6 +1788,8 @@ class Manager:
                     value = self.ref_values.get(str(p.get("name", "")))
             elif issubclass(cls, Forecast):
                 value = self._forecast_now(p)
+            elif issubclass(cls, Prices):
+                value = self._prices_now(p)
             elif entity := str(p.get("entity_id", "") or ""):
                 value = self.io.read(
                     entity,
@@ -1808,6 +1855,20 @@ class Manager:
                 if isinstance(block, Forecast) and block.values is not None:
                     if all(block.p.get(k) == params.get(k) for k in same):
                         return (list(block.values), list(block.offsets), block.past)
+        return None
+
+    def _prices_now(self, params: dict[str, Any]) -> Any:
+        """The series of a running PRICES block with the same source and price maths."""
+        same: tuple[str, ...] = ("entity_id", "source", "attribute", "select", "factor")
+        same += ("adder", "adder_program", "vat_pct")
+        for state in self.plans.values():
+            rt = state.runtime
+            if rt is None or not params.get("entity_id"):
+                continue
+            for bid, block in rt.blocks.items():
+                if bid not in rt.off and isinstance(block, Prices) and block.series is not None:
+                    if all(block.p.get(k) == params.get(k) for k in same):
+                        return (dict(block.series), dict(block.spot or block.series))
         return None
 
     def value(self, plan_id: str, block_id: str, port: str) -> Value:

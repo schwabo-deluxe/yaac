@@ -9,7 +9,7 @@ import { emptyPlan, type BlockData, type BlockTypeData, type PlanData, type Wire
 import { Batch } from "./wiring";
 
 /** Blocks that read or write entities, page references or the network: not allowed inside a type. */
-const FORBIDDEN = /^(IN_|OUT_|REF_|NET_)|^FORECAST$/;
+const FORBIDDEN = /^(IN_|OUT_|REF_|NET_)|^(FORECAST|PRICES)$/;
 /** Allowed characters of a type id. */
 export const TYPE_ID_RE = /^[A-Za-z0-9_]+$/;
 /** Where the area lands in the type sheet. */

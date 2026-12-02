@@ -99,7 +99,8 @@ export function signalInputs(plan: PlanData, catalog: Map<string, CatalogEntry>)
   const out: SignalInput[] = [];
   for (const b of plan.blocks) {
     if (!IN_TYPES.test(b.type)) continue;
-    const type = catalog.get(b.type)?.outputs.OUT;
+    const outs = catalog.get(b.type)?.outputs;
+    const type = outs?.OUT ?? outs?.NOW; // PRICES: a hand-set flat price
     if (!type || !signalKinds(type).length) continue;
     const src = b.params.entity_id ?? b.params.name ?? "";
     out.push({ id: b.id, type, source: typeof src === "string" ? src : "" });
