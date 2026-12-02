@@ -12,7 +12,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Heat pump (simulation)",
         "text": "Simulated heat pump with hot-water tank and house – "
         + _SIM
-        + " The SG Ready contacts SG1/SG2 (from SG_READY) select the state: 1 lock = compressor off at once, 2 normal, 3 boost (raised setpoints: tank to dhw_set + boost_dhw_k, rooms + room_ofs_k, flow + boost_flow_k at a worse COP), 4 force (as boost with force_dhw_k and the electric heater force_heater_w). Hot water has priority (two-point control between dhw_set − dhw_hyst and dhw_set); the rooms are heated to T_SET + ROOM_OFS, modulating down to mod_min_pct of the capacity and cycling below it with min_run_min / min_off_min. The building (Settings block of kind Building, tau_h and k_h required) and the heat pump (kind Heat pump) use the same model as the planner. Integrates in steps of `step_s` (simulated seconds; `time_scale` > 1 runs faster than the clock, for test rigs); after a gap of more than 2000 steps the state is held. T_OUT invalid: outputs hold, VALID false. Temperatures and compressor state survive a restart.",
+        + " The SG Ready contacts SG1/SG2 (from SG_READY) select the state: 1 lock = compressor off at once, 2 normal, 3 boost (raised setpoints: tank to dhw_set + boost_dhw_k, flow + boost_flow_k at a worse COP), 4 force (as boost with force_dhw_k and the electric heater force_heater_w). Hot water has priority (two-point control between dhw_set − dhw_hyst and dhw_set); the rooms are heated to T_SET + ROOM_OFS (wire SG_READY.ROOM_OFS here for the room raise in boost / force; an older plan's heat_pump `room_ofs_k` still raises them itself), modulating down to mod_min_pct of the capacity and cycling below it with min_run_min / min_off_min. The building (Settings block of kind Building, tau_h and k_h required) and the heat pump (kind Heat pump) use the same model as the planner. Integrates in steps of `step_s` (simulated seconds; `time_scale` > 1 runs faster than the clock, for test rigs); after a gap of more than 2000 steps the state is held. T_OUT invalid: outputs hold, VALID false. Temperatures and compressor state survive a restart.",
         "ports": {
             "SG1": "SG Ready contact 1 (SG_READY.SG1)",
             "SG2": "SG Ready contact 2 (SG_READY.SG2)",
@@ -43,7 +43,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SG_READY": {
         "title": "SG Ready (heat pump)",
-        "text": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only. ROOM_OFS stores heat in the rooms during boost / force: +`boost_room_k` (default 1 K) for the room thermostats' setpoint while heating, −`boost_room_k` with COOL true (cooling season), else 0. Wire it only where the heat pump does not raise the rooms itself; HP_SIM already applies its own `room_ofs_k`, so do not also feed ROOM_OFS into HP_SIM.ROOM_OFS.",
+        "text": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only. ROOM_OFS stores heat in the rooms during boost / force: +`boost_room_k` (default 1 K) for the room thermostats' setpoint while heating, −`boost_room_k` with COOL true (cooling season), else 0. `boost_room_k` is the one room raise setting: set it to what really happens in boost / force (raised by YAAC through ROOM_OFS, or by the heat pump itself); THERMAL_PLAN plans with it. Wire ROOM_OFS to HP_SIM.ROOM_OFS, or publish it (REF_OUT_REAL) and add it to the room setpoints with a REF_IN_REAL with `default` 0 and an ADD, so a missing offset counts as 0.",
         "ports": {
             "LOCK": "Request lock (state 1), e.g. expensive price",
             "BOOST": "Request boost (state 3), e.g. PV surplus or cheap price",
@@ -199,6 +199,10 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "light": "Light construction (tau 50 h, k_h 30 K)",
             "medium": "Medium construction (tau 100 h, k_h 40 K)",
             "heavy": "Heavy construction (tau 180 h, k_h 45 K)",
+            "house_5kw": "House for hp_5kw: small / passive house, 4.5 kW heating load at −12 °C, tau 200 h, floor heating",
+            "house_7kw": "House for hp_7kw: new build 150–200 m², 6.3 kW at −12 °C, tau 150 h, floor heating",
+            "house_10kw": "House for hp_10kw: renovated 150–180 m², 9 kW at −12 °C, tau 110 h",
+            "house_14kw": "House for hp_14kw: partly renovated 200–250 m², 12.6 kW at −12 °C, tau 80 h, radiators",
         },
         "fields": {
             "tau_h": "Time constant of the house (h)",
@@ -251,7 +255,6 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "boost_dhw_k": "Boost raises the tank setpoint by (K)",
             "force_dhw_k": "Force raises the tank setpoint by (K)",
             "force_heater_w": "Electric heater in force (W); 0 = none",
-            "room_ofs_k": "Boost / force raise the room setpoint by (K); the heat pump's own SG setting, used by HP_SIM and the planner",
             "min_run_min": "Minimum run time of the compressor (min)",
             "min_off_min": "Minimum off time of the compressor (min)",
             "dhw_l": "Tank volume (l); 0 = no tank",
@@ -365,7 +368,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "lock_day_max_min": "Lock budget per day (min)",
             "swap": "Exchange SG1 and SG2",
             "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
-            "boost_room_k": "Room setpoint offset in boost / force (K): + heating, − cooling (COOL)",
+            "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k)",
         },
     },
     "stages": {

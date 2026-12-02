@@ -30,6 +30,13 @@ BUILDING = register_schema(
             "light": {"tau_h": 50.0, "k_h": 30.0},
             "medium": {"tau_h": 100.0, "k_h": 40.0},
             "heavy": {"tau_h": 180.0, "k_h": 45.0},
+            # the houses of the heat_pump size presets hp_5kw … hp_14kw: q_nom_w = space-heating
+            # load at -12 °C outside / 21 °C inside (90 % of the heat pump, the rest is hot
+            # water), k_h = 21 + 12 - k_0 so that u = 1 holds 21 °C at -12 °C
+            "house_5kw": {"tau_h": 200.0, "k_h": 31.0, "q_nom_w": 4500.0, "tau_floor_h": 3.0},
+            "house_7kw": {"tau_h": 150.0, "k_h": 31.0, "q_nom_w": 6300.0, "tau_floor_h": 3.0},
+            "house_10kw": {"tau_h": 110.0, "k_h": 31.0, "q_nom_w": 9000.0, "tau_floor_h": 2.0},
+            "house_14kw": {"tau_h": 80.0, "k_h": 31.0, "q_nom_w": 12600.0, "tau_floor_h": 0.0},
         },
     )
 )
@@ -56,7 +63,6 @@ HEAT_PUMP = register_schema(
             "boost_dhw_k": Field("sg", 8.0, "K", 0, 30),
             "force_dhw_k": Field("sg", 12.0, "K", 0, 40),
             "force_heater_w": Field("sg", 0.0, "W", 0, 15000),
-            "room_ofs_k": Field("sg", 1.0, "K", 0, 5),
             "min_run_min": Field("timing", 10.0, "min", 0, 120),
             "min_off_min": Field("timing", 10.0, "min", 0, 120),
             "dhw_l": Field("dhw", 300.0, "l", 0, 2000),
@@ -136,6 +142,8 @@ HEAT_PUMP = register_schema(
                 "defrost_pct": 0.0,
             },
         },
+        # merged into sg_ready.boost_room_k (2026-12); an older plan's value still applies
+        legacy={"room_ofs_k": Field("sg", None, "K", 0, 5)},
     )
 )
 

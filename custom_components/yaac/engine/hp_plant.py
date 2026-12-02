@@ -12,7 +12,8 @@ Controllers (per step, decided at its start):
   ``force_dhw_k``); while charging the compressor runs at ``q_max`` and the rooms get nothing.
 - Rooms: heat demand ``u = u_hold + gain * (target - T_room)`` in units of ``q_nom``, with
   ``u_hold`` the stationary demand of the building model (what a well-set heating curve gives)
-  and ``target = T_set + ROOM_OFS (+ room_ofs_k in boost / force)``; limited to ``q_max``.
+  and ``target = T_set + ROOM_OFS (+ room_ofs_k in boost / force; HP_SIM sets it 0 and takes
+  the raise on ROOM_OFS)``; limited to ``q_max``.
   Below ``mod_min_pct`` of ``q_max`` the compressor cycles: it starts when the demand reaches the
   minimum power, then runs at least at it until the demand is gone.
 - Compressor: ``min_run_min`` / ``min_off_min``; lock stops it at once (and blocks a start).

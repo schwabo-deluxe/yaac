@@ -141,7 +141,9 @@ class HpSim(Block):
             self._err = "building model not set (tau_h, k_h)"
             return None
         try:
-            hp = thermal.heat_pump_from(hp_cfg)
+            # the room raise of boost / force comes on ROOM_OFS (SG_READY.ROOM_OFS), not from
+            # the settings, unless an older plan still sets heat_pump room_ofs_k
+            hp = thermal.heat_pump_from(hp_cfg, room_ofs_k=0.0)
         except ValueError as err:
             self._err = f"heat pump: {err}"
             return None

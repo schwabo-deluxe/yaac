@@ -40,7 +40,10 @@ class Cfg(Block):
 
     @classmethod
     def params_for(cls, params: dict[str, Any]) -> dict[str, Any]:
-        return {**cls.params, **cfg_schemas.defaults(_kind(params))}
+        kind = _kind(params)
+        # retired keys stay valid params (None = unset) so stored plans keep loading
+        legacy = dict.fromkeys(SCHEMAS[kind].legacy)
+        return {**cls.params, **legacy, **cfg_schemas.defaults(kind)}
 
     @classmethod
     def meta_for(cls, params: dict[str, Any]) -> dict[str, dict[str, Any]]:

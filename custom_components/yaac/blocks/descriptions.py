@@ -151,8 +151,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_REAL": {
         "title": "Page reference in (number)",
-        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid.",
-        "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
+        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid, unless `default` is set: then OUT is that value while the source is missing or invalid (e.g. 0 for an optional offset that is added to a setpoint).",
+        "ports": {
+            "OUT": "Value of the reference",
+            "name": "Name of the reference",
+            "default": "Value while there is no valid source (empty = OUT invalid)",
+        },
     },
     "REF_IN_BOOL": {
         "title": "Page reference in (binary)",

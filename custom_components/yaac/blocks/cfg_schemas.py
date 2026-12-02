@@ -37,6 +37,9 @@ class Schema:
     #: key -> field, dict order = dialog order
     fields: dict[str, Field]
     presets: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: retired keys still accepted in stored plans: not in the dialog, no default; a value set
+    #: on a Settings block stays in its output (only then), so a consumer can honour it
+    legacy: dict[str, Field] = field(default_factory=dict)
 
 
 SCHEMAS: dict[str, Schema] = {}
@@ -50,11 +53,14 @@ def register_schema(schema: Schema) -> Schema:
     """Add a kind; ValueError on a duplicate kind, an unknown group or a bad preset."""
     if schema.kind in SCHEMAS:
         raise ValueError(f"settings kind {schema.kind!r} already registered")
-    for key, f in schema.fields.items():
+    for key, f in (schema.fields | schema.legacy).items():
         if f.group not in schema.groups:
             raise ValueError(f"{schema.kind}.{key}: unknown group {f.group!r}")
         if key in (PRESET, KIND):
             raise ValueError(f"{schema.kind}: {key!r} is reserved")
+    for key, f in schema.legacy.items():
+        if key in schema.fields or f.default is not None:
+            raise ValueError(f"{schema.kind}: legacy key {key!r} must be new and default None")
     for name, values in schema.presets.items():
         bad = [k for k, v in values.items() if k not in schema.fields or check(schema, k, v)]
         if bad:
@@ -73,8 +79,8 @@ def defaults(kind: str) -> dict[str, Any]:
 
 
 def check(schema: Schema, key: str, v: Any) -> str | None:
-    """Problem of value ``v`` for field ``key`` (None = fine)."""
-    f = schema.fields[key]
+    """Problem of value ``v`` for field (or legacy key) ``key`` (None = fine)."""
+    f = schema.fields[key] if key in schema.fields else schema.legacy[key]
     if isinstance(f.default, bool):
         return None if isinstance(v, bool) else f"{key}: true or false"
     if f.options:
@@ -106,7 +112,19 @@ def effective(kind: str, params: dict[str, Any]) -> dict[str, Any]:
     for k, v in params.items():
         if k in schema.fields and check(schema, k, v) is None:
             out[k] = _value(schema.fields[k], v)
+        elif k in schema.legacy and v is not None and check(schema, k, v) is None:
+            out[k] = _value(schema.legacy[k], v)
     return out
+
+
+def legacy_value(kind: str, cfg: Any, key: str) -> Any:
+    """The value of the retired ``key`` in a settings value ``cfg`` of ``kind`` (None = not
+    set: the key is only present when a stored plan still sets it)."""
+    schema = SCHEMAS[kind]
+    if not isinstance(cfg, dict) or key not in schema.legacy:
+        return None
+    v = cfg.get(key)
+    return None if v is None or check(schema, key, v) else _value(schema.legacy[key], v)
 
 
 def problems(kind: str, params: dict[str, Any]) -> list[str]:
@@ -123,6 +141,9 @@ def problems(kind: str, params: dict[str, Any]) -> list[str]:
     for k in schema.fields:
         if k in params and (msg := check(schema, k, params[k])):
             out.append(msg)
+    for k in schema.legacy:
+        if params.get(k) is not None and (msg := check(schema, k, params[k])):
+            out.append(msg)
     return out
 
 
@@ -130,13 +151,16 @@ def resolve(kind: str, cfg: Any, own: dict[str, Any]) -> dict[str, Any]:
     """Settings of a consumer block: own param (not None) > ``cfg`` (the CFG input) > default.
     Bad values of ``cfg`` are ignored; a ``cfg`` with a key this kind does not know comes from a
     Settings block of another kind and changes nothing (also where both kinds share a key, such
-    as ``hyst_w``); anything that is not a dict counts as empty."""
+    as ``hyst_w``); anything that is not a dict counts as empty. A legacy key set in ``cfg``
+    is passed on (``legacy_value``)."""
     schema = SCHEMAS[kind]
     out = defaults(kind)
-    if isinstance(cfg, dict) and all(k in schema.fields for k in cfg):
+    if isinstance(cfg, dict) and all(k in schema.fields or k in schema.legacy for k in cfg):
         for k, v in cfg.items():
             if k in schema.fields and check(schema, k, v) is None:
                 out[k] = _value(schema.fields[k], v)
+            elif (lv := legacy_value(kind, cfg, k)) is not None:
+                out[k] = lv
     for k, v in own.items():
         if k in schema.fields and v is not None and check(schema, k, v) is None:
             out[k] = _value(schema.fields[k], v)

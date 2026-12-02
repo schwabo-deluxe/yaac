@@ -87,6 +87,24 @@ def test_size_preset_holds_its_house_at_design_temperature() -> None:
     assert o(r, "T_ROOM") == pytest.approx(21.0, abs=0.5)
 
 
+@pytest.mark.parametrize("kw", [5, 7, 10, 14])
+def test_house_presets_match_the_heat_pump_sizes(kw: int) -> None:
+    """house_Xkw: u = 1 holds 21 °C at −12 °C; the space-heating load at −7 °C plus the mean hot
+    water fits in hp_Xkw at −7 °C, the load at −12 °C is not far below its size (not oversized)."""
+    b = thermal.building_from(cfg_schemas.effective("building", {"preset": f"house_{kw}kw"}))
+    hp = thermal.heat_pump_from(cfg_schemas.effective("heat_pump", {"preset": f"hp_{kw}kw"}))
+    assert b is not None
+    assert -12.0 + b.k_0 + b.k_h == pytest.approx(21.0)
+    load_m7 = b.q_nom_w * (21.0 + 7.0 - b.k_0) / b.k_h
+    dhw_w = hp.dhw_kwh_day * 1000.0 / 24.0
+    assert load_m7 + dhw_w < thermal.q_max(hp, -7.0)
+    assert b.q_nom_w >= 0.85 * kw * 1000.0
+    r = rig(building={"preset": f"house_{kw}kw"}, hp={"preset": f"hp_{kw}kw"})
+    r.set(tout=-7.0)
+    r.clock.advance(48 * 3600)
+    assert o(r, "T_ROOM") == pytest.approx(21.0, abs=0.5)
+
+
 def test_missing_building_model_is_an_error() -> None:
     r = rig(building={})
     assert o(r, "VALID") is False

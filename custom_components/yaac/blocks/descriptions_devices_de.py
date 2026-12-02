@@ -12,7 +12,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Wärmepumpe (Simulation)",
         "text": "Simulierte Wärmepumpe mit Warmwasserspeicher und Haus – "
         + _SIM
-        + " Die SG-Ready-Kontakte SG1/SG2 (von SG_READY) wählen den Zustand: 1 Sperre = Verdichter sofort aus, 2 normal, 3 Anhebung (höhere Sollwerte: Speicher auf dhw_set + boost_dhw_k, Räume + room_ofs_k, Vorlauf + boost_flow_k bei schlechterer Arbeitszahl), 4 Zwang (wie Anhebung mit force_dhw_k und dem Heizstab force_heater_w). Warmwasser hat Vorrang (Zweipunktregelung zwischen dhw_set − dhw_hyst und dhw_set); die Räume werden auf T_SET + ROOM_OFS geheizt, modulierend bis mod_min_pct der Leistung, darunter taktend mit min_run_min / min_off_min. Gebäude (Einstellungs-Baustein der Art Gebäude, tau_h und k_h nötig) und Wärmepumpe (Art Wärmepumpe) nutzen dasselbe Modell wie der Planer. Rechnet in Schritten von `step_s` (simulierte Sekunden; `time_scale` > 1 läuft schneller als die Uhr, für Prüfstände); nach einer Lücke von mehr als 2000 Schritten bleibt der Zustand stehen. T_OUT ungültig: Ausgänge halten, VALID false. Temperaturen und Verdichterzustand überstehen einen Neustart.",
+        + " Die SG-Ready-Kontakte SG1/SG2 (von SG_READY) wählen den Zustand: 1 Sperre = Verdichter sofort aus, 2 normal, 3 Anhebung (höhere Sollwerte: Speicher auf dhw_set + boost_dhw_k, Vorlauf + boost_flow_k bei schlechterer Arbeitszahl), 4 Zwang (wie Anhebung mit force_dhw_k und dem Heizstab force_heater_w). Warmwasser hat Vorrang (Zweipunktregelung zwischen dhw_set − dhw_hyst und dhw_set); die Räume werden auf T_SET + ROOM_OFS geheizt (für die Raumanhebung bei Anhebung / Zwang SG_READY.ROOM_OFS hier verdrahten; ein `room_ofs_k` der Wärmepumpe aus einem älteren Plan hebt sie weiter selbst an), modulierend bis mod_min_pct der Leistung, darunter taktend mit min_run_min / min_off_min. Gebäude (Einstellungs-Baustein der Art Gebäude, tau_h und k_h nötig) und Wärmepumpe (Art Wärmepumpe) nutzen dasselbe Modell wie der Planer. Rechnet in Schritten von `step_s` (simulierte Sekunden; `time_scale` > 1 läuft schneller als die Uhr, für Prüfstände); nach einer Lücke von mehr als 2000 Schritten bleibt der Zustand stehen. T_OUT ungültig: Ausgänge halten, VALID false. Temperaturen und Verdichterzustand überstehen einen Neustart.",
         "ports": {
             "SG1": "SG-Ready-Kontakt 1 (SG_READY.SG1)",
             "SG2": "SG-Ready-Kontakt 2 (SG_READY.SG2)",
@@ -43,7 +43,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SG_READY": {
         "title": "SG Ready (Wärmepumpe)",
-        "text": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren. ROOM_OFS speichert bei Anhebung / Zwang Wärme in den Räumen: +`boost_room_k` (Vorgabe 1 K) für den Sollwert der Raumthermostate beim Heizen, −`boost_room_k` mit COOL true (Kühlperiode), sonst 0. Nur verdrahten, wo die Wärmepumpe die Räume nicht selbst anhebt; HP_SIM wendet sein eigenes `room_ofs_k` schon an, ROOM_OFS also nicht zusätzlich in HP_SIM.ROOM_OFS führen.",
+        "text": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren. ROOM_OFS speichert bei Anhebung / Zwang Wärme in den Räumen: +`boost_room_k` (Vorgabe 1 K) für den Sollwert der Raumthermostate beim Heizen, −`boost_room_k` mit COOL true (Kühlperiode), sonst 0. `boost_room_k` ist die einzige Einstellung der Raumanhebung: auf das setzen, was bei Anhebung / Zwang wirklich passiert (von YAAC über ROOM_OFS angehoben oder von der Wärmepumpe selbst); THERMAL_PLAN plant damit. ROOM_OFS an HP_SIM.ROOM_OFS verdrahten, oder veröffentlichen (REF_OUT_REAL) und mit einem REF_IN_REAL mit `default` 0 und einem ADD auf die Raum-Sollwerte addieren, damit ein fehlender Versatz als 0 zählt.",
         "ports": {
             "LOCK": "Sperre anfordern (Zustand 1), z. B. teurer Preis",
             "BOOST": "Anhebung anfordern (Zustand 3), z. B. PV-Überschuss oder günstiger Preis",
@@ -199,6 +199,10 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "light": "Leichtbau (tau 50 h, k_h 30 K)",
             "medium": "Mittlere Bauweise (tau 100 h, k_h 40 K)",
             "heavy": "Massivbau (tau 180 h, k_h 45 K)",
+            "house_5kw": "Haus zu hp_5kw: klein / Passivhaus, 4,5 kW Heizlast bei −12 °C, tau 200 h, Fußbodenheizung",
+            "house_7kw": "Haus zu hp_7kw: Neubau 150–200 m², 6,3 kW bei −12 °C, tau 150 h, Fußbodenheizung",
+            "house_10kw": "Haus zu hp_10kw: saniert 150–180 m², 9 kW bei −12 °C, tau 110 h",
+            "house_14kw": "Haus zu hp_14kw: teilsaniert 200–250 m², 12,6 kW bei −12 °C, tau 80 h, Heizkörper",
         },
         "fields": {
             "tau_h": "Zeitkonstante des Hauses (h)",
@@ -251,7 +255,6 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "boost_dhw_k": "Anhebung erhöht den Speicher-Sollwert um (K)",
             "force_dhw_k": "Zwang erhöht den Speicher-Sollwert um (K)",
             "force_heater_w": "Heizstab bei Zwang (W); 0 = keiner",
-            "room_ofs_k": "Anhebung / Zwang erhöhen den Raum-Sollwert um (K); SG-Einstellung der Wärmepumpe selbst, genutzt von HP_SIM und dem Planer",
             "min_run_min": "Mindestlaufzeit des Verdichters (min)",
             "min_off_min": "Mindeststillstand des Verdichters (min)",
             "dhw_l": "Speichervolumen (l); 0 = kein Speicher",
@@ -365,7 +368,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "lock_day_max_min": "Sperrbudget je Tag (min)",
             "swap": "SG1 und SG2 tauschen",
             "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
-            "boost_room_k": "Raum-Sollwertversatz bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL)",
+            "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe)",
         },
     },
     "stages": {
