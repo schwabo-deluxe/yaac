@@ -17,6 +17,7 @@
 
 ### Changed
 - One room raise setting for boost / force: `sg_ready.boost_room_k`. The heat_pump setting `room_ofs_k` is gone from the dialog; a stored plan that sets it still loads and keeps its value (retired key, honoured by `HP_SIM` and the planner). `HP_SIM` no longer raises the rooms by itself in boost / force: wire `SG_READY.ROOM_OFS` to `HP_SIM.ROOM_OFS`.
+- `scripts/thermal_identify.py`: room `kueche` (kitchen: wall thermostat temperature, mean valve level `sensor.ventil_mittel_kueche`, floor-heating channel 1; no duty or window sensor, so `--heat duty` gives it no heat input and no hour is excluded for an open window).
 - `scripts/thermal_identify.py`: `--heat valves` now reads the long-term statistics of a mean valve level per room (room key `valve`, e.g. `sensor.ventil_mittel_<room>` in %), so the fit is no longer limited to the recorder's state history; the old path is `--heat valves_history`. `--load` of an older `raw.json` takes room keys added since from the current room table.
 
 ### Fixed

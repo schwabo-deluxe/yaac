@@ -77,6 +77,15 @@ ROOMS: dict[str, dict[str, Any]] = {
         "window": "sensor.yaac_bad_fenster_offen",
         "weight": 1.0,
     },
+    # own wall thermostat since 2026-12-01 (also sensor.heizung_kuche_temperatur of
+    # climate.heizung_kuche); FBH channel 1 (area "kuche", the mean sensor is spelt "kueche");
+    # no duty or window sensor yet
+    "kueche": {
+        "temp": "sensor.kuche_wandthermostat_temperatur",
+        "valve": _VALVE_MEAN.format(room="kueche"),
+        "valves": [_VALVE.format(room="kuche", ch=1)],
+        "weight": 1.0,
+    },
 }
 
 
