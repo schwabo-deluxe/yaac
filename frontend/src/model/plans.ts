@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { instanceType, isInstance, USER_PREFIX } from "./block-types";
+import { migrateBlock } from "./cfg";
 import { codeAsLines, codeAsText } from "./code-block";
 import type { BlockData, BlockTypeData, PlanData } from "./types";
 
@@ -118,11 +119,11 @@ export function importPlan(text: string, taken: Iterable<string>): PlanData {
     throw new Error(t("File contains no YAAC plan"));
   }
   const id = slug(typeof raw.id === "string" && raw.id ? raw.id : String(raw.name ?? "plan"));
-  const defaults: Partial<PlanData> = { mode: "event", cycle_ms: 1000, version: 3 };
+  const defaults: Partial<PlanData> = { mode: "event", cycle_ms: 1000, version: 4 };
   return {
     ...(defaults as PlanData),
     ...(raw as unknown as PlanData),
-    blocks: codeAsText(raw.blocks as PlanData["blocks"]),
+    blocks: codeAsText(raw.blocks as PlanData["blocks"]).map(migrateBlock),
     id: uniqueId(id, taken),
     name: typeof raw.name === "string" ? raw.name : id,
     rev: 0,

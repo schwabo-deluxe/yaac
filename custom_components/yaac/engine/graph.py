@@ -12,7 +12,7 @@ from .signals import check_signals
 from .types import SCALAR_TYPES, CodePolicy, PortType, coerce, compatible
 
 MODES = ("event", "cycle")
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 
 #: validation error of a plan with code blocks while the integration option is off (the panel
 #: translates this exact text)
@@ -245,7 +245,38 @@ def migrate(data: dict[str, Any]) -> dict[str, Any]:
         data = _migrate_v2(data)
     if version < 3:
         data = _migrate_v3(data)
+    # v4 renames blocks only: also run on v4 data (a v3 file without a version, a pasted block)
+    data = _migrate_v4(data)
     return {**_code_text(data), "version": FORMAT_VERSION}
+
+
+#: v4: block types that became another type with fixed extra params (old type -> new, params)
+_V4_TYPES: dict[str, tuple[str, dict[str, Any]]] = {"BLIND_CFG": ("CFG", {"kind": "blind"})}
+
+
+def migrate_blocks(blocks: Any) -> Any:
+    """Block dicts of an older format with renamed types brought up to date (v4: ``BLIND_CFG``
+    is the Settings block ``CFG`` with ``kind: blind``); id, position, comment and wires stay.
+    Used for plans, block type definitions and anything else that stores blocks."""
+    if not isinstance(blocks, list) or not any(
+        isinstance(b, dict) and b.get("type") in _V4_TYPES for b in blocks
+    ):
+        return blocks
+    out = []
+    for b in blocks:
+        if isinstance(b, dict) and b.get("type") in _V4_TYPES:
+            new, extra = _V4_TYPES[b["type"]]
+            params = b.get("params") if isinstance(b.get("params"), dict) else {}
+            b = {**b, "type": new, "params": {**extra, **params}}
+        out.append(b)
+    return out
+
+
+def _migrate_v4(data: dict[str, Any]) -> dict[str, Any]:
+    """v4: the blind settings block BLIND_CFG became the generic Settings block CFG."""
+    blocks = data.get("blocks")
+    new = migrate_blocks(blocks)
+    return data if new is blocks else {**data, "blocks": new}
 
 
 def _code_text(data: dict[str, Any]) -> dict[str, Any]:
@@ -409,6 +440,7 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
             errors.append(f"block {b.id!r}: unknown type {b.type!r}")
             continue
         ins = cls.input_ports(b.params)
+        own, meta = cls.params_for(b.params), cls.meta_for(b.params)
         for key, val in b.params.items():
             if key in ins:
                 try:
@@ -419,11 +451,11 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
                 lo, hi = cls.variadic
                 if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
                     errors.append(f"block {b.id!r}: {N_INPUTS} must be an integer {lo}..{hi}")
-            elif key not in cls.params:
+            elif key not in own:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
-            elif (opts := cls.meta.get(key, {}).get("options")) and val not in opts:
+            elif (opts := meta.get(key, {}).get("options")) and val not in opts:
                 errors.append(f"block {b.id!r}: {key!r} must be one of {', '.join(map(str, opts))}")
-        full = {**cls.params, **b.params}
+        full = {**own, **b.params}
         errors.extend(f"block {b.id!r}: {msg}" for msg in cls.check_params(full))
         if cls.is_code and policy is not None:
             if not policy.code:

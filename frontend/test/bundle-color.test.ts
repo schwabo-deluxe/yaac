@@ -24,7 +24,7 @@ function plan(): PlanData {
   const p = emptyPlan("b", "B");
   p.blocks = [
     { id: "pk", type: "PACK", x: 0, y: 0, params: { keys: "a" } },
-    { id: "cfg", type: "BLIND_CFG", x: 0, y: 200, params: {} },
+    { id: "cfg", type: "CFG", x: 0, y: 200, params: { kind: "blind" } },
     { id: "py", type: "PY", x: 300, y: 0, params: { code: "y = env", ports: pyPorts } },
     { id: "sel", type: "SEL_DATA", x: 600, y: 0, params: {} },
   ];
@@ -39,7 +39,7 @@ function plan(): PlanData {
 describe("bundle colour", () => {
   it("marks the bundle outputs of the catalog blocks, nothing else", () => {
     expect(isBundle(cat.get("PACK"), "out", "OUT")).toBe(true);
-    expect(isBundle(cat.get("BLIND_CFG"), "out", "OUT")).toBe(true);
+    expect(isBundle(cat.get("CFG"), "out", "OUT")).toBe(true);
     expect(isBundle(cat.get("FACADE"), "out", "OUT")).toBe(true);
     expect(isBundle(cat.get("FACADE"), "out", "FACADE")).toBe(true);
     expect(isBundle(cat.get("PACK"), "in", "IN1")).toBe(false);
@@ -68,7 +68,7 @@ describe("bundle colour", () => {
     const lines = ed.layout().lines;
     const of = (from: string) => lines.find((l) => l.wire.from[0] === from)!;
     expect(of("pk")).toMatchObject({ type: "DATA", bundle: true });
-    // BLIND_CFG is a bundle source: the wire is a bundle although the input is plain DATA
+    // CFG is a bundle source: the wire is a bundle although the input is plain DATA
     expect(of("cfg")).toMatchObject({ type: "DATA", bundle: true });
     expect(of("py")).toMatchObject({ type: "DATA", bundle: true });
   });

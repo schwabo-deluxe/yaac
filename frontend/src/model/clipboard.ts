@@ -2,6 +2,7 @@
 
 import { t } from "../i18n";
 import { AddBlocks, type PlanModel } from "./plan-model";
+import { migrateBlock } from "./cfg";
 import { codeAsText } from "./code-block";
 import type { BlockData, SnippetData, WireData } from "./types";
 import { freshWebhookIds } from "./webhook";
@@ -36,6 +37,7 @@ export function pasteCommand(model: PlanModel, data: ClipboardData, dx: number, 
   const taken = new Set<string>();
   const map = new Map<string, string>();
   const blocks = data.blocks
+    .map(migrateBlock) // BLIND_CFG from before format 4 -> Settings block
     .filter((b) => model.catalog.has(b.type))
     .map((b) => {
       const id = model.newId(b.type, taken);

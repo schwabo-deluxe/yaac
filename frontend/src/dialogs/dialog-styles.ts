@@ -91,7 +91,7 @@ export const dialogStyles = css`
   .fac-az .help { margin: 0; flex: 1 1 12em; }
   .fac-win-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .fac-win-bar .help { margin: 0; flex: 1; }
-  /* collapsible groups (FACADE balcony, BLIND_CFG settings) */
+  /* collapsible groups (FACADE balcony, CFG settings) */
   details.grp { border: 1px solid var(--yaac-border); border-radius: 10px; padding: 0 10px; }
   details.grp + details.grp { margin-top: 6px; }
   details.grp > summary { cursor: pointer; padding: 7px 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; list-style: none; }

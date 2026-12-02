@@ -316,7 +316,7 @@ class Runtime:
         """
         block = self.check_params(block_id, params)
         consts = self._param_consts(block_id, block, params)
-        block.p = {**type(block).params, **params}
+        block.update_params(params)
         self._consts[block_id] = consts
         self._sources.pop(block_id, None)  # constants changed
         self._run({block_id})
@@ -329,7 +329,7 @@ class Runtime:
         if block is None:
             raise EngineError(f"unknown block {block_id}")
         cls = type(block)
-        new_p = {**cls.params, **params}
+        new_p = {**cls.params_for(params), **params}
         if cls.input_ports(new_p) != block.in_ports or cls.output_ports(new_p) != block.out_ports:
             raise EngineError(f"{block_id}: ports change, restart needed")
         errors = cls.check_params(new_p)

@@ -21,9 +21,9 @@ export interface ParamMeta {
   suggest?: string[];
   /** Only for entities of these domains (e.g. OUT_REAL ``cover``): the dialog hides it for others. */
   entity_domains?: string[];
-  /** Group of the setting in the dialog (BLIND_CFG). */
+  /** Group of the setting in the dialog (Settings block CFG). */
   group?: string;
-  /** Values per preset name (BLIND_CFG ``preset``). */
+  /** Values per preset name (Settings block ``preset``). */
   presets?: Record<string, Record<string, Value>>;
 }
 
@@ -49,7 +49,7 @@ export interface CatalogEntry {
   meta: Record<string, ParamMeta>;
   /** Shown port names (default: the port name), e.g. the area connection names of a block type. */
   labels?: Record<string, string>;
-  /** DATA ports that carry a bundle of named values (PACK, BLIND_CFG, FACADE; code blocks: ``bundle``
+  /** DATA ports that carry a bundle of named values (PACK, CFG, FACADE; code blocks: ``bundle``
    * on the port); shown in their own colour, the type stays DATA. */
   bundles?: { in?: string[]; out?: string[] };
   /** Outputs that exist only while a param is set (not 0/empty): ``{port: param}``, e.g. VALID of an
@@ -57,6 +57,10 @@ export interface CatalogEntry {
   optional_outputs?: Record<string, string>;
   /** Block type instances: ports the type no longer has that wires still use (shown marked). */
   stale?: string[];
+  /** Settings block (CFG): the schema of every kind (see ``model/cfg.ts``). */
+  schemas?: Record<string, CfgSchema>;
+  /** Settings block: the kind this entry was derived for (``cfgEntry``). */
+  cfgKind?: string;
   /** Python code block: ports come from ``params.ports`` per instance (see ``model/code-block.ts``). */
   code?: CodeInfo;
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
@@ -73,6 +77,27 @@ export interface CatalogEntry {
     /** Size of the collapsed area itself (its space stays reserved and is outlined). */
     area?: { w: number; h: number };
   };
+}
+
+/** Texts of a Settings block kind (one language). */
+export interface CfgTexts {
+  title: string;
+  text: string;
+  groups: Record<string, string>;
+  presets: Record<string, string>;
+  fields: Record<string, string>;
+  /** Label of the preset choice (e.g. "Blind type (preset)"). */
+  preset?: string;
+}
+
+/** Schema of a Settings block kind (catalog ``schemas``; mirrors blocks/cfg_schemas.py). */
+export interface CfgSchema {
+  groups: string[];
+  fields: Record<string, ParamMeta & { default: Value }>;
+  presets: Record<string, Record<string, Value>>;
+  /** Texts in the current language (``localizeCatalog``); ``i18n.en`` keeps the original. */
+  texts: CfgTexts;
+  i18n?: Record<string, CfgTexts>;
 }
 
 /** Limits and options of the Python code block (catalog ``code``). */
@@ -262,5 +287,5 @@ export interface PlanSummary {
 }
 
 export function emptyPlan(id: string, name = ""): PlanData {
-  return { id, name, version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 0, blocks: [], wires: [] };
+  return { id, name, version: 4, mode: "event", cycle_ms: 1000, enabled: false, rev: 0, blocks: [], wires: [] };
 }

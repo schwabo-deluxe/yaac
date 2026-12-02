@@ -46,7 +46,7 @@ Pasted blocks get new ids (from their type), keep their relative positions (shif
 | --- | --- | --- |
 | `id` | string | Required. Short, lowercase, `a-z0-9_` (e.g. `bath_fan`). |
 | `name` | string | Shown in the plan list. |
-| `version` | int | Always `3` (format version). A bare plan without it is treated as format 1 by the engine and migrated. |
+| `version` | int | Always `4` (format version). A bare plan without it is treated as format 1 by the engine and migrated. |
 | `mode` | `"event"` \| `"cycle"` | Default `"event"`. Anything else: `unknown mode`. |
 | `cycle_ms` | int | Cycle time for `"cycle"` mode, ≥ 10. Default `1000`. Keep it in event mode too. |
 | `enabled` | bool | Always `false`. New plans always start disabled anyway. |
@@ -160,7 +160,7 @@ Use it only when no combination of normal blocks does the job (lists, text, DATA
 
 - `params.ports.in` / `.out`: lists of `{"name", "type"}`; type `BOOL`, `REAL`, `INT`, `TEXT` or `DATA` (default `REAL`). Names are Python identifiers, unique, not starting with `_`, not `state dt now wake log print math code ports limits`. The editor allows **4 inputs and 4 outputs** by default; with more, set `"limits": {"ports": 12}` (any whole number, no maximum) so the block can be edited without the editor raising the limit. Settings are constants on unwired inputs (`params[<port>]`, see below), not wired `CONST` blocks; for many settings one DATA input with a dict constant is also fine.
 - Give every port a short `"desc"` (one line, in the user's language): it is the port's tooltip and appears in the block help (`?`).
-- A DATA port that takes or gives a dict of named values (from a `PACK` Bundle, `BLIND_CFG` or `FACADE` block, or settings like `override`) gets `"bundle": true`: the editor draws it and its wires in the bundle colour; the type stays DATA.
+- A DATA port that takes or gives a dict of named values (from a `PACK` Bundle, `CFG` Settings or `FACADE` block, or settings like `override`) gets `"bundle": true`: the editor draws it and its wires in the bundle colour; the type stays DATA.
 - Per input `"invalid"`: `"skip"` (default: code does not run, outputs invalid), `"none"` (runs with `None`), `"last"` (last valid value), `"default"` (uses `"default"`).
 - Constants for unwired PY inputs go into `params` under the port name (`"n": 10` above). Wires use the port names: `"to": ["avg", "t"]`.
 - The code sees its inputs as variables and assigns its outputs (an unassigned output keeps its last value). Also available: `state` (dict, survives restarts, JSON values only), `dt` (seconds since the last run), `now` (epoch seconds), `wake(seconds)` (run again later, ≥ 0.1 s), `log(...)`/`print(...)`, `math`.
@@ -190,7 +190,7 @@ A complete plan (validated with the engine's plan validation): the bathroom fan 
   "plan": {
     "id": "bath_fan",
     "name": "Bathroom fan by humidity",
-    "version": 3,
+    "version": 4,
     "mode": "event",
     "cycle_ms": 1000,
     "enabled": false,
@@ -362,7 +362,7 @@ The panel reports these when importing (first two) or saving:
 ### 14. Final checklist
 
 - [ ] Valid JSON, chosen format A (`{"kind": "yaac-plan", "plan": …}`) or B (`{"yaac": 1, …}`).
-- [ ] `version: 3`, `mode: "event"` (unless asked), `cycle_ms: 1000`, `enabled: false`.
+- [ ] `version: 4`, `mode: "event"` (unless asked), `cycle_ms: 1000`, `enabled: false`.
 - [ ] Every `type`, port and param name appears in the block reference; no invented fields.
 - [ ] Every wire goes output → input, types compatible, each input driven at most once, no loop without `delay`.
 - [ ] Variadic blocks have `n_inputs` large enough for the wired ports.
@@ -387,6 +387,7 @@ Generated from the block registry (`custom_components/yaac/blocks`). Inputs show
 | `COLOR` | `R` REAL=255.0, `G` REAL=255.0, `B` REAL=255.0 | `RO` REAL, `GO` REAL, `BO` REAL, `RGB` DATA, `HEX` TEXT | – | Color: Mixes a color from red, green and blue (0–255 each). Unwired channels are constants (params `R`, `G`, `B`). Channels are clamped to 0–255 and rounded. RGB is `{"rgb_color": [r, g, b]}`, ready for `light.turn_on` via `OUT_DATA`; HEX is the color as text (`#ff8000`). An invalid channel makes all outputs invalid. |
 | `CONST` | – | `OUT` REAL | `value`=0.0 | Constant (number): Delivers a fixed number. |
 | `CONST_BOOL` | – | `OUT` BOOL | `value`=false | Constant (binary): Delivers a fixed truth value. |
+| `CFG` | – | `OUT` DATA | `kind`="blind" (blind/power_balance/load), `preset`="", plus the fields of the kind (only deviations) | Settings: settings of one kind as one flat DATA value (effective value of every setting of the kind). Wire OUT to a blind's `cfg` input (kind `blind`) or to the `CFG` input of `POWER_BALANCE` (kind `power_balance`) / `LOAD_SWITCH` (kind `load`); a value set on the reading block wins. A field of another kind is an `unknown param`. The former `BLIND_CFG` is converted to `CFG` with `kind: "blind"` on load. |
 | `CONST_DATA` | – | `OUT` DATA | `value`={} | Constant (data): Delivers a fixed DATA value: a dict or list, entered as JSON or YAML, e.g. the data of a light scene (`rgb_color: [255, 120, 0]`, `brightness_pct: 40`). |
 | `FORECAST` | – | `OUT` REAL, `BASE` REAL, `SUN` REAL, `N` REAL, `VALID` BOOL | `entity_id`="", `field`="temperature", `history_entity`="", `hours_back`=24.0, `hours_ahead`=24.0, `function`="mean" (mean/median/min/max), `refresh_min`=60.0, `solar_field`="sun_irradiance", `solar_factor`=0.0, `attribute`="", `more_entities`="", `max_age_min`=0.0 (0 = off: VALID false when the source has not reported for this long) | Weather forecast: Mean, minimum or maximum of hourly values: hours_back hours of history (recorder) and hours_ahead hours of hourly forecast. The source is a weather entity (quantity via field) or a forecast sensor, e.g. DWD (attribute data), Solcast (detailedHourly, kW) or Open-Meteo Solar Forecast (wh_period, watts); sub-hourly values are averaged per hour. With hours_back and hours_ahead both 0 it delivers the current value. Refreshed every refresh_min minutes. |
 | `IN_BOOL` | – | `OUT` BOOL, `VALID` BOOL (only with `stale_min` > 0) | `entity_id`="", `attribute`="", `stale_min`=0.0, `match`="" | Binary input: Reads an on/off state from an entity (on/off, true/false, home/not_home etc.). cover.*: 1 = open (every state but `closed`, also opening/closing). |

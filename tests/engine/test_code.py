@@ -233,7 +233,7 @@ def test_bundle_ports() -> None:
     assert PY.input_ports({**PY.params, **params}) == {"x": PortType.DATA}
     cat = {e["type"]: e for e in catalog()}
     assert cat["PACK"]["bundles"] == {"out": ["OUT"]}
-    assert cat["BLIND_CFG"]["bundles"] == {"out": ["OUT"]}
+    assert cat["CFG"]["bundles"] == {"out": ["OUT"]}
     assert cat["FACADE"]["bundles"] == {"out": ["OUT", "FACADE"]}
     for e in cat.values():
         for side, names in e.get("bundles", {}).items():

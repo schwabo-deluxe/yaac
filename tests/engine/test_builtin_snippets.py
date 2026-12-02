@@ -471,7 +471,7 @@ def blind_runtime(
         blocks["blind"]["params"]["window"] = params.pop("window")
     if override is not None:
         blocks["blind"]["params"]["override"] = override
-    blocks["cfg"]["params"] = {**LEGACY_AZ, **(scale or {}), **params}
+    blocks["cfg"]["params"] = {"kind": "blind", **LEGACY_AZ, **(scale or {}), **params}
     fac = dict(balcony) if balcony is not None else {}
     if win:
         fac["windows"] = [{k: win.get(k, 0) for k in WIN_KEYS}]

@@ -449,95 +449,27 @@
   "meta": {}
  },
  {
-  "type": "BLIND_CFG",
+  "type": "CFG",
   "category": "io",
   "symbol": "CFG",
   "color": "#4caf50",
   "retain": false,
-  "doc": "Settings of the blind template as one DATA value (all settings, flat); presets for",
-  "title": "Blind settings",
-  "desc": "The settings of the blind template as one DATA value: wire OUT to the `cfg` input of every blind that shares them (a facade or a room). Every setting has its default; the properties show them in groups (Sun, Position and slats, Heat and winter, Wind, Presence, door and manual) and mark what deviates, the plan stores only that. A preset sets the slat geometry of a blind type; values set here win over it. One blind can differ through its own `override` input (DATA with the same keys, e.g. `pos_shade: 20`): override > these settings > the template's defaults. OUT is flat: all keys at the top level.",
+  "doc": "Settings of one kind as one DATA value (all settings, flat); presets, every setting",
+  "title": "Settings",
+  "desc": "Settings of one kind as one DATA value: `kind` selects the schema (Blind, Power balance, Load …), every setting has its default and the properties show them in groups, mark what deviates and store only that. A preset (where the kind has some) sets a group of values at once; values set here win over it. OUT is flat and holds the effective value of every setting of the kind. Wire it to the `cfg` input of the blinds (blind template) or to the `CFG` input of energy blocks; there a value set on the block itself wins over the Settings block, and the defaults fill what is missing. One Settings block can feed many blocks (a facade, all loads).",
   "port_desc": {
-   "OUT": "All settings as one flat DATA value {key: value} (the cfg input of the blinds)",
-   "preset": "Blind type: sets the slat geometry and tilt scale (slat_ratio, slat_deg_closed, slat_deg_open, tilt_min, tilt_max, tilt_step; one-way also the slat positions in %); every value can still be set on its own; empty = the defaults",
-   "facade_az": "The facade faces azimuth (°), e.g. 180 = south; only used when the facade input has no facade_az",
-   "az_from": "Sun on the facade from azimuth (°); empty = facade azimuth − 90°",
-   "az_to": "Sun on the facade up to azimuth (°); empty = facade azimuth + 90°",
-   "elev_min": "Minimum sun elevation (°)",
-   "sun_min": "Shade from a radiation of (W/m²)",
-   "sun_light_min": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off",
-   "t_max_min": "Shade from a highest temperature of the next hours of (°C)",
-   "t_room_min": "… or from a room temperature of (°C)",
-   "sunlit_min": "With a facade window: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore",
-   "t_on_min": "Conditions met this long → down (min)",
-   "t_off_min": "Conditions gone this long → up (min)",
-   "pos_shade": "Position while shading (%)",
-   "tilt_track": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)",
-   "tilt_shade": "Slats while shading when tilt_track is off (%)",
-   "tilt_light": "Light shading: slats this much more open (%)",
-   "slat_ratio": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9",
-   "slat_deg_closed": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)",
-   "slat_deg_open": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0",
-   "tilt_margin": "Slats this much more closed than the cut-off angle (°)",
-   "tilt_min": "Slats following the sun: at least (%)",
-   "tilt_max": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %",
-   "tilt_step": "Slats move only for a change of at least (%)",
-   "t_tilt_min": "… and at most every (min)",
-   "t_heat_min": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off",
-   "tilt_heat": "Heat mode without direct sun on the glass: slats (%)",
-   "heat_gain": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off",
-   "t_heating_min": "Winter mode: heating counts as active this long after it was last on (min)",
-   "wind_max_present": "Wind guard from gusts of (km/h) while somebody is in the room",
-   "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
-   "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
-   "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
-   "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
-   "t_door_min": "Door: stays up this long afterwards (min)",
-   "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
-   "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart"
+   "OUT": "All settings of the kind as one flat DATA value {key: value} (effective values)",
+   "kind": "Kind of settings (schema): which settings this block has and which blocks read them",
+   "preset": "Preset of the kind (e.g. the blind type): sets a group of values; every value can still be set on its own; empty = the defaults"
   },
   "i18n": {
    "de": {
-    "title": "Jalousie-Einstellungen",
-    "desc": "Die Einstellungen der Jalousie-Vorlage als ein DATA-Wert: OUT an den Eingang `cfg` jeder Jalousie verdrahten, die sie teilt (eine Fassade oder ein Raum). Jede Einstellung hat ihren Standardwert; die Eigenschaften zeigen sie in Gruppen (Sonne, Position und Lamellen, Hitze und Winter, Wind, Anwesenheit, Tür und Hand) und markieren, was abweicht, der Plan speichert nur das. Ein Preset setzt die Lamellengeometrie eines Jalousietyps; hier gesetzte Werte gewinnen gegen ihn. Eine einzelne Jalousie kann über ihren eigenen Eingang `override` abweichen (DATA mit denselben Schlüsseln, z. B. `pos_shade: 20`): override > diese Einstellungen > die Standardwerte der Vorlage. OUT ist flach: alle Schlüssel auf oberster Ebene.",
+    "title": "Einstellungen",
+    "desc": "Einstellungen einer Art als ein DATA-Wert: `kind` wählt das Schema (Jalousie, Leistungsbilanz, Verbraucher …), jede Einstellung hat ihren Standardwert, die Eigenschaften zeigen sie in Gruppen, markieren Abweichungen und speichern nur diese. Ein Preset (wo die Art welche hat) setzt mehrere Werte auf einmal; hier gesetzte Werte gewinnen gegen ihn. OUT ist flach und enthält den wirksamen Wert jeder Einstellung der Art. An den Eingang `cfg` der Jalousien (Jalousie-Vorlage) oder an den Eingang `CFG` von Energie-Bausteinen verdrahten; dort gewinnt ein am Baustein selbst gesetzter Wert gegen den Einstellungs-Baustein, die Standardwerte füllen den Rest. Ein Einstellungs-Baustein kann viele Bausteine versorgen (eine Fassade, alle Verbraucher).",
     "port_desc": {
-     "OUT": "Alle Einstellungen als ein flacher DATA-Wert {Schlüssel: Wert} (Eingang cfg der Jalousien)",
-     "preset": "Jalousietyp: setzt Lamellengeometrie und Lamellenskala (slat_ratio, slat_deg_closed, slat_deg_open, tilt_min, tilt_max, tilt_step; einseitig auch die Lamellenstellungen in %); jeder Wert lässt sich trotzdem einzeln setzen; leer = die Standardwerte",
-     "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; nur wenn der Fassaden-Eingang kein facade_az hat",
-     "az_from": "Sonne auf der Fassade ab Azimut (°); leer = Fassadenazimut − 90°",
-     "az_to": "Sonne auf der Fassade bis Azimut (°); leer = Fassadenazimut + 90°",
-     "elev_min": "Mindest-Sonnenhöhe (°)",
-     "sun_min": "Beschatten ab Einstrahlung (W/m²)",
-     "sun_light_min": "Leichte Beschattung ab Einstrahlung (W/m²): unter sun_min sind die Lamellen tilt_light weiter offen; 0 = aus",
-     "t_max_min": "Beschatten ab Höchsttemperatur der nächsten Stunden (°C)",
-     "t_room_min": "… oder ab Raumtemperatur (°C)",
-     "sunlit_min": "Mit Fassadenfenster: nur beschatten, wenn direkte Sonne diesen Anteil der Scheibe erreicht (0–1); 0 = ignorieren",
-     "t_on_min": "Bedingungen so lange erfüllt → runter (min)",
-     "t_off_min": "Bedingungen so lange weg → hoch (min)",
-     "pos_shade": "Position beim Beschatten (%)",
-     "tilt_track": "Lamellen folgen der Sonne: so offen wie möglich, direkte Sonne bleibt draußen",
-     "tilt_shade": "Lamellen beim Beschatten, wenn tilt_track aus ist (%)",
-     "tilt_light": "Leichte Beschattung: Lamellen so viel weiter offen (%)",
-     "slat_ratio": "Lamellenabstand / Lamellenbreite, z. B. 72 / 80 mm = 0,9",
-     "slat_deg_closed": "Lamellenwinkel bei 0 % (°; 0 = waagerecht, 90 = senkrecht)",
-     "slat_deg_open": "Lamellenwinkel bei 100 % (°): −80 = andersherum zu (0 % und 100 % zu, 50 % waagerecht); für Lamellen, die nur von zu (0 %) bis offen (100 %) gehen: 0",
-     "tilt_margin": "Lamellen um so viel weiter zu als der Grenzwinkel (°)",
-     "tilt_min": "Lamellen nach der Sonne: mindestens (%)",
-     "tilt_max": "Lamellen höchstens so offen (%): 50 = waagerecht, wenn 0 % und 100 % zu sind; 100 für Lamellen, die nur bei 0 % zu sind",
-     "tilt_step": "Lamellen fahren erst ab einer Änderung von (%)",
-     "t_tilt_min": "… und höchstens alle (min)",
-     "t_heat_min": "Hitzemodus ab Höchst- oder Raumtemperatur (°C): Sonne auf der Fassade → runter auch ohne direkte Sonne auf der Scheibe, Lamellen auf tilt_heat; 0 = aus",
-     "tilt_heat": "Hitzemodus ohne direkte Sonne auf der Scheibe: Lamellen (%)",
-     "heat_gain": "Wintermodus: beim Heizen öffnen die Lamellen beim Beschatten um diesen Anteil des Wegs bis tilt_max (Sonnenwärme); 0 = aus",
-     "t_heating_min": "Wintermodus: Heizung gilt so lange nach dem letzten Heizen als aktiv (min)",
-     "wind_max_present": "Windwächter ab Böen von (km/h), wenn jemand im Raum ist",
-     "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
-     "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
-     "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
-     "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
-     "t_door_min": "Tür: bleibt danach so lange oben (min)",
-     "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
-     "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant"
+     "OUT": "Alle Einstellungen der Art als ein flacher DATA-Wert {Schlüssel: Wert} (wirksame Werte)",
+     "kind": "Art der Einstellungen (Schema): welche Einstellungen der Baustein hat und welche Bausteine sie lesen",
+     "preset": "Preset der Art (z. B. der Jalousietyp): setzt mehrere Werte; jeder Wert lässt sich trotzdem einzeln setzen; leer = die Standardwerte"
     }
    }
   },
@@ -546,51 +478,274 @@
    "OUT": "DATA"
   },
   "params": {
-   "preset": "",
-   "facade_az": 180.0,
-   "az_from": null,
-   "az_to": null,
-   "elev_min": 15.0,
-   "sun_min": 250.0,
-   "sun_light_min": 0.0,
-   "t_max_min": 25.0,
-   "t_room_min": 24.0,
-   "sunlit_min": 0.1,
-   "t_on_min": 10.0,
-   "t_off_min": 30.0,
-   "pos_shade": 0.0,
-   "tilt_track": true,
-   "tilt_shade": 25.0,
-   "tilt_light": 25.0,
-   "slat_ratio": 0.9,
-   "slat_deg_closed": 80.0,
-   "slat_deg_open": -80.0,
-   "tilt_margin": 5.0,
-   "tilt_min": 0.0,
-   "tilt_max": 50.0,
-   "tilt_step": 10.0,
-   "t_tilt_min": 10.0,
-   "t_heat_min": 0.0,
-   "tilt_heat": 30.0,
-   "heat_gain": 0.5,
-   "t_heating_min": 30.0,
-   "wind_max_present": 55.0,
-   "wind_max_absent": 40.0,
-   "t_wind_presence_min": 30.0,
-   "t_wind_min": 20.0,
-   "t_wind_fail_min": 30.0,
-   "t_door_min": 5.0,
-   "t_release_min": 60.0,
-   "t_away_min": 5.0
+   "kind": "blind",
+   "preset": ""
   },
   "input_defaults": {},
   "meta": {
-   "preset": {
+   "kind": {
     "options": [
-     "",
-     "two_way_80",
-     "one_way_80"
+     "blind",
+     "power_balance",
+     "load"
+    ]
+   }
+  },
+  "bundles": {
+   "out": [
+    "OUT"
+   ]
+  },
+  "schemas": {
+   "blind": {
+    "groups": [
+     "sun",
+     "slats",
+     "heat",
+     "wind",
+     "presence"
     ],
+    "fields": {
+     "facade_az": {
+      "default": 180.0,
+      "group": "sun",
+      "unit": "°",
+      "min": 0,
+      "max": 360
+     },
+     "az_from": {
+      "default": null,
+      "group": "sun",
+      "unit": "°",
+      "min": 0,
+      "max": 360
+     },
+     "az_to": {
+      "default": null,
+      "group": "sun",
+      "unit": "°",
+      "min": 0,
+      "max": 360
+     },
+     "elev_min": {
+      "default": 15.0,
+      "group": "sun",
+      "unit": "°",
+      "min": -10,
+      "max": 90
+     },
+     "sun_min": {
+      "default": 250.0,
+      "group": "sun",
+      "unit": "W/m²",
+      "min": 0,
+      "max": 2000
+     },
+     "sun_light_min": {
+      "default": 0.0,
+      "group": "sun",
+      "unit": "W/m²",
+      "min": 0,
+      "max": 2000
+     },
+     "t_max_min": {
+      "default": 25.0,
+      "group": "sun",
+      "unit": "°C",
+      "min": -50,
+      "max": 60
+     },
+     "t_room_min": {
+      "default": 24.0,
+      "group": "sun",
+      "unit": "°C",
+      "min": -50,
+      "max": 60
+     },
+     "sunlit_min": {
+      "default": 0.1,
+      "group": "sun",
+      "min": 0,
+      "max": 1
+     },
+     "t_on_min": {
+      "default": 10.0,
+      "group": "sun",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_off_min": {
+      "default": 30.0,
+      "group": "sun",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "pos_shade": {
+      "default": 0.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "tilt_track": {
+      "default": true,
+      "group": "slats"
+     },
+     "tilt_shade": {
+      "default": 25.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "tilt_light": {
+      "default": 25.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "slat_ratio": {
+      "default": 0.9,
+      "group": "slats",
+      "min": 0.1,
+      "max": 3
+     },
+     "slat_deg_closed": {
+      "default": 80.0,
+      "group": "slats",
+      "unit": "°",
+      "min": -90,
+      "max": 90
+     },
+     "slat_deg_open": {
+      "default": -80.0,
+      "group": "slats",
+      "unit": "°",
+      "min": -90,
+      "max": 90
+     },
+     "tilt_margin": {
+      "default": 5.0,
+      "group": "slats",
+      "unit": "°",
+      "min": 0,
+      "max": 45
+     },
+     "tilt_min": {
+      "default": 0.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "tilt_max": {
+      "default": 50.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "tilt_step": {
+      "default": 10.0,
+      "group": "slats",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "t_tilt_min": {
+      "default": 10.0,
+      "group": "slats",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_heat_min": {
+      "default": 0.0,
+      "group": "heat",
+      "unit": "°C",
+      "min": 0,
+      "max": 60
+     },
+     "tilt_heat": {
+      "default": 30.0,
+      "group": "heat",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "heat_gain": {
+      "default": 0.5,
+      "group": "heat",
+      "min": 0,
+      "max": 1
+     },
+     "t_heating_min": {
+      "default": 30.0,
+      "group": "heat",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "wind_max_present": {
+      "default": 55.0,
+      "group": "wind",
+      "unit": "km/h",
+      "min": 0,
+      "max": 300
+     },
+     "wind_max_absent": {
+      "default": 40.0,
+      "group": "wind",
+      "unit": "km/h",
+      "min": 0,
+      "max": 300
+     },
+     "t_wind_presence_min": {
+      "default": 30.0,
+      "group": "wind",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_wind_min": {
+      "default": 20.0,
+      "group": "wind",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_wind_fail_min": {
+      "default": 30.0,
+      "group": "wind",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_door_min": {
+      "default": 5.0,
+      "group": "presence",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_release_min": {
+      "default": 60.0,
+      "group": "presence",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "t_away_min": {
+      "default": 5.0,
+      "group": "presence",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     }
+    },
     "presets": {
      "two_way_80": {
       "slat_ratio": 0.9,
@@ -611,217 +766,295 @@
       "tilt_light": 50.0,
       "tilt_heat": 60.0
      }
+    },
+    "texts": {
+     "title": "Blind",
+     "text": "The settings of the blind template: wire OUT to the `cfg` input of every blind that shares them (a facade or a room). A blind's `override` input (DATA with the same keys, e.g. `pos_shade: 20`) wins: override > these settings > the template's defaults.",
+     "groups": {
+      "sun": "Sun: when to shade",
+      "slats": "Position and slats: how to shade",
+      "heat": "Heat and winter",
+      "wind": "Wind",
+      "presence": "Presence, door and manual"
+     },
+     "presets": {
+      "": "None (defaults)",
+      "two_way_80": "Two-way slats 80 mm (closed at 0 % and 100 %)",
+      "one_way_80": "One-way slats 80 mm (closed at 0 %)"
+     },
+     "preset": "Blind type (preset)",
+     "fields": {
+      "facade_az": "The facade faces azimuth (°), e.g. 180 = south; only used when the facade input has no facade_az",
+      "az_from": "Sun on the facade from azimuth (°); empty = facade azimuth − 90°",
+      "az_to": "Sun on the facade up to azimuth (°); empty = facade azimuth + 90°",
+      "elev_min": "Minimum sun elevation (°)",
+      "sun_min": "Shade from a radiation of (W/m²)",
+      "sun_light_min": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off",
+      "t_max_min": "Shade from a highest temperature of the next hours of (°C)",
+      "t_room_min": "… or from a room temperature of (°C)",
+      "sunlit_min": "With a facade window: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore",
+      "t_on_min": "Conditions met this long → down (min)",
+      "t_off_min": "Conditions gone this long → up (min)",
+      "pos_shade": "Position while shading (%)",
+      "tilt_track": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)",
+      "tilt_shade": "Slats while shading when tilt_track is off (%)",
+      "tilt_light": "Light shading: slats this much more open (%)",
+      "slat_ratio": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9",
+      "slat_deg_closed": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)",
+      "slat_deg_open": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0",
+      "tilt_margin": "Slats this much more closed than the cut-off angle (°)",
+      "tilt_min": "Slats following the sun: at least (%)",
+      "tilt_max": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %",
+      "tilt_step": "Slats move only for a change of at least (%)",
+      "t_tilt_min": "… and at most every (min)",
+      "t_heat_min": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off",
+      "tilt_heat": "Heat mode without direct sun on the glass: slats (%)",
+      "heat_gain": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off",
+      "t_heating_min": "Winter mode: heating counts as active this long after it was last on (min)",
+      "wind_max_present": "Wind guard from gusts of (km/h) while somebody is in the room",
+      "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
+      "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
+      "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
+      "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
+      "t_door_min": "Door: stays up this long afterwards (min)",
+      "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
+      "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Jalousie",
+      "text": "Die Einstellungen der Jalousie-Vorlage: OUT an den Eingang `cfg` jeder Jalousie verdrahten, die sie teilt (eine Fassade oder ein Raum). Der Eingang `override` einer Jalousie (DATA mit denselben Schlüsseln, z. B. `pos_shade: 20`) gewinnt: override > diese Einstellungen > die Standardwerte der Vorlage.",
+      "groups": {
+       "sun": "Sonne: wann beschatten",
+       "slats": "Position und Lamellen: wie beschatten",
+       "heat": "Hitze und Winter",
+       "wind": "Wind",
+       "presence": "Anwesenheit, Tür und Hand"
+      },
+      "presets": {
+       "": "Keine (Standardwerte)",
+       "two_way_80": "Wendelamellen 80 mm (zu bei 0 % und 100 %)",
+       "one_way_80": "Lamellen 80 mm in eine Richtung (zu bei 0 %)"
+      },
+      "preset": "Jalousie-Typ (Vorlage)",
+      "fields": {
+       "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; nur wenn der Fassaden-Eingang kein facade_az hat",
+       "az_from": "Sonne auf der Fassade ab Azimut (°); leer = Fassadenazimut − 90°",
+       "az_to": "Sonne auf der Fassade bis Azimut (°); leer = Fassadenazimut + 90°",
+       "elev_min": "Mindest-Sonnenhöhe (°)",
+       "sun_min": "Beschatten ab Einstrahlung (W/m²)",
+       "sun_light_min": "Leichte Beschattung ab Einstrahlung (W/m²): unter sun_min sind die Lamellen tilt_light weiter offen; 0 = aus",
+       "t_max_min": "Beschatten ab Höchsttemperatur der nächsten Stunden (°C)",
+       "t_room_min": "… oder ab Raumtemperatur (°C)",
+       "sunlit_min": "Mit Fassadenfenster: nur beschatten, wenn direkte Sonne diesen Anteil der Scheibe erreicht (0–1); 0 = ignorieren",
+       "t_on_min": "Bedingungen so lange erfüllt → runter (min)",
+       "t_off_min": "Bedingungen so lange weg → hoch (min)",
+       "pos_shade": "Position beim Beschatten (%)",
+       "tilt_track": "Lamellen folgen der Sonne: so offen wie möglich, direkte Sonne bleibt draußen",
+       "tilt_shade": "Lamellen beim Beschatten, wenn tilt_track aus ist (%)",
+       "tilt_light": "Leichte Beschattung: Lamellen so viel weiter offen (%)",
+       "slat_ratio": "Lamellenabstand / Lamellenbreite, z. B. 72 / 80 mm = 0,9",
+       "slat_deg_closed": "Lamellenwinkel bei 0 % (°; 0 = waagerecht, 90 = senkrecht)",
+       "slat_deg_open": "Lamellenwinkel bei 100 % (°): −80 = andersherum zu (0 % und 100 % zu, 50 % waagerecht); für Lamellen, die nur von zu (0 %) bis offen (100 %) gehen: 0",
+       "tilt_margin": "Lamellen um so viel weiter zu als der Grenzwinkel (°)",
+       "tilt_min": "Lamellen nach der Sonne: mindestens (%)",
+       "tilt_max": "Lamellen höchstens so offen (%): 50 = waagerecht, wenn 0 % und 100 % zu sind; 100 für Lamellen, die nur bei 0 % zu sind",
+       "tilt_step": "Lamellen fahren erst ab einer Änderung von (%)",
+       "t_tilt_min": "… und höchstens alle (min)",
+       "t_heat_min": "Hitzemodus ab Höchst- oder Raumtemperatur (°C): Sonne auf der Fassade → runter auch ohne direkte Sonne auf der Scheibe, Lamellen auf tilt_heat; 0 = aus",
+       "tilt_heat": "Hitzemodus ohne direkte Sonne auf der Scheibe: Lamellen (%)",
+       "heat_gain": "Wintermodus: beim Heizen öffnen die Lamellen beim Beschatten um diesen Anteil des Wegs bis tilt_max (Sonnenwärme); 0 = aus",
+       "t_heating_min": "Wintermodus: Heizung gilt so lange nach dem letzten Heizen als aktiv (min)",
+       "wind_max_present": "Windwächter ab Böen von (km/h), wenn jemand im Raum ist",
+       "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
+       "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
+       "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
+       "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
+       "t_door_min": "Tür: bleibt danach so lange oben (min)",
+       "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
+       "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant"
+      }
+     }
     }
    },
-   "facade_az": {
-    "group": "sun",
-    "unit": "°",
-    "min": 0,
-    "max": 360
+   "power_balance": {
+    "groups": [
+     "measure",
+     "battery"
+    ],
+    "fields": {
+     "avg_s": {
+      "default": 60.0,
+      "group": "measure",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "invert": {
+      "default": false,
+      "group": "measure"
+     },
+     "round_w": {
+      "default": 10.0,
+      "group": "measure",
+      "unit": "W",
+      "min": 0,
+      "max": 1000
+     },
+     "thresh_w": {
+      "default": 50.0,
+      "group": "measure",
+      "unit": "W",
+      "min": 0,
+      "max": 5000
+     },
+     "stale_s": {
+      "default": 0.0,
+      "group": "measure",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "bat_invert": {
+      "default": false,
+      "group": "battery"
+     },
+     "bat_share": {
+      "default": 0.0,
+      "group": "battery",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "allow_discharge": {
+      "default": false,
+      "group": "battery"
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "Power balance",
+     "text": "Tuning of the Power balance block (POWER_BALANCE): averaging, meter direction, rounding, export/import thresholds and how a battery counts.",
+     "groups": {
+      "measure": "Measurement",
+      "battery": "Battery"
+     },
+     "presets": {},
+     "fields": {
+      "avg_s": "Moving-average window (s) over the surplus; 0 = none",
+      "invert": "The meter counts export positive (current transformer the other way round)",
+      "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
+      "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
+      "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+      "bat_invert": "The battery sensor counts discharging positive",
+      "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
+      "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Leistungsbilanz",
+      "text": "Feineinstellung des Bausteins Leistungsbilanz (POWER_BALANCE): Mittelung, Zählerrichtung, Rundung, Schwellen für Einspeisung/Bezug und wie ein Akku zählt.",
+      "groups": {
+       "measure": "Messung",
+       "battery": "Akku"
+      },
+      "presets": {},
+      "fields": {
+       "avg_s": "Fenster des gleitenden Mittels (s) über den Überschuss; 0 = keins",
+       "invert": "Der Zähler zählt Einspeisung positiv (Stromwandler andersherum)",
+       "round_w": "Ausgänge auf diese Stufe gerundet (W): weniger Neuberechnungen dahinter",
+       "thresh_w": "EXPORT/IMPORT ein ab ± dieser Leistung (W), aus wieder bei 0 (Hysterese)",
+       "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
+       "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
+       "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
+       "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)"
+      }
+     }
+    }
    },
-   "az_from": {
-    "group": "sun",
-    "unit": "°",
-    "min": 0,
-    "max": 360
-   },
-   "az_to": {
-    "group": "sun",
-    "unit": "°",
-    "min": 0,
-    "max": 360
-   },
-   "elev_min": {
-    "group": "sun",
-    "unit": "°",
-    "min": -10,
-    "max": 90
-   },
-   "sun_min": {
-    "group": "sun",
-    "unit": "W/m²",
-    "min": 0,
-    "max": 2000
-   },
-   "sun_light_min": {
-    "group": "sun",
-    "unit": "W/m²",
-    "min": 0,
-    "max": 2000
-   },
-   "t_max_min": {
-    "group": "sun",
-    "unit": "°C",
-    "min": -50,
-    "max": 60
-   },
-   "t_room_min": {
-    "group": "sun",
-    "unit": "°C",
-    "min": -50,
-    "max": 60
-   },
-   "sunlit_min": {
-    "group": "sun",
-    "min": 0,
-    "max": 1
-   },
-   "t_on_min": {
-    "group": "sun",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_off_min": {
-    "group": "sun",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "pos_shade": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "tilt_track": {
-    "group": "slats"
-   },
-   "tilt_shade": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "tilt_light": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "slat_ratio": {
-    "group": "slats",
-    "min": 0.1,
-    "max": 3
-   },
-   "slat_deg_closed": {
-    "group": "slats",
-    "unit": "°",
-    "min": -90,
-    "max": 90
-   },
-   "slat_deg_open": {
-    "group": "slats",
-    "unit": "°",
-    "min": -90,
-    "max": 90
-   },
-   "tilt_margin": {
-    "group": "slats",
-    "unit": "°",
-    "min": 0,
-    "max": 45
-   },
-   "tilt_min": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "tilt_max": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "tilt_step": {
-    "group": "slats",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "t_tilt_min": {
-    "group": "slats",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_heat_min": {
-    "group": "heat",
-    "unit": "°C",
-    "min": 0,
-    "max": 60
-   },
-   "tilt_heat": {
-    "group": "heat",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-   },
-   "heat_gain": {
-    "group": "heat",
-    "min": 0,
-    "max": 1
-   },
-   "t_heating_min": {
-    "group": "heat",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "wind_max_present": {
-    "group": "wind",
-    "unit": "km/h",
-    "min": 0,
-    "max": 300
-   },
-   "wind_max_absent": {
-    "group": "wind",
-    "unit": "km/h",
-    "min": 0,
-    "max": 300
-   },
-   "t_wind_presence_min": {
-    "group": "wind",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_wind_min": {
-    "group": "wind",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_wind_fail_min": {
-    "group": "wind",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_door_min": {
-    "group": "presence",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_release_min": {
-    "group": "presence",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
-   },
-   "t_away_min": {
-    "group": "presence",
-    "unit": "min",
-    "min": 0,
-    "max": 1440
+   "load": {
+    "groups": [
+     "timing"
+    ],
+    "fields": {
+     "on_delay_s": {
+      "default": 60.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "off_delay_s": {
+      "default": 60.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 3600
+     },
+     "min_on_s": {
+      "default": 300.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 86400
+     },
+     "min_off_s": {
+      "default": 300.0,
+      "group": "timing",
+      "unit": "s",
+      "min": 0,
+      "max": 86400
+     },
+     "hyst_w": {
+      "default": 100.0,
+      "group": "timing",
+      "unit": "W",
+      "min": 0,
+      "max": 10000
+     },
+     "measured": {
+      "default": false,
+      "group": "timing"
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "Load",
+     "text": "Timing of the surplus loads (LOAD_SWITCH): delays, minimum times and hysteresis; one Settings block can feed all loads of a chain.",
+     "groups": {
+      "timing": "Timing"
+     },
+     "presets": {},
+     "fields": {
+      "on_delay_s": "The budget must cover the load this long before it switches on (s)",
+      "off_delay_s": "The budget must be short this long before the load switches off (s)",
+      "min_on_s": "Minimum on time (s); EN false still switches off at once",
+      "min_off_s": "Minimum off time (s), also for FORCE",
+      "hyst_w": "Shortfall tolerated while on (W)",
+      "measured": "Use the measured power P_ACT for REST and P_ON while on"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Verbraucher",
+      "text": "Zeitverhalten der Überschuss-Verbraucher (LOAD_SWITCH): Verzögerungen, Mindestzeiten und Hysterese; ein Einstellungs-Baustein kann alle Verbraucher einer Kette versorgen.",
+      "groups": {
+       "timing": "Zeitverhalten"
+      },
+      "presets": {},
+      "fields": {
+       "on_delay_s": "Das Budget muss den Verbraucher so lange decken, bevor er einschaltet (s)",
+       "off_delay_s": "Das Budget muss so lange zu knapp sein, bevor der Verbraucher ausschaltet (s)",
+       "min_on_s": "Mindest-Einschaltdauer (s); EN false schaltet trotzdem sofort aus",
+       "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
+       "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
+       "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen"
+      }
+     }
+    }
    }
-  },
-  "bundles": {
-   "out": [
-    "OUT"
-   ]
   }
  },
  {

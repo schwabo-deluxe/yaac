@@ -26,7 +26,7 @@ from ..blocks.base import get_block_class
 from ..blocks.inout import _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn, RefOut
-from .graph import BlockSpec, Plan, ValidationError, WireSpec, validate
+from .graph import BlockSpec, Plan, ValidationError, WireSpec, migrate_blocks, validate
 from .types import PortType
 
 #: type prefix of an instance block: ``USER:<type id>``
@@ -61,7 +61,7 @@ class TypeDef:
             body = Plan.from_dict(
                 {
                     "id": str(data["id"]),
-                    "blocks": data.get("blocks", []),
+                    "blocks": migrate_blocks(data.get("blocks", [])),
                     "wires": data.get("wires", []),
                 }
             )

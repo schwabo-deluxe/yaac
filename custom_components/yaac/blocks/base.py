@@ -32,6 +32,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "code": "#455a64",
     "random": "#8bc34a",
     "net": "#009688",
+    "energy": "#c0ca33",
 }
 
 # Metadata shared by ports/params of the same name; ``Block.meta`` overrides per class.
@@ -124,10 +125,26 @@ class Block:
         scheduler: Callable[[float], None] | None = None,
     ) -> None:
         self.id = block_id
-        self.p: dict[str, Any] = {**self.params, **(params or {})}
+        self.p: dict[str, Any] = {**type(self).params_for(params or {}), **(params or {})}
         self.in_ports = type(self).input_ports(self.p)
         self.out_ports = type(self).output_ports(self.p)
         self._scheduler = scheduler
+
+    @classmethod
+    def params_for(cls, params: dict[str, Any]) -> dict[str, Any]:
+        """The params (with defaults) an instance with these params has; default ``params``
+        (the Settings block: those of its kind)."""
+        return cls.params
+
+    @classmethod
+    def meta_for(cls, params: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """Param metadata of an instance with these params (options are checked); default
+        ``meta``."""
+        return cls.meta
+
+    def update_params(self, params: dict[str, Any]) -> None:
+        """Take changed params of the plan in place (the runtime keeps the state)."""
+        self.p = {**type(self).params_for(params), **params}
 
     @classmethod
     def input_count(cls, params: dict[str, Any]) -> int:

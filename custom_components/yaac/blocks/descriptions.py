@@ -224,47 +224,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "windows": "Windows, numbered 1, 2, … in this order (the blinds' `window` input): name, win_x (left glass edge), win_w (glass width), win_bottom, win_top (m)",
         },
     },
-    "BLIND_CFG": {
-        "title": "Blind settings",
-        "text": "The settings of the blind template as one DATA value: wire OUT to the `cfg` input of every blind that shares them (a facade or a room). Every setting has its default; the properties show them in groups (Sun, Position and slats, Heat and winter, Wind, Presence, door and manual) and mark what deviates, the plan stores only that. A preset sets the slat geometry of a blind type; values set here win over it. One blind can differ through its own `override` input (DATA with the same keys, e.g. `pos_shade: 20`): override > these settings > the template's defaults. OUT is flat: all keys at the top level.",
+    "CFG": {
+        "title": "Settings",
+        "text": "Settings of one kind as one DATA value: `kind` selects the schema (Blind, Power balance, Load …), every setting has its default and the properties show them in groups, mark what deviates and store only that. A preset (where the kind has some) sets a group of values at once; values set here win over it. OUT is flat and holds the effective value of every setting of the kind. Wire it to the `cfg` input of the blinds (blind template) or to the `CFG` input of energy blocks; there a value set on the block itself wins over the Settings block, and the defaults fill what is missing. One Settings block can feed many blocks (a facade, all loads).",
         "ports": {
-            "preset": "Blind type: sets the slat geometry and tilt scale (slat_ratio, slat_deg_closed, slat_deg_open, tilt_min, tilt_max, tilt_step; one-way also the slat positions in %); every value can still be set on its own; empty = the defaults",
-            "facade_az": "The facade faces azimuth (°), e.g. 180 = south; only used when the facade input has no facade_az",
-            "az_from": "Sun on the facade from azimuth (°); empty = facade azimuth − 90°",
-            "az_to": "Sun on the facade up to azimuth (°); empty = facade azimuth + 90°",
-            "elev_min": "Minimum sun elevation (°)",
-            "sun_min": "Shade from a radiation of (W/m²)",
-            "sun_light_min": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off",
-            "t_max_min": "Shade from a highest temperature of the next hours of (°C)",
-            "t_room_min": "… or from a room temperature of (°C)",
-            "sunlit_min": "With a facade window: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore",
-            "t_on_min": "Conditions met this long → down (min)",
-            "t_off_min": "Conditions gone this long → up (min)",
-            "pos_shade": "Position while shading (%)",
-            "tilt_track": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)",
-            "tilt_shade": "Slats while shading when tilt_track is off (%)",
-            "tilt_light": "Light shading: slats this much more open (%)",
-            "slat_ratio": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9",
-            "slat_deg_closed": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)",
-            "slat_deg_open": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0",
-            "tilt_margin": "Slats this much more closed than the cut-off angle (°)",
-            "tilt_min": "Slats following the sun: at least (%)",
-            "tilt_max": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %",
-            "tilt_step": "Slats move only for a change of at least (%)",
-            "t_tilt_min": "… and at most every (min)",
-            "t_heat_min": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off",
-            "tilt_heat": "Heat mode without direct sun on the glass: slats (%)",
-            "heat_gain": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off",
-            "t_heating_min": "Winter mode: heating counts as active this long after it was last on (min)",
-            "wind_max_present": "Wind guard from gusts of (km/h) while somebody is in the room",
-            "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
-            "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
-            "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
-            "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
-            "t_door_min": "Door: stays up this long afterwards (min)",
-            "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
-            "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
-            "OUT": "All settings as one flat DATA value {key: value} (the cfg input of the blinds)",
+            "kind": "Kind of settings (schema): which settings this block has and which blocks read them",
+            "preset": "Preset of the kind (e.g. the blind type): sets a group of values; every value can still be set on its own; empty = the defaults",
+            "OUT": "All settings of the kind as one flat DATA value {key: value} (effective values)",
         },
     },
     "PACK": {
@@ -1111,6 +1077,96 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
 }
 
+
+#: texts of the Settings block kinds (``cfg_schemas``): title, text, group titles, preset
+#: titles (``preset`` = label of the preset choice) and one text per field
+CFG_TEXTS: dict[str, dict[str, Any]] = {
+    "blind": {
+        "title": "Blind",
+        "text": "The settings of the blind template: wire OUT to the `cfg` input of every blind that shares them (a facade or a room). A blind's `override` input (DATA with the same keys, e.g. `pos_shade: 20`) wins: override > these settings > the template's defaults.",
+        "groups": {
+            "sun": "Sun: when to shade",
+            "slats": "Position and slats: how to shade",
+            "heat": "Heat and winter",
+            "wind": "Wind",
+            "presence": "Presence, door and manual",
+        },
+        "presets": {
+            "": "None (defaults)",
+            "two_way_80": "Two-way slats 80 mm (closed at 0 % and 100 %)",
+            "one_way_80": "One-way slats 80 mm (closed at 0 %)",
+        },
+        "preset": "Blind type (preset)",
+        "fields": {
+            "facade_az": "The facade faces azimuth (°), e.g. 180 = south; only used when the facade input has no facade_az",
+            "az_from": "Sun on the facade from azimuth (°); empty = facade azimuth − 90°",
+            "az_to": "Sun on the facade up to azimuth (°); empty = facade azimuth + 90°",
+            "elev_min": "Minimum sun elevation (°)",
+            "sun_min": "Shade from a radiation of (W/m²)",
+            "sun_light_min": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off",
+            "t_max_min": "Shade from a highest temperature of the next hours of (°C)",
+            "t_room_min": "… or from a room temperature of (°C)",
+            "sunlit_min": "With a facade window: shade only when direct sun reaches this share of the glass (0–1); 0 = ignore",
+            "t_on_min": "Conditions met this long → down (min)",
+            "t_off_min": "Conditions gone this long → up (min)",
+            "pos_shade": "Position while shading (%)",
+            "tilt_track": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)",
+            "tilt_shade": "Slats while shading when tilt_track is off (%)",
+            "tilt_light": "Light shading: slats this much more open (%)",
+            "slat_ratio": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9",
+            "slat_deg_closed": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)",
+            "slat_deg_open": "Slat angle at 100 % (°): −80 = closed the other way (0 % and 100 % closed, 50 % horizontal); for slats that only go from closed (0 %) to open (100 %): 0",
+            "tilt_margin": "Slats this much more closed than the cut-off angle (°)",
+            "tilt_min": "Slats following the sun: at least (%)",
+            "tilt_max": "Most open slats (%): 50 = horizontal when 0 % and 100 % are closed; 100 for slats closed only at 0 %",
+            "tilt_step": "Slats move only for a change of at least (%)",
+            "t_tilt_min": "… and at most every (min)",
+            "t_heat_min": "Heat mode from a highest or room temperature of (°C): sun on the facade → down even without direct sun on the glass, slats at tilt_heat; 0 = off",
+            "tilt_heat": "Heat mode without direct sun on the glass: slats (%)",
+            "heat_gain": "Winter mode: while heating, the shading slats open by this share of the way to tilt_max (solar heat gain); 0 = off",
+            "t_heating_min": "Winter mode: heating counts as active this long after it was last on (min)",
+            "wind_max_present": "Wind guard from gusts of (km/h) while somebody is in the room",
+            "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
+            "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
+            "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
+            "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
+            "t_door_min": "Door: stays up this long afterwards (min)",
+            "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
+            "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
+        },
+    },
+    "power_balance": {
+        "title": "Power balance",
+        "text": "Tuning of the Power balance block (POWER_BALANCE): averaging, meter direction, rounding, export/import thresholds and how a battery counts.",
+        "groups": {"measure": "Measurement", "battery": "Battery"},
+        "presets": {},
+        "fields": {
+            "avg_s": "Moving-average window (s) over the surplus; 0 = none",
+            "invert": "The meter counts export positive (current transformer the other way round)",
+            "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
+            "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
+            "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+            "bat_invert": "The battery sensor counts discharging positive",
+            "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
+            "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
+        },
+    },
+    "load": {
+        "title": "Load",
+        "text": "Timing of the surplus loads (LOAD_SWITCH): delays, minimum times and hysteresis; one Settings block can feed all loads of a chain.",
+        "groups": {"timing": "Timing"},
+        "presets": {},
+        "fields": {
+            "on_delay_s": "The budget must cover the load this long before it switches on (s)",
+            "off_delay_s": "The budget must be short this long before the load switches off (s)",
+            "min_on_s": "Minimum on time (s); EN false still switches off at once",
+            "min_off_s": "Minimum off time (s), also for FORCE",
+            "hyst_w": "Shortfall tolerated while on (W)",
+            "measured": "Use the measured power P_ACT for REST and P_ON while on",
+        },
+    },
+}
+
 _TABLES = {
     "en": (DESCRIPTIONS, COMMON_PORTS),
     "de": (descriptions_de.DESCRIPTIONS, descriptions_de.COMMON_PORTS),
@@ -1123,3 +1179,9 @@ def describe(type_name: str, names: list[str], lang: str = "en") -> tuple[str, s
     d = descriptions.get(type_name, {})
     ports = {n: d.get("ports", {}).get(n) or common.get(n, "") for n in names}
     return d.get("title", ""), d.get("text", ""), {k: v for k, v in ports.items() if v}
+
+
+def cfg_texts(kind: str, lang: str = "en") -> dict[str, Any]:
+    """Texts of a Settings block kind in ``lang`` (title, text, groups, presets, fields)."""
+    table = descriptions_de.CFG_TEXTS if lang == "de" else CFG_TEXTS
+    return dict(table.get(kind, {}))

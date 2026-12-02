@@ -790,3 +790,34 @@ async def test_load_sensor_is_disabled_for_new_installations(hass: HomeAssistant
     assert ent is not None and ent.unique_id == f"{entry.entry_id}_load"
     assert ent.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert hass.states.get("sensor.yaac_compute_load") is None
+
+
+async def test_stored_plan_with_blind_cfg_is_migrated(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    """A plan stored before format 4 with the former BLIND_CFG block loads, runs and reports v4."""
+    hass_storage["yaac.plans"] = {
+        "version": 1,
+        "key": "yaac.plans",
+        "data": {
+            "plans": [
+                {
+                    "id": "blind",
+                    "version": 3,
+                    "enabled": True,
+                    "blocks": [
+                        {"id": "cfg", "type": "BLIND_CFG", "params": {"preset": "one_way_80"}}
+                    ],
+                    "wires": [],
+                }
+            ]
+        },
+    }
+    await _setup(hass)
+    state = _mgr(hass).get("blind")
+    assert state.status == "running", state.error
+    assert state.data["version"] == 4
+    assert state.data["blocks"][0]["type"] == "CFG"
+    assert state.data["blocks"][0]["params"] == {"kind": "blind", "preset": "one_way_80"}
+    out = state.runtime.get_output("cfg")
+    assert out["tilt_max"] == 100.0 and out["slat_deg_open"] == 0.0

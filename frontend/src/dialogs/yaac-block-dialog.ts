@@ -77,7 +77,7 @@ import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
 import "../widgets/yaac-facade-view";
-import { BLIND_CFG, baseValue, cfgGroups, deviation, GROUP_TITLES, groupDeviations, PRESET, PRESET_TITLES, type Deviation } from "../model/blind-cfg";
+import { baseValue, CFG, cfgEntry, cfgGroups, deviation, groupDeviations, KIND, kindTitle, PRESET, presetTitle, schemaOf, type Deviation } from "../model/cfg";
 import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowLabel, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
@@ -160,7 +160,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private help = false;
   /** FACADE: window cells while they are typed (``<row>:<key>`` -> text). */
   @state() private winDraft: Record<string, string> = {};
-  /** Long descriptions (FACADE, BLIND_CFG) start as two lines; a click shows them whole. */
+  /** Long descriptions (FACADE, CFG) start as two lines; a click shows them whole. */
   @state() private descOpen = false;
   private fields: ParamField[] = [];
 
@@ -170,16 +170,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     super.connectedCallback();
     this.fields = paramFields(this.entry, this.block.params);
     const p = this.block.params;
-    const raw: Record<string, string | boolean> = {};
-    for (const f of this.fields) {
-      const has = Object.prototype.hasOwnProperty.call(p, f.key);
-      const v = has ? p[f.key] : f.default;
-      if (f.kind === "bool") raw[f.key] = !!v;
-      else if (f.kind === "json") raw[f.key] = has ? dataText(v) : "";
-      else if (f.kind === "optional") raw[f.key] = v === null || v === undefined ? "" : f.type === "BOOL" ? String(!!v) : formatValue(v);
-      else if (f.kind === "number") raw[f.key] = has ? formatValue(v) : "";
-      else raw[f.key] = String(v ?? "");
-    }
+    const raw = this.rawFrom(p);
     this.raw = raw;
     const json = this.fields.filter((f) => f.kind === "json" && Object.prototype.hasOwnProperty.call(p, f.key));
     if (this.fields.some((f) => f.kind === "json"))
@@ -212,6 +203,21 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.addEventListener("keydown", this.onKey);
   }
 
+  /** Dialog texts of the param fields for stored params (missing ones show the default). */
+  private rawFrom(p: Record<string, Value>): Record<string, string | boolean> {
+    const raw: Record<string, string | boolean> = {};
+    for (const f of this.fields) {
+      const has = Object.prototype.hasOwnProperty.call(p, f.key);
+      const v = has ? p[f.key] : f.default;
+      if (f.kind === "bool") raw[f.key] = !!v;
+      else if (f.kind === "json") raw[f.key] = has ? dataText(v) : "";
+      else if (f.kind === "optional") raw[f.key] = v === null || v === undefined ? "" : f.type === "BOOL" ? String(!!v) : formatValue(v);
+      else if (f.kind === "number") raw[f.key] = has ? formatValue(v) : "";
+      else raw[f.key] = String(v ?? "");
+    }
+    return raw;
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this.onKey);
@@ -233,7 +239,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   /** Fields shown now: for code blocks the constants of the edited inputs. */
   private currentFields(): ParamField[] {
-    if (this.entry.type === BLIND_CFG) {
+    if (this.entry.type === CFG) {
       // a setting left empty takes the preset's value: typing exactly that stores nothing
       const preset = String(this.raw[PRESET] ?? "");
       return this.fields.map((f) => (f.meta.group ? { ...f, default: baseValue(this.entry, preset, f.key) } : f));
@@ -683,27 +689,48 @@ export class YaacBlockDialog extends YaacDialogBase {
       </div>`;
   }
 
-  // -- Blind settings ------------------------------------------------------------------
+  // -- Settings block -------------------------------------------------------------------
 
-  /** BLIND_CFG: the preset, then one collapsible group per topic with its deviations marked. */
-  private renderBlindCfg(err: Map<string, string | undefined>) {
+  /** Settings block: another kind has other settings; values of the old kind are dropped. */
+  private changeKind(kind: string): void {
+    if (kind === this.raw[KIND]) return;
+    this.entry = cfgEntry(this.entry, { [KIND]: kind });
+    this.fields = paramFields(this.entry, { [KIND]: kind });
+    this.raw = this.rawFrom({ [KIND]: kind });
+  }
+
+  /** Settings block: kind, preset (if the kind has some), then one collapsible group per topic
+   * with its deviations marked. */
+  private renderCfg(err: Map<string, string | undefined>) {
     const e = this.entry;
     const params = this.currentParams();
     const preset = String(this.raw[PRESET] ?? "");
+    const kind = String(this.raw[KIND] ?? "");
     const fields = new Map(this.currentFields().map((f) => [f.key, f]));
-    const options = e.meta[PRESET]?.options ?? [""];
+    const kinds = e.meta[KIND]?.options ?? [];
+    const presets = e.meta[PRESET]?.options ?? [""];
+    const schema = schemaOf(e, { [KIND]: kind });
     return html`<h3>${t("Settings")}</h3>
       <div class="cfg-preset">
-        <label for="cfg-preset">${t("Blind type (preset)")}</label>
-        <select id="cfg-preset" @change=${(ev: Event) => this.set(PRESET, (ev.target as HTMLSelectElement).value)}>
-          ${options.map((o) => html`<option value=${o} ?selected=${o === preset}>${PRESET_TITLES[o]?.() ?? o}</option>`)}
+        <label for="cfg-kind">${t("Kind")}</label>
+        <select id="cfg-kind" class=${err.get(KIND) ? "bad" : ""} @change=${(ev: Event) => this.changeKind((ev.target as HTMLSelectElement).value)}>
+          ${(kinds.includes(kind) ? kinds : [...kinds, kind]).map((o) => html`<option value=${o} ?selected=${o === kind}>${kindTitle(e, o)}</option>`)}
         </select>
       </div>
-      <div class="help">${t("Empty fields use the value shown in grey: the preset's, else the default. Only deviations are stored; a blind's override input wins over these settings.")}</div>
-      ${cfgGroups(e).map(({ group, keys }) => {
+      ${schema ? html`<div class="help">${schema.texts.text}</div>` : html`<div class="err">${t("Unknown kind {kind}", { kind })}</div>`}
+      ${presets.length > 1
+        ? html`<div class="cfg-preset">
+            <label for="cfg-preset">${schema?.texts.preset || t("Preset")}</label>
+            <select id="cfg-preset" @change=${(ev: Event) => this.set(PRESET, (ev.target as HTMLSelectElement).value)}>
+              ${presets.map((o) => html`<option value=${o} ?selected=${o === preset}>${presetTitle(e, o)}</option>`)}
+            </select>
+          </div>`
+        : nothing}
+      <div class="help">${t("Empty fields use the value shown in grey: the preset's, else the default. Only deviations are stored; a value set on the reading block (a blind's override input, an energy block's own setting) wins over these settings.")}</div>
+      ${cfgGroups(e).map(({ title, keys }) => {
         const dev = groupDeviations(e, params, keys);
         return html`<details class="grp cfg-group" ?open=${keys.some((k) => err.get(k))}>
-          <summary>${GROUP_TITLES[group]()}${dev.length ? html`<span class="dev-badge">${t("{n} changed", { n: dev.length })}</span>` : nothing}
+          <summary>${title}${dev.length ? html`<span class="dev-badge">${t("{n} changed", { n: dev.length })}</span>` : nothing}
             <span class="sum">${dev.join(", ")}</span></summary>
           <div class="cfg-grid">${keys.map((k) => this.renderCfgField(fields.get(k)!, err.get(k), deviation(e, params, k)))}</div>
         </details>`;
@@ -743,7 +770,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE || e.type === BLIND_CFG || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -753,7 +780,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.ghostButton()}</header>
         ${this.help ? this.renderHelp() : html`<div class="body">
           ${e.desc
-            ? (e.type === FACADE || e.type === BLIND_CFG) && !this.descOpen
+            ? (e.type === FACADE || e.type === CFG) && !this.descOpen
               ? html`<p class="desc clamp" title=${t("Show the whole description")} @click=${() => (this.descOpen = true)}>${e.desc}</p>`
               : html`<p class="desc">${e.desc}</p>`
             : nothing}
@@ -764,9 +791,9 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
-          ${params.length && e.type !== FACADE && e.type !== BLIND_CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
-          ${e.type === BLIND_CFG ? this.renderBlindCfg(err) : nothing}
+          ${e.type === CFG ? this.renderCfg(err) : nothing}
           ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}
           ${inputs.length && !mixSpec(e.type) ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}

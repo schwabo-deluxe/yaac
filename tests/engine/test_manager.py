@@ -395,7 +395,7 @@ def test_attribute_input() -> None:
 
 
 def test_migrate_and_catalog_meta() -> None:
-    assert migrate({"id": "a"})["version"] == 3
+    assert migrate({"id": "a"})["version"] == 4
     entry = next(c for c in catalog() if c["type"] == "TON")
     assert (entry["category"], entry["symbol"], entry["color"]) == ("timer", "TON", "#e91e63")
     assert entry["meta"]["PT"]["unit"] == "s"

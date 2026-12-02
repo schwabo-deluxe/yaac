@@ -4,6 +4,7 @@
  */
 
 import { PACK, packEntry } from "./bundle";
+import { CFG, cfgEntry } from "./cfg";
 import type { BlockData, CatalogEntry, CodeInfo, PortType, Value } from "./types";
 
 export type Side = "in" | "out";
@@ -103,6 +104,7 @@ export function entryOf(catalog: ReadonlyMap<string, CatalogEntry>, b: Pick<Bloc
   if (!b) return undefined;
   const e = catalog.get(b.type);
   if (e?.type === PACK) return packEntry(e, b.params);
+  if (e?.type === CFG) return cfgEntry(e, b.params);
   if (e?.optional_outputs) return optionalEntry(e, b.params);
   return e?.code ? codeEntry(e, b.params) : e;
 }

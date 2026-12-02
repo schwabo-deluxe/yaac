@@ -6,7 +6,7 @@
  * A Vitest test checks that every ``t("…")`` literal in ``src/`` has a German entry.
  */
 
-import type { BlockData, CatalogEntry, SnippetData, Value } from "./model/types";
+import type { BlockData, CatalogEntry, CfgSchema, CfgTexts, SnippetData, Value } from "./model/types";
 import { DE } from "./i18n-de";
 
 export type Lang = "en" | "de";
@@ -102,8 +102,29 @@ export function localizeCatalog(entries: CatalogEntry[], l: Lang = current): Cat
       desc: tr?.desc || en.desc,
       port_desc: { ...en.port_desc, ...(tr?.port_desc ?? {}) },
       i18n: { ...e.i18n, en },
+      ...(e.schemas ? { schemas: localizeSchemas(e.schemas, l) } : {}),
     };
   });
+}
+
+/** Settings block kinds: texts in ``l`` (missing ones in English); ``i18n.en`` keeps the original. */
+function localizeSchemas(schemas: Record<string, CfgSchema>, l: Lang): Record<string, CfgSchema> {
+  return Object.fromEntries(
+    Object.entries(schemas).map(([kind, s]) => {
+      const en = s.i18n?.en ?? s.texts;
+      const tr = l === "en" ? undefined : s.i18n?.[l];
+      const texts: CfgTexts = tr
+        ? {
+            ...en,
+            ...tr,
+            groups: { ...en.groups, ...tr.groups },
+            presets: { ...en.presets, ...tr.presets },
+            fields: { ...en.fields, ...tr.fields },
+          }
+        : en;
+      return [kind, { ...s, texts, i18n: { ...s.i18n, en } }];
+    }),
+  );
 }
 
 const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [

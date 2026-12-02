@@ -191,7 +191,7 @@ def test_variadic_inputs_validated() -> None:
         "wires": [{"from": ["c", "OUT"], "to": ["a", "IN3"]}],
     }
     data = migrate(v1)
-    assert data["version"] == 3
+    assert data["version"] == 4
     assert [b.get("params") for b in data["blocks"]] == [
         {"n_inputs": 3},
         {"IN4": True, "n_inputs": 4},
@@ -213,7 +213,7 @@ def test_migrate_v3_ramp_rates_become_step_per_time() -> None:
             "wires": [{"from": ["c", "OUT"], "to": ["r", "RATE_UP"]}],
         }
     )
-    assert data["version"] == 3
+    assert data["version"] == 4
     assert data["blocks"][1]["params"] == {"UP": 2, "DOWN": 5}
     assert data["wires"][0]["to"] == ["r", "UP"]
 

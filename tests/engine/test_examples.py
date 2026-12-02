@@ -35,7 +35,7 @@ def test_example_is_valid_and_explained(path: Path) -> None:
             continue
         cls = get_block_class(b["type"])
         assert cls is not None
-        known = set(cls.input_ports(b.get("params", {}))) | set(cls.params)
+        known = set(cls.input_ports(b.get("params", {}))) | set(cls.params_for(b.get("params", {})))
         if cls.variadic:
             known.add(N_INPUTS)
         assert set(b.get("params", {})) <= known, (b["id"], set(b["params"]) - known)

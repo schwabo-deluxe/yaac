@@ -1,4 +1,4 @@
-"""Blind settings (BLIND_CFG), the Bundle block (PACK) and how the blind template uses them:
+"""Blind settings (Settings block CFG, kind blind; was BLIND_CFG), the Bundle block (PACK) and how the blind template uses them:
 defaults, presets, override > cfg > default, the derived sun range, the reason output why."""
 
 from __future__ import annotations
@@ -10,8 +10,7 @@ from typing import Any
 import pytest
 
 from custom_components.yaac.blocks import get_block_class
-from custom_components.yaac.blocks.blind_cfg import DEFAULTS, GROUPS, PRESETS, SETTINGS
-from custom_components.yaac.blocks.descriptions import describe
+from custom_components.yaac.blocks.cfg_schemas import BLIND, defaults
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.runtime import Runtime
 from custom_components.yaac.engine.types import CodePolicy
@@ -28,28 +27,73 @@ from .test_builtin_snippets import (
     run_blind,
 )
 
-# --- BLIND_CFG -------------------------------------------------------------------------
+DEFAULTS = defaults("blind")
+GROUPS = BLIND.groups
+PRESETS = BLIND.presets
+SETTINGS = {k: (f.group,) for k, f in BLIND.fields.items()}
+
+# --- Settings block, kind blind (was BLIND_CFG) ------------------------------------------
+
+#: the output of the old BLIND_CFG block with its defaults (kept as a literal: the Settings
+#: block of kind blind must give exactly this)
+OLD_DEFAULTS: dict[str, Any] = {
+    "facade_az": 180.0, "az_from": None, "az_to": None, "elev_min": 15.0, "sun_min": 250.0,
+    "sun_light_min": 0.0, "t_max_min": 25.0, "t_room_min": 24.0, "sunlit_min": 0.1,
+    "t_on_min": 10.0, "t_off_min": 30.0, "pos_shade": 0.0, "tilt_track": True,
+    "tilt_shade": 25.0, "tilt_light": 25.0, "slat_ratio": 0.9, "slat_deg_closed": 80.0,
+    "slat_deg_open": -80.0, "tilt_margin": 5.0, "tilt_min": 0.0, "tilt_max": 50.0,
+    "tilt_step": 10.0, "t_tilt_min": 10.0, "t_heat_min": 0.0, "tilt_heat": 30.0,
+    "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
+    "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0, "t_door_min": 5.0,
+    "t_release_min": 60.0,
+    "t_away_min": 5.0,
+}  # fmt: skip
+
+#: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)
+OLD_MATRIX: list[tuple[dict[str, Any], dict[str, Any]]] = [
+    ({}, {}),
+    (
+        {"preset": "one_way_80", "tilt_max": 90, "elev_min": 10},
+        {"slat_deg_open": 0.0, "tilt_max": 90.0, "tilt_step": 20.0, "tilt_shade": 50.0,
+         "tilt_light": 50.0, "tilt_heat": 60.0, "elev_min": 10.0},
+    ),
+    ({"preset": "two_way_80", "az_from": 100}, {"az_from": 100.0}),
+    (
+        {"az_from": 126, "az_to": 306, "facade_az": 216, "tilt_track": False, "sun_min": 300},
+        {"az_from": 126.0, "az_to": 306.0, "facade_az": 216.0, "tilt_track": False,
+         "sun_min": 300.0},
+    ),
+    ({"heat_gain": 0, "t_on_min": 5.5, "az_to": None}, {"heat_gain": 0.0, "t_on_min": 5.5}),
+    ({"t_wind_fail_min": 0, "t_wind_min": 15}, {"t_wind_fail_min": 0.0, "t_wind_min": 15.0}),
+]  # fmt: skip
 
 
-def test_blind_cfg_outputs_all_defaults() -> None:
-    rig = Rig(plan([("c", "BLIND_CFG")], []))
-    assert rig.out("c") == DEFAULTS
+def test_cfg_blind_outputs_all_defaults() -> None:
+    rig = Rig(plan([("c", "CFG", {"kind": "blind"})], []))
+    assert rig.out("c") == DEFAULTS == OLD_DEFAULTS
     assert DEFAULTS["az_from"] is None and DEFAULTS["tilt_track"] is True
     rig.clock.advance(3600)  # pure, no wake-ups
     assert rig.out("c") == DEFAULTS
+    assert Rig(plan([("c", "CFG")], [])).out("c") == DEFAULTS  # kind blind is the default
 
 
-def test_blind_cfg_preset_and_explicit_values() -> None:
+@pytest.mark.parametrize(("params", "deviations"), OLD_MATRIX)
+def test_cfg_blind_equals_the_old_block(params: dict[str, Any], deviations: dict[str, Any]) -> None:
+    """The Settings block of kind blind gives exactly what BLIND_CFG gave (old literals)."""
+    out = Rig(plan([("c", "CFG", {"kind": "blind", **params})], [])).out("c")
+    assert out == {**OLD_DEFAULTS, **deviations}
+    assert list(out) == list(OLD_DEFAULTS)  # same key order: byte-identical JSON
+
+
+def test_cfg_blind_preset_and_explicit_values() -> None:
     """default < preset < explicit param; flat keys, all settings."""
-    rig = Rig(
-        plan([("c", "BLIND_CFG", {"preset": "one_way_80", "tilt_max": 90, "elev_min": 10})], [])
-    )
+    rig = Rig(plan([("c", "CFG", {"preset": "one_way_80", "tilt_max": 90, "elev_min": 10})], []))
     out = rig.out("c")
     assert isinstance(out, dict) and set(out) == set(SETTINGS)
     assert out["slat_deg_open"] == 0.0 and out["tilt_step"] == 20.0  # preset
     assert out["tilt_max"] == 90.0 and out["elev_min"] == 10.0  # explicit wins
     assert out["sun_min"] == DEFAULTS["sun_min"]  # default
-    rig = Rig(plan([("c", "BLIND_CFG", {"preset": "two_way_80", "az_from": 100})], []))
+    rig = Rig(plan([("c", "CFG", {"preset": "two_way_80", "az_from": 100})], []))
     out = rig.out("c")
     assert isinstance(out, dict)
     assert {k: out[k] for k in PRESETS["two_way_80"]} == PRESETS["two_way_80"]
@@ -66,37 +110,43 @@ def test_blind_cfg_preset_and_explicit_values() -> None:
         ({"facade_az": None}, "facade_az"),
     ],
 )
-def test_blind_cfg_check_params(params: dict[str, Any], problem: str) -> None:
-    cls = get_block_class("BLIND_CFG")
+def test_cfg_blind_check_params(params: dict[str, Any], problem: str) -> None:
+    cls = get_block_class("CFG")
     assert cls is not None
-    problems = cls.check_params({**cls.params, **params})
+    problems = cls.check_params({**cls.params_for({}), **params})
     assert any(p.startswith(problem) for p in problems), problems
 
 
-def test_blind_cfg_check_params_fine() -> None:
-    cls = get_block_class("BLIND_CFG")
+def test_cfg_blind_check_params_fine() -> None:
+    cls = get_block_class("CFG")
     assert cls is not None
-    assert cls.check_params({**cls.params}) == []
+    assert cls.check_params({**cls.params_for({})}) == []
     assert (
-        cls.check_params({**cls.params, "preset": "one_way_80", "az_from": 300, "az_to": None})
+        cls.check_params(
+            {**cls.params_for({}), "preset": "one_way_80", "az_from": 300, "az_to": None}
+        )
         == []
     )
 
 
-def test_blind_cfg_groups_and_catalog() -> None:
+def test_cfg_blind_groups_and_catalog() -> None:
     """Every setting has a known group, a unit/range in the catalog and texts in both
     languages."""
-    cls = get_block_class("BLIND_CFG")
+    cls = get_block_class("CFG")
     assert cls is not None
-    entry = cls.catalog()
-    assert {k: m["group"] for k, m in entry["meta"].items() if "group" in m} == {
+    schema = cls.catalog()["schemas"]["blind"]
+    assert {k: f["group"] for k, f in schema["fields"].items()} == {
         k: v[0] for k, v in SETTINGS.items()
     }
-    assert {v[0] for v in SETTINGS.values()} == set(GROUPS)
-    assert entry["meta"]["preset"]["options"] == ["", *PRESETS]
-    for lang in ("en", "de"):
-        _, text, ports = describe("BLIND_CFG", [*SETTINGS, "preset", "OUT"], lang)
-        assert text and set(ports) == {*SETTINGS, "preset", "OUT"}
+    assert {v[0] for v in SETTINGS.values()} == set(GROUPS) == set(schema["groups"])
+    assert list(schema["presets"]) == list(PRESETS)
+    meta = cls.meta_for({"kind": "blind"})
+    assert meta["preset"]["options"] == ["", *PRESETS]
+    for lang, texts in (("en", schema["texts"]), ("de", schema["i18n"]["de"])):
+        assert texts["title"] and texts["text"], lang
+        assert set(texts["fields"]) == set(SETTINGS), lang
+        assert set(texts["groups"]) == set(GROUPS), lang
+        assert set(texts["presets"]) == {"", *PRESETS}, lang
 
 
 # --- PACK ------------------------------------------------------------------------------
@@ -146,7 +196,7 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "DEFAULTS"
     )
     assert ast.literal_eval(node.value) == DEFAULTS
-    assert blocks["cfg"]["type"] == "BLIND_CFG" and blocks["cfg"]["params"] == {}
+    assert blocks["cfg"]["type"] == "CFG" and blocks["cfg"]["params"] == {"kind": "blind"}
     ports = blocks["blind"]["params"]["ports"]
     assert [p["name"] for p in ports["in"]] == [
         "env", "facade", "cfg", "door", "pos_now", "window", "override", "texts",
