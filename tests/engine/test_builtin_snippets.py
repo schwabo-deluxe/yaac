@@ -428,19 +428,28 @@ def test_light_sun_dim(berlin: None) -> None:
     assert writes[-1]["brightness_pct"] == 30 and writes[-1]["color_temp_kelvin"] == 2700
 
 
+# slats closed only at 0 % (0 % = 80°, 100 % = 0° = horizontal); the template default closes
+# both ways (100 % = -80°, most open = tilt_max 50 %)
+ONE_WAY = {"slat_deg_open": 0, "tilt_max": 100, "tilt_heat": 60, "tilt_shade": 50}
+
+
 def blind_runtime(
     clock: FakeClock,
     writes: dict[str, list[Any]],
     states: dict[str, Any] | None = None,
     balcony: dict[str, Any] | None = None,
+    scale: dict[str, Any] | None = ONE_WAY,
     **params: Any,
 ) -> Runtime:
-    """The blind template started (with retained ``states``, the block settings ``params``
-    and the values of the ``balcony`` data constant); OUT writes go to ``writes``."""
+    """The blind template started (with retained ``states``, the slat ``scale`` (None =
+    template default), the block settings ``params`` and the values of the ``balcony`` data
+    constant); OUT writes go to ``writes``."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
-    next(b for b in snip["blocks"] if b["id"] == "blind")["params"].update(params)
+    next(b for b in snip["blocks"] if b["id"] == "blind")["params"].update(
+        {**(scale or {}), **params}
+    )
     if balcony is not None:
         next(b for b in snip["blocks"] if b["id"] == "balcony")["params"]["value"] = balcony
     rt = Runtime(
@@ -611,13 +620,14 @@ BLIND_INPUTS = (("tmax", [30.0]), ("rad", [700.0]), ("troom", 22.0), ("door", Fa
                 ("pres", False), ("home", 1.0), ("gust", [10.0]), ("now", 100.0))  # fmt: skip
 
 
-def blind_blocks_sun(tilt: float, rt: Runtime, ratio: float = 0.9) -> bool:
-    """Whether slats at ``tilt`` % (template calibration: 0 % = 80°, 100 % = 0° = horizontal)
-    block direct sun on a south facade: a ray of profile angle p passes the gap between two
-    slats (width 1, spacing ``ratio``) unless ratio · cos p ≤ sin(angle + p)."""
+def blind_blocks_sun(tilt: float, rt: Runtime, ratio: float = 0.9, deg_pct: float = 0.8) -> bool:
+    """Whether slats at ``tilt`` % (0 % = 80°, ``deg_pct`` ° per %: 0.8 = 0° at 100 % (one
+    way), 1.6 = 0° at 50 % (template default)) block direct sun on a south facade: a ray of
+    profile angle p passes the gap between two slats (width 1, spacing ``ratio``) unless
+    ratio · cos p ≤ sin(angle + p)."""
     elev, az = rt.get_output("sun", "ELEV"), rt.get_output("sun", "AZ")
     p = math.atan(math.tan(math.radians(elev)) / math.cos(math.radians(az - 180)))
-    return ratio * math.cos(p) <= math.sin(math.radians(80 - 0.8 * tilt) + p) + 1e-9
+    return ratio * math.cos(p) <= math.sin(math.radians(80 - deg_pct * tilt) + p) + 1e-9
 
 
 def test_blind_auto_slats_follow_sun(berlin: None) -> None:
@@ -786,3 +796,55 @@ def test_blind_auto_geometry_shading_and_heat_mode(berlin: None) -> None:
     run_blind(rt, clock, writes, 15)
     assert rt.get_output("blind", "lit") > 0.5
     assert writes["out_pos"] == [0.0] and 30 <= writes["out_tilt"][-1] <= 55
+
+
+def test_blind_auto_winter_mode(berlin: None) -> None:
+    """Winter mode (template slat scale: 0 % and 100 % closed, 50 % horizontal = tilt_max):
+    while the heating is on (and t_heating_min after it) the shading slats open by heat_gain
+    of the way to tilt_max (solar heat gain), never past it; heat_gain 0 = unchanged."""
+
+    def shaded(heating: float, **params: Any) -> tuple[Runtime, FakeClock, dict[str, list[Any]]]:
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(at(2026, 12, 2, 11, 30))
+        rt = blind_runtime(clock, writes, None, None, None, **params)
+        for bid, v in (*BLIND_INPUTS, ("heating", heating)):
+            rt.set_input(bid, v)
+        run_blind(rt, clock, writes, 13)
+        assert writes["out_pos"] == [0.0]
+        return rt, clock, writes
+
+    rt, _, writes = shaded(0.0)
+    base = writes["out_tilt"][-1]
+    assert 20 <= base <= 28 and blind_blocks_sun(base, rt, deg_pct=1.6)  # winter noon cut-off
+    rt, clock, writes = shaded(100.0)
+    warm = writes["out_tilt"][-1]
+    assert warm == pytest.approx(base + (50 - base) * 0.5, abs=1) and warm < 50  # rounded
+    assert not blind_blocks_sun(warm, rt, deg_pct=1.6)  # the sun gets in on purpose
+    assert shaded(100.0, heat_gain=0)[2]["out_tilt"][-1] == base
+    assert shaded(100.0, heat_gain=1)[2]["out_tilt"][-1] == 49.6  # horizontal (-0.4 after lowering)
+    # heating off: still counts for t_heating_min (30 min), then the slats close to the cut-off
+    rt.set_input("heating", 0.0)
+    run_blind(rt, clock, writes, 25)
+    assert writes["out_tilt"][-1] == warm
+    run_blind(rt, clock, writes, 15)
+    assert writes["out_tilt"][-1] < warm - 8 and blind_blocks_sun(
+        writes["out_tilt"][-1], rt, deg_pct=1.6
+    )
+
+
+def test_blind_auto_two_way_slat_scale(berlin: None) -> None:
+    """Template slat scale (0 % = 80°, 50 % = horizontal, 100 % = -80°): the slats never
+    open past tilt_max 50 %: high summer sun and heat mode without direct sun stay at most
+    horizontal, tilt_heat 30 % is the same angle as 60 % on a one-way scale."""
+    summer = at(2026, 7, 15, 13, 15)
+    for balcony, heat, tilt in (
+        (None, 0, 49.6),
+        ({"ovh_depth": 2.0, "ovh_height": 2.45}, 28, 30.4),
+    ):
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(summer)
+        rt = blind_runtime(clock, writes, None, balcony, None, t_heat_min=heat, **WINDOW)
+        for bid, v in BLIND_INPUTS:
+            rt.set_input(bid, v)
+        run_blind(rt, clock, writes, 15)
+        assert writes["out_pos"] == [0.0] and writes["out_tilt"] == [tilt]
