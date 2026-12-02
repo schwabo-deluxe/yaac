@@ -1152,7 +1152,7 @@ def test_blind_auto_close(berlin: None) -> None:
     assert writes["out_pos"][n:] == [0.4] and rt.get_output("blind", "privacy") is False
     rt.set_input("auto", False)
     run_blind(rt, clock, writes, 2)
-    # wind guard: an edge is ignored; a wind guard while closed ends close (up, stays up)
+    # wind guard: an edge is ignored; held at night: up, then back down
     rt.set_input("gust", [50.0])
     run_blind(rt, clock, writes, 1)
     assert rt.get_output("blind", "wind") is True
@@ -1161,7 +1161,12 @@ def test_blind_auto_close(berlin: None) -> None:
     assert writes["out_pos"][-1] == 100
     rt.set_input("gust", [10.0])
     run_blind(rt, clock, writes, 25)
-    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 100
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 0
+    rt.set_input("home", 0.0)  # everybody leaves: the night hold ends, up
+    run_blind(rt, clock, writes, 6)
+    assert writes["out_pos"][-1] == 100
+    rt.set_input("home", 1.0)
+    # a wind guard while closed ends close (up, stays up)
     rt.set_input("close", True)
     rt.set_input("close", False)
     assert writes["out_pos"][-1] == 0.0
@@ -1226,8 +1231,8 @@ def test_blind_auto_privacy_only_when_dark(berlin: None) -> None:
 
 def test_blind_auto_night_release_stays(berlin: None) -> None:
     """At night (sun below the horizon) the end of a manual position never drives the blind up:
-    60 min without presence, nobody home and auto leave it where it is (no command, reason
-    "Released at night"); the next morning nothing moves either; auto by day sends it up."""
+    60 min without presence and auto leave it where it is (no command, reason "Released at
+    night"); the next morning nothing moves either; auto by day sends it up. Nobody home: up."""
     for end in ("timeout", "away", "auto"):
         writes: dict[str, list[Any]] = {}
         clock = FakeClock(at(2026, 7, 15, 12, 0))
@@ -1256,6 +1261,9 @@ def test_blind_auto_night_release_stays(berlin: None) -> None:
             rt.set_input("auto", False)
             clock.advance(60)
         assert rt.get_output("blind", "hand") is False, end
+        if end == "away":  # everybody has left: up also at night
+            assert writes["out_pos"][n:] == [99.6]
+            continue
         assert writes["out_pos"][n:] == [], end  # stays down
         assert rt.get_output("blind", "pos") is None
         assert rt.get_output("blind", "why").startswith("Released at night"), end
@@ -1329,3 +1337,127 @@ def test_blind_auto_night_release_then_wind(berlin: None) -> None:
     rt.set_input("gust", [50.0])
     clock.advance(60)
     assert rt.get_output("blind", "wind") is True and round(writes["out_pos"][-1]) == 100
+    # wind guard over: back to where it was held (30 %), still held
+    rt.set_input("gust", [10.0])
+    run_blind(rt, clock, writes, 25)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 30
+    assert rt.get_output("blind", "why").startswith("Released at night")
+
+
+def night_blind(when: float, **params: Any) -> tuple[Runtime, FakeClock, dict[str, list[Any]]]:
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(when)
+    rt = blind_runtime(clock, writes, **params)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    rt.set_input("auto", False)
+    return rt, clock, writes
+
+
+def test_blind_auto_night_privacy_end_stays(berlin: None) -> None:
+    """Privacy hold after the shading; the room empty for t_release_min ends it at night: the
+    blind stays down (no up move) the night, the next morning and across a shading; it goes up
+    when everybody has left."""
+    rt, clock, writes = night_blind(at(2026, 7, 15, 12, 0))
+    run_blind(rt, clock, writes, 12)
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+    rt.set_input("pres", True)  # someone in the room
+    rt.set_input("tmax", [18.0])
+    run_blind(rt, clock, writes, 32)
+    assert rt.get_output("blind", "privacy") is True and writes["out_pos"][-1] == 0
+    clock.advance(at(2026, 7, 15, 22, 30) - clock.now())  # night
+    rt.set_input("pres", False)
+    n = len(writes["out_pos"])
+    clock.advance(61 * 60)  # the room empty for t_release_min
+    assert rt.get_output("blind", "privacy") is False
+    assert writes["out_pos"][n:] == [] and rt.get_output("blind", "pos") is None
+    assert rt.get_output("blind", "why").startswith("Released at night")
+    clock.advance(at(2026, 7, 16, 11, 0) - clock.now())  # next morning
+    assert writes["out_pos"][n:] == []
+    rt.set_input("tmax", [30.0])  # shading: down (it is down: sent again), slats
+    run_blind(rt, clock, writes, 12)
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"][n:] == [0.4]
+    rt.set_input("tmax", [18.0])  # shading over: stays down
+    run_blind(rt, clock, writes, 32)
+    assert rt.get_output("blind", "shade") is False and writes["out_pos"][n:] == [0.4]
+    assert rt.get_output("blind", "why").startswith("Released at night")
+    rt.set_input("home", 0.0)  # everybody leaves: up
+    run_blind(rt, clock, writes, 6)
+    assert writes["out_pos"][-1] == 100
+
+
+def test_blind_auto_night_privacy_end_by_day_goes_up(berlin: None) -> None:
+    """The room empty before night (sun above elev_night): privacy ends as before, up."""
+    rt, clock, writes = night_blind(at(2026, 7, 15, 12, 0))
+    run_blind(rt, clock, writes, 12)
+    rt.set_input("pres", True)
+    rt.set_input("pres", False)
+    rt.set_input("tmax", [18.0])
+    run_blind(rt, clock, writes, 32)
+    assert rt.get_output("blind", "privacy") is True
+    run_blind(rt, clock, writes, 30)
+    assert rt.get_output("blind", "privacy") is False and writes["out_pos"][-1] == 100
+
+
+def test_blind_auto_twilight_angle(berlin: None) -> None:
+    """Night = sun below elev_night: lowered by hand before sunset, released 60 min later with
+    the sun just below the horizon: stays down with the default 0°, goes up with −10°."""
+    for elev_night, stays in ((0.0, True), (-10.0, False)):
+        rt, clock, writes = night_blind(at(2026, 7, 15, 20, 0), elev_night=elev_night)
+        run_blind(rt, clock, writes, 2)
+        rt.set_input("auto", True)  # the automation's target: up
+        rt.set_input("auto", False)
+        run_blind(rt, clock, writes, 2)
+        assert writes["out_pos"] == [100.0]
+        clock.advance(at(2026, 7, 15, 21, 0) - clock.now())
+        rt.set_input("now", 0.0)  # lowered by hand, sun still up
+        clock.advance(180)
+        assert rt.get_output("blind", "hand") is True
+        clock.advance(60 * 60)  # released
+        elev = rt.get_output("sun", "ELEV")
+        assert -10 < elev < 0, elev
+        assert rt.get_output("blind", "hand") is False
+        assert writes["out_pos"] == ([100.0] if stays else [100.0, 99.6]), elev_night
+
+
+def test_blind_auto_night_hand_released_by_day_stays(berlin: None) -> None:
+    """Lowered by hand at night, released after sunrise (presence until then): stays down."""
+    rt, clock, writes = night_blind(at(2026, 7, 16, 3, 0))
+    run_blind(rt, clock, writes, 2)
+    rt.set_input("auto", True)
+    rt.set_input("auto", False)
+    run_blind(rt, clock, writes, 2)
+    n = len(writes["out_pos"])
+    assert n == 1  # up (sent again at night: the blind is up)
+    rt.set_input("now", 0.0)  # lowered by hand at night
+    clock.advance(180)
+    assert rt.get_output("blind", "hand") is True
+    rt.set_input("pres", True)
+    clock.advance(at(2026, 7, 16, 7, 0) - clock.now())  # day
+    rt.set_input("pres", False)
+    clock.advance(61 * 60)
+    assert rt.get_output("sun", "ELEV") > 10
+    assert rt.get_output("blind", "hand") is False and writes["out_pos"][n:] == []
+    assert rt.get_output("blind", "why").startswith("Released at night")
+
+
+def test_blind_auto_night_hold_door(berlin: None) -> None:
+    """Released at night: the door sends the blind up, t_door_min after it back down."""
+    rt, clock, writes = night_blind(at(2026, 7, 15, 22, 0))
+    run_blind(rt, clock, writes, 2)
+    rt.set_input("auto", True)  # the automation's target: up
+    rt.set_input("auto", False)
+    run_blind(rt, clock, writes, 2)
+    rt.set_input("now", 0.0)
+    clock.advance(180)
+    rt.set_input("auto", True)
+    rt.set_input("auto", False)
+    assert rt.get_output("blind", "why").startswith("Released at night")
+    rt.set_input("door", True)
+    run_blind(rt, clock, writes, 1)
+    assert round(writes["out_pos"][-1]) == 100
+    rt.set_input("door", False)
+    run_blind(rt, clock, writes, 6)
+    assert writes["out_pos"][-1] == 0 and rt.get_output("blind", "why").startswith(
+        "Released at night"
+    )

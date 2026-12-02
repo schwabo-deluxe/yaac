@@ -1314,6 +1314,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
             "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
             "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
+            "elev_night": "Nacht unterhalb einer Sonnenhöhe von (°): nachts fährt das Ende einer Handbedienung, von close oder der Privatsphäre die Jalousie nie hoch, sie bleibt unten bis auto bei Tag oder bis alle weg sind; 0 = Sonnenuntergang, −6 = bürgerliche Dämmerung",
         },
     },
     "power_balance": {

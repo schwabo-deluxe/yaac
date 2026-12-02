@@ -1286,6 +1286,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
             "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
             "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
+            "elev_night": "Night below a sun elevation of (°): at night the end of a manual position, close or privacy never drives the blind up, it stays down until auto by day or everybody has left; 0 = sunset, −6 = civil dusk",
         },
     },
     "power_balance": {

@@ -48,6 +48,7 @@ OLD_DEFAULTS: dict[str, Any] = {
     "t_release_min": 60.0,
     "t_away_min": 5.0,
     "auto_on_end": False,  # added after BLIND_CFG (at the end: the old keys keep their order)
+    "elev_night": 0.0,
 }  # fmt: skip
 
 #: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)
