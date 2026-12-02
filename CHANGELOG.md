@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Heat-pump schedule `engine/thermal_plan.py` (engine only, the THERMAL_PLAN block follows): SG-Ready state per stage over 36 h by a forward DP with exact states (room, floor lag, tank) merged per 0.1 K × 1 K cell, SG timing rules along each path (hold, boost hold, lock max/pause, daily lock budget), comfort and DHW penalties, switching cost, import cap, FORCE only at low prices. Falls back to all-normal when the saving is below `min_saving_ct`. Replaces the grid DP for the heat pump: on a 0.25 K / 3 K grid with 15-minute stages interpolation smeared the slow drift and the edge clamp made the low edge free, so it planned long locks that took the room kelvins below the band. See `docs/energy-planner.md`.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

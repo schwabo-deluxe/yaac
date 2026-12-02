@@ -150,6 +150,53 @@ The test HA is 10–15× slower, so solve through `offload`. A heat-pump planner
 capacity, decay factors, draw) and calls `slot.run(t_b, u_f, t_w)` per node. In simulations
 and backtests the solve runs inline: re-plan per hour there, not per stage.
 
+**Not for the heat pump.** A house with a time constant of 100 h moves 0.05–0.15 K per
+15-minute stage, a fifth of a 0.25 K cell. Interpolation smears that drift (numerical
+diffusion), the edge clamp makes the low edge free (a lock at 19.5 °C "costs" nothing), and the
+floor lag is not a grid state at all. The grid DP therefore plans long locks that, simulated
+exactly, take the room 2–13 K below the band (`test_thermal_plan.py`, first test). Use
+`engine/thermal_plan.py` for SG-Ready schedules; `dp.py` stays for SoC-like states that move a
+cell or more per stage.
+
+## Heat-pump schedule — `engine/thermal_plan.py`
+
+```python
+plan = thermal_plan.solve(Problem(led, model, t_out, sun, t_set, draw_wh, x0, ...))
+plan.actions, plan.t_b, plan.t_w, plan.p_w, plan.cost, plan.base_cost, plan.saving, plan.why
+```
+
+**Forward DP with exact states.** Every candidate carries its exact room, floor lag and tank
+state plus its SG timing (state time, lock run, pause left, daily lock used). Per stage each
+candidate tries every allowed state with the exact model (`prepare_slot(...).run`, once per
+stage and action). Candidates are then merged per cell: room `cell_room_k` (0.1 K) × tank
+`cell_dhw_k` (1 K) × SG state × timing tag. The survivor of a cell is the one with the lowest
+cost minus the value of its stored heat (`λ_b·T_b + λ_f·u_f + λ_w·T_w`; λ = capacity × mean
+price / mean COP, the same weights as the end value). There is no interpolation, so the cost of a
+schedule is exactly the cost of re-simulating it, and no edge clamp: below the band costs
+`penalty_ct_kh` per K·h.
+
+**Stage cost:** marginal money from the ledger (`slots.cost`, an import above the cap is not
+allowed), the comfort penalty outside `[t_set − comfort_low_k − extra_low, t_set +
+comfort_high_k]`, a DHW penalty below `dhw_min` and `switch_ct` per change. End value:
+`−λ_b(T_b − t_set) − λ_f·u_f − λ_w(T_w − (dhw_set − dhw_hyst))`.
+
+**SG rules along each path** (`SgRules`): hold times (`hold_min`, `boost_hold_min`; an
+economic lock from normal is immediate), `lock_max_min`, `lock_pause_min` and the daily budget
+from `lock_left_min` that restarts at stage `day_k`. FORCE only with `use_force` and a price ≤
+`force_below_ct`.
+
+**Result:** if the plan saves less than `min_saving_ct` against all-normal, the result is
+all-normal with `why = "no_gain"`; an invalid ledger gives `why = "no_data"`.
+
+| Scenario (dev PC, 60 stages, peak 45 / night 18 / noon 22 ct) | Result |
+|---|---|
+| τ 100 h, 0 °C | 50 ms, ≈ 23 000 transitions, saves ≈ 10 % |
+| τ 50–400 h, −8…8 °C, floor lag 0/3 h | 20–550 ms, always ≤ the grid DP, room ≥ band − 0.05 K |
+| flat price | `no_gain`, all normal |
+
+Brute-force tested over 8 stages × 3 states (within 1 %). The merge is a heuristic: a finer
+cell is not always cheaper, but the costs differ by well under 1 %.
+
 ## Compute hook — long solves off the event loop
 
 ```python
