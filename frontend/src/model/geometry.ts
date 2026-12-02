@@ -791,6 +791,14 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
       if (best.cost > 0) {
         const [near, far] = ends(cols);
         best = dogleg(a, b, net, near, far, detourYs(a, b), best);
+        // still on top of another net: try every column and every raster row in between (rare, so the
+        // wider search stays cheap)
+        if (best.cost >= OVERLAP_HIT) {
+          const rows: number[] = [];
+          for (let y = Math.ceil(Math.min(a.y, b.y) / RASTER) * RASTER; y <= Math.max(a.y, b.y); y += RASTER) rows.push(y);
+          const raster = cols.filter((x) => !offRaster(x));
+          best = dogleg(a, b, net, raster, raster, rows, best);
+        }
       }
       routes[i] = cleanPoints(best.pts);
       lane(routes[i], net);
