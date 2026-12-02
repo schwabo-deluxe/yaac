@@ -389,6 +389,26 @@ tests/integration      HA integration tests  → scripts/test-ha.ps1
 
 Setup, tests, dev page and deploying to a test instance: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### Thermal model (groundwork for heat-pump planning)
+
+Not a block yet. `engine/thermal.py` holds an HA-free building and heat-pump model: a first-order
+building in temperature units (`tau_h` time constant, `k_h` K at full heat, `k_s` K per W/m² of
+irradiance, `k_0` internal and neighbour gains, optional floor lag `tau_floor_h`), heat pump COP
+(Carnot fraction or datasheet curves, defrost), heating curve, capacity, DHW tank and one
+planning slot per SG Ready state. `engine/thermal_id.py` fits the building parameters to history
+(least squares on the multi-step simulation error, standard errors, identifiability checks,
+held-out validation against "temperature stays").
+
+`scripts/thermal_identify.py` runs the fit on your Home Assistant's history over SSH (read-only;
+`.env` as for deploying): hourly statistics of room, outdoor temperature and measured irradiance,
+heat input from a duty-cycle statistic (`--heat duty`) or the valve levels' state history
+(`--heat valves`, only as far back as the recorder keeps states), window-open hours excluded.
+It prints parameters, checks and validation per room and for the whole flat and writes JSON and
+CSV files; `--load raw.json` re-runs offline. The room table in the script is an example
+installation (`--rooms-json` replaces it). A fit counts as usable for planning when the +24 h
+prediction error is at most 0.5 K and at most 70 % of the persistence error; otherwise it is
+provisional – re-run it once a few weeks of heating data exist.
+
 Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Status

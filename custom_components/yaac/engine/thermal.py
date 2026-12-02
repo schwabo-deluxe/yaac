@@ -1,0 +1,467 @@
+"""Thermal models for heat-pump planning (HA-free, pure Python, no numpy).
+
+Building: first-order RC in temperature units (model M1) with an optional floor lag (M2)::
+
+    dT/dt = (T_out + k_s*G + k_0 + k_h*u_f - T) / tau          u = Q / q_nom
+    du_f/dt = (u - u_f) / tau_floor                             (u_f = u when tau_floor = 0)
+
+Heat pump: COP (Carnot fraction or datasheet curves), heating curve, capacity, SG Ready
+states; DHW tank (fully mixed); ``slot_step`` = one planning slot with slot-averaged controllers.
+
+The parameter sets are plain dicts on the outside (``building_from`` / ``heat_pump_from``), so
+the later settings kinds ``building`` and ``heat_pump`` can hand their output straight in;
+``BUILDING_DEFAULTS`` / ``HEAT_PUMP_DEFAULTS`` hold the keys and defaults for those schemas.
+"""
+
+from __future__ import annotations
+
+import bisect
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+#: heat capacity of water in Wh per litre and K
+WATER_WH_LK = 1.163
+#: ambient temperature around the DHW tank (°C)
+TANK_AMBIENT = 20.0
+
+# SG Ready states (1 lock, 2 normal, 3 boost, 4 force)
+LOCK, NORMAL, BOOST, FORCE = 1, 2, 3, 4
+SG_STATES = (LOCK, NORMAL, BOOST, FORCE)
+
+#: keys of a building parameter set (later settings kind ``building``); None = must be set
+BUILDING_DEFAULTS: dict[str, Any] = {
+    "tau_h": None,
+    "k_h": None,
+    "k_s": 0.02,
+    "k_0": 2.0,
+    "tau_floor_h": 0.0,
+    "q_nom_w": 8000.0,
+}
+
+#: keys of a heat pump parameter set (later settings kind ``heat_pump``)
+HEAT_PUMP_DEFAULTS: dict[str, Any] = {
+    # capacity
+    "q_at_m7_w": 6000.0,
+    "q_at_p7_w": 8000.0,
+    "mod_min_pct": 30.0,
+    # cop
+    "cop_mode": "carnot",
+    "eta": 0.45,
+    "cop_w35": "",
+    "cop_w55": "",
+    "cop_max": 7.0,
+    "defrost_pct": 10.0,
+    "p_aux_w": 60.0,
+    "p_standby_w": 15.0,
+    # flow (heating curve)
+    "flow_at_m12": 35.0,
+    "flow_at_p15": 24.0,
+    # sg
+    "boost_flow_k": 5.0,
+    "boost_dhw_k": 8.0,
+    "force_dhw_k": 12.0,
+    "force_heater_w": 0.0,
+    "room_ofs_k": 1.0,
+    # timing (used by the plant simulation, not by slot_step)
+    "min_run_min": 10.0,
+    "min_off_min": 10.0,
+    # dhw
+    "dhw_l": 300.0,
+    "dhw_set": 48.0,
+    "dhw_hyst": 5.0,
+    "dhw_min": 42.0,
+    "dhw_loss_wk": 2.0,
+    "dhw_kwh_day": 6.0,
+    "t_cold": 12.0,
+    # buffer
+    "buffer_l": 0.0,
+}
+
+#: default daily DHW draw profile: 40 % 06-08, 20 % 12-13, 40 % 18-21 (local hour -> share)
+DEFAULT_DRAW_PROFILE: tuple[float, ...] = tuple(
+    0.2 if h in (6, 7) else 0.2 if h == 12 else 0.4 / 3 if h in (18, 19, 20) else 0.0
+    for h in range(24)
+)
+
+_DHW_APPROACH_K = 5.0  # flow above the tank temperature while charging
+_HX_APPROACH_K = 4.0  # heat-exchanger approach on both sides (Carnot model)
+
+
+# ---------------------------------------------------------------- building
+
+
+@dataclass(frozen=True)
+class Building:
+    """First-order building model in temperature units (see module doc)."""
+
+    tau_h: float
+    k_h: float
+    k_s: float = 0.02
+    k_0: float = 2.0
+    q_nom_w: float = 8000.0
+    tau_floor_h: float = 0.0
+
+    @property
+    def ua_w_k(self) -> float:
+        """Heat loss coefficient UA in W/K (= q_nom / k_h)."""
+        return self.q_nom_w / self.k_h
+
+    @property
+    def c_wh_k(self) -> float:
+        """Lumped heat capacity in Wh/K (= tau * UA)."""
+        return self.tau_h * self.ua_w_k
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "tau_h": self.tau_h,
+            "k_h": self.k_h,
+            "k_s": self.k_s,
+            "k_0": self.k_0,
+            "q_nom_w": self.q_nom_w,
+            "tau_floor_h": self.tau_floor_h,
+        }
+
+
+def _num(raw: Any) -> float | None:
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def building_from(cfg: Mapping[str, Any]) -> Building | None:
+    """Building from a settings dict; None when ``tau_h`` or ``k_h`` is missing or not > 0."""
+    tau, k_h = _num(cfg.get("tau_h")), _num(cfg.get("k_h"))
+    if tau is None or k_h is None or tau <= 0 or k_h <= 0:
+        return None
+
+    def val(key: str) -> float:
+        v = _num(cfg.get(key))
+        return float(BUILDING_DEFAULTS[key]) if v is None else v
+
+    q_nom = val("q_nom_w")
+    return Building(
+        tau_h=tau,
+        k_h=k_h,
+        k_s=max(val("k_s"), 0.0),
+        k_0=val("k_0"),
+        q_nom_w=q_nom if q_nom > 0 else float(BUILDING_DEFAULTS["q_nom_w"]),
+        tau_floor_h=max(val("tau_floor_h"), 0.0),
+    )
+
+
+def with_buffer(b: Building, buffer_l: float) -> Building:
+    """The building with a buffer tank's capacity added (longer time constant)."""
+    if buffer_l <= 0:
+        return b
+    c = b.c_wh_k + buffer_l * WATER_WH_LK
+    return Building(c / b.ua_w_k, b.k_h, b.k_s, b.k_0, b.q_nom_w, b.tau_floor_h)
+
+
+def floor_step(u_f: float, u: float, tau_floor_h: float, dt_h: float) -> float:
+    """Floor lag: filtered heat input at the end of a step with ``u`` held."""
+    if tau_floor_h <= 0:
+        return u
+    return u + (u_f - u) * math.exp(-dt_h / tau_floor_h)
+
+
+def building_step(
+    b: Building, t: float, u_f: float, t_out: float, sun: float, u: float, dt_h: float
+) -> tuple[float, float]:
+    """Exact step with inputs held over ``dt_h`` hours -> (T', u_f').
+
+    The heat input reaches the room through the floor lag; the step uses the filtered value at
+    the end of the step (identical to ``u`` without a floor lag). The identification uses the
+    same discretisation.
+    """
+    u_f1 = floor_step(u_f, u, b.tau_floor_h, dt_h)
+    t_eq = t_out + b.k_s * sun + b.k_0 + b.k_h * u_f1
+    return t_eq + (t - t_eq) * math.exp(-dt_h / b.tau_h), u_f1
+
+
+def heat_to_hold(
+    b: Building, t: float, t_out: float, sun: float, target: float, dt_h: float
+) -> float:
+    """Heat input ``u`` (>= 0) that ends a step of ``dt_h`` at ``target`` (M1 inverse)."""
+    a = math.exp(-dt_h / b.tau_h)
+    # target = t_eq + (t - t_eq) a  ->  t_eq = (target - a t) / (1 - a)
+    t_eq = (target - a * t) / (1.0 - a)
+    return max((t_eq - t_out - b.k_s * sun - b.k_0) / b.k_h, 0.0)
+
+
+def simulate(
+    b: Building,
+    t0: float,
+    t_out: Sequence[float],
+    sun: Sequence[float],
+    u: Sequence[float],
+    dt_h: float = 1.0,
+    u_f0: float | None = None,
+) -> list[float]:
+    """Room temperature at the start of each step (len = len(t_out) + 1), inputs held per step."""
+    t = t0
+    u_f = u_f0 if u_f0 is not None else (u[0] if u else 0.0)
+    out = [t]
+    for k in range(len(t_out)):
+        t, u_f = building_step(b, t, u_f, t_out[k], sun[k], u[k], dt_h)
+        out.append(t)
+    return out
+
+
+# ---------------------------------------------------------------- heat pump
+
+
+@dataclass(frozen=True)
+class HeatPump:
+    """Heat pump, DHW tank and buffer parameters (see ``HEAT_PUMP_DEFAULTS``)."""
+
+    q_at_m7_w: float = 6000.0
+    q_at_p7_w: float = 8000.0
+    mod_min_pct: float = 30.0
+    cop_mode: str = "carnot"
+    eta: float = 0.45
+    cop_w35: tuple[tuple[float, float], ...] = ()
+    cop_w55: tuple[tuple[float, float], ...] = ()
+    cop_max: float = 7.0
+    defrost_pct: float = 10.0
+    p_aux_w: float = 60.0
+    p_standby_w: float = 15.0
+    flow_at_m12: float = 35.0
+    flow_at_p15: float = 24.0
+    boost_flow_k: float = 5.0
+    boost_dhw_k: float = 8.0
+    force_dhw_k: float = 12.0
+    force_heater_w: float = 0.0
+    room_ofs_k: float = 1.0
+    min_run_min: float = 10.0
+    min_off_min: float = 10.0
+    dhw_l: float = 300.0
+    dhw_set: float = 48.0
+    dhw_hyst: float = 5.0
+    dhw_min: float = 42.0
+    dhw_loss_wk: float = 2.0
+    dhw_kwh_day: float = 6.0
+    t_cold: float = 12.0
+    buffer_l: float = 0.0
+    draw_profile: tuple[float, ...] = field(default=DEFAULT_DRAW_PROFILE)
+
+    @property
+    def c_dhw_wh_k(self) -> float:
+        return self.dhw_l * WATER_WH_LK
+
+
+def parse_points(text: str) -> tuple[tuple[float, float], ...]:
+    """``"-7:2.9; 7:4.8"`` -> ((x, y), ...), x strictly increasing, at least 2 points.
+
+    Same syntax as the ``INTERP`` block (comma as decimal separator allowed).
+    """
+    pts: list[tuple[float, float]] = []
+    for part in (text or "").replace("\n", ";").split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        x, sep, y = part.partition(":")
+        if not sep:
+            raise ValueError(f"missing ':' in {part!r}")
+        try:
+            pt = (float(x.replace(",", ".")), float(y.replace(",", ".")))
+        except ValueError:
+            raise ValueError(f"not a number in {part!r}") from None
+        if not all(math.isfinite(v) for v in pt):
+            raise ValueError(f"not a finite number in {part!r}")
+        pts.append(pt)
+    if len(pts) < 2:
+        raise ValueError("at least 2 points x:y needed")
+    if any(q[0] <= p[0] for p, q in zip(pts, pts[1:], strict=False)):
+        raise ValueError("x values must increase")
+    return tuple(pts)
+
+
+def _interp(pts: Sequence[tuple[float, float]], x: float) -> float:
+    """Piecewise linear, end values held outside (no extrapolation)."""
+    if x <= pts[0][0]:
+        return pts[0][1]
+    if x >= pts[-1][0]:
+        return pts[-1][1]
+    i = bisect.bisect_left([p[0] for p in pts], x)
+    (x0, y0), (x1, y1) = pts[i - 1], pts[i]
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+
+def heat_pump_from(cfg: Mapping[str, Any]) -> HeatPump:
+    """Heat pump from a settings dict; missing or invalid values take the defaults.
+
+    Raises ValueError for unparsable COP curves when ``cop_mode`` is ``curve``.
+    """
+    kw: dict[str, Any] = {}
+    for k, d in HEAT_PUMP_DEFAULTS.items():
+        raw = cfg.get(k, d)
+        if isinstance(d, str):
+            kw[k] = raw if isinstance(raw, str) else d
+        else:
+            v = _num(raw)
+            kw[k] = float(d) if v is None else v
+    mode = kw["cop_mode"] if kw["cop_mode"] in ("carnot", "curve") else "carnot"
+    kw["cop_mode"] = mode
+    w35, w55 = kw.pop("cop_w35"), kw.pop("cop_w55")
+    kw["cop_w35"] = kw["cop_w55"] = ()
+    if mode == "curve":
+        kw["cop_w35"] = parse_points(w35)
+        kw["cop_w55"] = parse_points(w55) if w55.strip() else kw["cop_w35"]
+    profile = cfg.get("draw_profile")
+    if isinstance(profile, Sequence) and not isinstance(profile, str) and len(profile) == 24:
+        weights = [max(_num(w) or 0.0, 0.0) for w in profile]
+        total = sum(weights)
+        kw["draw_profile"] = (
+            tuple(w / total for w in weights) if total > 0 else DEFAULT_DRAW_PROFILE
+        )
+    return HeatPump(**kw)
+
+
+def defrost_factor(hp: HeatPump, t_out: float) -> float:
+    """COP factor for defrosting: full ``defrost_pct`` in -5..5 °C, tapering to 0 at -7/+7 °C."""
+    if hp.defrost_pct <= 0:
+        return 1.0
+    a = abs(t_out)
+    if a <= 5.0:
+        w = 1.0
+    elif a >= 7.0:
+        w = 0.0
+    else:
+        w = (7.0 - a) / 2.0
+    return 1.0 - hp.defrost_pct / 100.0 * w
+
+
+def cop(hp: HeatPump, t_out: float, t_flow: float) -> float:
+    """Coefficient of performance at outdoor and flow temperature (>= 1)."""
+    if hp.cop_mode == "curve" and hp.cop_w35:
+        c35, c55 = _interp(hp.cop_w35, t_out), _interp(hp.cop_w55 or hp.cop_w35, t_out)
+        tf = min(max(t_flow, 25.0), 65.0)
+        raw = c35 + (c55 - c35) * (tf - 35.0) / 20.0
+    else:
+        hot = t_flow + _HX_APPROACH_K + 273.15
+        lift = (t_flow + _HX_APPROACH_K) - (t_out - _HX_APPROACH_K)
+        raw = hp.eta * hot / lift if lift > 1.0 else hp.cop_max
+    return max(min(raw, hp.cop_max) * defrost_factor(hp, t_out), 1.0)
+
+
+def flow_temp(hp: HeatPump, t_out: float, boost: bool = False) -> float:
+    """Heating curve through (-12 °C, flow_at_m12) and (+15 °C, flow_at_p15), clamped."""
+    lo, hi = min(hp.flow_at_m12, hp.flow_at_p15), max(hp.flow_at_m12, hp.flow_at_p15)
+    f = hp.flow_at_m12 + (hp.flow_at_p15 - hp.flow_at_m12) * (t_out + 12.0) / 27.0
+    f = min(max(f, lo), hi)
+    return f + (hp.boost_flow_k if boost else 0.0)
+
+
+def q_max(hp: HeatPump, t_out: float) -> float:
+    """Maximum heat output in W at the outdoor temperature (linear, 50-130 % of q_at_p7)."""
+    q = hp.q_at_m7_w + (hp.q_at_p7_w - hp.q_at_m7_w) * (t_out + 7.0) / 14.0
+    return min(max(q, 0.5 * hp.q_at_p7_w), 1.3 * hp.q_at_p7_w)
+
+
+def dhw_step(hp: HeatPump, t_w: float, q_w: float, draw_w: float, dt_h: float) -> float:
+    """Tank temperature after ``dt_h`` with heat ``q_w`` and draw ``draw_w`` held (W)."""
+    c = hp.c_dhw_wh_k
+    if c <= 0:
+        return t_w
+    ua = hp.dhw_loss_wk
+    if ua <= 0:
+        return t_w + (q_w - draw_w) * dt_h / c
+    t_eq = TANK_AMBIENT + (q_w - draw_w) / ua
+    return t_eq + (t_w - t_eq) * math.exp(-dt_h * ua / c)
+
+
+def draw_wh(hp: HeatPump, hour: int, dt_h: float = 1.0) -> float:
+    """DHW draw energy in Wh in a slot of ``dt_h`` starting in local ``hour`` (profile share)."""
+    return hp.dhw_kwh_day * 1000.0 * hp.draw_profile[hour % 24] * dt_h
+
+
+# ---------------------------------------------------------------- one planning slot
+
+
+@dataclass(frozen=True)
+class Model:
+    """Building and heat pump together (both built from the settings dicts)."""
+
+    b: Building
+    hp: HeatPump
+
+
+@dataclass(frozen=True)
+class Drive:
+    """Inputs of one slot: length (h), outdoor °C, irradiance W/m², room setpoint, DHW draw Wh."""
+
+    dt_h: float
+    t_out: float
+    sun: float = 0.0
+    t_set: float = 21.0
+    draw_wh: float = 0.0
+
+
+@dataclass(frozen=True)
+class SlotResult:
+    t_b: float
+    u_f: float
+    t_w: float
+    e_wh: float  # electric energy of the heat pump in the slot
+    q_room_wh: float  # heat to the building
+    q_dhw_wh: float  # heat to the tank
+
+
+def slot_step(m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Drive) -> SlotResult:
+    """One planning slot with slot-averaged controllers.
+
+    ``action`` is the SG state (1 lock, 2 normal, 3 boost, 4 force). Normal keeps the lower edges
+    (tank >= dhw_set - dhw_hyst, room >= t_set); boost and force charge towards the raised
+    setpoints as far as the capacity of the slot allows, DHW first; force adds the electric heater.
+    The building end state comes from ``building_step`` (floor lag included).
+    """
+    b, hp = m.b, m.hp
+    dt = d.dt_h
+    draw_w = d.draw_wh / dt if dt > 0 else 0.0
+    if action == LOCK:
+        t_w1 = dhw_step(hp, t_w, 0.0, draw_w, dt)
+        t_b1, u_f1 = building_step(b, t_b, u_f, d.t_out, d.sun, 0.0, dt)
+        return SlotResult(t_b1, u_f1, t_w1, hp.p_standby_w * dt, 0.0, 0.0)
+
+    raised = action in (BOOST, FORCE)
+    if action == NORMAL:
+        tgt_w, tgt_b = hp.dhw_set - hp.dhw_hyst, d.t_set
+    else:
+        tgt_w = hp.dhw_set + (hp.force_dhw_k if action == FORCE else hp.boost_dhw_k)
+        tgt_b = d.t_set + hp.room_ofs_k
+    heater = hp.force_heater_w if action == FORCE else 0.0
+    cap_hp = q_max(hp, d.t_out) * dt  # Wh of the compressor
+    cap = cap_hp + heater * dt
+
+    q_w = 0.0
+    if hp.c_dhw_wh_k > 0:
+        t_w_free = dhw_step(hp, t_w, 0.0, draw_w, dt)
+        if t_w_free < tgt_w:
+            q_w = min(cap, (tgt_w - t_w_free) * hp.c_dhw_wh_k)
+    q_b = 0.0
+    if cap - q_w > 0:
+        u_need = heat_to_hold(b, t_b, d.t_out, d.sun, tgt_b, dt)
+        q_b = min(cap - q_w, u_need * b.q_nom_w * dt)
+    t_w1 = dhw_step(hp, t_w, q_w / dt, draw_w, dt) if hp.c_dhw_wh_k > 0 else t_w
+    t_b1, u_f1 = building_step(b, t_b, u_f, d.t_out, d.sun, q_b / (b.q_nom_w * dt), dt)
+
+    # electric energy: heater first covers what the compressor cannot (force only)
+    q_hp = q_w + q_b
+    q_heater = max(q_hp - cap_hp, 0.0)
+    q_comp = q_hp - q_heater
+    share_w = q_w / q_hp if q_hp > 0 else 0.0
+    if q_comp > 0:
+        cop_b = cop(hp, d.t_out, flow_temp(hp, d.t_out, boost=raised))
+        cop_w = cop(hp, d.t_out, max(t_w, t_w1) + _DHW_APPROACH_K)
+        e = q_comp * (share_w / cop_w + (1.0 - share_w) / cop_b)
+    else:
+        e = 0.0
+    run = min(q_comp / cap_hp, 1.0) if cap_hp > 0 else 0.0
+    e += q_heater + hp.p_aux_w * dt * run + hp.p_standby_w * dt * (1.0 - run)
+    return SlotResult(t_b1, u_f1, t_w1, e, q_b, q_w)
