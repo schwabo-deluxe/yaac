@@ -83,7 +83,8 @@ settings value as the device it plans for, so model and plant agree.
 `delimitation`, `flat`). `BATTERY_STRATEGY` charges from the grid only where the option allows
 it: never with `exclusive`, with `delimitation`, and with `flat` only when `pv_kwp` is set. The
 accounting (flat: the yearly budget of 500 kWh per kWp; delimitation: the green/grey share of
-the stored energy) is not implemented yet and comes with the battery DP.
+the stored energy) is not implemented yet; the battery DP uses the same rule (and exports only
+with `allow_export`).
 
 ## Cascade
 
@@ -129,6 +130,29 @@ full power from the grid; a stage planned on surplus alone is left to the charge
 control. `USED` = TAKEN + planned power. Re-plan rules as in the cascade, plus a need that
 differs from the planned course by more than max(0.5 kWh, 10 %). `slot_min` of the kind is not
 used: the stage grid is fixed.
+
+## Battery planner — `BATTERY_STRATEGY` with `PV`, `engine/battery_plan.py`
+
+With the PV forecast wired the strategy plans by DP; unwired it keeps the rule heuristic
+(`WHY` rule:..., old plans unchanged).
+
+* **State:** SoC on 41 points from the floor (`soc_min` or `soc_reserve`) to `soc_max`.
+* **Actions:** the modes of `engine/battery.py` (0 auto, 1 grid charge, 2 hold, 3 no charge,
+  4 export with `allow_export`). The battery power of a mode follows from the ledger's residual
+  `net_w` (load + TAKEN − PV) with `target_power`, `limit` and `soc_step` (efficiency, standby).
+* **Cost:** `slots.cost` of the battery power (surplus at the lost feed-in, import at the price,
+  export at the feed-in up to `export_max_w`) + `cycle_ct` per discharged kWh; `switch_ct` per
+  mode change (the DP mode). Terminal value: stored energy above the floor × η × (median price −
+  `cycle_ct`), at least 0.
+* **Masks:** grid charge only with `grid_charge` and MiSpeL; no discharging modes in stages with
+  `hold` flags in TAKEN (EV_PLAN marks its grid-charging quarters in `USED.hold`) unless
+  `ev_from_battery`; under LIMIT the grid charge power is capped at LIMIT_W.
+* **Live:** the policy is solved at a stage start (`offload`), the mode of the current stage
+  comes from a one-step look-ahead on the stored values from the real SoC; the mode hold and
+  the guards of the heuristic (HOLD_IN, EN, LIMIT below 100 W) stay. Re-plan also when the SoC is
+  more than 3 % off the planned course.
+
+A planner between EV_PLAN and the battery must pass `hold` on in its USED for the mask to work.
 
 ## DP — `engine/dp.py`
 

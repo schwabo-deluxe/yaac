@@ -29,7 +29,7 @@ NEED_DEV_FRAC = 0.1
 
 
 def _series(v: Any) -> dict[str, Any] | None:
-    return v if isinstance(v, dict) else None
+    return v if isinstance(v, dict) and v else None
 
 
 @register("EV_PLAN", "energy", "EV€")
@@ -279,6 +279,12 @@ class EvPlan(_Daytime, CfgBlock):
             t = cal.local(end)
             finish = round(t.hour + t.minute / 60.0, 2)
         used = sl.emit(st, [t + p for t, p in zip(_taken_w(taken, st), plan.p_w, strict=True)])
+        # 15-minute flags: the car charges from the grid (a battery below does not discharge)
+        used["hold"] = [
+            1 if g > EPS else 0
+            for g, dt in zip(plan.grid_w, st.dts, strict=True)
+            for _ in range(int(dt // sl.EMIT_STEP))
+        ]
         fine = st.dts.count(sl.FINE_S)
         return {
             "ACTIVE": plan.grid_w[k] > EPS,

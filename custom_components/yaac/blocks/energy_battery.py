@@ -1,10 +1,10 @@
 """Home battery: simulated storage (``BAT_SIM``) and the mode decision (``BATTERY_STRATEGY``).
 Must not import homeassistant.
 
-``BATTERY_STRATEGY`` decides with the rule heuristic (no PV or load forecast): charge from the
-grid in the cheapest chunks before an expensive peak, hold the charge through mid-price hours,
-charge at negative prices. A planned variant (dynamic programming) comes later; it keeps the
-ports and uses the heuristic as its fallback (``WHY`` = ``rule:...``).
+``BATTERY_STRATEGY`` plans with dynamic programming (``engine.battery_plan``) when the PV
+forecast is wired (``WHY`` = ``plan:<mode>``); without it, it decides with the rule heuristic
+(no PV or load forecast, ``WHY`` = ``rule:...``): charge from the grid in the cheapest chunks
+before an expensive peak, hold the charge through mid-price hours, charge at negative prices.
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ import math
 from typing import Any, ClassVar
 
 from ..engine import battery as bm
+from ..engine import battery_plan as bp
+from ..engine import slots as sl
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
 from .cfg_devices import BATTERY
@@ -29,6 +31,16 @@ T = PortType.TEXT
 EPS = 1e-6
 #: below this grid charge power (W, e.g. LIMIT_W under §14a) the strategy holds instead
 P_MIN_W = 100.0
+#: planned strategy: re-plan when the SoC is this far (%) off the planned course
+SOC_DEV = 3.0
+MODE_NAMES = ("auto", "grid_charge", "hold", "no_charge", "export")
+
+
+def _dict(v: Any) -> dict[str, Any] | None:
+    """A series dict; None for anything else (an unwired DATA input is ``{}``)."""
+    return v if isinstance(v, dict) and v else None
+
+
 #: most sub-steps of one evaluation; a longer gap holds the state
 MAX_STEPS = 20000
 
@@ -209,6 +221,9 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "HOLD_IN": B,
         "LIMIT": B,
         "LIMIT_W": R,
+        "PV": D,
+        "TAKEN": D,
+        "FEED_IN": R,
         "EN": B,
         "CFG": D,
     }
@@ -220,6 +235,10 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "P_SET": R,
         "WHY": T,
         "VALID": B,
+        "NO_CHARGE": B,
+        "SAVING": R,
+        "USED": D,
+        "PLAN": D,
     }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
     input_defaults = {
@@ -228,6 +247,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "HOLD_IN": False,
         "LIMIT": False,
         "LIMIT_W": 4200.0,
+        "FEED_IN": 8.0,
         "EN": True,
         #: -1 (unwired) = no state of charge: no decision (VALID false)
         "SOC": -1.0,
@@ -238,6 +258,8 @@ class BatteryStrategy(_Daytime, CfgBlock):
         **{p: {"unit": "%"} for p in ("SOC", "TARGET_SOC")},
         **{p: {"unit": "W"} for p in ("LOAD", "LIMIT_W", "P_SET")},
         "PV_REST": {"unit": "kWh"},
+        "FEED_IN": {"unit": "ct/kWh"},
+        "SAVING": {"unit": "€"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -247,6 +269,99 @@ class BatteryStrategy(_Daytime, CfgBlock):
         self.t_mode = 1e9
         #: target SoC of the running grid charge
         self.target = 100.0
+        # planned strategy (PV wired): the solved policy and its inputs (not retained)
+        self._pol: Any = None
+        self._pr: bp.Problem | None = None
+        self._st: sl.Stages | None = None
+        self._course: bp.Course | None = None
+        self._sig: Any = None
+        self._taken: dict[str, Any] | None = None
+        self._pv: dict[str, Any] | None = None
+        self._pending = False
+
+    def _planned(
+        self, inp: Inputs, c: dict[str, Any], now: float, soc: float | None, limit_w: float
+    ) -> tuple[int, float, str, float] | None:
+        """(mode, target SoC, reason, seconds to the next stage) of the DP; None = no plan."""
+        pv = _dict(inp.get("PV"))
+        if soc is None or pv is None:
+            self._course = None
+            return None
+        taken = _dict(inp.get("TAKEN"))
+        prices = _dict(inp.get("PRICES"))
+        st = sl.stages(now, horizon_h=float(c["horizon_h"]))
+        sig = (
+            prices,
+            num(inp, "LOAD"),
+            num(inp, "FEED_IN"),
+            limit_w,
+            tuple(sorted((k, str(v)) for k, v in c.items())),
+        )
+        expect = (
+            bp.planned_soc(self._course, self._st, now)
+            if self._course is not None and self._st is not None
+            else soc
+        )
+        if (
+            self._pol is None
+            or self._st is None
+            or self._st.index(now) != 0
+            or sig != self._sig
+            or sl.changed(self._taken, taken, now)
+            or sl.changed(self._pv, pv, now)
+            or abs(expect - soc) > SOC_DEV
+        ) and not self._pending:
+            led = sl.build(
+                st,
+                prices,
+                pv,
+                max(num(inp, "LOAD", 400.0) or 0.0, 0.0),
+                taken,
+                num(inp, "FEED_IN", 8.0),
+                None,
+                export_max_w=c.get("export_max_w"),
+            )
+            pr = bp.Problem(
+                led,
+                bm.battery_from(c),
+                bool(c["grid_charge"]) and mispel_grid_ok(c),
+                bool(c["allow_export"]),
+                bool(c["ev_from_battery"]),
+                float(c["cycle_ct"]),
+                float(c["switch_ct"]),
+                bp.hold_flags(taken, st),
+                min(float(c["p_charge_w"]), limit_w),
+            )
+            self._sig, self._taken, self._pv = sig, taken, pv
+            self._pending = True
+            mode0, soc0 = self.mode, soc
+
+            def done(pol: Any) -> None:
+                self._pending = False
+                if pol is None:
+                    return
+                self._pol, self._pr, self._st = pol, pr, st
+                self._course = bp.course(pol, pr, soc0, mode0)
+
+            self.offload(lambda: bp.solve(pr), done)
+        if self._pol is None or self._pr is None or self._st is None:
+            return None
+        k = self._st.index(now)
+        if k is None:
+            return None
+        nxt = self._st.starts[k] + self._st.dts[k] - now
+        if "no_data" in self._pr.led.assumed:
+            return 0, soc, "no_data", max(nxt, 60.0)
+        if k == 0:
+            mode = bp.first(self._pol, self._pr, soc, self.mode)
+        else:  # a new plan is being computed: follow the old course meanwhile
+            mode = self._course.modes[k] if self._course is not None else bm.AUTO
+        target = soc
+        if mode == bm.GRID_CHARGE and self._course is not None:
+            target = max(bp.run_target(self._course, k), soc)
+            if self._course.modes[k] != bm.GRID_CHARGE:
+                target = float(self._pr.bat.soc_max)
+        return mode, target, f"plan:{MODE_NAMES[mode]}", max(nxt, 1.0)
 
     def _decide(
         self, inp: Inputs, c: dict[str, Any], now: float, soc: float | None
@@ -328,14 +443,17 @@ class BatteryStrategy(_Daytime, CfgBlock):
             mode, target, why, wait = 0, soc or 0.0, "off", 3600.0
             valid, immediate = False, True
         else:
-            mode, target, why, wait = self._decide(inp, c, now, soc)
+            planned = self._planned(inp, c, now, soc, limit_w)
+            mode, target, why, wait = planned or self._decide(inp, c, now, soc)
             if mode == 1 and min(c["p_charge_w"], limit_w) < P_MIN_W:
                 # §14a leaves (almost) nothing for grid charging: hold instead
                 mode, target, why = 2, soc or 0.0, "limit"
                 immediate = True
             if why == "no_data":
                 valid, immediate = False, True
-            elif why == "rule:negative_price":
+            elif why == "rule:negative_price" or (
+                why.startswith("plan:") and self._pr is not None and self._pr.led.price[0] <= 0
+            ):
                 immediate = True
             if inp.get("HOLD_IN") and valid:
                 mode, target, why, immediate = 2, soc or 0.0, "hold_in", True
@@ -364,4 +482,34 @@ class BatteryStrategy(_Daytime, CfgBlock):
             "P_SET": p_set,
             "WHY": why,
             "VALID": valid,
+            "NO_CHARGE": self.mode == 3,
+            **self._plan_outputs(inp, now),
+        }
+
+    def _plan_outputs(self, inp: Inputs, now: float) -> dict[str, Any]:
+        """SAVING, USED (TAKEN + planned battery power) and PLAN of the planned strategy."""
+        taken = _dict(inp.get("TAKEN"))
+        cs, st = self._course, self._st
+        if cs is None or st is None or self._pr is None:
+            return {"SAVING": 0.0, "USED": taken, "PLAN": None}
+        led = self._pr.led
+        used = sl.commit(led, cs.p_w)
+        if taken is not None and "hold" in taken:
+            used["hold"] = taken["hold"]
+        fine = st.dts.count(sl.FINE_S)
+        return {
+            "SAVING": round(cs.saving / 100.0, 2),
+            "USED": used,
+            "PLAN": {
+                "t0": st.t0,
+                "n": [fine, len(st) - fine],
+                "step": [sl.FINE_S, sl.COARSE_S],
+                "now": now,
+                "a": cs.modes,
+                "p": [round(x, 1) for x in cs.p_w],
+                "s": [round(x, 1) for x in cs.soc],
+                "cost": round(cs.cost, 1),
+                "saving": round(cs.saving, 1),
+                "assumed": list(led.assumed),
+            },
         }

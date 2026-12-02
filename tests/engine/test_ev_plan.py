@@ -193,6 +193,7 @@ def test_used_adds_taken_and_limit_caps() -> None:
     taken = {"t0": 0, "step": 900, "v": [1000.0] * 144}
     r = rig({"TAKEN": taken, "LIMIT_W": 3000.0})
     used = e(r, "USED")
+    assert len(used["hold"]) == len(used["v"]) and 1 in used["hold"]
     p = e(r, "PLAN")["p"]
     assert max(p) <= 3000 + 1e-6
     assert used["v"][0] == pytest.approx(1000.0 + p[0])
