@@ -188,7 +188,7 @@ def test_pack_check_params(keys: Any, problem: str) -> None:
 
 def test_blind_auto_defaults_match_the_settings_block() -> None:
     """The defaults in the template's code are the ones of the Blind settings block, the
-    template's cfg block is empty (only deviations are stored), the blind has 9 inputs."""
+    template's cfg block is empty (only deviations are stored), the blind has 10 inputs."""
     blocks = {b["id"]: b for b in SNIPPETS["builtin_blind_auto"]["blocks"]}
     tree = ast.parse(blocks["blind"]["params"]["code"])
     node = next(
@@ -200,7 +200,7 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
     assert blocks["cfg"]["type"] == "CFG" and blocks["cfg"]["params"] == {"kind": "blind"}
     ports = blocks["blind"]["params"]["ports"]
     assert [p["name"] for p in ports["in"]] == [
-        "env", "facade", "cfg", "door", "pos_now", "auto", "window", "override", "texts",
+        "env", "facade", "cfg", "door", "pos_now", "auto", "close", "window", "override", "texts",
     ]  # fmt: skip
     de = SNIPPETS["builtin_blind_auto"]["i18n"]["de"]["params"]["blind"]
     assert set(de["texts"]) == set(blocks["blind"]["params"]["texts"])

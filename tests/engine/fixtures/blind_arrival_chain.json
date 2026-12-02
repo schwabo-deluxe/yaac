@@ -1,0 +1,391 @@
+{
+ "_doc": "Arrival privacy chain of the live Wohnzimmer plan, mapped onto the blind template (test_blind_arrival.py)",
+ "blocks": [
+  {
+   "id": "prv_max",
+   "type": "IN_BOOL",
+   "x": 400.0,
+   "y": 1950.0,
+   "params": {
+    "entity_id": "person.a",
+    "match": "home"
+   },
+   "comment": "Person A home"
+  },
+  {
+   "id": "prv_weg_m",
+   "type": "TON",
+   "x": 620.0,
+   "y": 1950.0,
+   "params": {
+    "PT": 600
+   },
+   "comment": "A away 10 min",
+   "neg": [
+    "IN"
+   ]
+  },
+  {
+   "id": "prv_da_m",
+   "type": "TON",
+   "x": 620.0,
+   "y": 2050.0,
+   "params": {
+    "PT": 180
+   },
+   "comment": "A home 3 min"
+  },
+  {
+   "id": "prv_unterwegs_m",
+   "type": "RS",
+   "x": 840.0,
+   "y": 1950.0,
+   "params": {},
+   "comment": "A was away"
+  },
+  {
+   "id": "prv_ankunft_m",
+   "type": "F_TRIG",
+   "x": 1060.0,
+   "y": 1950.0,
+   "params": {},
+   "comment": "A arrived (after 3 min)"
+  },
+  {
+   "id": "prv_olena",
+   "type": "IN_BOOL",
+   "x": 400.0,
+   "y": 2170.0,
+   "params": {
+    "entity_id": "person.b",
+    "match": "home"
+   },
+   "comment": "Person B home"
+  },
+  {
+   "id": "prv_weg_o",
+   "type": "TON",
+   "x": 620.0,
+   "y": 2170.0,
+   "params": {
+    "PT": 600
+   },
+   "comment": "B away 10 min",
+   "neg": [
+    "IN"
+   ]
+  },
+  {
+   "id": "prv_da_o",
+   "type": "TON",
+   "x": 620.0,
+   "y": 2270.0,
+   "params": {
+    "PT": 180
+   },
+   "comment": "B home 3 min"
+  },
+  {
+   "id": "prv_unterwegs_o",
+   "type": "RS",
+   "x": 840.0,
+   "y": 2170.0,
+   "params": {},
+   "comment": "B was away"
+  },
+  {
+   "id": "prv_ankunft_o",
+   "type": "F_TRIG",
+   "x": 1060.0,
+   "y": 2170.0,
+   "params": {},
+   "comment": "B arrived (after 3 min)"
+  },
+  {
+   "id": "prv_ankunft",
+   "type": "OR",
+   "x": 1280.0,
+   "y": 1950.0,
+   "params": {},
+   "comment": "A or B arrived"
+  },
+  {
+   "id": "prv_sonne",
+   "type": "SUN",
+   "x": 400.0,
+   "y": 2410.0,
+   "params": {
+    "step_s": 60
+   },
+   "comment": "Sun position"
+  },
+  {
+   "id": "prv_dunkel_sonne",
+   "type": "LT",
+   "x": 620.0,
+   "y": 2430.0,
+   "params": {
+    "IN2": -3
+   },
+   "comment": "Sun < -3 deg"
+  },
+  {
+   "id": "prv_dunkel5",
+   "type": "TON",
+   "x": 840.0,
+   "y": 2430.0,
+   "params": {
+    "PT": 300
+   },
+   "comment": "for 5 min"
+  },
+  {
+   "id": "prv_sonne_gilt",
+   "type": "AND",
+   "x": 1060.0,
+   "y": 2430.0,
+   "params": {
+    "IN2": false
+   },
+   "comment": "Sun counts (IN2 = later lux VALID)",
+   "neg": [
+    "IN2"
+   ]
+  },
+  {
+   "id": "prv_dunkel",
+   "type": "OR",
+   "x": 1280.0,
+   "y": 2430.0,
+   "params": {
+    "IN2": false
+   },
+   "comment": "Dark (IN2 = later lux inside > outside)"
+  },
+  {
+   "id": "prv_los",
+   "type": "AND",
+   "x": 1500.0,
+   "y": 1950.0,
+   "params": {
+    "n_inputs": 3
+   },
+   "comment": "Arrival in the dark, door clear",
+   "neg": [
+    "IN1"
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "prv_max",
+    "OUT"
+   ],
+   "to": [
+    "prv_weg_m",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_max",
+    "OUT"
+   ],
+   "to": [
+    "prv_da_m",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_olena",
+    "OUT"
+   ],
+   "to": [
+    "prv_weg_o",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_olena",
+    "OUT"
+   ],
+   "to": [
+    "prv_da_o",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_weg_m",
+    "Q"
+   ],
+   "to": [
+    "prv_unterwegs_m",
+    "S"
+   ]
+  },
+  {
+   "from": [
+    "prv_da_m",
+    "Q"
+   ],
+   "to": [
+    "prv_unterwegs_m",
+    "R1"
+   ]
+  },
+  {
+   "from": [
+    "prv_weg_o",
+    "Q"
+   ],
+   "to": [
+    "prv_unterwegs_o",
+    "S"
+   ]
+  },
+  {
+   "from": [
+    "prv_da_o",
+    "Q"
+   ],
+   "to": [
+    "prv_unterwegs_o",
+    "R1"
+   ]
+  },
+  {
+   "from": [
+    "prv_unterwegs_m",
+    "Q1"
+   ],
+   "to": [
+    "prv_ankunft_m",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_unterwegs_o",
+    "Q1"
+   ],
+   "to": [
+    "prv_ankunft_o",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_ankunft_m",
+    "Q"
+   ],
+   "to": [
+    "prv_ankunft",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "prv_ankunft_o",
+    "Q"
+   ],
+   "to": [
+    "prv_ankunft",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "prv_sonne",
+    "ELEV"
+   ],
+   "to": [
+    "prv_dunkel_sonne",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "prv_dunkel_sonne",
+    "OUT"
+   ],
+   "to": [
+    "prv_dunkel5",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_dunkel5",
+    "Q"
+   ],
+   "to": [
+    "prv_sonne_gilt",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "prv_sonne_gilt",
+    "OUT"
+   ],
+   "to": [
+    "prv_dunkel",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "door",
+    "OUT"
+   ],
+   "to": [
+    "prv_los",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "prv_ankunft",
+    "OUT"
+   ],
+   "to": [
+    "prv_los",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "prv_dunkel",
+    "OUT"
+   ],
+   "to": [
+    "prv_los",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "prv_los",
+    "OUT"
+   ],
+   "to": [
+    "blind",
+    "close"
+   ]
+  },
+  {
+   "from": [
+    "prv_dunkel",
+    "OUT"
+   ],
+   "to": [
+    "env",
+    "IN11"
+   ]
+  }
+ ]
+}

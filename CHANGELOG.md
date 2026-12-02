@@ -5,6 +5,7 @@
 ### Added
 - `IN_BOOL` on buttons and events: on an `input_button.*`, `button.*` or `event.*` entity the block outputs a 1 s pulse (true) per press (their state is the time of the last press); on `event.*` with `match` only that `event_type` counts (e.g. `double_push`). The plan start and `unavailable` → back are no press. The entity picker offers these domains.
 - Blind template and `examples/blind_automation.json`: input `auto` (back to automatic): a rising edge, e.g. a dashboard `input_button`, ends the manual position at once and sends the blind to the automation's target (log "Release: button"); one button can feed several blinds. Setting `auto_on_end` (Settings block kind Blind, group presence/door/manual, off by default): a manual move all the way up (100 %) ends the manual position the same way.
+- Blind template and `examples/blind_automation.json`: input `close` (a rising edge drives the blind down with the slats closed, pos 0 / tilt 0, not a manual position; held until everybody has left, a manual move, `auto` or the next shading switch point; ignored during the wind guard, at the door and while nobody is home; reason `why_closed`) and Bundle key `dark` (1 = people can look in, constant 1 in the template): the privacy hold when the shading ends only happens while `dark` is 1, so it can follow the sun or, later, a lux sensor. Unchanged behavior while `close` is not wired and `dark` stays 1.
 
 ## [0.21.0] – 2026-12-02
 

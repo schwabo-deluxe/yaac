@@ -449,6 +449,7 @@ def blind_runtime(
     scale: dict[str, Any] | None = ONE_WAY,
     override: dict[str, Any] | None = None,
     gust: str = "forecast",
+    wired: tuple[str, ...] = (),
     **params: Any,
 ) -> Runtime:
     """The blind template started (with retained ``states``, the slat ``scale`` (None =
@@ -456,7 +457,8 @@ def blind_runtime(
     window of the facade block, ``window`` = the blind's input) and the ``balcony`` params of
     the facade block); OUT writes go to ``writes``. ``gust``: "forecast" (as shipped),
     "station" (an IN_REAL on a gust sensor, the forecast's VALID wire gone), "station_valid" (an
-    IN_REAL with stale_min 10, its VALID on wind_ok) or "none" (gust and wind_ok not wired)."""
+    IN_REAL with stale_min 10, its VALID on wind_ok) or "none" (gust and wind_ok not wired).
+    ``wired``: IN_BOOL blocks to add, "close" (→ blind close) and/or "dark" (→ env dark)."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
@@ -469,6 +471,12 @@ def blind_runtime(
         blocks["gust"].update(type="IN_REAL", params={"entity_id": "sensor.gust", "stale_min": 10})
     elif gust == "none":
         snip["wires"] = [w for w in snip["wires"] if w["from"][0] != "gust"]
+    for name in wired:
+        snip["blocks"].append(
+            {"id": name, "type": "IN_BOOL", "x": 0, "y": 1200, "params": {"entity_id": ""}}
+        )
+        dst = ["blind", "close"] if name == "close" else ["env", "IN11"]
+        snip["wires"].append({"from": [name, "OUT"], "to": dst})
     win = {k: params.pop(k) for k in WIN_KEYS if k in params}
     if "window" in params:
         blocks["blind"]["params"]["window"] = params.pop("window")
@@ -1080,3 +1088,134 @@ def test_blind_auto_slats_once_the_position_is_reached(berlin: None) -> None:
         assert bool(writes.get("out_tilt")) is report
         clock.advance(62)
         assert writes.get("out_tilt")
+
+
+def test_blind_auto_close(berlin: None) -> None:
+    """close (rising edge, e.g. an arrival in the dark): down with the slats closed, not a
+    manual position; holding it true does nothing more; a level at the start is no edge; ends
+    when everybody has left (then up), by a manual move, by auto; ignored during the wind
+    guard and while nobody is home."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 12, 2, 19, 0))  # dark, no shading
+    rt = blind_runtime(clock, writes, wired=("close",))
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    rt.set_input("auto", False)
+    rt.set_input("close", False)
+    run_blind(rt, clock, writes, 5)
+    assert not writes.get("out_pos")  # the plan start moves nothing
+    rt.set_input("close", True)
+    assert writes["out_pos"] == [0.0]  # at once
+    assert rt.get_output("blind", "privacy") is True and rt.get_output("blind", "hand") is False
+    assert rt.get_output("blind", "why").startswith("Closed (input close)")
+    run_blind(rt, clock, writes, 3)  # the blind follows; slats closed once it is down
+    assert round(writes["out_tilt"][-1]) == 0
+    clock.advance(60)
+    rt.set_input("close", True)  # still true: no new edge
+    rt.set_input("close", False)
+    run_blind(rt, clock, writes, 30)
+    assert writes["out_pos"] == [0.0] and rt.get_output("blind", "hand") is False
+    # everybody leaves (t_away_min 5): open again
+    rt.set_input("home", 0.0)
+    run_blind(rt, clock, writes, 6)
+    assert writes["out_pos"][-1] == 100 and rt.get_output("blind", "privacy") is False
+    # nobody home: an edge does nothing
+    rt.set_input("close", True)
+    rt.set_input("close", False)
+    run_blind(rt, clock, writes, 2)
+    assert writes["out_pos"][-1] == 100
+    rt.set_input("home", 1.0)
+    # closed again, then moved by hand: manual mode as usual, close ends
+    rt.set_input("close", True)
+    rt.set_input("close", False)
+    assert writes["out_pos"][-1] == 0.0
+    run_blind(rt, clock, writes, 3)
+    tilt = writes["out_tilt"][-1]
+    assert round(tilt) == 0 and tilt != writes["out_tilt"][0]  # a different value: sent again
+    rt.set_input("now", 50.0)
+    clock.advance(180)
+    assert rt.get_output("blind", "hand") is True and rt.get_output("blind", "privacy") is False
+    # auto: back to the automatic target (up), not closed again
+    rt.set_input("auto", True)
+    assert rt.get_output("blind", "hand") is False and writes["out_pos"][-1] == 100
+    rt.set_input("auto", False)
+    run_blind(rt, clock, writes, 2)
+    # closed, then the auto button: up
+    rt.set_input("close", True)
+    rt.set_input("close", False)
+    run_blind(rt, clock, writes, 3)
+    assert writes["out_pos"][-1] == 0.0
+    rt.set_input("auto", True)
+    assert writes["out_pos"][-1] == 100 and rt.get_output("blind", "privacy") is False
+    rt.set_input("auto", False)
+    run_blind(rt, clock, writes, 2)
+    # wind guard: an edge is ignored; a wind guard while closed ends close (up, stays up)
+    rt.set_input("gust", [50.0])
+    run_blind(rt, clock, writes, 1)
+    assert rt.get_output("blind", "wind") is True
+    rt.set_input("close", True)
+    rt.set_input("close", False)
+    assert writes["out_pos"][-1] == 100
+    rt.set_input("gust", [10.0])
+    run_blind(rt, clock, writes, 25)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 100
+    rt.set_input("close", True)
+    rt.set_input("close", False)
+    assert writes["out_pos"][-1] == 0.0
+    rt.set_input("gust", [50.0])
+    run_blind(rt, clock, writes, 1)
+    assert writes["out_pos"][-1] == 100
+    rt.set_input("gust", [10.0])
+    run_blind(rt, clock, writes, 25)
+    assert rt.get_output("blind", "wind") is False and writes["out_pos"][-1] == 100
+
+    # a restart with close true: no edge, nothing moves
+    writes = {}
+    rt2 = blind_runtime(clock, writes, wired=("close",))
+    for bid, v in BLIND_INPUTS:
+        rt2.set_input(bid, v)
+    rt2.set_input("close", True)
+    run_blind(rt2, clock, writes, 5)
+    assert not writes.get("out_pos")
+
+
+def test_blind_auto_close_ends_at_the_next_switch_point(berlin: None) -> None:
+    """Closed before the shading starts: the switch point ends close, the blind shades (slats
+    follow the sun) and the shading's end opens it."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blind_runtime(clock, writes, wired=("close",))
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    rt.set_input("close", False)
+    run_blind(rt, clock, writes, 1)
+    rt.set_input("close", True)
+    run_blind(rt, clock, writes, 3)
+    assert writes["out_pos"] == [0.0] and round(writes["out_tilt"][-1]) == 0
+    run_blind(rt, clock, writes, 10)  # shading on (t_on_min 10)
+    assert rt.get_output("blind", "shade") is True and rt.get_output("blind", "privacy") is False
+    assert writes["out_tilt"][-1] > 50  # high summer sun: slats open
+    rt.set_input("tmax", [18.0])
+    run_blind(rt, clock, writes, 32)
+    assert rt.get_output("blind", "shade") is False and writes["out_pos"][-1] == 100
+
+
+def test_blind_auto_privacy_only_when_dark(berlin: None) -> None:
+    """Privacy hold (shading ends while someone is in the room) only while env dark is on
+    (people can look in); dark off (daylight): the blind opens as usual."""
+    for dark in (False, True):
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(at(2026, 7, 15, 12, 0))
+        rt = blind_runtime(clock, writes, wired=("dark",))
+        for bid, v in BLIND_INPUTS:
+            rt.set_input(bid, v)
+        rt.set_input("dark", dark)
+        run_blind(rt, clock, writes, 12)
+        assert rt.get_output("blind", "shade") is True and writes["out_pos"][-1] == 0
+        rt.set_input("pres", True)
+        rt.set_input("pres", False)
+        rt.set_input("tmax", [18.0])
+        run_blind(rt, clock, writes, 32)
+        assert rt.get_output("blind", "shade") is False
+        assert rt.get_output("blind", "privacy") is dark, dark
+        assert writes["out_pos"][-1] == (0 if dark else 100), dark
