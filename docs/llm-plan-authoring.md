@@ -128,6 +128,7 @@ The editor snaps to a 10 px grid and draws a 20 px raster. Block ports sit at `y
 - `x`: multiples of 20; signal flow **left → right** (sources left, outputs right).
 - `y`: ≡ 10 mod 20 (`10, 30, 50, 90, …`) puts ports and wires on raster lines. Align a block with the port that feeds it (same `y` when output and input are both the first port).
 - **Column step ≈ 220 px** so the comments under the blocks (≈ 40 characters) do not overlap. Row spacing: block height = 20 + 20 × max(inputs, outputs) px, plus a gap of at least 40 px.
+- **Port order follows the sources** (no crossing wires): where you choose the order – PY `ports.in`/`.out` and the inputs of `AND`, `OR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG` – sort the wired inputs by the `y` of the port that feeds them (`y + 30 + 20·i` of the source block; `SUN` has `ELEV` above `AZ`, so `elev` before `az`), unwired constant inputs last. Sort PY outputs by the `y` of their topmost target port. Then place the driven blocks top to bottom in the order of the ports they connect to. Never swap inputs where the order matters (`SUB`, `DIV`, `GT`, `LT`, `SEL`). Update the PY header comment to the new order.
 - Put one `NOTE` at the top (`"y"` negative, `"params": {"width": 500–700}`) that explains how the plan works and which entities it uses.
 - Layout does not have to be perfect: tell the user to press **`A` (Arrange)** after importing.
 
@@ -367,6 +368,7 @@ The panel reports these when importing (first two) or saving:
 - [ ] Entity ids come from the user; outputs write to `*yaac_test_*` helpers while testing; `OUT_REAL` has `deadband`/`min_interval_s`.
 - [ ] Ref names set; a REAL/BOOL `REF_OUT` name is unique.
 - [ ] Layout left → right, `x` multiples of 20, `y` ≡ 10 mod 20, ≈ 220 px between columns, one `NOTE` explaining the plan.
+- [ ] PY ports and the inputs of `AND`/`ADD`-type blocks are in the top-to-bottom order of their sources; no two wires between the same columns cross.
 - [ ] Comments in the user's language.
 - [ ] Tell the user: import, press `A` to arrange, check the entity ids, save, run Backtest, then enable.
 
