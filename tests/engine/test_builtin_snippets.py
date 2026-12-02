@@ -432,14 +432,17 @@ def blind_runtime(
     clock: FakeClock,
     writes: dict[str, list[Any]],
     states: dict[str, Any] | None = None,
+    balcony: dict[str, Any] | None = None,
     **params: Any,
 ) -> Runtime:
-    """The blind template started (with retained ``states`` and the block settings
-    ``params``); OUT writes go to ``writes``."""
+    """The blind template started (with retained ``states``, the block settings ``params``
+    and the values of the ``balcony`` data constant); OUT writes go to ``writes``."""
     from custom_components.yaac.engine.types import CodePolicy
 
     snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
     next(b for b in snip["blocks"] if b["id"] == "blind")["params"].update(params)
+    if balcony is not None:
+        next(b for b in snip["blocks"] if b["id"] == "balcony")["params"]["value"] = balcony
     rt = Runtime(
         as_plan(snip),
         clock,
@@ -682,3 +685,104 @@ def test_blind_auto_slats_light_shading_and_rate(berlin: None) -> None:
     rt2.set_input("now", 0.0)
     clock.advance(2 * 60)
     assert writes2["out_pos"] == [0.0] and writes2["out_tilt"] == [50.4]
+
+
+# a window of 1 m glass, 0.2 m right of the balcony's left wall, from the floor to 2.2 m
+WINDOW = {"win_x": 0.2, "win_w": 1.0, "win_bottom": 0.0, "win_top": 2.2}
+
+
+def blind_lit(when: float, balcony: dict[str, Any], rel_az: float = 0.0, **params: Any) -> Runtime:
+    """The blind template at ``when`` with the sun ``rel_az`` degrees off the facade normal
+    (< 0 = from the left, seen from inside), the ``balcony`` geometry and ``WINDOW``."""
+    clock = FakeClock(when)
+    rt = blind_runtime(clock, {})
+    clock.advance(60)
+    az = rt.get_output("sun", "AZ")
+    rt.stop()
+    clock = FakeClock(when)
+    rt = blind_runtime(clock, {}, None, balcony, facade_az=az - rel_az, **{**WINDOW, **params})
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    clock.advance(60)
+    return rt
+
+
+def test_blind_auto_geometry_sunlit_share(berlin: None) -> None:
+    """Sunlit share of the glass (output lit): a deep balcony ceiling keeps the high summer
+    sun off the glass but not the low winter sun; a side wall shades only from its side, a
+    low wall (railing) only the lower part of the glass; no geometry = 1 while the sun is on
+    the facade."""
+    summer, winter = at(2026, 7, 15, 13, 15), at(2026, 12, 2, 12, 15)
+    ceiling = {"ovh_depth": 2.0, "ovh_height": 2.45}
+    assert blind_lit(summer, ceiling).get_output("blind", "lit") == 0.0
+    rt = blind_lit(winter, {"ovh_depth": 1.0, "ovh_height": 2.45})
+    te = math.tan(math.radians(rt.get_output("sun", "ELEV")))
+    assert rt.get_output("blind", "lit") == pytest.approx((2.45 - te) / 2.2, abs=0.006)
+    assert rt.get_output("blind", "lit") > 0.9
+    # full-height wall on the left, 1.5 m deep: sun from the left (-60°) shaded, from the right not
+    wall = {"wall_l_depth": 1.5, "wall_l_height": 0}
+    assert blind_lit(winter, wall, -60).get_output("blind", "lit") == 0.0
+    assert blind_lit(winter, wall, 60).get_output("blind", "lit") == 1.0
+    # the right wall at 1.4 m (0.2 m right of the glass) shades from the right only
+    right = {"wall_r_x": 1.4, "wall_r_depth": 1.5}
+    assert blind_lit(winter, right, 60).get_output("blind", "lit") == 0.0
+    assert blind_lit(winter, right, -60).get_output("blind", "lit") == 1.0
+    # 1 m railing on the left: the shadow top falls by d * tan(elev) / sin 60° with the
+    # distance d from the wall (0.2..1.2 m, 0.7 m on average); the glass above stays lit
+    rt = blind_lit(winter, {"wall_l_depth": 1.5, "wall_l_height": 1.0}, -60)
+    te = math.tan(math.radians(rt.get_output("sun", "ELEV")))
+    lit = rt.get_output("blind", "lit")
+    expect = (2.2 - (1.0 - 0.7 * te / math.sin(math.radians(60)))) / 2.2
+    assert lit == pytest.approx(expect, abs=0.006) and 0.5 < lit < 0.8
+    # zero geometry (the template's constant) or no window height: 1, as without geometry
+    assert blind_lit(summer, {"ovh_depth": 0}).get_output("blind", "lit") == 1.0
+    assert blind_lit(summer, ceiling, win_top=0).get_output("blind", "lit") == 1.0
+    # facade_az from the balcony constant wins over the input: sun far off = not on the facade
+    rt = blind_lit(summer, {**ceiling, "facade_az": 0.0})
+    assert rt.get_output("blind", "lit") == 0.0
+
+
+def run_blind(rt: Runtime, clock: FakeClock, writes: dict[str, list[Any]], minutes: int) -> None:
+    for _ in range(minutes):
+        clock.advance(60)
+        p = writes.get("out_pos", [None])[-1]
+        if p is not None and rt.get_output("now") != round(p):
+            rt.set_input("now", float(round(p)))
+
+
+def test_blind_auto_geometry_shading_and_heat_mode(berlin: None) -> None:
+    """The balcony ceiling keeps the summer sun off the glass: no shading (lit < sunlit_min);
+    heat mode (t_heat_min) shades anyway with the slats at tilt_heat; with direct sun on the
+    glass the slats keep following the sun; the low winter sun shades as before."""
+    summer = at(2026, 7, 15, 13, 15)
+    ceiling = {"ovh_depth": 2.0, "ovh_height": 2.45}
+    for heat, tilt in ((0, None), (28, 60.4)):
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(summer)
+        rt = blind_runtime(clock, writes, None, ceiling, t_heat_min=heat, **WINDOW)
+        for bid, v in BLIND_INPUTS:
+            rt.set_input(bid, v)
+        run_blind(rt, clock, writes, 15)
+        assert rt.get_output("blind", "lit") == 0.0
+        assert rt.get_output("blind", "shade") is bool(heat)
+        assert writes.get("out_pos") == ([0.0] if heat else None)
+        assert writes.get("out_tilt", [None])[-1] == tilt
+    # hot, but a shallow ceiling: direct sun on most of the glass, the slats follow the sun
+    # (high summer sun: horizontal slats block it, fully open)
+    writes = {}
+    clock = FakeClock(summer)
+    shallow = {"ovh_depth": 0.3, "ovh_height": 2.45}
+    rt = blind_runtime(clock, writes, None, shallow, t_heat_min=28, **WINDOW)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    run_blind(rt, clock, writes, 15)
+    assert rt.get_output("blind", "lit") > 0.5 and writes["out_tilt"][-1] == 99.6
+    # winter: the low sun reaches the glass below the ceiling, shading as before
+    writes = {}
+    clock = FakeClock(at(2026, 12, 2, 12, 0))
+    rt = blind_runtime(clock, writes, None, ceiling, **WINDOW)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    run_blind(rt, clock, writes, 15)
+    assert rt.get_output("blind", "lit") > 0.5
+    assert writes["out_pos"] == [0.0] and 30 <= writes["out_tilt"][-1] <= 55
