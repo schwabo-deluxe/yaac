@@ -7,6 +7,9 @@
 - Heat-pump presets by size (heat output at A-7/W35 incl. hot water): `hp_5kw` (small / passive house), `hp_7kw` (new build 150–200 m², floor heating), `hp_10kw` (renovated 150–180 m², 45/30 °C), `hp_14kw` (partly renovated 200–250 m², radiators 55/35 °C, 300 l buffer, 400 l tank). Starting points; size from DIN EN 12831.
 - `SG_READY`: input `COOL` and output `ROOM_OFS` (K) – +`boost_room_k` (new setting of kind `sg_ready`, group Rooms, default 1 K) in boost / force while heating, −`boost_room_k` with COOL, else 0, for room thermostats of heat pumps that do not raise the rooms themselves. Not for `HP_SIM`, which applies its own `room_ofs_k`.
 
+### Changed
+- `scripts/thermal_identify.py`: `--heat valves` now reads the long-term statistics of a mean valve level per room (room key `valve`, e.g. `sensor.ventil_mittel_<room>` in %), so the fit is no longer limited to the recorder's state history; the old path is `--heat valves_history`. `--load` of an older `raw.json` takes room keys added since from the current room table.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

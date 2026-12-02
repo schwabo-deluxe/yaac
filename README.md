@@ -419,8 +419,10 @@ held-out validation against "temperature stays").
 
 `scripts/thermal_identify.py` runs the fit on your Home Assistant's history over SSH (read-only;
 `.env` as for deploying): hourly statistics of room, outdoor temperature and measured irradiance,
-heat input from a duty-cycle statistic (`--heat duty`) or the valve levels' state history
-(`--heat valves`, only as far back as the recorder keeps states), window-open hours excluded.
+heat input from a duty-cycle statistic (`--heat duty`), the statistic of a mean valve level per
+room in % (`--heat valves`, e.g. a template sensor with `state_class: measurement`, kept as long
+as the statistics) or the single valve levels' state history (`--heat valves_history`, only as
+far back as the recorder keeps states), window-open hours excluded.
 It prints parameters, checks and validation per room and for the whole flat and writes JSON and
 CSV files; `--load raw.json` re-runs offline. The room table in the script is an example
 installation (`--rooms-json` replaces it). A fit counts as usable for planning when the +24 h
