@@ -472,16 +472,17 @@ def test_blind_auto(berlin: None) -> None:
     assert pos() == 100
     run(2)
     assert pos() == 0
-    # wind guard: somebody home -> limit 55 km/h, 45 does nothing
+    # wind guard: presence in the room (held 30 min) -> limit 55 km/h, 45 does nothing
+    rt.set_input("pres", True)
+    rt.set_input("pres", False)
     rt.set_input("gust", [45.0])
-    run(1)
+    run(29)
     assert rt.get_output("blind", "wind") is False and pos() == 0
-    # nobody home -> limit 40: up with a push message; ends 20 min below 30
-    rt.set_input("home", 0.0)
-    run(1)
+    # 30 min without presence (asleep in another room) -> limit 40: up with a push message;
+    # ends 20 min below 30
+    run(2)
     assert pos() == 100 and rt.get_output("blind", "wind") is True
     assert "45 km/h" in writes["push"][-1]["message"]
-    rt.set_input("home", 1.0)
     rt.set_input("gust", [20.0])
     run(19)
     assert rt.get_output("blind", "wind") is True
