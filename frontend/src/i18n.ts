@@ -6,7 +6,7 @@
  * A Vitest test checks that every ``t("…")`` literal in ``src/`` has a German entry.
  */
 
-import type { BlockData, CatalogEntry, SnippetData } from "./model/types";
+import type { BlockData, CatalogEntry, SnippetData, Value } from "./model/types";
 import { DE } from "./i18n-de";
 
 export type Lang = "en" | "de";
@@ -36,8 +36,21 @@ export function locale(): string {
   return current === "de" ? "de-DE" : "en-US";
 }
 
+/** The English originals of the parameters any language of ``s`` translates. */
+function originalParams(s: SnippetData): Record<string, Record<string, Value>> {
+  const out: Record<string, Record<string, Value>> = {};
+  for (const tr of Object.values(s.i18n ?? {})) {
+    for (const [id, p] of Object.entries(tr.params ?? {})) {
+      const b = s.blocks.find((x) => x.id === id);
+      if (!b) continue;
+      for (const k of Object.keys(p)) (out[id] ??= {})[k] = b.params[k];
+    }
+  }
+  return out;
+}
+
 /**
- * Snippet texts (name, description, block comments) in the current language. Like the catalog,
+ * Snippet texts (name, description, block comments, translated parameters) in the current language. Like the catalog,
  * the English original is kept in ``i18n.en`` so the list can be localized again.
  */
 export function localizeSnippets(list: SnippetData[], l: Lang = current): SnippetData[] {
@@ -50,10 +63,15 @@ export function localizeSnippets(list: SnippetData[], l: Lang = current): Snippe
       expose: Object.fromEntries(
         s.blocks.filter((b) => b.expose && Object.keys(b.expose).length).map((b) => [b.id, Object.values(b.expose!)[0].name ?? ""]),
       ),
+      params: originalParams(s),
     };
     const tr = l === "en" ? undefined : s.i18n[l];
     const comments = { ...en.comments, ...(tr?.comments ?? {}) };
     const names = { ...en.expose, ...(tr?.expose ?? {}) };
+    const params = (b: BlockData): BlockData => {
+      const p = { ...en.params?.[b.id], ...tr?.params?.[b.id] };
+      return Object.keys(p).length ? { ...b, params: { ...b.params, ...p } } : b;
+    };
     const exposed = (b: BlockData): BlockData => {
       if (!b.expose || !names[b.id]) return b;
       const expose = Object.fromEntries(Object.entries(b.expose).map(([port, m]) => [port, { ...m, name: names[b.id] }]));
@@ -63,7 +81,7 @@ export function localizeSnippets(list: SnippetData[], l: Lang = current): Snippe
       ...s,
       name: tr?.name || en.name || s.name,
       desc: tr?.desc || en.desc,
-      blocks: s.blocks.map((b) => exposed(comments[b.id] ? { ...b, comment: comments[b.id] } : b)),
+      blocks: s.blocks.map((b) => params(exposed(comments[b.id] ? { ...b, comment: comments[b.id] } : b))),
       i18n: { ...s.i18n, en },
     };
   });

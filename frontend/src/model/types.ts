@@ -187,6 +187,8 @@ export interface SnippetTexts {
   comments?: Record<string, string>;
   /** Names of exposed outputs per block id (the same name for every exposed port). */
   expose?: Record<string, string>;
+  /** Parameters per block id that differ in this language (e.g. a PY block's port descriptions). */
+  params?: Record<string, Record<string, Value>>;
 }
 
 /** A port of a block type: the id of its area connection, the connection's name and its value type. */

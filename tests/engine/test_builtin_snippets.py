@@ -48,6 +48,7 @@ def test_builtins_present() -> None:
             "light_wake_up",
             "light_motion_night",
             "light_sun_dim",
+            "blind_auto",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -65,6 +66,13 @@ def test_snippet_valid_and_translated(sid: str) -> None:
     assert all(de["comments"][k] for k in commented)
     exposed = {b["id"] for b in s["blocks"] if b.get("expose")}
     assert set(de.get("expose", {})) == exposed, "German name for every exposed output"
+    blocks = {b["id"]: b for b in s["blocks"]}
+    for bid, prm in de.get("params", {}).items():
+        assert set(prm) <= set(blocks[bid]["params"]), "translated params replace existing ones"
+        if "ports" in prm:  # same ports, only the descriptions differ
+            names = lambda ps: [(q["name"], q["type"]) for side in ("in", "out") for q in ps[side]]
+            assert names(prm["ports"]) == names(blocks[bid]["params"]["ports"])
+            assert all(q.get("desc") for side in ("in", "out") for q in prm["ports"][side])
 
 
 @pytest.mark.parametrize("sid", sorted(SNIPPETS))
@@ -413,3 +421,80 @@ def test_light_sun_dim(berlin: None) -> None:
         clock.advance(60)
         follow()
     assert writes[-1]["brightness_pct"] == 30 and writes[-1]["color_temp_kelvin"] == 2700
+
+
+def test_blind_auto(berlin: None) -> None:
+    """One blind: shading with slats, manual position until the release, door, wind guard,
+    privacy with a push message, nobody home releases at once."""
+    from custom_components.yaac.engine.types import CodePolicy
+
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = Runtime(
+        as_plan(SNIPPETS["builtin_blind_auto"]),
+        clock,
+        lambda bid, v: writes.setdefault(bid, []).append(v) if v is not None else None,
+        policy=CodePolicy(code=True),
+    )
+    rt.start()
+    for bid, v in (("tmax", [30.0]), ("rad", [700.0]), ("troom", 22.0), ("door", False),
+                   ("pres", False), ("home", 1.0), ("gust", [10.0]), ("now", 100.0)):
+        rt.set_input(bid, v)
+
+    def pos() -> float | None:
+        return writes.get("out_pos", [None])[-1]
+
+    def run(minutes: int, follow: bool = True) -> None:
+        for _ in range(minutes):
+            clock.advance(60)
+            if follow and pos() is not None and rt.get_output("now") != round(pos()):  # type: ignore[arg-type]
+                rt.set_input("now", float(round(pos())))  # type: ignore[arg-type]
+
+    run(9)
+    assert pos() is None  # plan start moves nothing, 10 min until shading
+    run(3)
+    assert rt.get_output("blind", "shade") is True and pos() == 0
+    assert writes["out_tilt"][-1] == 50.4  # first lowering: +0.4 so it is sent again later
+    # moved by hand: the automation leaves it alone until the release (60 min)
+    rt.set_input("now", 40.0)
+    run(3, follow=False)
+    assert rt.get_output("blind", "hand") is True
+    run(50, follow=False)
+    assert pos() == 0 and rt.get_output("blind", "hand") is True
+    run(10)
+    assert rt.get_output("blind", "hand") is False and pos() == 0.4  # released: same target again
+    # door: up and no lowering while open and 5 min after
+    rt.set_input("door", True)
+    run(1)
+    assert pos() == 100
+    rt.set_input("door", False)
+    run(4)
+    assert pos() == 100
+    run(2)
+    assert pos() == 0
+    # wind guard: gusts >= 40 -> up with a push message; ends 20 min below 30
+    rt.set_input("gust", [45.0])
+    run(1)
+    assert pos() == 100 and rt.get_output("blind", "wind") is True
+    assert "45 km/h" in writes["push"][-1]["message"]
+    rt.set_input("gust", [20.0])
+    run(19)
+    assert rt.get_output("blind", "wind") is True
+    run(2)
+    assert rt.get_output("blind", "wind") is False and pos() == 0
+    # privacy: the sun protection ends while someone is in the room -> stays down, push
+    rt.set_input("pres", True)
+    rt.set_input("pres", False)
+    rt.set_input("tmax", [18.0])
+    run(32)
+    assert rt.get_output("blind", "shade") is False and rt.get_output("blind", "privacy") is True
+    assert pos() == 0 and writes["push"][-1]["message"].startswith("The sun is gone")
+    run(30)  # 60 min without presence: release, up
+    assert rt.get_output("blind", "privacy") is False and pos() == 100
+    # manual while somebody is home, then everybody leaves: released at once
+    rt.set_input("now", 30.0)
+    run(3, follow=False)
+    assert rt.get_output("blind", "hand") is True
+    rt.set_input("home", 0.0)
+    run(1)
+    assert rt.get_output("blind", "hand") is False and pos() == 99.6
