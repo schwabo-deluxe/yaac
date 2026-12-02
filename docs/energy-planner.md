@@ -1,0 +1,160 @@
+# Energy planner core
+
+Shared building blocks for the planner blocks (THERMAL_PLAN, EV_PLAN, battery planning). All
+of it is pure Python in `custom_components/yaac/engine/` and must not import Home Assistant.
+Units: W, kWh, ct/kWh, epoch seconds. Grid power + = import, battery + = charging.
+
+## Data on the wires
+
+**Compact series**: `{"t0": epoch s, "step": s, "v": [value | null, ...]}`. Slot `i` covers
+`[t0 + i·step, t0 + (i+1)·step)`. `null` = unknown.
+
+| Source | Content |
+|---|---|
+| `PRICES.SERIES` | ct/kWh import, all-in, the step of the source (15 or 60 min), today and tomorrow when published |
+| `FORECAST.SERIES` | the forecast hours (step 3600), e.g. PV power W with `sum` over several arrays |
+| planner `USED` / `TAKEN` | W per 15 minutes, 36 h (144 values, about 1 KB) |
+
+## Stage grid — `engine/slots.py`
+
+```python
+st = slots.stages(now, fine_h=8, horizon_h=36)   # Stages(t0, dts)
+```
+
+* 15-minute stages from the quarter hour of `now` for `fine_h`, then hourly stages up to
+  `horizon_h`. Both ends are rounded up to the full hour. The defaults give 32 + 28 = 60 stages.
+* `Stages.starts`, `.end`, `.hours(k)` and `.index(t)` describe the grid.
+* All planners of a plan use the same defaults, so their series line up.
+* `slots.resample(series, st, how="mean"|"min"|"max")` returns one value per stage, weighted by
+  time. A stage is `None` when the series does not fully cover it or has a gap inside it.
+* `slots.emit(st, values)` turns the per-stage values into a compact series on a uniform
+  15-minute grid, rounded to 0.1. This is the USED / TAKEN format.
+
+## Ledger — what a planner sees
+
+```python
+led = slots.build(st, prices, pv=None, load=None, taken=None, feed_in=0.0,
+                  cap_w=None, fallback=30.0, export_max_w=None)
+```
+
+Each field of the ledger holds one value per stage:
+
+| Field | Meaning |
+|---|---|
+| `price` | ct/kWh |
+| `feed_in` | ct/kWh |
+| `net_w` | base load + TAKEN − PV, in W (+ = import, − = surplus) |
+| `cap_w` | extra import allowed for controllable loads (§14a); `inf` = no limit |
+| `taken_w` | power that higher planners have already committed |
+| `assumed` | the fallbacks that were used (see below) |
+| `export_max_w` | the export limit |
+| `valid` | false when the ledger has no data |
+
+The arguments `load`, `feed_in` and `cap_w` accept either a number or a series.
+
+**Fallbacks** (`assumed`):
+
+* `prices_repeated`: a stage beyond the price series takes the price of the same time one or
+  two days earlier. Tomorrow repeats today.
+* `flat_price`: there is no price at all, so every stage uses `fallback` ct/kWh.
+* `no_pv`: there is no PV forecast, so the surplus is 0.
+* `no_data`: both of the above apply. The ledger is not valid, and a planner should stay
+  neutral and set `VALID` to false.
+
+**Cost:** `slots.cost(led, k, extra_w)` returns the ct for drawing an extra `extra_w` in stage
+`k`. A negative `extra_w` means feeding in.
+
+* Energy that comes out of the surplus costs the feed-in it would have earned.
+* Energy from the grid costs `price`.
+* Export beyond `export_max_w` earns nothing.
+* An extra import above `cap_w` returns `inf`, which means not allowed.
+
+**Commit:** `slots.commit(led, own_w)` returns `USED = TAKEN + own` as the emitted series.
+
+## Cascade
+
+Planners are wired in priority order:
+
+```
+EV_PLAN.USED → THERMAL_PLAN.TAKEN, THERMAL_PLAN.USED → battery TAKEN
+```
+
+* An unwired TAKEN means nothing has been committed.
+* Each planner builds its ledger with its own `taken` input and publishes `commit(...)`.
+* A planner solves again only when one of these happens:
+  * a new stage begins;
+  * `slots.changed(old, new, now)` returns true for TAKEN, PV or load, i.e. the difference over
+    the next 6 h exceeds 10 % of the energy;
+  * the prices change.
+
+  Small wobbles therefore do not ripple down the cascade.
+
+## DP — `engine/dp.py`
+
+```python
+pol = dp.solve(n_stages, grids, actions, step, terminal=None, mask=None, switch_cost=0.0)
+path = dp.forward(pol, x0, mode0=None)
+```
+
+**`solve` arguments:**
+
+* `grids`: one or two sorted node lists of the continuous state, for example room temperature
+  × tank temperature, or SoC. Values between nodes are interpolated linearly (bilinearly with
+  two grids) and clamped at the edges.
+* `actions`: the number of discrete actions per stage.
+* `step(k, x, a) -> (x_next, cost_ct)`: the model and the money for stage `k`. A cost of
+  `math.inf` means the action is not allowed from `x`. Use `slots.cost(led, k, power)` for the
+  money.
+* `mask(k, a)`: whether action `a` exists in stage `k` at all, for example car not plugged in
+  or SG-Ready blocked.
+* `terminal(x)`: the value of the end state, for example a penalty for being below the target.
+* `switch_cost`: added whenever the action differs from the one in the stage before. The
+  previous action is the *mode*, so the solver tracks `actions` modes.
+
+**`forward` behaviour:**
+
+* It starts from the real, off-grid state.
+* In each stage it does a one-step look-ahead on the stored values.
+* It returns a `Path` with `actions`, `states` (n + 1), `costs`, `total` and `feasible`.
+  An action of `-1` marks a stage without any allowed action.
+
+**Receding horizon:** solve, apply `path.actions[0]`, and solve again at the next stage.
+
+**Cost and size:** the solver calls `step` `stages × nodes × actions` times
+(`pol.transitions`). For 60 stages × 21×9 nodes × 3 actions this takes about 35 ms on the dev
+PC. The test HA is 10–15× slower, so solve through `offload`. The tests bound
+`pol.transitions` instead of the wall-clock time.
+
+## Compute hook — long solves off the event loop
+
+```python
+self.offload(fn, done)   # in Block.execute
+```
+
+* `fn`: a pure function of an immutable snapshot (stages, ledger tuples, parameters). It must
+  not touch the block, because it runs in an executor thread.
+* `done(result)`: runs on the event loop. It stores the result on the block. `None` means the
+  job raised; HassIO logs the exception once per block.
+* After `done`, the runtime executes the block again with the trigger `compute:<id>`, so its
+  outputs follow.
+* If the plan stops or the block's sheet is switched off before the result arrives, the result
+  is dropped.
+
+Where `fn` runs:
+
+* **Live:** `Runtime(..., compute=PlanIO.compute)`. The manager passes `io.compute`;
+  `HassIO.compute` uses `hass.async_add_executor_job`.
+* **Simulation, backtest and tests:** without a hook, `done(fn())` runs inline at once. This
+  keeps the results deterministic and the same as live, only without the delay.
+
+Typical planner pattern:
+
+```python
+def execute(self, inp, dt):
+    key = (stage_t0, prices_rev, taken_rev, x_rounded)
+    if key != self._asked:           # new stage or relevant change (slots.changed)
+        self._asked = key
+        snap = (st, led, params, x0, mode0)
+        self.offload(lambda: plan_fn(*snap), self._got)
+    return outputs_from(self._plan)  # the last finished plan; first action applies
+```

@@ -57,8 +57,11 @@ COMMON_META: dict[str, dict[str, Any]] = {
 
 
 _BASE_ATTRS = frozenset(
-    {"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy", "fired"}
+    {"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy", "fired", "_compute"}
 )
+
+#: ``compute(block_id, fn, done)``: run ``fn()`` off the event loop, then ``done(result)``
+Compute = Callable[[str, Callable[[], Any], Callable[[Any], None]], None]
 
 
 def _plain(v: Any) -> bool:
@@ -117,6 +120,8 @@ class Block:
     clock: Any = None
     #: set by the runtime: what code blocks may do
     policy: CodePolicy = CodePolicy()
+    #: set by the runtime when long computations run elsewhere (``offload``)
+    _compute: Compute | None = None
 
     def __init__(
         self,
@@ -188,6 +193,19 @@ class Block:
     def error(self) -> str | None:
         """Text of the last failure for the online view (code blocks); default none."""
         return None
+
+    def offload(self, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
+        """Run a long computation ``fn`` (a pure function of an immutable snapshot: it must not
+        touch the block) and hand its result to ``done``. With a compute hook (live in Home
+        Assistant: an executor thread) ``done`` runs later and the block is executed again
+        (trigger ``compute:<id>``; ``None`` = the job failed; dropped after a plan stop);
+        without one (simulation, tests) ``done(fn())`` runs at once, so the result applies at
+        the same instant."""
+        compute = self._compute
+        if compute is None:
+            done(fn())
+        else:
+            compute(self.id, fn, done)
 
     def schedule(self, seconds: float) -> None:
         """Wake this block (re-execute) after ``seconds``; replaces a pending wake-up."""

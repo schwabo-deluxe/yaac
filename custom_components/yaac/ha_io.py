@@ -47,6 +47,8 @@ EVENT_WRITE = "yaac_write"
 class HassIO:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+        #: blocks whose offloaded computation failed (logged once each)
+        self._compute_failed: set[str] = set()
 
     def read(self, entity_id: str, attribute: str, port_type: PortType, match: str = "") -> Value:
         state = self.hass.states.get(entity_id)
@@ -158,6 +160,22 @@ class HassIO:
                 _LOGGER.warning("yaac: forecast %s failed: %s", request.entity_id, err)
                 result = None
             done(*(result or (None, None, 0)))
+
+        self.hass.async_create_task(run(), eager_start=True)
+
+    def compute(self, block_id: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
+        """Run a block's long computation in an executor thread; ``done(result)`` on the event
+        loop, ``done(None)`` when it raised (logged once per block)."""
+
+        async def run() -> None:
+            try:
+                result = await self.hass.async_add_executor_job(fn)
+            except Exception:  # noqa: BLE001 - a failed job counts as no result
+                if block_id not in self._compute_failed:
+                    self._compute_failed.add(block_id)
+                    _LOGGER.exception("yaac: computation of %s failed", block_id)
+                result = None
+            done(result)
 
         self.hass.async_create_task(run(), eager_start=True)
 

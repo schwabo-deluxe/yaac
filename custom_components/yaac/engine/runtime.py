@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from ..blocks.base import Block, get_block_class
+from ..blocks.base import Block, Compute, get_block_class
 from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
@@ -128,14 +128,21 @@ class Runtime:
         on_state: Callable[[str, Any], None] | None = None,
         on_block_error: Callable[[str, str], None] | None = None,
         policy: CodePolicy | None = None,
+        compute: Compute | None = None,
     ) -> None:
         """``on_error`` receives an EngineError raised from a timer; the runtime is stopped.
+
+        ``compute(block_id, fn, done)`` runs the long computations of ``Block.offload`` (live:
+        an executor thread); without it they run inline (simulation, deterministic).
 
         ``on_state(block_id, state)`` fires when the state of a retained block changes,
         ``on_block_error(block_id, text)`` when a block's status turns to error.
         ``policy``: what code blocks may do; by default a plan with code blocks is refused.
         """
         self.policy = policy if policy is not None else CodePolicy()
+        self._compute_hook = compute
+        #: set by ``stop``: results of offloaded jobs that arrive later are dropped
+        self._stopped = False
         #: text of the last failure per block in status error (online view)
         self.errors: dict[str, str] = {}
         self._on_block_error = on_block_error
@@ -198,6 +205,8 @@ class Runtime:
             block = cls(bid, spec.params, self._scheduler_for(bid))
             block.clock = self.clock
             block.policy = self.policy
+            if self._compute_hook is not None:
+                block._compute = self._offload
             self.blocks[bid] = block
             consts: dict[str, Value] = {}
             for port, ptype in block.in_ports.items():
@@ -261,6 +270,7 @@ class Runtime:
     def start(self) -> None:
         """Compute every block once (not those on switched-off sheets); in cycle mode also
         start the periodic cycle."""
+        self._stopped = False
         if self.cycle_mode:
             self._cycle_t0, self._cycle_n = self.clock.now(), 0
             self._next_cycle = self._cycle_t0 + self.plan.cycle_ms / 1000.0
@@ -270,7 +280,24 @@ class Runtime:
         if self.cycle_mode:
             self._schedule_cycle()
 
+    def _offload(self, bid: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
+        """Hand ``fn`` to the compute hook; its result goes to ``done`` and the block runs again
+        (trigger ``compute:<id>``), unless the runtime stopped or the block was switched off."""
+        hook = self._compute_hook
+        assert hook is not None
+
+        def finish(result: Any) -> None:
+            if self._stopped or bid in self.off or bid not in self.blocks:
+                return
+            done(result)
+            if not self.cycle_mode:  # cycle mode shows it at the next cycle
+                self.trigger = f"compute:{bid}"
+                self._guarded({bid})
+
+        hook(bid, fn, finish)
+
     def stop(self) -> None:
+        self._stopped = True
         for timer in self._timers.values():
             timer.cancel()
         self._timers.clear()
@@ -619,6 +646,8 @@ class Runtime:
             block = type(old)(bid, old.p, self._scheduler_for(bid))
             block.clock = self.clock
             block.policy = self.policy
+            if self._compute_hook is not None:
+                block._compute = self._offload
             self.blocks[bid] = block
             self._last_exec.pop(bid, None)
             self._last_state.pop(bid, None)

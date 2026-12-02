@@ -112,6 +112,11 @@ class PlanIO(Protocol):
         all but the last ``hours_ahead`` values); ``done(None, None)`` on failure.
         """
 
+    def compute(self, block_id: str, fn: Callable[[], Any], done: Callable[[Any], None]) -> None:
+        """Run ``fn`` off the event loop (a planner's solve) and call ``done(result)`` on the
+        loop afterwards, ``done(None)`` when it raised. Optional: without it plans compute
+        inline."""
+
     def fetch_prices(self, request: pr.PriceRequest, done: Callable[[Any], None]) -> None:
         """Fetch a price series asynchronously: ``done((points, unit))`` with the raw
         ``(timestamp, value)`` points and the unit of the values (``currency/MWh`` …),
@@ -377,6 +382,7 @@ class Manager:
             on_state=lambda bid, st: self._on_state(state.id, bid, st),
             on_block_error=lambda bid, text: self._block_error(state, bid, text),
             policy=self.policy,
+            compute=getattr(self.io, "compute", None),
         )
         rt.on_idle = self._deliver_refs
         state.runtime = rt

@@ -100,3 +100,13 @@ async def test_prices_from_nordpool_action_auto(hass: HomeAssistant) -> None:
     assert len(calls) == 2  # tomorrow was asked for and failed quietly
     series, _ = pr.build(pts, day.timestamp() + 3600, pr.auto_factor(unit) or 1.0)
     assert series is not None and series["step"] == 900 and series["v"][1] == 10.1
+
+
+async def test_compute_runs_in_executor_and_reports_failures(hass: HomeAssistant) -> None:
+    """The planner compute hook: result on the loop, a raising job delivers None."""
+    io = HassIO(hass)
+    got: list[Any] = []
+    io.compute("b", lambda: 21 * 2, got.append)
+    io.compute("b", lambda: 1 / 0, got.append)
+    await hass.async_block_till_done()
+    assert sorted(got, key=str) == [42, None]
