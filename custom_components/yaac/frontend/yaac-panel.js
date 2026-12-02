@@ -6186,7 +6186,10 @@ const Bf = ["number", "input_number"], Rf = [...Bf, "climate", "light", "cover"]
   "person",
   "device_tracker",
   "automation",
-  "siren"
+  "siren",
+  "input_button",
+  "button",
+  "event"
 ], Hf = ["sensor", "number", "input_number", "counter"], Uf = ["data", "detailedHourly", "detailedForecast", "wh_period", "watts"];
 function Ff(s) {
   if (Array.isArray(s)) {
