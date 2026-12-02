@@ -824,4 +824,6 @@ export const DE: Record<string, string> = {
   "Top": "Draufsicht",
   "Side": "Schnitt",
   "Drawing": "Zeichnung",
+  "DATA bundle": "DATA-Bündel",
+  "DATA with named values (e.g. from a Bundle block), drawn in its own colour": "DATA mit benannten Werten (z. B. von einem Bündeln-Block), in eigener Farbe gezeichnet",
 };

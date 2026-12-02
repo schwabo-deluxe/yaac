@@ -6,6 +6,7 @@ import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HE
 import { renderGlyph } from "./glyph-view";
 import { curveGlyph } from "../model/curve";
 import type { Glyph } from "../model/glyphs";
+import { bundleClass, isBundle } from "../model/bundle";
 import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 import { constantChannels, contrastText, mixSpec, RGBWW, rgbPart, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
@@ -201,6 +202,14 @@ ${t("Double-click: rename · click target: jump")}</title>
     </g>`;
 }
 
+/** Pin of a port: a dot, a rounded square for a bundle (shape cue besides the colour). */
+function pinDot(cx: number, cy: number, bundle: boolean): SVGTemplateResult {
+  const s = PORT_R * 1.8;
+  return bundle
+    ? svg`<rect class="dot" x=${cx - s / 2} y=${cy - s / 2} width=${s} height=${s} rx="1.5"></rect>`
+    : svg`<circle class="dot" cx=${cx} cy=${cy} r=${PORT_R}></circle>`;
+}
+
 export function renderBlock(
   b: BlockData,
   entry: CatalogEntry | undefined,
@@ -258,21 +267,21 @@ ${c.type === "BOOL" ? t("Click: toggle") : t("Click: change")}</title>
       )}
       ${ins.map(
         ([name, type], i) => svg`
-          <g class="port in ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="in">
-            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portTip(entry, name, type)}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}`}</title>
+          <g class="port in ${type} ${bundleClass(entry, "in", name)} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="in">
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : `${portTip(entry, name, isBundle(entry, "in", name) ? t("DATA bundle") : type)}${type === "BOOL" ? `\n${t("Double-click: negate")}` : ""}`}</title>
             <circle class="hit" cx="0" cy=${py(i)} r="8"></circle>
             ${neg.has(name)
               ? svg`<circle class="neg" cx=${-PORT_R - 1} cy=${py(i)} r=${PORT_R + 0.5}></circle>`
-              : svg`<circle class="dot" cx="0" cy=${py(i)} r=${PORT_R}></circle>`}
+              : pinDot(0, py(i), isBundle(entry, "in", name))}
             <text x="8" y=${py(i) + 3.5}>${portLabel(entry, name)}</text>
           </g>`,
       )}
       ${outs.map(
         ([name, type], i) => svg`
-          <g class="port out ${type} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="out">
-            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : portTip(entry, name, type)}</title>
+          <g class="port out ${type} ${bundleClass(entry, "out", name)} ${entry?.stale?.includes(name) ? "stale" : ""}" data-port=${name} data-dir="out">
+            <title>${entry?.stale?.includes(name) ? `${name}: ${t("no longer in the block type – remove the wire")}` : portTip(entry, name, isBundle(entry, "out", name) ? t("DATA bundle") : type)}</title>
             <circle class="hit" cx=${w} cy=${py(i)} r="8"></circle>
-            <circle class="dot" cx=${w} cy=${py(i)} r=${PORT_R}></circle>
+            ${pinDot(w, py(i), isBundle(entry, "out", name))}
             <text x=${w - 8} y=${py(i) + 3.5} text-anchor="end">${portLabel(entry, name)}</text>
           </g>`,
       )}

@@ -84,6 +84,9 @@ class Block:
     #: shown port names where they differ from the port id (e.g. a renamed output whose id
     #: stays for the wires of older plans)
     labels: ClassVar[dict[str, str]] = {}
+    #: DATA ports that carry a bundle of named values (a dict like PACK's), per side ``in``/``out``:
+    #: only the editor uses it (own colour); the type stays DATA
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {}
     params: ClassVar[dict[str, Any]] = {}
     input_defaults: ClassVar[dict[str, Value]] = {}
     handles_invalid: ClassVar[bool] = False
@@ -231,6 +234,11 @@ class Block:
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},
             **({"labels": dict(cls.labels)} if cls.labels else {}),
+            **(
+                {"bundles": {side: list(names) for side, names in cls.bundles.items()}}
+                if cls.bundles
+                else {}
+            ),
             **(
                 {"variadic": {"min": cls.variadic[0], "max": cls.variadic[1]}}
                 if cls.variadic

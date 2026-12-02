@@ -15,6 +15,21 @@ export function packKeys(raw: Value | undefined, n: number): string[] {
   return out;
 }
 
+/**
+ * Whether a port carries a bundle (a DATA dict of named values): drawn in the bundle colour, its
+ * wires too (a wire takes the colour of its source). Only a display flag, the type stays DATA.
+ */
+export function isBundle(entry: CatalogEntry | undefined, dir: "in" | "out", name: string): boolean {
+  if (!entry) return false;
+  const type = dir === "in" ? entry.inputs[name] : entry.outputs[name];
+  return type === "DATA" && !!entry.bundles?.[dir]?.includes(name);
+}
+
+/** CSS class of a pin or wire: ``bundle`` for bundle ports, else empty (the type class stays). */
+export function bundleClass(entry: CatalogEntry | undefined, dir: "in" | "out", name: string): string {
+  return isBundle(entry, dir, name) ? "bundle" : "";
+}
+
 /** The catalog entry of one Bundle block: its inputs shown with their key names. */
 export function packEntry(e: CatalogEntry, params: Record<string, Value>): CatalogEntry {
   const max = e.variadic?.max ?? Object.keys(e.inputs).length;

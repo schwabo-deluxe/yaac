@@ -41,6 +41,7 @@ import {
   netKey,
   netX,
   portType,
+  bundlePort,
   SetNetX,
   SetWireCoord,
   ToggleNegation,
@@ -84,6 +85,8 @@ export interface LayoutLine {
   key: string;
   net: string;
   type: PortType | undefined;
+  /** The source carries a bundle (DATA of named values): drawn in the bundle colour. */
+  bundle: boolean;
   pts: XY[];
   /** Source output port (position includes a pending drag). */
   from: PortHit;
@@ -91,7 +94,7 @@ export interface LayoutLine {
 
 export interface Layout {
   lines: LayoutLine[];
-  junctions: (Junction & { type: PortType | undefined })[];
+  junctions: (Junction & { type: PortType | undefined; bundle: boolean })[];
 }
 
 /** Wire being drawn: fixed end, free end (snapped to a target port if valid). */
@@ -99,6 +102,8 @@ export interface WirePreview {
   a: XY;
   b: XY;
   type: PortType | undefined;
+  /** The fixed end is a bundle port. */
+  bundle: boolean;
   ok: boolean;
   reason?: string;
   /** Candidate ports of the opposite direction (for highlighting). */
@@ -666,6 +671,7 @@ export class Editor {
         key: wireKey(w),
         net,
         type: portType(this.model, w.from[0], w.from[1], "out"),
+        bundle: bundlePort(this.model, w.from[0], w.from[1], "out"),
         from: sp,
         a: sp,
         b: dp,
@@ -678,10 +684,11 @@ export class Editor {
     const obstacles = this.shownBlocks.flatMap((b) => blockObstacles(at(b), this.entryOf(b)));
     const { routes, junctions } = routeNets(items, undefined, obstacles);
     const types = new Map(items.map((it) => [it.net, it.type]));
+    const bundles = new Set(items.filter((it) => it.bundle).map((it) => it.net));
     this.layoutKey = key;
     this.layoutCache = {
-      lines: items.map(({ wire, key, net, type, from }, i) => ({ wire, key, net, type, from, pts: routes[i] })),
-      junctions: junctions.map((j) => ({ ...j, type: types.get(j.net) })),
+      lines: items.map(({ wire, key, net, type, bundle, from }, i) => ({ wire, key, net, type, bundle, from, pts: routes[i] })),
+      junctions: junctions.map((j) => ({ ...j, type: types.get(j.net), bundle: bundles.has(j.net) })),
     };
     return this.layoutCache;
   }
@@ -692,7 +699,7 @@ export class Editor {
     if (a && g.kind !== "wire") {
       // armed port: the fitting ports light up
       const type = portType(this.model, a.id, a.name, a.dir);
-      return { a, b: a, type, ok: false, targets: this.candidates({ kind: "wire", fixed: a, start: { x: 0, y: 0 }, cursor: { x: 0, y: 0 }, moved: false }) };
+      return { a, b: a, type, bundle: bundlePort(this.model, a.id, a.name, a.dir), ok: false, targets: this.candidates({ kind: "wire", fixed: a, start: { x: 0, y: 0 }, cursor: { x: 0, y: 0 }, moved: false }) };
     }
     if (g.kind !== "wire" || !g.moved) return null;
     const target = this.wireTarget(g);
@@ -701,6 +708,7 @@ export class Editor {
       a: g.anchor ?? g.fixed,
       b: target?.at ?? this.viewport.toWorld(g.cursor),
       type: portType(this.model, g.fixed.id, g.fixed.name, g.fixed.dir),
+      bundle: bundlePort(this.model, g.fixed.id, g.fixed.name, g.fixed.dir),
       ok: !!res?.ok,
       reason: res && !res.ok ? res.reason : undefined,
       targets: this.candidates(g),

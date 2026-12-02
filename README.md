@@ -231,7 +231,7 @@ Each write also shows up in the Home Assistant **logbook**: "YAAC: plan "Living"
 
 ## Python code blocks
 
-The block **PY** (library → Code) holds a few lines of Python with its own inputs and outputs. Each port has a name (a Python identifier) and a type: BOOL, REAL, INT, TEXT (a string) or DATA (JSON-like: dicts and lists of strings, numbers, booleans and `None`, nested). TEXT and DATA values are limited to 16 KB (as JSON) and only connect to TEXT/DATA ports (code blocks, `OUT_DATA`, `SEL_DATA`, message channels); they cannot be exposed to Home Assistant.
+The block **PY** (library → Code) holds a few lines of Python with its own inputs and outputs. Each port has a name (a Python identifier) and a type: BOOL, REAL, INT, TEXT (a string) or DATA (JSON-like: dicts and lists of strings, numbers, booleans and `None`, nested). TEXT and DATA values are limited to 16 KB (as JSON) and only connect to TEXT/DATA ports (code blocks, `OUT_DATA`, `SEL_DATA`, message channels); they cannot be exposed to Home Assistant. A DATA port can be marked as a **bundle** (type "DATA bundle" in the port table, `"bundle": true` in `params.ports`) when it carries a dict of named values: the editor draws bundle pins as small squares and bundle pins and wires in their own colour (cyan) instead of the DATA purple; the type stays DATA, so wiring and type checks do not change. The outputs of Bundle (`PACK`), Blind settings (`BLIND_CFG`) and Balcony / facade (`FACADE`) are bundles; a wire takes the colour of its source.
 
 ```python
 # inputs: temp (REAL), window (BOOL)   outputs: heat (BOOL), info (TEXT)

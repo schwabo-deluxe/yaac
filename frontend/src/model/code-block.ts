@@ -19,6 +19,8 @@ export interface CodePort {
   default?: Value;
   /** Short description (port tooltip and block help). */
   desc?: string;
+  /** DATA ports only: the value is a bundle of named values (own colour, type stays DATA). */
+  bundle?: boolean;
 }
 
 export interface CodePorts {
@@ -67,7 +69,9 @@ export function codeEntry(base: CatalogEntry, own: Record<string, Value> | undef
   const side = (s: Side) => Object.fromEntries(lists[s].map((p) => [p.name, p.type]));
   const port_desc: Record<string, string> = {};
   for (const p of [...lists.in, ...lists.out]) if (typeof p.desc === "string" && p.desc.trim()) port_desc[p.name] = p.desc.trim();
-  const entry: CatalogEntry = { ...base, inputs: side("in"), outputs: side("out"), port_desc };
+  const bundled = (s: Side) => lists[s].filter((p) => p.type === "DATA" && p.bundle === true).map((p) => p.name);
+  const bundles = { in: bundled("in"), out: bundled("out") };
+  const entry: CatalogEntry = { ...base, inputs: side("in"), outputs: side("out"), port_desc, bundles };
   if (key && typeof key === "object") cache.set(key, { base, entry });
   return entry;
 }
@@ -153,9 +157,23 @@ export function storedPorts(ports: { in: EditPort[]; out: EditPort[] }): CodePor
     if (input && p.invalid === "default" && p.default !== undefined && p.default !== null) c.default = p.default;
     const desc = typeof p.desc === "string" ? p.desc.trim() : "";
     if (desc) c.desc = desc;
+    if (p.type === "DATA" && p.bundle === true) c.bundle = true;
     return c;
   };
   return { in: ports.in.map((p) => clean(p, true)), out: ports.out.map((p) => clean(p, false)) };
+}
+
+/** Choice of the type select: the port types plus ``BUNDLE`` (DATA marked as a bundle). */
+export const BUNDLE_CHOICE = "BUNDLE";
+
+/** The type select value of a port. */
+export function typeChoice(p: Pick<CodePort, "type" | "bundle">): string {
+  return p.type === "DATA" && p.bundle === true ? BUNDLE_CHOICE : p.type;
+}
+
+/** Port change for a type select value (``BUNDLE``: DATA with the bundle mark). */
+export function choicePatch(choice: string): Pick<CodePort, "type" | "bundle"> {
+  return choice === BUNDLE_CHOICE ? { type: "DATA", bundle: true } : { type: choice as PortType, bundle: undefined };
 }
 
 /** Old name -> new name (null = removed) per side, from the edited ports. */

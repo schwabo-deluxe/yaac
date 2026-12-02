@@ -3,6 +3,7 @@
  * descriptions, current values and defaults, in drawing order. Pure data; rendering is in the dialog.
  */
 
+import { isBundle } from "./bundle";
 import { inputsOf, portLabel } from "./geometry";
 import { fieldApplies, formatValue, paramFields } from "./params";
 import type { CatalogEntry, PortType, Value } from "./types";
@@ -12,6 +13,8 @@ export interface HelpPort {
   /** Shown name (area connection name of a block type, else the port name). */
   label: string;
   type: PortType;
+  /** A DATA port that carries a bundle of named values (drawn in the bundle colour). */
+  bundle: boolean;
   desc: string;
   /** Inputs: the constant used while the input is unwired (empty for wired inputs). */
   value: string;
@@ -57,6 +60,7 @@ export function blockHelp(entry: CatalogEntry, params: Record<string, Value> = {
       name,
       label: portLabel(entry, name),
       type,
+      bundle: isBundle(entry, "in", name),
       desc: entry.port_desc[name] ?? "",
       value: isWired ? "" : formatValue(v),
       changed: !isWired && name in params && formatValue(params[name]) !== formatValue(def),
@@ -67,6 +71,7 @@ export function blockHelp(entry: CatalogEntry, params: Record<string, Value> = {
     name,
     label: portLabel(entry, name),
     type,
+    bundle: isBundle(entry, "out", name),
     desc: entry.port_desc[name] ?? "",
     value: "",
     changed: false,

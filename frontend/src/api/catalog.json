@@ -808,6 +808,11 @@
     "min": 0,
     "max": 1440
    }
+  },
+  "bundles": {
+   "out": [
+    "OUT"
+   ]
   }
  },
  {
@@ -1322,6 +1327,12 @@
   },
   "labels": {
    "OUT": "BALCONY"
+  },
+  "bundles": {
+   "out": [
+    "OUT",
+    "FACADE"
+   ]
   }
  },
  {
@@ -3965,6 +3976,11 @@
   },
   "input_defaults": {},
   "meta": {},
+  "bundles": {
+   "out": [
+    "OUT"
+   ]
+  },
   "variadic": {
    "min": 1,
    "max": 16

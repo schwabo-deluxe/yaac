@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.yaac.blocks import catalog
 from custom_components.yaac.blocks import code as code_mod
 from custom_components.yaac.blocks.code import (
     DEFAULT_LIMITS,
@@ -197,6 +198,8 @@ def test_ports_from_params() -> None:
         (py("", [{"name": "a", "invalid": "x"}], []), "port 'a': invalid must be one of"),
         (py("", [{"name": "a", "invalid": "default", "default": "x"}], []), "bad default 'x'"),
         (py("", [{"name": "a", "desc": 5}], []), "port 'a': desc must be a text"),
+        (py("", [{"name": "a", "bundle": 1}], []), "port 'a': bundle must be true or false"),
+        (py("", [{"name": "a", "type": "REAL", "bundle": True}], []), "true only on DATA"),
         (py("", limits={"ports": 0}), "limit 'ports' must be at least 1"),
         (py("", limits={"chars": -5}), "limit 'chars' must be at least 1"),
         (py("", limits={"ports": 2.5}), "limit 'ports' must be an integer"),
@@ -216,6 +219,27 @@ def test_ports_from_params() -> None:
 def test_param_errors(params: dict[str, Any], error: str) -> None:
     full = {**PY.params, **params}
     assert any(error in e for e in PY.check_params(full)), PY.check_params(full)
+
+
+def test_bundle_ports() -> None:
+    """``bundle`` marks DATA ports that carry named values (editor colour only): it is accepted
+    on DATA ports and does not change the port type; the catalog lists the bundle outputs."""
+    params = py(
+        "y = x",
+        [{"name": "x", "type": "DATA", "bundle": True}],
+        [{"name": "y", "type": "DATA", "bundle": False}],
+    )
+    assert PY.check_params({**PY.params, **params}) == []
+    assert PY.input_ports({**PY.params, **params}) == {"x": PortType.DATA}
+    cat = {e["type"]: e for e in catalog()}
+    assert cat["PACK"]["bundles"] == {"out": ["OUT"]}
+    assert cat["BLIND_CFG"]["bundles"] == {"out": ["OUT"]}
+    assert cat["FACADE"]["bundles"] == {"out": ["OUT", "FACADE"]}
+    for e in cat.values():
+        for side, names in e.get("bundles", {}).items():
+            ports = e["inputs"] if side == "in" else e["outputs"]
+            assert all(ports[n] == "DATA" for n in names), e["type"]
+    assert "bundles" not in cat["SEL_DATA"]
 
 
 def test_limits_override_and_hard_maxima() -> None:

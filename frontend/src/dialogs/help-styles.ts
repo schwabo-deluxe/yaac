@@ -22,10 +22,12 @@ export const helpStyles = css`
   .t-REAL, .t-INT { --bh-pin: var(--yaac-real); }
   .t-TEXT { --bh-pin: var(--yaac-textport); }
   .t-DATA { --bh-pin: var(--yaac-data); }
+  .t-DATA.bundle { --bh-pin: var(--yaac-bundle); }
   /* pin: a line from the text to the block at the height of the port name, a dot at the open end */
   .bh-pin { position: relative; }
   .bh-pin:not(.none)::before { content: ""; position: absolute; left: 0; right: 0; top: 15px; height: 2px; background: var(--bh-pin); }
   .bh-pin:not(.none)::after { content: ""; position: absolute; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--bh-pin); }
+  .bh-pin.bundle::after { border-radius: 2px; }
   .bh-pin.in::after { left: 0; }
   .bh-pin.out::after { right: 0; }
   .bh-pin.wired::after { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bh-pin) 30%, transparent); }

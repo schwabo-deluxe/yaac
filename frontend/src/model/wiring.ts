@@ -5,6 +5,7 @@ import { inputsOf, ports, type PortPos, type XY } from "./geometry";
 import { sameWire, type Command, type PlanModel } from "./plan-model";
 import type { PortType, WireData } from "./types";
 import { entryOf } from "./code-block";
+import { isBundle } from "./bundle";
 
 export type PortDir = "in" | "out";
 
@@ -21,6 +22,12 @@ export function portType(m: PlanModel, id: string, port: string, dir: PortDir): 
   const b = m.block(id);
   const e = b && entryOf(m.catalog, b);
   return dir === "in" ? (b && inputsOf(e, b.params)[port]) : e?.outputs[port];
+}
+
+/** Whether a port carries a bundle (own colour; a wire takes the colour of its source). */
+export function bundlePort(m: PlanModel, id: string, port: string, dir: PortDir): boolean {
+  const b = m.block(id);
+  return isBundle(b && entryOf(m.catalog, b), dir, port);
 }
 
 export function wireKey(w: WireData): string {

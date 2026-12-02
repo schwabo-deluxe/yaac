@@ -49,6 +49,9 @@ export interface CatalogEntry {
   meta: Record<string, ParamMeta>;
   /** Shown port names (default: the port name), e.g. the area connection names of a block type. */
   labels?: Record<string, string>;
+  /** DATA ports that carry a bundle of named values (PACK, BLIND_CFG, FACADE; code blocks: ``bundle``
+   * on the port); shown in their own colour, the type stays DATA. */
+  bundles?: { in?: string[]; out?: string[] };
   /** Block type instances: ports the type no longer has that wires still use (shown marked). */
   stale?: string[];
   /** Python code block: ports come from ``params.ports`` per instance (see ``model/code-block.ts``). */

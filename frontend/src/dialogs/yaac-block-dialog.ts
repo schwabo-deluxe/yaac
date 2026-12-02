@@ -21,6 +21,8 @@ import { parsePoints } from "../model/curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 import {
   addPort,
+  BUNDLE_CHOICE,
+  choicePatch,
   codeEntry,
   codeWithNewPort,
   renameInCode,
@@ -43,6 +45,7 @@ import {
   setPort,
   softLimit,
   storedPorts,
+  typeChoice,
   type EditPort,
   type InvalidMode,
   type Side,
@@ -806,7 +809,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     if (!p) return html`<div class="bh-txt ${side}"></div>`;
     const live = side === "in" ? this.liveInputs[p.name] : undefined;
     return html`<div class="bh-txt ${side}">
-      <div class="bh-name"><b>${p.label}</b> <span class="bh-type t-${p.type}">${p.type}</span>
+      <div class="bh-name"><b>${p.label}</b> <span class="bh-type t-${p.type} ${p.bundle ? "bundle" : ""}">${p.bundle ? t("DATA bundle") : p.type}</span>
         ${p.wired ? html`<span class="bh-val">${t("wired")}${typeof live === "number" ? ` · ${formatValue(live)}` : ""}</span>`
           : side === "in" ? html`<span class="bh-val ${p.changed ? "set" : ""}">= ${p.value || "—"}</span>` : nothing}</div>
       <div class="help">${p.desc || t("No description")}</div></div>`;
@@ -826,12 +829,12 @@ export class YaacBlockDialog extends YaacDialogBase {
           <div class="bh-grid" style="--bh-color:${e.color}">
             ${rows.map(([i, o], k) => html`
               ${this.renderHelpPort(i, "in")}
-              <div class="bh-pin in ${i ? `t-${i.type}` : "none"} ${i?.wired ? "wired" : ""}"></div>
+              <div class="bh-pin in ${i ? `t-${i.type}` : "none"} ${i?.bundle ? "bundle" : ""} ${i?.wired ? "wired" : ""}"></div>
               <div class="bh-body ${k === 0 ? "top" : ""} ${k === n - 1 ? "bottom" : ""}">
                 <span class="pn">${i?.label ?? ""}</span>
                 ${k === 0 ? html`<span class="bh-sym" style="background:${e.color}">${e.symbol}</span>` : html`<span></span>`}
                 <span class="pn r">${o?.label ?? ""}</span></div>
-              <div class="bh-pin out ${o ? `t-${o.type}` : "none"}"></div>
+              <div class="bh-pin out ${o ? `t-${o.type}` : "none"} ${o?.bundle ? "bundle" : ""}"></div>
               ${this.renderHelpPort(o, "out")}`)}
           </div>`
         : nothing}
@@ -934,8 +937,11 @@ export class YaacBlockDialog extends YaacDialogBase {
       <input type="text" class="pname ${problem === "name" || problem === "twice" ? "bad" : ""}" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true"
         aria-label=${t("Name")} .value=${p.name} @input=${(ev: Event) => set({ name: (ev.target as HTMLInputElement).value.trim() })}
         @focus=${() => (this.nameBefore = p.name)} @change=${() => this.finishRename(side, i)} />
-      <select aria-label=${t("Type")} .value=${p.type} @change=${(ev: Event) => set({ type: (ev.target as HTMLSelectElement).value as EditPort["type"] })}>
-        ${info.types.map((ty) => html`<option value=${ty} ?selected=${ty === p.type}>${ty}</option>`)}
+      <select aria-label=${t("Type")} .value=${typeChoice(p)} @change=${(ev: Event) => set(choicePatch((ev.target as HTMLSelectElement).value))}>
+        ${info.types.map((ty) => html`<option value=${ty} ?selected=${ty === typeChoice(p)}>${ty}</option>`)}
+        ${info.types.includes("DATA")
+          ? html`<option value=${BUNDLE_CHOICE} ?selected=${typeChoice(p) === BUNDLE_CHOICE} title=${t("DATA with named values (e.g. from a Bundle block), drawn in its own colour")}>${t("DATA bundle")}</option>`
+          : nothing}
       </select>
       ${side === "in"
         ? html`<select aria-label=${t("Invalid value")} title=${t("What an invalid input value does")} .value=${p.invalid ?? "skip"}

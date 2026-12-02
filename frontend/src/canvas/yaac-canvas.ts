@@ -184,6 +184,9 @@ export class YaacCanvas extends LitElement {
     .port.REAL .dot, .port.INT .dot { fill: var(--yaac-real); }
     .port.TEXT .dot { fill: var(--yaac-textport); }
     .port.DATA .dot { fill: var(--yaac-data); }
+    /* bundle (DATA of named values): own colour and a square pin */
+    .port.bundle .dot { fill: var(--yaac-bundle); }
+    .port.bundle:hover .dot { transform: scale(1.25); transform-box: fill-box; transform-origin: center; }
     .port .neg { fill: var(--yaac-surface); stroke: var(--yaac-bool); stroke-width: 1.5; }
     .port { cursor: crosshair; }
     .port .hit { fill: transparent; }
@@ -201,10 +204,12 @@ export class YaacCanvas extends LitElement {
     .wire-g.REAL .wire, .wire-g.INT .wire { --wc: var(--yaac-real); }
     .wire-g.TEXT .wire { --wc: var(--yaac-textport); }
     .wire-g.DATA .wire { --wc: var(--yaac-data); }
+    .wire-g.bundle .wire { --wc: var(--yaac-bundle); stroke-width: 2.25; }
     .preview.BOOL { stroke: var(--yaac-bool); }
     .preview.REAL, .preview.INT { stroke: var(--yaac-real); }
     .preview.TEXT { stroke: var(--yaac-textport); }
     .preview.DATA { stroke: var(--yaac-data); }
+    .preview.bundle { stroke: var(--yaac-bundle); }
     .wire-g.delay .wire { stroke-dasharray: 6 4; }
     .wire.bridge { stroke-dasharray: none; }
     /* background-coloured band under each bridge: the crossing wire gets a small gap (no shadow, no filter) */
@@ -215,6 +220,7 @@ export class YaacCanvas extends LitElement {
     .junction.REAL .dot, .junction.INT .dot { fill: var(--yaac-real); }
     .junction.TEXT .dot { fill: var(--yaac-textport); }
     .junction.DATA .dot { fill: var(--yaac-data); }
+    .junction.bundle .dot { fill: var(--yaac-bundle); }
     .junction:hover .dot { r: 5px; }
     .wire-g:hover .wire, .wire-g.hover .wire { stroke-width: 3; --mix: 100%; }
     .wire-g.selected .wire { --wc: var(--yaac-accent); stroke-width: 3; --mix: 100%; }
@@ -1274,7 +1280,7 @@ export class YaacCanvas extends LitElement {
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
         const stale = this.staleWire(l.wire) ? "stale" : "";
-        return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${flow ? "flow" : ""} ${delay ? "delay" : ""} ${on} ${stale}" data-wire=${l.key}
+        return svg`<g class="wire-g ${l.type ?? ""} ${l.bundle ? "bundle" : ""} ${sel ? "selected" : ""} ${flow ? "flow" : ""} ${delay ? "delay" : ""} ${on} ${stale}" data-wire=${l.key}
           @mouseenter=${() => this.hoverBridge(l.key, true)} @mouseleave=${() => this.hoverBridge(l.key, false)}>
           <title>${l.key.replace(">", " → ")}${delay ? ` (${t("feedback, delayed by 1 step")})` : ""}
 ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
@@ -1285,10 +1291,10 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       <path class="bridge-gap" d=${bridges.map((x) => x.gap).join("")}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
-      return svg`<g class="wire-g ${l.type ?? ""} ${sel ? "selected" : ""} ${flows(l.wire) ? "flow" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;
+      return svg`<g class="wire-g ${l.type ?? ""} ${l.bundle ? "bundle" : ""} ${sel ? "selected" : ""} ${flows(l.wire) ? "flow" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;
     })}</g>
     ${layout.junctions.map(
-      (j) => svg`<g class="junction ${j.type ?? ""}" data-junction=${j.net}>
+      (j) => svg`<g class="junction ${j.type ?? ""} ${j.bundle ? "bundle" : ""}" data-junction=${j.net}>
         <title>${t("Junction of {net} – drag to move, double-click: automatic", { net: j.net })}</title>
         <circle class="hit" cx=${j.x} cy=${j.y} r="7"></circle><circle class="dot" cx=${j.x} cy=${j.y} r="3.5"></circle></g>`,
     )}`;
@@ -1302,7 +1308,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           (t) => svg`<circle class="target ${t.ok ? "ok" : "bad"}" cx=${t.x} cy=${t.y} r=${7 / Math.min(scale, 1.5)}></circle>`,
         )}
       </g>
-      <path class="preview ${pv.type ?? ""} ${pv.ok ? "ok" : ""}" d=${roundedPath(pts)}></path>`;
+      <path class="preview ${pv.type ?? ""} ${pv.bundle ? "bundle" : ""} ${pv.ok ? "ok" : ""}" d=${roundedPath(pts)}></path>`;
   }
 
   render() {

@@ -56,6 +56,7 @@ export const themeStyles = css`
     --yaac-real: #f59e0b;
     --yaac-textport: #db2777;
     --yaac-data: #7c3aed;
+    --yaac-bundle: #0891b2;
     --yaac-code-kw: #7c3aed;
     --yaac-code-str: #15803d;
     --yaac-code-num: #b45309;
@@ -93,6 +94,7 @@ export const themeStyles = css`
     --yaac-real: #fbbf24;
     --yaac-textport: #f472b6;
     --yaac-data: #a78bfa;
+    --yaac-bundle: #22d3ee;
     --yaac-code-kw: #c4b5fd;
     --yaac-code-str: #86efac;
     --yaac-code-num: #fcd34d;

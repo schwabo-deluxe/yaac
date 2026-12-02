@@ -37,19 +37,22 @@
                 "name": "env",
                 "type": "DATA",
                 "invalid": "none",
-                "desc": "Raumsensoren (Baustein Bündeln): elev, az (Sonne, nötig), t_max, sun, t_room, presence, home, gust, heating; ein fehlender Schlüssel: t_max 30 = warm, sun 1000 = sonnig, home 1, sonst aus"
+                "desc": "Raumsensoren (Baustein Bündeln): elev, az (Sonne, nötig), t_max, sun, t_room, presence, home, gust, heating; ein fehlender Schlüssel: t_max 30 = warm, sun 1000 = sonnig, home 1, sonst aus",
+                "bundle": true
               },
               {
                 "name": "facade",
                 "type": "DATA",
                 "invalid": "none",
-                "desc": "Fassade (Baustein Balkon / Fassade): FACADE = facade_az und Fenster, BALCONY = mit der Balkongeometrie; unverdrahtet = keine Geometrie"
+                "desc": "Fassade (Baustein Balkon / Fassade): FACADE = facade_az und Fenster, BALCONY = mit der Balkongeometrie; unverdrahtet = keine Geometrie",
+                "bundle": true
               },
               {
                 "name": "cfg",
                 "type": "DATA",
                 "invalid": "none",
-                "desc": "Einstellungen (Baustein Jalousie-Einstellungen); unverdrahtet = die Standardwerte"
+                "desc": "Einstellungen (Baustein Jalousie-Einstellungen); unverdrahtet = die Standardwerte",
+                "bundle": true
               },
               {
                 "name": "door",
@@ -72,7 +75,8 @@
                 "name": "override",
                 "type": "DATA",
                 "invalid": "none",
-                "desc": "Einstellungen nur dieser Jalousie, dieselben Schlüssel wie cfg (z. B. {\"pos_shade\": 20}); gewinnt gegen cfg"
+                "desc": "Einstellungen nur dieser Jalousie, dieselben Schlüssel wie cfg (z. B. {\"pos_shade\": 20}); gewinnt gegen cfg",
+                "bundle": true
               },
               {
                 "name": "texts",
@@ -317,19 +321,22 @@
               "name": "env",
               "type": "DATA",
               "invalid": "none",
-              "desc": "Room sensors (Bundle block): elev, az (sun, required), t_max, sun, t_room, presence, home, gust, heating; a missing key: t_max 30 = warm, sun 1000 = sunny, home 1, others off"
+              "desc": "Room sensors (Bundle block): elev, az (sun, required), t_max, sun, t_room, presence, home, gust, heating; a missing key: t_max 30 = warm, sun 1000 = sunny, home 1, others off",
+              "bundle": true
             },
             {
               "name": "facade",
               "type": "DATA",
               "invalid": "none",
-              "desc": "Facade (Balcony / facade block): FACADE = facade_az and windows, BALCONY = with the balcony geometry; unwired = no geometry"
+              "desc": "Facade (Balcony / facade block): FACADE = facade_az and windows, BALCONY = with the balcony geometry; unwired = no geometry",
+              "bundle": true
             },
             {
               "name": "cfg",
               "type": "DATA",
               "invalid": "none",
-              "desc": "Settings (Blind settings block); unwired = the defaults"
+              "desc": "Settings (Blind settings block); unwired = the defaults",
+              "bundle": true
             },
             {
               "name": "door",
@@ -352,7 +359,8 @@
               "name": "override",
               "type": "DATA",
               "invalid": "none",
-              "desc": "Settings of this blind only, same keys as cfg (e.g. {\"pos_shade\": 20}); wins over cfg"
+              "desc": "Settings of this blind only, same keys as cfg (e.g. {\"pos_shade\": 20}); wins over cfg",
+              "bundle": true
             },
             {
               "name": "texts",

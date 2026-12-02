@@ -117,6 +117,7 @@ class BlindCfg(Block):
     pure = True
 
     outputs = {"OUT": PortType.DATA}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("OUT",)}
     params: ClassVar[dict[str, Any]] = {PRESET: "", **DEFAULTS}
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         PRESET: {"options": ["", *PRESETS], "presets": PRESETS},

@@ -798,6 +798,10 @@ def _check_ports(params: dict[str, Any]) -> list[str]:
                 continue
             if not isinstance(p.get("desc", ""), str):
                 errors.append(f"port {name!r}: desc must be a text")
+            if "bundle" in p and (
+                not isinstance(p["bundle"], bool) or (p["bundle"] and ptype != "DATA")
+            ):
+                errors.append(f"port {name!r}: bundle must be true or false, true only on DATA")
             if side == "in":
                 mode = p.get("invalid", "skip")
                 if mode not in INVALID_MODES:

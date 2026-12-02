@@ -41,6 +41,7 @@ class Pack(Block):
 
     inputs = dict.fromkeys(INS, PortType.REAL)
     outputs = {"OUT": PortType.DATA}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("OUT",)}
     variadic = (1, MAX_INPUTS)
     params: ClassVar[dict[str, Any]] = {KEYS: ""}
 
