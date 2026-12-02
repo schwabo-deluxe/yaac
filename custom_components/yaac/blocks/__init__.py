@@ -12,6 +12,7 @@ from . import (  # noqa: F401
     energy,
     energy_battery,
     energy_ev,
+    energy_ev_plan,
     energy_heat,
     energy_hp,
     facade,
