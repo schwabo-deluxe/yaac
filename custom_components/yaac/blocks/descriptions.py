@@ -814,8 +814,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "INTERP": {
         "title": "Characteristic curve",
-        "text": "Linear interpolation between points x:y, constant outside. Heating curve example: -10:55; 0:45; 10:35; 20:25.",
-        "ports": {"POINTS": "Points x:y separated by ;, x ascending"},
+        "text": "Linear interpolation between 2 to 20 points x:y; outside them OUT holds the "
+        "end value or continues the end segment (OUTSIDE). The dialog has a curve editor. "
+        "Heating curve example: -10:55; 0:45; 10:35; 20:25.",
+        "ports": {
+            "POINTS": "2 to 20 points x:y separated by ;, x ascending",
+            "OUTSIDE": "Outside the points: hold = first/last value, extrapolate = continue the end segment",
+        },
     },
     "DEWPOINT": {
         "title": "Dew point",

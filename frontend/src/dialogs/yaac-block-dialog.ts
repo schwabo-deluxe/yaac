@@ -16,6 +16,8 @@ import "./yaac-entity-picker";
 import "../widgets/yaac-combo";
 import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
+import "../widgets/yaac-curve-editor";
+import { parsePoints } from "../model/curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 import {
   addPort,
@@ -243,7 +245,12 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private parsed() {
-    return this.currentFields().map((f) => ({ f, r: parseField(f, this.rawOf(f)) }));
+    return this.currentFields().map((f) => ({ f, r: this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : parseField(f, this.rawOf(f)) }));
+  }
+
+  /** The POINTS text of the characteristic curve (checked like the engine, sorted by x on apply). */
+  private isCurve(f: ParamField): boolean {
+    return this.entry.type === "INTERP" && f.key === "POINTS";
   }
 
   private apply(confirmed = false): void {
@@ -488,6 +495,16 @@ export class YaacBlockDialog extends YaacDialogBase {
       <div class="help">${t("Hover over the chart: IN → OUT.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
   }
 
+  /** INTERP: graphical editor of the points (table + plot), synced with the POINTS text field. */
+  private renderCurve() {
+    const live = this.liveInputs.IN;
+    return html`<h3>${t("Characteristic")}</h3>
+      <yaac-curve-editor .value=${String(this.raw.POINTS ?? "")} .outside=${String(this.raw.OUTSIDE ?? "hold")}
+        .live=${typeof live === "number" ? live : undefined}
+        @change=${(ev: CustomEvent<{ value: string }>) => this.set("POINTS", ev.detail.value)}></yaac-curve-editor>
+      <div class="help">${t("Drag points or use the arrow keys; double-click the plot to add one. Rows are sorted by x.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
+  }
+
   /**
    * COLOR/RGBWW: picker and hex code (R/G/B) and a slider plus number field per channel; all write the raw
    * channel constants. The big swatch shows the mixed colour (RGBWW: the approximated light).
@@ -640,7 +657,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -656,6 +673,7 @@ export class YaacBlockDialog extends YaacDialogBase {
             : nothing}
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
+          ${e.type === "INTERP" ? this.renderCurve() : nothing}
           ${params.length && e.type !== FACADE ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}

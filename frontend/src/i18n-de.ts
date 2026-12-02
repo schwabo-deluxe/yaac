@@ -26,6 +26,17 @@ export const DE: Record<string, string> = {
   "Change sheets": "Blätter ändern",
   "Change wires": "Drähte ändern",
   "Characteristic": "Kennlinie",
+  // curve editor (INTERP)
+  "At least {n} points": "Mindestens {n} Stützpunkte",
+  "At most {n} points": "Höchstens {n} Stützpunkte",
+  "Each x value only once": "Jeden x-Wert nur einmal",
+  "Point {n}": "Stützpunkt {n}",
+  "Remove point": "Stützpunkt entfernen",
+  "Point": "Stützpunkt",
+  "Snap": "Einrasten",
+  "Fix the points to see the curve.": "Stützpunkte korrigieren, um die Kennlinie zu sehen.",
+  "Drag points or use the arrow keys; double-click the plot to add one. Rows are sorted by x.":
+    "Punkte ziehen oder mit den Pfeiltasten verschieben; Doppelklick in die Grafik fügt einen hinzu. Zeilen werden nach x sortiert.",
   "Choose plan": "Plan wählen",
   "Click: change": "Klicken: ändern",
   "Click: release all": "Klicken: alle freigeben",

@@ -3,6 +3,8 @@ characteristic curve, dew point). A math domain error, overflow or NaN makes OUT
 
 from __future__ import annotations
 
+import bisect
+import functools
 import math
 from collections.abc import Callable
 from typing import Any, cast
@@ -99,8 +101,12 @@ class Atan2(Block):
         return {"OUT": math.degrees(math.atan2(y, x)) % 360}
 
 
+MAX_POINTS = 20
+OUTSIDE = ("hold", "extrapolate")
+
+
 def parse_points(text: str) -> list[tuple[float, float]]:
-    """``"-10:60; 0:45; 15:30"`` -> [(x, y)], x strictly increasing, at least 2 points."""
+    """``"-10:60; 0:45; 15:30"`` -> [(x, y)], x strictly increasing, 2 to MAX_POINTS points."""
     pts = []
     for part in (text or "").replace("\n", ";").split(";"):
         part = part.strip()
@@ -109,23 +115,52 @@ def parse_points(text: str) -> list[tuple[float, float]]:
         x, sep, y = part.partition(":")
         if not sep:
             raise ValueError(f"missing ':' in {part!r}")
-        pts.append((float(x.replace(",", ".")), float(y.replace(",", "."))))
+        try:
+            pt = (float(x.replace(",", ".")), float(y.replace(",", ".")))
+        except ValueError:
+            raise ValueError(f"not a number in {part!r}") from None
+        if not all(math.isfinite(v) for v in pt):
+            raise ValueError(f"not a finite number in {part!r}")
+        pts.append(pt)
     if len(pts) < 2:
         raise ValueError("at least 2 points x:y needed")
+    if len(pts) > MAX_POINTS:
+        raise ValueError(f"at most {MAX_POINTS} points x:y allowed, got {len(pts)}")
     if any(b[0] <= a[0] for a, b in zip(pts, pts[1:], strict=False)):
         raise ValueError("x values must increase")
     return pts
 
 
+def interpolate(pts: list[tuple[float, float]], x: float, extrapolate: bool = False) -> float:
+    """Piecewise linear through ``pts``; outside hold the end value or continue the end segment."""
+    if x <= pts[0][0] and not extrapolate:
+        return pts[0][1]
+    if x >= pts[-1][0] and not extrapolate:
+        return pts[-1][1]
+    if x <= pts[0][0]:
+        (x0, y0), (x1, y1) = pts[0], pts[1]
+    elif x >= pts[-1][0]:
+        (x0, y0), (x1, y1) = pts[-2], pts[-1]
+    else:
+        i = bisect.bisect_left([p[0] for p in pts], x)
+        (x0, y0), (x1, y1) = pts[i - 1], pts[i]
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+
 @register("INTERP", ADV, "INTERP")
 class Interp(Block):
-    """Characteristic curve: linear between points x:y, constant outside (e.g. heating curve)."""
+    """Characteristic curve: linear between 2 to 20 points x:y (e.g. heating curve).
+
+    Outside the points OUT holds the first/last value (``OUTSIDE`` = hold) or continues
+    the first/last segment (extrapolate).
+    """
 
     pure = True
 
     inputs = {"IN": R}
     outputs = {"OUT": R}
-    params = {"POINTS": "-10:55; 0:45; 10:35; 20:25"}
+    params = {"POINTS": "-10:55; 0:45; 10:35; 20:25", "OUTSIDE": "hold"}
+    meta = {"OUTSIDE": {"options": list(OUTSIDE)}}
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -136,14 +171,15 @@ class Interp(Block):
         return []
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        pts = parse_points(str(self.p.get("POINTS", "")))
-        x = _f(inp, "IN")
-        if x <= pts[0][0]:
-            return {"OUT": pts[0][1]}
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:], strict=False):
-            if x <= x1:
-                return {"OUT": y0 + (y1 - y0) * (x - x0) / (x1 - x0)}
-        return {"OUT": pts[-1][1]}
+        pts = _points(str(self.p.get("POINTS", "")))
+        extra = self.p.get("OUTSIDE") == "extrapolate"
+        return {"OUT": _safe(lambda: interpolate(pts, _f(inp, "IN"), extra))}
+
+
+@functools.lru_cache(maxsize=128)
+def _points(text: str) -> list[tuple[float, float]]:
+    """Parsed once per parameter text, not every run (the list is never changed)."""
+    return parse_points(text)
 
 
 @register("DEWPOINT", ADV, "DEW")

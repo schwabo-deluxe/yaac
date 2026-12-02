@@ -1,0 +1,263 @@
+/**
+ * Curve editor of the INTERP block: point table next to a plot of the polyline; points can be
+ * dragged (mouse, touch, pen) or moved with the arrow keys, a double click adds one. Emits
+ * ``change`` with the new POINTS text; all logic is in model/curve.ts.
+ */
+
+import { defineOnce } from "../define";
+import { t } from "../i18n";
+import { css, html, LitElement, nothing, svg } from "lit";
+import { property, state } from "lit/decorators.js";
+import { formatLive } from "../model/live";
+import { niceTicks, type View } from "../model/scale";
+import {
+  addRow,
+  checkRows,
+  curveView,
+  dragPoint,
+  evaluate,
+  fromPx,
+  insertAt,
+  MAX_POINTS,
+  MIN_POINTS,
+  parseRows,
+  removeRow,
+  roundTo,
+  rowsToText,
+  setRow,
+  snapSteps,
+  sortRows,
+  toPx,
+  type Frame,
+  type Pt,
+  type Row,
+} from "../model/curve";
+
+const F: Frame = { w: 360, h: 230, left: 40, right: 10, top: 10, bottom: 24 };
+
+export class YaacCurveEditor extends LitElement {
+  /** POINTS text ("x:y; x:y"). */
+  @property() value = "";
+  /** OUTSIDE param: hold or extrapolate. */
+  @property() outside = "hold";
+  /** Current IN value (online mode). */
+  @property({ attribute: false }) live?: number;
+  @state() private snap = true;
+  /** Point being dragged (index in the sorted rows) and the view frozen at its start. */
+  @state() private drag: { i: number; view: View } | null = null;
+
+  static styles = css`
+    :host { display: block; }
+    .wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+    svg { flex: 1 1 300px; min-width: 0; width: 100%; height: auto; display: block; border-radius: 10px; background: var(--yaac-surface-2); touch-action: none; user-select: none; -webkit-user-select: none; }
+    .grid { stroke: var(--yaac-border); stroke-width: 1; }
+    .axis { stroke: var(--yaac-muted); stroke-width: 1.2; }
+    .tick { fill: var(--yaac-muted); font: 10px var(--yaac-font, system-ui, sans-serif); }
+    .curve { fill: none; stroke: var(--yaac-real); stroke-width: 2.4; stroke-linejoin: round; }
+    .outer { fill: none; stroke: var(--yaac-real); stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.7; }
+    .pt { cursor: grab; outline: none; }
+    .pt .hit { fill: transparent; }
+    .pt .dot { fill: var(--yaac-surface); stroke: var(--yaac-real); stroke-width: 2; }
+    .pt:hover .dot, .pt:focus-visible .dot, .pt.on .dot { fill: var(--yaac-real); }
+    .pt:focus-visible .hit { stroke: var(--yaac-accent); stroke-width: 1.5; }
+    .live { fill: var(--yaac-ok); stroke: #fff; stroke-width: 1.5; }
+    .lbl rect { fill: var(--yaac-surface); stroke: var(--yaac-border); }
+    .lbl text { fill: var(--yaac-text); font: 600 11px var(--yaac-font, system-ui, sans-serif); }
+    .table { flex: 1 0 170px; max-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+    .head, .prow { display: grid; grid-template-columns: 1.4em 1fr 1fr 28px; gap: 4px; align-items: center; }
+    .head { font-size: 11px; color: var(--yaac-muted); font-weight: 600; }
+    .rows { display: flex; flex-direction: column; gap: 4px; max-height: 236px; overflow-y: auto; padding-right: 2px; }
+    .n { font-size: 11px; color: var(--yaac-muted); text-align: right; }
+    input[type="text"] { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface); color: var(--yaac-text); font: 13px var(--yaac-font, system-ui, sans-serif); }
+    input.bad { border-color: var(--yaac-error); }
+    button { height: 28px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+    .tools label { display: inline-flex; gap: 4px; align-items: center; color: var(--yaac-muted); }
+    .tools input { accent-color: var(--yaac-accent); margin: 0; }
+    .err { font-size: 12px; color: var(--yaac-error); }
+    .none { padding: 12px; color: var(--yaac-muted); font-size: 12px; }
+    @media (pointer: coarse) {
+      input[type="text"], button { height: 36px; }
+      .head, .prow { grid-template-columns: 1.4em 1fr 1fr 36px; }
+    }
+  `;
+
+  private emit(rows: Row[]): void {
+    const value = rowsToText(rows);
+    if (value === this.value) return;
+    this.value = value;
+    this.dispatchEvent(new CustomEvent("change", { detail: { value } }));
+  }
+
+  private rows(): Row[] {
+    return parseRows(this.value);
+  }
+
+  /** viewBox coordinates of a pointer event. */
+  private local(e: PointerEvent | MouseEvent): { sx: number; sy: number } {
+    const svgEl = this.renderRoot.querySelector("svg")!;
+    const r = svgEl.getBoundingClientRect();
+    return { sx: ((e.clientX - r.left) / r.width) * F.w, sy: ((e.clientY - r.top) / r.height) * F.h };
+  }
+
+  private view(pts: Pt[]): View {
+    return this.drag?.view ?? curveView(pts, this.outside === "extrapolate", this.live);
+  }
+
+  private onDown(e: PointerEvent, i: number, view: View): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = this.rows();
+    if (checkRows(rows).unsorted) this.emit(sortRows(rows));
+    (e.currentTarget as Element).closest("svg")?.setPointerCapture(e.pointerId);
+    this.drag = { i, view };
+  }
+
+  private onMove(e: PointerEvent): void {
+    if (!this.drag) return;
+    const rows = this.rows();
+    const pts = checkRows(rows).points;
+    if (!pts) return;
+    const { sx, sy } = this.local(e);
+    const v = this.drag.view;
+    const p = dragPoint(pts, this.drag.i, fromPx(v, F, sx, sy), snapSteps(v), this.snap);
+    this.emit(setRow(rows, this.drag.i, p));
+  }
+
+  private onUp(): void {
+    this.drag = null;
+  }
+
+  /** Double click on the plot: new point there (on the snap raster). */
+  private onDbl(e: MouseEvent, v: View): void {
+    if ((e.target as Element).closest(".pt")) return;
+    const { sx, sy } = this.local(e);
+    if (sx < F.left || sx > F.w - F.right || sy < F.top || sy > F.h - F.bottom) return;
+    const raw = fromPx(v, F, sx, sy);
+    const s = snapSteps(v);
+    const k = this.snap ? 1 : 0.01;
+    const next = insertAt(this.rows(), { x: roundTo(raw.x, s.x * k), y: roundTo(raw.y, s.y * k) });
+    if (next) this.emit(next);
+  }
+
+  /** Arrow keys move the focused point by one snap step (Shift: five). */
+  private onKey(e: KeyboardEvent, i: number, pts: Pt[], v: View): void {
+    const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const dir = d[e.key];
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      this.emit(removeRow(sortRows(this.rows()), i));
+      return;
+    }
+    if (!dir) return;
+    e.preventDefault();
+    const s = snapSteps(v);
+    const k = e.shiftKey ? 5 : 1;
+    const to = { x: pts[i].x + dir[0] * s.x * k, y: pts[i].y + dir[1] * s.y * k };
+    this.emit(setRow(sortRows(this.rows()), i, dragPoint(pts, i, to, s, true)));
+  }
+
+  private renderPlot(pts: Pt[]) {
+    const v = this.view(pts);
+    const ext = this.outside === "extrapolate";
+    const px = (p: Pt) => toPx(v, F, p);
+    const fmt = (n: number) => formatLive(n, "REAL");
+    const at = (x: number) => px({ x, y: evaluate(pts, x, ext) });
+    const line = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(" ");
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    const label = (x: number, y: number, text: string) => {
+      const w = text.length * 6.2 + 10;
+      const lx = Math.min(Math.max(x + 8, F.left), F.w - F.right - w);
+      const ly = Math.max(y - 24, F.top);
+      return svg`<g class="lbl" pointer-events="none"><rect x=${lx} y=${ly} width=${w} height="17" rx="5"></rect><text x=${lx + 5} y=${ly + 12.5}>${text}</text></g>`;
+    };
+    const live = this.live !== undefined && Number.isFinite(this.live) ? this.live : null;
+    const ly = live === null ? null : evaluate(pts, live, ext);
+    const d = this.drag;
+    return html`<svg viewBox="0 0 ${F.w} ${F.h}" role="img" aria-label=${t("Characteristic")}
+      @pointermove=${(e: PointerEvent) => this.onMove(e)} @pointerup=${() => this.onUp()} @pointercancel=${() => this.onUp()}
+      @dblclick=${(e: MouseEvent) => this.onDbl(e, v)}>
+      ${niceTicks(v.xmin, v.xmax, 6).map((x) => {
+        const p = px({ x, y: v.ymin });
+        return svg`<line class="grid" x1=${p.x} x2=${p.x} y1=${F.top} y2=${F.h - F.bottom}></line>
+          <text class="tick" x=${p.x} y=${F.h - F.bottom + 14} text-anchor="middle">${fmt(x)}</text>`;
+      })}
+      ${niceTicks(v.ymin, v.ymax, 5).map((y) => {
+        const p = px({ x: v.xmin, y });
+        return svg`<line class="grid" x1=${F.left} x2=${F.w - F.right} y1=${p.y} y2=${p.y}></line>
+          <text class="tick" x=${F.left - 5} y=${p.y + 3.5} text-anchor="end">${fmt(y)}</text>`;
+      })}
+      <line class="axis" x1=${F.left} x2=${F.w - F.right} y1=${F.h - F.bottom} y2=${F.h - F.bottom}></line>
+      <line class="axis" x1=${F.left} x2=${F.left} y1=${F.top} y2=${F.h - F.bottom}></line>
+      <text class="tick" x=${F.w - F.right - 2} y=${F.h - F.bottom - 4} text-anchor="end">IN</text>
+      <text class="tick" x="4" y=${F.top + 8}>OUT</text>
+      <polyline class="outer" points=${line([at(v.xmin), px(first)])}></polyline>
+      <polyline class="outer" points=${line([px(last), at(v.xmax)])}></polyline>
+      <polyline class="curve" points=${line(pts.map(px))}></polyline>
+      ${pts.map((p, i) => {
+        const c = px(p);
+        return svg`<g class="pt ${d?.i === i ? "on" : ""}" tabindex="0" role="slider" aria-label=${t("Point {n}", { n: i + 1 })}
+            aria-valuetext=${`${fmt(p.x)} → ${fmt(p.y)}`}
+            @pointerdown=${(e: PointerEvent) => this.onDown(e, i, v)} @keydown=${(e: KeyboardEvent) => this.onKey(e, i, pts, v)}>
+          <circle class="hit" cx=${c.x} cy=${c.y} r="13"></circle>
+          <circle class="dot" cx=${c.x} cy=${c.y} r="4.5"></circle>
+          <title>${fmt(p.x)} → ${fmt(p.y)}</title></g>`;
+      })}
+      ${live !== null && ly !== null
+        ? svg`<circle class="live" cx=${at(live).x} cy=${at(live).y} r="5.5" pointer-events="none"></circle>
+            ${d ? "" : label(at(live).x, at(live).y, `IN ${fmt(live)} → ${fmt(ly)}`)}`
+        : ""}
+      ${d && pts[d.i] ? label(px(pts[d.i]).x, px(pts[d.i]).y, `${fmt(pts[d.i].x)} → ${fmt(pts[d.i].y)}`) : ""}
+    </svg>`;
+  }
+
+  private renderTable(rows: Row[], problems: Map<number, string>) {
+    const put = (i: number, k: keyof Row, val: string) => this.emit(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
+    const cell = (i: number, k: keyof Row) => {
+      const bad = problems.get(i) === k || (problems.get(i) === "dup" && k === "x");
+      return html`<input type="text" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" class=${bad ? "bad" : ""}
+        aria-label=${`${k} ${i + 1}`} .value=${rows[i][k]}
+        @input=${(e: Event) => put(i, k, (e.target as HTMLInputElement).value)}
+        @change=${() => this.emit(sortRows(this.rows()))} />`;
+    };
+    const add = addRow(rows, this.stepsFor(rows));
+    return html`<div class="table">
+      <div class="head"><span class="n">#</span><span>x · IN</span><span>y · OUT</span><span></span></div>
+      <div class="rows">
+        ${rows.map(
+          (_, i) => html`<div class="prow">
+            <span class="n">${i + 1}</span>${cell(i, "x")}${cell(i, "y")}
+            <button type="button" title=${t("Remove point")} aria-label=${t("Remove point")} ?disabled=${rows.length <= MIN_POINTS}
+              @click=${() => this.emit(removeRow(rows, i))}>✕</button>
+          </div>`,
+        )}
+      </div>
+      <div class="tools">
+        <button type="button" ?disabled=${!add} @click=${() => add && this.emit(add)}>+ ${t("Point")}</button>
+        <span class="n">${rows.length}/${MAX_POINTS}</span>
+        <label><input type="checkbox" .checked=${this.snap} @change=${(e: Event) => (this.snap = (e.target as HTMLInputElement).checked)} />${t("Snap")}</label>
+      </div>
+    </div>`;
+  }
+
+  private stepsFor(rows: Row[]): { x: number; y: number } {
+    const pts = checkRows(rows).points;
+    return pts ? snapSteps(curveView(pts, this.outside === "extrapolate")) : { x: 1, y: 1 };
+  }
+
+  render() {
+    const rows = this.rows();
+    const c = checkRows(rows);
+    return html`<div class="wrap">
+        ${c.points ? this.renderPlot(c.points) : html`<div class="none" style="flex:1 1 300px">${t("Fix the points to see the curve.")}</div>`}
+        ${this.renderTable(rows, c.problems)}
+      </div>
+      ${c.error ? html`<div class="err">${c.error}</div>` : nothing}`;
+  }
+}
+
+defineOnce("yaac-curve-editor", YaacCurveEditor);

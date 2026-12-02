@@ -835,8 +835,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "INTERP": {
         "title": "Kennlinie",
-        "text": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
-        "ports": {"POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"},
+        "text": "Lineare Interpolation zwischen 2 bis 20 Stützpunkten x:y; außerhalb hält OUT "
+        "den Endwert oder setzt das Endsegment fort (OUTSIDE). Der Dialog hat einen Kennlinien-Editor. "
+        "Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+        "ports": {
+            "POINTS": "2 bis 20 Stützpunkte x:y, durch ; getrennt, x aufsteigend",
+            "OUTSIDE": "Außerhalb der Stützpunkte: hold = erster/letzter Wert, extrapolate = Endsegment fortsetzen",
+        },
     },
     "DEWPOINT": {
         "title": "Taupunkt",

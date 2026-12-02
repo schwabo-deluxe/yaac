@@ -1306,22 +1306,24 @@
   "symbol": "INTERP",
   "color": "#f57c00",
   "retain": false,
-  "doc": "Characteristic curve: linear between points x:y, constant outside (e.g. heating curve).",
+  "doc": "Characteristic curve: linear between 2 to 20 points x:y (e.g. heating curve).",
   "title": "Characteristic curve",
-  "desc": "Linear interpolation between points x:y, constant outside. Heating curve example: -10:55; 0:45; 10:35; 20:25.",
+  "desc": "Linear interpolation between 2 to 20 points x:y; outside them OUT holds the end value or continues the end segment (OUTSIDE). The dialog has a curve editor. Heating curve example: -10:55; 0:45; 10:35; 20:25.",
   "port_desc": {
    "IN": "Input",
    "OUT": "Result",
-   "POINTS": "Points x:y separated by ;, x ascending"
+   "POINTS": "2 to 20 points x:y separated by ;, x ascending",
+   "OUTSIDE": "Outside the points: hold = first/last value, extrapolate = continue the end segment"
   },
   "i18n": {
    "de": {
     "title": "Kennlinie",
-    "desc": "Lineare Interpolation zwischen Stützpunkten x:y, außerhalb konstant. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
+    "desc": "Lineare Interpolation zwischen 2 bis 20 Stützpunkten x:y; außerhalb hält OUT den Endwert oder setzt das Endsegment fort (OUTSIDE). Der Dialog hat einen Kennlinien-Editor. Beispiel Heizkurve: -10:55; 0:45; 10:35; 20:25.",
     "port_desc": {
      "IN": "Eingang",
      "OUT": "Ergebnis",
-     "POINTS": "Stützpunkte x:y, durch ; getrennt, x aufsteigend"
+     "POINTS": "2 bis 20 Stützpunkte x:y, durch ; getrennt, x aufsteigend",
+     "OUTSIDE": "Außerhalb der Stützpunkte: hold = erster/letzter Wert, extrapolate = Endsegment fortsetzen"
     }
    }
   },
@@ -1332,10 +1334,18 @@
    "OUT": "REAL"
   },
   "params": {
-   "POINTS": "-10:55; 0:45; 10:35; 20:25"
+   "POINTS": "-10:55; 0:45; 10:35; 20:25",
+   "OUTSIDE": "hold"
   },
   "input_defaults": {},
-  "meta": {}
+  "meta": {
+   "OUTSIDE": {
+    "options": [
+     "hold",
+     "extrapolate"
+    ]
+   }
+  }
  },
  {
   "type": "IN_BOOL",

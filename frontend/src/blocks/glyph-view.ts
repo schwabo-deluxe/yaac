@@ -1,11 +1,13 @@
 /** SVG rendering of block pictograms (data in model/glyphs.ts). */
 
 import { svg, type SVGTemplateResult } from "lit";
-import { AXES, glyphOf, GLYPH_H, GLYPH_W } from "../model/glyphs";
+import { AXES, glyphOf, GLYPH_H, GLYPH_W, type Glyph } from "../model/glyphs";
 
-/** Pictogram centered at (cx, cy); ``main`` stroke color, thin lines and axes use currentColor. */
-export function renderGlyph(type: string, cx: number, cy: number, color: string, scale = 1): SVGTemplateResult | "" {
-  const g = glyphOf(type);
+/**
+ * Pictogram centered at (cx, cy); ``main`` stroke color, thin lines and axes use currentColor.
+ * ``g`` overrides the pictogram of the type (e.g. the curve of an INTERP block).
+ */
+export function renderGlyph(type: string, cx: number, cy: number, color: string, scale = 1, g: Glyph | undefined = glyphOf(type)): SVGTemplateResult | "" {
   if (!g) return "";
   const x = cx - (GLYPH_W * scale) / 2;
   const y = cy - (GLYPH_H * scale) / 2;

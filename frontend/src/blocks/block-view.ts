@@ -4,12 +4,20 @@ import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteLines, noteSize, portLabel, portTip, ROW, subtitle, VAR_BAR } from "../model/geometry";
 import { renderGlyph } from "./glyph-view";
+import { curveGlyph } from "../model/curve";
+import type { Glyph } from "../model/glyphs";
 import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
 import { constantChannels, contrastText, mixSpec, RGBWW, rgbPart, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
 
 const R = 8;
 const PORT_R = 3.5;
+
+/** INTERP: sparkline of its own curve (none while the points are invalid). */
+function interpGlyph(b: BlockData, entry: CatalogEntry): Glyph | undefined {
+  const main = curveGlyph(String(b.params.POINTS ?? entry.params.POINTS ?? ""));
+  return main ? { axes: true, main } : undefined;
+}
 
 /** Rectangle path with rounded top corners only (block header). */
 function headerPath(w: number): string {
@@ -231,7 +239,7 @@ export function renderBlock(
       <path class="header" d=${headerPath(w)} fill=${color}></path>
       <text class="symbol" x=${w / 2} y="14.5">${entry?.symbol ?? b.type}</text>
       ${entry && mixSpec(b.type) ? colorFace(b, entry, open, mixSpec(b.type)!) : ""}
-      ${entry && !mixSpec(b.type) ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale); })() : ""}
+      ${entry && !mixSpec(b.type) ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale, b.type === "INTERP" ? interpGlyph(b, entry) : undefined); })() : ""}
       <text class="id" x="2" y="-5">${b.id}</text>
       ${entry?.variadic ? inputButtons(entry.variadic, inputCount(entry, b.params), h) : ""}
       ${sub ? svg`<text class="sub" x=${w / 2} y=${h + 13}>${sub}</text>` : ""}

@@ -14,6 +14,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 
 - **Editor in the HA sidebar:** drag blocks from the library, wire them (type-checked BOOL/REAL), branches, negation on BOOL inputs, feedback loops with one cycle delay, undo/redo (kept across reloads in the browser), copy/paste, constants directly at inputs.
 - **Blocks:** logic, comparison, math (basic; advanced: functions, trigonometry, characteristic curve, dew point), selection and sample-and-hold (`MOVE`, survives restarts), timers (TON/TOF/TP), time of day (clock, time window, weekly schedule, sun with elevation/azimuth), edges, latches (RS/SR), ramp, PT1, PID, average, solar gain (`SOLAR_TEMP`), entity inputs/outputs, notes, areas (transparent boxes with a large title to label parts of a sheet) with named connections (`AREA_IN`/`AREA_OUT`), page references.
+- **Characteristic curve (`INTERP`):** piecewise linear through 2 to 20 points (heating curve, sensor linearisation, valve or fan curves); outside the points it holds the end value or extrapolates the end segment (`OUTSIDE`). Its properties have a curve editor (point table next to a plot with draggable points, snapping, the live input value on the curve) synced with the `POINTS` text; the block shows its curve as a pictogram. See [Characteristic curve](#characteristic-curve).
 - **Weather forecast block (`FORECAST`):** mean / min / max / median of the hourly history plus the forecast of a weather entity, or of PV forecast sensors (Solcast, Open-Meteo Solar Forecast). Optional solar correction (K per W/m² of forecast irradiance) with separate outputs: `OUT` (with sun), `BASE` (forecast only) and `SUN` (solar offset). Wind direction accepts compass points and is averaged on the circle.
 - **Online mode:** live values on all outputs, BOOL wires turn green at 1, status per block, live values on wired inputs, the selected SEL input highlighted, running timers (TON/TOF/TP) with a countdown and progress bar. Outputs can be forced (held) and released; forces are not saved. Blocks, areas and notes can be dragged to tidy the sheet while watching it (also in a simulation; arrow keys nudge, `Ctrl+Z`/`Ctrl+Y` undo and redo moves); everything else stays locked. Saving a plan whose blocks or wire bends only moved keeps the running plan going: no restart, timers, ramps and latches keep their state (a new revision all the same).
 - **Backtest:** run a plan (also unsaved) over the last hour, day or week of recorder history without writing anything; a trend chart shows inputs and what the outputs would have written, the canvas shows the values at the time under the mouse. Click ports on the canvas to chart them. You choose how long a backtest may compute (5 s to 3 min, default 20 s); it stops there and says where it ended.
@@ -71,6 +72,12 @@ The first three screenshots show the editor in edit mode with the input constant
 ![Evening dimming and morning light template](docs/template-evening-morning.png)
 
 ![Python code of the ramp](docs/template-evening-morning-code.png)
+
+### Characteristic curve
+
+`INTERP` maps its input through up to 20 points `x:y`, e.g. a heating curve from the outdoor temperature to the flow temperature: `-15:62; -10:57; -5:51.5; 0:46; 5:40; 10:34; 15:28.5; 20:24`. In the properties, drag a point (mouse, touch or arrow keys; "Snap" rounds to the grid), double-click the plot or use "+ Point" to add one, or type into the table; rows are sorted by x and invalid rows are marked (Apply stays disabled). The `POINTS` text below follows every change and can be edited directly. Online, the green dot shows the current input and output. `OUTSIDE`: `hold` keeps the first/last value outside the points (default), `extrapolate` continues the first/last segment.
+
+![Curve editor of INTERP](docs/interp-editor.png)
 
 ### Value precedence
 
