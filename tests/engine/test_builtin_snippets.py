@@ -848,3 +848,26 @@ def test_blind_auto_two_way_slat_scale(berlin: None) -> None:
             rt.set_input(bid, v)
         run_blind(rt, clock, writes, 15)
         assert writes["out_pos"] == [0.0] and writes["out_tilt"] == [tilt]
+
+
+def test_blind_auto_slats_once_the_position_is_reached(berlin: None) -> None:
+    """The slats follow 2 s after the blind reports the commanded position, not 90 s after the
+    command; without a position report they still follow after 90 s."""
+    for report in (True, False):
+        writes: dict[str, list[Any]] = {}
+        clock = FakeClock(at(2026, 12, 2, 11, 30))
+        rt = blind_runtime(clock, writes, elev_min=5)
+        for bid, v in BLIND_INPUTS:
+            rt.set_input(bid, v)
+        while not writes.get("out_pos"):
+            clock.advance(60)
+        assert writes["out_pos"] == [0.0] and not writes.get("out_tilt")
+        clock.advance(25)  # the blind is down after 25 s
+        if report:
+            rt.set_input("now", 0.0)
+        clock.advance(1)
+        assert not writes.get("out_tilt")
+        clock.advance(2)
+        assert bool(writes.get("out_tilt")) is report
+        clock.advance(62)
+        assert writes.get("out_tilt")
