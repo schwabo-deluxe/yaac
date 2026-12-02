@@ -4,7 +4,7 @@ windows as one DATA value for the blind template; the editor draws it with a sun
 from __future__ import annotations
 
 import math
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 from ..engine.types import PortType, Value, coerce
 from .base import Block, Inputs, Outputs, register
@@ -95,7 +95,7 @@ class Facade(Block):
         face: dict[str, Value] = {}
         az = self.p.get("facade_az")
         if _num(az):
-            face["facade_az"] = float(az)
+            face["facade_az"] = float(cast(float, az))
         windows = self.p.get("windows")
         face["windows"] = [
             {
@@ -121,7 +121,7 @@ def sunlit(
 
     def g_(key: str) -> float:
         v = geo.get(key)
-        return float(v) if _num(v) else 0.0
+        return float(cast(float, v)) if _num(v) else 0.0
 
     faz = float(geo["facade_az"]) if _num(geo.get("facade_az")) else facade_az
     win_x, win_w = float(win.get("win_x", 0)), float(win.get("win_w", 0))
