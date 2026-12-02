@@ -43,6 +43,9 @@ export interface ToolState {
   typeEdit: boolean;
   /** The plan is saved on the server. */
   saved: boolean;
+  /** Online with movable blocks (``onlineMovable``): undo and redo of moves stay available. */
+  movable?: boolean;
+  /** Online: whether the step to undo or redo is a move (the only steps undone online). */
   canUndo: boolean;
   canRedo: boolean;
   single: boolean;
@@ -66,8 +69,8 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     { action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit },
     { action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true },
     null,
-    { action: "undo", label: "Undo", disabled: s.online || !s.canUndo },
-    { action: "redo", label: "Redo", disabled: s.online || !s.canRedo },
+    { action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo },
+    { action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo },
     { action: "properties", label: "Properties…", disabled: s.online || !s.single },
     { action: "arrange", label: "Arrange", disabled: noEdit },
     { action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection },
@@ -108,4 +111,26 @@ export function defaultLocked(stored: string | null, coarse: boolean, fine: bool
   if (stored === "1") return true;
   if (stored === "0") return false;
   return coarse && !fine;
+}
+
+/** What decides whether blocks can be moved while values are shown. */
+export interface OnlineView {
+  /** Live values of the running plan or a simulation. */
+  live: boolean;
+  /** Inside a block type instance (drill-down): its blocks belong to the type, not to the plan. */
+  drill: boolean;
+  backtest: boolean;
+  /** An old revision is shown. */
+  revision: boolean;
+  /** The edit lock (touch devices) is on. */
+  locked: boolean;
+}
+
+/**
+ * Online (and in a simulation) blocks, areas and notes can be dragged: only their positions change,
+ * structural edits stay locked. Not in a backtest, an old revision, inside an instance or while
+ * the edit lock is on (a drag then pans).
+ */
+export function onlineMovable(v: OnlineView): boolean {
+  return v.live && !v.drill && !v.backtest && !v.revision && !v.locked;
 }

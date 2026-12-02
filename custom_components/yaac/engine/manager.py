@@ -1253,6 +1253,15 @@ class Manager:
         self._check_webhooks(plan)
         check(self.expand(plan).flat, self.save_policy)
         self._check_refs(plan)
+        if (
+            old is not None
+            and old.plan is not None
+            and old.runtime is not None
+            and old.status == "running"
+            and _only_layout(old.plan, plan)
+        ):
+            # blocks or wire bends only moved (e.g. in online mode): the running plan goes on
+            return self._save_layout(old, plan, kind)
         if old is not None:
             self._stop_plan(old)
         state = PlanState(data=plan.to_dict(), plan=plan)
@@ -1261,6 +1270,20 @@ class Manager:
         self.log.add("save", plan=plan.id, new=plan.rev, text="plan")
         self._log_sheets(plan.id, old.plan if old is not None else None, plan)
         self._start_plan(state)
+        self._changed(state)
+        return state
+
+    def _save_layout(self, state: PlanState, plan: Plan, kind: str) -> PlanState:
+        """Store a plan that differs from the running one only in its layout (block positions,
+        wire bends): rev + 1 without a restart, timers, ramps and memories go on."""
+        before = self._before(state)
+        plan.rev = int(state.data.get("rev", 0)) + 1
+        state.plan = plan
+        state.data = plan.to_dict()
+        if state.flat is not None:
+            state.flat.flat.rev = plan.rev
+        self._version(before, state.data, kind)
+        self.log.add("save", plan=plan.id, new=plan.rev, text="layout")
         self._changed(state)
         return state
 
@@ -1824,6 +1847,28 @@ def _only_sheets(old: Plan, new: Plan) -> bool:
         d.pop("rev", None)
         d.pop("sheets", None)
     return a == b and old.sheets != new.sheets
+
+
+#: block and wire fields the engine ignores (editor layout only)
+_LAYOUT_BLOCK = ("x", "y")
+_LAYOUT_WIRE = ("x", "y", "xa", "xb")
+
+
+def _without_layout(plan: Plan) -> dict[str, Any]:
+    d = plan.to_dict()
+    d.pop("rev", None)
+    d["blocks"] = [{k: v for k, v in b.items() if k not in _LAYOUT_BLOCK} for b in d["blocks"]]
+    d["wires"] = [{k: v for k, v in w.items() if k not in _LAYOUT_WIRE} for w in d["wires"]]
+    return d
+
+
+def _only_layout(old: Plan, new: Plan) -> bool:
+    """Whether ``new`` differs from ``old`` in nothing but block positions and wire bends
+    (and the rev)."""
+    a, b = old.to_dict(), new.to_dict()
+    a.pop("rev", None)
+    b.pop("rev", None)
+    return a != b and _without_layout(old) == _without_layout(new)
 
 
 def _same_version(good: dict[str, Any] | None, rev: int, used: dict[str, TypeDef]) -> bool:

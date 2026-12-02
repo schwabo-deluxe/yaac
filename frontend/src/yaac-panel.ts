@@ -49,7 +49,7 @@ import { codeBlockIds, entryOf } from "./model/code-block";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
-import { defaultLocked, keyboardInset, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
+import { defaultLocked, keyboardInset, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
 import { adoptWebhookIds } from "./model/webhook";
 
@@ -507,6 +507,26 @@ export class YaacPanel extends LitElement {
     return this.layout.size !== "full" || mq("(pointer: coarse)");
   }
 
+  /** Online or simulation: blocks can be dragged (positions only). */
+  private get movable(): boolean {
+    return onlineMovable({
+      live: !!this.live,
+      drill: this.drill.length > 0,
+      backtest: !!this.backtest,
+      revision: !!this.revView,
+      locked: this.lockable && this.locked,
+    });
+  }
+
+  /** Undo or redo; online only moves of blocks (structural steps wait for edit mode). */
+  private undoRedo(redo: boolean): void {
+    const ed = this.editor;
+    if (!ed) return;
+    const online = !!this.live || !!this.backtest || !!this.revView;
+    if (!online) void (redo ? ed.redo() : ed.undo());
+    else if (this.movable) void (redo ? ed.redoMove() : ed.undoMove());
+  }
+
   private toggleLock(): void {
     this.locked = !this.locked;
     localStorage.setItem("yaac-lock", this.locked ? "1" : "0");
@@ -530,8 +550,9 @@ export class YaacPanel extends LitElement {
       online: !!this.live || !!this.backtest || !!this.revView,
       typeEdit: !!this.typeEdit,
       saved: this.plans.some((p) => p.id === id),
-      canUndo: !!ed?.history.canUndo,
-      canRedo: !!ed?.history.canRedo,
+      movable: this.movable,
+      canUndo: !!(this.live || this.backtest || this.revView ? ed?.history.canUndoMove : ed?.history.canUndo),
+      canRedo: !!(this.live || this.backtest || this.revView ? ed?.history.canRedoMove : ed?.history.canRedo),
       single: !!ed?.singleBlock,
       selection: ed?.selection.size ?? 0,
       theme: MODE_TEXT[this.themeMode],
@@ -553,8 +574,8 @@ export class YaacPanel extends LitElement {
     else if (a === "delete") void (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent());
     else if (a === "settings") this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" };
     else if (a === "versions") this.dialog = { kind: "history" };
-    else if (a === "undo") ed?.undo();
-    else if (a === "redo") ed?.redo();
+    else if (a === "undo") this.undoRedo(false);
+    else if (a === "redo") this.undoRedo(true);
     else if (a === "properties") this.editBlock(ed?.singleBlock ?? null);
     else if (a === "arrange") this.arrange();
     else if (a === "snippet") void this.saveSnippet();
@@ -2611,8 +2632,10 @@ export class YaacPanel extends LitElement {
           <button title=${t("Versions")} ?disabled=${!summary || !!this.typeEdit} @click=${() => (this.dialog = { kind: "history" })}>${icon("history")}</button>
         </div>
         <div class="group">
-          <button title=${t("Undo (Ctrl+Z)")} ?disabled=${online || !ed?.history.canUndo} @click=${() => ed?.undo()}>${icon("undo")}</button>
-          <button title=${t("Redo (Ctrl+Y)")} ?disabled=${online || !ed?.history.canRedo} @click=${() => ed?.redo()}>${icon("redo")}</button>
+          <button title=${t("Undo (Ctrl+Z)")} ?disabled=${online ? !this.movable || !ed?.history.canUndoMove : !ed?.history.canUndo}
+            @click=${() => this.undoRedo(false)}>${icon("undo")}</button>
+          <button title=${t("Redo (Ctrl+Y)")} ?disabled=${online ? !this.movable || !ed?.history.canRedoMove : !ed?.history.canRedo}
+            @click=${() => this.undoRedo(true)}>${icon("redo")}</button>
           <button title=${t("Properties (double-click, Enter)")} ?disabled=${online || !ed?.singleBlock}
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
           <button title=${t("Arrange (A): selection or whole sheet; click again = next variant")} ?disabled=${online || !ed}
@@ -2638,7 +2661,7 @@ export class YaacPanel extends LitElement {
             @click=${() => this.goSim()}>${icon("flask")}<span class="label">${this.simStarting ? t("Starting…") : t("Simulation")}</span><span class="beta" title=${t("Beta: still being tested, may change")}>${t("BETA")}</span></button>
           <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!ed || !summary}
             title=${summary
-              ? t("Online: live values, click an output to force it")
+              ? t("Online: live values, click an output to force it, drag blocks to move them")
               : this.typeEdit
                 ? t("A block type runs inside the plans that use it")
                 : t("Save the plan first")}
@@ -2666,7 +2689,7 @@ export class YaacPanel extends LitElement {
                 : ""}
               <span class="chip count">${t("{n} blocks", { n: ed.model.plan.blocks.length })}</span>`
           : ""}
-        ${this.lockable && !online
+        ${this.lockable && !this.backtest && !this.revView
           ? html`<button class="lock ${this.locked ? "on" : ""}" title=${this.locked ? t("Unlock editing") : t("Lock editing (view only)")}
               @click=${() => this.toggleLock()}>${icon(this.locked ? "lock" : "unlock", 20)}</button>`
           : ""}
@@ -2689,7 +2712,7 @@ export class YaacPanel extends LitElement {
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
         @keydown=${(e: KeyboardEvent) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !online) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !this.revView) {
           e.preventDefault();
           void this.save();
         }
@@ -2716,7 +2739,7 @@ export class YaacPanel extends LitElement {
           ${this.renderCrumbs()}${this.renderRevBar()}${this.renderSheetOff()}
           <yaac-canvas .editor=${this.revView?.editor ?? this.drill.at(-1)?.editor ?? ed} .live=${this.backtest ? this.backtest.live : this.drillLive()} .liveVersion=${this.liveVersion}
             .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest}
-            .locked=${this.lockable && this.locked && !online} .sim=${!!this.sim} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
+            .locked=${this.lockable && this.locked && !online} .sim=${!!this.sim} .movable=${this.movable} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
           ${this.renderTrend()}
           ${this.renderSimBar()}

@@ -153,7 +153,7 @@ export const DE: Record<string, string> = {
   "Notes": "Notizen",
   "Nothing found": "Nichts gefunden",
   "Nothing to arrange": "Nichts anzuordnen",
-  "Online: live values, click an output to force it": "Online: Live-Werte, Ausgang anklicken zum Forcen",
+  "Online: live values, click an output to force it, drag blocks to move them": "Online: Live-Werte, Ausgang anklicken zum Forcen, Blöcke ziehen zum Verschieben",
   "Output forced": "Ausgang geforct",
   "Output is at the manual value": "Ausgang steht auf dem Handwert",
   "Overwrite snippet “{name}”?": "Snippet „{name}“ überschreiben?",

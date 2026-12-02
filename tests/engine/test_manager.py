@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -521,6 +522,50 @@ def test_tune_hand_live_keeps_timers() -> None:
     assert live and state.runtime is rt and rt.get_output("i") == 3.0
     state, live = mgr.tune("p", "r", {"hand": {"OUT": {"on": True, "value": None}}}, 3)
     assert live and state.runtime is rt and rt.get_output("r") == 3.0
+
+
+def test_save_with_only_layout_changes_does_not_restart() -> None:
+    """Blocks moved in online mode: the save keeps the running plan (ramp state goes on)."""
+    calls: list[str] = []
+    mgr, io, _, changes = setup(on_version=lambda o, n, k: calls.append(k))
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": True, "rev": 2}])
+    mgr.start()
+    state = mgr.get("p")
+    rt = state.runtime
+    data = copy.deepcopy(state.data)
+    data["blocks"][1]["x"], data["blocks"][1]["y"] = 120.0, 60.0
+    data["wires"][0]["x"] = 90.0
+    changes.clear()
+    new = mgr.save(data, 2)
+    assert new is state and state.runtime is rt and state.status == "running"
+    assert state.data["rev"] == 3 and state.data["blocks"][1]["x"] == 120.0
+    assert state.data["wires"][0]["x"] == 90.0 and mgr.dump()[0]["blocks"][1]["y"] == 60.0
+    assert calls == ["save"] and changes == ["p"]
+    assert [e["text"] for e in mgr.log.query(plan="p", kind="save")][-1] == "layout"
+    assert not [e for e in mgr.log.query(plan="p", kind="plan") if e["text"] == "started"][1:]
+    with pytest.raises(ConflictError):
+        mgr.save(data, 2)
+    # the same plan again (nothing moved) and a real change restart as before
+    mgr.save(copy.deepcopy(state.data), 3)
+    assert mgr.get("p").runtime is not rt
+    rt = mgr.get("p").runtime
+    data = copy.deepcopy(mgr.get("p").data)
+    data["blocks"][1]["x"] = 200.0
+    data["blocks"][1]["params"]["UP"] = 5
+    mgr.save(data, 4)
+    assert mgr.get("p").runtime is not rt
+
+
+def test_layout_save_of_a_stopped_plan_stays_a_normal_save() -> None:
+    mgr, io, _, _ = setup()
+    io.states[SRC] = "3"
+    mgr.load([{**ramp_plan(), "enabled": False, "rev": 1}])
+    mgr.start()
+    data = copy.deepcopy(mgr.get("p").data)
+    data["blocks"][0]["x"] = 40.0
+    state = mgr.save(data, 1)
+    assert state.runtime is None and state.data["rev"] == 2 and state.data["blocks"][0]["x"] == 40.0
 
 
 def ref_plans() -> list[dict[str, Any]]:

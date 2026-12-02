@@ -58,6 +58,8 @@ export class YaacCanvas extends LitElement {
   @property({ attribute: false }) fed: Set<string> = new Set();
   /** View only (edit lock on touch devices): taps select, drags pan, nothing moves by accident. */
   @property({ type: Boolean }) locked = false;
+  /** Online or simulation: blocks, areas and notes can be dragged (positions only, nothing else is edited). */
+  @property({ type: Boolean }) movable = false;
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
@@ -274,6 +276,7 @@ export class YaacCanvas extends LitElement {
     :host(.online) .port.out { cursor: pointer; }
     :host(.online) .port.in, :host(.online) .vbtn { pointer-events: none; }
     :host(.online) .const { cursor: pointer; }
+    :host(.online.movable) .block { cursor: move; }
     .force-pop { position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 10px;
       background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
       font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -353,6 +356,7 @@ export class YaacCanvas extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>): void {
     this.setTicking(!!this.live && this.live.timers.size > 0);
+    if (changed.has("movable")) this.classList.toggle("movable", this.movable);
     if (changed.has("live")) {
       this.classList.toggle("online", !!this.live);
       this.constEdit = null;
@@ -495,14 +499,21 @@ export class YaacCanvas extends LitElement {
           return;
         }
         this.lastPortClick = { key, t: now };
-        this.editor.viewSelect(target.id, e.shiftKey || e.ctrlKey || e.metaKey);
+        const additive = e.shiftKey || e.ctrlKey || e.metaKey;
         // simulation: a click on an input block opens its value editor
         if (this.sim && !this.readonly && isSimInput(this.editor.model.block(target.id)?.type)) {
+          this.editor.viewSelect(target.id, additive);
           this.pointerId = null;
           this.endPress();
           this.openForce(target.id, "OUT");
           return;
         }
+        // a drag moves the block (positions only); without that it pans the view
+        if (this.movable && !this.spaceDown) {
+          this.editor.viewPress(target.id, this.local(e), additive);
+          return;
+        }
+        this.editor.viewSelect(target.id, additive);
       } else if (target.kind === "canvas" && e.button === 0) this.editor.viewSelect(null);
       this.classList.add("panning");
       this.editor.pointerDown({ kind: "canvas" }, this.local(e), { shift: false, ctrl: false, alt: false, pan: true });
@@ -770,6 +781,7 @@ export class YaacCanvas extends LitElement {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     let handled = true;
+    if (this.live && this.movable && this.onlineKey(e, mod, k)) return;
     if (this.live && e.key !== " " && k !== "f" && e.key !== "Escape") return;
     if (this.live && e.key === "Escape") this.forceEdit = null;
     if (e.key === " ") {
@@ -801,6 +813,21 @@ export class YaacCanvas extends LitElement {
     else handled = false;
     if (handled) e.preventDefault();
   };
+
+  /** Online with movable blocks: arrow keys move the selection, Ctrl+Z/Y undo and redo moves. */
+  private onlineKey(e: KeyboardEvent, mod: boolean, k: string): boolean {
+    const ed = this.editor!;
+    if (e.key.startsWith("Arrow") && !mod && ed.selection.size) {
+      const step = e.shiftKey ? 5 : 1;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!d) return false;
+      ed.nudge(d[0] * step, d[1] * step);
+    } else if (mod && k === "z" && !e.shiftKey) ed.undoMove();
+    else if (mod && (k === "y" || (k === "z" && e.shiftKey))) ed.redoMove();
+    else return false;
+    e.preventDefault();
+    return true;
+  }
 
   /** In-page clipboard fallback when the async clipboard API is unavailable (http, permissions). */
   private memo: string | null = null;

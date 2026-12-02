@@ -300,6 +300,16 @@ export class History {
     return this.undone.length > 0;
   }
 
+  /** The last step is a move of blocks (online only such steps can be undone). */
+  get canUndoMove(): boolean {
+    return this.done.at(-1) instanceof MoveBlocks;
+  }
+
+  /** The next redo step is a move of blocks. */
+  get canRedoMove(): boolean {
+    return this.undone.at(-1) instanceof MoveBlocks;
+  }
+
   /** True when there are changes since the last ``markSaved``. */
   get dirty(): boolean {
     return this.done.at(-1) !== this.savedAt;

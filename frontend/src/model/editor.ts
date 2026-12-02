@@ -759,6 +759,38 @@ export class Editor {
     this.emit();
   }
 
+  /**
+   * Online: a press on a block selects it like in edit mode (shift/ctrl toggles, a selected block
+   * keeps the selection) and a drag moves the selection. Only positions change: no wires, ports,
+   * grips or parameters are touched.
+   */
+  viewPress(id: string, p: Point, additive = false): void {
+    this.hint = "";
+    this.quickAdd = null;
+    this.armed = null;
+    this.wireSelection.clear();
+    this.selection.click(id, additive);
+    if (this.selection.has(id)) this.startMove(id, p);
+    this.emit();
+  }
+
+  /** Online: undo the last step when it is a move of blocks (other steps stay for edit mode). */
+  undoMove(): boolean {
+    return this.history.canUndoMove && this.history.undo();
+  }
+
+  /** Online: redo the next step when it is a move of blocks. */
+  redoMove(): boolean {
+    return this.history.canRedoMove && this.history.redo();
+  }
+
+  /** Drag the selection, grabbed at block ``grab``; an area (FRAME) takes the blocks inside it along. */
+  private startMove(grab: string, p: Point): void {
+    const ids = this.selection.list();
+    const inside = [...frameContents(this.blocks, this.model.catalog, ids)].filter((id) => !this.selection.has(id));
+    this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: [...ids, ...inside], grab };
+  }
+
   pointerDown(target: Target, p: Point, mod: Modifiers = {}): void {
     this.hint = "";
     this.quickAdd = null;
@@ -822,12 +854,7 @@ export class Editor {
     if (!additive) this.wireSelection.clear();
     if (target.kind === "block") {
       this.selection.click(target.id, additive);
-      if (this.selection.has(target.id)) {
-        // an area (FRAME) takes the blocks inside it along
-        const ids = this.selection.list();
-        const inside = [...frameContents(this.blocks, this.model.catalog, ids)].filter((id) => !this.selection.has(id));
-        this.gesture = { kind: "move", start: p, dx: 0, dy: 0, ids: [...ids, ...inside], grab: target.id };
-      }
+      if (this.selection.has(target.id)) this.startMove(target.id, p);
     } else {
       if (!additive) this.selection.clear();
       this.gesture = { kind: "marquee", start: p, end: p, additive };
