@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .series import HOUR, SeriesRequest, ahead_hours, hourly_means, next_refresh
+from .series import HOUR, SeriesRequest, ahead_hours, hourly_means, next_refresh, trim
 from .sim import MAX_SPAN, Budget, ReplayResult, Sample, SimSession, replay
 from .types import Value
 
@@ -86,8 +86,10 @@ def forecast_inputs(
     the hourly means of the *measured* values ``hours_back`` before and ``hours_ahead`` after
     (``until`` "midnight": at most up to local midnight), the future limited to
     ``known_until`` (end of the recorded data). With forecast hours the value is
-    ``(values, None, number of history values)``; the forecast hours start at the refresh
-    time, not at the full hour (SERIES labels them with the hour start)."""
+    ``(values, None, number of history values)``; like the live fetch the history ends at the
+    refresh time and the forecast hours start at the full hour (index h = hour h after the
+    start of the current hour, ``None`` for an hour without data, so SERIES keeps its time
+    grid)."""
     out: list[Sample] = []
     t = t0
     step = max(refresh_s, 60.0)
@@ -99,11 +101,12 @@ def forecast_inputs(
             continue
         past = hourly_means(samples, t - hours_back * HOUR, t) if hours_back > 0 else []
         hours = ahead_hours(SeriesRequest("", "", "", 0, int(hours_ahead), until=until), t)
-        end = min(t + hours * HOUR, known_until)
-        ahead = hourly_means(samples, t, end) if hours > 0 and end > t else []
+        hour = t - t % HOUR
+        end = min(hour + hours * HOUR, known_until)
+        ahead = trim(hourly_means(samples, hour, end)) if hours > 0 and end > hour else []
         values = past + ahead
-        value: Any = values or None
-        if values and hours_ahead > 0:
+        value: Any = values if any(v is not None for v in values) else None
+        if value is not None and hours_ahead > 0:
             value = (values, None, len(past))
         out.append((t, value))
         t = next_refresh(t, step)

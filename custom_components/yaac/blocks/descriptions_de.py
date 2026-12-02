@@ -423,11 +423,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "der Abruf fehlschlägt)",
             "BASE": "Ergebnis ohne Einstrahlungskorrektur (nur Vorhersage)",
             "SUN": "Sonnenzuschlag in K: OUT − BASE, 0 bei solar_factor 0",
-            "N": "Anzahl der verwendeten Stundenwerte",
+            "N": "Anzahl der verwendeten Stundenwerte (Stunden ohne Daten zählen nicht)",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich "
             "innerhalb von max_age_min gemeldet hat)",
             "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn "
-            "der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit); für "
+            "der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit; eine "
+            "Stunde ohne Daten ist null, spätere Stunden behalten ihre Zeit); für "
             "Planer-Bausteine",
             "until": "midnight = die Vorhersage endet um Mitternacht (Rest des Tages, z. B. "
             "heute noch erwartete PV-Energie mit function sum); leer = nur hours_ahead",

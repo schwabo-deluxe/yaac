@@ -130,16 +130,29 @@ def ahead_hours(req: SeriesRequest, now: float) -> int:
     return hours
 
 
+def trim(values: list[float | None]) -> list[float | None]:
+    """``values`` without trailing gaps (``None``)."""
+    n = len(values)
+    while n and values[n - 1] is None:
+        n -= 1
+    return values[:n]
+
+
+def known(values: Sequence[float | None]) -> list[float]:
+    """The values that are not gaps."""
+    return [v for v in values if v is not None]
+
+
 def hourly_means(
     samples: Sequence[tuple[float, float | None]], start: float, end: float
-) -> list[float]:
+) -> list[float | None]:
     """Time-weighted mean per full hour in ``[start, end)``.
 
     ``samples`` are ``(timestamp, value)`` change points sorted by time; a sample before
-    ``start`` gives the value at ``start``. ``None``/NaN marks a gap. Hours without any
-    valid coverage are skipped.
+    ``start`` gives the value at ``start``. ``None``/NaN marks a gap. An hour without any
+    valid coverage is ``None``, so the list keeps the hour grid (index h = hour h).
     """
-    out: list[float] = []
+    out: list[float | None] = []
     n_hours = int(math.floor((end - start) / HOUR + 1e-9))
     for h in range(n_hours):
         a, b = start + h * HOUR, start + (h + 1) * HOUR
@@ -151,8 +164,7 @@ def hourly_means(
                 continue
             area += v * (hi - lo)
             covered += hi - lo
-        if covered > 0:
-            out.append(area / covered)
+        out.append(area / covered if covered > 0 else None)
     return out
 
 
@@ -163,17 +175,20 @@ def forecast_values(
     key: str,
     parse_time: Callable[[str], float | None],
     solar: bool,
-) -> tuple[list[float], list[float]]:
-    """Hourly forecast values from ``now`` (current hour included) for ``hours_ahead`` hours.
+) -> tuple[list[float | None], list[float]]:
+    """Hourly forecast values from the current hour for ``hours_ahead`` hours.
 
     Returns ``(values, offsets)``: the uncorrected values and per hour the solar offset
     ``solar_factor * irradiance`` (0 without ``solar`` or factor; an entry without the
-    irradiance field counts as 0 W/m²). ``solar``: weather entities only.
+    irradiance field counts as 0 W/m²). ``solar``: weather entities only. Index h is the
+    hour h after the start of the current hour; an hour without an entry is ``None`` (a gap
+    never shifts later hours), trailing gaps are left out.
     """
     hours = ahead_hours(req, now)
+    start = now - now % HOUR
     end = now + hours * HOUR
-    out: list[float] = []
-    offsets: list[float] = []
+    out: list[float | None] = [None] * hours
+    offsets: list[float] = [0.0] * hours
     for e in entries:
         if not isinstance(e, dict):
             continue
@@ -182,12 +197,17 @@ def forecast_values(
         # the current hour's entry starts up to an hour before now
         if when is None or v is None or not now - HOUR < when < end:
             continue
+        # the current hour's entry may start before the hour (e.g. 09:45 at 10:20): slot 0
+        h = max(int(math.floor((when - start) / HOUR + 1e-6)), 0)
+        if h >= hours or out[h] is not None:
+            continue
         off = 0.0
         if solar and req.solar_factor and req.solar_field:
             off = req.solar_factor * (_num(e.get(req.solar_field)) or 0.0)
-        out.append(v)
-        offsets.append(off)
-    return out[:hours], offsets[:hours]
+        out[h] = v
+        offsets[h] = off
+    out = trim(out)
+    return out, offsets[: len(out)]
 
 
 def sensor_series(attributes: Mapping[str, Any], name: str) -> Any:
@@ -236,22 +256,24 @@ def series_points(raw: Any, parse_time: Callable[[str], float | None]) -> list[t
 
 def hourly_buckets(
     points: Sequence[tuple[float, float]], now: float, hours: int, total: bool = False
-) -> list[float]:
+) -> list[float | None]:
     """Mean (``total``: sum) of the points per hour from the start of the current hour,
     ``hours`` hours.
 
     Points are labelled with their period start, so 15-/30-minute series are averaged
-    (energies per period: summed) to hours and hourly series pass through; hours without
-    points are skipped.
+    (energies per period: summed) to hours and hourly series pass through; an hour without
+    points is ``None`` (the list keeps the hour grid), trailing gaps are left out.
     """
     start = now - now % HOUR
-    out: list[float] = []
+    out: list[float | None] = []
     for h in range(hours):
         a = start + h * HOUR
         vals = [v for t, v in points if a <= t < a + HOUR]
-        if vals:
+        if not vals:
+            out.append(None)
+        else:
             out.append(math.fsum(vals) if total else math.fsum(vals) / len(vals))
-    return out
+    return trim(out)
 
 
 def _num(raw: Any) -> float | None:
@@ -265,12 +287,14 @@ def _num(raw: Any) -> float | None:
     return None if math.isnan(v) or math.isinf(v) else v
 
 
-def aggregate(values: Sequence[float], function: str, angle: bool = False) -> float | None:
-    """mean/median/min/max/sum of ``values``; empty or unknown function -> None.
+def aggregate(raw: Sequence[float | None], function: str, angle: bool = False) -> float | None:
+    """mean/median/min/max/sum of ``raw`` without its gaps (``None``); empty or unknown
+    function -> None.
 
     ``angle``: values are directions in degrees; mean is the circular mean in [0, 360)
     (350° and 10° -> 0°), calm/opposite directions that cancel out -> None.
     """
+    values = known(raw)
     if not values:
         return None
     if function == "mean" and angle:

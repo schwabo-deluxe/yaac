@@ -422,11 +422,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "fetching fails)",
             "BASE": "Result without the solar correction (forecast only)",
             "SUN": "Solar offset in K: OUT − BASE, 0 with solar_factor 0",
-            "N": "Number of hourly values used",
+            "N": "Number of hourly values used (hours without data not counted)",
             "VALID": "True if the last fetch delivered values (and the source reported "
             "within max_age_min)",
             "SERIES": "The forecast hours as a series (DATA `{t0, step: 3600, v}`, t0 = start "
-            "of the hour of the fetch, solar-corrected, history left out); for planner blocks",
+            "of the hour of the fetch, solar-corrected, history left out; an hour without data "
+            "is null, later hours keep their time); for planner blocks",
             "until": "midnight = the forecast ends at local midnight (rest of today, e.g. PV "
             "energy still to come today with function sum); empty = hours_ahead only",
             "max_age_min": "Data check: a fetch counts as failed (VALID false) when the "

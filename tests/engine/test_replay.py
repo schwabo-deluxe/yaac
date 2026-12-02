@@ -136,3 +136,12 @@ def test_forecast_inputs_current_value() -> None:
 def test_forecast_inputs_on_the_clock_grid() -> None:
     pts = forecast_inputs([(0.0, 10.0)], 420, 2000, 0, 0, 900, known_until=2000)
     assert [t for t, _ in pts] == [420, 900, 1800]
+
+
+def test_forecast_inputs_off_the_full_hour_and_with_a_gap() -> None:
+    """B2: a refresh at :20 gives the forecast hours from the full hour (as live), and an hour
+    without recorded data is a gap, not a shift."""
+    hour = 3600.0
+    samples = [(0.0, 10.0), (hour, None), (2 * hour, 30.0)]
+    pts = forecast_inputs(samples, 1200, 1200, 0, 3, 3600, known_until=3 * hour)
+    assert pts[0][1] == ([10.0, None, 30.0], None, 0)

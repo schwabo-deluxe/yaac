@@ -56,8 +56,8 @@ def forecast_plan(**params: Any) -> dict[str, Any]:
 def test_hourly_means_time_weighted_and_gaps() -> None:
     # 0..30 min: 10, 30..60 min: 20 -> 15; second hour unavailable; third hour 5 (value from before)
     samples = [(-100.0, 10.0), (1800.0, 20.0), (HOUR, None), (2 * HOUR, 5.0)]
-    assert hourly_means(samples, 0.0, 3 * HOUR) == [15.0, 5.0]
-    assert hourly_means([], 0.0, HOUR) == []
+    assert hourly_means(samples, 0.0, 3 * HOUR) == [15.0, None, 5.0]  # the gap keeps its hour
+    assert hourly_means([], 0.0, HOUR) == [None]
 
 
 def test_aggregate() -> None:
@@ -217,7 +217,7 @@ def test_sensor_series_formats_and_hourly_buckets() -> None:
     assert sensor_series({"other": 1}, "") is None and series_points(None, ts) == []
     # 15-minute values -> hourly means from the start of the current hour; empty hours skipped
     pts = [(0.0, 1.0), (900.0, 3.0), (HOUR, 5.0), (3 * HOUR, 7.0), (9 * HOUR, 1.0)]
-    assert hourly_buckets(pts, 1800.0, 4) == [2.0, 5.0, 7.0]
+    assert hourly_buckets(pts, 1800.0, 4) == [2.0, 5.0, None, 7.0]
     assert hourly_buckets(pts, HOUR + 10, 1) == [5.0]
 
 
@@ -367,3 +367,38 @@ def test_hourly_buckets_sum_and_price_keys() -> None:
         return 0.0 if s.startswith("1970") else None
 
     assert series_points(raw, parse) == [(0.0, 0.25), (1_764_633_600.0, 80.0)]
+
+
+def test_forecast_gaps_keep_the_hour_grid() -> None:
+    """B2: a missing hour must not shift the later hours, the first entry at the next hour
+    must not be labelled with the current hour."""
+    from custom_components.yaac.engine.series import forecast_values
+
+    now = 10 * HOUR + 1200
+    ts = lambda raw: float(raw) if raw else None  # noqa: E731
+    req = SeriesRequest("weather.x", "temperature", "", 0, 5, "", 0.0)
+    gap = [
+        {"datetime": str(10 * HOUR), "temperature": 1.0},
+        {"datetime": str(11 * HOUR), "temperature": 2.0},
+        {"datetime": str(13 * HOUR), "temperature": 4.0},  # 12:00 missing
+    ]
+    assert forecast_values(gap, req, now, "temperature", ts, solar=False) == (
+        [1.0, 2.0, None, 4.0],
+        [0.0] * 4,
+    )
+    late = [{"datetime": str(11 * HOUR), "temperature": 2.0}]  # nothing for the current hour
+    assert forecast_values(late, req, now, "temperature", ts, solar=False)[0] == [None, 2.0]
+    pts = [(11 * HOUR, 5.0), (12 * HOUR, 6.0)]
+    assert hourly_buckets(pts, now, 4) == [None, 5.0, 6.0]
+    assert aggregate([None, 5.0, 6.0], "mean") == 5.5
+    assert aggregate([None], "sum") is None
+
+
+def test_forecast_series_keeps_gaps_and_n_counts_known_hours() -> None:
+    clock = FakeClock(start=10 * HOUR + 1200)
+    b = Forecast("f", {"hours_ahead": 4, "function": "mean"})
+    b.clock = clock  # type: ignore[attr-defined]
+    b.accept(([None, 2.0, None, 4.0], [0.0] * 4, 0))
+    out = b.execute({}, 0.0)
+    assert out["SERIES"] == {"t0": 10 * HOUR, "step": 3600, "v": [None, 2.0, None, 4.0]}
+    assert out["OUT"] == 3.0 and out["N"] == 2.0

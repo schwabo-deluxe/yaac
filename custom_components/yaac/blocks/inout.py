@@ -24,6 +24,11 @@ R = PortType.REAL
 B = PortType.BOOL
 
 
+def _hour(v: Any) -> float | None:
+    """One hourly value of a forecast list: a number, or ``None`` for an hour without data."""
+    return None if v is None else float(v)
+
+
 @register("CONST", "io", "K")
 class Const(Block):
     pure = True
@@ -235,7 +240,8 @@ class Forecast(_Fetched):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.values: list[float] | None = None
+        #: hourly values; ``None`` = an hour without data (keeps the hour grid)
+        self.values: list[float | None] | None = None
         self.offsets: list[float] = []
         #: number of leading history values in ``values``
         self.past: int = 0
@@ -248,7 +254,7 @@ class Forecast(_Fetched):
         if isinstance(value, tuple):
             value, offsets, *rest = value
             past = rest[0] if rest else None
-        self.values = None if value is None else [float(v) for v in value]
+        self.values = None if value is None else [_hour(v) for v in value]
         n = len(self.values or [])
         self.offsets = [float(o) for o in (offsets or [])][:n]
         self.offsets += [0.0] * (n - len(self.offsets))
@@ -266,7 +272,7 @@ class Forecast(_Fetched):
         try:
             if not isinstance(raw, list) or not isinstance(offsets, list | None):
                 raise TypeError("a list of hourly numbers needed")
-            values = [float(v) for v in raw]
+            values = [_hour(v) for v in raw]
             past = int(rest[0]) if rest and rest[0] is not None else None
             if offsets is None and past is None:
                 return values
@@ -275,10 +281,11 @@ class Forecast(_Fetched):
             raise ValueError(f"bad value {value!r} for FORECAST: {err}") from err
 
     def _series(
-        self, values: list[float], offsets: list[float], past: int | None
+        self, values: list[float | None], offsets: list[float], past: int | None
     ) -> dict[str, Any] | None:
-        """The forecast hours as a compact series from the current hour; a single value
-        without history information (a hand-set number) is held for all forecast hours."""
+        """The forecast hours as a compact series from the current hour (``None`` for an hour
+        without data); a single value without history information (a hand-set number) is held
+        for all forecast hours."""
         ahead = max(int(float(self.p.get("hours_ahead") or 0)), 0)
         if ahead <= 0:
             return None
@@ -286,12 +293,18 @@ class Forecast(_Fetched):
         flat = past is None and len(values) == 1
         if past is None:
             past = max(len(values) - ahead, 0)
-        part = [v + o for v, o in zip(values[past:], offsets[past:], strict=True)]
+        part = [
+            None if v is None else v + o for v, o in zip(values[past:], offsets[past:], strict=True)
+        ]
         if flat:
             part = part * max(ahead_hours(forecast_request(self.p), now), 1)
-        if not part:
+        if all(v is None for v in part):
             return None
-        return {"t0": now - now % HOUR, "step": int(HOUR), "v": [round(v, 3) for v in part]}
+        return {
+            "t0": now - now % HOUR,
+            "step": int(HOUR),
+            "v": [None if v is None else round(v, 3) for v in part],
+        }
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         values = self.values or []
@@ -303,11 +316,13 @@ class Forecast(_Fetched):
         out = base
         if not angle and any(self.offsets):
             corrected = aggregate(
-                [v + o for v, o in zip(values, self.offsets, strict=True)], function
+                [None if v is None else v + o for v, o in zip(values, self.offsets, strict=True)],
+                function,
             )
             out = base if corrected is None else corrected
         self.last = {"OUT": out, "BASE": base, "SUN": out - base}
-        return {**self.last, "N": float(len(values)), "VALID": True, "SERIES": self.series}
+        n = sum(v is not None for v in values)
+        return {**self.last, "N": float(n), "VALID": True, "SERIES": self.series}
 
 
 class _Out(Block):

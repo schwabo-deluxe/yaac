@@ -280,14 +280,14 @@ class HassIO:
             return None if cur is None else (cur, [0.0], 0)
         if req.hours_back > 0:
             past = await self._history(req, now - req.hours_back * HOUR, now)
-            if not past:
+            if all(v is None for v in past):
                 return None
             values += past
             offsets += [0.0] * len(past)
         past = len(values)
         if req.hours_ahead > 0 and ahead_hours(req, now) > 0:
             ahead, ahead_off = await self._forecast(req, now)
-            if not ahead:
+            if all(v is None for v in ahead):
                 return None
             values += ahead
             offsets += ahead_off
@@ -341,7 +341,7 @@ class HassIO:
             v = compass_degrees(raw)
         return None if v is None else [float(v)]
 
-    async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float]:
+    async def _history(self, req: SeriesRequest, start: float, end: float) -> list[float | None]:
         from homeassistant.components.recorder import get_instance, history
 
         entity = req.history_entity or req.entity_id
@@ -362,7 +362,9 @@ class HassIO:
             samples.append((st.last_updated.timestamp(), None if v is None else float(v)))
         return hourly_means(samples, start, end)
 
-    async def _forecast(self, req: SeriesRequest, now: float) -> tuple[list[float], list[float]]:
+    async def _forecast(
+        self, req: SeriesRequest, now: float
+    ) -> tuple[list[float | None], list[float]]:
         key = req.field
         if is_weather(req.entity_id):
             resp = await self.hass.services.async_call(

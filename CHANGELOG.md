@@ -69,6 +69,7 @@
   - `LOAD_SWITCH` with `measured` and an unwired `P_ACT` (now −1 = not measured) uses `P` instead of 0 W.
   - `BATTERY_STRATEGY`: the grid-charge power is capped at `p_charge_w` (also when the residual load is higher); an unwired `SOC` (now −1) is missing data instead of 0 % (which started grid charging); MiSpeL *flat* without `pv_kwp` acts like *exclusive* (the MiSpeL accounting is not implemented yet, documented); under `LIMIT` the power is at most `LIMIT_W`, below 100 W it holds.
   - `BAT_SIM`: `P_SET` is a magnitude: unwired (−1) = maximum, 0 = 0 W (was: 0 = maximum).
+  - `FORECAST.SERIES`: an hour without data (a missing forecast entry, a gap in the history, a source whose first entry is the next hour) is `null` instead of shifting all later hours one hour early; `N` counts only hours with data. The backtest gives the forecast hours from the full hour like the live fetch (it started them at the refresh time).
   - Settings blocks: a `CFG` of another kind no longer sets keys both kinds share (`hyst_w`, `on_delay_s` …); wiring one to an input of another kind is a plan error.
 
 ## [0.20.0] – 2026-12-01
