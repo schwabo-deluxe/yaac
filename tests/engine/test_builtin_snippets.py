@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
@@ -428,13 +429,19 @@ def test_light_sun_dim(berlin: None) -> None:
 
 
 def blind_runtime(
-    clock: FakeClock, writes: dict[str, list[Any]], states: dict[str, Any] | None = None
+    clock: FakeClock,
+    writes: dict[str, list[Any]],
+    states: dict[str, Any] | None = None,
+    **params: Any,
 ) -> Runtime:
-    """The blind template started (with retained ``states``); OUT writes go to ``writes``."""
+    """The blind template started (with retained ``states`` and the block settings
+    ``params``); OUT writes go to ``writes``."""
     from custom_components.yaac.engine.types import CodePolicy
 
+    snip = copy.deepcopy(SNIPPETS["builtin_blind_auto"])
+    next(b for b in snip["blocks"] if b["id"] == "blind")["params"].update(params)
     rt = Runtime(
-        as_plan(SNIPPETS["builtin_blind_auto"]),
+        as_plan(snip),
         clock,
         lambda bid, v: writes.setdefault(bid, []).append(v) if v is not None else None,
         policy=CodePolicy(code=True),
@@ -477,7 +484,9 @@ def test_blind_auto(berlin: None) -> None:
     assert rt.get_output("blind", "pos") is None  # nothing commanded yet: invalid
     run(3)
     assert rt.get_output("blind", "shade") is True and pos() == 0
-    assert writes["out_tilt"][-1] == 50.4  # first lowering: +0.4 so it is sent again later
+    # high summer sun: horizontal slats block it, so they open fully; first lowering: -0.4
+    # (the same angle when rounded) so the same angle is sent again after the next lowering
+    assert writes["out_tilt"][-1] == 99.6
     # moved by hand: the automation leaves it alone until the release (60 min)
     rt.set_input("now", 40.0)
     run(3, follow=False)
@@ -593,3 +602,83 @@ def test_blind_auto_restart_moves_nothing(berlin: None) -> None:
     rt = restart(rt, 100.0)
     clock.advance(60)
     assert writes["out_pos"] == [0.0] and rt.get_output("blind", "hand") is True
+
+
+BLIND_INPUTS = (("tmax", [30.0]), ("rad", [700.0]), ("troom", 22.0), ("door", False),
+                ("pres", False), ("home", 1.0), ("gust", [10.0]), ("now", 100.0))  # fmt: skip
+
+
+def blind_blocks_sun(tilt: float, rt: Runtime, ratio: float = 0.9) -> bool:
+    """Whether slats at ``tilt`` % (template calibration: 0 % = 80°, 100 % = 0° = horizontal)
+    block direct sun on a south facade: a ray of profile angle p passes the gap between two
+    slats (width 1, spacing ``ratio``) unless ratio · cos p ≤ sin(angle + p)."""
+    elev, az = rt.get_output("sun", "ELEV"), rt.get_output("sun", "AZ")
+    p = math.atan(math.tan(math.radians(elev)) / math.cos(math.radians(az - 180)))
+    return ratio * math.cos(p) <= math.sin(math.radians(80 - 0.8 * tilt) + p) + 1e-9
+
+
+def test_blind_auto_slats_follow_sun(berlin: None) -> None:
+    """Winter day: while shading the slats stay at the cut-off angle (+ 5° margin), direct
+    sun never gets through; they open towards noon and close again in the afternoon, at most
+    every 10 min and only in steps of 10 % (motor noise)."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 12, 2, 8, 30))
+    rt = blind_runtime(clock, writes, elev_min=5)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    sent: list[tuple[float, float]] = []
+    while clock.now() < at(2026, 12, 2, 16, 30):
+        clock.advance(60)
+        p = writes.get("out_pos", [None])[-1]
+        if p is not None and rt.get_output("now") != round(p):
+            rt.set_input("now", float(round(p)))
+        t = writes.get("out_tilt", [])
+        if len(t) > len(sent):
+            sent.append((clock.now(), t[-1]))
+            if len(sent) == 1:  # right after lowering: the cut-off + 5°, not more closed
+                assert not blind_blocks_sun(t[-1] + 7, rt)
+        if rt.get_output("blind", "tilt") is not None:
+            assert blind_blocks_sun(sent[-1][1], rt), (clock.now(), sent[-1])
+    assert rt.get_output("blind", "shade") is False and writes["out_pos"] == [0.0, 100.0]
+    tilts = [v for _, v in sent]
+    top = max(tilts)  # winter noon (elevation 20°): the cut-off + 5° is 46 %, in steps of 10
+    assert 35 <= top <= 47 and tilts[0] <= top - 10 and tilts[-1] <= top - 10
+    assert 3 <= len(sent) <= 8
+    assert all(b - a >= 600 for (a, _), (b, _) in zip(sent, sent[1:], strict=False))
+
+
+def test_blind_auto_slats_light_shading_and_rate(berlin: None) -> None:
+    """Light shading (radiation between sun_light_min and sun_min): down too, the slats
+    tilt_light more open; a change waits for t_tilt_min; tilt_track off: fixed tilt_shade."""
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 12, 2, 11, 30))
+    rt = blind_runtime(clock, writes, sun_light_min=100)
+    for bid, v in BLIND_INPUTS:
+        rt.set_input(bid, v)
+    rt.set_input("rad", [80.0])  # below sun_light_min: no shading
+    clock.advance(15 * 60)
+    assert rt.get_output("blind", "shade") is False and "out_pos" not in writes
+    rt.set_input("rad", [180.0])  # light shading
+    clock.advance(11 * 60)
+    rt.set_input("now", 0.0)
+    clock.advance(2 * 60)
+    assert rt.get_output("blind", "shade") is True and writes["out_pos"] == [0.0]
+    light = writes["out_tilt"][-1]
+    assert blind_blocks_sun(light - 25, rt) and not blind_blocks_sun(light, rt)
+    # full sun: closed to the cut-off, but only t_tilt_min after the last slat command
+    rt.set_input("rad", [700.0])
+    clock.advance(8 * 60)
+    assert writes["out_tilt"][-1] == light  # 9 min after the slat command
+    clock.advance(2 * 60)
+    full = writes["out_tilt"][-1]
+    assert full == pytest.approx(light - 25) and blind_blocks_sun(full, rt)
+    assert 40 <= full <= 55  # winter noon: about half open
+    # fixed slats when tilt_track is off
+    writes2: dict[str, list[Any]] = {}
+    rt2 = blind_runtime(clock, writes2, tilt_track=False)
+    for bid, v in BLIND_INPUTS:
+        rt2.set_input(bid, v)
+    clock.advance(11 * 60)
+    rt2.set_input("now", 0.0)
+    clock.advance(2 * 60)
+    assert writes2["out_pos"] == [0.0] and writes2["out_tilt"] == [50.4]

@@ -59,10 +59,11 @@ describe("arrange: siblings (blocks side by side sharing their sources)", () => 
     }
   });
 
-  it("is about as wide as high, with shorter wires than one stack per block", () => {
-    const { v, m, blocks } = arranged();
+  it("is compact: narrow, and only as high as the two stacked blocks and the note", () => {
+    const { v, m, blocks, rect, bottom } = arranged();
     const { w, h } = extent(v.pos, blocks, m);
     expect(w).toBeLessThan(1000);
-    expect(h / w).toBeLessThan(2);
+    // the two Python blocks (40 inputs each) stacked set the height, the sources fit beside them
+    expect(h - (bottom("blind_r") - rect("blind_l").y)).toBeLessThan(400);
   });
 });

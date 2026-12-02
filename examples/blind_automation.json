@@ -14,7 +14,7 @@
         "params": {
           "width": 760
         },
-        "comment": "How it works: one Python block per blind. Shading: sun on the facade (azimuth az_from–az_to, elevation ≥ elev_min), sunny (radiation ≥ sun_min) and warm (highest temperature ≥ t_max_min or room ≥ t_room_min) for t_on_min → down to pos_shade, then the slats to tilt_shade; t_off_min without these conditions → up. Manual: if the blind is moved by hand (> 5 % off), the automation leaves it alone until the next switch point or the release. Door: motion or contact at the door → this blind up and no lowering (t_door_min afterwards). Privacy: if the shading ends while someone is in the room, the blind stays down and a push message is sent. Release: t_release_min without presence, or nobody in the home zone for t_away_min → privacy and manual positions end, the blind goes to the automation's target. Wind guard: gusts ≥ wind_max_present (presence in the room within t_wind_presence_min) or wind_max_absent (nobody there to react, e.g. asleep in another room or away) → up with a push message, ends after t_wind_min below that limit − 10. The plan start moves nothing: before the first switch point and in manual mode pos and tilt stay invalid (nothing is written). Push texts in the data constant texts.\nExample: two blinds of a living room share the inputs; only the left one has the balcony door (motion sensor), the right one keeps shading. Both send their push messages to the channel push_all_data (the notifications example delivers them; the same message from both arrives once). Replace the entities (weather.home: a DWD weather entity has sun_irradiance and wind_gust_speed) and enable \"Allow Python code blocks\" in the YAAC options; read the code before you enable the plan."
+        "comment": "How it works: one Python block per blind. Shading: sun on the facade (azimuth az_from–az_to, elevation ≥ elev_min), sunny (radiation ≥ sun_min) and warm (highest temperature ≥ t_max_min or room ≥ t_room_min) for t_on_min → down to pos_shade, then the slats; t_off_min without these conditions → up. Slats (tilt_track): as open as possible while direct sun stays out, so plants still get light: from the sun's profile angle on the facade (facade_az) and the slat geometry (slat_ratio = spacing / width) the cut-off angle + tilt_margin, converted to % with slat_deg_closed (0 %) and slat_deg_open (100 %), limited to tilt_min–tilt_max: low sun (winter) fairly closed, high sun more open. A new angle at most every t_tilt_min and only for a change ≥ tilt_step or when the sun gets through (motor noise); tilt_track off = fixed tilt_shade. Light shading (sun_light_min > 0): a radiation from sun_light_min shades too, below sun_min with the slats tilt_light more open. Manual: if the blind is moved by hand (> 5 % off), the automation leaves it alone until the next switch point or the release. Door: motion or contact at the door → this blind up and no lowering (t_door_min afterwards). Privacy: if the shading ends while someone is in the room, the blind stays down and a push message is sent. Release: t_release_min without presence, or nobody in the home zone for t_away_min → privacy and manual positions end, the blind goes to the automation's target. Wind guard: gusts ≥ wind_max_present (presence in the room within t_wind_presence_min) or wind_max_absent (nobody there to react, e.g. asleep in another room or away) → up with a push message, ends after t_wind_min below that limit − 10. The plan start moves nothing: before the first switch point and in manual mode pos and tilt stay invalid (nothing is written). Push texts in the data constant texts.\nExample: two blinds of a living room share the inputs; only the left one has the balcony door (motion sensor), the right one keeps shading. Both send their push messages to the channel push_all_data (the notifications example delivers them; the same message from both arrives once). Replace the entities (weather.home: a DWD weather entity has sun_irradiance and wind_gust_speed) and enable \"Allow Python code blocks\" in the YAAC options; read the code before you enable the plan."
       },
       {
         "id": "sun",
@@ -135,7 +135,7 @@
         "x": 260,
         "y": 10,
         "params": {
-          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_shade (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL)\n# One blind: sun protection with slats, manual override, door, privacy, release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room)\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nsunny = sun is None or sun >= sun_min\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and hot\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# Slats once the position is reached (90 s), only while shading; +0.4 on every second\n# lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and now - s[\"t_cmd\"] >= 90:\n    tilt = tilt_shade + 0.4 * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60)",
+          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_track (BOOL), tilt_shade (REAL), facade_az (REAL), slat_ratio (REAL), slat_deg_closed (REAL), slat_deg_open (REAL), tilt_margin (REAL), tilt_min (REAL), tilt_max (REAL), tilt_step (REAL), t_tilt_min (REAL), sun_light_min (REAL), tilt_light (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL)\n# One blind: sun protection with slats that follow the sun (cut-off), manual override, door, privacy,\n# release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\ns.setdefault(\"tilt\", None)\ns.setdefault(\"t_tilt\", 0.0)\ns.setdefault(\"tilt_cycle\", -1)\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\ndef slat_tilt(margin):\n    # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the\n    # profile angle p of the sun on the facade: tan p = tan(elev) / cos(az - facade_az), and\n    # slats (0 deg = horizontal) block it from asin(slat_ratio * cos p) - p. Tilt % to angle:\n    # linear from slat_deg_closed (0 %) to slat_deg_open (100 %). Light shading: tilt_light more\n    if not tilt_track:\n        return tilt_shade\n    g = math.radians(az - facade_az)\n    if elev <= 0 or math.cos(g) <= 0.01:\n        t = 100.0  # no direct sun on the facade\n    else:\n        p = math.atan(math.tan(math.radians(elev)) / math.cos(g))\n        x = slat_ratio * math.cos(p)\n        deg = slat_deg_closed if x >= 1 else math.degrees(math.asin(x) - p) + margin\n        t = (deg - slat_deg_closed) / (slat_deg_open - slat_deg_closed) * 100\n    if sun_light_min > 0 and sun is not None and sun < sun_min:\n        t += tilt_light\n    return min(max(t, tilt_min, 0.0), tilt_max, 100.0)\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room);\n# with sun_light_min > 0 a radiation from sun_light_min shades too, with the slats more open\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nsunny = sun is None or sun >= (min(sun_min, sun_light_min) if sun_light_min > 0 else sun_min)\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and hot\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# Slats once the position is reached (90 s), only while shading: at once after a lowering,\n# then a new angle at most every t_tilt_min (motor noise) and only when it differs by\n# tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every\n# second lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and now - s[\"t_cmd\"] >= 90:\n    want = round(slat_tilt(tilt_margin))\n    if s[\"tilt\"] is None or s[\"tilt_cycle\"] != s[\"cycles\"]:\n        s[\"tilt\"], s[\"t_tilt\"], s[\"tilt_cycle\"] = want, now, s[\"cycles\"]\n    elif want != s[\"tilt\"] and now - s[\"t_tilt\"] >= t_tilt_min * 60 and (\n            abs(want - s[\"tilt\"]) >= tilt_step or want in (tilt_min, tilt_max, 0, 100)\n            or s[\"tilt\"] > slat_tilt(0)):\n        s[\"tilt\"], s[\"t_tilt\"] = want, now\n        log(\"Slats\", want)\n    tilt = s[\"tilt\"] + (-0.4 if s[\"tilt\"] >= 100 else 0.4) * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60)",
           "ports": {
             "in": [
               {
@@ -232,9 +232,69 @@
                 "desc": "Position while shading (%)"
               },
               {
+                "name": "tilt_track",
+                "type": "BOOL",
+                "desc": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)"
+              },
+              {
                 "name": "tilt_shade",
                 "type": "REAL",
-                "desc": "Slats while shading (%)"
+                "desc": "Slats while shading when tilt_track is off (%)"
+              },
+              {
+                "name": "facade_az",
+                "type": "REAL",
+                "desc": "The facade faces azimuth (°), e.g. 180 = south"
+              },
+              {
+                "name": "slat_ratio",
+                "type": "REAL",
+                "desc": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9"
+              },
+              {
+                "name": "slat_deg_closed",
+                "type": "REAL",
+                "desc": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)"
+              },
+              {
+                "name": "slat_deg_open",
+                "type": "REAL",
+                "desc": "Slat angle at 100 % (°)"
+              },
+              {
+                "name": "tilt_margin",
+                "type": "REAL",
+                "desc": "Slats this much more closed than the cut-off angle (°)"
+              },
+              {
+                "name": "tilt_min",
+                "type": "REAL",
+                "desc": "Slats following the sun: at least (%)"
+              },
+              {
+                "name": "tilt_max",
+                "type": "REAL",
+                "desc": "Slats following the sun: at most (%)"
+              },
+              {
+                "name": "tilt_step",
+                "type": "REAL",
+                "desc": "Slats move only for a change of at least (%)"
+              },
+              {
+                "name": "t_tilt_min",
+                "type": "REAL",
+                "desc": "… and at most every (min)"
+              },
+              {
+                "name": "sun_light_min",
+                "type": "REAL",
+                "desc": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off"
+              },
+              {
+                "name": "tilt_light",
+                "type": "REAL",
+                "desc": "Light shading: slats this much more open (%)"
               },
               {
                 "name": "t_on_min",
@@ -326,8 +386,8 @@
             ]
           },
           "limits": {
-            "ports": 28,
-            "chars": 7000
+            "ports": 40,
+            "chars": 9000
           },
           "t_max": 30,
           "sun": 1000,
@@ -343,7 +403,19 @@
           "t_room_min": 24,
           "sun_min": 250,
           "pos_shade": 0,
+          "tilt_track": true,
           "tilt_shade": 50,
+          "facade_az": 180,
+          "slat_ratio": 0.9,
+          "slat_deg_closed": 80,
+          "slat_deg_open": 0,
+          "tilt_margin": 5,
+          "tilt_min": 0,
+          "tilt_max": 100,
+          "tilt_step": 10,
+          "t_tilt_min": 10,
+          "sun_light_min": 0,
+          "tilt_light": 25,
           "t_on_min": 10,
           "t_off_min": 30,
           "t_door_min": 5,
@@ -405,7 +477,7 @@
         "x": 260,
         "y": 610,
         "params": {
-          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_shade (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL)\n# One blind: sun protection with slats, manual override, door, privacy, release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room)\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nsunny = sun is None or sun >= sun_min\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and hot\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# Slats once the position is reached (90 s), only while shading; +0.4 on every second\n# lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and now - s[\"t_cmd\"] >= 90:\n    tilt = tilt_shade + 0.4 * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60)",
+          "code": "# inputs: elev (REAL), az (REAL), t_max (REAL), sun (REAL), t_room (REAL), door (BOOL), presence (BOOL), home (REAL), gust (REAL), pos_now (REAL), az_from (REAL), az_to (REAL), elev_min (REAL), t_max_min (REAL), t_room_min (REAL), sun_min (REAL), pos_shade (REAL), tilt_track (BOOL), tilt_shade (REAL), facade_az (REAL), slat_ratio (REAL), slat_deg_closed (REAL), slat_deg_open (REAL), tilt_margin (REAL), tilt_min (REAL), tilt_max (REAL), tilt_step (REAL), t_tilt_min (REAL), sun_light_min (REAL), tilt_light (REAL), t_on_min (REAL), t_off_min (REAL), t_door_min (REAL), t_release_min (REAL), t_away_min (REAL), wind_max_present (REAL), wind_max_absent (REAL), t_wind_presence_min (REAL), t_wind_min (REAL), texts (DATA)\n# outputs: pos (REAL), tilt (REAL), push (DATA), shade (BOOL), privacy (BOOL), wind (BOOL), hand (BOOL)\n# One blind: sun protection with slats that follow the sun (cut-off), manual override, door, privacy,\n# release, wind guard.\n# Positions as in Home Assistant: 0 = closed (down), 100 = open (up).\ns = state\nif \"target\" not in s:\n    s.clear()\n    s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,\n             presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,\n             t_cmd=0.0, cycles=0, target=None, cmd=None, push={})\ns.setdefault(\"active_until\", 0.0)\ns.setdefault(\"away_since\", None)\ns.setdefault(\"tilt\", None)\ns.setdefault(\"t_tilt\", 0.0)\ns.setdefault(\"tilt_cycle\", -1)\nif not s[\"t_cmd\"]:\n    s[\"cmd\"] = None  # nothing commanded yet (also a state of an older version)\ntx = texts if isinstance(texts, dict) else {}\ntitle = tx.get(\"title\") or \"Blind\"\n\n\ndef resend(target):\n    # Drive to target again; +-0.4 (same position when rounded) is a different value,\n    # so the output sends even if it wrote this position before\n    if target is not None:\n        same = s[\"cmd\"] is not None and abs(s[\"cmd\"] - target) < 0.2\n        s[\"cmd\"] = target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)\n        s[\"t_cmd\"] = now\n        s[\"cycles\"] += 1\n\n\ndef slat_tilt(margin):\n    # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the\n    # profile angle p of the sun on the facade: tan p = tan(elev) / cos(az - facade_az), and\n    # slats (0 deg = horizontal) block it from asin(slat_ratio * cos p) - p. Tilt % to angle:\n    # linear from slat_deg_closed (0 %) to slat_deg_open (100 %). Light shading: tilt_light more\n    if not tilt_track:\n        return tilt_shade\n    g = math.radians(az - facade_az)\n    if elev <= 0 or math.cos(g) <= 0.01:\n        t = 100.0  # no direct sun on the facade\n    else:\n        p = math.atan(math.tan(math.radians(elev)) / math.cos(g))\n        x = slat_ratio * math.cos(p)\n        deg = slat_deg_closed if x >= 1 else math.degrees(math.asin(x) - p) + margin\n        t = (deg - slat_deg_closed) / (slat_deg_open - slat_deg_closed) * 100\n    if sun_light_min > 0 and sun is not None and sun < sun_min:\n        t += tilt_light\n    return min(max(t, tilt_min, 0.0), tilt_max, 100.0)\n\n\n# Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room);\n# with sun_light_min > 0 a radiation from sun_light_min shades too, with the slats more open\nhot = (t_max is not None and t_max >= t_max_min) or (t_room is not None and t_room >= t_room_min)\nsunny = sun is None or sun >= (min(sun_min, sun_light_min) if sun_light_min > 0 else sun_min)\ncond = az_from <= az <= az_to and elev >= elev_min and sunny and hot\nif cond == s[\"shade\"]:\n    s[\"cand\"], s[\"cand_since\"] = cond, now\nelse:\n    if s[\"cand\"] != cond:\n        s[\"cand\"], s[\"cand_since\"] = cond, now\n    if now - s[\"cand_since\"] >= (t_on_min if cond else t_off_min) * 60:\n        # Switch point: shading on/off, a manual position ends\n        s[\"shade\"], s[\"hand\"] = cond, False\n        log(\"Shading\", \"on\" if cond else \"off\")\n        if not cond and now < s[\"presence_until\"] and not s[\"wind\"]:\n            # Sun gone but someone is in the room: stay down (privacy) and tell them\n            s[\"privacy\"] = True\n            s[\"push\"] = {\"title\": title, \"message\": tx.get(\"privacy\") or\n                         \"The sun is gone. The blind stays down because someone is in the room.\"}\n            log(\"Privacy\", \"on\")\n\n# Presence counts for t_release_min after the last motion; nobody home (for t_away_min:\n# zone.home drops to 0 for a moment at a Home Assistant restart) = released at once\nif presence:\n    s[\"presence_until\"] = now + t_release_min * 60\n    s[\"active_until\"] = now + t_wind_presence_min * 60\nif home is None or home >= 1:\n    s[\"away_since\"] = None\nelif s[\"away_since\"] is None:\n    s[\"away_since\"] = now\naway = s[\"away_since\"] is not None and now - s[\"away_since\"] >= t_away_min * 60\nif away:\n    s[\"presence_until\"] = s[\"active_until\"] = 0.0\n    if not s[\"away\"]:\n        s[\"hand_until\"] = 0.0  # everybody left: manual positions end too\ns[\"away\"] = away\nif s[\"privacy\"] and (s[\"shade\"] or now >= s[\"presence_until\"]):\n    s[\"privacy\"], s[\"push\"] = False, {}\n    log(\"Privacy\", \"off\")\nif s[\"hand\"] and now >= max(s[\"presence_until\"], s[\"hand_until\"]):\n    s[\"hand\"] = False\n    log(\"Release\", \"nobody home\" if away else f\"{t_release_min:g} min without presence\")\n    resend(s[\"target\"])\n\n# Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;\n# the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than\n# when nobody is there to react (away, or asleep in another room)\nwind_max = wind_max_present if now < s[\"active_until\"] else wind_max_absent\nif gust is not None and gust >= wind_max - 10:\n    s[\"gust_high\"] = now\nif gust is not None and gust >= wind_max and not s[\"wind\"]:\n    s[\"wind\"], s[\"privacy\"] = True, False\n    s[\"push\"] = {\"title\": title, \"message\": (tx.get(\"wind\") or\n                 \"Gusts up to {gust} km/h expected, the blind moves up.\").replace(\"{gust}\", f\"{gust:.0f}\")}\n    log(\"Wind guard\", \"on\", gust)\nelif s[\"wind\"] and now - s[\"gust_high\"] >= t_wind_min * 60:\n    s[\"wind\"], s[\"hand\"], s[\"push\"] = False, False, {}\n    log(\"Wind guard\", \"off\")\n\n# Door (motion or contact): up and no lowering while active and t_door_min after it\nif door:\n    s[\"door_until\"] = now + t_door_min * 60\nup = s[\"wind\"] or now < s[\"door_until\"]\n\nold = s[\"target\"]\nif up or not (s[\"shade\"] or s[\"privacy\"]):\n    target = 100.0\nelif s[\"shade\"]:\n    target = pos_shade\nelse:\n    target = old  # privacy: stays where the automation put it\nif old is not None and target != old:\n    if up or not s[\"hand\"]:\n        s[\"cmd\"] = target\n    s[\"t_cmd\"] = now\n    s[\"cycles\"] += target != 100.0\ns[\"target\"] = target\n\n# Manual: 2 min after the last command the position differs by more than 5 %\nif pos_now is not None and s[\"cmd\"] is not None and not up and now - s[\"t_cmd\"] > 120 \\\n        and abs(pos_now - s[\"cmd\"]) > 5:\n    if not s[\"hand\"]:\n        log(\"Manual\", pos_now)\n        s[\"hand_until\"] = now + t_release_min * 60  # counts like presence\n    s[\"hand\"] = True\n\n# Outputs only while the automation drives the blind: before its first command and in\n# manual mode they are invalid (None), so the output writes nothing (not at a restart either)\nctl = s[\"cmd\"] is not None and (up or not s[\"hand\"])\npos = s[\"cmd\"] if ctl else None\n# Slats once the position is reached (90 s), only while shading: at once after a lowering,\n# then a new angle at most every t_tilt_min (motor noise) and only when it differs by\n# tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every\n# second lowering: a different value, so the output sends again (the same angle when rounded)\ntilt = None\nif ctl and s[\"shade\"] and not up and now - s[\"t_cmd\"] >= 90:\n    want = round(slat_tilt(tilt_margin))\n    if s[\"tilt\"] is None or s[\"tilt_cycle\"] != s[\"cycles\"]:\n        s[\"tilt\"], s[\"t_tilt\"], s[\"tilt_cycle\"] = want, now, s[\"cycles\"]\n    elif want != s[\"tilt\"] and now - s[\"t_tilt\"] >= t_tilt_min * 60 and (\n            abs(want - s[\"tilt\"]) >= tilt_step or want in (tilt_min, tilt_max, 0, 100)\n            or s[\"tilt\"] > slat_tilt(0)):\n        s[\"tilt\"], s[\"t_tilt\"] = want, now\n        log(\"Slats\", want)\n    tilt = s[\"tilt\"] + (-0.4 if s[\"tilt\"] >= 100 else 0.4) * (s[\"cycles\"] % 2)\npush = s[\"push\"]\nshade = s[\"shade\"]\nprivacy = s[\"privacy\"]\nwind = s[\"wind\"]\nhand = s[\"hand\"]\nwake(60)",
           "ports": {
             "in": [
               {
@@ -502,9 +574,69 @@
                 "desc": "Position while shading (%)"
               },
               {
+                "name": "tilt_track",
+                "type": "BOOL",
+                "desc": "Slats follow the sun: as open as possible while direct sun stays out (cut-off)"
+              },
+              {
                 "name": "tilt_shade",
                 "type": "REAL",
-                "desc": "Slats while shading (%)"
+                "desc": "Slats while shading when tilt_track is off (%)"
+              },
+              {
+                "name": "facade_az",
+                "type": "REAL",
+                "desc": "The facade faces azimuth (°), e.g. 180 = south"
+              },
+              {
+                "name": "slat_ratio",
+                "type": "REAL",
+                "desc": "Slat spacing / slat width, e.g. 72 / 80 mm = 0.9"
+              },
+              {
+                "name": "slat_deg_closed",
+                "type": "REAL",
+                "desc": "Slat angle at 0 % (°; 0 = horizontal, 90 = vertical)"
+              },
+              {
+                "name": "slat_deg_open",
+                "type": "REAL",
+                "desc": "Slat angle at 100 % (°)"
+              },
+              {
+                "name": "tilt_margin",
+                "type": "REAL",
+                "desc": "Slats this much more closed than the cut-off angle (°)"
+              },
+              {
+                "name": "tilt_min",
+                "type": "REAL",
+                "desc": "Slats following the sun: at least (%)"
+              },
+              {
+                "name": "tilt_max",
+                "type": "REAL",
+                "desc": "Slats following the sun: at most (%)"
+              },
+              {
+                "name": "tilt_step",
+                "type": "REAL",
+                "desc": "Slats move only for a change of at least (%)"
+              },
+              {
+                "name": "t_tilt_min",
+                "type": "REAL",
+                "desc": "… and at most every (min)"
+              },
+              {
+                "name": "sun_light_min",
+                "type": "REAL",
+                "desc": "Light shading from a radiation of (W/m²): below sun_min the slats are tilt_light more open; 0 = off"
+              },
+              {
+                "name": "tilt_light",
+                "type": "REAL",
+                "desc": "Light shading: slats this much more open (%)"
               },
               {
                 "name": "t_on_min",
@@ -596,8 +728,8 @@
             ]
           },
           "limits": {
-            "ports": 28,
-            "chars": 7000
+            "ports": 40,
+            "chars": 9000
           },
           "t_max": 30,
           "sun": 1000,
@@ -613,7 +745,19 @@
           "t_room_min": 24,
           "sun_min": 250,
           "pos_shade": 0,
+          "tilt_track": true,
           "tilt_shade": 50,
+          "facade_az": 180,
+          "slat_ratio": 0.9,
+          "slat_deg_closed": 80,
+          "slat_deg_open": 0,
+          "tilt_margin": 5,
+          "tilt_min": 0,
+          "tilt_max": 100,
+          "tilt_step": 10,
+          "t_tilt_min": 10,
+          "sun_light_min": 0,
+          "tilt_light": 25,
           "t_on_min": 10,
           "t_off_min": 30,
           "t_door_min": 5,
