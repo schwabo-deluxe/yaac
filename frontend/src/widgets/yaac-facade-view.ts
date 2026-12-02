@@ -90,15 +90,32 @@ export class YaacFacadeView extends LitElement {
     .needle { stroke: var(--yaac-error); stroke-width: 2; stroke-linecap: round; }
     .normal { stroke: var(--yaac-accent); stroke-width: 1.5; marker-end: none; }
     .preview { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 13px; }
-    .preview input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: #eab308; }
+    /* Date, time and slider on a row of their own: the chips change width with their values, and a
+       slider sharing their row would resize under the pointer and jump. */
+    .when { display: flex; flex: 1 1 100%; gap: 8px; align-items: center; min-width: 0; }
+    .when .time { flex: 0 0 auto; min-width: 5ch; text-align: right; }
+    .preview input[type="range"] { flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; accent-color: #eab308; touch-action: none; }
     .preview input[type="date"] { font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); }
     .readout { flex: 1 1 100%; color: var(--yaac-muted); font-size: 12px; }
     .chips { display: contents; }
     .chip { padding: 3px 9px; border-radius: 999px; background: var(--yaac-surface-2); border: 1px solid var(--yaac-border); font-size: 12px; }
-    .chip b { font-variant-numeric: tabular-nums; }
+    .chip b { font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.5ch; text-align: right; }
     .chip.sunny { background: rgba(250, 204, 21, 0.25); border-color: #eab308; }
     .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   `;
+
+  private pendingMinutes: number | null = null;
+
+  /** Time slider: at most one re-render per animation frame, so dragging stays smooth. */
+  private onTime = (e: Event) => {
+    const first = this.pendingMinutes === null;
+    this.pendingMinutes = Number((e.target as HTMLInputElement).value);
+    if (!first) return;
+    requestAnimationFrame(() => {
+      if (this.pendingMinutes !== null) this.minutes = this.pendingMinutes;
+      this.pendingMinutes = null;
+    });
+  };
 
   /** Sun position of the preview time. */
   sun(): SunState {
@@ -134,10 +151,12 @@ export class YaacFacadeView extends LitElement {
     const side = sun.g < 0 ? t("from the left") : t("from the right");
     const noAz = typeof this.geo.facade_az !== "number";
     return html`<div class="preview">
-      <input id="fd" type="date" aria-label=${t("Date")} .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value || this.date)} />
-      <label for="ft"><span class="time">${timeText(this.minutes)}</span></label>
-      <input id="ft" type="range" min="0" max="1435" step="5" .value=${String(this.minutes)} aria-label=${t("Time")}
-        @input=${(e: Event) => (this.minutes = Number((e.target as HTMLInputElement).value))} />
+      <div class="when">
+        <input id="fd" type="date" aria-label=${t("Date")} .value=${this.date} @change=${(e: Event) => (this.date = (e.target as HTMLInputElement).value || this.date)} />
+        <label for="ft" class="time">${timeText(this.minutes)}</label>
+        <input id="ft" type="range" min="0" max="1439" step="1" .value=${String(this.minutes)} aria-label=${t("Time")}
+          @input=${this.onTime} />
+      </div>
       <div class="chips">
         ${this.windows.length
           ? this.windows.map(

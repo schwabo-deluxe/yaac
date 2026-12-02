@@ -22,6 +22,7 @@
 - The `INTERP` block shows its own curve as a pictogram on the canvas.
 
 ### Changed
+- Balcony / facade preview: the time slider has a row of its own (it no longer resizes and jumps while the sunlit percentages change width), moves in 1-minute steps and redraws at most once per frame.
 - Blind template: the sun range `az_from` / `az_to` is empty by default and derived from the facade direction (`facade_az` ∓ 90°, wrapping around north) instead of the fixed 120–240°; set them to narrow it. The template's own `win_*` constants are gone (the glass comes from the facade block's `windows` via `window`). An invalid sun position keeps the outputs as they are.
 - Balcony / facade dialog much more compact: the facade direction on top, one drawing with tabs (Inside / Top / Side) instead of three side by side, the sun preview with the sunlit share per window as chips in one row, the balcony measurements in a section that opens on demand (summary in its header), a compact window table; long block descriptions in this and the Blind settings dialog are clamped to two lines (click to expand). Works on phones and in the Home Assistant panel (about 40 % less to scroll on desktop, 55 % less on phones).
 - Wire routing: a wire that still runs on top of another net after the usual detours tries every column and raster row between its ends.

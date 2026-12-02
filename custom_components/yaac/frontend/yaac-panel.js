@@ -7086,7 +7086,12 @@ var Kf = Object.defineProperty, An = (i, t, e, n) => {
 };
 const be = 360, Yt = 26, Kt = 0.14, Ws = 0.55, ce = (i) => (Math.round(i * 10) / 10).toFixed(1), vr = (i) => `${Math.round(i * 100)} %`, br = { lat: 48.14, lon: 11.58 }, na = class na extends Ft {
   constructor() {
-    super(...arguments), this.geo = {}, this.windows = [], this.lat = null, this.lon = null, this.date = Ff(/* @__PURE__ */ new Date()), this.minutes = Math.round(((/* @__PURE__ */ new Date()).getHours() * 60 + (/* @__PURE__ */ new Date()).getMinutes()) / 5) * 5, this.view = "front";
+    super(...arguments), this.geo = {}, this.windows = [], this.lat = null, this.lon = null, this.date = Ff(/* @__PURE__ */ new Date()), this.minutes = Math.round(((/* @__PURE__ */ new Date()).getHours() * 60 + (/* @__PURE__ */ new Date()).getMinutes()) / 5) * 5, this.view = "front", this.pendingMinutes = null, this.onTime = (t) => {
+      const e = this.pendingMinutes === null;
+      this.pendingMinutes = Number(t.target.value), e && requestAnimationFrame(() => {
+        this.pendingMinutes !== null && (this.minutes = this.pendingMinutes), this.pendingMinutes = null;
+      });
+    };
   }
   /** Sun position of the preview time. */
   sun() {
@@ -7113,10 +7118,12 @@ const be = 360, Yt = 26, Kt = 0.14, Ws = 0.55, ce = (i) => (Math.round(i * 10) /
   renderPreview(t, e) {
     const n = t.g < 0 ? l("from the left") : l("from the right"), s = typeof this.geo.facade_az != "number";
     return g`<div class="preview">
-      <input id="fd" type="date" aria-label=${l("Date")} .value=${this.date} @change=${(o) => this.date = o.target.value || this.date} />
-      <label for="ft"><span class="time">${Vf(this.minutes)}</span></label>
-      <input id="ft" type="range" min="0" max="1435" step="5" .value=${String(this.minutes)} aria-label=${l("Time")}
-        @input=${(o) => this.minutes = Number(o.target.value)} />
+      <div class="when">
+        <input id="fd" type="date" aria-label=${l("Date")} .value=${this.date} @change=${(o) => this.date = o.target.value || this.date} />
+        <label for="ft" class="time">${Vf(this.minutes)}</label>
+        <input id="ft" type="range" min="0" max="1439" step="1" .value=${String(this.minutes)} aria-label=${l("Time")}
+          @input=${this.onTime} />
+      </div>
       <div class="chips">
         ${this.windows.length ? this.windows.map(
       (o, a) => g`<span class="chip ${e[a].lit > 0 ? "sunny" : ""}" title=${l("sunlit")}>${Qs(o, a)} <b>${vr(e[a].lit)}</b></span>`
@@ -7231,12 +7238,16 @@ na.styles = It`
     .needle { stroke: var(--yaac-error); stroke-width: 2; stroke-linecap: round; }
     .normal { stroke: var(--yaac-accent); stroke-width: 1.5; marker-end: none; }
     .preview { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 13px; }
-    .preview input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: #eab308; }
+    /* Date, time and slider on a row of their own: the chips change width with their values, and a
+       slider sharing their row would resize under the pointer and jump. */
+    .when { display: flex; flex: 1 1 100%; gap: 8px; align-items: center; min-width: 0; }
+    .when .time { flex: 0 0 auto; min-width: 5ch; text-align: right; }
+    .preview input[type="range"] { flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; accent-color: #eab308; touch-action: none; }
     .preview input[type="date"] { font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); }
     .readout { flex: 1 1 100%; color: var(--yaac-muted); font-size: 12px; }
     .chips { display: contents; }
     .chip { padding: 3px 9px; border-radius: 999px; background: var(--yaac-surface-2); border: 1px solid var(--yaac-border); font-size: 12px; }
-    .chip b { font-variant-numeric: tabular-nums; }
+    .chip b { font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.5ch; text-align: right; }
     .chip.sunny { background: rgba(250, 204, 21, 0.25); border-color: #eab308; }
     .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   `;
