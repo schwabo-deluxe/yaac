@@ -128,11 +128,12 @@ def problems(kind: str, params: dict[str, Any]) -> list[str]:
 
 def resolve(kind: str, cfg: Any, own: dict[str, Any]) -> dict[str, Any]:
     """Settings of a consumer block: own param (not None) > ``cfg`` (the CFG input) > default.
-    Unknown keys and bad values of ``cfg`` are ignored (a Settings block of another kind
-    changes nothing); anything that is not a dict counts as empty."""
+    Bad values of ``cfg`` are ignored; a ``cfg`` with a key this kind does not know comes from a
+    Settings block of another kind and changes nothing (also where both kinds share a key, such
+    as ``hyst_w``); anything that is not a dict counts as empty."""
     schema = SCHEMAS[kind]
     out = defaults(kind)
-    if isinstance(cfg, dict):
+    if isinstance(cfg, dict) and all(k in schema.fields for k in cfg):
         for k, v in cfg.items():
             if k in schema.fields and check(schema, k, v) is None:
                 out[k] = _value(schema.fields[k], v)

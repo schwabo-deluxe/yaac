@@ -1,5 +1,5 @@
 """Settings kinds of the device models and device blocks (building, heat pump, EV charger,
-battery, SG Ready, heating rod). Registered on import of ``cfg_schemas``. Must not import
+battery, SG Ready, multi-stage drive). Registered on import of ``cfg_schemas``. Must not import
 homeassistant.
 
 The defaults of ``building`` and ``heat_pump`` are the ones of ``engine.thermal``
@@ -196,20 +196,75 @@ SG_READY = register_schema(
     )
 )
 
-HEATING_ROD = register_schema(
+STAGES = register_schema(
     Schema(
-        "heating_rod",
-        ("steps", "timing", "temperature"),
+        "stages",
+        ("stages", "demand", "timing", "temperature"),
         {
-            "mode": Field("steps", "steps", options=("steps", "analog")),
-            "combine": Field("steps", True),
-            "pct_min": Field("steps", 5.0, "%", 0, 100),
-            "pct_step": Field("steps", 1.0, "%", 0.1, 50),
-            "delay_s": Field("timing", 30.0, "s", 0, 3600),
+            "stages": Field("stages", 3.0, "", 1, 4),
+            "switching": Field(
+                "stages", "cumulative", options=("cumulative", "selector", "binary")
+            ),
+            "p1": Field("stages", 2000.0, "W", 0, 100000),
+            "p2": Field("stages", 2000.0, "W", 0, 100000),
+            "p3": Field("stages", 2000.0, "W", 0, 100000),
+            "p4": Field("stages", 2000.0, "W", 0, 100000),
+            "mode": Field("stages", "steps", options=("steps", "analog")),
+            "pct_min": Field("stages", 5.0, "%", 0, 100),
+            "pct_step": Field("stages", 1.0, "%", 0.1, 50),
+            "demand_unit": Field("demand", "pct", options=("pct", "stage")),
+            "hyst_pct": Field("demand", 5.0, "%", 0, 50),
+            "up_delay_s": Field("timing", 30.0, "s", 0, 3600),
+            "down_delay_s": Field("timing", 30.0, "s", 0, 3600),
             "hold_s": Field("timing", 60.0, "s", 0, 3600),
             "hyst_w": Field("timing", 100.0, "W", 0, 10000),
+            "min_on_s": Field("timing", 0.0, "s", 0, 86400),
+            "min_off_s": Field("timing", 0.0, "s", 0, 86400),
+            "max_starts_h": Field("timing", 0.0, "", 0, 60),
             "t_hyst": Field("temperature", 5.0, "K", 0, 50),
         },
-        {"analog": {"mode": "analog", "hold_s": 5.0}},
+        {
+            "heating_rod_3x1kw": {
+                "stages": 3,
+                "switching": "cumulative",
+                "p1": 1000,
+                "p2": 1000,
+                "p3": 1000,
+            },
+            "heating_rod_binary": {
+                "stages": 3,
+                "switching": "binary",
+                "p1": 500,
+                "p2": 1000,
+                "p3": 2000,
+            },
+            "pump_3stage": {
+                "stages": 3,
+                "switching": "selector",
+                "p1": 30,
+                "p2": 50,
+                "p3": 80,
+                "demand_unit": "stage",
+                "up_delay_s": 0,
+                "down_delay_s": 0,
+                "hold_s": 10,
+                "min_on_s": 120,
+                "min_off_s": 120,
+                "max_starts_h": 6,
+            },
+            "fan_3stage": {
+                "stages": 3,
+                "switching": "selector",
+                "p1": 20,
+                "p2": 40,
+                "p3": 80,
+                "up_delay_s": 10,
+                "down_delay_s": 60,
+                "hold_s": 30,
+                "min_on_s": 60,
+                "min_off_s": 30,
+            },
+            "analog": {"mode": "analog", "hold_s": 5.0},
+        },
     )
 )

@@ -188,14 +188,31 @@ class LoadSwitch(CfgBlock):
     cfg_kind = LOAD.kind
     retain = True
 
-    inputs = {"BUDGET": R, "P": R, "P_ACT": R, "EN": B, "FORCE": B, "CFG": D}
+    inputs = {
+        "BUDGET": R,
+        "P": R,
+        "P_ACT": R,
+        "EN": B,
+        "FORCE": B,
+        "LIMIT": B,
+        "LIMIT_W": R,
+        "CFG": D,
+    }
     outputs = {"Q": B, "REST": R, "P_ON": R}
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
-    input_defaults = {"P": 1000.0, "P_ACT": 0.0, "EN": True, "FORCE": False}
+    #: P_ACT -1 (unwired) = not measured: the nominal P counts
+    input_defaults = {
+        "P": 1000.0,
+        "P_ACT": -1.0,
+        "EN": True,
+        "FORCE": False,
+        "LIMIT": False,
+        "LIMIT_W": 4200.0,
+    }
     params: ClassVar[dict[str, Any]] = cfg_params(LOAD.kind)
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **cfg_meta(LOAD.kind),
-        **{p: {"unit": "W"} for p in ("BUDGET", "P", "P_ACT", "REST", "P_ON")},
+        **{p: {"unit": "W"} for p in ("BUDGET", "P", "P_ACT", "REST", "P_ON", "LIMIT_W")},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -225,7 +242,13 @@ class LoadSwitch(CfgBlock):
         budget = 0.0 if budget_in is None else budget_in
         p = max(num(inp, "P", 0.0) or 0.0, 0.0)
         p_act = num(inp, "P_ACT")
+        if p_act is not None and p_act < 0:
+            p_act = None  # unwired (-1): not measured
         force = bool(inp.get("FORCE"))
+        #: §14a: power allowed while LIMIT; FORCE only up to it, above it the load sheds at once
+        cap = float("inf")
+        if inp.get("LIMIT"):
+            cap = max(budget, max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
         self.t_state = min(self.t_state + dt, LONG_AGO)
         self._pt = None
         wait: float | None = None
@@ -235,7 +258,7 @@ class LoadSwitch(CfgBlock):
             self.t_on = self.t_off = 0.0
             self.covered = self.short = False
         elif not self.q:
-            want = force or budget >= p
+            want = (force and p <= cap + EPS) or budget >= p
             # the time counts only while the condition held since the last execution
             self.t_on = self.t_on + dt if want and self.covered else 0.0
             self.covered = want
@@ -249,10 +272,14 @@ class LoadSwitch(CfgBlock):
                     self._pt = c["on_delay_s"] if left_delay > EPS else c["min_off_s"]
         if self.q:
             p_eff = max(p_act, 0.0) if c["measured"] and p_act is not None else p
-            short = not force and budget < p_eff - c["hyst_w"]
+            over = p_eff > cap + EPS
+            short = over or (not force and budget < p_eff - c["hyst_w"])
             self.t_off = self.t_off + dt if short and self.short else 0.0
             self.short = short
-            if short:
+            if over:
+                self._switch(False)
+                wait = None
+            elif short:
                 left_min = c["min_on_s"] - self.t_state
                 left_delay = c["off_delay_s"] - self.t_off
                 if left_min <= EPS and left_delay <= EPS:

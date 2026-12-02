@@ -31,6 +31,13 @@ P_IDLE = 100.0
 #: the car takes less than P_IDLE this long while enabled: full (s)
 FULL_S = 600.0
 MODES = (0, 1, 2, 3, 4)
+#: shortest time without a change of enable, current or phases before the phases are learnt (s)
+SETTLE_S = 20.0
+#: a measurement counts as settled when it moved less than this since the last one (share, W)
+STABLE_SHARE = 0.05
+STABLE_W = 50.0
+#: the power / (current x voltage) ratio must be this close to a whole phase count
+RATIO_TOL = 0.2
 
 
 def _flag(v: Any, default: bool) -> bool:
@@ -104,6 +111,10 @@ class EvCharger(CfgBlock):
         self.t_state = LONG_AGO
         self.t_amps = LONG_AGO
         self.t_phase = LONG_AGO
+        #: time without a change of enable, current or phases (for learning the phases)
+        self.t_settle = 0.0
+        #: P_ACT at the last execution (a settled measurement hardly moves)
+        self.p_seen = -1.0
         self.t_on = self.t_off = self.t_up = self.t_down = self.t_low = 0.0
         self.covered = self.short = self.up = self.down = False
         #: running phase switch: seconds left (2 x phase_pause_s) and the new phases
@@ -130,7 +141,7 @@ class EvCharger(CfgBlock):
         c = self.cfg(inp)
         dt = max(dt, 0.0)
         self.e += self.p_prev * dt / 3.6e6
-        for k in ("t_state", "t_amps", "t_phase"):
+        for k in ("t_state", "t_amps", "t_phase", "t_settle"):
             setattr(self, k, min(getattr(self, k) + dt, LONG_AGO))
         self._pt = None
         waits: list[float] = []
@@ -150,8 +161,9 @@ class EvCharger(CfgBlock):
         if connected and self.connected_prev is False:
             self.e, self.full = 0.0, False
         self.connected_prev = connected
-        limit_edge = limit and not self.limit_prev
         self.limit_prev = limit
+        #: §14a: the power the charger may draw while LIMIT
+        cap = max(budget, limit_w) if limit else math.inf
 
         fixed = c["phases"] in ("1", "3")
         if fixed:
@@ -186,8 +198,8 @@ class EvCharger(CfgBlock):
         else:
             p_want = budget
         capped = False
-        if limit and (mode == 3 or planned) and p_want > max(budget, limit_w):
-            p_want, capped = max(budget, limit_w), True
+        if p_want > cap:
+            p_want, capped = cap, True
         at_once = mode in (2, 3) or planned
         # the lowest power the box can charge with
         lowest = p_min(1 if not fixed else self.phases)
@@ -204,9 +216,29 @@ class EvCharger(CfgBlock):
                     if not fixed:
                         self.phases = 3 if p_want >= p_min(3) else 1
                     self.t_on, self.covered, self.ph_eff, self.t_amps = 0.0, False, 0, LONG_AGO
+                    self.t_settle = 0.0
                 else:
                     waits.append(max(left_min, left_delay))
                     self._pt = c["on_delay_s"] if left_delay > EPS else c["min_off_min"] * 60
+        if self.on and limit and self.pause_left <= EPS:
+            # §14a: the minimum power of the phases in use above the cap: phase down or pause at
+            # once, without delays and minimum times
+            ph_use = min(self.phases, self.ph_eff) if c["measured"] and self.ph_eff else self.phases
+            if p_min(ph_use) > cap + EPS:
+                if not fixed and self.phases == 3 and p_min(1) <= cap + EPS:
+                    self._phase_to(c, 1, waits)
+                    if self.pause_left > EPS:
+                        self.p_prev = 0.0
+                        self._wake(waits)
+                        out = self._out(budget_in, 0.0, False, p_act, "phase_switch", volt)
+                        if budget_in is not None:
+                            out["REST"] = budget_in - p_min(1)
+                        return out
+                else:
+                    self._stop()
+                    self.p_prev = 0.0
+                    self._wake(waits)
+                    return self._out(budget_in, 0.0, False, p_act, "limit", volt)
         if self.on:
             short = p_want < lowest - c["hyst_w"]
             self.t_off = _held(self.t_off, dt, short, self.short)
@@ -236,6 +268,8 @@ class EvCharger(CfgBlock):
             self.pause_left = max(self.pause_left - dt, 0.0)
             if self.pause_left <= c["phase_pause_s"] + EPS and self.pause_to:
                 self.phases, self.pause_to, self.ph_eff = self.pause_to, 0, 0
+                # the current for the new phases applies with them, not after amps_hold_s
+                self.t_amps, self.t_settle = LONG_AGO, 0.0
             if self.pause_left > EPS:
                 waits.append(
                     self.pause_left - c["phase_pause_s"] if self.pause_to else self.pause_left
@@ -252,33 +286,51 @@ class EvCharger(CfgBlock):
                     c["phase_hold_min"] * 60 - self.t_phase,
                 )
                 if left <= EPS:
-                    new = 3 if up else 1
-                    self.t_phase, self.t_up, self.t_down = 0.0, 0.0, 0.0
-                    self.up = self.down = False
-                    if c["phase_pause_s"] > 0:
-                        self.pause_left, self.pause_to = 2 * c["phase_pause_s"], new
-                        waits.append(c["phase_pause_s"])
-                    else:
-                        self.phases, self.ph_eff = new, 0
+                    self._phase_to(c, 3 if up else 1, waits)
                 else:
                     waits.append(left)
         if self.pause_left > EPS:
             self.p_prev = 0.0
             self._wake(waits)
-            return self._out(budget_in, 0.0, False, p_act, "phase_switch", volt)
+            out = self._out(budget_in, 0.0, False, p_act, "phase_switch", volt)
+            if budget_in is not None:
+                # keep the minimum power of the new phases from the lower loads during the pause
+                out["REST"] = budget_in - p_min(self.pause_to or self.phases)
+            return out
 
-        # what the car really does (with the current it was offered)
+        # what the car really does (with the current it was offered): learnt only from a
+        # settled measurement, so a car still ramping up is not taken for fewer phases
+        lowered = urgent = False
         if c["measured"] and p_act is not None and p_act > P_IDLE and self.amps > 0:
-            self.ph_eff = min(max(round(p_act / (self.amps * volt)), 1), self.phases)
+            ratio = p_act / (self.amps * volt)
+            settle = max(c["amps_hold_s"], SETTLE_S)
+            stable = abs(p_act - self.p_seen) <= max(STABLE_SHARE * p_act, STABLE_W)
+            if self.ph_eff and ratio > self.ph_eff + RATIO_TOL:
+                # the car takes more phases than learnt: back to the phases of the box at once
+                self.ph_eff, urgent, self.t_settle = 0, True, 0.0
+            elif (
+                self.t_settle >= settle - EPS and stable and abs(ratio - round(ratio)) <= RATIO_TOL
+            ):
+                n = min(max(round(ratio), 1), self.phases)
+                lowered = n < (self.ph_eff or self.phases)
+                self.ph_eff = n
+            elif self.t_settle < settle:
+                waits.append(settle - self.t_settle)
+        self.p_seen = p_act if p_act is not None else -1.0
         # current
         ph = self.phases
         if c["measured"] and self.ph_eff:
             ph = min(ph, self.ph_eff)
         target = ev.amps_for(p_want, ph, volt, c["amps_step"], c["amps_min"], c["amps_max"])
+        if lowered and target > self.amps:
+            # never raise in the evaluation that learnt it: at the next one
+            target = self.amps
+            waits.append(max(c["amps_hold_s"] - self.t_amps, 1.0))
         if abs(target - self.amps) > EPS:
             left = c["amps_hold_s"] - self.t_amps
-            if left <= EPS or (limit_edge and target < self.amps):
-                self.amps, self.t_amps = target, 0.0
+            # a reduction under LIMIT (§14a) or after an overdraw does not wait
+            if left <= EPS or ((limit or urgent) and target < self.amps):
+                self.amps, self.t_amps, self.t_settle = target, 0.0, 0.0
             else:
                 waits.append(left)
         if p_act is not None and p_act < P_IDLE:
@@ -300,6 +352,17 @@ class EvCharger(CfgBlock):
         state = "full" if self.full else "limit" if capped else "charging"
         self._wake(waits)
         return self._out(budget_in, p_on, True, p_act, state, volt, p_set)
+
+    def _phase_to(self, c: dict[str, Any], new: int, waits: list[float]) -> None:
+        """Start a phase switch: a pause of 2 x phase_pause_s around the new PHASES, or at
+        once (the current for the new phases applies with them)."""
+        self.t_phase, self.t_up, self.t_down = 0.0, 0.0, 0.0
+        self.up = self.down = False
+        if c["phase_pause_s"] > 0:
+            self.pause_left, self.pause_to = 2 * c["phase_pause_s"], new
+            waits.append(c["phase_pause_s"])
+        else:
+            self.phases, self.ph_eff, self.t_amps, self.t_settle = new, 0, LONG_AGO, 0.0
 
     def _wake(self, waits: list[float]) -> None:
         if waits:
@@ -346,6 +409,8 @@ def _program(text: str, now: float) -> tuple[Any, float | None]:
 class EvSim(_Daytime):
     """Simulated car with wallbox (a model, not a driver): charges with the offered current
     and phases, drives away by a weekly program and comes back with less charge."""
+
+    cfg_inputs: ClassVar[dict[str, str]] = {"CFG": "ev_charger"}
 
     retain = True
     handles_invalid = True

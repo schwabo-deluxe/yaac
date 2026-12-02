@@ -516,6 +516,14 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
                 f" -> {dst_ins[w.dst_port].value}"
             )
             continue
+        want_kind = getattr(dst_cls, "cfg_inputs", {}).get(w.dst_port)
+        if want_kind and src.type == "CFG":
+            kind = src.params.get("kind", "blind")
+            if kind != want_kind:
+                errors.append(
+                    f"{label}: Settings of kind {kind!r}, {w.dst_port} needs {want_kind!r}"
+                )
+                continue
         if (w.dst, w.dst_port) in drivers:
             errors.append(f"{label}: input already driven")
             continue

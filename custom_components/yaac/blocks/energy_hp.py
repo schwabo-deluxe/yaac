@@ -31,6 +31,7 @@ STATE_KEYS = ("t_room", "u_f", "t_dhw", "run", "t_state", "dhw_on")
 
 @register("HP_SIM", "energy", "HP~")
 class HpSim(Block):
+    cfg_inputs: ClassVar[dict[str, str]] = {"BUILDING": "building", "HP": "heat_pump"}
     """Simulated heat pump, hot-water tank and house (a model, not a driver): SG Ready
     contacts in, power, heat and temperatures out."""
 

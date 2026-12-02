@@ -56,6 +56,11 @@ class CfgBlock(Block):
     cfg_kind: ClassVar[str] = ""
     handles_invalid = True
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if cls.cfg_kind:
+            cls.cfg_inputs = {**cls.cfg_inputs, CFG_PORT: cls.cfg_kind}
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._cfg_src: Any = None

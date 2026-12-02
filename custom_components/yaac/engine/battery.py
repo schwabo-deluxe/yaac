@@ -12,7 +12,10 @@ Modes (as the battery strategy outputs them):
 | 1 grid charge | charge ``p_charge`` (or ``P_SET``) up to the target SoC, regardless of ``r`` |
 | 2 hold | charge from surplus as in auto, no discharge |
 | 3 no charge | discharge as in auto, no charging |
-| 4 export | discharge ``p_discharge`` (or ``-P_SET``) regardless of ``r`` |
+| 4 export | discharge ``p_discharge`` (or ``P_SET``) regardless of ``r`` |
+
+``P_SET`` is a magnitude in W: ``None`` or negative (the unwired ``-1``) = the maximum power
+of the mode, ``0`` = 0 W. No mode charges faster than ``p_charge_w``.
 """
 
 from __future__ import annotations
@@ -77,11 +80,11 @@ def target_power(
         top = bat.soc_max if target_soc is None else min(target_soc, bat.soc_max)
         if soc >= top:
             # target reached: hold (surplus still charges, no discharge)
-            return max(-residual_w, 0.0) if soc < bat.soc_max else 0.0
-        p = bat.p_charge_w if p_set is None or p_set <= 0 else min(p_set, bat.p_charge_w)
-        return max(p, -residual_w)
+            return min(max(-residual_w, 0.0), bat.p_charge_w) if soc < bat.soc_max else 0.0
+        p = bat.p_charge_w if p_set is None or p_set < 0 else min(p_set, bat.p_charge_w)
+        return min(max(p, -residual_w), bat.p_charge_w)
     if mode == EXPORT:
-        p = bat.p_discharge_w if p_set is None or p_set >= 0 else min(-p_set, bat.p_discharge_w)
+        p = bat.p_discharge_w if p_set is None or p_set < 0 else min(p_set, bat.p_discharge_w)
         return -p
     p = -residual_w
     if p > 0:

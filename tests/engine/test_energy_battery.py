@@ -247,3 +247,88 @@ def test_next_chunk_wakes_the_block() -> None:
     assert s(r, "MODE") == 1
     r.clock.advance(2 * 3600 + 1)  # peak starts: self-consumption
     assert s(r, "MODE") == 0
+
+
+def test_grid_charge_never_exceeds_p_charge_w() -> None:
+    bat = bm.Battery()  # p_charge_w 3000
+    assert bm.target_power(bat, bm.GRID_CHARGE, -5000, 50) == 3000
+    assert bm.target_power(bat, bm.GRID_CHARGE, -5000, 50, 1000) == 3000
+    assert bm.target_power(bat, bm.GRID_CHARGE, -5000, 80, None, 80) == 3000
+    assert bm.target_power(bat, bm.GRID_CHARGE, -2000, 50, 1000) == 2000
+
+
+def test_p_set_is_a_magnitude_with_minus_one_for_the_maximum() -> None:
+    bat = bm.Battery()
+    assert bm.target_power(bat, bm.GRID_CHARGE, 500, 50, 0.0) == 0
+    assert bm.target_power(bat, bm.GRID_CHARGE, 500, 50, -1.0) == 3000
+    assert bm.target_power(bat, bm.GRID_CHARGE, 500, 50, None) == 3000
+    assert bm.target_power(bat, bm.EXPORT, 0, 50, 1000.0) == -1000
+    assert bm.target_power(bat, bm.EXPORT, 0, 50, -1.0) == -3000
+    assert bm.target_power(bat, bm.EXPORT, 0, 50, 0.0) == 0
+
+
+def test_bat_sim_p_set_zero_is_zero_watts() -> None:
+    p = plan(
+        [("mode", "IN_REAL"), ("ps", "IN_REAL"), ("bat", "BAT_SIM", {"tau_s": 0})],
+        ["mode.OUT>bat.MODE", "ps.OUT>bat.P_SET"],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(mode=1.0, ps=0.0)
+    assert b(r, "P_BAT") == 0
+    r.set(ps=1500.0)
+    assert b(r, "P_BAT") == 1500
+    r2 = sim()  # P_SET unwired: p_charge_w
+    r2.set(mode=1.0)
+    assert b(r2, "P_BAT") == 3000
+
+
+def test_unwired_soc_is_missing_not_empty() -> None:
+    p = plan([("s", "BATTERY_STRATEGY", {**GRID, "LOAD": 1000, "PRICES": PRICES})], [])
+    assert validate(p) == []
+    r = Rig(p)
+    assert (s(r, "MODE"), s(r, "WHY"), s(r, "VALID")) == (0, "no_data", False)
+    assert s(r, "CHARGE") is False
+
+
+def test_limit_without_charge_power_holds_instead_of_mode_one() -> None:
+    r = strat({**GRID, "LIMIT_W": 0.0})
+    assert s(r, "MODE") == 1
+    r.set(lim=True)
+    assert (s(r, "MODE"), s(r, "WHY"), s(r, "P_SET")) == (2, "limit", 0)
+
+
+def test_strategy_with_bat_sim_under_limit_zero_does_not_charge() -> None:
+    p = plan(
+        [
+            ("lim", "IN_BOOL"),
+            ("s", "BATTERY_STRATEGY", {**GRID, "LOAD": 1000, "PRICES": PRICES, "LIMIT_W": 0.0}),
+            ("bat", "BAT_SIM", {"tau_s": 0, "soc0": 10.0, "LOAD": 500.0}),
+        ],
+        [
+            "lim.OUT>s.LIMIT",
+            "bat.SOC>s.SOC~",
+            "s.MODE>bat.MODE",
+            "s.P_SET>bat.P_SET",
+            "s.TARGET_SOC>bat.TARGET_SOC",
+        ],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(lim=False)
+    r.clock.advance(120)
+    assert b(r, "P_BAT") == 3000  # cheap slot: grid charging
+    r.set(lim=True)
+    r.clock.advance(120)
+    assert b(r, "P_BAT") <= 0
+    assert b(r, "GRID") <= 500
+
+
+def test_mispel_flat_needs_pv_kwp_for_grid_charging() -> None:
+    r = strat({"mispel": "flat"})
+    assert s(r, "MODE") == 0  # no pv_kwp: like exclusive
+    p = {"t0": 0, "step": 3600, "v": [-5, 20, 30]}
+    r2 = strat({"mispel": "flat"}, prices=p, soc=50.0)
+    assert (s(r2, "MODE"), s(r2, "WHY")) == (2, "rule:negative_price")
+    r3 = strat({"mispel": "flat", "pv_kwp": 9.5})
+    assert (s(r3, "MODE"), s(r3, "WHY")) == (1, "rule:cheap_slot")

@@ -91,6 +91,9 @@ class Block:
     #: DATA ports that carry a bundle of named values (a dict like PACK's), per side ``in``/``out``:
     #: only the editor uses it (own colour); the type stays DATA
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {}
+    #: DATA inputs that take a Settings block (``CFG``) of one kind: {port: kind}; the plan
+    #: validation reports a Settings block of another kind wired to them
+    cfg_inputs: ClassVar[dict[str, str]] = {}
     params: ClassVar[dict[str, Any]] = {}
     #: outputs that exist only while a param is set (not 0/empty): ``{port: param}``, e.g. the
     #: VALID output of an input block with ``stale_min``; ``outputs`` lists them all

@@ -25,6 +25,8 @@ R = PortType.REAL
 D = PortType.DATA
 T = PortType.TEXT
 EPS = 1e-6
+#: below this grid charge power (W, e.g. LIMIT_W under §14a) the strategy holds instead
+P_MIN_W = 100.0
 #: most sub-steps of one evaluation; a longer gap holds the state
 MAX_STEPS = 20000
 
@@ -34,13 +36,16 @@ class BatSim(Block):
     """Simulated home battery (a model, not a driver): regulates self-consumption itself,
     follows the strategy mode; closes the household balance (GRID = LOAD - PV + P_BAT)."""
 
+    cfg_inputs: ClassVar[dict[str, str]] = {"CFG": "battery"}
+
     retain = True
     handles_invalid = True
 
     inputs = {"PV": R, "LOAD": R, "MODE": R, "P_SET": R, "TARGET_SOC": R, "CFG": D}
     outputs = {"SOC": R, "P_BAT": R, "GRID": R, "E_IN": R, "E_OUT": R, "VALID": B}
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
-    input_defaults = {"PV": 0.0, "LOAD": 0.0, "MODE": 0.0, "P_SET": 0.0, "TARGET_SOC": 100.0}
+    #: P_SET -1 (unwired) = the maximum power of the mode, 0 = 0 W
+    input_defaults = {"PV": 0.0, "LOAD": 0.0, "MODE": 0.0, "P_SET": -1.0, "TARGET_SOC": 100.0}
     params: ClassVar[dict[str, Any]] = {
         "soc0": 50.0,
         "tau_s": 5.0,
@@ -106,7 +111,7 @@ class BatSim(Block):
         mode = int(round(mode_in)) if mode_in is not None else 0
         mode = mode if mode in bm.MODES else bm.AUTO
         p_set = num(inp, "P_SET")
-        self._inp = (load - pv, mode, p_set or None, num(inp, "TARGET_SOC"))
+        self._inp = (load - pv, mode, p_set, num(inp, "TARGET_SOC"))
         pt = bm.limit(bat, self._target(bat, self.soc), self.soc, 0.0)
         tau = float(self.p.get("tau_s") or 0.0)
         if tau <= 0:
@@ -152,6 +157,27 @@ def chunks(series: Any, slot_s: float) -> tuple[float, float, list[float | None]
     return t0, step * n, out
 
 
+def mispel_grid_ok(c: dict[str, Any]) -> bool:
+    """Whether the MiSpeL option allows grid charging.
+
+    ``exclusive``: never. ``delimitation``: yes; the metering separates grid and PV energy, and
+    the heuristic never discharges into the grid, so no grid energy is exported as PV energy.
+    ``flat``: only with ``pv_kwp`` (the yearly budget of 500 kWh per kWp needs it); without it
+    the option acts like ``exclusive``.
+
+    TODO(battery DP): the accounting of plan 6.5 (``flat``: yearly feed-in against
+    ``pv_kwp`` x 500 kWh, ``MISPEL_LEFT``; ``delimitation``: green/grey share of the charge, grey
+    export valued at the market price) belongs to the planned strategy that can export.
+    """
+    mode = c.get("mispel")
+    if mode == "delimitation":
+        return True
+    if mode == "flat":
+        kwp = c.get("pv_kwp")
+        return isinstance(kwp, int | float) and not isinstance(kwp, bool) and kwp > 0
+    return False
+
+
 @register("BATTERY_STRATEGY", "energy", "BAT")
 class BatteryStrategy(_Daytime, CfgBlock):
     """Battery mode from state of charge, prices and the expected demand: self-consumption,
@@ -188,6 +214,8 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "LIMIT": False,
         "LIMIT_W": 4200.0,
         "EN": True,
+        #: -1 (unwired) = no state of charge: no decision (VALID false)
+        "SOC": -1.0,
     }
     params: ClassVar[dict[str, Any]] = cfg_params(BATTERY.kind)
     meta: ClassVar[dict[str, dict[str, Any]]] = {
@@ -205,9 +233,10 @@ class BatteryStrategy(_Daytime, CfgBlock):
         #: target SoC of the running grid charge
         self.target = 100.0
 
-    def _decide(self, inp: Inputs, c: dict[str, Any], now: float) -> tuple[int, float, str, float]:
+    def _decide(
+        self, inp: Inputs, c: dict[str, Any], now: float, soc: float | None
+    ) -> tuple[int, float, str, float]:
         """(mode, target SoC, reason, seconds to the next chunk) of the heuristic."""
-        soc = num(inp, "SOC")
         ch = chunks(inp.get("PRICES"), c["slot_min"] * 60.0)
         if soc is None or ch is None:
             return 0, soc or 0.0, "no_data", 3600.0
@@ -229,7 +258,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
         load = max(num(inp, "LOAD", 400.0) or 0.0, 0.0)
         pv_rest = max(num(inp, "PV_REST", 0.0) or 0.0, 0.0)
         e_chunk = load * h / 1000.0
-        grid_ok = c["grid_charge"] and c["mispel"] != "exclusive"
+        grid_ok = c["grid_charge"] and mispel_grid_ok(c)
         if c["neg_charge"] and p_now <= 0 and e_free > EPS:
             if grid_ok:
                 return 1, c["soc_max"], "rule:negative_price", next_chunk
@@ -275,13 +304,20 @@ class BatteryStrategy(_Daytime, CfgBlock):
         self.t_mode = min(self.t_mode + max(dt, 0.0), 1e9)
         now = self.now()
         soc = num(inp, "SOC")
+        if soc is not None and soc < 0:
+            soc = None  # unwired (-1): missing
         valid = True
         immediate = False
+        limit_w = max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0) if inp.get("LIMIT") else math.inf
         if not (inp.get("EN") is None or bool(inp.get("EN"))):
             mode, target, why, wait = 0, soc or 0.0, "off", 3600.0
             valid, immediate = False, True
         else:
-            mode, target, why, wait = self._decide(inp, c, now)
+            mode, target, why, wait = self._decide(inp, c, now, soc)
+            if mode == 1 and min(c["p_charge_w"], limit_w) < P_MIN_W:
+                # §14a leaves (almost) nothing for grid charging: hold instead
+                mode, target, why = 2, soc or 0.0, "limit"
+                immediate = True
             if why == "no_data":
                 valid, immediate = False, True
             elif why == "rule:negative_price":
@@ -304,9 +340,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
         self.wake_at(now, now + max(min(waits), 1.0))
         p_set = 0.0
         if self.mode == 1:
-            p_set = c["p_charge_w"]
-            if inp.get("LIMIT"):
-                p_set = min(p_set, max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
+            p_set = min(c["p_charge_w"], limit_w)
         return {
             "MODE": float(self.mode),
             "CHARGE": self.mode == 1,

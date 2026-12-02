@@ -209,9 +209,31 @@ def test_own_param_beats_cfg_beats_default() -> None:
     r2 = rig({"round_w": 1}, cfg={"round_w": 100})
     put(r2, GRID=-1234.0)
     assert out(r2, "SURPLUS") == 1234  # own value wins
-    r3 = rig(cfg={"kind": "load", "on_delay_s": 5})  # another kind changes nothing
-    put(r3, GRID=-1234.0)
-    assert out(r3, "SURPLUS") == 1230
+    # a Settings block of another kind: a validation error, and it changes nothing
+    p = plan(
+        [("b", "POWER_BALANCE"), ("cfg", "CFG", {"kind": "load", "on_delay_s": 5})],
+        ["cfg.OUT>b.CFG"],
+    )
+    assert validate(p) == [
+        "wire cfg.OUT -> b.CFG: Settings of kind 'load', CFG needs 'power_balance'"
+    ]
+    from custom_components.yaac.blocks import cfg_schemas as cs
+
+    load = cs.effective("load", {})
+    assert PowerBalance("b", {}).cfg({"CFG": load})["round_w"] == 10.0
+
+
+def test_cfg_of_another_kind_does_not_set_shared_keys() -> None:
+    """Kinds share keys (hyst_w, measured, on_delay_s, capacity_kwh ...): a CFG value of another
+    kind must not set them."""
+    from custom_components.yaac.blocks import cfg_schemas as cs
+
+    load = cs.effective("load", {"hyst_w": 777, "on_delay_s": 1})
+    assert cs.resolve("ev_charger", load, {}) == cs.defaults("ev_charger")
+    bat = cs.effective("battery", {"capacity_kwh": 33})
+    assert cs.resolve("ev_charger", bat, {}) == cs.defaults("ev_charger")
+    own = cs.effective("ev_charger", {"hyst_w": 777})
+    assert cs.resolve("ev_charger", own, {})["hyst_w"] == 777
 
 
 def test_cfg_kind_mismatch_is_ignored_in_resolve() -> None:

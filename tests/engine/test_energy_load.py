@@ -343,3 +343,75 @@ def test_three_load_chain_with_delayed_feedback_settles() -> None:
     assert len(switches["a"]) == 2 and len(switches["b"]) == 2  # on once, off once
     for times in switches.values():
         assert all(t2 - t1 >= 60 - 1e-6 for t1, t2 in zip(times, times[1:], strict=False))
+
+
+def test_measured_without_wired_p_act_uses_the_nominal_power() -> None:
+    """``measured`` with an unwired P_ACT (-1 = not measured) must still shed on a lack of
+    budget and count the nominal power."""
+    p = plan(
+        [
+            ("bud", "IN_REAL"),
+            ("l", "LOAD_SWITCH", {**FAST, "P": 1000.0, "measured": True}),
+        ],
+        ["bud.OUT>l.BUDGET"],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(bud=1600.0)
+    r.clock.advance(10.01)
+    assert q(r) is True
+    assert r.out("l", "P_ON") == 1000
+    r.set(bud=0.0)
+    r.clock.advance(3600)
+    assert q(r) is False
+    assert r.out("l", "REST") == 0
+
+
+def limited(**params: Any) -> Rig:
+    p = plan(
+        [
+            ("bud", "IN_REAL"),
+            ("force", "IN_BOOL"),
+            ("lim", "IN_BOOL"),
+            ("l", "LOAD_SWITCH", {**FAST, **params}),
+        ],
+        ["bud.OUT>l.BUDGET", "force.OUT>l.FORCE", "lim.OUT>l.LIMIT"],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(bud=0.0, force=False, lim=False)
+    return r
+
+
+def test_force_respects_the_14a_limit() -> None:
+    r = limited(P=6000.0)
+    r.set(force=True)
+    assert q(r) is True
+    r.set(lim=True)  # 6 kW above LIMIT_W 4200: off at once, inside min_on
+    assert q(r) is False
+    assert r.out("l", "REST") == 0
+    r.clock.advance(600)
+    assert q(r) is False  # FORCE does not restart it while limited
+    r.set(bud=6500.0)  # PV covers it: the normal budget rule applies
+    r.clock.advance(10.01)
+    assert q(r) is True
+    r.set(lim=False, bud=0.0)
+    r.clock.advance(600)
+    assert q(r) is True  # forced again without the limit
+
+
+def test_force_below_the_limit_stays_on() -> None:
+    r = limited(P=2000.0)
+    r.set(force=True, lim=True)
+    assert q(r) is True
+    r.clock.advance(600)
+    assert q(r) is True
+
+
+def test_limit_sheds_a_normal_load_above_the_cap_at_once() -> None:
+    r = limited(P=3000.0, LIMIT_W=2000.0)
+    r.set(bud=3500.0)
+    r.clock.advance(10.01)
+    assert q(r) is True
+    r.set(bud=2500.0, lim=True)  # in the hysteresis band, but above max(BUDGET, LIMIT_W)
+    assert q(r) is False

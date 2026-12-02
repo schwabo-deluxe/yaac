@@ -255,13 +255,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "LOAD_SWITCH": {
         "title": "Load (surplus switch)",
-        "text": "Switches one load of a priority chain by the budget: on when BUDGET covers P for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. REST = BUDGET − P_ON goes to the BUDGET of the next (lower-priority) load, so the order of the chain is the priority: a higher load that needs the power takes it, the lower ones shed after their delays. BUDGET includes what the chain draws now (Power balance adds it back via ALREADY), so a running load does not switch itself off. EN false switches off at once (thermostat, tank full, time window); FORCE switches on regardless of the budget (cheap price, manual) but waits for the minimum off time. With `measured` the measured power P_ACT counts for REST and P_ON while on. An invalid BUDGET counts as 0 W: the load sheds after its delays and REST is invalid; a missing value never switches a load on. Settings come from a Settings block of kind Load at CFG (one for the whole chain); a value set here wins.",
+        "text": "Switches one load of a priority chain by the budget: on when BUDGET covers P for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. REST = BUDGET − P_ON goes to the BUDGET of the next (lower-priority) load, so the order of the chain is the priority: a higher load that needs the power takes it, the lower ones shed after their delays. BUDGET includes what the chain draws now (Power balance adds it back via ALREADY), so a running load does not switch itself off. EN false switches off at once (thermostat, tank full, time window); FORCE switches on regardless of the budget (cheap price, manual) but waits for the minimum off time. LIMIT (§14a) caps the load to max(BUDGET, LIMIT_W), also with FORCE: a load above it switches off at once, without delays or minimum times. With `measured` the measured power P_ACT counts for REST and P_ON while on (unwired P_ACT = not measured, P counts). An invalid BUDGET counts as 0 W: the load sheds after its delays and REST is invalid; a missing value never switches a load on. Settings come from a Settings block of kind Load at CFG (one for the whole chain); a value set here wins.",
         "ports": {
             "BUDGET": "Power available for this and all lower loads (W), from Power balance or the REST of the load before",
             "P": "Nominal power of the load (W)",
-            "P_ACT": "Measured power of the load (W), used only with the setting measured",
+            "P_ACT": "Measured power of the load (W), used only with the setting measured; unwired (−1) = not measured, P counts",
             "EN": "The load may run (thermostat, time window, tank not full); false = off at once",
-            "FORCE": "On regardless of the budget (cheap price, manual, comfort); minimum off time still applies",
+            "FORCE": "On regardless of the budget (cheap price, manual, comfort); minimum off time and LIMIT still apply",
+            "LIMIT": "§14a limit active: the load may draw at most max(BUDGET, LIMIT_W), above it off at once (also with FORCE)",
+            "LIMIT_W": "Grid power allowed for the load while LIMIT (W)",
             "CFG": "Settings (Settings block of kind Load); a value set on this block wins",
             "Q": "Switch the load on",
             "REST": "Budget for the next load (W): BUDGET − P_ON, while waiting to switch on BUDGET − P (the load reserves its power, so lower loads do not take it); may be negative",

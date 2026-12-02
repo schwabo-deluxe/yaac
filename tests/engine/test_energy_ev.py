@@ -202,6 +202,8 @@ def test_measured_power_learns_one_phase_car() -> None:
     r.set(act=3680.0)  # 16 A on one phase
     assert o(r, "P_ON") == 3680
     r.clock.advance(5.01)
+    assert o(r, "P_SET") == 11040  # not learnt before the measurement settled
+    r.clock.advance(15.01)
     assert o(r, "P_SET") == 3680  # recomputed with the learnt phase
     assert o(r, "CHARGING") is True
 
@@ -350,3 +352,161 @@ def test_sim_time_scale() -> None:
     r.set(en=True)
     r.clock.advance(60.1)  # one simulated hour (wakes carry 1 ms each)
     assert o(r, "E", "car") == pytest.approx(11.04, abs=0.05)
+
+
+def car_loop(ev_params: dict[str, Any], car: dict[str, Any] | None = None) -> Rig:
+    """EV_CHARGER -> EV_SIM (ramping car) with P fed back to P_ACT."""
+    p = plan(
+        [
+            ("bud", "IN_REAL"),
+            ("lim", "IN_BOOL"),
+            ("ev", "EV_CHARGER", ev_params),
+            (
+                "car",
+                "EV_SIM",
+                {"home_program": "", "soc0": 30.0, "ramp_s": 20.0, "step_s": 5.0, **(car or {})},
+            ),
+        ],
+        [
+            "bud.OUT>ev.BUDGET",
+            "lim.OUT>ev.LIMIT",
+            "ev.ENABLE>car.ENABLE",
+            "ev.AMPS>car.AMPS",
+            "ev.PHASES>car.PHASES",
+            "car.P>ev.P_ACT~",
+        ],
+    )
+    assert validate(p) == []
+    r = Rig(p)
+    r.set(lim=False)
+    return r
+
+
+def test_ramping_car_is_not_taken_for_fewer_phases() -> None:
+    """The first samples of a car ramping up must not lower the learnt phases (and raise the
+    current): the car never draws much more than the budget."""
+    r = car_loop({"on_delay_s": 10, "phases": "3"})
+    r.set(bud=4500.0)
+    peak = 0.0
+    for _ in range(60):
+        r.clock.advance(5.0)
+        peak = max(peak, o(r, "P", "car") or 0.0)
+        assert o(r, "AMPS") == 6
+    assert peak <= 4500
+    assert r.rt.blocks["ev"].ph_eff == 3
+
+
+def test_one_phase_car_is_learnt_once_settled() -> None:
+    r = car_loop({"on_delay_s": 10, "phases": "3"}, {"car_phases": 1.0})
+    r.set(bud=3000.0)  # 3-phase minimum does not fit; fixed 3 phases: mode 2 for a start
+    r.set(bud=4500.0)
+    r.clock.advance(15.0)
+    assert o(r, "AMPS") == 6  # first: as if 3 phases
+    for _ in range(30):
+        r.clock.advance(5.0)
+    assert r.rt.blocks["ev"].ph_eff == 1
+    assert o(r, "AMPS") == 16  # 1 phase: 3680 W of 4500
+    assert (o(r, "P", "car") or 0) <= 4500
+
+
+def test_overdraw_resets_the_learnt_phases_at_once() -> None:
+    r = charger({"phases": "3", "amps_hold_s": 60}, p_act=True, bud=4500.0, mode=1.0, act=0.0)
+    r.clock.advance(10.01)
+    assert o(r, "AMPS") == 6
+    r.set(act=1380.0)  # a 1-phase car at 6 A
+    r.clock.advance(60.01)
+    assert r.rt.blocks["ev"].ph_eff == 1
+    r.clock.advance(60.01)
+    assert o(r, "AMPS") == 16
+    r.set(act=11040.0)  # the car uses all three phases after all: back to 6 A at once
+    assert o(r, "AMPS") == 6
+    assert r.rt.blocks["ev"].ph_eff == 0
+
+
+def test_phase_switch_applies_the_current_of_the_new_phases_at_once() -> None:
+    r = charger({"phase_pause_s": 0, "amps_hold_s": 120, "phase_hold_min": 0})
+    r.set(bud=3700.0)
+    r.clock.advance(10.01)
+    assert (o(r, "PHASES"), o(r, "AMPS")) == (1, 16)
+    r.clock.advance(200)
+    r.set(bud=3600.0)
+    r.clock.advance(5)
+    r.set(bud=4500.0)
+    for _ in range(8):
+        r.clock.advance(20)
+        assert o(r, "P_SET") <= 4500 + 1e-6
+    assert o(r, "PHASES") == 3
+    assert o(r, "AMPS") == 6
+
+
+def test_limit_reduction_does_not_wait_for_amps_hold() -> None:
+    r = charger({"amps_hold_s": 30}, bud=9000.0, mode=3.0, limit=True)
+    r.clock.advance(400)
+    assert o(r, "P_SET") == 9000 - 9000 % 690  # 13 A x 3: max(BUDGET, LIMIT_W)
+    r.set(bud=7000.0)  # a current change: the hold of amps_hold_s starts
+    assert o(r, "AMPS") == 10
+    r.clock.advance(5)
+    r.set(bud=0.0)  # PV gone: 4200 W allowed at once, not after the hold
+    assert o(r, "P_SET") <= 4200
+
+
+def test_limit_below_the_three_phase_minimum_pauses_fixed_three_phases_at_once() -> None:
+    # LIMIT_W 2000 < 3 x 6 A; inside min_on_min and off_delay_s
+    p = plan(
+        [
+            ("lim", "IN_BOOL"),
+            (
+                "ev",
+                "EV_CHARGER",
+                {**FAST, "phases": "3", "min_on_min": 15, "MODE": 3.0, "LIMIT_W": 2000.0},
+            ),
+        ],
+        ["lim.OUT>ev.LIMIT"],
+    )
+    r3 = Rig(p)
+    r3.set(lim=False)
+    r3.clock.advance(5)
+    assert o(r3, "ENABLE") is True
+    r3.set(lim=True)
+    assert o(r3, "ENABLE") is False
+    assert o(r3, "STATE") == "limit"
+    assert o(r3, "P_ON") == 0
+    r3.clock.advance(3600)
+    assert o(r3, "ENABLE") is False
+
+
+def test_limit_below_the_three_phase_minimum_switches_auto_down_at_once() -> None:
+    p = plan(
+        [
+            ("lim", "IN_BOOL"),
+            ("ev", "EV_CHARGER", {**FAST, "phase_hold_min": 15, "MODE": 3.0, "LIMIT_W": 2000.0}),
+        ],
+        ["lim.OUT>ev.LIMIT"],
+    )
+    r = Rig(p)
+    r.set(lim=False)
+    r.clock.advance(5)
+    assert (o(r, "ENABLE"), o(r, "PHASES")) == (True, 3)
+    r.set(lim=True)  # inside phase_hold_min: no wait
+    assert o(r, "ENABLE") is False
+    assert o(r, "STATE") == "phase_switch"
+    r.clock.advance(10.01)
+    assert (o(r, "ENABLE"), o(r, "PHASES")) == (True, 1)
+    assert o(r, "P_SET") <= 2000
+
+
+def test_limit_caps_mode_two() -> None:
+    p = plan(
+        [
+            ("lim", "IN_BOOL"),
+            ("ev", "EV_CHARGER", {**FAST, "phases": "3", "MODE": 2.0, "LIMIT_W": 2000.0}),
+        ],
+        ["lim.OUT>ev.LIMIT"],
+    )
+    r = Rig(p)
+    r.set(lim=False)
+    r.clock.advance(5)
+    assert o(r, "P_SET") == 4140  # minimum + PV, no PV: the 3-phase minimum from the grid
+    r.set(lim=True)
+    assert o(r, "ENABLE") is False
+    assert o(r, "STATE") == "limit"
