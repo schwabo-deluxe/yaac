@@ -46,6 +46,7 @@ Graphical function block diagram editor (FBD) for Home Assistant. Blocks such as
 - **Retain:** blocks with a state (timers, latches, edges, hysteresis, ramp, PT1, PID, `MOVE`) keep it across Home Assistant restarts; timers continue where they were. Switch it off per block in the properties.
 - **Safe saving:** plans are checked when saved (an invalid plan is rejected and the running version stays). If a saved plan fails when it starts or later while running, its last working version keeps running until an edited version runs (status "Last working version").
 - **Phones and tablets:** the panel works in the Home Assistant companion apps and mobile browsers: the toolbar folds into two rows with an overflow menu (⋯), plans and the library open as drawers, dialogs fill the screen, the HA menu button and the safe areas (notch, Android navigation bar) are respected. On a touch-only device the sheet opens view-only (tap shows a value or tooltip, drag pans, pinch zooms); the lock button switches editing on. See [Touch](#touch).
+- **Energy (library → Energy):** PV surplus and a priority chain of loads (`POWER_BALANCE`, `LOAD_SWITCH`), energy and cost counters (`ENERGY_COUNTER`), §14a limit, templates for the Shelly Pro 3EM; see [Energy](#energy-pv-surplus).
 - **HA log in the editor:** warnings and errors Home Assistant logged for an entity of the open plan show up as a warning sign on the canvas; a click selects the block.
 
 ## Templates in action
@@ -168,6 +169,29 @@ The `FACADE` block (category I/O) has two outputs: `BALCONY` (port `OUT`: direct
 
 Slat scale: with the default (preset `two_way_80`) 0 % and 100 % are closed (the slats turn both ways) and 50 % is horizontal, the most open setting; for slats that only go from closed (0 %) to open (100 %) choose `one_way_80` (`slat_deg_open` 0, `tilt_max` 100, the tilts doubled). Winter mode: put `heating` into `env` (switch, valve or demand %; on or > 0 = heating); while it is on and `t_heating_min` after, every shading tilt (slats following the sun, light shading, heat mode) opens by `heat_gain` of the way to `tilt_max`: `tilt + (tilt_max − tilt) · heat_gain`, so the sun warms the room; privacy, wind and door are not affected, new angles still follow `t_tilt_min` / `tilt_step`.
 
+<a id="energy-pv-surplus"></a>
+## Energy: PV surplus and load priority
+
+Three blocks in the library section **Energy** switch loads (heating rod, heat pump boost, wallbox, pool pump) on PV surplus in a fixed priority order and count energy and costs. The template **PV surplus: loads in priority order** (`builtin_energy_surplus`, example `examples/energy_surplus.json`) wires them together.
+
+| Value | + | − |
+| --- | --- | --- |
+| Grid power `GRID` (meter total) | import | export |
+| Battery `BAT` | charging | discharging |
+| `SURPLUS`, `BUDGET`, `REST` | available | missing |
+
+- **`POWER_BALANCE`** turns the grid power into the surplus: export + `ALREADY` (what the controlled loads draw now) + a share of the battery charging power − `RESERVE`, averaged over `avg_s` (60 s). `BUDGET` = the surplus (≥ 0) + `IMPORT_MAX` (grid power the loads may use, e.g. later at a cheap price). A stale or missing meter value makes the outputs invalid and the loads shed.
+- **`LOAD_SWITCH`** switches one load: on when its `BUDGET` covers `P` for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. `REST` (= `BUDGET` − its power) goes to the next load, so **the order of the chain is the priority**: the first load gets the surplus first, a higher load that needs the power takes it and the lower ones shed after their delays. While a load waits to switch on it already reserves its power in `REST`, so a lower load does not grab the power while the budget rises. `EN` false switches off at once (thermostat, tank full), `FORCE` switches on regardless of the budget.
+- **`ENERGY_COUNTER`** integrates a power to kWh and, with a price in ct/kWh, to costs: total, today and yesterday (`count` positive = import only, negative = export only). It also works in a backtest.
+
+Why the chain does not oscillate: a load switching on lowers the export, which would lower the surplus and switch it off again. `ALREADY` adds the power of the running loads back, so the balance stays the same; wire the sum of the loads' `P_ON` back to `ALREADY` with a delayed wire (dashed, one cycle later), or better a power meter per load (then no delay is needed). The averaging over `avg_s` and the delays ride through clouds; the minimum times protect compressors and contactors.
+
+Shared settings: one **Settings** block (`CFG`) of kind *Power balance* for the balance, one of kind *Load* for all loads of the chain; a value set on a single block (its dialog section "Settings (override)") wins.
+
+- **Meter direction:** with export the grid power must be negative. If a current transformer is mounted the other way round, set `invert` in the Settings block instead of rewiring.
+- **§14a (Germany):** wire the control box contact to `LIMIT`; while it is on, the grid share of the loads (`IMPORT_MAX`) is capped at `LIMIT_W` (4200 W total). PV surplus stays free. The hard-wired cut-off of the control box and the safety devices (STB, thermal protection) stay in hardware.
+- **Shelly Pro 3EM:** two templates read the meter directly: **Shelly Pro 3EM (Modbus)** (Modbus TCP every 2 s: total and phase power, energy counters; enable Modbus in the Shelly settings) and **Shelly Pro 3EM (HTTP RPC)** (`EM.GetStatus` every 5 s). Both are **untested on a device**: compare the values with the Shelly app before relying on them. The Home Assistant Shelly integration's power sensor works with `IN_REAL` as well.
+
 ## Examples
 
 `examples/` contains importable plans (plan list → import JSON); a note on each plan explains how it works:
@@ -179,6 +203,7 @@ Slat scale: with the default (preset `two_way_80`) 0 % and 100 % are closed (the
 - `light_evening_morning.json` – evening dimming and morning light with a Python block: from sunset the light dims evenly from the brightness it has then down to 5 % at 22:00, from sunrise it goes up to 30 % within 15 min in a chosen color; only while the light is on, a manual change stops the ramp (needs "Allow Python code blocks"; also a template). The Python code is stored as a list of lines, so it reads well in the JSON file.
 - `light_color.json` – light color with the `RGBWW` block: cold white by day, warm white with an amber tint after sunset (`SUN` → `B2R` → two `SEL` for the white channels), brightness from a number entity; `LIGHT` goes into `OUT_DATA` with `light.turn_on`.
 - `light_scenes.json` – light scenes as data constants (JSON/YAML), picked by a scene number with `SEL_DATA`; a Python block turns one of them into a slow colour wheel and `OUT_DATA` calls `light.turn_on` with the result (needs "Allow Python code blocks").
+- `energy_surplus.json` – PV surplus on test helpers: `input_number.yaac_test_grid` (grid power in W, negative = export) drives three loads in priority order (boiler, heat pump boost, plug) written to `input_boolean.yaac_test_boiler` / `_hp` / `_plug`; `input_boolean.yaac_test_limit` is the §14a signal; import cost and feed-in revenue of today are exposed as sensors. See [Energy](#energy-pv-surplus).
 - `blind_automation.json` – blind automation for two blinds of a room, one Python block per blind (same code as the template "Blind automation") sharing a Bundle block `env` (room sensors), a Balcony / facade block and a Settings block `cfg` (kind Blind, preset two-way slats; only the deviations: shading from 200 W/m², light shading from 60 W/m², elevation ≥ 10°, any highest temperature): shading with slats that follow the sun (as open as possible while direct sun stays out, so plants still get light; new angles at most every 10 minutes), a shared Balcony / facade block (ceiling, walls, windows; example measurements, sun preview in its properties; the left blind is window 1, the right one window 2) so only direct sun on the glass counts, manual override, balcony door only on the left blind, privacy and wind guard with push messages to the channel `push_all_data`, release after an hour without presence or when nobody has been home for 5 minutes; in manual mode and before the first switch point the block outputs nothing, so a restart never moves the blinds (needs "Allow Python code blocks"; replace the example entities).
 - `block_types.json` – block type "Smooth + alarm" (PT1 smoothing, alarm after 10 s above a limit) used twice with different limits; importing it also creates the type.
 - `areas.json` – areas with named area inputs and outputs: "Smoothing" (open) smooths a test value with PT1, "Limit & alarm" (collapsed, shown as one block) limits it and raises an alarm above 70 with hysteresis.

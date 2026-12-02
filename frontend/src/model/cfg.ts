@@ -97,6 +97,30 @@ export function deviation(entry: CatalogEntry, params: Record<string, Value>, ke
   return key in p && p[key] !== def ? "preset" : null;
 }
 
+/** Settings params of a block that reads a Settings block (``entry.cfg``): the ones with ``meta.group``. */
+export function settingKeys(entry: CatalogEntry): string[] {
+  return entry.cfg ? Object.keys(entry.params).filter((k) => entry.meta[k]?.group) : [];
+}
+
+/**
+ * Settings params of a reading block grouped like the Settings block of its kind (schema order and
+ * group titles of ``schema``, the CFG entry's ``schemas[entry.cfg]``); without a schema one group.
+ */
+export function consumerGroups(entry: CatalogEntry, schema: CfgSchema | undefined): { group: string; title: string; keys: string[] }[] {
+  const keys = settingKeys(entry);
+  if (!keys.length) return [];
+  if (!schema) return [{ group: "", title: "", keys }];
+  const extra = [...new Set(keys.map((k) => String(entry.meta[k].group)))].filter((g) => !schema.groups.includes(g));
+  return [...schema.groups, ...extra]
+    .map((group) => ({ group, title: schema.texts.groups[group] ?? group, keys: keys.filter((k) => entry.meta[k].group === group) }))
+    .filter((g) => g.keys.length);
+}
+
+/** Default of a setting from the schema (undefined when the schema does not know it). */
+export function settingDefault(schema: CfgSchema | undefined, key: string): Value | undefined {
+  return schema?.fields[key]?.default;
+}
+
 /** Deviating settings of a group (keys). */
 export function groupDeviations(entry: CatalogEntry, params: Record<string, Value>, keys: string[]): string[] {
   return keys.filter((k) => deviation(entry, params, k) !== null);

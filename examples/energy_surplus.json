@@ -1,0 +1,366 @@
+{
+  "kind": "yaac-plan",
+  "plan": {
+    "id": "example_energy_surplus",
+    "name": "Example: PV surplus",
+    "enabled": false,
+    "mode": "event",
+    "version": 4,
+    "blocks": [
+      {
+        "id": "note",
+        "type": "NOTE",
+        "x": 0,
+        "y": -370,
+        "params": {
+          "width": 760
+        },
+        "comment": "Example of the template \"PV surplus: loads in priority order\" on test helpers: move input_number.yaac_test_grid (W, negative = export) by hand; the loads switch on in priority order (boiler, hp, plug) and shed in reverse, written to input_boolean.yaac_test_boiler / _hp / _plug. Exposed: the surplus and the import cost / export revenue of today.\n\nHow it works: Power balance (bal) turns the grid power into the PV surplus (moving average over avg_s) and the budget for three loads in priority order: boiler (heating rod, 2000 W) > hp (heat pump boost, 1500 W) > plug (e.g. pool pump, 800 W). Each load switches on when its BUDGET covers P (on delay, minimum times from cfg_load) and passes REST to the next one; a higher load that needs the power takes it, the lower ones shed. The sum of P_ON goes back to ALREADY over a delayed wire (dashed), so a running load counts as available. RESERVE keeps 100 W as export. cost / feed count the energy and costs of import (30 ct/kWh) and export (8 ct/kWh). box caps the grid share at LIMIT_W while the §14a control box signals (PV surplus stays free).\nWire: grid = total power of the grid meter in W, + import / − export (e.g. the Shelly Pro 3EM template; check the direction: with export the value must be negative, else set invert in cfg_bal); box = §14a contact (optional); q_* = contactors / switches of the loads; P of each load = its power; prices on cost.PRICE and feed.PRICE. Better than the P_ON sum: a meter per load into ALREADY (no delayed wire needed). Keep the safety devices (STB, §14a hard-wired cut-off) in hardware."
+      },
+      {
+        "id": "grid",
+        "type": "IN_REAL",
+        "x": 0,
+        "y": 10,
+        "params": {
+          "entity_id": "input_number.yaac_test_grid"
+        },
+        "comment": "Grid power (W): + import, − export"
+      },
+      {
+        "id": "box",
+        "type": "IN_BOOL",
+        "x": 0,
+        "y": 130,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_limit"
+        },
+        "comment": "§14a control box contact (optional)"
+      },
+      {
+        "id": "cfg_bal",
+        "type": "CFG",
+        "x": 0,
+        "y": 250,
+        "params": {
+          "kind": "power_balance",
+          "avg_s": 60
+        },
+        "comment": "Settings of the balance (averaging, meter direction)"
+      },
+      {
+        "id": "bal",
+        "type": "POWER_BALANCE",
+        "x": 260,
+        "y": 10,
+        "params": {
+          "RESERVE": 100
+        },
+        "comment": "Surplus and budget; RESERVE 100 W stays export",
+        "expose": {
+          "SURPLUS": {
+            "name": "PV surplus",
+            "unit": "W"
+          }
+        }
+      },
+      {
+        "id": "cfg_load",
+        "type": "CFG",
+        "x": 260,
+        "y": 410,
+        "params": {
+          "kind": "load"
+        },
+        "comment": "Timing of all loads (delays, minimum times)"
+      },
+      {
+        "id": "boiler",
+        "type": "LOAD_SWITCH",
+        "x": 520,
+        "y": 10,
+        "params": {
+          "P": 2000
+        },
+        "comment": "Heating rod (2000 W), highest priority"
+      },
+      {
+        "id": "q_boiler",
+        "type": "OUT_BOOL",
+        "x": 1340,
+        "y": 10,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_boiler"
+        },
+        "comment": "Switch of boiler"
+      },
+      {
+        "id": "hp",
+        "type": "LOAD_SWITCH",
+        "x": 780,
+        "y": 170,
+        "params": {
+          "P": 1500
+        },
+        "comment": "Heat pump boost (1500 W extra)"
+      },
+      {
+        "id": "q_hp",
+        "type": "OUT_BOOL",
+        "x": 1340,
+        "y": 170,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_hp"
+        },
+        "comment": "Switch of hp"
+      },
+      {
+        "id": "plug",
+        "type": "LOAD_SWITCH",
+        "x": 1040,
+        "y": 330,
+        "params": {
+          "P": 800
+        },
+        "comment": "Plug load, e.g. pool pump (800 W), lowest priority"
+      },
+      {
+        "id": "q_plug",
+        "type": "OUT_BOOL",
+        "x": 1340,
+        "y": 330,
+        "params": {
+          "entity_id": "input_boolean.yaac_test_plug"
+        },
+        "comment": "Switch of plug"
+      },
+      {
+        "id": "sum",
+        "type": "ADD",
+        "x": 1340,
+        "y": 530,
+        "params": {
+          "n_inputs": 3
+        },
+        "comment": "Power the loads draw (sum of P_ON)"
+      },
+      {
+        "id": "cost",
+        "type": "ENERGY_COUNTER",
+        "x": 260,
+        "y": 570,
+        "params": {
+          "PRICE": 30,
+          "count": "positive"
+        },
+        "comment": "Import: energy and cost (PRICE ct/kWh)",
+        "expose": {
+          "COST_DAY": {
+            "name": "Import cost today",
+            "unit": ""
+          }
+        }
+      },
+      {
+        "id": "feed",
+        "type": "ENERGY_COUNTER",
+        "x": 260,
+        "y": 730,
+        "params": {
+          "PRICE": 8,
+          "count": "negative"
+        },
+        "comment": "Export: energy and feed-in revenue (PRICE ct/kWh)",
+        "expose": {
+          "COST_DAY": {
+            "name": "Feed-in revenue today",
+            "unit": ""
+          }
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": [
+          "grid",
+          "OUT"
+        ],
+        "to": [
+          "bal",
+          "GRID"
+        ]
+      },
+      {
+        "from": [
+          "box",
+          "OUT"
+        ],
+        "to": [
+          "bal",
+          "LIMIT"
+        ]
+      },
+      {
+        "from": [
+          "cfg_bal",
+          "OUT"
+        ],
+        "to": [
+          "bal",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "bal",
+          "BUDGET"
+        ],
+        "to": [
+          "boiler",
+          "BUDGET"
+        ]
+      },
+      {
+        "from": [
+          "cfg_load",
+          "OUT"
+        ],
+        "to": [
+          "boiler",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "boiler",
+          "Q"
+        ],
+        "to": [
+          "q_boiler",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "boiler",
+          "REST"
+        ],
+        "to": [
+          "hp",
+          "BUDGET"
+        ]
+      },
+      {
+        "from": [
+          "cfg_load",
+          "OUT"
+        ],
+        "to": [
+          "hp",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "Q"
+        ],
+        "to": [
+          "q_hp",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "REST"
+        ],
+        "to": [
+          "plug",
+          "BUDGET"
+        ]
+      },
+      {
+        "from": [
+          "cfg_load",
+          "OUT"
+        ],
+        "to": [
+          "plug",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "plug",
+          "Q"
+        ],
+        "to": [
+          "q_plug",
+          "IN"
+        ]
+      },
+      {
+        "from": [
+          "boiler",
+          "P_ON"
+        ],
+        "to": [
+          "sum",
+          "IN1"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "P_ON"
+        ],
+        "to": [
+          "sum",
+          "IN2"
+        ]
+      },
+      {
+        "from": [
+          "plug",
+          "P_ON"
+        ],
+        "to": [
+          "sum",
+          "IN3"
+        ]
+      },
+      {
+        "from": [
+          "sum",
+          "OUT"
+        ],
+        "to": [
+          "bal",
+          "ALREADY"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "grid",
+          "OUT"
+        ],
+        "to": [
+          "cost",
+          "P"
+        ]
+      },
+      {
+        "from": [
+          "grid",
+          "OUT"
+        ],
+        "to": [
+          "feed",
+          "P"
+        ]
+      }
+    ]
+  }
+}

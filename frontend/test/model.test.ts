@@ -579,8 +579,9 @@ describe("wire lanes", () => {
       const blocks = sn.blocks.filter((b) => b.type !== "FRAME");
       const p = { ...emptyPlan("t", "t"), blocks, wires: sn.wires };
       const m = new PlanModel(p, cat);
-      const [v] = arrangeVariants(blocks, sn.wires, m);
       const moved = blocks.filter((b) => b.type !== "NOTE");
+      if (moved.length < 2) continue; // nothing to arrange (one block and its note)
+      const [v] = arrangeVariants(blocks, sn.wires, m);
       for (const b of moved) {
         const at = { ...b, ...v.pos.get(b.id)! };
         expect(Math.abs(at.x % RASTER), `${sn.id} ${b.id}`).toBe(0);

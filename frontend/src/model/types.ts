@@ -59,6 +59,9 @@ export interface CatalogEntry {
   stale?: string[];
   /** Settings block (CFG): the schema of every kind (see ``model/cfg.ts``). */
   schemas?: Record<string, CfgSchema>;
+  /** Block that reads a Settings block (CFG input): the kind it expects; its settings params
+   * (``meta.group``) override the CFG values. */
+  cfg?: string;
   /** Settings block: the kind this entry was derived for (``cfgEntry``). */
   cfgKind?: string;
   /** Python code block: ports come from ``params.ports`` per instance (see ``model/code-block.ts``). */

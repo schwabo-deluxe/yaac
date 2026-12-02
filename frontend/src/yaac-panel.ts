@@ -1896,7 +1896,7 @@ export class YaacPanel extends LitElement {
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .site=${siteOf(this.hass)}
+    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}

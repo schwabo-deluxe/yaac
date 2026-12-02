@@ -1,0 +1,39 @@
+{
+  "name": "Shelly Pro 3EM (HTTP RPC)",
+  "desc": "Total grid power of the Shelly Pro 3EM from its HTTP API every 5 s (untested)",
+  "i18n": {
+    "de": {
+      "name": "Shelly Pro 3EM (HTTP-RPC)",
+      "desc": "Gesamte Netzleistung des Shelly Pro 3EM alle 5 s über seine HTTP-API (ungetestet)",
+      "comments": {
+        "note": "Funktion: fragt den Shelly Pro 3EM alle 5 s (das kürzeste HTTP-Intervall) über seine HTTP-RPC-API ab und nimmt total_act_power aus der Antwort von EM.GetStatus: Gesamtwirkleistung in W, + Bezug / − Einspeisung. Für den Fall, dass Modbus aus ist; Modbus (die andere Vorlage) schafft alle 2 s. Noch nicht an einem Gerät getestet: Werte vor dem Einsatz mit der Shelly-App vergleichen.\nVerdrahten: url = http://<IP des Zählers>/rpc/EM.GetStatus?id=0; grid.VALUE geht an GRID einer Leistungsbilanz (OUT ist der Rohwert, OK falsch, solange der Zähler nicht antwortet).",
+        "grid": "Netzleistung (W) aus EM.GetStatus: total_act_power"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -170,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: polls the Shelly Pro 3EM over its HTTP RPC API every 5 s (the shortest HTTP interval) and takes total_act_power from the answer of EM.GetStatus: total active power in W, + import / − export. Use this when Modbus is off; Modbus (the other template) can poll every 2 s. Not yet tested on a device: check the values against the Shelly app before relying on them.\nWire: url = http://<IP of the meter>/rpc/EM.GetStatus?id=0; grid.VALUE goes to GRID of a Power balance block (OUT is the raw value, OK false while the meter does not answer)."
+    },
+    {
+      "id": "grid",
+      "type": "NET_HTTP_POLL",
+      "x": 0,
+      "y": 10,
+      "params": {
+        "url": "",
+        "path": "total_act_power",
+        "interval_s": 5.0
+      },
+      "comment": "Grid power (W) from EM.GetStatus: total_act_power"
+    }
+  ],
+  "wires": []
+}

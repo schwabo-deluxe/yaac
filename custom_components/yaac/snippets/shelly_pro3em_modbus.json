@@ -1,0 +1,142 @@
+{
+  "name": "Shelly Pro 3EM (Modbus)",
+  "desc": "Grid power per phase and energy counters of the Shelly Pro 3EM over Modbus TCP (untested)",
+  "i18n": {
+    "de": {
+      "name": "Shelly Pro 3EM (Modbus TCP)",
+      "desc": "Netzleistung je Phase und Energiezähler des Shelly Pro 3EM über Modbus TCP (ungetestet)",
+      "comments": {
+        "note": "Funktion: liest den Shelly Pro 3EM (Drehstromzähler) alle 2 s über Modbus TCP: Gesamt- und Phasenwirkleistung (W, + Bezug / − Einspeisung) und die Energiezähler (kWh). Input-Register, float32, die Adresse ist die Registernummer ohne die führende 3 (31013 → 1013). Noch nicht an einem Gerät getestet: Werte vor dem Einsatz mit der Shelly-App vergleichen. Wirken die Werte falsch, die Adresse um eins kleiner (1012) oder word_order big versuchen.\nVerdrahten: in jedem Baustein host (IP des Zählers) eintragen; Modbus in der Shelly-Weboberfläche (Einstellungen → Modbus) oder per RPC Modbus.SetConfig {\"config\": {\"enable\": true}} einschalten. p_total.OUT geht an GRID einer Leistungsbilanz.",
+        "p_total": "Gesamtwirkleistung (W), Register 31013: + Bezug, − Einspeisung",
+        "p_l1": "Wirkleistung Phase L1 (W), Register 31024",
+        "p_l2": "Wirkleistung Phase L2 (W), Register 31044",
+        "p_l3": "Wirkleistung Phase L3 (W), Register 31064",
+        "e_import": "Bezogene Energie gesamt (kWh), Register 31162 (Wh × 0,001)",
+        "e_export": "Eingespeiste Energie gesamt (kWh), Register 31164 (Wh × 0,001)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -230,
+      "params": {
+        "width": 560
+      },
+      "comment": "How it works: reads the Shelly Pro 3EM (three-phase meter) over Modbus TCP every 2 s: total and phase active power (W, + import / − export) and the energy counters (kWh). Input registers, float32, the address is the register number without the leading 3 (31013 → 1013). Not yet tested on a device: check the values against the Shelly app before relying on them. If the values look wrong, try the address one lower (1012) or word_order big.\nWire: set host (IP of the meter) in every block; enable Modbus in the Shelly web UI (Settings → Modbus) or with the RPC call Modbus.SetConfig {\"config\": {\"enable\": true}}. p_total.OUT goes to GRID of a Power balance block."
+    },
+    {
+      "id": "p_total",
+      "type": "NET_MODBUS_READ",
+      "x": 0,
+      "y": 10,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1013,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 2.0
+      },
+      "comment": "Total active power (W), register 31013: + import, − export"
+    },
+    {
+      "id": "p_l1",
+      "type": "NET_MODBUS_READ",
+      "x": 0,
+      "y": 130,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1024,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 2.0
+      },
+      "comment": "Active power phase L1 (W), register 31024"
+    },
+    {
+      "id": "p_l2",
+      "type": "NET_MODBUS_READ",
+      "x": 0,
+      "y": 250,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1044,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 2.0
+      },
+      "comment": "Active power phase L2 (W), register 31044"
+    },
+    {
+      "id": "p_l3",
+      "type": "NET_MODBUS_READ",
+      "x": 0,
+      "y": 370,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1064,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 2.0
+      },
+      "comment": "Active power phase L3 (W), register 31064"
+    },
+    {
+      "id": "e_import",
+      "type": "NET_MODBUS_READ",
+      "x": 260,
+      "y": 10,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1162,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 60.0,
+        "scale": 0.001
+      },
+      "comment": "Total energy imported (kWh), register 31162 (Wh × 0.001)"
+    },
+    {
+      "id": "e_export",
+      "type": "NET_MODBUS_READ",
+      "x": 260,
+      "y": 130,
+      "params": {
+        "host": "",
+        "port": 502,
+        "unit": 1,
+        "table": "input",
+        "address": 1164,
+        "count": 1,
+        "data_type": "float32",
+        "word_order": "little",
+        "interval_s": 60.0,
+        "scale": 0.001
+      },
+      "comment": "Total energy exported (kWh), register 31164 (Wh × 0.001)"
+    }
+  ],
+  "wires": []
+}

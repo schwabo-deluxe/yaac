@@ -9,6 +9,7 @@ from . import (  # noqa: F401
     color,
     compare,
     daytime,
+    energy,
     facade,
     inout,
     logic,

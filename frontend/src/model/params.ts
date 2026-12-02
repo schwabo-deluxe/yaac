@@ -49,6 +49,7 @@ function kindOf(key: string, def: Value, meta: ParamMeta): Pick<ParamField, "kin
   if (meta.kind === "json" || (def !== null && typeof def === "object")) return { kind: "json", type: "DATA" };
   if (typeof def === "boolean") return { kind: "bool", type: "BOOL" };
   if (typeof def === "number") return { kind: "number", type: "REAL" };
+  if (def === null && meta.kind === "bool") return { kind: "optional", type: "BOOL" };
   if (def === null) return { kind: "optional" };
   return { kind: "text" };
 }
@@ -72,7 +73,7 @@ export function paramFields(entry: CatalogEntry, params: Record<string, Value> =
     return {
       key,
       ...k,
-      type: k.kind === "optional" ? valueType : k.type,
+      type: k.kind === "optional" ? (k.type ?? valueType) : k.type,
       default: def,
       meta,
       desc: entry.port_desc[key] ?? meta.desc ?? "",

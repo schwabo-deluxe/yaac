@@ -9,7 +9,7 @@ import { fieldApplies, formatValue, paramFields, parseField, parseNumber, type P
 import { portLabel } from "../model/geometry";
 import { dataText, loadYaml } from "../model/data-text";
 import { isInstance } from "../model/block-types";
-import { N_INPUTS, type BlockData, type CatalogEntry, type ExposeMeta, type HandEntry, type Value } from "../model/types";
+import { N_INPUTS, type BlockData, type CatalogEntry, type CfgSchema, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
@@ -77,7 +77,7 @@ import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
 import "../widgets/yaac-facade-view";
-import { baseValue, CFG, cfgEntry, cfgGroups, deviation, groupDeviations, KIND, kindTitle, PRESET, presetTitle, schemaOf, type Deviation } from "../model/cfg";
+import { baseValue, CFG, cfgEntry, cfgGroups, consumerGroups, settingDefault, settingKeys, deviation, groupDeviations, KIND, kindTitle, PRESET, presetTitle, schemaOf, type Deviation } from "../model/cfg";
 import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowLabel, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
 type Ports = { in: EditPort[]; out: EditPort[] };
@@ -138,6 +138,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) codeCheck?: (params: Record<string, Value>) => Promise<{ errors: string[] }>;
   /** Home Assistant location (FACADE sun preview); null = unknown. */
   @property({ attribute: false }) site: { lat: number; lon: number } | null = null;
+  /** Block that reads a Settings block (``entry.cfg``): the schema of its kind (groups, defaults). */
+  @property({ attribute: false }) cfgSchema?: CfgSchema;
 
   @state() private code = "";
   @state() private ports: Ports = { in: [], out: [] };
@@ -346,9 +348,10 @@ export class YaacBlockDialog extends YaacDialogBase {
       return html`<select .value=${String(v)} @change=${text}>
         ${f.meta.options!.map((o) => html`<option value=${o} ?selected=${o === String(v)}>${o}</option>`)}</select>`;
     }
+    const fromCfg = this.entry.cfg && f.meta.group ? this.cfgPlaceholder(f) : null;
     if (f.kind === "optional" && f.type === "BOOL") {
       return html`<select .value=${String(v)} @change=${text}>
-        <option value="" ?selected=${v === ""}>${t("empty: hold last value")}</option>
+        <option value="" ?selected=${v === ""}>${fromCfg ?? t("empty: hold last value")}</option>
         <option value="false" ?selected=${v === "false"}>${t("0 (off)")}</option>
         <option value="true" ?selected=${v === "true"}>${t("1 (on)")}</option></select>`;
     }
@@ -379,8 +382,8 @@ export class YaacBlockDialog extends YaacDialogBase {
       const entity = String(this.raw.entity_id ?? "");
       return html`<yaac-combo .value=${String(v)} placeholder=${t("empty = state")} .options=${attributeNames(this.states, entity)} @change=${combo}></yaac-combo>`;
     }
-    const placeholder =
-      f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" || f.kind === "json" ? t("Default {value}", { value: formatValue(f.default) }) : "";
+    const placeholder = fromCfg ??
+      (f.kind === "optional" ? t("empty: hold last value") : f.kind === "number" || f.kind === "json" ? t("Default {value}", { value: formatValue(f.default) }) : "");
     if (f.kind === "json")
       return html`<textarea rows=${Math.min(10, Math.max(2, String(v).split("\n").length + 1))} spellcheck="false" class=${error ? "bad" : ""} .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder}
         ?disabled=${disabled} @input=${text}></textarea>`;
@@ -699,6 +702,29 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.raw = this.rawFrom({ [KIND]: kind });
   }
 
+  /** Placeholder of an empty settings param of a reading block: from CFG, else the schema default. */
+  private cfgPlaceholder(f: ParamField): string {
+    const def = settingDefault(this.cfgSchema, f.key);
+    if (def === undefined || def === null) return t("from CFG");
+    const value = typeof def === "boolean" ? (def ? t("1 (on)") : t("0 (off)")) : formatValue(def);
+    return t("from CFG / default: {value}", { value });
+  }
+
+  /** Settings params of a block that reads a Settings block: empty = the CFG value, else the default. */
+  private renderSettings(err: Map<string, string | undefined>) {
+    const byKey = new Map(this.fields.map((f) => [f.key, f]));
+    return html`<h3>${t("Settings (override)")}</h3>
+      <div class="help">${t("Empty fields take the value of the Settings block at CFG, else the default. A value set here wins.")}</div>
+      ${consumerGroups(this.entry, this.cfgSchema).map(({ title, keys }) => {
+        const set = keys.filter((k) => this.raw[k] !== "" && this.raw[k] !== undefined);
+        return html`<details class="grp cfg-group" ?open=${set.length > 0 || keys.some((k) => err.get(k))}>
+          <summary>${title || t("Settings")}${set.length ? html`<span class="dev-badge">${t("{n} changed", { n: set.length })}</span>` : nothing}
+            <span class="sum">${set.join(", ")}</span></summary>
+          ${keys.map((k) => byKey.get(k)).filter((f): f is ParamField => !!f).map((f) => this.renderField(f, err.get(f.key)))}
+        </details>`;
+      })}`;
+  }
+
   /** Settings block: kind, preset (if the kind has some), then one collapsible group per topic
    * with its deviations marked. */
   private renderCfg(err: Map<string, string | undefined>) {
@@ -764,7 +790,8 @@ export class YaacBlockDialog extends YaacDialogBase {
     const e = this.entry;
     const res = this.parsed();
     const err = new Map(res.map(({ f, r }) => [f.key, r.ok ? undefined : r.error]));
-    const params = this.fields.filter((f) => !f.input && fieldApplies(f, this.raw));
+    const settings = new Set(settingKeys(e));
+    const params = this.fields.filter((f) => !f.input && !settings.has(f.key) && fieldApplies(f, this.raw));
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
     const wired = this.wiredNow();
@@ -794,6 +821,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${e.type === CFG ? this.renderCfg(err) : nothing}
+          ${settings.size ? this.renderSettings(err) : nothing}
           ${mixSpec(e.type) ? this.renderMixer(err, mixSpec(e.type)!) : nothing}
           ${inputs.length && !mixSpec(e.type) ? html`<h3>${t("Constants at inputs")}</h3>${inputs.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === "SCALE" ? this.renderScale() : nothing}

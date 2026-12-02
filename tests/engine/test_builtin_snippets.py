@@ -51,6 +51,9 @@ def test_builtins_present() -> None:
             "light_motion_night",
             "light_sun_dim",
             "blind_auto",
+            "shelly_pro3em_modbus",
+            "shelly_pro3em_rpc",
+            "energy_surplus",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())

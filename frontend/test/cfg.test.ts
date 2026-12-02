@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
 import { localizeCatalog } from "../src/i18n";
 import { PACK, packEntry, packKeys } from "../src/model/bundle";
-import { baseValue, CFG, cfgEntry, cfgGroups, deviation, groupDeviations, kindTitle, migrateBlock, presetTitle, presetValues, schemaOf } from "../src/model/cfg";
+import { baseValue, CFG, cfgEntry, cfgGroups, consumerGroups, settingDefault, settingKeys, deviation, groupDeviations, kindTitle, migrateBlock, presetTitle, presetValues, schemaOf } from "../src/model/cfg";
 import { pasteCommand } from "../src/model/clipboard";
 import { entryOf } from "../src/model/code-block";
 import { subtitle } from "../src/model/geometry";
@@ -123,5 +123,29 @@ describe("bundle (PACK)", () => {
     const pack = cat.get(PACK)!;
     expect(packEntry(pack, { keys: "temp,,lux" }).labels).toEqual({ IN1: "temp", IN3: "lux" });
     expect(packEntry(pack, { keys: "" })).toBe(pack);
+  });
+});
+
+describe("blocks that read a Settings block (energy)", () => {
+  const load = cat.get("LOAD_SWITCH")!;
+  const bal = cat.get("POWER_BALANCE")!;
+  it("lists the settings params (meta.group) only for blocks with cfg", () => {
+    expect(load.cfg).toBe("load");
+    expect(settingKeys(load)).toEqual(["on_delay_s", "off_delay_s", "min_on_s", "min_off_s", "hyst_w", "measured"]);
+    expect(settingKeys(cat.get("ADD")!)).toEqual([]);
+  });
+  it("groups them in schema order with the schema's titles", () => {
+    const g = consumerGroups(bal, base.schemas!.power_balance);
+    expect(g.map((x) => x.group)).toEqual(["measure", "battery"]);
+    expect(g[0].title).toBe(base.schemas!.power_balance.texts.groups.measure);
+    expect(g[1].keys).toEqual(["bat_invert", "bat_share", "allow_discharge"]);
+    expect(consumerGroups(bal, undefined)).toHaveLength(1);
+  });
+  it("defaults come from the schema; empty settings are optional, bool ones a 3-way BOOL", () => {
+    expect(settingDefault(base.schemas!.load, "min_on_s")).toBe(300);
+    expect(settingDefault(base.schemas!.load, "nope")).toBeUndefined();
+    const f = new Map(paramFields(load).map((x) => [x.key, x]));
+    expect(f.get("measured")).toMatchObject({ kind: "optional", type: "BOOL", default: null });
+    expect(f.get("min_on_s")).toMatchObject({ kind: "optional", type: "REAL" });
   });
 });

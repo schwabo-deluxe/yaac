@@ -1392,6 +1392,102 @@
   "meta": {}
  },
  {
+  "type": "ENERGY_COUNTER",
+  "category": "energy",
+  "symbol": "kWh",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Integrates a power to kWh and, with a price, to costs; values of today and of the",
+  "title": "Energy and cost counter",
+  "desc": "Integrates the power P (W) to energy (kWh) and, with PRICE (ct/kWh), to costs (currency units = ct / 100): since the last reset (E, COST), since local midnight (E_DAY, COST_DAY) and for the previous day (E_PREV, COST_PREV; invalid until one day change has passed). The power and price of the last update hold until the next one; nothing is counted while P is invalid or EN is false, an invalid price counts energy without cost. `count`: both = signed sum, positive = only import (positive power), negative = only export (the amount of negative power). A rising RESET clears everything (the first value after a start is only the reference). Kept across a restart; time while HA was down is not counted. Updates every `step_s` and at midnight; unlike the HA helpers it also works in a backtest.",
+  "port_desc": {
+   "P": "Power (W); grid power: + import, − export",
+   "PRICE": "Price (ct/kWh); invalid = energy without cost",
+   "EN": "Count (false = pause)",
+   "RESET": "Rising edge clears all values",
+   "E": "Energy since the last reset (kWh)",
+   "COST": "Cost since the last reset (currency units)",
+   "E_DAY": "Energy since local midnight (kWh)",
+   "COST_DAY": "Cost since local midnight (currency units)",
+   "E_PREV": "Energy of the previous day (kWh)",
+   "COST_PREV": "Cost of the previous day (currency units)",
+   "count": "What counts: both (signed), positive (import only) or negative (export only, as a positive amount)",
+   "step_s": "Update interval of the outputs (s)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Energie- und Kostenzähler",
+    "desc": "Integriert die Leistung P (W) zur Energie (kWh) und mit PRICE (ct/kWh) zu Kosten (Währungseinheiten = ct / 100): seit dem letzten Zurücksetzen (E, COST), seit Mitternacht (E_DAY, COST_DAY) und für den Vortag (E_PREV, COST_PREV; ungültig, bis ein Tageswechsel vorbei ist). Leistung und Preis der letzten Aktualisierung gelten bis zur nächsten; bei ungültigem P oder EN falsch wird nichts gezählt, ein ungültiger Preis zählt Energie ohne Kosten. `count`: both = mit Vorzeichen, positive = nur Bezug (positive Leistung), negative = nur Einspeisung (Betrag der negativen Leistung). Ein steigendes RESET löscht alles (der erste Wert nach einem Start ist nur die Referenz). Bleibt über einen Neustart erhalten; die Zeit, in der HA aus war, zählt nicht. Aktualisiert alle `step_s` und um Mitternacht; anders als die HA-Helfer funktioniert er auch im Backtest.",
+    "port_desc": {
+     "P": "Leistung (W); Netzleistung: + Bezug, − Einspeisung",
+     "PRICE": "Preis (ct/kWh); ungültig = Energie ohne Kosten",
+     "EN": "Zählen (falsch = Pause)",
+     "RESET": "Steigende Flanke löscht alle Werte",
+     "E": "Energie seit dem letzten Zurücksetzen (kWh)",
+     "COST": "Kosten seit dem letzten Zurücksetzen (Währungseinheiten)",
+     "E_DAY": "Energie seit Mitternacht (kWh)",
+     "COST_DAY": "Kosten seit Mitternacht (Währungseinheiten)",
+     "E_PREV": "Energie des Vortags (kWh)",
+     "COST_PREV": "Kosten des Vortags (Währungseinheiten)",
+     "count": "Was zählt: both (mit Vorzeichen), positive (nur Bezug) oder negative (nur Einspeisung, als positiver Betrag)",
+     "step_s": "Aktualisierungsintervall der Ausgänge (s)"
+    }
+   }
+  },
+  "inputs": {
+   "P": "REAL",
+   "PRICE": "REAL",
+   "EN": "BOOL",
+   "RESET": "BOOL"
+  },
+  "outputs": {
+   "E": "REAL",
+   "COST": "REAL",
+   "E_DAY": "REAL",
+   "COST_DAY": "REAL",
+   "E_PREV": "REAL",
+   "COST_PREV": "REAL"
+  },
+  "params": {
+   "count": "both",
+   "step_s": 60.0
+  },
+  "input_defaults": {
+   "PRICE": 0.0,
+   "EN": true,
+   "RESET": false
+  },
+  "meta": {
+   "P": {
+    "unit": "W"
+   },
+   "PRICE": {
+    "unit": "ct/kWh"
+   },
+   "E": {
+    "unit": "kWh"
+   },
+   "E_DAY": {
+    "unit": "kWh"
+   },
+   "E_PREV": {
+    "unit": "kWh"
+   },
+   "count": {
+    "options": [
+     "both",
+     "positive",
+     "negative"
+    ]
+   },
+   "step_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "update interval while moving, empty = automatic"
+   }
+  }
+ },
+ {
   "type": "EQ",
   "category": "compare",
   "symbol": "=",
@@ -2169,6 +2265,140 @@
   "params": {},
   "input_defaults": {},
   "meta": {}
+ },
+ {
+  "type": "LOAD_SWITCH",
+  "category": "energy",
+  "symbol": "LOAD",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "One switchable load of a priority chain: on when the budget covers it (on delay,",
+  "title": "Load (surplus switch)",
+  "desc": "Switches one load of a priority chain by the budget: on when BUDGET covers P for `on_delay_s`, off when it is short by more than `hyst_w` for `off_delay_s`, with minimum on and off times. REST = BUDGET − P_ON goes to the BUDGET of the next (lower-priority) load, so the order of the chain is the priority: a higher load that needs the power takes it, the lower ones shed after their delays. BUDGET includes what the chain draws now (Power balance adds it back via ALREADY), so a running load does not switch itself off. EN false switches off at once (thermostat, tank full, time window); FORCE switches on regardless of the budget (cheap price, manual) but waits for the minimum off time. With `measured` the measured power P_ACT counts for REST and P_ON while on. An invalid BUDGET counts as 0 W: the load sheds after its delays and REST is invalid; a missing value never switches a load on. Settings come from a Settings block of kind Load at CFG (one for the whole chain); a value set here wins.",
+  "port_desc": {
+   "on_delay_s": "The budget must cover the load this long before it switches on (s)",
+   "off_delay_s": "The budget must be short this long before the load switches off (s)",
+   "min_on_s": "Minimum on time (s); EN false still switches off at once",
+   "min_off_s": "Minimum off time (s), also for FORCE",
+   "hyst_w": "Shortfall tolerated while on (W)",
+   "measured": "Use the measured power P_ACT for REST and P_ON while on",
+   "BUDGET": "Power available for this and all lower loads (W), from Power balance or the REST of the load before",
+   "P": "Nominal power of the load (W)",
+   "P_ACT": "Measured power of the load (W), used only with the setting measured",
+   "EN": "The load may run (thermostat, time window, tank not full); false = off at once",
+   "FORCE": "On regardless of the budget (cheap price, manual, comfort); minimum off time still applies",
+   "CFG": "Settings (Settings block of kind Load); a value set on this block wins",
+   "Q": "Switch the load on",
+   "REST": "Budget for the next load (W): BUDGET − P_ON, while waiting to switch on BUDGET − P (the load reserves its power, so lower loads do not take it); may be negative",
+   "P_ON": "Power this load draws by the plan (W): P (or P_ACT with measured) while on, else 0; sum them into ALREADY of Power balance"
+  },
+  "i18n": {
+   "de": {
+    "title": "Verbraucher (Überschuss-Schalter)",
+    "desc": "Schaltet einen Verbraucher einer Prioritätskette nach dem Budget: ein, wenn BUDGET die Leistung P `on_delay_s` lang deckt, aus, wenn mehr als `hyst_w` fehlen, `off_delay_s` lang, mit Mindestein- und Mindestauszeit. REST = BUDGET − P_ON geht an BUDGET des nächsten (niedriger priorisierten) Verbrauchers, die Reihenfolge der Kette ist also die Priorität: ein höherer Verbraucher, der die Leistung braucht, nimmt sie, die niedrigeren schalten nach ihren Verzögerungen ab. BUDGET enthält, was die Kette gerade zieht (die Leistungsbilanz rechnet es über ALREADY zurück), ein laufender Verbraucher schaltet sich also nicht selbst ab. EN falsch schaltet sofort aus (Thermostat, Speicher voll, Zeitfenster); FORCE schaltet unabhängig vom Budget ein (günstiger Preis, Hand), wartet aber die Mindestauszeit ab. Mit `measured` zählt im Ein-Zustand die gemessene Leistung P_ACT für REST und P_ON. Ein ungültiges BUDGET zählt als 0 W: der Verbraucher schaltet nach seinen Verzögerungen ab, REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Einstellungen kommen von einem Einstellungs-Baustein der Art Verbraucher an CFG (einer für die ganze Kette); ein hier gesetzter Wert gewinnt.",
+    "port_desc": {
+     "on_delay_s": "Das Budget muss den Verbraucher so lange decken, bevor er einschaltet (s)",
+     "off_delay_s": "Das Budget muss so lange zu knapp sein, bevor der Verbraucher ausschaltet (s)",
+     "min_on_s": "Mindest-Einschaltdauer (s); EN false schaltet trotzdem sofort aus",
+     "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
+     "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
+     "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
+     "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W), von der Leistungsbilanz oder REST des Verbrauchers davor",
+     "P": "Nennleistung des Verbrauchers (W)",
+     "P_ACT": "Gemessene Leistung des Verbrauchers (W), nur mit der Einstellung measured",
+     "EN": "Verbraucher darf laufen (Thermostat, Zeitfenster, Speicher nicht voll); falsch = sofort aus",
+     "FORCE": "Ein unabhängig vom Budget (günstiger Preis, Hand, Komfort); die Mindestauszeit gilt weiter",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Verbraucher); ein an diesem Baustein gesetzter Wert gewinnt",
+     "Q": "Verbraucher einschalten",
+     "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON, während er auf das Einschalten wartet BUDGET − P (der Verbraucher reserviert seine Leistung, niedrigere nehmen sie nicht); kann negativ sein",
+     "P_ON": "Leistung dieses Verbrauchers laut Plan (W): P (oder P_ACT mit measured) wenn ein, sonst 0; summiert an ALREADY der Leistungsbilanz"
+    }
+   }
+  },
+  "inputs": {
+   "BUDGET": "REAL",
+   "P": "REAL",
+   "P_ACT": "REAL",
+   "EN": "BOOL",
+   "FORCE": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "REST": "REAL",
+   "P_ON": "REAL"
+  },
+  "params": {
+   "on_delay_s": null,
+   "off_delay_s": null,
+   "min_on_s": null,
+   "min_off_s": null,
+   "hyst_w": null,
+   "measured": null
+  },
+  "input_defaults": {
+   "P": 1000.0,
+   "P_ACT": 0.0,
+   "EN": true,
+   "FORCE": false
+  },
+  "meta": {
+   "BUDGET": {
+    "unit": "W"
+   },
+   "P": {
+    "unit": "W"
+   },
+   "P_ACT": {
+    "unit": "W"
+   },
+   "REST": {
+    "unit": "W"
+   },
+   "P_ON": {
+    "unit": "W"
+   },
+   "on_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "off_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "min_on_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 86400
+   },
+   "min_off_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 86400
+   },
+   "hyst_w": {
+    "group": "timing",
+    "unit": "W",
+    "min": 0,
+    "max": 10000
+   },
+   "measured": {
+    "group": "timing",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "load"
  },
  {
   "type": "LOG10",
@@ -4393,6 +4623,178 @@
   "params": {},
   "input_defaults": {},
   "meta": {}
+ },
+ {
+  "type": "POWER_BALANCE",
+  "category": "energy",
+  "symbol": "±W",
+  "color": "#c0ca33",
+  "retain": false,
+  "doc": "PV surplus from the grid meter, plus what the controlled loads draw now, as the budget",
+  "title": "Power balance",
+  "desc": "PV surplus and budget for a chain of surplus loads, from the grid meter (e.g. the total power of a Shelly Pro 3EM). Sign convention: grid power + = import, − = export; battery + = charging, − = discharging (inverting is a setting, `invert` / `bat_invert`). RAW = export + ALREADY (what the controlled loads draw now, so switching them does not change the balance) + the counted share of the battery charging power − discharging power (unless allowed) − RESERVE. SURPLUS is its moving average over `avg_s` (the sum is averaged, so a load switching on raises ALREADY at once and GRID a moment later without a dip). BUDGET = max(SURPLUS, 0) + IMPORT_MAX, where IMPORT_MAX is capped at LIMIT_W while the §14a signal LIMIT is on (only the grid power of the controlled loads counts; household demand is not limited). Wire BUDGET to the first Load (surplus switch) of the chain and the sum of all P_ON back to ALREADY with a delayed wire, or a meter per load. GRID invalid or unchanged for `stale_s`: VALID false, SURPLUS, RAW and BUDGET invalid (loads shed after their delays). Settings come from a Settings block of kind Power balance at CFG; a value set here wins.",
+  "port_desc": {
+   "avg_s": "Moving-average window (s) over the surplus; 0 = none",
+   "invert": "The meter counts export positive (current transformer the other way round)",
+   "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
+   "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
+   "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+   "bat_invert": "The battery sensor counts discharging positive",
+   "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
+   "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
+   "GRID": "Grid power (W): + import, − export (the meter's total power)",
+   "ALREADY": "Power the controlled loads draw now (W): the sum of their P_ON (delayed wire) or of their meters",
+   "BAT": "Battery power (W): + charging, − discharging; unwired = no battery",
+   "RESERVE": "Power kept free (W): stays as export or for the battery",
+   "IMPORT_MAX": "Grid import the loads may use on top of the surplus (W), e.g. while the price is cheap; 0 = surplus only",
+   "LIMIT": "§14a signal active (control box contact): the import part is capped at LIMIT_W",
+   "LIMIT_W": "Grid power allowed for the controlled loads while LIMIT is on (W)",
+   "CFG": "Settings (Settings block of kind Power balance); a value set on this block wins",
+   "SURPLUS": "Smoothed surplus (W), may be negative",
+   "RAW": "Surplus without smoothing (W)",
+   "BUDGET": "Power available for the load chain (W, ≥ 0): surplus plus allowed import",
+   "EXPORT": "Feeding in: on at the threshold thresh_w, off at 0",
+   "IMPORT": "Drawing from the grid: on at the threshold thresh_w, off at 0",
+   "VALID": "GRID is valid (not missing, not stale)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Leistungsbilanz",
+    "desc": "PV-Überschuss und Budget für eine Kette von Überschuss-Verbrauchern, aus dem Netzzähler (z. B. Gesamtleistung eines Shelly Pro 3EM). Vorzeichen: Netzleistung + = Bezug, − = Einspeisung; Batterie + = Laden, − = Entladen (umdrehen per Einstellung `invert` / `bat_invert`). RAW = Einspeisung + ALREADY (was die gesteuerten Verbraucher gerade ziehen, damit ihr Schalten die Bilanz nicht ändert) + der angerechnete Teil der Ladeleistung − Entladeleistung (sofern nicht erlaubt) − RESERVE. SURPLUS ist der gleitende Mittelwert über `avg_s` (gemittelt wird die Summe: schaltet ein Verbraucher ein, steigt ALREADY sofort und GRID kurz danach, ohne Einbruch). BUDGET = max(SURPLUS, 0) + IMPORT_MAX; IMPORT_MAX ist bei aktivem §14a-Signal LIMIT auf LIMIT_W begrenzt (nur die Netzleistung der gesteuerten Verbraucher zählt, der Haushalt wird nicht begrenzt). BUDGET an den ersten Verbraucher (Überschuss-Schalter) der Kette, die Summe aller P_ON mit verzögertem Draht zurück an ALREADY, oder je Verbraucher ein Zähler. GRID ungültig oder `stale_s` lang unverändert: VALID falsch, SURPLUS, RAW und BUDGET ungültig (Verbraucher schalten nach ihren Verzögerungen ab). Einstellungen kommen von einem Einstellungs-Baustein der Art Leistungsbilanz an CFG; ein hier gesetzter Wert gewinnt.",
+    "port_desc": {
+     "avg_s": "Fenster des gleitenden Mittels (s) über den Überschuss; 0 = keins",
+     "invert": "Der Zähler zählt Einspeisung positiv (Stromwandler andersherum)",
+     "round_w": "Ausgänge auf diese Stufe gerundet (W): weniger Neuberechnungen dahinter",
+     "thresh_w": "EXPORT/IMPORT ein ab ± dieser Leistung (W), aus wieder bei 0 (Hysterese)",
+     "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
+     "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
+     "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
+     "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
+     "GRID": "Netzleistung (W): + Bezug, − Einspeisung (Gesamtleistung des Zählers)",
+     "ALREADY": "Leistung, die die gesteuerten Verbraucher gerade ziehen (W): Summe ihrer P_ON (verzögerter Draht) oder ihrer Zähler",
+     "BAT": "Batterieleistung (W): + Laden, − Entladen; unverdrahtet = keine Batterie",
+     "RESERVE": "Freigehaltene Leistung (W): bleibt Einspeisung oder für die Batterie",
+     "IMPORT_MAX": "Netzbezug, den die Verbraucher zusätzlich zum Überschuss nutzen dürfen (W), z. B. bei günstigem Preis; 0 = nur Überschuss",
+     "LIMIT": "§14a-Signal aktiv (Kontakt der Steuerbox): der Bezugsanteil ist auf LIMIT_W begrenzt",
+     "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W)",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Leistungsbilanz); ein an diesem Baustein gesetzter Wert gewinnt",
+     "SURPLUS": "Geglätteter Überschuss (W), kann negativ sein",
+     "RAW": "Überschuss ohne Glättung (W)",
+     "BUDGET": "Verfügbare Leistung für die Verbraucherkette (W, ≥ 0): Überschuss plus erlaubter Bezug",
+     "EXPORT": "Einspeisung: ein ab der Schwelle thresh_w, aus bei 0",
+     "IMPORT": "Netzbezug: ein ab der Schwelle thresh_w, aus bei 0",
+     "VALID": "GRID ist gültig (nicht fehlend, nicht eingefroren)"
+    }
+   }
+  },
+  "inputs": {
+   "GRID": "REAL",
+   "ALREADY": "REAL",
+   "BAT": "REAL",
+   "RESERVE": "REAL",
+   "IMPORT_MAX": "REAL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "SURPLUS": "REAL",
+   "RAW": "REAL",
+   "BUDGET": "REAL",
+   "EXPORT": "BOOL",
+   "IMPORT": "BOOL",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "avg_s": null,
+   "invert": null,
+   "round_w": null,
+   "thresh_w": null,
+   "stale_s": null,
+   "bat_invert": null,
+   "bat_share": null,
+   "allow_discharge": null
+  },
+  "input_defaults": {
+   "LIMIT_W": 4200.0
+  },
+  "meta": {
+   "GRID": {
+    "unit": "W"
+   },
+   "ALREADY": {
+    "unit": "W"
+   },
+   "BAT": {
+    "unit": "W"
+   },
+   "RESERVE": {
+    "unit": "W"
+   },
+   "IMPORT_MAX": {
+    "unit": "W"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "SURPLUS": {
+    "unit": "W"
+   },
+   "RAW": {
+    "unit": "W"
+   },
+   "BUDGET": {
+    "unit": "W"
+   },
+   "avg_s": {
+    "group": "measure",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "invert": {
+    "group": "measure",
+    "kind": "bool"
+   },
+   "round_w": {
+    "group": "measure",
+    "unit": "W",
+    "min": 0,
+    "max": 1000
+   },
+   "thresh_w": {
+    "group": "measure",
+    "unit": "W",
+    "min": 0,
+    "max": 5000
+   },
+   "stale_s": {
+    "group": "measure",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "bat_invert": {
+    "group": "battery",
+    "kind": "bool"
+   },
+   "bat_share": {
+    "group": "battery",
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "allow_discharge": {
+    "group": "battery",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "power_balance"
  },
  {
   "type": "PT1",

@@ -53,6 +53,7 @@ export const DE: Record<string, string> = {
   "Constant {port}: empty = default, Enter applies, Esc cancels": "Konstante {port}: leer = Standardwert, Enter übernimmt, Esc bricht ab",
   "Constants at inputs": "Konstanten an Eingängen",
   "Control": "Regler",
+  "Energy": "Energie",
   "Controllable in HA": "In HA bedienbar",
   "Conversion": "Umwandlung",
   "Copy created – save to create it": "Kopie erstellt – zum Anlegen speichern",
@@ -806,6 +807,11 @@ export const DE: Record<string, string> = {
   "Settings": "Einstellungen",
   "Preset": "Vorlage",
   "Unknown kind {kind}": "Unbekannte Art {kind}",
+  "Settings (override)": "Einstellungen (Übersteuerung)",
+  "Empty fields take the value of the Settings block at CFG, else the default. A value set here wins.":
+    "Leere Felder nehmen den Wert des Einstellungs-Bausteins an CFG, sonst den Standard. Ein hier gesetzter Wert gewinnt.",
+  "from CFG": "aus CFG",
+  "from CFG / default: {value}": "aus CFG / Standard: {value}",
   "Empty fields use the value shown in grey: the preset's, else the default. Only deviations are stored; a value set on the reading block (a blind's override input, an energy block's own setting) wins over these settings.":
     "Leere Felder nehmen den grau angezeigten Wert: den der Vorlage, sonst den Standard. Gespeichert werden nur Abweichungen; ein am lesenden Baustein gesetzter Wert (der Eingang override einer Jalousie, eine eigene Einstellung eines Energie-Bausteins) gewinnt gegen diese Einstellungen.",
   "auto": "auto",

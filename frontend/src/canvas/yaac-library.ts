@@ -22,6 +22,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   math_adv: "Advanced math",
   analog: "Analog",
   control: "Control",
+  energy: "Energy",
   note: "Notes",
   select: "Selection",
   convert: "Conversion",

@@ -507,6 +507,18 @@ Generated from the block registry (`custom_components/yaac/blocks`). Inputs show
 | --- | --- | --- | --- | --- |
 | `PID` | `SP` REAL, `PV` REAL, `KP` REAL=1.0, `TI` REAL=0.0, `TD` REAL=0.0, `OUT_MIN` REAL=0.0, `OUT_MAX` REAL=100.0, `MAN` BOOL, `MAN_VAL` REAL | `OUT` REAL | `reverse`=false, `cycle_s`=1.0 | PID controller: Controls the process value PV to the setpoint SP. With anti-windup, bumpless manual/auto switching and derivative on PV only. |
 
+### Energy
+
+Sign convention: grid power `GRID` + = import, − = export (W). Settings params (`null` = from the Settings block at `CFG`, else the default) belong to the kind in brackets; set them on the block only to deviate from the `CFG` block.
+
+| Type | Inputs | Outputs | Params (default) | Meaning |
+| --- | --- | --- | --- | --- |
+| `POWER_BALANCE` | `GRID` REAL, `ALREADY` REAL, `BAT` REAL, `RESERVE` REAL, `IMPORT_MAX` REAL, `LIMIT` BOOL, `LIMIT_W` REAL=4200.0, `CFG` DATA | `SURPLUS` REAL, `RAW` REAL, `BUDGET` REAL, `EXPORT` BOOL, `IMPORT` BOOL, `VALID` BOOL | kind power_balance: `avg_s` (60), `invert` (false), `round_w` (10), `thresh_w` (50), `stale_s` (0 = off), `bat_invert` (false), `bat_share` (0 %), `allow_discharge` (false) | Power balance: RAW = −GRID (export) + ALREADY (power the controlled loads draw now) + `bat_share` of the battery charging power − discharging power (unless `allow_discharge`) − RESERVE; SURPLUS = its time-weighted mean over `avg_s`. BUDGET = max(SURPLUS, 0) + IMPORT_MAX (allowed grid share; capped at LIMIT_W while LIMIT, §14a). EXPORT/IMPORT with hysteresis `thresh_w`. GRID invalid or unchanged for `stale_s` → outputs invalid, VALID false. |
+| `LOAD_SWITCH` | `BUDGET` REAL, `P` REAL=1000.0, `P_ACT` REAL=0.0, `EN` BOOL=true, `FORCE` BOOL=false, `CFG` DATA | `Q` BOOL, `REST` REAL, `P_ON` REAL | kind load: `on_delay_s` (60), `off_delay_s` (60), `min_on_s` (300), `min_off_s` (300), `hyst_w` (100), `measured` (false) | Load switch: Q on when BUDGET ≥ P for `on_delay_s` (after `min_off_s`), off when BUDGET < −`hyst_w` for `off_delay_s` (after `min_on_s`). P_ON = P (or P_ACT with `measured`) while on. REST = BUDGET − P_ON, while waiting to switch on BUDGET − P. EN false = off at once; FORCE = on (min_off still holds). Retains its state. |
+| `ENERGY_COUNTER` | `P` REAL, `PRICE` REAL=0.0, `EN` BOOL=true, `RESET` BOOL=false | `E` REAL, `COST` REAL, `E_DAY` REAL, `COST_DAY` REAL, `E_PREV` REAL, `COST_PREV` REAL | `count`="both" (both/positive/negative), `step_s`=60.0 | Energy counter: integrates P (W) to kWh and P × PRICE (ct/kWh) to € (COST in €), total, today and the previous day (local midnight). Invalid P or EN false = gap; invalid PRICE counts energy only. RESET rising edge clears. Retains its state. |
+
+**Energy chain (PV surplus, load priority):** `IN_REAL` grid meter → `POWER_BALANCE.GRID`; `BUDGET` → first `LOAD_SWITCH.BUDGET`, its `REST` → the next load's `BUDGET` (highest priority first, no extra priority block). Sum the loads' `P_ON` (`ADD`) and wire it back to `POWER_BALANCE.ALREADY` with `"delay": true` (feedback loop), or use a power meter per load there (no delay needed). One `CFG` kind `power_balance` for the balance, one `CFG` kind `load` shared by all loads; per-load deviations as params on the load. Each `Q` → `OUT_BOOL`. Template: `builtin_energy_surplus`; meters: `builtin_shelly_pro3em_modbus` / `builtin_shelly_pro3em_rpc` (untested).
+
 ### Random
 
 | Type | Inputs | Outputs | Params (default) | Meaning |
