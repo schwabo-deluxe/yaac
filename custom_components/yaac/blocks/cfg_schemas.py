@@ -261,6 +261,25 @@ LOAD = register_schema(
     )
 )
 
+# --- PRICE_WINDOW (cheapest hours) ------------------------------------------------------------
+
+PRICE_WINDOW = register_schema(
+    Schema(
+        "price_window",
+        ("window", "selection"),
+        {
+            "from": Field("window", ""),
+            "until": Field("window", ""),
+            "slot_min": Field("selection", 60.0, "min", 15, 60),
+            "contiguous": Field("selection", False),
+            "max_price": Field("selection", None, "ct/kWh"),
+            "free_below": Field("selection", None, "ct/kWh"),
+            "ensure": Field("selection", True),
+        },
+    )
+)
+
+
 # --- device models and device blocks (own module) --------------------------------------------
 
 from . import cfg_devices  # noqa: E402, F401

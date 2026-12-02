@@ -910,6 +910,7 @@
      "blind",
      "power_balance",
      "load",
+     "price_window",
      "building",
      "heat_pump",
      "ev_charger",
@@ -1479,6 +1480,86 @@
        "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
        "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
        "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen"
+      }
+     }
+    }
+   },
+   "price_window": {
+    "groups": [
+     "window",
+     "selection"
+    ],
+    "fields": {
+     "from": {
+      "default": "",
+      "group": "window"
+     },
+     "until": {
+      "default": "",
+      "group": "window"
+     },
+     "slot_min": {
+      "default": 60.0,
+      "group": "selection",
+      "unit": "min",
+      "min": 15,
+      "max": 60
+     },
+     "contiguous": {
+      "default": false,
+      "group": "selection"
+     },
+     "max_price": {
+      "default": null,
+      "group": "selection",
+      "unit": "ct/kWh"
+     },
+     "free_below": {
+      "default": null,
+      "group": "selection",
+      "unit": "ct/kWh"
+     },
+     "ensure": {
+      "default": true,
+      "group": "selection"
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "Cheapest hours",
+     "text": "Window and selection of the cheapest-hours block (PRICE_WINDOW).",
+     "groups": {
+      "window": "Window",
+      "selection": "Selection"
+     },
+     "presets": {},
+     "fields": {
+      "from": "Window start (HH:MM); empty = midnight",
+      "until": "Window end (HH:MM); empty or equal to from = 24 h; before from = over midnight",
+      "slot_min": "Chunk length (min): 15, 30 or 60",
+      "contiguous": "Run in one block of consecutive chunks",
+      "max_price": "Never run in chunks above this price (ct/kWh); empty = no limit",
+      "free_below": "Also run whenever the price is at or below this (ct/kWh); empty = off",
+      "ensure": "Use chunks without a known price so the run time is reached"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Günstigste Stunden",
+      "text": "Fenster und Auswahl des Bausteins Günstigste Stunden (PRICE_WINDOW).",
+      "groups": {
+       "window": "Fenster",
+       "selection": "Auswahl"
+      },
+      "presets": {},
+      "fields": {
+       "from": "Fensterbeginn (HH:MM); leer = Mitternacht",
+       "until": "Fensterende (HH:MM); leer oder gleich from = 24 h; vor from = über Mitternacht",
+       "slot_min": "Abschnittslänge (min): 15, 30 oder 60",
+       "contiguous": "In einem Block aufeinanderfolgender Abschnitte laufen",
+       "max_price": "Nie in Abschnitten über diesem Preis laufen (ct/kWh); leer = keine Grenze",
+       "free_below": "Zusätzlich laufen, solange der Preis höchstens so hoch ist (ct/kWh); leer = aus",
+       "ensure": "Abschnitte ohne bekannten Preis nutzen, damit die Laufzeit erreicht wird"
       }
      }
     }
@@ -7412,6 +7493,138 @@
     "desc": "fetch interval, on the clock"
    }
   }
+ },
+ {
+  "type": "PRICE_WINDOW",
+  "category": "energy",
+  "symbol": "€↓",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Runs a load for ``DURATION`` hours in the cheapest chunks of a daily window.",
+  "title": "Cheapest hours",
+  "desc": "Switches a load on for DURATION hours in the cheapest chunks of a daily window (e.g. dishwasher, pool pump, a heating rod). SERIES: price series from PRICES. The period is the window (`from`-`until`, local time; both empty = the calendar day, `until` before `from` = over midnight) that contains now; outside it ACTIVE is false and PLAN/START describe the next period. Time already run in the period counts, the rest goes to the cheapest remaining chunks (`slot_min` 15/30/60 min, at least the series step). `contiguous`: one run of consecutive chunks with the lowest mean, kept once started. `max_price`: chunks above it are not used; chunks without a price (tomorrow not known yet) only with `ensure`, ranked after known ones and as late as possible, so the load still runs. `free_below`: also active whenever the price is at or below it. Settings from a Settings block (kind price_window) at CFG, a value set on the block wins. Retains the time run in the period.",
+  "port_desc": {
+   "from": "Window start (HH:MM); empty = midnight",
+   "until": "Window end (HH:MM); empty or equal to from = 24 h",
+   "slot_min": "Chunk length (min): 15, 30 or 60",
+   "contiguous": "Run in one block of consecutive chunks",
+   "max_price": "Never run in chunks above this price (ct/kWh); empty = no limit",
+   "free_below": "Also run whenever the price is at or below this (ct/kWh); empty = off",
+   "ensure": "Use chunks without a known price so the run time is reached",
+   "SERIES": "Price series {t0, step, v} (ct/kWh), e.g. PRICES.SERIES",
+   "DURATION": "Run time wanted per period (h)",
+   "EN": "Enable (false = never active)",
+   "CFG": "Settings (Settings block, kind price_window)",
+   "ACTIVE": "Run the load now",
+   "RANK": "Rank of the current chunk by price among the rest of the period (1 = cheapest)",
+   "PRICE": "Mean price of the current chunk (ct/kWh)",
+   "START": "Start of the next or current selected chunk (local time as decimal hour, 13.5 = 13:30)",
+   "REMAIN": "Run time still needed in this period (h)",
+   "PLAN": "Chunks of the rest of the period as {t0, step, p (prices), sel (selected), now}",
+   "VALID": "The current chunk has a price"
+  },
+  "i18n": {
+   "de": {
+    "title": "Günstigste Stunden",
+    "desc": "Schaltet eine Last für DURATION Stunden in den günstigsten Abschnitten eines täglichen Fensters ein (z. B. Spülmaschine, Poolpumpe, Heizstab). SERIES: Preisreihe von PRICES. Die Periode ist das Fenster (`from`-`until`, Ortszeit; beide leer = Kalendertag, `until` vor `from` = über Mitternacht), in dem jetzt liegt; außerhalb ist ACTIVE false und PLAN/START beschreiben die nächste Periode. Bereits gelaufene Zeit der Periode zählt, der Rest geht in die günstigsten verbleibenden Abschnitte (`slot_min` 15/30/60 min, mindestens die Schrittweite der Reihe). `contiguous`: ein Lauf aufeinanderfolgender Abschnitte mit dem niedrigsten Mittel, einmal gestartet wird er beibehalten. `max_price`: Abschnitte darüber werden nicht genutzt; Abschnitte ohne Preis (morgen noch unbekannt) nur mit `ensure`, nach den bekannten und so spät wie möglich, damit die Last trotzdem läuft. `free_below`: zusätzlich aktiv, solange der Preis höchstens so hoch ist. Einstellungen von einem Einstellungsbaustein (Art price_window) an CFG, ein am Baustein gesetzter Wert gewinnt. Behält die gelaufene Zeit der Periode.",
+    "port_desc": {
+     "from": "Fensterbeginn (HH:MM); leer = Mitternacht",
+     "until": "Fensterende (HH:MM); leer oder gleich from = 24 h",
+     "slot_min": "Abschnittslänge (min): 15, 30 oder 60",
+     "contiguous": "In einem Block aufeinanderfolgender Abschnitte laufen",
+     "max_price": "Nie in Abschnitten über diesem Preis laufen (ct/kWh); leer = keine Grenze",
+     "free_below": "Zusätzlich laufen, solange der Preis höchstens so hoch ist (ct/kWh); leer = aus",
+     "ensure": "Abschnitte ohne bekannten Preis nutzen, damit die Laufzeit erreicht wird",
+     "SERIES": "Preisreihe {t0, step, v} (ct/kWh), z. B. PRICES.SERIES",
+     "DURATION": "Gewünschte Laufzeit pro Periode (h)",
+     "EN": "Freigabe (false = nie aktiv)",
+     "CFG": "Einstellungen (Einstellungsbaustein, Art price_window)",
+     "ACTIVE": "Last jetzt laufen lassen",
+     "RANK": "Rang des aktuellen Abschnitts nach Preis im Rest der Periode (1 = günstigster)",
+     "PRICE": "Mittlerer Preis des aktuellen Abschnitts (ct/kWh)",
+     "START": "Beginn des nächsten oder aktuellen gewählten Abschnitts (Ortszeit als Dezimalstunde, 13,5 = 13:30)",
+     "REMAIN": "In dieser Periode noch nötige Laufzeit (h)",
+     "PLAN": "Abschnitte des Rests der Periode als {t0, step, p (Preise), sel (gewählt), now}",
+     "VALID": "Der aktuelle Abschnitt hat einen Preis"
+    }
+   }
+  },
+  "inputs": {
+   "SERIES": "DATA",
+   "DURATION": "REAL",
+   "EN": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "ACTIVE": "BOOL",
+   "RANK": "REAL",
+   "PRICE": "REAL",
+   "START": "REAL",
+   "REMAIN": "REAL",
+   "PLAN": "DATA",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "from": null,
+   "until": null,
+   "slot_min": null,
+   "contiguous": null,
+   "max_price": null,
+   "free_below": null,
+   "ensure": null
+  },
+  "input_defaults": {
+   "DURATION": 2.0,
+   "EN": true
+  },
+  "meta": {
+   "DURATION": {
+    "unit": "h"
+   },
+   "PRICE": {
+    "unit": "ct/kWh"
+   },
+   "START": {
+    "unit": "h"
+   },
+   "REMAIN": {
+    "unit": "h"
+   },
+   "from": {
+    "group": "window"
+   },
+   "until": {
+    "group": "window"
+   },
+   "slot_min": {
+    "group": "selection",
+    "unit": "min",
+    "min": 15,
+    "max": 60
+   },
+   "contiguous": {
+    "group": "selection",
+    "kind": "bool"
+   },
+   "max_price": {
+    "group": "selection",
+    "unit": "ct/kWh"
+   },
+   "free_below": {
+    "group": "selection",
+    "unit": "ct/kWh"
+   },
+   "ensure": {
+    "group": "selection",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "price_window"
  },
  {
   "type": "PT1",
