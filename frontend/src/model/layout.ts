@@ -154,6 +154,27 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
     list.sort((a, b) => order.indexOf(a.to[1]) - order.indexOf(b.to[1]));
   }
   const isSource = (id: string) => !incoming.get(id)!.length;
+  /** The sources feeding ``id``. */
+  const sourcesOf = (id: string) => new Set(incoming.get(id)!.filter((w) => isSource(w.from[0])).map((w) => w.from[0]));
+  /** The blocks ``src`` feeds. */
+  const targets = (src: string) => new Set(outgoing.get(src)!.map((w) => w.to[0]));
+  /** Whether ``to`` is downstream of ``from``. */
+  const reaches = (from: string, to: string) => {
+    const seen = new Set([from]);
+    const todo = [from];
+    while (todo.length)
+      for (const n of targets(todo.pop()!)) {
+        if (n === to) return true;
+        if (!seen.has(n)) seen.add(n) && todo.push(n);
+      }
+    return false;
+  };
+  // siblings: blocks side by side (neither feeds the other) fed by many sources, some of which they
+  // share (two blinds with the same sun, weather and presence): they stack tightly on the right, their
+  // sources in one column on the left, each source on a lane of its own
+  const many = new Set(blocks.filter((b) => sourcesOf(b.id).size >= FAN_MIN).map((b) => b.id));
+  const apart = (a: string, b: string) => a !== b && many.has(b) && !reaches(a, b) && !reaches(b, a);
+  const sibling = new Set([...many].filter((id) => [...sourcesOf(id)].some((s) => [...targets(s)].some((n) => apart(id, n)))));
 
   // DAG without back edges (feedback loops), so x follows the signal direction
   const dag = new Map(blocks.map((b) => [b.id, [] as string[]]));
@@ -182,8 +203,9 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   let lanes = 0;
   const assign = (id: string, l: number) => {
     lane.set(id, l);
-    const ins = incoming.get(id)!.filter((w) => preds.get(id)!.has(w.from[0]));
-    const free = ins.filter((w) => !lane.has(w.from[0]));
+    let ins = incoming.get(id)!.filter((w) => preds.get(id)!.has(w.from[0]));
+    // (a sibling's sources stand in one column: none of them on its lane)
+    const free = ins.filter((w) => !lane.has(w.from[0]) && !(sibling.has(id) && isSource(w.from[0])));
     const main = (w: WireData) => !(o.skipControl && CONTROL.has(w.to[1]));
     let pick =
       free.find((w) => main(w) && !isSource(w.from[0])) ?? free.find(main) ?? free.find((w) => !isSource(w.from[0]));
@@ -195,6 +217,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       primary.set(id, pick);
       assign(pick.from[0], l);
     }
+    // a sibling's own sources first, the ones it shares after them (towards the next sibling)
+    if (sibling.has(id)) ins = [...ins.filter((w) => targets(w.from[0]).size < 2), ...ins.filter((w) => targets(w.from[0]).size >= 2)];
     for (const w of ins)
       if (!lane.has(w.from[0])) {
         owner.set(w.from[0], id);
@@ -224,7 +248,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       const to = owner.get(id)!;
       stacks.set(to, [...(stacks.get(to) ?? []), id]);
     }
-    for (const [to, ids] of stacks) if (ids.length < FAN_MIN) stacks.delete(to);
+    // (not the sources of siblings: the column of the siblings is as high as theirs)
+    for (const [to, ids] of stacks) if (ids.length < FAN_MIN || sibling.has(to)) stacks.delete(to);
   }
   // the first block of a lane fed by many sources moves in among them, so their wires come from above
   // and below in two staircases that share the bus columns (lane -> that block); with a folded stack
@@ -233,7 +258,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   if (o.centre)
     for (let l = 0; l < lanes; l++) {
       const head = topo.find((id) => lane.get(id) === l && !isSource(id));
-      if (head && fanIn(head) >= FAN_MIN && !stacks.has(head)) heads.set(l, head);
+      if (head && fanIn(head) >= FAN_MIN && !stacks.has(head) && !sibling.has(head)) heads.set(l, head);
     }
   const isHead = new Set(heads.values());
   /** Room for the buses in front of a block fed by many sources, so they do not hug the blocks. */
@@ -413,6 +438,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
     h: number;
     src: boolean;
     wire?: boolean;
+    /** An output block (outputs stack as closely as sources). */
+    out?: boolean;
   }
   /** Place the lanes top-down; ``lower`` moves the blocks of a lane (not its sources) further down. */
   const placeLanes = (lower: ReadonlyMap<number, number>): Positions => {
@@ -429,6 +456,8 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       return w && pos.has(to) && mine > order.indexOf(w.to[1]) ? pos.get(to)!.y + portY(to, "in", w.to[1]) : -Infinity;
     };
     let minBase = 0;
+    /** Where the last lane with a sibling started. */
+    let sibBase = -Infinity;
     for (let l = 0; l < lanes; l++) {
       const ids = topo.filter((id) => lane.get(id) === l);
       if (!ids.length) continue;
@@ -490,7 +519,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
             const from = x.get(id)! + size(id).w;
             if (f && lane.get(f.to) !== l && f.right > from) rects.push({ id: "", x: from, dy: rel.get(id)! - top + portY(id, "out", w.from[1]), w: f.right - from, h: 0 });
           }
-      const gap = (p: Placed) => (p.src && lone.length ? Math.min(sourceGap, o.vgap) : o.vgap);
+      const gap = (p: Placed) => ((p.src && lone.length) || (p.out && feeder) ? Math.min(sourceGap, o.vgap) : o.vgap);
       /** ``r`` at ``y`` too close to ``p``: blocks keep their gap, a wire row one raster step to blocks and rows, half a step to texts. */
       const clash = (r: { id: string; h: number }, y: number, p: Placed) => {
         if (!r.id && p.wire) return y < p.y + p.h + RASTER && p.y < y + r.h + RASTER;
@@ -505,13 +534,25 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
       const above = fold ? Math.max(foldRow.get(fold) ?? -Infinity, straightRow(fold.to, ids[0])) : 0;
       const floor = fold && Math.max(laneBase.get(lane.get(fold.to)!) ?? 0, outs.length ? Math.ceil((above + RASTER - outs[0]) / RASTER) * RASTER : 0);
       // a lone source feeding a block placed already (e.g. its second source): level with that input if it fits,
-      let base = floor ?? minBase;
+      // a sibling stacks right below the one before it (not below all the sources of that one), an
+      // output fed by a block placed already starts level with that block
+      const feeder = ids.length === 1 && isOut(ids[0]) ? incoming.get(ids[0])![0] : undefined;
+      const start = ids.some((id) => sibling.has(id))
+        ? Math.min(minBase, Math.max(0, sibBase))
+        : feeder && pos.has(feeder.from[0])
+          ? Math.min(minBase, pos.get(feeder.from[0])!.y)
+          : minBase;
+      let base = floor ?? start;
       // only next to it: a long wire could run on another one
       const near = (id: string, to: string) => pos.get(to)!.x - (x.get(id)! + size(id).w) <= step(id, to);
       // (not into a block among its sources: the stack would tear apart)
-      const feed = (fold ? [] : lone).flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && !isHead.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
-      const level = feed && pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top);
-      if (level !== undefined && level >= minBase && !hits(level)) base = level;
+      // (not the sources of siblings: they stand in one closed column)
+      const feed = (fold || lone.some((id) => [...targets(id)].some((n) => sibling.has(n))) ? [] : lone).flatMap((id) => outgoing.get(id)!.filter((w) => pos.has(w.to[0]) && !isHead.has(w.to[0]) && near(id, w.to[0])).map((w) => ({ id, w })))[0];
+      const level = feed
+        ? pos.get(feed.w.to[0])!.y + portY(feed.w.to[0], "in", feed.w.to[1]) - portY(feed.id, "out", feed.w.from[1]) - (rel.get(feed.id)! - top)
+        : // (an output: level with the output feeding it)
+          feeder && pos.has(feeder.from[0]) && pos.get(feeder.from[0])!.y + portY(feeder.from[0], "out", feeder.from[1]) - portY(ids[0], "in", feeder.to[1]);
+      if (level !== undefined && level !== false && level >= base && !hits(level)) base = level;
       else while (hits(base)) base += RASTER;
       for (const r of rects) {
         if (!r.id) {
@@ -519,7 +560,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
           continue;
         }
         pos.set(r.id, { x: r.x + extL(r.id), y: base + r.dy });
-        placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id) });
+        placed.push({ x: r.x, y: base + r.dy - 16, w: r.w, h: r.h + 16, src: isSource(r.id), out: isOut(r.id) });
         const f = foldOf.get(r.id);
         const rows = f ? outRows(r.id) : [];
         if (f && rows.length) foldRow.set(f, Math.max(foldRow.get(f) ?? -Infinity, base + r.dy + rows[rows.length - 1]));
@@ -535,6 +576,7 @@ function layout(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
         }
       }
       laneBase.set(l, base);
+      if (ids.some((id) => sibling.has(id))) sibBase = base;
       minBase = Math.max(minBase, base);
     }
     return pos;

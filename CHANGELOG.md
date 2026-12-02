@@ -14,6 +14,7 @@
 - Canvas: a soft horizontal and vertical line every 5 grid points (hidden when zoomed far out).
 - LLM authoring guide: port order follows the sources (PY ports and commutative inputs sorted by the height of the feeding port, unwired constants last) so wires do not cross; also in the final checklist.
 - A save that changes only the layout of a running plan (block positions, wire bends) no longer restarts it: the plan keeps running with its timers, ramps and latches, the save is a new revision as before (kind "save", event log "saved"). A save of a stopped or failing plan, a save without changes and any other change restart as before.
+- Arrange: blocks side by side that share most of their sources (e.g. one Python block per blind) get all sources in one column, the sources only one of them uses first and level with it, no folded stacks, and are stacked right below each other; an output fed by a single block starts at that block and sits level with the output port feeding it. The blind example: 61 instead of 65 crossings, about 35 % shorter wires and half as wide.
 
 ## [0.20.0] – 2026-12-01
 
