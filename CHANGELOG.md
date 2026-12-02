@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `EV_PLAN` ("EV charging plan", library Energy): plans EV charging over the price and PV forecast on the planner stage grid (15 min for 8 h, then hourly up to 36 h). Need from `SOC`/`TARGET` % (capacity, efficiency) or `TARGET`/`E` kWh (`target_kind`), deadline = next `DEPART` time of day − `reserve_min`; stage cost from the ledger (surplus beyond the export limit free, surplus at the lost `FEED_IN`, grid at the price), `p_plan_w`/phases and `LIMIT_W` caps, minimum power (stages raised or dropped) and `start_ct` per start. `DEPART` −1 = surplus only. Outputs `ACTIVE` (grid charging now, for `EV_CHARGER` mode 4), `P_SET`, `NEED`, `FINISH`, `OK` (false: too late, everything possible planned), `COST` (€), `USED` (TAKEN + plan), `PLAN`, `WHY`, `VALID`. Re-plans every stage, on input/settings changes, `slots.changed` TAKEN/PV and a need off the plan by > 0.5 kWh / 10 %; solves via `offload`. Greedy over convex per-stage cost segments in `engine/ev_plan.py`.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

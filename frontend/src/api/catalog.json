@@ -3734,6 +3734,364 @@
   "cfg": "ev_charger"
  },
  {
+  "type": "EV_PLAN",
+  "category": "energy",
+  "symbol": "EV€",
+  "color": "#c0ca33",
+  "retain": false,
+  "doc": "Charging plan of a car over the price and PV forecast: the cheapest stages (15 min for",
+  "title": "EV charging plan",
+  "desc": "Plans charging over the price and PV forecast: the cheapest stages (15 min for 8 h, then hourly up to 36 h) that bring the car to TARGET by the departure (DEPART, a time of day, minus `reserve_min`). Need = (TARGET − SOC) % × capacity_kwh / efficiency (`target_kind` soc) or TARGET − E kWh (`target_kind` kwh). Each stage costs what its extra power costs on the ledger: first surplus beyond the export limit (free), then surplus (the lost feed-in FEED_IN), then grid energy (the price); at most `p_plan_w` (empty = amps_max on 3 phases, `phases` 1 = one phase) and LIMIT_W of grid import. Stages below the minimum power (amps_min) are raised or dropped, a start costs `start_ct`. Without DEPART (−1) surplus only. Not enough time: everything possible, OK false (WHY too_late). Re-plans at every stage, on changed inputs, settings, TAKEN or PV forecast and when the need differs from the plan by more than 0.5 kWh / 10 %. ACTIVE (grid charging planned now) drives EV_CHARGER mode 4 (PLAN); USED = TAKEN + the planned power for lower planners.",
+  "port_desc": {
+   "amps_min": "Minimum current (A; IEC 61851: 6 A)",
+   "amps_max": "Maximum current (A; 16 A = 11 kW, 32 A = 22 kW)",
+   "amps_step": "Current resolution (A)",
+   "amps_hold_s": "Minimum time between two current changes (s)",
+   "volt": "Phase voltage (V)",
+   "phases": "Phases: 1, 3 or auto (switching)",
+   "phase_up_s": "Budget must allow 3 phases this long before switching up (s)",
+   "phase_down_s": "Budget below the 3-phase minimum this long before switching down (s)",
+   "phase_hold_min": "Minimum time between two phase changes (min)",
+   "phase_pause_s": "Charging stops this long before and after a phase change (s); 0 = the box switches by itself",
+   "on_delay_s": "Budget must cover the minimum power this long before a start (s)",
+   "off_delay_s": "Shortfall this long before a stop (s)",
+   "min_on_min": "Minimum charging time after a start (min)",
+   "min_off_min": "Minimum pause after a stop (min)",
+   "hyst_w": "Shortfall tolerated while charging (W)",
+   "measured": "Learn the real phases and power from P_ACT",
+   "capacity_kwh": "Usable battery capacity of the car (kWh)",
+   "efficiency": "Charging efficiency wall to battery",
+   "target_kind": "Planner target in soc (%) or kwh",
+   "p_plan_w": "Planned charging power (W); empty = amps_max on 3 phases",
+   "slot_min": "Planner slot (min)",
+   "start_ct": "Planner cost of an extra charging start (ct)",
+   "reserve_min": "Planner: finish this long before departure (min)",
+   "pv_first": "Planner counts forecast PV surplus before buying",
+   "PRICES": "Price series (PRICES.SERIES, ct/kWh)",
+   "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES)",
+   "LOAD": "Base load of the house (W)",
+   "FEED_IN": "Feed-in tariff (ct/kWh)",
+   "TAKEN": "Power already planned by higher planners (USED, series in W)",
+   "DEPART": "Departure as a time of day (h, e.g. 7.5 = 07:30, the next one after now); −1 = none, surplus only",
+   "TARGET": "Target: state of charge (%) or energy (kWh), by `target_kind`",
+   "SOC": "State of charge of the car (%); −1 = not known (soc target: VALID false)",
+   "E": "Energy charged in this session (kWh, EV_CHARGER.E), for the kWh target",
+   "CONNECTED": "Car plugged in; false = no plan",
+   "LIMIT_W": "Highest extra grid import for charging (W); −1 = no limit",
+   "EN": "May plan; false = no plan",
+   "CFG": "Settings (Settings block of kind EV charger); a value set on this block wins",
+   "ACTIVE": "Grid charging is planned in the current stage (to EV_CHARGER.PLAN, mode 4)",
+   "P_SET": "Planned charging power of the current stage (W)",
+   "NEED": "Energy still to charge from the grid connection (kWh)",
+   "FINISH": "End of the last planned charging (time of day in h); −1 = none",
+   "OK": "The need fits before the departure",
+   "COST": "Cost of the plan (€, starts included)",
+   "USED": "TAKEN + planned charging power (series in W) for lower planners",
+   "PLAN": "The plan: t0, n/step of the stages, p (W) and g (grid share W) per stage, need, depart, cost, starts, why, assumed",
+   "WHY": "plan, too_late, done, surplus_only, no_car, no_soc, off, wait",
+   "VALID": "A plan exists (false: state of charge missing)"
+  },
+  "i18n": {
+   "de": {
+    "title": "E-Auto-Ladeplan",
+    "desc": "Plant das Laden über die Preis- und PV-Prognose: die günstigsten Stufen (8 h in 15 min, dann stündlich bis 36 h), die das Auto bis zur Abfahrt (DEPART, Uhrzeit, minus `reserve_min`) auf TARGET bringen. Bedarf = (TARGET − SOC) % × capacity_kwh / efficiency (`target_kind` soc) oder TARGET − E kWh (`target_kind` kwh). Jede Stufe kostet, was ihre Mehrleistung auf dem Kontobuch kostet: erst Überschuss über der Einspeisegrenze (gratis), dann Überschuss (entgangene Vergütung FEED_IN), dann Netzstrom (Preis); höchstens `p_plan_w` (leer = amps_max dreiphasig, `phases` 1 = einphasig) und LIMIT_W Netzbezug. Stufen unter der Mindestleistung (amps_min) werden angehoben oder gestrichen, ein Start kostet `start_ct`. Ohne DEPART (−1) nur Überschuss. Reicht die Zeit nicht: alles Mögliche, OK false (WHY too_late). Neu geplant wird bei jeder Stufe, bei geänderten Eingängen, Einstellungen, TAKEN oder PV-Prognose und wenn der Bedarf mehr als 0,5 kWh / 10 % vom Plan abweicht. ACTIVE (jetzt Netzladen geplant) treibt EV_CHARGER Modus 4 (PLAN); USED = TAKEN + geplante Leistung für nachrangige Planer.",
+    "port_desc": {
+     "amps_min": "Mindeststrom (A; IEC 61851: 6 A)",
+     "amps_max": "Höchststrom (A; 16 A = 11 kW, 32 A = 22 kW)",
+     "amps_step": "Auflösung des Stroms (A)",
+     "amps_hold_s": "Mindestzeit zwischen zwei Stromänderungen (s)",
+     "volt": "Phasenspannung (V)",
+     "phases": "Phasen: 1, 3 oder auto (Umschaltung)",
+     "phase_up_s": "Das Budget muss so lange 3 Phasen erlauben, bevor hochgeschaltet wird (s)",
+     "phase_down_s": "Das Budget muss so lange unter dem 3-Phasen-Minimum sein, bevor runtergeschaltet wird (s)",
+     "phase_hold_min": "Mindestzeit zwischen zwei Phasenwechseln (min)",
+     "phase_pause_s": "Laden stoppt so lange vor und nach einem Phasenwechsel (s); 0 = die Box schaltet selbst",
+     "on_delay_s": "Das Budget muss die Mindestleistung so lange decken, bevor gestartet wird (s)",
+     "off_delay_s": "So lange zu knapp, bevor gestoppt wird (s)",
+     "min_on_min": "Mindestladezeit nach einem Start (min)",
+     "min_off_min": "Mindestpause nach einem Stopp (min)",
+     "hyst_w": "Geduldeter Fehlbetrag beim Laden (W)",
+     "measured": "Echte Phasen und Leistung aus P_ACT lernen",
+     "capacity_kwh": "Nutzbare Akkugröße des Autos (kWh)",
+     "efficiency": "Ladewirkungsgrad Wand bis Akku",
+     "target_kind": "Planerziel in soc (%) oder kwh",
+     "p_plan_w": "Geplante Ladeleistung (W); leer = amps_max dreiphasig",
+     "slot_min": "Planer-Abschnitt (min)",
+     "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
+     "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
+     "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+     "PRICES": "Preisreihe (PRICES.SERIES, ct/kWh)",
+     "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES)",
+     "LOAD": "Grundlast des Hauses (W)",
+     "FEED_IN": "Einspeisevergütung (ct/kWh)",
+     "TAKEN": "Bereits verplante Leistung höherer Planer (USED, Reihe in W)",
+     "DEPART": "Abfahrt als Uhrzeit (h, z. B. 7.5 = 07:30, die nächste nach jetzt); −1 = keine, nur Überschuss",
+     "TARGET": "Ziel: Ladestand (%) oder Energie (kWh), je nach `target_kind`",
+     "SOC": "Ladestand des Autos (%); −1 = unbekannt (mit soc-Ziel: VALID false)",
+     "E": "Bereits geladene Energie dieses Ladevorgangs (kWh, EV_CHARGER.E), für das kWh-Ziel",
+     "CONNECTED": "Auto eingesteckt; false = kein Plan",
+     "LIMIT_W": "Höchster zusätzlicher Netzbezug fürs Laden (W); −1 = keine Grenze",
+     "EN": "Planen erlaubt; false = kein Plan",
+     "CFG": "Einstellungen (Einstellungs-Baustein der Art Wallbox); ein Wert an diesem Baustein gewinnt",
+     "ACTIVE": "In der aktuellen Stufe ist Netzladen geplant (an EV_CHARGER.PLAN, Modus 4)",
+     "P_SET": "Geplante Ladeleistung der aktuellen Stufe (W)",
+     "NEED": "Noch zu ladende Energie ab Netzanschluss (kWh)",
+     "FINISH": "Ende des letzten geplanten Ladens (Uhrzeit in h); −1 = keins",
+     "OK": "Der Bedarf passt bis zur Abfahrt",
+     "COST": "Kosten des Plans (€, Starts eingerechnet)",
+     "USED": "TAKEN + geplante Ladeleistung (Reihe in W) für nachrangige Planer",
+     "PLAN": "Der Plan: t0, n/step der Stufen, p (W) und g (Netzanteil W) je Stufe, need, depart, cost, starts, why, assumed",
+     "WHY": "plan, too_late, done, surplus_only, no_car, no_soc, off, wait",
+     "VALID": "Ein Plan liegt vor (false: Ladestand fehlt)"
+    }
+   }
+  },
+  "inputs": {
+   "PRICES": "DATA",
+   "PV": "DATA",
+   "LOAD": "REAL",
+   "FEED_IN": "REAL",
+   "TAKEN": "DATA",
+   "DEPART": "REAL",
+   "TARGET": "REAL",
+   "SOC": "REAL",
+   "E": "REAL",
+   "CONNECTED": "BOOL",
+   "LIMIT_W": "REAL",
+   "EN": "BOOL",
+   "CFG": "DATA"
+  },
+  "outputs": {
+   "ACTIVE": "BOOL",
+   "P_SET": "REAL",
+   "NEED": "REAL",
+   "FINISH": "REAL",
+   "OK": "BOOL",
+   "COST": "REAL",
+   "USED": "DATA",
+   "PLAN": "DATA",
+   "WHY": "TEXT",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "amps_min": null,
+   "amps_max": null,
+   "amps_step": null,
+   "amps_hold_s": null,
+   "volt": null,
+   "phases": null,
+   "phase_up_s": null,
+   "phase_down_s": null,
+   "phase_hold_min": null,
+   "phase_pause_s": null,
+   "on_delay_s": null,
+   "off_delay_s": null,
+   "min_on_min": null,
+   "min_off_min": null,
+   "hyst_w": null,
+   "measured": null,
+   "capacity_kwh": null,
+   "efficiency": null,
+   "target_kind": null,
+   "p_plan_w": null,
+   "slot_min": null,
+   "start_ct": null,
+   "reserve_min": null,
+   "pv_first": null
+  },
+  "input_defaults": {
+   "LOAD": 400.0,
+   "FEED_IN": 8.0,
+   "DEPART": -1.0,
+   "TARGET": 80.0,
+   "SOC": -1.0,
+   "E": -1.0,
+   "CONNECTED": true,
+   "LIMIT_W": -1.0,
+   "EN": true
+  },
+  "meta": {
+   "LOAD": {
+    "unit": "W"
+   },
+   "FEED_IN": {
+    "unit": "ct/kWh"
+   },
+   "DEPART": {
+    "unit": "h"
+   },
+   "SOC": {
+    "unit": "%"
+   },
+   "E": {
+    "unit": "kWh"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "P_SET": {
+    "unit": "W"
+   },
+   "NEED": {
+    "unit": "kWh"
+   },
+   "FINISH": {
+    "unit": "h"
+   },
+   "COST": {
+    "unit": "€"
+   },
+   "amps_min": {
+    "group": "current",
+    "unit": "A",
+    "min": 6,
+    "max": 32
+   },
+   "amps_max": {
+    "group": "current",
+    "unit": "A",
+    "min": 6,
+    "max": 63
+   },
+   "amps_step": {
+    "group": "current",
+    "unit": "A",
+    "min": 0.1,
+    "max": 10
+   },
+   "amps_hold_s": {
+    "group": "current",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "volt": {
+    "group": "current",
+    "unit": "V",
+    "min": 100,
+    "max": 260
+   },
+   "phases": {
+    "group": "phases",
+    "options": [
+     "1",
+     "3",
+     "auto"
+    ]
+   },
+   "phase_up_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "phase_down_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "phase_hold_min": {
+    "group": "phases",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "phase_pause_s": {
+    "group": "phases",
+    "unit": "s",
+    "min": 0,
+    "max": 600
+   },
+   "on_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "off_delay_s": {
+    "group": "timing",
+    "unit": "s",
+    "min": 0,
+    "max": 3600
+   },
+   "min_on_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "min_off_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "hyst_w": {
+    "group": "timing",
+    "unit": "W",
+    "min": 0,
+    "max": 5000
+   },
+   "measured": {
+    "group": "car",
+    "kind": "bool"
+   },
+   "capacity_kwh": {
+    "group": "car",
+    "unit": "kWh",
+    "min": 1,
+    "max": 250
+   },
+   "efficiency": {
+    "group": "car",
+    "min": 0.5,
+    "max": 1
+   },
+   "target_kind": {
+    "group": "plan",
+    "options": [
+     "soc",
+     "kwh"
+    ]
+   },
+   "p_plan_w": {
+    "group": "plan",
+    "unit": "W",
+    "min": 0,
+    "max": 50000
+   },
+   "slot_min": {
+    "group": "plan",
+    "unit": "min",
+    "min": 5,
+    "max": 60
+   },
+   "start_ct": {
+    "group": "plan",
+    "unit": "ct",
+    "min": 0,
+    "max": 100
+   },
+   "reserve_min": {
+    "group": "plan",
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "pv_first": {
+    "group": "plan",
+    "kind": "bool"
+   }
+  },
+  "bundles": {
+   "in": [
+    "CFG"
+   ]
+  },
+  "cfg": "ev_charger"
+ },
+ {
   "type": "EV_SIM",
   "category": "energy",
   "symbol": "EV~",

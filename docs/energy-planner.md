@@ -103,6 +103,33 @@ EV_PLAN.USED → THERMAL_PLAN.TAKEN, THERMAL_PLAN.USED → battery TAKEN
 
   Small wobbles therefore do not ripple down the cascade.
 
+## EV planner — `EV_PLAN`, `engine/ev_plan.py`
+
+The car has one state (energy still to charge) and no losses that depend on time, so the
+problem separates per stage and needs no DP:
+
+* **Need:** `(TARGET − SOC) % × capacity_kwh / efficiency` (`target_kind` soc) or
+  `TARGET − E` kWh (`target_kind` kwh), energy at the grid connection.
+* **Deadline:** the next local occurrence of `DEPART` (a time of day) minus `reserve_min`; when
+  that has passed already, the departure itself. `DEPART` −1: no deadline, surplus only.
+* **Cost per stage** is piecewise linear in the charging power, read from `slots.cost`:
+  surplus beyond `export_max_w` (free), the rest of the surplus (lost feed-in), grid energy
+  (price), capped by `p_plan_w` and `cap_w` (`LIMIT_W`). A later segment that is cheaper (a
+  negative price) is merged into the one before, so each stage is convex. Partial first and last
+  stages count with their usable share.
+* **Greedy:** all segments of all stages sorted by unit cost (earlier first on ties), taken
+  until the need is met. Optimal for this separable convex problem.
+* **Fix-ups:** a stage with 0 < P < minimum power (amps_min on one phase, or three with
+  `phases` 3) is raised to the minimum or dropped, whichever plan is cheaper; then a short run is
+  dropped when the rest fits elsewhere for less than `start_ct` per start.
+* **Not enough time:** everything that is possible, `OK` false, `WHY` too_late.
+
+`ACTIVE` is true when the current stage has a grid share, i.e. `EV_CHARGER` mode 4 charges at
+full power from the grid; a stage planned on surplus alone is left to the charger's PV
+control. `USED` = TAKEN + planned power. Re-plan rules as in the cascade, plus a need that
+differs from the planned course by more than max(0.5 kWh, 10 %). `slot_min` of the kind is not
+used: the stage grid is fixed.
+
 ## DP — `engine/dp.py`
 
 ```python
