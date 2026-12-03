@@ -1267,6 +1267,27 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
         },
     },
+    "PWM": {
+        "title": "PWM (Pulsweitenausgang)",
+        "text": "Macht aus einem Wert 0–100 % (z. B. von einem PID) Ein/Aus-Pulse: Q ist IN % "
+        "jeder Zykluszeit CYCLE an, z. B. 30 % von 20 min = 6 min an, 14 min aus. Für "
+        "Fußbodenheizung, Stellantriebe oder ein Thermostat mit Sollwertverschiebung. Der "
+        "Tastgrad wird zu Beginn eines Zyklus übernommen; eine Änderung während der Ein-Phase "
+        "verkürzt oder verlängert sie sofort, eine Änderung während der Aus-Phase wirkt ab dem "
+        "nächsten Zyklus. Ein Puls kürzer als MIN_ON entfällt, eine Pause kürzer als MIN_OFF "
+        "wird aufgefüllt, so bleibt 0 % aus und 100 % an. EN falsch = aus. Ein verpasstes "
+        "Zyklusende (Neustart, Zeitsprung) startet sofort den nächsten Zyklus.",
+        "ports": {
+            "IN": "Tastgrad in % (0–100)",
+            "EN": "Freigabe (falsch = Q aus)",
+            "CYCLE": "Zykluszeit in Sekunden (1200 = 20 min)",
+            "MIN_ON": "Mindest-Einschaltzeit in Sekunden (kürzere Pulse entfallen)",
+            "MIN_OFF": "Mindest-Ausschaltzeit in Sekunden (kürzere Pausen werden aufgefüllt)",
+            "Q": "Pulsausgang",
+            "DUTY": "Wirksamer Tastgrad des laufenden Zyklus in %",
+            "ET": "Sekunden seit Beginn des laufenden Zyklus",
+        },
+    },
     # -- code -----------------------------------------------------------------
     "PY": {
         "title": "Python-Code",

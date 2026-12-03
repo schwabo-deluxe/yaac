@@ -1,0 +1,226 @@
+{
+  "name": "Floor heating: setpoint shift (PID → PWM)",
+  "desc": "A PID computes the heating demand 0–100 %, PWM turns it into on/off phases of a 20 min cycle; the thermostat gets setpoint + 2 K while on and setpoint − 2 K while off. If Home Assistant stops, the thermostat keeps regulating within ±2 K of the target",
+  "i18n": {
+    "de": {
+      "name": "Fußbodenheizung: Sollwertverschiebung (PID → PWM)",
+      "desc": "Ein PID berechnet den Heizbedarf 0–100 %, PWM macht daraus Ein/Aus-Phasen eines 20-min-Zyklus; das Thermostat bekommt in der Ein-Phase Sollwert + 2 K, in der Aus-Phase Sollwert − 2 K. Fällt Home Assistant aus, regelt das Thermostat selbst weiter, höchstens 2 K neben dem Ziel",
+      "comments": {
+        "note": "Funktion: Für Wandthermostate mit eingebautem Zweipunktregler (z. B. Sonoff TP-WGZBA), die nur einen Sollwert annehmen. Der PID regelt die Raumtemperatur auf den Sollwert und gibt 0–100 % aus; PWM schaltet Q für diesen Anteil jedes 20-min-Zyklus ein (Pulse unter 2 min entfallen, Pausen unter 2 min werden aufgefüllt). Q an → das Thermostat bekommt Sollwert + 2 K und heizt, Q aus → Sollwert − 2 K und es schließt. Fällt Home Assistant aus, bleibt der letzte Wert stehen und das Thermostat regelt selbst weiter, höchstens 2 K neben dem Ziel. Den Versatz (hi/lo) so wählen, dass das Thermostat sicher schaltet; PID-Werte an den Raum anpassen (FBH ist träge: KP 30 %/K, TI 2 h).\nVerdrahten: temp = Raumtemperatur (sensor.*, z. B. die aktuelle Temperatur des Thermostats), sp = Ziel-Sollwert (input_number.* oder ein Zeitplan, NICHT der Sollwert desselben Thermostats), out = climate.* des Thermostats.",
+        "temp": "Raumtemperatur (sensor.* oder climate.*, Attribut current_temperature)",
+        "sp": "Ziel-Sollwert (input_number.*), nicht der Sollwert des Thermostats",
+        "pid": "Heizbedarf 0–100 % (FBH: KP 30 %/K, TI 2 h)",
+        "pwm": "20-min-Zyklus, mindestens 2 min an / aus",
+        "k": "Q als 0/1 für die Auswahl",
+        "hi": "Ein-Phase: Sollwert + 2 K",
+        "lo": "Aus-Phase: Sollwert − 2 K",
+        "sel": "IN0 = Aus-Phase (lo), IN1 = Ein-Phase (hi)",
+        "out": "Sollwert des Thermostats (climate.*); geschrieben wird nur beim Umschalten"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -440,
+      "params": {
+        "width": 800
+      },
+      "comment": "How it works: for wall thermostats with a built-in on/off controller (e.g. Sonoff TP-WGZBA) that only take a setpoint. The PID controls the room temperature to the setpoint and outputs 0–100 %; PWM switches Q on for that share of every 20 min cycle (pulses under 2 min are dropped, pauses under 2 min are filled). Q on → the thermostat gets setpoint + 2 K and heats, Q off → setpoint − 2 K and it closes. If Home Assistant stops, the last value stays and the thermostat keeps regulating on its own, at most 2 K off the target. Pick the offset (hi/lo) so the thermostat switches reliably; tune the PID to the room (floor heating is slow: KP 30 %/K, TI 2 h).\nWire: temp = room temperature (sensor.*, e.g. the thermostat's current temperature), sp = target setpoint (input_number.* or a schedule, NOT the setpoint of the same thermostat), out = the thermostat's climate.*."
+    },
+    {
+      "id": "sp",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": -160,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Target setpoint (input_number.*), not the thermostat's setpoint"
+    },
+    {
+      "id": "temp",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room temperature (sensor.*, or climate.* with attribute current_temperature)"
+    },
+    {
+      "id": "pid",
+      "type": "PID",
+      "x": 260,
+      "y": 0,
+      "params": {
+        "KP": 30,
+        "TI": 7200,
+        "cycle_s": 60
+      },
+      "comment": "Heating demand 0–100 % (floor heating: KP 30 %/K, TI 2 h)"
+    },
+    {
+      "id": "pwm",
+      "type": "PWM",
+      "x": 480,
+      "y": 0,
+      "params": {
+        "CYCLE": 1200,
+        "MIN_ON": 120,
+        "MIN_OFF": 120
+      },
+      "comment": "20 min cycle, at least 2 min on / off"
+    },
+    {
+      "id": "k",
+      "type": "B2R",
+      "x": 700,
+      "y": 0,
+      "params": {},
+      "comment": "Q as 0/1 for the selector"
+    },
+    {
+      "id": "hi",
+      "type": "ADD",
+      "x": 700,
+      "y": -160,
+      "params": {
+        "IN2": 2
+      },
+      "comment": "On phase: setpoint + 2 K"
+    },
+    {
+      "id": "lo",
+      "type": "SUB",
+      "x": 700,
+      "y": -280,
+      "params": {
+        "IN2": 2
+      },
+      "comment": "Off phase: setpoint − 2 K"
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 920,
+      "y": -80,
+      "params": {},
+      "comment": "IN0 = off phase (lo), IN1 = on phase (hi)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 1200,
+      "y": -80,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Thermostat setpoint (climate.*); written only when switching"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "sp",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "SP"
+      ]
+    },
+    {
+      "from": [
+        "temp",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "PV"
+      ]
+    },
+    {
+      "from": [
+        "pid",
+        "OUT"
+      ],
+      "to": [
+        "pwm",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "pwm",
+        "Q"
+      ],
+      "to": [
+        "k",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sp",
+        "OUT"
+      ],
+      "to": [
+        "hi",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sp",
+        "OUT"
+      ],
+      "to": [
+        "lo",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "k",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "lo",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "hi",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

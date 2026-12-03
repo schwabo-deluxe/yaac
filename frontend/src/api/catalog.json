@@ -8467,6 +8467,86 @@
   }
  },
  {
+  "type": "PWM",
+  "category": "control",
+  "symbol": "PWM",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Time-proportional output: Q is on for IN % of every CYCLE seconds.",
+  "title": "PWM (time-proportional output)",
+  "desc": "Turns a 0–100 % value (e.g. from a PID) into on/off pulses: Q is on for IN % of every CYCLE, e.g. 30 % of 20 min = 6 min on, 14 min off. For floor heating, valves or a thermostat driven by setpoint shifting. The duty is taken at the start of a cycle; a change during the on phase shortens or extends it at once, a change during the off phase waits for the next cycle. A pulse shorter than MIN_ON is dropped, a pause shorter than MIN_OFF is filled, so 0 % stays off and 100 % stays on. EN false = off. A missed cycle end (restart, time jump) starts the next cycle at once.",
+  "port_desc": {
+   "IN": "Duty cycle in % (0–100)",
+   "EN": "Enable (false = Q off)",
+   "CYCLE": "Cycle time in seconds (1200 = 20 min)",
+   "MIN_ON": "Minimum on time in seconds (shorter pulses are dropped)",
+   "MIN_OFF": "Minimum off time in seconds (shorter pauses are filled)",
+   "Q": "Pulse output",
+   "DUTY": "Effective duty of the current cycle in %",
+   "ET": "Seconds since the start of the current cycle"
+  },
+  "i18n": {
+   "de": {
+    "title": "PWM (Pulsweitenausgang)",
+    "desc": "Macht aus einem Wert 0–100 % (z. B. von einem PID) Ein/Aus-Pulse: Q ist IN % jeder Zykluszeit CYCLE an, z. B. 30 % von 20 min = 6 min an, 14 min aus. Für Fußbodenheizung, Stellantriebe oder ein Thermostat mit Sollwertverschiebung. Der Tastgrad wird zu Beginn eines Zyklus übernommen; eine Änderung während der Ein-Phase verkürzt oder verlängert sie sofort, eine Änderung während der Aus-Phase wirkt ab dem nächsten Zyklus. Ein Puls kürzer als MIN_ON entfällt, eine Pause kürzer als MIN_OFF wird aufgefüllt, so bleibt 0 % aus und 100 % an. EN falsch = aus. Ein verpasstes Zyklusende (Neustart, Zeitsprung) startet sofort den nächsten Zyklus.",
+    "port_desc": {
+     "IN": "Tastgrad in % (0–100)",
+     "EN": "Freigabe (falsch = Q aus)",
+     "CYCLE": "Zykluszeit in Sekunden (1200 = 20 min)",
+     "MIN_ON": "Mindest-Einschaltzeit in Sekunden (kürzere Pulse entfallen)",
+     "MIN_OFF": "Mindest-Ausschaltzeit in Sekunden (kürzere Pausen werden aufgefüllt)",
+     "Q": "Pulsausgang",
+     "DUTY": "Wirksamer Tastgrad des laufenden Zyklus in %",
+     "ET": "Sekunden seit Beginn des laufenden Zyklus"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL",
+   "EN": "BOOL",
+   "CYCLE": "REAL",
+   "MIN_ON": "REAL",
+   "MIN_OFF": "REAL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "DUTY": "REAL",
+   "ET": "REAL"
+  },
+  "params": {},
+  "input_defaults": {
+   "EN": true,
+   "CYCLE": 1200.0,
+   "MIN_ON": 120.0,
+   "MIN_OFF": 120.0
+  },
+  "meta": {
+   "IN": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "CYCLE": {
+    "unit": "s",
+    "min": 1
+   },
+   "MIN_ON": {
+    "unit": "s",
+    "min": 0
+   },
+   "MIN_OFF": {
+    "unit": "s",
+    "min": 0
+   },
+   "DUTY": {
+    "unit": "%"
+   },
+   "ET": {
+    "unit": "s"
+   }
+  }
+ },
+ {
   "type": "PY",
   "category": "code",
   "symbol": "Py",

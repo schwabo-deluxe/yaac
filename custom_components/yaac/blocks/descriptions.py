@@ -1241,6 +1241,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "decimal": "Decimal sign of the step in QUESTION (. or ,)",
         },
     },
+    "PWM": {
+        "title": "PWM (time-proportional output)",
+        "text": "Turns a 0–100 % value (e.g. from a PID) into on/off pulses: Q is on for IN % of "
+        "every CYCLE, e.g. 30 % of 20 min = 6 min on, 14 min off. For floor heating, valves or "
+        "a thermostat driven by setpoint shifting. The duty is taken at the start of a cycle; "
+        "a change during the on phase shortens or extends it at once, a change during the off "
+        "phase waits for the next cycle. A pulse shorter than MIN_ON is dropped, a pause "
+        "shorter than MIN_OFF is filled, so 0 % stays off and 100 % stays on. EN false = off. "
+        "A missed cycle end (restart, time jump) starts the next cycle at once.",
+        "ports": {
+            "IN": "Duty cycle in % (0–100)",
+            "EN": "Enable (false = Q off)",
+            "CYCLE": "Cycle time in seconds (1200 = 20 min)",
+            "MIN_ON": "Minimum on time in seconds (shorter pulses are dropped)",
+            "MIN_OFF": "Minimum off time in seconds (shorter pauses are filled)",
+            "Q": "Pulse output",
+            "DUTY": "Effective duty of the current cycle in %",
+            "ET": "Seconds since the start of the current cycle",
+        },
+    },
     # -- code -----------------------------------------------------------------
     "PY": {
         "title": "Python code",

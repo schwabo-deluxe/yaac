@@ -56,6 +56,7 @@ def test_builtins_present() -> None:
             "shelly_pro3em_rpc",
             "energy_surplus",
             "setpoint_learn",
+            "fbh_setpoint_shift",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -119,6 +120,32 @@ def test_presence() -> None:
     assert rt.get_output("sel") == 21
     clock.advance(2)
     assert rt.get_output("sel") == 18
+
+
+def test_fbh_setpoint_shift() -> None:
+    rt, clock = start("fbh_setpoint_shift")
+    rt.set_input("sp", 21.0)
+    rt.set_input("temp", 20.5)  # 0.5 K too cold: P part 15 % → 3 min of 20 on
+    assert rt.get_output("pwm", "Q") is True
+    assert rt.get_output("sel") == 23.0
+    clock.advance(170)
+    assert rt.get_output("sel") == 23.0
+    clock.advance(20)
+    assert rt.get_output("sel") == 19.0
+    clock.advance(1010)
+    assert rt.get_output("sel") == 23.0  # next cycle (the I part has grown a little)
+    assert rt.get_output("pwm", "DUTY") > 15.0
+    rt.set_input("temp", 22.0)  # too warm: demand 0, the started pulse lasts MIN_ON
+    assert rt.get_output("sel") == 23.0
+    clock.advance(120)
+    assert rt.get_output("sel") == 19.0
+    clock.advance(3 * 1200)
+    assert rt.get_output("sel") == 19.0
+    rt.set_input("temp", 18.0)  # far too cold: 100 % → stays high
+    clock.advance(1200)
+    assert rt.get_output("sel") == 23.0
+    clock.advance(1100)
+    assert rt.get_output("sel") == 23.0
 
 
 def test_window_setback() -> None:
