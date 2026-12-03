@@ -54,6 +54,7 @@ def test_builtins_present() -> None:
             "shelly_pro3em_modbus",
             "shelly_pro3em_rpc",
             "energy_surplus",
+            "setpoint_learn",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -1461,3 +1462,28 @@ def test_blind_auto_night_hold_door(berlin: None) -> None:
     assert writes["out_pos"][-1] == 0 and rt.get_output("blind", "why").startswith(
         "Released at night"
     )
+
+
+def test_setpoint_learn(berlin: None) -> None:
+    """Five days raised by hand → question; YES raises what is written by 0.5 K."""
+    rt, clock = start("setpoint_learn", at(2026, 12, 1, 8, 0))
+    rt.set_input("auto", 21.0)
+    rt.set_input("act", 21.0)
+    rt.set_input("yes", False)
+    rt.set_input("no", False)
+    assert rt.get_output("add") == 21.0
+    for day in range(5):
+        clock.advance(at(2026, 12, 1 + day, 18, 0) - clock.now())
+        rt.set_input("act", 21.5)  # by hand
+        clock.advance(700)
+        rt.set_input("act", 21.0)  # written back
+    assert rt.get_output("learn", "ASK_UP") is True
+    assert rt.get_output("learn", "QUESTION") == "Room: setpoint permanently +0.5 K?"
+    rt.set_input("yes", True)
+    rt.set_input("yes", False)
+    assert rt.get_output("learn", "OFS") == 0.5
+    assert rt.get_output("add") == 21.5
+    # the thermostat follows our write: no new count
+    rt.set_input("act", 21.5)
+    clock.advance(3600)
+    assert rt.get_output("learn", "TODAY") == 0.0 and rt.get_output("learn", "UP_DAYS") == 0.0

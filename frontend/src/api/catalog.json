@@ -9655,6 +9655,195 @@
   }
  },
  {
+  "type": "SETPOINT_LEARN",
+  "category": "control",
+  "symbol": "SP±",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Learns a room's setpoint offset from manual changes on n of the last days.",
+  "title": "Setpoint learning",
+  "desc": "Learns a room's setpoint offset from manual changes. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none); a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up, ASK_UP turns on and QUESTION holds the text (e.g. \"Living room: setpoint permanently +0.5 K?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES adds `step` to the learned offset of the season (heating, or cooling while COOL is on), limited to ±`max_ofs` (no question at the limit); NO asks no more for `snooze_d` days; both forget the counted days. With `lower` the same works for lowering (ASK_DOWN, −`step`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Offsets, counted days, open question and snoozes survive a restart; `ofs_heat`/`ofs_cool` set an offset by hand (taken over when the value is changed).",
+  "port_desc": {
+   "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
+   "SP": "Setpoint YAAC commands (the value at the output block's input)",
+   "COOL": "Cooling season: learn and output the cooling offset (off = heating)",
+   "EN": "Learning on (off e.g. while a window is open or the thermostat is not in its manual mode)",
+   "YES": "Answer yes (rising edge): apply the step",
+   "NO": "Answer no (rising edge): start again, no question for snooze_d days",
+   "OFS": "Learned offset of the current season in K (add it to the base setpoint)",
+   "OFS_HEAT": "Learned heating offset in K",
+   "OFS_COOL": "Learned cooling offset in K",
+   "UP_DAYS": "Days raised by hand within the window",
+   "DOWN_DAYS": "Days lowered by hand within the window",
+   "TODAY": "Net manual change of today in K",
+   "ASK_UP": "Question open: raise permanently by step (→ ASK.TRIG)",
+   "ASK_DOWN": "Question open: lower permanently by step (only with lower)",
+   "QUESTION": "Text of the open question, empty when none",
+   "room": "Room name in the question (empty = block id)",
+   "n_days": "Days with a change (same direction) before asking",
+   "window_days": "Window of the last days (today included) the days are counted in",
+   "step": "Step added to the offset on YES in K",
+   "min_dev": "Smallest manual change from SP that counts, in K",
+   "hold_s": "A manual change must stay this long (s) to count",
+   "day_min": "Smallest net change of a day in K; below it the day counts as none",
+   "max_ofs": "Limit of each learned offset (±K); at the limit no more questions",
+   "snooze_d": "Days without a question after NO",
+   "lower": "Also learn lowering (question −step, output ASK_DOWN)",
+   "ofs_heat": "Heating offset set by hand; taken over when changed",
+   "ofs_cool": "Cooling offset set by hand; taken over when changed",
+   "question": "Text of QUESTION; {room} = room, {step} = signed step",
+   "decimal": "Decimal sign of the step in QUESTION (. or ,)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sollwert lernen",
+    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine); ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text (z. B. \"Wohnzimmer: Sollwert dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES addiert `step` zur gelernten Verschiebung der Saison (Heizen, oder Kühlen solange COOL an ist), begrenzt auf ±`max_ofs` (an der Grenze keine Frage); NO fragt `snooze_d` Tage nicht mehr; beide vergessen die gezählten Tage. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Verschiebungen, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart; `ofs_heat`/`ofs_cool` setzen eine Verschiebung von Hand (übernommen, wenn der Wert geändert wird).",
+    "port_desc": {
+     "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
+     "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
+     "COOL": "Kühlsaison: Kühl-Verschiebung lernen und ausgeben (aus = Heizen)",
+     "EN": "Lernen an (aus z. B. bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist)",
+     "YES": "Antwort Ja (steigende Flanke): Schritt übernehmen",
+     "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage",
+     "OFS": "Gelernte Verschiebung der aktuellen Saison in K (zum Grundsollwert addieren)",
+     "OFS_HEAT": "Gelernte Verschiebung Heizen in K",
+     "OFS_COOL": "Gelernte Verschiebung Kühlen in K",
+     "UP_DAYS": "Tage mit Anhebung von Hand im Fenster",
+     "DOWN_DAYS": "Tage mit Absenkung von Hand im Fenster",
+     "TODAY": "Netto-Handeingriff von heute in K",
+     "ASK_UP": "Frage offen: dauerhaft um step anheben (→ ASK.TRIG)",
+     "ASK_DOWN": "Frage offen: dauerhaft um step absenken (nur mit lower)",
+     "QUESTION": "Text der offenen Frage, leer wenn keine",
+     "room": "Raumname in der Frage (leer = Baustein-ID)",
+     "n_days": "Tage mit Eingriff (gleiche Richtung) bis zur Frage",
+     "window_days": "Fenster der letzten Tage (heute mitgezählt), in dem die Tage gezählt werden",
+     "step": "Schritt in K, der bei YES addiert wird",
+     "min_dev": "Kleinster Handeingriff gegenüber SP, der zählt, in K",
+     "hold_s": "So lange (s) muss ein Handeingriff bleiben, damit er zählt",
+     "day_min": "Kleinster Netto-Eingriff eines Tags in K; darunter zählt der Tag als keiner",
+     "max_ofs": "Grenze jeder gelernten Verschiebung (±K); an der Grenze keine Fragen mehr",
+     "snooze_d": "Tage ohne Frage nach NO",
+     "lower": "Auch Absenken lernen (Frage −step, Ausgang ASK_DOWN)",
+     "ofs_heat": "Verschiebung Heizen von Hand; übernommen, wenn geändert",
+     "ofs_cool": "Verschiebung Kühlen von Hand; übernommen, wenn geändert",
+     "question": "Text von QUESTION; {room} = Raum, {step} = Schritt mit Vorzeichen",
+     "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)"
+    }
+   }
+  },
+  "inputs": {
+   "ACT": "REAL",
+   "SP": "REAL",
+   "COOL": "BOOL",
+   "EN": "BOOL",
+   "YES": "BOOL",
+   "NO": "BOOL"
+  },
+  "outputs": {
+   "OFS": "REAL",
+   "OFS_HEAT": "REAL",
+   "OFS_COOL": "REAL",
+   "UP_DAYS": "REAL",
+   "DOWN_DAYS": "REAL",
+   "TODAY": "REAL",
+   "ASK_UP": "BOOL",
+   "ASK_DOWN": "BOOL",
+   "QUESTION": "TEXT"
+  },
+  "params": {
+   "room": "",
+   "n_days": 5,
+   "window_days": 7,
+   "step": 0.5,
+   "min_dev": 0.3,
+   "hold_s": 600.0,
+   "day_min": 0.2,
+   "max_ofs": 2.0,
+   "snooze_d": 14,
+   "lower": false,
+   "ofs_heat": 0.0,
+   "ofs_cool": 0.0,
+   "question": "{room}: setpoint permanently {step} K?",
+   "decimal": "."
+  },
+  "input_defaults": {
+   "COOL": false,
+   "EN": true,
+   "YES": false,
+   "NO": false
+  },
+  "meta": {
+   "n_days": {
+    "min": 1,
+    "max": 60,
+    "desc": "days with a change"
+   },
+   "window_days": {
+    "unit": "d",
+    "min": 1,
+    "max": 60,
+    "desc": "of the last days"
+   },
+   "step": {
+    "unit": "K",
+    "min": 0.1,
+    "max": 2,
+    "desc": "added on YES"
+   },
+   "min_dev": {
+    "unit": "K",
+    "min": 0.1,
+    "desc": "smallest manual change"
+   },
+   "hold_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "change must stay this long"
+   },
+   "day_min": {
+    "unit": "K",
+    "min": 0,
+    "desc": "smallest net change of a day"
+   },
+   "max_ofs": {
+    "unit": "K",
+    "min": 0,
+    "max": 10,
+    "desc": "limit of the learned offset"
+   },
+   "snooze_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after NO"
+   },
+   "lower": {
+    "desc": "also learn lowering"
+   },
+   "ofs_heat": {
+    "unit": "K",
+    "desc": "set the heating offset (applied when changed)"
+   },
+   "ofs_cool": {
+    "unit": "K",
+    "desc": "set the cooling offset (applied when changed)"
+   },
+   "question": {
+    "desc": "text of QUESTION: {room}, {step}"
+   },
+   "decimal": {
+    "options": [
+     ".",
+     ","
+    ],
+    "desc": "decimal sign in QUESTION"
+   }
+  },
+  "optional_outputs": {
+   "ASK_DOWN": "lower"
+  }
+ },
+ {
   "type": "SG_READY",
   "category": "energy",
   "symbol": "SG",

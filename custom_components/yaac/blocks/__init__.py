@@ -5,6 +5,7 @@ from . import (  # noqa: F401
     area,
     bundle,
     cfg,
+    climate,
     code,
     color,
     compare,

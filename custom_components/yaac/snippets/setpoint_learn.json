@@ -1,0 +1,130 @@
+{
+  "name": "Setpoint learning (room)",
+  "desc": "Raised by hand on 5 of the last 7 days → ask once, YES adds 0.5 K to the room setpoint for good",
+  "i18n": {
+    "de": {
+      "name": "Sollwert lernen (Raum)",
+      "desc": "An 5 der letzten 7 Tage von Hand angehoben → einmal fragen, JA addiert 0,5 K dauerhaft zum Raumsollwert",
+      "comments": {
+        "note": "Funktion: learn vergleicht den Sollwert des Thermostats (act) mit dem, den YAAC schreibt (add = Automatik + gelernte Verschiebung). Eine Anhebung von Hand um ≥ 0,3 K, die 10 min bleibt, zählt für den Tag (Eingriffe eines Tags netto summiert; eigenes Schreiben bewegt act zu YAAC hin und zählt nie). Nach 5 angehobenen der letzten 7 Tage ist ASK_UP an und QUESTION enthält die Frage; JA addiert 0,5 K (höchstens ±2 K), NEIN fragt 14 Tage nicht mehr. Die Verschiebung (OFS) bleibt über Neustarts erhalten und erscheint als Sensor.\nVerdrahten: act = climate.*, Attribut temperature; auto = eigener Sollwert (oder die eigene Sollwertkette, OFS dort addieren, Draht mit delay); out = dasselbe climate.*; yes/no = input_button.* auf dem Dashboard oder ein ASK-Baustein (TRIG ← ASK_UP, Kanal Reparaturen, ohne Zeitlimit, YES/NO zurück). EN von learn: aus bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist. COOL: Kühlsaison (eigene Verschiebung).",
+        "auto": "Automatik-Sollwert (input_number.* oder eigene Logik)",
+        "act": "Aktueller Sollwert des Thermostats (climate.*, Attribut temperature)",
+        "yes": "Antwort Ja (input_button.* oder ASK.YES)",
+        "no": "Antwort Nein (input_button.* oder ASK.NO)",
+        "add": "Automatik + gelernte Verschiebung",
+        "learn": "Sollwert lernen (5 von 7 Tagen, Schritt 0,5 K)",
+        "out": "Thermostat-Sollwert (climate.*)"
+      },
+      "params": {
+        "learn": {
+          "room": "Raum",
+          "question": "{room}: Sollwert dauerhaft {step} K?",
+          "decimal": ","
+        }
+      },
+      "expose": {
+        "learn": "Gelernte Sollwert-Verschiebung"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -200,
+      "params": {
+        "width": 620
+      },
+      "comment": "How it works: learn compares the thermostat's setpoint (act) with the one YAAC writes (add = automatic + learned offset). A manual raise by ≥ 0.3 K that stays for 10 min counts for the day (changes of a day summed to one net direction; our own writes move act towards YAAC and never count). After 5 raised days of the last 7 ASK_UP is on and QUESTION holds the question; YES adds 0.5 K (at most ±2 K), NO asks no more for 14 days. The offset (OFS) survives restarts and is shown as a sensor.\nWire: act = climate.*, attribute temperature; auto = your setpoint (or your own setpoint chain: add OFS there, wire with delay); out = the same climate.*; yes/no = input_button.* on the dashboard or an ASK block (TRIG ← ASK_UP, repair channel, no timeout, YES/NO back). EN of learn: off while a window is open or the thermostat is not in manual mode. COOL: cooling season (own offset)."
+    },
+    {
+      "id": "auto",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 10,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Automatic setpoint (input_number.* or your own logic)"
+    },
+    {
+      "id": "act",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 130,
+      "params": {
+        "entity_id": "",
+        "attribute": "temperature"
+      },
+      "comment": "Current setpoint of the thermostat (climate.*, attribute temperature)"
+    },
+    {
+      "id": "yes",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 250,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer yes (input_button.* or ASK.YES)"
+    },
+    {
+      "id": "no",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 370,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer no (input_button.* or ASK.NO)"
+    },
+    {
+      "id": "add",
+      "type": "ADD",
+      "x": 240,
+      "y": 10,
+      "params": {},
+      "comment": "Automatic + learned offset"
+    },
+    {
+      "id": "learn",
+      "type": "SETPOINT_LEARN",
+      "x": 480,
+      "y": 130,
+      "params": {
+        "room": "Room",
+        "question": "{room}: setpoint permanently {step} K?",
+        "decimal": "."
+      },
+      "comment": "Setpoint learning (5 of 7 days, step 0.5 K)",
+      "expose": {
+        "OFS": {
+          "name": "Learned setpoint offset",
+          "unit": "K"
+        }
+      }
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 720,
+      "y": 10,
+      "params": {
+        "entity_id": "",
+        "deadband": 0.2,
+        "min_interval_s": 600
+      },
+      "comment": "Thermostat setpoint (climate.*)"
+    }
+  ],
+  "wires": [
+    { "from": ["auto", "OUT"], "to": ["add", "IN1"] },
+    { "from": ["learn", "OFS"], "to": ["add", "IN2"], "delay": true },
+    { "from": ["add", "OUT"], "to": ["out", "IN"] },
+    { "from": ["add", "OUT"], "to": ["learn", "SP"] },
+    { "from": ["act", "OUT"], "to": ["learn", "ACT"] },
+    { "from": ["yes", "OUT"], "to": ["learn", "YES"] },
+    { "from": ["no", "OUT"], "to": ["learn", "NO"] }
+  ]
+}
