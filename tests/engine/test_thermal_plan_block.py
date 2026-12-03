@@ -130,7 +130,7 @@ def t(r: Rig, port: str) -> Any:
 
 
 def test_block_plans_and_drives_sg_requests() -> None:
-    r = rig()
+    r = rig({"use_lock": True})
     assert t(r, "VALID") is True
     assert t(r, "WHY") == "plan"
     assert t(r, "SEASON") == 1.0 and t(r, "COOLING") is False
@@ -145,6 +145,7 @@ def test_block_plans_and_drives_sg_requests() -> None:
         a = pl["a"][int((pl["now"] - pl["t0"]) // 900)]
         assert (t(r, "LOCK"), t(r, "BOOST"), t(r, "FORCE")) == (a == LOCK, a == BOOST, False)
         assert t(r, "STATE") == float(a)
+        assert (t(r, "BOOST_H") > 0) == (a == BOOST)
         r.clock.advance(900)
 
 
@@ -218,7 +219,11 @@ def loop(planned: bool) -> tuple[Rig, float, list[float], set[Any]]:
         ("b", "CFG", {"kind": "building", "preset": "house_10kw"}),
         ("hpc", "CFG", {"kind": "heat_pump", "preset": "hp_10kw"}),
         ("sgc", "CFG", {"kind": "sg_ready"}),
-        ("tp", "THERMAL_PLAN", {"PRICES": PRICES, "LOAD": 300, "T_OUT": 0.0, "EN": planned}),
+        (
+            "tp",
+            "THERMAL_PLAN",
+            {"PRICES": PRICES, "LOAD": 300, "T_OUT": 0.0, "EN": planned, "use_lock": True},
+        ),
         ("sg", "SG_READY"),
         ("hp", "HP_SIM", {"T_OUT": 0.0, "t_dhw0": 50.0}),
     ]
@@ -270,3 +275,70 @@ def test_closed_loop_with_hp_sim_saves_and_keeps_comfort() -> None:
     assert max(temps) < 22.8
     assert min(base_temps[12:]) > 20.2
     assert r.out("hp", "T_DHW") > 40.0
+
+
+# --- safety: §14a dimming, external lock, stale plan ---------------------------------------
+
+
+def test_limit_plans_no_boost_while_dimmed_and_never_a_lock() -> None:
+    free = t(rig({"use_lock": False}), "PLAN")["a"]
+    assert BOOST in free[:24]  # cheap night 01-05: boost without dimming
+    r = rig({"LIMIT": True, "limit_h": 6})
+    a = t(r, "PLAN")["a"]
+    assert BOOST not in a[:24] and LOCK not in a  # use_lock off by default
+    assert t(r, "VALID") is True
+
+
+def test_cap_never_refuses_normal_or_pushes_a_lock() -> None:
+    """A §14a cap below the normal heat-pump power: normal stays allowed (the control box
+    dims it), the plan equals the one without the cap (boost excluded either way)."""
+    import dataclasses
+
+    p = dataclasses.replace(
+        _problem(True, t_out=-5.0), settings=tp.Settings(use_lock=True), limit_n=60
+    )
+    capped = dataclasses.replace(p, led=dataclasses.replace(p.led, cap_w=(500.0,) * 60))
+    a, b = tp.solve(p), tp.solve(capped)
+    assert b.why in ("plan", "no_gain")
+    assert BOOST not in b.actions
+    assert a.actions == b.actions
+    assert tp.simulate(capped, [NORMAL] * 60).cost < float("inf")
+
+
+def test_external_lock_is_planned_as_lock_and_not_requested() -> None:
+    r = rig({"EXT_LOCK": True, "SG_STATE": 1})
+    a = t(r, "PLAN")["a"]
+    assert a[:8] == [LOCK] * 8  # lock_max_min 120 = 8 stages of 15 min
+    assert LOCK not in a[8:]  # use_lock off: no own lock after it
+    assert t(r, "STATE") == float(LOCK) and t(r, "LOCK") is False
+    assert t(r, "VALID") is True
+
+
+def test_external_lock_engine_budget() -> None:
+    """With locks allowed, an own lock may continue the external one only within the single
+    lock budget, then the pause follows."""
+    import dataclasses
+
+    p = dataclasses.replace(
+        _problem(True), settings=tp.Settings(use_lock=True), ext_lock_n=6, a0=LOCK, t_state_s=0
+    )
+    plan_ = tp.solve(p)
+    a = plan_.actions
+    assert a[:6] == [LOCK] * 6
+    run = 6
+    while run < len(a) and a[run] == LOCK:
+        run += 1
+    assert run <= 8  # 120 min in all
+    pause_end = min(run + 8, 32)
+    assert LOCK not in a[run:pause_end]
+
+
+def test_stale_plan_falls_back_to_normal() -> None:
+    r = rig({"use_lock": True, "plan_max_age_min": 60})
+    assert t(r, "VALID") is True
+    blk = r.rt.blocks["tp"]
+    blk.offload = lambda fn, done: None  # the solver never delivers again
+    for _ in range(5):
+        r.clock.advance(900)
+    assert t(r, "WHY") == "stale_plan" and t(r, "VALID") is False
+    assert (t(r, "LOCK"), t(r, "BOOST")) == (False, False)

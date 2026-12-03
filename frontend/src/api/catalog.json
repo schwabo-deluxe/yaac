@@ -2786,6 +2786,7 @@
     "groups": [
      "timing",
      "lock",
+     "safety",
      "contacts",
      "room"
     ],
@@ -2825,12 +2826,59 @@
       "min": 0,
       "max": 1440
      },
+     "room_min_c": {
+      "default": 19.0,
+      "group": "safety",
+      "unit": "°C",
+      "min": 5,
+      "max": 30
+     },
+     "dhw_min_c": {
+      "default": 40.0,
+      "group": "safety",
+      "unit": "°C",
+      "min": 10,
+      "max": 70
+     },
+     "max_age_min": {
+      "default": 180.0,
+      "group": "safety",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "min_run_min": {
+      "default": 10.0,
+      "group": "safety",
+      "unit": "min",
+      "min": 0,
+      "max": 120
+     },
+     "min_off_min": {
+      "default": 10.0,
+      "group": "safety",
+      "unit": "min",
+      "min": 0,
+      "max": 120
+     },
+     "floor_heating": {
+      "default": false,
+      "group": "safety"
+     },
+     "contacts": {
+      "default": "bwp",
+      "group": "contacts",
+      "options": [
+       "bwp",
+       "swapped"
+      ]
+     },
      "swap": {
       "default": false,
       "group": "contacts"
      },
      "use_force": {
-      "default": true,
+      "default": false,
       "group": "contacts"
      },
      "boost_room_k": {
@@ -2839,6 +2887,10 @@
       "unit": "K",
       "min": 0,
       "max": 5
+     },
+     "boost_cool": {
+      "default": false,
+      "group": "room"
      }
     },
     "presets": {},
@@ -2848,6 +2900,7 @@
      "groups": {
       "timing": "Hold times",
       "lock": "Lock",
+      "safety": "Safety",
       "contacts": "Contacts",
       "room": "Rooms"
      },
@@ -2858,9 +2911,17 @@
       "lock_max_min": "Longest single lock (min)",
       "lock_pause_min": "Normal operation after a lock before the next one (min)",
       "lock_day_max_min": "Lock budget per day (min)",
-      "swap": "Exchange SG1 and SG2",
-      "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
-      "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k)"
+      "room_min_c": "No lock below this room temperature (°C, T_ROOM)",
+      "dhw_min_c": "No lock below this tank temperature (°C, T_DHW)",
+      "max_age_min": "No lock when a wired temperature has not changed this long (min); 0 = off",
+      "min_run_min": "Compressor minimum run: no lock start within this time after its start (min, RUN)",
+      "min_off_min": "Compressor minimum off: no force within this time after its stop (min, RUN)",
+      "floor_heating": "Floor heating: never state 4 (it may drive the flow to the heat pump's maximum)",
+      "contacts": "Contact mapping: bwp (SG1 1:0 = lock) or swapped (NIBE, Mitsubishi, Panasonic, Stiebel)",
+      "swap": "Exchange SG1 and SG2 (older plans; same as contacts = swapped)",
+      "use_force": "Use state 4 (off by default); off: FORCE gives boost (heat pumps without a safe state 4)",
+      "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k); per room: ROOM_RAISE room_k",
+      "boost_cool": "Lower the room setpoints in boost / force while cooling (COOL); off by default"
      }
     },
     "i18n": {
@@ -2870,6 +2931,7 @@
       "groups": {
        "timing": "Haltezeiten",
        "lock": "Sperre",
+       "safety": "Sicherheit",
        "contacts": "Kontakte",
        "room": "Räume"
       },
@@ -2880,9 +2942,17 @@
        "lock_max_min": "Längste einzelne Sperre (min)",
        "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
        "lock_day_max_min": "Sperrbudget je Tag (min)",
-       "swap": "SG1 und SG2 tauschen",
-       "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
-       "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe)"
+       "room_min_c": "Keine Sperre unter dieser Raumtemperatur (°C, T_ROOM)",
+       "dhw_min_c": "Keine Sperre unter dieser Speichertemperatur (°C, T_DHW)",
+       "max_age_min": "Keine Sperre, wenn sich eine verdrahtete Temperatur so lange nicht geändert hat (min); 0 = aus",
+       "min_run_min": "Verdichter-Mindestlaufzeit: keine Sperre so lange nach seinem Start (min, RUN)",
+       "min_off_min": "Verdichter-Mindeststillstand: kein Zwang so lange nach seinem Stopp (min, RUN)",
+       "floor_heating": "Fußbodenheizung: nie Zustand 4 (er kann den Vorlauf auf das Maximum der Wärmepumpe fahren)",
+       "contacts": "Kontaktbelegung: bwp (SG1 1:0 = Sperre) oder swapped (NIBE, Mitsubishi, Panasonic, Stiebel)",
+       "swap": "SG1 und SG2 tauschen (ältere Pläne; wie contacts = swapped)",
+       "use_force": "Zustand 4 nutzen (Vorgabe aus); aus: FORCE ergibt Anhebung (Wärmepumpen ohne sicheren Zustand 4)",
+       "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe); je Raum: ROOM_RAISE room_k",
+       "boost_cool": "Raum-Sollwerte bei Anhebung / Zwang im Kühlbetrieb (COOL) senken; Vorgabe aus"
       }
      }
     }
@@ -3162,6 +3232,7 @@
     "groups": [
      "comfort",
      "sg",
+     "grid",
      "season",
      "solver"
     ],
@@ -3195,7 +3266,7 @@
       "max": 10000
      },
      "use_lock": {
-      "default": true,
+      "default": false,
       "group": "sg"
      },
      "use_force": {
@@ -3222,6 +3293,13 @@
       "unit": "ct",
       "min": 0,
       "max": 1000
+     },
+     "limit_h": {
+      "default": 2.0,
+      "group": "grid",
+      "unit": "h",
+      "min": 0.25,
+      "max": 24
      },
      "season": {
       "default": "auto",
@@ -3288,6 +3366,13 @@
       "unit": "K",
       "min": 0.2,
       "max": 5
+     },
+     "plan_max_age_min": {
+      "default": 120.0,
+      "group": "solver",
+      "unit": "min",
+      "min": 15,
+      "max": 1440
      }
     },
     "presets": {},
@@ -3297,6 +3382,7 @@
      "groups": {
       "comfort": "Comfort",
       "sg": "SG Ready",
+      "grid": "Grid (§14a)",
       "season": "Season",
       "solver": "Planning"
      },
@@ -3306,7 +3392,7 @@
       "comfort_high_k": "Room may rise this far above the setpoint (K)",
       "penalty_ct_kh": "Cost per K·h outside the room comfort band (ct)",
       "penalty_dhw_ct_kh": "Cost per K·h below the tank minimum (ct)",
-      "use_lock": "Plan locks (state 1)",
+      "use_lock": "Plan locks (state 1); off by default: normal ↔ boost only",
       "use_force": "Plan forced operation (state 4) at very low prices",
       "force_below_ct": "Forced operation only at prices up to (ct/kWh)",
       "switch_ct": "Cost per change of the SG state (ct, wear)",
@@ -3318,6 +3404,8 @@
       "season_h": "Hours of the outdoor forecast averaged for the season (h)",
       "replan_min": "Re-plan at the latest after (min)",
       "replan_dev_k": "Re-plan when the room is this far off the plan (K)",
+      "limit_h": "§14a dimming (LIMIT) is assumed to last this long from now (h)",
+      "plan_max_age_min": "A plan older than this gives plain operation (min, stale_plan)",
       "cell_room_k": "Solver: room temperature cell (K); smaller = closer to the optimum, slower",
       "cell_dhw_k": "Solver: tank temperature cell (K)"
      }
@@ -3329,6 +3417,7 @@
       "groups": {
        "comfort": "Komfort",
        "sg": "SG Ready",
+       "grid": "Netz (§14a)",
        "season": "Saison",
        "solver": "Planung"
       },
@@ -3338,7 +3427,7 @@
        "comfort_high_k": "So weit darf der Raum über den Sollwert steigen (K)",
        "penalty_ct_kh": "Kosten je K·h außerhalb des Raum-Komfortbands (ct)",
        "penalty_dhw_ct_kh": "Kosten je K·h unter dem Speicherminimum (ct)",
-       "use_lock": "Sperren planen (Zustand 1)",
+       "use_lock": "Sperren planen (Zustand 1); Vorgabe aus: nur normal ↔ Anhebung",
        "use_force": "Zwangsbetrieb (Zustand 4) bei sehr niedrigen Preisen planen",
        "force_below_ct": "Zwangsbetrieb nur bei Preisen bis (ct/kWh)",
        "switch_ct": "Kosten je Wechsel des SG-Zustands (ct, Verschleiß)",
@@ -3350,6 +3439,8 @@
        "season_h": "Gemittelte Stunden der Außentemperatur-Prognose für die Saison (h)",
        "replan_min": "Spätestens neu planen nach (min)",
        "replan_dev_k": "Neu planen, wenn der Raum so weit vom Plan abweicht (K)",
+       "limit_h": "§14a-Dimmen (LIMIT) gilt ab jetzt als so lange andauernd (h)",
+       "plan_max_age_min": "Ein älterer Plan ergibt Normalbetrieb (min, stale_plan)",
        "cell_room_k": "Planer: Zelle der Raumtemperatur (K); kleiner = näher am Optimum, langsamer",
        "cell_dhw_k": "Planer: Zelle der Speichertemperatur (K)"
       }
@@ -9459,6 +9550,139 @@
   }
  },
  {
+  "type": "ROOM_RAISE",
+  "category": "energy",
+  "symbol": "R+",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Per-room setpoint raise during heat-pump boost (``SG_READY.ROOM_OFS``), applied after",
+  "title": "Room raise (boost)",
+  "desc": "Per-room setpoint raise while the heat pump boosts, placed AFTER the setpoint learner: SP is the room's setpoint (base + SETPOINT_LEARN.OFS, schedule, presence ...), OUT = SP + RAISE goes to the thermostat. OFS is SG_READY.ROOM_OFS: positive = boost / force while heating, negative = while cooling (only with `cool`, off by default); its size does not matter, the room raises by its own `room_k` (0 = this room takes part in no boost). At the start of every boost block the room decides whether it takes part: not when the block is shorter than `min_boost_h` (BOOST_H from THERMAL_PLAN; unwired = not checked), when the irradiance SUN is at least `sun_max` (0 = off; unwired = not checked) or when T_ROOM is already `margin_k` above SP (sun, stove). During the block the raise ends for the rest of the block when T_ROOM reaches SP + room_k + margin_k or SUN reaches sun_max (no flapping writes). SP + RAISE never exceeds `room_max_c` (WHY max; a setpoint above it is never lowered). LEARN is false while raised and `learn_pause_h` after: wire it to SETPOINT_LEARN.EN and OUT to SETPOINT_LEARN.SP, so the learner neither learns the raise nor a resident turning it back. The state survives a restart. WHY: off, raise, max, short, sun, warm, cool_off, no_raise.",
+  "port_desc": {
+   "OFS": "SG_READY.ROOM_OFS: > 0 boost while heating, < 0 while cooling, 0 = no boost",
+   "SP": "Room setpoint after the setpoint learner (°C)",
+   "T_ROOM": "Room temperature (°C) for the overheat guard; −273 = not measured (no check)",
+   "SUN": "Irradiance or solar gain (e.g. W/m²) for the sun guard; −1 = not known (no check)",
+   "BOOST_H": "Hours left in the boost block (THERMAL_PLAN.BOOST_H); −1 = not known (no check)",
+   "EN": "false = no raise",
+   "OUT": "Setpoint for the thermostat: SP + RAISE (°C)",
+   "RAISE": "Raise applied now (K)",
+   "LEARN": "Learner may learn (to SETPOINT_LEARN.EN): false while raised and learn_pause_h after",
+   "WHY": "off, raise, max, short, sun, warm, cool_off, no_raise",
+   "room_k": "Raise of this room in boost (K); 0 = never",
+   "room_max_c": "Raised setpoint at most (°C)",
+   "margin_k": "Overheat margin (K): no raise from SP + margin, raise ends at SP + room_k + margin",
+   "sun_max": "No raise from this irradiance on (SUN, e.g. W/m²); 0 = off",
+   "min_boost_h": "Only boost blocks expected at least this long (h, BOOST_H)",
+   "cool": "Also lower the setpoint in cooling boost (off by default)",
+   "learn_pause_h": "Learner pause after a raise (h)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Raumanhebung (Anhebung)",
+    "desc": "Anhebung des Sollwerts je Raum, während die Wärmepumpe anhebt, NACH dem Sollwert-Lernen: SP ist der Sollwert des Raums (Basis + SETPOINT_LEARN.OFS, Zeitplan, Anwesenheit ...), OUT = SP + RAISE geht an das Thermostat. OFS ist SG_READY.ROOM_OFS: positiv = Anhebung / Zwang beim Heizen, negativ = beim Kühlen (nur mit `cool`, Vorgabe aus); seine Größe zählt nicht, der Raum hebt um sein eigenes `room_k` an (0 = dieser Raum macht bei keiner Anhebung mit). Zu Beginn jedes Anhebungsblocks entscheidet der Raum, ob er mitmacht: nicht, wenn der Block kürzer als `min_boost_h` ist (BOOST_H von THERMAL_PLAN; unverdrahtet = keine Prüfung), wenn die Einstrahlung SUN mindestens `sun_max` beträgt (0 = aus; unverdrahtet = keine Prüfung) oder wenn T_ROOM schon `margin_k` über SP liegt (Sonne, Ofen). Während des Blocks endet die Anhebung für den Rest des Blocks, wenn T_ROOM SP + room_k + margin_k erreicht oder SUN sun_max erreicht (kein Hin und Her). SP + RAISE überschreitet nie `room_max_c` (WHY max; ein höherer Sollwert wird nie gesenkt). LEARN ist false während der Anhebung und `learn_pause_h` danach: an SETPOINT_LEARN.EN verdrahten und OUT an SETPOINT_LEARN.SP, damit der Lerner weder die Anhebung lernt noch einen Bewohner, der sie zurückdreht. Der Zustand übersteht einen Neustart. WHY: off, raise, max, short, sun, warm, cool_off, no_raise.",
+    "port_desc": {
+     "OFS": "SG_READY.ROOM_OFS: > 0 Anhebung beim Heizen, < 0 beim Kühlen, 0 = keine Anhebung",
+     "SP": "Raum-Sollwert nach dem Sollwert-Lernen (°C)",
+     "T_ROOM": "Raumtemperatur (°C) für den Überhitzungsschutz; −273 = nicht gemessen (keine Prüfung)",
+     "SUN": "Einstrahlung oder Sonnengewinn (z. B. W/m²) für den Sonnenschutz; −1 = unbekannt (keine Prüfung)",
+     "BOOST_H": "Reststunden des Anhebungsblocks (THERMAL_PLAN.BOOST_H); −1 = unbekannt (keine Prüfung)",
+     "EN": "false = keine Anhebung",
+     "OUT": "Sollwert für das Thermostat: SP + RAISE (°C)",
+     "RAISE": "Aktuell angewandte Anhebung (K)",
+     "LEARN": "Lerner darf lernen (an SETPOINT_LEARN.EN): false während der Anhebung und learn_pause_h danach",
+     "WHY": "off, raise, max, short, sun, warm, cool_off, no_raise",
+     "room_k": "Anhebung dieses Raums bei Anhebung (K); 0 = nie",
+     "room_max_c": "Angehobener Sollwert höchstens (°C)",
+     "margin_k": "Überhitzungsabstand (K): keine Anhebung ab SP + margin, Ende bei SP + room_k + margin",
+     "sun_max": "Keine Anhebung ab dieser Einstrahlung (SUN, z. B. W/m²); 0 = aus",
+     "min_boost_h": "Nur Anhebungsblöcke, die mindestens so lange erwartet werden (h, BOOST_H)",
+     "cool": "Auch beim Kühl-Anheben den Sollwert senken (Vorgabe aus)",
+     "learn_pause_h": "Lernpause nach einer Anhebung (h)"
+    }
+   }
+  },
+  "inputs": {
+   "OFS": "REAL",
+   "SP": "REAL",
+   "T_ROOM": "REAL",
+   "SUN": "REAL",
+   "BOOST_H": "REAL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "RAISE": "REAL",
+   "LEARN": "BOOL",
+   "WHY": "TEXT"
+  },
+  "params": {
+   "room_k": 1.0,
+   "room_max_c": 23.0,
+   "margin_k": 0.5,
+   "sun_max": 300.0,
+   "min_boost_h": 2.0,
+   "cool": false,
+   "learn_pause_h": 3.0
+  },
+  "input_defaults": {
+   "OFS": 0.0,
+   "T_ROOM": -273.0,
+   "SUN": -1.0,
+   "BOOST_H": -1.0,
+   "EN": true
+  },
+  "meta": {
+   "OFS": {
+    "unit": "K"
+   },
+   "SP": {
+    "unit": "°C"
+   },
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "BOOST_H": {
+    "unit": "h"
+   },
+   "OUT": {
+    "unit": "°C"
+   },
+   "RAISE": {
+    "unit": "K"
+   },
+   "room_k": {
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "room_max_c": {
+    "unit": "°C",
+    "min": 5,
+    "max": 35
+   },
+   "margin_k": {
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "sun_max": {
+    "unit": "W/m²",
+    "min": 0
+   },
+   "min_boost_h": {
+    "unit": "h",
+    "min": 0,
+    "max": 24
+   },
+   "learn_pause_h": {
+    "unit": "h",
+    "min": 0,
+    "max": 48
+   }
+  }
+ },
+ {
   "type": "ROUND",
   "category": "math",
   "symbol": "ROUND",
@@ -10107,54 +10331,84 @@
   "symbol": "SG",
   "color": "#c0ca33",
   "retain": true,
-  "doc": "SG Ready contacts of a heat pump from lock / boost / force requests, with hold times",
+  "doc": "SG Ready contacts of a heat pump from lock / boost / force requests, with hold times,",
   "title": "SG Ready (heat pump)",
-  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only. ROOM_OFS stores heat in the rooms during boost / force: +`boost_room_k` (default 1 K) for the room thermostats' setpoint while heating, −`boost_room_k` with COOL true (cooling season), else 0. `boost_room_k` is the one room raise setting: set it to what really happens in boost / force (raised by YAAC through ROOM_OFS, or by the heat pump itself); THERMAL_PLAN plans with it. Wire ROOM_OFS to HP_SIM.ROOM_OFS, or publish it (REF_OUT_REAL) and add it to the room setpoints with a REF_IN_REAL with `default` 0 and an ADD, so a missing offset counts as 0.",
+  "desc": "Maps lock / boost / force requests to the two SG Ready contacts of a heat pump: 1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1 (`swap` exchanges the contacts). Priority: EN false → 2; LOCK (if allowed) → 1; FORCE → 4 (3 without `use_force`); BOOST → 3; else 2. A state is kept at least `hold_min` (1/2) or `boost_hold_min` (3/4; 3 ↔ 4 changes at once) to protect the compressor – a short BOOST pulse still gives boost_hold_min. A lock starts at once from normal; from boost/force it waits for `boost_hold_min`. It ends at once when EN goes false (boost / force too) or when it has lasted `lock_max_min` or the daily budget `lock_day_max_min` is used up (reset at local midnight); then `lock_pause_min` must pass before the next one. Typical inputs: BOOST from a Load block in the surplus chain (P = extra power in boost), LOCK from an expensive price window. The legally relevant lock (utility / §14a) stays hardwired; this block is for economic locking only. ROOM_OFS stores heat in the rooms during boost / force: +`boost_room_k` (default 1 K) for the room thermostats' setpoint while heating, −`boost_room_k` with COOL true (cooling season), else 0. `boost_room_k` is the one room raise setting: set it to what really happens in boost / force (raised by YAAC through ROOM_OFS, or by the heat pump itself); THERMAL_PLAN plans with it. Wire ROOM_OFS to HP_SIM.ROOM_OFS, or publish it (REF_OUT_REAL) and add it to the room setpoints with a REF_IN_REAL with `default` 0 and an ADD, so a missing offset counts as 0. Safety (hard vetoes, they end a lock at once and override any plan): no lock while T_ROOM is below `room_min_c` or T_DHW below `dhw_min_c` (ends 0.3 K / 2 K above the minimum; an unwired temperature is not checked), while a wired temperature has not changed for `max_age_min` (frozen sensor; 0 = off) or while DATA_OK is false (wire IN_REAL.VALID with `stale_min`, or THERMAL_PLAN.VALID). With RUN wired (compressor running) a lock never starts within `min_run_min` of the compressor start and force waits `min_off_min` after its stop (boost meanwhile). EXT_LOCK is the utility / control-box lock: state 1 at once, whatever the requests (also inside boost_hold_min); the contacts show the lock as well (OR, never released: several brands share the lock terminal with the utility signal; wire that signal to the heat pump directly, in parallel to YAAC's relay, and only report it to EXT_LOCK). Its time counts into the single lock, the daily budget and the pause; an own lock may continue it only within `lock_max_min`. LIMIT (§14a dimming) ends boost / force at once (no boost_hold_min) and never makes a lock: the control box dims normal operation itself. `floor_heating` never sets state 4 (some heat pumps drive the flow to its maximum there, e.g. 74 °C): FORCE gives boost. `contacts`: bwp (1:0 = lock) or swapped (NIBE, Mitsubishi, Panasonic, Stiebel: the other contact locks). WHY tells the state and its reasons (ext_lock, off, limit, veto_room, veto_dhw, veto_stale, veto_data, min_run, min_off, floor). Defaults: use_force off; the lock is planned only with THERMAL_PLAN use_lock (off by default: normal ↔ boost only).",
   "port_desc": {
    "hold_min": "Minimum time in lock or normal (min)",
    "boost_hold_min": "Minimum time in boost / force (min)",
    "lock_max_min": "Longest single lock (min)",
    "lock_pause_min": "Normal operation after a lock before the next one (min)",
    "lock_day_max_min": "Lock budget per day (min)",
-   "swap": "Exchange SG1 and SG2",
-   "use_force": "Use state 4; off: FORCE gives boost (heat pumps without state 4)",
-   "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k)",
+   "room_min_c": "No lock below this room temperature (°C, T_ROOM)",
+   "dhw_min_c": "No lock below this tank temperature (°C, T_DHW)",
+   "max_age_min": "No lock when a wired temperature has not changed this long (min); 0 = off",
+   "min_run_min": "Compressor minimum run: no lock start within this time after its start (min, RUN)",
+   "min_off_min": "Compressor minimum off: no force within this time after its stop (min, RUN)",
+   "floor_heating": "Floor heating: never state 4 (it may drive the flow to the heat pump's maximum)",
+   "contacts": "Contact mapping: bwp (SG1 1:0 = lock) or swapped (NIBE, Mitsubishi, Panasonic, Stiebel)",
+   "swap": "Exchange SG1 and SG2 (older plans; same as contacts = swapped)",
+   "use_force": "Use state 4 (off by default); off: FORCE gives boost (heat pumps without a safe state 4)",
+   "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k); per room: ROOM_RAISE room_k",
+   "boost_cool": "Lower the room setpoints in boost / force while cooling (COOL); off by default",
    "LOCK": "Request lock (state 1), e.g. expensive price",
    "BOOST": "Request boost (state 3), e.g. PV surplus or cheap price",
    "FORCE": "Request force (state 4), e.g. very cheap or negative price",
-   "EN": "false = normal operation (state 2), hold times still apply",
+   "EN": "false = normal operation (state 2) at once, without hold times",
    "COOL": "true = cooling season: ROOM_OFS lowers the setpoint in boost / force",
+   "EXT_LOCK": "Utility / control-box lock is active (report only; the signal itself is wired to the heat pump): state 1 at once, counts into the lock budget",
+   "LIMIT": "§14a dimming active: boost / force end at once, never a lock",
+   "T_ROOM": "Room temperature (°C) for the room veto; −273 = not measured (no check)",
+   "T_DHW": "Hot-water tank temperature (°C) for the tank veto; −273 = not measured (no check)",
+   "RUN": "Compressor running (for min_run_min / min_off_min); unwired = not checked",
+   "DATA_OK": "Inputs fresh (e.g. IN_REAL.VALID, THERMAL_PLAN.VALID); false = no lock",
    "CFG": "Settings (Settings block of kind SG Ready); a value set on this block wins",
    "SG1": "Contact SG1",
    "SG2": "Contact SG2",
    "STATE": "SG Ready state 1–4",
    "LOCK_LEFT": "Lock minutes still allowed today",
-   "ROOM_OFS": "Room setpoint offset (K): +boost_room_k in boost / force, negative with COOL, else 0"
+   "ROOM_OFS": "Room setpoint offset (K): +boost_room_k in boost / force, negative with COOL, else 0",
+   "WHY": "State and reasons: ext_lock, off, limit, veto_room, veto_dhw, veto_stale, veto_data, min_run, min_off, floor"
   },
   "i18n": {
    "de": {
     "title": "SG Ready (Wärmepumpe)",
-    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren. ROOM_OFS speichert bei Anhebung / Zwang Wärme in den Räumen: +`boost_room_k` (Vorgabe 1 K) für den Sollwert der Raumthermostate beim Heizen, −`boost_room_k` mit COOL true (Kühlperiode), sonst 0. `boost_room_k` ist die einzige Einstellung der Raumanhebung: auf das setzen, was bei Anhebung / Zwang wirklich passiert (von YAAC über ROOM_OFS angehoben oder von der Wärmepumpe selbst); THERMAL_PLAN plant damit. ROOM_OFS an HP_SIM.ROOM_OFS verdrahten, oder veröffentlichen (REF_OUT_REAL) und mit einem REF_IN_REAL mit `default` 0 und einem ADD auf die Raum-Sollwerte addieren, damit ein fehlender Versatz als 0 zählt.",
+    "desc": "Setzt Sperr-, Anhebungs- und Zwangsanforderungen in die zwei SG-Ready-Kontakte einer Wärmepumpe um: 1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1 (`swap` tauscht die Kontakte). Vorrang: EN false → 2; LOCK (falls erlaubt) → 1; FORCE → 4 (3 ohne `use_force`); BOOST → 3; sonst 2. Ein Zustand bleibt mindestens `hold_min` (1/2) bzw. `boost_hold_min` (3/4; 3 ↔ 4 wechselt sofort) zum Schutz des Verdichters – ein kurzer BOOST-Impuls ergibt trotzdem boost_hold_min. Eine Sperre beginnt aus Normal sofort; aus Anhebung/Zwang wartet sie `boost_hold_min` ab. Sie endet sofort, wenn EN false wird (Anhebung / Zwang ebenso) oder wenn sie `lock_max_min` gedauert hat oder das Tagesbudget `lock_day_max_min` verbraucht ist (Rücksetzen um Mitternacht); danach müssen `lock_pause_min` vergehen bis zur nächsten. Typische Eingänge: BOOST von einem Verbraucher-Baustein der Überschusskette (P = Mehrleistung bei Anhebung), LOCK von einem teuren Preisfenster. Die rechtlich relevante Sperre (Netzbetreiber / §14a) bleibt fest verdrahtet; dieser Baustein ist nur für wirtschaftliches Sperren. ROOM_OFS speichert bei Anhebung / Zwang Wärme in den Räumen: +`boost_room_k` (Vorgabe 1 K) für den Sollwert der Raumthermostate beim Heizen, −`boost_room_k` mit COOL true (Kühlperiode), sonst 0. `boost_room_k` ist die einzige Einstellung der Raumanhebung: auf das setzen, was bei Anhebung / Zwang wirklich passiert (von YAAC über ROOM_OFS angehoben oder von der Wärmepumpe selbst); THERMAL_PLAN plant damit. ROOM_OFS an HP_SIM.ROOM_OFS verdrahten, oder veröffentlichen (REF_OUT_REAL) und mit einem REF_IN_REAL mit `default` 0 und einem ADD auf die Raum-Sollwerte addieren, damit ein fehlender Versatz als 0 zählt. Sicherheit (harte Vetos, sie beenden eine Sperre sofort und gehen jedem Plan vor): keine Sperre, solange T_ROOM unter `room_min_c` oder T_DHW unter `dhw_min_c` liegt (Ende 0,3 K / 2 K über dem Minimum; eine nicht verdrahtete Temperatur wird nicht geprüft), solange sich eine verdrahtete Temperatur `max_age_min` lang nicht geändert hat (eingefrorener Sensor; 0 = aus) oder solange DATA_OK false ist (IN_REAL.VALID mit `stale_min` oder THERMAL_PLAN.VALID verdrahten). Mit verdrahtetem RUN (Verdichter läuft) beginnt keine Sperre innerhalb von `min_run_min` nach dem Verdichterstart, und Zwang wartet `min_off_min` nach seinem Stopp (solange Anhebung). EXT_LOCK ist die Sperre des Netzbetreibers / der Steuerbox: sofort Zustand 1, egal was angefordert ist (auch innerhalb von boost_hold_min); die Kontakte zeigen die Sperre ebenfalls (ODER, nie aufgehoben: bei mehreren Marken teilt sich die Sperrklemme mit dem EVU-Signal; dieses Signal direkt an die Wärmepumpe, parallel zum YAAC-Relais, verdrahten und nur an EXT_LOCK melden). Ihre Zeit zählt in die Einzelsperre, das Tagesbudget und die Pause; eine eigene Sperre darf sie nur innerhalb von `lock_max_min` fortsetzen. LIMIT (§14a-Dimmen) beendet Anhebung / Zwang sofort (ohne boost_hold_min) und sperrt nie: den Normalbetrieb dimmt die Steuerbox selbst. `floor_heating` setzt nie Zustand 4 (manche Wärmepumpen fahren dort den Vorlauf auf ihr Maximum, z. B. 74 °C): FORCE ergibt Anhebung. `contacts`: bwp (1:0 = Sperre) oder swapped (NIBE, Mitsubishi, Panasonic, Stiebel: der andere Kontakt sperrt). WHY nennt den Zustand und seine Gründe (ext_lock, off, limit, veto_room, veto_dhw, veto_stale, veto_data, min_run, min_off, floor). Vorgaben: use_force aus; gesperrt wird geplant nur mit THERMAL_PLAN use_lock (Vorgabe aus: nur normal ↔ Anhebung).",
     "port_desc": {
      "hold_min": "Mindestzeit in Sperre oder normal (min)",
      "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
      "lock_max_min": "Längste einzelne Sperre (min)",
      "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
      "lock_day_max_min": "Sperrbudget je Tag (min)",
-     "swap": "SG1 und SG2 tauschen",
-     "use_force": "Zustand 4 nutzen; aus: FORCE ergibt Anhebung (Wärmepumpen ohne Zustand 4)",
-     "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe)",
+     "room_min_c": "Keine Sperre unter dieser Raumtemperatur (°C, T_ROOM)",
+     "dhw_min_c": "Keine Sperre unter dieser Speichertemperatur (°C, T_DHW)",
+     "max_age_min": "Keine Sperre, wenn sich eine verdrahtete Temperatur so lange nicht geändert hat (min); 0 = aus",
+     "min_run_min": "Verdichter-Mindestlaufzeit: keine Sperre so lange nach seinem Start (min, RUN)",
+     "min_off_min": "Verdichter-Mindeststillstand: kein Zwang so lange nach seinem Stopp (min, RUN)",
+     "floor_heating": "Fußbodenheizung: nie Zustand 4 (er kann den Vorlauf auf das Maximum der Wärmepumpe fahren)",
+     "contacts": "Kontaktbelegung: bwp (SG1 1:0 = Sperre) oder swapped (NIBE, Mitsubishi, Panasonic, Stiebel)",
+     "swap": "SG1 und SG2 tauschen (ältere Pläne; wie contacts = swapped)",
+     "use_force": "Zustand 4 nutzen (Vorgabe aus); aus: FORCE ergibt Anhebung (Wärmepumpen ohne sicheren Zustand 4)",
+     "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe); je Raum: ROOM_RAISE room_k",
+     "boost_cool": "Raum-Sollwerte bei Anhebung / Zwang im Kühlbetrieb (COOL) senken; Vorgabe aus",
      "LOCK": "Sperre anfordern (Zustand 1), z. B. teurer Preis",
      "BOOST": "Anhebung anfordern (Zustand 3), z. B. PV-Überschuss oder günstiger Preis",
      "FORCE": "Zwang anfordern (Zustand 4), z. B. sehr günstiger oder negativer Preis",
-     "EN": "false = Normalbetrieb (Zustand 2), Haltezeiten gelten weiter",
+     "EN": "false = sofort Normalbetrieb (Zustand 2), ohne Haltezeiten",
      "COOL": "true = Kühlperiode: ROOM_OFS senkt den Sollwert bei Anhebung / Zwang",
+     "EXT_LOCK": "Sperre von Netzbetreiber / Steuerbox aktiv (nur Meldung; das Signal selbst geht direkt an die Wärmepumpe): sofort Zustand 1, zählt ins Sperrbudget",
+     "LIMIT": "§14a-Dimmen aktiv: Anhebung / Zwang enden sofort, nie eine Sperre",
+     "T_ROOM": "Raumtemperatur (°C) für das Raum-Veto; −273 = nicht gemessen (keine Prüfung)",
+     "T_DHW": "Speichertemperatur (°C) für das Speicher-Veto; −273 = nicht gemessen (keine Prüfung)",
+     "RUN": "Verdichter läuft (für min_run_min / min_off_min); unverdrahtet = keine Prüfung",
+     "DATA_OK": "Eingänge aktuell (z. B. IN_REAL.VALID, THERMAL_PLAN.VALID); false = keine Sperre",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art SG Ready); ein hier gesetzter Wert gewinnt",
      "SG1": "Kontakt SG1",
      "SG2": "Kontakt SG2",
      "STATE": "SG-Ready-Zustand 1–4",
      "LOCK_LEFT": "Heute noch erlaubte Sperrminuten",
-     "ROOM_OFS": "Versatz des Raum-Sollwerts (K): +boost_room_k bei Anhebung / Zwang, negativ mit COOL, sonst 0"
+     "ROOM_OFS": "Versatz des Raum-Sollwerts (K): +boost_room_k bei Anhebung / Zwang, negativ mit COOL, sonst 0",
+     "WHY": "Zustand und Gründe: ext_lock, off, limit, veto_room, veto_dhw, veto_stale, veto_data, min_run, min_off, floor"
     }
    }
   },
@@ -10164,6 +10418,12 @@
    "FORCE": "BOOL",
    "EN": "BOOL",
    "COOL": "BOOL",
+   "EXT_LOCK": "BOOL",
+   "LIMIT": "BOOL",
+   "T_ROOM": "REAL",
+   "T_DHW": "REAL",
+   "RUN": "BOOL",
+   "DATA_OK": "BOOL",
    "CFG": "DATA"
   },
   "outputs": {
@@ -10171,7 +10431,8 @@
    "SG2": "BOOL",
    "STATE": "REAL",
    "LOCK_LEFT": "REAL",
-   "ROOM_OFS": "REAL"
+   "ROOM_OFS": "REAL",
+   "WHY": "TEXT"
   },
   "params": {
    "hold_min": null,
@@ -10179,18 +10440,38 @@
    "lock_max_min": null,
    "lock_pause_min": null,
    "lock_day_max_min": null,
+   "room_min_c": null,
+   "dhw_min_c": null,
+   "max_age_min": null,
+   "min_run_min": null,
+   "min_off_min": null,
+   "floor_heating": null,
+   "contacts": null,
    "swap": null,
    "use_force": null,
-   "boost_room_k": null
+   "boost_room_k": null,
+   "boost_cool": null
   },
   "input_defaults": {
    "LOCK": false,
    "BOOST": false,
    "FORCE": false,
    "EN": true,
-   "COOL": false
+   "COOL": false,
+   "EXT_LOCK": false,
+   "LIMIT": false,
+   "T_ROOM": -273.0,
+   "T_DHW": -273.0,
+   "RUN": false,
+   "DATA_OK": true
   },
   "meta": {
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "T_DHW": {
+    "unit": "°C"
+   },
    "LOCK_LEFT": {
     "unit": "min"
    },
@@ -10227,6 +10508,47 @@
     "min": 0,
     "max": 1440
    },
+   "room_min_c": {
+    "group": "safety",
+    "unit": "°C",
+    "min": 5,
+    "max": 30
+   },
+   "dhw_min_c": {
+    "group": "safety",
+    "unit": "°C",
+    "min": 10,
+    "max": 70
+   },
+   "max_age_min": {
+    "group": "safety",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
+   "min_run_min": {
+    "group": "safety",
+    "unit": "min",
+    "min": 0,
+    "max": 120
+   },
+   "min_off_min": {
+    "group": "safety",
+    "unit": "min",
+    "min": 0,
+    "max": 120
+   },
+   "floor_heating": {
+    "group": "safety",
+    "kind": "bool"
+   },
+   "contacts": {
+    "group": "contacts",
+    "options": [
+     "bwp",
+     "swapped"
+    ]
+   },
    "swap": {
     "group": "contacts",
     "kind": "bool"
@@ -10240,6 +10562,10 @@
     "unit": "K",
     "min": 0,
     "max": 5
+   },
+   "boost_cool": {
+    "group": "room",
+    "kind": "bool"
    }
   },
   "bundles": {
@@ -10894,13 +11220,13 @@
   "retain": true,
   "doc": "Heat-pump plan over the price, PV and weather forecast: one SG Ready state per stage",
   "title": "Heat-pump plan",
-  "desc": "Plans the SG Ready state of a heat pump for every stage (15 min for 8 h, then hourly up to 36 h) over the price, PV and weather forecast: heat is stored in cheap hours (boost: room setpoint + `boost_room_k` of the SG Ready settings, tank to its boost temperature) and the heat pump is locked in dear ones, as long as the room stays in its comfort band (T_SET − comfort_low_k … T_SET + comfort_high_k) and the tank above its minimum. The model is the building and heat-pump settings (BUILDING, HP, the same ones as HP_SIM), the SG Ready rules (SG: hold times, single lock, pause, daily lock budget) are kept along the plan. Each stage costs what the heat-pump power costs on the ledger (surplus PV first, then grid), plus `penalty_ct_kh` per K·h outside the comfort band and `switch_ct` per change; a plan saving less than `min_saving_ct` against plain operation stays all normal (WHY no_gain). Season: `auto` takes the mean outdoor forecast (T_OUT_FC, else T_OUT) over the next `season_h` hours: heating below `heat_limit_c`, ending above heat_limit_c + `season_hyst_k`; with `cool_limit_c` cooling above it, ending below cool_limit_c − season_hyst_k; in between hot water only (the rooms get no planned heat). COOL forces cooling; cooling itself is not modelled, the plan then covers the hot water only. Re-plans at a new stage after `replan_min`, when the room is more than `replan_dev_k` off the plan or the SG state is not the planned one, and at once on changed prices, settings, season, TAKEN or PV forecast. LOCK / BOOST / FORCE go to SG_READY, its STATE and LOCK_LEFT come back; USED = TAKEN + the planned heat-pump power (hold flags of TAKEN passed on) for lower planners.",
+  "desc": "Plans the SG Ready state of a heat pump for every stage (15 min for 8 h, then hourly up to 36 h) over the price, PV and weather forecast: heat is stored in cheap hours (boost: room setpoint + `boost_room_k` of the SG Ready settings, tank to its boost temperature) and the heat pump is locked in dear ones, as long as the room stays in its comfort band (T_SET − comfort_low_k … T_SET + comfort_high_k) and the tank above its minimum. The model is the building and heat-pump settings (BUILDING, HP, the same ones as HP_SIM), the SG Ready rules (SG: hold times, single lock, pause, daily lock budget) are kept along the plan. Each stage costs what the heat-pump power costs on the ledger (surplus PV first, then grid), plus `penalty_ct_kh` per K·h outside the comfort band and `switch_ct` per change; a plan saving less than `min_saving_ct` against plain operation stays all normal (WHY no_gain). Season: `auto` takes the mean outdoor forecast (T_OUT_FC, else T_OUT) over the next `season_h` hours: heating below `heat_limit_c`, ending above heat_limit_c + `season_hyst_k`; with `cool_limit_c` cooling above it, ending below cool_limit_c − season_hyst_k; in between hot water only (the rooms get no planned heat). COOL forces cooling; cooling itself is not modelled, the plan then covers the hot water only. Re-plans at a new stage after `replan_min`, when the room is more than `replan_dev_k` off the plan or the SG state is not the planned one, and at once on changed prices, settings, season, TAKEN or PV forecast. LOCK / BOOST / FORCE go to SG_READY, its STATE and LOCK_LEFT come back; USED = TAKEN + the planned heat-pump power (hold flags of TAKEN passed on) for lower planners. Safety: EXT_LOCK (utility lock running) fixes the stages up to `lock_max_min` after its start to lock and counts them into the SG budget; with `use_lock` (off by default: normal ↔ boost only) an own lock may only continue it within the SG limits. LIMIT (§14a dimming) plans no boost / force for `limit_h` and caps the heat pump's extra import there at LIMIT_W; normal operation is never refused by the cap and never becomes a lock. A plan older than `plan_max_age_min` (solver failing) gives plain operation (WHY stale_plan, VALID false). BOOST_H tells how long the running boost block still lasts (for ROOM_RAISE).",
   "port_desc": {
    "comfort_low_k": "Room may drop this far below the setpoint (K)",
    "comfort_high_k": "Room may rise this far above the setpoint (K)",
    "penalty_ct_kh": "Cost per K·h outside the room comfort band (ct)",
    "penalty_dhw_ct_kh": "Cost per K·h below the tank minimum (ct)",
-   "use_lock": "Plan locks (state 1)",
+   "use_lock": "Plan locks (state 1); off by default: normal ↔ boost only",
    "use_force": "Plan forced operation (state 4) at very low prices",
    "force_below_ct": "Forced operation only at prices up to (ct/kWh)",
    "switch_ct": "Cost per change of the SG state (ct, wear)",
@@ -10912,6 +11238,8 @@
    "season_h": "Hours of the outdoor forecast averaged for the season (h)",
    "replan_min": "Re-plan at the latest after (min)",
    "replan_dev_k": "Re-plan when the room is this far off the plan (K)",
+   "limit_h": "§14a dimming (LIMIT) is assumed to last this long from now (h)",
+   "plan_max_age_min": "A plan older than this gives plain operation (min, stale_plan)",
    "cell_room_k": "Solver: room temperature cell (K); smaller = closer to the optimum, slower",
    "cell_dhw_k": "Solver: tank temperature cell (K)",
    "T_ROOM": "Room temperature (°C, reference room or mean); −273 = not known (VALID false)",
@@ -10927,6 +11255,9 @@
    "TAKEN": "Power already planned by higher planners (USED, series in W)",
    "SG_STATE": "SG Ready state running now (SG_READY.STATE); −1 = not known (own requests)",
    "LOCK_LEFT": "Lock minutes left today (SG_READY.LOCK_LEFT); −1 = full budget",
+   "EXT_LOCK": "Utility lock running (SG_READY's EXT_LOCK signal): planned as lock, counted into the budget",
+   "LIMIT": "§14a dimming active: no boost / force for limit_h, extra import capped at LIMIT_W",
+   "LIMIT_W": "Power the heat pump may draw while dimmed (W, §14a: 4200)",
    "COOL": "Force the cooling season",
    "EN": "May plan; false = no plan, all requests off",
    "BUILDING": "Building model (Settings block of kind Building)",
@@ -10937,25 +11268,26 @@
    "BOOST": "Boost requested in the current stage (to SG_READY.BOOST)",
    "FORCE": "Forced operation requested (to SG_READY.FORCE; only with use_force)",
    "STATE": "Planned SG state of the current stage (1 lock, 2 normal, 3 boost, 4 force)",
+   "BOOST_H": "Hours left in the running boost / force block (0 = none; to ROOM_RAISE.BOOST_H)",
    "COOLING": "Cooling season (to SG_READY.COOL)",
    "SEASON": "Season: 1 heating, 0 hot water only, −1 cooling",
    "USED": "TAKEN + planned heat-pump power (series in W) for lower planners",
    "PLAN": "The plan: t0, n/step of the stages, a (SG state), t_room, t_dhw, p (W) per stage, season, money (ct energy), cost, saving (ct), why, assumed",
    "COST": "Energy cost of the plan over the horizon (€)",
    "SAVING": "Saving against plain operation (€, comfort and stored heat included)",
-   "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait",
-   "VALID": "A plan exists (false: model, room temperature or weather missing)"
+   "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait, stale_plan",
+   "VALID": "A plan exists (false: model, room temperature or weather missing, or the plan is stale)"
   },
   "i18n": {
    "de": {
     "title": "Wärmepumpen-Plan",
-    "desc": "Plant den SG-Ready-Zustand einer Wärmepumpe für jede Stufe (8 h in 15 min, dann stündlich bis 36 h) über die Preis-, PV- und Wetterprognose: Wärme wird in günstigen Stunden gespeichert (Anhebung: Raum-Sollwert + `boost_room_k` der SG-Ready-Einstellungen, Speicher auf seine Anhebetemperatur) und die Wärmepumpe in teuren gesperrt, solange der Raum in seinem Komfortband (T_SET − comfort_low_k … T_SET + comfort_high_k) und der Speicher über seinem Minimum bleibt. Das Modell sind die Gebäude- und Wärmepumpen-Einstellungen (BUILDING, HP, dieselben wie bei HP_SIM), die SG-Ready-Regeln (SG: Haltezeiten, Einzelsperre, Pause, Tages-Sperrbudget) werden im Plan eingehalten. Jede Stufe kostet, was die Wärmepumpenleistung auf dem Kontobuch kostet (erst PV-Überschuss, dann Netz), dazu `penalty_ct_kh` je K·h außerhalb des Komfortbands und `switch_ct` je Wechsel; spart ein Plan weniger als `min_saving_ct` gegenüber Normalbetrieb, bleibt alles normal (WHY no_gain). Saison: `auto` nimmt das Mittel der Außentemperatur-Prognose (T_OUT_FC, sonst T_OUT) über die nächsten `season_h` Stunden: Heizen unter `heat_limit_c` (Heizgrenze), Ende über heat_limit_c + `season_hyst_k`; mit `cool_limit_c` Kühlen darüber, Ende unter cool_limit_c − season_hyst_k; dazwischen nur Warmwasser (die Räume bekommen keine geplante Wärme). COOL erzwingt Kühlen; Kühlen selbst ist nicht modelliert, der Plan deckt dann nur das Warmwasser. Neu geplant wird bei einer neuen Stufe nach `replan_min`, wenn der Raum mehr als `replan_dev_k` vom Plan abweicht oder der SG-Zustand nicht der geplante ist, und sofort bei geänderten Preisen, Einstellungen, Saison, TAKEN oder PV-Prognose. LOCK / BOOST / FORCE gehen an SG_READY, dessen STATE und LOCK_LEFT kommen zurück; USED = TAKEN + geplante Wärmepumpenleistung (Halte-Flags von TAKEN weitergereicht) für nachrangige Planer.",
+    "desc": "Plant den SG-Ready-Zustand einer Wärmepumpe für jede Stufe (8 h in 15 min, dann stündlich bis 36 h) über die Preis-, PV- und Wetterprognose: Wärme wird in günstigen Stunden gespeichert (Anhebung: Raum-Sollwert + `boost_room_k` der SG-Ready-Einstellungen, Speicher auf seine Anhebetemperatur) und die Wärmepumpe in teuren gesperrt, solange der Raum in seinem Komfortband (T_SET − comfort_low_k … T_SET + comfort_high_k) und der Speicher über seinem Minimum bleibt. Das Modell sind die Gebäude- und Wärmepumpen-Einstellungen (BUILDING, HP, dieselben wie bei HP_SIM), die SG-Ready-Regeln (SG: Haltezeiten, Einzelsperre, Pause, Tages-Sperrbudget) werden im Plan eingehalten. Jede Stufe kostet, was die Wärmepumpenleistung auf dem Kontobuch kostet (erst PV-Überschuss, dann Netz), dazu `penalty_ct_kh` je K·h außerhalb des Komfortbands und `switch_ct` je Wechsel; spart ein Plan weniger als `min_saving_ct` gegenüber Normalbetrieb, bleibt alles normal (WHY no_gain). Saison: `auto` nimmt das Mittel der Außentemperatur-Prognose (T_OUT_FC, sonst T_OUT) über die nächsten `season_h` Stunden: Heizen unter `heat_limit_c` (Heizgrenze), Ende über heat_limit_c + `season_hyst_k`; mit `cool_limit_c` Kühlen darüber, Ende unter cool_limit_c − season_hyst_k; dazwischen nur Warmwasser (die Räume bekommen keine geplante Wärme). COOL erzwingt Kühlen; Kühlen selbst ist nicht modelliert, der Plan deckt dann nur das Warmwasser. Neu geplant wird bei einer neuen Stufe nach `replan_min`, wenn der Raum mehr als `replan_dev_k` vom Plan abweicht oder der SG-Zustand nicht der geplante ist, und sofort bei geänderten Preisen, Einstellungen, Saison, TAKEN oder PV-Prognose. LOCK / BOOST / FORCE gehen an SG_READY, dessen STATE und LOCK_LEFT kommen zurück; USED = TAKEN + geplante Wärmepumpenleistung (Halte-Flags von TAKEN weitergereicht) für nachrangige Planer. Sicherheit: EXT_LOCK (Netzbetreiber-Sperre läuft) legt die Stufen bis `lock_max_min` nach ihrem Beginn auf Sperre und zählt sie ins SG-Budget; mit `use_lock` (Vorgabe aus: nur normal ↔ Anhebung) darf eine eigene Sperre sie nur innerhalb der SG-Grenzen fortsetzen. LIMIT (§14a-Dimmen) plant für `limit_h` keine Anhebung / keinen Zwang und begrenzt den Mehrbezug der Wärmepumpe dort auf LIMIT_W; Normalbetrieb wird von der Grenze nie abgelehnt und wird nie zur Sperre. Ein Plan älter als `plan_max_age_min` (Planer scheitert) ergibt Normalbetrieb (WHY stale_plan, VALID false). BOOST_H sagt, wie lange der laufende Anhebungsblock noch dauert (für ROOM_RAISE).",
     "port_desc": {
      "comfort_low_k": "So weit darf der Raum unter den Sollwert fallen (K)",
      "comfort_high_k": "So weit darf der Raum über den Sollwert steigen (K)",
      "penalty_ct_kh": "Kosten je K·h außerhalb des Raum-Komfortbands (ct)",
      "penalty_dhw_ct_kh": "Kosten je K·h unter dem Speicherminimum (ct)",
-     "use_lock": "Sperren planen (Zustand 1)",
+     "use_lock": "Sperren planen (Zustand 1); Vorgabe aus: nur normal ↔ Anhebung",
      "use_force": "Zwangsbetrieb (Zustand 4) bei sehr niedrigen Preisen planen",
      "force_below_ct": "Zwangsbetrieb nur bei Preisen bis (ct/kWh)",
      "switch_ct": "Kosten je Wechsel des SG-Zustands (ct, Verschleiß)",
@@ -10967,6 +11299,8 @@
      "season_h": "Gemittelte Stunden der Außentemperatur-Prognose für die Saison (h)",
      "replan_min": "Spätestens neu planen nach (min)",
      "replan_dev_k": "Neu planen, wenn der Raum so weit vom Plan abweicht (K)",
+     "limit_h": "§14a-Dimmen (LIMIT) gilt ab jetzt als so lange andauernd (h)",
+     "plan_max_age_min": "Ein älterer Plan ergibt Normalbetrieb (min, stale_plan)",
      "cell_room_k": "Planer: Zelle der Raumtemperatur (K); kleiner = näher am Optimum, langsamer",
      "cell_dhw_k": "Planer: Zelle der Speichertemperatur (K)",
      "T_ROOM": "Raumtemperatur (°C, Referenzraum oder Mittel); −273 = unbekannt (VALID false)",
@@ -10982,6 +11316,9 @@
      "TAKEN": "Von vorrangigen Planern schon verplante Leistung (USED, Reihe in W)",
      "SG_STATE": "Laufender SG-Ready-Zustand (SG_READY.STATE); −1 = unbekannt (eigene Anforderungen)",
      "LOCK_LEFT": "Heute verbleibende Sperrminuten (SG_READY.LOCK_LEFT); −1 = volles Budget",
+     "EXT_LOCK": "Netzbetreiber-Sperre läuft (EXT_LOCK-Signal von SG_READY): als Sperre geplant, zählt ins Budget",
+     "LIMIT": "§14a-Dimmen aktiv: für limit_h keine Anhebung / kein Zwang, Mehrbezug auf LIMIT_W begrenzt",
+     "LIMIT_W": "Leistung, die die Wärmepumpe gedimmt ziehen darf (W, §14a: 4200)",
      "COOL": "Kühlsaison erzwingen",
      "EN": "Darf planen; false = kein Plan, alle Anforderungen aus",
      "BUILDING": "Gebäudemodell (Einstellungsbaustein Art Gebäude)",
@@ -10992,14 +11329,15 @@
      "BOOST": "Anhebung in der aktuellen Stufe angefordert (an SG_READY.BOOST)",
      "FORCE": "Zwangsbetrieb angefordert (an SG_READY.FORCE; nur mit use_force)",
      "STATE": "Geplanter SG-Zustand der aktuellen Stufe (1 Sperre, 2 normal, 3 Anhebung, 4 Zwang)",
+     "BOOST_H": "Reststunden des laufenden Anhebungs-/Zwangsblocks (0 = keiner; an ROOM_RAISE.BOOST_H)",
      "COOLING": "Kühlsaison (an SG_READY.COOL)",
      "SEASON": "Saison: 1 Heizen, 0 nur Warmwasser, −1 Kühlen",
      "USED": "TAKEN + geplante Wärmepumpenleistung (Reihe in W) für nachrangige Planer",
      "PLAN": "Der Plan: t0, n/step der Stufen, a (SG-Zustand), t_room, t_dhw, p (W) je Stufe, season, money (ct Energie), cost, saving (ct), why, assumed",
      "COST": "Energiekosten des Plans über den Horizont (€)",
      "SAVING": "Ersparnis gegenüber Normalbetrieb (€, Komfort und gespeicherte Wärme eingerechnet)",
-     "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait",
-     "VALID": "Ein Plan liegt vor (false: Modell, Raumtemperatur oder Wetter fehlt)"
+     "WHY": "plan, no_gain, hot_water, cooling, no_data, infeasible, off, no_model, no_room, no_weather, wait, stale_plan",
+     "VALID": "Ein Plan liegt vor (false: Modell, Raumtemperatur oder Wetter fehlt oder der Plan ist veraltet)"
     }
    }
   },
@@ -11017,6 +11355,9 @@
    "TAKEN": "DATA",
    "SG_STATE": "REAL",
    "LOCK_LEFT": "REAL",
+   "EXT_LOCK": "BOOL",
+   "LIMIT": "BOOL",
+   "LIMIT_W": "REAL",
    "COOL": "BOOL",
    "EN": "BOOL",
    "BUILDING": "DATA",
@@ -11029,6 +11370,7 @@
    "BOOST": "BOOL",
    "FORCE": "BOOL",
    "STATE": "REAL",
+   "BOOST_H": "REAL",
    "COOLING": "BOOL",
    "SEASON": "REAL",
    "USED": "DATA",
@@ -11048,6 +11390,7 @@
    "force_below_ct": null,
    "switch_ct": null,
    "min_saving_ct": null,
+   "limit_h": null,
    "season": null,
    "heat_limit_c": null,
    "cool_limit_c": null,
@@ -11056,7 +11399,8 @@
    "replan_min": null,
    "replan_dev_k": null,
    "cell_room_k": null,
-   "cell_dhw_k": null
+   "cell_dhw_k": null,
+   "plan_max_age_min": null
   },
   "input_defaults": {
    "T_ROOM": -273.0,
@@ -11067,6 +11411,9 @@
    "FEED_IN": 8.0,
    "SG_STATE": -1.0,
    "LOCK_LEFT": -1.0,
+   "EXT_LOCK": false,
+   "LIMIT": false,
+   "LIMIT_W": 4200.0,
    "COOL": false,
    "EN": true
   },
@@ -11091,6 +11438,12 @@
    },
    "LOCK_LEFT": {
     "unit": "min"
+   },
+   "LIMIT_W": {
+    "unit": "W"
+   },
+   "BOOST_H": {
+    "unit": "h"
    },
    "COST": {
     "unit": "€"
@@ -11148,6 +11501,12 @@
     "min": 0,
     "max": 1000
    },
+   "limit_h": {
+    "group": "grid",
+    "unit": "h",
+    "min": 0.25,
+    "max": 24
+   },
    "season": {
     "group": "season",
     "options": [
@@ -11204,6 +11563,12 @@
     "unit": "K",
     "min": 0.2,
     "max": 5
+   },
+   "plan_max_age_min": {
+    "group": "solver",
+    "unit": "min",
+    "min": 15,
+    "max": 1440
    }
   },
   "bundles": {

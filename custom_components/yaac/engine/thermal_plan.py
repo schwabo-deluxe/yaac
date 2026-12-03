@@ -92,6 +92,13 @@ class Problem:
     #: heating season; False = hot water only (rooms get no heat, no room comfort band, no
     #: value of room heat)
     heating: bool = True
+    #: the first stages under an external (utility) lock: fixed to LOCK whatever the SG rules
+    #: say; their time counts into the lock run and the daily budget like an own lock
+    ext_lock_n: int = 0
+    #: the first stages under §14a dimming: no boost / force (``SG_READY`` refuses them); the
+    #: ledger's ``cap_w`` bounds the heat pump's extra import there for boost / force only,
+    #: normal operation is dimmed by the control box itself and never becomes a lock
+    limit_n: int = 0
 
 
 @dataclass
@@ -206,11 +213,13 @@ class _Cand:
 
 
 def _allowed_actions(p: Problem, k: int) -> list[int]:
+    if k < p.ext_lock_n:
+        return [LOCK]
     s = p.settings
-    out = [NORMAL, BOOST]
+    out = [NORMAL] if k < p.limit_n else [NORMAL, BOOST]
     if s.use_lock:
         out.insert(0, LOCK)
-    if s.use_force and p.led.price[k] <= s.force_below_ct:
+    if s.use_force and k >= p.limit_n and p.led.price[k] <= s.force_below_ct:
         out.append(FORCE)
     return out
 
@@ -229,11 +238,12 @@ def _drives(p: Problem) -> list[th.Drive]:
     ]
 
 
-def _money(led: slots.Ledger, k: int, e_wh: float, dt_h: float) -> float:
-    """``slots.cost`` inlined for the inner loop (``inf`` above the import cap)."""
+def _money(led: slots.Ledger, k: int, e_wh: float, dt_h: float, capped: bool = True) -> float:
+    """``slots.cost`` inlined for the inner loop (``inf`` above the import cap when
+    ``capped``: boost / force; normal and lock are never refused by the cap)."""
     net = led.net_w[k]
     new = net + e_wh / dt_h
-    if (new if new > 0 else 0.0) - (net if net > 0 else 0.0) > led.cap_w[k] + 1e-9:
+    if capped and (new if new > 0 else 0.0) - (net if net > 0 else 0.0) > led.cap_w[k] + 1e-9:
         return _INF
     kwh = dt_h / 1000.0
 
@@ -256,7 +266,7 @@ def simulate(p: Problem, actions: Sequence[int]) -> Plan:
     for k, (a, d) in enumerate(zip(actions, _drives(p), strict=True)):
         r = th.prepare_slot(p.model, a, d).run(t_b, u_f, t_w)
         t_b, u_f, t_w, e = r[0], r[1], r[2], r[3]
-        money = _money(p.led, k, e, d.dt_h)
+        money = _money(p.led, k, e, d.dt_h, a in (BOOST, FORCE))
         plan.money += money
         cost += money + _penalty(p, k, d.dt_h, t_b, t_w) + (s.switch_ct if a != mode else 0.0)
         mode = a
@@ -327,21 +337,27 @@ def _search(p: Problem) -> tuple[_Cand | None, int]:
             held = c.t_state >= hold - 1e-6
             day_used = 0.0 if k == p.day_k else c.day_lock  # local midnight: new budget
             for a in acts:
-                if a != mode and _group(a) != _group(mode):
+                if k < p.ext_lock_n:
+                    pass  # external lock: no SG rule applies
+                elif a != mode and _group(a) != _group(mode):
+                    # the external lock just ended: leaving it needs no hold
+                    ext_end = k == p.ext_lock_n and k > 0 and mode == LOCK
                     # leaving a state needs its hold time; an economic lock from normal is
                     # immediate (sg_rules)
-                    if not held and not (a == LOCK and mode == NORMAL):
+                    if not held and not ext_end and not (a == LOCK and mode == NORMAL):
                         continue
                 if a == LOCK:
                     run = c.lock_s + dt_s if mode == LOCK else dt_s
-                    if mode != LOCK and c.pause > 1e-6:
-                        continue
-                    if run > lock_max + 1e-6 or day_used + dt_s > day_max + 1e-6:
+                    if k >= p.ext_lock_n and (
+                        (mode != LOCK and c.pause > 1e-6)
+                        or run > lock_max + 1e-6
+                        or day_used + dt_s > day_max + 1e-6
+                    ):
                         continue
                 res = slots_k[a].run(c.t_b, c.u_f, c.t_w)
                 calls += 1
                 tb1, tw1, e = res[0], res[2], res[3]
-                money = _money(led, k, e, dt_h)
+                money = _money(led, k, e, dt_h, a in (BOOST, FORCE))
                 if money == _INF:
                     continue
                 cost = c.cost + money + _penalty(p, k, dt_h, tb1, tw1)
@@ -387,7 +403,8 @@ def solve(p: Problem) -> Plan:
     """The schedule for ``p``: ``why`` = plan, no_gain (saving below ``min_saving_ct``: all
     normal), no_data (the ledger has neither prices nor PV: all normal) or infeasible."""
     n = len(p.led.stages)
-    base = simulate(p, [NORMAL] * n)
+    ext = min(max(p.ext_lock_n, 0), n)
+    base = simulate(p, [LOCK] * ext + [NORMAL] * (n - ext))
     base.assumed = p.led.assumed
     if not p.led.valid:
         base.why = "no_data"

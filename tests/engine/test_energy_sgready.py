@@ -1,15 +1,25 @@
-"""SG_READY: contacts, priorities, hold times, lock limits and the daily budget (FakeClock)."""
+"""SG_READY: contacts, priorities, hold times, lock limits and the daily budget, hard vetoes,
+external lock, §14a dimming and compressor times (FakeClock)."""
 
 from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
+from custom_components.yaac.blocks import cfg_schemas
 from custom_components.yaac.engine import sg_rules
 from custom_components.yaac.engine.graph import validate
 
 from .helpers import Rig, plan
 
-FAST = {"hold_min": 1, "boost_hold_min": 2, "lock_max_min": 5, "lock_pause_min": 3}
+FAST = {
+    "hold_min": 1,
+    "boost_hold_min": 2,
+    "lock_max_min": 5,
+    "lock_pause_min": 3,
+    "use_force": True,
+}
 
 
 def rig(params: dict[str, Any] | None = None) -> Rig:
@@ -77,12 +87,13 @@ def test_force_without_use_force_gives_boost_and_swap() -> None:
     assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
 
 
-def test_en_false_returns_to_normal_after_hold() -> None:
+def test_en_false_ends_boost_at_once() -> None:
+    """EN false (e.g. NOT of a §14a signal) ends boost / force at once, not after
+    boost_hold_min."""
     r = rig()
     r.set(boost=True)
-    r.set(en=False)
     assert st(r) == 3
-    r.clock.advance(120.01)
+    r.set(en=False)
     assert st(r) == 2
 
 
@@ -174,7 +185,7 @@ def test_room_offset_in_boost_and_force_with_sign_by_season() -> None:
             ("force", "IN_BOOL"),
             ("lock", "IN_BOOL"),
             ("cool", "IN_BOOL"),
-            ("sg", "SG_READY", {**FAST, "boost_room_k": 1.5}),
+            ("sg", "SG_READY", {**FAST, "boost_room_k": 1.5, "boost_cool": True}),
         ],
         ["boost.OUT>sg.BOOST", "force.OUT>sg.FORCE", "lock.OUT>sg.LOCK", "cool.OUT>sg.COOL"],
     )
@@ -199,3 +210,196 @@ def test_room_offset_default_is_one_kelvin() -> None:
     r = rig()
     r.set(boost=True)
     assert r.out("sg", "ROOM_OFS") == 1.0
+
+
+def test_cooling_raise_is_off_by_default() -> None:
+    p = plan(
+        [("boost", "IN_BOOL"), ("cool", "IN_BOOL"), ("sg", "SG_READY")],
+        ["boost.OUT>sg.BOOST", "cool.OUT>sg.COOL"],
+    )
+    r = Rig(p)
+    r.set(boost=True, cool=True)
+    assert st(r) == 3 and r.out("sg", "ROOM_OFS") == 0.0
+
+
+# --- safety: vetoes, external lock, §14a, compressor times -----------------------------------
+
+
+def safe_rig(params: dict[str, Any] | None = None, run: bool = False) -> Rig:
+    blocks: list[Any] = [
+        ("lock", "IN_BOOL"),
+        ("boost", "IN_BOOL"),
+        ("force", "IN_BOOL"),
+        ("ext", "IN_BOOL"),
+        ("limit", "IN_BOOL"),
+        ("ok", "IN_BOOL"),
+        ("troom", "IN_REAL"),
+        ("tdhw", "IN_REAL"),
+        ("sg", "SG_READY", {**FAST, **(params or {})}),
+    ]
+    wires = [
+        "lock.OUT>sg.LOCK",
+        "boost.OUT>sg.BOOST",
+        "force.OUT>sg.FORCE",
+        "ext.OUT>sg.EXT_LOCK",
+        "limit.OUT>sg.LIMIT",
+        "ok.OUT>sg.DATA_OK",
+        "troom.OUT>sg.T_ROOM",
+        "tdhw.OUT>sg.T_DHW",
+    ]
+    if run:
+        blocks.append(("run", "IN_BOOL"))
+        wires.append("run.OUT>sg.RUN")
+    p = plan(blocks, wires)
+    assert validate(p) == []
+    r = Rig(p)
+    start: dict[str, Any] = {"lock": False, "boost": False, "force": False, "ext": False}
+    start |= {"limit": False, "ok": True, "troom": 21.0, "tdhw": 50.0}
+    if run:
+        start["run"] = False
+    r.set(**start)
+    return r
+
+
+def why(r: Rig) -> Any:
+    return r.out("sg", "WHY")
+
+
+def test_defaults_lock_and_force_safe() -> None:
+    d = cfg_schemas.defaults("sg_ready")
+    assert d["use_force"] is False and d["boost_cool"] is False
+    assert d["room_min_c"] == 19.0 and d["dhw_min_c"] == 40.0
+    assert cfg_schemas.defaults("thermal_plan")["use_lock"] is False
+
+
+def test_room_and_dhw_veto_end_a_lock_at_once_with_hysteresis() -> None:
+    r = safe_rig()
+    r.set(lock=True)
+    assert st(r) == 1 and why(r) == "lock"
+    r.set(troom=18.9)  # below room_min 19: the lock ends at once, despite hold_min
+    assert st(r) == 2 and why(r) == "normal (veto_room)"
+    r.clock.advance(400)  # pause over
+    r.set(troom=19.1)  # inside the hysteresis (0.3 K): still vetoed
+    assert st(r) == 2
+    r.set(troom=19.4)
+    assert st(r) == 1
+    r.set(tdhw=39.0)
+    assert st(r) == 2 and "veto_dhw" in why(r)
+
+
+def test_unwired_temperatures_are_not_checked() -> None:
+    r = rig()
+    r.set(lock=True)
+    assert st(r) == 1 and r.out("sg", "WHY") == "lock"
+
+
+def test_frozen_sensor_and_data_ok_veto() -> None:
+    r = safe_rig({"max_age_min": 30, "lock_max_min": 120})
+    r.set(lock=True)
+    assert st(r) == 1
+    r.clock.advance(60)
+    r.set(troom=21.1, tdhw=50.5)
+    r.clock.advance(30 * 60 + 1)  # T_ROOM / T_DHW unchanged for 30 min: woken, veto
+    assert st(r) == 2 and "veto_stale" in why(r)
+    r.set(troom=21.2, tdhw=50.4)
+    r.clock.advance(181)  # pause after the lock
+    assert st(r) == 1
+    r.set(ok=False)  # e.g. IN_REAL.VALID (stale_min) or THERMAL_PLAN.VALID false
+    assert st(r) == 2 and "veto_data" in why(r)
+
+
+def test_external_lock_counts_into_the_budget_and_keeps_contacts_normal() -> None:
+    r = safe_rig({"lock_max_min": 5, "lock_pause_min": 3, "lock_day_max_min": 8})
+    r.set(boost=True)
+    assert st(r) == 3
+    r.set(ext=True)  # utility lock: state 1 at once, even inside boost_hold_min
+    assert st(r) == 1 and why(r) == "lock (ext_lock)"
+    # OR-ed: the own contacts show the lock too (shared EVU terminal is never released)
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
+    r.clock.advance(6 * 60)  # longer than lock_max: the external lock stays
+    r.set(boost=False)
+    assert st(r) == 1
+    r.set(ext=False)
+    assert st(r) == 2  # ends with the external one
+    assert r.out("sg", "LOCK_LEFT") == pytest.approx(2.0, abs=0.1)  # 6 of 8 min used
+    r.set(lock=True)
+    assert st(r) == 2  # pause after the external lock
+    r.clock.advance(3 * 60 + 1)
+    assert st(r) == 1
+    r.clock.advance(2 * 60 + 1)
+    assert st(r) == 2  # daily budget (incl. the external lock) used up
+    assert r.out("sg", "LOCK_LEFT") == 0
+
+
+def test_own_lock_continues_an_external_one_only_within_the_single_lock_budget() -> None:
+    r = safe_rig({"lock_max_min": 5})
+    r.set(ext=True, lock=True)
+    r.clock.advance(4 * 60)
+    r.set(ext=False)
+    assert st(r) == 1 and why(r) == "lock"
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
+    r.clock.advance(60.01)
+    assert st(r) == 2  # 5 min in all
+
+
+def test_short_external_lock_ends_without_hold_min() -> None:
+    r = safe_rig({"hold_min": 10})
+    r.set(ext=True)
+    r.clock.advance(60)
+    r.set(ext=False)
+    assert st(r) == 2
+
+
+def test_limit_ends_boost_at_once_and_never_locks() -> None:
+    r = safe_rig()
+    r.set(force=True)
+    assert st(r) == 4
+    r.clock.advance(10)
+    r.set(limit=True)  # §14a dimming: no boost_hold_min wait, no lock
+    assert st(r) == 2 and why(r) == "normal (limit)"
+    r.clock.advance(3600)
+    assert st(r) == 2
+    r.set(limit=False)
+    assert st(r) == 4
+
+
+def test_compressor_min_run_delays_a_lock_and_min_off_blocks_force() -> None:
+    r = safe_rig({"min_run_min": 10, "min_off_min": 5}, run=True)
+    r.set(run=True)
+    r.set(lock=True)
+    assert st(r) == 2 and why(r) == "normal (min_run)"
+    r.clock.advance(10 * 60 + 1)  # woken at the end of the minimum run
+    assert st(r) == 1
+    r.set(lock=False, run=False)
+    r.clock.advance(120)
+    r.set(force=True)
+    assert st(r) == 3 and "min_off" in why(r)
+    r.clock.advance(3 * 60 + 1)
+    assert st(r) == 4
+
+
+def test_retain_keeps_the_external_flag() -> None:
+    r = safe_rig()
+    r.set(ext=True)
+    state = r.rt.blocks["sg"].get_state()
+    assert state["m_ext"] is True
+    r2 = safe_rig()
+    r2.rt.blocks["sg"].set_state(state)
+    assert r2.rt.blocks["sg"].m.ext is True
+
+
+def test_contacts_swapped_setting_and_legacy_swap() -> None:
+    for params in ({"contacts": "swapped"}, {"swap": True}):
+        r = rig(params)
+        r.set(lock=True)
+        assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, True)
+    r = rig({"contacts": "bwp"})
+    r.set(lock=True)
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
+
+
+def test_floor_heating_never_sets_force() -> None:
+    r = rig({"floor_heating": True})
+    r.set(force=True)
+    assert st(r) == 3 and r.out("sg", "WHY") == "boost (floor)"
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, True)

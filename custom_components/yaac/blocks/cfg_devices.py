@@ -233,16 +233,25 @@ BATTERY = register_schema(
 SG_READY = register_schema(
     Schema(
         "sg_ready",
-        ("timing", "lock", "contacts", "room"),
+        ("timing", "lock", "safety", "contacts", "room"),
         {
             "hold_min": Field("timing", 10.0, "min", 0, 240),
             "boost_hold_min": Field("timing", 20.0, "min", 0, 240),
             "lock_max_min": Field("lock", 120.0, "min", 0, 1440),
             "lock_pause_min": Field("lock", 120.0, "min", 0, 1440),
             "lock_day_max_min": Field("lock", 360.0, "min", 0, 1440),
+            "room_min_c": Field("safety", 19.0, "°C", 5, 30),
+            "dhw_min_c": Field("safety", 40.0, "°C", 10, 70),
+            "max_age_min": Field("safety", 180.0, "min", 0, 1440),
+            "min_run_min": Field("safety", 10.0, "min", 0, 120),
+            "min_off_min": Field("safety", 10.0, "min", 0, 120),
+            "floor_heating": Field("safety", False),
+            "contacts": Field("contacts", "bwp", options=("bwp", "swapped")),
+            #: older plans: same as contacts = swapped
             "swap": Field("contacts", False),
-            "use_force": Field("contacts", True),
+            "use_force": Field("contacts", False),
             "boost_room_k": Field("room", 1.0, "K", 0, 5),
+            "boost_cool": Field("room", False),
         },
     )
 )
@@ -324,17 +333,18 @@ STAGES = register_schema(
 THERMAL_PLAN = register_schema(
     Schema(
         "thermal_plan",
-        ("comfort", "sg", "season", "solver"),
+        ("comfort", "sg", "grid", "season", "solver"),
         {
             "comfort_low_k": Field("comfort", 0.5, "K", 0, 5),
             "comfort_high_k": Field("comfort", 1.5, "K", 0, 5),
             "penalty_ct_kh": Field("comfort", 200.0, "ct/(K·h)", 0, 10000),
             "penalty_dhw_ct_kh": Field("comfort", 50.0, "ct/(K·h)", 0, 10000),
-            "use_lock": Field("sg", True),
+            "use_lock": Field("sg", False),
             "use_force": Field("sg", False),
             "force_below_ct": Field("sg", 0.0, "ct/kWh", -100, 100),
             "switch_ct": Field("sg", 2.0, "ct", 0, 100),
             "min_saving_ct": Field("sg", 5.0, "ct", 0, 1000),
+            "limit_h": Field("grid", 2.0, "h", 0.25, 24),
             "season": Field("season", "auto", options=("auto", "heating", "off", "cooling")),
             "heat_limit_c": Field("season", 15.0, "°C", 0, 25),
             "cool_limit_c": Field("season", None, "°C", 15, 40),
@@ -344,6 +354,7 @@ THERMAL_PLAN = register_schema(
             "replan_dev_k": Field("solver", 0.5, "K", 0.1, 5),
             "cell_room_k": Field("solver", 0.1, "K", 0.02, 1),
             "cell_dhw_k": Field("solver", 1.0, "K", 0.2, 5),
+            "plan_max_age_min": Field("solver", 120.0, "min", 15, 1440),
         },
     )
 )

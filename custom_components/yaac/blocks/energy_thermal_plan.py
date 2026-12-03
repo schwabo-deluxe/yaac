@@ -4,6 +4,7 @@ homeassistant."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from datetime import timedelta
 from typing import Any, ClassVar
@@ -83,6 +84,9 @@ class ThermalPlan(_Daytime, CfgBlock):
         "TAKEN": D,
         "SG_STATE": R,
         "LOCK_LEFT": R,
+        "EXT_LOCK": B,
+        "LIMIT": B,
+        "LIMIT_W": R,
         "COOL": B,
         "EN": B,
         "BUILDING": D,
@@ -95,6 +99,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         "BOOST": B,
         "FORCE": B,
         "STATE": R,
+        "BOOST_H": R,
         "COOLING": B,
         "SEASON": R,
         "USED": D,
@@ -116,6 +121,9 @@ class ThermalPlan(_Daytime, CfgBlock):
         #: -1 = not known (the planner follows its own requests)
         "SG_STATE": -1.0,
         "LOCK_LEFT": -1.0,
+        "EXT_LOCK": False,
+        "LIMIT": False,
+        "LIMIT_W": 4200.0,
         "COOL": False,
         "EN": True,
     }
@@ -124,6 +132,8 @@ class ThermalPlan(_Daytime, CfgBlock):
         **cfg_meta(THERMAL_PLAN.kind),
         **{p: {"unit": "°C"} for p in ("T_ROOM", "T_DHW", "T_OUT", "T_SET")},
         "LOAD": {"unit": "W"},
+        "LIMIT_W": {"unit": "W"},
+        "BOOST_H": {"unit": "h"},
         "FEED_IN": {"unit": "ct/kWh"},
         "LOCK_LEFT": {"unit": "min"},
         **{p: {"unit": "€"} for p in ("COST", "SAVING")},
@@ -146,6 +156,8 @@ class ThermalPlan(_Daytime, CfgBlock):
         self._obs: int | None = None
         self._since = -math.inf
         self._lock_end: float | None = None
+        #: start of the running external lock (None = none)
+        self._ext_since: float | None = None
 
     def get_state(self) -> Any:
         return {"season": self.season}
@@ -198,6 +210,12 @@ class ThermalPlan(_Daytime, CfgBlock):
         """SG state running now (SG_STATE, else the own last request) and its timing."""
         v = num(inp, "SG_STATE", -1.0)
         obs = int(v) if v is not None and v in (LOCK, NORMAL, BOOST, FORCE) else None
+        if bool(inp.get("EXT_LOCK")):
+            obs = LOCK  # the heat pump is locked by the utility, whatever SG_STATE says
+            if self._ext_since is None:
+                self._ext_since = now
+        else:
+            self._ext_since = None
         if obs is None:
             obs = self._obs if self._obs is not None else NORMAL
         if obs != self._obs:
@@ -246,6 +264,8 @@ class ThermalPlan(_Daytime, CfgBlock):
             num(inp, "LOAD"),
             num(inp, "FEED_IN"),
             season,
+            bool(inp.get("EXT_LOCK")),
+            (bool(inp.get("LIMIT")), num(inp, "LIMIT_W", 4200.0)),
             tuple(sorted((k, str(v)) for k, v in c.items())),
             tuple(sorted((k, str(v)) for k, v in sg.items())),
             model,
@@ -253,7 +273,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         pv = _series(inp.get("PV"))
         if self._replan_due(c, now, sig, taken, pv, t_room, a0) and not self._pending:
             self._replan(inp, c, now, st, sig, model, sg, season, t_out, t_room, a0)
-        return self._outputs(now, taken, season)
+        return self._outputs(now, taken, season, c)
 
     def _replan_due(
         self,
@@ -307,6 +327,16 @@ class ThermalPlan(_Daytime, CfgBlock):
             taken,
             num(inp, "FEED_IN", 8.0),
         )
+        # §14a dimming: assumed to last limit_h from now (re-planned while LIMIT stays on)
+        limit_n = 0
+        if bool(inp.get("LIMIT")):
+            lim_end = now + float(c["limit_h"]) * 3600.0
+            limit_n = sum(1 for s in st.starts if s < lim_end - 1e-6)
+            cap = max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0)
+            led = dataclasses.replace(
+                led,
+                cap_w=tuple(min(x, cap) if k < limit_n else x for k, x in enumerate(led.cap_w)),
+            )
         sun = _filled(_series(inp.get("SUN_FC")), st, None)
         hp, b = model.hp, model.b
         t_set = num(inp, "T_SET", 21.0) or 21.0
@@ -331,6 +361,11 @@ class ThermalPlan(_Daytime, CfgBlock):
             pause = max(rules.lock_pause_min * 60.0 - (now - self._lock_end), 0.0)
         t_state = now - self._since if math.isfinite(self._since) else 1e9
         left = num(inp, "LOCK_LEFT", -1.0)
+        # external lock: assumed to last up to lock_max_min in all (utility rule ≤ 2 h)
+        ext_n = 0
+        if self._ext_since is not None:
+            ext_end = self._ext_since + rules.lock_max_min * 60.0
+            ext_n = max(sum(1 for s in st.starts if s < ext_end - 1e-6), 1)
         n = len(st)
         pr = tp.Problem(
             led,
@@ -349,6 +384,8 @@ class ThermalPlan(_Daytime, CfgBlock):
             rules=rules,
             settings=tp.settings_from(c),
             heating=heating,
+            ext_lock_n=ext_n,
+            limit_n=limit_n,
         )
         self._sig, self._taken, self._pv = sig, taken, pv
         self._pending = True
@@ -371,6 +408,7 @@ class ThermalPlan(_Daytime, CfgBlock):
             "BOOST": False,
             "FORCE": False,
             "STATE": float(NORMAL),
+            "BOOST_H": 0.0,
             "COOLING": season == tp.COOLING,
             "SEASON": float(season),
             "USED": taken,
@@ -381,12 +419,24 @@ class ThermalPlan(_Daytime, CfgBlock):
             "VALID": valid,
         }
 
-    def _outputs(self, now: float, taken: dict[str, Any] | None, season: int) -> Outputs:
+    def _outputs(
+        self, now: float, taken: dict[str, Any] | None, season: int, c: dict[str, Any]
+    ) -> Outputs:
         plan, st = self._plan, self._st
         k = st.index(now) if st is not None else None
         if plan is None or st is None or k is None:
             return self._idle(taken, season, "wait", True)
+        if now - self._t_plan > float(c["plan_max_age_min"]) * 60.0 + 1e-6:
+            # no new plan for too long (solver failing): plain operation, no old locks
+            return self._idle(taken, season, "stale_plan", False)
         a = plan.actions[k]
+        boost_h = 0.0
+        if a in (BOOST, FORCE):
+            j = k
+            while j < len(st) and plan.actions[j] in (BOOST, FORCE):
+                boost_h += st.hours(j)
+                j += 1
+            boost_h -= (now - st.starts[k]) / 3600.0
         used = sl.emit(st, [t + p for t, p in zip(_taken_w(taken, st), plan.p_w, strict=True)])
         if taken is not None and "hold" in taken:
             used["hold"] = taken["hold"]
@@ -394,11 +444,14 @@ class ThermalPlan(_Daytime, CfgBlock):
         why = plan.why
         if why in ("plan", "no_gain") and season != tp.HEATING:
             why = "hot_water" if season == tp.NO_SEASON else "cooling"
+        # an external lock is no own request (SG_READY must not continue it on its own)
+        ext = self._ext_since is not None
         return {
-            "LOCK": a == LOCK,
+            "LOCK": a == LOCK and not ext,
             "BOOST": a == BOOST,
             "FORCE": a == FORCE,
             "STATE": float(a),
+            "BOOST_H": round(max(boost_h, 0.0), 2),
             "COOLING": season == tp.COOLING,
             "SEASON": float(season),
             "USED": used,

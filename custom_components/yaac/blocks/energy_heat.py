@@ -23,6 +23,7 @@ from .energy_base import CfgBlock, cfg_meta, cfg_params, num
 B = PortType.BOOL
 R = PortType.REAL
 D = PortType.DATA
+T = PortType.TEXT
 EPS = 1e-6
 LONG_AGO = 1e9
 INF = math.inf
@@ -364,23 +365,67 @@ class Stages(CfgBlock):
             self.schedule(left)
 
 
+#: veto hysteresis: a room / tank veto ends this far above its minimum (K)
+ROOM_VETO_HYST_K = 0.3
+DHW_VETO_HYST_K = 2.0
+#: temperatures below this count as "not measured" (input sentinel −273)
+_UNKNOWN_C = -200.0
+_STATES = {1: "lock", 2: "normal", 3: "boost", 4: "force"}
+
+
 @register("SG_READY", "energy", "SG")
 class SgReady(_Daytime, CfgBlock):
-    """SG Ready contacts of a heat pump from lock / boost / force requests, with hold times
-    and lock limits (single lock, pause, daily budget)."""
+    """SG Ready contacts of a heat pump from lock / boost / force requests, with hold times,
+    lock limits (single lock, pause, daily budget), hard vetoes, the external (utility) lock and
+    §14a dimming."""
 
     cfg_kind = SG_READY.kind
     retain = True
 
-    inputs = {"LOCK": B, "BOOST": B, "FORCE": B, "EN": B, "COOL": B, "CFG": D}
-    outputs = {"SG1": B, "SG2": B, "STATE": R, "LOCK_LEFT": R, "ROOM_OFS": R}
+    inputs = {
+        "LOCK": B,
+        "BOOST": B,
+        "FORCE": B,
+        "EN": B,
+        "COOL": B,
+        "EXT_LOCK": B,
+        "LIMIT": B,
+        "T_ROOM": R,
+        "T_DHW": R,
+        "RUN": B,
+        "DATA_OK": B,
+        "CFG": D,
+    }
+    outputs = {
+        "SG1": B,
+        "SG2": B,
+        "STATE": R,
+        "LOCK_LEFT": R,
+        "ROOM_OFS": R,
+        "WHY": T,
+    }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
-    input_defaults = {"LOCK": False, "BOOST": False, "FORCE": False, "EN": True, "COOL": False}
+    input_defaults = {
+        "LOCK": False,
+        "BOOST": False,
+        "FORCE": False,
+        "EN": True,
+        "COOL": False,
+        "EXT_LOCK": False,
+        "LIMIT": False,
+        #: -273 = not measured (no veto check)
+        "T_ROOM": -273.0,
+        "T_DHW": -273.0,
+        "RUN": False,
+        "DATA_OK": True,
+    }
     params: ClassVar[dict[str, Any]] = cfg_params(SG_READY.kind)
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **cfg_meta(SG_READY.kind),
         "LOCK_LEFT": {"unit": "min"},
         "ROOM_OFS": {"unit": "K"},
+        "T_ROOM": {"unit": "°C"},
+        "T_DHW": {"unit": "°C"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -388,6 +433,13 @@ class SgReady(_Daytime, CfgBlock):
         self.m = sg_rules.SgMachine()
         #: local date (ordinal) of the daily lock counter
         self.day: int | None = None
+        #: veto flags with hysteresis
+        self._veto_room = False
+        self._veto_dhw = False
+        #: per temperature input: last value and since when it is unchanged (frozen sensor)
+        self._seen: dict[str, tuple[float, float]] = {}
+        #: compressor (RUN): last value and since when
+        self._run: tuple[bool, float] | None = None
 
     def get_state(self) -> Any:
         return {**super().get_state(), **{f"m_{k}": v for k, v in vars(self.m).items()}}
@@ -397,36 +449,279 @@ class SgReady(_Daytime, CfgBlock):
         if isinstance(state, dict):
             for k, cur in vars(self.m).items():
                 v = state.get(f"m_{k}")
-                if isinstance(v, int | float) and not isinstance(v, bool):
+                if isinstance(cur, bool):
+                    if isinstance(v, bool):
+                        setattr(self.m, k, v)
+                elif isinstance(v, int | float) and not isinstance(v, bool):
                     setattr(self.m, k, type(cur)(v))
+
+    def _temp(self, inp: Inputs, port: str, now: float) -> float | None:
+        """A measured temperature (None = not measured); tracks how long it is unchanged."""
+        v = num(inp, port, -273.0)
+        if v is None or v <= _UNKNOWN_C:
+            self._seen.pop(port, None)
+            return None
+        old = self._seen.get(port)
+        if old is None or abs(old[0] - v) > EPS:
+            self._seen[port] = (v, now)
+        return v
+
+    def _safety(
+        self, inp: Inputs, c: dict[str, Any], now: float
+    ) -> tuple[list[str], bool, bool, list[float]]:
+        """Hard vetoes (reasons), lock start blocked (minimum run), force blocked (minimum
+        off) and the times when one of them may change."""
+        why: list[str] = []
+        due: list[float] = []
+        t_room = self._temp(inp, "T_ROOM", now)
+        t_dhw = self._temp(inp, "T_DHW", now)
+        room_min, dhw_min = float(c["room_min_c"]), float(c["dhw_min_c"])
+        if t_room is None:
+            self._veto_room = False
+        elif t_room < room_min - EPS or (
+            self._veto_room and t_room < room_min + ROOM_VETO_HYST_K - EPS
+        ):
+            self._veto_room = True
+            why.append("veto_room")
+        else:
+            self._veto_room = False
+        if t_dhw is None:
+            self._veto_dhw = False
+        elif t_dhw < dhw_min - EPS or (self._veto_dhw and t_dhw < dhw_min + DHW_VETO_HYST_K - EPS):
+            self._veto_dhw = True
+            why.append("veto_dhw")
+        else:
+            self._veto_dhw = False
+        max_age = float(c["max_age_min"]) * 60.0
+        if max_age > 0:
+            for _, since in self._seen.values():
+                if now - since >= max_age - EPS:
+                    why.append("veto_stale")
+                    break
+                due.append(since + max_age)
+        if not _flag(inp.get("DATA_OK"), True):
+            why.append("veto_data")
+        no_start = no_force = False
+        if "RUN" in self.wired_inputs and inp.get("RUN") is not None:
+            run = bool(inp.get("RUN"))
+            if self._run is None:
+                self._run = (run, now - LONG_AGO)  # unknown since when: long ago
+            elif self._run[0] != run:
+                self._run = (run, now)
+            since = self._run[1]
+            limit = 60.0 * float(c["min_run_min" if run else "min_off_min"])
+            if now - since < limit - EPS:
+                if run:
+                    no_start = True
+                else:
+                    no_force = True
+                due.append(since + limit)
+        return why, no_start, no_force, due
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         c = self.cfg(inp)
         r = sg_rules.SgRules.from_cfg(c)
-        args = (
-            bool(inp.get("LOCK")),
-            bool(inp.get("BOOST")),
-            bool(inp.get("FORCE")),
-            _flag(inp.get("EN"), True),
-        )
-        wait = self.m.step(r, dt, *args)
         now = self.now()
+        lock, boost, force = bool(inp.get("LOCK")), bool(inp.get("BOOST")), bool(inp.get("FORCE"))
+        en = _flag(inp.get("EN"), True)
+        vetoes, no_start, no_force, due = self._safety(inp, c, now)
+        floor = bool(c.get("floor_heating"))
+        kw = {
+            "ext": bool(inp.get("EXT_LOCK")),
+            "veto": bool(vetoes),
+            "no_start": no_start,
+            "limit": bool(inp.get("LIMIT")),
+            # floor heating: state 4 drives the flow to the heat pump's maximum (Viessmann
+            # 74 °C), never set it there
+            "no_force": no_force or floor,
+        }
+        args = (lock, boost, force, en)
+        wait = self.m.step(r, dt, *args, **kw)
         today = cal.local(now).date()
         if self.day is not None and today.toordinal() != self.day:
             self.m.new_day()
-            wait = self.m.step(r, 0.0, *args)
+            wait = self.m.step(r, 0.0, *args, **kw)
         self.day = today.toordinal()
         midnight = cal.at(today + timedelta(days=1), (0, 0))
-        self.wake_at(now, midnight if wait is None else min(now + wait, midnight))
-        sg1, sg2 = sg_rules.contacts(self.m.state, bool(c["swap"]))
-        # boost / force store heat (or cold) in the rooms: setpoint +K heating, −K cooling
+        nxt = [midnight] + [t for t in due if t > now]
+        if wait is not None:
+            nxt.append(now + wait)
+        self.wake_at(now, min(nxt))
+        state = self.m.state
+        # an external lock is only ever OR-ed: the own contacts show the lock as well (several
+        # brands share the lock terminal with the utility signal; YAAC never releases it)
+        swap = c.get("contacts") == "swapped" or c.get("swap") is True
+        sg1, sg2 = sg_rules.contacts(state, swap)
+        # boost / force store heat in the rooms: setpoint +K heating (−K cooling only with
+        # boost_cool)
         ofs = 0.0
-        if self.m.state in (3, 4):  # boost, force
-            ofs = float(c["boost_room_k"]) * (-1.0 if _flag(inp.get("COOL"), False) else 1.0)
+        if state in (3, 4):  # boost, force
+            if not _flag(inp.get("COOL"), False):
+                ofs = float(c["boost_room_k"])
+            elif bool(c.get("boost_cool")):
+                ofs = -float(c["boost_room_k"])
+        reasons = ["ext_lock"] if self.m.ext else []
+        if not en:
+            reasons.append("off")
+        if kw["limit"]:
+            reasons.append("limit")
+        if lock or self.m.ext:
+            reasons += vetoes
+            if no_start and state != 1:
+                reasons.append("min_run")
+        if force and no_force:
+            reasons.append("min_off")
+        if force and floor and self.m.state != 1:
+            reasons.append("floor")
+        name = _STATES.get(state, "normal")
         return {
             "SG1": sg1,
             "SG2": sg2,
-            "STATE": float(self.m.state),
+            "STATE": float(state),
             "LOCK_LEFT": round(self.m.lock_left_min(r), 1),
             "ROOM_OFS": ofs + 0.0,
+            "WHY": f"{name} ({', '.join(reasons)})" if reasons else name,
+        }
+
+
+@register("ROOM_RAISE", "energy", "R+")
+class RoomRaise(_Daytime):
+    """Per-room setpoint raise during heat-pump boost (``SG_READY.ROOM_OFS``), applied after
+    the setpoint learner, with a cap, an overheat / sun guard and a minimum boost length."""
+
+    retain = True
+
+    inputs = {
+        "OFS": R,
+        "SP": R,
+        "T_ROOM": R,
+        "SUN": R,
+        "BOOST_H": R,
+        "EN": B,
+    }
+    outputs = {"OUT": R, "RAISE": R, "LEARN": B, "WHY": T}
+    input_defaults = {
+        "OFS": 0.0,
+        #: -273 / -1 = not measured / not known (no check)
+        "T_ROOM": -273.0,
+        "SUN": -1.0,
+        "BOOST_H": -1.0,
+        "EN": True,
+    }
+    params: ClassVar[dict[str, Any]] = {
+        "room_k": 1.0,
+        "room_max_c": 23.0,
+        "margin_k": 0.5,
+        "sun_max": 300.0,
+        "min_boost_h": 2.0,
+        "cool": False,
+        "learn_pause_h": 3.0,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "OFS": {"unit": "K"},
+        "SP": {"unit": "°C"},
+        "T_ROOM": {"unit": "°C"},
+        "BOOST_H": {"unit": "h"},
+        "OUT": {"unit": "°C"},
+        "RAISE": {"unit": "K"},
+        "room_k": {"unit": "K", "min": 0, "max": 5},
+        "room_max_c": {"unit": "°C", "min": 5, "max": 35},
+        "margin_k": {"unit": "K", "min": 0, "max": 5},
+        "sun_max": {"unit": "W/m²", "min": 0},
+        "min_boost_h": {"unit": "h", "min": 0, "max": 24},
+        "learn_pause_h": {"unit": "h", "min": 0, "max": 48},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: inside a boost block (OFS not 0) / the room takes part in this block
+        self.block = False
+        self.active = False
+        #: why the room does not take part in the running block
+        self.skip = ""
+        #: clock time when the last raise ended (learner pause)
+        self.ended: float | None = None
+
+    def get_state(self) -> Any:
+        return {"block": self.block, "active": self.active, "skip": self.skip, "ended": self.ended}
+
+    def set_state(self, state: Any) -> None:
+        if not isinstance(state, dict):
+            return
+        self.block = state.get("block") is True
+        self.active = state.get("active") is True
+        self.skip = str(state.get("skip") or "")
+        e = state.get("ended")
+        self.ended = float(e) if isinstance(e, int | float) and not isinstance(e, bool) else None
+
+    def _f(self, key: str) -> float:
+        v = self.p.get(key)
+        default = type(self).params[key]
+        return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else default
+
+    def _stop(self, now: float, why: str) -> None:
+        if self.active:
+            self.ended = now
+        self.active, self.skip = False, why
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        now = self.now()
+        sp = num(inp, "SP")
+        ofs = num(inp, "OFS", 0.0) or 0.0
+        sign = 1 if ofs > EPS else -1 if ofs < -EPS else 0
+        on = sign != 0 and _flag(inp.get("EN"), True)
+        t_room = num(inp, "T_ROOM", -273.0)
+        t_room = t_room if t_room is not None and t_room > -200.0 else None
+        sun = num(inp, "SUN", -1.0)
+        sun = sun if sun is not None and sun >= 0 else None
+        boost_h = num(inp, "BOOST_H", -1.0)
+        boost_h = boost_h if boost_h is not None and boost_h >= 0 else None
+        k = max(self._f("room_k"), 0.0)
+        margin = max(self._f("margin_k"), 0.0)
+        sun_max = self._f("sun_max")
+        sunny = sun is not None and sun_max > 0 and sun >= sun_max
+        if not on or sp is None:
+            self.block = False
+            self._stop(now, "")
+        elif not self.block:  # a boost block starts: does the room take part?
+            self.block = True
+            self.skip = ""
+            if sign < 0 and not bool(self.p.get("cool")):
+                self.skip = "cool_off"
+            elif k <= 0:
+                self.skip = "no_raise"
+            elif boost_h is not None and boost_h < self._f("min_boost_h") - EPS:
+                self.skip = "short"
+            elif sunny:
+                self.skip = "sun"
+            elif t_room is not None and (t_room - sp) * sign >= margin - EPS:
+                self.skip = "warm"
+            self.active = not self.skip
+        elif self.active:  # during the block: overheating or sun ends it for this block
+            if sunny:
+                self._stop(now, "sun")
+            elif t_room is not None and (t_room - sp) * sign >= k + margin - EPS:
+                self._stop(now, "warm")
+        rise = 0.0
+        why = self.skip if self.block else "off"
+        if self.active and sp is not None:
+            rise = sign * k
+            if sign > 0:
+                cap = max(self._f("room_max_c") - sp, 0.0)
+                if rise > cap + EPS:
+                    rise, why = cap, "max"
+                else:
+                    why = "raise"
+            else:
+                why = "raise"
+        pause = max(self._f("learn_pause_h"), 0.0) * 3600.0
+        learn = not self.active
+        if learn and self.ended is not None and now < self.ended + pause - EPS:
+            learn = False
+            self.wake_at(now, self.ended + pause)
+        return {
+            "OUT": None if sp is None else round(sp + rise, 3) + 0.0,
+            "RAISE": round(rise, 3) + 0.0,
+            "LEARN": learn,
+            "WHY": why,
         }

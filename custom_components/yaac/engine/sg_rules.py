@@ -9,6 +9,15 @@ reaches its hold time (``boost_hold_min`` for 3/4, ``hold_min`` for 1/2); 3 <-> 
 the hold (changes at once, the time keeps running). Entering 1 is immediate. A lock ends at once
 when its single (``lock_max_min``) or daily (``lock_day_max_min``) budget is used up; after a
 lock, ``lock_pause_min`` of other states pass before the next one.
+
+Safety (``step`` keywords): ``ext`` = an external (utility) lock runs: the state is 1 at once,
+whatever the holds and budgets, and its time counts into the single and daily lock budget (the
+pause follows it; an own lock may only continue it within the budget, without an own request the
+lock ends together with the external one). ``veto`` = a hard veto (room / tank too cold, stale
+data): no own lock, a running own lock ends at once. ``no_start`` = an own lock may not start now
+(compressor minimum run time). ``limit`` (§14a dimming) and ``EN`` false end boost / force at
+once, without ``boost_hold_min``; neither ever produces a lock. ``no_force`` turns FORCE into
+BOOST (compressor minimum off time).
 """
 
 from __future__ import annotations
@@ -83,6 +92,8 @@ class SgMachine:
         self.lock_s = 0.0
         self.day_lock_s = 0.0
         self.pause_s = 0.0
+        #: the running lock is an external (utility) one
+        self.ext = False
 
     def new_day(self) -> None:
         self.day_lock_s = 0.0
@@ -98,13 +109,25 @@ class SgMachine:
             and self.day_lock_s < r.lock_day_max_min * 60 - EPS
         )
 
-    def wanted(self, r: SgRules, lock: bool, boost: bool, force: bool, en: bool) -> int:
+    def wanted(
+        self,
+        r: SgRules,
+        lock: bool,
+        boost: bool,
+        force: bool,
+        en: bool,
+        *,
+        limit: bool = False,
+        no_force: bool = False,
+    ) -> int:
         if not en:
             return NORMAL
         if lock and self.lock_allowed(r):
             return LOCK
+        if limit:
+            return NORMAL  # §14a dimming: no boost / force (and never a lock because of it)
         if force:
-            return FORCE if r.use_force else BOOST
+            return FORCE if r.use_force and not no_force else BOOST
         if boost:
             return BOOST
         return NORMAL
@@ -118,7 +141,19 @@ class SgMachine:
         self.state = state
 
     def step(
-        self, r: SgRules, dt_s: float, lock: bool, boost: bool, force: bool, en: bool
+        self,
+        r: SgRules,
+        dt_s: float,
+        lock: bool,
+        boost: bool,
+        force: bool,
+        en: bool,
+        *,
+        ext: bool = False,
+        veto: bool = False,
+        no_start: bool = False,
+        limit: bool = False,
+        no_force: bool = False,
     ) -> float | None:
         """Account ``dt_s`` seconds in the current state, then apply the rules; returns the
         seconds until the next deadline (hold, lock budget or pause end), None = none."""
@@ -129,9 +164,22 @@ class SgMachine:
             self.day_lock_s += dt_s
         else:
             self.pause_s = max(self.pause_s - dt_s, 0.0)
-        want = self.wanted(r, lock, boost, force, en)
-        if self.state == LOCK and (not en or not self.lock_allowed(r)):
-            self._set(want, r)  # released (EN false) or budget used up: at once
+        if ext:
+            if self.state != LOCK:
+                self._set(LOCK, r)
+            self.ext = True
+            return None
+        # an own lock: never under a veto, not started while the compressor must run on
+        own = lock and not veto and (self.state == LOCK or not no_start)
+        want = self.wanted(r, own, boost, force, en, limit=limit, no_force=no_force)
+        if self.ext:
+            self.ext = False
+            if want != LOCK:  # the external lock ended and no own lock follows: at once
+                self._set(want, r)
+        if self.state == LOCK and (not en or veto or not self.lock_allowed(r)):
+            self._set(want, r)  # released (EN false, veto) or budget used up: at once
+        elif self.state in (BOOST, FORCE) and want == NORMAL and (not en or limit):
+            self._set(want, r)  # EN false / §14a dimming: boost and force end at once
         elif want != self.state:
             if (
                 (want == LOCK and self.state == NORMAL)  # an (economic) lock starts at once,
@@ -139,11 +187,13 @@ class SgMachine:
                 or self.t_state >= r.hold_s(self.state) - EPS
             ):
                 self._set(want, r)
-        return self._deadline(r, lock, boost, force, en)
+        return self._deadline(r, own, boost, force, en, limit, no_force)
 
-    def _deadline(self, r: SgRules, lock: bool, boost: bool, force: bool, en: bool) -> float | None:
+    def _deadline(
+        self, r: SgRules, lock: bool, boost: bool, force: bool, en: bool, limit: bool, nf: bool
+    ) -> float | None:
         out: list[float] = []
-        want = self.wanted(r, lock, boost, force, en)
+        want = self.wanted(r, lock, boost, force, en, limit=limit, no_force=nf)
         if want != self.state:
             out.append(r.hold_s(self.state) - self.t_state)
         if self.state == LOCK:

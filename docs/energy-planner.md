@@ -292,6 +292,71 @@ Closed loop `THERMAL_PLAN → SG_READY → HP_SIM` (house_10kw / hp_10kw, 0 °C,
 `tests/engine/test_thermal_plan_block.py`): ≈ 10 % less energy cost than plain operation, room
 within 20.2 … 22.8 °C.
 
+### Safety and the utility lock
+
+The plan is advice; `SG_READY` has the last word and overrides it:
+
+* **Hard vetoes** (end a lock at once, also one in the middle of the plan): room below
+  `room_min_c` (19 °C, hysteresis 0.3 K), tank below `dhw_min_c` (40 °C, hysteresis 2 K), a wired
+  temperature unchanged for `max_age_min` (180 min, frozen sensor), `DATA_OK` false (e.g.
+  `IN_REAL.VALID` with `stale_min`, or `THERMAL_PLAN.VALID`). Unwired temperatures are not checked.
+  With `RUN` (compressor running) wired, a lock never starts within `min_run_min` of the compressor
+  start and force waits `min_off_min` after its stop (boost meanwhile). `WHY` names the reason.
+* **External lock** (`EXT_LOCK`, the utility / control-box signal): state 1 at once, inside any
+  hold time. Several brands (Viessmann, Vaillant, Bosch) share the lock terminal with the utility
+  signal, so YAAC only ever OR-s: the contacts show the lock too and YAAC never releases it. The
+  utility signal itself is wired to the heat pump directly (in parallel to YAAC's relay, never
+  through it); `EXT_LOCK` only reports it. Its time counts into the single lock, the daily budget
+  and the pause; an own lock may continue it only up to `lock_max_min` in all. `THERMAL_PLAN`
+  fixes the stages up to `lock_max_min` from its start to lock (`Problem.ext_lock_n`, outside the
+  SG rules) and does not request it itself (`LOCK` stays false).
+* **§14a dimming** (`LIMIT`): `SG_READY` ends boost / force at once (no `boost_hold_min`) and
+  never locks; the control box dims normal operation itself. `THERMAL_PLAN` plans no boost / force
+  for `limit_h` (`Problem.limit_n`) and caps the ledger's `cap_w` at `LIMIT_W` there; the cap
+  only refuses boost / force (`_money(..., capped)`), normal and lock are never pushed by it.
+* **Defaults:** `use_lock` off (customer default: normal ↔ boost only, states 2 ↔ 3),
+  `use_force` off (Viessmann drives the flow to its maximum, default 74 °C, in state 4);
+  `floor_heating` never sets state 4. `contacts` = `swapped` for NIBE, Mitsubishi, Panasonic and
+  Stiebel (the other contact locks).
+* **Stale plan:** a plan older than `plan_max_age_min` (120 min, solver failing) gives plain
+  operation (WHY `stale_plan`, VALID false); wire `THERMAL_PLAN.VALID` to `SG_READY.DATA_OK`.
+* The daily lock budget resets at local midnight (not a sliding 24 h).
+
+### Hardware fail-safe for the lock relay
+
+An own (economic) lock must end by itself even when Home Assistant, YAAC or the network fail:
+
+* Drive the lock contact with a relay whose **de-energised state is normal** (SG contact open):
+  a normally-open contact, so a dead relay or Shelly never locks.
+* On a Shelly set **Power-on default = off** and **auto off** (`auto_off`, "Timer: auto off
+  after") to at most **7200 s (2 h)**, better `lock_max_min`: the relay drops out after 2 h even
+  without a command from YAAC. YAAC switches it on again for the next lock (after the pause).
+  Shelly web UI: Output → Timers → Auto off; RPC: `Switch.SetConfig`
+  `{"id":0,"config":{"auto_off":true,"auto_off_delay":7200,"initial_state":"off"}}`.
+* Keep the boost contact on its own relay; auto off there is optional (boost is harmless).
+* The legally relevant utility / §14a lock stays hardwired from the control box to the heat pump;
+  where it shares the terminal with SG state 1, both contacts are wired **in parallel** (OR).
+
+### Per-room raise — `ROOM_RAISE`
+
+`SG_READY.ROOM_OFS` is the house-wide signal (+`boost_room_k` in boost / force), and
+`boost_room_k` stays the planner's model value. The raise each room really gets is a
+`ROOM_RAISE` block per room, placed **after** `SETPOINT_LEARN`:
+
+```
+base + SETPOINT_LEARN.OFS ─► ROOM_RAISE.SP     SG_READY.ROOM_OFS ─► ROOM_RAISE.OFS
+THERMAL_PLAN.BOOST_H ─► ROOM_RAISE.BOOST_H     T_ROOM / sun ─► ROOM_RAISE.T_ROOM / SUN
+ROOM_RAISE.OUT ─► thermostat and SETPOINT_LEARN.SP
+ROOM_RAISE.LEARN ─► SETPOINT_LEARN.EN
+```
+
+`room_k` per room (0 = the room never takes part), capped at `room_max_c`; skipped for a boost
+block shorter than `min_boost_h` (2 h), with sun ≥ `sun_max` or when the room is already
+`margin_k` above its setpoint; ends for the rest of the block when the room reaches
+setpoint + raise + margin. The learner sees the raised setpoint as YAAC's own write and is paused
+(`LEARN` false) during the raise and `learn_pause_h` after, so neither the raise nor a resident
+turning it back is learned. Cooling raise only with `cool` (off by default).
+
 ## Compute hook — long solves off the event loop
 
 ```python
