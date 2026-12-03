@@ -103,6 +103,16 @@ EV_PLAN.USED → THERMAL_PLAN.TAKEN, THERMAL_PLAN.USED → battery TAKEN
   * the prices change.
 
   Small wobbles therefore do not ripple down the cascade.
+* A planner that is off (`EN` false) or has no valid plan passes its TAKEN on unchanged, so the
+  planners below it no longer see its device.
+* **Base load:** `LOAD` is one number for the whole horizon (usually the load now). For a daily
+  profile, feed a W series (e.g. `FORECAST.SERIES` of a load forecast sensor) into the TAKEN of
+  the first planner and set `LOAD` 0 on all planners; it then reaches every planner below.
+* `examples/energy_house.json` wires the whole chain on simulators (EV_SIM, HP_SIM, BAT_SIM);
+  `tests/engine/test_energy_house.py` runs it for 24 h and checks that the heat pump is planned
+  (locks in the evening peak), that the battery's TAKEN is car + planned heat-pump power stage
+  by stage, and that the planned house costs less than plain operation after the end-state
+  correction (room, screed, tank and battery charge).
 
 ## EV planner — `EV_PLAN`, `engine/ev_plan.py`
 
@@ -241,7 +251,7 @@ all-normal with `why = "no_gain"`; an invalid ledger gives `why = "no_data"`.
 
 | Scenario (dev PC, 60 stages, peak 45 / night 18 / noon 22 ct) | Result |
 |---|---|
-| τ 100 h, 0 °C | 50 ms, ≈ 23 000 transitions, saves ≈ 10 % |
+| τ 100 h, 0 °C | 50 ms, ≈ 23 000 transitions, saves ≈ 10 % (energy only, this 27 ct spread; see [How much does it save?](#how-much-does-it-save)) |
 | τ 50–400 h, −8…8 °C, floor lag 0/3 h | 20–550 ms, always ≤ the grid DP, room ≥ band − 0.05 K |
 | flat price | `no_gain`, all normal |
 
@@ -288,9 +298,77 @@ is kept underneath and returns when COOL drops); `COOLING` → `SG_READY.COOL` f
 drops the room comfort band and the value of room heat (`Problem.heating = False`), so it plans
 the hot water only (WHY `hot_water` / `cooling`). Cooling itself is not modelled.
 
-Closed loop `THERMAL_PLAN → SG_READY → HP_SIM` (house_10kw / hp_10kw, 0 °C, peak prices, 36 h,
-`tests/engine/test_thermal_plan_block.py`): ≈ 10 % less energy cost than plain operation, room
-within 20.2 … 22.8 °C.
+Closed loop `THERMAL_PLAN → SG_READY → HP_SIM` (house_10kw / hp_10kw, 0 °C, peak prices
+18–45 ct, 36 h, `tests/engine/test_thermal_plan_block.py`): ≈ 10 % less energy cost than plain
+operation, room within 20.2 … 22.8 °C. That is the best case (27 ct spread, energy cost only);
+see below for the fair range.
+
+## How much does it save?
+
+`scripts/energy_savings.py` runs `THERMAL_PLAN → SG_READY → HP_SIM` (house_10kw / hp_10kw, floor
+heating) for 48 h once planned and once in plain operation (SG 2 throughout) and compares them.
+Scenarios:
+
+* **Prices:** all-in day-ahead days (incl. grid fee, levies, VAT; mean 30 ct) with a typical
+  German winter-weekday shape (night trough, morning and evening peak), scaled to a spread
+  (max − min) of 8, 12, 20 and 27 ct. 8–12 ct is an ordinary winter day, 20 ct a volatile one,
+  27 ct (the unit test's curve) a rare dark-doldrums day. **Assumption:** the series are
+  synthetic, shaped after the mean EPEX DE-LU winter profile; check the spread of your own
+  tariff (Nord Pool / EPEX history in Home Assistant) before quoting a number.
+* **Weather:** cold (−3 °C ± 3 K daily course) and mild (6 °C ± 3 K), perfect forecast.
+* **Model error:** the planner's building is the plant, or off by ±20 % on `tau_h` and `k_h`.
+* **Lock:** `use_lock` on (SG 1 allowed) or off (boost only, SG 2 ↔ 3).
+* **PV:** 12 ct days with a clear winter day on 6 kWp and a base-load profile (W series in
+  TAKEN); here the cost is the whole house's grid bill (import − export at 8 ct).
+
+Counting (positive = planned is cheaper):
+
+* **raw:** energy cost only.
+* **end:** plus the end state. The heat that the plain run still holds at the end and the planned
+  one does not (room, screed, tank) is bought back at the mean price and mean COP
+  (`engine/savings.py`).
+* **fair:** plus comfort. A room kept cooler on average saved heat loss (`UA · ΔT · h`). That is
+  a lower setpoint, not load shifting, so it is charged back. A warmer room earns no credit.
+
+Result (52 scenarios, fair saving of the heat-pump energy cost, min … max over weather and model
+error):
+
+| Spread (all-in) | with lock | boost only |
+|---|---|---|
+| 8 ct | +0.2 … +1.8 % | +0.0 … +0.5 % |
+| 12 ct | +0.9 … +2.7 % | +0.1 … +0.8 % |
+| 20 ct | +2.2 … +4.9 % | +1.4 … +3.3 % |
+| 27 ct | +4.0 … +6.4 % | +4.0 … +5.4 % |
+| 12 ct + PV 6 kWp (house bill) | +2.2 … +9.4 % | +1.0 … +10.1 % |
+
+* **Raw overstates the saving by about half.** For example, the unit test's case (27 ct, cold,
+  exact model, lock) shows +10.6 % raw, +6.5 % with the end state and +6.0 % fair. The planner
+  ends with a cooler house and harvests the lower part of the comfort band.
+* **On ordinary winter days (8–12 ct) it saves 1–3 % with lock and under 1 % without.** For
+  4000 kWh/a at 30 ct (1200 €), that is about 10–35 €/a. Volatile days and PV surplus in the
+  shoulder season bring more, and so does the planner's own PV path (up to ~10 % of the bill on
+  a mild sunny day).
+* **A ±20 % model error costs little here,** about ±1 percentage point. The 2-hour lock limit
+  and the simulated heat pump's catch-up cap the damage.
+
+Not in the numbers:
+
+* **Ideal plant.** The simulated heat pump does exactly what the planner assumes. It catches up
+  after a lock at its normal COP, with no heating rod, no extra defrost and no part-load effects.
+  A real heat pump reacts less well.
+* **Perfect weather forecast, one zone, constant `T_SET`** (no night setback, which
+  `THERMAL_PLAN` cannot plan yet).
+* **Prices from one day only.** The same-day fixed tariff (column *vs fixed* in the script) misses
+  the winter effect: heat pumps draw most in cold weeks, which are often dear ones.
+* **No measurement on a real heat pump.**
+
+Quote the saving as a range, separated into "with lock", "boost only" and "PV surplus", and not
+as a single number.
+
+```
+python scripts/energy_savings.py            # full table, ~3 min
+python scripts/energy_savings.py --quick    # 12 ct cold, lock / boost only
+```
 
 ### Safety and the utility lock
 

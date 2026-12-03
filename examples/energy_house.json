@@ -10,28 +10,18 @@
       {
         "id": "note",
         "type": "NOTE",
-        "x": 300,
+        "x": 620,
         "y": -460,
         "params": {
           "width": 800
         },
-        "comment": "Simulated house with PV, home battery, electric car and heat pump: the planners run on the price and PV forecasts, the simulators (EV_SIM, BAT_SIM, HP_SIM) stand in for the devices, so the plan can run in the simulation without hardware. Test helpers: input_number.yaac_test_pv (PV power now, W), yaac_test_load (house base load, W), yaac_test_tout (outdoor temperature, °C); written: yaac_test_ev_amps (charge current) and yaac_test_bat_mode (battery mode).\n\nHow it works (cascade, one planner after another on the same ledger): EV_PLAN (evp) plans the car first: the cheapest 15-minute and hourly stages of PRICES and PV that bring the car to 80 % by 07:00 (DEPART). ACTIVE switches the charger (evc, mode 4 = plan) to full power; outside the plan it charges PV surplus from the balance (bal). evp.USED is the power the car takes, with hold flags where it charges from the grid. BATTERY_STRATEGY (bs) gets it at TAKEN and plans the battery by dynamic programming over the rest: grid charge in cheap hours, hold, discharge in the expensive ones, never into the car while it charges from the grid. bs.MODE / P_SET / TARGET_SOC drive the battery (here BAT_SIM; real: map the mode to the inverter's select entity or Modbus register). The heat pump (hp) is not planned yet: its power is a load.\nWire for real devices: prices = your price sensor (PRICES.SERIES), pvfc = PV forecast in W (e.g. Open-Meteo Solar Forecast attribute watts), replace the simulators by the wallbox, the battery and the heat pump entities. Settings in cfg_ev / cfg_bat (grid charging needs the MiSpeL option delimitation). Simulation only: check the MiSpeL rules for an EEG-funded PV system before grid charging."
-      },
-      {
-        "id": "note_hp",
-        "type": "NOTE",
-        "x": 300,
-        "y": -200,
-        "params": {
-          "width": 420
-        },
-        "comment": "Spot for THERMAL_PLAN: a heat-pump planner goes between evp and bs: TAKEN from evp.USED, its USED (with the hold flags passed on) to bs.TAKEN, its SG Ready outputs to hp.SG1 / SG2."
+        "comment": "Simulated house with PV, home battery, electric car and heat pump: the planners run on the price and PV forecasts, the simulators (EV_SIM, BAT_SIM, HP_SIM) stand in for the devices, so the plan can run in the simulation without hardware. Test helpers: input_number.yaac_test_pv (PV power now, W), yaac_test_load (house base load, W), yaac_test_tout (outdoor temperature, °C); written: yaac_test_ev_amps (charge current) and yaac_test_bat_mode (battery mode).\n\nHow it works (cascade, one planner after another on the same ledger): EV_PLAN (evp) plans the car first: the cheapest 15-minute and hourly stages of PRICES and PV that bring the car to 80 % by 07:00 (DEPART). ACTIVE switches the charger (evc, mode 4 = plan) to full power; outside the plan it charges PV surplus from the balance (bal). evp.USED is the power the car takes, with hold flags where it charges from the grid. THERMAL_PLAN (tp) plans the heat pump next: it gets evp.USED at TAKEN and picks one SG Ready state per stage over the price, PV and outdoor forecast (tfc) so the room stays in its comfort band and the tank above its minimum at the lowest cost: boost in cheap hours, lock in dear ones. LOCK / BOOST / FORCE drive SG_READY (sg), whose contacts SG1 / SG2 and room raise ROOM_OFS drive the simulated heat pump (hp); hp.T_ROOM / T_DHW and sg.STATE / LOCK_LEFT come back as the state now. tp.USED = car + planned heat-pump power, hold flags passed on. BATTERY_STRATEGY (bs) gets it at TAKEN and plans the battery by dynamic programming over the rest: grid charge in cheap hours, hold, discharge in the expensive ones, never into the car while it charges from the grid. bs.MODE / P_SET / TARGET_SOC drive the battery (here BAT_SIM; real: map the mode to the inverter's select entity or Modbus register). Base load: LOAD is one number for the whole horizon (the load now); a base-load profile (W series, e.g. FORECAST.SERIES of a load forecast) can go into evp.TAKEN instead, with LOAD 0 on the planners. T_SET is constant over the horizon (no night setback planned).\nWire for real devices: prices = your price sensor (PRICES.SERIES), pvfc = PV forecast in W (e.g. Open-Meteo Solar Forecast attribute watts), tfc = your weather entity, replace the simulators by the wallbox, the battery and the heat pump entities (sg.SG1 / SG2 to the SG Ready relays, the room temperature to tp.T_ROOM). Settings in cfg_ev / cfg_bat / cfg_bld / cfg_hp / cfg_sg (the planner and the heat pump share the building and heat-pump model) (grid charging needs the MiSpeL option delimitation). Simulation only: check the MiSpeL rules for an EEG-funded PV system before grid charging."
       },
       {
         "id": "prices",
         "type": "PRICES",
         "x": 0,
-        "y": -190,
+        "y": -30,
         "params": {
           "entity_id": "sensor.electricity_price"
         },
@@ -41,7 +31,7 @@
         "id": "pvfc",
         "type": "FORECAST",
         "x": 0,
-        "y": 70,
+        "y": 290,
         "params": {
           "entity_id": "sensor.energy_production_today",
           "attribute": "watts",
@@ -54,7 +44,7 @@
         "id": "load",
         "type": "IN_REAL",
         "x": 0,
-        "y": 350,
+        "y": 530,
         "params": {
           "entity_id": "input_number.yaac_test_load"
         },
@@ -64,7 +54,7 @@
         "id": "pv_now",
         "type": "IN_REAL",
         "x": 0,
-        "y": 1390,
+        "y": 1910,
         "params": {
           "entity_id": "input_number.yaac_test_pv"
         },
@@ -84,7 +74,7 @@
         "id": "cfg_ev",
         "type": "CFG",
         "x": 0,
-        "y": 450,
+        "y": 670,
         "params": {
           "kind": "ev_charger",
           "capacity_kwh": 60,
@@ -96,7 +86,7 @@
         "id": "cfg_bat",
         "type": "CFG",
         "x": 0,
-        "y": 1490,
+        "y": 2050,
         "params": {
           "kind": "battery",
           "capacity_kwh": 10,
@@ -108,7 +98,7 @@
         "id": "cfg_bld",
         "type": "CFG",
         "x": 0,
-        "y": 1190,
+        "y": 1470,
         "params": {
           "kind": "building",
           "preset": "medium"
@@ -119,7 +109,7 @@
         "id": "cfg_hp",
         "type": "CFG",
         "x": 0,
-        "y": 1290,
+        "y": 1610,
         "params": {
           "kind": "heat_pump"
         },
@@ -128,8 +118,8 @@
       {
         "id": "evp",
         "type": "EV_PLAN",
-        "x": 300,
-        "y": 150,
+        "x": 260,
+        "y": 30,
         "params": {
           "DEPART": 7,
           "TARGET": 80
@@ -145,8 +135,8 @@
       {
         "id": "evc",
         "type": "EV_CHARGER",
-        "x": 680,
-        "y": 110,
+        "x": 500,
+        "y": -30,
         "params": {
           "MODE": 4
         },
@@ -155,24 +145,24 @@
       {
         "id": "evsim",
         "type": "EV_SIM",
-        "x": 280,
-        "y": 810,
+        "x": 740,
+        "y": 710,
         "params": {},
         "comment": "Simulated car: away Mo-Fr 07:30-17:30"
       },
       {
         "id": "hp",
         "type": "HP_SIM",
-        "x": 280,
-        "y": 1050,
+        "x": 1180,
+        "y": 1430,
         "params": {},
-        "comment": "Simulated heat pump (not planned yet)"
+        "comment": "Simulated heat pump, driven by SG Ready"
       },
       {
         "id": "sum",
         "type": "ADD",
-        "x": 580,
-        "y": 790,
+        "x": 1400,
+        "y": 690,
         "params": {
           "n_inputs": 3
         },
@@ -181,10 +171,10 @@
       {
         "id": "bs",
         "type": "BATTERY_STRATEGY",
-        "x": 1140,
-        "y": 770,
+        "x": 1860,
+        "y": 670,
         "params": {},
-        "comment": "Battery plan after the car (TAKEN)",
+        "comment": "Battery plan after the car and the heat pump (TAKEN)",
         "expose": {
           "SAVING": {
             "name": "Battery plan saving",
@@ -195,8 +185,8 @@
       {
         "id": "bsim",
         "type": "BAT_SIM",
-        "x": 860,
-        "y": 770,
+        "x": 1580,
+        "y": 670,
         "params": {
           "soc0": 30
         },
@@ -205,8 +195,8 @@
       {
         "id": "bal",
         "type": "POWER_BALANCE",
-        "x": 1100,
-        "y": 1490,
+        "x": 1860,
+        "y": 2050,
         "params": {},
         "comment": "PV surplus for the car (battery charge counts as available)"
       },
@@ -214,7 +204,7 @@
         "id": "cfg_bal",
         "type": "CFG",
         "x": 0,
-        "y": 1630,
+        "y": 2190,
         "params": {
           "kind": "power_balance",
           "bat_share": 100
@@ -224,8 +214,8 @@
       {
         "id": "o_amps",
         "type": "OUT_REAL",
-        "x": 1380,
-        "y": 130,
+        "x": 2100,
+        "y": 10,
         "params": {
           "entity_id": "input_number.yaac_test_ev_amps"
         },
@@ -234,12 +224,56 @@
       {
         "id": "o_mode",
         "type": "OUT_REAL",
-        "x": 1380,
-        "y": 770,
+        "x": 2100,
+        "y": 670,
         "params": {
           "entity_id": "input_number.yaac_test_bat_mode"
         },
         "comment": "Battery mode"
+      },
+      {
+        "id": "tfc",
+        "type": "FORECAST",
+        "x": 0,
+        "y": 1230,
+        "params": {
+          "entity_id": "weather.home",
+          "hours_back": 0,
+          "hours_ahead": 36
+        },
+        "comment": "Outdoor temperature forecast (°C)"
+      },
+      {
+        "id": "cfg_sg",
+        "type": "CFG",
+        "x": 0,
+        "y": 1750,
+        "params": {
+          "kind": "sg_ready"
+        },
+        "comment": "SG Ready rules (hold times, lock limits, room raise)"
+      },
+      {
+        "id": "tp",
+        "type": "THERMAL_PLAN",
+        "x": 620,
+        "y": 1050,
+        "params": {},
+        "comment": "Heat-pump plan after the car (TAKEN), before the battery",
+        "expose": {
+          "SAVING": {
+            "name": "Heat-pump plan saving",
+            "unit": "€"
+          }
+        }
+      },
+      {
+        "id": "sg",
+        "type": "SG_READY",
+        "x": 940,
+        "y": 1050,
+        "params": {},
+        "comment": "SG Ready contacts of the heat pump"
       }
     ],
     "wires": [
@@ -522,16 +556,6 @@
       },
       {
         "from": [
-          "evp",
-          "USED"
-        ],
-        "to": [
-          "bs",
-          "TAKEN"
-        ]
-      },
-      {
-        "from": [
           "cfg_bat",
           "OUT"
         ],
@@ -638,6 +662,220 @@
         "to": [
           "bal",
           "CFG"
+        ]
+      },
+      {
+        "from": [
+          "prices",
+          "SERIES"
+        ],
+        "to": [
+          "tp",
+          "PRICES"
+        ]
+      },
+      {
+        "from": [
+          "pvfc",
+          "SERIES"
+        ],
+        "to": [
+          "tp",
+          "PV"
+        ]
+      },
+      {
+        "from": [
+          "load",
+          "OUT"
+        ],
+        "to": [
+          "tp",
+          "LOAD"
+        ]
+      },
+      {
+        "from": [
+          "evp",
+          "USED"
+        ],
+        "to": [
+          "tp",
+          "TAKEN"
+        ]
+      },
+      {
+        "from": [
+          "t_out",
+          "OUT"
+        ],
+        "to": [
+          "tp",
+          "T_OUT"
+        ]
+      },
+      {
+        "from": [
+          "tfc",
+          "SERIES"
+        ],
+        "to": [
+          "tp",
+          "T_OUT_FC"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "T_ROOM"
+        ],
+        "to": [
+          "tp",
+          "T_ROOM"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "hp",
+          "T_DHW"
+        ],
+        "to": [
+          "tp",
+          "T_DHW"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "sg",
+          "STATE"
+        ],
+        "to": [
+          "tp",
+          "SG_STATE"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "sg",
+          "LOCK_LEFT"
+        ],
+        "to": [
+          "tp",
+          "LOCK_LEFT"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "cfg_bld",
+          "OUT"
+        ],
+        "to": [
+          "tp",
+          "BUILDING"
+        ]
+      },
+      {
+        "from": [
+          "cfg_hp",
+          "OUT"
+        ],
+        "to": [
+          "tp",
+          "HP"
+        ]
+      },
+      {
+        "from": [
+          "cfg_sg",
+          "OUT"
+        ],
+        "to": [
+          "tp",
+          "SG"
+        ]
+      },
+      {
+        "from": [
+          "tp",
+          "LOCK"
+        ],
+        "to": [
+          "sg",
+          "LOCK"
+        ]
+      },
+      {
+        "from": [
+          "tp",
+          "BOOST"
+        ],
+        "to": [
+          "sg",
+          "BOOST"
+        ]
+      },
+      {
+        "from": [
+          "tp",
+          "FORCE"
+        ],
+        "to": [
+          "sg",
+          "FORCE"
+        ]
+      },
+      {
+        "from": [
+          "cfg_sg",
+          "OUT"
+        ],
+        "to": [
+          "sg",
+          "CFG"
+        ]
+      },
+      {
+        "from": [
+          "sg",
+          "SG1"
+        ],
+        "to": [
+          "hp",
+          "SG1"
+        ]
+      },
+      {
+        "from": [
+          "sg",
+          "SG2"
+        ],
+        "to": [
+          "hp",
+          "SG2"
+        ]
+      },
+      {
+        "from": [
+          "sg",
+          "ROOM_OFS"
+        ],
+        "to": [
+          "hp",
+          "ROOM_OFS"
+        ]
+      },
+      {
+        "from": [
+          "tp",
+          "USED"
+        ],
+        "to": [
+          "bs",
+          "TAKEN"
         ]
       }
     ]
