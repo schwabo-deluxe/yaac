@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Template "Setpoint shift by distance" (`builtin_distance_shift`): new curve as an `INTERP` characteristic (nearest person below 10 km → 0 K, at 10 km −0.5 K, linear to −3 K at 150 km, −3 K beyond; e.g. 25 km → −0.77 K) instead of `SCALE` 5–50 km. New holiday mode: nearest person farther than 200 km for 24 h without a break (`GT` + retained `TON`, so a restart does not reset the 24 h) → `SEL` takes the holiday setpoint 16 °C and the output `holiday` (`input_boolean.*`, e.g. for a presence simulation) turns on; it ends as soon as someone is within 200 km again and the distance shift brings the room back. The holiday state is exposed as a sensor. Thresholds are editable params (`far` IN2, `ton` PT, `sel` IN1). An unavailable distance sensor makes the chain invalid: the outputs hold their last value, ramp and timer pause, no setback jump.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

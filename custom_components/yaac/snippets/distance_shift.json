@@ -1,19 +1,27 @@
 {
   "name": "Setpoint shift by distance",
-  "desc": "Nearest person < 5 km → 0 K, > 50 km → −3 K, changed slowly",
+  "desc": "Nearest person < 10 km → 0 K, 10 km → −0.5 K up to 150 km → −3 K, changed slowly; > 200 km for 24 h → holiday mode (16 °C)",
   "i18n": {
     "de": {
       "name": "Sollwertverschiebung nach Entfernung",
-      "desc": "Nächste Person < 5 km → 0 K, > 50 km → −3 K, langsam nachgeführt",
+      "desc": "Nächste Person < 10 km → 0 K, 10 km → −0,5 K bis 150 km → −3 K, langsam nachgeführt; 24 h > 200 km → Urlaubsmodus (16 °C)",
       "comments": {
-        "note": "Funktion: die nächste Person zählt (MIN). SCALE bildet 5 km → 0 K und 50 km → −3 K ab, RAMP ändert die Absenkung um höchstens 1 K pro 30 min, ADD addiert sie auf den Grundsollwert (IN1 von sum, 21 °C).\nVerdrahten: d1/d2 = Entfernungssensoren in km (Proximity-Integration, weitere über MIN-Eingänge), out = Sollwert climate.* oder input_number.*.",
+        "note": "Funktion: die nächste Person zählt (MIN). Die Kennlinie (INTERP) bildet unter 10 km 0 K ab, ab 10 km −0,5 K, linear bis −3 K bei 150 km, darüber bleibt es bei −3 K (z. B. 25 km → −0,77 K). RAMP ändert die Absenkung um höchstens 1 K pro 30 min, ADD addiert sie auf den Grundsollwert (IN1 von sum, 21 °C).\nUrlaubsmodus: ist die nächste Person 24 h ohne Unterbrechung weiter als 200 km weg (IN2 von far, PT von ton), schaltet der Urlaubsmodus ein und sel nimmt den Urlaubssollwert (IN1 von sel, 16 °C). Sobald jemand wieder höchstens 200 km entfernt ist, endet er sofort und die Entfernungsabsenkung führt den Raum zurück. Timer und Rampe sind remanent: ein Neustart setzt die 24 h nicht zurück.\nEntfernung ungültig (Sensor nicht verfügbar): die Werte danach werden ungültig, die Ausgänge halten ihren letzten Wert, Rampe und 24-h-Timer pausieren; kein Sprung.\nVerdrahten: d1/d2 = Entfernungssensoren in km (Proximity-Integration, weitere über MIN-Eingänge), out = Sollwert climate.* oder input_number.*, holiday = input_boolean.* (optional; kann auch die Anwesenheitssimulation steuern).",
         "d1": "Entfernung Person 1 in km (Proximity-Sensor)",
         "d2": "Entfernung Person 2 in km",
         "near": "Die nächste Person zählt",
-        "scale": "5 km → 0 K, 50 km → −3 K",
+        "curve": "< 10 km → 0 K, 10 km → −0,5 K, 150 km → −3 K",
         "ramp": "Höchstens 1 K pro 30 min",
         "sum": "IN1 = Grundsollwert (°C)",
-        "out": "Sollwert (climate.* oder input_number.*)"
+        "far": "IN2 = Urlaubsentfernung (km)",
+        "ton": "PT = so lange weit weg bis zum Urlaubsmodus (s, 86400 = 24 h)",
+        "hol": "Urlaubsmodus 0/1, als Sensor sichtbar",
+        "sel": "IN1 = Urlaubssollwert (°C)",
+        "out": "Sollwert (climate.* oder input_number.*)",
+        "holiday": "Urlaubsmodus (input_boolean.*, optional)"
+      },
+      "expose": {
+        "hol": "Urlaubsmodus"
       }
     }
   },
@@ -22,11 +30,11 @@
       "id": "note",
       "type": "NOTE",
       "x": 0,
-      "y": -160,
+      "y": -300,
       "params": {
-        "width": 560
+        "width": 800
       },
-      "comment": "How it works: the nearest person counts (MIN). SCALE maps 5 km → 0 K and 50 km → −3 K, RAMP changes the shift by at most 1 K per 30 min, ADD puts it on the base setpoint (IN1 of sum, 21 °C).\nWire: d1/d2 = distance sensors in km (proximity integration, more via MIN inputs), out = climate.* or input_number.* setpoint."
+      "comment": "How it works: the nearest person counts (MIN). The curve (INTERP) gives 0 K below 10 km, −0.5 K from 10 km, linear to −3 K at 150 km, and stays at −3 K beyond (e.g. 25 km → −0.77 K). RAMP changes the shift by at most 1 K per 30 min, ADD puts it on the base setpoint (IN1 of sum, 21 °C).\nHoliday mode: when the nearest person has been farther than 200 km for 24 h without a break (IN2 of far, PT of ton), holiday mode turns on and sel takes the holiday setpoint (IN1 of sel, 16 °C). As soon as someone is within 200 km again it ends at once and the distance shift brings the room back. Timer and ramp are retained: a restart does not reset the 24 h.\nInvalid distance (sensor unavailable): the values after it turn invalid, the outputs hold their last value, ramp and 24 h timer pause; no jump.\nWire: d1/d2 = distance sensors in km (proximity integration, more via MIN inputs), out = climate.* or input_number.* setpoint, holiday = input_boolean.* (optional; it can also drive the presence simulation)."
     },
     {
       "id": "d1",
@@ -57,18 +65,15 @@
       "comment": "Nearest person counts"
     },
     {
-      "id": "scale",
-      "type": "SCALE",
+      "id": "curve",
+      "type": "INTERP",
       "x": 480,
       "y": 40,
       "params": {
-        "IN_MIN": 5,
-        "IN_MAX": 50,
-        "OUT_MIN": 0,
-        "OUT_MAX": -3,
-        "clamp": true
+        "POINTS": "0:0; 9.9:0; 10:-0.5; 150:-3",
+        "OUTSIDE": "hold"
       },
-      "comment": "5 km → 0 K, 50 km → −3 K"
+      "comment": "< 10 km → 0 K, 10 km → −0.5 K, 150 km → −3 K"
     },
     {
       "id": "ramp",
@@ -94,77 +99,119 @@
       "comment": "IN1 = base setpoint (°C)"
     },
     {
+      "id": "far",
+      "type": "GT",
+      "x": 480,
+      "y": 200,
+      "params": {
+        "IN2": 200
+      },
+      "comment": "IN2 = holiday distance (km)"
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 720,
+      "y": 200,
+      "params": {
+        "PT": 86400
+      },
+      "comment": "PT = time far away until holiday mode (s, 86400 = 24 h)"
+    },
+    {
+      "id": "hol",
+      "type": "B2R",
+      "x": 980,
+      "y": 160,
+      "params": {},
+      "comment": "Holiday mode 0/1, exposed as sensor",
+      "expose": {
+        "OUT": {
+          "name": "Holiday mode",
+          "unit": ""
+        }
+      }
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 1200,
+      "y": 0,
+      "params": {
+        "IN1": 16
+      },
+      "comment": "IN1 = holiday setpoint (°C)"
+    },
+    {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 1200,
+      "x": 1420,
       "y": 0,
       "params": {
         "entity_id": "",
         "deadband": 0.1
       },
       "comment": "Setpoint (climate.* or input_number.*)"
+    },
+    {
+      "id": "holiday",
+      "type": "OUT_BOOL",
+      "x": 980,
+      "y": 300,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Holiday mode (input_boolean.*, optional)"
     }
   ],
   "wires": [
     {
-      "from": [
-        "d1",
-        "OUT"
-      ],
-      "to": [
-        "near",
-        "IN1"
-      ]
+      "from": ["d1", "OUT"],
+      "to": ["near", "IN1"]
     },
     {
-      "from": [
-        "d2",
-        "OUT"
-      ],
-      "to": [
-        "near",
-        "IN2"
-      ]
+      "from": ["d2", "OUT"],
+      "to": ["near", "IN2"]
     },
     {
-      "from": [
-        "near",
-        "OUT"
-      ],
-      "to": [
-        "scale",
-        "IN"
-      ]
+      "from": ["near", "OUT"],
+      "to": ["curve", "IN"]
     },
     {
-      "from": [
-        "scale",
-        "OUT"
-      ],
-      "to": [
-        "ramp",
-        "IN"
-      ]
+      "from": ["curve", "OUT"],
+      "to": ["ramp", "IN"]
     },
     {
-      "from": [
-        "ramp",
-        "OUT"
-      ],
-      "to": [
-        "sum",
-        "IN2"
-      ]
+      "from": ["ramp", "OUT"],
+      "to": ["sum", "IN2"]
     },
     {
-      "from": [
-        "sum",
-        "OUT"
-      ],
-      "to": [
-        "out",
-        "IN"
-      ]
+      "from": ["sum", "OUT"],
+      "to": ["sel", "IN0"]
+    },
+    {
+      "from": ["near", "OUT"],
+      "to": ["far", "IN1"]
+    },
+    {
+      "from": ["far", "OUT"],
+      "to": ["ton", "IN"]
+    },
+    {
+      "from": ["ton", "Q"],
+      "to": ["hol", "IN"]
+    },
+    {
+      "from": ["ton", "Q"],
+      "to": ["holiday", "IN"]
+    },
+    {
+      "from": ["hol", "OUT"],
+      "to": ["sel", "K"]
+    },
+    {
+      "from": ["sel", "OUT"],
+      "to": ["out", "IN"]
     }
   ]
 }
