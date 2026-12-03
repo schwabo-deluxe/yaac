@@ -1,11 +1,11 @@
-// Mocked Shelly device for shelly/fbh_pwm.js: Timer, Shelly.call/getComponentStatus/
+// Mocked Shelly device for custom_components/yaac/shelly/fbh_pwm.js: Timer, Shelly.call/getComponentStatus/
 // getComponentConfig/emitEvent, switches with toggle_after, inputs, virtual numbers and
 // booleans, KVS, schedules, scripts. Time is simulated (event driven, ms resolution).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-export const SCRIPT = readFileSync(fileURLToPath(new URL("../fbh_pwm.js", import.meta.url)), "utf8");
+export const SCRIPT = readFileSync(fileURLToPath(new URL("../../custom_components/yaac/shelly/fbh_pwm.js", import.meta.url)), "utf8");
 
 const RPC_LATENCY_MS = 40;
 
@@ -176,9 +176,9 @@ export class Device {
   }
 
   // Load and start the script; cfg overrides parts of CFG before init().
-  start(cfg = {}) {
-    const body = SCRIPT.replace(/\ninit\(\);\s*$/, "\n");
-    if (body === SCRIPT) throw new Error("script must end with init();");
+  start(cfg = {}, code = SCRIPT) {
+    const body = code.replace(/\ninit\(\);\s*$/, "\n");
+    if (body === code) throw new Error("script must end with init();");
     this.ctx = vm.createContext(this.globals());
     vm.runInContext(body, this.ctx, { filename: "fbh_pwm.js" });
     this.ctx.__cfg = JSON.parse(JSON.stringify(cfg));

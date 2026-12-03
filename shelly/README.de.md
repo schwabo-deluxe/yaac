@@ -8,8 +8,15 @@ Home Assistant / YAAC berechnet pro Raum einen Tastgrad (0–100 %), z. B. mit e
 PID-Regler, und schreibt ihn auf den Shelly. Das Skript macht die PWM auf dem Gerät. Fällt
 Home Assistant aus, heizt das Gerät selbstständig weiter.
 
-Stand: gegen ein simuliertes Gerät getestet (`shelly/test/`), **noch nicht auf echter
-Hardware**. Vor dem Einsatz [Prüfen auf echter Hardware](#prüfen-auf-echter-hardware)
+Das Skript gehört zu YAAC: `custom_components/yaac/shelly/fbh_pwm.js` (Versionskonstante
+`FBH_VERSION`). YAAC installiert es mit der Aktion `yaac.shelly_provision` und stellt es mit
+`yaac.shelly_replace` auf einem neuen Gerät wieder her (siehe
+[Einrichtung mit YAAC](#einrichtung-mit-yaac-empfohlen) und [Gerät tauschen](#gerät-tauschen)).
+Standard-Hardware: ein Shelly 1PM Gen4 je Raum neben dem Verteiler (ein Kanal, Eingang SW1 =
+verdrahteter Raumthermostat für die Rückfallebene); ein Pro 4PM bedient bis zu vier Räume.
+
+Stand: gegen ein simuliertes Gerät getestet (`shelly/test/`, `tests/engine/test_shelly_fbh.py`,
+`tests/integration/test_shelly_provision.py`), **noch nicht auf echter Hardware**. Vor dem Einsatz [Prüfen auf echter Hardware](#prüfen-auf-echter-hardware)
 durchgehen.
 
 ## Funktionsweise
@@ -82,7 +89,74 @@ Firmware ebenfalls). Ohne sie KVS-Schlüssel als Quelle nutzen (siehe [Konfigura
 - Die Thermostate auf einen vernünftigen Sollwert stellen (z. B. 21 °C); im Normalbetrieb
   werden sie ignoriert.
 
-## Einrichtung
+## Einrichtung mit YAAC (empfohlen)
+
+1. Shelly verdrahten, ins WLAN bringen (Shelly-App oder Access Point) und eine getestete
+   Firmware festhalten. Die Authentifizierung darf an bleiben.
+2. In Home Assistant zur **Shelly**-Integration hinzufügen (mit Passwort, falls gesetzt).
+3. Entwicklerwerkzeuge → Aktionen → **YAAC: Shelly: Fußbodenheizungs-Skript installieren**
+   (`yaac.shelly_provision`):
+
+   ```yaml
+   action: yaac.shelly_provision
+   data:
+     role: Bad               # Name der Rolle, meist der Raum
+     device_id: 0123abcd...  # der Shelly (Geräteauswahl)
+     # Pro 4PM: ein Raum je Ausgang, Thermostat-Eingang je Raum (null = keiner)
+     # rooms: [Bad, Kueche, Schlafen, Flur]
+     # inputs: [0, 1, null, null]
+     # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
+   ```
+
+   Die Antwort listet, was geändert wurde. YAAC legt die virtuellen Komponenten an (Tastgrad
+   je Raum ab `number:200`, dann Heartbeat und Rückfall-Boolean), setzt `initial_state: off`
+   und entkoppelte Thermostat-Eingänge, lädt das Skript mit dem `CFG` der Rolle hoch,
+   aktiviert und startet es und legt den Watchdog-Zeitplan an. Ein zweiter Aufruf ändert
+   nichts; nach einem YAAC-Update mit neuer Skript-Version (`FBH_VERSION`) lädt er das neue
+   Skript hoch.
+4. Falls die neuen Zahl-Entitäten nicht erscheinen, den Shelly-Eintrag neu laden, dann den
+   Plan verdrahten (siehe [Home Assistant und YAAC](#home-assistant-und-yaac)).
+
+YAAC speichert die Rolle (Ausgänge, Raumnamen, Eingänge, Zeiten, Gerät, Skript-Version; kein
+Passwort) in `.storage/yaac.shelly_devices` und in der Diagnose. Es prüft jeden Shelly
+2 Minuten nach dem Start und dann alle 12 Stunden; ein gestopptes oder veraltetes Skript
+meldet eine Reparatur. `yaac.shelly_check` prüft auf Anfrage, `yaac.shelly_export` schreibt
+eine Geräteliste für die Dokumentation (`config/yaac_shelly/devices.md` und `devices.json`).
+
+## Gerät tauschen
+
+Bei einem defekten Shelly (oder Tausch gegen einen neueren); nichts muss notiert werden:
+
+1. Den neuen Shelly wie den alten verdrahten und ins WLAN bringen.
+2. In Home Assistant zur Shelly-Integration hinzufügen (mit Passwort, falls gesetzt).
+3. Entwicklerwerkzeuge → Aktionen → **YAAC: Shelly: Gerät tauschen** (`yaac.shelly_replace`):
+   `role` = die Rolle des alten Geräts (z. B. `Bad`), `device_id` = der neue Shelly.
+4. Antwort prüfen: `uploaded: true`, `entities` listet die übernommenen Entitäts-IDs. Oder
+   `yaac.shelly_check` aufrufen – `problems` muss leer sein.
+5. Das alte Gerät unter Einstellungen → Geräte → Shelly löschen.
+
+YAAC lädt das Skript mit der gespeicherten Rolle hoch, legt virtuelle Komponenten und
+Einstellungen neu an und gibt den Tastgrad-, Heartbeat- und Rückfall-Entitäten des neuen
+Geräts die Entitäts-IDs der alten, damit die Pläne ohne Änderung weiterlaufen. Noch
+vorhandene alte Entitäten werden entfernt. Die Historie der Rolle hält alte und neue MAC fest.
+
+## Einrichtung von Hand
+
+Ohne YAAC (oder um zu sehen, was die Aktion tut):
+
+```sh
+python shelly/upload_fbh.py 192.168.1.50 --role Bad                        # 1PM, Eingang SW1
+python shelly/upload_fbh.py 192.168.1.50 --role Verteiler \
+    --rooms Bad Kueche Schlafen Flur --inputs 0 1 - -                       # Pro 4PM
+python shelly/upload_fbh.py 192.168.1.50 --role Bad --check
+```
+
+Das Werkzeug (nur Standardbibliothek, `--password` für Digest-Authentifizierung, Zeiten als
+`--cycle-s 900` usw.) führt denselben Code aus wie die YAAC-Aktion
+(`custom_components/yaac/engine/shelly_fbh.py`), speichert aber keine Rolle.
+
+## Einrichtung im Detail
 
 ### 1. Virtuelle Komponenten
 
@@ -94,13 +168,13 @@ Standardbelegung für 4 Kanäle (IDs 200–205):
 | `number:204` | FBH heartbeat | `persisted: false`, Ansicht Feld | Home Assistant, alle 60 s |
 | `boolean:205` | FBH fallback | Ansicht Label | Skript (true = Rückfallebene) |
 
-`upload_fbh.py --components 4` legt sie an. Die curl-Befehle für Hand stehen in der
+`yaac.shelly_provision` und `upload_fbh.py` legen sie an. Die curl-Befehle für Hand stehen in der
 [englischen Anleitung](README.md#1-virtual-components). Ein Gerät hat höchstens 10
 virtuelle Komponenten (Firmware 2.2 zählt ein geräteweites Budget).
 
 ### 2. Konfiguration
 
-Den `CFG`-Block oben in `fbh_pwm.js` anpassen:
+YAAC und `upload_fbh.py` schreiben den `CFG`-Block oben in `fbh_pwm.js` aus der Rolle; von Hand anpassen:
 
 ```js
 channels: [
@@ -124,19 +198,14 @@ Eine fehlende oder ungültige Tastgrad-Quelle zählt als `fallback_duty_pct`. KV
 Zahlen oder Zahl-Strings. Home Assistant kann sie mit einem `rest_command` auf
 `/rpc/KVS.Set?key=fbh_duty_3&value=40` schreiben.
 
-### 3. Hochladen
+### 3. Hochladen von Hand
 
-```sh
-python shelly/upload_fbh.py 192.168.1.50 --components 4   # erstes Mal
-python shelly/upload_fbh.py 192.168.1.50                  # nach Änderung von CFG
-```
-
-Das Werkzeug legt das Skript `yaac_fbh_pwm` an (oder ersetzt seinen Code), aktiviert es
-(Start beim Booten) und startet es. Es braucht HTTP-Zugriff ohne Passwort; während der
-Einrichtung die Authentifizierung ausschalten oder per curl (`--digest -u admin:PASSWORT`)
-hochladen: `Script.Create`, `Script.PutCode` (Stücke ≤ 1 KB, ab dem zweiten mit
-`"append":true`), `Script.SetConfig` (`enable: true`), `Script.Start`. Die Weboberfläche
-(Scripts → Create script → einfügen → Save → Start, „Run on startup“) geht auch.
+`python shelly/upload_fbh.py HOST --role NAME …` (siehe oben) oder mit curl
+(`--digest -u admin:PASSWORT`): `Script.Create` (`{"name":"yaac_fbh_pwm"}`),
+`Script.PutCode` (`{"id":1,"code":"…","append":false}`, dann Stücke ≤ 1 KB mit
+`"append":true`), `Script.SetConfig` (`{"id":1,"config":{"enable":true}}`), `Script.Start`
+(`{"id":1}`). Die Weboberfläche (Scripts → Create script → einfügen → Save → Start, „Run on
+startup“) geht auch.
 
 ### 4. Watchdog
 
@@ -236,3 +305,9 @@ Noch nicht geprüft; vor einer Kundenanlage auf einem Testgerät kontrollieren:
 9. Was ein laufendes `toggle_after` bei einem Neustart macht (mit `initial_state: off`
    startet der Ausgang ohnehin aus).
 10. Relaisgeräusch und Schaltspiele: ca. 3 Schaltungen pro Stunde und Kanal bei 1200 s.
+11. Einrichtung auf einem 1PM Gen4 (`yaac.shelly_provision` mit Authentifizierung an):
+    Digest-Anmeldung, Seiten von `Shelly.GetComponents`, `Virtual.Add` IDs 200–202,
+    `Input.SetConfig` Typ switch, `Switch.SetConfig` `in_mode: detached`, der KVS-Text
+    `yaac_fbh_meta`, ein zweiter Aufruf ändert nichts, ein gestopptes Skript wird gestartet.
+12. `yaac.shelly_replace` auf einem zweiten 1PM: die Entitäten des neuen Geräts bekommen die
+    alten Entitäts-IDs (Unique-IDs `<mac>-number:200-…`), der Plan schreibt ohne Änderung weiter.

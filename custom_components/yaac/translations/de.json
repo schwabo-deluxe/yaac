@@ -90,6 +90,108 @@
           "description": "Dateiname der Sicherung in yaac_backups, z. B. yaac-plans-20261203-100000-manual-0.21.0.json."
         }
       }
+    },
+    "shelly_provision": {
+      "name": "Shelly: Fußbodenheizungs-Skript installieren",
+      "description": "Installiert oder aktualisiert das YAAC-Fußbodenheizungs-Skript auf einem Shelly (Gen2+): virtuelle Komponenten für Leistung, Heartbeat und Notlauf-Kennung, Ausgänge nach Stromausfall aus, Thermostat-Eingänge entkoppelt, Skript hochgeladen, aktiviert und gestartet, Watchdog-Zeitplan. Speichert die Rolle, damit das Gerät später getauscht werden kann. Ein erneuter Aufruf ändert nur, was abweicht.",
+      "fields": {
+        "role": {
+          "name": "Rolle",
+          "description": "Name der Rolle des Geräts in dieser Anlage, z. B. der Raum oder „Verteiler OG“. Unter diesem Namen speichert YAAC die Konfiguration."
+        },
+        "device_id": {
+          "name": "Shelly-Gerät",
+          "description": "Der Shelly, wie er in der Shelly-Integration von Home Assistant eingebunden ist; Adresse und Passwort kommen von dort."
+        },
+        "host": {
+          "name": "Adresse",
+          "description": "IP-Adresse oder Hostname des Shelly (statt des Geräts)."
+        },
+        "password": {
+          "name": "Passwort",
+          "description": "Passwort des Shelly, wenn die Anmeldung aktiv ist und die Shelly-Integration es nicht kennt. Wird nicht gespeichert."
+        },
+        "rooms": {
+          "name": "Räume",
+          "description": "Ein Raumname je Ausgang (Kanal): einer bei einem 1PM, bis zu vier bei einem Pro 4PM. Leer: ein Kanal mit dem Namen der Rolle; bei einer bestehenden Rolle: die gespeicherten Räume."
+        },
+        "inputs": {
+          "name": "Thermostat-Eingänge",
+          "description": "Je Kanal die Nummer des Eingangs mit dem verdrahteten Raumthermostat (0 = SW1) oder null für keinen (feste Notlauf-Leistung). Standard: dieselbe Nummer wie der Kanal."
+        },
+        "cycle_s": {
+          "name": "PWM-Zyklus",
+          "description": "Periode der Ventil-PWM (Standard 1200 s)."
+        },
+        "min_on_s": {
+          "name": "Mindest-Einschaltzeit",
+          "description": "Kürzester Ventilimpuls (Standard 120 s)."
+        },
+        "min_off_s": {
+          "name": "Mindest-Ausschaltzeit",
+          "description": "Kürzeste Pause (Standard 120 s)."
+        },
+        "fallback_duty_pct": {
+          "name": "Notlauf-Leistung",
+          "description": "Leistung der Kanäle ohne Thermostat, solange Home Assistant fehlt (Standard 35 %)."
+        },
+        "hb_timeout_s": {
+          "name": "Heartbeat-Zeitlimit",
+          "description": "Alter des Heartbeats, ab dem der Notlauf beginnt (Standard 600 s)."
+        },
+        "boot_grace_s": {
+          "name": "Startfrist",
+          "description": "Nach einem Start: gespeicherte Leistungen bis zum ersten Heartbeat (Standard 300 s)."
+        },
+        "watchdog_min": {
+          "name": "Watchdog",
+          "description": "Zeitplan, der ein gestopptes Skript alle N Minuten neu startet (Standard 5, 0 = keiner)."
+        },
+        "force": {
+          "name": "Hochladen erzwingen",
+          "description": "Skript auch hochladen, wenn das Gerät schon denselben Code ausführt."
+        }
+      }
+    },
+    "shelly_replace": {
+      "name": "Shelly: Gerät tauschen",
+      "description": "Stellt eine gespeicherte Rolle auf einem neuen Shelly wieder her (nach einem Defekt): den neuen Shelly zuerst in die Shelly-Integration von Home Assistant aufnehmen, dann hier auswählen. Skript, virtuelle Komponenten und Einstellungen werden wie auf dem alten Gerät eingerichtet, und die Entitäts-IDs des alten Geräts gehen auf das neue über, damit die Pläne weiterlaufen.",
+      "fields": {
+        "role": {
+          "name": "Rolle",
+          "description": "Name der Rolle des Geräts in dieser Anlage, z. B. der Raum oder „Verteiler OG“. Unter diesem Namen speichert YAAC die Konfiguration."
+        },
+        "device_id": {
+          "name": "Shelly-Gerät",
+          "description": "Der Shelly, wie er in der Shelly-Integration von Home Assistant eingebunden ist; Adresse und Passwort kommen von dort."
+        },
+        "host": {
+          "name": "Adresse",
+          "description": "IP-Adresse oder Hostname des Shelly (statt des Geräts)."
+        },
+        "password": {
+          "name": "Passwort",
+          "description": "Passwort des Shelly, wenn die Anmeldung aktiv ist und die Shelly-Integration es nicht kennt. Wird nicht gespeichert."
+        },
+        "move_entities": {
+          "name": "Entitäts-IDs übernehmen",
+          "description": "Die Entitäten des neuen Geräts bekommen die Entitäts-IDs des alten Geräts (die alten Entitäten werden entfernt)."
+        }
+      }
+    },
+    "shelly_check": {
+      "name": "Shelly: prüfen",
+      "description": "Prüft die eingerichteten Shellys: Skript läuft, Version aktuell, Code passt zur gespeicherten Rolle, Betriebsart (normal oder Notlauf), freier Skript-Speicher. Erstellt oder löscht die Reparaturmeldungen.",
+      "fields": {
+        "role": {
+          "name": "Rolle",
+          "description": "Nur diese Rolle; leer: alle eingerichteten Geräte."
+        }
+      }
+    },
+    "shelly_export": {
+      "name": "Shelly: Geräteliste exportieren",
+      "description": "Schreibt die eingerichteten Shellys (Raum je Ausgang, Thermostat-Eingänge, MAC, Adresse, Skriptversion, Verlauf) als Markdown und JSON in den Ordner yaac_shelly des Konfigurationsverzeichnisses, für die Anlagendokumentation."
     }
   },
   "exceptions": {
@@ -110,6 +212,24 @@
     },
     "backup_invalid": {
       "message": "{file} ist keine Plan-Sicherung, die wiederhergestellt werden kann: {error}"
+    },
+    "shelly_no_target": {
+      "message": "Das Shelly-Gerät oder seine Adresse angeben."
+    },
+    "shelly_not_shelly": {
+      "message": "Das gewählte Gerät gehört nicht zur Shelly-Integration von Home Assistant (oder hat keine Adresse). Das Shelly-Gerät wählen oder seine Adresse angeben."
+    },
+    "shelly_role_invalid": {
+      "message": "Ungültige Shelly-Rolle: {error}"
+    },
+    "shelly_unknown_role": {
+      "message": "Es ist keine Shelly-Rolle {role} gespeichert. Bekannte Rollen: {roles}"
+    },
+    "shelly_auth": {
+      "message": "Der Shelly unter {host} braucht ein Passwort (oder das Passwort ist falsch). Das Gerät mit Passwort in die Shelly-Integration aufnehmen oder das Passwort angeben."
+    },
+    "shelly_rpc": {
+      "message": "Der Shelly unter {host} konnte nicht eingerichtet werden: {error}"
     }
   },
   "selector": {
@@ -202,6 +322,14 @@
           "not_waiting": "Kein laufender YAAC-Plan wartet auf diese Antwort (Plan gestoppt oder Baustein entfernt)."
         }
       }
+    },
+    "shelly_stopped": {
+      "title": "Fußbodenheizungs-Shelly {role}: Skript läuft nicht",
+      "description": "Das YAAC-Fußbodenheizungs-Skript auf dem Shelly von **{role}** ist gestoppt oder fehlt, die Ventile bleiben daher zu. Die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen (bzw. `yaac.shelly_replace` bei einem neuen Gerät). Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung."
+    },
+    "shelly_outdated": {
+      "title": "Fußbodenheizungs-Shelly {role}: Skript veraltet",
+      "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen, um es zu aktualisieren. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung."
     }
   }
 }

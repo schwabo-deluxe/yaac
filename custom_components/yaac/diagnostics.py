@@ -6,7 +6,8 @@ included when the integration option "Include full plans in diagnostics" is on; 
 headers, URL credentials and webhook ids of network blocks are redacted there. The open
 listeners of the receiver blocks (topic, UDP port, event stream URL without query; never the
 webhook id), the pollers (URL without query, Modbus host:port) and the open Modbus connections
-are listed. The remote status token and signing secret are redacted; the home coordinates are
+are listed, and the provisioned Shelly devices (roles, MAC, host, script version). The remote
+status token and signing secret are redacted; the home coordinates are
 not included.
 """
 
@@ -66,6 +67,7 @@ async def async_get_config_entry_diagnostics(
         "listeners": mgr.listeners(),
         "pollers": mgr.pollers(),
         "modbus": modbus_summary(hass),
+        "shelly_devices": await _shelly_devices(hass),
     }
     if entry.options.get(CONF_DIAG_PLANS, False):
         out["plan_data"] = [_redact_plan(p) for p in mgr.dump()]
@@ -80,6 +82,15 @@ async def async_get_config_entry_diagnostics(
         }
         out["history_data"] = snap
     return out
+
+
+async def _shelly_devices(hass: HomeAssistant) -> dict[str, Any]:
+    """Provisioned Shelly roles (per-installation documentation; no passwords are stored)."""
+    from .shelly_provision import get_devices
+
+    devices = get_devices(hass)
+    await devices.async_load()
+    return devices.devices
 
 
 def _redact_plan(plan: dict[str, Any]) -> dict[str, Any]:

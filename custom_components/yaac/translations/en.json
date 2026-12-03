@@ -90,6 +90,108 @@
           "description": "File name of the backup in yaac_backups, e.g. yaac-plans-20261203-100000-manual-0.21.0.json."
         }
       }
+    },
+    "shelly_provision": {
+      "name": "Shelly: install floor heating script",
+      "description": "Install or update the YAAC floor heating script on a Shelly (Gen2+): virtual components for duty, heartbeat and fallback flag, outputs off after power loss, thermostat inputs detached, script uploaded, enabled and started, watchdog schedule. Stores the role so the device can be replaced later. Running it again only changes what differs.",
+      "fields": {
+        "role": {
+          "name": "Role",
+          "description": "Name of the device's role in this installation, e.g. the room or 'Manifold upstairs'. The key under which YAAC stores the configuration."
+        },
+        "device_id": {
+          "name": "Shelly device",
+          "description": "The Shelly as added to Home Assistant's Shelly integration; host and password are taken from there."
+        },
+        "host": {
+          "name": "Host",
+          "description": "IP address or host name of the Shelly (instead of the device)."
+        },
+        "password": {
+          "name": "Password",
+          "description": "Password of the Shelly when authentication is on and it is not known to the Shelly integration. Not stored."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "One room name per output (channel): one for a 1PM, up to four for a Pro 4PM. Empty: one channel named like the role; for an existing role: the stored rooms."
+        },
+        "inputs": {
+          "name": "Thermostat inputs",
+          "description": "Per channel the input number of the wired room thermostat (0 = SW1), or null for none (fixed fallback duty). Default: the same number as the channel."
+        },
+        "cycle_s": {
+          "name": "PWM cycle",
+          "description": "Period of the valve PWM (default 1200 s)."
+        },
+        "min_on_s": {
+          "name": "Minimum on time",
+          "description": "Shortest valve pulse (default 120 s)."
+        },
+        "min_off_s": {
+          "name": "Minimum off time",
+          "description": "Shortest pause (default 120 s)."
+        },
+        "fallback_duty_pct": {
+          "name": "Fallback duty",
+          "description": "Duty of channels without thermostat while Home Assistant is gone (default 35 %)."
+        },
+        "hb_timeout_s": {
+          "name": "Heartbeat timeout",
+          "description": "Heartbeat age that starts the fallback (default 600 s)."
+        },
+        "boot_grace_s": {
+          "name": "Start grace time",
+          "description": "After a start: stored duties until the first heartbeat (default 300 s)."
+        },
+        "watchdog_min": {
+          "name": "Watchdog",
+          "description": "Schedule that restarts a stopped script every N minutes (default 5, 0 = none)."
+        },
+        "force": {
+          "name": "Force upload",
+          "description": "Upload the script even when the device already runs the same code."
+        }
+      }
+    },
+    "shelly_replace": {
+      "name": "Shelly: replace device",
+      "description": "Restore a stored role onto a new Shelly (after a defect): add the new Shelly to Home Assistant's Shelly integration first, then pick it here. Script, virtual components and settings are installed as on the old device, and the old device's entity ids move to the new one so plans keep working.",
+      "fields": {
+        "role": {
+          "name": "Role",
+          "description": "Name of the device's role in this installation, e.g. the room or 'Manifold upstairs'. The key under which YAAC stores the configuration."
+        },
+        "device_id": {
+          "name": "Shelly device",
+          "description": "The Shelly as added to Home Assistant's Shelly integration; host and password are taken from there."
+        },
+        "host": {
+          "name": "Host",
+          "description": "IP address or host name of the Shelly (instead of the device)."
+        },
+        "password": {
+          "name": "Password",
+          "description": "Password of the Shelly when authentication is on and it is not known to the Shelly integration. Not stored."
+        },
+        "move_entities": {
+          "name": "Move entity ids",
+          "description": "Give the new device's entities the entity ids of the old device (the old entities are removed)."
+        }
+      }
+    },
+    "shelly_check": {
+      "name": "Shelly: check",
+      "description": "Check the provisioned Shellies: script running, version up to date, code matches the stored role, mode (normal or fallback), free script memory. Raises or clears the repair issues.",
+      "fields": {
+        "role": {
+          "name": "Role",
+          "description": "Only this role; empty: all provisioned devices."
+        }
+      }
+    },
+    "shelly_export": {
+      "name": "Shelly: export device list",
+      "description": "Write the provisioned Shellies (room per output, thermostat inputs, MAC, host, script version, history) as Markdown and JSON into the folder yaac_shelly of the configuration directory, for the installation documentation."
     }
   },
   "exceptions": {
@@ -110,6 +212,24 @@
     },
     "backup_invalid": {
       "message": "{file} is not a plan backup that can be restored: {error}"
+    },
+    "shelly_no_target": {
+      "message": "Give the Shelly device or its host."
+    },
+    "shelly_not_shelly": {
+      "message": "The chosen device does not belong to Home Assistant's Shelly integration (or has no host). Choose the Shelly device or give its host."
+    },
+    "shelly_role_invalid": {
+      "message": "Invalid Shelly role: {error}"
+    },
+    "shelly_unknown_role": {
+      "message": "No Shelly role {role} is stored. Known roles: {roles}"
+    },
+    "shelly_auth": {
+      "message": "The Shelly at {host} needs a password (or the password is wrong). Add the device to the Shelly integration with its password, or give the password."
+    },
+    "shelly_rpc": {
+      "message": "The Shelly at {host} could not be configured: {error}"
     }
   },
   "selector": {
@@ -202,6 +322,14 @@
           "not_waiting": "No running YAAC plan waits for this answer (plan stopped or block removed)."
         }
       }
+    },
+    "shelly_stopped": {
+      "title": "Floor heating Shelly {role}: script not running",
+      "description": "The YAAC floor heating script on the Shelly of **{role}** is stopped or missing, so its valves stay closed. Run the action `yaac.shelly_provision` with role {role} (or `yaac.shelly_replace` for a new device). This message disappears after the next successful check."
+    },
+    "shelly_outdated": {
+      "title": "Floor heating Shelly {role}: script outdated",
+      "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. Run the action `yaac.shelly_provision` with role {role} to update it. This message disappears after the next successful check."
     }
   }
 }

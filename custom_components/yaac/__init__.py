@@ -43,10 +43,12 @@ _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the actions ``yaac.reload``, ``yaac.backup_plans`` and ``yaac.restore_plans``
-    (they fail with a clear error while YAAC is not loaded)."""
+    (they fail with a clear error while YAAC is not loaded) and the Shelly actions
+    (``shelly_provision.py``)."""
     from homeassistant.exceptions import ServiceValidationError
     from homeassistant.loader import async_get_integration
 
+    from . import shelly_provision
     from .data import loaded_data
     from .plan_backup import async_register_services
 
@@ -61,6 +63,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     integration = await async_get_integration(hass, DOMAIN)
     version = str(integration.version or "")
     async_register_services(hass, lambda: version)
+    shelly_provision.async_register_services(hass)
     return True
 
 
@@ -89,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .issues import async_sync_issues
     from .plan_backup import UpdateBackup
     from .remote_status import RemoteStatus
+    from .shelly_provision import get_devices
     from .static import FrontendView
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
@@ -186,6 +190,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             data.remote.start()
         if data.update_backup is not None:
             data.update_backup.start()
+        get_devices(hass).start()
 
     @callback
     def shutdown(_event: Any) -> None:
@@ -194,6 +199,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             data.remote.stop()
         if data.update_backup is not None:
             data.update_backup.stop()
+        get_devices(hass).stop()
         manager.stop()
         events.flush_on_stop()
 
@@ -281,6 +287,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     from .issues import async_clear_issues
     from .net_listen import close_udp
     from .poll_io import close_modbus
+    from .shelly_provision import get_devices
 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
@@ -293,6 +300,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
         data.remote.stop()
     if data.update_backup is not None:
         data.update_backup.stop()
+    get_devices(hass).stop()
     data.manager.stop()
     close_udp(hass)
     close_modbus(hass)

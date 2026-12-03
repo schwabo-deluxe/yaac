@@ -8,7 +8,15 @@ Home Assistant / YAAC computes a duty (0–100 %) per room, e.g. with a PID cont
 writes it to the Shelly. The script does the PWM on the device. When Home Assistant is
 gone, the device keeps heating on its own.
 
-Status: tested against a mocked device (`shelly/test/`), **not yet on a real device**. See
+The script ships with YAAC: `custom_components/yaac/shelly/fbh_pwm.js` (version constant
+`FBH_VERSION`). YAAC installs it with the action `yaac.shelly_provision` and restores it on a
+new device with `yaac.shelly_replace` (see [Setup with YAAC](#setup-with-yaac-recommended) and
+[Replace a device](#replace-a-device)). Standard hardware: one Shelly 1PM Gen4 per room next to
+the manifold (one channel, input SW1 = wired room thermostat for the fallback); a Pro 4PM
+serves up to four rooms.
+
+Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shelly_fbh.py`,
+`tests/integration/test_shelly_provision.py`), **not yet on a real device**. See
 [Check on a real device](#check-on-a-real-device) before relying on it.
 
 ## How it works
@@ -74,7 +82,73 @@ firmware). Without them, use KVS keys as sources (see [Configuration](#configura
   directly; it only feeds the fallback. The input must be of type **switch** (not button).
 - Set the thermostats to a reasonable setpoint (e.g. 21 °C); in normal mode they are ignored.
 
-## Setup
+## Setup with YAAC (recommended)
+
+1. Wire the Shelly, connect it to the WLAN (Shelly app or its access point) and pin a tested
+   firmware. Authentication may stay on.
+2. Add it to the Home Assistant **Shelly** integration (with its password if one is set).
+3. Developer tools → Actions → **YAAC: Shelly: install floor heating script**
+   (`yaac.shelly_provision`):
+
+   ```yaml
+   action: yaac.shelly_provision
+   data:
+     role: Bath              # name of the role, usually the room
+     device_id: 0123abcd...  # the Shelly (device picker)
+     # Pro 4PM: one room per output, thermostat input per room (null = none)
+     # rooms: [Bath, Kitchen, Bedroom, Hall]
+     # inputs: [0, 1, null, null]
+     # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
+   ```
+
+   The response lists what changed. YAAC creates the virtual components (duty per room from
+   `number:200`, then the heartbeat and the fallback boolean), sets `initial_state: off` and
+   detached thermostat inputs, uploads the script with the role's `CFG`, enables and starts
+   it and adds the watchdog schedule. Running it again changes nothing; after a YAAC update
+   with a new script version (`FBH_VERSION`) it uploads the new script.
+4. Reload the Shelly integration entry if the new number entities do not show up, then wire
+   the plan (see [Home Assistant and YAAC](#home-assistant-and-yaac)).
+
+YAAC stores the role (outputs, room names, inputs, timings, device, script version; no
+password) in `.storage/yaac.shelly_devices` and in the diagnostics. It checks every Shelly
+2 minutes after the start and then every 12 hours; a stopped or outdated script raises a
+repair issue. `yaac.shelly_check` checks on demand, `yaac.shelly_export` writes a device
+list for the documentation (`config/yaac_shelly/devices.md` and `devices.json`).
+
+## Replace a device
+
+For a defective Shelly (or a 1PM swapped for a newer one); nothing has to be noted down:
+
+1. Wire the new Shelly like the old one and connect it to the WLAN.
+2. Add it to the Home Assistant Shelly integration (with its password if one is set).
+3. Developer tools → Actions → **YAAC: Shelly: replace device** (`yaac.shelly_replace`):
+   `role` = the role of the old device (e.g. `Bath`), `device_id` = the new Shelly.
+4. Check the response: `uploaded: true`, `entities` lists the moved entity ids. Or run
+   `yaac.shelly_check` – `problems` must be empty.
+5. Delete the old device in Settings → Devices → Shelly.
+
+YAAC uploads the script with the stored role, recreates the virtual components and
+settings, and gives the new device's duty, heartbeat and fallback entities the entity ids of
+the old ones, so the plans keep working without a change. Old entities that are still
+there are removed. The role's history keeps the old and new MAC.
+
+## Setup by hand
+
+Without YAAC (or to see what the action does):
+
+```sh
+python shelly/upload_fbh.py 192.168.1.50 --role Bath                       # 1PM, input SW1
+python shelly/upload_fbh.py 192.168.1.50 --role Manifold \
+    --rooms Bath Kitchen Bed Hall --inputs 0 1 - -                          # Pro 4PM
+python shelly/upload_fbh.py 192.168.1.50 --role Bath --check
+```
+
+The tool (standard library only, `--password` for digest authentication, timings as
+`--cycle-s 900` etc.) runs the same code as the YAAC action
+(`custom_components/yaac/engine/shelly_fbh.py`) but stores no role.
+
+## Setup details
 
 ### 1. Virtual components
 
@@ -86,7 +160,7 @@ Default layout for 4 channels (ids 200–205):
 | `number:204` | FBH heartbeat | `persisted: false`, view field | Home Assistant, every 60 s |
 | `boolean:205` | FBH fallback | view label | script (true = fallback) |
 
-`upload_fbh.py --components 4` creates them. By hand:
+`yaac.shelly_provision` and `upload_fbh.py` create them. By hand:
 
 ```sh
 SHELLY=192.168.1.50
@@ -106,7 +180,7 @@ A device holds at most 10 virtual components (firmware 2.2 counts a device-wide 
 
 ### 2. Configuration
 
-Edit the `CFG` block at the top of `fbh_pwm.js`:
+YAAC and `upload_fbh.py` write the `CFG` block at the top of `fbh_pwm.js` from the role; by hand edit it:
 
 ```js
 channels: [
@@ -141,20 +215,14 @@ no dots in the key) are read with one `KVS.GetMany` per tick; KVS values can be 
 or numeric strings. Home Assistant can write them with a `rest_command` calling
 `/rpc/KVS.Set?key=fbh_duty_3&value=40`.
 
-### 3. Upload
+### 3. Upload by hand
 
-```sh
-python shelly/upload_fbh.py 192.168.1.50 --components 4   # first time
-python shelly/upload_fbh.py 192.168.1.50                  # after editing CFG
-```
-
-The tool creates (or replaces the code of) the script `yaac_fbh_pwm`, enables it (runs on
-boot) and starts it. It needs HTTP access without password; switch authentication off
-during the setup or upload by hand with curl (`--digest -u admin:PASSWORD`):
-`Script.Create` (`{"name":"yaac_fbh_pwm"}`), `Script.PutCode` (`{"id":1,"code":"…",
-"append":false}`, then chunks of ≤ 1 KB with `"append":true`), `Script.SetConfig`
-(`{"id":1,"config":{"enable":true}}`), `Script.Start` (`{"id":1}`). The web UI
-(Scripts → Create script → paste → Save → Start, "Run on startup") works too.
+`python shelly/upload_fbh.py HOST --role NAME …` (see above) or with curl
+(`--digest -u admin:PASSWORD`): `Script.Create` (`{"name":"yaac_fbh_pwm"}`),
+`Script.PutCode` (`{"id":1,"code":"…","append":false}`, then chunks of ≤ 1 KB with
+`"append":true`), `Script.SetConfig` (`{"id":1,"config":{"enable":true}}`), `Script.Start`
+(`{"id":1}`). The web UI (Scripts → Create script → paste → Save → Start, "Run on startup")
+works too.
 
 ### 4. Watchdog
 
@@ -259,3 +327,9 @@ Not verified yet; please check on a bench device before a customer install:
 9. What a running `toggle_after` does across a reboot (with `initial_state: off` the output
    starts off anyway).
 10. Relay noise and cycles: ~3 switchings per hour per channel at 1200 s.
+11. Provisioning on a 1PM Gen4 (`yaac.shelly_provision` with authentication on): digest
+    login, `Shelly.GetComponents` paging, `Virtual.Add` ids 200–202, `Input.SetConfig`
+    type switch, `Switch.SetConfig` `in_mode: detached`, the KVS string `yaac_fbh_meta`,
+    a second run changes nothing, a stopped script is started.
+12. `yaac.shelly_replace` on a second 1PM: the new device's entities get the old entity ids
+    (unique ids `<mac>-number:200-…`), the plan writes on without a change.

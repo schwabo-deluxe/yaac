@@ -36,6 +36,18 @@
     },
     "restore_plans": {
       "service": "mdi:backup-restore"
+    },
+    "shelly_provision": {
+      "service": "mdi:upload-network"
+    },
+    "shelly_replace": {
+      "service": "mdi:swap-horizontal"
+    },
+    "shelly_check": {
+      "service": "mdi:stethoscope"
+    },
+    "shelly_export": {
+      "service": "mdi:file-export-outline"
     }
   }
 }

@@ -21,7 +21,12 @@ function emitFaultOk(ch, w) {
   Shelly.emitEvent("fbh_actuator_ok", { channel: ch.name, switch: ch.sw, apower: w });
 }
 
+// Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
+let FBH_VERSION = "1.0.0";
+
 // ---------------------------------------------------------------- configuration --
+// YAAC's provisioning replaces this block (from "let CFG = {" to the first line "};")
+// with the role of the device; keys it does not set keep these defaults.
 let CFG = {
   // One entry per heating circuit (room). sw: Switch id. duty: virtual number id
   // (e.g. 200) or "kvs:<key>". input: Input id the channel follows in fallback
@@ -353,6 +358,7 @@ function onSchedules(res, code) {
 
 function init() {
   S.t0 = now();
+  print("FBH " + FBH_VERSION + " start, " + CFG.channels.length + " channels");
   let n = CFG.channels.length;
   if (isKvs(CFG.heartbeat)) S.useKvs = true;
   for (let i = 0; i < n; i++) {

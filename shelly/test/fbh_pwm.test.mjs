@@ -1,7 +1,8 @@
-// Tests for shelly/fbh_pwm.js against the mocked device in harness.mjs.
+// Tests for custom_components/yaac/shelly/fbh_pwm.js against the mocked device in harness.mjs.
 // Run: node --test shelly/test/
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import vm from "node:vm";
 import { beat, defaultDevice, SCRIPT } from "./harness.mjs";
 
 const CYCLE = 1200;
@@ -355,4 +356,31 @@ test("duty raised during a pulse extends toggle_after, the device timer never cu
   assert.ok(Math.abs(off.t - 5 - 0.6 * CYCLE) <= 15, "off at " + off.t);
   const ons = d.setCalls(0).filter((c) => c.p.on);
   assert.ok(ons.length >= 2, "re-sent with a longer toggle_after");
+});
+
+test("a CFG block rendered as JSON (YAAC provisioning) runs, version printed", () => {
+  // custom_components/yaac/engine/shelly_fbh.py replaces the block like this
+  const re = /^let CFG = \{[\s\S]*?\n\};/m;
+  assert.ok(re.test(SCRIPT), "CFG block found");
+  // all defaults plus the role (the block is replaced as a whole)
+  const cfg = {
+    ...vm.runInNewContext("(" + SCRIPT.match(re)[0].slice("let CFG = ".length, -1) + ")"),
+    channels: [{ sw: 0, duty: 200, input: 0, name: "Bath" }],
+    heartbeat: 201,
+    mode_bool: 202,
+    cycle_s: 900,
+    watchdog_min: 0,
+  };
+  assert.match(SCRIPT, /^let FBH_VERSION = "\d+\.\d+\.\d+";$/m);
+  const code = SCRIPT.replace(re, "let CFG = " + JSON.stringify(cfg, null, 2) + ";");
+  const d = defaultDevice({ switches: 1, inputs: 1, duty: 50 });
+  d.setNumber(201, 0);
+  d.start({}, code);
+  const started = d.prints.some((p) => /^FBH \d+\.\d+\.\d+ start, 1 channels$/.test(p));
+  assert.ok(started, d.prints.join("|"));
+  d.advance(1);
+  d.run(3 * 900, 60, (dev) => dev.setNumber(201, dev.unix()));
+  const on = d.onTime(0, 900, 3 * 900);
+  assert.ok(on > 0.4 * 2 * 900 && on < 0.6 * 2 * 900, String(on));
+  assert.equal(d.switches[0].cfg.in_mode, "detached");
 });

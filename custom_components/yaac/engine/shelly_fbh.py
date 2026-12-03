@@ -1,0 +1,581 @@
+"""Shelly floor heating (FBH) provisioning: one source of truth for the script, its virtual
+components, the device settings and the steps. No homeassistant imports.
+
+The bundled script ``custom_components/yaac/shelly/fbh_pwm.js`` carries ``FBH_VERSION`` and
+a default ``CFG`` block. A *role* (what one Shelly does in an installation: rooms on its
+channels, thermostat inputs, timings) is rendered into that block, so the code on the device
+is fully described by the role plus the script version. The steps talk Gen2+ JSON-RPC
+through an async ``call(method, params)`` (HA: ``shelly_provision.py`` over aiohttp; CLI:
+``shelly/upload_fbh.py`` over urllib).
+
+Layout per device with *n* channels (as ``upload_fbh.py`` always did): duty numbers
+``200 … 200+n-1``, heartbeat number ``200+n``, fallback boolean ``201+n``. A KVS key
+``yaac_fbh_meta`` records version, hash of the uploaded code and the role, so a check
+can tell an outdated or changed script without reading the code back.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+SCRIPT_FILE = Path(__file__).parent.parent / "shelly" / "fbh_pwm.js"
+SCRIPT_NAME = "yaac_fbh_pwm"
+#: bytes per Script.PutCode (as Shelly's own upload tool)
+CHUNK = 1024
+BASE_ID = 200
+MAX_CHANNELS = 4
+META_KEY = "yaac_fbh_meta"  # must not match the script's kvs_match "fbh_*"
+DEFAULT_USER = "admin"
+
+#: role settings that may be set per device (others keep the script defaults)
+SETTINGS: dict[str, tuple[float, float]] = {
+    "cycle_s": (300, 3600),
+    "min_on_s": (30, 900),
+    "min_off_s": (30, 900),
+    "fallback_duty_pct": (0, 100),
+    "hb_timeout_s": (120, 7200),
+    "boot_grace_s": (60, 3600),
+    "watchdog_min": (0, 60),
+}
+
+_CFG_START = "let CFG = {"
+_CFG_RE = re.compile(r"^let CFG = \{.*?\n\};", re.S | re.M)
+_VERSION_RE = re.compile(r'let FBH_VERSION = "([^"]+)";')
+_UMLAUTS = {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"}
+
+Call = Callable[[str, dict[str, Any] | None], Awaitable[Any]]
+
+
+class ShellyError(Exception):
+    """An RPC call failed (device answered with an error or not at all)."""
+
+    def __init__(self, method: str, code: int, message: str) -> None:
+        super().__init__(f"{method}: {code} {message}")
+        self.method = method
+        self.code = code
+        self.message = message
+
+
+class ShellyAuthError(ShellyError):
+    """The device wants a password (none given, or a wrong one)."""
+
+
+class RoleError(ValueError):
+    """The role given for a device is invalid."""
+
+
+# ------------------------------------------------------------------------- script --
+
+
+def load_script(path: Path = SCRIPT_FILE) -> str:
+    code = path.read_text(encoding="utf-8")
+    if not code.isascii():
+        raise ValueError(f"{path.name} must be ASCII (chunks are split by bytes)")
+    return code
+
+
+def script_version(code: str) -> str:
+    m = _VERSION_RE.search(code)
+    if m is None:
+        raise ValueError("script has no FBH_VERSION")
+    return m.group(1)
+
+
+def parse_cfg(code: str) -> dict[str, Any]:
+    """The ``CFG`` object of the script as a dict (comments dropped, keys quoted)."""
+    m = _CFG_RE.search(code)
+    if m is None:
+        raise ValueError("script has no CFG block")
+    body = m.group(0)[len("let CFG = ") : -1]
+    body = re.sub(r"//[^\n]*", "", body)
+    body = re.sub(r"([{,\s])([A-Za-z_]\w*)\s*:", r'\1"\2":', body)
+    cfg: dict[str, Any] = json.loads(body)
+    return cfg
+
+
+def render(code: str, cfg: Mapping[str, Any]) -> str:
+    """The script with its ``CFG`` block replaced by ``cfg`` (JSON is valid mJS)."""
+    if _CFG_RE.search(code) is None:
+        raise ValueError("script has no CFG block")
+    block = "let CFG = " + json.dumps(dict(cfg), indent=2, ensure_ascii=True) + ";"
+    out = _CFG_RE.sub(lambda _m: block, code, count=1)
+    if not out.isascii():
+        raise ValueError("rendered script is not ASCII")
+    return out
+
+
+def code_hash(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()[:12]
+
+
+def chunks(code: str, size: int = CHUNK) -> list[str]:
+    data = code.encode()
+    return [data[p : p + size].decode("ascii") for p in range(0, len(data), size)]
+
+
+# --------------------------------------------------------------------------- role --
+
+
+def ascii_name(text: str) -> str:
+    for k, v in _UMLAUTS.items():
+        text = text.replace(k, v)
+    out = "".join(c for c in text if 32 <= ord(c) < 127 and c not in '"\\')
+    return out.strip()[:40]
+
+
+def component_ids(channels: int) -> dict[str, Any]:
+    return {
+        "duty": [BASE_ID + i for i in range(channels)],
+        "heartbeat": BASE_ID + channels,
+        "mode": BASE_ID + channels + 1,
+    }
+
+
+def make_role(
+    role: str,
+    rooms: Sequence[str] | None = None,
+    inputs: Sequence[int | None] | None = None,
+    settings: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A checked role: ``{"role", "channels": [{"sw","name","input","duty"}], "heartbeat",
+    "mode", "settings"}``. One channel per room (default: one channel named like the role);
+    ``inputs`` default to the same number as the channel (wired thermostat), ``None`` = no
+    thermostat (fixed fallback duty)."""
+    role = str(role).strip()
+    if not role or len(role) > 40:
+        raise RoleError("role: 1 to 40 characters")
+    names = [str(r).strip() for r in (rooms or []) if str(r).strip()] or [role]
+    n = len(names)
+    if n > MAX_CHANNELS:
+        raise RoleError(f"at most {MAX_CHANNELS} rooms (channels) per device")
+    ins: list[int | None] = list(range(n)) if inputs is None else list(inputs)
+    if len(ins) != n:
+        raise RoleError(f"inputs: one entry per room ({n})")
+    for i in ins:
+        if i is not None and (not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < 8):
+            raise RoleError("inputs: input number 0..7 or null")
+    sets: dict[str, float | int] = {}
+    for key, value in (settings or {}).items():
+        if value is None:
+            continue
+        if key not in SETTINGS:
+            raise RoleError(f"unknown setting {key}")
+        lo, hi = SETTINGS[key]
+        try:
+            num = float(value)
+        except (TypeError, ValueError) as err:
+            raise RoleError(f"{key}: number expected") from err
+        if not lo <= num <= hi:
+            raise RoleError(f"{key}: {lo:g} to {hi:g}")
+        sets[key] = int(num) if num == int(num) else num
+    if "min_on_s" in sets or "min_off_s" in sets or "cycle_s" in sets:
+        cyc, mon, moff = (
+            sets.get("cycle_s", 1200),
+            sets.get("min_on_s", 120),
+            sets.get("min_off_s", 120),
+        )
+        if mon + moff >= cyc:
+            raise RoleError("min_on_s + min_off_s must be shorter than cycle_s")
+    ids = component_ids(n)
+    return {
+        "role": role,
+        "channels": [
+            {"sw": i, "name": names[i], "input": ins[i], "duty": ids["duty"][i]} for i in range(n)
+        ],
+        "heartbeat": ids["heartbeat"],
+        "mode": ids["mode"],
+        "settings": dict(sorted(sets.items())),
+    }
+
+
+def build_cfg(defaults: Mapping[str, Any], role: Mapping[str, Any]) -> dict[str, Any]:
+    cfg = dict(defaults)
+    cfg["channels"] = [
+        {
+            "sw": c["sw"],
+            "duty": c["duty"],
+            "input": c["input"],
+            "name": ascii_name(str(c["name"])) or f"Room {c['sw'] + 1}",
+        }
+        for c in role["channels"]
+    ]
+    cfg["heartbeat"] = role["heartbeat"]
+    cfg["mode_bool"] = role["mode"]
+    cfg.update(role.get("settings") or {})
+    return cfg
+
+
+def role_code(template: str, role: Mapping[str, Any]) -> str:
+    """The exact code uploaded for a role."""
+    return render(template, build_cfg(parse_cfg(template), role))
+
+
+def components(role: Mapping[str, Any]) -> list[tuple[str, int, dict[str, Any]]]:
+    out: list[tuple[str, int, dict[str, Any]]] = []
+    for i, c in enumerate(role["channels"]):
+        out.append(
+            (
+                "number",
+                int(c["duty"]),
+                {
+                    "name": f"FBH duty {i + 1}",
+                    "min": 0,
+                    "max": 100,
+                    "persisted": True,
+                    "default_value": 0,
+                    "meta": {"ui": {"view": "field", "unit": "%", "step": 1}},
+                },
+            )
+        )
+    out.append(
+        (
+            "number",
+            int(role["heartbeat"]),
+            {
+                "name": "FBH heartbeat",
+                "min": 0,
+                "max": 4294967295,
+                "persisted": False,
+                "default_value": 0,
+                "meta": {"ui": {"view": "field", "step": 0.001}},
+            },
+        )
+    )
+    out.append(
+        (
+            "boolean",
+            int(role["mode"]),
+            {"name": "FBH fallback", "persisted": False, "meta": {"ui": {"view": "label"}}},
+        )
+    )
+    return out
+
+
+# ------------------------------------------------------------------------- digest --
+
+
+def parse_challenge(header: str) -> dict[str, str]:
+    """``WWW-Authenticate: Digest realm="…", nonce="…", …`` as a dict (lower-case keys)."""
+    if not header.lower().startswith("digest"):
+        return {}
+    out: dict[str, str] = {}
+    for m in re.finditer(r'(\w+)\s*=\s*(?:"([^"]*)"|([^\s,]+))', header[6:]):
+        out[m.group(1).lower()] = m.group(2) if m.group(2) is not None else m.group(3)
+    return out
+
+
+def digest_authorization(
+    challenge: Mapping[str, str],
+    user: str,
+    password: str,
+    method: str,
+    uri: str,
+    nc: int,
+    cnonce: str,
+) -> str:
+    """RFC 7616 ``Authorization`` header (qop auth; SHA-256 as Shelly Gen2+, or MD5)."""
+    algo = challenge.get("algorithm", "MD5").upper()
+    name = {"SHA-256": "sha256", "MD5": "md5"}.get(algo)
+    if name is None:
+        raise ShellyAuthError("auth", 401, f"unsupported digest algorithm {algo}")
+
+    def h(text: str) -> str:
+        return hashlib.new(name, text.encode()).hexdigest()
+
+    realm, nonce = challenge.get("realm", ""), challenge.get("nonce", "")
+    ha1 = h(f"{user}:{realm}:{password}")
+    ha2 = h(f"{method}:{uri}")
+    ncs = f"{nc:08x}"
+    response = h(f"{ha1}:{nonce}:{ncs}:{cnonce}:auth:{ha2}")
+    parts = [
+        f'username="{user}"',
+        f'realm="{realm}"',
+        f'nonce="{nonce}"',
+        f'uri="{uri}"',
+        f"algorithm={algo}",
+        f'response="{response}"',
+        "qop=auth",
+        f"nc={ncs}",
+        f'cnonce="{cnonce}"',
+    ]
+    if "opaque" in challenge:
+        parts.append(f'opaque="{challenge["opaque"]}"')
+    return "Digest " + ", ".join(parts)
+
+
+# -------------------------------------------------------------------------- steps --
+
+
+def device_info(info: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "id": info.get("id"),
+        "mac": str(info.get("mac") or "").upper(),
+        "model": info.get("model"),
+        "gen": info.get("gen"),
+        "fw": info.get("ver") or info.get("fw_id"),
+        "name": info.get("name"),
+        "app": info.get("app"),
+    }
+
+
+async def _dynamic_components(call: Call) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    offset = 0
+    while True:
+        res = await call("Shelly.GetComponents", {"dynamic_only": True, "offset": offset})
+        comps = list((res or {}).get("components") or [])
+        for c in comps:
+            out[str(c.get("key"))] = c
+        total = int((res or {}).get("total") or 0)
+        offset += len(comps)
+        if not comps or offset >= total:
+            return out
+
+
+async def _find_script(call: Call) -> dict[str, Any] | None:
+    res = await call("Script.List", None)
+    for s in (res or {}).get("scripts") or []:
+        if s.get("name") == SCRIPT_NAME:
+            return dict(s)
+    return None
+
+
+async def _read_meta(call: Call) -> dict[str, Any]:
+    try:
+        res = await call("KVS.Get", {"key": META_KEY})
+    except ShellyAuthError:
+        raise
+    except ShellyError:
+        return {}
+    value = (res or {}).get("value")
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return dict(value) if isinstance(value, dict) else {}
+
+
+async def provision(
+    call: Call, template: str, role: Mapping[str, Any], *, force: bool = False
+) -> dict[str, Any]:
+    """Install or update the script, components and settings for ``role``; idempotent (a
+    second run changes nothing). ``force`` uploads the code even when it is unchanged."""
+    actions: list[str] = []
+    info = device_info(await call("Shelly.GetDeviceInfo", None))
+    status = await call("Shelly.GetStatus", None) or {}
+    switches = {int(k.split(":")[1]) for k in status if k.startswith("switch:")}
+    inputs = {int(k.split(":")[1]) for k in status if k.startswith("input:")}
+    for c in role["channels"]:
+        if c["sw"] not in switches:
+            raise RoleError(
+                f"device has {len(switches)} switch channel(s) (profile switch?), "
+                f"role needs {len(role['channels'])}"
+            )
+        if c["input"] is not None and c["input"] not in inputs:
+            raise RoleError(f"device has no input {c['input']}")
+
+    # virtual components (kept when present: the duties are persisted)
+    have = await _dynamic_components(call)
+    for typ, cid, config in components(role):
+        key = f"{typ}:{cid}"
+        old = have.get(key)
+        if old is None:
+            other = next((k for k in have if k.endswith(f":{cid}")), None)
+            if other is not None:  # same id with another type (layout changed)
+                await call("Virtual.Delete", {"key": other})
+                actions.append(f"deleted {other}")
+            await call("Virtual.Add", {"type": typ, "id": cid, "config": config})
+            actions.append(f"created {key}")
+            continue
+        cur = old.get("config") or {}
+        if any(cur.get(k) != v for k, v in config.items() if k != "meta"):
+            await call(f"{typ.capitalize()}.SetConfig", {"id": cid, "config": config})
+            actions.append(f"configured {key}")
+
+    # outputs off after power loss, thermostat inputs detached (feed only the fallback)
+    for c in role["channels"]:
+        sc = await call("Switch.GetConfig", {"id": c["sw"]}) or {}
+        if sc.get("initial_state") != "off":
+            await call("Switch.SetConfig", {"id": c["sw"], "config": {"initial_state": "off"}})
+            actions.append(f"switch:{c['sw']} initial_state off")
+    for c in role["channels"]:
+        i = c["input"]
+        if i is None:
+            continue
+        ic = await call("Input.GetConfig", {"id": i}) or {}
+        if ic.get("type") != "switch":
+            await call("Input.SetConfig", {"id": i, "config": {"type": "switch"}})
+            actions.append(f"input:{i} type switch")
+        if i in switches:
+            sc = await call("Switch.GetConfig", {"id": i}) or {}
+            if sc.get("in_mode") != "detached":
+                await call("Switch.SetConfig", {"id": i, "config": {"in_mode": "detached"}})
+                actions.append(f"switch:{i} in_mode detached")
+
+    # script
+    code = role_code(template, role)
+    version, digest = script_version(template), code_hash(code)
+    script = await _find_script(call)
+    meta = await _read_meta(call) if script is not None else {}
+    uploaded = False
+    if script is None:
+        sid = int((await call("Script.Create", {"name": SCRIPT_NAME}))["id"])
+        script = {"id": sid, "enable": False, "running": False}
+        actions.append(f"script {sid} created")
+    sid = int(script["id"])
+    if force or meta.get("h") != digest:
+        if script.get("running"):
+            await call("Script.Stop", {"id": sid})
+            script["running"] = False
+        for n, part in enumerate(chunks(code)):
+            await call("Script.PutCode", {"id": sid, "code": part, "append": n > 0})
+        uploaded = True
+        actions.append(f"script {sid} uploaded ({len(code)} bytes, {version})")
+        await call(
+            "KVS.Set",
+            {"key": META_KEY, "value": json.dumps({"v": version, "h": digest, "r": role["role"]})},
+        )
+    if not script.get("enable"):
+        await call("Script.SetConfig", {"id": sid, "config": {"enable": True}})
+        actions.append(f"script {sid} enabled")
+    if not script.get("running"):
+        await call("Script.Start", {"id": sid})
+        actions.append(f"script {sid} started")
+
+    # watchdog: start the script every N minutes (no harm while it runs)
+    default_every = parse_cfg(template)["watchdog_min"]
+    every = int((role.get("settings") or {}).get("watchdog_min", default_every))
+    if every > 0:
+        jobs = (await call("Schedule.List", None) or {}).get("jobs") or []
+        found = any(
+            str(c.get("method", "")).lower() == "script.start"
+            and (c.get("params") or {}).get("id") == sid
+            for j in jobs
+            for c in j.get("calls") or []
+        )
+        if not found:
+            await call(
+                "Schedule.Create",
+                {
+                    "enable": True,
+                    "timespec": f"0 */{every} * * * *",
+                    "calls": [{"method": "Script.Start", "params": {"id": sid}}],
+                },
+            )
+            actions.append("watchdog schedule created")
+    return {
+        "device": info,
+        "script_id": sid,
+        "version": version,
+        "hash": digest,
+        "uploaded": uploaded,
+        "actions": actions,
+    }
+
+
+async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str, Any]:
+    """Script state on the device compared with what ``role`` wants."""
+    info = device_info(await call("Shelly.GetDeviceInfo", None))
+    version, digest = script_version(template), code_hash(role_code(template, role))
+    out: dict[str, Any] = {
+        "device": info,
+        "script": "missing",
+        "version": None,
+        "expected_version": version,
+        "up_to_date": False,
+        "config_match": False,
+        "mode": "unknown",
+        "mem_free": None,
+        "errors": [],
+    }
+    script = await _find_script(call)
+    if script is None:
+        return out
+    sid = int(script["id"])
+    st = await call("Script.GetStatus", {"id": sid}) or {}
+    running = bool(st.get("running", script.get("running")))
+    out["script"] = "running" if running else "stopped"
+    out["enabled"] = bool(script.get("enable"))
+    out["mem_free"] = st.get("mem_free")
+    out["errors"] = list(st.get("errors") or [])
+    meta = await _read_meta(call)
+    out["version"] = meta.get("v")
+    out["up_to_date"] = meta.get("v") == version
+    out["config_match"] = meta.get("h") == digest
+    try:
+        mode = await call("Boolean.GetStatus", {"id": int(role["mode"])}) or {}
+    except ShellyAuthError:
+        raise
+    except ShellyError:
+        mode = {}
+    if isinstance(mode.get("value"), bool):
+        out["mode"] = "fallback" if mode["value"] else "normal"
+    return out
+
+
+def problems(result: Mapping[str, Any]) -> list[str]:
+    """What a check result says is wrong: ``stopped``, ``missing``, ``outdated``,
+    ``changed`` (code differs from the role), ``fallback``."""
+    out: list[str] = []
+    if result.get("script") in ("stopped", "missing"):
+        out.append(str(result["script"]))
+    if result.get("script") != "missing":
+        if not result.get("up_to_date"):
+            out.append("outdated")
+        elif not result.get("config_match"):
+            out.append("changed")
+    if result.get("mode") == "fallback":
+        out.append("fallback")
+    return out
+
+
+# ------------------------------------------------------------------------ export --
+
+
+def export_markdown(devices: Mapping[str, Mapping[str, Any]], version: str) -> str:
+    """Per-installation device list for the electrician (English; stored roles)."""
+    lines = [
+        "# YAAC floor heating Shellies",
+        "",
+        f"Bundled script version: {version}. Swap a device: shelly/README.md, "
+        '"Replace a device" (action `yaac.shelly_replace`).',
+        "",
+    ]
+    for name in sorted(devices):
+        d = devices[name]
+        dev = d.get("device") or {}
+        lines += [
+            f"## {name}",
+            "",
+            f"- Device: {dev.get('model') or '?'} (gen {dev.get('gen') or '?'}), "
+            f"MAC {dev.get('mac') or '?'}, host {d.get('host') or '?'}, "
+            f"firmware {dev.get('fw') or '?'}",
+            f"- Script: `{SCRIPT_NAME}` id {d.get('script_id', '?')}, version "
+            f"{d.get('version') or '?'}, hash {d.get('hash') or '?'}",
+            f"- Provisioned: {d.get('provisioned') or '?'}",
+            f"- Heartbeat: number:{d.get('heartbeat')}, fallback flag: boolean:{d.get('mode')}",
+        ]
+        settings = d.get("settings") or {}
+        if settings:
+            lines.append(
+                "- Settings: " + ", ".join(f"{k} {v}" for k, v in sorted(settings.items()))
+            )
+        lines += ["", "| Output | Room | Duty | Thermostat input |", "| --- | --- | --- | --- |"]
+        for c in d.get("channels") or []:
+            inp = "-" if c.get("input") is None else f"SW{int(c['input']) + 1}"
+            lines.append(
+                f"| O{int(c['sw']) + 1} | {c.get('name')} | number:{c.get('duty')} | {inp} |"
+            )
+        history = d.get("history") or []
+        if history:
+            lines += ["", "History:", ""]
+        for h in history:
+            lines.append(f"- {h.get('at')}: {h.get('action')} {h.get('mac') or ''}".rstrip())
+        lines.append("")
+    return "\n".join(lines)

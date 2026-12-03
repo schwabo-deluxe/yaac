@@ -71,7 +71,18 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
 def test_issues_selector_and_options_have_texts() -> None:
     strings = _load("strings.json")
     code = _code()
-    assert set(strings["issues"]) == {"plan_error", "plan_fallback", "ask", "ask_titled"}
+    assert set(strings["issues"]) == {
+        "plan_error",
+        "plan_fallback",
+        "ask",
+        "ask_titled",
+        "shelly_stopped",
+        "shelly_outdated",
+    }
+    for key in ("shelly_stopped", "shelly_outdated"):
+        assert f'ISSUE_{key.split("_")[1].upper()} = "{key}"' in code["shelly_provision"]
+        text = strings["issues"][key]
+        assert set(re.findall(r"\{(\w+)\}", text["title"] + text["description"])) == {"role"}
     assert 'f"plan_{state.status}"' in code["issues"]
     assert 'ASK_ISSUE_KEYS = ("ask", "ask_titled")' in code["ha_io"]
     for key in ("ask", "ask_titled"):  # questions of ASK blocks: fixable, the flow asks
@@ -119,8 +130,22 @@ def test_issues_selector_and_options_have_texts() -> None:
     assert set(sensor["state"]) == {"disabled", "pending", "ok", "error"}
     assert '"disabled", "pending", "ok", "error"' in code["sensor"]
     assert set(_load("icons.json")["services"]) == set(strings["services"])
-    assert set(strings["services"]) == {"reload", "backup_plans", "restore_plans"}
+    assert set(strings["services"]) == {
+        "reload",
+        "backup_plans",
+        "restore_plans",
+        "shelly_provision",
+        "shelly_replace",
+        "shelly_check",
+        "shelly_export",
+    }
     services = (BASE / "services.yaml").read_text(encoding="utf-8")
     for name in strings["services"]:
         assert f"{name}:" in services, name
     assert set(strings["services"]["restore_plans"]["fields"]) == {"file"}
+    # every field in services.yaml has a text and vice versa
+    for name, text in strings["services"].items():
+        block = re.search(rf"^{name}:\n((?:[ \t]+.*\n|\n)*)", services + "\n", re.M)
+        assert block is not None, name
+        fields = set(re.findall(r"^    (\w+):", block.group(1), re.M))
+        assert fields == set(text.get("fields") or {}), name

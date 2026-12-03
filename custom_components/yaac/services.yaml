@@ -7,3 +7,112 @@ restore_plans:
       example: yaac-plans-20261203-100000-manual-0.21.0.json
       selector:
         text:
+shelly_provision:
+  fields:
+    role:
+      required: true
+      example: Bath
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+          filter:
+            integration: shelly
+    host:
+      example: 192.168.1.50
+      selector:
+        text:
+    rooms:
+      example: '["Bath"]'
+      selector:
+        text:
+          multiple: true
+    inputs:
+      example: "[0]"
+      selector:
+        object:
+    password:
+      selector:
+        text:
+          type: password
+    cycle_s:
+      selector:
+        number:
+          min: 300
+          max: 3600
+          step: 60
+          unit_of_measurement: s
+    min_on_s:
+      selector:
+        number:
+          min: 30
+          max: 900
+          unit_of_measurement: s
+    min_off_s:
+      selector:
+        number:
+          min: 30
+          max: 900
+          unit_of_measurement: s
+    fallback_duty_pct:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    hb_timeout_s:
+      selector:
+        number:
+          min: 120
+          max: 7200
+          step: 60
+          unit_of_measurement: s
+    boot_grace_s:
+      selector:
+        number:
+          min: 60
+          max: 3600
+          step: 60
+          unit_of_measurement: s
+    watchdog_min:
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+    force:
+      default: false
+      selector:
+        boolean:
+shelly_replace:
+  fields:
+    role:
+      required: true
+      example: Bath
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+          filter:
+            integration: shelly
+    host:
+      example: 192.168.1.51
+      selector:
+        text:
+    password:
+      selector:
+        text:
+          type: password
+    move_entities:
+      default: true
+      selector:
+        boolean:
+shelly_check:
+  fields:
+    role:
+      example: Bath
+      selector:
+        text:
+shelly_export:
