@@ -1,0 +1,261 @@
+# Shelly script: floor heating PWM with fallback
+
+[Deutsch](README.de.md)
+
+`fbh_pwm.js` runs on a Shelly relay in the floor heating (FBH) manifold cabinet and drives
+the thermal actuators of up to as many heating circuits as the device has switches.
+Home Assistant / YAAC computes a duty (0–100 %) per room, e.g. with a PID controller, and
+writes it to the Shelly. The script does the PWM on the device. When Home Assistant is
+gone, the device keeps heating on its own.
+
+Status: tested against a mocked device (`shelly/test/`), **not yet on a real device**. See
+[Check on a real device](#check-on-a-real-device) before relying on it.
+
+## How it works
+
+- **Normal mode:** a heartbeat (a virtual number that Home Assistant changes every minute)
+  is fresh. Each channel follows its duty: cycle `cycle_s` (1200 s), ON for duty × cycle at
+  the start of its phase. Duty < 5 % = OFF, > 95 % = ON (no switching at all). ON and OFF
+  last at least `min_on_s` / `min_off_s` (120 s), so a 6 % duty gives 120 s pulses. A pulse
+  is not started for a short rest of the window (e.g. right after a start in mid-cycle).
+- **Staggered phases:** channel *i* starts its cycle at *i* × cycle / channels (+ *i* ticks),
+  so the relays do not click and draw inrush current at the same moment.
+- **Fail-safe ON:** every ON is sent as `Switch.Set` with `toggle_after` = the planned ON
+  time + `margin_s` (30 s). Continuous ON (full duty, thermostat) uses `hold_s` (600 s) and is
+  refreshed before it runs out. If the script stops, crashes or is deleted, the output
+  switches off by itself; with normally closed actuators the valve closes (risk: too cold,
+  never too warm).
+- **Fallback:** the heartbeat is older than `hb_timeout_s` (600 s), or none has come since
+  the script started and `boot_grace_s` (300 s) is over. Per channel:
+  - with `input` set: the channel follows that input. A wired room thermostat switches the
+    Shelly input (`SW1`…`SW4`); the thermostat's own hysteresis regulates. ON still carries
+    `toggle_after` (refreshed); min on/off times still apply.
+  - without `input`: fixed `fallback_duty_pct` (35 %) PWM.
+  - a fresh heartbeat returns to normal mode at the next tick (10 s).
+- **Start:** outputs are assumed off (set `initial_state` off). Until the first heartbeat
+  (at most `boot_grace_s`) the channels run the stored duties (the duty numbers are
+  persisted); then fallback. The heartbeat value found at start does not count as a beat.
+  An output that is on when the script starts is re-armed with `toggle_after` or switched
+  off at once.
+- **Mode for Home Assistant:** virtual boolean `mode_bool` (true = fallback) and event
+  `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
+- **Broken actuator:** on devices with power metering (Pro 4PM, 2PM), an output that has been
+  ON for `power_delay_s` (120 s) with `apower` < `power_min_w` (0.5 W) raises the event
+  `fbh_actuator_fault` once (open wire, dead actuator, blown fuse); `fbh_actuator_ok` when
+  power is back. Devices without metering (Pro 3) skip the check.
+- **Outside changes:** if someone switches an output in the app, the script takes it over
+  at the next tick (ON gets `toggle_after`, then the normal plan; OFF waits `min_off_s`).
+- **Limits:** one 10 s timer, no subscriptions, one RPC call in flight (queued; a queued
+  `Switch.Set` for the same switch is replaced). All logic in one script, ~13 KB of source.
+
+## Devices
+
+Any Gen2 Pro, Gen3 or Gen4 Shelly with switches, scripting and virtual components:
+
+| Device | Channels | Notes |
+| --- | --- | --- |
+| Pro 4PM | 4 | 230 V actuators, common L, power metering per channel, inputs SW1–SW4 |
+| Pro 3 | 3 | potential-free contacts (24 V actuators or own supply), no metering |
+| Pro 2 / Pro 2PM | 2 | Pro 2PM must be in **switch** profile, not cover |
+| 2PM Gen3 / Gen4 | 2 | flush-mount; **switch** profile; inputs SW1/SW2 |
+| 1PM Gen3 / Gen4 | 1 | one circuit |
+
+Virtual components are documented for Gen2 Pro and Gen3 (Gen4 has them too in current
+firmware). Without them, use KVS keys as sources (see [Configuration](#configuration)).
+
+## Wiring
+
+- Actuators (NC, normally closed) on the switch outputs `O1`… (Pro 4PM: common L at the
+  device, N of the actuators to the N bar). Two actuators of one room on one channel are fine.
+- Fallback thermostats: the switched output of a room thermostat (230 V on the Pro 4PM, as
+  any switch on `SW` inputs; check the device's input voltage) to the input you map to the
+  channel, usually the same number (`SW1` → channel 1). The script sets the matching switch's
+  input mode to **detached** (`in_mode: detached`), so the input no longer switches the output
+  directly; it only feeds the fallback. The input must be of type **switch** (not button).
+- Set the thermostats to a reasonable setpoint (e.g. 21 °C); in normal mode they are ignored.
+
+## Setup
+
+### 1. Virtual components
+
+Default layout for 4 channels (ids 200–205):
+
+| Component | Name | Config | Written by |
+| --- | --- | --- | --- |
+| `number:200`…`203` | FBH duty 1…4 | 0–100, `persisted: true`, view field, unit % | Home Assistant (duty) |
+| `number:204` | FBH heartbeat | `persisted: false`, view field | Home Assistant, every 60 s |
+| `boolean:205` | FBH fallback | view label | script (true = fallback) |
+
+`upload_fbh.py --components 4` creates them. By hand:
+
+```sh
+SHELLY=192.168.1.50
+for i in 0 1 2 3; do
+curl -s -X POST http://$SHELLY/rpc -d '{"id":1,"method":"Virtual.Add","params":{"type":"number","id":'$((200+i))',
+ "config":{"name":"FBH duty '$((i+1))'","min":0,"max":100,"persisted":true,"default_value":0,
+ "meta":{"ui":{"view":"field","unit":"%","step":1}}}}}'
+done
+curl -s -X POST http://$SHELLY/rpc -d '{"id":1,"method":"Virtual.Add","params":{"type":"number","id":204,
+ "config":{"name":"FBH heartbeat","min":0,"max":4294967295,"persisted":false,"default_value":0,
+ "meta":{"ui":{"view":"field","step":0.001}}}}}'
+curl -s -X POST http://$SHELLY/rpc -d '{"id":1,"method":"Virtual.Add","params":{"type":"boolean","id":205,
+ "config":{"name":"FBH fallback","meta":{"ui":{"view":"label"}}}}}'
+```
+
+A device holds at most 10 virtual components (firmware 2.2 counts a device-wide budget).
+
+### 2. Configuration
+
+Edit the `CFG` block at the top of `fbh_pwm.js`:
+
+```js
+channels: [
+  { sw: 0, duty: 200, input: 0, name: "Bath" },      // follows SW1 in fallback
+  { sw: 1, duty: 201, input: 1, name: "Kitchen" },
+  { sw: 2, duty: 202, input: null, name: "Bedroom" }, // fixed 35 % in fallback
+  { sw: 3, duty: "kvs:fbh_duty_3", input: null, name: "Hall" } // duty from KVS
+],
+heartbeat: 204,   // or "kvs:fbh_hb"
+mode_bool: 205,   // or null
+```
+
+Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `cycle_s` | 1200 | PWM period (thermal actuators need 2–4 min to open; 15–30 min cycles) |
+| `min_on_s` / `min_off_s` | 120 / 120 | shortest pulse / pause |
+| `duty_off_pct` / `duty_full_pct` | 5 / 95 | below = off, above = on, no switching |
+| `hb_timeout_s` | 600 | heartbeat age that starts the fallback |
+| `boot_grace_s` | 300 | after a start: stored duties until the first heartbeat |
+| `fallback_duty_pct` | 35 | duty of channels without input in fallback |
+| `tick_s` | 10 | timer interval |
+| `margin_s` / `hold_s` | 30 / 600 | `toggle_after` margin / steady-ON hold |
+| `kvs_match` | `fbh_*` | KVS keys read per tick when a source is `kvs:` (must match) |
+| `power_check`, `power_min_w`, `power_delay_s` | true, 0.5, 120 | actuator check |
+| `auto_config` | true | `initial_state: off` on used switches, detached mapped inputs, script enabled |
+| `watchdog_min` | 5 | installs a schedule `Script.Start` every N min (0 = none) |
+
+A missing or invalid duty source counts as `fallback_duty_pct`. KVS sources (`kvs:<key>`,
+no dots in the key) are read with one `KVS.GetMany` per tick; KVS values can be numbers
+or numeric strings. Home Assistant can write them with a `rest_command` calling
+`/rpc/KVS.Set?key=fbh_duty_3&value=40`.
+
+### 3. Upload
+
+```sh
+python shelly/upload_fbh.py 192.168.1.50 --components 4   # first time
+python shelly/upload_fbh.py 192.168.1.50                  # after editing CFG
+```
+
+The tool creates (or replaces the code of) the script `yaac_fbh_pwm`, enables it (runs on
+boot) and starts it. It needs HTTP access without password; switch authentication off
+during the setup or upload by hand with curl (`--digest -u admin:PASSWORD`):
+`Script.Create` (`{"name":"yaac_fbh_pwm"}`), `Script.PutCode` (`{"id":1,"code":"…",
+"append":false}`, then chunks of ≤ 1 KB with `"append":true`), `Script.SetConfig`
+(`{"id":1,"config":{"enable":true}}`), `Script.Start` (`{"id":1}`). The web UI
+(Scripts → Create script → paste → Save → Start, "Run on startup") works too.
+
+### 4. Watchdog
+
+With `watchdog_min` > 0 the script installs once a schedule that calls `Script.Start` for
+itself every 5 minutes (`timespec` `0 */5 * * * *`). A running script is not affected; a
+stopped one (crash, out of memory) is started again. Check with `Schedule.List`. To install
+it by hand:
+
+```sh
+curl -s -X POST http://$SHELLY/rpc -d '{"id":1,"method":"Schedule.Create","params":{"enable":true,
+ "timespec":"0 */5 * * * *","calls":[{"method":"Script.Start","params":{"id":1}}]}}'
+```
+
+A script that crashes the whole device is disabled by the firmware at the next boot; the
+schedule then cannot help, the outputs stay off (valves closed).
+
+Also: `initial_state: off` on every used switch (set by `auto_config`), automatic firmware
+updates off, pin a tested firmware.
+
+## Home Assistant and YAAC
+
+The Home Assistant Shelly integration (local, no cloud) shows the virtual components:
+
+| On the Shelly | In Home Assistant (example names) |
+| --- | --- |
+| `number:200`…`203` | `number.fbh_manifold_fbh_duty_1` … |
+| `number:204` | `number.fbh_manifold_fbh_heartbeat` |
+| `boolean:205` (label) | `binary_sensor.fbh_manifold_fbh_fallback` |
+| `Shelly.emitEvent` | event entity of the script with types `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok` |
+| script | `switch.fbh_manifold_script_yaac_fbh_pwm` (disabled by default) |
+
+Suggested YAAC plan per room:
+
+```
+IN_REAL room temperature ─┐
+IN_REAL setpoint ─────────┴─ PID (OUT_MIN 0, OUT_MAX 100, cycle_s 60, TI ~ 3600) ─ OUT_REAL number.…_fbh_duty_1
+                                                                                     (deadband 1)
+CLOCK (step_s 60) HOUR ─ OUT_REAL number.…_fbh_heartbeat
+```
+
+- One `CLOCK` → `OUT_REAL` heartbeat per Shelly. `HOUR` changes every minute, so the output
+  writes every minute; any change counts as a beat. When YAAC, the plan or Home Assistant
+  stops, the beats stop and the Shelly falls back after 10 minutes.
+- The duty is a plain number; the PWM, the minimum times and the staggering are on the
+  device, so the PID's `cycle_s` can be long (60 s) and `OUT_REAL` `deadband` 1 % keeps
+  writes rare.
+- Dev plans write only to `*.yaac_test_*` entities: test with test helpers first.
+
+Alarm when the fallback starts (Home Assistant automation):
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.fbh_manifold_fbh_fallback
+    to: "on"
+    for: "00:01:00"
+actions:
+  - action: notify.notify
+    data:
+      message: "Floor heating: Shelly runs on its own (no heartbeat from Home Assistant)."
+```
+
+`binary_sensor … unavailable` (Shelly offline) deserves an alarm too. For the actuator check
+trigger on the event entity with `event_type` `fbh_actuator_fault`. In YAAC: `IN_BOOL` on
+the binary sensor → `OUT_DATA` `notify.…` or the `ASK` block.
+
+## Tests
+
+```sh
+node --test shelly/test/fbh_pwm.test.mjs
+```
+
+`test/harness.mjs` loads the script into a Node VM with a mocked Shelly (timers, RPC with
+latency, switches with `toggle_after`, inputs, virtual numbers and booleans, KVS,
+schedules, simulated uptime). The tests cover duty 0/50/100 %, minimum on/off times, the
+5 %/95 % limits, staggering, `toggle_after` on every ON and the valve closing after the
+script stops, heartbeat loss with input following and fixed duty, recovery, start without
+heartbeat, KVS sources, the actuator check, outside changes, auto config and the watchdog
+schedule, one RPC in flight and one timer, and the mJS language subset (no arrow functions,
+`const`, template strings, classes, array helpers; functions defined before use; ASCII).
+CI runs them in the frontend job.
+
+## Check on a real device
+
+Not verified yet; please check on a bench device before a customer install:
+
+1. The script parses and runs on the target firmware (`Script.GetStatus`: `running`,
+   no `errors`, `mem_free`). Pin the firmware.
+2. `Switch.Set` with `toggle_after` on an output that is already on restarts the timer
+   with the new duration (status `timer_duration`), and `on:false` clears it.
+3. `Shelly.getComponentStatus("number", 204)` has `last_update_ts`, and it changes when
+   Home Assistant writes the same value again (the script also accepts a changed value).
+4. The schedule calling `Script.Start` for a running script does no harm; after
+   `Script.Stop` it starts the script within 5 minutes.
+5. `apower` of a 1–2 W actuator reads clearly above 0.5 W (Pro 4PM metering at low load);
+   adjust `power_min_w` / `power_delay_s`.
+6. Fallback inputs: in detached mode the input state follows the thermostat contact;
+   thermostat with 230 V output on `SW` inputs of the Pro 4PM.
+7. `KVS.GetMany` answer shape (`items` as list or object; both are handled).
+8. Home Assistant creates the event entity for `fbh_mode` and shows `boolean:205` as a
+   binary sensor; the HA number entity accepts the heartbeat values (step 0.001).
+9. What a running `toggle_after` does across a reboot (with `initial_state: off` the output
+   starts off anyway).
+10. Relay noise and cycles: ~3 switchings per hour per channel at 1200 s.
