@@ -33,6 +33,7 @@ from .engine import prices as pr
 from .engine.composite import TypeDef, interface
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
+from .engine.jumps import local_refs
 from .engine.manager import (
     ConflictError,
     Manager,
@@ -472,7 +473,8 @@ async def ws_replay(hass: HomeAssistant, conn: Any, msg: dict) -> None:
             conn.send_error(msg["id"], "invalid_format", "plan or plan_id required")
             return
         flat = mgr.expand(authored)  # block type instances run as their blocks
-        plan = flat.flat
+        # page references inside the plan run as wires (no reference routing in a replay)
+        plan = local_refs(flat.flat)
     except UnknownPlanError as err:
         conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         return
@@ -1097,7 +1099,8 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     except ValidationError as err:
         conn.send_message(_error(msg["id"], "invalid_plan", str(err), errors=err.errors))
         return
-    plan = flat.flat
+    # page references inside the plan run as wires (no reference routing in a simulation)
+    plan = local_refs(flat.flat)
     script = _scenario(plan, msg)
     if script is None:
         conn.send_error(msg["id"], "sim_failed", f"unknown scenario {msg['scenario']}")

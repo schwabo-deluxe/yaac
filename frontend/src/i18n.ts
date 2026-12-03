@@ -161,6 +161,14 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),
   ],
   [/^Python code blocks are disabled$/, () => t("Python code blocks are disabled")],
+  // jump marks (engine/jumps.py)
+  [/^block '(?<id>[^']+)': jump mark without a name$/, (g) => t("{id}: jump mark without a name", g)],
+  [/^jump mark '(?<name>[^']+)' has more than one source: (?<ids>.+)$/, (g) => t("jump mark {name} has more than one source: {ids}", g)],
+  [/^block '(?<id>[^']+)': jump mark '(?<name>[^']+)' has no source in this plan$/, (g) => t("{id}: jump mark {name} has no source in this plan", g)],
+  [
+    /^block '(?<id>[^']+)': jump mark '(?<name>[^']+)' is (?<a>\w+), its source is (?<b>\w+)$/,
+    (g) => t("{id}: jump mark {name} is {a}, its source is {b}", g),
+  ],
   [/^line (?<n>\d+): import is not allowed \(needs the import option\)$/, (g) => t("line {n}: import is not allowed (needs the import option)", g)],
   [
     /^line (?<n>\d+): import of '(?<module>[\w.]+)' is not allowed: network and processes only through the network blocks \((?<blocks>[^)]*)\)$/,

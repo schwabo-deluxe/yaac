@@ -5811,6 +5811,310 @@
   }
  },
  {
+  "type": "JUMP_IN_BOOL",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark in (binary)",
+  "desc": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+  "port_desc": {
+   "OUT": "Value of the jump mark",
+   "name": "Name of the jump mark"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Eingang (Binär)",
+    "desc": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+    "port_desc": {
+     "OUT": "Wert der Sprungmarke",
+     "name": "Name der Sprungmarke"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "BOOL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_IN_DATA",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark in (data)",
+  "desc": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+  "port_desc": {
+   "OUT": "Value of the jump mark",
+   "name": "Name of the jump mark"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Eingang (Daten)",
+    "desc": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+    "port_desc": {
+     "OUT": "Wert der Sprungmarke",
+     "name": "Name der Sprungmarke"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_IN_REAL",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark in (number)",
+  "desc": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+  "port_desc": {
+   "OUT": "Value of the jump mark",
+   "name": "Name of the jump mark"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Eingang (Zahl)",
+    "desc": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+    "port_desc": {
+     "OUT": "Wert der Sprungmarke",
+     "name": "Name der Sprungmarke"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "REAL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_IN_TEXT",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark in (text)",
+  "desc": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+  "port_desc": {
+   "OUT": "Value of the jump mark",
+   "name": "Name of the jump mark"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Eingang (Text)",
+    "desc": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+    "port_desc": {
+     "OUT": "Wert der Sprungmarke",
+     "name": "Name der Sprungmarke"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "TEXT"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_OUT_BOOL",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark out (binary)",
+  "desc": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+  "port_desc": {
+   "IN": "Value passed on",
+   "name": "Name of the jump mark, unique in the plan"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Ausgang (Binär)",
+    "desc": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+    "port_desc": {
+     "IN": "Weitergegebener Wert",
+     "name": "Name der Sprungmarke, im Plan eindeutig"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "BOOL"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_OUT_DATA",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark out (data)",
+  "desc": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+  "port_desc": {
+   "IN": "Value passed on",
+   "name": "Name of the jump mark, unique in the plan"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Ausgang (Daten)",
+    "desc": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+    "port_desc": {
+     "IN": "Weitergegebener Wert",
+     "name": "Name der Sprungmarke, im Plan eindeutig"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_OUT_REAL",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark out (number)",
+  "desc": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+  "port_desc": {
+   "IN": "Value passed on",
+   "name": "Name of the jump mark, unique in the plan"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Ausgang (Zahl)",
+    "desc": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+    "port_desc": {
+     "IN": "Weitergegebener Wert",
+     "name": "Name der Sprungmarke, im Plan eindeutig"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
+  "type": "JUMP_OUT_TEXT",
+  "category": "jump",
+  "symbol": "⚑",
+  "color": "#5c6bc0",
+  "retain": false,
+  "doc": "",
+  "title": "Jump mark out (text)",
+  "desc": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+  "port_desc": {
+   "IN": "Value passed on",
+   "name": "Name of the jump mark, unique in the plan"
+  },
+  "i18n": {
+   "de": {
+    "title": "Sprungmarke Ausgang (Text)",
+    "desc": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+    "port_desc": {
+     "IN": "Weitergegebener Wert",
+     "name": "Name der Sprungmarke, im Plan eindeutig"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "TEXT"
+  },
+  "outputs": {},
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "kind": "jump",
+    "desc": "jump mark name, unique in the plan"
+   }
+  }
+ },
+ {
   "type": "LIMIT",
   "category": "math",
   "symbol": "LIMIT",

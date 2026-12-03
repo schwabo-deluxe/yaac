@@ -24,9 +24,11 @@ from typing import Any
 
 from ..blocks.base import get_block_class
 from ..blocks.inout import _In, _Out
+from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn, RefOut
 from .graph import BlockSpec, Plan, ValidationError, WireSpec, migrate_blocks, validate
+from .jumps import link_jumps
 from .types import PortType
 
 #: type prefix of an instance block: ``USER:<type id>``
@@ -204,17 +206,18 @@ def _types(types: Mapping[str, TypeDef | Mapping[str, Any]]) -> dict[str, TypeDe
 def expand(plan: Plan, types: Mapping[str, TypeDef | Mapping[str, Any]]) -> Expansion:
     """Expand every instance of ``plan``; raises ValidationError for broken instances.
 
-    A plan without instances is returned as it is (``flat is plan``).
+    Jump marks are wired afterwards (``engine/jumps.py``, raises for broken marks too).
+    A plan without instances and jump marks is returned as it is (``flat is plan``).
     """
     if not any(is_instance(b) for b in plan.blocks):
-        return Expansion(plan)
+        return Expansion(link_jumps(plan))
     defs = _types(types)
     errors: list[str] = []
     used: dict[str, TypeDef] = {}
     blocks, wires, ports = _flatten(plan.blocks, plan.wires, defs, [], errors, used)
     if errors:
         raise ValidationError(errors)
-    return Expansion(replace(plan, blocks=blocks, wires=wires), ports, used)
+    return Expansion(link_jumps(replace(plan, blocks=blocks, wires=wires)), ports, used)
 
 
 def _flatten(
@@ -324,7 +327,9 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
             errors.append(f"connection names used twice: {', '.join(dupes)}")
     for b in t.blocks:
         cls = get_block_class(b.type)
-        if cls is not None and issubclass(cls, _In | _Out | RefIn | RefOut | NetBlock):
+        if cls is not None and issubclass(
+            cls, _In | _Out | RefIn | RefOut | JumpIn | JumpOut | NetBlock
+        ):
             errors.append(
                 f"block {b.id!r}: {b.type} is not allowed in a block type "
                 "(entities, references and the network go through its connections)"

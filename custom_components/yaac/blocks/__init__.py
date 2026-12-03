@@ -20,6 +20,7 @@ from . import (  # noqa: F401
     energy_thermal_plan,
     facade,
     inout,
+    jumps,
     logic,
     math,
     math_adv,

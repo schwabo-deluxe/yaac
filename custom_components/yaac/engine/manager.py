@@ -16,6 +16,7 @@ from typing import Any, Protocol
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
+from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
@@ -1831,7 +1832,8 @@ class Manager:
             old.get("expose") != raw.get("expose")
             or rt is None
             or block is None
-            or (params_changed and isinstance(block, _Out | _In | NetBlock))
+            # a jump mark's name is a wire: a new name rewires the plan
+            or (params_changed and isinstance(block, _Out | _In | NetBlock | JumpIn | JumpOut))
         ):
             return self.save(data, rev, kind="tune"), False
         plan = Plan.from_dict(migrate(data))

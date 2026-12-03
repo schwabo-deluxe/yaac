@@ -114,6 +114,7 @@ Do not write `rev` (save counter, set by YAAC).
 ### 7. Sheets, page references, message channels
 
 - **Sheets** are pages of one plan: list them in `plan.sheets` and set `block.sheet`. A plan runs as one unit; sheets are only structure. `"enabled": false` on a sheet switches it off: it is stopped like a stopped plan (its blocks do not run, nothing is sent, its values and `REF_OUT_*` are invalid elsewhere). Leave it out for a normal sheet.
+- **Jump marks** carry a value across sheets **inside one plan** and behave exactly like a wire: `JUMP_OUT_<T>` (`T` = REAL/BOOL/TEXT/DATA) takes its `IN` under `params.name`, every `JUMP_IN_<T>` of the same plan with that name delivers it at `OUT`. They are resolved into wires when the plan is loaded: same computation, TEXT/DATA keep their value (no message semantics), the loop check sees them (a loop through a mark needs a `~` delay on one of its wires), simulation and backtest run them. Exactly one `JUMP_OUT` per name in a plan (other plans may reuse the name); a `JUMP_IN` without source, a second source, an empty name or a type mismatch (`JUMP_IN_REAL` may take a BOOL source) is a save error. Not allowed inside block types. **Prefer jump marks over `REF_*` for values that stay inside one plan**; use page references only between plans.
 - **Page references** carry a value across sheets and plans: `REF_OUT_REAL`/`REF_OUT_BOOL` publishes its `IN` under `params.name`; every `REF_IN_REAL`/`REF_IN_BOOL` with the same name receives it. A name may have **one** `REF_OUT` across all plans (saving fails otherwise). Without a running source the input is invalid. `name` must not be empty. A BOOL reference delivers every change, so a one-computation pulse (e.g. from `R_TRIG`) reaches any receiver, also one in cycle mode.
 - **Message channels** (`REF_OUT_TEXT`/`REF_OUT_DATA` → `REF_IN_TEXT`/`REF_IN_DATA`): any number of senders may share a name (same type). Only changes are sent – not the value at plan start, not invalid values; one sender sends the same message twice in a row once; a receiver is invalid until the first message. Receiver params `mode`, `gap_s` (busy time in s after each delivered message, default 0, used by pipeline, first and last_pending), `max_queue` (default 20, 1–1000): `mode` decides what a receiver does with messages that arrive at the same time (several senders in one computation) or while it is still busy: `latest` (default) – only the newest counts, of several at once only the last arrives; `fifo` – every message in arrival order, each in a computation of its own; `pipeline` – like fifo, the next one only `gap_s` seconds after the previous one; `first` – the first message, the others within `gap_s` are dropped; `last_pending` – while busy (`gap_s`) only the newest waiting message is kept and delivered when free. At most `max_queue` messages wait (default 20); when full the oldest is dropped and the block shows an error until the queue is empty again. Every delivered message is an event: the blocks wired to `OUT` run again even when it equals the one before. Waiting messages are dropped when the plan stops or the sheet is switched off; nothing arrives while it is stopped or off.
 
@@ -358,6 +359,7 @@ The panel reports these when importing (first two) or saving:
 | `line 2: import of 'socket' is not allowed: network and processes only through the network blocks (…)` | Python blocks must not use the network: output the message as DATA and wire it to `NET_HTTP`, `NET_UDP`, `NET_MQTT`, `NET_WS` or `NET_TCP`. |
 | `w: webhook id already used by w2` / `… already used in plan 'P'` | Leave `webhook_id` empty so a new one is made, or pick another; every `NET_WEBHOOK` needs its own id. |
 | `block 'u': port: 1024..65535`, `webhook_id: 16–128 letters, …`, `bind: …` (`NET_*_IN`) | Fix the parameter as the message says (port, `allow` networks, `methods`, `decode`, limits). |
+| `jump mark 'x' has no source in this plan` / `… has more than one source: a, b` / `jump mark without a name` / `… is BOOL, its source is REAL` | Every `JUMP_IN` needs exactly one `JUMP_OUT` with the same name and a compatible type in the same plan; set `name`. |
 | `Python code blocks are disabled: …` | Shown when enabling: the user turns on "Allow Python code blocks" (or replace the `PY` block). |
 
 ### 14. Final checklist
@@ -369,7 +371,7 @@ The panel reports these when importing (first two) or saving:
 - [ ] Variadic blocks have `n_inputs` large enough for the wired ports.
 - [ ] Constants have the port's type (BOOL as `true`/`false`) and sit on the inputs, not in wired `CONST*` blocks feeding a single input.
 - [ ] Entity ids come from the user; outputs write to `*yaac_test_*` helpers while testing; `OUT_REAL` has `deadband`/`min_interval_s`.
-- [ ] Ref names set; a REAL/BOOL `REF_OUT` name is unique.
+- [ ] Ref names set; a REAL/BOOL `REF_OUT` name is unique. Every `JUMP_IN` has exactly one `JUMP_OUT` of that name in the plan.
 - [ ] Layout left → right, `x` multiples of 20, `y` ≡ 10 mod 20, ≈ 220 px between columns, one `NOTE` explaining the plan.
 - [ ] PY ports and the inputs of `AND`/`ADD`-type blocks are in the top-to-bottom order of their sources; no two wires between the same columns cross.
 - [ ] Comments in the user's language.
@@ -411,6 +413,19 @@ Generated from the block registry (`custom_components/yaac/blocks`). Inputs show
 | `REF_OUT_DATA` | `IN` DATA | – | `name`="" | Message channel out (data): Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers. |
 | `REF_OUT_REAL` | `IN` REAL | – | `name`="" | Page reference out (number): Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing. |
 | `REF_OUT_TEXT` | `IN` TEXT | – | `name`="" | Message channel out (text): Sends IN as a message to every message channel input with the same name, on any sheet and in any plan. Several outputs may share a name (e.g. one notification channel for all plans). Only changes are sent: not the value at the plan start and not an invalid value. The same message twice in a row is sent once; an output wired directly to a message channel input forwards every message that input delivers. |
+
+### Jump marks
+
+| Type | Inputs | Outputs | Params (default) | Meaning |
+| --- | --- | --- | --- | --- |
+| `JUMP_IN_BOOL` | – | `OUT` BOOL | `name`="" | Jump mark in (binary): Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references. |
+| `JUMP_IN_DATA` | – | `OUT` DATA | `name`="" | Jump mark in (data): as `JUMP_IN_BOOL`, for DATA. |
+| `JUMP_IN_REAL` | – | `OUT` REAL | `name`="" | Jump mark in (number): as `JUMP_IN_BOOL`, for REAL (a BOOL source is widened to 0/1). |
+| `JUMP_IN_TEXT` | – | `OUT` TEXT | `name`="" | Jump mark in (text): as `JUMP_IN_BOOL`, for TEXT. |
+| `JUMP_OUT_BOOL` | `IN` BOOL | – | `name`="" | Jump mark out (binary): Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error. |
+| `JUMP_OUT_DATA` | `IN` DATA | – | `name`="" | Jump mark out (data): as `JUMP_OUT_BOOL`, for DATA. |
+| `JUMP_OUT_REAL` | `IN` REAL | – | `name`="" | Jump mark out (number): as `JUMP_OUT_BOOL`, for REAL. |
+| `JUMP_OUT_TEXT` | `IN` TEXT | – | `name`="" | Jump mark out (text): as `JUMP_OUT_BOOL`, for TEXT. |
 
 ### Logic
 

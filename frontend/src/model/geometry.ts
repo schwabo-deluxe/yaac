@@ -139,7 +139,7 @@ export function blockSize(entry: CatalogEntry | undefined, params: Record<string
   if (entry.box) return { w: entry.box.w, h: entry.box.h };
   if (entry.type === NOTE) return noteSize(params, text);
   if (entry.type === FRAME) return frameSize(params);
-  if (entry.category === "ref") return { w: 6 * GRID, h: 2 * ROW };
+  if (entry.category === "ref" || entry.category === "jump") return { w: 6 * GRID, h: 2 * ROW };
   const ins = inputsOf(entry, params);
   const rows = Math.max(Object.keys(ins).length, Object.keys(entry.outputs).length, 1);
   const len = (p: string) => portLabel(entry, p).length;
@@ -214,7 +214,7 @@ export function ports(b: BlockData, entry: CatalogEntry | undefined): PortPos[] 
   const { w } = blockSize(entry, b.params);
   if (entry.box) return entry.box.ports.map((p) => ({ ...p, x: b.x + p.x, y: b.y + p.y }));
   const out: PortPos[] = [];
-  if (entry.category === "ref") {
+  if (entry.category === "ref" || entry.category === "jump") {
     const y = b.y + ROW;
     for (const name of Object.keys(entry.inputs)) out.push({ name, x: b.x, y, dir: "in" });
     for (const name of Object.keys(entry.outputs)) out.push({ name, x: b.x + w, y, dir: "out" });

@@ -361,8 +361,8 @@ export class YaacBlockDialog extends YaacDialogBase {
         <option value="false" ?selected=${v === "false"}>${t("0 (off)")}</option>
         <option value="true" ?selected=${v === "true"}>${t("1 (on)")}</option></select>`;
     }
-    if (this.entry.category === "ref" && f.key === "name") {
-      return html`<yaac-combo placeholder=${t("e.g. setpoint_living")} .value=${String(v)} .options=${this.refNames} @change=${combo}></yaac-combo>`;
+    if ((this.entry.category === "ref" || this.entry.category === "jump") && f.key === "name") {
+      return html`<yaac-combo placeholder=${this.entry.category === "jump" ? t("e.g. sun_shading") : t("e.g. setpoint_living")} .value=${String(v)} .options=${this.refNames} @change=${combo}></yaac-combo>`;
     }
     if (f.kind === "text" && f.meta.suggest?.length) {
       return html`<yaac-combo .value=${String(v)} .options=${f.meta.suggest} @change=${combo}></yaac-combo>`;

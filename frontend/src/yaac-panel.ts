@@ -33,6 +33,7 @@ import "./widgets/yaac-trend";
 import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refMenu, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefMenuEntry, type RefRename } from "./model/sheets";
+import { isJump, jumpMenu, jumpNames } from "./model/jumps";
 import { snippetFrom, snippetId } from "./model/clipboard";
 import { duplicatePlan, exportFileName, exportPlan, importedTypes, importPlan, renameTypes, sameTypeBody, uniqueId } from "./model/plans";
 import { entryText, planLog, unseenCount, worstLevel, type LogEntry, type PlanLogHit } from "./model/halog";
@@ -818,7 +819,8 @@ export class YaacPanel extends LitElement {
    * several senders or targets a menu at the click position lists them all. */
   private async jumpRef(id: string, x?: number, y?: number): Promise<void> {
     const ed = this.editor;
-    const entries = ed ? refMenu(ed.refs, ed.model.plan, id) : [];
+    const blk = ed?.model.block(id);
+    const entries = !ed ? [] : blk && isJump(blk.type) ? jumpMenu(ed.model.plan, id, ed.sheet) : refMenu(ed.refs, ed.model.plan, id);
     if (!ed || !entries.length) return this.notify(t("No counterpart for this reference"), "error");
     if (entries.length > 1) {
       // stays on screen on a phone (about 260 px wide, 32 px per item); updated() clamps exactly
@@ -1898,7 +1900,7 @@ export class YaacPanel extends LitElement {
       }
       for (const port of Object.keys(entry.outputs)) liveOutputs[port] = this.live.value(b.id, port);
     }
-    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
+    return html`<yaac-block-dialog .block=${b} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
@@ -2484,9 +2486,12 @@ export class YaacPanel extends LitElement {
       }}>+</button>`}
       ${editable && ed.selection.size && ed.sheets.length > 1
         ? html`<select title=${t("Move selection to another sheet")} @change=${(e: Event) => {
-            const t = (e.target as HTMLSelectElement).value;
+            const to = (e.target as HTMLSelectElement).value;
             (e.target as HTMLSelectElement).value = "";
-            const err = t && ed.moveSelectionToSheet(t);
+            const n = to ? ed.crossingCount(to) : 0;
+            // wires that would connect sheets: offer jump marks (same behaviour as the wires)
+            if (n && !confirm(t("{n} wire(s) would connect sheets. Replace them with jump marks?", { n }))) return;
+            const err = to && ed.moveSelectionToSheet(to, n > 0);
             if (err) this.notify(err, "error");
             this.requestUpdate();
           }}>

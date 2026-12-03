@@ -3,6 +3,7 @@
 import { defineOnce } from "../define";
 import { serverText, t } from "../i18n";
 import { refLinks } from "../model/sheets";
+import { hotJumps, isJump, jumpLinks, jumpToWires, wiresToJumps } from "../model/jumps";
 import { css, html, LitElement, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
@@ -99,6 +100,8 @@ export class YaacCanvas extends LitElement {
   @state() private constEdit: { id: string; port: string; text: string; error: boolean } | null = null;
   /** Ticks every second while timers run online (countdown). */
   @state() private timerTick = 0;
+  /** Jump mark under the pointer: its counterparts are highlighted. */
+  @state() private hoverJump = "";
   private tickHandle: number | undefined;
 
   static styles = css`
@@ -648,21 +651,46 @@ export class YaacCanvas extends LitElement {
     this.classList.remove("panning");
     ed.cancelGesture();
     ed.disarm();
-    let tg = pr.target;
+    if (this.openMenu(pr.target, pr.start)) navigator.vibrate?.(15);
+  }
+
+  /** Context menu for a target at a local point; ``ready`` Infinity waits for the finger to lift. */
+  private openMenu(target: Target, at: Pt, ready = Infinity): boolean {
+    const ed = this.editor;
+    if (!ed) return false;
+    let tg = target;
     if (tg.kind === "const" || tg.kind === "inputs" || tg.kind === "refjump" || tg.kind === "frameresize") tg = { kind: "block", id: tg.id };
+    const jump = tg.kind === "block" && isJump(ed.model.block(tg.id)?.type ?? "");
     const mt =
-      tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id) }
+      tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id), jump }
       : tg.kind === "wire" ? { kind: "wire" as const }
       : tg.kind === "port" ? { kind: "port" as const, dir: tg.dir, bool: tg.dir === "out" || portType(ed.model, ...this.real(tg), "in") === "BOOL" }
       : tg.kind === "canvas" ? { kind: "canvas" as const } : null;
-    if (!mt) return;
-    navigator.vibrate?.(15);
+    if (!mt) return false;
     const items = canvasMenu(mt, ed.selection.size, !!this.memo);
-    const x = Math.max(8, Math.min(pr.start.x, this.clientWidth - 216));
-    const y = Math.max(8, Math.min(pr.start.y, this.clientHeight - items.length * 42 - 16));
+    const x = Math.max(8, Math.min(at.x, this.clientWidth - 216));
+    const y = Math.max(8, Math.min(at.y, this.clientHeight - items.length * 42 - 16));
     // the finger is still on the screen: the click its lift may cause must not pick the item under it
-    this.menu = { x, y, target: tg, items, ready: Infinity };
+    this.menu = { x, y, target: tg, items, ready };
+    return true;
   }
+
+  /** Right click (mouse): the same menu as a long press, for wires and blocks. */
+  private onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!this.editor || this.live || this.locked || (e as PointerEvent).pointerType === "touch") return;
+    const tg = this.targetOf(e);
+    if (tg.kind === "canvas") return;
+    this.openMenu(tg, this.local(e), 0);
+  };
+
+  /** Pointer over a block: remember a jump mark so its counterparts light up. */
+  private onBlockOver = (e: PointerEvent) => {
+    const tg = this.targetOf(e);
+    const id = tg.kind === "block" || tg.kind === "port" || tg.kind === "refjump" ? tg.id : "";
+    const hit = id && isJump(this.editor?.model.block(id)?.type ?? "") ? id : "";
+    if (hit !== this.hoverJump) this.hoverJump = hit;
+  };
 
   private real(tg: Extract<Target, { kind: "port" }>): [string, string] {
     const r = this.editor!.realPort(tg.id, tg.port, tg.dir);
@@ -671,6 +699,7 @@ export class YaacCanvas extends LitElement {
 
   private menuAction(a: CanvasAction, tg: Target): void {
     const ed = this.editor;
+    const at = { x: this.menu?.x ?? 20, y: this.menu?.y ?? 20 };
     this.menu = null;
     if (!ed) return;
     const own = () => {
@@ -689,6 +718,11 @@ export class YaacCanvas extends LitElement {
       own();
       ed.deleteSelection();
     } else if (a === "deleteWire" && tg.kind === "wire") ed.deleteWire(tg.key);
+    else if (a === "toJump" && tg.kind === "wire") ed.wireToJump(tg.key);
+    else if (a === "toWire" && tg.kind === "block") {
+      const err = ed.jumpToWire(tg.id);
+      if (err) this.tip = { x: at.x, y: at.y, text: err };
+    }
     else if (a === "negate" && tg.kind === "port") ed.toggleNegation(...this.real(tg));
     else if (a === "next" && tg.kind === "port") ed.offerPort(...this.real(tg));
     else if (a === "paste") this.pasteClip();
@@ -1325,13 +1359,15 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
     const layout = ed.layout();
     const preview = ed.wirePreview;
     const wired = new Set(ed.wires.map((w) => `${w.to[0]}.${w.to[1]}`));
-    const links = refLinks(ed.refs, ed.model.plan);
+    const links = new Map<string, { label: string; ok: boolean; hot?: boolean }>(refLinks(ed.refs, ed.model.plan));
+    const hot = hotJumps(ed.model.plan, [...ed.selection.list(), this.hoverJump]);
+    for (const [id, l] of jumpLinks(ed.model.plan)) links.set(id, { label: l.label, ok: l.ok, hot: hot.has(id) });
     const open = (b: BlockData) =>
       ed.view.stand.has(b.id) ? new Set<string>() : new Set(Object.keys(inputsOf(entryOf(ed.model.catalog, b), b.params)).filter((p) => !wired.has(`${b.id}.${p}`) && !this.fed.has(`${b.id}.${p}`)));
     return html`
       <svg class="canvas" @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
            @pointercancel=${this.onPointerUp} @wheel=${this.onWheel} @dragover=${this.onDragOver} @drop=${this.onDrop}
-           @contextmenu=${(e: Event) => e.preventDefault()}>
+           @contextmenu=${this.onContextMenu}>
         <defs>
           <pattern id="grid" width=${g} height=${g} patternUnits="userSpaceOnUse"
                    x=${((v.x % g) + g) % g} y=${((v.y % g) + g) % g}>
@@ -1359,8 +1395,8 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             ${guard([layout, wsel, sel, this.live, this.liveVersion], () => this.renderWires(layout))}
           </g>
           ${this.live ? "" : this.renderBusGrip()}
-          <g class="blocks">
-            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs], () =>
+          <g class="blocks" @pointerover=${this.onBlockOver}>
+            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs, this.hoverJump], () =>
               repeat(
                 ed.shownBlocks.filter((b) => b.type !== FRAME),
                 (b) => b.id,

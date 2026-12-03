@@ -9,6 +9,7 @@ import type { Glyph } from "../model/glyphs";
 import { bundleClass, isBundle } from "../model/bundle";
 import { constantBoxes, isActionOutput, missingEntity } from "../model/params";
 import type { BlockData, CatalogEntry } from "../model/types";
+import { jumpHue } from "../model/jumps";
 import { constantChannels, contrastText, mixSpec, RGBWW, rgbPart, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
 
 const R = 8;
@@ -205,6 +206,48 @@ ${t("Double-click: rename · click target: jump")}</title>
     </g>`;
 }
 
+/**
+ * Jump mark: a flag (pointed tag) with the name inside, coloured by its name so the ends of one
+ * mark match. Source: tag pointing right, wire enters left; target: notched tag, wire leaves right.
+ * ``link.hot`` marks a counterpart of the hovered/selected mark.
+ */
+function renderJump(b: BlockData, entry: CatalogEntry, selected: boolean, link?: { label: string; ok: boolean; hot?: boolean }): SVGTemplateResult {
+  const { w, h } = blockSize(entry, b.params);
+  const out = Object.keys(entry.inputs).length > 0;
+  const y = h / 2;
+  const name = String(b.params.name ?? "").trim();
+  const color = name ? `hsl(${jumpHue(name)} 55% 45%)` : entry.color;
+  const x0 = 8;
+  const x1 = w - 8;
+  const t2 = 9; // half height of the tag
+  const tag = out
+    ? `M${x0} ${y - t2} H${x1 - 8} L${x1} ${y} L${x1 - 8} ${y + t2} H${x0} Z`
+    : `M${x0} ${y - t2} H${x1} V${y + t2} H${x0} L${x0 + 8} ${y} Z`;
+  const line = out ? `M0 ${y} H${x0}` : `M${x1} ${y} H${w}`;
+  const [port, type] = Object.entries(out ? entry.inputs : entry.outputs)[0];
+  const px = out ? 0 : w;
+  const shown = name.length > 9 ? `${name.slice(0, 8)}…` : name || "?";
+  return svg`
+    <g class="block ref jump ${selected ? "selected" : ""} ${link?.hot ? "hot" : ""}" data-id=${b.id} transform="translate(${b.x} ${b.y})">
+      <title>${entry.title} (${b.type}) – ${b.id}: ${name || "?"}
+${entry.desc}
+${t("Double-click: rename · click target: jump")}</title>
+      ${selected || link?.hot ? svg`<rect class="halo" x="-4" y="2" width=${w + 8} height=${h - 4} rx="6"></rect>` : ""}
+      <rect class="ref-hit" x="0" y="4" width=${w} height=${h - 8} fill="transparent"></rect>
+      <path class="ref-line" d=${line} style="stroke:${color}"></path>
+      <path class="body ref-body jump-body" d=${tag} style="stroke:${color};fill:${color}"></path>
+      <text class="jump-name" x=${(x0 + x1) / 2 + (out ? -3 : 3)} y=${y + 4} style="text-anchor:middle;fill:#fff;font-size:10px">${shown}</text>
+      ${link
+        ? svg`<g class="ref-jump ${link.ok ? "" : "bad"}" data-refjump="1"><text x=${out ? 0 : w} y=${y + 22} style="text-anchor:${out ? "start" : "end"}">${link.label}</text></g>`
+        : ""}
+      <g class="port ${out ? "in" : "out"} ${type}" data-port=${port} data-dir=${out ? "in" : "out"}>
+        <title>${port} (${type})</title>
+        <circle class="hit" cx=${px} cy=${y} r="8"></circle>
+        <circle class="dot" cx=${px} cy=${y} r=${PORT_R}></circle>
+      </g>
+    </g>`;
+}
+
 /** Pin of a port: a dot, a rounded square for a bundle (shape cue besides the colour). */
 function pinDot(cx: number, cy: number, bundle: boolean): SVGTemplateResult {
   const s = PORT_R * 1.8;
@@ -218,11 +261,12 @@ export function renderBlock(
   entry: CatalogEntry | undefined,
   selected: boolean,
   open: Set<string> = new Set(),
-  link?: { label: string; ok: boolean },
+  link?: { label: string; ok: boolean; hot?: boolean },
 ): SVGTemplateResult {
   if (b.type === NOTE) return renderNote(b, selected);
   if (b.type === FRAME) return renderFrame(b, selected);
   if (entry?.category === "ref") return renderRef(b, entry, selected, link);
+  if (entry?.category === "jump") return renderJump(b, entry, selected, link);
   if (entry?.box?.collapsed) return renderArea(b, entry, selected);
   const { w, h } = blockSize(entry, b.params);
   const color = entry?.color ?? "#9e9e9e";

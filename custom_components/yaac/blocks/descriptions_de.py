@@ -141,6 +141,46 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "name": "Name des Verweises, planübergreifend eindeutig",
         },
     },
+    "JUMP_OUT_REAL": {
+        "title": "Sprungmarke Ausgang (Zahl)",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
+    },
+    "JUMP_IN_REAL": {
+        "title": "Sprungmarke Eingang (Zahl)",
+        "text": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+        "ports": {"OUT": "Wert der Sprungmarke", "name": "Name der Sprungmarke"},
+    },
+    "JUMP_OUT_BOOL": {
+        "title": "Sprungmarke Ausgang (Binär)",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
+    },
+    "JUMP_IN_BOOL": {
+        "title": "Sprungmarke Eingang (Binär)",
+        "text": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+        "ports": {"OUT": "Wert der Sprungmarke", "name": "Name der Sprungmarke"},
+    },
+    "JUMP_OUT_TEXT": {
+        "title": "Sprungmarke Ausgang (Text)",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
+    },
+    "JUMP_IN_TEXT": {
+        "title": "Sprungmarke Eingang (Text)",
+        "text": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+        "ports": {"OUT": "Wert der Sprungmarke", "name": "Name der Sprungmarke"},
+    },
+    "JUMP_OUT_DATA": {
+        "title": "Sprungmarke Ausgang (Daten)",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
+    },
+    "JUMP_IN_DATA": {
+        "title": "Sprungmarke Eingang (Daten)",
+        "text": "Liefert den Wert des Sprungmarken-Ausgangs mit gleichem Namen in diesem Plan, als wäre er direkt verdrahtet (dieselbe Rechnung, Text und Daten behalten ihren Wert). Ein Sprungmarken-Eingang ohne Quelle im Plan ist ein Fehler. Für Werte zwischen Plänen Seitenverweise verwenden.",
+        "ports": {"OUT": "Wert der Sprungmarke", "name": "Name der Sprungmarke"},
+    },
     "REF_OUT_BOOL": {
         "title": "Seitenverweis Ausgang (Binär)",
         "text": "Stellt IN unter einem Namen bereit. Jeder Seitenverweis-Eingang mit gleichem Namen erhält den Wert, auf jedem Blatt und in jedem Plan. Ein unverbundenes IN stellt nichts bereit.",

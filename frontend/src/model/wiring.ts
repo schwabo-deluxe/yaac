@@ -6,6 +6,7 @@ import { sameWire, type Command, type PlanModel } from "./plan-model";
 import type { PortType, WireData } from "./types";
 import { entryOf } from "./code-block";
 import { isBundle } from "./bundle";
+import { jumpEdges } from "./jumps";
 
 export type PortDir = "in" | "out";
 
@@ -55,6 +56,8 @@ export function createsCycle(m: PlanModel, src: string, dst: string, ignore?: Wi
     if (w.delay || (ignore && sameWire(w, ignore))) continue;
     (next.get(w.from[0]) ?? next.set(w.from[0], []).get(w.from[0])!).push(w.to[0]);
   }
+  // a jump mark is a wire too (JUMP_OUT -> each JUMP_IN of its name)
+  for (const [a, b] of jumpEdges(m.plan)) (next.get(a) ?? next.set(a, []).get(a)!).push(b);
   const seen = new Set<string>();
   const stack = [dst];
   while (stack.length) {

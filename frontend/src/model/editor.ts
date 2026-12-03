@@ -31,6 +31,7 @@ import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type Pl
 import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
+import { jumpToWires, wiresToJumps } from "./jumps";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetOn, sheetsOf, withSheetOn, type RefRename } from "./sheets";
 import type { BlockData, CatalogEntry, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
 import {
@@ -622,14 +623,23 @@ export class Editor {
   }
 
   /** Move the selected blocks to another sheet; refuses when wires would cross sheets. */
-  moveSelectionToSheet(target: string): string | null {
+  /** Wires that would connect sheets if the selection moved to ``target``. */
+  crossingCount(target: string): number {
+    return crossingWires(this.model.plan, new Set(this.selection.list()), target).length;
+  }
+
+  /** Move the selection to another sheet; ``jumps``: wires that would cross sheets become jump marks (one undo step). */
+  moveSelectionToSheet(target: string, jumps = false): string | null {
     const ids = new Set(this.selection.list());
     if (!ids.size || target === this.sheet) return null;
     const cross = crossingWires(this.model.plan, ids, target);
-    if (cross.length)
+    if (cross.length && !jumps)
       return t("{n} wire(s) would connect sheets: replace them with page references first or move the other blocks too", { n: cross.length });
     this.pinSheets();
-    this.history.run(new MoveToSheet([...ids], target));
+    const p = this.model.plan;
+    const conv = wiresToJumps(this.model, cross, (id) => (ids.has(id) ? target : sheetOf(p, this.model.block(id)!)));
+    const move = new MoveToSheet([...ids], target);
+    this.history.run(conv ? new Batch([conv, move], t("Move to other sheet")) : move);
     this.setSheet(target);
     this.selection.set([...ids]);
     this.emit();
@@ -1208,6 +1218,27 @@ export class Editor {
     if (this.selection.size) cmds.push(new RemoveBlocks(this.selection.list()));
     this.history.run(cmds.length === 1 ? cmds[0] : new Batch(cmds, t("Delete")));
     this.wireSelection.clear();
+  }
+
+  /** Replace a wire (and, for a selected wire, every selected wire) by a jump mark pair; one undo step. */
+  wireToJump(key: string): void {
+    const keys = this.wireSelection.ids.has(key) ? this.wireSelection.ids : new Set([key]);
+    const p = this.model.plan;
+    const ws = p.wires.filter((w) => keys.has(wireKey(w)));
+    const sheets = !!p.sheets?.length;
+    const cmd = wiresToJumps(this.model, ws, (id) => (sheets ? sheetOf(p, this.model.block(id)!) : undefined));
+    if (!cmd) return;
+    this.history.run(cmd);
+    this.wireSelection.clear();
+  }
+
+  /** Replace a jump mark by wires again (targets on the sheet of the source). Returns an error text. */
+  jumpToWire(id: string): string | null {
+    const cmd = jumpToWires(this.model, id);
+    if (typeof cmd === "string") return cmd;
+    this.history.run(cmd);
+    this.selection.clear();
+    return null;
   }
 
   /** Delete one wire (double-click on a line), undoable. */

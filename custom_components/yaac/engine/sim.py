@@ -41,6 +41,7 @@ from .clock import FakeClock
 from .composite import Expansion
 from .graph import Plan
 from .io import OutputGate, write_service, written_attribute
+from .jumps import local_refs
 from .runtime import EngineError, Runtime
 from .scenarios import KINDS
 from .signals import Signal, plan_signals
@@ -238,6 +239,8 @@ class SimSession:
             raise ValueError("replay span is limited to 31 days")
         if isinstance(plan, dict):
             plan = Plan.from_dict(plan)
+        # page references inside the plan: no routing here, wired like jump marks
+        plan = local_refs(plan)
         self.clock = FakeClock(t0)
         self.result = ReplayResult(t0, t1)
         #: hand-set values in order: ``{"t", "kind", "key", "value"}`` (re-runnable as a batch)

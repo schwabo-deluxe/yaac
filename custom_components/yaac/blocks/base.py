@@ -29,6 +29,7 @@ CATEGORY_COLORS: dict[str, str] = {
     "control": "#f44336",
     "note": "#e6c34a",
     "ref": "#3f51b5",
+    "jump": "#5c6bc0",
     "code": "#455a64",
     "random": "#8bc34a",
     "net": "#009688",
@@ -99,6 +100,9 @@ class Block:
     #: VALID output of an input block with ``stale_min``; ``outputs`` lists them all
     optional_outputs: ClassVar[dict[str, str]] = {}
     input_defaults: ClassVar[dict[str, Value]] = {}
+    #: ports the engine wires itself (jump marks): left out of the catalog, the editor
+    #: neither shows nor wires them
+    hidden_ports: ClassVar[tuple[str, ...]] = ()
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
@@ -253,7 +257,10 @@ class Block:
 
     @classmethod
     def catalog(cls) -> dict[str, Any]:
-        names = [*cls.inputs, *cls.outputs, *cls.params]
+        hidden = set(cls.hidden_ports)
+        ins = {k: v for k, v in cls.inputs.items() if k not in hidden}
+        outs = {k: v for k, v in cls.outputs.items() if k not in hidden}
+        names = [*ins, *outs, *cls.params]
         meta = {n: {**COMMON_META.get(n, {}), **cls.meta.get(n, {})} for n in names}
         title, text, port_desc = describe(cls.type_name, names)
         return {
@@ -278,8 +285,8 @@ class Block:
                 for lang in LANGUAGES
                 if lang != "en"
             },
-            "inputs": {k: v.value for k, v in cls.inputs.items()},
-            "outputs": {k: v.value for k, v in cls.outputs.items()},
+            "inputs": {k: v.value for k, v in ins.items()},
+            "outputs": {k: v.value for k, v in outs.items()},
             "params": dict(cls.params),
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},

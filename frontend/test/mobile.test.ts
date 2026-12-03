@@ -129,7 +129,7 @@ describe("touch gestures", () => {
     expect(canvasMenu({ kind: "canvas" }, 0, false)[0].disabled).toBe(true);
     expect(acts(canvasMenu({ kind: "port", dir: "out", bool: true }, 0, false))).toEqual(["next"]);
     expect(canvasMenu({ kind: "port", dir: "in", bool: false }, 0, false)[0].disabled).toBe(true);
-    expect(acts(canvasMenu({ kind: "wire" }, 0, false))).toEqual(["deleteWire"]);
+    expect(acts(canvasMenu({ kind: "wire" }, 0, false))).toEqual(["toJump", "deleteWire"]);
   });
 
   it("has German texts for every menu label", () => {

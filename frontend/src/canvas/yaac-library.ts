@@ -28,6 +28,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   convert: "Conversion",
   random: "Random",
   code: "Code",
+  ref: "Page references",
+  jump: "Jump marks",
 };
 
 export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, CatalogEntry[]][] {

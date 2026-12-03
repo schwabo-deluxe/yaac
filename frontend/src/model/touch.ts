@@ -113,7 +113,7 @@ export class DoubleTap {
 
 export type CanvasAction =
   | "edit" | "toggleSelect" | "copy" | "duplicate" | "delete" | "deleteWire" | "negate" | "next"
-  | "paste" | "selectAll" | "marquee" | "arrange" | "fit";
+  | "paste" | "selectAll" | "marquee" | "arrange" | "fit" | "toJump" | "toWire";
 
 export interface CanvasMenuItem {
   action: CanvasAction;
@@ -124,7 +124,7 @@ export interface CanvasMenuItem {
 }
 
 export type MenuTarget =
-  | { kind: "block"; selected: boolean }
+  | { kind: "block"; selected: boolean; jump?: boolean }
   | { kind: "wire" }
   | { kind: "port"; dir: "in" | "out"; bool: boolean }
   | { kind: "canvas" };
@@ -142,11 +142,15 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
         { action: "toggleSelect", label: target.selected ? "Remove from selection" : "Add to selection" },
         { action: "copy", label: many ? "Copy selection" : "Copy" },
         { action: "duplicate", label: many ? "Duplicate selection" : "Duplicate" },
+        ...(target.jump ? [{ action: "toWire" as const, label: "Wire jump mark again" }] : []),
         { action: "delete", label: many ? "Delete selection" : "Delete", danger: true },
       ];
     }
     case "wire":
-      return [{ action: "deleteWire", label: "Delete wire", danger: true }];
+      return [
+        { action: "toJump", label: "Replace with jump mark" },
+        { action: "deleteWire", label: "Delete wire", danger: true },
+      ];
     case "port":
       return target.dir === "out"
         ? [{ action: "next", label: "Add next block…" }]
@@ -166,4 +170,5 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
 export const CANVAS_MENU_LABELS = [
   "Properties…", "Remove from selection", "Add to selection", "Copy selection", "Copy", "Duplicate selection", "Duplicate",
   "Delete selection", "Delete", "Delete wire", "Add next block…", "Negate input", "Paste", "Select all", "Select area", "Arrange", "Fit",
+  "Wire jump mark again", "Replace with jump mark",
 ];

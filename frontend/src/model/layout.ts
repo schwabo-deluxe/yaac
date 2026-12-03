@@ -117,7 +117,7 @@ const FOLD_VGAP = 26;
 
 /** Inputs that steer a block rather than carry its main signal. */
 const CONTROL = new Set(["K", "G", "EN", "RESET", "RST", "R", "R1", "PT", "MIN", "MAX"]);
-const SINK_TYPES = /^(OUT_|REF_OUT_|AREA_OUT_)/;
+const SINK_TYPES = /^(OUT_|REF_OUT_|AREA_OUT_|JUMP_OUT_)/;
 
 /**
  * Signal-flow layout like a hand-drawn FBD sheet: the chain into each output runs straight on one lane

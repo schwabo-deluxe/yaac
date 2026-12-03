@@ -185,7 +185,7 @@ const CONST_CHARS = 16;
  * block takes up on the sheet: Arrange keeps other blocks and their texts clear of them.
  */
 export function constantBoxes(b: BlockData, entry: CatalogEntry | undefined, open: ReadonlySet<string>): ConstantBox[] {
-  if (!entry || entry.box || entry.category === "ref" || b.type === NOTE || b.type === FRAME) return [];
+  if (!entry || entry.box || entry.category === "ref" || entry.category === "jump" || b.type === NOTE || b.type === FRAME) return [];
   const out: ConstantBox[] = [];
   Object.entries(inputsOf(entry, b.params)).forEach(([name, type], i) => {
     if (!open.has(name)) return;

@@ -141,6 +141,46 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "name": "Name of the reference, unique across plans",
         },
     },
+    "JUMP_OUT_REAL": {
+        "title": "Jump mark out (number)",
+        "text": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+        "ports": {"IN": "Value passed on", "name": "Name of the jump mark, unique in the plan"},
+    },
+    "JUMP_IN_REAL": {
+        "title": "Jump mark in (number)",
+        "text": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+        "ports": {"OUT": "Value of the jump mark", "name": "Name of the jump mark"},
+    },
+    "JUMP_OUT_BOOL": {
+        "title": "Jump mark out (binary)",
+        "text": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+        "ports": {"IN": "Value passed on", "name": "Name of the jump mark, unique in the plan"},
+    },
+    "JUMP_IN_BOOL": {
+        "title": "Jump mark in (binary)",
+        "text": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+        "ports": {"OUT": "Value of the jump mark", "name": "Name of the jump mark"},
+    },
+    "JUMP_OUT_TEXT": {
+        "title": "Jump mark out (text)",
+        "text": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+        "ports": {"IN": "Value passed on", "name": "Name of the jump mark, unique in the plan"},
+    },
+    "JUMP_IN_TEXT": {
+        "title": "Jump mark in (text)",
+        "text": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+        "ports": {"OUT": "Value of the jump mark", "name": "Name of the jump mark"},
+    },
+    "JUMP_OUT_DATA": {
+        "title": "Jump mark out (data)",
+        "text": "Takes IN under a name inside this plan. Every jump mark input of this plan with the same name delivers it, on any sheet. It behaves exactly like a wire: the value arrives in the same computation, text and data keep their value, and a loop through jump marks needs a delay marker like any loop. The name is unique in the plan (other plans may use it too); a second source with the same name is an error.",
+        "ports": {"IN": "Value passed on", "name": "Name of the jump mark, unique in the plan"},
+    },
+    "JUMP_IN_DATA": {
+        "title": "Jump mark in (data)",
+        "text": "Delivers the value of the jump mark output with the same name in this plan, as if it were wired directly (same computation, text and data keep their value). A jump mark input without a source in the plan is an error. For values between plans use page references.",
+        "ports": {"OUT": "Value of the jump mark", "name": "Name of the jump mark"},
+    },
     "REF_OUT_BOOL": {
         "title": "Page reference out (binary)",
         "text": "Publishes IN under a name. Every page reference input with the same name receives the value, on any sheet and in any plan. An unwired IN publishes nothing.",
