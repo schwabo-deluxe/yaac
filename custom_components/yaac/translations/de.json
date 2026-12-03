@@ -53,14 +53,16 @@
           "remote_customer": "Kunden-ID",
           "remote_token": "Token",
           "remote_secret": "Signaturschlüssel",
-          "remote_interval": "Heartbeat-Intervall"
+          "remote_interval": "Heartbeat-Intervall",
+          "remote_update_check": "Update-Prüfung und Plan-Sicherung"
         },
         "data_description": {
           "remote_url": "HTTPS-Adresse, an die die Berichte gesendet werden (http:// wird abgelehnt).",
           "remote_customer": "Kennzeichnet diese Installation beim Collector; wird in jedem Bericht mitgesendet.",
           "remote_token": "Wird als Bearer-Token im Authorization-Header gesendet.",
           "remote_secret": "Signiert jeden Bericht (HMAC-SHA256); mindestens 16 Zeichen. Er wird nie gesendet.",
-          "remote_interval": "Minuten zwischen zwei Heartbeats (5 bis 1440)."
+          "remote_interval": "Minuten zwischen zwei Heartbeats (5 bis 1440).",
+          "remote_update_check": "Meldet im Fernstatus-Bericht die installierte und die neueste Version jedes anstehenden Updates und schreibt eine Plan-Sicherung (alle Pläne, Bausteintypen und der Versionsverlauf) in den Ordner yaac_backups, sobald ein neues Update ansteht."
         }
       }
     },
@@ -74,6 +76,20 @@
     "reload": {
       "name": "Neu laden",
       "description": "Alle Pläne neu aus dem Speicher laden."
+    },
+    "backup_plans": {
+      "name": "Pläne sichern",
+      "description": "Schreibt alle Pläne, Bausteintypen, Snippets und den Versionsverlauf in eine Datei mit Zeitstempel im Ordner yaac_backups des Konfigurationsverzeichnisses (vor einem Update)."
+    },
+    "restore_plans": {
+      "name": "Pläne wiederherstellen",
+      "description": "Ersetzt alle Pläne, Bausteintypen, Snippets und den Versionsverlauf durch eine Plan-Sicherung aus dem Ordner yaac_backups. Der aktuelle Stand wird vorher gesichert; YAAC wird neu geladen.",
+      "fields": {
+        "file": {
+          "name": "Datei",
+          "description": "Dateiname der Sicherung in yaac_backups, z. B. yaac-plans-20261203-100000-manual-0.21.0.json."
+        }
+      }
     }
   },
   "exceptions": {
@@ -85,6 +101,15 @@
     },
     "hand_failed": {
       "message": "Der Handbetrieb von {block}.{port} in Plan {plan} konnte nicht geändert werden: {error}"
+    },
+    "backup_failed": {
+      "message": "Die Plan-Sicherung konnte nicht geschrieben werden: {error}"
+    },
+    "backup_not_found": {
+      "message": "Im Ordner yaac_backups gibt es keine Plan-Sicherung {file}."
+    },
+    "backup_invalid": {
+      "message": "{file} ist keine Plan-Sicherung, die wiederhergestellt werden kann: {error}"
     }
   },
   "selector": {

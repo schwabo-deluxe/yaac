@@ -31,12 +31,14 @@ from .const import (
     CONF_REMOTE_INTERVAL,
     CONF_REMOTE_SECRET,
     CONF_REMOTE_TOKEN,
+    CONF_REMOTE_UPDATES,
     CONF_REMOTE_URL,
     DEFAULT_REMOTE_INTERVAL,
     REMOTE_INTERVAL_RANGE,
 )
-from .engine import status
+from .engine import status, update
 from .engine.clock import Clock
+from .plan_backup import update_entities
 
 if TYPE_CHECKING:
     from .data import YaacData
@@ -85,7 +87,22 @@ def remote_config(options: Mapping[str, Any]) -> dict[str, Any] | None:
         "token": token,
         "secret": secret,
         "interval": minutes * 60.0,
+        "update_check": bool(options.get(CONF_REMOTE_UPDATES, False)),
     }
+
+
+def addons_list(hass: HomeAssistant) -> list[dict[str, Any]] | None:
+    """Installed Supervisor add-ons (slug, name, state), None without the Supervisor."""
+    if "hassio" not in hass.config.components:
+        return None
+    try:
+        from homeassistant.components import hassio
+
+        getter = getattr(hassio, "get_addons_list", None) or getattr(hassio, "get_apps_list", None)
+        return None if getter is None else list(getter(hass))
+    except Exception:  # noqa: BLE001 - not ready or another HA version: unknown
+        _LOGGER.debug("remote status: add-on list not readable", exc_info=True)
+        return None
 
 
 class RemoteStatus:
@@ -339,6 +356,11 @@ class RemoteStatus:
             events=events,
             backup_age_s=await self._backup_age(),
             uptime_s=time.monotonic() - self.started,
-            tailscale_connected=None,
+            tailscale_connected=update.tailscale_state(addons_list(self.hass)),
+            update_details=(
+                update.update_details(update_entities(self.hass))
+                if config.get("update_check")
+                else None
+            ),
         )
         return report, last_seq

@@ -53,14 +53,16 @@
           "remote_customer": "Customer ID",
           "remote_token": "Token",
           "remote_secret": "Signing secret",
-          "remote_interval": "Heartbeat interval"
+          "remote_interval": "Heartbeat interval",
+          "remote_update_check": "Update check and plan backup"
         },
         "data_description": {
           "remote_url": "HTTPS address the reports are posted to (http:// is rejected).",
           "remote_customer": "Identifies this installation at the collector; sent in every report.",
           "remote_token": "Sent as a bearer token in the Authorization header.",
           "remote_secret": "Signs every report (HMAC-SHA256); at least 16 characters. It is never sent.",
-          "remote_interval": "Minutes between two heartbeats (5 to 1440)."
+          "remote_interval": "Minutes between two heartbeats (5 to 1440).",
+          "remote_update_check": "Reports the installed and the latest version of every pending update in the remote status report and writes a plan backup (all plans, block types and the revision history) to the folder yaac_backups as soon as a new update is pending."
         }
       }
     },
@@ -74,6 +76,20 @@
     "reload": {
       "name": "Reload",
       "description": "Reload all plans from storage."
+    },
+    "backup_plans": {
+      "name": "Back up plans",
+      "description": "Write all plans, block types, snippets and the revision history into a timestamped file in the folder yaac_backups of the configuration directory (before an update)."
+    },
+    "restore_plans": {
+      "name": "Restore plans",
+      "description": "Replace all plans, block types, snippets and the revision history with a plan backup from the folder yaac_backups. The current state is backed up first; YAAC is reloaded.",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "File name of the backup in yaac_backups, e.g. yaac-plans-20261203-100000-manual-0.21.0.json."
+        }
+      }
     }
   },
   "exceptions": {
@@ -85,6 +101,15 @@
     },
     "hand_failed": {
       "message": "The manual mode of {block}.{port} in plan {plan} could not be changed: {error}"
+    },
+    "backup_failed": {
+      "message": "The plan backup could not be written: {error}"
+    },
+    "backup_not_found": {
+      "message": "There is no plan backup {file} in the folder yaac_backups."
+    },
+    "backup_invalid": {
+      "message": "{file} is not a plan backup that can be restored: {error}"
     }
   },
   "selector": {

@@ -46,6 +46,9 @@ CONF_REMOTE_CUSTOMER = "remote_customer"
 CONF_REMOTE_TOKEN = "remote_token"
 CONF_REMOTE_SECRET = "remote_secret"
 CONF_REMOTE_INTERVAL = "remote_interval"
+#: update check: versions of pending updates in the report, plan backup on a new
+#: pending update (default off)
+CONF_REMOTE_UPDATES = "remote_update_check"
 DEFAULT_REMOTE_INTERVAL = 15
 REMOTE_INTERVAL_RANGE = (5, 1440)
 #: options with secrets (redacted in diagnostics)

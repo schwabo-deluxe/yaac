@@ -35,6 +35,7 @@ from .const import (
     CONF_REMOTE_INTERVAL,
     CONF_REMOTE_SECRET,
     CONF_REMOTE_TOKEN,
+    CONF_REMOTE_UPDATES,
     CONF_REMOTE_URL,
     DEFAULT_LOG_ENTRIES,
     DEFAULT_LOG_MB,
@@ -55,6 +56,7 @@ REMOTE_FIELDS = (
     CONF_REMOTE_TOKEN,
     CONF_REMOTE_SECRET,
     CONF_REMOTE_INTERVAL,
+    CONF_REMOTE_UPDATES,
 )
 #: shortest signing secret
 MIN_SECRET = 16
@@ -198,6 +200,9 @@ class YaacOptionsFlow(OptionsFlow):
                     ),
                     vol.Coerce(int),
                 ),
+                vol.Required(
+                    CONF_REMOTE_UPDATES, default=values.get(CONF_REMOTE_UPDATES, False)
+                ): bool,
             }
         )
         return self.async_show_form(step_id="remote", data_schema=schema, errors=errors)

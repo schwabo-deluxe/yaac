@@ -1,1 +1,9 @@
 reload:
+backup_plans:
+restore_plans:
+  fields:
+    file:
+      required: true
+      example: yaac-plans-20261203-100000-manual-0.21.0.json
+      selector:
+        text:

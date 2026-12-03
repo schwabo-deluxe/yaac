@@ -30,6 +30,7 @@ This page is also the field list for the data processing agreement (AVV annex).
 | Token | sent as `Authorization: Bearer <token>` |
 | Signing secret | at least 16 characters, signs every report (HMAC-SHA256) |
 | Heartbeat interval | minutes between two heartbeats, default 15 (5 to 1440) |
+| Update check and plan backup | default off: pending updates are reported with installed and latest version (`updates.pending`) and YAAC backs up the plans when a new update is pending (see [Updates and plan backup](update-flow.md)) |
 
 Token and signing secret are redacted in the diagnostics download.
 
@@ -73,6 +74,7 @@ Any 2xx answer counts as delivered.
 | `versions.ha` | string | Home Assistant core version |
 | `updates.count` | int | number of `update` entities in state `on` (pending updates) |
 | `updates.entities` | list of strings | their entity IDs (at most 50, sorted) — names only, no versions |
+| `updates.pending[]` | list | only with the option "Update check and plan backup": per pending update `entity`, `title` (at most 100 characters), `installed` and `latest` version (at most 40 characters each) |
 | `plans_summary` | object | number of plans per status: `running`, `fallback`, `error`, `stopped` |
 | `plans[].id` | string | plan ID |
 | `plans[].name` | string | plan name as set by the user |
@@ -92,7 +94,7 @@ Any 2xx answer counts as delivered.
 | `events.complete` | bool | false when the event log dropped entries since the last report (counts are then a lower bound) |
 | `backup.newest_age_s` | int or null | age in seconds of the newest Home Assistant backup (backup integration; null without it or without backups) |
 | `uptime_s` | int | seconds since YAAC was set up (Home Assistant start or YAAC reload) |
-| `tailscale_connected` | bool or null | reserved for the Tailscale option; null for now |
+| `tailscale_connected` | bool or null | Tailscale add-on state from the Supervisor: true = started, false = installed but not started, null = no Supervisor (Container/Core install) or no Tailscale add-on |
 
 Error texts can contain entity IDs or block IDs of the plan (for example "entity
 sensor.x not found"), never entity values.

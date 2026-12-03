@@ -30,6 +30,12 @@
   "services": {
     "reload": {
       "service": "mdi:reload"
+    },
+    "backup_plans": {
+      "service": "mdi:content-save-all"
+    },
+    "restore_plans": {
+      "service": "mdi:backup-restore"
     }
   }
 }

@@ -130,8 +130,15 @@ def build_report(
     backup_age_s: float | None,
     uptime_s: float,
     tailscale_connected: bool | None = None,
+    update_details: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """The report dict; ``now`` is epoch seconds, ``reason`` ``heartbeat`` or ``error``."""
+    """The report dict; ``now`` is epoch seconds, ``reason`` ``heartbeat`` or ``error``.
+
+    ``update_details`` (option "update check", ``update.update_details``): the pending
+    updates with installed and latest version in ``updates.pending``; None leaves it out."""
+    updates_part = _ids(updates)
+    if update_details is not None:
+        updates_part["pending"] = [dict(d) for d in update_details][:MAX_IDS]
     plan_list = sorted(plans, key=lambda p: p.id)
     summary = dict.fromkeys(PLAN_STATES, 0)
     for p in plan_list:
@@ -143,7 +150,7 @@ def build_report(
         "reason": reason,
         "interval_s": int(interval_s),
         "versions": {"yaac": yaac_version, "ha": ha_version},
-        "updates": _ids(updates),
+        "updates": updates_part,
         "plans_summary": summary,
         "plans": [
             {

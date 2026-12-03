@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .events import EventStore
     from .ha_io import HassIO
     from .history import HistoryStore
+    from .plan_backup import UpdateBackup
     from .remote_status import RemoteStatus
 
 
@@ -39,6 +40,8 @@ class YaacData:
     issues: set[str] = field(default_factory=set)
     #: remote status reporter (maintenance option)
     remote: RemoteStatus | None = None
+    #: automatic plan backup on a new pending update (maintenance option)
+    update_backup: UpdateBackup | None = None
 
 
 type YaacConfigEntry = ConfigEntry[YaacData]

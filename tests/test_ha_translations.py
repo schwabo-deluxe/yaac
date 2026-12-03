@@ -112,10 +112,15 @@ def test_issues_selector_and_options_have_texts() -> None:
     remote = strings["options"]["step"]["remote"]
     fields = set(re.findall(r'CONF_REMOTE_\w+ = "(remote_\w+)"', code["const"]))
     assert set(remote["data"]) == set(remote["data_description"]) == fields
-    assert len(fields) == 5
+    assert len(fields) == 6
     flow_errors = set(re.findall(r'\] = "(\w+)"', code["config_flow"]))
     assert flow_errors == set(strings["options"]["error"]) == {"url_https", "empty", "secret_short"}
     sensor = strings["entity"]["sensor"]["remote_status"]
     assert set(sensor["state"]) == {"disabled", "pending", "ok", "error"}
     assert '"disabled", "pending", "ok", "error"' in code["sensor"]
     assert set(_load("icons.json")["services"]) == set(strings["services"])
+    assert set(strings["services"]) == {"reload", "backup_plans", "restore_plans"}
+    services = (BASE / "services.yaml").read_text(encoding="utf-8")
+    for name in strings["services"]:
+        assert f"{name}:" in services, name
+    assert set(strings["services"]["restore_plans"]["fields"]) == {"file"}
