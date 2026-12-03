@@ -1,8 +1,7 @@
-"""Update flow (maintenance): versions, pending updates, Tailscale state. No homeassistant imports.
+"""Update check: versions, pending updates, Tailscale state. No homeassistant imports.
 
-Used by the remote status (installation side, option "update check and plan backup") and by
-``scripts/update_check.py`` (offline with a status report or against an HA
-instance). Versions are compared numerically part by part (``0.9.0`` < ``0.10.0``,
+Used by the remote status (option "update check and plan backup") and by tools that read
+its reports. Versions are compared numerically part by part (``0.9.0`` < ``0.10.0``,
 ``2026.11.1`` < ``2026.12.0``); a pre-release (``2026.12.0b1``) sorts before its release.
 """
 

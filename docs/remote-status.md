@@ -2,14 +2,15 @@
 
 The integration option **Remote status** (off by default) sends a small health report of the
 installation to a collector, for example one run by whoever maintains the installation, so
-problems show up there before anybody notices them at home.
+problems show up there before anybody notices them at home. The receiving side is not part
+of YAAC; any HTTPS endpoint that checks the signature described below can receive the reports.
 
 It is part of the integration, not a plan, so it keeps working when plans are broken. Sending
 never blocks the plans and never raises an error into Home Assistant; the result of the last
 attempt is shown on the diagnostic sensor **Remote status** (`disabled`, `pending`, `ok`,
 `error`; attributes `last_ok`, `last_error`, `last_attempt`, `last_reason`).
 
-This page is also the field list for the data processing agreement (AVV annex).
+This page is also the complete field list of what leaves the installation (e.g. for a data processing agreement).
 
 ## What is never sent
 
