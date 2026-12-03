@@ -2131,6 +2131,8 @@ const Va = (s, t, e) => {
   FORECAST: { axes: !0, main: "M3 11C6 6 9 6 12 9S18 12 23 6", thin: "M12 1V15M3 8.5H23" },
   PT1: { axes: !0, main: "M3 14C6 6 10 4 23 3.5" },
   PID: { axes: !0, main: "M3 14C5 2 8 1.5 10.5 5.5S15 7 23 5.5", thin: "M3 5.5H23" },
+  // time-proportional output: pulse train with a fixed period (7) and growing on-time
+  PWM: { main: "M1 13H2V3H4V13H9V3H13V13H16V3H22V13H23" },
   HYST: { axes: !0, main: "M3 12H15V4H22M22 4H10V12", thin: "M13.6 9.2 15 7.4l1.4 1.8M8.6 6.8 10 8.6l1.4-1.8" },
   SCALE: { axes: !0, main: "M4 12.5 21 3.5", thin: "M4 12.5V15M21 3.5V15M2 12.5H4M2 3.5H21" },
   LIMIT: { axes: !0, main: "M3 12H8L15 4H23", thin: "M3 4H23M3 12H23" },
