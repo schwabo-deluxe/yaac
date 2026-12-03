@@ -21,7 +21,8 @@
           "event_log_entries": "Ereignisprotokoll: maximale Einträge",
           "event_log_mb": "Ereignisprotokoll: maximale Größe (MB)",
           "allow_code": "Python-Code-Bausteine erlauben",
-          "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)"
+          "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)",
+          "remote_status": "Fernstatus (Wartung)"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
@@ -30,7 +31,8 @@
           "event_log_entries": "Die ältesten Einträge werden gelöscht, wenn das Ereignisprotokoll mehr Einträge enthält (100 bis 50.000). Änderungen gelten sofort, die Pläne laufen weiter.",
           "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert.",
           "allow_code": "Pläne mit Python-Code-Bausteinen (PY) starten nur, wenn dies an ist. Aus: solche Pläne lassen sich weiter bearbeiten und speichern. Der Code läuft in Home Assistant; die Grenzen (Zeit, Schleifendurchläufe, kein import) verhindern Versehen, sind aber keine Sandbox.",
-          "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite."
+          "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite.",
+          "remote_status": "Sendet einen Zustandsbericht an deinen Wartungsdienstleister: einen Heartbeat in jedem Intervall und sofort einen zusätzlichen Bericht bei einem neuen Fehler. Nur Zustandsdaten (Versionen, Planstatus und Fehler, Reparaturmeldungen, nicht verfügbare Entitäten der Pläne, Ereigniszahlen, Backup-Alter, Laufzeit), keine Zustände oder Werte von Entitäten und keine Anwesenheitsdaten. Die Einstellungen folgen auf der nächsten Seite."
         }
       },
       "imports": {
@@ -42,7 +44,30 @@
         "data_description": {
           "confirm": "Nicht angehakt: die übrigen Optionen werden gespeichert und Importe bleiben aus."
         }
+      },
+      "remote": {
+        "title": "Fernstatus",
+        "description": "Wohin der Zustandsbericht geht. URL, Kunden-ID, Token und Signaturschlüssel bekommst du von deinem Wartungsdienstleister. Nur HTTPS ist erlaubt.",
+        "data": {
+          "remote_url": "Collector-URL",
+          "remote_customer": "Kunden-ID",
+          "remote_token": "Token",
+          "remote_secret": "Signaturschlüssel",
+          "remote_interval": "Heartbeat-Intervall"
+        },
+        "data_description": {
+          "remote_url": "HTTPS-Adresse, an die die Berichte gesendet werden (http:// wird abgelehnt).",
+          "remote_customer": "Kennzeichnet diese Installation beim Collector; wird in jedem Bericht mitgesendet.",
+          "remote_token": "Wird als Bearer-Token im Authorization-Header gesendet.",
+          "remote_secret": "Signiert jeden Bericht (HMAC-SHA256); mindestens 16 Zeichen. Er wird nie gesendet.",
+          "remote_interval": "Minuten zwischen zwei Heartbeats (5 bis 1440)."
+        }
       }
+    },
+    "error": {
+      "url_https": "Gib eine https://-URL mit Hostnamen ein; einfaches http ist nicht erlaubt.",
+      "empty": "Dieses Feld darf nicht leer sein.",
+      "secret_short": "Der Signaturschlüssel braucht mindestens 16 Zeichen."
     }
   },
   "services": {
@@ -75,6 +100,29 @@
     "sensor": {
       "load": {
         "name": "Rechenlast"
+      },
+      "remote_status": {
+        "name": "Fernstatus",
+        "state": {
+          "disabled": "Deaktiviert",
+          "pending": "Wartet auf den ersten Bericht",
+          "ok": "OK",
+          "error": "Fehler"
+        },
+        "state_attributes": {
+          "last_ok": {
+            "name": "Letzter erfolgreicher Bericht"
+          },
+          "last_error": {
+            "name": "Letzter Fehler"
+          },
+          "last_attempt": {
+            "name": "Letzter Versuch"
+          },
+          "last_reason": {
+            "name": "Grund des letzten Berichts"
+          }
+        }
       }
     },
     "switch": {

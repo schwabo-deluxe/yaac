@@ -1,5 +1,6 @@
 """Config flow (single step) and options (dev write guard, device grouping, diagnostics,
-event log limits, Python code blocks; turning on imports needs a confirmation step)."""
+event log limits, Python code blocks, remote status; turning on imports needs a confirmation
+step, the remote status settings have their own step)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,9 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -26,14 +30,34 @@ from .const import (
     CONF_EXPOSE_DEVICE,
     CONF_LOG_ENTRIES,
     CONF_LOG_MB,
+    CONF_REMOTE,
+    CONF_REMOTE_CUSTOMER,
+    CONF_REMOTE_INTERVAL,
+    CONF_REMOTE_SECRET,
+    CONF_REMOTE_TOKEN,
+    CONF_REMOTE_URL,
     DEFAULT_LOG_ENTRIES,
     DEFAULT_LOG_MB,
+    DEFAULT_REMOTE_INTERVAL,
     DOMAIN,
     EXPOSE_DEVICE_MODES,
     EXPOSE_DEVICE_NONE,
     LOG_ENTRIES_RANGE,
     LOG_MB_RANGE,
+    REMOTE_INTERVAL_RANGE,
 )
+from .remote_status import https_url
+
+#: the remote status settings (kept when the option is turned off)
+REMOTE_FIELDS = (
+    CONF_REMOTE_URL,
+    CONF_REMOTE_CUSTOMER,
+    CONF_REMOTE_TOKEN,
+    CONF_REMOTE_SECRET,
+    CONF_REMOTE_INTERVAL,
+)
+#: shortest signing secret
+MIN_SECRET = 16
 
 
 class YaacConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -63,7 +87,7 @@ class YaacOptionsFlow(OptionsFlow):
             ):
                 self._pending = user_input  # newly turned on: ask for the confirmation first
                 return await self.async_step_imports()
-            return self.async_create_entry(data=user_input)
+            return await self._next(user_input)
         options = self.config_entry.options
         schema = vol.Schema(
             {
@@ -107,9 +131,76 @@ class YaacOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_ALLOW_IMPORTS, default=options.get(CONF_ALLOW_IMPORTS, False)
                 ): bool,
+                vol.Required(CONF_REMOTE, default=options.get(CONF_REMOTE, False)): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def _next(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Remote status on: its settings next; else save (earlier settings are kept)."""
+        self._pending = data
+        if data.get(CONF_REMOTE):
+            return await self.async_step_remote()
+        return self._save({})
+
+    def _save(self, remote: dict[str, Any]) -> ConfigFlowResult:
+        old = self.config_entry.options
+        kept = {k: old[k] for k in REMOTE_FIELDS if k in old}
+        return self.async_create_entry(data={**kept, **self._pending, **remote})
+
+    async def async_step_remote(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Collector URL (https only), customer id, token, signing secret and interval."""
+        errors: dict[str, str] = {}
+        values: dict[str, Any] = {
+            k: self.config_entry.options[k] for k in REMOTE_FIELDS if k in self.config_entry.options
+        }
+        if user_input is not None:
+            values = {**values, **user_input}
+            values[CONF_REMOTE_URL] = str(values.get(CONF_REMOTE_URL, "")).strip()
+            values[CONF_REMOTE_CUSTOMER] = str(values.get(CONF_REMOTE_CUSTOMER, "")).strip()
+            if not https_url(values[CONF_REMOTE_URL]):
+                errors[CONF_REMOTE_URL] = "url_https"
+            if not values[CONF_REMOTE_CUSTOMER]:
+                errors[CONF_REMOTE_CUSTOMER] = "empty"
+            if not str(values.get(CONF_REMOTE_TOKEN, "")):
+                errors[CONF_REMOTE_TOKEN] = "empty"
+            if len(str(values.get(CONF_REMOTE_SECRET, ""))) < MIN_SECRET:
+                errors[CONF_REMOTE_SECRET] = "secret_short"
+            if not errors:
+                return self._save({k: values[k] for k in REMOTE_FIELDS if k in values})
+        password = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_REMOTE_URL, default=values.get(CONF_REMOTE_URL, "")
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                vol.Required(
+                    CONF_REMOTE_CUSTOMER, default=values.get(CONF_REMOTE_CUSTOMER, "")
+                ): str,
+                vol.Required(CONF_REMOTE_TOKEN, default=values.get(CONF_REMOTE_TOKEN, "")): (
+                    password
+                ),
+                vol.Required(
+                    CONF_REMOTE_SECRET, default=values.get(CONF_REMOTE_SECRET, "")
+                ): password,
+                vol.Required(
+                    CONF_REMOTE_INTERVAL,
+                    default=values.get(CONF_REMOTE_INTERVAL, DEFAULT_REMOTE_INTERVAL),
+                ): vol.All(
+                    NumberSelector(
+                        NumberSelectorConfig(
+                            min=REMOTE_INTERVAL_RANGE[0],
+                            max=REMOTE_INTERVAL_RANGE[1],
+                            step=1,
+                            unit_of_measurement="min",
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Coerce(int),
+                ),
+            }
+        )
+        return self.async_show_form(step_id="remote", data_schema=schema, errors=errors)
 
     async def async_step_imports(
         self, user_input: dict[str, Any] | None = None
@@ -118,7 +209,7 @@ class YaacOptionsFlow(OptionsFlow):
         Not confirmed: the other options are saved and imports stay off."""
         if user_input is not None:
             confirmed = bool(user_input.get(CONF_CONFIRM))
-            return self.async_create_entry(data={**self._pending, CONF_ALLOW_IMPORTS: confirmed})
+            return await self._next({**self._pending, CONF_ALLOW_IMPORTS: confirmed})
         return self.async_show_form(
             step_id="imports",
             data_schema=vol.Schema({vol.Required(CONF_CONFIRM, default=False): bool}),

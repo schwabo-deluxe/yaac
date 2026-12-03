@@ -21,7 +21,8 @@
           "event_log_entries": "Event log: maximum entries",
           "event_log_mb": "Event log: maximum size (MB)",
           "allow_code": "Allow Python code blocks",
-          "allow_imports": "Allow imports in Python blocks (advanced)"
+          "allow_imports": "Allow imports in Python blocks (advanced)",
+          "remote_status": "Remote status (maintenance)"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
@@ -30,7 +31,8 @@
           "event_log_entries": "The oldest entries are dropped when the event log holds more entries than this (100 to 50,000). Changes apply at once, the plans keep running.",
           "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected.",
           "allow_code": "Plans with Python code blocks (PY) only start when this is on. Off: such plans can still be edited and saved. The code runs inside Home Assistant; the limits (time, loop iterations, no import) prevent accidents but are no sandbox.",
-          "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page."
+          "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page.",
+          "remote_status": "Sends a health report to your maintenance provider: a heartbeat every interval and an extra report at once on a new error. Only health data (versions, plan states and errors, repair issues, unavailable entities used by plans, event counts, backup age, uptime), no entity states or values and no presence data. The settings follow on the next page."
         }
       },
       "imports": {
@@ -42,7 +44,30 @@
         "data_description": {
           "confirm": "Not ticked: the other options are saved and imports stay off."
         }
+      },
+      "remote": {
+        "title": "Remote status",
+        "description": "Where the health report goes. URL, customer ID, token and signing secret come from your maintenance provider. Only HTTPS is accepted.",
+        "data": {
+          "remote_url": "Collector URL",
+          "remote_customer": "Customer ID",
+          "remote_token": "Token",
+          "remote_secret": "Signing secret",
+          "remote_interval": "Heartbeat interval"
+        },
+        "data_description": {
+          "remote_url": "HTTPS address the reports are posted to (http:// is rejected).",
+          "remote_customer": "Identifies this installation at the collector; sent in every report.",
+          "remote_token": "Sent as a bearer token in the Authorization header.",
+          "remote_secret": "Signs every report (HMAC-SHA256); at least 16 characters. It is never sent.",
+          "remote_interval": "Minutes between two heartbeats (5 to 1440)."
+        }
       }
+    },
+    "error": {
+      "url_https": "Enter an https:// URL with a host name; plain http is not allowed.",
+      "empty": "This field must not be empty.",
+      "secret_short": "The signing secret needs at least 16 characters."
     }
   },
   "services": {
@@ -75,6 +100,29 @@
     "sensor": {
       "load": {
         "name": "Compute load"
+      },
+      "remote_status": {
+        "name": "Remote status",
+        "state": {
+          "disabled": "Disabled",
+          "pending": "Waiting for the first report",
+          "ok": "OK",
+          "error": "Error"
+        },
+        "state_attributes": {
+          "last_ok": {
+            "name": "Last successful report"
+          },
+          "last_error": {
+            "name": "Last error"
+          },
+          "last_attempt": {
+            "name": "Last attempt"
+          },
+          "last_reason": {
+            "name": "Reason of the last report"
+          }
+        }
       }
     },
     "switch": {

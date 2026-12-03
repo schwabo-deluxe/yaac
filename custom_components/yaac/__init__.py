@@ -65,6 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from homeassistant.core import CoreState, callback
     from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
     from homeassistant.helpers.storage import Store
+    from homeassistant.loader import async_get_integration
     from homeassistant.util import dt as dt_util
 
     from . import websocket
@@ -80,6 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .ha_io import HassIO
     from .history import HistoryStore
     from .issues import async_sync_issues
+    from .remote_status import RemoteStatus
     from .static import FrontendView
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
@@ -157,6 +159,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         builtin_snippets=await hass.async_add_executor_job(load_builtin_snippets),
     )
     entry.runtime_data = data
+    integration = await async_get_integration(hass, DOMAIN)
+    data.remote = RemoteStatus(
+        hass, data, clock, lambda: entry.options, str(integration.version or "")
+    )
     manager.load(stored.get("plans", []), stored.get("types", []))
     manager.retained = dict(retained.get("plans", {}))
     manager.last_good = dict(stored.get("last_good", {}))
@@ -166,10 +172,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         data.unsub_start = None
         manager.start()
         async_sync_issues(hass, data)
+        if data.remote is not None:
+            data.remote.start()
 
     @callback
     def shutdown(_event: Any) -> None:
         # stop the plans before the final write, so the retained states (timers ...) are stored
+        if data.remote is not None:
+            data.remote.stop()
         manager.stop()
         events.flush_on_stop()
 
@@ -207,6 +217,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             await hass.config_entries.async_reload(entry.entry_id)
             return
         await events.async_set_limits(*log_limits(entry.options))
+        # remote status settings apply at once (no restart of the plans)
+        if data.remote is not None and data.unsub_start is None:
+            data.remote.start()
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 
@@ -260,6 +273,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     if data.unsub_start is not None:
         data.unsub_start()
         data.unsub_start = None
+    if data.remote is not None:
+        data.remote.stop()
     data.manager.stop()
     close_udp(hass)
     close_modbus(hass)

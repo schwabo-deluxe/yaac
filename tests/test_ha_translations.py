@@ -61,7 +61,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         assert keys <= set(strings[platform]), platform
         assert set(icons[platform]) == set(strings[platform]), platform
     assert {k: set(v) for k, v in strings.items()} == {
-        "sensor": {"load"},
+        "sensor": {"load", "remote_status"},
         "switch": {"hand", "hand_value"},
         "number": {"hand_value"},
     }
@@ -102,10 +102,20 @@ def test_issues_selector_and_options_have_texts() -> None:
             "event_log_mb",
             "allow_code",
             "allow_imports",
+            "remote_status",
         }
     )
     imports = strings["options"]["step"]["imports"]
     assert set(imports["data"]) == set(imports["data_description"]) == {"confirm"}
     assert {"title", "description"} <= set(imports)
-    assert set(strings["options"]["step"]) == {"init", "imports"}
+    assert set(strings["options"]["step"]) == {"init", "imports", "remote"}
+    remote = strings["options"]["step"]["remote"]
+    fields = set(re.findall(r'CONF_REMOTE_\w+ = "(remote_\w+)"', code["const"]))
+    assert set(remote["data"]) == set(remote["data_description"]) == fields
+    assert len(fields) == 5
+    flow_errors = set(re.findall(r'\] = "(\w+)"', code["config_flow"]))
+    assert flow_errors == set(strings["options"]["error"]) == {"url_https", "empty", "secret_short"}
+    sensor = strings["entity"]["sensor"]["remote_status"]
+    assert set(sensor["state"]) == {"disabled", "pending", "ok", "error"}
+    assert '"disabled", "pending", "ok", "error"' in code["sensor"]
     assert set(_load("icons.json")["services"]) == set(strings["services"])
