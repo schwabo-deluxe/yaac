@@ -23,7 +23,8 @@ export function typePorts(t: BlockTypeData): { inputs: TypePort[]; outputs: Type
   const byId = new Map(t.blocks.map((b) => [b.id, b]));
   const port = (id: string): TypePort => {
     const b = byId.get(id);
-    const type: PortType = b?.type.endsWith("_BOOL") ? "BOOL" : "REAL";
+    const suffix = b?.type.slice(b.type.lastIndexOf("_") + 1);
+    const type: PortType = suffix === "BOOL" || suffix === "TEXT" || suffix === "DATA" ? suffix : "REAL";
     return { id, label: String(b?.params.name ?? id), type };
   };
   return { inputs: t.inputs.map(port), outputs: t.outputs.map(port) };
@@ -33,8 +34,9 @@ export function typePorts(t: BlockTypeData): { inputs: TypePort[]; outputs: Type
  * Catalog entry of a block type: ports in order, labelled with the area connection names; the input
  * constant defaults to the constant of the area input inside the type.
  */
-export function typeEntry(t: BlockTypeData): CatalogEntry {
+export function typeEntry(t: BlockTypeData, catalog?: Map<string, CatalogEntry>): CatalogEntry {
   const { inputs, outputs } = typePorts(t);
+  const bundles = catalog ? typeBundles(t, inputs, outputs, catalog) : undefined;
   const byId = new Map(t.blocks.map((b) => [b.id, b]));
   const inDefault = (p: TypePort): Value => {
     const v = byId.get(p.id)?.params.IN;
@@ -56,12 +58,41 @@ export function typeEntry(t: BlockTypeData): CatalogEntry {
     params: {},
     input_defaults: Object.fromEntries(inputs.map((p) => [p.id, inDefault(p)])),
     meta: {},
+    ...(bundles ? { bundles } : {}),
   };
+}
+
+/**
+ * DATA ports of a type that carry a bundle (drawn as one): an input whose area connection feeds a
+ * bundle input inside, an output fed by a bundle output inside (e.g. a settings block).
+ */
+function typeBundles(
+  t: BlockTypeData,
+  inputs: TypePort[],
+  outputs: TypePort[],
+  catalog: Map<string, CatalogEntry>,
+): { in?: string[]; out?: string[] } | undefined {
+  const byId = new Map(t.blocks.map((b) => [b.id, b]));
+  const flag = (id: string, dir: "in" | "out", port: string) => {
+    const b = byId.get(id);
+    return !!(b && catalog.get(b.type)?.bundles?.[dir]?.includes(port));
+  };
+  const ins = inputs
+    .filter((p) => p.type === "DATA" && t.wires.some((w) => w.from[0] === p.id && flag(w.to[0], "in", w.to[1])))
+    .map((p) => p.id);
+  const outs = outputs
+    .filter((p) => p.type === "DATA" && t.wires.some((w) => w.to[0] === p.id && flag(w.from[0], "out", w.from[1])))
+    .map((p) => p.id);
+  if (!ins.length && !outs.length) return undefined;
+  return { ...(ins.length ? { in: ins } : {}), ...(outs.length ? { out: outs } : {}) };
 }
 
 /** The built-in catalog plus one entry per block type (types replace older entries of the same type). */
 export function withTypes(catalog: CatalogEntry[], types: BlockTypeData[]): CatalogEntry[] {
-  return [...catalog.filter((e) => !isInstance(e.type)), ...types.map(typeEntry)];
+  const map = new Map(catalog.map((e) => [e.type, e]));
+  // nested types: the entries of the other types first, so a bundle passed through one is seen
+  for (const t of types) map.set(instanceType(t.id), typeEntry(t));
+  return [...catalog.filter((e) => !isInstance(e.type)), ...types.map((t) => typeEntry(t, map))];
 }
 
 /** Short symbol for lists (library, quick add): block types show the initials of their name. */

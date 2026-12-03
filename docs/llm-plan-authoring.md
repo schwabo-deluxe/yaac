@@ -120,8 +120,8 @@ Do not write `rev` (save counter, set by YAAC).
 
 ### 8. Areas and block types (optional)
 
-- **`FRAME`** (area): a titled box (`comment` = title, `params.width`/`height` in px). A block belongs to the smallest area its body lies completely inside. `AREA_IN_REAL/BOOL` and `AREA_OUT_REAL/BOOL` (with `params.name`) are named connections at the area's left/right edge; they pass the value through. Engine-wise `FRAME` and `NOTE` do nothing.
-- **Block types** (`"type": "USER:<id>"`): an area saved as a reusable block. Only use them when the user gives you the type definition or asks for one; then put its definition in the export's `"types"` list (`id`, `name`, `desc`, `inputs` = ids of its `AREA_IN_*` blocks, `outputs` = ids of its `AREA_OUT_*` blocks, `blocks`, `wires`; no `IN_*`/`OUT_*`/`REF_*` blocks inside). An instance's ports are named by those area block ids, e.g. `"params": {"a_lim": 50}`. See `examples/block_types.json`.
+- **`FRAME`** (area): a titled box (`comment` = title, `params.width`/`height` in px). A block belongs to the smallest area its body lies completely inside. `AREA_IN_REAL/BOOL/TEXT/DATA` and `AREA_OUT_REAL/BOOL/TEXT/DATA` (with `params.name`) are named connections at the area's left/right edge; they pass the value through. Engine-wise `FRAME` and `NOTE` do nothing.
+- **Block types** (`"type": "USER:<id>"`): an area saved as a reusable block. Only use them when the user gives you the type definition or asks for one; then put its definition in the export's `"types"` list (`id`, `name`, `desc`, `inputs` = ids of its `AREA_IN_*` blocks, `outputs` = ids of its `AREA_OUT_*` blocks, `blocks`, `wires`; no `IN_*`/`OUT_*`/`REF_*`/`JUMP_*` blocks inside). Ports may be REAL, BOOL, TEXT or DATA, so a type can take a settings (`CFG`) or facade bundle and give texts such as a reason. An instance's ports are named by those area block ids, e.g. `"params": {"a_lim": 50}`. See `examples/block_types.json`.
 
 ### 9. Layout
 
@@ -603,5 +603,9 @@ Poller blocks (`NET_HTTP_POLL`, `NET_MODBUS_READ`) are inputs that ask a device 
 | `AREA_IN_REAL` | `IN` REAL | `OUT` REAL | `name`="" | Area input (number): Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged. |
 | `AREA_OUT_BOOL` | `IN` BOOL | `OUT` BOOL | `name`="" | Area output (binary): Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged. |
 | `AREA_OUT_REAL` | `IN` REAL | `OUT` REAL | `name`="" | Area output (number): Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged. |
+| `AREA_IN_TEXT` | `IN` TEXT | `OUT` TEXT | `name`="" | Area input (text): as `AREA_IN_BOOL`, for TEXT (a block type port for texts or bundles). |
+| `AREA_IN_DATA` | `IN` DATA | `OUT` DATA | `name`="" | Area input (data): as `AREA_IN_BOOL`, for DATA (a block type port for texts or bundles). |
+| `AREA_OUT_TEXT` | `IN` TEXT | `OUT` TEXT | `name`="" | Area output (text): as `AREA_OUT_BOOL`, for TEXT (a block type port for texts or bundles). |
+| `AREA_OUT_DATA` | `IN` DATA | `OUT` DATA | `name`="" | Area output (data): as `AREA_OUT_BOOL`, for DATA (a block type port for texts or bundles). |
 | `FRAME` | – | – | `width`=400, `height`=240, `collapsed`=false | Area: Transparent frame with a large title to label a part of a sheet (e.g. "Outdoor temperature"). The title is the block's comment field; drag the frame by its title or border, resize it at the bottom right corner. Collapsed (button left of the title), the area shows as one block with its area connections as ports and keeps its space. The engine ignores the block. |
 | `NOTE` | – | – | `width`=200, `font_size`=12 (px; larger for warnings) | Note: Comment on the canvas. The text is the block's comment field; the engine ignores the block. |

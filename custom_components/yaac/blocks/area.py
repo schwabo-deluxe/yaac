@@ -13,6 +13,8 @@ from .base import Block, Inputs, Outputs, register
 
 R = PortType.REAL
 B = PortType.BOOL
+T = PortType.TEXT
+D = PortType.DATA
 
 
 class _AreaPort(Block):
@@ -39,6 +41,18 @@ class AreaInBool(_AreaPort):
     outputs = {"OUT": B}
 
 
+@register("AREA_IN_TEXT", "note", "▷")
+class AreaInText(_AreaPort):
+    inputs = {"IN": T}
+    outputs = {"OUT": T}
+
+
+@register("AREA_IN_DATA", "note", "▷")
+class AreaInData(_AreaPort):
+    inputs = {"IN": D}
+    outputs = {"OUT": D}
+
+
 @register("AREA_OUT_REAL", "note", "▷")
 class AreaOutReal(_AreaPort):
     inputs = {"IN": R}
@@ -49,3 +63,15 @@ class AreaOutReal(_AreaPort):
 class AreaOutBool(_AreaPort):
     inputs = {"IN": B}
     outputs = {"OUT": B}
+
+
+@register("AREA_OUT_TEXT", "note", "▷")
+class AreaOutText(_AreaPort):
+    inputs = {"IN": T}
+    outputs = {"OUT": T}
+
+
+@register("AREA_OUT_DATA", "note", "▷")
+class AreaOutData(_AreaPort):
+    inputs = {"IN": D}
+    outputs = {"OUT": D}

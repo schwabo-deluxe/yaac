@@ -64,6 +64,28 @@ describe("block type entries", () => {
     expect(Object.keys(typeEntry(t).inputs)).toEqual(["a_on"]);
   });
 
+  it("takes TEXT and DATA ports; a DATA port feeding a bundle input is a bundle", () => {
+    const t: BlockTypeData = {
+      id: "blind",
+      name: "Blind",
+      rev: 0,
+      inputs: ["cfg", "why"],
+      outputs: ["dout"],
+      blocks: [
+        { id: "cfg", type: "AREA_IN_DATA", x: 0, y: 0, params: { name: "cfg" } },
+        { id: "why", type: "AREA_IN_TEXT", x: 0, y: 80, params: { name: "why" } },
+        { id: "bal", type: "POWER_BALANCE", x: 200, y: 0, params: {} },
+        { id: "dout", type: "AREA_OUT_DATA", x: 400, y: 0, params: { name: "out" } },
+      ],
+      wires: [{ from: ["cfg", "OUT"], to: ["bal", "CFG"] }],
+    };
+    const e = withTypes(CATALOG, [t]).find((x) => x.type === "USER:blind")!;
+    expect(e.inputs).toEqual({ cfg: "DATA", why: "TEXT" });
+    expect(e.outputs).toEqual({ dout: "DATA" });
+    expect(e.bundles).toEqual({ in: ["cfg"] });
+    expect(catalogMap(CATALOG).get("AREA_IN_TEXT")?.inputs).toEqual({ IN: "TEXT" });
+  });
+
   it("replaces the entries of older types and lists them under My blocks", () => {
     const old = withTypes(CATALOG, [{ ...heat(), id: "gone" }]);
     const now = withTypes(old, [heat()]);

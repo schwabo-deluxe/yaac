@@ -22,6 +22,7 @@ from custom_components.yaac.engine.manager import (
 )
 from custom_components.yaac.engine.types import PortType
 
+from .helpers import Rig
 from .test_manager import DST, SRC, FakeIO
 
 EN = "input_boolean.yaac_test_en"
@@ -116,6 +117,54 @@ def test_expand_ids_wires_and_constants() -> None:
 def test_plan_without_instances_is_unchanged() -> None:
     plan = Plan.from_dict({"id": "x", "blocks": [{"id": "a", "type": "AND"}]})
     assert expand(plan, {}).flat is plan
+
+
+def test_text_and_data_type_ports() -> None:
+    """A block type takes and gives TEXT and DATA (settings, facade and text bundles)."""
+    t = {
+        "id": "bundle",
+        "name": "Bundle",
+        "inputs": ["cfg", "msg"],
+        "outputs": ["cfg_out", "msg_out"],
+        "blocks": [
+            {"id": "cfg", "type": "AREA_IN_DATA", "params": {"name": "cfg"}},
+            {"id": "msg", "type": "AREA_IN_TEXT", "params": {"name": "msg", "IN": "default"}},
+            {"id": "cfg_out", "type": "AREA_OUT_DATA", "params": {"name": "cfg out"}},
+            {"id": "msg_out", "type": "AREA_OUT_TEXT", "params": {"name": "msg out"}},
+        ],
+        "wires": [
+            {"from": ["cfg", "OUT"], "to": ["cfg_out", "IN"]},
+            {"from": ["msg", "OUT"], "to": ["msg_out", "IN"]},
+        ],
+    }
+    iface, errors = interface(TypeDef.from_dict(t))
+    assert errors == []
+    assert iface.inputs == {"cfg": PortType.DATA, "msg": PortType.TEXT}
+    assert iface.outputs == {"cfg_out": PortType.DATA, "msg_out": PortType.TEXT}
+    assert validate_type(TypeDef.from_dict(t), {}) == []
+    plan = Plan.from_dict(
+        {
+            "id": "p",
+            "name": "P",
+            "blocks": [
+                {"id": "c", "type": "CFG", "params": {"kind": "blind"}},
+                {"id": "a", "type": "USER:bundle"},
+                {"id": "b", "type": "USER:bundle", "params": {"msg": "hi"}},
+                {"id": "d", "type": "CONST_DATA", "params": {"value": {"x": 1}}},
+            ],
+            "wires": [
+                {"from": ["c", "OUT"], "to": ["a", "cfg"]},
+                {"from": ["d", "OUT"], "to": ["b", "cfg"]},
+            ],
+        }
+    )
+    exp = expand(plan, types(t))
+    check(exp.flat)
+    rig = Rig(exp.flat)
+    assert rig.out("b/cfg_out") == {"x": 1}
+    assert isinstance(rig.out("a/cfg_out"), dict)
+    assert rig.out("a/msg_out") == "default"
+    assert rig.out("b/msg_out") == "hi"
 
 
 def test_nested_types() -> None:

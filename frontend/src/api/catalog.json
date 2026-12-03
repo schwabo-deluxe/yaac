@@ -199,6 +199,47 @@
   }
  },
  {
+  "type": "AREA_IN_DATA",
+  "category": "note",
+  "symbol": "▷",
+  "color": "#e6c34a",
+  "retain": false,
+  "doc": "",
+  "title": "Area input (data)",
+  "desc": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+  "port_desc": {
+   "IN": "Value from outside the area",
+   "OUT": "Same value for the blocks inside",
+   "name": "Name of the connection"
+  },
+  "i18n": {
+   "de": {
+    "title": "Bereichs-Eingang (Daten)",
+    "desc": "Benannter Eingang eines Bereichs: in einen Bereich legen und das Äußere an IN anschließen. Anordnen hält ihn am linken Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+    "port_desc": {
+     "IN": "Wert von außerhalb des Bereichs",
+     "OUT": "Derselbe Wert für die Bausteine im Bereich",
+     "name": "Name des Anschlusses"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA"
+  },
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "desc": "name of the connection"
+   }
+  }
+ },
+ {
   "type": "AREA_IN_REAL",
   "category": "note",
   "symbol": "▷",
@@ -228,6 +269,47 @@
   },
   "outputs": {
    "OUT": "REAL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "desc": "name of the connection"
+   }
+  }
+ },
+ {
+  "type": "AREA_IN_TEXT",
+  "category": "note",
+  "symbol": "▷",
+  "color": "#e6c34a",
+  "retain": false,
+  "doc": "",
+  "title": "Area input (text)",
+  "desc": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+  "port_desc": {
+   "IN": "Value from outside the area",
+   "OUT": "Same value for the blocks inside",
+   "name": "Name of the connection"
+  },
+  "i18n": {
+   "de": {
+    "title": "Bereichs-Eingang (Text)",
+    "desc": "Benannter Eingang eines Bereichs: in einen Bereich legen und das Äußere an IN anschließen. Anordnen hält ihn am linken Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+    "port_desc": {
+     "IN": "Wert von außerhalb des Bereichs",
+     "OUT": "Derselbe Wert für die Bausteine im Bereich",
+     "name": "Name des Anschlusses"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "TEXT"
+  },
+  "outputs": {
+   "OUT": "TEXT"
   },
   "params": {
    "name": ""
@@ -281,6 +363,47 @@
   }
  },
  {
+  "type": "AREA_OUT_DATA",
+  "category": "note",
+  "symbol": "▷",
+  "color": "#e6c34a",
+  "retain": false,
+  "doc": "",
+  "title": "Area output (data)",
+  "desc": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+  "port_desc": {
+   "IN": "Value from inside the area",
+   "OUT": "Same value for the outside",
+   "name": "Name of the connection"
+  },
+  "i18n": {
+   "de": {
+    "title": "Bereichs-Ausgang (Daten)",
+    "desc": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+    "port_desc": {
+     "IN": "Wert aus dem Bereich",
+     "OUT": "Derselbe Wert für außerhalb",
+     "name": "Name des Anschlusses"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "DATA"
+  },
+  "outputs": {
+   "OUT": "DATA"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "desc": "name of the connection"
+   }
+  }
+ },
+ {
   "type": "AREA_OUT_REAL",
   "category": "note",
   "symbol": "▷",
@@ -310,6 +433,47 @@
   },
   "outputs": {
    "OUT": "REAL"
+  },
+  "params": {
+   "name": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "name": {
+    "desc": "name of the connection"
+   }
+  }
+ },
+ {
+  "type": "AREA_OUT_TEXT",
+  "category": "note",
+  "symbol": "▷",
+  "color": "#e6c34a",
+  "retain": false,
+  "doc": "",
+  "title": "Area output (text)",
+  "desc": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+  "port_desc": {
+   "IN": "Value from inside the area",
+   "OUT": "Same value for the outside",
+   "name": "Name of the connection"
+  },
+  "i18n": {
+   "de": {
+    "title": "Bereichs-Ausgang (Text)",
+    "desc": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+    "port_desc": {
+     "IN": "Wert aus dem Bereich",
+     "OUT": "Derselbe Wert für außerhalb",
+     "name": "Name des Anschlusses"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "TEXT"
+  },
+  "outputs": {
+   "OUT": "TEXT"
   },
   "params": {
    "name": ""

@@ -115,6 +115,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "name": "Name des Anschlusses",
         },
     },
+    "AREA_IN_TEXT": {
+        "title": "Bereichs-Eingang (Text)",
+        "text": "Benannter Eingang eines Bereichs: in einen Bereich legen und das Äußere an IN anschließen. Anordnen hält ihn am linken Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+        "ports": {
+            "IN": "Wert von außerhalb des Bereichs",
+            "OUT": "Derselbe Wert für die Bausteine im Bereich",
+            "name": "Name des Anschlusses",
+        },
+    },
+    "AREA_IN_DATA": {
+        "title": "Bereichs-Eingang (Daten)",
+        "text": "Benannter Eingang eines Bereichs: in einen Bereich legen und das Äußere an IN anschließen. Anordnen hält ihn am linken Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+        "ports": {
+            "IN": "Wert von außerhalb des Bereichs",
+            "OUT": "Derselbe Wert für die Bausteine im Bereich",
+            "name": "Name des Anschlusses",
+        },
+    },
     "AREA_OUT_REAL": {
         "title": "Bereichs-Ausgang (Zahl)",
         "text": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
@@ -126,6 +144,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "AREA_OUT_BOOL": {
         "title": "Bereichs-Ausgang (Binär)",
+        "text": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+        "ports": {
+            "IN": "Wert aus dem Bereich",
+            "OUT": "Derselbe Wert für außerhalb",
+            "name": "Name des Anschlusses",
+        },
+    },
+    "AREA_OUT_TEXT": {
+        "title": "Bereichs-Ausgang (Text)",
+        "text": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
+        "ports": {
+            "IN": "Wert aus dem Bereich",
+            "OUT": "Derselbe Wert für außerhalb",
+            "name": "Name des Anschlusses",
+        },
+    },
+    "AREA_OUT_DATA": {
+        "title": "Bereichs-Ausgang (Daten)",
         "text": "Benannter Ausgang eines Bereichs: in einen Bereich legen und das Äußere an OUT anschließen. Anordnen hält ihn am rechten Rand des Bereichs, so liest sich der Bereich wie ein Baustein. Der Wert geht unverändert durch.",
         "ports": {
             "IN": "Wert aus dem Bereich",

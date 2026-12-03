@@ -115,6 +115,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "name": "Name of the connection",
         },
     },
+    "AREA_IN_TEXT": {
+        "title": "Area input (text)",
+        "text": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from outside the area",
+            "OUT": "Same value for the blocks inside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_IN_DATA": {
+        "title": "Area input (data)",
+        "text": "Named input of an area: put it inside an area and wire the outside to its IN. Arrange keeps it at the left edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from outside the area",
+            "OUT": "Same value for the blocks inside",
+            "name": "Name of the connection",
+        },
+    },
     "AREA_OUT_REAL": {
         "title": "Area output (number)",
         "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
@@ -126,6 +144,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "AREA_OUT_BOOL": {
         "title": "Area output (binary)",
+        "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from inside the area",
+            "OUT": "Same value for the outside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_OUT_TEXT": {
+        "title": "Area output (text)",
+        "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
+        "ports": {
+            "IN": "Value from inside the area",
+            "OUT": "Same value for the outside",
+            "name": "Name of the connection",
+        },
+    },
+    "AREA_OUT_DATA": {
+        "title": "Area output (data)",
         "text": "Named output of an area: put it inside an area and wire the outside to its OUT. Arrange keeps it at the right edge of the area, so the area reads like one block. The value passes through unchanged.",
         "ports": {
             "IN": "Value from inside the area",

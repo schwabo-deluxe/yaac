@@ -356,7 +356,7 @@ export class MockApi implements YaacApi {
   /** Simulated snapshot: BOOL outputs blink, numbers follow a sine; forces override. */
   snapshot(id: string): LiveMessage {
     const p = this.find(id);
-    const cat = new Map([...this.entries, ...[...this.blockTypes.values()].map(typeEntry)].map((e) => [e.type, e]));
+    const cat = new Map([...this.entries, ...[...this.blockTypes.values()].map((t) => typeEntry(t))].map((e) => [e.type, e]));
     const forces = this.forces.get(id) ?? new Map<string, Value>();
     const values: Record<string, Value> = {};
     const blocks: Record<string, string> = {};

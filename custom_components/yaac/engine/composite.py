@@ -37,8 +37,8 @@ USER = "USER:"
 SEP = "/"
 #: deepest nesting of types in types
 MAX_DEPTH = 8
-AREA_IN = ("AREA_IN_REAL", "AREA_IN_BOOL")
-AREA_OUT = ("AREA_OUT_REAL", "AREA_OUT_BOOL")
+AREA_IN = ("AREA_IN_REAL", "AREA_IN_BOOL", "AREA_IN_TEXT", "AREA_IN_DATA")
+AREA_OUT = ("AREA_OUT_REAL", "AREA_OUT_BOOL", "AREA_OUT_TEXT", "AREA_OUT_DATA")
 #: editor-only blocks of a type that are left out when it is expanded
 DROPPED = ("FRAME", "NOTE")
 TYPE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
