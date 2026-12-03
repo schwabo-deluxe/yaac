@@ -6,7 +6,8 @@ included when the integration option "Include full plans in diagnostics" is on; 
 headers, URL credentials and webhook ids of network blocks are redacted there. The open
 listeners of the receiver blocks (topic, UDP port, event stream URL without query; never the
 webhook id), the pollers (URL without query, Modbus host:port) and the open Modbus connections
-are listed. YAAC stores no tokens; the home coordinates are not included.
+are listed. The remote status token and signing secret are redacted; the home coordinates are
+not included.
 """
 
 from __future__ import annotations
@@ -14,10 +15,11 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_DIAG_PLANS, DOMAIN
+from .const import CONF_DIAG_PLANS, DOMAIN, REMOTE_SECRETS
 from .data import YaacConfigEntry
 from .engine import net, net_in, net_poll
 from .poll_io import modbus_summary
@@ -51,7 +53,8 @@ async def async_get_config_entry_diagnostics(
         )
     out: dict[str, Any] = {
         "version": str(integration.version),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), set(REMOTE_SECRETS)),
+        "remote_status": dict(data.remote.result) if data.remote is not None else None,
         "plans": plans,
         "types": types,
         "broken_types": len(mgr.dump_types()) - len(mgr.types),

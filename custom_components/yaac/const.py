@@ -39,3 +39,14 @@ HISTORY_KEEP_MIN = 10
 HISTORY_SAVE_DELAY = 10
 #: consecutive live tunes of the same user within this time keep only the version before them
 HISTORY_COALESCE_SECONDS = 300
+#: remote status (maintenance): heartbeat and error reports to a collector (default off)
+CONF_REMOTE = "remote_status"
+CONF_REMOTE_URL = "remote_url"
+CONF_REMOTE_CUSTOMER = "remote_customer"
+CONF_REMOTE_TOKEN = "remote_token"
+CONF_REMOTE_SECRET = "remote_secret"
+CONF_REMOTE_INTERVAL = "remote_interval"
+DEFAULT_REMOTE_INTERVAL = 15
+REMOTE_INTERVAL_RANGE = (5, 1440)
+#: options with secrets (redacted in diagnostics)
+REMOTE_SECRETS = (CONF_REMOTE_TOKEN, CONF_REMOTE_SECRET)

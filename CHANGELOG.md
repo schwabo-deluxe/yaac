@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Remote status (maintenance, Phase 15 part 1, sender side): integration option **Remote status** (off by default) with its own options page (collector URL, https only; customer ID; token; signing secret, at least 16 characters; heartbeat interval, default 15 min). A heartbeat every interval and an extra report at once on a new plan error, block error or repair issue (at most one per 5 min), sent with HA's HTTP client as a signed POST (`Authorization: Bearer`, `X-YAAC-Customer`, `X-YAAC-Timestamp`, `X-YAAC-Signature: sha256=<HMAC-SHA256 over "<timestamp>.<customer>." + body>`), 15 s timeout, two retries with backoff on network errors, 5xx and 429. Report (schema 1): YAAC and HA version, pending `update` entities, plans with status, errors and block errors, open YAAC repair issues, unavailable entities used by enabled plans (IDs only), event log counts since the last delivered report, age of the newest backup, uptime; no entity states or values, no presence data (`docs/remote-status.md`, field by field for the AVV annex). HA-free part `engine/status.py` (report, error diff, scheduler, sign/verify with clock skew for the coming collector). Diagnostic sensor "Remote status" (`disabled` / `pending` / `ok` / `error`, attributes `last_ok`, `last_error`, `last_attempt`, `last_reason`); token and secret redacted in diagnostics.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added

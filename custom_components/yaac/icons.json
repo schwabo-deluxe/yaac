@@ -3,6 +3,14 @@
     "sensor": {
       "load": {
         "default": "mdi:cpu-64-bit"
+      },
+      "remote_status": {
+        "default": "mdi:cloud-upload-outline",
+        "state": {
+          "error": "mdi:cloud-alert-outline",
+          "disabled": "mdi:cloud-off-outline",
+          "ok": "mdi:cloud-check-outline"
+        }
       }
     },
     "switch": {

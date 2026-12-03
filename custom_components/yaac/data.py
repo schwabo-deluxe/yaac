@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .events import EventStore
     from .ha_io import HassIO
     from .history import HistoryStore
+    from .remote_status import RemoteStatus
 
 
 @dataclass
@@ -36,6 +37,8 @@ class YaacData:
     unsub_start: Callable[[], None] | None = None
     #: plan ids with an open repair issue
     issues: set[str] = field(default_factory=set)
+    #: remote status reporter (maintenance option)
+    remote: RemoteStatus | None = None
 
 
 type YaacConfigEntry = ConfigEntry[YaacData]
