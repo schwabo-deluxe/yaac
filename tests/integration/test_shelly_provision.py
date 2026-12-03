@@ -116,10 +116,13 @@ async def test_provision_from_scratch_again_export_and_diagnostics(
     check = await _call(hass, "shelly_check", {})
     assert check["Bath"]["script"] == "running" and check["Bath"]["problems"] == []
     assert check["Bath"]["mode"] == "normal"
+    assert check["Bath"]["fallback"][0]["thermostat"] is True
+    stored = shelly_provision.get_devices(hass).devices["Bath"]
+    assert stored["fallback"] == check["Bath"]["fallback"] and stored["fallback_at"]
 
     monkeypatch.setattr(shelly_provision, "EXPORT_DIR", str(tmp_path / "yaac_shelly"))
     out = await _call(hass, "shelly_export", {})
-    assert "| O1 | Bath | number:200 | SW1 |" in out["markdown"]
+    assert "| O1 | Bath | number:200 | SW1 | thermostat |" in out["markdown"]
     md = (tmp_path / "yaac_shelly" / "devices.md").read_text(encoding="utf-8")
     assert md == out["markdown"]
     assert "Bath" in json.loads((tmp_path / "yaac_shelly" / "devices.json").read_text("utf-8"))
@@ -164,6 +167,15 @@ async def test_new_script_version_raises_issue_and_provision_updates(
     assert res["uploaded"] and res["version"] == "9.9.9"
     assert issues.async_get_issue(DOMAIN, "shelly_outdated_manifold") is None
     assert len(dev.scripts) == 1 and len(dev.schedules) == 1
+
+    # learned fallback duties written by the script show up in the check and the export
+    dev.kvs[fbh.LEARN_KEY] = json.dumps({"2": [22.5, 30], "3": [18, 4]})
+    check = await _call(hass, "shelly_check", {"role": "Manifold"})
+    duties = [(f["learned"], f["fallback_duty"]) for f in check["Manifold"]["fallback"]]
+    assert duties == [(False, 35), (False, 35), (True, 22.5), (False, 35)]
+    md = (await _call(hass, "shelly_export", {}))["markdown"]
+    assert "| O3 | Bed | number:202 | - | 22.5 % learned (22.5 % avg, 30 h) |" in md
+    assert "| O4 | Hall | number:203 | - | 35 % fixed (learning 4 h) |" in md
 
     # a stopped script: issue, background check finds it, provision starts it again
     dev.script()["running"] = False  # type: ignore[index]

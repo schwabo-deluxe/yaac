@@ -4,7 +4,8 @@
 // Home Assistant / YAAC writes a duty 0-100 % per channel and a heartbeat into virtual
 // number components; this script runs the PWM on the device. Every ON is sent with
 // toggle_after, so a stopped script or a dead device never leaves a valve open for long.
-// Heartbeat stale -> fallback: follow a wired room thermostat input, else a fixed duty.
+// Heartbeat stale -> fallback: follow a wired room thermostat input, else a duty learned
+// from the duties received in normal mode (average of hourly means, kept in KVS).
 //
 // Language subset for mJS: let/var, function declarations defined before use (no
 // hoisting), no arrow functions, no const, no template strings, no classes, no forEach.
@@ -22,7 +23,10 @@ function emitFaultOk(ch, w) {
 }
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.0.0";
+let FBH_VERSION = "1.1.0";
+// KVS key of the learned fallback duties: {"<sw>": [average %, hours]}, written once per
+// hour of normal mode. Must not match CFG.kvs_match.
+let LEARN_KEY = "yaac_fbh_learn";
 
 // ---------------------------------------------------------------- configuration --
 // YAAC's provisioning replaces this block (from "let CFG = {" to the first line "};")
@@ -30,7 +34,7 @@ let FBH_VERSION = "1.0.0";
 let CFG = {
   // One entry per heating circuit (room). sw: Switch id. duty: virtual number id
   // (e.g. 200) or "kvs:<key>". input: Input id the channel follows in fallback
-  // (room thermostat contact), or null = fixed fallback duty. name: for events/logs.
+  // (room thermostat contact), or null = learned fallback duty. name: for events/logs.
   channels: [
     { sw: 0, duty: 200, input: 0, name: "Room 1" },
     { sw: 1, duty: 201, input: 1, name: "Room 2" },
@@ -46,7 +50,12 @@ let CFG = {
   duty_full_pct: 95, // duty above this = ON (no switching)
   hb_timeout_s: 600, // heartbeat older than this -> fallback
   boot_grace_s: 300, // after start: stored duties until the first heartbeat, then fallback
-  fallback_duty_pct: 35, // fixed duty in fallback for channels without input
+  fallback_duty_pct: 35, // fallback duty of channels without input until enough is learned
+  learn: true, // learn the fallback duty from the duties received in normal mode
+  learn_min_h: 12, // hours of normal mode before the learned duty is used
+  learn_span_h: 72, // averaging span: moving average of the hourly means (~3 days)
+  fallback_min_pct: 15, // learned fallback duty clamped to [min, max]
+  fallback_max_pct: 60,
   tick_s: 10, // one timer drives everything
   margin_s: 30, // toggle_after = planned ON time + margin
   hold_s: 600, // toggle_after for steady ON (full duty, thermostat), refreshed
@@ -71,7 +80,10 @@ let S = {
   busy: false,
   busyAt: 0,
   kvs: {},
-  useKvs: false
+  useKvs: false,
+  lt: 0, // uptime of the last tick (learning)
+  hAt: 0, // uptime when the current learning hour began
+  lOk: false // stored learning loaded (no save before)
 };
 
 function now() {
@@ -206,7 +218,17 @@ function wantDuty(ch, d, t) {
   return { on: true, need: ton - p, set: ton - p };
 }
 
+// Fallback duty of a channel: the learned average once there is enough history.
+function fallbackDuty(ch) {
+  if (!CFG.learn || ch.nh < CFG.learn_min_h) return CFG.fallback_duty_pct;
+  let d = ch.avg;
+  if (d < CFG.fallback_min_pct) d = CFG.fallback_min_pct;
+  if (d > CFG.fallback_max_pct) d = CFG.fallback_max_pct;
+  return d;
+}
+
 function want(ch, t) {
+  ch.ld = -1;
   if (S.mode === "fallback") {
     if (ch.input !== null && ch.input !== undefined) {
       let ist = Shelly.getComponentStatus("input", ch.input);
@@ -215,13 +237,14 @@ function want(ch, t) {
         return { on: false };
       }
     }
-    return wantDuty(ch, CFG.fallback_duty_pct, t);
+    return wantDuty(ch, fallbackDuty(ch), t);
   }
   let r = readSrc(ch.duty);
   let d = r === null ? NaN : toNum(r.v);
-  if (!(d === d)) d = CFG.fallback_duty_pct; // missing or invalid source
+  if (!(d === d)) return wantDuty(ch, fallbackDuty(ch), t); // missing or invalid source
   if (d < 0) d = 0;
   if (d > 100) d = 100;
+  if (S.mode === "normal") ch.ld = d; // sample for learning
   return wantDuty(ch, d, t);
 }
 
@@ -283,6 +306,71 @@ function runChannel(ch, t) {
   checkPower(ch, st, t);
 }
 
+// --------------------------------------------------------------------- learning --
+// Per channel the duty received in normal mode is integrated over each hour; an hour with
+// at least 30 min of normal mode gives one hourly mean, averaged as
+// avg += (mean - avg) / min(hours, learn_span_h). One KVS write per such hour.
+function saveLearn() {
+  let v = {};
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    if (ch.nh > 0) v[ch.sw] = [Math.round(ch.avg * 10) / 10, ch.nh];
+  }
+  rpc("KVS.Set", { key: LEARN_KEY, value: JSON.stringify(v) }, null, null);
+}
+
+function onLearn(res, code) {
+  S.lOk = true;
+  if (code !== 0 || !res) return;
+  let v = res.value;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch (e) {
+      v = null;
+    }
+  }
+  if (v === null || typeof v !== "object") return;
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    let e = v[ch.sw];
+    if (e && typeof e[0] === "number" && typeof e[1] === "number" && e[1] > 0) {
+      ch.avg = e[0];
+      ch.nh = Math.floor(e[1]);
+    }
+  }
+  print("FBH learned fallback loaded " + JSON.stringify(v));
+}
+
+function learnStep(t) {
+  let dt = t - S.lt;
+  S.lt = t;
+  if (!CFG.learn) return;
+  if (dt > 3 * CFG.tick_s) dt = 3 * CFG.tick_s;
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    if (ch.ld >= 0) {
+      ch.lsum += ch.ld * dt;
+      ch.ldt += dt;
+    }
+  }
+  if (t - S.hAt < 3600) return;
+  S.hAt = t;
+  let changed = false;
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    if (ch.ldt >= 1800) {
+      if (ch.nh < 100000) ch.nh++;
+      let k = ch.nh < CFG.learn_span_h ? ch.nh : CFG.learn_span_h;
+      ch.avg += (ch.lsum / ch.ldt - ch.avg) / k;
+      changed = true;
+    }
+    ch.lsum = 0;
+    ch.ldt = 0;
+  }
+  if (changed && S.lOk) saveLearn();
+}
+
 // ------------------------------------------------------------------------- tick --
 function onKvs(res, code) {
   if (code !== 0 || !res || !res.items) return;
@@ -300,6 +388,7 @@ function tick() {
   if (S.useKvs) rpc("KVS.GetMany", { match: CFG.kvs_match }, onKvs, null);
   updateMode(t);
   for (let i = 0; i < S.chans.length; i++) runChannel(S.chans[i], t);
+  learnStep(t);
   pump();
 }
 
@@ -358,6 +447,8 @@ function onSchedules(res, code) {
 
 function init() {
   S.t0 = now();
+  S.lt = S.t0;
+  S.hAt = S.t0;
   print("FBH " + FBH_VERSION + " start, " + CFG.channels.length + " channels");
   let n = CFG.channels.length;
   if (isKvs(CFG.heartbeat)) S.useKvs = true;
@@ -373,7 +464,12 @@ function init() {
       at: S.t0 - 100000, // assumed off long ago
       exp: 0, // uptime when the device timer switches off
       pending: 0,
-      fault: false
+      fault: false,
+      ld: -1, // duty sampled this tick for learning, -1 = none
+      lsum: 0, // duty x seconds in the current hour
+      ldt: 0, // seconds sampled in the current hour
+      avg: 0, // learned average duty (%)
+      nh: 0 // hourly means learned
     };
     if (isKvs(c.duty)) S.useKvs = true;
     let st = Shelly.getComponentStatus("switch", c.sw);
@@ -385,6 +481,7 @@ function init() {
     }
     S.chans.push(ch);
   }
+  if (CFG.learn) rpc("KVS.Get", { key: LEARN_KEY }, onLearn, null);
   if (CFG.auto_config) autoConfig();
   if (CFG.watchdog_min > 0) rpc("Schedule.List", {}, onSchedules, null);
   Timer.set(CFG.tick_s * 1000, true, tick, null);

@@ -11,7 +11,9 @@ through an async ``call(method, params)`` (HA: ``shelly_provision.py`` over aioh
 Layout per device with *n* channels (as ``upload_fbh.py`` always did): duty numbers
 ``200 … 200+n-1``, heartbeat number ``200+n``, fallback boolean ``201+n``. A KVS key
 ``yaac_fbh_meta`` records version, hash of the uploaded code and the role, so a check
-can tell an outdated or changed script without reading the code back.
+can tell an outdated or changed script without reading the code back. The script keeps the
+fallback duty it learned per channel in the KVS key ``yaac_fbh_learn`` (``{"<sw>": [average
+%, hours]}``, written once per hour of normal mode); the check reads it.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ CHUNK = 1024
 BASE_ID = 200
 MAX_CHANNELS = 4
 META_KEY = "yaac_fbh_meta"  # must not match the script's kvs_match "fbh_*"
+LEARN_KEY = "yaac_fbh_learn"  # learned fallback duties, written by the script
 DEFAULT_USER = "admin"
 
 #: role settings that may be set per device (others keep the script defaults)
@@ -38,6 +41,9 @@ SETTINGS: dict[str, tuple[float, float]] = {
     "min_on_s": (30, 900),
     "min_off_s": (30, 900),
     "fallback_duty_pct": (0, 100),
+    "fallback_min_pct": (0, 100),
+    "fallback_max_pct": (0, 100),
+    "learn_min_h": (1, 168),
     "hb_timeout_s": (120, 7200),
     "boot_grace_s": (60, 3600),
     "watchdog_min": (0, 60),
@@ -181,6 +187,8 @@ def make_role(
         )
         if mon + moff >= cyc:
             raise RoleError("min_on_s + min_off_s must be shorter than cycle_s")
+    if sets.get("fallback_min_pct", 15) > sets.get("fallback_max_pct", 60):
+        raise RoleError("fallback_min_pct must not be above fallback_max_pct")
     ids = component_ids(n)
     return {
         "role": role,
@@ -345,9 +353,9 @@ async def _find_script(call: Call) -> dict[str, Any] | None:
     return None
 
 
-async def _read_meta(call: Call) -> dict[str, Any]:
+async def _read_meta(call: Call, key: str = META_KEY) -> dict[str, Any]:
     try:
-        res = await call("KVS.Get", {"key": META_KEY})
+        res = await call("KVS.Get", {"key": key})
     except ShellyAuthError:
         raise
     except ShellyError:
@@ -493,6 +501,7 @@ async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str,
         "mode": "unknown",
         "mem_free": None,
         "errors": [],
+        "fallback": [],
     }
     script = await _find_script(call)
     if script is None:
@@ -516,6 +525,43 @@ async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str,
         mode = {}
     if isinstance(mode.get("value"), bool):
         out["mode"] = "fallback" if mode["value"] else "normal"
+    cfg = build_cfg(parse_cfg(template), role)
+    out["fallback"] = learned(cfg, role["channels"], await _read_meta(call, LEARN_KEY))
+    return out
+
+
+def learned(
+    cfg: Mapping[str, Any], channels: Sequence[Mapping[str, Any]], stored: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Fallback duty per channel from the script's ``yaac_fbh_learn`` value: the learned
+    average clamped to ``fallback_min_pct`` ... ``fallback_max_pct`` once it has
+    ``learn_min_h`` hours, else ``fallback_duty_pct`` (as the script decides)."""
+    out: list[dict[str, Any]] = []
+    for c in channels:
+        e = stored.get(str(c["sw"]))
+        avg: float | None = None
+        hours = 0
+        if (
+            isinstance(e, list)
+            and len(e) == 2
+            and all(isinstance(x, int | float) and not isinstance(x, bool) for x in e)
+        ):
+            avg, hours = float(e[0]), int(e[1])
+        active = bool(cfg.get("learn", True)) and avg is not None and hours >= cfg["learn_min_h"]
+        duty = float(cfg["fallback_duty_pct"])
+        if active and avg is not None:
+            duty = min(max(avg, float(cfg["fallback_min_pct"])), float(cfg["fallback_max_pct"]))
+        out.append(
+            {
+                "sw": c["sw"],
+                "name": c["name"],
+                "thermostat": c.get("input") is not None,
+                "average": avg,
+                "hours": hours,
+                "learned": active,
+                "fallback_duty": round(duty, 1),
+            }
+        )
     return out
 
 
@@ -536,6 +582,16 @@ def problems(result: Mapping[str, Any]) -> list[str]:
 
 
 # ------------------------------------------------------------------------ export --
+
+
+def _fallback_text(f: Mapping[str, Any] | None) -> str:
+    if not f:
+        return "?"
+    if f.get("thermostat"):
+        return "thermostat"
+    if f.get("learned"):
+        return f"{f['fallback_duty']:g} % learned ({f['average']:g} % avg, {f['hours']} h)"
+    return f"{f['fallback_duty']:g} % fixed (learning {f.get('hours') or 0} h)"
 
 
 def export_markdown(devices: Mapping[str, Mapping[str, Any]], version: str) -> str:
@@ -566,12 +622,20 @@ def export_markdown(devices: Mapping[str, Mapping[str, Any]], version: str) -> s
             lines.append(
                 "- Settings: " + ", ".join(f"{k} {v}" for k, v in sorted(settings.items()))
             )
-        lines += ["", "| Output | Room | Duty | Thermostat input |", "| --- | --- | --- | --- |"]
+        fallback = {f.get("sw"): f for f in d.get("fallback") or []}
+        lines += [
+            "",
+            "| Output | Room | Duty | Thermostat input | Fallback duty |",
+            "| --- | --- | --- | --- | --- |",
+        ]
         for c in d.get("channels") or []:
             inp = "-" if c.get("input") is None else f"SW{int(c['input']) + 1}"
             lines.append(
-                f"| O{int(c['sw']) + 1} | {c.get('name')} | number:{c.get('duty')} | {inp} |"
+                f"| O{int(c['sw']) + 1} | {c.get('name')} | number:{c.get('duty')} | {inp} "
+                f"| {_fallback_text(fallback.get(c['sw']))} |"
             )
+        if d.get("fallback_at"):
+            lines += ["", f"Fallback duties as of the check {d['fallback_at']}."]
         history = d.get("history") or []
         if history:
             lines += ["", "History:", ""]

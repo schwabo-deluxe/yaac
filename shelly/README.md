@@ -38,13 +38,25 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
   - with `input` set: the channel follows that input. A wired room thermostat switches the
     Shelly input (`SW1`…`SW4`); the thermostat's own hysteresis regulates. ON still carries
     `toggle_after` (refreshed); min on/off times still apply.
-  - without `input`: fixed `fallback_duty_pct` (35 %) PWM.
+  - without `input`: PWM with the **learned fallback duty** (see below); until enough is
+    learned the fixed `fallback_duty_pct` (35 %).
   - a fresh heartbeat returns to normal mode at the next tick (10 s).
 - **Start:** outputs are assumed off (set `initial_state` off). Until the first heartbeat
   (at most `boot_grace_s`) the channels run the stored duties (the duty numbers are
   persisted); then fallback. The heartbeat value found at start does not count as a beat.
   An output that is on when the script starts is re-armed with `toggle_after` or switched
   off at once.
+- **Learned fallback duty:** in normal mode the script averages the duty it receives per
+  channel: one mean per hour (an hour counts when it had at least 30 min of normal mode),
+  folded into a moving average over `learn_span_h` (72 h, about three days:
+  `avg += (mean - avg) / min(hours, 72)`). After `learn_min_h` (12) such hours the fallback
+  runs this average, clamped to `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); a room
+  that needed 25 % over the last days keeps about 25 % instead of a fixed 35 %. Boot and
+  fallback hours are not learned. The averages are stored once per learned hour in the KVS
+  key `yaac_fbh_learn` (`{"<switch id>": [average %, hours]}`, ~24 small flash writes a day)
+  and survive a restart or reboot (at most the current hour is lost). No time-of-day
+  profile: it would not fit the KVS value and memory budget. `learn: false` keeps the fixed
+  duty; `fallback_min_pct` = `fallback_max_pct` pins it.
 - **Mode for Home Assistant:** virtual boolean `mode_bool` (true = fallback) and event
   `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
 - **Broken actuator:** on devices with power metering (Pro 4PM, 2PM), an output that has been
@@ -54,7 +66,7 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
 - **Outside changes:** if someone switches an output in the app, the script takes it over
   at the next tick (ON gets `toggle_after`, then the normal plan; OFF waits `min_off_s`).
 - **Limits:** one 10 s timer, no subscriptions, one RPC call in flight (queued; a queued
-  `Switch.Set` for the same switch is replaced). All logic in one script, ~13 KB of source.
+  `Switch.Set` for the same switch is replaced). All logic in one script, ~17 KB of source.
 
 ## Devices
 
@@ -99,6 +111,7 @@ firmware). Without them, use KVS keys as sources (see [Configuration](#configura
      # rooms: [Bath, Kitchen, Bedroom, Hall]
      # inputs: [0, 1, null, null]
      # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # fallback_min_pct: 15, fallback_max_pct: 60, learn_min_h: 12,
      # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
    ```
 
@@ -115,6 +128,12 @@ password) in `.storage/yaac.shelly_devices` and in the diagnostics. It checks ev
 2 minutes after the start and then every 12 hours; a stopped or outdated script raises a
 repair issue. `yaac.shelly_check` checks on demand, `yaac.shelly_export` writes a device
 list for the documentation (`config/yaac_shelly/devices.md` and `devices.json`).
+
+The check also reads the learned fallback duties (`fallback` in the response, per channel:
+`average`, `hours`, `learned`, `fallback_duty` = what the script would run now, `thermostat`)
+and keeps the last result in the store; the export shows it in the column *Fallback duty*
+(e.g. `27.4 % learned (27.4 % avg, 40 h)` or `35 % fixed (learning 4 h)`). A new device after
+a replace starts learning from zero.
 
 ## Replace a device
 
@@ -186,7 +205,7 @@ YAAC and `upload_fbh.py` write the `CFG` block at the top of `fbh_pwm.js` from t
 channels: [
   { sw: 0, duty: 200, input: 0, name: "Bath" },      // follows SW1 in fallback
   { sw: 1, duty: 201, input: 1, name: "Kitchen" },
-  { sw: 2, duty: 202, input: null, name: "Bedroom" }, // fixed 35 % in fallback
+  { sw: 2, duty: 202, input: null, name: "Bedroom" }, // learned duty in fallback
   { sw: 3, duty: "kvs:fbh_duty_3", input: null, name: "Hall" } // duty from KVS
 ],
 heartbeat: 204,   // or "kvs:fbh_hb"
@@ -202,7 +221,11 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | `duty_off_pct` / `duty_full_pct` | 5 / 95 | below = off, above = on, no switching |
 | `hb_timeout_s` | 600 | heartbeat age that starts the fallback |
 | `boot_grace_s` | 300 | after a start: stored duties until the first heartbeat |
-| `fallback_duty_pct` | 35 | duty of channels without input in fallback |
+| `fallback_duty_pct` | 35 | duty of channels without input in fallback until enough is learned |
+| `learn` | true | learn the fallback duty from the duties received in normal mode |
+| `learn_min_h` | 12 | learned hours before the learned duty is used |
+| `learn_span_h` | 72 | span of the moving average (hours) |
+| `fallback_min_pct` / `fallback_max_pct` | 15 / 60 | clamp of the learned fallback duty |
 | `tick_s` | 10 | timer interval |
 | `margin_s` / `hold_s` | 30 / 600 | `toggle_after` margin / steady-ON hold |
 | `kvs_match` | `fbh_*` | KVS keys read per tick when a source is `kvs:` (must match) |
@@ -210,7 +233,7 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | `auto_config` | true | `initial_state: off` on used switches, detached mapped inputs, script enabled |
 | `watchdog_min` | 5 | installs a schedule `Script.Start` every N min (0 = none) |
 
-A missing or invalid duty source counts as `fallback_duty_pct`. KVS sources (`kvs:<key>`,
+A missing or invalid duty source counts as the fallback duty (learned or `fallback_duty_pct`). KVS sources (`kvs:<key>`,
 no dots in the key) are read with one `KVS.GetMany` per tick; KVS values can be numbers
 or numeric strings. Home Assistant can write them with a `rest_command` calling
 `/rpc/KVS.Set?key=fbh_duty_3&value=40`.
@@ -299,8 +322,9 @@ node --test shelly/test/fbh_pwm.test.mjs
 latency, switches with `toggle_after`, inputs, virtual numbers and booleans, KVS,
 schedules, simulated uptime). The tests cover duty 0/50/100 %, minimum on/off times, the
 5 %/95 % limits, staggering, `toggle_after` on every ON and the valve closing after the
-script stops, heartbeat loss with input following and fixed duty, recovery, start without
-heartbeat, KVS sources, the actuator check, outside changes, auto config and the watchdog
+script stops, heartbeat loss with input following and fixed duty, the learned fallback
+duty (hourly means, warm-up, clamp, moving average, KVS writes, restart), recovery, start
+without heartbeat, KVS sources, the actuator check, outside changes, auto config and the watchdog
 schedule, one RPC in flight and one timer, and the mJS language subset (no arrow functions,
 `const`, template strings, classes, array helpers; functions defined before use; ASCII).
 CI runs them in the frontend job.
@@ -333,3 +357,5 @@ Not verified yet; please check on a bench device before a customer install:
     a second run changes nothing, a stopped script is started.
 12. `yaac.shelly_replace` on a second 1PM: the new device's entities get the old entity ids
     (unique ids `<mac>-number:200-…`), the plan writes on without a change.
+13. `KVS.Set` / `KVS.Get` of the string `yaac_fbh_learn` from the script, and its value
+    after a power cycle (flash); `try`/`catch` around `JSON.parse` on the firmware.

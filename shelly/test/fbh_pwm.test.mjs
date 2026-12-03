@@ -165,7 +165,7 @@ test("stopped script at full duty: off within hold_s + margin", () => {
   assert.equal(d.switches[0].output, false);
 });
 
-test("heartbeat loss: input channels follow the thermostat, others run the fixed duty", () => {
+test("heartbeat loss: input channels follow the thermostat, others run the configured duty (nothing learned yet)", () => {
   const cfg = {
     channels: [
       { sw: 0, duty: 200, input: 0, name: "A" },
@@ -383,4 +383,124 @@ test("a CFG block rendered as JSON (YAAC provisioning) runs, version printed", (
   const on = d.onTime(0, 900, 3 * 900);
   assert.ok(on > 0.4 * 2 * 900 && on < 0.6 * 2 * 900, String(on));
   assert.equal(d.switches[0].cfg.in_mode, "detached");
+});
+
+// ------------------------------------------------------------- learned fallback duty --
+const HOUR = 3600;
+const TWO = {
+  channels: [
+    { sw: 0, duty: 200, input: null, name: "A" },
+    { sw: 1, duty: 201, input: null, name: "B" },
+  ],
+  watchdog_min: 0,
+};
+
+function learned(d) {
+  const e = d.kvs.yaac_fbh_learn;
+  return e === undefined ? null : JSON.parse(e.value);
+}
+
+// ON share of switch `id` over three cycles once the heartbeat is gone
+function fallbackShare(d, id) {
+  d.advance(600 + 20);
+  assert.equal(d.booleans[205], true, "fallback");
+  d.advance(CYCLE);
+  const t0 = d.now();
+  d.advance(3 * CYCLE);
+  return d.onTime(id, t0, t0 + 3 * CYCLE) / (3 * CYCLE);
+}
+
+test("learning: hourly means of the received duty, one KVS write per hour", () => {
+  const d = normal(TWO, { duty: 20 });
+  d.setNumber(201, 50);
+  runHb(d, 13 * HOUR);
+  const v = learned(d);
+  assert.deepEqual(v["0"], [20, 13]);
+  assert.deepEqual(v["1"], [50, 13]);
+  assert.ok(d.kvsWrites >= 12 && d.kvsWrites <= 13, "writes " + d.kvsWrites);
+  // the learned duties drive the fallback instead of the fixed 35 %
+  d.advance(600 + 20);
+  d.advance(CYCLE);
+  const t0 = d.now();
+  d.advance(3 * CYCLE);
+  assert.ok(Math.abs(d.onTime(0, t0, t0 + 3 * CYCLE) - 0.2 * 3 * CYCLE) <= 40, "A");
+  assert.ok(Math.abs(d.onTime(1, t0, t0 + 3 * CYCLE) - 0.5 * 3 * CYCLE) <= 40, "B");
+  // nothing is learned or written in fallback
+  const w = d.kvsWrites;
+  d.advance(3 * HOUR);
+  assert.equal(d.kvsWrites, w);
+  assert.deepEqual(learned(d)["0"], [20, 13]);
+});
+
+test("warm-up: fewer than learn_min_h hours keep the configured fallback duty", () => {
+  const d = normal(ONE, { duty: 20 });
+  runHb(d, 6 * HOUR);
+  assert.equal(learned(d)["0"][1], 6);
+  const share = fallbackShare(d, 0);
+  assert.ok(Math.abs(share - 0.35) <= 0.035, "share " + share);
+});
+
+test("learned duty is clamped to fallback_min_pct / fallback_max_pct", () => {
+  let d = normal(ONE, { duty: 90 });
+  runHb(d, 13 * HOUR);
+  assert.equal(learned(d)["0"][0], 90);
+  let share = fallbackShare(d, 0);
+  assert.ok(Math.abs(share - 0.6) <= 0.035, "max " + share);
+  d = normal({ ...ONE, fallback_min_pct: 25 }, { duty: 0 });
+  runHb(d, 13 * HOUR);
+  assert.equal(learned(d)["0"][0], 0);
+  share = fallbackShare(d, 0);
+  assert.ok(Math.abs(share - 0.25) <= 0.035, "min " + share);
+});
+
+test("learning survives a restart and goes on from the stored average", () => {
+  const d = normal(ONE, { duty: 30 });
+  runHb(d, 13 * HOUR);
+  assert.deepEqual(learned(d)["0"], [30, 13]);
+  d.stop();
+  d.start(ONE);
+  d.advance(1);
+  assert.ok(d.prints.some((p) => p.startsWith("FBH learned fallback loaded")));
+  // no heartbeat after the restart: boot grace, then the learned 30 %
+  d.advance(300 + 20);
+  assert.equal(d.booleans[205], true);
+  d.advance(CYCLE);
+  const t0 = d.now();
+  d.advance(3 * CYCLE);
+  assert.ok(Math.abs(d.onTime(0, t0, t0 + 3 * CYCLE) - 0.3 * 3 * CYCLE) <= 40);
+  // heartbeat back with another duty: the stored hours count on
+  d.setNumber(200, 60);
+  beat(d);
+  runHb(d, 3 * HOUR);
+  const [avg, hours] = learned(d)["0"];
+  assert.ok(hours >= 15 && hours <= 16, "hours " + hours);
+  assert.ok(avg > 30 && avg < 40, "avg " + avg);
+});
+
+test("moving average follows a new level within learn_span_h", () => {
+  const d = normal({ ...ONE, learn_span_h: 4 }, { duty: 20 });
+  runHb(d, 13 * HOUR);
+  d.setNumber(200, 60);
+  runHb(d, 6 * HOUR);
+  const [avg] = learned(d)["0"];
+  assert.ok(avg > 50 && avg < 60, "avg " + avg);
+});
+
+test("learn false keeps the fixed fallback duty and never writes KVS", () => {
+  const d = normal({ ...ONE, learn: false }, { duty: 20 });
+  runHb(d, 13 * HOUR);
+  assert.equal(d.kvsWrites, 0);
+  assert.equal(learned(d), null);
+  const share = fallbackShare(d, 0);
+  assert.ok(Math.abs(share - 0.35) <= 0.035, "share " + share);
+});
+
+test("a corrupt stored value is ignored", () => {
+  const d = defaultDevice({ duty: 20 });
+  d.kvsSet("yaac_fbh_learn", "{nope");
+  d.start(ONE);
+  d.advance(1);
+  beat(d);
+  runHb(d, 2 * HOUR);
+  assert.deepEqual(learned(d)["0"], [20, 2]);
 });

@@ -39,13 +39,26 @@ durchgehen.
   - mit `input`: der Kanal folgt diesem Eingang. Ein verdrahteter Raumthermostat schaltet
     den Shelly-Eingang (`SW1`…`SW4`); die Hysterese des Thermostats regelt. EIN trägt
     weiterhin `toggle_after` (erneuert); Mindestzeiten gelten weiter.
-  - ohne `input`: feste PWM mit `fallback_duty_pct` (35 %).
+  - ohne `input`: PWM mit dem **gelernten Rückfall-Tastgrad** (siehe unten); solange noch
+    nicht genug gelernt ist, mit dem festen `fallback_duty_pct` (35 %).
   - ein frischer Heartbeat schaltet beim nächsten Tick (10 s) zurück in den Normalbetrieb.
 - **Start:** Ausgänge gelten als aus (`initial_state` off setzen). Bis zum ersten
   Heartbeat (höchstens `boot_grace_s`) laufen die gespeicherten Tastgrade (die
   Tastgrad-Zahlen sind persistent), danach Rückfallebene. Der beim Start vorgefundene
   Heartbeat-Wert zählt nicht als Lebenszeichen. Ein beim Skriptstart eingeschalteter
   Ausgang bekommt neu `toggle_after` oder wird sofort ausgeschaltet.
+- **Gelernter Rückfall-Tastgrad:** im Normalbetrieb mittelt das Skript je Kanal den
+  Tastgrad, den es bekommt: ein Mittelwert pro Stunde (eine Stunde zählt mit mindestens
+  30 min Normalbetrieb), eingerechnet in einen gleitenden Mittelwert über `learn_span_h`
+  (72 h, etwa drei Tage: `avg += (Mittel - avg) / min(Stunden, 72)`). Nach `learn_min_h` (12)
+  solchen Stunden läuft die Rückfallebene mit diesem Mittelwert, begrenzt auf
+  `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); ein Raum, der in den letzten Tagen 25 %
+  brauchte, bekommt etwa 25 % statt fester 35 %. Start- und Rückfallstunden werden nicht
+  gelernt. Die Mittelwerte stehen nach jeder gelernten Stunde im KVS-Schlüssel
+  `yaac_fbh_learn` (`{"<Switch-ID>": [Mittel %, Stunden]}`, ~24 kleine Flash-Schreibvorgänge
+  am Tag) und überstehen Skript- und Geräteneustart (verloren geht höchstens die laufende
+  Stunde). Kein Tagesprofil: es passt nicht in KVS-Wert und Speicherbudget.
+  `learn: false` behält den festen Wert; `fallback_min_pct` = `fallback_max_pct` legt ihn fest.
 - **Modus für Home Assistant:** virtueller Boolean `mode_bool` (true = Rückfallebene) und
   Event `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
 - **Defekter Antrieb:** auf Geräten mit Leistungsmessung (Pro 4PM, 2PM) löst ein Ausgang,
@@ -57,7 +70,7 @@ durchgehen.
   `min_off_s`).
 - **Grenzen:** ein 10-s-Timer, keine Subscriptions, ein RPC-Aufruf gleichzeitig (Warteschlange;
   ein noch nicht gesendetes `Switch.Set` für denselben Ausgang wird ersetzt). Alles in einem
-  Skript, ca. 13 KB Quelltext.
+  Skript, ca. 17 KB Quelltext.
 
 ## Geräte
 
@@ -106,6 +119,7 @@ Firmware ebenfalls). Ohne sie KVS-Schlüssel als Quelle nutzen (siehe [Konfigura
      # rooms: [Bad, Kueche, Schlafen, Flur]
      # inputs: [0, 1, null, null]
      # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # fallback_min_pct: 15, fallback_max_pct: 60, learn_min_h: 12,
      # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
    ```
 
@@ -123,6 +137,12 @@ Passwort) in `.storage/yaac.shelly_devices` und in der Diagnose. Es prüft jeden
 2 Minuten nach dem Start und dann alle 12 Stunden; ein gestopptes oder veraltetes Skript
 meldet eine Reparatur. `yaac.shelly_check` prüft auf Anfrage, `yaac.shelly_export` schreibt
 eine Geräteliste für die Dokumentation (`config/yaac_shelly/devices.md` und `devices.json`).
+
+Die Prüfung liest auch die gelernten Rückfall-Tastgrade (`fallback` in der Antwort, je Kanal:
+`average`, `hours`, `learned`, `fallback_duty` = was das Skript jetzt fahren würde,
+`thermostat`) und behält das letzte Ergebnis im Speicher; der Export zeigt es in der Spalte
+*Fallback duty* (z. B. `27.4 % learned (27.4 % avg, 40 h)` oder `35 % fixed (learning 4 h)`).
+Ein neues Gerät nach einem Tausch lernt von vorn.
 
 ## Gerät tauschen
 
@@ -180,7 +200,7 @@ YAAC und `upload_fbh.py` schreiben den `CFG`-Block oben in `fbh_pwm.js` aus der 
 channels: [
   { sw: 0, duty: 200, input: 0, name: "Bad" },        // folgt SW1 in der Rückfallebene
   { sw: 1, duty: 201, input: 1, name: "Küche" },
-  { sw: 2, duty: 202, input: null, name: "Schlafen" }, // fest 35 % in der Rückfallebene
+  { sw: 2, duty: 202, input: null, name: "Schlafen" }, // gelernter Tastgrad in der Rückfallebene
   { sw: 3, duty: "kvs:fbh_duty_3", input: null, name: "Flur" } // Tastgrad aus dem KVS
 ],
 heartbeat: 204,   // oder "kvs:fbh_hb"
@@ -190,10 +210,12 @@ mode_bool: 205,   // oder null
 Das Skript muss reines ASCII bleiben (Umlaute in Namen als `ue` usw. schreiben; der
 Upload teilt nach Bytes). Die Tabelle aller Schlüssel steht in der
 [englischen Anleitung](README.md#2-configuration): Zyklus, Mindestzeiten, 5/95-%-Grenzen,
-Heartbeat-Timeout, Startfrist, Rückfall-Tastgrad, Tick, `toggle_after`-Reserve und
+Heartbeat-Timeout, Startfrist, Rückfall-Tastgrad und Lernen (`learn`, `learn_min_h` 12,
+`learn_span_h` 72, `fallback_min_pct` / `fallback_max_pct` 15 / 60), Tick, `toggle_after`-Reserve und
 Haltezeit, KVS-Muster, Antriebsprüfung, `auto_config` und Watchdog.
 
-Eine fehlende oder ungültige Tastgrad-Quelle zählt als `fallback_duty_pct`. KVS-Quellen
+Eine fehlende oder ungültige Tastgrad-Quelle zählt als Rückfall-Tastgrad (gelernt oder
+`fallback_duty_pct`). KVS-Quellen
 (`kvs:<key>`, ohne Punkt im Schlüssel) werden mit einem `KVS.GetMany` pro Tick gelesen;
 Zahlen oder Zahl-Strings. Home Assistant kann sie mit einem `rest_command` auf
 `/rpc/KVS.Set?key=fbh_duty_3&value=40` schreiben.
@@ -278,7 +300,8 @@ node --test shelly/test/fbh_pwm.test.mjs
 Latenz, Ausgänge mit `toggle_after`, Eingänge, virtuelle Zahlen und Booleans, KVS,
 Zeitpläne, simulierte Laufzeit). Die Tests decken Tastgrad 0/50/100 %, Mindestzeiten, die
 5/95-%-Grenzen, Versatz, `toggle_after` bei jedem EIN und das Schließen nach Skriptstopp,
-Heartbeat-Verlust mit Eingang folgen und festem Tastgrad, Rückkehr, Start ohne Heartbeat,
+Heartbeat-Verlust mit Eingang folgen und festem Tastgrad, den gelernten Rückfall-Tastgrad
+(Stundenmittel, Anlernzeit, Begrenzung, gleitender Mittelwert, KVS-Schreibvorgänge, Neustart), Rückkehr, Start ohne Heartbeat,
 KVS-Quellen, Antriebsprüfung, Änderungen von außen, `auto_config` und Watchdog-Zeitplan,
 einen RPC gleichzeitig und einen Timer sowie die mJS-Sprachuntermenge ab. Die CI führt sie
 im Frontend-Job aus.
@@ -311,3 +334,5 @@ Noch nicht geprüft; vor einer Kundenanlage auf einem Testgerät kontrollieren:
     `yaac_fbh_meta`, ein zweiter Aufruf ändert nichts, ein gestopptes Skript wird gestartet.
 12. `yaac.shelly_replace` auf einem zweiten 1PM: die Entitäten des neuen Geräts bekommen die
     alten Entitäts-IDs (Unique-IDs `<mac>-number:200-…`), der Plan schreibt ohne Änderung weiter.
+13. `KVS.Set` / `KVS.Get` des Texts `yaac_fbh_learn` aus dem Skript und sein Wert nach einem
+    Stromausfall (Flash); `try`/`catch` um `JSON.parse` auf der Firmware.

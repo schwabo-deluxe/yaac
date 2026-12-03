@@ -14,6 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
+VERSION = "1.1.0"
 
 
 def run(coro: Any) -> Any:
@@ -21,7 +22,7 @@ def run(coro: Any) -> Any:
 
 
 def test_script_version_cfg_and_render_round_trip() -> None:
-    assert fbh.script_version(TEMPLATE) == "1.0.0"
+    assert fbh.script_version(TEMPLATE) == VERSION
     cfg = fbh.parse_cfg(TEMPLATE)
     assert cfg["cycle_s"] == 1200 and cfg["heartbeat"] == 204 and len(cfg["channels"]) == 4
     role = fbh.make_role("Bad", ["Bad Süd"], settings={"cycle_s": 900, "fallback_duty_pct": 30})
@@ -60,7 +61,7 @@ def test_provision_from_scratch() -> None:
     dev = FakeShelly(switches=1)
     role = fbh.make_role("Bath")
     res = run(fbh.provision(dev.call, TEMPLATE, role))
-    assert res["uploaded"] and res["version"] == "1.0.0"
+    assert res["uploaded"] and res["version"] == VERSION
     assert res["device"]["mac"] == "AABBCCDDEE01"
     assert set(dev.virtual) == {"number:200", "number:201", "boolean:202"}
     assert dev.virtual["number:200"]["config"]["persisted"] is True
@@ -73,7 +74,7 @@ def test_provision_from_scratch() -> None:
     assert len(puts) == len(fbh.chunks(s["code"])) > 10
     assert [p["append"] for p in puts] == [False] + [True] * (len(puts) - 1)
     meta = json.loads(dev.kvs[fbh.META_KEY])
-    assert meta == {"v": "1.0.0", "h": res["hash"], "r": "Bath"}
+    assert meta == {"v": VERSION, "h": res["hash"], "r": "Bath"}
     assert dev.schedules[0]["calls"] == [{"method": "Script.Start", "params": {"id": s["id"]}}]
     assert dev.schedules[0]["timespec"] == "0 */5 * * * *"
 
@@ -99,13 +100,13 @@ def test_provision_updates_on_new_version_and_changed_role() -> None:
     dev = FakeShelly(switches=1)
     role = fbh.make_role("Bath")
     run(fbh.provision(dev.call, TEMPLATE, role))
-    newer = TEMPLATE.replace('let FBH_VERSION = "1.0.0";', 'let FBH_VERSION = "1.1.0";')
+    newer = TEMPLATE.replace(f'let FBH_VERSION = "{VERSION}";', 'let FBH_VERSION = "9.0.0";')
     before = run(fbh.check(dev.call, newer, role))
-    assert before["version"] == "1.0.0" and not before["up_to_date"]
+    assert before["version"] == VERSION and not before["up_to_date"]
     assert fbh.problems(before) == ["outdated"]
     dev.calls.clear()
     res = run(fbh.provision(dev.call, newer, role))
-    assert res["uploaded"] and res["version"] == "1.1.0"
+    assert res["uploaded"] and res["version"] == "9.0.0"
     assert ("Script.Stop", {"id": 1}) in dev.calls  # stopped before the upload
     assert dev.script()["code"] == fbh.role_code(newer, role)  # type: ignore[index]
     assert len(dev.scripts) == 1 and len(dev.schedules) == 1
@@ -190,11 +191,65 @@ def test_export_markdown() -> None:
         "host": "192.168.1.50",
         "device": {"model": "SPSW-104PE16EU", "gen": 2, "mac": "AABB", "fw": "1.5.0"},
         "script_id": 1,
-        "version": "1.0.0",
+        "version": VERSION,
         "hash": "abc",
         "provisioned": "2026-12-03T10:00:00+00:00",
         "history": [{"at": "2026-12-03T10:00:00+00:00", "action": "provision", "mac": "AABB"}],
     }
-    md = fbh.export_markdown({"Manifold": entry}, "1.0.0")
-    assert "## Manifold" in md and "| O1 | Bath | number:200 | SW1 |" in md
-    assert "| O2 | Kitchen | number:201 | - |" in md and "History:" in md
+    md = fbh.export_markdown({"Manifold": entry}, VERSION)
+    assert "## Manifold" in md and "| O1 | Bath | number:200 | SW1 | ? |" in md
+    assert "| O2 | Kitchen | number:201 | - | ? |" in md and "History:" in md
+    cfg = fbh.build_cfg(fbh.parse_cfg(TEMPLATE), role)
+    entry["fallback"] = fbh.learned(cfg, role["channels"], {"0": [20, 30], "1": [27.4, 40]})
+    entry["fallback_at"] = "2026-12-03T11:00:00+00:00"
+    md = fbh.export_markdown({"Manifold": entry}, VERSION)
+    assert "| O1 | Bath | number:200 | SW1 | thermostat |" in md
+    assert "| O2 | Kitchen | number:201 | - | 27.4 % learned (27.4 % avg, 40 h) |" in md
+    assert "as of the check 2026-12-03T11:00:00+00:00" in md
+
+
+def test_learned_fallback_duty_warm_up_and_clamp() -> None:
+    role = fbh.make_role(
+        "M", ["A", "B", "C", "D"], [None] * 4, {"fallback_duty_pct": 30, "learn_min_h": 10}
+    )
+    cfg = fbh.build_cfg(fbh.parse_cfg(TEMPLATE), role)
+    got = fbh.learned(cfg, role["channels"], {"0": [42.5, 9], "1": [42.5, 10], "2": [80, 72]})
+    assert [(g["learned"], g["fallback_duty"]) for g in got] == [
+        (False, 30),  # warming up: configured duty
+        (True, 42.5),
+        (True, 60),  # clamped to fallback_max_pct
+        (False, 30),  # nothing stored
+    ]
+    assert got[0]["hours"] == 9 and got[0]["average"] == 42.5 and got[3]["average"] is None
+    low = fbh.learned(cfg, role["channels"][:1], {"0": [3, 50]})
+    assert low[0]["fallback_duty"] == 15  # fallback_min_pct
+    off = fbh.learned({**cfg, "learn": False}, role["channels"][:1], {"0": [40, 50]})
+    assert off[0]["fallback_duty"] == 30 and not off[0]["learned"]
+    with pytest.raises(fbh.RoleError):
+        fbh.make_role("x", settings={"fallback_min_pct": 70})
+    assert fbh.make_role("x", settings={"fallback_min_pct": 20, "fallback_max_pct": 20})
+
+
+def test_check_reports_learned_fallback_duty() -> None:
+    dev = FakeShelly(switches=1)
+    role = fbh.make_role("Bath", inputs=[None], settings={"fallback_max_pct": 40})
+    run(fbh.provision(dev.call, TEMPLATE, role))
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert res["fallback"] == [
+        {
+            "sw": 0,
+            "name": "Bath",
+            "thermostat": False,
+            "average": None,
+            "hours": 0,
+            "learned": False,
+            "fallback_duty": 35,
+        }
+    ]
+    dev.kvs[fbh.LEARN_KEY] = json.dumps({"0": [47.3, 20]})  # as the script writes it
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert res["fallback"][0]["learned"] and res["fallback"][0]["fallback_duty"] == 40
+    assert res["fallback"][0]["average"] == 47.3 and res["fallback"][0]["hours"] == 20
+    # the script's own KVS key is not one the duty sources match
+    assert not fbh.LEARN_KEY.startswith(fbh.parse_cfg(TEMPLATE)["kvs_match"].rstrip("*"))
+    assert f'let LEARN_KEY = "{fbh.LEARN_KEY}";' in TEMPLATE

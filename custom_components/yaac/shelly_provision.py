@@ -248,6 +248,9 @@ class ShellyDevices:
                 "provisioned": _now(),
                 "history": history[-HISTORY_MAX:],
             }
+            if old.get("fallback") and (old.get("device") or {}).get("mac") == res["device"]["mac"]:
+                # learned on this device, kept until the next check
+                entry["fallback"], entry["fallback_at"] = old["fallback"], old.get("fallback_at")
             self.devices[role["role"]] = entry
             await self.async_save()
         self._sync_issue(role["role"], [])
@@ -276,6 +279,11 @@ class ShellyDevices:
         found = fbh.problems(res)
         if res["device"]["mac"] and res["device"]["mac"] != (entry.get("device") or {}).get("mac"):
             found.append("other_device")
+        elif res["script"] != "missing":
+            # learned fallback duties for the export (the script updates them hourly)
+            entry["fallback"] = res["fallback"]
+            entry["fallback_at"] = _now()
+            await self.async_save()
         self._sync_issue(name, found)
         return {"role": name, "host": host, **res, "problems": found}
 

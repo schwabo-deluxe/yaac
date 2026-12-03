@@ -133,7 +133,19 @@
         },
         "fallback_duty_pct": {
           "name": "Notlauf-Leistung",
-          "description": "Leistung der Kanäle ohne Thermostat, solange Home Assistant fehlt (Standard 35 %)."
+          "description": "Leistung der Kanäle ohne Thermostat, solange Home Assistant fehlt und das Skript noch nicht genug gelernt hat (Standard 35 %)."
+        },
+        "fallback_min_pct": {
+          "name": "Gelernter Notlauf Minimum",
+          "description": "Untergrenze der gelernten Notlauf-Leistung (Standard 15 %)."
+        },
+        "fallback_max_pct": {
+          "name": "Gelernter Notlauf Maximum",
+          "description": "Obergrenze der gelernten Notlauf-Leistung (Standard 60 %)."
+        },
+        "learn_min_h": {
+          "name": "Lernzeit",
+          "description": "Stunden Normalbetrieb, bevor die gelernte Notlauf-Leistung die feste ersetzt (Standard 12 h)."
         },
         "hb_timeout_s": {
           "name": "Heartbeat-Zeitlimit",

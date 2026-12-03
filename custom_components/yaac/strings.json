@@ -133,7 +133,19 @@
         },
         "fallback_duty_pct": {
           "name": "Fallback duty",
-          "description": "Duty of channels without thermostat while Home Assistant is gone (default 35 %)."
+          "description": "Duty of channels without thermostat while Home Assistant is gone, until the script has learned enough (default 35 %)."
+        },
+        "fallback_min_pct": {
+          "name": "Learned fallback minimum",
+          "description": "Lower limit of the learned fallback duty (default 15 %)."
+        },
+        "fallback_max_pct": {
+          "name": "Learned fallback maximum",
+          "description": "Upper limit of the learned fallback duty (default 60 %)."
+        },
+        "learn_min_h": {
+          "name": "Learning time",
+          "description": "Hours of normal operation before the learned fallback duty replaces the fixed one (default 12 h)."
         },
         "hb_timeout_s": {
           "name": "Heartbeat timeout",

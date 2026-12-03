@@ -32,6 +32,7 @@ export class Device {
     this.booleans = {};
     this.kvs = {};
     this.kvsRev = 0;
+    this.kvsWrites = 0; // KVS.Set calls by the script (flash wear)
     this.schedules = opts.schedules ?? [];
     this.scriptCfg = { id: 1, enable: false };
     this.timers = [];
@@ -88,6 +89,13 @@ export class Device {
           .map((k) => ({ key: k, etag: this.kvs[k].etag, value: this.kvs[k].value }));
         return [{ items, offset: 0, total: items.length }, 0, ""];
       }
+      case "KVS.Get":
+        if (!(p.key in this.kvs)) return [null, -105, "Argument 'key', value '" + p.key + "' not found!"];
+        return [{ etag: this.kvs[p.key].etag, value: this.kvs[p.key].value }, 0, ""];
+      case "KVS.Set":
+        this.kvsSet(p.key, p.value);
+        this.kvsWrites++;
+        return [{ etag: this.kvs[p.key].etag, rev: this.kvsRev }, 0, ""];
       case "Schedule.List":
         return [{ jobs: this.schedules, rev: 1 }, 0, ""];
       case "Schedule.Create":

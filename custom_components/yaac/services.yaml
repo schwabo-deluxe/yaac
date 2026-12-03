@@ -61,6 +61,24 @@ shelly_provision:
           min: 0
           max: 100
           unit_of_measurement: "%"
+    fallback_min_pct:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    fallback_max_pct:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    learn_min_h:
+      selector:
+        number:
+          min: 1
+          max: 168
+          unit_of_measurement: h
     hb_timeout_s:
       selector:
         number:
