@@ -35,6 +35,9 @@ This page is also the complete field list of what leaves the installation (e.g. 
 
 Token and signing secret are redacted in the diagnostics download.
 
+`versions.yaac` is in every report, so a collector can check each installation against the
+YAAC version approved for it (see [Pin the YAAC version](update-flow.md#pin-the-yaac-version)).
+
 ## When a report is sent
 
 - **Heartbeat**: once per interval; the first one about 60 s after Home Assistant has started

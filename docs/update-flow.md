@@ -61,6 +61,30 @@ the backup made before the update together with the old version:
    and the repair issues.
 4. **Problem**: roll back (see above).
 
+## Pin the YAAC version
+
+Installations looked after for someone else should run a version that was tested, not whatever
+HACS offers as latest. YAAC never updates itself; an update only happens when somebody installs
+it. To keep it that way:
+
+1. **No automatic install:** no automation, blueprint or add-on may call `update.install` on the
+   YAAC update entity (`update.yaac_update` or similar, created by HACS) or install all pending
+   updates. Check Settings → Automations for `update.install`.
+2. **Install a specific release:** HACS → YAAC → ⋮ → **Redownload** → choose the release
+   (e.g. `0.21.0`, no beta) instead of the newest → restart Home Assistant. The same dialog rolls back
+   to an older release (restore the plans of that version as described above if needed).
+3. **Skip** an offered version on the update entity (Settings → Updates → YAAC → **Skip**) so
+   the update badge does not invite anybody to install it; the next newer release shows up again.
+4. **Check what runs:** the remote status reports the installed version as `versions.yaac` in
+   every report and, with **Update check and plan backup**, the pending YAAC update as
+   `updates.pending[]` (`installed`, `latest`). A collector can compare `versions.yaac` with the
+   version approved for that installation and raise an alarm on any difference (newer =
+   installed without approval, older = update due).
+
+The same applies to Home Assistant itself: on Home Assistant OS, Core and Supervisor updates are
+installed by hand unless an automation does it; pin a tested Shelly firmware too (see
+[shelly/README.md](../shelly/README.md)).
+
 ## Tailscale state
 
 The remote status report carries `tailscale_connected`: true when the Tailscale add-on is

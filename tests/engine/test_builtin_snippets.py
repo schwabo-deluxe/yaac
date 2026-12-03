@@ -57,6 +57,7 @@ def test_builtins_present() -> None:
             "energy_surplus",
             "setpoint_learn",
             "fbh_setpoint_shift",
+            "fbh_wall_thermostat",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -146,6 +147,77 @@ def test_fbh_setpoint_shift() -> None:
     assert rt.get_output("sel") == 23.0
     clock.advance(1100)
     assert rt.get_output("sel") == 23.0
+
+
+def _wall_start() -> tuple[Runtime, FakeClock]:
+    rt, clock = start("fbh_wall_thermostat")
+    rt.set_input("ofs", 0.0)
+    rt.set_input("win", False)
+    rt.set_input("temp", 20.5)
+    rt.set_input("act", 21.0)  # the thermostat's setpoint at the first start = base
+    clock.advance(61)
+    return rt, clock
+
+
+def test_fbh_wall_thermostat() -> None:
+    rt, clock = _wall_start()
+    assert rt.get_output("init", "Q1") is True
+    assert rt.get_output("lim") == 21.0
+    assert rt.get_output("pid") > 0  # 0.5 K too cold → duty for the Shelly
+    assert rt.get_output("clk", "HOUR") is not None  # heartbeat source
+    # offset change (schedule −2 K): the effective setpoint is mirrored to the thermostat
+    rt.set_input("ofs", -2.0)
+    assert rt.get_output("lim") == 19.0
+    clock.advance(30)  # the thermostat confirms our write later: no manual change
+    rt.set_input("act", 19.0)
+    clock.advance(600)
+    assert rt.get_output("lim") == 19.0
+    assert rt.get_output("base") == 21.0
+    # user turns the wall thermostat up to 22: becomes the base, offsets paused, no write back
+    rt.set_input("act", 22.0)
+    clock.advance(119)
+    assert rt.get_output("lim") == 19.0
+    clock.advance(2)
+    assert rt.get_output("base") == 22.0
+    assert rt.get_output("lim") == 22.0  # = act: nothing to write, no fight
+    clock.advance(3600)
+    assert rt.get_output("lim") == 22.0
+    # next offset change (schedule back to 0) applies on top of the new base
+    rt.set_input("ofs", 0.0)
+    assert rt.get_output("lim") == 22.0
+    rt.set_input("win", True)  # window open: −5 K
+    assert rt.get_output("lim") == 17.0
+    rt.set_input("act", 17.0)
+    rt.set_input("win", False)
+    assert rt.get_output("lim") == 22.0
+    rt.set_input("act", 22.0)
+    clock.advance(600)
+    assert rt.get_output("base") == 22.0
+    # user lowers while no offset is active: plain new base
+    rt.set_input("act", 20.0)
+    clock.advance(121)
+    assert rt.get_output("lim") == 20.0
+    rt.set_input("ofs", -1.0)
+    assert rt.get_output("lim") == 19.0
+
+
+def test_fbh_wall_thermostat_restart_keeps_base() -> None:
+    """The base is retained: after a restart the offset is not added twice."""
+    rt, clock = _wall_start()
+    rt.set_input("ofs", -2.0)
+    rt.set_input("act", 19.0)
+    clock.advance(600)
+    states = copy.deepcopy(rt.retained_states())
+    rt.stop()
+    rt2 = Runtime(as_plan(SNIPPETS["builtin_fbh_wall_thermostat"]), clock)
+    rt2.restore(states)
+    for bid, v in (("ofs", -2.0), ("win", False), ("temp", 20.5), ("act", 19.0)):
+        rt2.blocks[bid].value = v  # type: ignore[attr-defined]
+    rt2.start()
+    assert rt2.get_output("lim") == 19.0
+    clock.advance(600)
+    assert rt2.get_output("base") == 21.0
+    assert rt2.get_output("lim") == 19.0
 
 
 def test_window_setback() -> None:

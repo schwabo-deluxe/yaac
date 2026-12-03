@@ -1,0 +1,710 @@
+{
+  "name": "Floor heating: wall thermostat + Shelly (PID → duty)",
+  "desc": "Base setpoint from the wall thermostat plus YAAC offsets (schedule, absence, window); a PID writes the duty to a Shelly running the floor heating script, a heartbeat keeps it in normal mode. The effective setpoint is mirrored to the thermostat, whose relay drives the Shelly input as fallback; a change on the wall becomes the new base",
+  "i18n": {
+    "de": {
+      "name": "Fußbodenheizung: Wandthermostat + Shelly (PID → Tastgrad)",
+      "desc": "Basis-Sollwert vom Wandthermostat plus YAAC-Versätze (Zeitplan, Abwesenheit, Fenster); ein PID schreibt den Tastgrad in einen Shelly mit dem FBH-Skript, ein Heartbeat hält ihn im Normalbetrieb. Der wirksame Sollwert wird ins Thermostat gespiegelt, dessen Relais als Rückfall am Shelly-Eingang hängt; eine Änderung an der Wand wird die neue Basis",
+      "comments": {
+        "note": "Funktion: Fußbodenheizungsraum mit Zigbee-Wandthermostat (z. B. Sonoff TP-WGZBA) und einem Shelly 1PM Gen4 mit dem YAAC-FBH-Skript (PWM im Gerät, Tastgrad von YAAC). Das Relais des Thermostats liegt als Hardware-Rückfall am Shelly-Eingang SW1. Basis-Sollwert = was am Wandthermostat eingestellt wird; wirksamer Sollwert = Basis + Versätze (ofs: Zeitplan/Abwesenheit in K, win: Fenster offen → −5 K), begrenzt auf 5–30 °C. Der PID regelt die Raumtemperatur auf den wirksamen Sollwert und schreibt den Tastgrad 0–100 % in den Shelly; CLOCK schreibt jede Minute den Heartbeat (10 min kein Schlag → der Shelly folgt dem Thermostat-Relais). Spiegel: der wirksame Sollwert wird ins Thermostat geschrieben, damit dessen eigener Sollwert (für seine Hysterese, wenn Home Assistant fehlt) aktuell ist. Handänderung: der Sollwert des Thermostats (act) liegt 2 min lang mehr als 0,3 K neben dem geschriebenen Wert (länger als die Schreibverzögerung, eigene Schreibvorgänge zählen nie) → er wird die neue Basis und die aktuellen Versätze pausieren, bis sich ein Versatz ändert (kein Kampf mit dem Nutzer). Beim allerersten Start wird der Sollwert des Thermostats als Basis übernommen (init).\nVerdrahten: act = climate.* des Thermostats, Attribut temperature; temp = Raumtemperatur (dasselbe climate.*, Attribut current_temperature); ofs = Versatz in K (input_number.*, Zeitplan, REF_IN_REAL …; 0 = keiner); win = Fenster offen (binary_sensor.*); out = dasselbe climate.*; duty = number.*_fbh_duty_1 des Shelly; hb = number.*_fbh_heartbeat. Thermostate mit 0,5-K-Schritten: Versätze in 0,5-K-Schritten wählen.",
+        "act": "Sollwert des Thermostats (climate.*, Attribut temperature)",
+        "ofs": "Versatz in K: Zeitplan, Abwesenheit (input_number.*)",
+        "win": "Fenster offen (binary_sensor.*)",
+        "temp": "Raumtemperatur (climate.*, Attribut current_temperature)",
+        "clk": "HOUR ändert sich jede Minute = Heartbeat",
+        "dev": "Sollwert Thermostat − geschriebener Sollwert",
+        "valid": "Sollwert des Thermostats gültig",
+        "tinit": "1 min gültig",
+        "wofs": "Fenster offen: −5 K",
+        "init": "Basis einmal übernommen (remanent)",
+        "osum": "Alle Versätze",
+        "ton": "Abweichung 2 min = Handänderung (eigene Schreibvorgänge sind früher bestätigt)",
+        "man": "Handänderung oder erster Start → Basis übernehmen",
+        "base": "Basis-Sollwert (vom Wandthermostat)",
+        "ho": "Versätze bei der Handänderung",
+        "nchg": "Versätze seitdem geändert",
+        "susp": "Versätze nach Handänderung pausiert",
+        "aofs": "IN0 = Versätze, IN1 = pausiert (0)",
+        "eff": "Wirksamer Sollwert",
+        "lim": "5–30 °C",
+        "out": "Sollwert des Thermostats (climate.*): geschrieben, wenn sich ein Versatz ändert",
+        "pid": "Tastgrad 0–100 % (FBH: KP 30 %/K, TI 2 h)",
+        "duty": "Shelly-Tastgrad (number.*_fbh_duty_1)",
+        "hb": "Shelly-Heartbeat (number.*_fbh_heartbeat)"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -840,
+      "params": {
+        "width": 800
+      },
+      "comment": "How it works: floor heating room with a Zigbee wall thermostat (e.g. Sonoff TP-WGZBA) and a Shelly 1PM Gen4 running the YAAC floor heating script (PWM on the device, duty from YAAC). The thermostat's relay is wired to the Shelly input SW1 as hardware fallback. Base setpoint = what the user sets on the wall thermostat; effective setpoint = base + offsets (ofs: schedule/absence in K, win: window open → −5 K), limited to 5–30 °C. The PID controls the room temperature to the effective setpoint and writes the duty 0–100 % to the Shelly; CLOCK writes the heartbeat every minute (no beat for 10 min → the Shelly follows the thermostat relay). Mirror: the effective setpoint is written to the thermostat, so its own setpoint (used for its hysteresis when Home Assistant is gone) is current. Manual change: the thermostat's setpoint (act) stays more than 0.3 K away from what YAAC wrote for 2 min (longer than the write delay, so own writes never count) → it becomes the new base and the current offsets are paused until an offset changes (no fight with the user). At the first start the thermostat's setpoint is taken as the base (init).\nWire: act = the thermostat's climate.*, attribute temperature; temp = room temperature (the same climate.*, attribute current_temperature); ofs = offset in K (input_number.*, a schedule, REF_IN_REAL …; 0 = none); win = window open (binary_sensor.*); out = the same climate.*; duty = number.*_fbh_duty_1 of the Shelly; hb = number.*_fbh_heartbeat. Thermostats with 0.5 K steps: keep offsets in 0.5 K steps."
+    },
+    {
+      "id": "act",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "attribute": "temperature"
+      },
+      "comment": "Thermostat setpoint (climate.*, attribute temperature)"
+    },
+    {
+      "id": "ofs",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 200,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Offset in K: schedule, absence (input_number.*)"
+    },
+    {
+      "id": "win",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 340,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Window open (binary_sensor.*)"
+    },
+    {
+      "id": "temp",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 600,
+      "params": {
+        "entity_id": "",
+        "attribute": "current_temperature"
+      },
+      "comment": "Room temperature (climate.*, attribute current_temperature)"
+    },
+    {
+      "id": "clk",
+      "type": "CLOCK",
+      "x": 0,
+      "y": 760,
+      "params": {
+        "step_s": 60
+      },
+      "comment": "HOUR changes every minute = heartbeat"
+    },
+    {
+      "id": "dev",
+      "type": "SUB",
+      "x": 240,
+      "y": -420,
+      "params": {},
+      "comment": "Thermostat setpoint − written setpoint"
+    },
+    {
+      "id": "valid",
+      "type": "GT",
+      "x": 240,
+      "y": -200,
+      "params": {
+        "IN2": 0
+      },
+      "comment": "Thermostat setpoint valid"
+    },
+    {
+      "id": "wk",
+      "type": "B2R",
+      "x": 240,
+      "y": 340,
+      "params": {}
+    },
+    {
+      "id": "hi",
+      "type": "GT",
+      "x": 480,
+      "y": -480,
+      "params": {
+        "IN2": 0.3
+      }
+    },
+    {
+      "id": "lo",
+      "type": "LT",
+      "x": 480,
+      "y": -380,
+      "params": {
+        "IN2": -0.3
+      }
+    },
+    {
+      "id": "tinit",
+      "type": "TON",
+      "x": 480,
+      "y": -200,
+      "params": {
+        "PT": 60
+      },
+      "comment": "Valid for 1 min"
+    },
+    {
+      "id": "wofs",
+      "type": "MUL",
+      "x": 480,
+      "y": 340,
+      "params": {
+        "IN2": -5
+      },
+      "comment": "Window open: −5 K"
+    },
+    {
+      "id": "dif",
+      "type": "OR",
+      "x": 720,
+      "y": -420,
+      "params": {}
+    },
+    {
+      "id": "init",
+      "type": "SR",
+      "x": 720,
+      "y": -200,
+      "params": {},
+      "comment": "Base taken once (retained)"
+    },
+    {
+      "id": "osum",
+      "type": "ADD",
+      "x": 720,
+      "y": 260,
+      "params": {},
+      "comment": "All offsets"
+    },
+    {
+      "id": "ton",
+      "type": "TON",
+      "x": 960,
+      "y": -420,
+      "params": {
+        "PT": 120
+      },
+      "comment": "Deviation for 2 min = manual change (own writes are confirmed sooner)"
+    },
+    {
+      "id": "ninit",
+      "type": "NOT",
+      "x": 960,
+      "y": -200,
+      "params": {}
+    },
+    {
+      "id": "man",
+      "type": "OR",
+      "x": 1200,
+      "y": -260,
+      "params": {},
+      "comment": "Manual change or first start → take the base"
+    },
+    {
+      "id": "base",
+      "type": "MOVE",
+      "x": 1440,
+      "y": 0,
+      "params": {
+        "mode": "level"
+      },
+      "comment": "Base setpoint (from the wall thermostat)"
+    },
+    {
+      "id": "ho",
+      "type": "MOVE",
+      "x": 1440,
+      "y": 200,
+      "params": {
+        "mode": "level"
+      },
+      "comment": "Offsets at the manual change"
+    },
+    {
+      "id": "eq",
+      "type": "EQ",
+      "x": 1680,
+      "y": 300,
+      "params": {
+        "eps": 0.05
+      }
+    },
+    {
+      "id": "nchg",
+      "type": "NOT",
+      "x": 1920,
+      "y": 300,
+      "params": {},
+      "comment": "Offsets changed since"
+    },
+    {
+      "id": "susp",
+      "type": "RS",
+      "x": 2160,
+      "y": 240,
+      "params": {},
+      "comment": "Offsets paused after a manual change"
+    },
+    {
+      "id": "sk",
+      "type": "B2R",
+      "x": 2400,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "aofs",
+      "type": "SEL",
+      "x": 2640,
+      "y": 180,
+      "params": {
+        "IN1": 0
+      },
+      "comment": "IN0 = offsets, IN1 = paused (0)"
+    },
+    {
+      "id": "eff",
+      "type": "ADD",
+      "x": 2880,
+      "y": 60,
+      "params": {},
+      "comment": "Effective setpoint"
+    },
+    {
+      "id": "lim",
+      "type": "LIMIT",
+      "x": 3120,
+      "y": 60,
+      "params": {
+        "MIN": 5,
+        "MAX": 30
+      },
+      "comment": "5–30 °C"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 3360,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "deadband": 0.1
+      },
+      "comment": "Thermostat setpoint (climate.*): written when an offset changes"
+    },
+    {
+      "id": "pid",
+      "type": "PID",
+      "x": 3360,
+      "y": 560,
+      "params": {
+        "KP": 30,
+        "TI": 7200,
+        "cycle_s": 60
+      },
+      "comment": "Duty 0–100 % (floor heating: KP 30 %/K, TI 2 h)"
+    },
+    {
+      "id": "duty",
+      "type": "OUT_REAL",
+      "x": 3600,
+      "y": 560,
+      "params": {
+        "entity_id": "",
+        "deadband": 1
+      },
+      "comment": "Shelly duty (number.*_fbh_duty_1)"
+    },
+    {
+      "id": "hb",
+      "type": "OUT_REAL",
+      "x": 240,
+      "y": 760,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Shelly heartbeat (number.*_fbh_heartbeat)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "lim",
+        "OUT"
+      ],
+      "to": [
+        "dev",
+        "IN2"
+      ],
+      "delay": true
+    },
+    {
+      "from": [
+        "dev",
+        "OUT"
+      ],
+      "to": [
+        "hi",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "dev",
+        "OUT"
+      ],
+      "to": [
+        "lo",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "hi",
+        "OUT"
+      ],
+      "to": [
+        "dif",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "lo",
+        "OUT"
+      ],
+      "to": [
+        "dif",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "dif",
+        "OUT"
+      ],
+      "to": [
+        "ton",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "valid",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "valid",
+        "OUT"
+      ],
+      "to": [
+        "tinit",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "tinit",
+        "Q"
+      ],
+      "to": [
+        "init",
+        "S1"
+      ]
+    },
+    {
+      "from": [
+        "init",
+        "Q1"
+      ],
+      "to": [
+        "ninit",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ton",
+        "Q"
+      ],
+      "to": [
+        "man",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "ninit",
+        "OUT"
+      ],
+      "to": [
+        "man",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "win",
+        "OUT"
+      ],
+      "to": [
+        "wk",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "wk",
+        "OUT"
+      ],
+      "to": [
+        "wofs",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "ofs",
+        "OUT"
+      ],
+      "to": [
+        "osum",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "wofs",
+        "OUT"
+      ],
+      "to": [
+        "osum",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "base",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "man",
+        "OUT"
+      ],
+      "to": [
+        "base",
+        "EN"
+      ]
+    },
+    {
+      "from": [
+        "osum",
+        "OUT"
+      ],
+      "to": [
+        "ho",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "man",
+        "OUT"
+      ],
+      "to": [
+        "ho",
+        "EN"
+      ]
+    },
+    {
+      "from": [
+        "osum",
+        "OUT"
+      ],
+      "to": [
+        "eq",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "ho",
+        "OUT"
+      ],
+      "to": [
+        "eq",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "eq",
+        "OUT"
+      ],
+      "to": [
+        "nchg",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "man",
+        "OUT"
+      ],
+      "to": [
+        "susp",
+        "S"
+      ]
+    },
+    {
+      "from": [
+        "nchg",
+        "OUT"
+      ],
+      "to": [
+        "susp",
+        "R1"
+      ]
+    },
+    {
+      "from": [
+        "susp",
+        "Q1"
+      ],
+      "to": [
+        "sk",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sk",
+        "OUT"
+      ],
+      "to": [
+        "aofs",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "osum",
+        "OUT"
+      ],
+      "to": [
+        "aofs",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "base",
+        "OUT"
+      ],
+      "to": [
+        "eff",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "aofs",
+        "OUT"
+      ],
+      "to": [
+        "eff",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "eff",
+        "OUT"
+      ],
+      "to": [
+        "lim",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "lim",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "lim",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "SP"
+      ]
+    },
+    {
+      "from": [
+        "temp",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "PV"
+      ]
+    },
+    {
+      "from": [
+        "pid",
+        "OUT"
+      ],
+      "to": [
+        "duty",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "clk",
+        "HOUR"
+      ],
+      "to": [
+        "hb",
+        "IN"
+      ]
+    }
+  ]
+}
