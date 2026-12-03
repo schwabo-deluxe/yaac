@@ -195,12 +195,88 @@ def test_distance_shift() -> None:
     rt, clock = start("distance_shift")
     rt.set_input("d1", 2.0)
     rt.set_input("d2", 300.0)
-    assert rt.get_output("sum") == 21.0  # nearest person counts
-    rt.set_input("d1", 400.0)
+    assert rt.get_output("curve") == 0.0  # nearest person counts
+    assert rt.get_output("sel") == 21.0
+    rt.set_input("d1", 5.0)
+    assert rt.get_output("curve") == 0.0  # below 10 km: no setback
+    rt.set_input("d1", 10.0)
+    assert rt.get_output("curve") == pytest.approx(-0.5)  # step at 10 km
+    rt.set_input("d1", 25.0)
+    assert rt.get_output("curve") == pytest.approx(-0.5 - 2.5 * 15 / 140)  # -0.77 K
     clock.advance(1800)
-    assert rt.get_output("sum") == pytest.approx(20.0, abs=0.01)
+    assert rt.get_output("sel") == pytest.approx(21 - 0.5 - 2.5 * 15 / 140, abs=0.01)
+    rt.set_input("d1", 200.0)
+    assert rt.get_output("curve") == pytest.approx(-3.0)  # held beyond 150 km
+    clock.advance(1800)
+    assert rt.get_output("sel") == pytest.approx(20.23 - 1.0, abs=0.01)  # 1 K per 30 min
     clock.advance(3 * 1800)
-    assert rt.get_output("sum") == pytest.approx(18.0, abs=0.01)
+    assert rt.get_output("sel") == pytest.approx(18.0, abs=0.01)
+    assert rt.get_output("ton", "Q") is False  # 200 km is not farther than 200 km
+
+
+def test_distance_shift_invalid_holds() -> None:
+    """An unavailable distance sensor makes the chain invalid: no setback jump, ramp pauses."""
+    rt, clock = start("distance_shift")
+    rt.set_input("d1", 2.0)
+    rt.set_input("d2", 3.0)
+    assert rt.get_output("sel") == 21.0
+    rt.set_input("d1", None)
+    assert rt.get_output("near") is None
+    assert rt.get_output("sel") is None  # OUT_REAL holds its last value (fallback empty)
+    clock.advance(3600)
+    rt.set_input("d2", 400.0)
+    rt.set_input("d1", 400.0)  # back, both far away: ramps from 21 °C, no jump
+    assert rt.get_output("sel") == pytest.approx(21.0, abs=0.01)
+    clock.advance(1800)
+    assert rt.get_output("sel") == pytest.approx(20.0, abs=0.01)
+
+
+def test_distance_shift_holiday() -> None:
+    rt, clock = start("distance_shift")
+    rt.set_input("d1", 300.0)
+    rt.set_input("d2", 250.0)
+    clock.advance(23 * 3600)
+    assert rt.get_output("ton", "Q") is False  # not after 23 h
+    assert rt.get_output("sel") == pytest.approx(18.0, abs=0.01)
+    clock.advance(3600)
+    assert rt.get_output("ton", "Q") is True  # holiday after 24 h > 200 km
+    assert rt.get_output("hol") == 1.0
+    assert rt.get_output("sel") == 16.0
+    rt.set_input("d2", 180.0)  # someone within 200 km: off at once
+    assert rt.get_output("ton", "Q") is False
+    assert rt.get_output("sel") == pytest.approx(18.0, abs=0.01)
+    rt.set_input("d2", 20.0)  # the distance shift brings the room back slowly
+    clock.advance(1800)
+    assert rt.get_output("sel") == pytest.approx(19.0, abs=0.01)
+    # a break in the 24 h starts them again
+    rt.set_input("d2", 300.0)
+    clock.advance(12 * 3600)
+    rt.set_input("d1", 150.0)
+    rt.set_input("d1", 300.0)
+    clock.advance(23 * 3600)
+    assert rt.get_output("ton", "Q") is False
+
+
+def test_distance_shift_holiday_survives_restart() -> None:
+    """The 24 h timer is retained: a restart continues where it stopped. Like the manager, the
+    entity values are set before the start (a timer run with an invalid input pauses it)."""
+    rt, clock = start("distance_shift")
+    rt.set_input("d1", 300.0)
+    rt.set_input("d2", 300.0)
+    clock.advance(20 * 3600)
+    states = copy.deepcopy(rt.retained_states())
+    rt.stop()
+    rt2 = Runtime(as_plan(SNIPPETS["builtin_distance_shift"]), clock)
+    rt2.restore(states)
+    for bid in ("d1", "d2"):  # as the manager does: entity values before the start
+        rt2.blocks[bid].value = 300.0  # type: ignore[attr-defined]
+    rt2.start()
+    assert rt2.get_output("sel") == pytest.approx(18.0, abs=0.01)  # ramp kept, no jump
+    clock.advance(3 * 3600)
+    assert rt2.get_output("ton", "Q") is False
+    clock.advance(3600)
+    assert rt2.get_output("ton", "Q") is True
+    assert rt2.get_output("sel") == 16.0
 
 
 def test_ventilation() -> None:
