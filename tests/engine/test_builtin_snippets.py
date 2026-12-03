@@ -37,6 +37,7 @@ def test_builtins_present() -> None:
         f"builtin_{n}"
         for n in (
             "presence",
+            "presence_sim",
             "window_setback",
             "manual_override",
             "manual_override_general",

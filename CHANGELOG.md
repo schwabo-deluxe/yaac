@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Template "Presence simulation (holiday, Python)" (`builtin_presence_sim`, de "Anwesenheitssimulation"): while holiday mode is on, a lamp switches at random in an evening window around sunset (random on 5–15 min / off 20–90 min, strict minimum on/off times, window edges ± 20 min jitter) and an ambient light goes on at sunset ± 20 min for 3.5–4.5 h once per evening; holiday end switches off only the lights the simulation switched on, manual switching is left alone, a restart switches nothing (output empty while the simulation does not hold the light). Settings per light in a data constant, `seed` for a repeatable sequence.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added
