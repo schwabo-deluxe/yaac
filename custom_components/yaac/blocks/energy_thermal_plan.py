@@ -17,7 +17,7 @@ from ..engine.sg_rules import SgRules
 from ..engine.thermal import BOOST, FORCE, LOCK, NORMAL
 from ..engine.types import PortType
 from .base import Inputs, Outputs, register
-from .cfg_devices import THERMAL_PLAN
+from .cfg_devices import FLOOR_CURVE_MAX_C, FLOOR_FORCE_MAX_C, THERMAL_PLAN
 from .daytime import _Daytime
 from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
 
@@ -382,7 +382,7 @@ class ThermalPlan(_Daytime, CfgBlock):
             lock_left_min=None if left is None or left < 0 else left,
             day_k=day_k,
             rules=rules,
-            settings=tp.settings_from(c),
+            settings=_settings(c, sg, hp),
             heating=heating,
             ext_lock_n=ext_n,
             limit_n=limit_n,
@@ -482,3 +482,19 @@ def _taken_w(taken: dict[str, Any] | None, st: sl.Stages) -> list[float]:
     if taken is None:
         return [0.0] * len(st)
     return [0.0 if v is None or not math.isfinite(v) else v for v in sl.resample(taken, st)]
+
+
+def force_ok(sg: dict[str, Any], hp: th.HeatPump) -> bool:
+    """State 4 may be planned: not with ``floor_heating``, and not when it drives the flow
+    above FLOOR_FORCE_MAX_C (``force_flow_max_c``, e.g. Viessmann 74 °C) while the heating
+    curve is a floor heating one (``flow_at_m12`` up to FLOOR_CURVE_MAX_C)."""
+    if sg.get("floor_heating") is True:
+        return False
+    top = sg.get("force_flow_max_c")
+    hot = isinstance(top, int | float) and not isinstance(top, bool) and top > FLOOR_FORCE_MAX_C
+    return not (hot and hp.flow_at_m12 <= FLOOR_CURVE_MAX_C)
+
+
+def _settings(c: dict[str, Any], sg: dict[str, Any], hp: th.HeatPump) -> tp.Settings:
+    s = tp.settings_from(c)
+    return s if force_ok(sg, hp) else dataclasses.replace(s, use_force=False)

@@ -3,11 +3,12 @@ external lock, §14a dimming and compressor times (FakeClock)."""
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 import pytest
 
-from custom_components.yaac.blocks import cfg_schemas
+from custom_components.yaac.blocks import cfg_devices, cfg_schemas
 from custom_components.yaac.engine import sg_rules
 from custom_components.yaac.engine.graph import validate
 
@@ -403,3 +404,108 @@ def test_floor_heating_never_sets_force() -> None:
     r.set(force=True)
     assert st(r) == 3 and r.out("sg", "WHY") == "boost (floor)"
     assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, True)
+
+
+# --- supported states, shared utility terminal, brand presets ------------------------------
+
+
+def test_parse_states() -> None:
+    assert sg_rules.parse_states("1-2-3") == frozenset((1, 2, 3))
+    assert sg_rules.parse_states("3") == frozenset((2, 3))  # normal always
+    assert sg_rules.parse_states("") == sg_rules.ALL_STATES
+    assert sg_rules.parse_states(None) == sg_rules.ALL_STATES
+    r = sg_rules.SgRules.from_cfg({"sg_states": "2-3", "lock_is_evu": True})
+    assert r.states == frozenset((1, 2, 3))  # the shared utility terminal is state 1
+
+
+def test_without_state_4_force_gives_boost() -> None:
+    r = rig({"sg_states": "1-2-3"})
+    r.set(force=True)
+    assert st(r) == 3 and why(r) == "boost (unsupported)"
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, True)
+
+
+def test_without_state_1_no_lock_and_an_external_lock_ends_boost_at_once() -> None:
+    r = safe_rig({"sg_states": "2-3"})
+    r.set(lock=True)
+    assert st(r) == 2 and why(r) == "normal (unsupported)"
+    r.set(lock=False, boost=True)
+    assert st(r) == 3
+    r.set(ext=True)  # the contacts cannot show the lock: boost ends at once, like LIMIT
+    assert st(r) == 2 and why(r) == "normal (ext_lock, unsupported)"
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, False)
+    r.set(ext=False)
+    assert st(r) == 2  # normal keeps hold_min
+    r.clock.advance(60.01)
+    assert st(r) == 3
+
+
+def test_without_state_4_or_1() -> None:
+    r = rig({"sg_states": "2-3", "use_force": True})
+    r.set(force=True)
+    assert st(r) == 3  # 4 unsupported: boost
+    r = rig({"sg_states": "2-3-4"})
+    r.set(lock=True)
+    assert st(r) == 2 and why(r) == "normal (unsupported)"
+
+
+def test_lock_is_evu_needs_the_wired_utility_signal() -> None:
+    r = rig({"lock_is_evu": True, "sg_states": "2-3"})
+    assert why(r) == "normal (evu_unwired)"
+    r.set(lock=True)
+    assert st(r) == 1  # state 1 is the shared utility terminal: always supported
+    r = safe_rig({"lock_is_evu": True, "lock_max_min": 5})
+    assert why(r) == "normal"
+    r.set(ext=True)
+    r.clock.advance(30 * 60)  # far beyond lock_max_min: the utility lock is never released
+    assert st(r) == 1 and why(r) == "lock (ext_lock)"
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (True, False)
+
+
+@pytest.mark.parametrize("preset", sorted(cfg_devices.SG_BRANDS))
+def test_brand_presets_never_set_an_unsupported_state(preset: str) -> None:
+    eff = cfg_schemas.effective("sg_ready", {"preset": preset})
+    ok = sg_rules.parse_states(eff["sg_states"]) | ({1} if eff["lock_is_evu"] else set())
+    swap = eff["contacts"] == "swapped"
+    params = {k: v for k, v in eff.items() if k not in FAST} | {"use_force": True}
+    r = safe_rig(params)
+    rnd = random.Random(preset)
+    seen = set()
+    for _ in range(300):
+        port = rnd.choice(("lock", "boost", "force", "ext", "limit"))
+        r.set(**{port: rnd.random() < 0.5})
+        r.clock.advance(rnd.choice((1, 30, 61, 130, 400)))
+        state = int(st(r))
+        seen.add(state)
+        assert state in ok, (preset, state)
+        assert sg_rules.decode(r.out("sg", "SG1"), r.out("sg", "SG2"), swap) == state
+    assert seen <= ok
+
+
+def test_brand_presets_are_complete() -> None:
+    schema = cfg_schemas.SCHEMAS["sg_ready"]
+    brands = {
+        "generic_bwp", "viessmann_vitocal", "vaillant_arotherm_plus", "bosch_buderus",
+        "nibe_s_f", "mitsubishi_ecodan", "stiebel_isg_plus", "panasonic_aquarea",
+        "daikin_altherma3", "samsung_ehs", "lg_therma_v",
+    }  # fmt: skip
+    assert set(schema.presets) == brands
+    timing = {"hold_min", "boost_hold_min", "lock_max_min", "lock_pause_min", "lock_day_max_min"}
+    info = ("accessory", "needs_device_setting", "p14a_iface", "local_api")
+    for name, values in schema.presets.items():
+        assert cfg_schemas.problems("sg_ready", {"preset": name}) == [], name
+        assert {"sg_states", "contacts", "lock_is_evu"} <= set(values), name
+        assert not timing & set(values), name  # hold times stay at the BWP rules
+        assert values.get("use_force") is not True, name  # state 4 stays opt-in
+        for key in filter(None, map(str.strip, str(values.get("unverified", "")).split(","))):
+            assert key in schema.fields, (name, key)
+        if name != "generic_bwp":
+            assert all(k in values for k in info), name
+    eff = cfg_schemas.effective("sg_ready", {"preset": "viessmann_vitocal"})
+    assert eff["force_flow_max_c"] == 74.0 and eff["lock_is_evu"] is True
+    assert (
+        cfg_schemas.effective("sg_ready", {"preset": "vaillant_arotherm_plus"})["sg_states"]
+        == "1-2-3"
+    )
+    for name in ("mitsubishi_ecodan", "stiebel_isg_plus", "panasonic_aquarea"):
+        assert cfg_schemas.effective("sg_ready", {"preset": name})["contacts"] == "swapped"

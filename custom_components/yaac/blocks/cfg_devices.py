@@ -9,6 +9,8 @@ typical examples, not data of a specific product.
 
 from __future__ import annotations
 
+from typing import Any
+
 from .cfg_schemas import Field, Schema, register_schema
 
 BUILDING = register_schema(
@@ -230,10 +232,147 @@ BATTERY = register_schema(
     )
 )
 
+#: supported SG Ready state sets (``sg_ready.sg_states``)
+SG_STATES = ("1-2-3-4", "1-2-3", "2-3-4", "2-3")
+#: THERMAL_PLAN plans no state 4 when the heating curve is a floor heating one (``flow_at_m12``
+#: up to FLOOR_CURVE_MAX_C) and state 4 drives the flow above FLOOR_FORCE_MAX_C
+FLOOR_FORCE_MAX_C = 45.0
+FLOOR_CURVE_MAX_C = 35.0
+NONE = "-"
+
+#: heat-pump brand presets of ``sg_ready`` (research 2026-12, BWP SG Ready 2.0 rules): contact
+#: mapping, supported states, shared utility terminal and installer information. Hold times stay
+#: at the BWP defaults (10 min, single lock 2 h, 6 h a day); ``unverified`` lists the values not
+#: read in a manufacturer document. The wiring (which terminal SG1 / SG2 go to) is in the
+#: preset texts (descriptions_devices).
+SG_BRANDS: dict[str, dict[str, Any]] = {
+    # BWP standard: 1:0 lock, 0:1 boost, 1:1 force, own utility terminal
+    "generic_bwp": {"sg_states": "1-2-3-4", "contacts": "bwp", "lock_is_evu": False},
+    # One Base / HPMU: terminals 143.4 / 143.5; the utility lock is part of the SG mode (no
+    # separate EVU signal); state 4 heats to the maximum flow (VDD 1192.1, default 74 °C)
+    "viessmann_vitocal": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "force_flow_max_c": 74.0,
+        "accessory": NONE,
+        "needs_device_setting": "VDD 2560; VDD 2543.0-2543.3; VDD 2545; VDD 1192.1",
+        "p14a_iface": "EEBUS + 2 × DI (FNN)",
+        "local_api": "open3e (CAN)",
+        "unverified": "contacts, local_api",
+    },
+    # sensoCOMFORT VRC 720: SG1 -> EVU X106/S21 (lock), SG2 -> ME / X41 FB-OT (PV);
+    # no state 4 with this wiring
+    "vaillant_arotherm_plus": {
+        "sg_states": "1-2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "boost_room_k": 1.5,
+        "accessory": "VR 921 (§14a)",
+        "needs_device_setting": "VRC 720: EVU, ME (PV)",
+        "p14a_iface": "EEBUS (VR 921)",
+        "local_api": "ebusd (eBUS)",
+        "unverified": "boost_room_k",
+    },
+    # Compress 5800i/6800i AW: SG1 -> I13 (Extern 1, SG1/EVU), SG2 -> I16 (Extern 4, SG2/PV);
+    # 7800i LW and brine: I1 / I4. AWEi/AWEiD have no state 4: set sg_states 1-2-3
+    "bosch_buderus": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": "Extern 1 (EVU / EVU-Dimmen), Extern 4 (SG)",
+        "p14a_iface": "Extern 1 (4.2 kW) / EEBUS",
+        "local_api": "EMS-ESP",
+    },
+    # SG1 -> AUX "SG Ready A", SG2 -> AUX "SG Ready B" (A = lock, B = low price, both =
+    # overcapacity); the §14a limit has its own AUX input
+    "nibe_s_f": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": False,
+        "accessory": NONE,
+        "needs_device_setting": "AUX: SG Ready A / B (7.4 / 4.1.5)",
+        "p14a_iface": "AUX / EEBUS",
+        "local_api": "Modbus TCP (nibe_heatpump)",
+    },
+    # FTC5/6/7: SG1 -> IN11 (TBI.3 7-8, switch-on recommendation), SG2 -> IN12 (TBI.3 9-10,
+    # switch-off command = lock); state 3 is inactive ex works (Mode 7 / 8)
+    "mitsubishi_ecodan": {
+        "sg_states": "1-2-3-4",
+        "contacts": "swapped",
+        "lock_is_evu": False,
+        "boost_room_k": 2.0,
+        "accessory": NONE,
+        "needs_device_setting": "Function settings: SG Ready; Mode 7 (DHW +3/+5); Mode 8 (+2/+3)",
+        "p14a_iface": "",
+        "local_api": "CN105 (ESPHome)",
+        "unverified": "p14a_iface",
+    },
+    # ISG plus SG inputs: SG1 -> input 1 (boost), SG2 -> input 2 (lock); states 3 / 4 are
+    # absolute setpoints (manufacturer: room at most +2 K), only in programme / automatic mode
+    "stiebel_isg_plus": {
+        "sg_states": "1-2-3-4",
+        "contacts": "swapped",
+        "lock_is_evu": False,
+        "boost_room_k": 2.0,
+        "accessory": "ISG plus",
+        "needs_device_setting": "SERVICEWELT: SG 3 / SG 4",
+        "p14a_iface": "Modbus (ISG)",
+        "local_api": "Modbus TCP (ISG, stiebel_eltron)",
+        "unverified": "lock_is_evu",
+    },
+    # optional PCB CZ-NS4P: SG1 -> Vcc-bit1, SG2 -> Vcc-bit2 (bit2 alone = heat pump and heater
+    # off); states 3 / 4 = Capacity 1 / 2 (% of the heating and DHW setpoints)
+    "panasonic_aquarea": {
+        "sg_states": "1-2-3-4",
+        "contacts": "swapped",
+        "lock_is_evu": False,
+        "accessory": "CZ-NS4P",
+        "needs_device_setting": "SG Ready; Capacity 1 / 2 (%)",
+        "p14a_iface": "0-10 V (CZ-NS4P)",
+        "local_api": "HeishaMon (CN-CNT)",
+        "unverified": "lock_is_evu",
+    },
+    # two smart-grid contacts on the indoor unit; 230 V contacts need the relay kit EKRELSG
+    "daikin_altherma3": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": False,
+        "accessory": "EKRELSG (230 V)",
+        "needs_device_setting": "[9.8.4] = 3; [9.8.5]-[9.8.8]",
+        "p14a_iface": "[9.8.8] kW / EKRHH (Modbus)",
+        "local_api": "ESPAltherma (X10A) / EKRHH (Modbus)",
+        "unverified": "contacts, lock_is_evu",
+    },
+    # MIM-E03: SG1 closed = forced thermo off (lock), SG2 = boost
+    "samsung_ehs": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": False,
+        "accessory": NONE,
+        "needs_device_setting": "FSV 5091-5094",
+        "p14a_iface": "FSV 5041-5043",
+        "local_api": "ESPHome samsung_ac (F1/F2) / MIM-B19N (Modbus)",
+        "unverified": "sg_states, lock_is_evu, needs_device_setting, local_api",
+    },
+    # digital inputs ESS / smart grid, or Modbus RTU onboard (signal type selectable)
+    "lg_therma_v": {
+        "sg_states": "1-2-3-4",
+        "contacts": "bwp",
+        "lock_is_evu": False,
+        "accessory": NONE,
+        "needs_device_setting": "SG: DI / Modbus",
+        "p14a_iface": "Modbus",
+        "local_api": "Modbus RTU (ID 33)",
+        "unverified": "contacts, lock_is_evu",
+    },
+}
+
 SG_READY = register_schema(
     Schema(
         "sg_ready",
-        ("timing", "lock", "safety", "contacts", "room"),
+        ("timing", "lock", "safety", "contacts", "room", "device"),
         {
             "hold_min": Field("timing", 10.0, "min", 0, 240),
             "boost_hold_min": Field("timing", 20.0, "min", 0, 240),
@@ -246,13 +385,29 @@ SG_READY = register_schema(
             "min_run_min": Field("safety", 10.0, "min", 0, 120),
             "min_off_min": Field("safety", 10.0, "min", 0, 120),
             "floor_heating": Field("safety", False),
+            #: flow temperature the heat pump drives to in state 4; with a floor heating curve
+            #: THERMAL_PLAN never plans state 4 above FLOOR_FORCE_MAX_C
+            "force_flow_max_c": Field("safety", None, "°C", 20, 90),
             "contacts": Field("contacts", "bwp", options=("bwp", "swapped")),
             #: older plans: same as contacts = swapped
             "swap": Field("contacts", False),
             "use_force": Field("contacts", False),
+            #: states the heat pump supports; SG_READY never sets another one
+            "sg_states": Field("contacts", "1-2-3-4", options=SG_STATES),
+            #: state 1 shares the utility (EVU) terminal: the lock is only ever OR-ed with the
+            #: utility signal (EXT_LOCK), never released; 1 always counts as supported
+            "lock_is_evu": Field("contacts", False),
             "boost_room_k": Field("room", 1.0, "K", 0, 5),
             "boost_cool": Field("room", False),
+            # information for the installer (shown in the dialog, not used by the engine)
+            "accessory": Field("device", ""),
+            "needs_device_setting": Field("device", ""),
+            "p14a_iface": Field("device", ""),
+            "local_api": Field("device", ""),
+            #: preset values not read in a manufacturer document
+            "unverified": Field("device", ""),
         },
+        SG_BRANDS,
     )
 )
 

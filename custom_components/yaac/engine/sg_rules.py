@@ -18,6 +18,11 @@ data): no own lock, a running own lock ends at once. ``no_start`` = an own lock 
 (compressor minimum run time). ``limit`` (§14a dimming) and ``EN`` false end boost / force at
 once, without ``boost_hold_min``; neither ever produces a lock. ``no_force`` turns FORCE into
 BOOST (compressor minimum off time).
+
+Supported states (``states``, setting ``sg_states``): a state the heat pump does not support is
+never wanted: no own lock without 1, FORCE gives BOOST without 4, BOOST (and FORCE) give NORMAL
+without 3, and an external lock without 1 acts like §14a dimming (boost / force end at once).
+``lock_is_evu`` (state 1 shares the utility terminal) always counts 1 as supported.
 """
 
 from __future__ import annotations
@@ -35,6 +40,16 @@ CONTACTS: dict[int, tuple[bool, bool]] = {
     FORCE: (True, True),
 }
 EPS = 1e-6
+ALL_STATES: frozenset[int] = frozenset((LOCK, NORMAL, BOOST, FORCE))
+
+
+def parse_states(v: Any) -> frozenset[int]:
+    """Supported states of a ``sg_states`` text such as ``"1-2-3"`` (normal is always
+    supported); anything else = all four."""
+    if not isinstance(v, str):
+        return ALL_STATES
+    out = {int(ch) for ch in v if ch in "1234"}
+    return frozenset(out | {NORMAL}) if out else ALL_STATES
 
 
 def contacts(state: int, swap: bool = False) -> tuple[bool, bool]:
@@ -61,6 +76,8 @@ class SgRules:
     lock_pause_min: float = 120.0
     lock_day_max_min: float = 360.0
     use_force: bool = True
+    #: states the heat pump supports (``sg_states``); a state outside is never set
+    states: frozenset[int] = ALL_STATES
 
     @classmethod
     def from_cfg(cls, c: Mapping[str, Any]) -> SgRules:
@@ -71,6 +88,7 @@ class SgRules:
             float(c.get("lock_pause_min", 120.0)),
             float(c.get("lock_day_max_min", 360.0)),
             bool(c.get("use_force", True)),
+            parse_states(c.get("sg_states")) | ({LOCK} if c.get("lock_is_evu") is True else set()),
         )
 
     def hold_s(self, state: int) -> float:
@@ -122,13 +140,13 @@ class SgMachine:
     ) -> int:
         if not en:
             return NORMAL
-        if lock and self.lock_allowed(r):
+        if lock and LOCK in r.states and self.lock_allowed(r):
             return LOCK
         if limit:
             return NORMAL  # §14a dimming: no boost / force (and never a lock because of it)
-        if force:
-            return FORCE if r.use_force and not no_force else BOOST
-        if boost:
+        if force and r.use_force and not no_force and FORCE in r.states:
+            return FORCE
+        if (force or boost) and BOOST in r.states:
             return BOOST
         return NORMAL
 
@@ -158,6 +176,8 @@ class SgMachine:
         """Account ``dt_s`` seconds in the current state, then apply the rules; returns the
         seconds until the next deadline (hold, lock budget or pause end), None = none."""
         dt_s = max(dt_s, 0.0)
+        if ext and LOCK not in r.states:
+            ext, limit = False, True  # the contacts cannot show a lock: like §14a dimming
         self.t_state = min(self.t_state + dt_s, 1e9)
         if self.state == LOCK:
             self.lock_s += dt_s

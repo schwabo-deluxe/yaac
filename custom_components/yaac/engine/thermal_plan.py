@@ -213,13 +213,16 @@ class _Cand:
 
 
 def _allowed_actions(p: Problem, k: int) -> list[int]:
+    """Actions of stage ``k``; only states the heat pump supports (``rules.states``)."""
+    ok = p.rules.states
     if k < p.ext_lock_n:
-        return [LOCK]
+        # an external lock the contacts cannot show acts like §14a dimming (sg_rules)
+        return [LOCK] if LOCK in ok else [NORMAL]
     s = p.settings
-    out = [NORMAL] if k < p.limit_n else [NORMAL, BOOST]
-    if s.use_lock:
+    out = [NORMAL] if k < p.limit_n or BOOST not in ok else [NORMAL, BOOST]
+    if s.use_lock and LOCK in ok:
         out.insert(0, LOCK)
-    if s.use_force and k >= p.limit_n and p.led.price[k] <= s.force_below_ct:
+    if s.use_force and FORCE in ok and k >= p.limit_n and p.led.price[k] <= s.force_below_ct:
         out.append(FORCE)
     return out
 

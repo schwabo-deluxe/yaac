@@ -300,3 +300,29 @@ def test_no_data_and_determinism() -> None:
     a, b = tp.solve(q), tp.solve(q)
     assert a.actions == b.actions and a.cost == b.cost
     assert not math.isnan(a.cost)
+
+
+def test_only_supported_states_are_planned() -> None:
+    def price(t: float) -> float:
+        h = ((t - T0) / 3600) % 24
+        return -5.0 if 12 <= h < 14 else 45.0 if 17 <= h < 21 else 20.0
+
+    hp = th.HeatPump(force_heater_w=3000.0)
+    model = th.Model(MODEL.b, hp)
+    s = tp.Settings(use_lock=True, use_force=True, force_below_ct=0.0)
+    full = tp.solve(problem(price_series(price), model=model, settings=s, rules=FREE))
+    assert {LOCK, FORCE} <= set(full.actions)
+    for states, banned in (
+        (frozenset((1, 2, 3)), {FORCE}),
+        (frozenset((2, 3, 4)), {LOCK}),
+        (frozenset((2, 3)), {LOCK, FORCE}),
+    ):
+        rules = SgRules(0.0, 0.0, 1440.0, 0.0, 1440.0, states=states)
+        plan = tp.solve(problem(price_series(price), model=model, settings=s, rules=rules))
+        assert not banned & set(plan.actions), states
+    # an external lock the contacts cannot show: normal (no boost) while it runs
+    rules = SgRules(0.0, 0.0, 1440.0, 0.0, 1440.0, states=frozenset((2, 3)))
+    plan = tp.solve(
+        problem(price_series(price), model=model, settings=s, rules=rules, ext_lock_n=4)
+    )
+    assert plan.actions[:4] == [NORMAL] * 4

@@ -394,8 +394,15 @@ The plan is advice; `SG_READY` has the last word and overrides it:
   only refuses boost / force (`_money(..., capped)`), normal and lock are never pushed by it.
 * **Defaults:** `use_lock` off (customer default: normal ↔ boost only, states 2 ↔ 3),
   `use_force` off (Viessmann drives the flow to its maximum, default 74 °C, in state 4);
-  `floor_heating` never sets state 4. `contacts` = `swapped` for NIBE, Mitsubishi, Panasonic and
-  Stiebel (the other contact locks).
+  `floor_heating` never sets state 4; `THERMAL_PLAN` plans no state 4 with `floor_heating` or when
+  `force_flow_max_c` is above 45 °C and the heating curve is a floor one (`flow_at_m12` ≤ 35 °C).
+  `contacts` = `swapped` for Mitsubishi, Panasonic and Stiebel (SG2 locks); see the brand presets.
+* **Supported states** (`sg_states`: 1-2-3-4, 1-2-3, 2-3-4, 2-3): `SG_READY` never sets another
+  state (no own lock without 1, FORCE → boost without 4, boost / force → normal without 3, an
+  `EXT_LOCK` the contacts cannot show ends boost / force like `LIMIT`; WHY `unsupported`), and
+  `THERMAL_PLAN` plans only these (`SgRules.states`, `_allowed_actions`). `lock_is_evu` (state 1
+  shares the utility terminal) always counts 1 as supported; `EXT_LOCK` must be wired then (WHY
+  `evu_unwired` otherwise).
 * **Stale plan:** a plan older than `plan_max_age_min` (120 min, solver failing) gives plain
   operation (WHY `stale_plan`, VALID false); wire `THERMAL_PLAN.VALID` to `SG_READY.DATA_OK`.
 * The daily lock budget resets at local midnight (not a sliding 24 h).
@@ -414,6 +421,38 @@ An own (economic) lock must end by itself even when Home Assistant, YAAC or the 
 * Keep the boost contact on its own relay; auto off there is optional (boost is harmless).
 * The legally relevant utility / §14a lock stays hardwired from the control box to the heat pump;
   where it shares the terminal with SG state 1, both contacts are wired **in parallel** (OR).
+
+### Heat-pump brand presets
+
+Presets of the settings kind `sg_ready` (Settings block, kind SG Ready). They set the contact
+mapping, the supported states, whether state 1 shares the utility terminal and, for the
+installer, the information fields `accessory`, `needs_device_setting`, `p14a_iface`, `local_api`
+(shown in the dialog, not used by the engine). Hold times stay at the BWP rules (10 min, single
+lock 2 h, 6 h a day); `use_force` stays off. `unverified` lists the values not read in a
+manufacturer document: check them in the manual before switching. Source: research 2026-12
+(BWP SG Ready 2.0, manufacturer manuals, evcc). SG1 = the lock contact with `bwp`, the boost
+contact with `swapped`.
+
+| Preset | Wiring (SG1 / SG2) | States | Contacts | Lock = EVU | Accessory | §14a | Local API | Unverified |
+|---|---|---|---|---|---|---|---|---|
+| `generic_bwp` | lock / boost | 1-2-3-4 | bwp | no | – | – | – | – |
+| `viessmann_vitocal` (150-A / 250-A) | 143.4 / 143.5 | 1-2-3-4 | bwp | **yes** | – | EEBUS + 2 DI | open3e (CAN) | contacts, local_api |
+| `vaillant_arotherm_plus` | EVU X106/S21 / ME (X41 FB) | **1-2-3** | bwp | **yes** | VR 921 (§14a) | EEBUS | ebusd | boost_room_k (1.5) |
+| `bosch_buderus` | I13 Extern 1 / I16 Extern 4 (7800i: I1 / I4) | 1-2-3-4 (AWEi: 1-2-3) | bwp | **yes** | – | Extern 1 dimming 4.2 kW / EEBUS | EMS-ESP | – |
+| `nibe_s_f` | AUX SG Ready A / B | 1-2-3-4 | bwp | no | – | own AUX / EEBUS | Modbus TCP | – |
+| `mitsubishi_ecodan` | IN11 / IN12 (lock) | 1-2-3-4 | **swapped** | no | – (Mode 7 / 8 on) | ? | CN105 ESPHome | p14a_iface |
+| `stiebel_isg_plus` | ISG input 1 / input 2 (lock) | 1-2-3-4 | **swapped** | no | **ISG plus** | Modbus (ISG) | Modbus TCP | lock_is_evu |
+| `panasonic_aquarea` | Vcc-bit1 / Vcc-bit2 (lock) | 1-2-3-4 | **swapped** | no | **CZ-NS4P** | 0-10 V | HeishaMon | lock_is_evu |
+| `daikin_altherma3` | smart-grid contacts 1 / 2 | 1-2-3-4 | bwp | no | EKRELSG (230 V) | [9.8.8] kW / EKRHH | ESPAltherma | contacts, lock_is_evu |
+| `samsung_ehs` | MIM-E03 SG 1 (lock) / SG 2 | 1-2-3-4 | bwp | no | – | FSV 5041-5043 | ESPHome samsung_ac | sg_states, lock_is_evu, FSV numbers, local_api |
+| `lg_therma_v` | DI ESS / smart grid | 1-2-3-4 | bwp | no | – | Modbus | Modbus RTU | contacts, lock_is_evu |
+
+Notes: Viessmann heats to the maximum flow in state 4 (`force_flow_max_c` 74 °C) – with a floor
+heating curve the planner never plans it. Vaillant boost mainly loads the tank / buffer.
+Mitsubishi state 3 is inactive ex works (Mode 7 DHW +3/+5 K, Mode 8 heating +2/+3 K,
+`boost_room_k` 2). Stiebel uses absolute setpoints (manufacturer: room at most +2 K) and only in
+programme mode. A SG input alone does not meet §14a; the dimming goes through the control box
+(`LIMIT`).
 
 ### Per-room raise — `ROOM_RAISE`
 

@@ -518,6 +518,16 @@ class SgReady(_Daytime, CfgBlock):
                 due.append(since + limit)
         return why, no_start, no_force, due
 
+    @staticmethod
+    def _unsupported(r: sg_rules.SgRules, lock: bool, boost: bool, force: bool, ext: bool) -> bool:
+        """A request the heat pump's states (``sg_states``) cannot show."""
+        s = r.states
+        return (
+            ((lock or ext) and 1 not in s)
+            or (force and r.use_force and 4 not in s)
+            or ((boost or force) and 3 not in s)
+        )
+
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         c = self.cfg(inp)
         r = sg_rules.SgRules.from_cfg(c)
@@ -560,7 +570,8 @@ class SgReady(_Daytime, CfgBlock):
                 ofs = float(c["boost_room_k"])
             elif bool(c.get("boost_cool")):
                 ofs = -float(c["boost_room_k"])
-        reasons = ["ext_lock"] if self.m.ext else []
+        ext_in = bool(inp.get("EXT_LOCK"))
+        reasons = ["ext_lock"] if self.m.ext or ext_in else []
         if not en:
             reasons.append("off")
         if kw["limit"]:
@@ -573,6 +584,10 @@ class SgReady(_Daytime, CfgBlock):
             reasons.append("min_off")
         if force and floor and self.m.state != 1:
             reasons.append("floor")
+        if self._unsupported(r, lock, boost, force, ext_in):
+            reasons.append("unsupported")
+        if c.get("lock_is_evu") is True and "EXT_LOCK" not in self.wired_inputs:
+            reasons.append("evu_unwired")
         name = _STATES.get(state, "normal")
         return {
             "SG1": sg1,

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from custom_components.yaac.blocks import cfg_schemas
+from custom_components.yaac.blocks.energy_thermal_plan import force_ok
 from custom_components.yaac.engine import slots as sl
 from custom_components.yaac.engine import thermal as th
 from custom_components.yaac.engine import thermal_plan as tp
@@ -342,3 +343,13 @@ def test_stale_plan_falls_back_to_normal() -> None:
         r.clock.advance(900)
     assert t(r, "WHY") == "stale_plan" and t(r, "VALID") is False
     assert (t(r, "LOCK"), t(r, "BOOST")) == (False, False)
+
+
+def test_force_guard_for_floor_heating_curves() -> None:
+    floor, radiators = th.HeatPump(flow_at_m12=35.0), th.HeatPump(flow_at_m12=55.0)
+    assert force_ok({}, floor) and force_ok({"force_flow_max_c": None}, floor)
+    assert not force_ok({"floor_heating": True}, radiators)
+    # Viessmann: state 4 drives the flow to 74 °C, too hot for a floor heating curve
+    assert not force_ok({"force_flow_max_c": 74.0}, floor)
+    assert force_ok({"force_flow_max_c": 74.0}, radiators)
+    assert force_ok({"force_flow_max_c": 45.0}, floor)
