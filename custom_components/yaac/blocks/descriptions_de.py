@@ -1193,6 +1193,55 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "cycle_s": "Rechentakt in Sekunden",
         },
     },
+    "SETPOINT_LEARN": {
+        "title": "Sollwert lernen",
+        "text": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen. Ein Handeingriff ist eine Änderung "
+        "des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` "
+        "lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung "
+        "von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem "
+        "Beginn. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; "
+        "netto unter `day_min` = keine); ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht "
+        "auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff "
+        "erlaubt) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text "
+        "(z. B. \"Wohnzimmer: Sollwert dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem "
+        "ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES addiert `step` zur gelernten Verschiebung der "
+        "Saison (Heizen, oder Kühlen solange COOL an ist), begrenzt auf ±`max_ofs` (an der Grenze keine Frage); NO "
+        "fragt `snooze_d` Tage nicht mehr; beide vergessen die gezählten Tage. Mit `lower` gilt dasselbe fürs Absenken "
+        "(ASK_DOWN, −`step`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht "
+        "`delay`). Verschiebungen, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart; `ofs_heat`/`ofs_cool` setzen eine "
+        "Verschiebung von Hand (übernommen, wenn der Wert geändert wird).",
+        "ports": {
+            "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
+            "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
+            "COOL": "Kühlsaison: Kühl-Verschiebung lernen und ausgeben (aus = Heizen)",
+            "EN": "Lernen an (aus z. B. bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist)",
+            "YES": "Antwort Ja (steigende Flanke): Schritt übernehmen",
+            "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage",
+            "OFS": "Gelernte Verschiebung der aktuellen Saison in K (zum Grundsollwert addieren)",
+            "OFS_HEAT": "Gelernte Verschiebung Heizen in K",
+            "OFS_COOL": "Gelernte Verschiebung Kühlen in K",
+            "UP_DAYS": "Tage mit Anhebung von Hand im Fenster",
+            "DOWN_DAYS": "Tage mit Absenkung von Hand im Fenster",
+            "TODAY": "Netto-Handeingriff von heute in K",
+            "ASK_UP": "Frage offen: dauerhaft um step anheben (→ ASK.TRIG)",
+            "ASK_DOWN": "Frage offen: dauerhaft um step absenken (nur mit lower)",
+            "QUESTION": "Text der offenen Frage, leer wenn keine",
+            "room": "Raumname in der Frage (leer = Baustein-ID)",
+            "n_days": "Tage mit Eingriff (gleiche Richtung) bis zur Frage",
+            "window_days": "Fenster der letzten Tage (heute mitgezählt), in dem die Tage gezählt werden",
+            "day_min": "Kleinster Netto-Eingriff eines Tags in K; darunter zählt der Tag als keiner",
+            "step": "Schritt in K, der bei YES addiert wird",
+            "min_dev": "Kleinster Handeingriff gegenüber SP, der zählt, in K",
+            "hold_s": "So lange (s) muss ein Handeingriff bleiben, damit er zählt",
+            "max_ofs": "Grenze jeder gelernten Verschiebung (±K); an der Grenze keine Fragen mehr",
+            "snooze_d": "Tage ohne Frage nach NO",
+            "lower": "Auch Absenken lernen (Frage −step, Ausgang ASK_DOWN)",
+            "ofs_heat": "Verschiebung Heizen von Hand; übernommen, wenn geändert",
+            "ofs_cool": "Verschiebung Kühlen von Hand; übernommen, wenn geändert",
+            "question": "Text von QUESTION; {room} = Raum, {step} = Schritt mit Vorzeichen",
+            "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
+        },
+    },
     # -- code -----------------------------------------------------------------
     "PY": {
         "title": "Python-Code",
