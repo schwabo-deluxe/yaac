@@ -258,7 +258,9 @@
         "type": "THERMAL_PLAN",
         "x": 620,
         "y": 1050,
-        "params": {},
+        "params": {
+          "use_lock": true
+        },
         "comment": "Heat-pump plan after the car (TAKEN), before the battery",
         "expose": {
           "SAVING": {
