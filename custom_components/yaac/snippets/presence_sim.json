@@ -1,0 +1,439 @@
+{
+ "name": "Presence simulation (holiday, Python)",
+ "desc": "While holiday mode is on: a lamp switches at random in the evening (min on/off times), an ambient light goes on around sunset for about 4 h; off once when the holiday ends, never fights manual switching",
+ "i18n": {
+  "de": {
+   "name": "Anwesenheitssimulation (Urlaub, Python)",
+   "desc": "Solange der Urlaubsmodus an ist: eine Lampe schaltet abends zufällig (Mindest-An-/Auszeiten), ein Ambientelicht geht um Sonnenuntergang für etwa 4 h an; einmal aus, wenn der Urlaub endet, kämpft nie gegen Handbedienung",
+   "comments": {
+    "note": "Funktion: Solange der Urlaubsmodus an ist, werden zwei Leuchten geschaltet, als wäre jemand zu Hause. Die Lampe (sim_lamp) schaltet im Abendfenster zufällig an und aus, von Sonnenuntergang - 30 min bis 23:30, beide Ränder jeden Abend zufällig +- 20 min: 5-15 min an, 20-90 min aus. Das Ambientelicht (sim_amb) geht einmal pro Abend bei Sonnenuntergang +- 20 min für 3,5-4,5 h an. Mindest-An- und -Auszeiten werden nie verkürzt, eine Anzeit läuft auch über das Fensterende hinaus. Endet der Urlaubsmodus, wird eine von der Simulation eingeschaltete Leuchte einmal ausgeschaltet. Von Hand geschaltete Leuchten bleiben in Ruhe: von Hand ausgeschaltet, lässt die Simulation los; schon an, wird sie weder ein- noch ausgeschaltet. Ein Neustart von Home Assistant oder ein Speichern des Plans schaltet nichts (Zustände bleiben erhalten; der Ausgang ist leer, solange die Simulation die Leuchte nicht hält).\nEinstellen: Datenkonstanten cfg_lamp und cfg_amb (Minuten; end = Stunde; seed 0 = bei jedem Start neue Zufallswerte). Weitere Leuchte: cfg, act, Python-Baustein und out eines Musters kopieren und genauso verdrahten.\nBraucht \"Python-Bausteine erlauben\" in den YAAC-Optionen. Verdrahten: holiday = eigener Urlaubsschalter (input_boolean.*) oder durch einen Draht vom Ausgang holiday der Abstands-Vorlage ersetzen; Leuchten in act_lamp/out_lamp und act_amb/out_amb eintragen (light.* oder switch.*).",
+    "holiday": "Urlaubsmodus an (input_boolean.*, oder holiday der Abstands-Vorlage verdrahten)",
+    "sun": "Sonne: SET = Sonnenuntergang als Stunde",
+    "clock": "Uhrzeit in Stunden",
+    "cfg_lamp": "Lampe: An/Aus min-max, Fensterbeginn (min zum Sonnenuntergang), Ende (Stunde), Jitter",
+    "act_lamp": "Zustand der Lampe (an/aus)",
+    "sim_lamp": "Zufälliges Schalten im Abendfenster (Python)",
+    "out_lamp": "Lampe an/aus",
+    "cfg_amb": "Ambientelicht: Start (min zum Sonnenuntergang), Jitter, Anzeit min-max",
+    "act_amb": "Zustand des Ambientelichts (an/aus)",
+    "sim_amb": "Abendliches Ambientelicht, einmal pro Abend (Python)",
+    "out_amb": "Ambientelicht an/aus"
+   },
+   "params": {
+    "sim_lamp": {
+     "code": "# Anwesenheitssimulation: kurzes zufälliges Schalten (z. B. Zimmerlampe)\n# Eingänge: holiday (BOOL), hour (REAL), sunset (REAL), cfg (DATA), act (BOOL)\n# Ausgänge: light (BOOL): True = an, False = aus (einmal geschrieben),\n#   None = Leuchte in Ruhe lassen (es wird nichts geschrieben)\n# cfg (Minuten): on_min/on_max und off_min/off_max (An- und Auszeit,\n#   zufällig dazwischen; das Minimum wird nie unterschritten), start (das\n#   Fenster öffnet bei Sonnenuntergang + start), end (es schließt zu\n#   dieser Stunde, 23.5 = 23:30), jitter (beide Fensterränder +- zufällige\n#   Minuten, jeden Abend neu), seed (0 = neue Zufallsfolge; Zahl = immer gleich)\n# Nur bei Urlaubsmodus: schaltet im Fenster ein, sobald die Auszeit um\n# ist; eine Anzeit läuft immer zu Ende, auch über das Fensterende hinaus.\n# Urlaubsmodus aus: einmal aus, falls die Simulation die Leuchte\n# eingeschaltet hat. Von Hand ausgeschaltet: losgelassen (Auszeit ab\n# dann). Eine schon (von Hand) eingeschaltete Leuchte schaltet die\n# Simulation weder ein noch aus.\nM = 2147483647\n\n\ndef rnd(a, b):  # gleichverteilte Zufallszahl, Generator in state\n    x = state.get(\"rng\")\n    if not x:  # first draw: spread the seed over the whole range\n        x = int(cfg.get(\"seed\") or now * 1000 + id(state)) * 2654435761 % M or 1\n    x = x * 48271 % M\n    state[\"rng\"] = x\n    return a + (b - a) * x / M\n\n\nlight = None\nmid = round((now - hour * 3600) / 900) * 900  # lokale Mitternacht (Epoch s)\nif abs(mid - state.get(\"mid\", 0)) > 43200:  # neuer Tag: Zufallswerte für diesen Abend ziehen\n    j = cfg[\"jitter\"] * 60\n    state[\"mid\"], state[\"j0\"], state[\"j1\"] = mid, rnd(-j, j), rnd(-j, j)\nopens = []\ninside = False\nfor d in (-86400, 0):  # Fenster dieses und des vorigen Abends\n    w0 = mid + d + sunset * 3600 + cfg[\"start\"] * 60 + state[\"j0\"]\n    w1 = mid + d + cfg[\"end\"] * 3600 + state[\"j1\"]\n    if w1 <= w0:\n        w1 += 86400  # schließt nach Mitternacht\n    inside = inside or w0 <= now < w1\n    opens.append(w0)\non, until = state.get(\"on\", False), state.get(\"until\", 0)\nif not holiday:\n    if on:\n        light = False  # Urlaub vorbei: einmal aus\n    on, until = False, 0\nelif on:\n    if act is False and now - state[\"t\"] > 60:\n        on, until = False, now + cfg[\"off_min\"] * 60  # von Hand ausgeschaltet: loslassen\n    elif now >= until:\n        on, light = False, False  # Anzeit um: aus, dann zufällige Auszeit\n        until = now + max(rnd(cfg[\"off_min\"], cfg[\"off_max\"]), 1) * 60\n    else:\n        light = True\nelif now >= until and inside and act is not True:\n    on, light, state[\"t\"] = True, True, now  # an für eine zufällige Anzeit\n    until = now + max(rnd(cfg[\"on_min\"], cfg[\"on_max\"]), 1) * 60\nstate[\"on\"], state[\"until\"] = on, until\nif holiday:\n    later = [t for t in [until, *opens, opens[-1] + 86400] if t > now]\n    if later:\n        wake(min(later) - now)\n",
+     "ports": {
+      "in": [
+       {
+        "name": "holiday",
+        "type": "BOOL",
+        "invalid": "last",
+        "desc": "Urlaubsmodus an"
+       },
+       {
+        "name": "hour",
+        "type": "REAL",
+        "desc": "Ortszeit in Stunden (Uhr HOUR)"
+       },
+       {
+        "name": "sunset",
+        "type": "REAL",
+        "desc": "Sonnenuntergang als Stunde (Sonne SET)"
+       },
+       {
+        "name": "cfg",
+        "type": "DATA",
+        "desc": "Einstellungen (Datenkonstante)"
+       },
+       {
+        "name": "act",
+        "type": "BOOL",
+        "invalid": "none",
+        "desc": "Zustand der Leuchte (an/aus), um Handbedienung zu erkennen"
+       }
+      ],
+      "out": [
+       {
+        "name": "light",
+        "type": "BOOL",
+        "desc": "True = an, False = aus (einmal), leer = in Ruhe lassen"
+       }
+      ]
+     }
+    },
+    "sim_amb": {
+     "code": "# Anwesenheitssimulation: abendliches Ambientelicht, einmal pro Abend\n# Eingänge: holiday (BOOL), hour (REAL), sunset (REAL), cfg (DATA), act (BOOL)\n# Ausgänge: light (BOOL): True = an, False = aus (einmal geschrieben),\n#   None = Leuchte in Ruhe lassen (es wird nichts geschrieben)\n# cfg (Minuten): start (an bei Sonnenuntergang + start, negativ = davor),\n#   jitter (+- zufällige Minuten, jeden Abend neu), dur_min/dur_max\n#   (Anzeit, zufällig dazwischen), seed (0 = neue Zufallsfolge; Zahl =\n#   immer gleich)\n# Nur bei Urlaubsmodus: an bei Sonnenuntergang + start + jitter für die\n# gezogene Zeit (auch über Mitternacht). Urlaubsmodus erst später am Abend\n# eingeschaltet: an bis zum geplanten Ende, solange noch mindestens die\n# Hälfte der Zeit übrig ist. Urlaubsmodus aus: einmal aus, falls die\n# Simulation die Leuchte eingeschaltet hat. Von Hand ausgeschaltet:\n# losgelassen bis zum nächsten Abend. Zur Startzeit schon von Hand an:\n# an diesem Abend in Ruhe gelassen.\nM = 2147483647\n\n\ndef rnd(a, b):  # gleichverteilte Zufallszahl, Generator in state\n    x = state.get(\"rng\")\n    if not x:  # first draw: spread the seed over the whole range\n        x = int(cfg.get(\"seed\") or now * 1000 + id(state)) * 2654435761 % M or 1\n    x = x * 48271 % M\n    state[\"rng\"] = x\n    return a + (b - a) * x / M\n\n\nlight = None\nmid = round((now - hour * 3600) / 900) * 900  # lokale Mitternacht (Epoch s)\nif abs(mid - state.get(\"mid\", 0)) > 43200:  # neuer Tag: Zufallswerte für diesen Abend ziehen\n    j = cfg[\"jitter\"] * 60\n    state[\"mid\"], state[\"j\"], state[\"done\"] = mid, rnd(-j, j), False\n    state[\"dur\"] = max(rnd(cfg[\"dur_min\"], cfg[\"dur_max\"]), 1) * 60\nt0 = mid + sunset * 3600 + cfg[\"start\"] * 60 + state[\"j\"]\nt1 = t0 + state[\"dur\"]\non, until = state.get(\"on\", False), state.get(\"until\", 0)\nif not holiday:\n    if on:\n        light = False  # Urlaub vorbei: einmal aus\n    on = False\nelif on:\n    if act is False and now - state[\"t\"] > 60:\n        on = False  # von Hand ausgeschaltet: loslassen\n    elif now >= until:\n        on, light = False, False  # Anzeit um: aus, dann zufällige Auszeit\n    else:\n        light = True\nelif not state[\"done\"] and t0 <= now < t1 - state[\"dur\"] / 2:\n    state[\"done\"] = True  # einmal pro Abend\n    if act is not True:\n        on, light, state[\"t\"], until = True, True, now, t1\nstate[\"on\"], state[\"until\"] = on, until\nif holiday:\n    later = [t for t in ([until] if on else [t0]) if t > now]\n    if later:\n        wake(min(later) - now)\n",
+     "ports": {
+      "in": [
+       {
+        "name": "holiday",
+        "type": "BOOL",
+        "invalid": "last",
+        "desc": "Urlaubsmodus an"
+       },
+       {
+        "name": "hour",
+        "type": "REAL",
+        "desc": "Ortszeit in Stunden (Uhr HOUR)"
+       },
+       {
+        "name": "sunset",
+        "type": "REAL",
+        "desc": "Sonnenuntergang als Stunde (Sonne SET)"
+       },
+       {
+        "name": "cfg",
+        "type": "DATA",
+        "desc": "Einstellungen (Datenkonstante)"
+       },
+       {
+        "name": "act",
+        "type": "BOOL",
+        "invalid": "none",
+        "desc": "Zustand der Leuchte (an/aus), um Handbedienung zu erkennen"
+       }
+      ],
+      "out": [
+       {
+        "name": "light",
+        "type": "BOOL",
+        "desc": "True = an, False = aus (einmal), leer = in Ruhe lassen"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "blocks": [
+  {
+   "id": "note",
+   "type": "NOTE",
+   "x": 40,
+   "y": -230,
+   "params": {
+    "width": 800
+   },
+   "comment": "How it works: while holiday mode is on, two lights are switched as if someone were home. The lamp (sim_lamp) switches on and off at random in the evening window, from sunset - 30 min to 23:30, both edges +- 20 min at random every evening: on for 5-15 min, off for 20-90 min. The ambient light (sim_amb) goes on once per evening at sunset +- 20 min for 3.5-4.5 h. Minimum on and off times are never cut short, an on time also runs past the end of the window. When holiday mode ends, a light the simulation switched on is switched off once. Lights switched by hand are left alone: switched off by hand, the simulation lets go; already on, it is neither switched on nor off. A restart of Home Assistant or a save of the plan does not switch anything (states are retained; the output is empty while the simulation does not hold the light).\nSettings: the data constants cfg_lamp and cfg_amb (minutes; end = hour; seed 0 = new random values every start). Another light: copy cfg, act, the Python block and out of a pattern and wire it the same way.\nNeeds \"Allow Python code blocks\" in the YAAC options. Wire: holiday = your holiday switch (input_boolean.*) or replace it with a wire from the holiday output of the distance template; enter the lights in act_lamp/out_lamp and act_amb/out_amb (light.* or switch.*)."
+  },
+  {
+   "id": "holiday",
+   "type": "IN_BOOL",
+   "x": 40,
+   "y": 30,
+   "params": {
+    "entity_id": ""
+   },
+   "comment": "Holiday mode on (input_boolean.*, or wire the distance template's holiday)"
+  },
+  {
+   "id": "sun",
+   "type": "SUN",
+   "x": 40,
+   "y": 150,
+   "params": {},
+   "comment": "Sun: SET = sunset as an hour"
+  },
+  {
+   "id": "clock",
+   "type": "CLOCK",
+   "x": 40,
+   "y": 330,
+   "params": {},
+   "comment": "Time of day in hours"
+  },
+  {
+   "id": "cfg_lamp",
+   "type": "CONST_DATA",
+   "x": 300,
+   "y": 30,
+   "params": {
+    "value": {
+     "on_min": 5,
+     "on_max": 15,
+     "off_min": 20,
+     "off_max": 90,
+     "start": -30,
+     "end": 23.5,
+     "jitter": 20,
+     "seed": 0
+    }
+   },
+   "comment": "Lamp: on/off min-max, window start (min to sunset), end (hour), jitter"
+  },
+  {
+   "id": "act_lamp",
+   "type": "IN_BOOL",
+   "x": 300,
+   "y": 130,
+   "params": {
+    "entity_id": ""
+   },
+   "comment": "Lamp state (on/off)"
+  },
+  {
+   "id": "sim_lamp",
+   "type": "PY",
+   "x": 560,
+   "y": 30,
+   "params": {
+    "code": "# Presence simulation: short random switching (e.g. a room lamp)\n# inputs: holiday (BOOL), hour (REAL), sunset (REAL), cfg (DATA), act (BOOL)\n# outputs: light (BOOL): True = on, False = off (written once),\n#   None = leave the light alone (nothing is written)\n# cfg (minutes): on_min/on_max and off_min/off_max (on and off times,\n#   random in between; the minimum is never cut short), start (the\n#   window opens at sunset + start), end (it closes at this hour,\n#   23.5 = 23:30), jitter (both window edges +- random minutes, new every\n#   evening), seed (0 = new random sequence; a number = always the same)\n# Only while holiday is on: switches on inside the window once the off\n# time is over; an on time always runs to its end, also past the end of\n# the window. Holiday off: off once, if the simulation switched the light\n# on. Switched off by hand: let go (off time from then). A light that is\n# already on (by hand) is never switched on or off by the simulation.\nM = 2147483647\n\n\ndef rnd(a, b):  # uniform random number, generator kept in state\n    x = state.get(\"rng\")\n    if not x:  # first draw: spread the seed over the whole range\n        x = int(cfg.get(\"seed\") or now * 1000 + id(state)) * 2654435761 % M or 1\n    x = x * 48271 % M\n    state[\"rng\"] = x\n    return a + (b - a) * x / M\n\n\nlight = None\nmid = round((now - hour * 3600) / 900) * 900  # local midnight (epoch s)\nif abs(mid - state.get(\"mid\", 0)) > 43200:  # new day: draw this evening's random values\n    j = cfg[\"jitter\"] * 60\n    state[\"mid\"], state[\"j0\"], state[\"j1\"] = mid, rnd(-j, j), rnd(-j, j)\nopens = []\ninside = False\nfor d in (-86400, 0):  # window of this evening and of the one before\n    w0 = mid + d + sunset * 3600 + cfg[\"start\"] * 60 + state[\"j0\"]\n    w1 = mid + d + cfg[\"end\"] * 3600 + state[\"j1\"]\n    if w1 <= w0:\n        w1 += 86400  # closes after midnight\n    inside = inside or w0 <= now < w1\n    opens.append(w0)\non, until = state.get(\"on\", False), state.get(\"until\", 0)\nif not holiday:\n    if on:\n        light = False  # holiday over: off once\n    on, until = False, 0\nelif on:\n    if act is False and now - state[\"t\"] > 60:\n        on, until = False, now + cfg[\"off_min\"] * 60  # switched off by hand: let go\n    elif now >= until:\n        on, light = False, False  # on time over: off, then a random off time\n        until = now + max(rnd(cfg[\"off_min\"], cfg[\"off_max\"]), 1) * 60\n    else:\n        light = True\nelif now >= until and inside and act is not True:\n    on, light, state[\"t\"] = True, True, now  # on for a random on time\n    until = now + max(rnd(cfg[\"on_min\"], cfg[\"on_max\"]), 1) * 60\nstate[\"on\"], state[\"until\"] = on, until\nif holiday:\n    later = [t for t in [until, *opens, opens[-1] + 86400] if t > now]\n    if later:\n        wake(min(later) - now)\n",
+    "ports": {
+     "in": [
+      {
+       "name": "holiday",
+       "type": "BOOL",
+       "invalid": "last",
+       "desc": "Holiday mode on"
+      },
+      {
+       "name": "hour",
+       "type": "REAL",
+       "desc": "Local time in hours (Clock HOUR)"
+      },
+      {
+       "name": "sunset",
+       "type": "REAL",
+       "desc": "Sunset as an hour (Sun SET)"
+      },
+      {
+       "name": "cfg",
+       "type": "DATA",
+       "desc": "Settings (data constant)"
+      },
+      {
+       "name": "act",
+       "type": "BOOL",
+       "invalid": "none",
+       "desc": "The light's state (on/off), to notice switching by hand"
+      }
+     ],
+     "out": [
+      {
+       "name": "light",
+       "type": "BOOL",
+       "desc": "True = on, False = off (once), empty = leave alone"
+      }
+     ]
+    }
+   },
+   "comment": "Random switching in the evening window (Python)"
+  },
+  {
+   "id": "out_lamp",
+   "type": "OUT_BOOL",
+   "x": 820,
+   "y": 30,
+   "params": {
+    "entity_id": ""
+   },
+   "comment": "Lamp on/off"
+  },
+  {
+   "id": "cfg_amb",
+   "type": "CONST_DATA",
+   "x": 300,
+   "y": 270,
+   "params": {
+    "value": {
+     "start": 0,
+     "jitter": 20,
+     "dur_min": 210,
+     "dur_max": 270,
+     "seed": 0
+    }
+   },
+   "comment": "Ambient light: start (min to sunset), jitter, on time min-max"
+  },
+  {
+   "id": "act_amb",
+   "type": "IN_BOOL",
+   "x": 300,
+   "y": 370,
+   "params": {
+    "entity_id": ""
+   },
+   "comment": "Ambient light state (on/off)"
+  },
+  {
+   "id": "sim_amb",
+   "type": "PY",
+   "x": 560,
+   "y": 270,
+   "params": {
+    "code": "# Presence simulation: evening ambient light, once per evening\n# inputs: holiday (BOOL), hour (REAL), sunset (REAL), cfg (DATA), act (BOOL)\n# outputs: light (BOOL): True = on, False = off (written once),\n#   None = leave the light alone (nothing is written)\n# cfg (minutes): start (on at sunset + start, negative = before),\n#   jitter (+- random minutes, new every evening), dur_min/dur_max (on\n#   time, random in between), seed (0 = new random sequence; a number =\n#   always the same)\n# Only while holiday is on: on at sunset + start + jitter for the drawn\n# time (also past midnight). Holiday switched on later that evening: on\n# until the planned end while at least half of the time is left.\n# Holiday off: off once, if the simulation switched the light on.\n# Switched off by hand: let go until the next evening. Already on by hand\n# at the start time: left alone that evening.\nM = 2147483647\n\n\ndef rnd(a, b):  # uniform random number, generator kept in state\n    x = state.get(\"rng\")\n    if not x:  # first draw: spread the seed over the whole range\n        x = int(cfg.get(\"seed\") or now * 1000 + id(state)) * 2654435761 % M or 1\n    x = x * 48271 % M\n    state[\"rng\"] = x\n    return a + (b - a) * x / M\n\n\nlight = None\nmid = round((now - hour * 3600) / 900) * 900  # local midnight (epoch s)\nif abs(mid - state.get(\"mid\", 0)) > 43200:  # new day: draw this evening's random values\n    j = cfg[\"jitter\"] * 60\n    state[\"mid\"], state[\"j\"], state[\"done\"] = mid, rnd(-j, j), False\n    state[\"dur\"] = max(rnd(cfg[\"dur_min\"], cfg[\"dur_max\"]), 1) * 60\nt0 = mid + sunset * 3600 + cfg[\"start\"] * 60 + state[\"j\"]\nt1 = t0 + state[\"dur\"]\non, until = state.get(\"on\", False), state.get(\"until\", 0)\nif not holiday:\n    if on:\n        light = False  # holiday over: off once\n    on = False\nelif on:\n    if act is False and now - state[\"t\"] > 60:\n        on = False  # switched off by hand: let go\n    elif now >= until:\n        on, light = False, False  # on time over: off, then a random off time\n    else:\n        light = True\nelif not state[\"done\"] and t0 <= now < t1 - state[\"dur\"] / 2:\n    state[\"done\"] = True  # once per evening\n    if act is not True:\n        on, light, state[\"t\"], until = True, True, now, t1\nstate[\"on\"], state[\"until\"] = on, until\nif holiday:\n    later = [t for t in ([until] if on else [t0]) if t > now]\n    if later:\n        wake(min(later) - now)\n",
+    "ports": {
+     "in": [
+      {
+       "name": "holiday",
+       "type": "BOOL",
+       "invalid": "last",
+       "desc": "Holiday mode on"
+      },
+      {
+       "name": "hour",
+       "type": "REAL",
+       "desc": "Local time in hours (Clock HOUR)"
+      },
+      {
+       "name": "sunset",
+       "type": "REAL",
+       "desc": "Sunset as an hour (Sun SET)"
+      },
+      {
+       "name": "cfg",
+       "type": "DATA",
+       "desc": "Settings (data constant)"
+      },
+      {
+       "name": "act",
+       "type": "BOOL",
+       "invalid": "none",
+       "desc": "The light's state (on/off), to notice switching by hand"
+      }
+     ],
+     "out": [
+      {
+       "name": "light",
+       "type": "BOOL",
+       "desc": "True = on, False = off (once), empty = leave alone"
+      }
+     ]
+    }
+   },
+   "comment": "Evening ambient light, once per evening (Python)"
+  },
+  {
+   "id": "out_amb",
+   "type": "OUT_BOOL",
+   "x": 820,
+   "y": 270,
+   "params": {
+    "entity_id": ""
+   },
+   "comment": "Ambient light on/off"
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "holiday",
+    "OUT"
+   ],
+   "to": [
+    "sim_lamp",
+    "holiday"
+   ]
+  },
+  {
+   "from": [
+    "clock",
+    "HOUR"
+   ],
+   "to": [
+    "sim_lamp",
+    "hour"
+   ]
+  },
+  {
+   "from": [
+    "sun",
+    "SET"
+   ],
+   "to": [
+    "sim_lamp",
+    "sunset"
+   ]
+  },
+  {
+   "from": [
+    "cfg_lamp",
+    "OUT"
+   ],
+   "to": [
+    "sim_lamp",
+    "cfg"
+   ]
+  },
+  {
+   "from": [
+    "act_lamp",
+    "OUT"
+   ],
+   "to": [
+    "sim_lamp",
+    "act"
+   ]
+  },
+  {
+   "from": [
+    "sim_lamp",
+    "light"
+   ],
+   "to": [
+    "out_lamp",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "holiday",
+    "OUT"
+   ],
+   "to": [
+    "sim_amb",
+    "holiday"
+   ]
+  },
+  {
+   "from": [
+    "clock",
+    "HOUR"
+   ],
+   "to": [
+    "sim_amb",
+    "hour"
+   ]
+  },
+  {
+   "from": [
+    "sun",
+    "SET"
+   ],
+   "to": [
+    "sim_amb",
+    "sunset"
+   ]
+  },
+  {
+   "from": [
+    "cfg_amb",
+    "OUT"
+   ],
+   "to": [
+    "sim_amb",
+    "cfg"
+   ]
+  },
+  {
+   "from": [
+    "act_amb",
+    "OUT"
+   ],
+   "to": [
+    "sim_amb",
+    "act"
+   ]
+  },
+  {
+   "from": [
+    "sim_amb",
+    "light"
+   ],
+   "to": [
+    "out_amb",
+    "IN"
+   ]
+  }
+ ]
+}
