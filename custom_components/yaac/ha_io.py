@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -9,10 +10,12 @@ from typing import Any
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import event as event_helpers
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .engine import net, net_in, net_poll
+from .const import DOMAIN
+from .engine import ask, net, net_in, net_poll
 from .engine import prices as pr
 from .engine.io import (
     COVER_MOVE,
@@ -44,11 +47,15 @@ _LOGGER = logging.getLogger(__name__)
 
 #: fired before each write; the service call runs in its context (logbook: "caused by")
 EVENT_WRITE = "yaac_write"
+#: translation keys of a question issue without and with its own title
+ASK_ISSUE_KEYS = ("ask", "ask_titled")
 
 
 class HassIO:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+        #: repair issue id of an open question -> where its answer goes (ASK blocks)
+        self._answers: dict[str, Callable[[str, str], None]] = {}
         #: blocks whose offloaded computation failed (logged once each)
         self._compute_failed: set[str] = set()
 
@@ -145,6 +152,52 @@ class HassIO:
         from .poll_io import make_poll_link
 
         return make_poll_link(self.hass, kind, params)
+
+    # -- questions (ASK) ------------------------------------------------------
+    def notify(
+        self, service: str, data: dict[str, Any], on_error: Callable[[str], None] | None = None
+    ) -> None:
+        """Call a notify action (``notify.mobile_app_<phone>``) without blocking."""
+        domain, _, name = service.partition(".")
+        self.hass.async_create_task(
+            self._call(domain, name, data, None, on_error), eager_start=True
+        )
+
+    def ask_listen(self, prefix: str, deliver: Callable[[str], None]) -> Callable[[], None]:
+        """Tapped notification buttons (Companion app event) of one ASK block."""
+
+        @callback
+        def heard(event: Event[Any]) -> None:
+            action = event.data.get("action")
+            if isinstance(action, str) and action.startswith(prefix):
+                deliver(action)
+
+        return self.hass.bus.async_listen(ask.EVENT, heard)
+
+    def ask_issue(self, issue_id: str, issue: dict[str, Any]) -> None:
+        """Create or update the repair issue of a question (kept over a restart)."""
+        create_ask_issue(self.hass, issue_id, issue)
+
+    def ask_issue_delete(self, issue_id: str) -> None:
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def ask_answers(self, issue_id: str, answer: Callable[[str, str], None]) -> Callable[[], None]:
+        self._answers[issue_id] = answer
+
+        def unsub() -> None:
+            if self._answers.get(issue_id) is answer:
+                del self._answers[issue_id]
+
+        return unsub
+
+    def answer_issue(self, issue_id: str, nonce: str, key: str) -> bool:
+        """The answer chosen in the fix flow of ``issue_id`` (repairs.py); False when no
+        running block waits for it."""
+        answer = self._answers.get(issue_id)
+        if answer is None:
+            return False
+        answer(nonce, key)
+        return True
 
     def fetch_hourly(
         self,
@@ -498,3 +551,26 @@ def service_for(
     if port_type is PortType.BOOL and domain in ON_OFF_DOMAINS:
         return domain, "turn_on" if value else "turn_off", data
     return None
+
+
+@callback
+def create_ask_issue(hass: HomeAssistant, issue_id: str, issue: dict[str, Any]) -> None:
+    """The repair issue of a question: fixable, the fix flow offers its buttons."""
+    title = str(issue.get("title") or "")
+    message = str(issue.get("message") or "")
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ASK_ISSUE_KEYS[bool(title)],
+        translation_placeholders={"title": title, "message": message},
+        data={
+            "nonce": str(issue.get("nonce") or ""),
+            "buttons": json.dumps(issue.get("buttons") or []),
+            "title": title,
+            "message": message,
+        },
+    )

@@ -193,10 +193,10 @@ export interface SimSettings {
 }
 
 /** One hand change of a scenario: at ``dt`` seconds after the start, ``kind`` is applied to ``key``
- * (input/params/signal: a block id; force: "block.port"; release: "block" or "block.port"). */
+ * (input/params/signal/answer: a block id; force: "block.port"; release: "block" or "block.port"). */
 export interface ScenarioEntry {
   dt: number;
-  kind: "input" | "force" | "release" | "params" | "signal";
+  kind: "input" | "force" | "release" | "params" | "signal" | "answer";
   key: string;
   value: unknown;
 }

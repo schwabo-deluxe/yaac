@@ -153,7 +153,9 @@ export type SimSet =
   | { action: "release"; block_id: string; port?: string }
   | { action: "set_params"; block_id: string; params: Record<string, Value> }
   /** The input follows a test signal from now on (times from the start); null = back to its history/start value. */
-  | { action: "set_signal"; block_id: string; value: SignalSpec | null };
+  | { action: "set_signal"; block_id: string; value: SignalSpec | null }
+  /** Answer the open question of an ASK block with a button: yes, no or alt. */
+  | { action: "answer"; block_id: string; value: string };
 
 export interface SimSetResult {
   sim: SimInfo;
@@ -165,8 +167,12 @@ export function isSimInput(type: string | undefined): boolean {
   return !!type && IN_TYPES.test(type);
 }
 
-/** What a click in the force popup means in the simulation: set an input, force or release an output. */
+/** Button outputs of the question block ASK: forcing one true in the simulation answers its open question. */
+const ASK_BUTTONS: Record<string, string> = { YES: "yes", NO: "no", ALT: "alt" };
+
+/** What a click in the force popup means in the simulation: set an input, answer a question (ASK), force or release an output. */
 export function simSetFor(type: string | undefined, block: string, port: string, value: Value): SimSet {
+  if (type === "ASK" && value === true && ASK_BUTTONS[port]) return { action: "answer", block_id: block, value: ASK_BUTTONS[port] };
   if (isSimInput(type) && port === "OUT" && value !== null) return { action: "set_input", block_id: block, value };
   if (value === null) return { action: "release", block_id: block, port };
   return { action: "force", block_id: block, port, value };

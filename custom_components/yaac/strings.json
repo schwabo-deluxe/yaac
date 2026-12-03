@@ -99,6 +99,36 @@
     "plan_fallback": {
       "title": "YAAC plan {plan} runs its last working version",
       "description": "Version {rev} of the plan **{plan}** failed: {error}\n\nVersion {fallback_rev} keeps running in its place. Open the plan in the YAAC panel and fix it. This message disappears when the current version runs, or the plan is disabled or deleted."
+    },
+    "ask": {
+      "title": "YAAC question",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "YAAC question",
+            "description": "{message}"
+          }
+        },
+        "abort": {
+          "question_changed": "The question was asked again or withdrawn meanwhile. Open the new one from the repairs list.",
+          "not_waiting": "No running YAAC plan waits for this answer (plan stopped or block removed)."
+        }
+      }
+    },
+    "ask_titled": {
+      "title": "{title}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{title}",
+            "description": "{message}"
+          }
+        },
+        "abort": {
+          "question_changed": "The question was asked again or withdrawn meanwhile. Open the new one from the repairs list.",
+          "not_waiting": "No running YAAC plan waits for this answer (plan stopped or block removed)."
+        }
+      }
     }
   }
 }

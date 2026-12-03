@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.net import NetBlock
@@ -20,7 +21,7 @@ from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
 from ..blocks.prices import Prices
 from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
-from . import net, net_in, net_poll
+from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
 from .clock import Clock
@@ -160,6 +161,29 @@ class PlanIO(Protocol):
         ``poll(done)`` asks once without blocking and ends with ``done(PollResult)``;
         the manager decides when (``net_poll.Poller``). ``close()`` when the plan stops, the
         block's sheet is switched off or its params change."""
+        ...
+
+    def notify(
+        self, service: str, data: dict[str, Any], on_error: Callable[[str], None] | None = None
+    ) -> None:
+        """Call the notify action ``service`` (``notify.<name>``) with ``data`` without
+        blocking; a refused call goes to ``on_error(text)`` (question block ASK)."""
+
+    def ask_listen(self, prefix: str, deliver: Callable[[str], None]) -> Callable[[], None]:
+        """Hand every tapped notification button whose action id starts with ``prefix`` to
+        ``deliver(action)``; returns the unsubscribe."""
+        ...
+
+    def ask_issue(self, issue_id: str, issue: dict[str, Any]) -> None:
+        """Create (or update) the repair issue of a question (``ask.issue``: title, message,
+        buttons, nonce); it survives a restart."""
+
+    def ask_issue_delete(self, issue_id: str) -> None:
+        """Remove the repair issue of a question (no error when there is none)."""
+
+    def ask_answers(self, issue_id: str, answer: Callable[[str, str], None]) -> Callable[[], None]:
+        """Route the answer chosen in the fix flow of ``issue_id`` to ``answer(nonce, key)``
+        while the block runs; returns the unsubscribe (the issue stays)."""
         ...
 
 
@@ -442,6 +466,8 @@ class Manager:
             self._start_listen(state, rt, spec.id, block)
         elif isinstance(block, NetPoll):
             self._start_poll(state, rt, spec.id, block)
+        elif isinstance(block, Ask):
+            self._start_ask(state, rt, spec.id, block)
         elif isinstance(block, RefIn):
             # a channel delivers only new messages, not the last one again
             block.value = (
@@ -1159,6 +1185,103 @@ class Manager:
             listener.close()
 
         state.block_unsubs.setdefault(bid, []).append(close)
+
+    # -- questions (ASK) -----------------------------------------------------
+    def _start_ask(self, state: PlanState, rt: Runtime, bid: str, block: Ask) -> None:
+        """Channels of a question block: the asker that sends and withdraws its questions and
+        the routing of answers (tapped notification buttons, the fix flow of its repair
+        issue) back into the block (trigger ``ask:<id>``). The repair issue of a question
+        still open after a restart is kept by ``open_questions`` (HA layer)."""
+        plan_id = state.id
+        prefix = ask.action_prefix(plan_id, bid)
+        issue_id = ask.issue_id(plan_id, bid)
+        active = [True]
+
+        def alive() -> bool:
+            return active[0] and state.runtime is rt and bid not in rt.off
+
+        def deliver(result: dict[str, Any]) -> None:
+            if not alive():
+                return
+            try:
+                rt.trigger = f"ask:{bid}"
+                rt.deliver(bid, result)
+            except EngineError as err:
+                self._fail(state, err)
+
+        def answer(nonce: str, key: str) -> None:
+            deliver({"answer": {"nonce": nonce, "button": key}})
+
+        def tapped(action: str) -> None:
+            got = ask.parse_action(action, prefix)
+            if got is not None:
+                answer(*got)
+
+        def asker(op: str, nonce: str) -> None:
+            p = block.p
+            where: dict[str, Any] = {
+                "plan": plan_id,
+                "block": bid,
+                "trigger": rt.trigger,
+                "new": ask.message(p),
+            }
+            if op != "ask":
+                self.io.ask_issue_delete(issue_id)  # also after a channel change
+                if ask.uses_push(p) and p.get("clear", True) and not self.dev_only:
+                    for service in ask.services(p):
+                        self.io.notify(service, ask.clear_data(p, plan_id, bid))
+                return
+            gap = ask.missing(p)
+            if gap is not None:
+                block.fault = gap
+                self.log.add("write_failed", **where, entity=bid, text=gap)
+                return
+            if ask.uses_repair(p):
+                self.log.add("write", **where, entity=f"repairs:{issue_id}")
+                self.io.ask_issue(issue_id, ask.issue(p, nonce))
+            if not ask.uses_push(p):
+                return
+            for service in ask.services(p):
+                if self.dev_only:
+                    self.log.add("write_blocked", **where, entity=service, text=ask.DEV_BLOCKED)
+                    continue
+                self.log.add("write", **where, entity=service)
+
+                def failed(text: str, service: str = service) -> None:
+                    self.log.add("write_failed", **where, entity=service, text=text)
+                    deliver({"error": text})
+
+                self.io.notify(service, ask.ask_data(p, plan_id, bid, nonce), failed)
+            if self.dev_only and not ask.uses_repair(p):
+                block.fault = ask.DEV_BLOCKED
+
+        block.asker = asker
+        unsubs = state.block_unsubs.setdefault(bid, [])
+        unsubs.append(self.io.ask_listen(prefix, tapped))
+        unsubs.append(self.io.ask_answers(issue_id, answer))
+
+        def close() -> None:
+            active[0] = False
+            if block.asker is asker:
+                block.asker = None
+
+        unsubs.append(close)
+
+    def open_questions(self) -> dict[str, dict[str, Any]]:
+        """Repair issues the running plans want now: ``issue_id -> ask.issue`` of every open
+        question of an ASK block with the repair channel (the HA layer creates these and
+        removes the other ASK issues: answered, plan stopped, disabled or deleted, block
+        removed)."""
+        out: dict[str, dict[str, Any]] = {}
+        for state in self.plans.values():
+            rt = state.runtime
+            if rt is None or state.status not in ("running", "fallback"):
+                continue
+            for bid, block in rt.blocks.items():
+                if isinstance(block, Ask) and block.open and bid not in rt.off:
+                    if ask.uses_repair(block.p):
+                        out[ask.issue_id(state.id, bid)] = ask.issue(block.p, block.nonce)
+        return out
 
     # -- pollers -------------------------------------------------------------
     def _start_poll(self, state: PlanState, rt: Runtime, bid: str, block: NetPoll) -> None:

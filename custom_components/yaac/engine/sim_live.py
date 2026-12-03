@@ -37,7 +37,7 @@ MAX_STEP = 3600.0
 MAX_JUMP = 7 * 86400.0
 #: ``keepalive`` only marks the session as in use (a page watching it without input)
 CONTROLS = ("play", "pause", "step", "speed", "jump", "keepalive")
-SETS = ("set_input", "force", "release", "set_params", "set_signal")
+SETS = ("set_input", "force", "release", "set_params", "set_signal", "answer")
 
 
 class LiveSim:
@@ -162,7 +162,8 @@ class LiveSim:
         type instance), ``set_params`` (in place, the ports must stay; of a block type
         instance: its params, each set as ``IN`` of the area input behind it; params left out
         stay) or ``set_signal`` (``value``: a synthetic signal for an input block, ``None``:
-        back to its series). A bad request raises ValueError and leaves the session running."""
+        back to its series) or ``answer`` (``value``: the button for the open question of an ASK
+        block). A bad request raises ValueError and leaves the session running."""
         sim = self.sim
         if sim.done:
             raise ValueError("the simulation has ended")
@@ -181,6 +182,8 @@ class LiveSim:
                 raise ValueError(f"{block_id}.{port} is not an output")
             else:
                 sim.force(bid, real, value)
+        elif action == "answer":
+            sim.answer(block_id, value)
         elif action == "set_signal":
             if value is not None and not isinstance(value, dict):
                 raise ValueError("a signal must be an object or null")

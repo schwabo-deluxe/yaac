@@ -522,6 +522,46 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "min_interval_s": "Minimum time between two calls in seconds",
         },
     },
+    "ASK": {
+        "title": "Question",
+        "text": "Asks a question with buttons and pulses the answer. channel push: a notification "
+        "with action buttons through the Home Assistant Companion app (notify actions in service, "
+        "e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue "
+        "in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first "
+        "answer anywhere counts and removes the question from the other channel. "
+        "A rising edge of TRIG asks; while a question is open a new edge asks again (the old "
+        "answers no longer count, the timeout starts again). YES, NO (and ALT with a third "
+        "button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in "
+        "time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, "
+        "timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). "
+        "The question is removed from the phone (clear, with its tag) and from the repairs when "
+        "it ends. An open question survives a restart; a repair issue stays until answered or "
+        "withdrawn and goes when the plan is disabled or deleted or the block removed. "
+        "A failed notification shows as block error. In dev mode no notifications are sent "
+        "(repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT "
+        "true on the block) or with a scenario entry `answer`.",
+        "ports": {
+            "TRIG": "Rising edge asks the question (again)",
+            "EN": "False withdraws an open question and blocks new ones (unwired = true)",
+            "CANCEL": "True withdraws an open question and blocks new ones",
+            "YES": "Pulse: answered with the first button",
+            "NO": "Pulse: answered with the second button",
+            "ALT": "Pulse: answered with the third button (only with alt_label)",
+            "TIMEOUT": "Pulse: no answer within timeout_s",
+            "OPEN": "True while the question waits for an answer",
+            "ANSWER": "Result of the last question: yes, no, alt, timeout or cancel",
+            "channel": "push (phone notification), repair (Settings → Repairs) or both",
+            "service": "Notify action(s) of the phones, e.g. `notify.mobile_app_pixel`, several separated by commas (push)",
+            "title": "Title of the notification or repair issue (optional)",
+            "message": "The question",
+            "yes_label": "Label of the first button",
+            "no_label": "Label of the second button",
+            "alt_label": "Label of an optional third button (empty = two buttons)",
+            "timeout_s": "Seconds to wait for an answer; -1 = automatic (1800 with push, none for repair only), 0 = no timeout",
+            "tag": "Notification tag (empty = one per plan and block); a new question replaces the old one",
+            "clear": "Remove the phone notification when the question ends (timeout, answered elsewhere, withdrawn)",
+        },
+    },
     # -- network --------------------------------------------------------------
     "NET_HTTP": {
         "title": "HTTP request",

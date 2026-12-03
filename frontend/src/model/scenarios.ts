@@ -61,6 +61,7 @@ const KIND_TEXT: Record<string, string> = {
   release: "release",
   params: "parameters",
   signal: "signal",
+  answer: "answer",
 };
 
 /** The chosen scenario if the plan still has it ("" = none). */

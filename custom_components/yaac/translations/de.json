@@ -99,6 +99,36 @@
     "plan_fallback": {
       "title": "YAAC-Plan {plan} läuft mit der letzten lauffähigen Version",
       "description": "Version {rev} des Plans **{plan}** ist fehlgeschlagen: {error}\n\nStattdessen läuft Version {fallback_rev} weiter. Öffne den Plan im YAAC-Panel und korrigiere ihn. Diese Meldung verschwindet, sobald die aktuelle Version läuft oder der Plan deaktiviert oder gelöscht wird."
+    },
+    "ask": {
+      "title": "YAAC-Frage",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "YAAC-Frage",
+            "description": "{message}"
+          }
+        },
+        "abort": {
+          "question_changed": "Die Frage wurde inzwischen neu gestellt oder zurückgezogen. Öffne die neue aus der Reparaturliste.",
+          "not_waiting": "Kein laufender YAAC-Plan wartet auf diese Antwort (Plan gestoppt oder Baustein entfernt)."
+        }
+      }
+    },
+    "ask_titled": {
+      "title": "{title}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{title}",
+            "description": "{message}"
+          }
+        },
+        "abort": {
+          "question_changed": "Die Frage wurde inzwischen neu gestellt oder zurückgezogen. Öffne die neue aus der Reparaturliste.",
+          "not_waiting": "Kein laufender YAAC-Plan wartet auf diese Antwort (Plan gestoppt oder Baustein entfernt)."
+        }
+      }
     }
   }
 }

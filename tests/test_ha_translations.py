@@ -71,9 +71,17 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
 def test_issues_selector_and_options_have_texts() -> None:
     strings = _load("strings.json")
     code = _code()
-    assert set(strings["issues"]) == {"plan_error", "plan_fallback"}
+    assert set(strings["issues"]) == {"plan_error", "plan_fallback", "ask", "ask_titled"}
     assert 'f"plan_{state.status}"' in code["issues"]
-    for text in strings["issues"].values():
+    assert 'ASK_ISSUE_KEYS = ("ask", "ask_titled")' in code["ha_io"]
+    for key in ("ask", "ask_titled"):  # questions of ASK blocks: fixable, the flow asks
+        issue = strings["issues"][key]
+        flow = issue["fix_flow"]
+        assert set(flow["abort"]) == {"question_changed", "not_waiting"}
+        assert flow["step"]["init"]["description"] == "{message}"
+        assert set(re.findall(r"\{(\w+)\}", issue["title"])) <= {"title"}
+    for key in ("plan_error", "plan_fallback"):
+        text = strings["issues"][key]
         assert set(re.findall(r"\{(\w+)\}", text["description"])) <= {
             "plan",
             "error",

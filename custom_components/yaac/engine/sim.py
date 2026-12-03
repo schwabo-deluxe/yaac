@@ -32,10 +32,11 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..blocks.ask import Ask
 from ..blocks.inout import _Fetched, _In, _Out
 from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn
-from . import net
+from . import ask, net
 from .clock import FakeClock
 from .composite import Expansion
 from .graph import Plan
@@ -300,6 +301,8 @@ class SimSession:
                     min_interval=float(p.get("min_interval_s", 0) or 0),
                     fallback=p.get("fallback"),
                 )
+            elif isinstance(block, Ask):
+                block.asker = self._asker(spec.id, self.result.writes.setdefault(spec.id, []))
             elif isinstance(block, NetBlock):
                 points = self.result.writes.setdefault(spec.id, [])
                 self._net[spec.id] = net.NetGate(
@@ -505,6 +508,19 @@ class SimSession:
         self._guard(self.rt.force, block_id, port, value)
         if self.result.error is None:
             self._override("force", f"{block_id}.{port}", value)
+
+    def answer(self, block_id: str, value: Any) -> None:
+        """Answer the open question of an ASK block by hand (``yes``, ``no``, ``alt`` or a button
+        label), as if it was tapped on the phone; ValueError when the block has no open
+        question or no such button."""
+        block = self.rt.blocks.get(block_id)
+        if not isinstance(block, Ask):
+            raise ValueError(f"{block_id} is not a question block (ASK)")
+        key = ask.button_of(value, block.p)
+        if not block.open:
+            raise ValueError(f"{block_id} has no open question")
+        self._override("answer", block_id, key)
+        self._guard(self.rt.deliver, block_id, {"answer": {"nonce": block.nonce, "button": key}})
 
     def release(self, block_id: str, port: str | None = None) -> None:
         self._override("release", block_id if port is None else f"{block_id}.{port}", None)
@@ -754,6 +770,17 @@ class SimSession:
 
         return send
 
+    def _asker(self, bid: str, points: list[tuple[float, Value]]) -> Callable[[str, str], None]:
+        """A question block asks (the message is recorded as a write) or withdraws (not
+        recorded); nothing is sent, answers come by hand (``answer``) or from a scenario."""
+
+        def asker(op: str, nonce: str) -> None:
+            if op == "ask":
+                block = self.rt.blocks[bid]
+                points.append((self.clock.now(), ask.message(block.p)))
+
+        return asker
+
     def _on_output(self, bid: str, value: Value) -> None:
         self._rec.put(f"{bid}.IN", value)
         ngate = self._net.get(bid)
@@ -869,6 +896,8 @@ class SimSession:
         elif kind == "params" and isinstance(value, dict):
             self.rt.check_params(key, value)
             self.set_params(key, dict(value))
+        elif kind == "answer" and isinstance(blocks.get(key), Ask):
+            self.answer(key, value)
 
 
 def replay(

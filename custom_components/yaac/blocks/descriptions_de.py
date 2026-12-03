@@ -529,6 +529,48 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "min_interval_s": "Mindestabstand zwischen zwei Aufrufen in Sekunden",
         },
     },
+    "ASK": {
+        "title": "Frage",
+        "text": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: "
+        "eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App "
+        "(Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas "
+        "getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen "
+        "Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und "
+        "entfernt die Frage vom anderen Weg. Eine steigende Flanke an TRIG fragt; ist eine "
+        "Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das "
+        "Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung "
+        "true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist "
+        "true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout "
+        "oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). "
+        "Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen "
+        "entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, "
+        "bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert "
+        "oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung "
+        "zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen "
+        "gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von "
+        "Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+        "ports": {
+            "TRIG": "Steigende Flanke stellt die Frage (erneut)",
+            "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
+            "CANCEL": "True zieht eine offene Frage zurück und sperrt neue",
+            "YES": "Puls: mit dem ersten Knopf beantwortet",
+            "NO": "Puls: mit dem zweiten Knopf beantwortet",
+            "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
+            "TIMEOUT": "Puls: keine Antwort innerhalb von timeout_s",
+            "OPEN": "True, solange die Frage auf eine Antwort wartet",
+            "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, timeout oder cancel",
+            "channel": "push (Handy-Benachrichtigung), repair (Einstellungen → Reparaturen) oder both",
+            "service": "Notify-Aktion(en) der Handys, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt (push)",
+            "title": "Titel der Benachrichtigung bzw. des Reparatur-Eintrags (optional)",
+            "message": "Die Frage",
+            "yes_label": "Beschriftung des ersten Knopfs",
+            "no_label": "Beschriftung des zweiten Knopfs",
+            "alt_label": "Beschriftung eines optionalen dritten Knopfs (leer = zwei Knöpfe)",
+            "timeout_s": "Sekunden Wartezeit auf eine Antwort; -1 = automatisch (1800 mit push, keine bei nur repair), 0 = kein Zeitlimit",
+            "tag": "Tag der Benachrichtigung (leer = einer pro Plan und Baustein); eine neue Frage ersetzt die alte",
+            "clear": "Benachrichtigung auf dem Handy entfernen, wenn die Frage endet (Zeitlimit, anderswo beantwortet, zurückgezogen)",
+        },
+    },
     # -- network --------------------------------------------------------------
     "NET_HTTP": {
         "title": "HTTP-Anfrage",

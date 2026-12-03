@@ -322,6 +322,127 @@
   }
  },
  {
+  "type": "ASK",
+  "category": "io",
+  "symbol": "ASK",
+  "color": "#4caf50",
+  "retain": true,
+  "doc": "Asks a question with buttons, YES/NO/ALT pulse with the answer.",
+  "title": "Question",
+  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT with a third button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT true on the block) or with a scenario entry `answer`.",
+  "port_desc": {
+   "TRIG": "Rising edge asks the question (again)",
+   "EN": "False withdraws an open question and blocks new ones (unwired = true)",
+   "CANCEL": "True withdraws an open question and blocks new ones",
+   "YES": "Pulse: answered with the first button",
+   "NO": "Pulse: answered with the second button",
+   "ALT": "Pulse: answered with the third button (only with alt_label)",
+   "TIMEOUT": "Pulse: no answer within timeout_s",
+   "OPEN": "True while the question waits for an answer",
+   "ANSWER": "Result of the last question: yes, no, alt, timeout or cancel",
+   "channel": "push (phone notification), repair (Settings → Repairs) or both",
+   "service": "Notify action(s) of the phones, e.g. `notify.mobile_app_pixel`, several separated by commas (push)",
+   "title": "Title of the notification or repair issue (optional)",
+   "message": "The question",
+   "yes_label": "Label of the first button",
+   "no_label": "Label of the second button",
+   "alt_label": "Label of an optional third button (empty = two buttons)",
+   "timeout_s": "Seconds to wait for an answer; -1 = automatic (1800 with push, none for repair only), 0 = no timeout",
+   "tag": "Notification tag (empty = one per plan and block); a new question replaces the old one",
+   "clear": "Remove the phone notification when the question ends (timeout, answered elsewhere, withdrawn)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Frage",
+    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+    "port_desc": {
+     "TRIG": "Steigende Flanke stellt die Frage (erneut)",
+     "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
+     "CANCEL": "True zieht eine offene Frage zurück und sperrt neue",
+     "YES": "Puls: mit dem ersten Knopf beantwortet",
+     "NO": "Puls: mit dem zweiten Knopf beantwortet",
+     "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
+     "TIMEOUT": "Puls: keine Antwort innerhalb von timeout_s",
+     "OPEN": "True, solange die Frage auf eine Antwort wartet",
+     "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, timeout oder cancel",
+     "channel": "push (Handy-Benachrichtigung), repair (Einstellungen → Reparaturen) oder both",
+     "service": "Notify-Aktion(en) der Handys, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt (push)",
+     "title": "Titel der Benachrichtigung bzw. des Reparatur-Eintrags (optional)",
+     "message": "Die Frage",
+     "yes_label": "Beschriftung des ersten Knopfs",
+     "no_label": "Beschriftung des zweiten Knopfs",
+     "alt_label": "Beschriftung eines optionalen dritten Knopfs (leer = zwei Knöpfe)",
+     "timeout_s": "Sekunden Wartezeit auf eine Antwort; -1 = automatisch (1800 mit push, keine bei nur repair), 0 = kein Zeitlimit",
+     "tag": "Tag der Benachrichtigung (leer = einer pro Plan und Baustein); eine neue Frage ersetzt die alte",
+     "clear": "Benachrichtigung auf dem Handy entfernen, wenn die Frage endet (Zeitlimit, anderswo beantwortet, zurückgezogen)"
+    }
+   }
+  },
+  "inputs": {
+   "TRIG": "BOOL",
+   "EN": "BOOL",
+   "CANCEL": "BOOL"
+  },
+  "outputs": {
+   "YES": "BOOL",
+   "NO": "BOOL",
+   "ALT": "BOOL",
+   "TIMEOUT": "BOOL",
+   "OPEN": "BOOL",
+   "ANSWER": "TEXT"
+  },
+  "params": {
+   "channel": "push",
+   "service": "",
+   "title": "",
+   "message": "",
+   "yes_label": "Yes",
+   "no_label": "No",
+   "alt_label": "",
+   "timeout_s": -1.0,
+   "tag": "",
+   "clear": true
+  },
+  "input_defaults": {
+   "EN": true,
+   "CANCEL": false
+  },
+  "meta": {
+   "channel": {
+    "options": [
+     "push",
+     "repair",
+     "both"
+    ],
+    "desc": "push = phone, repair = Settings → Repairs"
+   },
+   "service": {
+    "desc": "notify action(s), comma-separated"
+   },
+   "message": {
+    "desc": "the question"
+   },
+   "alt_label": {
+    "desc": "third button, empty = none"
+   },
+   "timeout_s": {
+    "unit": "s",
+    "min": -1,
+    "max": 604800.0,
+    "desc": "-1 = automatic (30 min with push), 0 = no timeout"
+   },
+   "tag": {
+    "desc": "notification tag, empty = automatic"
+   },
+   "clear": {
+    "desc": "remove the phone notification when the question ends"
+   }
+  },
+  "optional_outputs": {
+   "ALT": "alt_label"
+  }
+ },
+ {
   "type": "ATAN2",
   "category": "math_adv",
   "symbol": "ATAN2",

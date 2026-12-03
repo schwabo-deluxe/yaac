@@ -88,6 +88,7 @@ describe("entry texts", () => {
     expect(triggerText("timer:r")).toBe("timer of r");
     expect(["cycle", "start", "hand", "force", "tune", ""].map(triggerText)).toEqual(["cycle", "plan start", "manual mode", "force", "online change", ""]);
     expect(triggerText("ref:Temp")).toBe("page reference Temp");
+    expect(triggerText("ask:q")).toBe("answer to question q");
     expect(triggerText("forecast:f")).toBe("forecast of f");
     expect(triggerText("odd:x")).toBe("odd:x");
     expect(kindText("write_failed")).toBe("Failed write");

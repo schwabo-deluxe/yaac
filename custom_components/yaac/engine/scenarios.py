@@ -8,6 +8,8 @@ seconds after the start of a simulation or backtest, ``kind`` is applied to ``ke
   (``"block"`` or ``"block.port"``) released
 - ``params``: block ``key`` gets the params ``value`` (an object)
 - ``signal``: input block ``key`` follows the synthetic signal ``value`` (``null``: its series)
+- ``answer``: question block ``key`` (ASK) gets the answer ``value`` (``yes``, ``no``,
+  ``alt`` or a button label) to its open question
 
 A simulation records the hand changes in this shape (``SimSession.scenario``), so a session can
 be saved as a scenario and run again. Entries of blocks that are gone are skipped, not errors.
@@ -18,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-KINDS = ("input", "force", "release", "params", "signal")
+KINDS = ("input", "force", "release", "params", "signal", "answer")
 #: most scenarios per plan and hand changes per scenario
 MAX_SCENARIOS = 50
 MAX_OVERRIDES = 1000

@@ -251,3 +251,14 @@ describe("MockApi simulation", () => {
     await api.subscribeSim({ plan }, () => undefined);
   });
 });
+
+describe("question block ASK in the simulation", () => {
+  it("forcing a button output true answers the open question", () => {
+    expect(simSetFor("ASK", "q", "YES", true)).toEqual({ action: "answer", block_id: "q", value: "yes" });
+    expect(simSetFor("ASK", "q", "ALT", true)).toEqual({ action: "answer", block_id: "q", value: "alt" });
+    // other outputs and false stay forces
+    expect(simSetFor("ASK", "q", "OPEN", true)).toEqual({ action: "force", block_id: "q", port: "OPEN", value: true });
+    expect(simSetFor("ASK", "q", "NO", false)).toEqual({ action: "force", block_id: "q", port: "NO", value: false });
+    expect(simSetFor("ASK", "q", "NO", null)).toEqual({ action: "release", block_id: "q", port: "NO" });
+  });
+});

@@ -495,6 +495,7 @@ export class MockApi implements YaacApi {
         if (o.value === null) sim.signals.delete(id);
         else sim.signals.set(id, structuredClone(o.value) as SignalSpec);
       } else if (o.kind === "params") b.params = structuredClone(o.value) as typeof b.params;
+      else if (o.kind === "answer") continue; // the mock asks nothing
       else if (o.kind === "force") sim.forces.set(o.key, o.value as Value);
       else for (const k of [...sim.forces.keys()]) if (k === o.key || k.startsWith(`${o.key}.`)) sim.forces.delete(k);
       sim.overrides.push({ ...structuredClone(o), dt: sim.info.now - sim.info.t0 });
@@ -567,7 +568,9 @@ export class MockApi implements YaacApi {
       if (set.value === null) sim.signals.delete(b.id);
       else sim.signals.set(b.id, structuredClone(set.value));
     } else if (set.action === "set_params") b.params = structuredClone(set.params) as typeof b.params;
-    else {
+    else if (set.action === "answer") {
+      if (b.type !== "ASK") throw new ApiError("sim_failed", `${b.id} is not a question block (ASK)`);
+    } else {
       const port = set.port ?? "";
       if (set.action === "force" && !(port in entry.outputs)) throw new ApiError("sim_failed", `${b.id}.${port} is not an output`);
       if (set.action === "release") {
@@ -576,7 +579,7 @@ export class MockApi implements YaacApi {
     }
     const dt = sim.info.now - sim.info.t0;
     const key = set.action === "force" || (set.action === "release" && set.port) ? `${b.id}.${set.port}` : b.id;
-    const kind = ({ set_input: "input", force: "force", release: "release", set_params: "params", set_signal: "signal" } as const)[set.action];
+    const kind = ({ set_input: "input", force: "force", release: "release", set_params: "params", set_signal: "signal", answer: "answer" } as const)[set.action];
     const value = set.action === "set_params" ? set.params : set.action === "release" ? null : set.value;
     sim.overrides.push({ dt, kind, key, value: structuredClone(value) });
     return { sim: structuredClone(sim.info), forces: Object.fromEntries(sim.forces) };

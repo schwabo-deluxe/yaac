@@ -66,7 +66,7 @@ def test_plan_keeps_and_checks_scenarios() -> None:
     assert check_scenarios(bad) == [
         "scenario 'a': override 1: dt must be a number >= 0",
         "scenario 'a': name used twice",
-        "scenario 'a': override 1: kind must be one of input, force, release, params, signal",
+        "scenario 'a': override 1: kind must be one of input, force, release, params, signal, answer",
         "scenario 3: name missing",
         "scenario 'c': override 1: params need an object as value",
         "scenario 5 must be an object",
