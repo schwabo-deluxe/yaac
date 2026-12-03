@@ -1465,12 +1465,14 @@ def test_blind_auto_night_hold_door(berlin: None) -> None:
 
 
 def test_setpoint_learn(berlin: None) -> None:
-    """Five days raised by hand → question; YES raises what is written by 0.5 K."""
+    """Five days raised by hand at about 3 °C → question; YES raises what is written by 0.5 K
+    at 3 °C and colder, not at 15 °C."""
     rt, clock = start("setpoint_learn", at(2026, 12, 1, 8, 0))
     rt.set_input("auto", 21.0)
     rt.set_input("act", 21.0)
     rt.set_input("yes", False)
     rt.set_input("no", False)
+    rt.set_input("at", 3.0)
     assert rt.get_output("add") == 21.0
     for day in range(5):
         clock.advance(at(2026, 12, 1 + day, 18, 0) - clock.now())
@@ -1478,11 +1480,19 @@ def test_setpoint_learn(berlin: None) -> None:
         clock.advance(700)
         rt.set_input("act", 21.0)  # written back
     assert rt.get_output("learn", "ASK_UP") is True
-    assert rt.get_output("learn", "QUESTION") == "Room: setpoint permanently +0.5 K?"
+    assert (
+        rt.get_output("learn", "QUESTION")
+        == "Room: setpoint permanently +0.5 K at about 3 °C outside?"
+    )
     rt.set_input("yes", True)
     rt.set_input("yes", False)
     assert rt.get_output("learn", "OFS") == 0.5
     assert rt.get_output("add") == 21.5
+    rt.set_input("at", -10.0)
+    assert rt.get_output("learn", "OFS") == 0.5
+    rt.set_input("at", 15.0)
+    assert rt.get_output("learn", "OFS") == 0.0
+    rt.set_input("at", 3.0)
     # the thermostat follows our write: no new count
     rt.set_input("act", 21.5)
     clock.advance(3600)

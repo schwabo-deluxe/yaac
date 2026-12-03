@@ -1169,49 +1169,75 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SETPOINT_LEARN": {
         "title": "Setpoint learning",
-        "text": "Learns a room's setpoint offset from manual changes. A manual change is a change of the "
-        "thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays "
-        "for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. "
-        "the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start. The "
+        "text": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor "
+        "temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's "
+        "commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT "
+        "towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not "
+        "cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The "
         "changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` "
-        "is none); a day counts for up or for down, days of the other direction do not cancel. As soon as "
-        "`n_days` of the last `window_days` days (5 of 7, today included, single days without a change "
-        "allowed) went up, ASK_UP turns on and QUESTION holds the text (e.g. \"Living room: setpoint permanently +0.5 K?\") until YES or NO arrives (rising edges, e.g. "
-        "from an ASK block with the repair channel and no timeout). YES adds `step` to the learned offset "
-        "of the season (heating, or cooling while COOL is on), limited to ±`max_ofs` (no question at the "
-        "limit); NO asks no more for `snooze_d` days; both forget the counted days. With `lower` the same "
-        "works for lowering (ASK_DOWN, −`step`). Add OFS to the room's base setpoint (a wire back into the "
-        "setpoint chain needs `delay`). Offsets, counted days, open question and snoozes survive a restart; `ofs_heat`/`ofs_cool` set an offset "
-        "by hand (taken over when the value is changed).",
+        "is none) and keep their mean AT; a day counts for up or for down, days of the other direction do "
+        "not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single "
+        "days without a change allowed) went up within one AT band (their AT within ±`band` K of one of "
+        "them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. "
+        "\"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives "
+        "(rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the "
+        "learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on "
+        "one side of it. Heating: a raise applies to the first point at or above the AT and every colder "
+        "point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the "
+        "AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when "
+        "hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other "
+        "side stay; the curve blends over the one segment in between, and the changed side is evened out "
+        "so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps "
+        "falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when "
+        "the curve is at the limit there). NO asks no more for `snooze_d` days within that band; both forget "
+        "the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve "
+        "at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held "
+        "outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every "
+        "YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base "
+        "setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question "
+        "and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show "
+        "both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited "
+        "curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is "
+        "taken over when it is changed.",
         "ports": {
             "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
             "SP": "Setpoint YAAC commands (the value at the output block's input)",
-            "COOL": "Cooling season: learn and output the cooling offset (off = heating)",
+            "AT": "Outdoor temperature (e.g. forecast mean of the next hours); unwired = one flat offset",
+            "COOL": "Cooling season: learn and output the cooling curve (off = heating)",
             "EN": "Learning on (off e.g. while a window is open or the thermostat is not in its manual mode)",
             "YES": "Answer yes (rising edge): apply the step",
-            "NO": "Answer no (rising edge): start again, no question for snooze_d days",
-            "OFS": "Learned offset of the current season in K (add it to the base setpoint)",
-            "OFS_HEAT": "Learned heating offset in K",
-            "OFS_COOL": "Learned cooling offset in K",
-            "UP_DAYS": "Days raised by hand within the window",
-            "DOWN_DAYS": "Days lowered by hand within the window",
+            "NO": "Answer no (rising edge): start again, no question for snooze_d days in this AT band",
+            "OFS": "Learned offset of the current season at the current AT in K (add it to the base setpoint)",
+            "OFS_HEAT": "Learned heating offset at the current AT in K",
+            "OFS_COOL": "Learned cooling offset at the current AT in K",
+            "UP_DAYS": "Days raised by hand within the window (the most within one AT band)",
+            "DOWN_DAYS": "Days lowered by hand within the window (the most within one AT band)",
             "TODAY": "Net manual change of today in K",
             "ASK_UP": "Question open: raise permanently by step (→ ASK.TRIG)",
             "ASK_DOWN": "Question open: lower permanently by step (only with lower)",
             "QUESTION": "Text of the open question, empty when none",
+            "CURVE_HEAT": "Learned heating curve as x:y points (AT in °C : offset in K)",
+            "CURVE_COOL": "Learned cooling curve as x:y points (AT in °C : offset in K)",
             "room": "Room name in the question (empty = block id)",
-            "n_days": "Days with a change (same direction) before asking",
+            "n_days": "Days with a change (same direction, one AT band) before asking",
             "window_days": "Window of the last days (today included) the days are counted in",
             "day_min": "Smallest net change of a day in K; below it the day counts as none",
-            "step": "Step added to the offset on YES in K",
+            "step": "Step added to the curve on YES in K (at the AT of the question and on one side of it)",
             "min_dev": "Smallest manual change from SP that counts, in K",
             "hold_s": "A manual change must stay this long (s) to count",
-            "max_ofs": "Limit of each learned offset (±K); at the limit no more questions",
-            "snooze_d": "Days without a question after NO",
+            "max_ofs": "Limit of every curve point (±K); at the limit no more questions",
+            "snooze_d": "Days without a question in that AT band after NO",
             "lower": "Also learn lowering (question −step, output ASK_DOWN)",
-            "ofs_heat": "Heating offset set by hand; taken over when changed",
-            "ofs_cool": "Cooling offset set by hand; taken over when changed",
-            "question": "Text of QUESTION; {room} = room, {step} = signed step",
+            "at_min": "Outdoor temperature of the first curve point (°C)",
+            "at_max": "Outdoor temperature of the last curve point (°C)",
+            "at_step": "Distance of the curve points in K (at most 20 points)",
+            "band": "Days count together when their AT lie within ±band K",
+            "ofs_heat": "Sets the heating curve flat to this offset; taken over when changed",
+            "ofs_cool": "Sets the cooling curve flat to this offset; taken over when changed",
+            "curve_heat": "Heating curve set by hand (x:y; …, empty = learned only); taken over when changed",
+            "curve_cool": "Cooling curve set by hand (x:y; …, empty = learned only); taken over when changed",
+            "question": "Text of QUESTION without AT; {room} = room, {step} = signed step",
+            "question_at": "Text of QUESTION with AT; {room}, {step}, {at} = outdoor temperature (°C, whole)",
             "decimal": "Decimal sign of the step in QUESTION (. or ,)",
         },
     },

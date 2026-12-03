@@ -249,6 +249,8 @@ class Runtime:
                 )
             else:
                 edges.append((w.src, w.dst))
+        for bid, block in self.blocks.items():
+            block.wired_inputs = frozenset(p for p in block.in_ports if (bid, p) in self._driver)
         #: output blocks whose IN has no wire: they never send (a constant is no value to write,
         #: e.g. after the wire into an OUT_DATA was removed)
         self._unwired = {

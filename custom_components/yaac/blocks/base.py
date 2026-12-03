@@ -121,6 +121,8 @@ class Block:
     fired: bool = False
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
+    #: set by the runtime: the inputs driven by a wire (the others get their constant)
+    wired_inputs: frozenset[str] = frozenset()
     #: set by the runtime: what code blocks may do
     policy: CodePolicy = CodePolicy()
     #: set by the runtime when long computations run elsewhere (``offload``)

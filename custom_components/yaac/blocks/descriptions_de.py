@@ -1195,50 +1195,75 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SETPOINT_LEARN": {
         "title": "Sollwert lernen",
-        "text": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen. Ein Handeingriff ist eine Änderung "
-        "des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` "
-        "lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung "
-        "von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem "
-        "Beginn. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; "
-        "netto unter `day_min` = keine); ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht "
-        "auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff "
-        "erlaubt) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text "
-        "(z. B. \"Wohnzimmer: Sollwert dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem "
-        "ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES addiert `step` zur gelernten Verschiebung der "
-        "Saison (Heizen, oder Kühlen solange COOL an ist), begrenzt auf ±`max_ofs` (an der Grenze keine Frage); NO "
-        "fragt `snooze_d` Tage nicht mehr; beide vergessen die gezählten Tage. Mit `lower` gilt dasselbe fürs Absenken "
-        "(ASK_DOWN, −`step`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht "
-        "`delay`). Verschiebungen, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart; `ofs_heat`/`ofs_cool` setzen eine "
-        "Verschiebung von Hand (übernommen, wenn der Wert geändert wird).",
+        "text": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der "
+        "Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, "
+        "den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC "
+        "bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT "
+        "übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem "
+        "Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, "
+        "runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch "
+        "oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` "
+        "Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb "
+        "±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der "
+        "mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES "
+        "oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne "
+        "Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um "
+        "`step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder "
+        "über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung "
+        "für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark "
+        "gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). "
+        "Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, "
+        "und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem "
+        "Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf "
+        "±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr; "
+        "beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist "
+        "die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, "
+        "außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes "
+        "YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des "
+        "Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene "
+        "Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache "
+        "Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten "
+        "CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder "
+        "ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird.",
         "ports": {
             "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
             "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
-            "COOL": "Kühlsaison: Kühl-Verschiebung lernen und ausgeben (aus = Heizen)",
+            "AT": "Außentemperatur (z. B. Prognose-Mittel der nächsten Stunden); unverdrahtet = eine feste Verschiebung",
+            "COOL": "Kühlsaison: Kühl-Kennlinie lernen und ausgeben (aus = Heizen)",
             "EN": "Lernen an (aus z. B. bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist)",
             "YES": "Antwort Ja (steigende Flanke): Schritt übernehmen",
-            "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage",
-            "OFS": "Gelernte Verschiebung der aktuellen Saison in K (zum Grundsollwert addieren)",
-            "OFS_HEAT": "Gelernte Verschiebung Heizen in K",
-            "OFS_COOL": "Gelernte Verschiebung Kühlen in K",
-            "UP_DAYS": "Tage mit Anhebung von Hand im Fenster",
-            "DOWN_DAYS": "Tage mit Absenkung von Hand im Fenster",
+            "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage in diesem AT-Band",
+            "OFS": "Gelernte Verschiebung der aktuellen Saison bei der aktuellen AT in K (zum Grundsollwert addieren)",
+            "OFS_HEAT": "Gelernte Verschiebung Heizen bei der aktuellen AT in K",
+            "OFS_COOL": "Gelernte Verschiebung Kühlen bei der aktuellen AT in K",
+            "UP_DAYS": "Tage mit Anhebung von Hand im Fenster (die meisten in einem AT-Band)",
+            "DOWN_DAYS": "Tage mit Absenkung von Hand im Fenster (die meisten in einem AT-Band)",
             "TODAY": "Netto-Handeingriff von heute in K",
             "ASK_UP": "Frage offen: dauerhaft um step anheben (→ ASK.TRIG)",
             "ASK_DOWN": "Frage offen: dauerhaft um step absenken (nur mit lower)",
             "QUESTION": "Text der offenen Frage, leer wenn keine",
+            "CURVE_HEAT": "Gelernte Heiz-Kennlinie als x:y-Punkte (AT in °C : Verschiebung in K)",
+            "CURVE_COOL": "Gelernte Kühl-Kennlinie als x:y-Punkte (AT in °C : Verschiebung in K)",
             "room": "Raumname in der Frage (leer = Baustein-ID)",
-            "n_days": "Tage mit Eingriff (gleiche Richtung) bis zur Frage",
+            "n_days": "Tage mit Eingriff (gleiche Richtung, ein AT-Band) bis zur Frage",
             "window_days": "Fenster der letzten Tage (heute mitgezählt), in dem die Tage gezählt werden",
             "day_min": "Kleinster Netto-Eingriff eines Tags in K; darunter zählt der Tag als keiner",
-            "step": "Schritt in K, der bei YES addiert wird",
+            "step": "Schritt in K, der bei YES addiert wird (bei der AT der Frage und auf einer Seite davon)",
             "min_dev": "Kleinster Handeingriff gegenüber SP, der zählt, in K",
             "hold_s": "So lange (s) muss ein Handeingriff bleiben, damit er zählt",
-            "max_ofs": "Grenze jeder gelernten Verschiebung (±K); an der Grenze keine Fragen mehr",
-            "snooze_d": "Tage ohne Frage nach NO",
+            "max_ofs": "Grenze jedes Kennlinienpunkts (±K); an der Grenze keine Fragen mehr",
+            "snooze_d": "Tage ohne Frage in diesem AT-Band nach NO",
             "lower": "Auch Absenken lernen (Frage −step, Ausgang ASK_DOWN)",
-            "ofs_heat": "Verschiebung Heizen von Hand; übernommen, wenn geändert",
-            "ofs_cool": "Verschiebung Kühlen von Hand; übernommen, wenn geändert",
-            "question": "Text von QUESTION; {room} = Raum, {step} = Schritt mit Vorzeichen",
+            "at_min": "Außentemperatur des ersten Kennlinienpunkts (°C)",
+            "at_max": "Außentemperatur des letzten Kennlinienpunkts (°C)",
+            "at_step": "Abstand der Kennlinienpunkte in K (höchstens 20 Punkte)",
+            "band": "Tage zählen zusammen, wenn ihre AT innerhalb ±band K liegen",
+            "ofs_heat": "Setzt die Heiz-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
+            "ofs_cool": "Setzt die Kühl-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
+            "curve_heat": "Heiz-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
+            "curve_cool": "Kühl-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
+            "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen",
+            "question_at": "Text von QUESTION mit AT; {room}, {step}, {at} = Außentemperatur (°C, ganzzahlig)",
             "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
         },
     },

@@ -18,6 +18,7 @@ import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
 import { parsePoints } from "../model/curve";
+import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 import {
   addPort,
@@ -131,6 +132,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) idError?: (id: string) => string | null;
   /** Live values of the block inputs (online mode). */
   @property({ attribute: false }) liveInputs: Record<string, number | undefined> = {};
+  /** Live values of the block outputs (online mode; e.g. the learned curves of SETPOINT_LEARN). */
+  @property({ attribute: false }) liveOutputs: Record<string, Value | undefined> = {};
   /** Offer "Save as block type" (areas) and "Edit block type" (instances); off in online mode. */
   @property({ type: Boolean }) typeActions = false;
   /** Code blocks: integration options and the server check (``yaac/code/check``). */
@@ -150,6 +153,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   private portsBefore: Ports = { in: [], out: [] };
 
   @state() private raw: Record<string, string | boolean> = {};
+  /** Curve params edited in this dialog (SETPOINT_LEARN): the editor shows them, not the live curve. */
+  @state() private touchedCurves = new Set<string>();
   @state() private comment = "";
   @state() private blockId = "";
   @state() private expose: Record<string, ExposeMeta> = {};
@@ -264,7 +269,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private parsed() {
-    return this.currentFields().map((f) => ({ f, r: this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : parseField(f, this.rawOf(f)) }));
+    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry.type, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : parseField(f, this.rawOf(f)) }));
   }
 
   /** The POINTS text of the characteristic curve (checked like the engine, sorted by x on apply). */
@@ -329,6 +334,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private set(key: string, v: string | boolean): void {
     this.raw = { ...this.raw, [key]: v };
+    if (isLearnCurve(this.entry.type, key)) this.touchedCurves = new Set([...this.touchedCurves, key]);
   }
 
   private renderInput(f: ParamField, error: string | undefined) {
@@ -523,6 +529,32 @@ export class YaacBlockDialog extends YaacDialogBase {
         .live=${typeof live === "number" ? live : undefined}
         @change=${(ev: CustomEvent<{ value: string }>) => this.set("POINTS", ev.detail.value)}></yaac-curve-editor>
       <div class="help">${t("Drag points or use the arrow keys; double-click the plot to add one. Rows are sorted by x.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
+  }
+
+  /**
+   * SETPOINT_LEARN: the heating and cooling offset curves over the outdoor temperature in the
+   * curve editor (online the learned ones); an edit goes to ``curve_heat``/``curve_cool`` and the
+   * block takes it over.
+   */
+  private renderLearnCurves() {
+    const live = this.liveInputs.AT;
+    const titles: Record<string, string> = { curve_heat: t("Heating offset curve"), curve_cool: t("Cooling offset curve") };
+    const online = LEARN_CURVES.some((c) => typeof this.liveOutputs[c.output] === "string");
+    return html`${LEARN_CURVES.map((c) => {
+        const value = shownCurve({
+          param: String(this.raw[c.key] ?? ""),
+          touched: this.touchedCurves.has(c.key),
+          live: this.liveOutputs[c.output],
+          flat: flatCurve(this.raw.at_min, this.raw.at_max, this.raw.at_step, this.raw[c.ofs]),
+        });
+        return html`<h3>${titles[c.key]}</h3>
+          <yaac-curve-editor .value=${value} .outside=${"hold"} .live=${typeof live === "number" ? live : undefined}
+            @change=${(ev: CustomEvent<{ value: string }>) => this.set(c.key, ev.detail.value)}></yaac-curve-editor>`;
+      })}
+      <div class="help">${online
+        ? t("Shows the learned curves (x: outdoor temperature °C, y: offset K). An edit replaces the learned curve when applied.")
+        : t("Shows the curve params; the learned curves are shown in online mode. An edit replaces the learned curve when applied.")}
+        ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
   }
 
   /**
@@ -797,7 +829,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || e.type === LEARN_TYPE ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -818,6 +850,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
+          ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
           ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${e.type === CFG ? this.renderCfg(err) : nothing}

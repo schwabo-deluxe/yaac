@@ -1890,13 +1890,15 @@ export class YaacPanel extends LitElement {
     if (!b || !entry) return "";
     const wired = new Set(ed.model.plan.wires.filter((w) => w.to[0] === b.id).map((w) => w.to[1]));
     const liveInputs: Record<string, number | undefined> = {};
+    const liveOutputs: Record<string, Value | undefined> = {};
     if (this.live) {
       for (const w of ed.model.plan.wires.filter((x) => x.to[0] === b.id)) {
         const v = this.live.value(w.from[0], w.from[1]);
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
+      for (const port of Object.keys(entry.outputs)) liveOutputs[port] = this.live.value(b.id, port);
     }
-    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
+    return html`<yaac-block-dialog .block=${b} .refNames=${refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.yaac.blocks.climate import bump, curve_text, grid_points, warmer_side
+from custom_components.yaac.blocks.math_adv import interpolate
 from custom_components.yaac.engine import calendar as cal
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import validate
@@ -40,11 +42,17 @@ class L:
     """Runtime with ACT/SP/COOL/EN/YES/NO inputs and the block ``sl``."""
 
     def __init__(
-        self, params: dict[str, Any] | None = None, state: Any = None, start: float = START
+        self,
+        params: dict[str, Any] | None = None,
+        state: Any = None,
+        start: float = START,
+        at: float | None = None,
     ):
+        """``at``: wire an outdoor temperature input ``at`` with this value (None: AT unwired)."""
         p = plan(
             [
                 ("act", "IN_REAL"),
+                *([("at", "IN_REAL")] if at is not None else []),
                 ("sp", "IN_REAL"),
                 ("cool", "IN_BOOL"),
                 ("en", "IN_BOOL"),
@@ -59,6 +67,7 @@ class L:
                 "en.OUT>sl.EN",
                 "yes.OUT>sl.YES",
                 "no.OUT>sl.NO",
+                *(["at.OUT>sl.AT"] if at is not None else []),
             ],
         )
         assert validate(p) == []
@@ -68,6 +77,8 @@ class L:
             self.rt.restore({"sl": state})
         self.rt.start()
         self.set(sp=21.0, act=21.0, cool=False, en=True, yes=False, no=False)
+        if at is not None:
+            self.set(at=at)
 
     def set(self, **values: Any) -> None:
         for bid, value in values.items():
@@ -358,3 +369,235 @@ def test_check_params() -> None:
     )
     errors = " ".join(validate(p))
     assert "n_days" in errors and "step" in errors and "decimal" in errors
+
+
+# -- offset curve over the outdoor temperature AT ---------------------------------------
+
+GRID = range(-15, 30, 5)
+
+
+def flat(v: str) -> str:
+    return "; ".join(f"{x}:{v}" for x in GRID)
+
+
+def ordinal(y: int, m: int, d: int) -> int:
+    return date(y, m, d).toordinal()
+
+
+def at_days(lr: L, temps: dict[int, float], by: float = 0.5) -> None:
+    """Raise by hand on the given days at the given outdoor temperatures."""
+    for d, t_out in temps.items():
+        lr.day_at(d, 18)
+        lr.set(at=t_out)
+        lr.raise_by_hand(by)
+
+
+ZERO = [(float(x), 0.0) for x in GRID]
+
+
+def changed(curve: list[tuple[float, float]]) -> dict[float, float]:
+    return {x: y for x, y in curve if y}
+
+
+def test_side_of_a_change() -> None:
+    assert warmer_side("heat", 1) is False and warmer_side("heat", -1) is True
+    assert warmer_side("cool", 1) is True and warmer_side("cool", -1) is False
+
+
+def test_raise_goes_to_the_colder_points() -> None:
+    # YES at 4 °C: 5 (the anchor, first point at or above 4) and every colder point +0.5;
+    # warmer points stay, the curve blends from 5 to 10 linearly
+    raised = bump(ZERO, 4.0, 0.5)
+    assert changed(raised) == dict.fromkeys([-15.0, -10.0, -5.0, 0.0, 5.0], 0.5)
+    assert interpolate(raised, 4.0) == 0.5 and interpolate(raised, 7.5) == 0.25
+    # on a point: that point is the anchor
+    assert max(changed(bump(ZERO, 10.0, 0.5))) == 10.0
+    # outside the points: the nearest end point
+    assert changed(bump(ZERO, -30.0, 1.0)) == {-15.0: 1.0}
+    assert bump(ZERO, None, 0.5) == [(x, 0.5) for x, _ in ZERO]
+
+
+def test_repeated_raises_stay_monotonic() -> None:
+    curve = bump(ZERO, 4.0, 0.5)  # ≤ 5: 0.5
+    curve = bump(curve, -8.0, 0.5)  # ≤ -5: 1.0
+    assert changed(curve) == {-15.0: 1.0, -10.0: 1.0, -5.0: 1.0, 0.0: 0.5, 5.0: 0.5}
+    curve = bump(curve, 14.0, 0.5)  # ≤ 15: +0.5
+    assert [y for _, y in curve] == [1.5, 1.5, 1.5, 1.0, 1.0, 0.5, 0.5, 0.0, 0.0]
+    # a hand-edited dip on the colder side is filled up to the anchor's level
+    dip = [(-15.0, 0.0), (-5.0, 1.0), (5.0, 0.0)]
+    assert bump(dip, 5.0, 0.5) == [(-15.0, 1.5), (-5.0, 1.5), (5.0, 0.5)]
+
+
+def test_lowering_goes_to_the_warmer_points() -> None:
+    curve = [(float(x), 1.0) for x in GRID]
+    lowered = bump(curve, 4.0, -0.5, warmer=True)  # anchor 0 (last point at or below 4)
+    assert [y for _, y in lowered] == [1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    assert interpolate(lowered, 4.0) == 0.5
+    # a bump on the warmer side is cut down to the anchor's level
+    bumpy = [(0.0, 1.0), (10.0, 2.0), (20.0, 1.0)]
+    assert bump(bumpy, 0.0, -0.5, warmer=True) == [(0.0, 0.5), (10.0, 0.5), (20.0, 0.5)]
+
+
+def test_curve_text_and_grid() -> None:
+    assert grid_points(-15, 25, 5) == list(GRID)
+    assert grid_points(0, 7, 5) == [0, 5, 7]
+    assert curve_text([(-15.0, 0.0), (2.5, -0.25)]) == "-15:0; 2.5:-0.25"
+
+
+def test_band_learning_asks_with_the_outdoor_temperature() -> None:
+    tpl = "{room}: Sollwert bei ca. {at} °C außen dauerhaft {step} K?"
+    lr = L({"question_at": tpl, "decimal": ","}, at=3.0)
+    at_days(lr, {0: 2.0, 1: 3.0, 2: 4.0, 3: 2.5, 4: 3.5})
+    assert lr.out("ASK_UP") is True
+    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?"
+    lr.answer("yes")
+    assert lr.out("CURVE_HEAT") == "-15:0.5; -10:0.5; -5:0.5; 0:0.5; 5:0.5; 10:0; 15:0; 20:0; 25:0"
+    lr.set(at=3.0)
+    assert lr.out("OFS") == 0.5 and lr.out("OFS_HEAT") == 0.5
+    lr.set(at=-12.0)
+    assert lr.out("OFS") == 0.5
+    lr.set(at=20.0)
+    assert lr.out("OFS") == 0.0
+    lr.set(at=8.0)
+    assert lr.out("OFS") == 0.2
+    lr.set(at=None)  # forecast unavailable: the last AT holds
+    assert lr.out("OFS") == 0.2
+    assert lr.out("UP_DAYS") == 0.0  # the band's days are forgotten
+
+
+def test_days_of_different_bands_do_not_add_up() -> None:
+    lr = L(at=-5.0)
+    at_days(lr, {0: -5.0, 1: -6.0, 2: 12.0, 3: -4.0, 4: 13.0})
+    assert lr.out("UP_DAYS") == 3.0 and lr.out("ASK_UP") is False
+    at_days(lr, {5: -3.0, 6: -2.0})
+    # -6 … -2: 5 days within one band, mean -4
+    assert lr.out("ASK_UP") is True
+    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +0.5 K at about −4 °C outside?"
+    lr.answer("yes")
+    lr.set(at=-4.0)
+    assert lr.out("OFS") == 0.5
+    lr.set(at=12.0)
+    assert lr.out("OFS") == 0.0
+    assert lr.out("UP_DAYS") == 2.0  # the days at 12/13 °C stay counted
+
+
+def test_no_snoozes_only_the_band() -> None:
+    lr = L(at=0.0)
+    at_days(lr, dict.fromkeys(range(5), 0.0))
+    assert lr.out("ASK_UP") is True
+    lr.answer("no")
+    at_days(lr, dict.fromkeys(range(5, 10), 15.0))
+    assert lr.out("ASK_UP") is True and "15 °C" in str(lr.out("QUESTION"))
+    lr.answer("no")
+    at_days(lr, dict.fromkeys(range(10, 15), 1.0))  # near the first NO: still snoozed
+    assert lr.out("ASK_UP") is False
+    at_days(lr, dict.fromkeys(range(15, 20), 1.0))  # 14 days after the first NO
+    assert lr.out("ASK_UP") is True
+
+
+def test_without_at_the_curve_stays_flat() -> None:
+    lr = L()
+    change_days(lr, list(range(5)))
+    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +0.5 K?"
+    lr.answer("yes")
+    assert lr.out("CURVE_HEAT") == flat("0.5") and lr.out("OFS") == 0.5
+
+
+def test_seasons_have_their_own_curves() -> None:
+    lr = L({"lower": True}, at=25.0)
+    lr.set(cool=True)
+    at_days(lr, dict.fromkeys(range(5), 25.0), by=-0.5)
+    assert lr.out("ASK_DOWN") is True and "−0.5 K at about 25 °C" in str(lr.out("QUESTION"))
+    lr.answer("yes")
+    assert lr.out("OFS") == -0.5 and lr.out("OFS_COOL") == -0.5 and lr.out("OFS_HEAT") == 0.0
+    assert lr.out("CURVE_HEAT") == flat("0")
+    lr.set(cool=False)
+    assert lr.out("OFS") == 0.0
+
+
+def test_limit_per_point() -> None:
+    # a curve set by hand keeps its own points: here only -15 and 25
+    lr = L({"curve_heat": "-15:0.4; 25:0", "max_ofs": 0.8}, at=0.0)
+    at_days(lr, dict.fromkeys(range(5), 3.0))
+    lr.answer("yes")  # anchor 25: both points +0.5, -15 limited (0.9 → 0.8)
+    assert lr.out("CURVE_HEAT") == "-15:0.8; 25:0.5"
+    at_days(lr, dict.fromkeys(range(5, 10), 3.0))
+    assert lr.out("ASK_UP") is False  # 0.665 at 3 °C + 0.5 > 0.8
+
+
+def test_lowering_in_heating_goes_warmer_cooling_raise_too() -> None:
+    lr = L({"lower": True, "ofs_heat": 1.0}, at=4.0)
+    at_days(lr, dict.fromkeys(range(5), 4.0), by=-0.5)
+    assert lr.out("ASK_DOWN") is True
+    lr.answer("yes")
+    assert (
+        lr.out("CURVE_HEAT") == "-15:1; -10:1; -5:1; 0:0.5; 5:0.5; 10:0.5; 15:0.5; 20:0.5; 25:0.5"
+    )
+    lr2 = L(at=24.0)
+    lr2.set(cool=True)
+    at_days(lr2, dict.fromkeys(range(5), 24.0))
+    lr2.answer("yes")  # overcooled at 24 °C: 20 and every warmer point
+    assert lr2.out("CURVE_COOL") == "-15:0; -10:0; -5:0; 0:0; 5:0; 10:0; 15:0; 20:0.5; 25:0.5"
+
+
+def test_old_flat_offset_migrates_to_a_flat_curve() -> None:
+    old = {
+        "ofs_heat": 1.0,
+        "ofs_cool": -0.5,
+        "seen_heat": 0.0,
+        "seen_cool": 0.0,
+        "days": {str(ordinal(2026, 12, 1)): 0.5},
+        "days_season": "heat",
+        "pending": 0,
+        "pending_season": "heat",
+        "snooze": {"heat_up": ordinal(2026, 12, 20)},
+    }
+    lr = L(state=old, at=-10.0)
+    assert lr.out("OFS") == 1.0 and lr.out("OFS_COOL") == -0.5
+    assert lr.out("CURVE_HEAT") == flat("1") and lr.out("UP_DAYS") == 1.0
+    state = lr.state()
+    assert state["snooze"] == {"heat_up": [[ordinal(2026, 12, 20), None]]}
+    assert L(state=state, at=20.0).out("OFS") == 1.0
+
+
+def test_curve_param_is_taken_over_when_changed() -> None:
+    lr = L({"curve_heat": "-10:1; 20:0"}, at=5.0)
+    assert lr.out("OFS") == 0.5
+    at_days(lr, dict.fromkeys(range(5), 5.0))
+    lr.answer("yes")
+    assert lr.out("OFS") == 1.0
+    state = lr.state()
+    assert L({"curve_heat": "-10:1; 20:0"}, state=state, at=5.0).out("OFS") == 1.0
+    assert L({"curve_heat": "-10:2; 20:2"}, state=state, at=5.0).out("OFS") == 2.0
+    assert L({"curve_heat": "-10:9; 20:9"}, state=state, at=5.0).out("OFS") == 2.0  # max_ofs
+
+
+def test_curve_param_live_in_the_running_plan() -> None:
+    lr = L(at=0.0)
+    lr.rt.set_params("sl", {"room": "Wohnzimmer", "curve_heat": "-15:0; 0:1; 25:0"})
+    assert lr.out("OFS") == 1.0 and lr.out("CURVE_HEAT") == "-15:0; 0:1; 25:0"
+
+
+def test_grid_change_moves_the_curve() -> None:
+    lr = L({"curve_heat": "-15:0; 25:2"}, at=0.0)
+    grid = {"at_min": -10.0, "at_max": 20.0, "at_step": 10.0}
+    lr2 = L({"curve_heat": "-15:0; 25:2", **grid}, state=lr.state(), at=0.0)
+    assert lr2.out("CURVE_HEAT") == "-10:0.25; 0:0.75; 10:1.25; 20:1.75"
+
+
+def test_retain_keeps_curve_band_and_open_question() -> None:
+    lr = L(at=-2.0)
+    at_days(lr, dict.fromkeys(range(5), -2.0))
+    state = lr.state()
+    assert state["pending_at"] == -2.0 and state["last_at"] == -2.0
+    lr2 = L(state=state, start=ts(2026, 12, 6, 9, 0), at=10.0)
+    assert lr2.out("ASK_UP") is True and "−2 °C" in str(lr2.out("QUESTION"))
+    lr2.answer("yes")
+    lr3 = L(state=lr2.state(), start=ts(2026, 12, 7, 9, 0), at=-2.0)
+    assert lr3.out("OFS") == 0.5 and lr3.out("ASK_UP") is False
+
+
+def test_check_params_curve_and_grid() -> None:
+    bad = {"curve_heat": "1:2", "at_min": 0.0, "at_max": 100.0, "at_step": 1.0}
+    errors = " ".join(validate(plan([("sl", "SETPOINT_LEARN", bad)], [])))
+    assert "curve_heat" in errors and "curve points" in errors

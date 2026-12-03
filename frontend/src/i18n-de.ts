@@ -37,6 +37,13 @@ export const DE: Record<string, string> = {
   "Fix the points to see the curve.": "Stützpunkte korrigieren, um die Kennlinie zu sehen.",
   "Drag points or use the arrow keys; double-click the plot to add one. Rows are sorted by x.":
     "Punkte ziehen oder mit den Pfeiltasten verschieben; Doppelklick in die Grafik fügt einen hinzu. Zeilen werden nach x sortiert.",
+  // offset curves (SETPOINT_LEARN)
+  "Heating offset curve": "Kennlinie Verschiebung Heizen",
+  "Cooling offset curve": "Kennlinie Verschiebung Kühlen",
+  "Shows the learned curves (x: outdoor temperature °C, y: offset K). An edit replaces the learned curve when applied.":
+    "Zeigt die gelernten Kennlinien (x: Außentemperatur °C, y: Verschiebung K). Eine Änderung ersetzt beim Übernehmen die gelernte Kennlinie.",
+  "Shows the curve params; the learned curves are shown in online mode. An edit replaces the learned curve when applied.":
+    "Zeigt die Kennlinien-Parameter; die gelernten Kennlinien zeigt der Online-Modus. Eine Änderung ersetzt beim Übernehmen die gelernte Kennlinie.",
   "Choose plan": "Plan wählen",
   "Click: change": "Klicken: ändern",
   "Click: release all": "Klicken: alle freigeben",

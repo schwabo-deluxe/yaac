@@ -4,19 +4,30 @@ Manual change: the thermostat's target temperature (ACT) moves *away* from the s
 commands (SP, the value at the output block's input) by at least ``min_dev`` and stays there for
 ``hold_s``. YAAC's own writes move ACT towards SP and never count; a later change of SP (the
 room plan's hand pause takes over ACT, a ramp, the window setback) neither confirms nor cancels
-a change that has started. Its size is ACT minus SP at its start.
+a change that has started. Its size is ACT minus SP at its start; the outdoor temperature AT at
+its start is remembered with it.
 
 Day direction: the confirmed changes of a local day are summed (up 0.5, down 0.5, up 0.5 = up
 0.5); a net below ``day_min`` is no change. A day counts for up or for down, never both; days
-of the other direction do not cancel, but with ``n_days`` of ``window_days`` (5 of 7) both
-directions cannot reach the count at the same time anyway. Days without a change in between
-are allowed.
+of the other direction do not cancel. Each day keeps the mean AT of its changes.
 
-Question: as soon as ``n_days`` of the last ``window_days`` days (today included) went up, ASK_UP
-turns on and QUESTION holds the text until YES or NO arrives. YES adds ``step`` to the learned
-offset of the season (heating, or cooling with COOL true), limited to ±``max_ofs`` (no question
-at the limit); NO keeps that question away for ``snooze_d`` days. Both forget the counted days.
-Offsets, counted days, open question and snoozes survive a restart.
+Offset curve: the learned offset of each season (heating, cooling) is a curve over AT, points
+every ``at_step`` K from ``at_min`` to ``at_max`` (linear between them, held outside). OFS is the
+curve at the current AT (at the last valid AT while AT is invalid; the mean of the points before
+any AT). Without AT (input not wired) every day carries no AT and the curve stays flat: the old
+single offset.
+
+Question: as soon as ``n_days`` of the last ``window_days`` days (today included) went up *within
+one AT band* (days whose AT lie within ±``band`` K of one of them; days without AT fit every
+band), ASK_UP turns on and QUESTION holds the text with the mean AT of those days
+(``question_at``, or ``question`` without AT) until YES or NO arrives. YES changes the curve of
+the season by ``step`` at that AT and on one side of it (see ``bump``/``warmer_side``): heating
+raise → AT and all colder points, heating lowering → AT and all warmer points, cooling mirrored;
+the other side stays, blended over one segment. Every point is limited to ±``max_ofs`` (no
+question when the curve at that AT is at the limit). Without AT YES changes all points. NO keeps
+questions of that direction within ±``band`` of that AT away for ``snooze_d`` days.
+Both forget the days of the band (without AT: all days). Curves, counted days, open question
+and snoozes survive a restart; an old flat offset becomes a flat curve.
 """
 
 from __future__ import annotations
@@ -28,6 +39,7 @@ from typing import Any, ClassVar
 from ..engine.calendar import SITE, local, wall
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
+from .math_adv import MAX_POINTS, interpolate, parse_points
 
 B, R, T = PortType.BOOL, PortType.REAL, PortType.TEXT
 
@@ -37,6 +49,8 @@ _MIDNIGHT_PAD = 5.0
 _EPS = 1e-6
 #: most days kept (longest window)
 MAX_WINDOW = 60
+
+Curve = list[tuple[float, float]]
 
 
 def _num(v: Any) -> float | None:
@@ -49,13 +63,79 @@ def _int(v: Any, default: int = 0) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) else default
 
 
+def grid_points(lo: float, hi: float, step: float) -> list[float]:
+    """Support points ``lo``, ``lo + step`` … ``hi`` (``hi`` always included)."""
+    n = int(math.floor((hi - lo) / step + _EPS))
+    xs = [round(lo + i * step, 6) for i in range(n + 1)]
+    if hi - xs[-1] > _EPS:
+        xs.append(round(hi, 6))
+    return xs
+
+
+def _value(curve: Curve, x: float) -> float:
+    return interpolate(curve, x) if len(curve) > 1 else curve[0][1]
+
+
+def warmer_side(season: str, sign: int) -> bool:
+    """Whether a change at AT x also applies to the warmer points (else to the colder ones).
+
+    Heating: too cold at x is at least as cold below x → a raise goes to the colder points, a
+    lowering to the warmer ones; the curve falls with AT. Cooling (adaptive comfort: the wanted
+    room temperature rises with AT): too cold at x (overcooled, raised) is even more so when it
+    is hotter → a raise goes to the warmer points, a lowering to the colder ones; the curve rises
+    with AT.
+    """
+    return (season == "cool") == (sign > 0)
+
+
+def bump(curve: Curve, at: float | None, amount: float, warmer: bool = False) -> Curve:
+    """``curve`` changed by ``amount`` at ``at`` and on one side of it (``warmer`` or colder).
+
+    Anchor: the first point at or above ``at`` (colder side), or the last point at or below it
+    (warmer side); ``at`` outside the points counts as the nearest end point. The anchor and
+    every point beyond it on that side get the full ``amount``, so the curve changes by exactly
+    ``amount`` at ``at`` and on the whole side; on the other side of the anchor the points stay,
+    the curve blends linearly over the one segment after the anchor. Then, walking from the
+    anchor along the side, a raise lifts every point to at least its neighbour towards the anchor
+    (a lowering: at most), so the side never ends up below (above) the anchor's level: the curve
+    stays monotonic there. ``at`` None changes every point (flat curve, old behaviour).
+    """
+    if at is None:
+        return [(x, y + amount) for x, y in curve]
+    xs = [x for x, _ in curve]
+    ys = [y for _, y in curve]
+    a = min(max(at, xs[0]), xs[-1])
+    if warmer:
+        k = max(i for i, x in enumerate(xs) if x <= a + _EPS)
+        side = list(range(k, len(xs)))
+    else:
+        k = min(i for i, x in enumerate(xs) if x >= a - _EPS)
+        side = list(range(k, -1, -1))
+    pick = max if amount > 0 else min
+    for n, i in enumerate(side):
+        ys[i] += amount
+        if n:
+            ys[i] = pick(ys[i], ys[side[n - 1]])
+    return list(zip(xs, ys, strict=True))
+
+
+def _fmt(v: float) -> str:
+    s = f"{v:.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def curve_text(curve: Curve) -> str:
+    """``"-15:0; -10:0.5"`` (the INTERP ``POINTS`` format)."""
+    return "; ".join(f"{_fmt(x)}:{_fmt(y)}" for x, y in curve)
+
+
 @register("SETPOINT_LEARN", "control", "SP±")
 class SetpointLearn(Block):
-    """Learns a room's setpoint offset from manual changes on n of the last days."""
+    """Learns a room's setpoint offset curve over the outdoor temperature from manual changes."""
 
     handles_invalid = True
     retain = True
-    inputs = {"ACT": R, "SP": R, "COOL": B, "EN": B, "YES": B, "NO": B}
+    inputs = {"ACT": R, "SP": R, "AT": R, "COOL": B, "EN": B, "YES": B, "NO": B}
     input_defaults = {"COOL": False, "EN": True, "YES": False, "NO": False}
     outputs = {
         "OFS": R,
@@ -67,6 +147,8 @@ class SetpointLearn(Block):
         "ASK_UP": B,
         "ASK_DOWN": B,
         "QUESTION": T,
+        "CURVE_HEAT": T,
+        "CURVE_COOL": T,
     }
     optional_outputs = {"ASK_DOWN": "lower"}
     params: ClassVar[dict[str, Any]] = {
@@ -80,9 +162,16 @@ class SetpointLearn(Block):
         "max_ofs": 2.0,
         "snooze_d": 14,
         "lower": False,
+        "at_min": -15.0,
+        "at_max": 25.0,
+        "at_step": 5.0,
+        "band": 5.0,
         "ofs_heat": 0.0,
         "ofs_cool": 0.0,
+        "curve_heat": "",
+        "curve_cool": "",
         "question": "{room}: setpoint permanently {step} K?",
+        "question_at": "{room}: setpoint permanently {step} K at about {at} °C outside?",
         "decimal": ".",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
@@ -95,32 +184,47 @@ class SetpointLearn(Block):
         "max_ofs": {"unit": "K", "min": 0, "max": 10, "desc": "limit of the learned offset"},
         "snooze_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after NO"},
         "lower": {"desc": "also learn lowering"},
-        "ofs_heat": {"unit": "K", "desc": "set the heating offset (applied when changed)"},
-        "ofs_cool": {"unit": "K", "desc": "set the cooling offset (applied when changed)"},
-        "question": {"desc": "text of QUESTION: {room}, {step}"},
+        "at_min": {"unit": "°C", "desc": "first point of the curve (outdoor temperature)"},
+        "at_max": {"unit": "°C", "desc": "last point of the curve"},
+        "at_step": {"unit": "K", "min": 0.5, "desc": "distance of the curve points"},
+        "band": {"unit": "K", "min": 0, "desc": "days count together within ±band of AT"},
+        "ofs_heat": {"unit": "K", "desc": "set the heating curve flat (applied when changed)"},
+        "ofs_cool": {"unit": "K", "desc": "set the cooling curve flat (applied when changed)"},
+        "curve_heat": {"desc": "set the heating curve x:y (applied when changed)"},
+        "curve_cool": {"desc": "set the cooling curve x:y (applied when changed)"},
+        "question": {"desc": "text of QUESTION without AT: {room}, {step}"},
+        "question_at": {"desc": "text of QUESTION with AT: {room}, {step}, {at}"},
         "decimal": {"options": [".", ","], "desc": "decimal sign in QUESTION"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.ofs_heat = 0.0
-        self.ofs_cool = 0.0
-        #: param values last applied to the offsets (None: never)
+        #: learned offset curves per season (points sorted by x)
+        self.curves: dict[str, Curve] = {}
+        #: grid (at_min, at_max, at_step) the curves were last built on
+        self.seen_grid: list[float] | None = None
+        #: param values last applied to the curves (None: never)
         self.seen_heat: float | None = None
         self.seen_cool: float | None = None
-        #: net manual change (K) per local day ordinal, of ``days_season``
-        self.days: dict[int, float] = {}
+        self.seen_curve_heat: str | None = None
+        self.seen_curve_cool: str | None = None
+        #: per local day ordinal: [net manual change K, sum of AT, number of AT values]
+        self.days: dict[int, list[float]] = {}
         self.days_season = "heat"
-        #: open question: +1 raise / −1 lower / 0 none, for ``pending_season``
+        #: last valid AT (OFS while AT is invalid)
+        self.last_at: float | None = None
+        #: open question: +1 raise / −1 lower / 0 none, for ``pending_season`` at ``pending_at``
         self.pending = 0
         self.pending_season = "heat"
-        #: ``<season>_<up|down>`` → first day ordinal a question may come again
-        self.snooze: dict[str, int] = {}
+        self.pending_at: float | None = None
+        #: ``<season>_<up|down>`` → [[first day ordinal a question may come again, AT or None]]
+        self.snooze: dict[str, list[list[Any]]] = {}
         # not retained: a change in progress
         self._last_act: float | None = None
         self._cand = 0
         self._cand_sp = 0.0
         self._cand_t = 0.0
+        self._cand_at: float | None = None
         self._yes: bool | None = None
         self._no: bool | None = None
 
@@ -134,11 +238,25 @@ class SetpointLearn(Block):
                 errors.append(f"{key} must be a whole number from 1 to {MAX_WINDOW}")
         if _int(p.get("n_days"), 1) > _int(p.get("window_days"), MAX_WINDOW):
             errors.append("n_days must not exceed window_days")
-        for key in ("step", "min_dev", "hold_s", "day_min", "max_ofs", "ofs_heat", "ofs_cool"):
+        numbers = ("step", "min_dev", "hold_s", "day_min", "max_ofs", "ofs_heat", "ofs_cool")
+        for key in (*numbers, "at_min", "at_max", "at_step", "band"):
             if _num(p.get(key)) is None:
                 errors.append(f"{key} must be a number")
         if (_num(p.get("step")) or 0.0) <= 0:
             errors.append("step must be > 0")
+        lo, hi, st = _num(p.get("at_min")), _num(p.get("at_max")), _num(p.get("at_step"))
+        if lo is not None and hi is not None and st is not None:
+            if hi <= lo or st <= 0:
+                errors.append("at_max must be above at_min and at_step > 0")
+            elif len(grid_points(lo, hi, st)) > MAX_POINTS:
+                errors.append(f"at most {MAX_POINTS} curve points (at_min … at_max by at_step)")
+        for key in ("curve_heat", "curve_cool"):
+            text = str(p.get(key) or "").strip()
+            if text:
+                try:
+                    parse_points(text)
+                except ValueError as err:
+                    errors.append(f"{key}: {err}")
         if p.get("decimal") not in (".", ","):
             errors.append("decimal must be . or ,")
         return errors
@@ -155,24 +273,57 @@ class SetpointLearn(Block):
         m = abs(self._f("max_ofs"))
         return round(min(max(v, -m), m), 3)
 
-    def _ofs(self, season: str) -> float:
-        return self.ofs_cool if season == "cool" else self.ofs_heat
+    def _grid(self) -> list[float]:
+        lo, hi, st = self._f("at_min"), self._f("at_max"), self._f("at_step")
+        if hi <= lo or st <= 0 or len(grid_points(lo, hi, st)) > MAX_POINTS:
+            lo, hi, st = (float(self.params[k]) for k in ("at_min", "at_max", "at_step"))
+        return [lo, hi, st]
 
-    def _set_ofs(self, season: str, v: float) -> None:
-        if season == "cool":
-            self.ofs_cool = self._limit(v)
-        else:
-            self.ofs_heat = self._limit(v)
+    def _flat(self, v: float) -> Curve:
+        return [(x, self._limit(v)) for x in grid_points(*self._grid())]
+
+    def _curve(self, season: str) -> Curve:
+        c = self.curves.get(season)
+        if not c:
+            c = self.curves[season] = self._flat(0.0)
+        return c
+
+    def _set_curve(self, season: str, curve: Curve) -> None:
+        self.curves[season] = [(x, self._limit(y)) for x, y in curve]
+
+    def _at(self, at: float | None) -> float | None:
+        return at if at is not None else self.last_at
+
+    def _ofs(self, season: str, at: float | None) -> float:
+        """Curve value at ``at`` (else the last AT, else the mean of the points)."""
+        c = self._curve(season)
+        x = self._at(at)
+        v = _value(c, x) if x is not None else sum(y for _, y in c) / len(c)
+        return round(v, 3)
 
     def _apply_params(self) -> None:
-        """An offset param changed (or the first start): it becomes the learned offset."""
+        """The grid or an offset/curve param changed (or the first start): taken over."""
+        grid = self._grid()
+        if self.seen_grid != grid:
+            xs = grid_points(*grid)
+            for season in SEASONS:
+                old = self.curves.get(season)
+                if old:  # the learned curve moves to the new points
+                    self._set_curve(season, [(x, _value(old, x)) for x in xs])
+            self.seen_grid = grid
         for season in SEASONS:
             v = _num(self.p.get(f"ofs_{season}"))
-            if v is None:
-                continue
-            if getattr(self, f"seen_{season}") != v:
+            if v is not None and getattr(self, f"seen_{season}") != v:
                 setattr(self, f"seen_{season}", v)
-                self._set_ofs(season, v)
+                self.curves[season] = self._flat(v)
+            text = str(self.p.get(f"curve_{season}") or "").strip()
+            if getattr(self, f"seen_curve_{season}") != text:
+                setattr(self, f"seen_curve_{season}", text)
+                if text:
+                    try:
+                        self._set_curve(season, parse_points(text))
+                    except ValueError:
+                        pass  # check_params reports it
 
     @staticmethod
     def _day(ts: float) -> int:
@@ -182,40 +333,79 @@ class SetpointLearn(Block):
         d = date.fromordinal(self._day(ts) + 1)
         return datetime.combine(d, time(0), tzinfo=SITE.tz).timestamp() + _MIDNIGHT_PAD
 
+    def _signed(self, v: float, fmt: str) -> str:
+        text = fmt.format(v).replace("-", "−")
+        return text.replace(".", ",") if self.p.get("decimal") == "," else text
+
     def _question(self) -> str:
         if not self.pending:
             return ""
         step = self._f("step") * self.pending
-        text = f"{step:+.1f}" if abs(step * 10 - round(step * 10)) < _EPS else f"{step:+.2f}"
-        text = text.replace("-", "−")
-        if self.p.get("decimal") == ",":
-            text = text.replace(".", ",")
-        tpl = str(self.p.get("question") or self.params["question"])
+        fine = abs(step * 10 - round(step * 10)) < _EPS
+        text = self._signed(step, "{:+.1f}" if fine else "{:+.2f}")
         room = str(self.p.get("room") or "").strip() or self.id
-        return tpl.replace("{room}", room).replace("{step}", text)
+        at = self.pending_at
+        key = "question" if at is None else "question_at"
+        tpl = str(self.p.get(key) or self.params[key])
+        tpl = tpl.replace("{room}", room).replace("{step}", text)
+        if at is not None:
+            tpl = tpl.replace("{at}", self._signed(float(round(at)) + 0.0, "{:.0f}"))
+        return tpl
 
-    def _counts(self, today: int) -> tuple[int, int]:
-        """Up and down days within the window."""
+    @staticmethod
+    def _day_at(day: list[float]) -> float | None:
+        return day[1] / day[2] if day[2] > 0 else None
+
+    def _near(self, a: float | None, b: float | None) -> bool:
+        """Two ATs in one band; an unknown AT fits every band."""
+        return a is None or b is None or abs(a - b) <= abs(self._f("band")) + _EPS
+
+    def _band(self, sign: int, today: int) -> tuple[list[int], float | None]:
+        """Largest group of days of direction ``sign`` in the window within one AT band
+        (ties: the latest), and the mean AT of its days (None: none known)."""
         first = today - self._i("window_days") + 1
         dmin = max(abs(self._f("day_min")), _EPS)
-        up = sum(1 for d, v in self.days.items() if d >= first and v >= dmin - _EPS)
-        down = sum(1 for d, v in self.days.items() if d >= first and v <= -dmin + _EPS)
-        return up, down
+        cand = [
+            (d, self._day_at(v))
+            for d, v in sorted(self.days.items())
+            if d >= first and v[0] * sign >= dmin - _EPS
+        ]
+        best: list[tuple[int, float | None]] = []
+        for _, a0 in cand:
+            group = [(d, a) for d, a in cand if self._near(a, a0)]
+            if len(group) >= len(best):
+                best = group
+        ats = [a for _, a in best if a is not None]
+        return [d for d, _ in best], (sum(ats) / len(ats) if ats else None)
+
+    def _snoozed(self, key: str, today: int, at: float | None) -> bool:
+        return any(today < s[0] and self._near(s[1], at) for s in self.snooze.get(key, []))
 
     def _maybe_ask(self, season: str, today: int) -> None:
         if self.pending:
             return
-        up, down = self._counts(today)
         n = self._i("n_days")
-        for sign, count in ((1, up), (-1, down)):
-            if count < n or (sign < 0 and not self.p.get("lower")):
+        for sign in (1, -1):
+            if sign < 0 and not self.p.get("lower"):
                 continue
-            if today < self.snooze.get(f"{season}_{'up' if sign > 0 else 'down'}", 0):
+            days, at = self._band(sign, today)
+            if len(days) < n:
                 continue
-            if abs(self._ofs(season) + sign * self._f("step")) > abs(self._f("max_ofs")) + _EPS:
+            if self._snoozed(f"{season}_{'up' if sign > 0 else 'down'}", today, at):
+                continue
+            ofs = self._ofs(season, at)
+            if abs(ofs + sign * self._f("step")) > abs(self._f("max_ofs")) + _EPS:
                 continue  # at the limit: nothing to ask
-            self.pending, self.pending_season = sign, season
+            self.pending, self.pending_season, self.pending_at = sign, season, at
             return
+
+    def _forget(self, at: float | None) -> None:
+        """Forget the days of the band around ``at`` (all days without AT)."""
+        self.days = {
+            d: v
+            for d, v in self.days.items()
+            if at is not None and not self._near(self._day_at(v), at)
+        }
 
     # -- run -----------------------------------------------------------------
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -224,17 +414,30 @@ class SetpointLearn(Block):
         self._apply_params()
         season = "cool" if inp.get("COOL") else "heat"
         enabled = inp.get("EN") is not False and inp.get("EN") is not None
+        at = _num(inp.get("AT")) if "AT" in self.wired_inputs else None
+        if at is not None:
+            self.last_at = at
 
         # answers (rising edges; not at the plan start)
         yes, no = bool(inp.get("YES")), bool(inp.get("NO"))
         if self.pending and yes and self._yes is False:
             ps = self.pending_season
-            self._set_ofs(ps, self._ofs(ps) + self.pending * self._f("step"))
-            self.pending, self.days = 0, {}
+            raised = bump(
+                self._curve(ps),
+                self.pending_at,
+                self.pending * self._f("step"),
+                warmer_side(ps, self.pending),
+            )
+            self._set_curve(ps, raised)
+            self._forget(self.pending_at)
+            self.pending = 0
         elif self.pending and no and self._no is False:
             key = f"{self.pending_season}_{'up' if self.pending > 0 else 'down'}"
-            self.snooze[key] = today + max(_int(self.p.get("snooze_d"), 14), 0)
-            self.pending, self.days = 0, {}
+            until = today + max(_int(self.p.get("snooze_d"), 14), 0)
+            kept = [s for s in self.snooze.get(key, []) if s[0] > today]
+            self.snooze[key] = [*kept, [until, self.pending_at]]
+            self._forget(self.pending_at)
+            self.pending = 0
         self._yes, self._no = yes, no
 
         # another season starts counting from the beginning; old days leave the window
@@ -256,12 +459,16 @@ class SetpointLearn(Block):
                 dev = act - sp
                 if abs(dev) >= min_dev - _EPS and (act - last) * dev > 0:  # away from SP
                     self._cand = 1 if dev > 0 else -1
-                    self._cand_sp, self._cand_t = sp, now
+                    self._cand_sp, self._cand_t, self._cand_at = sp, now, at
         if act is not None:
             self._last_act = act
         hold = max(self._f("hold_s"), 0.0)
         if self._cand and act is not None and now >= self._cand_t + hold - 1e-3:
-            self.days[today] = round(self.days.get(today, 0.0) + act - self._cand_sp, 3)
+            day = self.days.get(today, [0.0, 0.0, 0])
+            day = [round(day[0] + act - self._cand_sp, 3), day[1], day[2]]
+            if self._cand_at is not None:
+                day = [day[0], round(day[1] + self._cand_at, 3), day[2] + 1]
+            self.days[today] = day
             self._cand = 0
         self._maybe_ask(season, today)
 
@@ -271,16 +478,19 @@ class SetpointLearn(Block):
             wake = min(wake, self._cand_t + hold - now)
         self.schedule(max(wake, 0.0))
 
-        up, down = self._counts(today)
+        up, _ = self._band(1, today)
+        down, _ = self._band(-1, today)
         out: Outputs = {
-            "OFS": self._ofs(season),
-            "OFS_HEAT": self.ofs_heat,
-            "OFS_COOL": self.ofs_cool,
-            "UP_DAYS": float(up),
-            "DOWN_DAYS": float(down),
-            "TODAY": self.days.get(today, 0.0),
+            "OFS": self._ofs(season, at),
+            "OFS_HEAT": self._ofs("heat", at),
+            "OFS_COOL": self._ofs("cool", at),
+            "UP_DAYS": float(len(up)),
+            "DOWN_DAYS": float(len(down)),
+            "TODAY": self.days.get(today, [0.0])[0],
             "ASK_UP": self.pending > 0,
             "QUESTION": self._question(),
+            "CURVE_HEAT": curve_text(self._curve("heat")),
+            "CURVE_COOL": curve_text(self._curve("cool")),
         }
         if "ASK_DOWN" in self.out_ports:
             out["ASK_DOWN"] = self.pending < 0
@@ -288,41 +498,85 @@ class SetpointLearn(Block):
 
     def get_state(self) -> Any:
         return {
-            "ofs_heat": self.ofs_heat,
-            "ofs_cool": self.ofs_cool,
+            "curves": {s: [[x, y] for x, y in c] for s, c in self.curves.items()},
+            "seen_grid": self.seen_grid,
             "seen_heat": self.seen_heat,
             "seen_cool": self.seen_cool,
-            "days": {str(d): v for d, v in sorted(self.days.items())},
+            "seen_curve_heat": self.seen_curve_heat,
+            "seen_curve_cool": self.seen_curve_cool,
+            "days": {str(d): list(v) for d, v in sorted(self.days.items())},
             "days_season": self.days_season,
+            "last_at": self.last_at,
             "pending": self.pending,
             "pending_season": self.pending_season,
-            "snooze": dict(self.snooze),
+            "pending_at": self.pending_at,
+            "snooze": {k: [list(s) for s in v] for k, v in self.snooze.items()},
         }
 
     def set_state(self, state: Any) -> None:
         if not isinstance(state, dict):
             return
-        for key in ("ofs_heat", "ofs_cool"):
-            v = _num(state.get(key))
-            if v is not None:
-                setattr(self, key, v)
-        for key in ("seen_heat", "seen_cool"):
+        self.curves = {}
+        curves = state.get("curves")
+        if isinstance(curves, dict):
+            for season in SEASONS:
+                pts = curves.get(season)
+                if isinstance(pts, list):
+                    c = [
+                        (float(p[0]), float(p[1]))
+                        for p in pts
+                        if isinstance(p, list | tuple)
+                        and len(p) == 2
+                        and _num(p[0]) is not None
+                        and _num(p[1]) is not None
+                    ]
+                    if c and all(b[0] > a[0] for a, b in zip(c, c[1:], strict=False)):
+                        self.curves[season] = c
+        else:  # before the curve: one flat offset per season
+            for season in SEASONS:
+                v = _num(state.get(f"ofs_{season}"))
+                if v is not None:
+                    self.curves[season] = self._flat(v)
+            self.seen_grid = self._grid()
+            # the curve params did not exist: the defaults are not a change
+            for season in SEASONS:
+                setattr(
+                    self, f"seen_curve_{season}", str(self.p.get(f"curve_{season}") or "").strip()
+                )
+        grid = state.get("seen_grid")
+        if isinstance(grid, list) and len(grid) == 3 and all(_num(g) is not None for g in grid):
+            self.seen_grid = [float(g) for g in grid]
+        for key in ("seen_heat", "seen_cool", "last_at", "pending_at"):
             setattr(self, key, _num(state.get(key)))
+        for key in ("seen_curve_heat", "seen_curve_cool"):
+            v = state.get(key)
+            if isinstance(v, str):
+                setattr(self, key, v)
         days = state.get("days")
         self.days = {}
         if isinstance(days, dict):
             for k, v in days.items():
+                if not str(k).isdigit():
+                    continue
                 n = _num(v)
-                if str(k).isdigit() and n is not None:
-                    self.days[int(k)] = n
+                if n is not None:  # before the curve: net K only
+                    self.days[int(k)] = [n, 0.0, 0]
+                elif isinstance(v, list) and len(v) == 3 and all(_num(x) is not None for x in v):
+                    self.days[int(k)] = [float(v[0]), float(v[1]), int(v[2])]
         pending = _int(state.get("pending"))
         self.pending = 1 if pending > 0 else -1 if pending < 0 else 0
         for key in ("days_season", "pending_season"):
             v = state.get(key)
             setattr(self, key, v if v in SEASONS else "heat")
+        self.snooze = {}
         snooze = state.get("snooze")
-        self.snooze = (
-            {str(k): v for k, v in snooze.items() if isinstance(v, int) and not isinstance(v, bool)}
-            if isinstance(snooze, dict)
-            else {}
-        )
+        if isinstance(snooze, dict):
+            for k, v in snooze.items():
+                if isinstance(v, int) and not isinstance(v, bool):  # before the curve
+                    self.snooze[str(k)] = [[v, None]]
+                elif isinstance(v, list):
+                    self.snooze[str(k)] = [
+                        [s[0], _num(s[1])]
+                        for s in v
+                        if isinstance(s, list) and len(s) == 2 and _int(s[0], -1) >= 0
+                    ]
