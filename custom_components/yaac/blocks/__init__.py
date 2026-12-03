@@ -11,6 +11,7 @@ from . import (  # noqa: F401
     color,
     compare,
     daytime,
+    device,
     energy,
     energy_battery,
     energy_ev,

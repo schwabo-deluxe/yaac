@@ -103,6 +103,8 @@ class Block:
     #: ports the engine wires itself (jump marks): left out of the catalog, the editor
     #: neither shows nor wires them
     hidden_ports: ClassVar[tuple[str, ...]] = ()
+    #: used only by the engine (device blocks expand into it): left out of the catalog
+    internal: ClassVar[bool] = False
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
@@ -330,4 +332,4 @@ def get_block_class(name: str) -> type[Block] | None:
 
 
 def catalog() -> list[dict[str, Any]]:
-    return [cls.catalog() for _, cls in sorted(REGISTRY.items())]
+    return [cls.catalog() for _, cls in sorted(REGISTRY.items()) if not cls.internal]

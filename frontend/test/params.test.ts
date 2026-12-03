@@ -203,6 +203,8 @@ describe("entity picker filter", () => {
     expect(entityRole(cat.get("IN_REAL")!)).toEqual({ dir: "in", type: "REAL" });
     expect(entityRole(cat.get("OUT_BOOL")!)).toEqual({ dir: "out", type: "BOOL" });
     expect(entityRole(cat.get("AND")!)).toBeNull();
+    expect(entityRole(cat.get("COVER")!)).toEqual({ dir: "in", type: "REAL", domains: ["cover"] });
+    expect(cat.get("COVER_STATE")).toBeUndefined();
   });
 
   it("filters by domain and state type", () => {

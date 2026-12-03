@@ -23,10 +23,12 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..blocks.base import get_block_class
+from ..blocks.device import Device
 from ..blocks.inout import _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
 from ..blocks.refs import RefIn, RefOut
+from .devices import expand_devices
 from .graph import BlockSpec, Plan, ValidationError, WireSpec, migrate_blocks, validate
 from .jumps import link_jumps
 from .types import PortType
@@ -206,18 +208,22 @@ def _types(types: Mapping[str, TypeDef | Mapping[str, Any]]) -> dict[str, TypeDe
 def expand(plan: Plan, types: Mapping[str, TypeDef | Mapping[str, Any]]) -> Expansion:
     """Expand every instance of ``plan``; raises ValidationError for broken instances.
 
-    Jump marks are wired afterwards (``engine/jumps.py``, raises for broken marks too).
-    A plan without instances and jump marks is returned as it is (``flat is plan``).
+    Device blocks (``COVER``) become input and output blocks first (``engine/devices.py``),
+    jump marks are wired afterwards (``engine/jumps.py``, raises for broken marks too).
+    A plan without instances, device blocks and jump marks is returned as it is
+    (``flat is plan``).
     """
+    plan, devices = expand_devices(plan)
     if not any(is_instance(b) for b in plan.blocks):
-        return Expansion(link_jumps(plan))
+        return Expansion(link_jumps(plan), devices)
     defs = _types(types)
     errors: list[str] = []
     used: dict[str, TypeDef] = {}
     blocks, wires, ports = _flatten(plan.blocks, plan.wires, defs, [], errors, used)
     if errors:
         raise ValidationError(errors)
-    return Expansion(link_jumps(replace(plan, blocks=blocks, wires=wires)), ports, used)
+    flat = link_jumps(replace(plan, blocks=blocks, wires=wires))
+    return Expansion(flat, {**ports, **devices}, used)
 
 
 def _flatten(
@@ -328,7 +334,7 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
     for b in t.blocks:
         cls = get_block_class(b.type)
         if cls is not None and issubclass(
-            cls, _In | _Out | RefIn | RefOut | JumpIn | JumpOut | NetBlock
+            cls, _In | _Out | Device | RefIn | RefOut | JumpIn | JumpOut | NetBlock
         ):
             errors.append(
                 f"block {b.id!r}: {b.type} is not allowed in a block type "

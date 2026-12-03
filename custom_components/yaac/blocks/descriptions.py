@@ -553,6 +553,27 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "Backtest and simulation check only unavailable",
         },
     },
+    "COVER": {
+        "title": "Cover",
+        "text": "One block for a cover (blind, shutter, venetian blind) instead of several input "
+        "and output blocks: reads its state, position and slat tilt and writes position and "
+        "tilt. Writes like a number output: only on change, with deadband and min_interval_s, "
+        "only after the value has been valid once, never on a plan start (also a save or a "
+        "sheet switched on: the value computed at the start counts as written); a cover still "
+        "moving is not sent the value again. An unwired input writes nothing. In dev mode "
+        "only `cover.yaac_test_*` is written. Simulation and backtest read the cover's history "
+        "and move it with the writes.",
+        "ports": {
+            "POS": "Position to drive to in % (0 = closed, 100 = open); output: the reported "
+            "position (`current_position`)",
+            "TILT": "Slat tilt to set in %; output: the reported tilt (`current_tilt_position`)",
+            "STATE": "State text: open, closed, opening or closing (invalid while unavailable)",
+            "AVAILABLE": "False while the cover is unavailable or unknown",
+            "entity_id": "Cover entity (cover.*)",
+            "deadband": "Changes smaller than this are not written",
+            "min_interval_s": "Minimum time between two writes of position or tilt in seconds",
+        },
+    },
     "OUT_REAL": {
         "title": "Number output",
         "text": "Writes a number to an entity, only on change. "

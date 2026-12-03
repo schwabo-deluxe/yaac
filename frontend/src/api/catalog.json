@@ -4058,6 +4058,74 @@
   "meta": {}
  },
  {
+  "type": "COVER",
+  "category": "io",
+  "symbol": "▤",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "",
+  "title": "Cover",
+  "desc": "One block for a cover (blind, shutter, venetian blind) instead of several input and output blocks: reads its state, position and slat tilt and writes position and tilt. Writes like a number output: only on change, with deadband and min_interval_s, only after the value has been valid once, never on a plan start (also a save or a sheet switched on: the value computed at the start counts as written); a cover still moving is not sent the value again. An unwired input writes nothing. In dev mode only `cover.yaac_test_*` is written. Simulation and backtest read the cover's history and move it with the writes.",
+  "port_desc": {
+   "POS": "Position to drive to in % (0 = closed, 100 = open); output: the reported position (`current_position`)",
+   "TILT": "Slat tilt to set in %; output: the reported tilt (`current_tilt_position`)",
+   "STATE": "State text: open, closed, opening or closing (invalid while unavailable)",
+   "AVAILABLE": "False while the cover is unavailable or unknown",
+   "entity_id": "Cover entity (cover.*)",
+   "deadband": "Changes smaller than this are not written",
+   "min_interval_s": "Minimum time between two writes of position or tilt in seconds"
+  },
+  "i18n": {
+   "de": {
+    "title": "Rollladen",
+    "desc": "Ein Block für einen Rollladen (Jalousie, Raffstore) statt mehrerer Ein- und Ausgangsblöcke: liest Zustand, Position und Lamellenneigung und schreibt Position und Neigung. Schreibt wie ein Zahlenausgang: nur bei Änderung, mit deadband und min_interval_s, erst nachdem der Wert einmal gültig war, nie beim Plan-Start (auch Speichern oder ein eingeschaltetes Blatt: der beim Start berechnete Wert gilt als geschrieben); einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet. Ein unverbundener Eingang schreibt nichts. Im Dev-Modus wird nur `cover.yaac_test_*` geschrieben. Simulation und Backtest lesen den Verlauf des Rollladens und fahren ihn mit den Schreibvorgängen.",
+    "port_desc": {
+     "POS": "Anzufahrende Position in % (0 = geschlossen, 100 = offen); Ausgang: die gemeldete Position (`current_position`)",
+     "TILT": "Zu setzende Lamellenneigung in %; Ausgang: die gemeldete Neigung (`current_tilt_position`)",
+     "STATE": "Zustand als Text: open, closed, opening oder closing (ungültig, solange nicht verfügbar)",
+     "AVAILABLE": "Falsch, solange der Rollladen nicht verfügbar oder unbekannt ist",
+     "entity_id": "Rollladen-Entität (cover.*)",
+     "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+     "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen von Position oder Neigung in Sekunden"
+    }
+   }
+  },
+  "inputs": {
+   "POS": "REAL",
+   "TILT": "REAL"
+  },
+  "outputs": {
+   "STATE": "TEXT",
+   "POS": "REAL",
+   "TILT": "REAL",
+   "AVAILABLE": "BOOL"
+  },
+  "params": {
+   "entity_id": "",
+   "deadband": 0.0,
+   "min_interval_s": 0.0
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "cover entity",
+    "domains": [
+     "cover"
+    ]
+   },
+   "deadband": {
+    "min": 0,
+    "desc": "write only if the change exceeds this"
+   },
+   "min_interval_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "minimum time between writes"
+   }
+  }
+ },
+ {
   "type": "DEWPOINT",
   "category": "math_adv",
   "symbol": "DEW",

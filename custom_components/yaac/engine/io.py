@@ -69,6 +69,9 @@ def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
     """
     if raw is None:
         return None
+    if port_type is PortType.TEXT:  # the state text itself (e.g. a cover's open/closing)
+        text = str(raw).strip()
+        return None if text.lower() in UNAVAILABLE_STATES else text
     if match and port_type is PortType.BOOL:
         return str(raw).strip().lower() == match.strip().lower()
     if isinstance(raw, bool | int | float):
@@ -161,6 +164,8 @@ def entity_value(
         return event_value(state, attributes, port_type, match)
     if state in UNAVAILABLE_STATES:
         return None
+    if port_type is PortType.TEXT:
+        return parse_state(state, port_type)
     if port_type is PortType.REAL and entity_id.startswith("light."):
         return light_percent(state, attributes)
     if entity_id.startswith("cover."):

@@ -558,6 +558,31 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
         },
     },
+    "COVER": {
+        "title": "Rollladen",
+        "text": "Ein Block für einen Rollladen (Jalousie, Raffstore) statt mehrerer Ein- und "
+        "Ausgangsblöcke: liest Zustand, Position und Lamellenneigung und schreibt Position und "
+        "Neigung. Schreibt wie ein Zahlenausgang: nur bei Änderung, mit deadband und "
+        "min_interval_s, erst nachdem der Wert einmal gültig war, nie beim Plan-Start (auch "
+        "Speichern oder ein eingeschaltetes Blatt: der beim Start berechnete Wert gilt als "
+        "geschrieben); einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet. "
+        "Ein unverbundener Eingang schreibt nichts. Im Dev-Modus wird nur "
+        "`cover.yaac_test_*` geschrieben. Simulation und Backtest lesen den Verlauf des "
+        "Rollladens und fahren ihn mit den Schreibvorgängen.",
+        "ports": {
+            "POS": "Anzufahrende Position in % (0 = geschlossen, 100 = offen); Ausgang: die "
+            "gemeldete Position (`current_position`)",
+            "TILT": "Zu setzende Lamellenneigung in %; Ausgang: die gemeldete Neigung "
+            "(`current_tilt_position`)",
+            "STATE": "Zustand als Text: open, closed, opening oder closing (ungültig, solange "
+            "nicht verfügbar)",
+            "AVAILABLE": "Falsch, solange der Rollladen nicht verfügbar oder unbekannt ist",
+            "entity_id": "Rollladen-Entität (cover.*)",
+            "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
+            "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen von Position oder "
+            "Neigung in Sekunden",
+        },
+    },
     "OUT_REAL": {
         "title": "Ausgang Zahl",
         "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
