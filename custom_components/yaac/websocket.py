@@ -50,6 +50,7 @@ from .engine.sim import MAX_SECONDS, MAX_SPAN, SimSession
 from .engine.sim_live import CONTROLS, MAX_JUMP, SETS, SPEEDS, TICK_SECONDS, LiveSim
 from .engine.types import PortType
 from .events import SIGNAL_LOG_ENTRY
+from .extensions import extension_snippets
 from .ha_io import HassIO
 
 _LOGGER = logging.getLogger(__name__)
@@ -380,8 +381,9 @@ def _snippets(hass: HomeAssistant) -> list[dict[str, Any]]:
 @websocket_api.require_admin
 @_guard
 def ws_snippets_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
-    """Built-in templates first, then the user snippets."""
-    conn.send_result(msg["id"], [*_data(hass).builtin_snippets, *_snippets(hass)])
+    """Built-in templates first, then those of extensions, then the user snippets."""
+    builtin = [*_data(hass).builtin_snippets, *extension_snippets(hass)]
+    conn.send_result(msg["id"], [*builtin, *_snippets(hass)])
 
 
 @websocket_api.websocket_command(

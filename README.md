@@ -409,6 +409,10 @@ TEXT and DATA references (`REF_OUT_TEXT`/`REF_OUT_DATA` → `REF_IN_TEXT`/`REF_I
 - **Log:** YAAC logs its warnings (failed writes and forecast fetches) under `custom_components.yaac`.
 - **Limitations:** one YAAC instance per Home Assistant. Plans run in the Home Assistant process, on its event loop; the diagnostic sensor "YAAC Compute load" (disabled by default) shows their compute load (% of one CPU core). Exposed outputs are updated once per second. The names of exposed outputs are the ones you give them in the editor and are not translated. The backtest needs recorder history for every input; forecasts are replayed as "perfect foresight" from the measured values. Formats may still change before 1.0, export plans before updating.
 
+## Extensions
+
+Other Home Assistant integrations can add templates and block types to YAAC: an integration with `"dependencies": ["yaac"]` calls `async_register_extension(hass, name, snippet_dirs=..., block_types=..., descriptions=...)` from `custom_components.yaac.extensions` during its setup; its templates appear read-only in the template list, its blocks in the block catalog, and the returned callback removes them again. Details and an example: [docs/extensions.md](docs/extensions.md).
+
 ## Development
 
 ```

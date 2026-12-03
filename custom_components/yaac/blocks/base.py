@@ -313,6 +313,11 @@ def register(
     return deco
 
 
+def unregister(name: str) -> bool:
+    """Remove a block type (extensions on unload); True if it was registered."""
+    return REGISTRY.pop(name, None) is not None
+
+
 def get_block_class(name: str) -> type[Block] | None:
     return REGISTRY.get(name)
 

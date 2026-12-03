@@ -34,4 +34,4 @@ from . import (  # noqa: F401
     select,
     timer,
 )
-from .base import REGISTRY, Block, catalog, get_block_class, register  # noqa: F401
+from .base import REGISTRY, Block, catalog, get_block_class, register, unregister  # noqa: F401

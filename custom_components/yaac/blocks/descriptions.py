@@ -1489,6 +1489,23 @@ _TABLES = {
 }
 
 
+def add_descriptions(texts: dict[str, dict[str, dict[str, Any]]]) -> None:
+    """Texts of extension block types: ``{lang: {type: {"title", "text", "ports"}}}``.
+
+    Languages other than ``LANGUAGES`` are ignored; a missing language falls back to English
+    in the editor."""
+    for lang, table in texts.items():
+        if lang in _TABLES:
+            _TABLES[lang][0].update(table)
+
+
+def remove_descriptions(type_names: list[str] | tuple[str, ...]) -> None:
+    """Drop the texts of extension block types again (all languages)."""
+    for descriptions, _common in _TABLES.values():
+        for name in type_names:
+            descriptions.pop(name, None)
+
+
 def describe(type_name: str, names: list[str], lang: str = "en") -> tuple[str, str, dict[str, str]]:
     """(title, text, port descriptions) for a block type in ``lang``; unknown types get empty texts."""
     descriptions, common = _TABLES.get(lang, _TABLES["en"])

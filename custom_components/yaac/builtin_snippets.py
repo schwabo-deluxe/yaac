@@ -19,12 +19,16 @@ def is_builtin_id(snippet_id: str) -> bool:
     return snippet_id.startswith(PREFIX)
 
 
-def load_builtin_snippets(directory: Path = SNIPPET_DIR) -> list[dict[str, Any]]:
-    """All ``*.json`` files of ``directory`` (blocking file IO: run in an executor)."""
+def load_builtin_snippets(
+    directory: Path = SNIPPET_DIR, prefix: str = PREFIX
+) -> list[dict[str, Any]]:
+    """All ``*.json`` files of ``directory`` (blocking file IO: run in an executor).
+
+    ``prefix`` must start with ``builtin_`` (extensions use ``builtin_<extension>_``)."""
     out: list[dict[str, Any]] = []
     for path in sorted(directory.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["id"] = PREFIX + path.stem
+        data["id"] = prefix + path.stem
         data["builtin"] = True
         data.setdefault("desc", "")
         data.setdefault("wires", [])
