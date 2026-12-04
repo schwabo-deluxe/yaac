@@ -48,6 +48,7 @@ OLD_DEFAULTS: dict[str, Any] = {
     "t_release_min": 60.0,
     "t_away_min": 5.0,
     "auto_on_end": False,  # added after BLIND_CFG (at the end: the old keys keep their order)
+    "keep_hand_on_shade_end": True,
     "elev_night": 0.0,
 }  # fmt: skip
 
@@ -197,7 +198,10 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
         for n in tree.body
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "DEFAULTS"
     )
-    assert ast.literal_eval(node.value) == DEFAULTS
+    # keep_hand_on_shade_end: only the BLINDS block knows it (the PY template is the old reference)
+    assert ast.literal_eval(node.value) == {
+        k: v for k, v in DEFAULTS.items() if k != "keep_hand_on_shade_end"
+    }
     assert blocks["cfg"]["type"] == "CFG" and blocks["cfg"]["params"] == {"kind": "blind"}
     ports = blocks["blind"]["params"]["ports"]
     assert [p["name"] for p in ports["in"]] == [

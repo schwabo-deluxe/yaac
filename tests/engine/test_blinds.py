@@ -28,7 +28,8 @@ from .test_builtin_snippets import BERLIN, at, berlin  # noqa: F401 - fixture
 REFERENCE = (Path(__file__).parent / "fixtures" / "blind_template.py.txt").read_text("utf-8")
 
 # the blind settings of the living room (two-way 80 mm slats)
-CFG = {"t_max_min": 16.0, "t_room_min": 23.0, "tilt_shade": 50.0}
+# keep_hand_on_shade_end off: the PY reference template ends a manual position at both switch points
+CFG = {"t_max_min": 16.0, "t_room_min": 23.0, "tilt_shade": 50.0, "keep_hand_on_shade_end": False}
 OUT_KEYS = ("pos", "tilt", "shade", "privacy", "wind", "hand", "lit", "why", "tilted")
 INS = (
     ("env", "DATA"), ("facade", "DATA"), ("cfg", "DATA"), ("door", "BOOL"), ("pos_now", "REAL"),
@@ -464,3 +465,76 @@ def test_frontend_text_keys_match_the_texts() -> None:
     block = src.split("export const TEXT_KEYS = [", 1)[1].split("];", 1)[0]
     keys = [k.strip().strip('",') for k in block.split("\n") if k.strip()]
     assert sorted(keys) == sorted(TEXTS["en"]) == sorted(TEXTS["de"])
+
+
+# --- keep_hand_on_shade_end ----------------------------------------------------------------
+
+
+def hand_scenario(keep: bool) -> tuple[Blinds, FakeClock, list[Any], dict[str, Any]]:
+    """Shading, 'links' moved by hand to 50 %, then the sun leaves the facade (shading ends
+    after t_off_min); the commands for 'links' of the next 45 min (the release after
+    t_release_min without presence comes about 60 min after the manual move)."""
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    cfg = {**CFG, "keep_hand_on_shade_end": keep}
+    blk = blinds(clock, blinds=TWO)
+    shading(clock, blk)
+    cover = 50.0
+    out: dict[str, Any] = {}
+    for _ in range(6):  # moved by hand: noticed 2 min after the command
+        clock.advance(30)
+        out = run(
+            blk, env=env(pos_links=cover, pos_rechts=COVERS["rechts"]), facade=FACADE, cfg=cfg
+        )
+    assert out["status"]["hand_links"] is True and out["status"]["hand_rechts"] is False
+    cmds: list[Any] = []
+    for _ in range(90):
+        clock.advance(30)
+        out = run(
+            blk, env=env(az=330.0, pos_links=cover, pos_rechts=COVERS["rechts"]),
+            facade=FACADE, cfg=cfg,
+        )  # fmt: skip
+        cmds.append(out["status"]["pos_links"])
+        if out["status"]["pos_links"] is not None:
+            cover = out["status"]["pos_links"]
+    assert out["shade"] is False
+    return blk, clock, cmds, {"out": out, "cfg": cfg, "cover": cover}
+
+
+def test_shade_end_keeps_the_manual_position(berlin: None) -> None:  # noqa: F811
+    blk, clock, cmds, r = hand_scenario(True)
+    assert r["out"]["status"]["hand_links"] is True
+    assert all(c is None for c in cmds)  # no up move when the shading ends
+    assert r["out"]["status"]["tilted_links"] is False
+    # still no presence: the manual position ends after t_release_min as before
+    out: dict[str, Any] = {}
+    cover, up = 50.0, False
+    for _ in range(60):
+        clock.advance(60)
+        out = run(blk, env=env(az=330.0, pos_links=cover), facade=FACADE, cfg=r["cfg"])
+        if out["status"]["pos_links"] is not None:  # the cover follows the command
+            cover, up = out["status"]["pos_links"], True
+    assert out["status"]["hand_links"] is False and up
+
+
+def test_shade_end_releases_the_manual_position_when_off(berlin: None) -> None:  # noqa: F811
+    _, _, cmds, r = hand_scenario(False)
+    assert r["out"]["status"]["hand_links"] is False
+    assert 100.0 in cmds  # the old behaviour: up
+
+
+def test_shade_start_ends_the_manual_position(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = blinds(clock, blinds=TWO)
+    cfg = {**CFG, "keep_hand_on_shade_end": True}
+    out = run(blk, env=cool_env(pos_links=100.0, pos_rechts=100.0), facade=FACADE, cfg=cfg)
+    for _ in range(6):
+        clock.advance(30)
+        out = run(blk, env=cool_env(pos_links=50.0, pos_rechts=100.0), facade=FACADE, cfg=cfg)
+    assert out["status"]["hand_links"] is True
+    cover = 50.0
+    for _ in range(40):  # it becomes sunny: shading starts after t_on_min
+        clock.advance(30)
+        out = run(blk, env=env(pos_links=cover, pos_rechts=100.0), facade=FACADE, cfg=cfg)
+        if out["status"]["pos_links"] is not None:
+            cover = out["status"]["pos_links"]
+    assert out["shade"] is True and out["status"]["hand_links"] is False

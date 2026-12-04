@@ -226,6 +226,7 @@ BLIND = register_schema(
             "t_release_min": Field("presence", 60.0, "min", 0, 1440),
             "t_away_min": Field("presence", 5.0, "min", 0, 1440),
             "auto_on_end": Field("presence", False),
+            "keep_hand_on_shade_end": Field("presence", True),
             "elev_night": Field("presence", 0.0, "°", -18, 10),
         },
         {

@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
     "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0,
     "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
+    "keep_hand_on_shade_end": True,
     "hold_after_shade": True, "tilt_after": 50.0,
     "elev_night": 0.0,
 }  # fmt: skip
@@ -308,12 +309,15 @@ def blind_step(
         if now - s["cand_since"] >= (c["t_on_min"] if cond else c["t_off_min"]) * 60:
             # Switch point: shading on/off, a manual position ends
             hold_on = s["privacy_hand"]  # the hold ignores switch points (only the ask)
-            released = (s["hand"] or s["closed"]) and not hold_on
+            # keep_hand_on_shade_end: the END of shading leaves a manual position alone
+            keep_hand = not cond and c["keep_hand_on_shade_end"]
+            released = (s["hand"] and not keep_hand or s["closed"]) and not hold_on
             # shading end: stays down with the slats tilted (not after a manual position)
             s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"] and not hold_on
             s["shade"] = cond
             if not hold_on:
-                s["hand"], s["closed"] = False, False
+                s["closed"] = False
+                s["hand"] = s["hand"] and keep_hand
             if not night and not hold_on:  # a switch point by day ends a night hold
                 s["night_hold"], s["hand_night"] = False, False
             log("Shading", "on" if cond else "off")
