@@ -352,7 +352,7 @@ class Blinds(Block):
             v = env["dark"]
             dark = bool(v) if num(v) or isinstance(v, bool) else None
 
-        # "shade now": set by now; reset by nobody home, night, a rising edge at auto, the end of the
+        # "shade now": set by now; reset by nobody home, night, a rising edge at auto, the end of
         # shading or a manual move (after the blinds ran); reset wins
         auto = inp.get("auto")
         # (anyone / day arrive as numbers from a Bundle input: 0 = false; null = unknown)
