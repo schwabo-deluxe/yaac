@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DE } from "../src/i18n-de";
 import { comboOptions } from "../src/model/combo";
-import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavTarget } from "../src/model/nav";
+import { dropTarget, filterPlanTree, foldText, groupRenameIds, navMenu, shownGroup, storedGroup, type NavTarget } from "../src/model/nav";
 import type { PlanSummary } from "../src/model/types";
 
 const plan = (id: string, group?: string, enabled = false): PlanSummary => ({
@@ -66,5 +66,37 @@ describe("navigator", () => {
       { kind: "empty" },
     ];
     for (const tg of targets) for (const i of navMenu(tg)) if (i) expect(DE, i.label).toHaveProperty([i.label]);
+  });
+});
+
+describe("navigator filter", () => {
+  const mk = (id: string, name: string, group: string): PlanSummary => ({ ...plan(id, group), name });
+  const tree = [
+    { group: "Haus", plans: [mk("a", "Küche", "Haus"), mk("b", "Bad", "Haus")] },
+    { group: "Garten", plans: [mk("c", "Licht", "Garten")] },
+  ];
+  const sheets = (p: PlanSummary) => (p.id === "c" ? [{ id: "s1", name: "Terrasse" }, { id: "s2", name: "Weg" }] : [{ id: "main", name: "Main" }]);
+  it("folds case and umlauts", () => {
+    expect(foldText("Küche Straße")).toBe("kuche strasse");
+  });
+  it("empty query keeps everything", () => {
+    expect(filterPlanTree(tree, "  ", sheets).tree).toBe(tree);
+  });
+  it("finds plans without umlaut, drops empty groups", () => {
+    const r = filterPlanTree(tree, "kuche", sheets);
+    expect(r.tree.map((g) => [g.group, g.plans.map((p) => p.id)])).toEqual([["Haus", ["a"]]]);
+    expect(r.sheets.get("a")).toBeNull();
+  });
+  it("matches sheets and lists only those", () => {
+    const r = filterPlanTree(tree, "TERR", sheets);
+    expect(r.tree.map((g) => g.group)).toEqual(["Garten"]);
+    expect([...r.sheets.get("c")!]).toEqual(["s1"]);
+  });
+  it("group name matches all its plans", () => {
+    expect(filterPlanTree(tree, "garten", sheets).tree[0].plans.map((p) => p.id)).toEqual(["c"]);
+    expect(filterPlanTree(tree, "haus", sheets).tree[0].plans).toHaveLength(2);
+  });
+  it("no hit gives empty tree", () => {
+    expect(filterPlanTree(tree, "zzz", sheets).tree).toEqual([]);
   });
 });

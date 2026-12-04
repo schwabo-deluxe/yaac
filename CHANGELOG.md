@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- Panel toolbar wraps onto a second line when the window is too narrow (groups stay whole, Save and the status stay visible, the canvas shrinks with it) instead of cutting off Save at the right edge.
+
+### Added
+- Plans navigator: the header (title, collapse button) and a new search field ("Search plans" / "Plan suchen") stay pinned, only the list scrolls. The search filters plans, sheets, groups and block types by name (case and umlaut insensitive, "kuche" finds "Küche"), opens collapsed groups while filtering, Escape clears.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added

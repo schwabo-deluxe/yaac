@@ -223,6 +223,8 @@ export const DE: Record<string, string> = {
   "Only this block": "Nur diesen Baustein",
   "Rename selected": "Ausgewählte umbenennen",
   "Search blocks": "Baustein suchen",
+  "Search plans": "Plan suchen",
+  "No plans found": "Keine Pläne gefunden",
   "Next block…": "Nächster Baustein…",
   "No block takes {type}": "Kein Baustein nimmt {type}",
   "No block for {type} matches “{text}”": "Kein Baustein für {type} passt zu „{text}“",

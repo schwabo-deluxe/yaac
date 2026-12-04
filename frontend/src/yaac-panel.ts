@@ -4,6 +4,7 @@ import { defineOnce } from "./define";
 import { UndoStore } from "./model/undo-store";
 import { localizeCatalog, localizeSnippets, serverText, setLang, t } from "./i18n";
 import { css, html, LitElement, type PropertyValues } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import { property, query, state } from "lit/decorators.js";
 import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
 import "./canvas/yaac-canvas";
@@ -42,7 +43,7 @@ import {
   EVENT_KINDS, EventTail, eventMessage, eventTarget, filterChoices, filterEvents, kindText, NO_FILTER, severity, triggerText,
   type EventEntry, type EventFilter,
 } from "./model/eventlog";
-import { dropTarget, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
+import { dropTarget, filterPlanTree, foldText, groupRenameIds, navMenu, shownGroup, storedGroup, type NavAction, type NavTarget } from "./model/nav";
 import { emptyPlan, type BlockTypeData, type PlanData, type RefInfo, type SheetData, type SnippetData, type CatalogEntry, type PlanSummary, type Value } from "./model/types";
 import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-types";
 import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
@@ -176,6 +177,8 @@ export class YaacPanel extends LitElement {
   @state() private layout: PanelLayout = panelLayout(window.innerWidth, window.innerHeight);
   /** Navigator and library as overlay drawers (small layouts). */
   @state() private navDrawer = false;
+  /** Search text of the plans navigator. */
+  @state() private navFilter = "";
   @state() private libDrawer = false;
   /** Overflow menu (⋯) of the small toolbar. */
   @state() private toolMenu: { x: number; y: number } | null = null;
@@ -350,7 +353,7 @@ export class YaacPanel extends LitElement {
         flex-wrap: wrap; row-gap: 2px; }
       .revbar button.txt { height: 26px; padding: 0 10px; font-size: 12px; }
       .nav .plan.del { color: var(--yaac-muted); }
-      .nav { width: 210px; flex-shrink: 0; overflow: auto; padding: 8px 6px; font-size: 13px;
+      .nav { width: 210px; flex-shrink: 0; overflow: hidden; padding: 8px 6px 0; font-size: 13px;
         border-right: 1px solid var(--yaac-border); background: var(--yaac-surface); }
       .nav.closed { width: 28px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
       .navlabel { writing-mode: vertical-rl; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
@@ -382,7 +385,13 @@ export class YaacPanel extends LitElement {
       .nav .led.fallback { background: var(--yaac-warn); }
       .nav .led.type { border-radius: 2px; background: #5c6bc0; }
       .nav { display: flex; flex-direction: column; }
-      .nav .navtree { flex: 1; }
+      .nav .navtree { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; scrollbar-width: thin; }
+      .navsearch { position: relative; flex-shrink: 0; margin: 0 2px 6px; color: var(--yaac-muted); }
+      .navsearch .icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); }
+      .navsearch input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 10px 0 30px; border-radius: 9px;
+        border: 1px solid transparent; background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
+      .navsearch input:focus { border-color: var(--yaac-accent); background: var(--yaac-surface); }
+      .navnone { padding: 8px; color: var(--yaac-muted); }
       .nav details.drop > summary, .nav .newgroup.drop { outline: 2px dashed var(--yaac-accent); outline-offset: -2px; border-radius: 6px;
         background: color-mix(in srgb, var(--yaac-accent) 10%, transparent); }
       .nav .plan.dragging { opacity: 0.45; }
@@ -429,7 +438,8 @@ export class YaacPanel extends LitElement {
       .tab .tb.del { margin-left: 8px; }
       .tabs button { height: 26px; min-width: 26px; padding: 0 6px; }
       /* --- phones and small windows (layout attribute from the panel width) --- */
-      .toolbar { padding-top: var(--yaac-sat); height: calc(56px + var(--yaac-sat)); padding-right: calc(12px + var(--yaac-sar)); }
+      .toolbar { box-sizing: border-box; flex-wrap: wrap; height: auto; min-height: calc(56px + var(--yaac-sat)); row-gap: 6px;
+        padding-top: calc(var(--yaac-sat) + 6px); padding-bottom: 6px; padding-right: calc(12px + var(--yaac-sar)); }
       :host([narrow]) .toolbar { padding-left: calc(12px + var(--yaac-sal)); }
       .sab-probe { position: absolute; width: 0; height: var(--yaac-sab); visibility: hidden; pointer-events: none; }
       .work { padding-bottom: var(--yaac-sab); padding-right: var(--yaac-sar); background: var(--yaac-surface); }
@@ -439,14 +449,13 @@ export class YaacPanel extends LitElement {
       .lock.on { color: var(--yaac-accent); background: color-mix(in srgb, var(--yaac-accent) 14%, transparent); }
       .break { display: none; }
       .tools { min-width: 230px; overflow-y: auto; }
-      :host(:not([layout="full"])) .toolbar { overflow-x: auto; scrollbar-width: none; }
       :host(:not([layout="full"])) .toolbar > * { flex-shrink: 0; }
       :host(:not([layout="full"])) .toolbar > .select { flex: 0 1 260px; min-width: 96px; }
       :host(:not([layout="full"])) .toolbar select { width: 100%; max-width: none; text-overflow: ellipsis; }
       :host(:not([layout="full"])) .brand span:last-child, :host(:not([layout="full"])) .mode .label,
       :host(:not([layout="full"])) .beta, :host(:not([layout="full"])) .count { display: none; }
-      :host([layout="phone"]) .toolbar { flex-wrap: wrap; height: auto; row-gap: 6px; column-gap: 6px;
-        padding: calc(6px + var(--yaac-sat)) calc(8px + var(--yaac-sar)) 6px 8px; overflow-x: visible; }
+      :host([layout="phone"]) .toolbar { column-gap: 6px;
+        padding: calc(6px + var(--yaac-sat)) calc(8px + var(--yaac-sar)) 6px 8px; }
       :host([layout="phone"][narrow]) .toolbar { padding-left: calc(8px + var(--yaac-sal)); }
       :host([layout="phone"]) .toolbar > .select { flex: 1 1 0; }
       :host([layout="phone"]) .break { display: block; flex-basis: 100%; height: 0; }
@@ -454,7 +463,7 @@ export class YaacPanel extends LitElement {
       :host([layout="phone"]) .chip.status .txt { display: none; }
       :host([layout="phone"]) .chip { padding: 0 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       :host([layout="phone"]) button.primary { padding: 0 10px; }
-      :host([short]) .toolbar { height: calc(48px + var(--yaac-sat)); }
+      :host([short]) .toolbar { min-height: calc(48px + var(--yaac-sat)); padding-top: calc(var(--yaac-sat) + 3px); padding-bottom: 3px; row-gap: 3px; }
       :host([short]) .tabs { height: 30px; }
       :host([drawers]) .brand { display: none; }
       .scrim { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.35); animation: fade 0.15s ease-out; }
@@ -1958,6 +1967,11 @@ export class YaacPanel extends LitElement {
       return html`<nav class="nav closed"><button class="navbtn" title=${t("Show navigator")} @click=${() => this.toggleNav()}>»</button>
         <span class="navlabel">${t("Plans")}</span></nav>`;
     const online = !!this.live;
+    const filtering = !!this.navFilter.trim();
+    const shown = filterPlanTree(planTree(list), this.navFilter, sheetsOf, (p) => (p.id === cur ? ed!.model.plan.name : p.name) || p.id);
+    const hit = (name: string) => !filtering || foldText(name).includes(foldText(this.navFilter.trim()));
+    const types = this.blockTypes.filter((bt) => hit(bt.name || bt.id));
+    const deleted = this.deleted.filter((d) => hit(d.name));
     const dragged = list.find((p) => p.id === this.dragPlan);
     const planTarget = (p: PlanSummary): NavTarget => ({
       kind: "plan", plan: p, current: p.id === cur, saved: this.plans.some((s) => s.id === p.id), online,
@@ -1967,10 +1981,20 @@ export class YaacPanel extends LitElement {
       <div class="navhead"><span>${t("Plans")}</span>${drawer
         ? html`<button class="navbtn" title=${t("Close")} @click=${() => (this.navDrawer = false)}>✕</button>`
         : html`<button class="navbtn" title=${t("Collapse navigator")} @click=${() => this.toggleNav()}>«</button>`}</div>
+      <label class="navsearch">${icon("search", 14)}<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
+        type="search" placeholder=${t("Search plans")} .value=${this.navFilter}
+        @input=${(e: Event) => (this.navFilter = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Escape" && this.navFilter) {
+            e.stopPropagation();
+            this.navFilter = "";
+          }
+        }} /></label>
       <div class="navtree" @pointerdown=${this.navDown} @pointermove=${this.navMove} @pointerup=${this.navUp} @pointercancel=${this.navUp}
         @click=${this.navClick} @contextmenu=${this.navNativeMenu}>
-      ${planTree(list).map(
-        (g) => html`<details open class=${this.dropGroup === g.group ? "drop" : ""}
+      ${filtering && !shown.tree.length && !types.length && !deleted.length ? html`<div class="navnone">${t("No plans found")}</div>` : ""}
+      ${shown.tree.map(
+        (g) => keyed(filtering, html`<details open class=${this.dropGroup === g.group ? "drop" : ""}
             @dragover=${(e: DragEvent) => {
               if (!dragged || dropTarget(dragged, g.group) === null) return;
               e.preventDefault();
@@ -1989,7 +2013,8 @@ export class YaacPanel extends LitElement {
             : t(g.group)}</summary>
           ${g.plans.map((p) => {
             const on = p.id === cur;
-            const sheets = on ? ed!.sheets : sheetsOf(p);
+            const only = shown.sheets.get(p.id);
+            const sheets = (on ? ed!.sheets : sheetsOf(p)).filter((s) => !only || only.has(s.id));
             const name = (on ? ed!.model.plan.name : p.name) || p.id;
             const editing = this.renaming?.kind === "plan" && this.renaming.key === p.id;
             return html`<div class="plan ${on ? "on" : ""} ${this.dragPlan === p.id ? "dragging" : ""}" title=${statusTitle(p) || t(STATUS_TEXT[p.status] ?? p.status)}
@@ -2005,7 +2030,7 @@ export class YaacPanel extends LitElement {
                 @dblclick=${() => (this.renaming = { kind: "plan", key: p.id })}
                 @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, planTarget(p))}>
                 <span class="led ${p.status}"></span>${editing ? this.renameInput(name, (v) => this.renamePlan(p.id, v)) : name}</div>
-              ${sheets.length > 1 || on
+              ${sheets.length > 1 || on || only
                 ? sheets.map(
                     (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""} ${sheetOn(s) ? "" : "off"}"
                       title=${sheetOn(s) ? s.name : `${s.name}: ${t("switched off, stopped")}`}
@@ -2013,12 +2038,12 @@ export class YaacPanel extends LitElement {
                       @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}</div>`,
                   )
                 : ""}`;
-          })}</details>`,
+          })}</details>`),
       )}
-      ${this.blockTypes.length
+      ${types.length
         ? html`<details open class="types">
             <summary>${t("My blocks")}</summary>
-            ${this.blockTypes.map((bt) => {
+            ${types.map((bt) => {
               const on = this.typeEdit?.id === bt.id;
               const users = bt.used_by?.plans.length ?? 0;
               return html`<div class="plan ${on ? "on" : ""}" title=${`${bt.desc || bt.id}\n${users === 1 ? t("Used by 1 plan") : t("Used by {n} plans", { n: users })}`}
@@ -2027,10 +2052,10 @@ export class YaacPanel extends LitElement {
                 <span class="led type"></span>${bt.name || bt.id}</div>`;
             })}</details>`
         : ""}
-      ${this.deleted.length
+      ${deleted.length
         ? html`<details class="deleted">
-            <summary>${t("Deleted plans")} (${this.deleted.length})</summary>
-            ${this.deleted.map(
+            <summary>${t("Deleted plans")} (${deleted.length})</summary>
+            ${deleted.map(
               (d) => html`<div class="plan del" title=${`${t("Revision {rev}, deleted {time}", { rev: d.rev, time: formatTime(d.archived) })}${d.by ? ` (${d.by})` : ""}\n${t("Click to restore")}`}
                 @click=${() => this.restoreDeleted(d)}><span class="led"></span>${d.name}</div>`,
             )}</details>`
