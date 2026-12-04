@@ -1204,7 +1204,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. "
         "Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken "
         "einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, "
-        "zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in "
+        "zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in privacy und "
         "down), move_<name>, ask_auto_<name> / ask_auto. "
         "Profile: `profiles` listet benannte Sätze von Überschreibungen der Jalousie-Einstellungen "
         "(`set`, jeder Schlüssel der Art blind, gegen seine Grenzen geprüft; unbekannte Schlüssel "
@@ -1240,7 +1240,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "auto": "Eine steigende Flanke beendet Handfahrt, manuellen Privatsphäre-Halt und manuelles Profil sofort und fährt auf das Ziel der Automatik; eine laufende Beschattung (und der Jetzt-beschatten-Latch) bleibt",
             "now": "Eine steigende Flanke: jetzt beschatten: die Beschattung bleibt, solange jemand zu Hause ist, auch bei schwacher Sonne oder Kälte; sie endet nur durch elev_min / Nacht, niemand zu Hause, eine Handfahrt, eine steigende Flanke an auto oder wenn die Sonne die Fassade verlässt; beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
-            "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
+            "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten wegen Privatsphäre (Anwesenheits-Privatsphäre, Privatsphäre-Halt von Hand, geschlossen, Nacht-Halt); `privacy_hand` im status unterscheidet den Halt von Hand",
             "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
             "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",

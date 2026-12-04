@@ -1168,7 +1168,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "`privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of "
         "`privacy_wind_now` or more send one twitch and then go up at once. After the wind "
         "guard the hold resumes (down, closed). `status` adds privacy_hand_<name> / "
-        "privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto. "
+        "privacy_hand (hold active, also in privacy and down), move_<name>, ask_auto_<name> / ask_auto. "
         "Profiles: `profiles` lists named sets of overrides of the blind settings (`set`, any "
         "key of kind blind, checked against its limits; unknown keys are errors) with `max_h`. "
         "Active profile = the manual one (`profile_set` >= 0, a change of the value starts it) or "
@@ -1200,7 +1200,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "auto": "A rising edge ends the manual position, the manual privacy hold and the manual profile at once and drives to the automatic target; a running shading (and the shade-now latch) stays",
             "now": "A rising edge: shade now: the shading stays while somebody is home, also when the sun gets weak or cold; it ends only with elev_min / night, nobody home, a manual move, a rising edge at auto or the sun leaving the facade; it also ends a manual position, close and the manual privacy hold and drives the blinds to the shading values",
             "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
-            "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
+            "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down for privacy (presence privacy, manual privacy hold, close, night hold); `privacy_hand` in status tells the manual hold apart",
             "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
             "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
             "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",

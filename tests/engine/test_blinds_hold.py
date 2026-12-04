@@ -72,7 +72,7 @@ def test_hold_drives_down_closed_and_sets_the_status(berlin: None) -> None:  # n
     st = r.hold(**COOL)
     assert r.pos == 0.0 and st["privacy_hand"] is True and st["privacy_hand_a"] is True
     st = r.run(60, privacy=True, **COOL)
-    assert st["tilt_a"] in (0.0, 0.4) and st["down"] is True and st["privacy"] is False
+    assert st["tilt_a"] in (0.0, 0.4) and st["down"] is True and st["privacy"] is True
     assert st["why_a"] == texts_for("en")["why_privacy_hand"]
     assert r.out["why"] == st["why_a"]
 
@@ -111,7 +111,7 @@ def test_close_is_ignored_during_the_hold(berlin: None) -> None:  # noqa: F811
     r = room(berlin)
     r.hold(**COOL)
     out = run(r.blk, env=env(pos_a=0.0, **COOL), facade=FACADE, cfg=CFG, close=True, privacy=True)
-    assert out["status"]["privacy_hand_a"] is True and out["privacy"] is False
+    assert out["status"]["privacy_hand_a"] is True and out["privacy"] is True
 
 
 def test_ask_auto_is_raised_once_when_the_shading_starts(berlin: None) -> None:  # noqa: F811

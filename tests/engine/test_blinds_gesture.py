@@ -39,7 +39,8 @@ def test_privacy_edge_wins_over_the_taps(before: float, after: float, berlin: No
     r = room(berlin)
     evening(r)
     st = gesture_moves(r, {"privacy": True}, before, after)
-    assert st["privacy_hand"] is True and st["hand"] is False and st["hand_a"] is False
+    assert st["privacy_hand"] is True and st["privacy"] is True and st["privacy_a"] is True
+    assert st["hand"] is False and st["hand_a"] is False
     r.pos = 0.0
     st = r.run(60, privacy=True, **EVE)
     assert st["privacy_hand"] is True and st["hand"] is False and r.pos < 1.0

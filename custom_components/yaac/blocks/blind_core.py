@@ -814,7 +814,7 @@ def blind_step(
         "shade": s["shade"] and not (s["privacy_hand"] or cinema),
         "shade_state": s["shade"],
         "cinema": cinema,
-        "privacy": s["privacy"] or s["closed"] or s["night_hold"],
+        "privacy": s["privacy"] or s["closed"] or s["night_hold"] or s["privacy_hand"],
         "privacy_hand": s["privacy_hand"],
         "ask_auto": s["ask_auto"],
         "move": move,
