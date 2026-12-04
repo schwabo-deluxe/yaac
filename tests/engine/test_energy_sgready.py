@@ -509,3 +509,10 @@ def test_brand_presets_are_complete() -> None:
     )
     for name in ("mitsubishi_ecodan", "stiebel_isg_plus", "panasonic_aquarea"):
         assert cfg_schemas.effective("sg_ready", {"preset": name})["contacts"] == "swapped"
+
+
+def test_building_presets_floor_lag_is_wet_screed() -> None:
+    presets = cfg_schemas.SCHEMAS["building"].presets
+    for name in ("house_5kw", "house_7kw", "house_10kw"):
+        assert presets[name]["tau_floor_h"] == 3.5, name
+    assert presets["house_14kw"]["tau_floor_h"] == 0.0  # radiators

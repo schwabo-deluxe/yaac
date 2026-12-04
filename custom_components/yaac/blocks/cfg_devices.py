@@ -35,9 +35,9 @@ BUILDING = register_schema(
             # the houses of the heat_pump size presets hp_5kw … hp_14kw: q_nom_w = space-heating
             # load at -12 °C outside / 21 °C inside (90 % of the heat pump, the rest is hot
             # water), k_h = 21 + 12 - k_0 so that u = 1 holds 21 °C at -12 °C
-            "house_5kw": {"tau_h": 200.0, "k_h": 31.0, "q_nom_w": 4500.0, "tau_floor_h": 3.0},
-            "house_7kw": {"tau_h": 150.0, "k_h": 31.0, "q_nom_w": 6300.0, "tau_floor_h": 3.0},
-            "house_10kw": {"tau_h": 110.0, "k_h": 31.0, "q_nom_w": 9000.0, "tau_floor_h": 2.0},
+            "house_5kw": {"tau_h": 200.0, "k_h": 31.0, "q_nom_w": 4500.0, "tau_floor_h": 3.5},
+            "house_7kw": {"tau_h": 150.0, "k_h": 31.0, "q_nom_w": 6300.0, "tau_floor_h": 3.5},
+            "house_10kw": {"tau_h": 110.0, "k_h": 31.0, "q_nom_w": 9000.0, "tau_floor_h": 3.5},
             "house_14kw": {"tau_h": 80.0, "k_h": 31.0, "q_nom_w": 12600.0, "tau_floor_h": 0.0},
         },
     )
@@ -262,12 +262,15 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "unverified": "contacts, local_api",
     },
     # sensoCOMFORT VRC 720: SG1 -> EVU X106/S21 (lock), SG2 -> ME / X41 FB-OT (PV);
-    # no state 4 with this wiring
+    # no state 4 with this wiring. State 3 triggers one DHW charge to the NORMAL setpoint (only
+    # with an active DHW time program), no +K raise (HTW Berlin WIDERA 2023, Tab. A-6) ->
+    # boost_dhw_k 0; the 0-20 K offset exists only for the heating buffer tank
     "vaillant_arotherm_plus": {
         "sg_states": "1-2-3",
         "contacts": "bwp",
         "lock_is_evu": True,
         "boost_room_k": 1.5,
+        "boost_dhw_k": 0.0,
         "accessory": "VR 921 (§14a)",
         "needs_device_setting": "VRC 720: EVU, ME (PV)",
         "p14a_iface": "EEBUS (VR 921)",
@@ -398,6 +401,8 @@ SG_READY = register_schema(
             #: utility signal (EXT_LOCK), never released; 1 always counts as supported
             "lock_is_evu": Field("contacts", False),
             "boost_room_k": Field("room", 1.0, "K", 0, 5),
+            #: DHW setpoint raise in boost for THERMAL_PLAN; None = the heat_pump setting
+            "boost_dhw_k": Field("room", None, "K", 0, 30),
             "boost_cool": Field("room", False),
             # information for the installer (shown in the dialog, not used by the engine)
             "accessory": Field("device", ""),

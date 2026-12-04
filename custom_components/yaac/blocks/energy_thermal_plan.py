@@ -178,6 +178,9 @@ class ThermalPlan(_Daytime, CfgBlock):
             )
         except ValueError:
             return None
+        dhw_k = num(sg, "boost_dhw_k")  # brand preset (e.g. Vaillant: 0 = charge to the setpoint)
+        if dhw_k is not None:
+            hp = dataclasses.replace(hp, boost_dhw_k=dhw_k)
         return th.Model(th.with_buffer(b, hp.buffer_l), hp)
 
     def _season(

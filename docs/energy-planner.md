@@ -437,7 +437,7 @@ contact with `swapped`.
 |---|---|---|---|---|---|---|---|---|
 | `generic_bwp` | lock / boost | 1-2-3-4 | bwp | no | – | – | – | – |
 | `viessmann_vitocal` (150-A / 250-A) | 143.4 / 143.5 | 1-2-3-4 | bwp | **yes** | – | EEBUS + 2 DI | open3e (CAN) | contacts, local_api |
-| `vaillant_arotherm_plus` | EVU X106/S21 / ME (X41 FB) | **1-2-3** | bwp | **yes** | VR 921 (§14a) | EEBUS | ebusd | boost_room_k (1.5) |
+| `vaillant_arotherm_plus` | EVU X106/S21 / ME (X41 FB) | **1-2-3** | bwp | **yes** | VR 921 (§14a) | EEBUS | ebusd | boost_room_k (1.5); `boost_dhw_k` 0 |
 | `bosch_buderus` | I13 Extern 1 / I16 Extern 4 (7800i: I1 / I4) | 1-2-3-4 (AWEi: 1-2-3) | bwp | **yes** | – | Extern 1 dimming 4.2 kW / EEBUS | EMS-ESP | – |
 | `nibe_s_f` | AUX SG Ready A / B | 1-2-3-4 | bwp | no | – | own AUX / EEBUS | Modbus TCP | – |
 | `mitsubishi_ecodan` | IN11 / IN12 (lock) | 1-2-3-4 | **swapped** | no | – (Mode 7 / 8 on) | ? | CN105 ESPHome | p14a_iface |
@@ -448,7 +448,7 @@ contact with `swapped`.
 | `lg_therma_v` | DI ESS / smart grid | 1-2-3-4 | bwp | no | – | Modbus | Modbus RTU | contacts, lock_is_evu |
 
 Notes: Viessmann heats to the maximum flow in state 4 (`force_flow_max_c` 74 °C) – with a floor
-heating curve the planner never plans it. Vaillant boost mainly loads the tank / buffer.
+heating curve the planner never plans it. Vaillant state 3 (VRC 720) triggers one DHW charge to the **normal** setpoint, only while a DHW time program is active; there is no +K raise of the DHW setpoint (HTW Berlin WIDERA 2023, Tab. A-6), so the preset sets `boost_dhw_k` 0 for `THERMAL_PLAN` (the `sg_ready` setting overrides the heat pump one; `HP_SIM` reads `boost_dhw_k` from the heat pump settings: set 0 there for a Vaillant simulation). The 0–20 K offset exists only for the heating buffer tank and is set in the VRC 720.
 Mitsubishi state 3 is inactive ex works (Mode 7 DHW +3/+5 K, Mode 8 heating +2/+3 K,
 `boost_room_k` 2). Stiebel uses absolute setpoints (manufacturer: room at most +2 K) and only in
 programme mode. A SG input alone does not meet §14a; the dimming goes through the control box

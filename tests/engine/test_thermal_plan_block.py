@@ -353,3 +353,34 @@ def test_force_guard_for_floor_heating_curves() -> None:
     assert not force_ok({"force_flow_max_c": 74.0}, floor)
     assert force_ok({"force_flow_max_c": 74.0}, radiators)
     assert force_ok({"force_flow_max_c": 45.0}, floor)
+
+
+def _boost_dhw_k(preset: str | None) -> float:
+    """boost_dhw_k of the model THERMAL_PLAN plans with (hp_10kw, sg_ready preset)."""
+    sg: dict[str, Any] = {"kind": "sg_ready", **({"preset": preset} if preset else {})}
+    p = plan(
+        [
+            ("b", "CFG", {"kind": "building", "preset": "house_10kw"}),
+            ("hpc", "CFG", {"kind": "heat_pump", "preset": "hp_10kw"}),
+            ("sgc", "CFG", sg),
+            ("tp", "THERMAL_PLAN", {"PRICES": PRICES, "LOAD": 300, "T_OUT": 0.0}),
+        ],
+        ["b.OUT>tp.BUILDING", "hpc.OUT>tp.HP", "sgc.OUT>tp.SG"],
+    )
+    r = Rig(p)
+    blk = r.rt.blocks["tp"]
+    inp = {"BUILDING": r.out("b"), "HP": r.out("hpc"), "SG": r.out("sgc")}
+    model = blk._model(inp, blk._sg_cfg.get(inp["SG"]))
+    assert model is not None
+    return model.hp.boost_dhw_k
+
+
+def test_vaillant_preset_charges_dhw_to_the_normal_setpoint() -> None:
+    eff = cfg_schemas.effective("sg_ready", {"preset": "vaillant_arotherm_plus"})
+    assert eff["boost_dhw_k"] == 0.0
+    assert cfg_schemas.effective("sg_ready", {})["boost_dhw_k"] is None
+    assert cfg_schemas.problems("sg_ready", {"preset": "vaillant_arotherm_plus"}) == []
+    assert _boost_dhw_k("vaillant_arotherm_plus") == 0.0
+    # other brands / no preset: the heat pump setting (default 8 K) stays
+    assert _boost_dhw_k(None) == th.HeatPump().boost_dhw_k == 8.0
+    assert _boost_dhw_k("generic_bwp") == 8.0
