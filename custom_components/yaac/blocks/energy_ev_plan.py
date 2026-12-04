@@ -11,12 +11,13 @@ from typing import Any, ClassVar
 from ..engine import calendar as cal
 from ..engine import ev
 from ..engine import ev_plan as evp
+from ..engine import grid_rules as gr
 from ..engine import slots as sl
 from ..engine.types import PortType
 from .base import Inputs, Outputs, register
 from .cfg_devices import EV_CHARGER
 from .daytime import _Daytime
-from .energy_base import CfgBlock, cfg_meta, cfg_params, num
+from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -40,9 +41,11 @@ class EvPlan(_Daytime, CfgBlock):
     ``EV_CHARGER`` mode 4 (PLAN); USED = TAKEN + the planned power for lower planners."""
 
     cfg_kind = EV_CHARGER.kind
+    cfg_inputs: ClassVar[dict[str, str]] = {"GRID": "grid"}
 
     inputs = {
         "PRICES": D,
+        "SPOT_SERIES": D,
         "PV": D,
         "LOAD": R,
         "FEED_IN": R,
@@ -54,6 +57,7 @@ class EvPlan(_Daytime, CfgBlock):
         "CONNECTED": B,
         "LIMIT_W": R,
         "EN": B,
+        "GRID": D,
         "CFG": D,
     }
     outputs = {
@@ -68,7 +72,7 @@ class EvPlan(_Daytime, CfgBlock):
         "WHY": T,
         "VALID": B,
     }
-    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("GRID", "CFG")}
     input_defaults = {
         "LOAD": 400.0,
         "FEED_IN": 8.0,
@@ -107,6 +111,7 @@ class EvPlan(_Daytime, CfgBlock):
         self._depart: float | None = None
         self._assumed: tuple[str, ...] = ()
         self._pending = False
+        self._grid_cfg = CfgCache("grid")
 
     def _need_kwh(self, inp: Inputs, c: dict[str, Any]) -> float | None:
         """Energy still to charge (kWh from the grid connection); None = SoC not known."""
@@ -169,8 +174,11 @@ class EvPlan(_Daytime, CfgBlock):
             self.wake_at(now, nxt)
             return self._idle(taken, why, need is not None)
         depart = self._departure(inp, now)
+        rules = self._rules(inp, now)
         sig = (
             _series(inp.get("PRICES")),
+            _series(inp.get("SPOT_SERIES")),
+            rules,
             depart,
             num(inp, "TARGET"),
             num(inp, "LOAD"),
@@ -194,6 +202,9 @@ class EvPlan(_Daytime, CfgBlock):
         self.wake_at(now, min(nxt, depart) if depart is not None else nxt)
         return self._outputs(now, need, taken)
 
+    def _rules(self, inp: Inputs, now: float) -> gr.GridRules:
+        return gr.from_cfg(self._grid_cfg.get(inp.get("GRID")), cal.local(now).date())
+
     def _replan(
         self,
         inp: Inputs,
@@ -206,7 +217,10 @@ class EvPlan(_Daytime, CfgBlock):
     ) -> None:
         taken = _series(inp.get("TAKEN"))
         pv = _series(inp.get("PV"))
+        rules = self._rules(inp, now)
         lim = num(inp, "LIMIT_W", -1.0)
+        if lim is not None and lim >= 0:
+            lim = rules.limit_w(lim)  # §14a: not below the minimum power
         led = sl.build(
             st,
             _series(inp.get("PRICES")),
@@ -215,6 +229,9 @@ class EvPlan(_Daytime, CfgBlock):
             taken,
             num(inp, "FEED_IN", 8.0),
             None if lim is None or lim < 0 else lim,
+            export_max_w=rules.export_max_w,
+            spot=_series(inp.get("SPOT_SERIES")),
+            zero_feed_in_on_negative=rules.zero_on_negative,
         )
         deadline = None
         if depart is not None:

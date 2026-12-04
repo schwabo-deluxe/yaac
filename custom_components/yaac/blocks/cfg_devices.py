@@ -612,3 +612,29 @@ THERMAL_PLAN = register_schema(
         },
     )
 )
+
+
+#: grid connection and regulation of the site: §14a minimum power for the controllable devices
+#: and the feed-in rules of the PV installation (``engine.grid_rules``); nothing set = no rules
+GRID = register_schema(
+    Schema(
+        "grid",
+        ("p14a", "feedin"),
+        {
+            "p14a_ems": Field("p14a", True),
+            "p14a_hp_w": Field("p14a", None, "W", 0, 100000),
+            "p14a_ac_w": Field("p14a", None, "W", 0, 100000),
+            "p14a_wallboxes": Field("p14a", 0.0, "", 0, 20),
+            "p14a_batteries": Field("p14a", 0.0, "", 0, 20),
+            "p14a_other": Field("p14a", 0.0, "", 0, 20),
+            "pv_kwp": Field("feedin", None, "kWp", 0, 10000),
+            "commissioned": Field("feedin", ""),
+            "imsys": Field("feedin", False),
+            "imsys_year": Field("feedin", None, "", 2000, 2100),
+            "control_tested": Field("feedin", False),
+            "feed_in_tariff": Field("feedin", True),
+            "plug_in": Field("feedin", False),
+            "zero_negative": Field("feedin", "auto", options=("auto", "always", "never")),
+        },
+    )
+)

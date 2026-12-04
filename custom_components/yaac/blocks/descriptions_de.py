@@ -375,6 +375,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "NOW": "Gesamtpreis des aktuellen Abschnitts (ct/kWh)",
             "SPOT": "Börsenpreis des aktuellen Abschnitts (ct/kWh, ohne Aufschläge und MwSt.)",
+            "SPOT_SERIES": "Börsenpreisreihe ab lokaler Mitternacht als {t0, step, v} (ct/kWh, ohne Aufschläge und MwSt.; an SPOT_SERIES der Planer)",
             "SERIES": "Gesamtpreise ab lokaler Mitternacht als {t0, step, v} (ct/kWh; null = unbekannt)",
             "MIN": "Niedrigster Gesamtpreis von heute (ct/kWh)",
             "MAX": "Höchster Gesamtpreis von heute (ct/kWh)",
