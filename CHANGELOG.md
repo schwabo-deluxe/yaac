@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- `BLINDS` edit dialog: the `blinds` list and the own `texts` are edited in a table (rows for name, window number, door flag and own settings as JSON; add, delete and reorder, 1 to 8 blinds, unique names, text keys checked), kept in sync with the JSON fields below it. Online, the reason (`why_<name>` of `status`) of each blind is shown above the block; the block size does not change.
+- Built-in snippet "Blind automation (BLINDS block)" (`blind_auto_blinds`): the same room as `blind_auto` with `PACK` env, facade, `CFG` -> `BLINDS` -> `UNPACK`, plus `CONFIRM_JOG` for the wall-switch gesture and the button (EN/DE).
+
 ## [0.22.0] – 2026-12-04
 
 ### Added

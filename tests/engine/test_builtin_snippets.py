@@ -52,6 +52,7 @@ def test_builtins_present() -> None:
             "light_motion_night",
             "light_sun_dim",
             "blind_auto",
+            "blind_auto_blinds",
             "shelly_pro3em_modbus",
             "shelly_pro3em_rpc",
             "energy_surplus",
@@ -1673,3 +1674,59 @@ def test_setpoint_learn(berlin: None) -> None:
     rt.set_input("act", 21.5)
     clock.advance(3600)
     assert rt.get_output("learn", "TODAY") == 0.0 and rt.get_output("learn", "UP_DAYS") == 0.0
+
+
+def blinds_snippet_runtime(clock: FakeClock, writes: dict[str, list[Any]]) -> Runtime:
+    """The BLINDS variant of blind_auto: PACK env/facade/cfg -> BLINDS -> UNPACK + CONFIRM_JOG."""
+    snip = copy.deepcopy(SNIPPETS["builtin_blind_auto_blinds"])
+    blocks = {b["id"]: b for b in snip["blocks"]}
+    blocks["cfg"]["params"] = {"kind": "blind", **LEGACY_AZ}
+    blocks["facade"]["params"] = {}
+    rt = Runtime(
+        as_plan(snip),
+        clock,
+        lambda bid, v: writes.setdefault(bid, []).append(v) if v is not None else None,
+    )
+    rt.start()
+    return rt
+
+
+def test_blind_auto_blinds_shades_and_confirms_the_gesture(berlin: None) -> None:  # noqa: F811
+    writes: dict[str, list[Any]] = {}
+    clock = FakeClock(at(2026, 7, 15, 12, 0))
+    rt = blinds_snippet_runtime(clock, writes)
+    for bid, v in (
+        ("tmax", [30.0]),
+        ("rad", [700.0]),
+        ("troom", 22.0),
+        ("door", False),
+        ("pres", False),
+        ("home", 1.0),
+        ("gust", [10.0]),
+        ("now", 100.0),
+        ("auto", False),
+        ("gesture", False),
+    ):
+        rt.set_input(bid, v)
+    for _ in range(14):
+        clock.advance(60)
+    assert rt.get_output("blinds", "shade") is True
+    assert writes["out_pos"][-1] == 0
+    assert "out_tilt" in writes
+    assert rt.get_output("blinds", "why")
+    # the gesture plays the confirmation jog on the cover (down first), then back to automatic
+    rt.set_input("gesture", True)
+    clock.advance(1)
+    assert writes["out_move"][-1] == -1
+    for _ in range(20):
+        clock.advance(1)
+    assert rt.get_output("jog", "BUSY") is False
+
+
+def test_blind_auto_blinds_default_row_matches_the_wires() -> None:
+    """The names in env/UNPACK follow the blind name of the table; the door flag is set."""
+    blocks = {b["id"]: b for b in SNIPPETS["builtin_blind_auto_blinds"]["blocks"]}
+    (row,) = blocks["blinds"]["params"]["blinds"]
+    assert row["door"] is True and row["name"] == "blind"
+    assert f"pos_{row['name']}" in blocks["env"]["params"]["keys"]
+    assert blocks["un"]["params"]["keys"] == f"pos_{row['name']}, tilt_{row['name']}"

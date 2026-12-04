@@ -454,3 +454,13 @@ def test_plan_validation_flags_a_bad_blinds_param() -> None:
                                               "params": {"blinds": []}}], "wires": []}
     )  # fmt: skip
     assert any("blinds" in m for m in validate(p))
+
+
+def test_frontend_text_keys_match_the_texts() -> None:
+    """The table editor of the dialog offers exactly the keys of blind_texts.TEXTS."""
+    src = (Path(__file__).parents[2] / "frontend" / "src" / "model" / "blinds.ts").read_text(
+        "utf-8"
+    )
+    block = src.split("export const TEXT_KEYS = [", 1)[1].split("];", 1)[0]
+    keys = [k.strip().strip('",') for k in block.split("\n") if k.strip()]
+    assert sorted(keys) == sorted(TEXTS["en"]) == sorted(TEXTS["de"])

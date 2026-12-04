@@ -16,6 +16,7 @@ import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputs
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
+import { blindWhys, BLINDS, whyLine } from "../model/blinds";
 import { boolClass, clip, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, WireData, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
@@ -280,6 +281,8 @@ export class YaacCanvas extends LitElement {
     .bstat.error { stroke: var(--yaac-error); }
     .bstat.forced { stroke: var(--yaac-force); }
     .block-err rect { fill: var(--yaac-error); }
+    .blind-why rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
+    .blind-why text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); fill: var(--yaac-text); }
     .block-err text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); fill: #fff; }
     :host(.online) .block, :host(.online) .wire-g, :host(.online) .const, :host(.online) .junction { cursor: default; }
     :host(.online) .port.out { cursor: pointer; }
@@ -1190,6 +1193,7 @@ export class YaacCanvas extends LitElement {
         ${ring ? svg`<rect class="bstat ${ring}" x=${b.x - 3} y=${b.y - 3} width=${w + 6} height=${h + 6} rx="10"><title>${tip}</title></rect>` : ""}
         ${err ? svg`<g class="block-err" transform="translate(${b.x} ${b.y - 34})"><title>${serverText(err)}</title>
             <rect width=${errText.length * 5.6 + 10} height="13" rx="4"></rect><text x="5" y="9.5">${errText}</text></g>` : ""}
+        ${b.type === BLINDS ? this.renderBlindWhys(b, live, err ? 17 : 0) : ""}
         ${ports(b, entry).filter((p) => p.dir === "out").map((p) => {
           const type = entry.outputs[p.name];
           const v = live.value(b.id, p.name);
@@ -1220,6 +1224,18 @@ export class YaacCanvas extends LitElement {
             <rect x=${p.x - 6 - tw} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x - 2 - tw} y=${p.y - 7.5}>${text}</text></g>`;
         })}</g>`;
+    })}`;
+  }
+
+  /** BLINDS online: the reason (`why_<name>` of the status) of each blind, above the block (its size stays). */
+  private renderBlindWhys(b: BlockData, live: LiveState, lift: number) {
+    const whys = blindWhys(b.params.blinds ?? [{ name: "blind" }], live.value(b.id, "status"));
+    return svg`${whys.map((w, i) => {
+      const text = whyLine(w, whys.length > 1);
+      const y = b.y - 17 - lift - 15 * (whys.length - 1 - i);
+      return svg`<g class="blind-why" pointer-events="none" transform="translate(${b.x} ${y})">
+        <title>${w.name}: ${w.why}</title>
+        <rect width=${text.length * 5.4 + 10} height="13" rx="4"></rect><text x="5" y="9.5">${text}</text></g>`;
     })}`;
   }
 
