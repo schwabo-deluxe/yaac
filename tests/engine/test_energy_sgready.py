@@ -532,5 +532,5 @@ def test_new_evcc_presets_are_valid_and_documented() -> None:
 def test_building_presets_floor_lag_is_wet_screed() -> None:
     presets = cfg_schemas.SCHEMAS["building"].presets
     for name in ("house_5kw", "house_7kw", "house_10kw"):
-        assert presets[name]["tau_floor_h"] == 3.5, name
+        assert presets[name]["tau_floor_h"] == 1.5, name
     assert presets["house_14kw"]["tau_floor_h"] == 0.0  # radiators

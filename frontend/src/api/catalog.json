@@ -2135,19 +2135,19 @@
       "tau_h": 200.0,
       "k_h": 31.0,
       "q_nom_w": 4500.0,
-      "tau_floor_h": 3.5
+      "tau_floor_h": 1.5
      },
      "house_7kw": {
       "tau_h": 150.0,
       "k_h": 31.0,
       "q_nom_w": 6300.0,
-      "tau_floor_h": 3.5
+      "tau_floor_h": 1.5
      },
      "house_10kw": {
       "tau_h": 110.0,
       "k_h": 31.0,
       "q_nom_w": 9000.0,
-      "tau_floor_h": 3.5
+      "tau_floor_h": 1.5
      },
      "house_14kw": {
       "tau_h": 80.0,
@@ -2181,7 +2181,7 @@
       "q_nom_w": "Nominal heat output the model is scaled to (W)",
       "k_s": "Temperature rise per W/m² irradiance (K)",
       "k_0": "Temperature rise from internal gains and neighbours (K)",
-      "tau_floor_h": "Lag of the floor heating (h); 0 = none; typical wet screed 3–6 h, thin / dry systems ~1 h",
+      "tau_floor_h": "Lag of the floor heating (h); 0 = none; surface time constant of 50–60 mm wet screed about 1–1.5 h (Ning / Schiavon / Bauman 2015), up to 3.5 h for thick screed, wide pipe spacing or carpet; use 1–3.5 h (the house presets use 1.5 h, older stored values above 3.5 h still load unchanged)",
       "fit_date": "Date of the fit (information)",
       "fit_rmse": "Error of the fit (K, information)"
      }
@@ -2212,7 +2212,7 @@
        "q_nom_w": "Nennwärmeleistung, auf die das Modell bezogen ist (W)",
        "k_s": "Temperaturanstieg je W/m² Einstrahlung (K)",
        "k_0": "Temperaturanstieg durch innere Gewinne und Nachbarn (K)",
-       "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine; typisch Nassestrich 3–6 h, dünne / Trockensysteme ~1 h",
+       "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine; Oberflächen-Zeitkonstante von 50–60 mm Nassestrich etwa 1–1,5 h (Ning / Schiavon / Bauman 2015), bis 3,5 h bei dickem Estrich, großem Rohrabstand oder Teppich; 1–3,5 h verwenden (die Haus-Vorlagen nehmen 1,5 h, ältere gespeicherte Werte über 3,5 h werden unverändert geladen)",
        "fit_date": "Datum des Fits (Information)",
        "fit_rmse": "Fehler des Fits (K, Information)"
       }
@@ -2341,6 +2341,15 @@
       "unit": "W",
       "min": 0,
       "max": 15000
+     },
+     "lock_catchup": {
+      "default": "integrate",
+      "group": "sg",
+      "options": [
+       "integrate",
+       "reset",
+       "aux_after_lock"
+      ]
      },
      "min_run_min": {
       "default": 10.0,
@@ -2515,6 +2524,7 @@
       "boost_dhw_k": "Boost raises the tank setpoint by (K)",
       "force_dhw_k": "Force raises the tank setpoint by (K)",
       "force_heater_w": "Electric heater in force (W); 0 = none",
+      "lock_catchup": "Planner model after a lock (SG state 1): integrate = the compressor catches up the deficit within its capacity (default); reset = no catch-up, the first slot after the lock only holds the room temperature reached (the heater stays blocked); aux_after_lock = the electric heater (force_heater_w, COP 1) helps the compressor in the first slot after the lock",
       "min_run_min": "Minimum run time of the compressor (min)",
       "min_off_min": "Minimum off time of the compressor (min)",
       "dhw_l": "Tank volume (l); 0 = no tank",
@@ -2568,6 +2578,7 @@
        "boost_dhw_k": "Anhebung erhöht den Speicher-Sollwert um (K)",
        "force_dhw_k": "Zwang erhöht den Speicher-Sollwert um (K)",
        "force_heater_w": "Heizstab bei Zwang (W); 0 = keiner",
+       "lock_catchup": "Planermodell nach einer Sperre (SG-Zustand 1): integrate = der Verdichter holt das Defizit im Rahmen seiner Leistung nach (Standard); reset = kein Nachholen, der erste Schritt nach der Sperre hält nur die erreichte Raumtemperatur (der Heizstab bleibt gesperrt); aux_after_lock = der Heizstab (force_heater_w, COP 1) hilft dem Verdichter im ersten Schritt nach der Sperre",
        "min_run_min": "Mindestlaufzeit des Verdichters (min)",
        "min_off_min": "Mindeststillstand des Verdichters (min)",
        "dhw_l": "Speichervolumen (l); 0 = kein Speicher",

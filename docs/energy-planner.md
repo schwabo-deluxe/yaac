@@ -246,6 +246,21 @@ economic lock from normal is immediate), `lock_max_min`, `lock_pause_min` and th
 from `lock_left_min` that restarts at stage `day_k`. FORCE only with `use_force` and a price ≤
 `force_below_ct`.
 
+**After a lock: `heat_pump.lock_catchup`.** A locked slot delivers no heat, so the room cools;
+what the first slot after the lock does about that is a setting of the heat pump:
+`integrate` (default) = the compressor catches up within its capacity, which is what the model
+did before the setting existed (the default therefore reproduces every earlier result);
+`reset` = no catch-up, the first slot after the lock only holds the room temperature reached
+(the electric heater stays blocked); `aux_after_lock` = the electric heater (`force_heater_w`,
+COP 1) helps the compressor in that slot (without `force_heater_w` it equals `integrate`).
+The setting changes the planner model only; `HP_SIM` keeps its own plant model. Only the first
+slot after a lock is affected, later slots follow the set point again.
+
+**Floor lag.** `tau_floor_h` is the time constant of the screed. The surface of 50-60 mm wet
+screed responds in about 1-1.5 h (Ning / Schiavon / Bauman 2015); thick screed, wide pipe
+spacing or carpet reach 3.5 h. The house presets use 1.5 h (were 3.5 h); an explicitly stored
+value is never changed or clamped.
+
 **Result:** if the plan saves less than `min_saving_ct` against all-normal, the result is
 all-normal with `why = "no_gain"`; an invalid ledger gives `why = "no_data"`.
 

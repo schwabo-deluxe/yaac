@@ -10,6 +10,11 @@
 - Built-in snippet "Blind automation (BLINDS block)" (`blind_auto_blinds`): the same room as `blind_auto` with `PACK` env, facade, `CFG` -> `BLINDS` -> `UNPACK`, plus `CONFIRM_JOG` for the wall-switch gesture and the button (EN/DE).
 ### Added
 - Grid rules in the energy planners: new settings kind `grid` ("Grid connection": controllable devices for the §14a minimum power, PV size, commissioning date, iMSys, zero-feed-in override; engine `grid_rules`, built on `p14a` and `feedin`) and new inputs `GRID` and `SPOT_SERIES` on `THERMAL_PLAN`, `BATTERY_STRATEGY` and `EV_PLAN`. While `LIMIT` is on the cap is never below the §14a minimum power; the 60 % export limit of new PV and the zero feed-in at negative spot prices (EEG §9, §51) go into the ledger. `PRICES` gets the output `SPOT_SERIES` (market price series). Nothing set = behaviour unchanged. Texts English/German.
+### Added
+- Heat pump setting `lock_catchup` (`integrate` / `reset` / `aux_after_lock`) for the planner model: what the first slot after a lock does with the deficit of the lock. Default `integrate` is the behaviour the slot model always had (the compressor catches up within its capacity), so existing plans give the same results; `reset` holds the room temperature reached (no catch-up), `aux_after_lock` lets the electric heater (`force_heater_w`, COP 1) help. Texts EN/DE, `docs/energy-planner.md`.
+
+### Changed
+- Building presets `house_5kw` / `house_7kw` / `house_10kw`: floor lag `tau_floor_h` 1.5 h (was 3.5 h; the surface time constant of 50-60 mm wet screed is 1-1.5 h, Ning / Schiavon / Bauman 2015, up to 3.5 h for thick screed, wide pipe spacing or carpet). Field text EN/DE updated. Stored values are not changed or clamped, so older plans load as before.
 
 ## [0.22.0] – 2026-12-04
 

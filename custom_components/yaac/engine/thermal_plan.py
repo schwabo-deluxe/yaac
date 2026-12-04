@@ -267,7 +267,7 @@ def simulate(p: Problem, actions: Sequence[int]) -> Plan:
     cost = 0.0
     plan = Plan([], [], [], [], 0.0, 0.0)
     for k, (a, d) in enumerate(zip(actions, _drives(p), strict=True)):
-        r = th.prepare_slot(p.model, a, d).run(t_b, u_f, t_w)
+        r = th.prepare_slot(p.model, a, d, mode == LOCK).run(t_b, u_f, t_w)
         t_b, u_f, t_w, e = r[0], r[1], r[2], r[3]
         money = _money(p.led, k, e, d.dt_h, a in (BOOST, FORCE))
         plan.money += money
@@ -333,6 +333,12 @@ def _search(p: Problem) -> tuple[_Cand | None, int]:
         dt_s = dt_h * 3600.0
         acts = _allowed_actions(p, k)
         slots_k = {a: th.prepare_slot(p.model, a, d) for a in acts}
+        # the slot after a lock differs only when the heat pump setting says so
+        slots_rel = (
+            {a: th.prepare_slot(p.model, a, d, True) for a in acts if a != LOCK}
+            if p.model.hp.lock_catchup != "integrate" and LOCK in {c.a for c in layer}
+            else slots_k
+        )
         best: dict[tuple[int, int, int, int], _Cand] = {}
         for c in layer:
             mode = c.a
@@ -357,7 +363,9 @@ def _search(p: Problem) -> tuple[_Cand | None, int]:
                         or day_used + dt_s > day_max + 1e-6
                     ):
                         continue
-                res = slots_k[a].run(c.t_b, c.u_f, c.t_w)
+                res = (slots_rel if mode == LOCK and a != LOCK else slots_k)[a].run(
+                    c.t_b, c.u_f, c.t_w
+                )
                 calls += 1
                 tb1, tw1, e = res[0], res[2], res[3]
                 money = _money(led, k, e, dt_h, a in (BOOST, FORCE))

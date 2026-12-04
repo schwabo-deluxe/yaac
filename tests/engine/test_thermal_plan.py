@@ -326,3 +326,40 @@ def test_only_supported_states_are_planned() -> None:
         problem(price_series(price), model=model, settings=s, rules=rules, ext_lock_n=4)
     )
     assert plan.actions[:4] == [NORMAL] * 4
+
+
+# --- lock_catchup -----------------------------------------------------------------------------
+
+
+def _after_lock(mode: str, heater_w: float = 0.0) -> tuple[float, float]:
+    """Money (ct) and energy (Wh) of a 2 h lock followed by normal (-5 C outside)."""
+    hp = th.heat_pump_from({"lock_catchup": mode, "force_heater_w": heater_w})
+    p = problem(price_series(lambda t: 30.0), model=th.Model(th.Building(100.0, 40.0), hp))
+    n = len(p.led.stages)
+    p = tp.Problem(p.led, p.model, (-5.0,) * n, p.sun, p.t_set, p.draw_wh, (21.0, 0.0, 48.0))
+    plan = tp.simulate(p, [LOCK] * 8 + [NORMAL] * (n - 8))
+    wh = sum(w * p.led.stages.hours(k) for k, w in enumerate(plan.p_w[:16]))
+    return plan.money, wh
+
+
+def test_lock_catchup_default_is_integrate_and_unchanged() -> None:
+    assert th.HeatPump().lock_catchup == "integrate"
+    assert th.heat_pump_from({}).lock_catchup == "integrate"
+    assert th.heat_pump_from({"lock_catchup": "bogus"}).lock_catchup == "integrate"
+    d = th.Drive(0.25, -5.0)
+    m = th.Model(th.Building(100.0, 40.0), th.HeatPump())
+    a = th.slot_step(m, 20.0, 0.5, 48.0, NORMAL, d)
+    assert a == th.slot_step(m, 20.0, 0.5, 48.0, NORMAL, d, True)  # integrate = before
+    assert a == th.prepare_slot(m, NORMAL, d).step(20.0, 0.5, 48.0)
+
+
+def test_lock_catchup_modes_change_energy_after_a_two_hour_lock() -> None:
+    integ = _after_lock("integrate")
+    reset = _after_lock("reset")
+    aux0 = _after_lock("aux_after_lock")
+    aux = _after_lock("aux_after_lock", 6000.0)
+    assert reset[1] < integ[1]  # no catch-up: less energy right after the lock
+    assert reset[0] < integ[0]
+    assert aux0 == integ  # without a heater nothing to add
+    assert aux[1] >= integ[1]  # heater at COP 1 on top of the compressor
+    assert aux[0] >= integ[0]
