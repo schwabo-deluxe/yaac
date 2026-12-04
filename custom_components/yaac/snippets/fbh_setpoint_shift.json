@@ -6,11 +6,11 @@
       "name": "Fußbodenheizung: Sollwertverschiebung (PID → PWM)",
       "desc": "Ein PID berechnet den Heizbedarf 0–100 %, PWM macht daraus Ein/Aus-Phasen eines 20-min-Zyklus; das Thermostat bekommt in der Ein-Phase Sollwert + 2 K, in der Aus-Phase Sollwert − 2 K. Fällt Home Assistant aus, regelt das Thermostat selbst weiter, höchstens 2 K neben dem Ziel",
       "comments": {
-        "note": "Funktion: Für Wandthermostate mit eingebautem Zweipunktregler (z. B. Sonoff TP-WGZBA), die nur einen Sollwert annehmen. Der PID regelt die Raumtemperatur auf den Sollwert und gibt 0–100 % aus; PWM schaltet Q für diesen Anteil jedes 20-min-Zyklus ein (Pulse unter 2 min werden nicht abgeschnitten: die fehlende Energie kommt in den nächsten Zyklen dazu). Q an → das Thermostat bekommt Sollwert + 2 K und heizt, Q aus → Sollwert − 2 K und es schließt. Fällt Home Assistant aus, bleibt der letzte Wert stehen und das Thermostat regelt selbst weiter, höchstens 2 K neben dem Ziel. Den Versatz (hi/lo) so wählen, dass das Thermostat sicher schaltet; PID-Werte an den Raum anpassen (FBH ist träge: KP 30 %/K, TI 2 h).\nVerdrahten: temp = Raumtemperatur (sensor.*, z. B. die aktuelle Temperatur des Thermostats), sp = Ziel-Sollwert (input_number.* oder ein Zeitplan, NICHT der Sollwert desselben Thermostats), out = climate.* des Thermostats.",
+        "note": "Funktion: Für Wandthermostate mit eingebautem Zweipunktregler (z. B. Sonoff TP-WGZBA), die nur einen Sollwert annehmen. Der PID regelt die Raumtemperatur auf den Sollwert und gibt 0–100 % aus; PWM schaltet Q für diesen Anteil jedes 20-min-Zyklus ein (Pulse unter 3 min werden nicht abgeschnitten: die fehlende Energie kommt in den nächsten Zyklen dazu). Q an → das Thermostat bekommt Sollwert + 2 K und heizt, Q aus → Sollwert − 2 K und es schließt. Fällt Home Assistant aus, bleibt der letzte Wert stehen und das Thermostat regelt selbst weiter, höchstens 2 K neben dem Ziel. Den Versatz (hi/lo) so wählen, dass das Thermostat sicher schaltet; PID-Werte an den Raum anpassen (FBH ist träge: KP 30 %/K, TI 2 h). PWM TRACK geht über eine verzögerte Leitung an PID TRACK (Anti-Windup durch Rückrechnung), OUT_MAX 90 %.\nVerdrahten: temp = Raumtemperatur (sensor.*, z. B. die aktuelle Temperatur des Thermostats), sp = Ziel-Sollwert (input_number.* oder ein Zeitplan, NICHT der Sollwert desselben Thermostats), out = climate.* des Thermostats.",
         "temp": "Raumtemperatur (sensor.* oder climate.*, Attribut current_temperature)",
         "sp": "Ziel-Sollwert (input_number.*), nicht der Sollwert des Thermostats",
-        "pid": "Heizbedarf 0–100 % (FBH: KP 30 %/K, TI 2 h)",
-        "pwm": "20-min-Zyklus, mindestens 2 min an / aus",
+        "pid": "Heizbedarf 0–90 % (FBH: KP 30 %/K, TI 2 h; TRACK: Anti-Windup durch Rückrechnung)",
+        "pwm": "20-min-Zyklus, mindestens 3 min an / aus (Standard), fehlende Energie wird übertragen",
         "k": "Q als 0/1 für die Auswahl",
         "hi": "Ein-Phase: Sollwert + 2 K",
         "lo": "Aus-Phase: Sollwert − 2 K",
@@ -28,7 +28,7 @@
       "params": {
         "width": 800
       },
-      "comment": "How it works: for wall thermostats with a built-in on/off controller (e.g. Sonoff TP-WGZBA) that only take a setpoint. The PID controls the room temperature to the setpoint and outputs 0–100 %; PWM switches Q on for that share of every 20 min cycle (pulses under 2 min are not cut: the missing energy is added in the next cycles). Q on → the thermostat gets setpoint + 2 K and heats, Q off → setpoint − 2 K and it closes. If Home Assistant stops, the last value stays and the thermostat keeps regulating on its own, at most 2 K off the target. Pick the offset (hi/lo) so the thermostat switches reliably; tune the PID to the room (floor heating is slow: KP 30 %/K, TI 2 h).\nWire: temp = room temperature (sensor.*, e.g. the thermostat's current temperature), sp = target setpoint (input_number.* or a schedule, NOT the setpoint of the same thermostat), out = the thermostat's climate.*."
+      "comment": "How it works: for wall thermostats with a built-in on/off controller (e.g. Sonoff TP-WGZBA) that only take a setpoint. The PID controls the room temperature to the setpoint and outputs 0–100 %; PWM switches Q on for that share of every 20 min cycle (pulses under 3 min are not cut: the missing energy is added in the next cycles). Q on → the thermostat gets setpoint + 2 K and heats, Q off → setpoint − 2 K and it closes. If Home Assistant stops, the last value stays and the thermostat keeps regulating on its own, at most 2 K off the target. Pick the offset (hi/lo) so the thermostat switches reliably; tune the PID to the room (floor heating is slow: KP 30 %/K, TI 2 h). PWM TRACK feeds PID TRACK over a delayed wire (anti-windup by back-calculation), OUT_MAX 90 %.\nWire: temp = room temperature (sensor.*, e.g. the thermostat's current temperature), sp = target setpoint (input_number.* or a schedule, NOT the setpoint of the same thermostat), out = the thermostat's climate.*."
     },
     {
       "id": "sp",
@@ -58,9 +58,10 @@
       "params": {
         "KP": 30,
         "TI": 7200,
-        "cycle_s": 60
+        "cycle_s": 60,
+        "OUT_MAX": 90
       },
-      "comment": "Heating demand 0–100 % (floor heating: KP 30 %/K, TI 2 h)"
+      "comment": "Heating demand 0–90 % (floor heating: KP 30 %/K, TI 2 h; TRACK back-calculation anti-windup)"
     },
     {
       "id": "pwm",
@@ -68,11 +69,9 @@
       "x": 480,
       "y": 0,
       "params": {
-        "CYCLE": 1200,
-        "MIN_ON": 120,
-        "MIN_OFF": 120
+        "CYCLE": 1200
       },
-      "comment": "20 min cycle, at least 2 min on / off"
+      "comment": "20 min cycle, at least 3 min on / off (default), missing energy carried over"
     },
     {
       "id": "k",
@@ -221,6 +220,17 @@
         "out",
         "IN"
       ]
+    },
+    {
+      "from": [
+        "pwm",
+        "TRACK"
+      ],
+      "to": [
+        "pid",
+        "TRACK"
+      ],
+      "delay": true
     }
   ]
 }

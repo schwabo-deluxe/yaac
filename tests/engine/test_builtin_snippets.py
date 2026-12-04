@@ -138,7 +138,9 @@ def test_fbh_setpoint_shift() -> None:
     assert rt.get_output("pwm", "DUTY") > 15.0
     rt.set_input("temp", 22.0)  # too warm: demand 0, the started pulse lasts MIN_ON
     assert rt.get_output("sel") == 23.0
-    clock.advance(120)
+    clock.advance(170)
+    assert rt.get_output("sel") == 23.0
+    clock.advance(20)
     assert rt.get_output("sel") == 19.0
     clock.advance(3 * 1200)
     assert rt.get_output("sel") == 19.0
