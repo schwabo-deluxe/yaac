@@ -16,7 +16,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ask_auto": "Shading would be possible now. Switch the automatic back on?",
         "wind": "Gusts up to {gust} km/h expected, the blinds move up.",
         "wind_fail": "No wind data for {min} min, the blinds move up.",
-        "wind_hand": "Wind guard: a blind was moved by hand, it goes up again.",
+        "wind_hand": (
+            "Wind guard: a blind was moved by hand, it stays there "
+            "(a manual position is not protected from wind)."
+        ),
         "why_windy": "Wind guard: gusts {gust} km/h (limit {limit}), up",
         "why_nodata": "Wind guard: no wind data for {min} min, up",
         "why_door": "Door: up",
@@ -28,7 +31,7 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "why_hold_closed": (
             "Held closed by the active profile (setting hold_closed): down, slats closed, "
-            "no shading, the wind guard still wins"
+            "no shading position (a manual position, the wind guard and the privacy hold win)"
         ),
         "why_profile": "[{profile}] {why}",
         "why_windy_hold": (
@@ -46,7 +49,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "Closed (input close): until everybody has left, a manual move, auto "
             "or the next switch point"
         ),
-        "why_wind_hand": "Wind guard: moved by hand, up again",
+        "why_wind_hand": "Wind: manual position kept (not driven up by the wind guard)",
         "why_night": (
             "Released at night: stays where it is, no automatic up move (until auto by day, "
             "the next switch point by day or everybody has left)"
@@ -73,7 +76,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "wind": "Böen bis {gust} km/h erwartet, die Jalousien fahren hoch.",
         "wind_fail": "Seit {min} min keine Winddaten, die Jalousien fahren hoch.",
         "wind_hand": (
-            "Windwächter: eine Jalousie wurde von Hand heruntergefahren, sie fährt wieder hoch."
+            "Windwächter: eine Jalousie wurde von Hand verstellt, sie bleibt dort "
+            "(eine Handposition ist nicht vor Wind geschützt)."
         ),
         "why_windy": "Windwächter: Böen {gust} km/h (Grenze {limit}), hoch",
         "why_nodata": "Windwächter: seit {min} min keine Winddaten, hoch",
@@ -89,7 +93,8 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "why_hold_closed": (
             "Vom aktiven Profil geschlossen gehalten (Einstellung hold_closed): unten, Lamellen "
-            "zu, keine Beschattung, der Windwächter gewinnt weiterhin"
+            "zu, keine Beschattungsposition (Handposition, Windwächter und "
+            "Privatsphäre-Halt gewinnen)"
         ),
         "why_profile": "[{profile}] {why}",
         "why_windy_hold": (
@@ -108,7 +113,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "Geschlossen (Heimkehr im Dunkeln / Abendfrage): bis alle weg sind, Handfahrt, "
             "Taster oder nächster Schaltpunkt"
         ),
-        "why_wind_hand": "Windwächter: von Hand verstellt, wieder hoch",
+        "why_wind_hand": "Wind: Handposition bleibt (der Windwächter fährt nicht hoch)",
         "why_night": (
             "Nachts freigegeben: bleibt stehen, fährt nicht automatisch hoch (bis zur "
             "Morgenfrage, auto bei Tag, dem nächsten Schaltpunkt bei Tag oder alle weg sind)"

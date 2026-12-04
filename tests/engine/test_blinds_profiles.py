@@ -25,8 +25,9 @@ PROFILES = [
 class Rig:
     def __init__(self, clock: FakeClock, **params: Any) -> None:
         self.clock = clock
-        self.blk: Blinds = blinds(clock, blinds=ONE, **{"profiles": PROFILES, **params})
+        self.blk: Blinds = blinds(clock, **{"blinds": ONE, "profiles": PROFILES, **params})
         self.pos = 100.0
+        self.last_cmd: float | None = None
         self.out: dict[str, Any] = {}
         self.ends = 0
 
@@ -34,13 +35,15 @@ class Rig:
         self.clock.advance(dt)
         prof = {k: kw.pop(k) for k in ("profile", "profile_set", "profile_off") if k in kw}
         auto = kw.pop("auto", False)
+        prof.update({k: kw.pop(k) for k in ("close", "privacy", "now") if k in kw})
+        prof.setdefault("privacy", False)
         e = env(**{"pos_a": self.pos, **kw})
         for k in ("pos_links", "pos_rechts"):
             e.pop(k, None)
         self.out = run(self.blk, env=e, facade=FACADE, cfg=CFG, auto=auto, **prof)
         st = self.out["status"]
-        if st["pos_a"] is not None:
-            self.pos = st["pos_a"]
+        if st["pos_a"] is not None and st["pos_a"] != self.last_cmd:
+            self.pos = self.last_cmd = st["pos_a"]  # the cover follows a new command only
         self.ends += bool(self.out["profile_end"])
         return st
 
@@ -86,18 +89,19 @@ def test_profile_change_takes_effect_at_once_and_sends_again(berlin: None) -> No
 def test_cinema_holds_closed_over_sunset_and_the_end_brings_it_back(berlin: None) -> None:  # noqa: F811
     r = rig(berlin)
     st = r.run(120, profile_set=2, **COOL)
-    assert st["profile"] == 2 and st["profile_manual"] is True and st["privacy_hand"] is True
+    assert st["profile"] == 2 and st["profile_manual"] is True and st["cinema"] is True
+    assert st["privacy_hand"] is False
     assert r.pos == 0.0 and st["why_a"] == "[cinema] " + texts_for("en")["why_hold_closed"]
     assert st["tilt_a"] in (0.0, 0.4) and st["shade"] is False
     # sunset, night, sun back in the morning: still down and closed
     st = r.run(2 * 3600, profile_set=2, elev=-20.0, az=300.0, **COOL)
-    assert r.pos == 0.0 and st["privacy_hand"] is True and st["profile"] == 2
+    assert r.pos == 0.0 and st["cinema"] is True and st["profile"] == 2
     st = r.run(3600 // 2, profile_set=2, elev=30.0, az=216.0, t_max=30.0, t_room=30.0)
-    assert r.pos == 0.0 and st["shade"] is False and st["privacy_hand"] is True
+    assert r.pos == 0.0 and st["shade"] is False and st["cinema"] is True
     # auto ends it: the pulse, the base profile, the blind goes back to the automation
     st = r.step(30, profile_set=2, auto=True, **COOL)
     assert st["profile"] == 0 and st["profile_end"] is True and r.out["profile_end"] is True
-    assert st["privacy_hand"] is False
+    assert st["cinema"] is False
     st = r.step(30, profile_set=2, **COOL)  # the selector is still on 2: no restart, no pulse
     assert st["profile"] == 0 and st["profile_end"] is False
     r.run(120, profile_set=-1, **COOL)
@@ -202,3 +206,143 @@ def test_profile_validation() -> None:
     assert any("at most" in p for p in profile_problems([{"name": str(i)} for i in range(9)]))
     assert Blinds.check_params({"profiles": [{"name": "x", "set": {"bad": 1}}]})
     assert Blinds.check_params({"profiles": PROFILES}) == []
+
+
+# --- the layers: hand > wind > privacy (hold, close) > cinema > shading > night ----------------
+
+
+def near(a: float, b: float) -> bool:
+    return abs(a - b) < 0.5  # a repeated command is sent 0.4 off (the output sends again)
+
+
+SHADE40 = [{"name": "a", "window": 1, "override": {"pos_shade": 40}}]
+HOT = {"t_max": 30.0, "t_room": 30.0}
+PROF30 = [
+    {"name": "away", "set": {"t_on_min": 0}},
+    {"name": "cinema", "max_h": 4, "set": {"hold_closed": True, "hold_pos": 30}},
+]
+
+
+def test_cinema_end_returns_to_the_shading_at_once_not_up(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, blinds=SHADE40)
+    r.run(1800, **HOT)
+    st = r.run(60, **HOT)
+    assert st["shade"] is True and near(r.pos, 40.0)
+    st = r.run(120, profile_set=2, **HOT)  # TV on: cinema (down, hold_pos 0)
+    assert st["cinema"] is True and near(r.pos, 0.0)
+    seen = []
+    for off in (True, False, False):  # TV off: profile_off edge
+        st = r.step(30, profile_set=2, profile_off=off, **HOT)
+        seen.append(r.pos)
+    assert st["profile"] == 0 and st["cinema"] is False and st["shade"] is True
+    assert all(near(p, 40.0) for p in seen) and near(r.pos, 40.0)  # shading position, never up
+    assert r.out["status"]["why_a"].startswith("Shading")
+
+
+def test_cinema_end_keeps_the_shade_now_latch(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, blinds=SHADE40)
+    r.step(30, now=True, **COOL)  # "shade now" with thresholds that are not met
+    st = r.run(120, **COOL)
+    assert st["now"] is True and st["shade"] is True and near(r.pos, 40.0)
+    st = r.run(120, profile_set=2, **COOL)
+    assert st["cinema"] is True and st["now"] is True and near(r.pos, 0.0)  # the latch lives on
+    st = r.step(30, profile_set=2, profile_off=True, **COOL)
+    assert st["now"] is True and st["shade"] is True and near(r.pos, 40.0)
+
+
+def test_shading_logic_runs_behind_cinema(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, blinds=SHADE40)
+    r.run(120, profile_set=2, **COOL)  # cinema while it is cool
+    assert near(r.pos, 0.0)
+    st = r.run(1800, profile_set=2, **HOT)  # the shading starts behind it (t_on_min)
+    assert st["cinema"] is True and near(r.pos, 0.0) and r.blk.states["a"]["shade"] is True
+    st = r.step(30, profile_set=2, profile_off=True, **HOT)
+    assert st["shade"] is True and near(r.pos, 40.0)
+
+
+def test_auto_keeps_a_running_shading(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, blinds=SHADE40)
+    r.run(1800, **HOT)
+    assert near(r.pos, 40.0)
+    st = r.step(30, auto=True, **HOT)
+    assert st["shade"] is True and near(r.pos, 40.0)
+    r.run(120, profile_set=2, **HOT)
+    assert near(r.pos, 0.0)
+    st = r.step(30, profile_set=2, auto=True, **HOT)  # auto also ends the override
+    assert st["profile"] == 0 and st["shade"] is True and near(r.pos, 40.0)
+
+
+def test_privacy_hand_and_cinema_privacy_wins_and_stays(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, profiles=PROF30)
+    r.step(1.0, **COOL)
+    st = r.step(1.0, privacy=True, **COOL)
+    r.run(120, privacy=True, **COOL)
+    assert near(r.pos, 0.0) and r.out["status"]["privacy_hand"] is True
+    st = r.run(120, privacy=True, profile_set=2, **COOL)  # cinema on top: privacy still wins
+    assert st["cinema"] is True and st["privacy_hand"] is True and near(r.pos, 0.0)
+    assert st["why_a"].endswith(texts_for("en")["why_privacy_hand"])
+    st = r.step(30, privacy=True, profile_set=2, profile_off=True, **COOL)
+    assert st["cinema"] is False and st["privacy_hand"] is True and near(r.pos, 0.0)
+    st = r.run(120, privacy=True, **COOL)
+    assert st["privacy_hand"] is True and near(r.pos, 0.0)
+    st = r.step(30, privacy=True, auto=True, **COOL)  # auto is the end of the hold
+    assert st["privacy_hand"] is False and near(r.pos, 100.0)
+
+
+def test_evening_close_beats_cinema_and_stays_after_it(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, profiles=PROF30)
+    r.step(30, close=False, **COOL)
+    st = r.step(30, close=True, **COOL)
+    r.run(120, close=True, **COOL)
+    assert near(r.pos, 0.0) and r.blk.states["a"]["closed"] is True
+    st = r.run(120, close=True, profile_set=2, **COOL)  # hold_pos 30 would be higher
+    assert st["cinema"] is True and near(r.pos, 0.0)
+    assert st["why_a"].endswith(texts_for("en")["why_closed"])
+    st = r.step(30, close=True, profile_set=2, profile_off=True, **COOL)
+    assert st["cinema"] is False and near(r.pos, 0.0) and r.blk.states["a"]["closed"] is True
+
+
+def test_cinema_with_a_manual_move_hand_wins_then_cinema_again(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, profiles=PROF30)
+    r.run(120, profile_set=2, **COOL)
+    assert near(r.pos, 30.0)
+    r.pos = 75.0  # moved by hand
+    st = r.run(180, profile_set=2, **COOL)
+    assert st["hand"] is True and st["cinema"] is True and st["pos_a"] is None and near(r.pos, 75.0)
+    st = r.run(3700, profile_set=2, **COOL)  # the hand position is released
+    assert st["hand"] is False and near(r.pos, 30.0) and st["cinema"] is True
+
+
+def test_wind_during_cinema_and_after_it_cinema_again(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, profiles=PROF30, privacy_wind_delay_min=0.0)
+    r.run(120, profile_set=2, **COOL)
+    st = r.run(300, dt=10.0, profile_set=2, gust=60.0, **COOL)
+    assert st["wind"] is True and near(r.pos, 100.0)
+    st = r.run(3600, profile_set=2, gust=0.0, **COOL)
+    assert st["wind"] is False and near(r.pos, 30.0) and st["cinema"] is True
+
+
+def test_manual_position_ranks_above_the_wind_guard(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin)
+    r.run(120, gust=50.0, **COOL)  # wind: up
+    assert r.out["status"]["wind"] is True and near(r.pos, 100.0)
+    r.pos = 40.0  # moved by hand in the wind
+    st = r.run(180, gust=50.0, **COOL)
+    assert st["wind"] is True and st["hand"] is True and st["pos_a"] is None and near(r.pos, 40.0)
+    assert st["why_a"] == texts_for("en")["why_wind_hand"]
+    assert r.out["push"]["message"] == texts_for("en")["wind_hand"]
+    st = r.step(30, gust=50.0, auto=True, **COOL)  # the hand position ends: wind applies at once
+    assert st["hand"] is False and st["wind"] is True and near(r.pos, 100.0)
+
+
+def test_hand_before_the_wind_is_kept_and_wind_applies_after_the_release(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin)
+    r.pos = 60.0
+    st = r.run(180, **COOL)
+    assert st["hand"] is True
+    st = r.run(300, gust=50.0, **COOL)
+    assert st["wind"] is True and st["hand"] is True and near(r.pos, 60.0)
+    st = r.run(3700, gust=50.0, **COOL)  # released by the timer: the wind guard drives it up
+    assert st["hand"] is False and st["wind"] is True and near(r.pos, 100.0)
+    st = r.run(3600, gust=0.0, **COOL)
+    assert st["wind"] is False and near(r.pos, 100.0)

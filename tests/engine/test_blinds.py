@@ -84,10 +84,14 @@ def sun(hour: float) -> tuple[float, float]:
     return elev, 105.0 + 150.0 * (hour - 7.5) / 9.0
 
 
-def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60) -> int:
+def scenario(
+    seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60, windy: bool = False
+) -> int:
     """Drive the template and BLINDS with the same random day and compare every output at
     every step; returns the number of steps with a position command (a sanity check that
-    something happened)."""
+    something happened). A manual position ranks above the wind guard now (the template drives
+    it up again): ``windy`` runs with gusts but without manual moves, otherwise with manual moves
+    but calm."""
     rnd = random.Random(seed)
     clock = FakeClock(at(*start, 6, 0))
     ref, blk = (
@@ -109,7 +113,7 @@ def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60)
         if step % 120 == 0:
             sensors["sun"] = rnd.choice([100.0, 300.0, 700.0, 900.0])
             sensors["t_max"] = rnd.choice([12.0, 18.0, 24.0, 28.0])
-            sensors["gust"] = rnd.choice([5.0, 20.0, 45.0, 70.0])
+            sensors["gust"] = rnd.choice([5.0, 20.0, 45.0, 70.0] if windy else [5.0, 20.0])
             heating = rnd.choice([0.0, 0.0, 1.0])
         if rnd.random() < 0.01:
             presence = not presence
@@ -117,7 +121,7 @@ def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60)
             home = not home
         door = rnd.random() < 0.02
         auto, close, ct = (rnd.random() < 0.004 for _ in range(3))
-        if rnd.random() < 0.004:  # moved by hand
+        if rnd.random() < 0.004 and not windy:  # moved by hand
             pos = float(rnd.choice([0, 30, 60, 100]))
         env = {
             "elev": elev, "az": az, "t_max": sensors["t_max"], "sun": sensors["sun"],
@@ -163,6 +167,7 @@ def test_equivalent_to_the_blind_template(
     berlin: None,  # noqa: F811
 ) -> None:
     assert scenario(seed, start) > 3
+    assert scenario(seed, start, windy=True) > 3
 
 
 def test_equivalent_with_heat_mode_and_wind_failures(berlin: None) -> None:  # noqa: F811
@@ -172,6 +177,7 @@ def test_equivalent_with_heat_mode_and_wind_failures(berlin: None) -> None:  # n
     CFG.update(t_heat_min=20.0, t_wind_fail_min=5.0, auto_on_end=True, sun_light_min=100.0)
     try:
         assert scenario(7, (2027, 4, 15)) > 3
+        assert scenario(7, (2027, 4, 15), windy=True) > 3
     finally:
         CFG.clear()
         CFG.update(old)
@@ -308,7 +314,7 @@ def test_shade_now_switches_the_thresholds_off(berlin: None) -> None:  # noqa: F
 
 
 @pytest.mark.parametrize(
-    "reset", ["auto", "nobody", "nobody_bool", "night", "night_bool", "hand", "shade_end"]
+    "reset", ["nobody", "nobody_bool", "night", "night_bool", "hand", "shade_end"]
 )
 def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
     clock = FakeClock(at(2026, 12, 3, 12, 0))
@@ -341,6 +347,25 @@ def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
             out = run(blk, env=e, facade=FACADE, cfg=CFG)
     out = run(blk, env=e, facade=FACADE, cfg=CFG, **kw)
     assert out["status"]["now"] is False, reset
+
+
+def test_auto_does_not_reset_the_shade_now_latch(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = blinds(clock, blinds=TWO)
+    e = cool_env()
+    run(blk, env=e, facade=FACADE, cfg=CFG)
+    clock.advance(30)
+    run(blk, env=e, facade=FACADE, cfg=CFG, now=True)
+    for _ in range(4):
+        clock.advance(30)
+        out = run(blk, env=e, facade=FACADE, cfg=CFG)
+    assert out["shade"] is True and out["status"]["now"] is True
+    clock.advance(30)
+    out = run(blk, env=e, facade=FACADE, cfg=CFG, auto=True)
+    assert out["status"]["now"] is True and out["shade"] is True  # auto keeps a valid shading
+    clock.advance(30)
+    out = run(blk, env=e, facade=FACADE, cfg=CFG)
+    assert out["shade"] is True and out["status"]["now"] is True
 
 
 def test_set_and_reset_together_reset_wins(berlin: None) -> None:  # noqa: F811

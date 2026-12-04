@@ -351,13 +351,13 @@ class Blinds(Block):
             v = env["dark"]
             dark = bool(v) if num(v) or isinstance(v, bool) else None
 
-        # "shade now": set by now; reset by auto, nobody home, night (here) and by the end of the
+        # "shade now": set by now; reset by nobody home, night (here; not by auto), the end of the
         # shading or a manual move (after the blinds ran); reset wins
         auto = inp.get("auto")
         # (anyone / day arrive as numbers from a Bundle input: 0 = false; null = unknown)
         day = env["day"] if "day" in env else elev >= DEFAULTS["elev_night"]
         anyone = env.get("anyone")
-        reset = auto is True or (anyone is not None and not anyone) or (day is not None and not day)
+        reset = (anyone is not None and not anyone) or (day is not None and not day)
         if reset:
             self.latch = False
         elif inp.get("now") is True:
@@ -428,6 +428,7 @@ class Blinds(Block):
                 "shade",
                 "privacy",
                 "privacy_hand",
+                "cinema",
                 "wind",
                 "hand",
                 "tilted",
@@ -441,10 +442,13 @@ class Blinds(Block):
         outs = [r[1] for r in results]
         shade = any(o["shade"] for o in outs)
         hand = any(o["hand"] for o in outs)
-        if (self.prev_shade and not shade) or (hand and not self.prev_hand):
+        # the latch ends with the end of the shading (the state, not the output: a hold masks it)
+        shade_state = any(o["shade_state"] for o in outs)
+        if (self.prev_shade and not shade_state) or (hand and not self.prev_hand):
             self.latch = False
         privacy = any(o["privacy"] for o in outs)
         privacy_hand = any(o["privacy_hand"] for o in outs)
+        cinema = any(o["cinema"] for o in outs)
         ask_auto = any(o["ask_auto"] for o in outs)
         wind = any(o["wind"] for o in outs)
         tilted = any(o["tilted"] for o in outs)
@@ -456,7 +460,8 @@ class Blinds(Block):
             tilted=tilted,
             privacy_hand=privacy_hand,
             ask_auto=ask_auto,
-            down=privacy or tilted or privacy_hand,
+            cinema=cinema,
+            down=privacy or tilted or privacy_hand or cinema,
             open=any(p is not None and p > OPEN_ABOVE for _, _, p in results),
             dark=dark is not False,
             now=self.latch,
@@ -472,7 +477,7 @@ class Blinds(Block):
             if len({w for _, w in whys}) == 1
             else " | ".join(f"{n}: {w}" for n, w in whys)
         )
-        self.prev_shade, self.prev_hand = shade, hand
+        self.prev_shade, self.prev_hand = shade_state, hand
         self.prev_auto = auto is True
         if wakes:
             self.schedule(max(min(wakes), MIN_WAKE))

@@ -1218,14 +1218,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ist wahr, damit der Plan die Auswahl zurücksetzen kann. `status` hat außerdem profile "
         "(aktiver Index), profile_name, profile_manual; `why` bekommt den Profilnamen "
         "vorangestellt. Die Einstellung `hold_closed` (+ hold_pos, hold_tilt) hält die "
-        "Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino): der "
-        "manuelle Privatsphäre-Halt, vom Profil gesteuert; der Windwächter gewinnt weiterhin "
-        "mit Verzögerung und Warn-Zucken.",
+        "Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino, "
+        "`status` cinema). Schichten, die oberste gewinnt: 1 Handposition (am Behang oder in "
+        "Home Assistant; NICHT vor Wind geschützt: der Windwächter fährt diese Jalousie nicht "
+        "hoch, solange sie gilt, `status` wind bleibt wahr, und er greift sofort, wenn die "
+        "Handposition endet), 2 Windwächter (Tür: hoch wie bisher), 3 manueller "
+        "Privatsphäre-Halt, `close` und die Zustände gekippt / Abend-Privatsphäre, 4 "
+        "Profil-Halt `hold_closed`, 5 automatische Beschattung, 6 Nacht, Privatsphäre durch "
+        "Anwesenheit und der Standard. Die Modi setzen sich nicht gegenseitig zurück: das Ende "
+        "des Profil-Halts (`profile_off`, `max_h`, `profile_set` gelöscht) nimmt nur seine "
+        "Schicht weg, Beschattungs-Latch, Beschattungszustand und manueller Privatsphäre-Halt "
+        "bleiben, die nächste Schicht gilt sofort (Beschattungsposition, nicht hoch); die "
+        "Beschattungslogik (Latch, `t_on_min` / `t_off_min`, Schaltpunkte) läuft hinter jedem "
+        "Halt weiter. `auto` beendet Handposition, manuellen Privatsphäre-Halt, manuelles Profil "
+        "und close, setzt aber eine laufende Beschattung oder den Jetzt-beschatten-Latch nicht "
+        "zurück: gelten die Sonnenbedingungen, wird sofort beschattet.",
         "ports": {
             "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
             "cfg": "Einstellungen der Art blind; unverdrahtet = die Standardwerte",
-            "auto": "Eine steigende Flanke beendet die Handfahrt sofort und fährt auf das Ziel der Automatik",
+            "auto": "Eine steigende Flanke beendet Handfahrt, manuellen Privatsphäre-Halt und manuelles Profil sofort und fährt auf das Ziel der Automatik; eine laufende Beschattung (und der Jetzt-beschatten-Latch) bleibt",
             "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text); beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
             "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
@@ -1235,7 +1247,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; set = Überschreibungen von Jalousie-Einstellungen, max_h = Stunden, bis ein manuelles Profil zurückfällt (0 = unbegrenzt); Index 1..n = Listenreihenfolge, 0 = die Grundeinstellungen",
             "profile": "Eingang: automatische Profilwahl (Index, 0 = Grundeinstellungen, z. B. 1 = abwesend); ungültig = 0. Ausgang: das aktive Profil (Index)",
             "profile_set": "Manuelles Profil (z. B. Kino): ein geänderter Wert >= 0 startet es, es hält bis zu einer steigenden Flanke an auto oder profile_off oder bis max_h; negativ oder unverdrahtet = keins. Diese Auswahl zurücksetzen, wenn profile_end pulst",
-            "profile_off": "Eine steigende Flanke beendet das manuelle Profil wie auto, ohne die übrigen Wirkungen von auto (z. B. Fernseher aus)",
+            "profile_off": "Eine steigende Flanke beendet das manuelle Profil (z. B. Fernseher aus): nur der Profil-Halt geht, Beschattung, manueller Privatsphäre-Halt und close bleiben",
             "lang": "Sprache der Push- und Begründungstexte",
             "title": "Titel der Push-Nachrichten (leer = Blinds / Jalousien)",
             "texts": "Eigene Texte: Schlüssel privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
@@ -1247,7 +1259,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "push": "Push-Nachricht {title, message} (Privatsphäre, Wind); {} zwischen den Nachrichten",
             "shade": "Eine Jalousie beschattet",
             "wind": "Windwächter bei einer Jalousie aktiv",
-            "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet)",
+            "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet; die Handposition steht über dem Windwächter)",
             "why": "Warum die Jalousien tun, was sie tun (Diagnose)",
             "profile_end": "Puls für eine Auswertung, wenn das manuelle Profil durch eine Flanke oder max_h endete (die Auswahl an profile_set zurücksetzen)",
         },
@@ -1716,7 +1728,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
             "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
             "keep_hand_on_shade_end": "Das Ende der Beschattung beendet eine Handbedienung nicht (sie bleibt bis zur Freigabe, Präsenz-Timeout oder auto); aus = das Ende der Beschattung beendet sie und die Jalousie fährt auf das Ziel der Automatik. Der Beginn der Beschattung beendet sie immer",
-            "hold_closed": "Geschlossen halten (für Profile wie Kino): die Jalousie fährt auf hold_pos, die Lamellen auf hold_tilt, und bleibt dort, egal ob Sonne, Tag oder Nacht; die Beschattungslogik ist umgangen. Wie der manuelle Privatsphäre-Halt: nur der Windwächter gewinnt (Zucken, Verzögerung), eine steigende Flanke an auto oder das Ende des Profils gibt frei",
+            "hold_closed": "Geschlossen halten (für Profile wie Kino): die Jalousie fährt auf hold_pos, die Lamellen auf hold_tilt, und bleibt dort, egal ob Sonne, Tag oder Nacht; die Beschattungslogik ist umgangen. Eine Schicht unter Handposition, Windwächter (Zucken, Verzögerung), manuellem Privatsphäre-Halt und close, über der Beschattung; das Ende des Profils oder eine steigende Flanke an auto gibt frei",
             "hold_pos": "Position bei hold_closed (%, 0 = zu)",
             "hold_tilt": "Lamellen bei hold_closed (%, 0 = zu)",
             "elev_night": "Nacht unterhalb einer Sonnenhöhe von (°): nachts fährt das Ende einer Handbedienung, von close oder der Privatsphäre die Jalousie nie hoch, sie bleibt unten bis auto bei Tag oder bis alle weg sind; 0 = Sonnenuntergang, −6 = bürgerliche Dämmerung",
