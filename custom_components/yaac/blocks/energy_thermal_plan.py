@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any, ClassVar
 
 from ..engine import calendar as cal
+from ..engine import grid_rules as gr
 from ..engine import slots as sl
 from ..engine import thermal as th
 from ..engine import thermal_plan as tp
@@ -67,6 +68,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         "BUILDING": "building",
         "HP": "heat_pump",
         "SG": "sg_ready",
+        "GRID": "grid",
     }
     retain = True
 
@@ -78,6 +80,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         "SUN_FC": D,
         "T_SET": R,
         "PRICES": D,
+        "SPOT_SERIES": D,
         "PV": D,
         "LOAD": R,
         "FEED_IN": R,
@@ -92,6 +95,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         "BUILDING": D,
         "HP": D,
         "SG": D,
+        "GRID": D,
         "CFG": D,
     }
     outputs = {
@@ -109,7 +113,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         "WHY": T,
         "VALID": B,
     }
-    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("BUILDING", "HP", "SG", "CFG")}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("BUILDING", "HP", "SG", "GRID", "CFG")}
     input_defaults = {
         #: -273 = not known
         "T_ROOM": -273.0,
@@ -145,6 +149,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         self.season: int | None = None
         self._b_cfg, self._hp_cfg = CfgCache("building"), CfgCache("heat_pump")
         self._sg_cfg = CfgCache("sg_ready")
+        self._grid_cfg = CfgCache("grid")
         self._st: sl.Stages | None = None
         self._plan: tp.Plan | None = None
         self._sig: Any = None
@@ -261,8 +266,11 @@ class ThermalPlan(_Daytime, CfgBlock):
         if t_now is None and not has_fc:
             self._plan = None
             return self._idle(taken, season, "no_weather", False)
+        grid = gr.from_cfg(self._grid_cfg.get(inp.get("GRID")), cal.local(now).date())
         sig = (
             _series(inp.get("PRICES")),
+            _series(inp.get("SPOT_SERIES")),
+            grid,
             num(inp, "T_SET"),
             num(inp, "LOAD"),
             num(inp, "FEED_IN"),
@@ -275,7 +283,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         )
         pv = _series(inp.get("PV"))
         if self._replan_due(c, now, sig, taken, pv, t_room, a0) and not self._pending:
-            self._replan(inp, c, now, st, sig, model, sg, season, t_out, t_room, a0)
+            self._replan(inp, c, now, st, sig, model, sg, season, t_out, t_room, a0, grid)
         return self._outputs(now, taken, season, c)
 
     def _replan_due(
@@ -319,6 +327,7 @@ class ThermalPlan(_Daytime, CfgBlock):
         t_out: list[float],
         t_room: float,
         a0: int,
+        grid: gr.GridRules,
     ) -> None:
         taken = _series(inp.get("TAKEN"))
         pv = _series(inp.get("PV"))
@@ -329,13 +338,16 @@ class ThermalPlan(_Daytime, CfgBlock):
             num(inp, "LOAD", 400.0),
             taken,
             num(inp, "FEED_IN", 8.0),
+            export_max_w=grid.export_max_w,
+            spot=_series(inp.get("SPOT_SERIES")),
+            zero_feed_in_on_negative=grid.zero_on_negative,
         )
         # §14a dimming: assumed to last limit_h from now (re-planned while LIMIT stays on)
         limit_n = 0
         if bool(inp.get("LIMIT")):
             lim_end = now + float(c["limit_h"]) * 3600.0
             limit_n = sum(1 for s in st.starts if s < lim_end - 1e-6)
-            cap = max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0)
+            cap = grid.limit_w(max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
             led = dataclasses.replace(
                 led,
                 cap_w=tuple(min(x, cap) if k < limit_n else x for k, x in enumerate(led.cap_w)),

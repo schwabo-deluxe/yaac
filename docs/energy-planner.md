@@ -541,8 +541,8 @@ Source: Bundesnetzagentur BK6-22-300, Anlage 1, Ziff. 4.5. `p14a_min_w(devices, 
 Example: heat pump 6 kW + wallbox 11 kW via an EMS: n = 2, `4.2 + 0.8 × 4.2 = 7.56 kW`.
 
 The `LIMIT_W` inputs of the load blocks default to 4200 W (4.2 kW per device, direct control).
-With an EMS the pooled value from `p14a_min_w` is the guaranteed power; wire it to `LIMIT_W`
-yourself. The blocks do not compute it (no device list in the settings yet).
+The planners (`THERMAL_PLAN`, `BATTERY_STRATEGY`, `EV_PLAN`) take the minimum power from the
+settings of kind `grid` (see "Grid rules in the planners" below) as a floor of `LIMIT_W`.
 
 ## Feed-in rules of new PV installations (`engine/feedin.py`)
 
@@ -563,4 +563,30 @@ commissioned on or after 2025-02-25 (Solarspitzengesetz) are affected.
 
 `slots.build(..., spot=<series ct/kWh>, zero_feed_in_on_negative=True)` sets the ledger feed-in
 to 0 in stages whose spot price is negative (`PRICES.SPOT` as a series; the ledger `price` is
-all-in and cannot tell). The planner blocks do not pass `spot` yet.
+all-in and cannot tell).
+
+## Grid rules in the planners (`engine/grid_rules.py`, settings kind `grid`)
+
+A Settings block of kind `grid` ("Grid connection") wired to the `GRID` input of `THERMAL_PLAN`,
+`BATTERY_STRATEGY` and `EV_PLAN` (one block can feed all three) switches the rules on; with
+nothing set (or `GRID` unwired) every planner behaves exactly as before.
+
+| Field | Meaning |
+|---|---|
+| `p14a_ems` | EMS control (pooled minimum power, default) or direct control per device |
+| `p14a_hp_w`, `p14a_ac_w` | connection power of the heat pump / air conditioner (W), empty = none |
+| `p14a_wallboxes`, `p14a_batteries`, `p14a_other` | number of other controllable devices |
+| `pv_kwp`, `commissioned` | PV peak power and commissioning date (`YYYY-MM-DD`); both needed for the feed-in rules |
+| `imsys`, `imsys_year`, `control_tested`, `feed_in_tariff`, `plug_in` | arguments of `feed_in_rules` |
+| `zero_negative` | `auto` (by the rules), `always` (e.g. direct marketing), `never` |
+
+* **Floor:** while `LIMIT` is on, the cap of the ledger (`cap_w`, battery grid charge, EV
+  import) is `max(LIMIT_W, p14a_min_w(devices))`, so the planners never plan below the
+  guaranteed minimum power, whatever `LIMIT_W` says. The floor is the pooled value of all
+  devices; each planner uses it for itself (no sharing between planners). `EV_PLAN` with
+  `LIMIT_W` unwired (-1, no cap known) gets no cap from the floor.
+* **Feed-in:** `export_max_w` of the rules (60 % cap) is the tighter one with the battery's own
+  `export_max_w`; with zero feed-in the planners' `SPOT_SERIES` input (`PRICES.SPOT_SERIES`,
+  the market price as a series) is passed as `spot`, so the feed-in is worth 0 in stages with a
+  negative spot price. Without the series nothing is zeroed. The rules are evaluated for
+  today's date and trigger a re-plan when they change.

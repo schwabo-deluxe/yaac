@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Grid rules in the energy planners: new settings kind `grid` ("Grid connection": controllable devices for the §14a minimum power, PV size, commissioning date, iMSys, zero-feed-in override; engine `grid_rules`, built on `p14a` and `feedin`) and new inputs `GRID` and `SPOT_SERIES` on `THERMAL_PLAN`, `BATTERY_STRATEGY` and `EV_PLAN`. While `LIMIT` is on the cap is never below the §14a minimum power; the 60 % export limit of new PV and the zero feed-in at negative spot prices (EEG §9, §51) go into the ledger. `PRICES` gets the output `SPOT_SERIES` (market price series). Nothing set = behaviour unchanged. Texts English/German.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added

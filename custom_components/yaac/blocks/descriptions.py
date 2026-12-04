@@ -375,6 +375,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "ports": {
             "NOW": "All-in price of the current slot (ct/kWh)",
             "SPOT": "Market price of the current slot (ct/kWh, before adders and VAT)",
+            "SPOT_SERIES": "Market price series from local midnight as {t0, step, v} (ct/kWh, before adders and VAT; to the planners' SPOT_SERIES)",
             "SERIES": "All-in prices from local midnight as {t0, step, v} (ct/kWh; null = unknown)",
             "MIN": "Lowest all-in price of today (ct/kWh)",
             "MAX": "Highest all-in price of today (ct/kWh)",

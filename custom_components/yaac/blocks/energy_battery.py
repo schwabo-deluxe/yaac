@@ -14,6 +14,8 @@ from typing import Any, ClassVar
 
 from ..engine import battery as bm
 from ..engine import battery_plan as bp
+from ..engine import calendar as cal
+from ..engine import grid_rules as gr
 from ..engine import slots as sl
 from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
@@ -211,11 +213,13 @@ class BatteryStrategy(_Daytime, CfgBlock):
     charge from the grid in cheap hours, or hold the charge for an expensive peak."""
 
     cfg_kind = BATTERY.kind
+    cfg_inputs: ClassVar[dict[str, str]] = {"GRID": "grid"}
     retain = True
 
     inputs = {
         "SOC": R,
         "PRICES": D,
+        "SPOT_SERIES": D,
         "PV_REST": R,
         "LOAD": R,
         "HOLD_IN": B,
@@ -225,6 +229,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "TAKEN": D,
         "FEED_IN": R,
         "EN": B,
+        "GRID": D,
         "CFG": D,
     }
     outputs = {
@@ -240,7 +245,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
         "USED": D,
         "PLAN": D,
     }
-    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("CFG",)}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("GRID", "CFG")}
     input_defaults = {
         "PV_REST": 0.0,
         "LOAD": 400.0,
@@ -278,9 +283,16 @@ class BatteryStrategy(_Daytime, CfgBlock):
         self._taken: dict[str, Any] | None = None
         self._pv: dict[str, Any] | None = None
         self._pending = False
+        self._grid_cfg = CfgCache("grid")
 
     def _planned(
-        self, inp: Inputs, c: dict[str, Any], now: float, soc: float | None, limit_w: float
+        self,
+        inp: Inputs,
+        c: dict[str, Any],
+        now: float,
+        soc: float | None,
+        limit_w: float,
+        rules: gr.GridRules,
     ) -> tuple[int, float, str, float] | None:
         """(mode, target SoC, reason, seconds to the next stage) of the DP; None = no plan."""
         pv = _dict(inp.get("PV"))
@@ -290,8 +302,11 @@ class BatteryStrategy(_Daytime, CfgBlock):
         taken = _dict(inp.get("TAKEN"))
         prices = _dict(inp.get("PRICES"))
         st = sl.stages(now, horizon_h=float(c["horizon_h"]))
+        spot = _dict(inp.get("SPOT_SERIES"))
         sig = (
             prices,
+            spot,
+            rules,
             num(inp, "LOAD"),
             num(inp, "FEED_IN"),
             limit_w,
@@ -319,7 +334,9 @@ class BatteryStrategy(_Daytime, CfgBlock):
                 taken,
                 num(inp, "FEED_IN", 8.0),
                 None,
-                export_max_w=c.get("export_max_w"),
+                export_max_w=rules.export_cap(c.get("export_max_w")),
+                spot=spot,
+                zero_feed_in_on_negative=rules.zero_on_negative,
             )
             pr = bp.Problem(
                 led,
@@ -438,12 +455,17 @@ class BatteryStrategy(_Daytime, CfgBlock):
             soc = None  # unwired (-1): missing
         valid = True
         immediate = False
-        limit_w = max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0) if inp.get("LIMIT") else math.inf
+        rules = gr.from_cfg(self._grid_cfg.get(inp.get("GRID")), cal.local(now).date())
+        limit_w = (
+            rules.limit_w(max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
+            if inp.get("LIMIT")
+            else math.inf
+        )
         if not (inp.get("EN") is None or bool(inp.get("EN"))):
             mode, target, why, wait = 0, soc or 0.0, "off", 3600.0
             valid, immediate = False, True
         else:
-            planned = self._planned(inp, c, now, soc, limit_w)
+            planned = self._planned(inp, c, now, soc, limit_w, rules)
             mode, target, why, wait = planned or self._decide(inp, c, now, soc)
             if mode == 1 and min(c["p_charge_w"], limit_w) < P_MIN_W:
                 # §14a leaves (almost) nothing for grid charging: hold instead

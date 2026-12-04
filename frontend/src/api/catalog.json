@@ -789,6 +789,7 @@
    "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
    "SOC": "State of charge of the battery (%); unwired = missing (no_data)",
    "PRICES": "Price series (PRICES.SERIES: t0, step, v in ct/kWh)",
+   "SPOT_SERIES": "Market price series (PRICES.SPOT_SERIES, ct/kWh): with zero feed-in at negative prices the feed-in earns nothing in stages where it is below 0; missing = no effect",
    "PV_REST": "PV energy still expected within the horizon (kWh)",
    "LOAD": "Average house demand (W)",
    "HOLD_IN": "Hold the charge (mode 2) at once, e.g. while an EV charges fast",
@@ -798,6 +799,7 @@
    "TAKEN": "Power planned by higher planners (EV_PLAN.USED, series in W, with `hold` flags)",
    "FEED_IN": "Feed-in tariff (ct/kWh), planned strategy",
    "EN": "Strategy active; false = mode 0",
+   "GRID": "Grid rules (Settings block of kind Grid connection): §14a minimum power as a floor of LIMIT_W, feed-in limit and zero feed-in at negative spot prices; unwired = none",
    "CFG": "Settings (Settings block of kind Battery); a value set on this block wins",
    "MODE": "0 self-consumption, 1 charge from the grid, 2 hold (no discharge); planned also 3 no charge, 4 export",
    "CHARGE": "Mode 1",
@@ -839,6 +841,7 @@
      "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
      "SOC": "Ladestand des Akkus (%); unverbunden = fehlt (no_data)",
      "PRICES": "Preisreihe (PRICES.SERIES: t0, step, v in ct/kWh)",
+     "SPOT_SERIES": "Börsenpreisreihe (PRICES.SPOT_SERIES, ct/kWh): bei Nulleinspeisung bei negativen Preisen bringt die Einspeisung in Stufen unter 0 nichts; fehlt sie, ohne Wirkung",
      "PV_REST": "Im Horizont noch erwartete PV-Energie (kWh)",
      "LOAD": "Mittlerer Hausverbrauch (W)",
      "HOLD_IN": "Ladung sofort halten (Modus 2), z. B. während ein E-Auto schnell lädt",
@@ -848,6 +851,7 @@
      "TAKEN": "Von höheren Planern verplante Leistung (EV_PLAN.USED, Reihe in W, mit `hold`-Merkern)",
      "FEED_IN": "Einspeisevergütung (ct/kWh), geplante Strategie",
      "EN": "Strategie aktiv; false = Modus 0",
+     "GRID": "Netzregeln (Einstellungsblock der Art Netzanschluss): §14a-Mindestleistung als Untergrenze von LIMIT_W, Einspeisegrenze und Nulleinspeisung bei negativem Börsenpreis; unverbunden = keine",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art Akku); ein hier gesetzter Wert gewinnt",
      "MODE": "0 Eigenverbrauch, 1 aus dem Netz laden, 2 halten (kein Entladen); geplant auch 3 kein Laden, 4 Einspeisen",
      "CHARGE": "Modus 1",
@@ -866,6 +870,7 @@
   "inputs": {
    "SOC": "REAL",
    "PRICES": "DATA",
+   "SPOT_SERIES": "DATA",
    "PV_REST": "REAL",
    "LOAD": "REAL",
    "HOLD_IN": "BOOL",
@@ -875,6 +880,7 @@
    "TAKEN": "DATA",
    "FEED_IN": "REAL",
    "EN": "BOOL",
+   "GRID": "DATA",
    "CFG": "DATA"
   },
   "outputs": {
@@ -1070,6 +1076,7 @@
   },
   "bundles": {
    "in": [
+    "GRID",
     "CFG"
    ]
   },
@@ -1385,7 +1392,8 @@
      "battery",
      "sg_ready",
      "stages",
-     "thermal_plan"
+     "thermal_plan",
+     "grid"
     ]
    }
   },
@@ -4040,6 +4048,145 @@
       }
      }
     }
+   },
+   "grid": {
+    "groups": [
+     "p14a",
+     "feedin"
+    ],
+    "fields": {
+     "p14a_ems": {
+      "default": true,
+      "group": "p14a"
+     },
+     "p14a_hp_w": {
+      "default": null,
+      "group": "p14a",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "p14a_ac_w": {
+      "default": null,
+      "group": "p14a",
+      "unit": "W",
+      "min": 0,
+      "max": 100000
+     },
+     "p14a_wallboxes": {
+      "default": 0.0,
+      "group": "p14a",
+      "min": 0,
+      "max": 20
+     },
+     "p14a_batteries": {
+      "default": 0.0,
+      "group": "p14a",
+      "min": 0,
+      "max": 20
+     },
+     "p14a_other": {
+      "default": 0.0,
+      "group": "p14a",
+      "min": 0,
+      "max": 20
+     },
+     "pv_kwp": {
+      "default": null,
+      "group": "feedin",
+      "unit": "kWp",
+      "min": 0,
+      "max": 10000
+     },
+     "commissioned": {
+      "default": "",
+      "group": "feedin"
+     },
+     "imsys": {
+      "default": false,
+      "group": "feedin"
+     },
+     "imsys_year": {
+      "default": null,
+      "group": "feedin",
+      "min": 2000,
+      "max": 2100
+     },
+     "control_tested": {
+      "default": false,
+      "group": "feedin"
+     },
+     "feed_in_tariff": {
+      "default": true,
+      "group": "feedin"
+     },
+     "plug_in": {
+      "default": false,
+      "group": "feedin"
+     },
+     "zero_negative": {
+      "default": "auto",
+      "group": "feedin",
+      "options": [
+       "auto",
+       "always",
+       "never"
+      ]
+     }
+    },
+    "presets": {},
+    "texts": {
+     "title": "Grid connection",
+     "text": "Grid rules of the site for the energy planners (THERMAL_PLAN, BATTERY_STRATEGY, EV_PLAN, wired to their GRID input). §14a EnWG: the controllable devices (heat pump, air conditioner, wallbox, battery, others) give the minimum power the grid operator must leave them during a reduction (BNetzA BK6-22-300: 4.2 kW per device, 0.4 x connection power for a heat pump or air conditioner above 11 kW, with an energy management system the pooled value with the simultaneity factor); the planners never plan below it while LIMIT is on, whatever LIMIT_W says. Feed-in (Solarspitzengesetz, EEG §9 and §51): for PV commissioned on or after 25 Feb 2025 the export is capped at 60 % of the peak power until a smart meter with control device is installed (below 100 kW), and from 100 kW (2 kW to below 100 kW: from the end of the year the smart meter was installed) the feed-in earns nothing at a negative spot price (PRICES.SPOT_SERIES to the planners). Nothing set = no rules, the planners behave as without this settings kind.",
+     "groups": {
+      "p14a": "§14a minimum power",
+      "feedin": "Feed-in"
+     },
+     "presets": {},
+     "fields": {
+      "p14a_ems": "Controlled via an energy management system (pooled minimum power); off = direct control per device",
+      "p14a_hp_w": "Heat pump connection power (W); empty = none",
+      "p14a_ac_w": "Air conditioner connection power (W); empty = none",
+      "p14a_wallboxes": "Number of controllable wallboxes",
+      "p14a_batteries": "Number of controllable batteries",
+      "p14a_other": "Number of other controllable devices",
+      "pv_kwp": "PV peak power (kWp); empty = no feed-in rules",
+      "commissioned": "PV commissioning date (YYYY-MM-DD); empty = no feed-in rules; before 2025-02-25 the new rules do not apply",
+      "imsys": "Smart meter (iMSys) installed",
+      "imsys_year": "Year the smart meter was installed; empty = this year",
+      "control_tested": "iMSys control device installed and remote control tested (lifts the 60 % cap)",
+      "feed_in_tariff": "Paid by a feed-in tariff (the 60 % cap applies to those)",
+      "plug_in": "Plug-in solar (up to 2 kW, exempt from the cap)",
+      "zero_negative": "Feed-in worth 0 at a negative spot price: auto = by the rules above, always, never"
+     }
+    },
+    "i18n": {
+     "de": {
+      "title": "Netzanschluss",
+      "text": "Netzregeln des Standorts für die Energieplaner (THERMAL_PLAN, BATTERY_STRATEGY, EV_PLAN, an deren Eingang GRID). §14a EnWG: aus den steuerbaren Geräten (Wärmepumpe, Klimagerät, Wallbox, Speicher, weitere) folgt die Mindestleistung, die der Netzbetreiber ihnen bei einer Reduzierung lassen muss (BNetzA BK6-22-300: 4,2 kW je Gerät, 0,4 x Anschlussleistung bei Wärmepumpe oder Klimagerät über 11 kW, mit Energiemanagementsystem der gepoolte Wert mit Gleichzeitigkeitsfaktor); die Planer planen bei aktivem LIMIT nie darunter, egal was LIMIT_W sagt. Einspeisung (Solarspitzengesetz, EEG §9 und §51): bei PV ab Inbetriebnahme 25.02.2025 ist die Einspeisung auf 60 % der Spitzenleistung begrenzt, bis ein intelligentes Messsystem mit Steuereinrichtung eingebaut ist (unter 100 kW); ab 100 kW (2 kW bis unter 100 kW: ab Ende des Einbaujahres des Smart Meters) gibt es bei negativem Spotpreis keine Vergütung (PRICES.SPOT_SERIES an die Planer). Nichts gesetzt = keine Regeln, die Planer verhalten sich wie ohne diese Einstellungsart.",
+      "groups": {
+       "p14a": "§14a Mindestleistung",
+       "feedin": "Einspeisung"
+      },
+      "presets": {},
+      "fields": {
+       "p14a_ems": "Steuerung über ein Energiemanagementsystem (gepoolte Mindestleistung); aus = Direktsteuerung je Gerät",
+       "p14a_hp_w": "Anschlussleistung der Wärmepumpe (W); leer = keine",
+       "p14a_ac_w": "Anschlussleistung des Klimageräts (W); leer = keines",
+       "p14a_wallboxes": "Anzahl steuerbarer Wallboxen",
+       "p14a_batteries": "Anzahl steuerbarer Speicher",
+       "p14a_other": "Anzahl weiterer steuerbarer Geräte",
+       "pv_kwp": "PV-Spitzenleistung (kWp); leer = keine Einspeiseregeln",
+       "commissioned": "Inbetriebnahme der PV (JJJJ-MM-TT); leer = keine Einspeiseregeln; vor dem 25.02.2025 gelten die neuen Regeln nicht",
+       "imsys": "Intelligentes Messsystem (iMSys) eingebaut",
+       "imsys_year": "Einbaujahr des Smart Meters; leer = dieses Jahr",
+       "control_tested": "iMSys-Steuereinrichtung eingebaut und Fernsteuerung getestet (hebt die 60-%-Grenze auf)",
+       "feed_in_tariff": "Vergütung über die Einspeisevergütung (für sie gilt die 60-%-Grenze)",
+       "plug_in": "Steckerfertige Solaranlage (bis 2 kW, von der Grenze ausgenommen)",
+       "zero_negative": "Einspeisung ist bei negativem Spotpreis 0 wert: auto = nach den Regeln oben, always (immer), never (nie)"
+      }
+     }
+    }
    }
   }
  },
@@ -5040,6 +5187,7 @@
    "reserve_min": "Planner: finish this long before departure (min)",
    "pv_first": "Planner counts forecast PV surplus before buying",
    "PRICES": "Price series (PRICES.SERIES, ct/kWh)",
+   "SPOT_SERIES": "Market price series (PRICES.SPOT_SERIES, ct/kWh): with zero feed-in at negative prices the feed-in earns nothing in stages where it is below 0; missing = no effect",
    "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES)",
    "LOAD": "Base load of the house (W)",
    "FEED_IN": "Feed-in tariff (ct/kWh)",
@@ -5051,6 +5199,7 @@
    "CONNECTED": "Car plugged in; false = no plan",
    "LIMIT_W": "Highest extra grid import for charging (W); −1 = no limit",
    "EN": "May plan; false = no plan",
+   "GRID": "Grid rules (Settings block of kind Grid connection): §14a minimum power as a floor of LIMIT_W, feed-in limit and zero feed-in at negative spot prices; unwired = none",
    "CFG": "Settings (Settings block of kind EV charger); a value set on this block wins",
    "ACTIVE": "Grid charging is planned in the current stage (to EV_CHARGER.PLAN, mode 4)",
    "P_SET": "Planned charging power of the current stage (W)",
@@ -5093,6 +5242,7 @@
      "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
      "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
      "PRICES": "Preisreihe (PRICES.SERIES, ct/kWh)",
+     "SPOT_SERIES": "Börsenpreisreihe (PRICES.SPOT_SERIES, ct/kWh): bei Nulleinspeisung bei negativen Preisen bringt die Einspeisung in Stufen unter 0 nichts; fehlt sie, ohne Wirkung",
      "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES)",
      "LOAD": "Grundlast des Hauses (W)",
      "FEED_IN": "Einspeisevergütung (ct/kWh)",
@@ -5104,6 +5254,7 @@
      "CONNECTED": "Auto eingesteckt; false = kein Plan",
      "LIMIT_W": "Höchster zusätzlicher Netzbezug fürs Laden (W); −1 = keine Grenze",
      "EN": "Planen erlaubt; false = kein Plan",
+     "GRID": "Netzregeln (Einstellungsblock der Art Netzanschluss): §14a-Mindestleistung als Untergrenze von LIMIT_W, Einspeisegrenze und Nulleinspeisung bei negativem Börsenpreis; unverbunden = keine",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art Wallbox); ein Wert an diesem Baustein gewinnt",
      "ACTIVE": "In der aktuellen Stufe ist Netzladen geplant (an EV_CHARGER.PLAN, Modus 4)",
      "P_SET": "Geplante Ladeleistung der aktuellen Stufe (W)",
@@ -5120,6 +5271,7 @@
   },
   "inputs": {
    "PRICES": "DATA",
+   "SPOT_SERIES": "DATA",
    "PV": "DATA",
    "LOAD": "REAL",
    "FEED_IN": "REAL",
@@ -5131,6 +5283,7 @@
    "CONNECTED": "BOOL",
    "LIMIT_W": "REAL",
    "EN": "BOOL",
+   "GRID": "DATA",
    "CFG": "DATA"
   },
   "outputs": {
@@ -5358,6 +5511,7 @@
   },
   "bundles": {
    "in": [
+    "GRID",
     "CFG"
    ]
   },
@@ -9301,6 +9455,7 @@
    "NOW": "All-in price of the current slot (ct/kWh)",
    "SPOT": "Market price of the current slot (ct/kWh, before adders and VAT)",
    "SERIES": "All-in prices from local midnight as {t0, step, v} (ct/kWh; null = unknown)",
+   "SPOT_SERIES": "Market price series from local midnight as {t0, step, v} (ct/kWh, before adders and VAT; to the planners' SPOT_SERIES)",
    "MIN": "Lowest all-in price of today (ct/kWh)",
    "MAX": "Highest all-in price of today (ct/kWh)",
    "AVG": "Mean all-in price of today (ct/kWh)",
@@ -9325,6 +9480,7 @@
      "NOW": "Gesamtpreis des aktuellen Abschnitts (ct/kWh)",
      "SPOT": "Börsenpreis des aktuellen Abschnitts (ct/kWh, ohne Aufschläge und MwSt.)",
      "SERIES": "Gesamtpreise ab lokaler Mitternacht als {t0, step, v} (ct/kWh; null = unbekannt)",
+     "SPOT_SERIES": "Börsenpreisreihe ab lokaler Mitternacht als {t0, step, v} (ct/kWh, ohne Aufschläge und MwSt.; an SPOT_SERIES der Planer)",
      "MIN": "Niedrigster Gesamtpreis von heute (ct/kWh)",
      "MAX": "Höchster Gesamtpreis von heute (ct/kWh)",
      "AVG": "Mittlerer Gesamtpreis von heute (ct/kWh)",
@@ -9348,6 +9504,7 @@
    "NOW": "REAL",
    "SPOT": "REAL",
    "SERIES": "DATA",
+   "SPOT_SERIES": "DATA",
    "MIN": "REAL",
    "MAX": "REAL",
    "AVG": "REAL",
@@ -12436,6 +12593,7 @@
    "SUN_FC": "Irradiance forecast (series in W/m²); missing = 0",
    "T_SET": "Room setpoint (°C)",
    "PRICES": "Price series (PRICES.SERIES, ct/kWh)",
+   "SPOT_SERIES": "Market price series (PRICES.SPOT_SERIES, ct/kWh): with zero feed-in at negative prices the feed-in earns nothing in stages where it is below 0; missing = no effect",
    "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES)",
    "LOAD": "Base load of the house (W)",
    "FEED_IN": "Feed-in tariff (ct/kWh)",
@@ -12450,6 +12608,7 @@
    "BUILDING": "Building model (Settings block of kind Building)",
    "HP": "Heat pump (Settings block of kind Heat pump)",
    "SG": "SG Ready rules and the room raise (Settings block of kind SG Ready)",
+   "GRID": "Grid rules (Settings block of kind Grid connection): §14a minimum power as a floor of LIMIT_W, feed-in limit and zero feed-in at negative spot prices; unwired = none",
    "CFG": "Settings (Settings block of kind Heat-pump plan); a value set on this block wins",
    "LOCK": "Lock requested in the current stage (to SG_READY.LOCK)",
    "BOOST": "Boost requested in the current stage (to SG_READY.BOOST)",
@@ -12497,6 +12656,7 @@
      "SUN_FC": "Prognose der Einstrahlung (Reihe in W/m²); fehlt = 0",
      "T_SET": "Raum-Sollwert (°C)",
      "PRICES": "Preisreihe (PRICES.SERIES, ct/kWh)",
+     "SPOT_SERIES": "Börsenpreisreihe (PRICES.SPOT_SERIES, ct/kWh): bei Nulleinspeisung bei negativen Preisen bringt die Einspeisung in Stufen unter 0 nichts; fehlt sie, ohne Wirkung",
      "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES)",
      "LOAD": "Grundlast des Hauses (W)",
      "FEED_IN": "Einspeisevergütung (ct/kWh)",
@@ -12511,6 +12671,7 @@
      "BUILDING": "Gebäudemodell (Einstellungsbaustein Art Gebäude)",
      "HP": "Wärmepumpe (Einstellungsbaustein Art Wärmepumpe)",
      "SG": "SG-Ready-Regeln und die Raumanhebung (Einstellungsbaustein Art SG Ready)",
+     "GRID": "Netzregeln (Einstellungsblock der Art Netzanschluss): §14a-Mindestleistung als Untergrenze von LIMIT_W, Einspeisegrenze und Nulleinspeisung bei negativem Börsenpreis; unverbunden = keine",
      "CFG": "Einstellungen (Einstellungsbaustein Art Wärmepumpen-Plan); ein am Baustein gesetzter Wert gewinnt",
      "LOCK": "Sperre in der aktuellen Stufe angefordert (an SG_READY.LOCK)",
      "BOOST": "Anhebung in der aktuellen Stufe angefordert (an SG_READY.BOOST)",
@@ -12536,6 +12697,7 @@
    "SUN_FC": "DATA",
    "T_SET": "REAL",
    "PRICES": "DATA",
+   "SPOT_SERIES": "DATA",
    "PV": "DATA",
    "LOAD": "REAL",
    "FEED_IN": "REAL",
@@ -12550,6 +12712,7 @@
    "BUILDING": "DATA",
    "HP": "DATA",
    "SG": "DATA",
+   "GRID": "DATA",
    "CFG": "DATA"
   },
   "outputs": {
@@ -12763,6 +12926,7 @@
     "BUILDING",
     "HP",
     "SG",
+    "GRID",
     "CFG"
    ]
   },
