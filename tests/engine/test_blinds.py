@@ -89,8 +89,9 @@ def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60)
     something happened)."""
     rnd = random.Random(seed)
     clock = FakeClock(at(*start, 6, 0))
-    ref, blk = py_reference(clock), blinds(
-        clock, blinds=[{"name": "b", "window": 1, "door": True}], lang="en"
+    ref, blk = (
+        py_reference(clock),
+        blinds(clock, blinds=[{"name": "b", "window": 1, "door": True}], lang="en"),
     )
     tx = texts_for("en")
     pos = 100.0  # the cover: follows the command
@@ -152,8 +153,12 @@ def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60)
     return cmd_seen
 
 
-@pytest.mark.parametrize(("seed", "start"), [(1, (2026, 12, 3)), (2, (2027, 4, 15)), (3, (2026, 12, 20))])
-def test_equivalent_to_the_blind_template(seed: int, start: tuple[int, int, int], berlin: None) -> None:  # noqa: F811
+@pytest.mark.parametrize(
+    ("seed", "start"), [(1, (2026, 12, 3)), (2, (2027, 4, 15)), (3, (2026, 12, 20))]
+)
+def test_equivalent_to_the_blind_template(
+    seed: int, start: tuple[int, int, int], berlin: None
+) -> None:  # noqa: F811
     assert scenario(seed, start) > 3
 
 

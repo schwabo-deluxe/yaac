@@ -75,7 +75,9 @@ async def test_repair_question_answered_in_the_fix_flow(
     hass: HomeAssistant, hass_client: Any
 ) -> None:
     await async_setup_component(hass, "repairs", {})
-    calls = await _ask(hass, channel="both", alt_label="Later", alt2_label="Much later", alt3_label="Never")
+    calls = await _ask(
+        hass, channel="both", alt_label="Later", alt2_label="Much later", alt3_label="Never"
+    )
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
     assert issue is not None and issue.is_fixable and issue.is_persistent
     assert issue.translation_key == "ask" and issue.severity == ir.IssueSeverity.WARNING

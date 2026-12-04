@@ -223,7 +223,7 @@ class Blinds(Block):
         dark: Any = dark_int
         if "dark" in env:
             v = env["dark"]
-            dark = (bool(v) if num(v) or isinstance(v, bool) else None)
+            dark = bool(v) if num(v) or isinstance(v, bool) else None
 
         # "shade now": set by now; reset by auto, nobody home, night (here) and by the end of the
         # shading or a manual move (after the blinds ran); reset wins
@@ -231,11 +231,7 @@ class Blinds(Block):
         # (anyone / day arrive as numbers from a Bundle input: 0 = false; null = unknown)
         day = env["day"] if "day" in env else elev >= DEFAULTS["elev_night"]
         anyone = env.get("anyone")
-        reset = (
-            auto is True
-            or (anyone is not None and not anyone)
-            or (day is not None and not day)
-        )
+        reset = auto is True or (anyone is not None and not anyone) or (day is not None and not day)
         if reset:
             self.latch = False
         elif inp.get("now") is True:
@@ -258,8 +254,10 @@ class Blinds(Block):
             if "dark" not in e:
                 e["dark"] = dark
             e["tilt_shut"] = ct
-            door = env[f"door_{name}"] if f"door_{name}" in env else (
-                env.get("door") if spec.get("door") else False
+            door = (
+                env[f"door_{name}"]
+                if f"door_{name}" in env
+                else (env.get("door") if spec.get("door") else False)
             )
             pn = env.get(f"pos_{name}")
             pos_now = float(pn) if num(pn) else None
@@ -318,4 +316,3 @@ class Blinds(Block):
             "why": why,
         }
         return dict(self._out)
-

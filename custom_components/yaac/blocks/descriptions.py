@@ -1148,8 +1148,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "`blinds` lists the blinds: name, window (number in the facade block, 0 = none), door "
         "(true = the door input blocks this blind), override (own settings). Settings: default < "
         "`cfg` < own. Besides the template logic the block detects darkness (sun below "
-        "`elev_dark` for `t_dark_min`; the env key dark wins) and runs the latch \"shade "
-        "now\": `now` switches thresholds for radiation, temperature and glass off until auto, "
+        '`elev_dark` for `t_dark_min`; the env key dark wins) and runs the latch "shade '
+        'now": `now` switches thresholds for radiation, temperature and glass off until auto, '
         "the end of the shading, nobody home (anyone), night (day) or a manual move. `status` "
         "has pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> per blind and shade, "
         "privacy, wind, hand, tilted, down (privacy or tilted), open (a position above 5 %), "

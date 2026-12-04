@@ -22,7 +22,12 @@ R, B, TX = PortType.REAL, PortType.BOOL, PortType.TEXT
 
 
 def test_unpack_keys_parse() -> None:
-    assert unpack_keys("a, b:BOOL, c:text, d:INT") == [("a", R), ("b", B), ("c", TX), ("d", PortType.INT)]
+    assert unpack_keys("a, b:BOOL, c:text, d:INT") == [
+        ("a", R),
+        ("b", B),
+        ("c", TX),
+        ("d", PortType.INT),
+    ]
     assert unpack_keys("a, a, 9x, e:NOPE, f") == [("a", R), ("f", R)]
     assert unpack_keys(5) == [] and unpack_keys("") == []
     assert len(unpack_keys(",".join(f"k{i}" for i in range(30)))) == 16
@@ -120,8 +125,13 @@ TOTAL = sum(s for _, s in STEPS)
 def jog_rig(**params: Any) -> Rig:
     return Rig(
         plan(
-            [("t", "IN_BOOL"), ("p", "IN_REAL"), ("btn", "IN_BOOL"), ("j", "CONFIRM_JOG", params),
-             ("o", "OUT_BOOL", {"entity_id": "input_boolean.yaac_test_jog"})],
+            [
+                ("t", "IN_BOOL"),
+                ("p", "IN_REAL"),
+                ("btn", "IN_BOOL"),
+                ("j", "CONFIRM_JOG", params),
+                ("o", "OUT_BOOL", {"entity_id": "input_boolean.yaac_test_jog"}),
+            ],
             ["t.OUT>j.TRIG", "p.OUT>j.POS", "btn.OUT>j.BTN", "j.AUTO>o.IN"],
         )
     )
