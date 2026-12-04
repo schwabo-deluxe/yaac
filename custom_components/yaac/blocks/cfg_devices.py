@@ -240,7 +240,9 @@ FLOOR_FORCE_MAX_C = 45.0
 FLOOR_CURVE_MAX_C = 35.0
 NONE = "-"
 
-#: heat-pump brand presets of ``sg_ready`` (research 2026-12, BWP SG Ready 2.0 rules): contact
+#: heat-pump brand presets of ``sg_ready`` (research 2026-12; interfaces and device settings
+#: checked against the evcc heat-pump templates, MIT, github.com/evcc-io/evcc, folder
+#: templates/definition/charger/; BWP SG Ready 2.0 rules): contact
 #: mapping, supported states, shared utility terminal and installer information. Hold times stay
 #: at the BWP defaults (10 min, single lock 2 h, 6 h a day); ``unverified`` lists the values not
 #: read in a manufacturer document. The wiring (which terminal SG1 / SG2 go to) is in the
@@ -258,8 +260,8 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "accessory": NONE,
         "needs_device_setting": "VDD 2560; VDD 2543.0-2543.3; VDD 2545; VDD 1192.1",
         "p14a_iface": "EEBUS + 2 × DI (FNN)",
-        "local_api": "open3e (CAN)",
-        "unverified": "contacts, local_api",
+        "local_api": "open3e (CAN) / cloud API (evcc viessmann)",
+        "unverified": "contacts",
     },
     # sensoCOMFORT VRC 720: SG1 -> EVU X106/S21 (lock), SG2 -> ME / X41 FB-OT (PV);
     # no state 4 with this wiring. State 3 triggers one DHW charge to the NORMAL setpoint (only
@@ -274,9 +276,12 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "accessory": "VR 921 (§14a)",
         "needs_device_setting": "VRC 720: EVU, ME (PV)",
         "p14a_iface": "EEBUS (VR 921)",
-        "local_api": "ebusd (eBUS)",
+        "local_api": "ebusd (eBUS) / EEBUS (evcc eebus-ohpcf-wolfvaillant)",
         "unverified": "boost_room_k",
     },
+    # evcc emsesp.yaml: EMS-ESP inputs default SG1 = hpin1opt (Extern 1), SG4 = hpin4opt (Extern 4);
+    # evcc eebus-ohpcf-bosch.yaml: Compress 3800i-8800i / Logatherm WLW via EEBUS, needs the
+    # gateway MX400 (Buderus) / K40 RF (Bosch). Source: evcc (MIT), github.com/evcc-io/evcc
     # Compress 5800i/6800i AW: SG1 -> I13 (Extern 1, SG1/EVU), SG2 -> I16 (Extern 4, SG2/PV);
     # 7800i LW and brine: I1 / I4. AWEi/AWEiD have no state 4: set sg_states 1-2-3
     "bosch_buderus": {
@@ -286,8 +291,11 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "accessory": NONE,
         "needs_device_setting": "Extern 1 (EVU / EVU-Dimmen), Extern 4 (SG)",
         "p14a_iface": "Extern 1 (4.2 kW) / EEBUS",
-        "local_api": "EMS-ESP",
+        "local_api": "EMS-ESP (evcc emsesp) / EEBUS (evcc eebus-ohpcf-bosch, MX400 / K40 RF)",
     },
+    # evcc nibe-s-series.yaml: Modbus route needs firmware 4.13.12+, menu 7.5.9 Modbus on, menu
+    # 4.2.3 "SG Ready via API" on, and AUX "SG Ready A / B" NOT assigned (hardware and API
+    # route exclude each other). Source: evcc (MIT), github.com/evcc-io/evcc
     # SG1 -> AUX "SG Ready A", SG2 -> AUX "SG Ready B" (A = lock, B = low price, both =
     # overcapacity); the §14a limit has its own AUX input
     "nibe_s_f": {
@@ -295,9 +303,12 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "contacts": "bwp",
         "lock_is_evu": False,
         "accessory": NONE,
-        "needs_device_setting": "AUX: SG Ready A / B (7.4 / 4.1.5)",
+        "needs_device_setting": (
+            "AUX: SG Ready A / B (7.4 / 4.1.5); Modbus route instead: 7.5.9 Modbus on, "
+            "4.2.3 SG Ready via API, A / B unassigned (firmware 4.13.12+)"
+        ),
         "p14a_iface": "AUX / EEBUS",
-        "local_api": "Modbus TCP (nibe_heatpump)",
+        "local_api": "Modbus TCP (evcc nibe-s-series; nibe_heatpump)",
     },
     # FTC5/6/7: SG1 -> IN11 (TBI.3 7-8, switch-on recommendation), SG2 -> IN12 (TBI.3 9-10,
     # switch-off command = lock); state 3 is inactive ex works (Mode 7 / 8)
@@ -312,6 +323,9 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "local_api": "CN105 (ESPHome)",
         "unverified": "p14a_iface",
     },
+    # evcc stiebel.tpl / stiebel-wpm.yaml: ISG Modbus registers 4001 / 4002 = the two SG inputs
+    # (4001 only = boost, 4002 only = lock), 5000 = state (4 = immediate control exists); SG Ready
+    # is ignored in comfort mode. Source: evcc (MIT), github.com/evcc-io/evcc
     # ISG plus SG inputs: SG1 -> input 1 (boost), SG2 -> input 2 (lock); states 3 / 4 are
     # absolute setpoints (manufacturer: room at most +2 K), only in programme / automatic mode
     "stiebel_isg_plus": {
@@ -320,9 +334,9 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "lock_is_evu": False,
         "boost_room_k": 2.0,
         "accessory": "ISG plus",
-        "needs_device_setting": "SERVICEWELT: SG 3 / SG 4",
+        "needs_device_setting": "SERVICEWELT: SG 3 / SG 4; DHW or automatic / programme mode only",
         "p14a_iface": "Modbus (ISG)",
-        "local_api": "Modbus TCP (ISG, stiebel_eltron)",
+        "local_api": "Modbus TCP (evcc stiebel-wpm / stiebel-lwa; stiebel_eltron)",
         "unverified": "lock_is_evu",
     },
     # optional PCB CZ-NS4P: SG1 -> Vcc-bit1, SG2 -> Vcc-bit2 (bit2 alone = heat pump and heater
@@ -359,16 +373,96 @@ SG_BRANDS: dict[str, dict[str, Any]] = {
         "local_api": "ESPHome samsung_ac (F1/F2) / MIM-B19N (Modbus)",
         "unverified": "sg_states, lock_is_evu, needs_device_setting, local_api",
     },
+    # evcc lg-therma.yaml: holding register 9 = energy state (1 forced off, 2 normal, 3 on
+    # recommendation, 4 on command), Modbus address 33 (0x21); Installer > Connectivity > Energy
+    # state > ESS use type = Modbus. Source: evcc (MIT), github.com/evcc-io/evcc
     # digital inputs ESS / smart grid, or Modbus RTU onboard (signal type selectable)
     "lg_therma_v": {
         "sg_states": "1-2-3-4",
         "contacts": "bwp",
         "lock_is_evu": False,
         "accessory": NONE,
-        "needs_device_setting": "SG: DI / Modbus",
+        "needs_device_setting": "SG: DI / Modbus (ESS use type = Modbus; Modbus address 33)",
         "p14a_iface": "Modbus",
-        "local_api": "Modbus RTU (ID 33)",
+        "local_api": "Modbus RTU (evcc lg-therma, ID 33, reg. 9)",
         "unverified": "contacts, lock_is_evu",
+    },
+    # The presets below are new (evcc templates). evcc only confirms the interface (registers,
+    # device settings), not the SG contact wiring: everything else is ``unverified``.
+    # IDM Navigator: evcc idm.yaml writes PV surplus to Modbus reg. 74 (float32), power reg. 4122
+    "idm": {
+        "sg_states": "2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": "Modbus TCP on the Navigator; PV surplus (reg. 74)",
+        "p14a_iface": "",
+        "local_api": "Modbus TCP (evcc idm; Xerolux/idm-heatpump-hass)",
+        "unverified": "sg_states, contacts, lock_is_evu, p14a_iface",
+    },
+    # Lambda EU-L: evcc lambda-zewotherm.yaml: PV surplus reg. 102 (watchdog), power reg. 103 /
+    # 1012 (firmware >= 1.1.3: word swap)
+    "lambda_eu_l": {
+        "sg_states": "2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": (
+            "E-Meter communication type Modbus client; measuring point Energy-Input"
+        ),
+        "p14a_iface": "",
+        "local_api": "Modbus TCP (evcc lambda-zewotherm; grexha/lambda_heat_pumps)",
+        "unverified": "sg_states, contacts, lock_is_evu, p14a_iface",
+    },
+    # Luxtronik 2.1 (Alpha Innotec, Novelan, Roth, Elco, Wolf BWL/BWS, Buderus HMC 20, CTA): evcc
+    # luxtronik.yaml maps SG Ready to Modbus: state 1 = LPC hard limit (reg. 10040 = 2), state 3 =
+    # heating / DHW offset (reg. 10000 / 10005 = 2); software 3.90.3+
+    "luxtronik": {
+        "sg_states": "1-2-3",
+        "contacts": "bwp",
+        "lock_is_evu": False,
+        "accessory": NONE,
+        "needs_device_setting": (
+            "SERVICE > Systemsteuerung > Konnektivität > Smart-Home-Interface (software 3.90.3+)"
+        ),
+        "p14a_iface": "Modbus LPC (reg. 10040)",
+        "local_api": "Modbus TCP (evcc luxtronik; BenPru/luxtronik)",
+        "unverified": "contacts, lock_is_evu, p14a_iface",
+    },
+    # Kermi x-center pro / Bösch x-change: evcc kermi.yaml: PV surplus reg. 301 (unit id 40,
+    # watchdog 60 s), power reg. 108
+    "kermi_xcenter": {
+        "sg_states": "2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": "Modbus TCP on the x-center; PV surplus (reg. 301)",
+        "p14a_iface": "",
+        "local_api": "Modbus TCP (evcc kermi)",
+        "unverified": "sg_states, contacts, lock_is_evu, needs_device_setting, p14a_iface",
+    },
+    # Ochsner BWWP Genius 333 (OTE): evcc ochsner-bwwp.yaml: PV surplus reg. 2201, rewritten
+    # every 5 s (the heat pump expects a Modbus message every 5 s)
+    "ochsner_ote": {
+        "sg_states": "2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": "Modbus TCP; PV surplus (reg. 2201) written every 5 s",
+        "p14a_iface": "",
+        "local_api": "Modbus TCP (evcc ochsner-bwwp)",
+        "unverified": "sg_states, contacts, lock_is_evu, p14a_iface",
+    },
+    # Wolf CHA / FHA monoblock with EEBUS: evcc eebus-ohpcf-wolfvaillant.yaml (OHPCF)
+    "wolf_eebus": {
+        "sg_states": "2-3",
+        "contacts": "bwp",
+        "lock_is_evu": True,
+        "accessory": NONE,
+        "needs_device_setting": "EEBUS pairing (CHA / FHA monoblock with EEBUS)",
+        "p14a_iface": "EEBUS",
+        "local_api": "EEBUS OHPCF (evcc eebus-ohpcf-wolfvaillant)",
+        "unverified": "sg_states, contacts, lock_is_evu, p14a_iface",
     },
 }
 

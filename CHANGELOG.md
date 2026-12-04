@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- SG Ready brand presets compared with the evcc heat-pump templates (MIT): new `idm`, `lambda_eu_l`, `luxtronik` (Alpha Innotec, Novelan, Roth, Elco, Wolf BWL/BWS, Buderus HMC 20; states 1-2-3), `kermi_xcenter`, `ochsner_ote`, `wolf_eebus` (EEBUS); everything evcc does not confirm is listed in `unverified`. Corrected `local_api` / `needs_device_setting` of NIBE (Modbus route: 7.5.9, 4.2.3, A / B unassigned), Stiebel (DHW / automatic mode only), LG (energy state register 9, address 33), Bosch (EMS-ESP defaults, EEBUS gateway), Vaillant (EEBUS), Viessmann (cloud API).
 - `ASK` takes an optional TEXT input `MSG`: when wired and not empty at the rising `TRIG` edge it replaces the static `message` for that question (notification and repair issue, kept over a restart); unwired or empty = `message`; a text change while the question is open sends nothing new.
 - `SETPOINT_LEARN` question text names direction, step and the side of the outdoor temperature the change applies to: new placeholders `{dir}` and `{range}` (e.g. "Wohnzimmer: Sollwert dauerhaft +0,5 K bei ca. 3 °C außen und kälter?"), new param `lang` (`en`/`de`) for the default texts; `question`/`question_at` empty = default of `lang` (the defaults with AT now include `{range}`; explicit texts work as before).
 - Input `attribute` `name.N` reads element N of a list attribute (e.g. `hs_color.0` = hue of a light), so plans can see manual colour changes.

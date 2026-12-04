@@ -487,7 +487,8 @@ def test_brand_presets_are_complete() -> None:
     brands = {
         "generic_bwp", "viessmann_vitocal", "vaillant_arotherm_plus", "bosch_buderus",
         "nibe_s_f", "mitsubishi_ecodan", "stiebel_isg_plus", "panasonic_aquarea",
-        "daikin_altherma3", "samsung_ehs", "lg_therma_v",
+        "daikin_altherma3", "samsung_ehs", "lg_therma_v", "idm", "lambda_eu_l", "luxtronik",
+        "kermi_xcenter", "ochsner_ote", "wolf_eebus",
     }  # fmt: skip
     assert set(schema.presets) == brands
     timing = {"hold_min", "boost_hold_min", "lock_max_min", "lock_pause_min", "lock_day_max_min"}
@@ -509,6 +510,23 @@ def test_brand_presets_are_complete() -> None:
     )
     for name in ("mitsubishi_ecodan", "stiebel_isg_plus", "panasonic_aquarea"):
         assert cfg_schemas.effective("sg_ready", {"preset": name})["contacts"] == "swapped"
+
+
+def test_new_evcc_presets_are_valid_and_documented() -> None:
+    from custom_components.yaac.blocks import descriptions_devices as en
+    from custom_components.yaac.blocks import descriptions_devices_de as de
+
+    new = ("idm", "lambda_eu_l", "luxtronik", "kermi_xcenter", "ochsner_ote", "wolf_eebus")
+    schema = cfg_schemas.SCHEMAS["sg_ready"]
+    for name in new:
+        values = schema.presets[name]
+        assert set(values) <= set(schema.fields), name
+        assert sg_rules.parse_states(values["sg_states"]), name
+        assert values["unverified"], name  # evcc does not confirm the SG wiring
+        assert "evcc" in values["local_api"], name
+        for mod in (en, de):
+            assert mod.CFG_TEXTS["sg_ready"]["presets"][name], (mod.__name__, name)
+    assert sg_rules.parse_states(schema.presets["luxtronik"]["sg_states"]) == {1, 2, 3}
 
 
 def test_building_presets_floor_lag_is_wet_screed() -> None:

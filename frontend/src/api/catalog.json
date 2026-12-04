@@ -3123,8 +3123,8 @@
       "accessory": "-",
       "needs_device_setting": "VDD 2560; VDD 2543.0-2543.3; VDD 2545; VDD 1192.1",
       "p14a_iface": "EEBUS + 2 × DI (FNN)",
-      "local_api": "open3e (CAN)",
-      "unverified": "contacts, local_api"
+      "local_api": "open3e (CAN) / cloud API (evcc viessmann)",
+      "unverified": "contacts"
      },
      "vaillant_arotherm_plus": {
       "sg_states": "1-2-3",
@@ -3135,7 +3135,7 @@
       "accessory": "VR 921 (§14a)",
       "needs_device_setting": "VRC 720: EVU, ME (PV)",
       "p14a_iface": "EEBUS (VR 921)",
-      "local_api": "ebusd (eBUS)",
+      "local_api": "ebusd (eBUS) / EEBUS (evcc eebus-ohpcf-wolfvaillant)",
       "unverified": "boost_room_k"
      },
      "bosch_buderus": {
@@ -3145,16 +3145,16 @@
       "accessory": "-",
       "needs_device_setting": "Extern 1 (EVU / EVU-Dimmen), Extern 4 (SG)",
       "p14a_iface": "Extern 1 (4.2 kW) / EEBUS",
-      "local_api": "EMS-ESP"
+      "local_api": "EMS-ESP (evcc emsesp) / EEBUS (evcc eebus-ohpcf-bosch, MX400 / K40 RF)"
      },
      "nibe_s_f": {
       "sg_states": "1-2-3-4",
       "contacts": "bwp",
       "lock_is_evu": false,
       "accessory": "-",
-      "needs_device_setting": "AUX: SG Ready A / B (7.4 / 4.1.5)",
+      "needs_device_setting": "AUX: SG Ready A / B (7.4 / 4.1.5); Modbus route instead: 7.5.9 Modbus on, 4.2.3 SG Ready via API, A / B unassigned (firmware 4.13.12+)",
       "p14a_iface": "AUX / EEBUS",
-      "local_api": "Modbus TCP (nibe_heatpump)"
+      "local_api": "Modbus TCP (evcc nibe-s-series; nibe_heatpump)"
      },
      "mitsubishi_ecodan": {
       "sg_states": "1-2-3-4",
@@ -3173,9 +3173,9 @@
       "lock_is_evu": false,
       "boost_room_k": 2.0,
       "accessory": "ISG plus",
-      "needs_device_setting": "SERVICEWELT: SG 3 / SG 4",
+      "needs_device_setting": "SERVICEWELT: SG 3 / SG 4; DHW or automatic / programme mode only",
       "p14a_iface": "Modbus (ISG)",
-      "local_api": "Modbus TCP (ISG, stiebel_eltron)",
+      "local_api": "Modbus TCP (evcc stiebel-wpm / stiebel-lwa; stiebel_eltron)",
       "unverified": "lock_is_evu"
      },
      "panasonic_aquarea": {
@@ -3213,10 +3213,70 @@
       "contacts": "bwp",
       "lock_is_evu": false,
       "accessory": "-",
-      "needs_device_setting": "SG: DI / Modbus",
+      "needs_device_setting": "SG: DI / Modbus (ESS use type = Modbus; Modbus address 33)",
       "p14a_iface": "Modbus",
-      "local_api": "Modbus RTU (ID 33)",
+      "local_api": "Modbus RTU (evcc lg-therma, ID 33, reg. 9)",
       "unverified": "contacts, lock_is_evu"
+     },
+     "idm": {
+      "sg_states": "2-3",
+      "contacts": "bwp",
+      "lock_is_evu": true,
+      "accessory": "-",
+      "needs_device_setting": "Modbus TCP on the Navigator; PV surplus (reg. 74)",
+      "p14a_iface": "",
+      "local_api": "Modbus TCP (evcc idm; Xerolux/idm-heatpump-hass)",
+      "unverified": "sg_states, contacts, lock_is_evu, p14a_iface"
+     },
+     "lambda_eu_l": {
+      "sg_states": "2-3",
+      "contacts": "bwp",
+      "lock_is_evu": true,
+      "accessory": "-",
+      "needs_device_setting": "E-Meter communication type Modbus client; measuring point Energy-Input",
+      "p14a_iface": "",
+      "local_api": "Modbus TCP (evcc lambda-zewotherm; grexha/lambda_heat_pumps)",
+      "unverified": "sg_states, contacts, lock_is_evu, p14a_iface"
+     },
+     "luxtronik": {
+      "sg_states": "1-2-3",
+      "contacts": "bwp",
+      "lock_is_evu": false,
+      "accessory": "-",
+      "needs_device_setting": "SERVICE > Systemsteuerung > Konnektivität > Smart-Home-Interface (software 3.90.3+)",
+      "p14a_iface": "Modbus LPC (reg. 10040)",
+      "local_api": "Modbus TCP (evcc luxtronik; BenPru/luxtronik)",
+      "unverified": "contacts, lock_is_evu, p14a_iface"
+     },
+     "kermi_xcenter": {
+      "sg_states": "2-3",
+      "contacts": "bwp",
+      "lock_is_evu": true,
+      "accessory": "-",
+      "needs_device_setting": "Modbus TCP on the x-center; PV surplus (reg. 301)",
+      "p14a_iface": "",
+      "local_api": "Modbus TCP (evcc kermi)",
+      "unverified": "sg_states, contacts, lock_is_evu, needs_device_setting, p14a_iface"
+     },
+     "ochsner_ote": {
+      "sg_states": "2-3",
+      "contacts": "bwp",
+      "lock_is_evu": true,
+      "accessory": "-",
+      "needs_device_setting": "Modbus TCP; PV surplus (reg. 2201) written every 5 s",
+      "p14a_iface": "",
+      "local_api": "Modbus TCP (evcc ochsner-bwwp)",
+      "unverified": "sg_states, contacts, lock_is_evu, p14a_iface"
+     },
+     "wolf_eebus": {
+      "sg_states": "2-3",
+      "contacts": "bwp",
+      "lock_is_evu": true,
+      "accessory": "-",
+      "needs_device_setting": "EEBUS pairing (CHA / FHA monoblock with EEBUS)",
+      "p14a_iface": "EEBUS",
+      "local_api": "EEBUS OHPCF (evcc eebus-ohpcf-wolfvaillant)",
+      "unverified": "sg_states, contacts, lock_is_evu, p14a_iface"
      }
     },
     "texts": {
@@ -3242,7 +3302,13 @@
       "panasonic_aquarea": "Panasonic Aquarea (PCB CZ-NS4P): SG1 → Vcc-bit1, SG2 → Vcc-bit2 (lock); states 3 / 4 = Capacity 1 / 2 in %",
       "daikin_altherma3": "Daikin Altherma 3: two smart-grid contacts on the indoor unit, relay kit EKRELSG for 230 V; [9.8.4] = 3",
       "samsung_ehs": "Samsung EHS (MIM-E03): SG1 → SG READY signal 1 (lock), SG2 → signal 2",
-      "lg_therma_v": "LG Therma V: SG inputs (ESS / smart grid) or Modbus RTU onboard"
+      "lg_therma_v": "LG Therma V: SG inputs (ESS / smart grid) or Modbus RTU onboard (energy state register 9, address 33)",
+      "idm": "IDM Navigator: interface via Modbus TCP (PV surplus register 74); SG wiring not confirmed, check the manual",
+      "lambda_eu_l": "Lambda EU-L (also Zewotherm): Modbus TCP (PV surplus register 102; E-Meter = Modbus client); SG wiring not confirmed, check the manual",
+      "luxtronik": "Luxtronik 2.1 (Alpha Innotec, Novelan, Roth, Elco, Wolf BWL / BWS, Buderus HMC 20): Modbus TCP (software 3.90.3+, enable the smart-home interface); state 1 = LPC hard limit, state 3 = heating / DHW offset; no state 4",
+      "kermi_xcenter": "Kermi x-center pro / Bösch x-change: Modbus TCP (PV surplus register 301); SG wiring not confirmed, check the manual",
+      "ochsner_ote": "Ochsner BWWP Genius 333 (OTE): Modbus TCP (PV surplus register 2201, rewritten every 5 s); SG wiring not confirmed, check the manual",
+      "wolf_eebus": "Wolf CHA / FHA monoblock with EEBUS (OHPCF): control via EEBUS; SG wiring not confirmed, check the manual"
      },
      "fields": {
       "hold_min": "Minimum time in lock or normal (min)",
@@ -3296,7 +3362,13 @@
        "panasonic_aquarea": "Panasonic Aquarea (Platine CZ-NS4P): SG1 → Vcc-bit1, SG2 → Vcc-bit2 (Sperre); Zustand 3 / 4 = Capacity 1 / 2 in %",
        "daikin_altherma3": "Daikin Altherma 3: zwei Smart-Grid-Kontakte an der Inneneinheit, Relais-Kit EKRELSG bei 230 V; [9.8.4] = 3",
        "samsung_ehs": "Samsung EHS (MIM-E03): SG1 → SG-READY-Signal 1 (Sperre), SG2 → Signal 2",
-       "lg_therma_v": "LG Therma V: SG-Eingänge (ESS / intelligentes Netz) oder Modbus RTU onboard"
+       "lg_therma_v": "LG Therma V: SG-Eingänge (ESS / intelligentes Netz) oder Modbus RTU onboard (Energiezustand Register 9, Adresse 33)",
+       "idm": "IDM Navigator: Schnittstelle über Modbus TCP (PV-Überschuss Register 74); SG-Verdrahtung nicht bestätigt, Handbuch prüfen",
+       "lambda_eu_l": "Lambda EU-L (auch Zewotherm): Modbus TCP (PV-Überschuss Register 102; E-Meter = Modbus-Client); SG-Verdrahtung nicht bestätigt, Handbuch prüfen",
+       "luxtronik": "Luxtronik 2.1 (Alpha Innotec, Novelan, Roth, Elco, Wolf BWL / BWS, Buderus HMC 20): Modbus TCP (Software 3.90.3+, Smart-Home-Interface aktivieren); Zustand 1 = LPC-Hartlimit, Zustand 3 = Heiz- / Warmwasser-Offset; kein Zustand 4",
+       "kermi_xcenter": "Kermi x-center pro / Bösch x-change: Modbus TCP (PV-Überschuss Register 301); SG-Verdrahtung nicht bestätigt, Handbuch prüfen",
+       "ochsner_ote": "Ochsner BWWP Genius 333 (OTE): Modbus TCP (PV-Überschuss Register 2201, alle 5 s neu geschrieben); SG-Verdrahtung nicht bestätigt, Handbuch prüfen",
+       "wolf_eebus": "Wolf CHA / FHA Monoblock mit EEBUS (OHPCF): Steuerung über EEBUS; SG-Verdrahtung nicht bestätigt, Handbuch prüfen"
       },
       "fields": {
        "hold_min": "Mindestzeit in Sperre oder normal (min)",

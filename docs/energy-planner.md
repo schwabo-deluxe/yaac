@@ -436,16 +436,29 @@ contact with `swapped`.
 | Preset | Wiring (SG1 / SG2) | States | Contacts | Lock = EVU | Accessory | §14a | Local API | Unverified |
 |---|---|---|---|---|---|---|---|---|
 | `generic_bwp` | lock / boost | 1-2-3-4 | bwp | no | – | – | – | – |
-| `viessmann_vitocal` (150-A / 250-A) | 143.4 / 143.5 | 1-2-3-4 | bwp | **yes** | – | EEBUS + 2 DI | open3e (CAN) | contacts, local_api |
-| `vaillant_arotherm_plus` | EVU X106/S21 / ME (X41 FB) | **1-2-3** | bwp | **yes** | VR 921 (§14a) | EEBUS | ebusd | boost_room_k (1.5); `boost_dhw_k` 0 |
-| `bosch_buderus` | I13 Extern 1 / I16 Extern 4 (7800i: I1 / I4) | 1-2-3-4 (AWEi: 1-2-3) | bwp | **yes** | – | Extern 1 dimming 4.2 kW / EEBUS | EMS-ESP | – |
-| `nibe_s_f` | AUX SG Ready A / B | 1-2-3-4 | bwp | no | – | own AUX / EEBUS | Modbus TCP | – |
+| `viessmann_vitocal` (150-A / 250-A) | 143.4 / 143.5 | 1-2-3-4 | bwp | **yes** | – | EEBUS + 2 DI | open3e (CAN) / cloud API (evcc viessmann) | contacts |
+| `vaillant_arotherm_plus` | EVU X106/S21 / ME (X41 FB) | **1-2-3** | bwp | **yes** | VR 921 (§14a) | EEBUS | ebusd / EEBUS (evcc eebus-ohpcf-wolfvaillant) | boost_room_k (1.5); `boost_dhw_k` 0 |
+| `bosch_buderus` | I13 Extern 1 / I16 Extern 4 (7800i: I1 / I4) | 1-2-3-4 (AWEi: 1-2-3) | bwp | **yes** | – | Extern 1 dimming 4.2 kW / EEBUS | EMS-ESP (evcc emsesp) / EEBUS (evcc eebus-ohpcf-bosch) | – |
+| `nibe_s_f` | AUX SG Ready A / B (or Modbus: 7.5.9, 4.2.3, A / B unassigned) | 1-2-3-4 | bwp | no | – | own AUX / EEBUS | Modbus TCP (evcc nibe-s-series) | – |
 | `mitsubishi_ecodan` | IN11 / IN12 (lock) | 1-2-3-4 | **swapped** | no | – (Mode 7 / 8 on) | ? | CN105 ESPHome | p14a_iface |
-| `stiebel_isg_plus` | ISG input 1 / input 2 (lock) | 1-2-3-4 | **swapped** | no | **ISG plus** | Modbus (ISG) | Modbus TCP | lock_is_evu |
+| `stiebel_isg_plus` | ISG input 1 / input 2 (lock) | 1-2-3-4 | **swapped** | no | **ISG plus** | Modbus (ISG) | Modbus TCP (evcc stiebel-wpm / -lwa) | lock_is_evu |
 | `panasonic_aquarea` | Vcc-bit1 / Vcc-bit2 (lock) | 1-2-3-4 | **swapped** | no | **CZ-NS4P** | 0-10 V | HeishaMon | lock_is_evu |
 | `daikin_altherma3` | smart-grid contacts 1 / 2 | 1-2-3-4 | bwp | no | EKRELSG (230 V) | [9.8.8] kW / EKRHH | ESPAltherma | contacts, lock_is_evu |
 | `samsung_ehs` | MIM-E03 SG 1 (lock) / SG 2 | 1-2-3-4 | bwp | no | – | FSV 5041-5043 | ESPHome samsung_ac | sg_states, lock_is_evu, FSV numbers, local_api |
-| `lg_therma_v` | DI ESS / smart grid | 1-2-3-4 | bwp | no | – | Modbus | Modbus RTU | contacts, lock_is_evu |
+| `lg_therma_v` | DI ESS / smart grid | 1-2-3-4 | bwp | no | – | Modbus | Modbus RTU (reg. 9, ID 33) | contacts, lock_is_evu |
+| `idm` | not confirmed | 2-3 | bwp | yes | – | – | Modbus TCP (reg. 74) | sg_states, contacts, lock_is_evu, p14a_iface |
+| `lambda_eu_l` | not confirmed | 2-3 | bwp | yes | – | – | Modbus TCP (reg. 102) | sg_states, contacts, lock_is_evu, p14a_iface |
+| `luxtronik` (Alpha Innotec, Novelan, Roth, Elco, Wolf BWL / BWS, Buderus HMC 20) | Modbus: LPC hard limit / heating + DHW offset | **1-2-3** | bwp | no | – | Modbus LPC (reg. 10040) | Modbus TCP | contacts, lock_is_evu, p14a_iface |
+| `kermi_xcenter` (also Bösch x-change) | not confirmed | 2-3 | bwp | yes | – | – | Modbus TCP (reg. 301) | sg_states, contacts, lock_is_evu, needs_device_setting, p14a_iface |
+| `ochsner_ote` (BWWP Genius 333) | not confirmed | 2-3 | bwp | yes | – | – | Modbus TCP (reg. 2201) | sg_states, contacts, lock_is_evu, p14a_iface |
+| `wolf_eebus` (CHA / FHA monoblock) | not confirmed | 2-3 | bwp | yes | – | EEBUS | EEBUS OHPCF | sg_states, contacts, lock_is_evu, p14a_iface |
+
+The new brands (`idm`, `lambda_eu_l`, `luxtronik`, `kermi_xcenter`, `ochsner_ote`, `wolf_eebus`)
+come from the evcc heat-pump templates (MIT, github.com/evcc-io/evcc, `templates/definition/charger/`):
+evcc confirms the interface and device settings, not the SG contact wiring, so those values are
+listed as unverified. NIBE: the Modbus route (menu 7.5.9, "SG Ready via API" in 4.2.3) needs AUX
+SG Ready A / B unassigned; the hardware route is the opposite. Stiebel: SG Ready only in DHW or
+automatic / programme mode. Luxtronik: states 1-2-3 only (state 1 = LPC hard limit).
 
 Notes: Viessmann heats to the maximum flow in state 4 (`force_flow_max_c` 74 °C) – with a floor
 heating curve the planner never plans it. Vaillant state 3 (VRC 720) triggers one DHW charge to the **normal** setpoint, only while a DHW time program is active; there is no +K raise of the DHW setpoint (HTW Berlin WIDERA 2023, Tab. A-6), so the preset sets `boost_dhw_k` 0 for `THERMAL_PLAN` (the `sg_ready` setting overrides the heat pump one; `HP_SIM` reads `boost_dhw_k` from the heat pump settings: set 0 there for a Vaillant simulation). The 0–20 K offset exists only for the heating buffer tank and is set in the VRC 720.
