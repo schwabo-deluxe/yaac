@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Canvas performance: while blocks are dragged only the nets at a moved port are routed again (`routeNets` takes the other routes as fixed lanes), the others keep their route and line object; the drop routes everything, so the final layout is unchanged. The wire geometry (hops, paths, bridges) is memoized per layout (`model/wire-geo.ts`), so a live tick or a selection change no longer recomputes it, and the path of an unchanged wire is reused while dragging. Measured in Vitest: drag frame `layout()` 362 ms -> 7 ms at 200 blocks (Wohnzimmer plan 19 -> 3 ms), live tick geometry 9 ms -> 0.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added
