@@ -54,7 +54,7 @@ describe("UNPACK keys", () => {
 describe("new blind blocks in the catalog", () => {
   it("BLINDS has the bundle ports and the CONFIRM_JOG ports are there", () => {
     const b = cat.get("BLINDS")!;
-    expect(Object.keys(b.inputs)).toEqual(["env", "facade", "cfg", "auto", "now", "close", "slats"]);
+    expect(Object.keys(b.inputs)).toEqual(["env", "facade", "cfg", "auto", "now", "close", "slats", "privacy"]);
     expect(isBundle(b, "out", "status")).toBe(true);
     expect(isBundle(b, "in", "env")).toBe(true);
     const j = cat.get("CONFIRM_JOG")!;
