@@ -15,6 +15,11 @@
 
 ### Changed
 - Building presets `house_5kw` / `house_7kw` / `house_10kw`: floor lag `tau_floor_h` 1.5 h (was 3.5 h; the surface time constant of 50-60 mm wet screed is 1-1.5 h, Ning / Schiavon / Bauman 2015, up to 3.5 h for thick screed, wide pipe spacing or carpet). Field text EN/DE updated. Stored values are not changed or clamped, so older plans load as before.
+### Fixed
+- Panel toolbar wraps onto a second line when the window is too narrow (groups stay whole, Save and the status stay visible, the canvas shrinks with it) instead of cutting off Save at the right edge.
+
+### Added
+- Plans navigator: the header (title, collapse button) and a new search field ("Search plans" / "Plan suchen") stay pinned, only the list scrolls. The search filters plans, sheets, groups and block types by name (case and umlaut insensitive, "kuche" finds "Küche"), opens collapsed groups while filtering, Escape clears.
 
 ## [0.22.0] – 2026-12-04
 

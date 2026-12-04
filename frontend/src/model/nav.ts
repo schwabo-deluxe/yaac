@@ -92,3 +92,49 @@ export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
     { action: "import", label: "Import JSON…" },
   ];
 }
+
+/** Search text folded for comparing: lower case, no diacritics, ß = ss ("kuche" finds "Küche"). */
+export function foldText(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").toLocaleLowerCase();
+}
+
+export interface NavFilterResult {
+  tree: { group: string; plans: PlanSummary[] }[];
+  /** Per plan id: ids of the sheets to show, or null = all (the plan name or its group matched). */
+  sheets: Map<string, Set<string> | null>;
+}
+
+/**
+ * Filter the navigator tree by name. A plan stays when its name, its group or one of its sheets matches
+ * (only the matching sheets are listed unless the plan or group name matched); groups without plans vanish.
+ * An empty query returns the tree unchanged.
+ */
+export function filterPlanTree(
+  tree: { group: string; plans: PlanSummary[] }[],
+  query: string,
+  sheetsOf: (p: PlanSummary) => { id: string; name: string }[],
+  planName: (p: PlanSummary) => string = (p) => p.name || p.id,
+): NavFilterResult {
+  const q = foldText(query.trim());
+  const sheets = new Map<string, Set<string> | null>();
+  if (!q) return { tree, sheets };
+  const out: { group: string; plans: PlanSummary[] }[] = [];
+  for (const g of tree) {
+    const groupHit = foldText(g.group).includes(q);
+    const plans: PlanSummary[] = [];
+    for (const p of g.plans) {
+      if (groupHit || foldText(planName(p)).includes(q)) {
+        plans.push(p);
+        sheets.set(p.id, null);
+        continue;
+      }
+      const hit = sheetsOf(p).filter((sh) => foldText(sh.name).includes(q));
+      if (hit.length) {
+        plans.push(p);
+        sheets.set(p.id, new Set(hit.map((sh) => sh.id)));
+      }
+    }
+    if (plans.length) out.push({ group: g.group, plans });
+  }
+  return { tree: out, sheets };
+}
