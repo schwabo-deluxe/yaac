@@ -364,3 +364,51 @@ def test_scenario_answer_and_timeout_in_a_backtest() -> None:
     assert res.series["n.Q1"][-1][1] is True
     res2 = replay(ask_plan(), {"t": [(0.0, False), (10.0, True)]}, 0, 3600)
     assert res2.series["to.Q1"][-1] == (10.0 + ask.AUTO_TIMEOUT, True)
+
+
+def msg_plan(**params: Any) -> dict[str, Any]:
+    data = ask_plan(channel="both", timeout_s=600, **params)
+    data["blocks"].append({"id": "m", "type": "REF_IN_TEXT", "params": {"name": "q_text"}})
+    data["wires"].append({"from": ["m", "OUT"], "to": ["q", "MSG"]})
+    return data
+
+
+def test_msg_input_replaces_the_message_at_trigger_time() -> None:
+    mgr, io, clock = setup(msg_plan())
+    mgr._publish("q_text", "  Raise by 0.5 K at 0-5 C outside?  ")
+    io.set(TRIG, "on")
+    assert io.asks()[-1][1]["message"] == "Raise by 0.5 K at 0-5 C outside?"
+    assert io.issues["ask_p__q"]["message"] == "Raise by 0.5 K at 0-5 C outside?"
+    nonce = io.issues["ask_p__q"]["nonce"]
+    # the text changing while the question is open sends nothing new
+    mgr._publish("q_text", "other text")
+    assert len(io.asks()) == 2 and io.issues["ask_p__q"]["message"].startswith("Raise")
+    assert io.issues["ask_p__q"]["nonce"] == nonce
+    assert mgr.open_questions()["ask_p__q"]["message"].startswith("Raise")
+    # the next question takes the new text
+    io.set(TRIG, "off")
+    io.set(TRIG, "on")
+    assert io.asks()[-1][1]["message"] == "other text"
+
+
+def test_empty_or_unwired_msg_uses_the_static_message() -> None:
+    mgr, io, clock = setup(msg_plan())
+    mgr._publish("q_text", "   ")
+    io.set(TRIG, "on")
+    assert io.asks()[-1][1]["message"] == "Privacy off?"
+    mgr2, io2, _ = setup(ask_plan(channel="both"))  # MSG not wired
+    io2.set(TRIG, "on")
+    assert io2.asks()[-1][1]["message"] == "Privacy off?"
+
+
+def test_msg_text_survives_a_restart() -> None:
+    data = msg_plan()
+    mgr, io, clock = setup(data)
+    mgr._publish("q_text", "dynamic")
+    io.set(TRIG, "on")
+    mgr.stop()
+    mgr2 = Manager(clock, io, dev_only_test_entities=False)
+    mgr2.retained = copy.deepcopy(mgr.retained)
+    mgr2.load([data])
+    mgr2.start()
+    assert mgr2.open_questions()["ask_p__q"]["message"] == "dynamic"

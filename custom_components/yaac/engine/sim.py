@@ -780,7 +780,8 @@ class SimSession:
         def asker(op: str, nonce: str) -> None:
             if op == "ask":
                 block = self.rt.blocks[bid]
-                points.append((self.clock.now(), ask.message(block.p)))
+                text = ask.message(block.qp if isinstance(block, Ask) else block.p)
+                points.append((self.clock.now(), text))
 
         return asker
 

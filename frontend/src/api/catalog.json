@@ -493,11 +493,12 @@
   "retain": true,
   "doc": "Asks a question with buttons, YES/NO/ALT pulse with the answer.",
   "title": "Question",
-  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT with a third button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT true on the block) or with a scenario entry `answer`.",
+  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT with a third button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT true on the block) or with a scenario entry `answer`.",
   "port_desc": {
    "TRIG": "Rising edge asks the question (again)",
    "EN": "False withdraws an open question and blocks new ones (unwired = true)",
    "CANCEL": "True withdraws an open question and blocks new ones",
+   "MSG": "Text of the question (optional): when wired and not empty at the rising TRIG edge it replaces `message` for that question (notification and repair); a change while the question is open sends nothing new",
    "YES": "Pulse: answered with the first button",
    "NO": "Pulse: answered with the second button",
    "ALT": "Pulse: answered with the third button (only with alt_label)",
@@ -518,11 +519,12 @@
   "i18n": {
    "de": {
     "title": "Frage",
-    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
     "port_desc": {
      "TRIG": "Steigende Flanke stellt die Frage (erneut)",
      "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
      "CANCEL": "True zieht eine offene Frage zurück und sperrt neue",
+     "MSG": "Text der Frage (optional): ist er verbunden und bei der steigenden TRIG-Flanke nicht leer, ersetzt er `message` für diese Frage (Benachrichtigung und Reparatur); eine Änderung bei offener Frage sendet nichts neu",
      "YES": "Puls: mit dem ersten Knopf beantwortet",
      "NO": "Puls: mit dem zweiten Knopf beantwortet",
      "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
@@ -545,7 +547,8 @@
   "inputs": {
    "TRIG": "BOOL",
    "EN": "BOOL",
-   "CANCEL": "BOOL"
+   "CANCEL": "BOOL",
+   "MSG": "TEXT"
   },
   "outputs": {
    "YES": "BOOL",
@@ -584,7 +587,7 @@
     "desc": "notify action(s), comma-separated"
    },
    "message": {
-    "desc": "the question"
+    "desc": "the question (MSG replaces it when wired and not empty)"
    },
    "alt_label": {
     "desc": "third button, empty = none"
@@ -5936,7 +5939,7 @@
    "OUT": "Result",
    "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
    "entity_id": "Home Assistant entity",
-   "attribute": "Read this attribute instead of the state (empty = state)",
+   "attribute": "Read this attribute instead of the state (empty = state); name.N = element N of a list attribute, e.g. hs_color.0 = hue",
    "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable",
    "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal"
   },
@@ -5948,7 +5951,7 @@
      "OUT": "Ergebnis",
      "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
      "entity_id": "Home-Assistant-Entität",
-     "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+     "attribute": "Attribut statt Zustand lesen (leer = Zustand); Name.N = Element N eines Listen-Attributs, z. B. hs_color.0 = Farbton",
      "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
      "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
     }
@@ -5997,7 +6000,7 @@
    "OUT": "Result",
    "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
    "entity_id": "Home Assistant entity",
-   "attribute": "Read this attribute instead of the state (empty = state)",
+   "attribute": "Read this attribute instead of the state (empty = state); name.N = element N of a list attribute, e.g. hs_color.0 = hue",
    "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable"
   },
   "i18n": {
@@ -6008,7 +6011,7 @@
      "OUT": "Ergebnis",
      "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
      "entity_id": "Home-Assistant-Entität",
-     "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+     "attribute": "Attribut statt Zustand lesen (leer = Zustand); Name.N = Element N eines Listen-Attributs, z. B. hs_color.0 = Farbton",
      "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar"
     }
    }
@@ -10855,8 +10858,9 @@
    "ofs_cool": "Sets the cooling curve flat to this offset; taken over when changed",
    "curve_heat": "Heating curve set by hand (x:y; …, empty = learned only); taken over when changed",
    "curve_cool": "Cooling curve set by hand (x:y; …, empty = learned only); taken over when changed",
-   "question": "Text of QUESTION without AT; {room} = room, {step} = signed step",
-   "question_at": "Text of QUESTION with AT; {room}, {step}, {at} = outdoor temperature (°C, whole)",
+   "question": "Text of QUESTION without AT; {room} = room, {step} = signed step, {dir} = raise / lower; empty = default of `lang`",
+   "question_at": "Text of QUESTION with AT; {room}, {step}, {dir}, {at} = outdoor temperature (°C, whole), {range} = where the change applies (e.g. \"about 3 °C outside and colder\"); empty = default of `lang`",
+   "lang": "Language of the default question texts (en or de)",
    "decimal": "Decimal sign of the step in QUESTION (. or ,)"
   },
   "i18n": {
@@ -10900,8 +10904,9 @@
      "ofs_cool": "Setzt die Kühl-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
      "curve_heat": "Heiz-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
      "curve_cool": "Kühl-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
-     "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen",
-     "question_at": "Text von QUESTION mit AT; {room}, {step}, {at} = Außentemperatur (°C, ganzzahlig)",
+     "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen, {dir} = anheben / absenken; leer = Standard von `lang`",
+     "question_at": "Text von QUESTION mit AT; {room}, {step}, {dir}, {at} = Außentemperatur (°C, ganzzahlig), {range} = wo die Änderung gilt (z. B. \"ca. 3 °C außen und kälter\"); leer = Standard von `lang`",
+     "lang": "Sprache der Standard-Fragetexte (en oder de)",
      "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)"
     }
    }
@@ -10947,8 +10952,9 @@
    "ofs_cool": 0.0,
    "curve_heat": "",
    "curve_cool": "",
-   "question": "{room}: setpoint permanently {step} K?",
-   "question_at": "{room}: setpoint permanently {step} K at about {at} °C outside?",
+   "question": "",
+   "question_at": "",
+   "lang": "en",
    "decimal": "."
   },
   "input_defaults": {
@@ -11038,10 +11044,17 @@
     "desc": "set the cooling curve x:y (applied when changed)"
    },
    "question": {
-    "desc": "text of QUESTION without AT: {room}, {step}"
+    "desc": "text of QUESTION without AT: {room}, {step}, {dir}; empty = by lang"
    },
    "question_at": {
-    "desc": "text of QUESTION with AT: {room}, {step}, {at}"
+    "desc": "QUESTION with AT: {room}, {step}, {dir}, {at}, {range}; empty = by lang"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of the default question texts"
    },
    "decimal": {
     "options": [

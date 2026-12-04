@@ -129,6 +129,26 @@ def curve_text(curve: Curve) -> str:
     return "; ".join(f"{_fmt(x)}:{_fmt(y)}" for x, y in curve)
 
 
+#: default QUESTION texts per language: ``(without AT, with AT)``; {range}: where it applies
+QUESTIONS: dict[str, tuple[str, str]] = {
+    "en": (
+        "{room}: setpoint permanently {step} K?",
+        "{room}: setpoint permanently {step} K at {range}?",
+    ),
+    "de": (
+        "{room}: Sollwert dauerhaft {step} K?",
+        "{room}: Sollwert dauerhaft {step} K bei {range}?",
+    ),
+}
+#: {range} per language: ``(colder side, warmer side)``; {0} = the outdoor temperature
+RANGES = {
+    "en": ("about {0} °C outside and colder", "about {0} °C outside and warmer"),
+    "de": ("ca. {0} °C außen und kälter", "ca. {0} °C außen und wärmer"),
+}
+#: {dir} per language: ``(raise, lower)``
+DIRS = {"en": ("raise", "lower"), "de": ("anheben", "absenken")}
+
+
 @register("SETPOINT_LEARN", "control", "SP±")
 class SetpointLearn(Block):
     """Learns a room's setpoint offset curve over the outdoor temperature from manual changes."""
@@ -170,8 +190,9 @@ class SetpointLearn(Block):
         "ofs_cool": 0.0,
         "curve_heat": "",
         "curve_cool": "",
-        "question": "{room}: setpoint permanently {step} K?",
-        "question_at": "{room}: setpoint permanently {step} K at about {at} °C outside?",
+        "question": "",
+        "question_at": "",
+        "lang": "en",
         "decimal": ".",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
@@ -192,8 +213,11 @@ class SetpointLearn(Block):
         "ofs_cool": {"unit": "K", "desc": "set the cooling curve flat (applied when changed)"},
         "curve_heat": {"desc": "set the heating curve x:y (applied when changed)"},
         "curve_cool": {"desc": "set the cooling curve x:y (applied when changed)"},
-        "question": {"desc": "text of QUESTION without AT: {room}, {step}"},
-        "question_at": {"desc": "text of QUESTION with AT: {room}, {step}, {at}"},
+        "question": {"desc": "text of QUESTION without AT: {room}, {step}, {dir}; empty = by lang"},
+        "question_at": {
+            "desc": "QUESTION with AT: {room}, {step}, {dir}, {at}, {range}; empty = by lang"
+        },
+        "lang": {"options": list(QUESTIONS), "desc": "language of the default question texts"},
         "decimal": {"options": [".", ","], "desc": "decimal sign in QUESTION"},
     }
 
@@ -346,10 +370,16 @@ class SetpointLearn(Block):
         room = str(self.p.get("room") or "").strip() or self.id
         at = self.pending_at
         key = "question" if at is None else "question_at"
-        tpl = str(self.p.get(key) or self.params[key])
+        lang = str(self.p.get("lang") or "en")
+        lang = lang if lang in QUESTIONS else "en"
+        tpl = str(self.p.get(key) or "") or QUESTIONS[lang][0 if at is None else 1]
         tpl = tpl.replace("{room}", room).replace("{step}", text)
+        tpl = tpl.replace("{dir}", DIRS[lang][0 if self.pending > 0 else 1])
         if at is not None:
-            tpl = tpl.replace("{at}", self._signed(float(round(at)) + 0.0, "{:.0f}"))
+            num = self._signed(float(round(at)) + 0.0, "{:.0f}")
+            warmer = warmer_side(self.pending_season, self.pending)
+            tpl = tpl.replace("{range}", RANGES[lang][1 if warmer else 0].format(num))
+            tpl = tpl.replace("{at}", num)
         return tpl
 
     @staticmethod

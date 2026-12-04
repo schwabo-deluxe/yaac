@@ -626,7 +626,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue "
         "in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first "
         "answer anywhere counts and removes the question from the other channel. "
-        "A rising edge of TRIG asks; while a question is open a new edge asks again (the old "
+        "The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old "
         "answers no longer count, the timeout starts again). YES, NO (and ALT with a third "
         "button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in "
         "time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, "
@@ -641,6 +641,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "TRIG": "Rising edge asks the question (again)",
             "EN": "False withdraws an open question and blocks new ones (unwired = true)",
             "CANCEL": "True withdraws an open question and blocks new ones",
+            "MSG": "Text of the question (optional): when wired and not empty at the rising TRIG edge it replaces `message` for that question (notification and repair); a change while the question is open sends nothing new",
             "YES": "Pulse: answered with the first button",
             "NO": "Pulse: answered with the second button",
             "ALT": "Pulse: answered with the third button (only with alt_label)",
@@ -1276,7 +1277,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single "
         "days without a change allowed) went up within one AT band (their AT within ±`band` K of one of "
         "them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. "
-        "\"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives "
+        '"Living room: setpoint permanently +0.5 K at about 3 °C outside?") until YES or NO arrives '
         "(rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the "
         "learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on "
         "one side of it. Heating: a raise applies to the first point at or above the AT and every colder "
@@ -1333,8 +1334,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ofs_cool": "Sets the cooling curve flat to this offset; taken over when changed",
             "curve_heat": "Heating curve set by hand (x:y; …, empty = learned only); taken over when changed",
             "curve_cool": "Cooling curve set by hand (x:y; …, empty = learned only); taken over when changed",
-            "question": "Text of QUESTION without AT; {room} = room, {step} = signed step",
-            "question_at": "Text of QUESTION with AT; {room}, {step}, {at} = outdoor temperature (°C, whole)",
+            "question": "Text of QUESTION without AT; {room} = room, {step} = signed step, {dir} = raise / lower; empty = default of `lang`",
+            "question_at": 'Text of QUESTION with AT; {room}, {step}, {dir}, {at} = outdoor temperature (°C, whole), {range} = where the change applies (e.g. "about 3 °C outside and colder"); empty = default of `lang`',
+            "lang": "Language of the default question texts (en or de)",
             "decimal": "Decimal sign of the step in QUESTION (. or ,)",
         },
     },

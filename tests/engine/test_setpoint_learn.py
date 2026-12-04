@@ -472,7 +472,10 @@ def test_days_of_different_bands_do_not_add_up() -> None:
     at_days(lr, {5: -3.0, 6: -2.0})
     # -6 … -2: 5 days within one band, mean -4
     assert lr.out("ASK_UP") is True
-    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +0.5 K at about −4 °C outside?"
+    assert (
+        lr.out("QUESTION")
+        == "Wohnzimmer: setpoint permanently +0.5 K at about −4 °C outside and colder?"
+    )
     lr.answer("yes")
     lr.set(at=-4.0)
     assert lr.out("OFS") == 0.5
@@ -601,3 +604,27 @@ def test_check_params_curve_and_grid() -> None:
     bad = {"curve_heat": "1:2", "at_min": 0.0, "at_max": 100.0, "at_step": 1.0}
     errors = " ".join(validate(plan([("sl", "SETPOINT_LEARN", bad)], [])))
     assert "curve_heat" in errors and "curve points" in errors
+
+
+def test_question_names_direction_step_and_the_side_of_the_curve_in_both_languages() -> None:
+    lr = L({"lower": True, "lang": "de", "decimal": ","}, at=3.0)
+    at_days(lr, dict.fromkeys(range(5), 3.0))
+    # heating raise: the change applies at 3 degrees and at every colder point
+    assert (
+        lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +0,5 K bei ca. 3 °C außen und kälter?"
+    )
+    lr2 = L({"lower": True, "lang": "de"}, at=3.0)
+    at_days(lr2, dict.fromkeys(range(5), 3.0), by=-0.5)
+    assert (
+        lr2.out("QUESTION")
+        == "Wohnzimmer: Sollwert dauerhaft −0.5 K bei ca. 3 °C außen und wärmer?"
+    )
+    lr3 = L({"lower": True}, at=3.0)
+    at_days(lr3, dict.fromkeys(range(5), 3.0), by=-0.5)
+    assert (
+        lr3.out("QUESTION")
+        == "Wohnzimmer: setpoint permanently −0.5 K at about 3 °C outside and warmer?"
+    )
+    lr4 = L({"question_at": "{dir} {step} K, {range}", "lang": "de"}, at=3.0)
+    at_days(lr4, dict.fromkeys(range(5), 3.0))
+    assert lr4.out("QUESTION") == "anheben +0.5 K, ca. 3 °C außen und kälter"

@@ -19,8 +19,7 @@
       "params": {
         "learn": {
           "room": "Raum",
-          "question": "{room}: Sollwert dauerhaft {step} K?",
-          "question_at": "{room}: Sollwert bei ca. {at} °C außen dauerhaft {step} K?",
+          "lang": "de",
           "decimal": ","
         }
       },
@@ -106,8 +105,7 @@
       "y": 130,
       "params": {
         "room": "Room",
-        "question": "{room}: setpoint permanently {step} K?",
-        "question_at": "{room}: setpoint permanently {step} K at about {at} °C outside?",
+        "lang": "en",
         "decimal": "."
       },
       "comment": "Setpoint learning (5 of 7 days, step 0.5 K, curve over the outdoor temperature)",

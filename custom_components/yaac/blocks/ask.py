@@ -34,7 +34,7 @@ class Ask(Block):
     soft_error = True
     #: an open question survives a restart: a tap after it still counts
     retain = True
-    inputs = {"TRIG": B, "EN": B, "CANCEL": B}
+    inputs = {"TRIG": B, "EN": B, "CANCEL": B, "MSG": PortType.TEXT}
     input_defaults = {"EN": True, "CANCEL": False}
     outputs = {
         "YES": B,
@@ -63,7 +63,7 @@ class Ask(Block):
             "desc": "push = phone, repair = Settings → Repairs",
         },
         "service": {"desc": "notify action(s), comma-separated"},
-        "message": {"desc": "the question"},
+        "message": {"desc": "the question (MSG replaces it when wired and not empty)"},
         "timeout_s": {
             "unit": "s",
             "min": -1,
@@ -87,6 +87,8 @@ class Ask(Block):
         #: ANSWER: yes/no/alt/timeout/cancel of the last question that ended ("" = none yet)
         self.answer = ""
         self.asked = 0
+        #: question text taken from MSG when the open (or last) question was asked ("" = message)
+        self.msg = ""
         #: a chosen button waiting for the next execution
         self.pending = ""
         self.fault: str | None = None
@@ -95,6 +97,12 @@ class Ask(Block):
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
         return ask.check_params({**cls.params, **params})
+
+    @property
+    def qp(self) -> dict[str, Any]:
+        """Params of the open (or next) question: ``message`` is the text MSG had when it was
+        asked, else the static param."""
+        return {**self.p, "message": self.msg} if self.msg else dict(self.p)
 
     def _now(self) -> float:
         return wall(self.clock) if self.clock is not None else 0.0
@@ -141,6 +149,8 @@ class Ask(Block):
             # a new question; one still open is replaced (same tag/issue), its answers no
             # longer count and its timeout starts again
             self.nonce = secrets.token_hex(4)
+            text = inp.get("MSG")
+            self.msg = text.strip() if isinstance(text, str) else ""
             self.open, self.fault = True, None
             self.asked += 1
             wait = ask.timeout(self.p)
@@ -174,6 +184,7 @@ class Ask(Block):
             "deadline": self.deadline,
             "answer": self.answer,
             "asked": self.asked,
+            "msg": self.msg if self.open else "",
         }
 
     def set_state(self, state: Any) -> None:
@@ -189,5 +200,7 @@ class Ask(Block):
         )
         answer = state.get("answer")
         self.answer = answer if answer in (*ask.BUTTONS, *ENDINGS) else ""
+        msg = state.get("msg")
+        self.msg = msg if self.open and isinstance(msg, str) else ""
         asked = state.get("asked")
         self.asked = asked if isinstance(asked, int) and not isinstance(asked, bool) else 0

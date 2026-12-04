@@ -637,7 +637,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "(Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas "
         "getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen "
         "Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und "
-        "entfernt die Frage vom anderen Weg. Eine steigende Flanke an TRIG fragt; ist eine "
+        "entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine "
         "Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das "
         "Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung "
         "true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist "
@@ -654,6 +654,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "TRIG": "Steigende Flanke stellt die Frage (erneut)",
             "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
             "CANCEL": "True zieht eine offene Frage zurück und sperrt neue",
+            "MSG": "Text der Frage (optional): ist er verbunden und bei der steigenden TRIG-Flanke nicht leer, ersetzt er `message` für diese Frage (Benachrichtigung und Reparatur); eine Änderung bei offener Frage sendet nichts neu",
             "YES": "Puls: mit dem ersten Knopf beantwortet",
             "NO": "Puls: mit dem zweiten Knopf beantwortet",
             "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
@@ -1306,7 +1307,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` "
         "Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb "
         "±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der "
-        "mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES "
+        'mittleren AT dieser Tage (z. B. "Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?"), bis YES '
         "oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne "
         "Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um "
         "`step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder "
@@ -1363,8 +1364,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ofs_cool": "Setzt die Kühl-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
             "curve_heat": "Heiz-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
             "curve_cool": "Kühl-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
-            "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen",
-            "question_at": "Text von QUESTION mit AT; {room}, {step}, {at} = Außentemperatur (°C, ganzzahlig)",
+            "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen, {dir} = anheben / absenken; leer = Standard von `lang`",
+            "question_at": 'Text von QUESTION mit AT; {room}, {step}, {dir}, {at} = Außentemperatur (°C, ganzzahlig), {range} = wo die Änderung gilt (z. B. "ca. 3 °C außen und kälter"); leer = Standard von `lang`',
+            "lang": "Sprache der Standard-Fragetexte (en oder de)",
             "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
         },
     },

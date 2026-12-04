@@ -1219,7 +1219,7 @@ class Manager:
                 answer(*got)
 
         def asker(op: str, nonce: str) -> None:
-            p = block.p
+            p = block.qp
             where: dict[str, Any] = {
                 "plan": plan_id,
                 "block": bid,
@@ -1281,7 +1281,7 @@ class Manager:
             for bid, block in rt.blocks.items():
                 if isinstance(block, Ask) and block.open and bid not in rt.off:
                     if ask.uses_repair(block.p):
-                        out[ask.issue_id(state.id, bid)] = ask.issue(block.p, block.nonce)
+                        out[ask.issue_id(state.id, bid)] = ask.issue(block.qp, block.nonce)
         return out
 
     # -- pollers -------------------------------------------------------------
