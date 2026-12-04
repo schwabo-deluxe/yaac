@@ -1,0 +1,160 @@
+/**
+ * Table editor of the BLINDS block: one row per blind (name, window number, door, own settings)
+ * and the own texts. Works on the texts of the `blinds` and `texts` params and emits ``change``
+ * with ``{key, value}`` (the new text, JSON); all logic is in model/blinds.ts.
+ */
+
+import { defineOnce } from "../define";
+import { t } from "../i18n";
+import { css, html, LitElement, nothing } from "lit";
+import { property, state } from "lit/decorators.js";
+import {
+  addBlind,
+  addText,
+  badNames,
+  blindProblems,
+  blindRows,
+  blindsValue,
+  MAX_BLINDS,
+  moveBlind,
+  overrideResult,
+  removeBlind,
+  removeText,
+  setBlind,
+  setText,
+  textProblems,
+  textRows,
+  TEXT_KEYS,
+  textsValue,
+  windowNumber,
+  type BlindRow,
+  type TextRow,
+} from "../model/blinds";
+import type { Value } from "../model/types";
+
+export class YaacBlindsEditor extends LitElement {
+  /** Text of the `blinds` param (JSON or YAML list). */
+  @property() blinds = "";
+  /** Text of the `texts` param. */
+  @property() texts = "";
+  /** Default of `blinds` (shown while the text is empty). */
+  @property({ attribute: false }) fallback: Value | undefined;
+  /** Texts of override cells that do not parse yet, by row. */
+  @state() private drafts: Record<number, string> = {};
+
+  static styles = css`
+    :host { display: block; }
+    .grid { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em 3.6em minmax(8em, 1.4fr) auto; gap: 4px; align-items: center; }
+    .head { font-size: 11px; color: var(--yaac-muted); font-weight: 600; }
+    .n { font-size: 11px; color: var(--yaac-muted); text-align: right; }
+    input[type="text"] { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface); color: var(--yaac-text); font: 13px var(--yaac-font, system-ui, sans-serif); }
+    input.bad { border-color: var(--yaac-error); }
+    input[type="checkbox"] { accent-color: var(--yaac-accent); margin: 0 auto; }
+    button { height: 28px; min-width: 28px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .acts { display: flex; gap: 2px; }
+    .tools { margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--yaac-muted); }
+    .err { font-size: 12px; color: var(--yaac-error); margin-top: 4px; }
+    h4 { margin: 14px 0 6px; font-size: 13px; }
+    .trow { display: grid; grid-template-columns: minmax(8em, 12em) 1fr 28px; gap: 4px; align-items: center; margin-bottom: 4px; }
+    .none { padding: 6px 0; color: var(--yaac-muted); font-size: 12px; }
+  `;
+
+  private rows(): BlindRow[] | null {
+    const r = blindRows(this.blinds);
+    if (!r.ok) return null;
+    if (r.rows.length || this.blinds.trim()) return r.rows;
+    const d = blindRows(JSON.stringify(this.fallback ?? []));
+    return d.ok ? d.rows : [];
+  }
+
+  private emit(key: "blinds" | "texts", value: Value): void {
+    this.dispatchEvent(new CustomEvent("change", { detail: { key, value: JSON.stringify(value) }, bubbles: true, composed: true }));
+  }
+
+  private putBlinds(rows: BlindRow[]): void {
+    this.emit("blinds", blindsValue(rows));
+  }
+
+  private putTexts(rows: TextRow[]): void {
+    this.emit("texts", textsValue(rows));
+  }
+
+  private onOverride(rows: BlindRow[], i: number, text: string): void {
+    const r = overrideResult(text);
+    const drafts = { ...this.drafts };
+    if (r.ok) {
+      delete drafts[i];
+      this.drafts = drafts;
+      this.putBlinds(setBlind(rows, i, { override: r.value }));
+    } else {
+      drafts[i] = text;
+      this.drafts = drafts;
+    }
+  }
+
+  private renderBlinds(rows: BlindRow[]) {
+    const bad = badNames(rows);
+    const problems = blindProblems(rows);
+    const text = (e: Event) => (e.target as HTMLInputElement).value;
+    return html`<div class="grid">
+        <span></span><span class="head">${t("Name")}</span><span class="head">${t("Window")}</span><span class="head">${t("Door")}</span><span class="head">${t("Own settings (JSON)")}</span><span></span>
+        ${rows.map((r, i) => {
+          const draft = this.drafts[i];
+          const w = Number.isInteger(r.window) && r.window >= 0;
+          return html`<span class="n">${i + 1}</span>
+            <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad.has(i) ? "bad" : ""} .value=${r.name} aria-label=${t("Name")}
+              @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { name: text(e).trim() }))} />
+            <input type="text" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" class=${w ? "" : "bad"} .value=${String(r.window)} aria-label=${t("Window")}
+              title=${t("Window number in the facade block, 0 = no glass geometry")}
+              @change=${(e: Event) => {
+                const n = windowNumber(text(e));
+                this.putBlinds(setBlind(rows, i, { window: Number.isNaN(n) ? -1 : n }));
+              }} />
+            <input type="checkbox" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
+              @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { door: (e.target as HTMLInputElement).checked }))} />
+            <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" class=${draft !== undefined ? "bad" : ""} placeholder='{"pos_shade": 20}'
+              .value=${draft ?? (r.override ? JSON.stringify(r.override) : "")} aria-label=${t("Own settings (JSON)")}
+              @input=${(e: Event) => this.onOverride(rows, i, text(e))} />
+            <span class="acts">
+              <button type="button" title=${t("Move up")} ?disabled=${i === 0} @click=${() => this.putBlinds(moveBlind(rows, i, -1))}>↑</button>
+              <button type="button" title=${t("Move down")} ?disabled=${i === rows.length - 1} @click=${() => this.putBlinds(moveBlind(rows, i, 1))}>↓</button>
+              <button type="button" title=${t("Delete row")} ?disabled=${rows.length <= 1} @click=${() => this.putBlinds(removeBlind(rows, i))}>✕</button>
+            </span>`;
+        })}
+      </div>
+      ${Object.keys(this.drafts).length ? html`<div class="err">${t("Own settings: a JSON object, e.g. pos_shade: 20")}</div>` : nothing}
+      ${problems.map((p) => html`<div class="err">${p}</div>`)}
+      <div class="tools"><button type="button" ?disabled=${rows.length >= MAX_BLINDS} @click=${() => this.putBlinds(addBlind(rows))}>+ ${t("Blind")}</button>
+        <span>${rows.length} / ${MAX_BLINDS}</span></div>`;
+  }
+
+  private renderTexts() {
+    const r = textRows(this.texts);
+    if (!r.ok) return html`<div class="none">${t("The texts are not valid; fix them in the field below.")}</div>`;
+    const rows = r.rows;
+    const problems = textProblems(rows);
+    return html`${rows.length ? nothing : html`<div class="none">${t("No own texts: the built-in texts of the language are used.")}</div>`}
+      ${rows.map(
+        (row, i) => html`<div class="trow">
+          <input type="text" list="yaac-blind-text-keys" autocomplete="off" data-1p-ignore data-lpignore="true" class=${TEXT_KEYS.includes(row.key) ? "" : "bad"} .value=${row.key}
+            @change=${(e: Event) => this.putTexts(setText(rows, i, { key: (e.target as HTMLInputElement).value.trim() }))} />
+          <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" .value=${row.value} placeholder=${t("Text (placeholders in curly braces are filled in)")}
+            @change=${(e: Event) => this.putTexts(setText(rows, i, { value: (e.target as HTMLInputElement).value }))} />
+          <button type="button" title=${t("Delete row")} @click=${() => this.putTexts(removeText(rows, i))}>✕</button>
+        </div>`,
+      )}
+      <datalist id="yaac-blind-text-keys">${TEXT_KEYS.map((k) => html`<option value=${k}></option>`)}</datalist>
+      ${problems.map((p) => html`<div class="err">${p}</div>`)}
+      <div class="tools"><button type="button" @click=${() => this.putTexts(addText(rows))}>+ ${t("Text")}</button></div>`;
+  }
+
+  render() {
+    const rows = this.rows();
+    return html`${rows ? this.renderBlinds(rows) : html`<div class="err">${t("The blinds are not a valid list; fix them in the field below.")}</div>`}
+      <h4>${t("Own texts")}</h4>${this.renderTexts()}`;
+  }
+}
+
+defineOnce("yaac-blinds-editor", YaacBlindsEditor);

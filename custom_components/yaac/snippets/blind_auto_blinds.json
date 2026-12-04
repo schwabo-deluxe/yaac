@@ -1,0 +1,560 @@
+{
+  "name": "Blind automation (BLINDS block)",
+  "desc": "Blinds of a room in one BLINDS block: sun protection with slats that follow the sun, facade geometry, shared settings, heat and winter mode, manual position, door, privacy with push, wind guard, reason per blind; wall-switch gesture with confirmation jog",
+  "i18n": {
+    "de": {
+      "name": "Jalousie-Automatik (Baustein Jalousien)",
+      "desc": "Jalousien eines Raums in einem Baustein Jalousien: Sonnenschutz mit Lamellen nach dem Sonnenstand, Fassadengeometrie, gemeinsame Einstellungen, Hitze- und Wintermodus, Handfahrt, Tür, Privatsphäre mit Push, Windwächter, Grund je Jalousie; Wandtaster-Geste mit Bestätigungsruck",
+      "comments": {
+        "note": "Funktion: der Baustein Jalousien (BLINDS) fährt alle Jalousien eines Raums in einem Baustein (die Python-Vorlage blind_auto nimmt einen Baustein je Jalousie). Was die Jalousien teilen, kommt als DATA: env (die Raumsensoren, gebündelt im Baustein Bündeln env, dazu die Tür und die Position der Jalousie), facade (Baustein Balkon / Fassade) und cfg (Baustein Einstellungen, Art Jalousie). Die Jalousien selbst stehen als Tabelle im Baustein Jalousien (Eigenschaften: Name, Fensternummer im Fassaden-Baustein, Tür-Flag, eigene Einstellungen); die Schlüsselnamen in env und im Entbündeln folgen dem Namen der Jalousie (pos_blind, tilt_blind): beim Umbenennen dort mit ändern. Weitere Jalousien des Raums: Zeilen hinzufügen, pos_<name> im Bündeln ergänzen, die Schlüssel pos_<name>, tilt_<name> im Entbündeln und je Jalousie ein Paar Cover-Ausgänge. Wirksame Einstellung = eigene Einstellungen > cfg > Standard; die Logik ist die von blind_auto (Beschattung mit Lamellen nach dem Sonnenstand, Hitze- und Wintermodus, Handfahrt, Tür, Privatsphäre, Schließen auf Abruf, Windwächter, Nacht-Halt). Zusätzlich: Dunkelheitserkennung (Sonne unter elev_dark), der Eingang now (jetzt beschatten), die Gruppenausgänge. Die Taster-Geste an der Wand läuft über den Bestätigungsruck (eine kurze Motorbewegung zeigt, dass die Geste verstanden wurde) und setzt die Jalousie danach zurück auf Automatik; der Taster tut das sofort. Online steht der Grund jeder Jalousie (why) über dem Baustein. Verdrahten: die Sensoren (Sonne, Vorhersage, Raum), Balkon / Fassade, Einstellungen, die Cover-Position (now), den Türkontakt, den Taster und die Geste, danach die Entitäten wählen: das Cover für Position, Lamellen und den Bestätigungsruck (cover = move), ein Push-Ziel am REF-Ausgang.",
+        "wind_note": "WINDDATEN NÖTIG: ohne funktionierende Windquelle fahren die Jalousien nach t_wind_fail_min (30 min) hoch. Windquelle = die Böen-Vorhersage (Wetter-Entität) oder eine Wetterstation (IN_REAL mit stale_min, ihr VALID → env wind_ok). Keine Windquelle → den Baustein gust löschen.",
+        "sun": "Sonnenstand",
+        "tmax": "Höchsttemperatur nächste 12 h (°C)",
+        "rad": "Einstrahlung nächste Stunde (W/m²)",
+        "troom": "Raumtemperatur (°C)",
+        "pres": "Präsenz im Raum",
+        "home": "zone.home (Personen zuhause)",
+        "gust": "Böen nächste 2 h (km/h)",
+        "heating": "Heizung aktiv (Wintermodus)",
+        "env": "Raumsensoren, Tür und Jalousie-Position als ein DATA-Wert (env)",
+        "facade": "Fassade und Balkon (m), gemeinsam für die Jalousien der Fassade; 0 = keiner",
+        "cfg": "Jalousie-Einstellungen, gemeinsam (nur Abweichungen werden gespeichert)",
+        "door": "Bewegung/Kontakt an der Tür",
+        "now": "Jalousie-Position jetzt (cover.*)",
+        "auto": "Taster: zurück zur Automatik (input_button.*)",
+        "gesture": "Gesten-Taster an der Wand (z. B. aus Mehrfachdruck), mit Bestätigungsruck",
+        "blinds": "Alle Jalousien des Raums (Tabelle in den Eigenschaften)",
+        "jog": "Bestätigungsruck der Geste, danach zurück zur Automatik",
+        "un": "Positionen und Lamellen der Jalousien",
+        "out_pos": "Jalousie-Position (cover.*)",
+        "out_tilt": "Lamellen (gleiches Cover)",
+        "push": "Push-Nachrichten",
+        "out_move": "Bestätigungsruck (gleiches Cover, cover = move)"
+      },
+      "expose": {
+        "blinds": "Beschattung"
+      },
+      "params": {
+        "blinds": {
+          "lang": "de"
+        }
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -830,
+      "params": {
+        "width": 800
+      },
+      "comment": "How it works: the BLINDS block runs all blinds of a room in one block (the Python template blind_auto runs one block per blind). What the blinds share comes as DATA: env (the room sensors, bundled by the Bundle block env, plus the door and the position of the blind), facade (Balcony / facade block) and cfg (Settings block, kind blind). The blinds themselves are a table in the BLINDS block (properties: name, window number in the facade block, door flag, own settings); the key names in env and in Unbundle follow the blind name (pos_blind, tilt_blind): rename the blind there too. More blinds of the room: add rows, add pos_<name> to the Bundle, the keys pos_<name>, tilt_<name> to Unbundle and one cover output pair per blind. Effective setting = own settings > cfg > default; the logic is that of blind_auto (shading with slats that follow the sun, heat and winter mode, manual position, door, privacy, close on demand, wind guard, night hold). Extra over blind_auto: the dark detection (sun below elev_dark), the input now (shade now), the group outputs. The wall-switch gesture goes through the confirmation jog (a short motor movement tells the gesture was understood) and then sets the blind back to automatic; the button does the same at once. Online, the reason of each blind (why) is shown above the block. Wire: the sensors (sun, forecast, room), Balcony / facade, Settings, the cover position (now), the door contact, the button and the gesture, then pick the entities: the cover for the position, the slats and the jog (cover = move), a push target at the REF output."
+    },
+    {
+      "id": "wind_note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -190,
+      "params": {
+        "width": 520,
+        "font_size": 20
+      },
+      "comment": "WIND DATA REQUIRED: without a working wind source the blinds go up after t_wind_fail_min (30 min). Wind source = the gust forecast (weather entity) or a weather station (IN_REAL with stale_min, its VALID → env wind_ok). No wind source → delete the gust block."
+    },
+    {
+      "id": "sun",
+      "type": "SUN",
+      "x": 0,
+      "y": 10,
+      "params": {},
+      "comment": "Sun position"
+    },
+    {
+      "id": "tmax",
+      "type": "FORECAST",
+      "x": 0,
+      "y": 170,
+      "params": {
+        "entity_id": "",
+        "field": "temperature",
+        "function": "max",
+        "hours_back": 0,
+        "hours_ahead": 12,
+        "refresh_min": 60
+      },
+      "comment": "Highest temperature next 12 h (°C)"
+    },
+    {
+      "id": "rad",
+      "type": "FORECAST",
+      "x": 0,
+      "y": 330,
+      "params": {
+        "entity_id": "",
+        "field": "sun_irradiance",
+        "function": "mean",
+        "hours_back": 0,
+        "hours_ahead": 1,
+        "refresh_min": 60
+      },
+      "comment": "Radiation next hour (W/m²)"
+    },
+    {
+      "id": "troom",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 490,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room temperature (°C)"
+    },
+    {
+      "id": "pres",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 570,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Presence in the room"
+    },
+    {
+      "id": "home",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 650,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "zone.home (persons at home)"
+    },
+    {
+      "id": "gust",
+      "type": "FORECAST",
+      "x": 0,
+      "y": 730,
+      "params": {
+        "entity_id": "",
+        "field": "wind_gust_speed",
+        "function": "max",
+        "hours_back": 0,
+        "hours_ahead": 2,
+        "refresh_min": 30,
+        "max_age_min": 180
+      },
+      "comment": "Gusts next 2 h (km/h)"
+    },
+    {
+      "id": "heating",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 890,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Heating active (winter mode)"
+    },
+    {
+      "id": "env",
+      "type": "PACK",
+      "x": 260,
+      "y": 10,
+      "params": {
+        "n_inputs": 12,
+        "keys": "elev, az, t_max, sun, t_room, presence, home, gust, heating, wind_ok, door, pos_blind",
+        "IN3": 30,
+        "IN4": 1000,
+        "IN7": 1,
+        "IN10": 1
+      },
+      "comment": "Room sensors, door and blind position as one DATA value (env)"
+    },
+    {
+      "id": "facade",
+      "type": "FACADE",
+      "x": 260,
+      "y": 290,
+      "params": {},
+      "comment": "Facade and balcony (m), shared by the blinds of the facade; 0 = none"
+    },
+    {
+      "id": "cfg",
+      "type": "CFG",
+      "x": 260,
+      "y": 410,
+      "params": {
+        "kind": "blind"
+      },
+      "comment": "Blind settings, shared (only deviations are stored)"
+    },
+    {
+      "id": "door",
+      "type": "IN_BOOL",
+      "x": 260,
+      "y": 490,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Motion/contact at the door"
+    },
+    {
+      "id": "now",
+      "type": "IN_REAL",
+      "x": 260,
+      "y": 570,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Blind position now (cover.*)"
+    },
+    {
+      "id": "auto",
+      "type": "IN_BOOL",
+      "x": 260,
+      "y": 650,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Button: back to automatic (input_button.*)"
+    },
+    {
+      "id": "gesture",
+      "type": "IN_BOOL",
+      "x": 260,
+      "y": 730,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Wall switch gesture (e.g. from Multi-tap), confirmed by a jog"
+    },
+    {
+      "id": "blinds",
+      "type": "BLINDS",
+      "x": 540,
+      "y": 10,
+      "params": {
+        "blinds": [
+          {
+            "name": "blind",
+            "window": 1,
+            "door": true
+          }
+        ],
+        "lang": "en"
+      },
+      "comment": "All blinds of the room (table in the properties)",
+      "expose": {
+        "shade": {
+          "name": "Shading"
+        }
+      }
+    },
+    {
+      "id": "jog",
+      "type": "CONFIRM_JOG",
+      "x": 540,
+      "y": 470,
+      "params": {},
+      "comment": "Confirmation jog of the gesture, then back to automatic"
+    },
+    {
+      "id": "un",
+      "type": "UNPACK",
+      "x": 820,
+      "y": 10,
+      "params": {
+        "keys": "pos_blind, tilt_blind"
+      },
+      "comment": "Positions and slats of the blinds"
+    },
+    {
+      "id": "out_pos",
+      "type": "OUT_REAL",
+      "x": 1060,
+      "y": 10,
+      "params": {
+        "entity_id": "",
+        "deadband": 0,
+        "min_interval_s": 30
+      },
+      "comment": "Blind position (cover.*)"
+    },
+    {
+      "id": "out_tilt",
+      "type": "OUT_REAL",
+      "x": 1060,
+      "y": 90,
+      "params": {
+        "entity_id": "",
+        "cover": "tilt"
+      },
+      "comment": "Slats (same cover)"
+    },
+    {
+      "id": "push",
+      "type": "REF_OUT_DATA",
+      "x": 1060,
+      "y": 170,
+      "params": {
+        "name": "push_all_data"
+      },
+      "comment": "Push messages"
+    },
+    {
+      "id": "out_move",
+      "type": "OUT_REAL",
+      "x": 1060,
+      "y": 470,
+      "params": {
+        "entity_id": "",
+        "cover": "move"
+      },
+      "comment": "Confirmation jog (same cover, cover = move)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "sun",
+        "ELEV"
+      ],
+      "to": [
+        "env",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sun",
+        "AZ"
+      ],
+      "to": [
+        "env",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "tmax",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN3"
+      ]
+    },
+    {
+      "from": [
+        "rad",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN4"
+      ]
+    },
+    {
+      "from": [
+        "troom",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN5"
+      ]
+    },
+    {
+      "from": [
+        "pres",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN6"
+      ]
+    },
+    {
+      "from": [
+        "home",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN7"
+      ]
+    },
+    {
+      "from": [
+        "gust",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN8"
+      ]
+    },
+    {
+      "from": [
+        "heating",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN9"
+      ]
+    },
+    {
+      "from": [
+        "gust",
+        "VALID"
+      ],
+      "to": [
+        "env",
+        "IN10"
+      ]
+    },
+    {
+      "from": [
+        "door",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN11"
+      ]
+    },
+    {
+      "from": [
+        "now",
+        "OUT"
+      ],
+      "to": [
+        "env",
+        "IN12"
+      ]
+    },
+    {
+      "from": [
+        "env",
+        "OUT"
+      ],
+      "to": [
+        "blinds",
+        "env"
+      ]
+    },
+    {
+      "from": [
+        "facade",
+        "OUT"
+      ],
+      "to": [
+        "blinds",
+        "facade"
+      ]
+    },
+    {
+      "from": [
+        "cfg",
+        "OUT"
+      ],
+      "to": [
+        "blinds",
+        "cfg"
+      ]
+    },
+    {
+      "from": [
+        "jog",
+        "AUTO"
+      ],
+      "to": [
+        "blinds",
+        "auto"
+      ]
+    },
+    {
+      "from": [
+        "gesture",
+        "OUT"
+      ],
+      "to": [
+        "jog",
+        "TRIG"
+      ]
+    },
+    {
+      "from": [
+        "now",
+        "OUT"
+      ],
+      "to": [
+        "jog",
+        "POS"
+      ]
+    },
+    {
+      "from": [
+        "auto",
+        "OUT"
+      ],
+      "to": [
+        "jog",
+        "BTN"
+      ]
+    },
+    {
+      "from": [
+        "blinds",
+        "status"
+      ],
+      "to": [
+        "un",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "blinds",
+        "push"
+      ],
+      "to": [
+        "push",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "un",
+        "pos_blind"
+      ],
+      "to": [
+        "out_pos",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "un",
+        "tilt_blind"
+      ],
+      "to": [
+        "out_tilt",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "jog",
+        "MOVE"
+      ],
+      "to": [
+        "out_move",
+        "IN"
+      ]
+    }
+  ]
+}

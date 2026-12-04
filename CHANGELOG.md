@@ -5,6 +5,9 @@
 ### Changed
 - Snippet `fbh_setpoint_shift`: PWM.TRACK → PID.TRACK (anti-windup by back-calculation), PID `OUT_MAX` 90, PWM uses the new default minimum on/off time of 180 s.
 - Canvas performance: while blocks are dragged only the nets at a moved port are routed again (`routeNets` takes the other routes as fixed lanes), the others keep their route and line object; the drop routes everything, so the final layout is unchanged. The wire geometry (hops, paths, bridges) is memoized per layout (`model/wire-geo.ts`), so a live tick or a selection change no longer recomputes it, and the path of an unchanged wire is reused while dragging. Measured in Vitest: drag frame `layout()` 362 ms -> 7 ms at 200 blocks (Wohnzimmer plan 19 -> 3 ms), live tick geometry 9 ms -> 0.
+### Added
+- `BLINDS` edit dialog: the `blinds` list and the own `texts` are edited in a table (rows for name, window number, door flag and own settings as JSON; add, delete and reorder, 1 to 8 blinds, unique names, text keys checked), kept in sync with the JSON fields below it. Online, the reason (`why_<name>` of `status`) of each blind is shown above the block; the block size does not change.
+- Built-in snippet "Blind automation (BLINDS block)" (`blind_auto_blinds`): the same room as `blind_auto` with `PACK` env, facade, `CFG` -> `BLINDS` -> `UNPACK`, plus `CONFIRM_JOG` for the wall-switch gesture and the button (EN/DE).
 
 ## [0.22.0] – 2026-12-04
 

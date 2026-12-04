@@ -7,7 +7,7 @@ import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { fieldApplies, formatValue, paramFields, parseField, parseNumber, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
-import { dataText, loadYaml } from "../model/data-text";
+import { dataText, loadYaml, parseData } from "../model/data-text";
 import { isInstance } from "../model/block-types";
 import { N_INPUTS, type BlockData, type CatalogEntry, type CfgSchema, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
@@ -17,6 +17,8 @@ import "../widgets/yaac-combo";
 import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
+import "../widgets/yaac-blinds-editor";
+import { blindProblems, blindRows, BLINDS, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
 import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
@@ -269,7 +271,25 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private parsed() {
-    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry.type, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : parseField(f, this.rawOf(f)) }));
+    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry.type, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : this.checkBlinds(f, parseField(f, this.rawOf(f))) }));
+  }
+
+  /** BLINDS: `blinds` and `texts` are checked like the engine (names, count, text keys). */
+  private checkBlinds(f: ParamField, r: ReturnType<typeof parseField>): ReturnType<typeof parseField> {
+    if (this.entry.type !== BLINDS || !r.ok || r.value === undefined) return r;
+    const problems =
+      f.key === "blinds"
+        ? (() => {
+            const rows = blindRows(JSON.stringify(r.value));
+            return rows.ok ? blindProblems(rows.rows) : [t("Not valid JSON or YAML")];
+          })()
+        : f.key === "texts"
+          ? (() => {
+              const rows = textRows(JSON.stringify(r.value));
+              return rows.ok ? textProblems(rows.rows) : [t("Not valid JSON or YAML")];
+            })()
+          : [];
+    return problems.length ? { ok: false, error: problems.join(" ") } : r;
   }
 
   /** The POINTS text of the characteristic curve (checked like the engine, sorted by x on apply). */
@@ -519,6 +539,19 @@ export class YaacBlockDialog extends YaacDialogBase {
     return html`<h3>${t("Characteristic")}</h3>
       <yaac-scale-chart .cfg=${this.scaleCfg()} .live=${typeof live === "number" ? live : undefined}></yaac-scale-chart>
       <div class="help">${t("Hover over the chart: IN → OUT.")} ${typeof live === "number" ? t("Green dot: current value.") : ""}</div>`;
+  }
+
+  /** BLINDS: table of the blinds and the own texts, synced with the two JSON fields below. */
+  private renderBlinds() {
+    const f = this.fields.find((x) => x.key === "blinds");
+    return html`<h3>${t("Blinds")}</h3>
+      <yaac-blinds-editor .blinds=${String(this.raw.blinds ?? "")} .texts=${String(this.raw.texts ?? "")} .fallback=${f?.default}
+        @change=${(ev: CustomEvent<{ key: string; value: string }>) => {
+          const { key, value } = ev.detail;
+          const v = parseData(value);
+          this.set(key, v.ok ? dataText(v.value) : value);
+        }}></yaac-blinds-editor>
+      <div class="help">${t("One row per blind. The name is used in the status (pos_<name>, why_<name>); the order is the order in the block.")}</div>`;
   }
 
   /** INTERP: graphical editor of the points (table + plot), synced with the POINTS text field. */
@@ -850,6 +883,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
+          ${e.type === BLINDS ? this.renderBlinds() : nothing}
           ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
           ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
