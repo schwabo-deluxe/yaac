@@ -277,6 +277,8 @@ def build(
     cap_w: float | Mapping[str, Any] | None = None,
     fallback: float = PRICE_FALLBACK_CT,
     export_max_w: float | None = None,
+    spot: Mapping[str, Any] | None = None,
+    zero_feed_in_on_negative: bool = False,
 ) -> Ledger:
     """The ledger of one planner. ``prices``: series ct/kWh (``PRICES.SERIES``); ``pv``: PV
     power forecast W; ``load``: base load W (number or series, missing = 0); ``taken``: TAKEN
@@ -284,7 +286,9 @@ def build(
     limit). Fallbacks (heat-pump plan 3.6): prices beyond the series repeat the same time of
     the day before (``prices_repeated``), the same day's earlier stages count as yesterday's
     for tomorrow; no price at all = ``fallback`` (``flat_price``); no PV = 0 (``no_pv``);
-    neither = ``no_data`` (the planner stays neutral)."""
+    neither = ``no_data`` (the planner stays neutral). With ``zero_feed_in_on_negative`` and the
+    ``spot`` series (market price, ct/kWh, ``PRICES`` SPOT as a series) the feed-in is 0 in stages
+    whose spot price is negative (EEG §51, see ``engine.feedin``)."""
     assumed: list[str] = []
     raw = resample(prices, st) if prices else [None] * len(st)
     if all(p is None for p in raw):
@@ -308,10 +312,14 @@ def build(
     base = _per_stage(load, st, 0.0)
     tk = _per_stage(taken, st, 0.0)
     net = [b + t - (p or 0.0) for b, t, p in zip(base, tk, pv_w, strict=True)]
+    fin = _per_stage(feed_in, st, 0.0)
+    if zero_feed_in_on_negative and spot:
+        sp = resample(spot, st)
+        fin = [0.0 if s is not None and s < 0 else f for f, s in zip(fin, sp, strict=True)]
     return Ledger(
         st,
         tuple(price),
-        tuple(_per_stage(feed_in, st, 0.0)),
+        tuple(fin),
         tuple(net),
         tuple(_per_stage(cap_w, st, math.inf)),
         tuple(tk),

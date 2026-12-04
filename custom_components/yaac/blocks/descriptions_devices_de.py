@@ -270,7 +270,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "LOAD": "Mittlerer Hausverbrauch (W)",
             "HOLD_IN": "Ladung sofort halten (Modus 2), z. B. während ein E-Auto schnell lädt",
             "LIMIT": "§14a-Begrenzung aktiv (begrenzt P_SET)",
-            "LIMIT_W": "Erlaubte Netzleistung zum Laden bei LIMIT (W)",
+            "LIMIT_W": "Erlaubte Netzleistung zum Laden bei LIMIT (W). Standard 4200 W = 4,2 kW je Gerät; mit EMS ist die garantierte Leistung die Summenformel (§14a), nicht 4,2 kW je Gerät",
             "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES); verbunden = geplante Strategie, sonst Regel-Heuristik",
             "TAKEN": "Von höheren Planern verplante Leistung (EV_PLAN.USED, Reihe in W, mit `hold`-Merkern)",
             "FEED_IN": "Einspeisevergütung (ct/kWh), geplante Strategie",

@@ -510,3 +510,44 @@ def execute(self, inp, dt):
         self.offload(lambda: plan_fn(*snap), self._got)
     return outputs_from(self._plan)  # the last finished plan; first action applies
 ```
+
+## §14a EnWG — minimum power (`engine/p14a.py`)
+
+Source: Bundesnetzagentur BK6-22-300, Anlage 1, Ziff. 4.5. `p14a_min_w(devices, ems)` takes
+`Device(kind, power_w)` items (`heat_pump`, `ac`, `wallbox`, `battery`, `other`).
+
+* Direct control (4.5.1): 4.2 kW per controllable device. A heat pump or air conditioner with a
+  grid connection power above 11 kW gets 0.4 × connection power instead (presumption of
+  appropriateness, not a hard number).
+* Control via an EMS (4.5.2), n = number of controllable devices:
+  * with a heat pump or air conditioner above 11 kW:
+    `Pmin = max(0.4 × ΣP_HP, 0.4 × ΣP_AC) + (n − 1) × GZF × 4.2 kW`
+  * otherwise: `Pmin = 4.2 kW + (n − 1) × GZF × 4.2 kW`
+* GZF: n = 2 0.8, 3 0.75, 4 0.7, 5 0.65, 6 0.6, 7 0.55, 8 0.5, n ≥ 9 0.45.
+
+Example: heat pump 6 kW + wallbox 11 kW via an EMS: n = 2, `4.2 + 0.8 × 4.2 = 7.56 kW`.
+
+The `LIMIT_W` inputs of the load blocks default to 4200 W (4.2 kW per device, direct control).
+With an EMS the pooled value from `p14a_min_w` is the guaranteed power; wire it to `LIMIT_W`
+yourself. The blocks do not compute it (no device list in the settings yet).
+
+## Feed-in rules of new PV installations (`engine/feedin.py`)
+
+`feed_in_rules(kwp, commissioned, today, imsys, imsys_year, control_tested, feed_in_tariff,
+plug_in)` returns `export_max_w` (None = no limit) and `zero_on_negative`. Only installations
+commissioned on or after 2025-02-25 (Solarspitzengesetz) are affected.
+
+* Negative spot price, feed-in remuneration 0 (EEG §51,
+  <https://www.gesetze-im-internet.de/eeg_2014/__51.html>): from 100 kW at once; 2 kW to below
+  100 kW only from the end of the calendar year in which a smart meter (iMSys) was installed
+  (no iMSys: not yet); below 2 kW only after a BNetzA determination (treated as not affected).
+* Export cap (EEG §9 Abs. 2, <https://www.gesetze-im-internet.de/eeg_2014/__9.html>): new
+  installations below 100 kW with a feed-in tariff may export 60 % of their peak power until
+  iMSys and control device are installed and the remote control is tested. From 100 kW the
+  installation must be remotely controllable instead (no cap here). Plug-in solar up to 2 kW /
+  800 VA is exempt. Whether the cap also applies without a feed-in tariff is unclear (parameter
+  `feed_in_tariff`). The cap is meant for `build(export_max_w=...)`.
+
+`slots.build(..., spot=<series ct/kWh>, zero_feed_in_on_negative=True)` sets the ledger feed-in
+to 0 in stages whose spot price is negative (`PRICES.SPOT` as a series; the ledger `price` is
+all-in and cannot tell). The planner blocks do not pass `spot` yet.

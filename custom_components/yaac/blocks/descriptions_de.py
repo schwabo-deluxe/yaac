@@ -324,7 +324,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "RESERVE": "Freigehaltene Leistung (W): bleibt Einspeisung oder für die Batterie",
             "IMPORT_MAX": "Netzbezug, den die Verbraucher zusätzlich zum Überschuss nutzen dürfen (W), z. B. bei günstigem Preis; 0 = nur Überschuss",
             "LIMIT": "§14a-Signal aktiv (Kontakt der Steuerbox): der Bezugsanteil ist auf LIMIT_W begrenzt",
-            "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W)",
+            "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W). Standard 4200 W = 4,2 kW je Gerät; mit EMS ist die garantierte Leistung die Summenformel (4,2 kW + (n−1) × Gleichzeitigkeitsfaktor × 4,2 kW), nicht 4,2 kW je Gerät",
             "CFG": "Einstellungen (Einstellungs-Baustein der Art Leistungsbilanz); ein an diesem Baustein gesetzter Wert gewinnt",
             "SURPLUS": "Geglätteter Überschuss (W), kann negativ sein",
             "RAW": "Überschuss ohne Glättung (W)",

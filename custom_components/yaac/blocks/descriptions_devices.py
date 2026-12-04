@@ -270,7 +270,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "LOAD": "Average house demand (W)",
             "HOLD_IN": "Hold the charge (mode 2) at once, e.g. while an EV charges fast",
             "LIMIT": "§14a limit active (caps P_SET)",
-            "LIMIT_W": "Grid power allowed for charging while LIMIT (W)",
+            "LIMIT_W": "Grid power allowed for charging while LIMIT (W). Default 4200 W = 4.2 kW per device; with an EMS the guaranteed power is the pooled sum formula (§14a), not 4.2 kW per device",
             "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES); wired = planned strategy, else the rule heuristic",
             "TAKEN": "Power planned by higher planners (EV_PLAN.USED, series in W, with `hold` flags)",
             "FEED_IN": "Feed-in tariff (ct/kWh), planned strategy",

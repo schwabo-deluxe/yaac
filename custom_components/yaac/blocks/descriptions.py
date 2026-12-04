@@ -324,7 +324,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "RESERVE": "Power kept free (W): stays as export or for the battery",
             "IMPORT_MAX": "Grid import the loads may use on top of the surplus (W), e.g. while the price is cheap; 0 = surplus only",
             "LIMIT": "§14a signal active (control box contact): the import part is capped at LIMIT_W",
-            "LIMIT_W": "Grid power allowed for the controlled loads while LIMIT is on (W)",
+            "LIMIT_W": "Grid power allowed for the controlled loads while LIMIT is on (W). Default 4200 W = 4.2 kW per device; with an EMS the guaranteed power is the pooled sum formula (4.2 kW + (n−1) × factor × 4.2 kW), not 4.2 kW per device",
             "CFG": "Settings (Settings block of kind Power balance); a value set on this block wins",
             "SURPLUS": "Smoothed surplus (W), may be negative",
             "RAW": "Surplus without smoothing (W)",
