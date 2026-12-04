@@ -42,6 +42,11 @@ ENV: dict[str, Any] = {
 }  # fmt: skip
 
 
+#: wind during the manual privacy hold: one twitch = 0.1 s up, 0.2 s stop, 0.1 s down, 0.6 s
+#: stop; the twitches of a group follow at this period (s)
+TWITCH_PERIOD = 1.0
+
+
 def num(v: Any) -> TypeGuard[float]:
     return isinstance(v, int | float) and not isinstance(v, bool)
 
@@ -72,6 +77,7 @@ def blind_step(
     now: float,
     wake: Callable[[float], None],
     log: Callable[..., None],
+    hold: Any = None,
 ) -> dict[str, Any]:
     """One execution of one blind: ``s`` = its state (changed in place), ``c`` = its settings,
     ``e`` = its sensor values (a missing key = not wired: ``ENV``; a key with None = an invalid
@@ -139,6 +145,13 @@ def blind_step(
     s.setdefault("sent", s["cmd"])  # the last command the output had (also while cmd is None)
     s.setdefault("tilted", False)  # down after the shading, slats tilt_after
     s.setdefault("ct_prev", ct is None or ct >= 0.5)  # true or unknown at the start: no edge
+    # manual privacy hold (input hold): down, slats closed, only auto ends it (see below)
+    s.setdefault("privacy_hand", False)
+    s.setdefault("hold_prev", hold is None or bool(hold))  # true or unknown at the start: no edge
+    s.setdefault("wind_prev", s["wind"])
+    s.setdefault("wd_groups", [])  # wind during the hold: twitch groups [start, count]
+    s.setdefault("wd_up", None)  # ... and when the blind goes up (None = no delay running)
+    s["ask_auto"] = False  # a pulse: the shading would start while the hold is on
     if heating is not None and heating > 0:
         s["heating_until"] = (
             now + c["t_heating_min"] * 60
@@ -290,15 +303,23 @@ def blind_step(
             s["cand"], s["cand_since"] = cond, now
         if now - s["cand_since"] >= (c["t_on_min"] if cond else c["t_off_min"]) * 60:
             # Switch point: shading on/off, a manual position ends
-            released = s["hand"] or s["closed"]
+            hold_on = s["privacy_hand"]  # the hold ignores switch points (only the ask)
+            released = (s["hand"] or s["closed"]) and not hold_on
             # shading end: stays down with the slats tilted (not after a manual position)
-            s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"]
-            s["shade"], s["hand"], s["closed"] = cond, False, False
-            if not night:  # a switch point by day ends a night hold
+            s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"] and not hold_on
+            s["shade"] = cond
+            if not hold_on:
+                s["hand"], s["closed"] = False, False
+            if not night and not hold_on:  # a switch point by day ends a night hold
                 s["night_hold"], s["hand_night"] = False, False
             log("Shading", "on" if cond else "off")
+            if hold_on and cond:
+                s["ask_auto"] = True
+                s["push"] = {"title": title, "message": tx["ask_auto"]}
+                log("Privacy hold", "shading possible: ask")
             if (
-                not cond
+                not hold_on
+                and not cond
                 and now < s["presence_until"]
                 and not s["wind"]
                 and (dark is None or dark >= 0.5)
@@ -334,7 +355,7 @@ def blind_step(
         log("Privacy", "off")
         if not s["shade"] and not away:
             released = True  # the room is empty: at night the blind stays down
-    if s["hand"] and now >= max(s["presence_until"], s["hand_until"]):
+    if s["hand"] and not s["privacy_hand"] and now >= max(s["presence_until"], s["hand_until"]):
         s["hand"] = False
         log("Release", "nobody home" if away else f"{c['t_release_min']:g} min without presence")
         released = not away  # nobody home: up (also at night)
@@ -342,8 +363,13 @@ def blind_step(
 
     # Back to automatic (input auto, e.g. a dashboard button): a rising edge ends the manual
     # position at once and drives to the automatic target again (not a manual move)
-    if auto and not s["auto_prev"]:
+    auto_edge = bool(auto) and not s["auto_prev"]
+    if auto_edge:
         s["hand"], s["hand_until"], s["closed"], s["tilted"] = False, 0.0, False, False
+        if s["privacy_hand"]:  # auto is the only end of the manual privacy hold
+            s["privacy_hand"], s["push"] = False, {}
+            s["wd_groups"], s["wd_up"] = [], None
+            log("Privacy hold", "off", "auto")
         if s["privacy"]:  # auto also ends the privacy hold
             s["privacy"], s["push"] = False, {}
             log("Privacy", "off", "auto")
@@ -354,6 +380,19 @@ def blind_step(
         if not s["night_hold"]:
             resend(s["target"])  # (held at night: stays)
     s["auto_prev"] = bool(auto)
+
+    # Manual privacy hold (input hold, e.g. the down switch tapped 4x): a rising edge drives the
+    # blind down with the slats closed (pos 0, tilt 0) and keeps it there. Ended only by auto
+    # (a rising edge); switch points, away, presence timeout and manual moves do not end it (a
+    # manual move changes the position, the automation stays out of it); wind still wins
+    if hold and not s["hold_prev"] and not auto_edge and not away:
+        s["privacy_hand"] = True
+        s["closed"], s["privacy"], s["hand"], s["hand_until"] = False, False, False, 0.0
+        s["tilted"], s["night_hold"], s["push"] = False, False, {}
+        log("Privacy hold", "on")
+        if not (s["wind"] or now < s["door_until"]):
+            resend(0.0)
+            s["target"] = 0.0
 
     # Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;
     # the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than
@@ -383,10 +422,51 @@ def blind_step(
         s["wind"], s["hand"], s["push"] = False, False, {}
         log("Wind guard", "off")
 
+    # Wind during the manual privacy hold: not up at once. Twitches (0.1 s slats up, 0.1 s down:
+    # they end closed again) warn the people inside: 1 at the start, 2 at delay - 5 min, 3 at
+    # delay - 1 min, up after the delay (privacy_wind_delay_min). The wind guard ending before
+    # that cancels it (the blind stays down). Gusts from privacy_wind_now (0 = limit + 20): one
+    # twitch, then up at once. Groups [start, count] and the time up are kept in the state
+    delay = max(float(c.get("privacy_wind_delay_min", 10.0)), 0.0) * 60.0
+    pwn = c.get("privacy_wind_now", 0.0)
+    emerg = gust is not None and gust >= (pwn if num(pwn) and pwn > 0 else wind_max + 20)
+    groups: list[list[float]] = s["wd_groups"]
+    if not (s["wind"] and s["privacy_hand"]):
+        s["wd_groups"], s["wd_up"] = [], None  # no wind (cancelled) or no hold: nothing pending
+    elif s["wd_up"] is None and not s["wind_prev"]:  # the wind guard has just started
+        groups = [[now, 1.0]]
+        if not emerg and delay > TWITCH_PERIOD:
+            for off, n in ((delay - 300.0, 2.0), (delay - 60.0, 3.0)):
+                if off >= groups[-1][0] - now + groups[-1][1] * TWITCH_PERIOD + 1.0:
+                    groups.append([now + off, n])
+        s["wd_groups"] = groups
+        s["wd_up"] = max(now + (TWITCH_PERIOD if emerg else delay), groups[-1][0] + groups[-1][1])
+        log("Wind guard", "privacy hold: delay", f"{(s['wd_up'] - now) / 60:.1f} min")
+    elif s["wd_up"] is not None and emerg and s["wd_up"] > now + TWITCH_PERIOD + 1e-6:
+        started = [g for g in groups if g[0] <= now + 1e-6]
+        start = max([now] + [g[0] + g[1] for g in started])
+        s["wd_groups"] = [*started, [start, 1.0]]
+        s["wd_up"] = start + TWITCH_PERIOD
+        log("Wind guard", "privacy hold: gusts", gust, "up after one twitch")
+    pending = s["wd_up"] is not None and now < s["wd_up"] - 1e-6
+    move: float | None = None
+    if pending:
+        nxt = s["wd_up"]
+        for g0, n in s["wd_groups"]:
+            el = now - g0 + 1e-6
+            if 0 <= el < n:
+                r = el % TWITCH_PERIOD
+                move = 1.0 if r < 0.1 else (-1.0 if 0.3 <= r < 0.4 else 0.0)
+            for k in range(int(n)):
+                for off in (0.0, 0.1, 0.3, 0.4, 1.0):
+                    if g0 + k + off > now + 1e-6:
+                        nxt = min(nxt, g0 + k + off)
+        wake(nxt - now)
+
     # Door (motion or contact): up and no lowering while active and t_door_min after it
     if door:
         s["door_until"] = now + c["t_door_min"] * 60
-    up = s["wind"] or now < s["door_until"]
+    up = (s["wind"] and not pending) or now < s["door_until"]
 
     # Close (input close, e.g. an arrival in the dark): a rising edge drives the blind down with
     # the slats closed (pos 0, tilt 0), not a manual position; ignored while nobody is home.
@@ -402,7 +482,7 @@ def blind_step(
         if not s["privacy"]:
             s["privacy"], s["privacy_eve"] = True, True
             log("Privacy", "on", "close while tilted")
-    elif close and not s["close_prev"] and not away:
+    elif close and not s["close_prev"] and not away and not s["privacy_hand"]:
         s["closed"], s["privacy"], s["hand"], s["hand_until"] = True, False, False, 0.0
         log("Close", "on" if not up else "after wind / door")
         if not up:
@@ -419,7 +499,7 @@ def blind_step(
     old = s["target"]
     if up:
         target = 100.0
-    elif s["closed"]:
+    elif s["closed"] or s["privacy_hand"]:
         target = 0.0
     elif s["shade"] or s["privacy"] or s["tilted"]:
         target = c[
@@ -478,6 +558,7 @@ def blind_step(
         pos_now is not None
         and s["cmd"] is not None
         and s["wind"]
+        and not pending
         and now - s["t_cmd"] > 120
         and abs(pos_now - s["cmd"]) > 5
     ):
@@ -531,7 +612,7 @@ def blind_step(
     # tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every
     # second lowering: a different value, so the output sends again (the same angle when rounded)
     tilt = None
-    if ctl and (s["closed"] or s["privacy"]) and not up and settled:
+    if ctl and (s["closed"] or s["privacy"] or s["privacy_hand"]) and not up and settled:
         tilt = 0.4 * (
             s["cycles"] % 2
         )  # closed / privacy: 0 % (+0.4 every second close: sent again)
@@ -563,10 +644,16 @@ def blind_step(
         why = say("nodata", min=(now - s["fail_since"]) / 60)
     elif s["wind"] and s["push"].get("message") == tx["wind_hand"]:
         why = say("wind_hand")
+    elif s["wind"] and pending:
+        why = say(
+            "windy_hold", gust=gust if gust is not None else wind_max, min=(s["wd_up"] - now) / 60
+        )
     elif s["wind"]:
         why = say("windy", gust=gust if gust is not None else wind_max, limit=wind_max)
     elif up:
         why = say("door")
+    elif s["privacy_hand"]:
+        why = say("privacy_hand")
     elif s["hand"]:
         why = say("hand")
     elif s["closed"]:
@@ -607,15 +694,22 @@ def blind_step(
     wake(60 if settled or not at_pos else 2)
     if not s["privacy"]:
         s["privacy_eve"] = False
+    s["wind_prev"] = s["wind"]
+    if hold is not None:
+        s["hold_prev"] = bool(hold)
     return {
         "pos": pos,
         "tilt": tilt,
         "push": s["push"],
-        "shade": s["shade"],
+        "shade": s["shade"] and not s["privacy_hand"],
         "privacy": s["privacy"] or s["closed"] or s["night_hold"],
+        "privacy_hand": s["privacy_hand"],
+        "ask_auto": s["ask_auto"],
+        "move": move,
         "wind": s["wind"],
         "hand": s["hand"],
         "lit": lit,
         "why": why,
-        "tilted": s["tilted"] and not (s["privacy"] or s["closed"] or s["hand"] or s["shade"]),
+        "tilted": s["tilted"]
+        and not (s["privacy"] or s["closed"] or s["hand"] or s["shade"] or s["privacy_hand"]),
     }

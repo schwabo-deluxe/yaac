@@ -1153,7 +1153,21 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "the end of the shading, nobody home (anyone), night (day) or a manual move. `status` "
         "has pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> per blind and shade, "
         "privacy, wind, hand, tilted, down (privacy or tilted), open (a position above 5 %), "
-        "dark, now for the group. Positions as in Home Assistant: 0 = closed, 100 = open.",
+        "dark, now for the group. Positions as in Home Assistant: 0 = closed, 100 = open. "
+        "Manual privacy hold: a rising edge at `privacy` (e.g. the down switch tapped 4 times) "
+        "drives all blinds down with the slats closed and holds them there. Only `auto` (a "
+        "rising edge) ends it, not the shading switch points, nobody home, the presence timeout "
+        "or a manual move (a manual move changes the position, the automation stays out of it). "
+        "`close` is ignored meanwhile. When the shading would start, the blinds do not move: "
+        "`status` `ask_auto` is true for one evaluation and `push` carries the text `ask_auto` "
+        "(wire it to an Ask block, yes to `auto`). The wind guard still wins, but not at once: "
+        "twitches (0.1 s slats up, 0.1 s down, so they end closed; `move_<name>` = 1 up, -1 "
+        "down, 0 stop, invalid otherwise, to a Number output with cover = move) warn the "
+        "room: 1 at the start, 2 five minutes before, 3 one minute before the blinds go up after "
+        "`privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of "
+        "`privacy_wind_now` or more send one twitch and then go up at once. After the wind "
+        "guard the hold resumes (down, closed). `status` adds privacy_hand_<name> / "
+        "privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto.",
         "ports": {
             "env": "Room sensors and positions (bundle, e.g. from Bundle)",
             "facade": "Facade and windows (block Balcony / facade)",
@@ -1161,6 +1175,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "auto": "A rising edge ends the manual position at once and drives to the automatic target",
             "now": "A rising edge: shade now (thresholds off, see the text)",
             "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
+            "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
             "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
             "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",
             "lang": "Language of the push and reason texts",
@@ -1168,10 +1183,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "texts": "Own texts: keys privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
             "elev_dark": "It is dark when the sun is below this elevation (°)",
             "t_dark_min": "... for this long (min)",
+            "privacy_wind_delay_min": "Wind during the privacy hold: up after this many minutes (twitches at the start, 5 and 1 min before); the wind guard ending earlier cancels it",
+            "privacy_wind_now": "Gusts from this (km/h) go up after one twitch even during the privacy hold; 0 = wind limit + 20",
             "status": "Commands and states per blind and of the group (bundle, see the text)",
             "push": "Push message {title, message} (privacy, wind); {} between messages",
             "shade": "Some blind is shading",
-            "privacy": "Some blind stays down (privacy, closed, night hold)",
             "wind": "Wind guard active for some blind",
             "hand": "Some blind is moved by hand (the automation waits)",
             "why": "Why the blinds do what they do (diagnosis)",
