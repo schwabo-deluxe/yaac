@@ -146,6 +146,19 @@ def written_attribute(entity_id: str, service: str, port_type: PortType) -> str:
     return ""
 
 
+def attribute_value(attributes: dict[str, Any], attribute: str) -> Any:
+    """The attribute ``attribute`` of an entity; ``name.N`` picks element N of a list attribute
+    (``hs_color.0`` = hue, ``rgb_color.1`` = green), None when missing or out of range."""
+    if attribute in attributes:
+        return attributes[attribute]
+    name, dot, index = attribute.rpartition(".")
+    if dot and index.isdigit():
+        value = attributes.get(name)
+        if isinstance(value, (list, tuple)) and int(index) < len(value):
+            return value[int(index)]
+    return None
+
+
 def entity_value(
     entity_id: str,
     state: str,
@@ -159,7 +172,7 @@ def entity_value(
     covers their position (REAL) or whether they are open (BOOL), buttons and event entities
     see ``event_value``."""
     if attribute:
-        return parse_state(attributes.get(attribute), port_type, match)
+        return parse_state(attribute_value(attributes, attribute), port_type, match)
     if is_event_entity(entity_id):
         return event_value(state, attributes, port_type, match)
     if state in UNAVAILABLE_STATES:

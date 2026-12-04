@@ -148,3 +148,14 @@ def test_event_type_match() -> None:
     assert rt.get_output("b") is True
     clock.advance(1)
     assert rt.get_output("b") is False
+
+
+def test_attribute_index_reads_one_element_of_a_list_attribute() -> None:
+    from custom_components.yaac.engine.io import entity_value as ev
+    from custom_components.yaac.engine.types import PortType as PT
+
+    attrs = {"hs_color": [12.5, 80.0], "rgb_color": [255, 0, 0]}
+    assert ev("light.x", "on", attrs, "hs_color.0", PT.REAL) == 12.5
+    assert ev("light.x", "on", attrs, "rgb_color.1", PT.REAL) == 0
+    assert ev("light.x", "on", attrs, "hs_color.5", PT.REAL) is None
+    assert ev("light.x", "on", attrs, "missing.0", PT.REAL) is None

@@ -29,7 +29,7 @@ COMMON_PORTS: dict[str, str] = {
     "ET": "Elapsed time in seconds",
     "PT": "Preset time in seconds",
     "entity_id": "Home Assistant entity",
-    "attribute": "Read this attribute instead of the state (empty = state)",
+    "attribute": "Read this attribute instead of the state (empty = state); name.N = element N of a list attribute, e.g. hs_color.0 = hue",
     "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal",
     "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
     "fallback": "Value written when the input turns invalid (empty = hold the last value)",

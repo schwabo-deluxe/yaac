@@ -23,7 +23,7 @@ COMMON_PORTS: dict[str, str] = {
     "ET": "Abgelaufene Zeit in Sekunden",
     "PT": "Zeitvorgabe in Sekunden",
     "entity_id": "Home-Assistant-Entität",
-    "attribute": "Attribut statt Zustand lesen (leer = Zustand)",
+    "attribute": "Attribut statt Zustand lesen (leer = Zustand); Name.N = Element N eines Listen-Attributs, z. B. hs_color.0 = Farbton",
     "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
