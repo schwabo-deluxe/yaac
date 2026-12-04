@@ -1238,7 +1238,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
             "cfg": "Einstellungen der Art blind; unverdrahtet = die Standardwerte",
             "auto": "Eine steigende Flanke beendet Handfahrt, manuellen Privatsphäre-Halt und manuelles Profil sofort und fährt auf das Ziel der Automatik; eine laufende Beschattung (und der Jetzt-beschatten-Latch) bleibt",
-            "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text); beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
+            "now": "Eine steigende Flanke: jetzt beschatten: die Beschattung bleibt, solange jemand zu Hause ist, auch bei schwacher Sonne oder Kälte; sie endet nur durch elev_min / Nacht, niemand zu Hause, eine Handfahrt oder wenn die Sonne die Fassade verlässt; beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
             "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
             "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",

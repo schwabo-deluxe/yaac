@@ -291,7 +291,7 @@ def test_no_sun_position_keeps_the_outputs(berlin: None) -> None:  # noqa: F811
 
 def cool_env(**kw: Any) -> dict[str, Any]:
     """Too cold and too dull to shade, the sun low."""
-    return env(t_max=5.0, t_room=18.0, sun=50.0, elev=8.0, **kw)
+    return env(t_max=5.0, t_room=18.0, sun=50.0, elev=20.0, **kw)
 
 
 def test_shade_now_switches_the_thresholds_off(berlin: None) -> None:  # noqa: F811
@@ -600,3 +600,80 @@ def test_now_edge_ends_the_manual_privacy_hold(berlin: None) -> None:  # noqa: F
     clock.advance(30)
     out = run(blk, env=cool_env(pos_links=0.0), facade=FACADE, cfg=CFG, privacy=True, now=True)
     assert out["status"]["privacy_hand"] is False and out["shade"] is True
+
+
+# --- shade now holds the shading ----------------------------------------------------------
+
+STRONG = {"sun": 900.0, "t_max": 20.0, "elev": 20.0}
+WEAK = {"sun": 0.0, "t_max": -5.0, "t_room": 10.0, "elev": 20.0}
+
+
+def drive(blk: Blinds, clock: FakeClock, n: int, now: bool = False, **kw: Any) -> dict[str, Any]:
+    """n steps of 30 s; the covers follow the commands of the block."""
+    out: dict[str, Any] = {}
+    for _ in range(n):
+        clock.advance(30)
+        pos = {f"pos_{k}": p for k, p in COVERS.items()}
+        out = run(blk, env=env(**{**pos, **kw}), facade=FACADE, cfg=CFG, now=now)
+        now = False
+        for k in COVERS:
+            if out["status"][f"pos_{k}"] is not None:
+                COVERS[k] = out["status"][f"pos_{k}"]
+    return out
+
+
+def shade_now_started(clock: FakeClock) -> Blinds:
+    blk = blinds(clock, blinds=TWO)
+    drive(blk, clock, 4, **{**STRONG, "sun": 50.0, "t_max": 5.0, "t_room": 18.0})  # not shading
+    out = drive(blk, clock, 1, now=True, **{**STRONG, "sun": 50.0, "t_max": 5.0, "t_room": 18.0})
+    out = drive(blk, clock, 6, **{**STRONG, "sun": 50.0, "t_max": 5.0, "t_room": 18.0})
+    assert out["shade"] is True and out["status"]["now"] is True
+    return blk
+
+
+def test_shade_now_holds_when_the_sun_gets_weak(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 11, 0))
+    blk = shade_now_started(clock)
+    out = drive(blk, clock, 4 * 120, **WEAK)  # 4 h of dull and cold, still above elev_min
+    assert out["shade"] is True and out["status"]["now"] is True
+    assert out["status"]["pos_links"] == 0.0
+
+
+def test_without_shade_now_a_weak_sun_ends_the_shading(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 11, 0))
+    blk = blinds(clock, blinds=TWO)
+    assert drive(blk, clock, 30, **STRONG)["shade"] is True
+    assert drive(blk, clock, 4 * 120, **WEAK)["shade"] is False
+
+
+def test_shade_now_ends_below_elev_min(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 14, 0))
+    blk = shade_now_started(clock)
+    out = drive(blk, clock, 4 * 120, **{**WEAK, "elev": 10.0})  # above night, below elev_min
+    assert out["shade"] is False and out["status"]["now"] is False
+
+
+def test_held_shade_now_ends_with_nobody_home(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 11, 0))
+    blk = shade_now_started(clock)
+    out = drive(blk, clock, 120, **WEAK)
+    assert out["status"]["now"] is True and out["shade"] is True
+    assert drive(blk, clock, 1, anyone=False, **WEAK)["status"]["now"] is False
+
+
+def test_held_shade_now_ends_with_a_manual_move(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 11, 0))
+    blk = shade_now_started(clock)
+    drive(blk, clock, 20, **WEAK)
+    out: dict[str, Any] = {}
+    for _ in range(6):  # moved by hand
+        clock.advance(30)
+        out = run(blk, env=env(pos_links=50.0, pos_rechts=50.0, **WEAK), facade=FACADE, cfg=CFG)
+    assert out["status"]["now"] is False
+
+
+def test_shade_now_holds_without_temperature_sensors(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 11, 0))
+    blk = shade_now_started(clock)
+    out = drive(blk, clock, 4 * 120, **{**WEAK, "t_max": None, "t_room": None})
+    assert out["shade"] is True and out["status"]["now"] is True

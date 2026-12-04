@@ -29,14 +29,15 @@ MAX_BLINDS = 8
 _NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,19}$")
 #: the shortest wake-up (s)
 MIN_WAKE = 0.1
-#: while "shade now" is on: thresholds for radiation, temperature and the glass are off, the
-#: sun may be low, shading starts at once, the slats move at most every 20 min
+#: while "shade now" is on: thresholds for radiation, temperature and the glass are off (and the
+#: core holds the shading, ``now_hold``: a weak sun does not end it), shading starts at once, the
+#: slats move at most every 20 min. The elevation limit elev_min stays: below it the shading ends
+#: (and with it the latch)
 NOW_OVERRIDE: dict[str, Any] = {
     "sun_min": 0.0,
     "t_max_min": -50.0,
     "t_room_min": -50.0,
     "t_on_min": 0.0,
-    "elev_min": 0.0,
     "sunlit_min": 0.0,
     "sun_light_min": 0.0,
     "t_tilt_min": 20.0,
@@ -386,6 +387,7 @@ class Blinds(Block):
             c = resolve_settings(
                 cfg, spec.get("override"), pset, NOW_OVERRIDE if self.latch else None
             )
+            c["now_hold"] = self.latch
             c["privacy_wind_delay_min"] = self.p.get("privacy_wind_delay_min", 10.0)
             c["privacy_wind_now"] = self.p.get("privacy_wind_now", 0.0)
             e = dict(env)

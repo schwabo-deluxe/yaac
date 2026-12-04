@@ -317,7 +317,10 @@ def blind_step(
     sunny = sun is None or sun >= sun_need
     lit = round(sunlit(), 2)
     direct = c["sunlit_min"] <= 0 or not has_geo or lit >= c["sunlit_min"]
-    cond = on_facade and elev >= c["elev_min"] and sunny and (hot and direct or heat)
+    # "shade now" held (now_hold): the sun strength, temperature and glass conditions do not end
+    # the shading; only the facade and the elevation (elev_min) do
+    held = bool(c.get("now_hold"))
+    cond = on_facade and elev >= c["elev_min"] and (held or sunny and (hot and direct or heat))
     released = False  # a manual position or close ends in this step (night: no up move)
     if cond == s["shade"]:
         s["cand"], s["cand_since"] = cond, now
