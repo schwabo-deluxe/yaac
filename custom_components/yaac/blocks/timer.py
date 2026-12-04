@@ -345,6 +345,63 @@ class Seq(Block):
         return {"OUT": value * self.sign, "BUSY": True, "DONE": False}
 
 
+@register("CONFIRM_JOG", "timer", "JOG")
+class ConfirmJog(Seq):
+    """Confirmation jog of a cover after a wall-switch gesture: a rising TRIG (e.g. from TAPS) plays
+    ``steps`` (value:seconds; default: 2 s down, three slat wobbles, 2 s back, stop) at MOVE
+    (-1 down, 1 up, 0 stop; wire it to OUT_REAL with cover ``move``). A cover that stands down
+    (POS below ``below`` % now or in the last ``hold_s`` seconds) gets the mirrored jog, so it moves
+    up first. When the jog is over AUTO pulses (one evaluation); AUTO also follows the button BTN
+    (back to automatic). A trigger while it plays is ignored."""
+
+    handles_invalid = True
+    inputs = {"TRIG": B, "POS": R, "BTN": B}
+    outputs = {"MOVE": R, "BUSY": B, "AUTO": B}
+    input_defaults: ClassVar[dict[str, Any]] = {}
+    params: ClassVar[dict[str, Any]] = {
+        "steps": "-1:2, 1:0.5, -1:0.2, 1:0.2, -1:0.2, 1:0.5, -1:0.2, 1:0.2, -1:0.2, 1:0.5, "
+        "-1:0.2, 1:0.2, -1:0.2, 1:2, 0:0.5",
+        "idle": 0.0,
+        "below": 5.0,
+        "hold_s": 10.0,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "steps": {"desc": "value:seconds, ... (-1 down, 1 up, 0 stop)"},
+        "idle": {"desc": "MOVE outside the jog"},
+        "below": {"unit": "%", "min": 0, "max": 100, "desc": "below this: the cover is down"},
+        "hold_s": {"unit": "s", "min": 0, "desc": "so long after standing down it counts as down"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: seconds the cover still counts as down (it stood down and was moved up since)
+        self.hold_left = 0.0
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        out = Seq.check_params(params)
+        for key, hi in (("below", 100.0), ("hold_s", 3600.0)):
+            v = params.get(key, cls.params[key])
+            if isinstance(v, bool) or not isinstance(v, int | float) or not 0 <= v <= hi:
+                out.append(f"{key}: a number from 0 to {hi:g}")
+        return out
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        pos = inp["POS"]
+        below = float(self.p.get("below", 5.0))
+        if pos is not None and cast(float, pos) < below:
+            self.hold_left = float(self.p.get("hold_s", 10.0))
+        else:
+            self.hold_left = max(self.hold_left - dt, 0.0)
+        down = self.hold_left > 0.0 or (pos is not None and cast(float, pos) < below)
+        out = super().execute({"TRIG": inp["TRIG"], "EN": True, "INV": down}, dt)
+        return {
+            "MOVE": out["OUT"],
+            "BUSY": out["BUSY"],
+            "AUTO": bool(out["DONE"]) or bool(inp["BTN"]),
+        }
+
+
 @functools.lru_cache(maxsize=64)
 def _steps(text: str) -> list[tuple[float, float]]:
     """Parsed once per parameter text (invalid text: no steps; the plan check reports it)."""

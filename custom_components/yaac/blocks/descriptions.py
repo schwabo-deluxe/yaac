@@ -417,6 +417,18 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ensure": "Use chunks without a known price so the run time is reached",
         },
     },
+    "UNPACK": {
+        "title": "Unbundle",
+        "text": "Takes a bundle apart (the opposite of Bundle): one output per key. `keys` lists "
+        "the keys to take out, separated by commas, optionally with a type (`pos_left, shade:BOOL, "
+        "why:TEXT`; REAL, BOOL, INT or TEXT, default REAL); each output has the name of its key "
+        "and can be wired and exposed like any output. A missing key or a null is an invalid "
+        "output. Up to 16 keys.",
+        "ports": {
+            "IN": "The bundle {key: value}",
+            "keys": "Keys to take out: name or name:TYPE, separated by commas",
+        },
+    },
     "PACK": {
         "title": "Bundle",
         "text": "Bundles several values into one DATA dict, so one wire carries them all (e.g. the room sensors of the blind template as its `env` input). `keys` names the inputs in order, separated by commas (`elev, az, sun`); an input without a name keeps its port name (IN4). An invalid input becomes the key with null (the receiver decides what that means); an unwired input is its constant. Use + / − to add or remove inputs (up to 16).",
@@ -1098,6 +1110,71 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT": "Value of the current step, else idle",
             "BUSY": "The sequence plays",
             "DONE": "Pulse at the end of the sequence (or at once when skipped)",
+        },
+    },
+    "CONFIRM_JOG": {
+        "title": "Confirmation jog",
+        "text": "Confirms a wall-switch gesture with the motor: a rising edge at TRIG (e.g. from "
+        "Multi-tap) plays `steps` at MOVE (value:seconds, -1 down, 1 up, 0 stop; wire MOVE to "
+        "a Number output with cover = move). Default: 2 s down, three slat wobbles, 2 s back, "
+        "stop. A cover that stands down (POS below `below` % now or in the last `hold_s` "
+        "seconds) gets the mirrored jog. When the jog is over AUTO is true for one evaluation "
+        "(back to automatic); AUTO also follows the button BTN. A trigger while it plays is "
+        "ignored.",
+        "ports": {
+            "TRIG": "A rising edge starts the jog (the gesture)",
+            "POS": "Position of the cover (%)",
+            "BTN": "Button: back to automatic at once",
+            "steps": "value:seconds, ... played one after the other",
+            "idle": "MOVE outside the jog",
+            "below": "Below this position (%) the cover counts as down",
+            "hold_s": "So many seconds after standing down it still counts as down",
+            "MOVE": "-1 down, 1 up, 0 stop (to a Number output with cover = move)",
+            "BUSY": "The jog plays",
+            "AUTO": "Pulse at the end of the jog, and while the button is pressed",
+        },
+    },
+    "BLINDS": {
+        "title": "Blinds",
+        "text": "The automation of all blinds of a room in one block: sun protection with slats "
+        "that follow the sun (cut-off), window geometry (overhang, side walls), heat and winter "
+        "mode, manual position (the automation waits), door, privacy, close on demand, wind "
+        "guard, night hold. The block never writes entities: positions and slats leave in "
+        "`status` (unpack them to COVER blocks, which also report the position back through "
+        "`pos_<name>` in `env`). `env` holds the room sensors (bundle): elev, az (needed), "
+        "t_max, sun, t_room, presence, home, gust, heating, wind_ok (0 = no wind data), door, "
+        "pos_<name> (position of each blind), anyone, day, and optionally dark; a key with "
+        "`_<name>` at the end applies to that blind only (gust_left = the wind of that facade). "
+        "`blinds` lists the blinds: name, window (number in the facade block, 0 = none), door "
+        "(true = the door input blocks this blind), override (own settings). Settings: default < "
+        "`cfg` < own. Besides the template logic the block detects darkness (sun below "
+        "`elev_dark` for `t_dark_min`; the env key dark wins) and runs the latch \"shade "
+        "now\": `now` switches thresholds for radiation, temperature and glass off until auto, "
+        "the end of the shading, nobody home (anyone), night (day) or a manual move. `status` "
+        "has pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> per blind and shade, "
+        "privacy, wind, hand, tilted, down (privacy or tilted), open (a position above 5 %), "
+        "dark, now for the group. Positions as in Home Assistant: 0 = closed, 100 = open.",
+        "ports": {
+            "env": "Room sensors and positions (bundle, e.g. from Bundle)",
+            "facade": "Facade and windows (block Balcony / facade)",
+            "cfg": "Settings of kind blind; unwired = the defaults",
+            "auto": "A rising edge ends the manual position at once and drives to the automatic target",
+            "now": "A rising edge: shade now (thresholds off, see the text)",
+            "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
+            "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
+            "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",
+            "lang": "Language of the push and reason texts",
+            "title": "Title of the push messages (empty = Blinds / Jalousien)",
+            "texts": "Own texts: keys privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
+            "elev_dark": "It is dark when the sun is below this elevation (°)",
+            "t_dark_min": "... for this long (min)",
+            "status": "Commands and states per blind and of the group (bundle, see the text)",
+            "push": "Push message {title, message} (privacy, wind); {} between messages",
+            "shade": "Some blind is shading",
+            "privacy": "Some blind stays down (privacy, closed, night hold)",
+            "wind": "Wind guard active for some blind",
+            "hand": "Some blind is moved by hand (the automation waits)",
+            "why": "Why the blinds do what they do (diagnosis)",
         },
     },
     # -- compare --------------------------------------------------------------

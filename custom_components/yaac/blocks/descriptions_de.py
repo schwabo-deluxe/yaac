@@ -417,6 +417,19 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ensure": "Abschnitte ohne bekannten Preis nutzen, damit die Laufzeit erreicht wird",
         },
     },
+    "UNPACK": {
+        "title": "Entbündeln",
+        "text": "Nimmt ein Bündel auseinander (das Gegenstück zu Bündeln): ein Ausgang je "
+        "Schlüssel. `keys` listet die herauszunehmenden Schlüssel durch Kommas getrennt, "
+        "wahlweise mit Typ (`pos_links, shade:BOOL, why:TEXT`; REAL, BOOL, INT oder TEXT, "
+        "Standard REAL); jeder Ausgang heißt wie sein Schlüssel und lässt sich wie jeder "
+        "Ausgang verdrahten und bereitstellen. Ein fehlender Schlüssel oder null ist ein "
+        "ungültiger Ausgang. Bis zu 16 Schlüssel.",
+        "ports": {
+            "IN": "Das Bündel {Schlüssel: Wert}",
+            "keys": "Herauszunehmende Schlüssel: Name oder Name:TYP, durch Kommas getrennt",
+        },
+    },
     "PACK": {
         "title": "Bündeln",
         "text": "Bündelt mehrere Werte zu einem DATA-Dict, sodass ein Draht sie alle trägt (z. B. die Raumsensoren der Jalousie-Vorlage als deren Eingang `env`). `keys` benennt die Eingänge der Reihe nach, durch Kommas getrennt (`elev, az, sun`); ein Eingang ohne Namen behält seinen Portnamen (IN4). Ein ungültiger Eingang wird zum Schlüssel mit null (der Empfänger entscheidet, was das heißt); ein unverdrahteter Eingang ist seine Konstante. Mit + / − Eingänge hinzufügen oder entfernen (bis 16).",
@@ -1131,6 +1144,73 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT": "Wert des aktuellen Schritts, sonst idle",
             "BUSY": "Die Sequenz läuft",
             "DONE": "Impuls am Ende der Sequenz (oder sofort, wenn übersprungen)",
+        },
+    },
+    "CONFIRM_JOG": {
+        "title": "Bestätigungsfahrt",
+        "text": "Bestätigt eine Wandschalter-Geste mit dem Motor: eine steigende Flanke an TRIG "
+        "(z. B. von Mehrfachtipp) spielt `steps` an MOVE ab (Wert:Sekunden, -1 ab, 1 auf, 0 "
+        "Stopp; MOVE an einen Ausgang Zahl mit cover = move). Standard: 2 s ab, dreimal "
+        "Lamellen wackeln, 2 s zurück, Stopp. Steht der Rollladen unten (POS unter `below` % "
+        "jetzt oder in den letzten `hold_s` Sekunden), läuft die Fahrt gespiegelt. Ist die "
+        "Fahrt zu Ende, ist AUTO für einen Rechenschritt wahr (zurück auf Automatik); AUTO "
+        "folgt auch dem Taster BTN. Ein Auslöser während der Fahrt wird ignoriert.",
+        "ports": {
+            "TRIG": "Eine steigende Flanke startet die Fahrt (die Geste)",
+            "POS": "Position des Rollladens (%)",
+            "BTN": "Taster: sofort zurück auf Automatik",
+            "steps": "Wert:Sekunden, ... nacheinander abgespielt",
+            "idle": "MOVE außerhalb der Fahrt",
+            "below": "Unter dieser Position (%) gilt der Rollladen als unten",
+            "hold_s": "So viele Sekunden nach dem Unten-Stehen gilt er noch als unten",
+            "MOVE": "-1 ab, 1 auf, 0 Stopp (an einen Ausgang Zahl mit cover = move)",
+            "BUSY": "Die Fahrt läuft",
+            "AUTO": "Impuls am Ende der Fahrt und solange der Taster gedrückt ist",
+        },
+    },
+    "BLINDS": {
+        "title": "Jalousien",
+        "text": "Die Automatik aller Jalousien eines Raums in einem Baustein: Sonnenschutz mit "
+        "Lamellen, die der Sonne folgen (Cut-off), Fenstergeometrie (Überstand, Seitenwände), "
+        "Hitze- und Wintermodus, Handfahrt (die Automatik wartet), Tür, Privatsphäre, Schließen "
+        "auf Abruf, Windwächter, Nacht-Halt. Der Baustein schreibt keine Entitäten: Positionen "
+        "und Lamellen verlassen ihn in `status` (mit Entbündeln auf COVER-Bausteine, die die "
+        "Position über `pos_<name>` in `env` zurückmelden). `env` enthält die Raumsensoren "
+        "(Bündel): elev, az (nötig), t_max, sun, t_room, presence, home, gust, heating, wind_ok "
+        "(0 = keine Winddaten), door, pos_<name> (Position jeder Jalousie), anyone, day und "
+        "optional dark; ein Schlüssel mit `_<name>` am Ende gilt nur für diese Jalousie "
+        "(gust_links = der Wind dieser Fassade). `blinds` listet die Jalousien: name, window "
+        "(Nummer im Fassaden-Baustein, 0 = keins), door (true = der Türeingang sperrt diese "
+        "Jalousie), override (eigene Einstellungen). Einstellungen: Standard < `cfg` < eigene. "
+        "Zusätzlich zur Logik der Vorlage erkennt der Baustein Dunkelheit (Sonne unter "
+        "`elev_dark` für `t_dark_min`; der env-Schlüssel dark gewinnt) und führt den Speicher "
+        "„Beschatten jetzt“: `now` schaltet die Schwellen für Einstrahlung, Temperatur und "
+        "Scheibe aus, bis auto, das Ende der Beschattung, niemand zuhause (anyone), Nacht (day) "
+        "oder eine Handfahrt kommt. `status` hat pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/"
+        "lit_/why_<name> je Jalousie und shade, privacy, wind, hand, tilted, down (Privatsphäre "
+        "oder gekippt), open (eine Position über 5 %), dark, now für die Gruppe. Positionen wie "
+        "in Home Assistant: 0 = zu, 100 = offen.",
+        "ports": {
+            "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
+            "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
+            "cfg": "Einstellungen der Art blind; unverdrahtet = die Standardwerte",
+            "auto": "Eine steigende Flanke beendet die Handfahrt sofort und fährt auf das Ziel der Automatik",
+            "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text)",
+            "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
+            "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
+            "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
+            "lang": "Sprache der Push- und Begründungstexte",
+            "title": "Titel der Push-Nachrichten (leer = Blinds / Jalousien)",
+            "texts": "Eigene Texte: Schlüssel privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
+            "elev_dark": "Es ist dunkel, wenn die Sonne unter dieser Höhe steht (°)",
+            "t_dark_min": "... so lange (min)",
+            "status": "Befehle und Zustände je Jalousie und der Gruppe (Bündel, siehe Text)",
+            "push": "Push-Nachricht {title, message} (Privatsphäre, Wind); {} zwischen den Nachrichten",
+            "shade": "Eine Jalousie beschattet",
+            "privacy": "Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
+            "wind": "Windwächter bei einer Jalousie aktiv",
+            "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet)",
+            "why": "Warum die Jalousien tun, was sie tun (Diagnose)",
         },
     },
     # -- compare --------------------------------------------------------------

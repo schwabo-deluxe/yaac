@@ -64,3 +64,76 @@ class Pack(Block):
                 PortType.DATA, {k: inp.get(p) for k, p in zip(names, self.in_ports, strict=True)}
             )
         }
+
+
+#: value types a key of ``UNPACK`` may have (the part after the colon)
+UNPACK_TYPES = {t.value: t for t in (PortType.REAL, PortType.BOOL, PortType.INT, PortType.TEXT)}
+MAX_OUTPUTS = 16
+
+
+def unpack_keys(raw: Any) -> list[tuple[str, PortType]]:
+    """The ``keys`` param of ``UNPACK`` as ``(key, type)``: ``"pos_a, shade:BOOL"`` (REAL when
+    no type). Entries that are not a valid name or type, or repeat a name, are left out."""
+    if not isinstance(raw, str):
+        return []
+    out: list[tuple[str, PortType]] = []
+    for part in raw.split(","):
+        name, _, kind = part.strip().partition(":")
+        name, kind = name.strip(), kind.strip().upper() or "REAL"
+        if _KEY.match(name) and kind in UNPACK_TYPES and all(name != k for k, _ in out):
+            out.append((name, UNPACK_TYPES[kind]))
+    return out[:MAX_OUTPUTS]
+
+
+@register("UNPACK", "convert", "â€¦}")
+class Unpack(Block):
+    """Takes a bundle (DATA dict, e.g. from PACK) apart: one output per key of the ``keys``
+    param (``name`` or ``name:TYPE``, TYPE = REAL, BOOL, INT or TEXT, default REAL); the output
+    has the name of the key. A missing key or a null is an invalid output."""
+
+    pure = True
+    handles_invalid = True
+
+    inputs = {"IN": PortType.DATA}
+    #: the outputs depend on the ``keys`` param (``output_ports``)
+    outputs: ClassVar[dict[str, PortType]] = {}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"in": ("IN",)}
+    params: ClassVar[dict[str, Any]] = {KEYS: ""}
+
+    @classmethod
+    def output_ports(cls, params: dict[str, Any]) -> dict[str, PortType]:
+        return dict(unpack_keys(params.get(KEYS, "")))
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        raw = params.get(KEYS, "")
+        if not isinstance(raw, str):
+            return ["keys: names separated by commas"]
+        out: list[str] = []
+        seen: list[str] = []
+        parts = [p for p in raw.split(",") if p.strip()]
+        for part in parts:
+            name, _, kind = part.strip().partition(":")
+            name, kind = name.strip(), kind.strip().upper() or "REAL"
+            if not _KEY.match(name):
+                out.append(f"keys: {name!r} is not a name (letters, digits, _)")
+            elif name in seen:
+                out.append(f"keys: {name!r} twice")
+            else:
+                seen.append(name)
+            if kind not in UNPACK_TYPES:
+                out.append(f"keys: type {kind!r} of {name!r}: one of {', '.join(UNPACK_TYPES)}")
+        if len(parts) > MAX_OUTPUTS:
+            out.append(f"keys: at most {MAX_OUTPUTS}")
+        return out
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        data = inp.get("IN")
+        result: Outputs = {}
+        for key, ptype in self.out_ports.items():
+            raw = data.get(key) if isinstance(data, dict) else None
+            try:
+                result[key] = coerce(ptype, raw)
+            except (TypeError, ValueError, OverflowError):
+                result[key] = None
+        return result
