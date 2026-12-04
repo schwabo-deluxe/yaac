@@ -1,4 +1,5 @@
 /** Backend interface: real (hass.callWS) and in-memory mock share this contract. */
+import type { LoadReport } from "../model/loadbar";
 import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { HandEntry } from "../model/types";
@@ -52,6 +53,8 @@ export interface YaacApi {
   /** Check the params of a code block (syntax, ports, limits, import rule); errors start with ``line N:``. */
   codeCheck(params: Record<string, Value>): Promise<{ errors: string[] }>;
   listPlans(): Promise<PlanSummary[]>;
+  /** Compute load per running plan and in total (``yaac/load``). */
+  load(): Promise<LoadReport>;
   /** Page references of all saved plans. */
   refs(): Promise<RefInfo[]>;
   snippets(): Promise<SnippetData[]>;
@@ -158,6 +161,9 @@ export class HassApi implements YaacApi {
   }
   listPlans() {
     return this.ws<PlanSummary[]>({ type: "yaac/plans/list" });
+  }
+  load() {
+    return this.ws<LoadReport>({ type: "yaac/load" });
   }
   refs() {
     return this.ws<RefInfo[]>({ type: "yaac/refs" });

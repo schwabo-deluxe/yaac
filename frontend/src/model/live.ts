@@ -41,15 +41,6 @@ export function formatLoad(l: PlanLoad): string {
   return `${txt} % CPU`;
 }
 
-/** Tooltip with all figures. */
-export function loadTooltip(l: PlanLoad): string {
-  return [
-    "Rechenzeit dieses Plans (letzte Minute, Anteil eines CPU-Kerns)",
-    `${l.runs_per_min} Auswertungen/min, ${l.ms_per_min} ms/min`,
-    `Ø ${l.avg_ms} ms, max ${l.max_ms} ms je Auswertung`,
-  ].join(String.fromCharCode(10));
-}
-
 export interface LiveTimer {
   due: number;
   pt: number;

@@ -1,6 +1,12 @@
 /** German UI texts, keyed by the English original (see ``i18n.ts``). */
 
 export const DE: Record<string, string> = {
+  "Compute load, last minute": "Rechenlast, letzte Minute",
+  "This plan": "Dieser Plan",
+  "Not running": "Läuft nicht",
+  "Total": "Gesamt",
+  "{runs} runs/min, {ms} ms/min, {pct} % of one CPU core": "{runs} Auswertungen/min, {ms} ms/min, {pct} % eines CPU-Kerns",
+  "Avg {avg} ms, max {max} ms per run": "Ø {avg} ms, max {max} ms je Auswertung",
   "0 (off)": "0 (aus)",
   "1 (on)": "1 (an)",
   "1 force active": "1 Force aktiv",

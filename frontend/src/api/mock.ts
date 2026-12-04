@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { LoadReport } from "../model/loadbar";
 import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
 import type { SnippetData } from "../model/types";
@@ -165,6 +166,12 @@ export class MockApi implements YaacApi {
       throw new ApiError("invalid_plan", msg, [msg]);
     }
     this.blockTypes.delete(id);
+  }
+
+  async load(): Promise<LoadReport> {
+    const plans: LoadReport["plans"] = {};
+    for (const p of this.plans.values()) plans[p.id] = { runs_per_min: 6, ms_per_min: 0.6, avg_ms: 0.1, max_ms: 0.3, cpu_pct: 0.001, total_runs: 60 };
+    return { plans, total: { runs_per_min: 6 * this.plans.size, ms_per_min: 0.6 * this.plans.size, cpu_pct: 0.001 * this.plans.size } };
   }
 
   async listPlans() {

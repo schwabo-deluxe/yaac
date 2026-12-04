@@ -23,7 +23,8 @@ import type { TypeDialogResult } from "./dialogs/yaac-type-dialog";
 import { icon } from "./icons";
 import { Editor } from "./model/editor";
 import type { HassStates } from "./model/entities";
-import { LiveState, formatLoad, loadTooltip, scopeLive, type LiveMessage } from "./model/live";
+import { LoadPoller, loadBarModel, loadBarTooltip } from "./model/loadbar";
+import { LiveState, scopeLive, type LiveMessage } from "./model/live";
 import { LIMITS, RANGES, chartable, defaultKeys, parseLimit, liveAt, pickKey, toggleKey, writeCount, type ReplayResult } from "./model/trend";
 import { backtestBlockErrors, blockErrorsChip, blockErrorText, canJump, formatSimTime, keepsAlive, parseStartChoice, pendingJump, SIM_JUMPS, SIM_KEEPALIVE_MS, SIM_SPEEDS, simSetFor, SimState, startOf, statesOf, writesTip, type SimControl, type SimMessage, type SimStartChoice, type SimStates } from "./model/sim";
 import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenario } from "./model/scenarios";
@@ -411,8 +412,14 @@ export class YaacPanel extends LitElement {
       .sheetoff button.txt { height: 26px; padding: 0 10px; font-size: 12px; flex-shrink: 0; }
       .tabs { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; flex-shrink: 0; overflow-x: auto;
         border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); font-size: 13px; }
+      .loadbar { margin-left: auto; padding-left: 12px; display: flex; align-items: baseline; gap: 4px; flex-shrink: 0;
+        white-space: nowrap; font-size: 11px; color: var(--yaac-muted); font-variant-numeric: tabular-nums; cursor: default; }
+      .loadbar .lp { margin-right: 6px; }
+      .loadbar.warn { color: var(--yaac-warn); }
+      .loadbar.alarm { color: var(--yaac-error); font-weight: 600; }
       .tab { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; cursor: pointer;
         white-space: nowrap; color: var(--yaac-muted); user-select: none; }
+      @media (max-width: 640px) { .loadbar .lbl { display: none; } .loadbar { padding-left: 6px; } .loadbar .lp::after { content: " ·"; } }
       .tab:hover { background: var(--yaac-surface-2); }
       .tab.on { background: var(--yaac-surface-2); color: var(--yaac-text); font-weight: 600; }
       .tab.drop { outline: 2px dashed var(--yaac-accent); }
@@ -478,9 +485,22 @@ export class YaacPanel extends LitElement {
     super.connectedCallback();
     this.media?.addEventListener("change", this.onMedia);
     this.logTimer = window.setInterval(() => void this.loadLog(), 30000);
+    document.addEventListener("visibilitychange", this.syncLoad);
+    this.syncLoad();
     this.resizer.observe(this);
     window.visualViewport?.addEventListener("resize", this.onViewport);
   }
+
+  private loadPoller = new LoadPoller(
+    () => this.api!.load(),
+    () => this.requestUpdate(),
+  );
+
+  /** Poll the compute load only while connected and the page is visible. */
+  private syncLoad = (): void => {
+    if (this.isConnected && this.api && !document.hidden) this.loadPoller.start();
+    else this.loadPoller.stop();
+  };
 
   private measure(): void {
     if (!this.clientWidth) return;
@@ -492,6 +512,8 @@ export class YaacPanel extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     clearInterval(this.logTimer);
+    document.removeEventListener("visibilitychange", this.syncLoad);
+    this.loadPoller.stop();
     this.stopEvents();
     this.stopLive();
     this.media?.removeEventListener("change", this.onMedia);
@@ -506,6 +528,7 @@ export class YaacPanel extends LitElement {
       this.loaded = true;
       void this.init();
     }
+    if (this.api && !this.loadPoller.running) this.syncLoad();
     this.setAttribute("theme", resolveTheme(this.themeMode, this.hass?.themes?.darkMode, !!this.media?.matches));
     this.setAttribute("layout", this.layout.size);
     this.toggleAttribute("short", this.layout.short);
@@ -2499,7 +2522,21 @@ export class YaacPanel extends LitElement {
             ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
           </select>`
         : ""}
+      ${this.renderLoad(ed)}
     </div>`;
+  }
+
+  /** Compute load of the open plan and of all plans, right-aligned in the tab bar. */
+  private renderLoad(ed: Editor) {
+    const planId = ed.model.plan.id;
+    const showPlan = ed === this.editor && !this.typeEdit && !this.backtest && !this.revView && !this.sim;
+    const live = this.live?.load ?? null;
+    const report = this.loadPoller.report;
+    const m = loadBarModel(report, planId, showPlan, live);
+    if (!m || !report) return "";
+    return html`<span class="loadbar ${m.level}" title=${loadBarTooltip(report, planId, showPlan, live)}>
+      ${m.plan === null ? "" : html`<span class="lp"><span class="lbl">${t("Plan")}</span> ${m.plan}</span>`}
+      <span class="lt"><span class="lbl">${t("Total")}</span> ${m.total}</span><span class="unit">% CPU</span></span>`;
   }
 
   /** Context menu target of a sheet of the open plan. */
@@ -2697,9 +2734,6 @@ export class YaacPanel extends LitElement {
                 ? html`<span class="chip" title=${this.typeEdit.desc ?? ""}>${t("Block type")} · ${(this.typeEdit.used_by?.plans.length ?? 0) === 1 ? t("used by 1 plan") : t("used by {n} plans", { n: this.typeEdit.used_by?.plans.length ?? 0 })}</span>`
                 : html`<span class="chip status ${status}" title=${statusTitle(summary)}
                     @click=${() => phone && this.notify(`${t(STATUS_TEXT[status] ?? status)}${statusTitle(summary) ? ` – ${statusTitle(summary)}` : ""}`)}><span class="led"></span><span class="txt">${t(STATUS_TEXT[status] ?? status)}</span></span>`}
-              ${online && this.live?.load
-                ? html`<span class="chip count" title=${loadTooltip(this.live.load)}>${formatLoad(this.live.load)}</span>`
-                : ""}
               ${this.codePolicy && !this.codePolicy.code && codeBlockIds(ed.model.plan.blocks).length
                 ? html`<span class="chip warn" title=${t("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}>${t("Python off")}</span>`
                 : ""}
