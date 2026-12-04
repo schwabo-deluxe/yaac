@@ -101,6 +101,7 @@ def scenario(
     tx = texts_for("en")
     pos = 100.0  # the cover: follows the command
     cmd_seen = 0
+    last_cmd = pos
     sensors = {"t_max": 20.0, "sun": 600.0, "t_room": 22.0, "gust": 10.0}
     presence = home = door = False
     home = True
@@ -123,6 +124,9 @@ def scenario(
         auto, close, ct = (rnd.random() < 0.004 for _ in range(3))
         if rnd.random() < 0.004 and not windy:  # moved by hand
             pos = float(rnd.choice([0, 30, 60, 100]))
+        # an auto edge while the cover stands off the command: BLINDS lets the position settle
+        # for GESTURE_SETTLE_S before it counts it as manual again (the template at once)
+        auto = auto and abs(pos - last_cmd) <= 5
         env = {
             "elev": elev, "az": az, "t_max": sensors["t_max"], "sun": sensors["sun"],
             "t_room": sensors["t_room"], "presence": presence, "home": 2.0 if home else 0.0,
@@ -154,7 +158,7 @@ def scenario(
         if r["pos"] is not None:
             if abs(r["pos"] - pos) > 0.3:
                 cmd_seen += 1
-            pos = r["pos"]  # the cover arrives
+            pos = last_cmd = r["pos"]  # the cover arrives
     return cmd_seen
 
 

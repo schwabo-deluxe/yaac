@@ -43,6 +43,10 @@ ENV: dict[str, Any] = {
 }  # fmt: skip
 
 
+#: seconds after an edge of a wall-switch gesture (privacy hold, auto, now) in which position
+#: changes are the taps themselves (late position reports too), not a manual position
+GESTURE_SETTLE_S = 15.0
+
 #: wind during the manual privacy hold: one twitch = 0.05 s up, 0.2 s stop, 0.3 s down (the slats
 #: end fully closed), then stop for the rest of the period; the twitches of a group follow at
 #: TWITCH_PERIOD (s)
@@ -163,6 +167,7 @@ def blind_step(
         s["privacy_hand"], s["wd_groups"], s["wd_up"] = False, [], None
     s.setdefault("cinema_prev", False)  # the setting hold_closed (profile hold) was on
     s.setdefault("hand_prev", s["hand"])
+    s.setdefault("settle_until", 0.0)  # moves by a wall-switch gesture are not manual until then
     s.setdefault("wd_up", None)  # ... and when the blind goes up (None = no delay running)
     s["ask_auto"] = False  # a pulse: the shading would start while the hold is on
     if heating is not None and heating > 0:
@@ -179,6 +184,7 @@ def blind_step(
         s["base"], s["t_base"] = pos_now, now
     title = tx["title"]
     if now_edge:
+        s["settle_until"] = now + GESTURE_SETTLE_S
         # "Shade now" (BLINDS input now, rising edge): like auto, a manual position, close and
         # the manual privacy hold end; the shading follows from the thresholds the block lowered
         s["hand"], s["hand_until"], s["closed"], s["tilted"] = False, 0.0, False, False
@@ -404,6 +410,7 @@ def blind_step(
     # position at once and drives to the automatic target again (not a manual move)
     auto_edge = bool(auto) and not s["auto_prev"]
     if auto_edge:
+        s["settle_until"] = now + GESTURE_SETTLE_S
         s["hand"], s["hand_until"], s["closed"], s["tilted"] = False, 0.0, False, False
         if s["privacy_hand"]:  # auto is the only end of the manual privacy hold
             s["privacy_hand"], s["push"] = False, {}
@@ -428,6 +435,7 @@ def blind_step(
     # manual move changes the position, the automation stays out of it); wind still wins
     if hold and not s["hold_prev"] and not auto_edge and not away:
         s["privacy_hand"] = True
+        s["settle_until"] = now + GESTURE_SETTLE_S
         s["closed"], s["privacy"], s["hand"], s["hand_until"] = False, False, False, 0.0
         s["tilted"], s["night_hold"], s["push"] = False, False, {}
         log("Privacy hold", "on")
@@ -653,6 +661,7 @@ def blind_step(
         pos_now is not None
         and ref is not None
         and not pending
+        and now >= s["settle_until"]
         and now - t_ref > 120
         and abs(pos_now - ref) > 5
     ):
