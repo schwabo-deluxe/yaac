@@ -177,6 +177,18 @@ async def test_new_script_version_raises_issue_and_provision_updates(
     assert "| O3 | Bed | number:202 | - | 22.5 % learned (22.5 % avg, 30 h) |" in md
     assert "| O4 | Hall | number:203 | - | 35 % fixed (learning 4 h) |" in md
 
+    # a channel without load (learned power in the script's KVS key): repair issue
+    dev.kvs[fbh.POWER_KEY] = json.dumps({"1": [3.1, 50, "fault", 0], "2": [2.0, 9, "changed", 4.0]})
+    check = await _call(hass, "shelly_check", {"role": "Manifold"})
+    assert check["Manifold"]["problems"] == ["actuator"]
+    assert [p["state"] for p in check["Manifold"]["power"]] == ["ok", "fault", "changed", "ok"]
+    issue = issues.async_get_issue(DOMAIN, "shelly_actuator_manifold")
+    assert issue is not None and issue.translation_placeholders is not None
+    assert issue.translation_placeholders["channels"] == "Kitchen (no load)"
+    dev.kvs[fbh.POWER_KEY] = json.dumps({"1": [3.1, 50, "ok", 0]})
+    await _call(hass, "shelly_check", {"role": "Manifold"})
+    assert issues.async_get_issue(DOMAIN, "shelly_actuator_manifold") is None
+
     # a stopped script: issue, background check finds it, provision starts it again
     dev.script()["running"] = False  # type: ignore[index]
     result = await devices.async_check_all()

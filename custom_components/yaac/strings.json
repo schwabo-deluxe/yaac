@@ -342,6 +342,10 @@
     "shelly_outdated": {
       "title": "Floor heating Shelly {role}: script outdated",
       "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. Run the action `yaac.shelly_provision` with role {role} to update it. This message disappears after the next successful check."
+    },
+    "shelly_actuator": {
+      "title": "Floor heating Shelly {role}: actuator problem",
+      "description": "The Shelly of **{role}** reports a problem with the valve actuators on: {channels}. No load means a broken wire, dead actuator or blown fuse; an overload means a short circuit or a wrong actuator. The power of each channel is learned after 5 minutes ON; a changed number of actuators is shown in the check (action `yaac.shelly_check`) and in the event `fbh_actuator_count_changed`. This message disappears after the next successful check without a fault."
     }
   }
 }

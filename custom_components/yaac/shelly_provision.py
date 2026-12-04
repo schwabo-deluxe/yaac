@@ -49,6 +49,13 @@ CHECK_FIRST_S = 120
 CHECK_EVERY = timedelta(hours=12)
 ISSUE_STOPPED = "shelly_stopped"
 ISSUE_OUTDATED = "shelly_outdated"
+ISSUE_ACTUATOR = "shelly_actuator"
+
+
+def _actuator_text(power: list[dict[str, Any]]) -> str:
+    """Channels with a power problem for the repair text: ``Room (no load), Room 2 (...)``."""
+    names = {"fault": "no load", "overload": "overload"}
+    return ", ".join(f"{p['name']} ({names[p['state']]})" for p in power if p.get("state") in names)
 
 
 class HttpRpc:
@@ -284,15 +291,16 @@ class ShellyDevices:
             entry["fallback"] = res["fallback"]
             entry["fallback_at"] = _now()
             await self.async_save()
-        self._sync_issue(name, found)
+        self._sync_issue(name, found, _actuator_text(res.get("power") or []))
         return {"role": name, "host": host, **res, "problems": found}
 
     @callback
-    def _sync_issue(self, name: str, found: list[str]) -> None:
+    def _sync_issue(self, name: str, found: list[str], channels: str = "") -> None:
         slug = _slug(name)
         for key, codes in (
             (ISSUE_STOPPED, {"stopped", "missing"}),
             (ISSUE_OUTDATED, {"outdated", "changed"}),
+            (ISSUE_ACTUATOR, {"actuator"}),
         ):
             issue = f"{key}_{slug}"
             if codes & set(found):
@@ -303,7 +311,9 @@ class ShellyDevices:
                     is_fixable=False,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key=key,
-                    translation_placeholders={"role": name},
+                    translation_placeholders={"role": name, "channels": channels}
+                    if key == ISSUE_ACTUATOR
+                    else {"role": name},
                 )
             else:
                 ir.async_delete_issue(self.hass, DOMAIN, issue)

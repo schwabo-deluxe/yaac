@@ -1283,7 +1283,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "PID": {
         "title": "PID-Regler",
         "text": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, "
-        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert.",
+        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert. Anti-Windup: "
+        "der I-Anteil hält an den Stellgrenzen an; ist TRACK verbunden (der wirklich gelieferte "
+        "Tastgrad, z. B. PWM TRACK über eine verzögerte Leitung), zieht eine Rückrechnung ihn "
+        "auf diesen Wert, sodass ein gesperrtes Ventil oder ein begrenzter Antrieb ihn nicht "
+        "aufwickelt. Fußbodenheizung: OUT_MAX 90 und TRACK vom PWM empfohlen. Optional: "
+        "Änderungsgrenze für den I-Anteil und Totband.",
         "ports": {
             "SP": "Sollwert",
             "PV": "Istwert",
@@ -1294,9 +1299,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT_MAX": "Obere Stellgrenze",
             "MAN": "Handbetrieb: Ausgang = MAN_VAL",
             "MAN_VAL": "Stellwert im Handbetrieb",
+            "TRACK": "Wirklich gelieferter Tastgrad (≥ 0, z. B. PWM TRACK): Anti-Windup durch Rückrechnung; unverbunden (−1) = aus",
             "OUT": "Stellgröße",
             "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
             "cycle_s": "Rechentakt in Sekunden",
+            "track_ti": "Rückrechnungszeit Tt in Sekunden (0 = TI / 2); kürzer zieht den I-Anteil schneller nach",
+            "i_rate_pct_h": "Größte Änderung des I-Anteils in % pro Stunde (0 = keine Grenze), gegen „alles auf einmal“",
+            "deadband_k": "Totband um SP in K (0 = keins): nur der Fehler darüber zählt, der Ausgang bleibt stetig",
         },
     },
     "SETPOINT_LEARN": {
@@ -1387,18 +1396,27 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Fußbodenheizung, Stellantriebe oder ein Thermostat mit Sollwertverschiebung. Der "
         "Tastgrad wird zu Beginn eines Zyklus übernommen; eine Änderung während der Ein-Phase "
         "verkürzt oder verlängert sie sofort, eine Änderung während der Aus-Phase wirkt ab dem "
-        "nächsten Zyklus. Ein Puls kürzer als MIN_ON entfällt, eine Pause kürzer als MIN_OFF "
-        "wird aufgefüllt, so bleibt 0 % aus und 100 % an. EN falsch = aus. Ein verpasstes "
-        "Zyklusende (Neustart, Zeitsprung) startet sofort den nächsten Zyklus.",
+        "nächsten Zyklus. Ein Puls kürzer als MIN_ON oder eine Pause kürzer als MIN_OFF wird "
+        "nicht abgeschnitten: mit `quantize` (Standard) wird die fehlende oder überschüssige "
+        "Energie in die nächsten Zyklen übertragen (z. B. 5 % = alle drei Zyklen ein 180-s-Puls, "
+        "95 % = volle Zyklen und ab und zu eine längere Pause), der mittlere Tastgrad stimmt und "
+        "es gibt keine Totzone; DEFICIT zeigt, was noch aussteht. Ohne `quantize` entfallen "
+        "solche Pulse und solche Pausen werden aufgefüllt. 0 % bleibt aus und 100 % an. EN "
+        "falsch = aus. Ein verpasstes Zyklusende (Neustart, Zeitsprung) startet sofort den "
+        "nächsten Zyklus. TRACK (IN auf 0–100 % begrenzt, 0 bei EN falsch) geht über eine "
+        "verzögerte Leitung an PID TRACK.",
         "ports": {
             "IN": "Tastgrad in % (0–100)",
             "EN": "Freigabe (falsch = Q aus)",
             "CYCLE": "Zykluszeit in Sekunden (1200 = 20 min)",
-            "MIN_ON": "Mindest-Einschaltzeit in Sekunden (kürzere Pulse entfallen)",
-            "MIN_OFF": "Mindest-Ausschaltzeit in Sekunden (kürzere Pausen werden aufgefüllt)",
+            "MIN_ON": "Mindest-Einschaltzeit in Sekunden (180 = 3 min bei thermischen Antrieben)",
+            "MIN_OFF": "Mindest-Ausschaltzeit in Sekunden",
             "Q": "Pulsausgang",
             "DUTY": "Wirksamer Tastgrad des laufenden Zyklus in %",
             "ET": "Sekunden seit Beginn des laufenden Zyklus",
+            "DEFICIT": "Noch ausstehende (+) oder zu viel gelieferte (−) Energie in % eines Zyklus, in die nächsten Zyklen übertragen",
+            "TRACK": "Tastgrad für die Rückführung an PID TRACK in % (IN auf 0–100 begrenzt, 0 bei EN falsch)",
+            "quantize": "Energie, die ein Zyklus nicht liefern kann, in die nächsten Zyklen übertragen (falsch = kurze Pulse entfallen, kurze Pausen werden aufgefüllt)",
         },
     },
     # -- code -----------------------------------------------------------------

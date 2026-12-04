@@ -21,12 +21,21 @@ function emitFault(ch, w) {
 function emitFaultOk(ch, w) {
   Shelly.emitEvent("fbh_actuator_ok", { channel: ch.name, switch: ch.sw, apower: w });
 }
+function emitCount(ch, w, was) {
+  Shelly.emitEvent("fbh_actuator_count_changed", { channel: ch.name, switch: ch.sw, apower: w, learned: was });
+}
+function emitOverload(ch, w, was) {
+  Shelly.emitEvent("fbh_actuator_overload", { channel: ch.name, switch: ch.sw, apower: w, learned: was });
+}
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.1.0";
+let FBH_VERSION = "1.2.0";
 // KVS key of the learned fallback duties: {"<sw>": [average %, hours]}, written once per
 // hour of normal mode. Must not match CFG.kvs_match.
 let LEARN_KEY = "yaac_fbh_learn";
+// KVS key of the learned steady power per channel: {"<sw>": [watts, samples, state, previous]},
+// state ok | fault | overload | changed. Must not match CFG.kvs_match.
+let POWER_KEY = "yaac_fbh_power";
 
 // ---------------------------------------------------------------- configuration --
 // YAAC's provisioning replaces this block (from "let CFG = {" to the first line "};")
@@ -44,10 +53,12 @@ let CFG = {
   heartbeat: 204, // virtual number id or "kvs:<key>"; any change counts as a beat
   mode_bool: 205, // virtual boolean set true in fallback, false otherwise; null = none
   cycle_s: 1200, // PWM period
-  min_on_s: 120, // shortest ON pulse
-  min_off_s: 120, // shortest OFF pause
-  duty_off_pct: 5, // duty below this = OFF (no switching)
-  duty_full_pct: 95, // duty above this = ON (no switching)
+  min_on_s: 180, // shortest ON pulse
+  min_off_s: 180, // shortest OFF pause
+  quantize: true, // energy a cycle cannot deliver (pulse < min_on_s, pause < min_off_s) is
+  // carried to the next cycles, as the YAAC PWM block does; false = old: raise to min_on_s
+  duty_off_pct: 5, // quantize false: duty below this = OFF (no switching)
+  duty_full_pct: 95, // quantize false: duty above this = ON (no switching)
   hb_timeout_s: 600, // heartbeat older than this -> fallback
   boot_grace_s: 300, // after start: stored duties until the first heartbeat, then fallback
   fallback_duty_pct: 35, // fallback duty of channels without input until enough is learned
@@ -61,8 +72,11 @@ let CFG = {
   hold_s: 600, // toggle_after for steady ON (full duty, thermostat), refreshed
   kvs_match: "fbh_*", // KVS.GetMany pattern when a source is "kvs:..."
   power_check: true, // apower ~ 0 W while ON -> event (metering devices only)
-  power_min_w: 0.5,
-  power_delay_s: 120,
+  power_min_w: 0.5, // no-load limit until the steady power of a channel is learned
+  power_delay_s: 120, // ON this long before fault / overload are judged
+  power_learn_s: 300, // ON this long = steady: learn the power, judge the number of actuators
+  power_tol_pct: 30, // steady power off the learned value by more than this: count changed
+  power_over_x: 3, // power above this times the learned value: overload
   auto_config: true, // initial_state off on used switches, detached inputs
   watchdog_min: 5, // install a Schedule that starts this script every N min; 0 = no
   debug: false
@@ -83,7 +97,9 @@ let S = {
   useKvs: false,
   lt: 0, // uptime of the last tick (learning)
   hAt: 0, // uptime when the current learning hour began
-  lOk: false // stored learning loaded (no save before)
+  lOk: false, // stored learning loaded (no save before)
+  pOk: false, // stored power loaded
+  pDirty: false // learned power changed since the last save
 };
 
 function now() {
@@ -203,8 +219,61 @@ function mod(x, m) {
   return r < 0 ? r + m : r;
 }
 
+// ON time (s) for `on` seconds wanted in a cycle: a pulse shorter than min_on_s becomes 0, a
+// pause shorter than min_off_s becomes a full cycle. Same as the PWM block of YAAC.
+function shape(on, c) {
+  if (on > c) on = c;
+  if (on < 0.001 || on < CFG.min_on_s - 0.001) return 0;
+  if (c - on < 0.001 || c - on < CFG.min_off_s - 0.001) return c;
+  return on;
+}
+
+// Quantized duty (CFG.quantize): per cycle the wanted energy is d x cycle plus the energy
+// carried over from the cycles before (ch.def = wanted - delivered, seconds). Algorithm of the
+// YAAC PWM block: the duty is sampled at the start of a cycle, during the ON phase it is
+// followed (a started pulse lasts min_on_s), during the OFF phase it waits.
+function wantQuant(ch, d, t) {
+  let c = CFG.cycle_s;
+  let x = t - S.t0 - ch.off;
+  let k = Math.floor(x / c);
+  let p = x - k * c;
+  if (d <= 0) {
+    ch.k = k; // the cycle goes on, a duty coming back mid-cycle waits for the next one
+    ch.def = 0;
+    ch.carry = 0;
+    ch.raw = 0;
+    ch.ton = 0;
+    return { on: false };
+  }
+  let part = d < 100;
+  let want = (d / 100) * c;
+  if (ch.k !== k) {
+    ch.k = k;
+    ch.carry = part ? ch.def : 0;
+    ch.raw = want + ch.carry;
+    ch.ton = shape(ch.raw, c);
+    ch.def = Math.min(Math.max(ch.raw - ch.ton, -c), c);
+  } else if (p < ch.ton - 0.001) {
+    ch.raw = want + ch.carry;
+    let on = shape(ch.raw, c);
+    if (on < p) on = p;
+    if (on < CFG.min_on_s) on = CFG.min_on_s;
+    if (c - on < CFG.min_off_s - 0.001) on = c;
+    ch.ton = on;
+    ch.def = Math.min(Math.max(ch.raw - on, -c), c);
+  }
+  if (!part) ch.def = 0; // 100 % owes nothing; the OFF phase keeps its value
+  let ton = ch.ton;
+  if (ton >= c - 0.001) return { on: true, need: 3 * CFG.tick_s, set: CFG.hold_s };
+  if (p >= ton) return { on: false };
+  // a pulse is not started for a short rest (start in mid-pulse, duty raised late)
+  if (!ch.on && ton - p < CFG.min_on_s / 2) return { on: false };
+  return { on: true, need: ton - p, set: ton - p };
+}
+
 // Wanted state: on, need = s the device timer must still cover, set = toggle_after base.
 function wantDuty(ch, d, t) {
+  if (CFG.quantize) return wantQuant(ch, d, t);
   if (d < CFG.duty_off_pct) return { on: false };
   if (d > CFG.duty_full_pct) return { on: true, need: 3 * CFG.tick_s, set: CFG.hold_s };
   let c = CFG.cycle_s;
@@ -248,19 +317,82 @@ function want(ch, t) {
   return wantDuty(ch, d, t);
 }
 
+// Power check. Until a steady power is learned a channel is faulty below power_min_w. Once
+// learned (EMA of apower after power_learn_s ON): fault below 10 % of it, count changed when
+// the steady power is off by more than power_tol_pct (the new level becomes the reference),
+// overload above power_over_x times it.
+function setPstate(ch, st) {
+  if (ch.pst !== st) {
+    ch.pst = st;
+    S.pDirty = true;
+  }
+}
+
 function checkPower(ch, st, t) {
   if (!CFG.power_check || typeof st.apower !== "number") return;
   if (!ch.on || !st.output || t - ch.at < CFG.power_delay_s) return;
-  if (st.apower < CFG.power_min_w) {
+  let w = st.apower;
+  let lo = ch.pw > 0 ? ch.pw * 0.1 : CFG.power_min_w;
+  if (w < lo) {
     if (!ch.fault) {
       ch.fault = true;
-      print("FBH " + ch.name + ": no load (" + st.apower + " W)");
-      emitFault(ch, st.apower);
+      setPstate(ch, "fault");
+      print("FBH " + ch.name + ": no load (" + w + " W)");
+      emitFault(ch, w);
+      savePower();
     }
-  } else if (ch.fault) {
-    ch.fault = false;
-    emitFaultOk(ch, st.apower);
+    return;
   }
+  if (ch.fault) {
+    ch.fault = false;
+    setPstate(ch, "ok");
+    emitFaultOk(ch, w);
+    savePower();
+  }
+  if (ch.pw > 0 && w > ch.pw * CFG.power_over_x) {
+    if (!ch.ovl) {
+      ch.ovl = true;
+      setPstate(ch, "overload");
+      print("FBH " + ch.name + ": overload (" + w + " W, learned " + ch.pw + " W)");
+      emitOverload(ch, w, ch.pw);
+      savePower();
+    }
+    return;
+  }
+  if (ch.ovl) {
+    ch.ovl = false;
+    setPstate(ch, "ok");
+    emitFaultOk(ch, w);
+    savePower();
+  }
+  if (t - ch.at < CFG.power_learn_s) return; // not steady yet
+  if (ch.pw <= 0) {
+    ch.pw = w;
+    ch.pn = 1;
+    S.pDirty = true;
+    return;
+  }
+  let dev = Math.abs(w - ch.pw) / ch.pw;
+  if (dev > CFG.power_tol_pct / 100) {
+    ch.dn++;
+    if (ch.dn >= 6) {
+      // steady for a minute at another level: number of actuators changed
+      let was = ch.pw;
+      ch.pprev = Math.round(was * 100) / 100;
+      ch.pw = w;
+      ch.pn = 1;
+      ch.dn = 0;
+      setPstate(ch, "changed");
+      print("FBH " + ch.name + ": steady power " + was + " -> " + w + " W");
+      emitCount(ch, w, was);
+      savePower();
+    }
+    return;
+  }
+  ch.dn = 0;
+  ch.pw += (w - ch.pw) * 0.05;
+  if (ch.pn < 100000) ch.pn++;
+  if (Math.abs(w - ch.pw) > 0.02 * ch.pw) S.pDirty = true;
 }
 
 function runChannel(ch, t) {
@@ -342,6 +474,43 @@ function onLearn(res, code) {
   print("FBH learned fallback loaded " + JSON.stringify(v));
 }
 
+// Learned steady power per channel (KVS POWER_KEY): written on events and once an hour when
+// it changed, so a restart keeps the reference.
+function savePower() {
+  if (!S.pOk) return;
+  let v = {};
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    if (ch.pn > 0) v[ch.sw] = [Math.round(ch.pw * 100) / 100, ch.pn, ch.pst, ch.pprev];
+  }
+  S.pDirty = false;
+  rpc("KVS.Set", { key: POWER_KEY, value: JSON.stringify(v) }, null, null);
+}
+
+function onPower(res, code) {
+  S.pOk = true;
+  if (code !== 0 || !res) return;
+  let v = res.value;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch (e) {
+      v = null;
+    }
+  }
+  if (v === null || typeof v !== "object") return;
+  for (let i = 0; i < S.chans.length; i++) {
+    let ch = S.chans[i];
+    let e = v[ch.sw];
+    if (e && typeof e[0] === "number" && e[0] > 0) {
+      ch.pw = e[0];
+      ch.pn = typeof e[1] === "number" ? Math.floor(e[1]) : 1;
+      if (typeof e[2] === "string") ch.pst = e[2];
+      if (typeof e[3] === "number") ch.pprev = e[3];
+    }
+  }
+}
+
 function learnStep(t) {
   let dt = t - S.lt;
   S.lt = t;
@@ -356,6 +525,7 @@ function learnStep(t) {
   }
   if (t - S.hAt < 3600) return;
   S.hAt = t;
+  if (S.pDirty) savePower();
   let changed = false;
   for (let i = 0; i < S.chans.length; i++) {
     let ch = S.chans[i];
@@ -469,7 +639,18 @@ function init() {
       lsum: 0, // duty x seconds in the current hour
       ldt: 0, // seconds sampled in the current hour
       avg: 0, // learned average duty (%)
-      nh: 0 // hourly means learned
+      nh: 0, // hourly means learned
+      k: null, // PWM cycle index (quantize)
+      raw: 0, // energy wanted in this cycle (s)
+      carry: 0, // energy carried in from earlier cycles (s)
+      def: 0, // raw - delivered, carried to the next cycle (s)
+      ton: 0, // planned ON time of this cycle (s)
+      pw: 0, // learned steady power (W), 0 = not yet
+      pn: 0, // samples of pw
+      pst: "ok", // ok | fault | overload | changed
+      pprev: 0, // learned power before the last "changed"
+      dn: 0, // consecutive ticks off the learned power
+      ovl: false
     };
     if (isKvs(c.duty)) S.useKvs = true;
     let st = Shelly.getComponentStatus("switch", c.sw);
@@ -482,6 +663,7 @@ function init() {
     S.chans.push(ch);
   }
   if (CFG.learn) rpc("KVS.Get", { key: LEARN_KEY }, onLearn, null);
+  if (CFG.power_check) rpc("KVS.Get", { key: POWER_KEY }, onPower, null);
   if (CFG.auto_config) autoConfig();
   if (CFG.watchdog_min > 0) rpc("Schedule.List", {}, onSchedules, null);
   Timer.set(CFG.tick_s * 1000, true, tick, null);

@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def run(coro: Any) -> Any:
@@ -253,3 +253,55 @@ def test_check_reports_learned_fallback_duty() -> None:
     # the script's own KVS key is not one the duty sources match
     assert not fbh.LEARN_KEY.startswith(fbh.parse_cfg(TEMPLATE)["kvs_match"].rstrip("*"))
     assert f'let LEARN_KEY = "{fbh.LEARN_KEY}";' in TEMPLATE
+
+
+def test_defaults_180_s_quantize_and_power_settings() -> None:
+    cfg = fbh.parse_cfg(TEMPLATE)
+    assert cfg["min_on_s"] == 180 and cfg["min_off_s"] == 180 and cfg["quantize"] is True
+    assert cfg["power_learn_s"] == 300 and cfg["power_tol_pct"] == 30 and cfg["power_over_x"] == 3
+    role = fbh.make_role("x", settings={"quantize": 0, "min_on_s": 120, "min_off_s": 120})
+    assert fbh.parse_cfg(fbh.role_code(TEMPLATE, role))["quantize"] == 0
+    with pytest.raises(fbh.RoleError):  # 600 + 600 is not shorter than the 1200 s cycle
+        fbh.make_role("x", settings={"min_on_s": 600, "min_off_s": 600})
+
+
+def test_check_reports_learned_power_and_problems() -> None:
+    dev = FakeShelly(switches=2)
+    role = fbh.make_role("Bath", ["A", "B"], inputs=[None, None])
+    run(fbh.provision(dev.call, TEMPLATE, role))
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert [p["learned_w"] for p in res["power"]] == [None, None]
+    assert "actuator" not in fbh.problems(res)
+    # as the script writes it: [watts, samples, state, previous watts]
+    dev.kvs[fbh.POWER_KEY] = json.dumps(
+        {"0": [4.02, 120, "changed", 6.0], "1": [1.4, 30, "fault", 0]}
+    )
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert res["power"] == [
+        {
+            "sw": 0,
+            "name": "A",
+            "learned_w": 4.02,
+            "samples": 120,
+            "state": "changed",
+            "previous_w": 6.0,
+        },
+        {
+            "sw": 1,
+            "name": "B",
+            "learned_w": 1.4,
+            "samples": 30,
+            "state": "fault",
+            "previous_w": None,
+        },
+    ]
+    assert "actuator" in fbh.problems(res)
+    only_changed = {
+        "power": [{"state": "changed"}],
+        "script": "running",
+        "up_to_date": True,
+        "config_match": True,
+    }
+    assert "actuator" not in fbh.problems(only_changed)  # a changed number is info, not an alarm
+    assert not fbh.POWER_KEY.startswith(fbh.parse_cfg(TEMPLATE)["kvs_match"].rstrip("*"))
+    assert f'let POWER_KEY = "{fbh.POWER_KEY}";' in TEMPLATE

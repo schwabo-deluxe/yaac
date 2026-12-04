@@ -1253,7 +1253,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "PID": {
         "title": "PID controller",
         "text": "Controls the process value PV to the setpoint SP. With anti-windup, "
-        "bumpless manual/auto switching and derivative on PV only.",
+        "bumpless manual/auto switching and derivative on PV only. Anti-windup: the I part "
+        "stops at the output limits; with TRACK wired (the duty that is really delivered, e.g. "
+        "PWM TRACK over a delayed wire) back-calculation pulls it towards that value, so a "
+        "disabled valve or a limited actuator does not wind it up. Floor heating: OUT_MAX 90 "
+        "and TRACK from the PWM are recommended. Optional: I rate limit and dead band.",
         "ports": {
             "SP": "Setpoint",
             "PV": "Process value",
@@ -1264,9 +1268,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "OUT_MAX": "Upper output limit",
             "MAN": "Manual mode: output = MAN_VAL",
             "MAN_VAL": "Output value in manual mode",
+            "TRACK": "Duty really delivered (≥ 0, e.g. PWM TRACK): back-calculation anti-windup; unwired (−1) = off",
             "OUT": "Manipulated variable",
             "reverse": "Reverse action (e.g. cooling: output rises when PV is above SP)",
             "cycle_s": "Calculation interval in seconds",
+            "track_ti": "Back-calculation time Tt in seconds (0 = TI / 2); shorter pulls the I part faster",
+            "i_rate_pct_h": "Largest change of the I part in % per hour (0 = no limit), against everything at once",
+            "deadband_k": "Dead band around SP in K (0 = none): only the error beyond it counts, the output stays continuous",
         },
     },
     "SETPOINT_LEARN": {
@@ -1356,18 +1364,26 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "every CYCLE, e.g. 30 % of 20 min = 6 min on, 14 min off. For floor heating, valves or "
         "a thermostat driven by setpoint shifting. The duty is taken at the start of a cycle; "
         "a change during the on phase shortens or extends it at once, a change during the off "
-        "phase waits for the next cycle. A pulse shorter than MIN_ON is dropped, a pause "
-        "shorter than MIN_OFF is filled, so 0 % stays off and 100 % stays on. EN false = off. "
-        "A missed cycle end (restart, time jump) starts the next cycle at once.",
+        "phase waits for the next cycle. A pulse shorter than MIN_ON or a pause shorter than "
+        "MIN_OFF is not cut: with `quantize` (default) the missing or surplus energy is carried "
+        "to the next cycles (e.g. 5 % = one 180 s pulse every third cycle, 95 % = full cycles "
+        "and now and then a longer pause), so the mean duty is right and there is no dead zone; "
+        "DEFICIT shows what is still owed. Without `quantize` such pulses are dropped and such "
+        "pauses filled. 0 % stays off and 100 % stays on. EN false = off. A missed cycle end "
+        "(restart, time jump) starts the next cycle at once. TRACK (IN limited to 0–100 %, 0 "
+        "while EN is false) goes to PID TRACK over a delayed wire.",
         "ports": {
             "IN": "Duty cycle in % (0–100)",
             "EN": "Enable (false = Q off)",
             "CYCLE": "Cycle time in seconds (1200 = 20 min)",
-            "MIN_ON": "Minimum on time in seconds (shorter pulses are dropped)",
-            "MIN_OFF": "Minimum off time in seconds (shorter pauses are filled)",
+            "MIN_ON": "Minimum on time in seconds (180 = 3 min for thermal actuators)",
+            "MIN_OFF": "Minimum off time in seconds",
             "Q": "Pulse output",
             "DUTY": "Effective duty of the current cycle in %",
             "ET": "Seconds since the start of the current cycle",
+            "DEFICIT": "Energy still owed (+) or delivered too much (−) in % of a cycle, carried to the next cycles",
+            "TRACK": "Duty to feed back to PID TRACK in % (IN limited to 0–100, 0 while EN is false)",
+            "quantize": "Carry energy a cycle cannot deliver to the next cycles (false = drop short pulses, fill short pauses)",
         },
     },
     # -- code -----------------------------------------------------------------

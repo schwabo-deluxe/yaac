@@ -342,6 +342,10 @@
     "shelly_outdated": {
       "title": "Fußbodenheizungs-Shelly {role}: Skript veraltet",
       "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen, um es zu aktualisieren. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung."
+    },
+    "shelly_actuator": {
+      "title": "Fußbodenheizungs-Shelly {role}: Stellantrieb-Problem",
+      "description": "Der Shelly von **{role}** meldet ein Problem mit den Ventil-Stellantrieben an: {channels}. Keine Last heißt Leitung unterbrochen, Antrieb defekt oder Sicherung gefallen; eine Überlast Kurzschluss oder falscher Antrieb. Die Leistung jedes Kanals wird nach 5 Minuten EIN gelernt; eine geänderte Anzahl Antriebe zeigt die Prüfung (Aktion `yaac.shelly_check`) und das Event `fbh_actuator_count_changed`. Diese Meldung verschwindet nach der nächsten Prüfung ohne Fehler."
     }
   }
 }

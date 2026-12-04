@@ -23,10 +23,17 @@ durchgehen.
 
 - **Normalbetrieb:** ein Heartbeat (eine virtuelle Zahl, die Home Assistant jede Minute
   ändert) ist frisch. Jeder Kanal folgt seinem Tastgrad: Zyklus `cycle_s` (1200 s), EIN für
-  Tastgrad × Zyklus am Anfang seiner Phase. Tastgrad < 5 % = AUS, > 95 % = EIN (kein
-  Takten). EIN und AUS dauern mindestens `min_on_s` / `min_off_s` (120 s), 6 % ergibt also
-  120-s-Pulse. Ein Puls wird für einen kurzen Rest des Fensters nicht mehr begonnen (z. B.
-  direkt nach einem Start mitten im Zyklus).
+  Tastgrad × Zyklus am Anfang seiner Phase. EIN und AUS dauern mindestens `min_on_s` /
+  `min_off_s` (180 s). Mit `quantize` (Standard, derselbe Algorithmus wie der YAAC-Block
+  `PWM`) wird nichts abgeschnitten: die Energie, die ein Zyklus nicht liefern kann (Puls
+  unter `min_on_s`, Pause unter `min_off_s`), wird in die nächsten Zyklen übertragen, 5 %
+  ergeben also alle drei Zyklen einen 180-s-Puls und 95 % volle Zyklen mit ab und zu einer
+  längeren Pause; der mittlere Tastgrad stimmt, es gibt keine Totzone. Tastgrad 0 = AUS,
+  100 = EIN (kein Takten) und beide verwerfen die übertragene Energie. Sie liegt nur im RAM
+  des Skripts (ein Skriptneustart verliert höchstens ein `min_on_s` Energie). Mit
+  `quantize: false` (altes Verhalten) gilt Tastgrad < 5 % = AUS, > 95 % = EIN und kürzere
+  Pulse werden auf `min_on_s` angehoben. Ein Puls wird für einen kurzen Rest des Fensters
+  nicht mehr begonnen (z. B. direkt nach einem Start mitten im Zyklus).
 - **Versetzte Phasen:** Kanal *i* beginnt seinen Zyklus bei *i* × Zyklus / Kanäle
   (+ *i* Ticks), damit die Relais nicht gleichzeitig klicken und Einschaltstrom ziehen.
 - **Sicheres EIN:** jedes EIN geht als `Switch.Set` mit `toggle_after` = geplante EIN-Zeit
@@ -61,10 +68,20 @@ durchgehen.
   `learn: false` behält den festen Wert; `fallback_min_pct` = `fallback_max_pct` legt ihn fest.
 - **Modus für Home Assistant:** virtueller Boolean `mode_bool` (true = Rückfallebene) und
   Event `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
-- **Defekter Antrieb:** auf Geräten mit Leistungsmessung (Pro 4PM, 2PM) löst ein Ausgang,
-  der seit `power_delay_s` (120 s) EIN ist und `apower` < `power_min_w` (0,5 W) misst,
-  einmal das Event `fbh_actuator_fault` aus (Leitung offen, Antrieb defekt, Sicherung);
-  `fbh_actuator_ok`, wenn wieder Leistung fließt. Geräte ohne Messung (Pro 3) prüfen nicht.
+- **Antriebsprüfung:** auf Geräten mit Leistungsmessung (Pro 4PM, 2PM, 1PM) lernt das Skript
+  die Beharrungsleistung jedes Kanals (gleitender Mittelwert von `apower`, sobald der Ausgang
+  `power_learn_s`, 300 s, EIN ist; im KVS-Schlüssel `yaac_fbh_power`). Ein Ausgang, der seit
+  `power_delay_s` (120 s) EIN ist, löst einmal `fbh_actuator_fault` aus, wenn `apower`
+  unter `power_min_w` (0,5 W) liegt, solange nichts gelernt ist, danach unter 10 % des
+  gelernten Wertes (Leitung offen, Antrieb defekt, Sicherung); `fbh_actuator_overload` über
+  `power_over_x` (3) mal dem Wert (Kurzschluss, falscher Antrieb); `fbh_actuator_ok`, wenn
+  wieder alles normal ist. Liegt die Beharrungsleistung eine Minute lang mehr als
+  `power_tol_pct` (30 %) neben dem gelernten Wert, hat sich die Anzahl der Antriebe geändert:
+  einmal `fbh_actuator_count_changed` (`learned` = alt, `apower` = neu in Watt), der neue
+  Wert wird zur Referenz. Die Events tragen `channel`, `switch`, `apower`.
+  `yaac.shelly_check` liefert die gelernte Leistung und den Zustand je Kanal (`power`); ein
+  Fehler oder eine Überlast erzeugt die Reparatur-Meldung „Stellantrieb-Problem“ (DE/EN),
+  eine geänderte Anzahl ist nur eine Information. Geräte ohne Messung (Pro 3) prüfen nicht.
 - **Änderungen von außen:** schaltet jemand einen Ausgang in der App, übernimmt das Skript
   das beim nächsten Tick (EIN bekommt `toggle_after`, dann normaler Plan; AUS wartet
   `min_off_s`).
@@ -118,7 +135,7 @@ Firmware ebenfalls). Ohne sie KVS-Schlüssel als Quelle nutzen (siehe [Konfigura
      # Pro 4PM: ein Raum je Ausgang, Thermostat-Eingang je Raum (null = keiner)
      # rooms: [Bad, Kueche, Schlafen, Flur]
      # inputs: [0, 1, null, null]
-     # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # cycle_s: 1200, min_on_s: 180, min_off_s: 180, fallback_duty_pct: 35,
      # fallback_min_pct: 15, fallback_max_pct: 60, learn_min_h: 12,
      # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
    ```
@@ -250,7 +267,7 @@ Komponenten:
 | `number:200`…`203` | `number.fbh_verteiler_fbh_duty_1` … |
 | `number:204` | `number.fbh_verteiler_fbh_heartbeat` |
 | `boolean:205` (Label) | `binary_sensor.fbh_verteiler_fbh_fallback` |
-| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok` |
+| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload` |
 | Skript | `switch.fbh_verteiler_script_yaac_fbh_pwm` (standardmäßig deaktiviert) |
 
 Vorschlag für einen YAAC-Plan pro Raum:

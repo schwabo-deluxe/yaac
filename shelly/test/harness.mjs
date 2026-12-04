@@ -32,7 +32,8 @@ export class Device {
     this.booleans = {};
     this.kvs = {};
     this.kvsRev = 0;
-    this.kvsWrites = 0; // KVS.Set calls by the script (flash wear)
+    this.kvsWrites = 0; // KVS.Set calls by the script (flash wear), without the power key
+    this.kvsPowerWrites = 0;
     this.schedules = opts.schedules ?? [];
     this.scriptCfg = { id: 1, enable: false };
     this.timers = [];
@@ -94,7 +95,8 @@ export class Device {
         return [{ etag: this.kvs[p.key].etag, value: this.kvs[p.key].value }, 0, ""];
       case "KVS.Set":
         this.kvsSet(p.key, p.value);
-        this.kvsWrites++;
+        if (p.key === "yaac_fbh_power") this.kvsPowerWrites++;
+        else this.kvsWrites++;
         return [{ etag: this.kvs[p.key].etag, rev: this.kvsRev }, 0, ""];
       case "Schedule.List":
         return [{ jobs: this.schedules, rev: 1 }, 0, ""];

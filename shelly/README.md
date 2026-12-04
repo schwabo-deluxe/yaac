@@ -23,9 +23,16 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
 
 - **Normal mode:** a heartbeat (a virtual number that Home Assistant changes every minute)
   is fresh. Each channel follows its duty: cycle `cycle_s` (1200 s), ON for duty × cycle at
-  the start of its phase. Duty < 5 % = OFF, > 95 % = ON (no switching at all). ON and OFF
-  last at least `min_on_s` / `min_off_s` (120 s), so a 6 % duty gives 120 s pulses. A pulse
-  is not started for a short rest of the window (e.g. right after a start in mid-cycle).
+  the start of its phase. ON and OFF last at least `min_on_s` / `min_off_s` (180 s). With
+  `quantize` (default, the same algorithm as the YAAC `PWM` block) nothing is cut: the energy
+  a cycle cannot deliver (a pulse below `min_on_s`, a pause below `min_off_s`) is carried to
+  the next cycles, so 5 % gives a 180 s pulse every third cycle and 95 % full cycles with a
+  longer pause now and then; the mean duty is right and there is no dead zone. Duty 0 =
+  OFF, 100 = ON (no switching at all) and both drop the carried energy. It is kept in the
+  script's RAM only (a script restart loses at most one `min_on_s` of energy). With
+  `quantize: false` (old behaviour) duty < 5 % = OFF, > 95 % = ON and shorter pulses are
+  raised to `min_on_s`. A pulse is not started for a short rest of the window (e.g. right
+  after a start in mid-cycle).
 - **Staggered phases:** channel *i* starts its cycle at *i* × cycle / channels (+ *i* ticks),
   so the relays do not click and draw inrush current at the same moment.
 - **Fail-safe ON:** every ON is sent as `Switch.Set` with `toggle_after` = the planned ON
@@ -59,10 +66,19 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
   duty; `fallback_min_pct` = `fallback_max_pct` pins it.
 - **Mode for Home Assistant:** virtual boolean `mode_bool` (true = fallback) and event
   `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
-- **Broken actuator:** on devices with power metering (Pro 4PM, 2PM), an output that has been
-  ON for `power_delay_s` (120 s) with `apower` < `power_min_w` (0.5 W) raises the event
-  `fbh_actuator_fault` once (open wire, dead actuator, blown fuse); `fbh_actuator_ok` when
-  power is back. Devices without metering (Pro 3) skip the check.
+- **Actuator check:** on devices with power metering (Pro 4PM, 2PM, 1PM) the script learns the
+  steady power of every channel (moving average of `apower` once the output has been ON for
+  `power_learn_s`, 300 s; kept in the KVS key `yaac_fbh_power`). An output that has been ON
+  for `power_delay_s` (120 s) raises `fbh_actuator_fault` once when `apower` is below
+  `power_min_w` (0.5 W) as long as nothing is learned, afterwards below 10 % of the learned
+  value (open wire, dead actuator, blown fuse); `fbh_actuator_overload` above `power_over_x`
+  (3) times it (short circuit, wrong actuator); `fbh_actuator_ok` when it is normal again.
+  A steady power more than `power_tol_pct` (30 %) off the learned one for a minute means the
+  number of actuators changed: `fbh_actuator_count_changed` once (`learned` = old, `apower` =
+  new watts), the new level becomes the reference. Events carry `channel`, `switch`,
+  `apower`. `yaac.shelly_check` returns the learned power and state per channel (`power`); a
+  fault or overload creates the repair issue "actuator problem" (EN/DE); a changed number is
+  information only. Devices without metering (Pro 3) skip the check.
 - **Outside changes:** if someone switches an output in the app, the script takes it over
   at the next tick (ON gets `toggle_after`, then the normal plan; OFF waits `min_off_s`).
 - **Limits:** one 10 s timer, no subscriptions, one RPC call in flight (queued; a queued
@@ -110,7 +126,7 @@ firmware). Without them, use KVS keys as sources (see [Configuration](#configura
      # Pro 4PM: one room per output, thermostat input per room (null = none)
      # rooms: [Bath, Kitchen, Bedroom, Hall]
      # inputs: [0, 1, null, null]
-     # cycle_s: 1200, min_on_s: 120, min_off_s: 120, fallback_duty_pct: 35,
+     # cycle_s: 1200, min_on_s: 180, min_off_s: 180, fallback_duty_pct: 35,
      # fallback_min_pct: 15, fallback_max_pct: 60, learn_min_h: 12,
      # hb_timeout_s: 600, boot_grace_s: 300, watchdog_min: 5
    ```
@@ -217,8 +233,9 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `cycle_s` | 1200 | PWM period (thermal actuators need 2–4 min to open; 15–30 min cycles) |
-| `min_on_s` / `min_off_s` | 120 / 120 | shortest pulse / pause |
-| `duty_off_pct` / `duty_full_pct` | 5 / 95 | below = off, above = on, no switching |
+| `min_on_s` / `min_off_s` | 180 / 180 | shortest pulse / pause (thermal actuators need 1.5 min dead time and 2–4 min to open) |
+| `quantize` | true | carry energy below the minimum times to the next cycles (false = old: raise to `min_on_s`) |
+| `duty_off_pct` / `duty_full_pct` | 5 / 95 | `quantize` false only: below = off, above = on, no switching |
 | `hb_timeout_s` | 600 | heartbeat age that starts the fallback |
 | `boot_grace_s` | 300 | after a start: stored duties until the first heartbeat |
 | `fallback_duty_pct` | 35 | duty of channels without input in fallback until enough is learned |
@@ -229,7 +246,8 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | `tick_s` | 10 | timer interval |
 | `margin_s` / `hold_s` | 30 / 600 | `toggle_after` margin / steady-ON hold |
 | `kvs_match` | `fbh_*` | KVS keys read per tick when a source is `kvs:` (must match) |
-| `power_check`, `power_min_w`, `power_delay_s` | true, 0.5, 120 | actuator check |
+| `power_check`, `power_min_w`, `power_delay_s` | true, 0.5, 120 | actuator check; `power_min_w` only until the power is learned |
+| `power_learn_s`, `power_tol_pct`, `power_over_x` | 300, 30, 3 | steady after (s) / count changed beyond (%) / overload at (x learned) |
 | `auto_config` | true | `initial_state: off` on used switches, detached mapped inputs, script enabled |
 | `watchdog_min` | 5 | installs a schedule `Script.Start` every N min (0 = none) |
 
@@ -274,7 +292,7 @@ The Home Assistant Shelly integration (local, no cloud) shows the virtual compon
 | `number:200`…`203` | `number.fbh_manifold_fbh_duty_1` … |
 | `number:204` | `number.fbh_manifold_fbh_heartbeat` |
 | `boolean:205` (label) | `binary_sensor.fbh_manifold_fbh_fallback` |
-| `Shelly.emitEvent` | event entity of the script with types `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok` |
+| `Shelly.emitEvent` | event entity of the script with types `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload` |
 | script | `switch.fbh_manifold_script_yaac_fbh_pwm` (disabled by default) |
 
 Suggested YAAC plan per room:
@@ -321,7 +339,7 @@ node --test shelly/test/fbh_pwm.test.mjs
 `test/harness.mjs` loads the script into a Node VM with a mocked Shelly (timers, RPC with
 latency, switches with `toggle_after`, inputs, virtual numbers and booleans, KVS,
 schedules, simulated uptime). The tests cover duty 0/50/100 %, minimum on/off times, the
-5 %/95 % limits, staggering, `toggle_after` on every ON and the valve closing after the
+5 %/95 % limits (`quantize` false), the quantizer (small and large duties keep their mean), power learning and actuator events, staggering, `toggle_after` on every ON and the valve closing after the
 script stops, heartbeat loss with input following and fixed duty, the learned fallback
 duty (hourly means, warm-up, clamp, moving average, KVS writes, restart), recovery, start
 without heartbeat, KVS sources, the actuator check, outside changes, auto config and the watchdog

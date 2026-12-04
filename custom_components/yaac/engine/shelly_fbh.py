@@ -33,6 +33,7 @@ BASE_ID = 200
 MAX_CHANNELS = 4
 META_KEY = "yaac_fbh_meta"  # must not match the script's kvs_match "fbh_*"
 LEARN_KEY = "yaac_fbh_learn"  # learned fallback duties, written by the script
+POWER_KEY = "yaac_fbh_power"  # learned steady power per channel, written by the script
 DEFAULT_USER = "admin"
 
 #: role settings that may be set per device (others keep the script defaults)
@@ -40,6 +41,9 @@ SETTINGS: dict[str, tuple[float, float]] = {
     "cycle_s": (300, 3600),
     "min_on_s": (30, 900),
     "min_off_s": (30, 900),
+    "quantize": (0, 1),
+    "power_tol_pct": (5, 90),
+    "power_over_x": (1.5, 20),
     "fallback_duty_pct": (0, 100),
     "fallback_min_pct": (0, 100),
     "fallback_max_pct": (0, 100),
@@ -182,8 +186,8 @@ def make_role(
     if "min_on_s" in sets or "min_off_s" in sets or "cycle_s" in sets:
         cyc, mon, moff = (
             sets.get("cycle_s", 1200),
-            sets.get("min_on_s", 120),
-            sets.get("min_off_s", 120),
+            sets.get("min_on_s", 180),
+            sets.get("min_off_s", 180),
         )
         if mon + moff >= cyc:
             raise RoleError("min_on_s + min_off_s must be shorter than cycle_s")
@@ -502,6 +506,7 @@ async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str,
         "mem_free": None,
         "errors": [],
         "fallback": [],
+        "power": [],
     }
     script = await _find_script(call)
     if script is None:
@@ -527,6 +532,47 @@ async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str,
         out["mode"] = "fallback" if mode["value"] else "normal"
     cfg = build_cfg(parse_cfg(template), role)
     out["fallback"] = learned(cfg, role["channels"], await _read_meta(call, LEARN_KEY))
+    out["power"] = power_status(role["channels"], await _read_meta(call, POWER_KEY))
+    return out
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, int | float) and not isinstance(v, bool)
+
+
+def power_status(
+    channels: Sequence[Mapping[str, Any]], stored: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Learned steady power per channel from the script's ``yaac_fbh_power`` value
+    (``{"<sw>": [watts, samples, state, previous watts]}``): ``state`` is ``ok``, ``fault``
+    (no load), ``overload`` (above the learned value times ``power_over_x``) or ``changed``
+    (steady power moved by more than ``power_tol_pct``: number of actuators changed;
+    ``previous`` is the value before)."""
+    out: list[dict[str, Any]] = []
+    for c in channels:
+        e = stored.get(str(c["sw"]))
+        watts: float | None = None
+        samples = 0
+        state = "ok"
+        prev: float | None = None
+        if isinstance(e, list) and e and _num(e[0]):
+            watts = round(float(e[0]), 2)
+            if len(e) > 1 and isinstance(e[1], int | float):
+                samples = int(e[1])
+            if len(e) > 2 and e[2] in ("ok", "fault", "overload", "changed"):
+                state = str(e[2])
+            if len(e) > 3 and isinstance(e[3], int | float) and e[3] > 0:
+                prev = round(float(e[3]), 2)
+        out.append(
+            {
+                "sw": c["sw"],
+                "name": c["name"],
+                "learned_w": watts,
+                "samples": samples,
+                "state": state,
+                "previous_w": prev,
+            }
+        )
     return out
 
 
@@ -567,7 +613,8 @@ def learned(
 
 def problems(result: Mapping[str, Any]) -> list[str]:
     """What a check result says is wrong: ``stopped``, ``missing``, ``outdated``,
-    ``changed`` (code differs from the role), ``fallback``."""
+    ``changed`` (code differs from the role), ``fallback``, ``actuator`` (a channel reports no
+    load or an overload)."""
     out: list[str] = []
     if result.get("script") in ("stopped", "missing"):
         out.append(str(result["script"]))
@@ -578,6 +625,8 @@ def problems(result: Mapping[str, Any]) -> list[str]:
             out.append("changed")
     if result.get("mode") == "fallback":
         out.append("fallback")
+    if any(p.get("state") in ("fault", "overload") for p in result.get("power") or []):
+        out.append("actuator")
     return out
 
 

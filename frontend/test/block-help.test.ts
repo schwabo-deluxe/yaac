@@ -22,6 +22,9 @@ describe("block help", () => {
     expect(h.params.map((p) => [p.key, p.value, p.def, p.changed])).toEqual([
       ["reverse", "1", "0", true],
       ["cycle_s", "1", "1", false],
+      ["track_ti", "0", "0", false],
+      ["i_rate_pct_h", "0", "0", false],
+      ["deadband_k", "0", "0", false],
     ]);
   });
 

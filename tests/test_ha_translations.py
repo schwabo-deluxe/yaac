@@ -78,11 +78,13 @@ def test_issues_selector_and_options_have_texts() -> None:
         "ask_titled",
         "shelly_stopped",
         "shelly_outdated",
+        "shelly_actuator",
     }
-    for key in ("shelly_stopped", "shelly_outdated"):
+    for key in ("shelly_stopped", "shelly_outdated", "shelly_actuator"):
         assert f'ISSUE_{key.split("_")[1].upper()} = "{key}"' in code["shelly_provision"]
         text = strings["issues"][key]
-        assert set(re.findall(r"\{(\w+)\}", text["title"] + text["description"])) == {"role"}
+        found = set(re.findall(r"\{(\w+)\}", text["title"] + text["description"]))
+        assert found == ({"role", "channels"} if key == "shelly_actuator" else {"role"})
     assert 'f"plan_{state.status}"' in code["issues"]
     assert 'ASK_ISSUE_KEYS = ("ask", "ask_titled")' in code["ha_io"]
     for key in ("ask", "ask_titled"):  # questions of ASK blocks: fixable, the flow asks

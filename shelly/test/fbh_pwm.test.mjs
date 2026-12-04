@@ -7,6 +7,8 @@ import { beat, defaultDevice, SCRIPT } from "./harness.mjs";
 
 const CYCLE = 1200;
 const ONE = { channels: [{ sw: 0, duty: 200, input: null, name: "A" }], watchdog_min: 0 };
+// old behaviour: pulses raised to min_on_s, thresholds 5 % / 95 %, minimum times 120 s
+const OLD = { ...ONE, quantize: false, min_on_s: 120, min_off_s: 120 };
 
 // device + script with a heartbeat every 60 s
 function normal(cfg, opts) {
@@ -39,7 +41,13 @@ test("script uses only the conservative mJS subset", () => {
   assert.ok(/^[\x00-\x7f]*$/.test(SCRIPT), "ASCII only (upload splits by bytes)");
   // emitEvent names must be in the first 5 KB for Home Assistant
   const head = SCRIPT.slice(0, 5000);
-  for (const name of ["fbh_mode", "fbh_actuator_fault", "fbh_actuator_ok"]) {
+  for (const name of [
+    "fbh_mode",
+    "fbh_actuator_fault",
+    "fbh_actuator_ok",
+    "fbh_actuator_count_changed",
+    "fbh_actuator_overload",
+  ]) {
     assert.ok(head.includes('Shelly.emitEvent("' + name + '"'), name);
   }
 });
@@ -91,8 +99,8 @@ test("every ON carries toggle_after covering the planned pulse", () => {
   }
 });
 
-test("min on time: small duty gives a pulse of min_on_s", () => {
-  const d = normal(ONE, { duty: 6 }); // 72 s < 120 s
+test("quantize false: small duty gives a pulse of min_on_s", () => {
+  const d = normal(OLD, { duty: 6 }); // 72 s < 120 s
   runHb(d, CYCLE);
   const t0 = d.now();
   runHb(d, 2 * CYCLE);
@@ -100,17 +108,17 @@ test("min on time: small duty gives a pulse of min_on_s", () => {
   assert.ok(Math.abs(on - 240) <= 20, "on " + on);
 });
 
-test("duty below 5 % is off, above 95 % is on", () => {
-  let d = normal(ONE, { duty: 4 });
+test("quantize false: duty below 5 % is off, above 95 % is on", () => {
+  let d = normal(OLD, { duty: 4 });
   runHb(d, 2 * CYCLE);
   assert.equal(d.onTime(0, 0, d.now()), 0);
-  d = normal(ONE, { duty: 96 });
+  d = normal(OLD, { duty: 96 });
   runHb(d, 2 * CYCLE);
   assert.equal(d.log.filter((e) => e.id === 0 && !e.on).length, 0);
 });
 
-test("min off time: high duty keeps a pause of min_off_s", () => {
-  const d = normal(ONE, { duty: 94 }); // 72 s off < 120 s
+test("quantize false: high duty keeps a pause of min_off_s", () => {
+  const d = normal(OLD, { duty: 94 }); // 72 s off < 120 s
   runHb(d, CYCLE);
   const t0 = d.now();
   runHb(d, 2 * CYCLE);
@@ -125,7 +133,7 @@ test("min on time holds when the duty drops to 0 right after switching on", () =
   d.setNumber(200, 0);
   runHb(d, 300);
   const onSpan = d.onTime(0, 0, d.now());
-  assert.ok(onSpan >= 115 && onSpan <= 135, "on " + onSpan);
+  assert.ok(onSpan >= 175 && onSpan <= 195, "on " + onSpan); // min_on_s 180
 });
 
 test("channels are staggered", () => {
@@ -210,7 +218,7 @@ test("input with min times: a short thermostat blip is stretched to min_on_s", (
   d.inputs[0].state = false;
   d.advance(300);
   const on = d.onTime(0, 0, d.now());
-  assert.ok(on >= 115 && on <= 135, "on " + on);
+  assert.ok(on >= 175 && on <= 195, "on " + on);
 });
 
 test("recovery: a fresh heartbeat returns to normal", () => {
@@ -272,6 +280,8 @@ test("output switched off from outside is switched on again after min_off_s", ()
   d.switches[0].timerAt = null;
   runHb(d, 60);
   assert.equal(d.switches[0].output, false, "min off");
+  runHb(d, 60);
+  assert.equal(d.switches[0].output, false, "min off 180 s");
   runHb(d, 120);
   assert.equal(d.switches[0].output, true);
 });
@@ -418,6 +428,7 @@ test("learning: hourly means of the received duty, one KVS write per hour", () =
   assert.deepEqual(v["0"], [20, 13]);
   assert.deepEqual(v["1"], [50, 13]);
   assert.ok(d.kvsWrites >= 12 && d.kvsWrites <= 13, "writes " + d.kvsWrites);
+  assert.ok(d.kvsPowerWrites <= 2, "power writes " + d.kvsPowerWrites);
   // the learned duties drive the fallback instead of the fixed 35 %
   d.advance(600 + 20);
   d.advance(CYCLE);
@@ -503,4 +514,153 @@ test("a corrupt stored value is ignored", () => {
   beat(d);
   runHb(d, 2 * HOUR);
   assert.deepEqual(learned(d)["0"], [20, 2]);
+});
+
+// ---------------------------------------------------------------------- quantizer --
+// ON pulses [start, length] of a switch from the transition log.
+function pulses(d, id) {
+  const out = [];
+  let on = null;
+  for (const e of d.log.filter((x) => x.id === id)) {
+    if (e.on && on === null) on = e.t;
+    else if (!e.on && on !== null) {
+      out.push([on, e.t - on]);
+      on = null;
+    }
+  }
+  return out;
+}
+
+test("quantize: duty 5 % gives a 180 s pulse every third cycle (as the PWM block)", () => {
+  const d = normal(ONE, { duty: 5 }); // 60 s per cycle < min_on_s
+  runHb(d, 24 * CYCLE);
+  const p = pulses(d, 0);
+  assert.ok(p.length >= 7 && p.length <= 9, "pulses " + p.length);
+  for (const [, len] of p) assert.ok(len >= 175 && len <= 200, "pulse " + len);
+  for (let i = 1; i < p.length; i++) {
+    const gap = p[i][0] - p[i - 1][0];
+    assert.ok(Math.abs(gap - 3 * CYCLE) <= 30, "gap " + gap);
+  }
+  assert.ok(Math.abs(d.onTime(0, 0, d.now()) - 0.05 * 24 * CYCLE) <= 200, "mean duty");
+});
+
+test("quantize: small duties keep their mean over many cycles, no pulse below min_on_s", () => {
+  for (const duty of [2, 7, 13]) {
+    const d = normal(ONE, { duty });
+    runHb(d, 40 * CYCLE);
+    const on = d.onTime(0, 0, d.now());
+    assert.ok(Math.abs(on - (duty / 100) * 40 * CYCLE) <= 250, "duty " + duty + " on " + on);
+    for (const [, len] of pulses(d, 0)) assert.ok(len >= 175, "pulse " + len);
+  }
+});
+
+test("quantize: duty 95 % runs full cycles and pays the pause back, mean stays", () => {
+  const d = normal(ONE, { duty: 95 }); // pause 60 s < min_off_s
+  runHb(d, 24 * CYCLE);
+  const on = d.onTime(0, 0, d.now());
+  assert.ok(Math.abs(on - 0.95 * 24 * CYCLE) <= 250, "on " + on);
+  const offs = [];
+  let last = null;
+  for (const e of d.log.filter((x) => x.id === 0)) {
+    if (!e.on) last = e.t;
+    else if (last !== null) offs.push(e.t - last);
+  }
+  assert.ok(offs.length >= 5, "pauses " + offs.length);
+  for (const o of offs) assert.ok(o >= 175, "pause " + o);
+});
+
+test("quantize: duty 0 drops the carried energy", () => {
+  const d = normal(ONE, { duty: 5 });
+  runHb(d, 1.5 * CYCLE); // 120 s collected, no pulse yet
+  d.setNumber(200, 0);
+  runHb(d, 2 * CYCLE);
+  d.setNumber(200, 5);
+  runHb(d, 1.5 * CYCLE); // starts from zero again: still no pulse (without the reset there is)
+  assert.equal(d.onTime(0, 0, d.now()), 0);
+});
+
+// ------------------------------------------------------------------ power learning --
+function powerKvs(d) {
+  const e = d.kvs["yaac_fbh_power"];
+  return e ? JSON.parse(e.value) : null;
+}
+
+function setLoad(d, w) {
+  d.switches[0].load = w;
+  d.switches[0].apower = w;
+}
+
+test("power: the steady power is learned per channel and saved", () => {
+  const d = normal(ONE, { duty: 100, load: 3.0 });
+  runHb(d, 80 * 60);
+  const v = powerKvs(d);
+  assert.ok(v && Math.abs(v["0"][0] - 3.0) < 0.05, JSON.stringify(v));
+  assert.equal(v["0"][2], "ok");
+  assert.equal(d.events.filter((e) => e.name.startsWith("fbh_actuator")).length, 0);
+});
+
+test("power: a changed number of actuators (> 30 %) is reported once and re-learned", () => {
+  const d = normal(ONE, { duty: 100, load: 4.0 });
+  runHb(d, 20 * 60);
+  setLoad(d, 2.0); // two of four actuators gone
+  runHb(d, 10 * 60);
+  const ev = d.events.filter((e) => e.name === "fbh_actuator_count_changed");
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].data.channel, "A");
+  assert.equal(ev[0].data.learned, 4.0);
+  assert.equal(ev[0].data.apower, 2.0);
+  assert.equal(d.events.filter((e) => e.name === "fbh_actuator_fault").length, 0);
+  runHb(d, 30 * 60);
+  assert.equal(d.events.filter((e) => e.name === "fbh_actuator_count_changed").length, 1);
+  const v = powerKvs(d);
+  assert.equal(v["0"][2], "changed");
+  assert.ok(Math.abs(v["0"][0] - 2.0) < 0.05 && v["0"][3] === 4.0);
+});
+
+test("power: a deviation within 30 % is no event", () => {
+  const d = normal(ONE, { duty: 100, load: 4.0 });
+  runHb(d, 20 * 60);
+  setLoad(d, 3.0);
+  runHb(d, 30 * 60);
+  assert.equal(d.events.filter((e) => e.name.startsWith("fbh_actuator")).length, 0);
+});
+
+test("power: more than 3 times the learned power is an overload, ok when back", () => {
+  const d = normal(ONE, { duty: 100, load: 2.0 });
+  runHb(d, 20 * 60);
+  setLoad(d, 7.0);
+  runHb(d, 5 * 60);
+  const ov = d.events.filter((e) => e.name === "fbh_actuator_overload");
+  assert.equal(ov.length, 1);
+  assert.equal(ov[0].data.learned, 2.0);
+  assert.equal(powerKvs(d)["0"][2], "overload");
+  setLoad(d, 2.0);
+  runHb(d, 5 * 60);
+  assert.equal(d.events.filter((e) => e.name === "fbh_actuator_ok").length, 1);
+  assert.equal(powerKvs(d)["0"][2], "ok");
+});
+
+test("power: learned reference replaces the fixed 0.5 W (10 % of it is the fault limit)", () => {
+  const d = normal(ONE, { duty: 100, load: 8.0 });
+  runHb(d, 20 * 60);
+  setLoad(d, 0.6); // above the old 0.5 W limit, far below 10 % of 8 W
+  runHb(d, 5 * 60);
+  const f = d.events.filter((e) => e.name === "fbh_actuator_fault");
+  assert.equal(f.length, 1);
+  assert.equal(powerKvs(d)["0"][2], "fault");
+});
+
+test("power: the learned value survives a script restart", () => {
+  const d = normal(ONE, { duty: 100, load: 3.0 });
+  runHb(d, 80 * 60);
+  const saved = d.kvs["yaac_fbh_power"].value;
+  d.stop();
+  d.kvsSet("yaac_fbh_power", saved);
+  d.start(ONE);
+  d.advance(1);
+  beat(d);
+  runHb(d, 10 * 60);
+  setLoad(d, 6.5); // > 2x but < 3x of 3 W would not be an event; count change needs steady power
+  runHb(d, 20 * 60);
+  assert.equal(d.events.filter((e) => e.name === "fbh_actuator_count_changed").length, 1);
 });
