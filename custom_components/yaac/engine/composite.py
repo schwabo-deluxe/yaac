@@ -5,6 +5,12 @@ A type holds the blocks and wires of an area. Its interface is the area's connec
 block listed in ``outputs`` an output port. A port is named by the id of its connection block
 (so renaming a connection keeps the wires); its label is the connection's ``name``.
 
+Type parameters: the author marks params of inner blocks as type parameters (``BlockSpec.tparams``,
+``{param: label}``). An instance overrides one with the param ``"@<inner block id>.<param>"`` (the
+``@`` prefix cannot collide with a connection id, see ``validate_type``); without an override the
+inner block keeps the value the type has. The override is applied to the inner block before the
+plan is validated, so the inner block's own checks (options, ranges) report a bad value.
+
 Instances are expanded into ordinary blocks before a plan is validated and run: the inner
 blocks get the id ``<instance>/<inner id>`` (nested: ``a/b/c``), wires to an instance port end at
 its connection block, and the instance's constants, negations and hand values move there. The
@@ -40,6 +46,8 @@ SEP = "/"
 #: deepest nesting of types in types
 MAX_DEPTH = 8
 AREA_IN = ("AREA_IN_REAL", "AREA_IN_BOOL", "AREA_IN_TEXT", "AREA_IN_DATA")
+#: prefix of an instance param that overrides a type parameter
+TP_PREFIX = "@"
 AREA_OUT = ("AREA_OUT_REAL", "AREA_OUT_BOOL", "AREA_OUT_TEXT", "AREA_OUT_DATA")
 #: editor-only blocks of a type that are left out when it is expanded
 DROPPED = ("FRAME", "NOTE")
@@ -97,11 +105,26 @@ class TypeDef:
 
 
 @dataclass
+class TypeParam:
+    """A param of an inner block offered by a type; the instance param is ``key``."""
+
+    block: str
+    param: str
+    label: str
+
+    @property
+    def key(self) -> str:
+        return f"{TP_PREFIX}{self.block}.{self.param}"
+
+
+@dataclass
 class Interface:
     inputs: dict[str, PortType]
     outputs: dict[str, PortType]
     #: port -> label (the connection's name)
     labels: dict[str, str]
+    #: instance param key (``@block.param``) -> type parameter
+    params: dict[str, TypeParam] = field(default_factory=dict)
 
 
 def is_instance(spec: BlockSpec) -> bool:
@@ -140,7 +163,12 @@ def interface(t: TypeDef) -> tuple[Interface, list[str]]:
                 continue
             ports[pid] = (cls.inputs if key == "IN" else cls.outputs)[key]
             labels[pid] = str(spec.params.get("name", "") or "").strip()
-    return Interface(ins, outs, labels), errors
+    params: dict[str, TypeParam] = {}
+    for b in t.blocks:
+        for name, label in b.tparams.items():
+            tp = TypeParam(b.id, name, label.strip() or name)
+            params[tp.key] = tp
+    return Interface(ins, outs, labels, params), errors
 
 
 @dataclass
@@ -260,7 +288,7 @@ def _flatten(
         iface, bad = interface(t)
         errors.extend(f"{where}: type {tid!r}: {msg}" for msg in bad)
         for key in spec.params:
-            if key not in iface.inputs:
+            if key not in iface.inputs and key not in iface.params:
                 errors.append(f"{where}: unknown param {key!r}")
         for port in spec.neg:
             if iface.inputs.get(port) is not PortType.BOOL:
@@ -271,7 +299,7 @@ def _flatten(
         for port in spec.hand:
             if port not in iface.outputs:
                 errors.append(f"{where}: no hand value for {port!r} (no output)")
-        body = [b for b in t.blocks if b.type not in DROPPED]
+        body = _with_overrides(t, iface, spec, where, errors)
         sub_blocks, sub_wires, _ = _flatten(body, t.wires, types, [*stack, tid], errors, used)
         pre = f"{spec.id}{SEP}"
         for b in sub_blocks:
@@ -280,6 +308,7 @@ def _flatten(
             inner.sheet = spec.sheet
             inner.retain = b.retain and spec.retain
             inner.expose = {}
+            inner.tparams = {}
             if b.id in iface.inputs:
                 if b.id in spec.params:
                     inner.params["IN"] = spec.params[b.id]
@@ -313,6 +342,41 @@ def _flatten(
     return out, level + inner_wires, ports
 
 
+def _fits(default: Any, value: Any) -> bool:
+    """Whether ``value`` has the kind of the param's ``default`` (bool, number, text)."""
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, int | float):
+        return isinstance(value, int | float) and not isinstance(value, bool)
+    if isinstance(default, str):
+        return isinstance(value, str)
+    if isinstance(default, dict):
+        return isinstance(value, dict)
+    if isinstance(default, list):
+        return isinstance(value, list)
+    return True
+
+
+def _with_overrides(
+    t: TypeDef, iface: Interface, spec: BlockSpec, where: str, errors: list[str]
+) -> list[BlockSpec]:
+    """The blocks of type ``t`` for instance ``spec``: type parameters set from its params."""
+    body = [b for b in t.blocks if b.type not in DROPPED]
+    for key, value in spec.params.items():
+        tp = iface.params.get(key)
+        if tp is None:
+            continue
+        i = next(i for i, b in enumerate(body) if b.id == tp.block)
+        b = body[i]
+        cls = get_block_class(b.type)
+        own = cls.params_for(b.params) if cls is not None else {}
+        if not _fits(b.params.get(tp.param, own.get(tp.param)), value):
+            errors.append(f"{where}: bad value for type parameter {tp.label!r}: {value!r}")
+            continue
+        body[i] = replace(b, params={**b.params, tp.param: value})
+    return body
+
+
 def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) -> list[str]:
     """All problems of block type ``t`` (empty = valid); ``types`` are the other types."""
     errors: list[str] = []
@@ -344,6 +408,35 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
             errors.append(f"block {b.id!r}: outputs inside a block type cannot be exposed")
         if b.hand:
             errors.append(f"block {b.id!r}: no hand values inside a block type")
+    errors.extend(
+        f"connection id {pid!r} may not start with {TP_PREFIX!r}"
+        for pid in (*t.inputs, *t.outputs)
+        if pid.startswith(TP_PREFIX)
+    )
+    for b in t.blocks:
+        if not b.tparams:
+            continue
+        cls = get_block_class(b.type)
+        if cls is None and not is_instance(b):
+            continue
+        if "." in b.id or b.id.startswith(TP_PREFIX):
+            errors.append(
+                f"block {b.id!r}: with type parameters its id may not contain '.' "
+                f"or start with {TP_PREFIX!r}"
+            )
+        known = cls.params_for(b.params) if cls else {}
+        meta = cls.meta_for(b.params) if cls else {}
+        for name in b.tparams:
+            if cls is None:
+                ok = name.startswith(TP_PREFIX)
+            else:
+                ok = name in known and meta.get(name, {}).get("kind") not in (
+                    "code",
+                    "ports",
+                    "limits",
+                )
+            if not ok:
+                errors.append(f"block {b.id!r}: {name!r} cannot be a type parameter")
     defs = {**_types(types), t.id: t}
     flat_errors: list[str] = []
     body = [b for b in t.blocks if b.type not in DROPPED]

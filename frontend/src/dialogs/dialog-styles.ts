@@ -32,6 +32,8 @@ export const dialogStyles = css`
   .row { display: grid; grid-template-columns: 130px 1fr; align-items: start; gap: 10px; }
   .row > label { padding-top: 8px; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
   .row .unit { color: var(--yaac-muted); font-weight: 400; }
+  .tparam { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; }
+  .tparam input[type=text] { flex: 1 1 10em; }
   .help { margin-top: 4px; font-size: 12px; color: var(--yaac-muted); line-height: 1.35; }
   .program .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
   .program .prow input { min-width: 0; }

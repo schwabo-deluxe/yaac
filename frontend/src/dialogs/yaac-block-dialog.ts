@@ -114,6 +114,8 @@ export interface BlockDialogResult {
   comment: string;
   expose: Record<string, ExposeMeta>;
   hand: Record<string, HandEntry>;
+  /** Block type sheets: the params offered as type parameters (param -> label). */
+  tparams?: Record<string, string>;
   /** Only set for blocks with a state (catalog ``retain``). */
   retain?: boolean;
   /** Code blocks: old port name -> new name (null = removed), so wires follow. */
@@ -138,6 +140,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) liveOutputs: Record<string, Value | undefined> = {};
   /** Offer "Save as block type" (areas) and "Edit block type" (instances); off in online mode. */
   @property({ type: Boolean }) typeActions = false;
+  /** The block is inside a block type: its params can be offered as type parameters. */
+  @property({ type: Boolean }) typeSheet = false;
   /** Code blocks: integration options and the server check (``yaac/code/check``). */
   @property({ attribute: false }) codePolicy: CodePolicyInfo | null = null;
   @property({ attribute: false }) codeCheck?: (params: Record<string, Value>) => Promise<{ errors: string[] }>;
@@ -162,6 +166,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private expose: Record<string, ExposeMeta> = {};
   @state() private hand: Record<string, HandEntry> = {};
   @state() private retain = true;
+  /** Params offered as type parameters (param -> label), only in a block type. */
+  @state() private tp: Record<string, string> = {};
   /** Colour mixer: the hex text while it is typed (null = show the mixed colour). */
   @state() private hexDraft: string | null = null;
   @state() private copied = false;
@@ -197,6 +203,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     this.expose = structuredClone(this.block.expose ?? {});
     this.hand = structuredClone(this.block.hand ?? {});
     this.retain = this.block.retain !== false;
+    this.tp = { ...(this.block.tparams ?? {}) };
     const info = this.entry.code;
     if (info) {
       this.code = String(p.code ?? this.entry.params.code ?? "");
@@ -336,6 +343,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     for (const [port, h] of Object.entries(this.hand)) if (h.on || h.ha) hand[port] = { on: h.on, value: h.value, ha: !!h.ha };
     const detail: BlockDialogResult = { id: this.blockId.trim(), params, comment: this.comment.trim(), expose, hand };
     if (this.entry.retain) detail.retain = this.retain;
+    if (this.typeSheet) detail.tparams = this.tparamsNow();
     if (info) detail.portMap = portMap(this.ports, this.portsBefore);
     this.dispatchEvent(new CustomEvent("apply", { detail }));
   }
@@ -422,6 +430,31 @@ export class YaacBlockDialog extends YaacDialogBase {
       .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} />`;
   }
 
+  /** The type parameters as they are edited now: only params this block still has. */
+  private tparamsNow(): Record<string, string> {
+    const keys = new Set(this.fields.filter((f) => !f.input).map((f) => f.key));
+    return Object.fromEntries(Object.entries(this.tp).filter(([k]) => keys.has(k)).map(([k, v]) => [k, v.trim()]));
+  }
+
+  /** Block type sheet: checkbox that offers the param to the instances, with its label. */
+  private renderTypeParam(f: ParamField) {
+    const on = f.key in this.tp;
+    const set = (label: string | null) => {
+      const next = { ...this.tp };
+      if (label === null) delete next[f.key];
+      else next[f.key] = label;
+      this.tp = next;
+    };
+    return html`<div class="tparam">
+      <label class="check"><input type="checkbox" .checked=${on}
+        @change=${(ev: Event) => set((ev.target as HTMLInputElement).checked ? "" : null)} />${t("Type parameter")}</label>
+      ${on
+        ? html`<input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" .value=${this.tp[f.key]}
+            placeholder=${t("Label on the block (empty = {name})", { name: f.key })} @input=${(ev: Event) => set((ev.target as HTMLInputElement).value)} />`
+        : nothing}
+    </div>`;
+  }
+
   private renderField(f: ParamField, error: string | undefined) {
     const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
     return html`<div class="row">
@@ -433,6 +466,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON or YAML value, e.g. brightness_pct: 40") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
           : nothing}
         ${this.entry.type === WEBHOOK && f.key === "webhook_id" ? this.renderWebhookUrl() : nothing}
+        ${this.typeSheet && !f.input ? this.renderTypeParam(f) : nothing}
       </div>
     </div>`;
   }

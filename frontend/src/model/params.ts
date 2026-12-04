@@ -223,6 +223,8 @@ export interface BlockPatch {
   hand?: Record<string, HandEntry>;
   /** Keep the state across restarts (``false`` is stored, ``true`` removes the field). */
   retain?: boolean;
+  /** Block types: params of the block offered as type parameters (param -> label). */
+  tparams?: Record<string, string>;
 }
 
 /** Replace params and/or comment of one block. */
@@ -259,6 +261,10 @@ export class UpdateBlock implements Command {
       if (p.retain) delete b.retain;
       else b.retain = false;
     }
+    if (p.tparams) {
+      if (Object.keys(p.tparams).length) b.tparams = structuredClone(p.tparams);
+      else delete b.tparams;
+    }
   }
 
   do(m: PlanModel): void {
@@ -271,6 +277,7 @@ export class UpdateBlock implements Command {
     if (this.patch.expose) this.before.expose = structuredClone(b.expose ?? {});
     if (this.patch.hand) this.before.hand = structuredClone(b.hand ?? {});
     if (this.patch.retain !== undefined) this.before.retain = b.retain !== false;
+    if (this.patch.tparams) this.before.tparams = structuredClone(b.tparams ?? {});
     this.apply(m, this.patch);
   }
 

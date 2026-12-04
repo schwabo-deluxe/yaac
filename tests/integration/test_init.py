@@ -834,3 +834,49 @@ async def test_stored_plan_with_blind_cfg_is_migrated(
     assert state.data["blocks"][0]["params"] == {"kind": "blind", "preset": "one_way_80"}
     out = state.runtime.get_output("cfg")
     assert out["tilt_max"] == 100.0 and out["slat_deg_open"] == 0.0
+
+
+async def test_block_type_params_roundtrip(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    ws = await hass_ws_client(hass)
+    typ = {
+        "id": "lrn",
+        "name": "Learn",
+        "inputs": ["a"],
+        "outputs": ["b"],
+        "blocks": [
+            {"id": "a", "type": "AREA_IN_REAL", "params": {"name": "in"}},
+            {
+                "id": "s",
+                "type": "SETPOINT_LEARN",
+                "params": {"step": 1.0},
+                "tparams": {"step": "Step"},
+            },
+            {"id": "b", "type": "AREA_OUT_REAL", "params": {"name": "out"}},
+        ],
+        "wires": [
+            {"from": ["a", "OUT"], "to": ["s", "ACT"]},
+            {"from": ["s", "OFS"], "to": ["b", "IN"]},
+        ],
+    }
+    await ws.send_json({"id": 1, "type": "yaac/types/save", "block_type": typ})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["params"] == [
+        {"id": "@s.step", "block": "s", "param": "step", "label": "Step"}
+    ]
+    assert res["result"]["blocks"][1]["tparams"] == {"step": "Step"}
+    block = {"id": "u", "type": "USER:lrn", "params": {"@s.step": 0.25}}
+    plan = {"id": "tp", "name": "TP", "blocks": [block]}
+    await ws.send_json({"id": 2, "type": "yaac/plans/save", "plan": plan})
+    assert (await ws.receive_json())["success"]
+    block["params"] = {"@s.step": 0}  # the inner block rejects it
+    await ws.send_json({"id": 3, "type": "yaac/plans/save", "plan": plan, "rev": 1})
+    err = (await ws.receive_json())["error"]
+    assert err["code"] == "invalid_plan" and "step must be > 0" in " ".join(err["errors"])
+    await ws.send_json({"id": 4, "type": "yaac/types/list"})
+    [t] = (await ws.receive_json())["result"]
+    assert t["blocks"][1]["tparams"] == {"step": "Step"}
+    await ws.send_json({"id": 5, "type": "yaac/plans/get", "plan_id": "tp"})
+    got = (await ws.receive_json())["result"]["plan"]
+    assert got["blocks"][0]["params"] == {"@s.step": 0.25}

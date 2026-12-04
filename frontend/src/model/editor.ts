@@ -1300,6 +1300,7 @@ export class Editor {
       (patch.expose === undefined || JSON.stringify(patch.expose) === JSON.stringify(b.expose ?? {})) &&
       (patch.hand === undefined || JSON.stringify(patch.hand) === JSON.stringify(b.hand ?? {})) &&
       (patch.retain === undefined || patch.retain === (b.retain !== false)) &&
+      (patch.tparams === undefined || JSON.stringify(patch.tparams) === JSON.stringify(b.tparams ?? {})) &&
       (patch.neg === undefined || JSON.stringify(patch.neg) === JSON.stringify(b.neg ?? []));
     const cmds: Command[] = [];
     if (!same) cmds.push(new UpdateBlock(id, patch));
