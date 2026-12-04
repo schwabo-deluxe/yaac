@@ -1174,7 +1174,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "facade": "Facade and windows (block Balcony / facade)",
             "cfg": "Settings of kind blind; unwired = the defaults",
             "auto": "A rising edge ends the manual position at once and drives to the automatic target",
-            "now": "A rising edge: shade now (thresholds off, see the text)",
+            "now": "A rising edge: shade now (thresholds off, see the text); it also ends a manual position, close and the manual privacy hold and drives the blinds to the shading values",
             "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
             "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
             "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",

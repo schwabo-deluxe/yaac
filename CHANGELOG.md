@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- BLINDS input `now` ("shade now"): a rising edge also ends a manual position, close and the manual privacy hold (like `auto`) and drives the blinds to the shading values at once; the latch is still reset by a later manual move.
 - BLINDS: the end of shading (switch point to "no shading") no longer ends a manual position, the blind is not driven up while somebody sleeps in the room; release by `t_release_min` without presence, away, `auto`, wind etc. work as before and the start of shading still ends it. New setting `keep_hand_on_shade_end` (Settings block kind Blind, group presence; default on, off = the old behaviour).
 - BLINDS wind warning twitch (privacy hold): up pulse 0.05 s, down pulse 0.3 s (named constants `TWITCH_UP_S`, `TWITCH_DOWN_S`), so the slats end fully closed on real hardware.
 - Snippet `fbh_setpoint_shift`: PWM.TRACK → PID.TRACK (anti-windup by back-calculation), PID `OUT_MAX` 90, PWM uses the new default minimum on/off time of 180 s.

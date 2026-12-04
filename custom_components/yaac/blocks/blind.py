@@ -153,6 +153,7 @@ class Blinds(Block):
         self.prev_shade = False
         self.prev_hand = False
         self.prev_auto = False
+        self.prev_now = False
         #: the last outputs (kept while the sun position is missing)
         self._out: Outputs = dict.fromkeys(self.outputs)
 
@@ -187,6 +188,7 @@ class Blinds(Block):
             "latch": self.latch,
             "dark_since": self.dark_since,
             "prev": [self.prev_shade, self.prev_hand, self.prev_auto],
+            "prev_now": self.prev_now,
         }
 
     def set_state(self, state: Any) -> None:
@@ -198,6 +200,7 @@ class Blinds(Block):
         self.latch = state.get("latch") is True
         ds = state.get("dark_since")
         self.dark_since = float(ds) if num(ds) else None
+        self.prev_now = state.get("prev_now") is True
         prev = state.get("prev")
         if isinstance(prev, list) and len(prev) == 3:
             self.prev_shade, self.prev_hand, self.prev_auto = (p is True for p in prev)
@@ -246,6 +249,9 @@ class Blinds(Block):
             self.latch = False
         elif inp.get("now") is True:
             self.latch = True
+        # a rising edge at now also ends manual positions and the manual privacy hold
+        now_edge = inp.get("now") is True and not self.prev_now and not reset
+        self.prev_now = inp.get("now") is True
 
         cfg = inp.get("cfg")
         close, slats, hold = inp.get("close"), inp.get("slats"), inp.get("privacy")
@@ -281,7 +287,7 @@ class Blinds(Block):
 
             out = blind_step(
                 s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
-                woken.append, log, hold,
+                woken.append, log, hold, now_edge,
             )  # fmt: skip
             wakes += woken
             results.append((name, out, pos_now))

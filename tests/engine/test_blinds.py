@@ -538,3 +538,40 @@ def test_shade_start_ends_the_manual_position(berlin: None) -> None:  # noqa: F8
         if out["status"]["pos_links"] is not None:
             cover = out["status"]["pos_links"]
     assert out["shade"] is True and out["status"]["hand_links"] is False
+
+
+# --- shade now ends manual positions ---------------------------------------------------------
+
+
+def test_now_edge_ends_a_manual_position_and_shades(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = blinds(clock, blinds=TWO)
+    run(blk, env=cool_env(), facade=FACADE, cfg=CFG)
+    clock.advance(30)
+    run(blk, env=cool_env(), facade=FACADE, cfg=CFG, now=True)  # shade now
+    out: dict[str, Any] = {}
+    for _ in range(6):  # ... then moved by hand: the latch is reset
+        clock.advance(30)
+        out = run(blk, env=cool_env(pos_links=50.0), facade=FACADE, cfg=CFG)
+    assert out["status"]["hand_links"] is True and out["status"]["now"] is False
+    clock.advance(30)
+    run(blk, env=cool_env(pos_links=50.0), facade=FACADE, cfg=CFG, now=False)
+    clock.advance(30)
+    out = run(blk, env=cool_env(pos_links=50.0), facade=FACADE, cfg=CFG, now=True)
+    assert out["status"]["hand_links"] is False and out["status"]["now"] is True
+    assert out["shade"] is True and out["status"]["pos_links"] <= 1.0  # commanded at once
+    clock.advance(30)  # a held now is no new edge; the manual-move reset stays as before
+    out = run(blk, env=cool_env(pos_links=0.0), facade=FACADE, cfg=CFG, now=True)
+    assert out["status"]["now"] is True
+
+
+def test_now_edge_ends_the_manual_privacy_hold(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = blinds(clock, blinds=TWO)
+    run(blk, env=cool_env(), facade=FACADE, cfg=CFG, privacy=False)
+    clock.advance(30)
+    out = run(blk, env=cool_env(), facade=FACADE, cfg=CFG, privacy=True)
+    assert out["status"]["privacy_hand"] is True
+    clock.advance(30)
+    out = run(blk, env=cool_env(pos_links=0.0), facade=FACADE, cfg=CFG, privacy=True, now=True)
+    assert out["status"]["privacy_hand"] is False and out["shade"] is True

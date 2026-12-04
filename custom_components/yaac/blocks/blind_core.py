@@ -83,6 +83,7 @@ def blind_step(
     wake: Callable[[float], None],
     log: Callable[..., None],
     hold: Any = None,
+    now_edge: bool = False,
 ) -> dict[str, Any]:
     """One execution of one blind: ``s`` = its state (changed in place), ``c`` = its settings,
     ``e`` = its sensor values (a missing key = not wired: ``ENV``; a key with None = an invalid
@@ -170,6 +171,15 @@ def blind_step(
     if not s["t_cmd"] and s["base"] is None and pos_now is not None:
         s["base"], s["t_base"] = pos_now, now
     title = tx["title"]
+    if now_edge:
+        # "Shade now" (BLINDS input now, rising edge): like auto, a manual position, close and
+        # the manual privacy hold end; the shading follows from the thresholds the block lowered
+        s["hand"], s["hand_until"], s["closed"], s["tilted"] = False, 0.0, False, False
+        if s["privacy_hand"]:
+            s["privacy_hand"], s["push"] = False, {}
+            s["wd_groups"], s["wd_up"] = [], None
+            log("Privacy hold", "off", "now")
+        log("Release", "shade now")
     was_hold = s["night_hold"]  # released at night before this step
 
     def fresh(target: float) -> float:
@@ -388,6 +398,8 @@ def blind_step(
         if not s["night_hold"]:
             resend(s["target"])  # (held at night: stays)
     s["auto_prev"] = bool(auto)
+    if now_edge and not s["night_hold"]:
+        resend(s["target"])  # drive to the shading values at once
 
     # Manual privacy hold (input hold, e.g. the down switch tapped 4x): a rising edge drives the
     # blind down with the slats closed (pos 0, tilt 0) and keeps it there. Ended only by auto

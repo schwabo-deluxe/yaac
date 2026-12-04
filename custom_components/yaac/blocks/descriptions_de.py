@@ -1211,7 +1211,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
             "cfg": "Einstellungen der Art blind; unverdrahtet = die Standardwerte",
             "auto": "Eine steigende Flanke beendet die Handfahrt sofort und fährt auf das Ziel der Automatik",
-            "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text)",
+            "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text); beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
             "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
