@@ -85,7 +85,7 @@ def unpack_keys(raw: Any) -> list[tuple[str, PortType]]:
     return out[:MAX_OUTPUTS]
 
 
-@register("UNPACK", "convert", "â€¦}")
+@register("UNPACK", "convert", "}…{")
 class Unpack(Block):
     """Takes a bundle (DATA dict, e.g. from PACK) apart: one output per key of the ``keys``
     param (``name`` or ``name:TYPE``, TYPE = REAL, BOOL, INT or TEXT, default REAL); the output

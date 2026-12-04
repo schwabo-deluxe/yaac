@@ -209,7 +209,7 @@ def test_stored_v3_plan_with_blind_cfg_loads_and_runs() -> None:
     assert state.data["version"] == 4 and state.data["blocks"][0]["type"] == "CFG"
     assert state.runtime is not None
     out = state.runtime.get_output("cfg")
-    assert isinstance(out, dict) and out["elev_min"] == 12.0 and len(out) == 41
+    assert isinstance(out, dict) and out["elev_min"] == 12.0 and len(out) == 43
     assert validate(Plan.from_dict(state.data)) == []
 
 

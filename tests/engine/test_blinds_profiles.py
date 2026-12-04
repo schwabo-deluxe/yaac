@@ -23,8 +23,9 @@ PROFILES = [
 
 
 class Rig:
-    def __init__(self, clock: FakeClock, **params: Any) -> None:
+    def __init__(self, clock: FakeClock, cfg: dict[str, Any] | None = None, **params: Any) -> None:
         self.clock = clock
+        self.cfg = cfg or CFG
         self.blk: Blinds = blinds(clock, **{"blinds": ONE, "profiles": PROFILES, **params})
         self.pos = 100.0
         self.last_cmd: float | None = None
@@ -40,7 +41,7 @@ class Rig:
         e = env(**{"pos_a": self.pos, **kw})
         for k in ("pos_links", "pos_rechts"):
             e.pop(k, None)
-        self.out = run(self.blk, env=e, facade=FACADE, cfg=CFG, auto=auto, **prof)
+        self.out = run(self.blk, env=e, facade=FACADE, cfg=self.cfg, auto=auto, **prof)
         st = self.out["status"]
         if st["pos_a"] is not None and st["pos_a"] != self.last_cmd:
             self.pos = self.last_cmd = st["pos_a"]  # the cover follows a new command only
@@ -54,8 +55,8 @@ class Rig:
         return st
 
 
-def rig(berlin: None, **params: Any) -> Rig:  # noqa: F811
-    r = Rig(FakeClock(at(2026, 12, 3, 12, 0)), **params)
+def rig(berlin: None, cfg: dict[str, Any] | None = None, **params: Any) -> Rig:  # noqa: F811
+    r = Rig(FakeClock(at(2026, 12, 3, 12, 0)), cfg, **params)
     r.step(1.0, **COOL)
     return r
 
@@ -346,3 +347,71 @@ def test_hand_before_the_wind_is_kept_and_wind_applies_after_the_release(berlin:
     assert st["hand"] is False and st["wind"] is True and near(r.pos, 100.0)
     st = r.run(3600, gust=0.0, **COOL)
     assert st["wind"] is False and near(r.pos, 100.0)
+
+
+# --- hand_wind_max_h / hand_end_on_leave -----------------------------------------------------
+HW = {"gust": 60.0, "presence": True, **COOL}
+
+
+def hand_in_wind(berlin: None, **extra: Any) -> Rig:  # noqa: F811
+    r = rig(berlin, {**CFG, **extra})
+    r.run(120, **HW)  # wind: up
+    r.pos = 40.0  # moved by hand in the wind
+    st = r.run(180, **HW)
+    assert st["wind"] is True and st["hand"] is True and near(r.pos, 40.0)
+    return r
+
+
+def test_hand_ends_after_the_wind_limit_and_the_wind_guard_applies(berlin: None) -> None:  # noqa: F811
+    r = hand_in_wind(berlin)  # default 4 h
+    st = r.run(3 * 3600, **HW)
+    assert st["hand"] is True and near(r.pos, 40.0)
+    st = r.run(3600, **HW)
+    assert st["hand"] is False and st["wind"] is True and near(r.pos, 100.0)
+    assert r.out["push"]["message"] == texts_for("en")["wind"].replace("{gust}", "60")
+
+
+def test_hand_wind_limit_zero_is_unlimited(berlin: None) -> None:  # noqa: F811
+    r = hand_in_wind(berlin, hand_wind_max_h=0)
+    st = r.run(10 * 3600, **HW)
+    assert st["hand"] is True and near(r.pos, 40.0)
+
+
+def test_hand_wind_counter_resets_when_the_wind_ends(berlin: None) -> None:  # noqa: F811
+    r = hand_in_wind(berlin)
+    r.run(3 * 3600, **HW)  # 3 h of wind
+    r.run(2 * 3600, **{**HW, "gust": 0.0})  # wind guard over (hand kept)
+    st = r.run(3 * 3600, **HW)  # 3 h more: counter started again
+    assert st["hand"] is True and near(r.pos, 40.0)
+    st = r.run(3600 + 60, **HW)
+    assert st["hand"] is False and near(r.pos, 100.0)
+
+
+def leave_setup(berlin: None, **extra: Any) -> Rig:  # noqa: F811
+    r = rig(berlin, {**CFG, **extra})
+    r.pos = 60.0
+    st = r.run(180, presence=True, **COOL)
+    assert st["hand"] is True and near(r.pos, 60.0)
+    return r
+
+
+def test_leaving_the_home_zone_ends_the_hand_position(berlin: None) -> None:  # noqa: F811
+    r = leave_setup(berlin)
+    warm = {"t_max": 30.0, "t_room": 30.0}
+    st = r.run(2400, home=0.0, **warm)  # t_away_min 5, shading delay t_on_min
+    assert st["hand"] is False and st["shade"] is True and near(r.pos, 0.0)
+
+
+def test_leaving_keeps_the_hand_position_when_the_setting_is_off(berlin: None) -> None:  # noqa: F811
+    r = leave_setup(berlin, hand_end_on_leave=False)
+    st = r.run(900, home=0.0, **COOL)
+    assert st["hand"] is True and near(r.pos, 60.0)
+
+
+def test_leaving_does_not_end_the_privacy_hold(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin)
+    r.step(1.0, privacy=True, **COOL)
+    r.step(1.0, privacy=False, **COOL)
+    r.step(1.0, privacy=True, **COOL)
+    st = r.run(1200, privacy=True, home=0.0, **COOL)
+    assert st["privacy_hand"] is True

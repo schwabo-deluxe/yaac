@@ -232,6 +232,8 @@ BLIND = register_schema(
             "hold_closed": Field("presence", False),
             "hold_pos": Field("presence", 0.0, "%", 0, 100),
             "hold_tilt": Field("presence", 0.0, "%", 0, 100),
+            "hand_wind_max_h": Field("wind", 4.0, "h", 0, 168),
+            "hand_end_on_leave": Field("presence", True),
         },
         {
             # 80 mm slats, 0 % and 100 % closed (the other way round), 50 % horizontal = most open

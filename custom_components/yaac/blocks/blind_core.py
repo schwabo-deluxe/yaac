@@ -28,7 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
     "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0,
     "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
-    "keep_hand_on_shade_end": True,
+    "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "hand_end_on_leave": True,
     "hold_after_shade": True, "tilt_after": 50.0,
     "elev_night": 0.0, "hold_closed": False, "hold_pos": 0.0, "hold_tilt": 0.0,
 }  # fmt: skip
@@ -375,8 +375,8 @@ def blind_step(
     if away:
         s["presence_until"] = s["active_until"] = 0.0
         s["night_hold"] = False  # everybody has left: up again (also at night)
-        if not s["away"]:
-            s["hand_until"] = 0.0  # everybody left: manual positions end too
+        if not s["away"] and c["hand_end_on_leave"]:
+            s["hand_until"] = 0.0  # everybody left: manual positions end too (privacy_hand stays)
     s["away"] = away
     if s["privacy"] and (
         s["shade"] or away or (now >= s["presence_until"] and not s.get("privacy_eve"))
@@ -385,7 +385,13 @@ def blind_step(
         log("Privacy", "off")
         if not s["shade"] and not away:
             released = True  # the room is empty: at night the blind stays down
-    if s["hand"] and not s["privacy_hand"] and now >= max(s["presence_until"], s["hand_until"]):
+    # hand_end_on_leave off: leaving does not end the manual position (only its own timer does)
+    if (
+        s["hand"]
+        and not s["privacy_hand"]
+        and now >= max(s["presence_until"], s["hand_until"])
+        and (not away or c["hand_end_on_leave"] or now >= s["hand_until"])
+    ):
         s["hand"] = False
         log("Release", "nobody home" if away else f"{c['t_release_min']:g} min without presence")
         released = not away  # nobody home: up (also at night)
@@ -478,6 +484,26 @@ def blind_step(
     elif s["wind"] and now - s["gust_high"] >= c["t_wind_min"] * 60:
         s["wind"], s["push"] = False, {}  # a manual position stays (it ranks above the wind)
         log("Wind guard", "off")
+
+    # hand_wind_max_h: a manual position that holds the blind against the wind guard ends after that
+    # many hours of wind (0 = no limit); the counter runs while wind AND hand, resets when either ends.
+    # Then the wind guard applies like for any blind (same push as an automatic wind start)
+    if s["wind"] and s["hand"] and c["hand_wind_max_h"] > 0:
+        if s.get("hand_wind_since") is None:
+            s["hand_wind_since"] = now
+        elif now - s["hand_wind_since"] >= c["hand_wind_max_h"] * 3600:
+            s["hand"], s["hand_until"], s["hand_wind_since"] = False, 0.0, None
+            log("Release", f"manual position after {c['hand_wind_max_h']:g} h of wind")
+            if gust is not None:
+                s["push"] = {"title": title, "message": tx["wind"].replace("{gust}", f"{gust:.0f}")}
+            else:
+                fm = (now - s["fail_since"]) / 60 if s["fail_since"] is not None else 0.0
+                s["push"] = {
+                    "title": title,
+                    "message": tx["wind_fail"].replace("{min}", f"{fm:.0f}"),
+                }
+    else:
+        s["hand_wind_since"] = None
 
     # Wind during the manual privacy hold: not up at once. Twitches (0.05 s slats up, 0.3 s down:
     # they end closed again) warn the people inside: 1 at the start, 2 at delay - 5 min, 3 at

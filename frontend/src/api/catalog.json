@@ -1722,6 +1722,17 @@
       "unit": "%",
       "min": 0,
       "max": 100
+     },
+     "hand_wind_max_h": {
+      "default": 4.0,
+      "group": "wind",
+      "unit": "h",
+      "min": 0,
+      "max": 168
+     },
+     "hand_end_on_leave": {
+      "default": true,
+      "group": "presence"
      }
     },
     "presets": {
@@ -1794,11 +1805,13 @@
       "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
       "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
       "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
+      "hand_wind_max_h": "A manual position that holds the blind against the wind guard ends after this many hours of wind (h, 0 = no limit); the counter runs while wind and the manual position are both active and starts again when the wind guard ends; then the wind guard drives the blind up",
       "t_door_min": "Door: stays up this long afterwards (min)",
       "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
       "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
       "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
       "keep_hand_on_shade_end": "The end of shading does not end a manual position (it stays until release, presence timeout or auto); off = the end of shading ends it and the blind drives to the automation's target. The start of shading always ends it",
+      "hand_end_on_leave": "Leaving the home zone (after t_away_min) ends a manual position so the automation takes over; the manual privacy hold stays (only auto ends it). Off = a manual position stays until its own release timer",
       "hold_closed": "Hold closed (for profiles such as cinema): the blind goes to hold_pos with the slats at hold_tilt and stays there, whatever the sun, day or night; the shading logic is bypassed. A layer below the manual position, the wind guard (twitches, delay), the manual privacy hold and close, above the shading; ending the profile or a rising edge at auto releases it",
       "hold_pos": "Position while hold_closed is on (%, 0 = closed)",
       "hold_tilt": "Slats while hold_closed is on (%, 0 = closed)",
@@ -1855,11 +1868,13 @@
        "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
        "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
        "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
+       "hand_wind_max_h": "Eine Handposition, die die Jalousie gegen den Windwächter hält, endet nach so vielen Stunden Wind (h, 0 = keine Grenze); der Zähler läuft, solange Wind und Handposition beide aktiv sind, und beginnt neu, wenn der Windwächter endet; danach fährt der Windwächter die Jalousie hoch",
        "t_door_min": "Tür: bleibt danach so lange oben (min)",
        "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
        "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
        "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
        "keep_hand_on_shade_end": "Das Ende der Beschattung beendet eine Handbedienung nicht (sie bleibt bis zur Freigabe, Präsenz-Timeout oder auto); aus = das Ende der Beschattung beendet sie und die Jalousie fährt auf das Ziel der Automatik. Der Beginn der Beschattung beendet sie immer",
+       "hand_end_on_leave": "Das Verlassen der Home-Zone (nach t_away_min) beendet eine Handposition, sodass die Automatik übernimmt; die manuelle Privatsphäre-Haltung bleibt (nur auto beendet sie). Aus = eine Handposition bleibt bis zu ihrem eigenen Freigabe-Timer",
        "hold_closed": "Geschlossen halten (für Profile wie Kino): die Jalousie fährt auf hold_pos, die Lamellen auf hold_tilt, und bleibt dort, egal ob Sonne, Tag oder Nacht; die Beschattungslogik ist umgangen. Eine Schicht unter Handposition, Windwächter (Zucken, Verzögerung), manuellem Privatsphäre-Halt und close, über der Beschattung; das Ende des Profils oder eine steigende Flanke an auto gibt frei",
        "hold_pos": "Position bei hold_closed (%, 0 = zu)",
        "hold_tilt": "Lamellen bei hold_closed (%, 0 = zu)",
@@ -13223,7 +13238,7 @@
  {
   "type": "UNPACK",
   "category": "convert",
-  "symbol": "â€¦}",
+  "symbol": "}…{",
   "color": "#607d8b",
   "retain": false,
   "doc": "Takes a bundle (DATA dict, e.g. from PACK) apart: one output per key of the ``keys``",
