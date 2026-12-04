@@ -160,3 +160,25 @@ def test_removing_a_type_param_breaks_only_plans_that_set_it() -> None:
     relabel = learn_type()
     relabel["blocks"][1]["tparams"] = {"step": "Increment", "max_ofs": "", "n_days": "Days"}
     assert mgr.type_impact(relabel) == {"plans": {}, "types": {}}
+
+
+def lower_type(lower: bool) -> dict[str, Any]:
+    d = learn_type()
+    d["blocks"][1]["params"] = {"step": 1.0, "n_days": 3, "lower": lower}
+    d["blocks"][1]["tparams"] = {"lower": ""}
+    d["blocks"].append({"id": "orq", "type": "OR", "params": {}})
+    d["wires"].append({"from": ["sl", "ASK_DOWN"], "to": ["orq", "IN2"]})
+    return d
+
+
+@pytest.mark.parametrize("default", [True, False])
+def test_wire_to_missing_optional_output_is_dropped(default: bool) -> None:
+    t = lower_type(default)
+    assert validate_type(TypeDef.from_dict(t), {}) == []
+    for lower in (True, False):
+        flat = expand(learn_plan({"@sl.lower": lower}), types(t)).flat
+        check(flat)
+        has = any(w.src_port == "ASK_DOWN" and w.src == "b/sl" for w in flat.wires)
+        assert has is lower
+        # the instance without override follows the type's default
+        assert any(w.src_port == "ASK_DOWN" for w in flat.wires if w.src == "a/sl") is default

@@ -300,7 +300,9 @@ def _flatten(
             if port not in iface.outputs:
                 errors.append(f"{where}: no hand value for {port!r} (no output)")
         body = _with_overrides(t, iface, spec, where, errors)
-        sub_blocks, sub_wires, _ = _flatten(body, t.wires, types, [*stack, tid], errors, used)
+        sub_blocks, sub_wires, _ = _flatten(
+            body, _drop_absent(body, t.wires), types, [*stack, tid], errors, used
+        )
         pre = f"{spec.id}{SEP}"
         for b in sub_blocks:
             inner = copy.deepcopy(b)
@@ -355,6 +357,33 @@ def _fits(default: Any, value: Any) -> bool:
     if isinstance(default, list):
         return isinstance(value, list)
     return True
+
+
+def _drop_absent(body: list[BlockSpec], wires: list[WireSpec]) -> list[WireSpec]:
+    """Wires of a type that touch an optional port missing for the block's params.
+
+    Optional outputs (``optional_outputs``) and variadic inputs depend on params, which an
+    instance can override; such wires are dropped silently (the input gets its default).
+    """
+    by_id = {b.id: b for b in body}
+
+    def absent(bid: str, port: str, out: bool) -> bool:
+        b = by_id.get(bid)
+        cls = get_block_class(b.type) if b is not None else None
+        if b is None or cls is None:
+            return False
+        full, now = (
+            (cls.outputs, cls.output_ports(b.params))
+            if out
+            else (cls.inputs, cls.input_ports(b.params))
+        )
+        return port in full and port not in now
+
+    return [
+        w
+        for w in wires
+        if not absent(w.src, w.src_port, True) and not absent(w.dst, w.dst_port, False)
+    ]
 
 
 def _with_overrides(
@@ -440,7 +469,7 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
     defs = {**_types(types), t.id: t}
     flat_errors: list[str] = []
     body = [b for b in t.blocks if b.type not in DROPPED]
-    blocks, wires, _ = _flatten(body, t.wires, defs, [t.id], flat_errors, {})
+    blocks, wires, _ = _flatten(body, _drop_absent(body, t.wires), defs, [t.id], flat_errors, {})
     errors.extend(flat_errors)
     if not flat_errors:
         errors.extend(validate(Plan(id=t.id, blocks=blocks, wires=wires)))
