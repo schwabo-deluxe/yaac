@@ -2,6 +2,7 @@
   "domain": "yaac",
   "name": "YAAC",
   "after_dependencies": [
+    "hassio",
     "mqtt",
     "recorder",
     "weather"

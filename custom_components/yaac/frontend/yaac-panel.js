@@ -11586,7 +11586,7 @@ const Dy = Ut`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, Ly = "0.21.0";
+`, Ly = "0.22.0";
 var Iy = Object.defineProperty, it = (s, t, e, n) => {
   for (var i = void 0, o = s.length - 1, a; o >= 0; o--)
     (a = s[o]) && (i = a(t, e, i) || i);

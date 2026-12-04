@@ -157,8 +157,10 @@ def scenario(seed: int, start: tuple[int, int, int], minutes: int = 2 * 24 * 60)
     ("seed", "start"), [(1, (2026, 12, 3)), (2, (2027, 4, 15)), (3, (2026, 12, 20))]
 )
 def test_equivalent_to_the_blind_template(
-    seed: int, start: tuple[int, int, int], berlin: None
-) -> None:  # noqa: F811
+    seed: int,
+    start: tuple[int, int, int],
+    berlin: None,  # noqa: F811
+) -> None:
     assert scenario(seed, start) > 3
 
 
