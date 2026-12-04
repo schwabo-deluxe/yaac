@@ -18,7 +18,7 @@ import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
 import "../widgets/yaac-blinds-editor";
-import { blindProblems, blindRows, BLINDS, textProblems, textRows } from "../model/blinds";
+import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
 import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
@@ -283,8 +283,13 @@ export class YaacBlockDialog extends YaacDialogBase {
             const rows = blindRows(JSON.stringify(r.value));
             return rows.ok ? blindProblems(rows.rows) : [t("Not valid JSON or YAML")];
           })()
-        : f.key === "texts"
+        : f.key === "profiles"
           ? (() => {
+              const rows = profileRows(JSON.stringify(r.value));
+              return rows.ok ? profileProblems(rows.rows, this.cfgSchema) : [t("Not valid JSON or YAML")];
+            })()
+          : f.key === "texts"
+            ? (() => {
               const rows = textRows(JSON.stringify(r.value));
               return rows.ok ? textProblems(rows.rows) : [t("Not valid JSON or YAML")];
             })()
@@ -545,7 +550,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderBlinds() {
     const f = this.fields.find((x) => x.key === "blinds");
     return html`<h3>${t("Blinds")}</h3>
-      <yaac-blinds-editor .blinds=${String(this.raw.blinds ?? "")} .texts=${String(this.raw.texts ?? "")} .fallback=${f?.default}
+      <yaac-blinds-editor .blinds=${String(this.raw.blinds ?? "")} .profiles=${String(this.raw.profiles ?? "")} .schema=${this.cfgSchema} .texts=${String(this.raw.texts ?? "")} .fallback=${f?.default}
         @change=${(ev: CustomEvent<{ key: string; value: string }>) => {
           const { key, value } = ev.detail;
           const v = parseData(value);

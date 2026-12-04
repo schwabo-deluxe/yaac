@@ -228,6 +228,10 @@ BLIND = register_schema(
             "auto_on_end": Field("presence", False),
             "keep_hand_on_shade_end": Field("presence", True),
             "elev_night": Field("presence", 0.0, "°", -18, 10),
+            # Hold closed (profiles such as cinema): the shading logic is bypassed
+            "hold_closed": Field("presence", False),
+            "hold_pos": Field("presence", 0.0, "%", 0, 100),
+            "hold_tilt": Field("presence", 0.0, "%", 0, 100),
         },
         {
             # 80 mm slats, 0 % and 100 % closed (the other way round), 50 % horizontal = most open

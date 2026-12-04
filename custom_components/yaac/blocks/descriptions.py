@@ -1168,7 +1168,20 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "`privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of "
         "`privacy_wind_now` or more send one twitch and then go up at once. After the wind "
         "guard the hold resumes (down, closed). `status` adds privacy_hand_<name> / "
-        "privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto.",
+        "privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto. "
+        "Profiles: `profiles` lists named sets of overrides of the blind settings (`set`, any "
+        "key of kind blind, checked against its limits; unknown keys are errors) with `max_h`. "
+        "Active profile = the manual one (`profile_set` >= 0, a change of the value starts it) or "
+        "else the automatic choice (`profile`; 0 = the base settings, 1..n = list order). Layers: "
+        "default < `cfg` < own settings of the blind < profile < shade now. A change of the "
+        "active profile takes effect at once (switch points skip their delay, targets are sent "
+        "again). The manual profile ends with a rising edge at `auto` or `profile_off` (e.g. TV "
+        "off) or after `max_h` hours; then `profile_end` pulses and `status` `profile_end` is "
+        "true, so the plan can reset the selector. `status` also has profile (active index), "
+        "profile_name, profile_manual; `why` is prefixed with the profile name. The setting "
+        "`hold_closed` (+ hold_pos, hold_tilt) holds the blinds down with closed slats whatever "
+        "the sun, day or night (cinema): the manual privacy hold driven by the profile, the wind "
+        "guard still wins with its delay and warning twitches.",
         "ports": {
             "env": "Room sensors and positions (bundle, e.g. from Bundle)",
             "facade": "Facade and windows (block Balcony / facade)",
@@ -1180,6 +1193,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
             "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
             "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",
+            "profiles": "Shading profiles (JSON list, up to 8): {name, max_h, set}; set = overrides of blind settings, max_h = hours until a manual profile falls back (0 = unlimited); index 1..n = list order, 0 = the base settings",
+            "profile": "Input: automatic choice of the profile (index, 0 = base settings, e.g. 1 = away); invalid = 0. Output: the active profile (index)",
+            "profile_set": "Manual profile (e.g. cinema): a changed value >= 0 starts it and it holds until a rising edge at auto or profile_off, or max_h; a negative or unwired value = none. Reset this selector when profile_end pulses",
+            "profile_off": "A rising edge ends the manual profile like auto does, without the other effects of auto (e.g. TV off)",
             "lang": "Language of the push and reason texts",
             "title": "Title of the push messages (empty = Blinds / Jalousien)",
             "texts": "Own texts: keys privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
@@ -1193,6 +1210,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wind": "Wind guard active for some blind",
             "hand": "Some blind is moved by hand (the automation waits)",
             "why": "Why the blinds do what they do (diagnosis)",
+            "profile_end": "Pulse for one evaluation when the manual profile ended by an edge or max_h (reset the selector wired to profile_set)",
         },
     },
     # -- compare --------------------------------------------------------------
@@ -1655,6 +1673,9 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
             "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
             "keep_hand_on_shade_end": "The end of shading does not end a manual position (it stays until release, presence timeout or auto); off = the end of shading ends it and the blind drives to the automation's target. The start of shading always ends it",
+            "hold_closed": "Hold closed (for profiles such as cinema): the blind goes to hold_pos with the slats at hold_tilt and stays there, whatever the sun, day or night; the shading logic is bypassed. Like the manual privacy hold: only the wind guard wins (twitches, delay), a rising edge at auto or ending the profile releases it",
+            "hold_pos": "Position while hold_closed is on (%, 0 = closed)",
+            "hold_tilt": "Slats while hold_closed is on (%, 0 = closed)",
             "elev_night": "Night below a sun elevation of (°): at night the end of a manual position, close or privacy never drives the blind up, it stays down until auto by day or everybody has left; 0 = sunset, −6 = civil dusk",
         },
     },

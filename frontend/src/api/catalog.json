@@ -1222,7 +1222,7 @@
   "retain": true,
   "doc": "All blinds of a room in one block: sun protection, heat/winter mode, manual position,",
   "title": "Blinds",
-  "desc": "The automation of all blinds of a room in one block: sun protection with slats that follow the sun (cut-off), window geometry (overhang, side walls), heat and winter mode, manual position (the automation waits), door, privacy, close on demand, wind guard, night hold. The block never writes entities: positions and slats leave in `status` (unpack them to COVER blocks, which also report the position back through `pos_<name>` in `env`). `env` holds the room sensors (bundle): elev, az (needed), t_max, sun, t_room, presence, home, gust, heating, wind_ok (0 = no wind data), door, pos_<name> (position of each blind), anyone, day, and optionally dark; a key with `_<name>` at the end applies to that blind only (gust_left = the wind of that facade). `blinds` lists the blinds: name, window (number in the facade block, 0 = none), door (true = the door input blocks this blind), override (own settings). Settings: default < `cfg` < own. Besides the template logic the block detects darkness (sun below `elev_dark` for `t_dark_min`; the env key dark wins) and runs the latch \"shade now\": `now` switches thresholds for radiation, temperature and glass off until auto, the end of the shading, nobody home (anyone), night (day) or a manual move. `status` has pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> per blind and shade, privacy, wind, hand, tilted, down (privacy or tilted), open (a position above 5 %), dark, now for the group. Positions as in Home Assistant: 0 = closed, 100 = open. Manual privacy hold: a rising edge at `privacy` (e.g. the down switch tapped 4 times) drives all blinds down with the slats closed and holds them there. Only `auto` (a rising edge) ends it, not the shading switch points, nobody home, the presence timeout or a manual move (a manual move changes the position, the automation stays out of it). `close` is ignored meanwhile. When the shading would start, the blinds do not move: `status` `ask_auto` is true for one evaluation and `push` carries the text `ask_auto` (wire it to an Ask block, yes to `auto`). The wind guard still wins, but not at once: twitches (0.05 s slats up, 0.3 s down, so they end closed; `move_<name>` = 1 up, -1 down, 0 stop, invalid otherwise, to a Number output with cover = move) warn the room: 1 at the start, 2 five minutes before, 3 one minute before the blinds go up after `privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of `privacy_wind_now` or more send one twitch and then go up at once. After the wind guard the hold resumes (down, closed). `status` adds privacy_hand_<name> / privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto.",
+  "desc": "The automation of all blinds of a room in one block: sun protection with slats that follow the sun (cut-off), window geometry (overhang, side walls), heat and winter mode, manual position (the automation waits), door, privacy, close on demand, wind guard, night hold. The block never writes entities: positions and slats leave in `status` (unpack them to COVER blocks, which also report the position back through `pos_<name>` in `env`). `env` holds the room sensors (bundle): elev, az (needed), t_max, sun, t_room, presence, home, gust, heating, wind_ok (0 = no wind data), door, pos_<name> (position of each blind), anyone, day, and optionally dark; a key with `_<name>` at the end applies to that blind only (gust_left = the wind of that facade). `blinds` lists the blinds: name, window (number in the facade block, 0 = none), door (true = the door input blocks this blind), override (own settings). Settings: default < `cfg` < own. Besides the template logic the block detects darkness (sun below `elev_dark` for `t_dark_min`; the env key dark wins) and runs the latch \"shade now\": `now` switches thresholds for radiation, temperature and glass off until auto, the end of the shading, nobody home (anyone), night (day) or a manual move. `status` has pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> per blind and shade, privacy, wind, hand, tilted, down (privacy or tilted), open (a position above 5 %), dark, now for the group. Positions as in Home Assistant: 0 = closed, 100 = open. Manual privacy hold: a rising edge at `privacy` (e.g. the down switch tapped 4 times) drives all blinds down with the slats closed and holds them there. Only `auto` (a rising edge) ends it, not the shading switch points, nobody home, the presence timeout or a manual move (a manual move changes the position, the automation stays out of it). `close` is ignored meanwhile. When the shading would start, the blinds do not move: `status` `ask_auto` is true for one evaluation and `push` carries the text `ask_auto` (wire it to an Ask block, yes to `auto`). The wind guard still wins, but not at once: twitches (0.05 s slats up, 0.3 s down, so they end closed; `move_<name>` = 1 up, -1 down, 0 stop, invalid otherwise, to a Number output with cover = move) warn the room: 1 at the start, 2 five minutes before, 3 one minute before the blinds go up after `privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of `privacy_wind_now` or more send one twitch and then go up at once. After the wind guard the hold resumes (down, closed). `status` adds privacy_hand_<name> / privacy_hand (hold active, also in down), move_<name>, ask_auto_<name> / ask_auto. Profiles: `profiles` lists named sets of overrides of the blind settings (`set`, any key of kind blind, checked against its limits; unknown keys are errors) with `max_h`. Active profile = the manual one (`profile_set` >= 0, a change of the value starts it) or else the automatic choice (`profile`; 0 = the base settings, 1..n = list order). Layers: default < `cfg` < own settings of the blind < profile < shade now. A change of the active profile takes effect at once (switch points skip their delay, targets are sent again). The manual profile ends with a rising edge at `auto` or `profile_off` (e.g. TV off) or after `max_h` hours; then `profile_end` pulses and `status` `profile_end` is true, so the plan can reset the selector. `status` also has profile (active index), profile_name, profile_manual; `why` is prefixed with the profile name. The setting `hold_closed` (+ hold_pos, hold_tilt) holds the blinds down with closed slats whatever the sun, day or night (cinema): the manual privacy hold driven by the profile, the wind guard still wins with its delay and warning twitches.",
   "port_desc": {
    "env": "Room sensors and positions (bundle, e.g. from Bundle)",
    "facade": "Facade and windows (block Balcony / facade)",
@@ -1233,13 +1233,18 @@
    "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
    "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
    "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
+   "profile": "Input: automatic choice of the profile (index, 0 = base settings, e.g. 1 = away); invalid = 0. Output: the active profile (index)",
+   "profile_set": "Manual profile (e.g. cinema): a changed value >= 0 starts it and it holds until a rising edge at auto or profile_off, or max_h; a negative or unwired value = none. Reset this selector when profile_end pulses",
+   "profile_off": "A rising edge ends the manual profile like auto does, without the other effects of auto (e.g. TV off)",
    "status": "Commands and states per blind and of the group (bundle, see the text)",
    "push": "Push message {title, message} (privacy, wind); {} between messages",
    "shade": "Some blind is shading",
    "wind": "Wind guard active for some blind",
    "hand": "Some blind is moved by hand (the automation waits)",
    "why": "Why the blinds do what they do (diagnosis)",
+   "profile_end": "Pulse for one evaluation when the manual profile ended by an edge or max_h (reset the selector wired to profile_set)",
    "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",
+   "profiles": "Shading profiles (JSON list, up to 8): {name, max_h, set}; set = overrides of blind settings, max_h = hours until a manual profile falls back (0 = unlimited); index 1..n = list order, 0 = the base settings",
    "lang": "Language of the push and reason texts",
    "title": "Title of the push messages (empty = Blinds / Jalousien)",
    "texts": "Own texts: keys privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
@@ -1251,7 +1256,7 @@
   "i18n": {
    "de": {
     "title": "Jalousien",
-    "desc": "Die Automatik aller Jalousien eines Raums in einem Baustein: Sonnenschutz mit Lamellen, die der Sonne folgen (Cut-off), Fenstergeometrie (Überstand, Seitenwände), Hitze- und Wintermodus, Handfahrt (die Automatik wartet), Tür, Privatsphäre, Schließen auf Abruf, Windwächter, Nacht-Halt. Der Baustein schreibt keine Entitäten: Positionen und Lamellen verlassen ihn in `status` (mit Entbündeln auf COVER-Bausteine, die die Position über `pos_<name>` in `env` zurückmelden). `env` enthält die Raumsensoren (Bündel): elev, az (nötig), t_max, sun, t_room, presence, home, gust, heating, wind_ok (0 = keine Winddaten), door, pos_<name> (Position jeder Jalousie), anyone, day und optional dark; ein Schlüssel mit `_<name>` am Ende gilt nur für diese Jalousie (gust_links = der Wind dieser Fassade). `blinds` listet die Jalousien: name, window (Nummer im Fassaden-Baustein, 0 = keins), door (true = der Türeingang sperrt diese Jalousie), override (eigene Einstellungen). Einstellungen: Standard < `cfg` < eigene. Zusätzlich zur Logik der Vorlage erkennt der Baustein Dunkelheit (Sonne unter `elev_dark` für `t_dark_min`; der env-Schlüssel dark gewinnt) und führt den Speicher „Beschatten jetzt“: `now` schaltet die Schwellen für Einstrahlung, Temperatur und Scheibe aus, bis auto, das Ende der Beschattung, niemand zuhause (anyone), Nacht (day) oder eine Handfahrt kommt. `status` hat pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> je Jalousie und shade, privacy, wind, hand, tilted, down (Privatsphäre oder gekippt), open (eine Position über 5 %), dark, now für die Gruppe. Positionen wie in Home Assistant: 0 = zu, 100 = offen. Privatsphäre-Halt von Hand: eine steigende Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten mit geschlossenen Lamellen und hält sie dort. Nur `auto` (steigende Flanke) beendet ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt draußen). `close` wird solange ignoriert. Würde die Beschattung beginnen, fahren die Jalousien nicht: `status` `ask_auto` ist für eine Auswertung wahr und `push` trägt den Text `ask_auto` (an einen Frage-Baustein, Ja an `auto`). Der Windwächter gewinnt weiterhin, aber nicht sofort: Zucken (0,05 s Lamellen auf, 0,3 s zu, sie enden also geschlossen; `move_<name>` = 1 auf, -1 zu, 0 Stopp, sonst ungültig, an einen Zahlenausgang mit cover = move) warnt den Raum: 1x am Anfang, 2x fünf Minuten vorher, 3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in down), move_<name>, ask_auto_<name> / ask_auto.",
+    "desc": "Die Automatik aller Jalousien eines Raums in einem Baustein: Sonnenschutz mit Lamellen, die der Sonne folgen (Cut-off), Fenstergeometrie (Überstand, Seitenwände), Hitze- und Wintermodus, Handfahrt (die Automatik wartet), Tür, Privatsphäre, Schließen auf Abruf, Windwächter, Nacht-Halt. Der Baustein schreibt keine Entitäten: Positionen und Lamellen verlassen ihn in `status` (mit Entbündeln auf COVER-Bausteine, die die Position über `pos_<name>` in `env` zurückmelden). `env` enthält die Raumsensoren (Bündel): elev, az (nötig), t_max, sun, t_room, presence, home, gust, heating, wind_ok (0 = keine Winddaten), door, pos_<name> (Position jeder Jalousie), anyone, day und optional dark; ein Schlüssel mit `_<name>` am Ende gilt nur für diese Jalousie (gust_links = der Wind dieser Fassade). `blinds` listet die Jalousien: name, window (Nummer im Fassaden-Baustein, 0 = keins), door (true = der Türeingang sperrt diese Jalousie), override (eigene Einstellungen). Einstellungen: Standard < `cfg` < eigene. Zusätzlich zur Logik der Vorlage erkennt der Baustein Dunkelheit (Sonne unter `elev_dark` für `t_dark_min`; der env-Schlüssel dark gewinnt) und führt den Speicher „Beschatten jetzt“: `now` schaltet die Schwellen für Einstrahlung, Temperatur und Scheibe aus, bis auto, das Ende der Beschattung, niemand zuhause (anyone), Nacht (day) oder eine Handfahrt kommt. `status` hat pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/lit_/why_<name> je Jalousie und shade, privacy, wind, hand, tilted, down (Privatsphäre oder gekippt), open (eine Position über 5 %), dark, now für die Gruppe. Positionen wie in Home Assistant: 0 = zu, 100 = offen. Privatsphäre-Halt von Hand: eine steigende Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten mit geschlossenen Lamellen und hält sie dort. Nur `auto` (steigende Flanke) beendet ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt draußen). `close` wird solange ignoriert. Würde die Beschattung beginnen, fahren die Jalousien nicht: `status` `ask_auto` ist für eine Auswertung wahr und `push` trägt den Text `ask_auto` (an einen Frage-Baustein, Ja an `auto`). Der Windwächter gewinnt weiterhin, aber nicht sofort: Zucken (0,05 s Lamellen auf, 0,3 s zu, sie enden also geschlossen; `move_<name>` = 1 auf, -1 zu, 0 Stopp, sonst ungültig, an einen Zahlenausgang mit cover = move) warnt den Raum: 1x am Anfang, 2x fünf Minuten vorher, 3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in down), move_<name>, ask_auto_<name> / ask_auto. Profile: `profiles` listet benannte Sätze von Überschreibungen der Jalousie-Einstellungen (`set`, jeder Schlüssel der Art blind, gegen seine Grenzen geprüft; unbekannte Schlüssel sind Fehler) mit `max_h`. Aktives Profil = das manuelle (`profile_set` >= 0, eine Änderung des Werts startet es) sonst die automatische Wahl (`profile`; 0 = Grundeinstellungen, 1..n = Listenreihenfolge). Schichten: Standard < `cfg` < eigene Einstellungen der Jalousie < Profil < jetzt beschatten. Ein Wechsel des aktiven Profils wirkt sofort (Schaltpunkte ohne Verzögerung, Ziele werden neu gesendet). Das manuelle Profil endet mit einer steigenden Flanke an `auto` oder `profile_off` (z. B. Fernseher aus) oder nach `max_h` Stunden; dann pulst `profile_end` und `status` `profile_end` ist wahr, damit der Plan die Auswahl zurücksetzen kann. `status` hat außerdem profile (aktiver Index), profile_name, profile_manual; `why` bekommt den Profilnamen vorangestellt. Die Einstellung `hold_closed` (+ hold_pos, hold_tilt) hält die Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino): der manuelle Privatsphäre-Halt, vom Profil gesteuert; der Windwächter gewinnt weiterhin mit Verzögerung und Warn-Zucken.",
     "port_desc": {
      "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
      "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
@@ -1262,13 +1267,18 @@
      "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
      "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
      "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
+     "profile": "Eingang: automatische Profilwahl (Index, 0 = Grundeinstellungen, z. B. 1 = abwesend); ungültig = 0. Ausgang: das aktive Profil (Index)",
+     "profile_set": "Manuelles Profil (z. B. Kino): ein geänderter Wert >= 0 startet es, es hält bis zu einer steigenden Flanke an auto oder profile_off oder bis max_h; negativ oder unverdrahtet = keins. Diese Auswahl zurücksetzen, wenn profile_end pulst",
+     "profile_off": "Eine steigende Flanke beendet das manuelle Profil wie auto, ohne die übrigen Wirkungen von auto (z. B. Fernseher aus)",
      "status": "Befehle und Zustände je Jalousie und der Gruppe (Bündel, siehe Text)",
      "push": "Push-Nachricht {title, message} (Privatsphäre, Wind); {} zwischen den Nachrichten",
      "shade": "Eine Jalousie beschattet",
      "wind": "Windwächter bei einer Jalousie aktiv",
      "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet)",
      "why": "Warum die Jalousien tun, was sie tun (Diagnose)",
+     "profile_end": "Puls für eine Auswertung, wenn das manuelle Profil durch eine Flanke oder max_h endete (die Auswahl an profile_set zurücksetzen)",
      "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
+     "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; set = Überschreibungen von Jalousie-Einstellungen, max_h = Stunden, bis ein manuelles Profil zurückfällt (0 = unbegrenzt); Index 1..n = Listenreihenfolge, 0 = die Grundeinstellungen",
      "lang": "Sprache der Push- und Begründungstexte",
      "title": "Titel der Push-Nachrichten (leer = Blinds / Jalousien)",
      "texts": "Eigene Texte: Schlüssel privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
@@ -1288,7 +1298,10 @@
    "close": "BOOL",
    "slats": "BOOL",
    "privacy": "BOOL",
-   "tilt_ofs": "REAL"
+   "tilt_ofs": "REAL",
+   "profile": "REAL",
+   "profile_set": "REAL",
+   "profile_off": "BOOL"
   },
   "outputs": {
    "status": "DATA",
@@ -1297,7 +1310,9 @@
    "privacy": "BOOL",
    "wind": "BOOL",
    "hand": "BOOL",
-   "why": "TEXT"
+   "why": "TEXT",
+   "profile": "REAL",
+   "profile_end": "BOOL"
   },
   "params": {
    "blinds": [
@@ -1307,6 +1322,7 @@
      "door": false
     }
    ],
+   "profiles": [],
    "lang": "en",
    "title": "",
    "texts": {},
@@ -1318,6 +1334,9 @@
   "input_defaults": {},
   "meta": {
    "blinds": {
+    "kind": "json"
+   },
+   "profiles": {
     "kind": "json"
    },
    "lang": {
@@ -1685,6 +1704,24 @@
       "unit": "°",
       "min": -18,
       "max": 10
+     },
+     "hold_closed": {
+      "default": false,
+      "group": "presence"
+     },
+     "hold_pos": {
+      "default": 0.0,
+      "group": "presence",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "hold_tilt": {
+      "default": 0.0,
+      "group": "presence",
+      "unit": "%",
+      "min": 0,
+      "max": 100
      }
     },
     "presets": {
@@ -1762,6 +1799,9 @@
       "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
       "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
       "keep_hand_on_shade_end": "The end of shading does not end a manual position (it stays until release, presence timeout or auto); off = the end of shading ends it and the blind drives to the automation's target. The start of shading always ends it",
+      "hold_closed": "Hold closed (for profiles such as cinema): the blind goes to hold_pos with the slats at hold_tilt and stays there, whatever the sun, day or night; the shading logic is bypassed. Like the manual privacy hold: only the wind guard wins (twitches, delay), a rising edge at auto or ending the profile releases it",
+      "hold_pos": "Position while hold_closed is on (%, 0 = closed)",
+      "hold_tilt": "Slats while hold_closed is on (%, 0 = closed)",
       "elev_night": "Night below a sun elevation of (°): at night the end of a manual position, close or privacy never drives the blind up, it stays down until auto by day or everybody has left; 0 = sunset, −6 = civil dusk"
      }
     },
@@ -1820,6 +1860,9 @@
        "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
        "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
        "keep_hand_on_shade_end": "Das Ende der Beschattung beendet eine Handbedienung nicht (sie bleibt bis zur Freigabe, Präsenz-Timeout oder auto); aus = das Ende der Beschattung beendet sie und die Jalousie fährt auf das Ziel der Automatik. Der Beginn der Beschattung beendet sie immer",
+       "hold_closed": "Geschlossen halten (für Profile wie Kino): die Jalousie fährt auf hold_pos, die Lamellen auf hold_tilt, und bleibt dort, egal ob Sonne, Tag oder Nacht; die Beschattungslogik ist umgangen. Wie der manuelle Privatsphäre-Halt: nur der Windwächter gewinnt (Zucken, Verzögerung), eine steigende Flanke an auto oder das Ende des Profils gibt frei",
+       "hold_pos": "Position bei hold_closed (%, 0 = zu)",
+       "hold_tilt": "Lamellen bei hold_closed (%, 0 = zu)",
        "elev_night": "Nacht unterhalb einer Sonnenhöhe von (°): nachts fährt das Ende einer Handbedienung, von close oder der Privatsphäre die Jalousie nie hoch, sie bleibt unten bis auto bei Tag oder bis alle weg sind; 0 = Sonnenuntergang, −6 = bürgerliche Dämmerung"
       }
      }

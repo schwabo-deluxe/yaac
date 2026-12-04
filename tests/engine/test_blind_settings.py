@@ -50,6 +50,9 @@ OLD_DEFAULTS: dict[str, Any] = {
     "auto_on_end": False,  # added after BLIND_CFG (at the end: the old keys keep their order)
     "keep_hand_on_shade_end": True,
     "elev_night": 0.0,
+    "hold_closed": False,  # (profiles, added after the old block)
+    "hold_pos": 0.0,
+    "hold_tilt": 0.0,
 }  # fmt: skip
 
 #: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)
@@ -199,8 +202,9 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "DEFAULTS"
     )
     # keep_hand_on_shade_end: only the BLINDS block knows it (the PY template is the old reference)
+    only_blinds = {"keep_hand_on_shade_end", "hold_closed", "hold_pos", "hold_tilt"}
     assert ast.literal_eval(node.value) == {
-        k: v for k, v in DEFAULTS.items() if k != "keep_hand_on_shade_end"
+        k: v for k, v in DEFAULTS.items() if k not in only_blinds
     }
     assert blocks["cfg"]["type"] == "CFG" and blocks["cfg"]["params"] == {"kind": "blind"}
     ports = blocks["blind"]["params"]["ports"]

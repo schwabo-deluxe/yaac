@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   addBlind,
+  addProfile,
+  addSetting,
+  changeSetting,
+  moveProfile,
+  parseSettingText,
+  profileProblems,
+  profileRows,
+  profilesValue,
+  settingProblem,
   addText,
   badNames,
   blindProblems,
@@ -164,5 +173,55 @@ describe("why texts in the online view", () => {
     const long = whyLine({ name: "a", why: "y".repeat(200) }, false);
     expect(long).toHaveLength(WHY_CHARS);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("profiles", () => {
+  const schema = {
+    groups: [],
+    presets: {},
+    texts: {},
+    fields: {
+      t_max_min: { default: 25, min: -50, max: 60 },
+      hold_closed: { default: false },
+      tilt_track: { default: true },
+      az_from: { default: null, min: 0, max: 360 },
+    },
+  } as never;
+
+  it("reads and writes the list", () => {
+    const text = JSON.stringify([{ name: "cinema", max_h: 4, set: { hold_closed: true } }]);
+    const r = profileRows(text);
+    expect(r.ok && r.rows).toEqual([{ name: "cinema", max_h: 4, set: { hold_closed: true } }]);
+    expect(profileRows("[1]").ok).toBe(false);
+    expect(profilesValue(r.ok ? r.rows : [])).toEqual(JSON.parse(text));
+  });
+
+  it("checks names, hours and settings against the schema", () => {
+    const row = (p: object) => ({ name: "a", max_h: 0, set: {}, ...p });
+    expect(profileProblems([row({})], schema)).toEqual([]);
+    expect(profileProblems([row({}), row({})], schema)).toHaveLength(1);
+    expect(profileProblems([row({ name: "" })], schema)).toHaveLength(1);
+    expect(profileProblems([row({ max_h: -1 })], schema)).toHaveLength(1);
+    expect(profileProblems([row({ set: { nope: 1 } })], schema)).toHaveLength(1);
+    expect(profileProblems([row({ set: { t_max_min: 99 } })], schema)).toHaveLength(1);
+    expect(profileProblems([row({ set: { hold_closed: 1 } })], schema)).toHaveLength(1);
+    expect(settingProblem(schema, "az_from", null)).toBeUndefined();
+    expect(settingProblem(undefined, "x", 1)).toBeUndefined();
+  });
+
+  it("adds, moves and edits rows and settings", () => {
+    let rows = addProfile(addProfile([]));
+    expect(rows.map((r) => r.name)).toEqual(["profile1", "profile2"]);
+    rows = moveProfile(rows, 1, -1);
+    expect(rows[0].name).toBe("profile2");
+    let row = addSetting(rows[0], schema);
+    expect(row.set).toEqual({ t_max_min: 25 });
+    row = changeSetting(row, "t_max_min", { key: "hold_closed", value: true });
+    expect(row.set).toEqual({ hold_closed: true });
+    expect(changeSetting(row, "hold_closed", { key: "hold_closed" })).toEqual(row);
+    expect(parseSettingText(schema, "t_max_min", "12.5")).toEqual({ ok: true, value: 12.5 });
+    expect(parseSettingText(schema, "t_max_min", "x").ok).toBe(false);
+    expect(parseSettingText(schema, "hold_closed", "true")).toEqual({ ok: true, value: true });
   });
 });

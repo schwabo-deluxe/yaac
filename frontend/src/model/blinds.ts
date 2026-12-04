@@ -6,7 +6,7 @@
 
 import { t } from "../i18n";
 import { parseData } from "./data-text";
-import type { Value } from "./types";
+import type { CfgSchema, Value } from "./types";
 
 export const BLINDS = "BLINDS";
 export const MAX_BLINDS = 8;
@@ -127,6 +127,141 @@ export function windowNumber(text: string): number {
   return /^\d+$/.test(s) ? Number(s) : NaN;
 }
 
+// --- profiles --------------------------------------------------------------------------------
+
+/** Same limits as the engine (blocks/blind.py MAX_PROFILES, MAX_PROFILE_H). */
+export const MAX_PROFILES = 8;
+export const MAX_PROFILE_H = 720;
+
+export interface ProfileRow {
+  name: string;
+  /** Hours until a manual profile falls back, 0 = unlimited. */
+  max_h: number;
+  /** Overrides of blind settings (kind blind). */
+  set: Record<string, Value>;
+}
+
+/** Rows of the stored/typed `profiles` value; unparsable or not a list = not ok. */
+export function profileRows(text: string): Rows<ProfileRow> {
+  const s = text.trim();
+  if (!s) return { ok: true, rows: [] };
+  const p = parseData(s);
+  if (!p.ok || !Array.isArray(p.value)) return { ok: false };
+  const rows: ProfileRow[] = [];
+  for (const raw of p.value as Value[]) {
+    if (!isObj(raw)) return { ok: false };
+    rows.push({
+      name: typeof raw.name === "string" ? raw.name : "",
+      max_h: typeof raw.max_h === "number" ? raw.max_h : 0,
+      set: isObj(raw.set) ? raw.set : {},
+    });
+  }
+  return { ok: true, rows };
+}
+
+export function profilesValue(rows: ProfileRow[]): Value {
+  return rows.map((r) => ({ name: r.name, max_h: r.max_h, set: r.set }));
+}
+
+/** Problem of value `v` for the setting `key` of the schema (undefined = fine); like cfg_schemas.check. */
+export function settingProblem(schema: CfgSchema | undefined, key: string, v: Value): string | undefined {
+  const f = schema?.fields[key];
+  if (!schema) return undefined;
+  if (!f) return t("{key} is not a setting of the blinds.", { key });
+  if (typeof f.default === "boolean") return typeof v === "boolean" ? undefined : t("{key}: true or false", { key });
+  if (f.options?.length) return typeof v === "string" && f.options.includes(v) ? undefined : t("{key}: one of {list}", { key, list: f.options.join(", ") });
+  if (typeof f.default === "string") return typeof v === "string" ? undefined : t("{key}: a text", { key });
+  if (v === null && f.default === null) return undefined;
+  const lo = f.min ?? -Infinity;
+  const hi = f.max ?? Infinity;
+  if (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi) return undefined;
+  return t("{key}: a number from {lo} to {hi}", { key, lo: f.min ?? "-∞", hi: f.max ?? "∞" });
+}
+
+/** Problems of the profile rows, in the words of the dialog (empty = fine). */
+export function profileProblems(rows: ProfileRow[], schema?: CfgSchema): string[] {
+  const out: string[] = [];
+  if (rows.length > MAX_PROFILES) out.push(t("At most {n} profiles.", { n: MAX_PROFILES }));
+  const seen = new Set<string>();
+  rows.forEach((r, i) => {
+    const n = i + 1;
+    if (!r.name.trim() || r.name.length > 30) out.push(t("Profile {n}: a name of 1 to 30 characters.", { n }));
+    else if (seen.has(r.name)) out.push(t("Profile {n}: the name {name} is used twice.", { n, name: r.name }));
+    else seen.add(r.name);
+    if (!Number.isFinite(r.max_h) || r.max_h < 0 || r.max_h > MAX_PROFILE_H)
+      out.push(t("Profile {n}: max_h from 0 to {max} hours (0 = unlimited).", { n, max: MAX_PROFILE_H }));
+    for (const [k, v] of Object.entries(r.set)) {
+      const p = settingProblem(schema, k, v);
+      if (p) out.push(t("Profile {n}: {problem}", { n, problem: p }));
+    }
+  });
+  return out;
+}
+
+/** A new profile with a free name (`profile1`, ...); nothing at the limit. */
+export function addProfile(rows: ProfileRow[]): ProfileRow[] {
+  if (rows.length >= MAX_PROFILES) return rows;
+  const names = new Set(rows.map((r) => r.name));
+  let name = "profile1";
+  for (let i = 2; names.has(name); i++) name = `profile${i}`;
+  return [...rows, { name, max_h: 0, set: {} }];
+}
+
+export function removeProfile(rows: ProfileRow[], i: number): ProfileRow[] {
+  return rows.filter((_, j) => j !== i);
+}
+
+/** Moves row ``i`` by ``d`` (-1 up, 1 down); the index of a profile is its position (1..n). */
+export function moveProfile(rows: ProfileRow[], i: number, d: -1 | 1): ProfileRow[] {
+  const j = i + d;
+  if (i < 0 || i >= rows.length || j < 0 || j >= rows.length) return rows;
+  const out = [...rows];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+export function setProfile(rows: ProfileRow[], i: number, patch: Partial<ProfileRow>): ProfileRow[] {
+  return rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
+}
+
+/** Adds the first setting of the schema that the profile does not set yet (with its default; a number field without a default gets 0). */
+export function addSetting(row: ProfileRow, schema?: CfgSchema): ProfileRow {
+  const keys = Object.keys(schema?.fields ?? {});
+  const key = keys.find((k) => !(k in row.set)) ?? "";
+  if (!key) return row;
+  const d = schema?.fields[key]?.default;
+  return { ...row, set: { ...row.set, [key]: d === null || d === undefined ? 0 : d } };
+}
+
+export function removeSetting(row: ProfileRow, key: string): ProfileRow {
+  const set = { ...row.set };
+  delete set[key];
+  return { ...row, set };
+}
+
+/** Renames a setting key (position kept) and/or sets its value; a key already used leaves the row unchanged. */
+export function changeSetting(row: ProfileRow, key: string, patch: { key?: string; value?: Value }): ProfileRow {
+  const next = patch.key ?? key;
+  if (next !== key && next in row.set) return row;
+  const set: Record<string, Value> = {};
+  for (const [k, v] of Object.entries(row.set)) {
+    if (k === key) set[next] = patch.value !== undefined ? patch.value : v;
+    else set[k] = v;
+  }
+  return { ...row, set };
+}
+
+/** Value typed into a setting cell: a number or true/false/null; text only for text fields. */
+export function parseSettingText(schema: CfgSchema | undefined, key: string, text: string): { ok: true; value: Value } | { ok: false } {
+  const f = schema?.fields[key];
+  const s = text.trim();
+  if (f?.options?.length || typeof f?.default === "string") return { ok: true, value: text };
+  if (s === "true" || s === "false") return { ok: true, value: s === "true" };
+  if (s === "null" || s === "") return { ok: true, value: null };
+  const n = Number(s);
+  return Number.isFinite(n) ? { ok: true, value: n } : { ok: false };
+}
+
 // --- own texts -------------------------------------------------------------------------------
 
 /** Keys of `texts` (blocks/blind_texts.py). */
@@ -144,6 +279,8 @@ export const TEXT_KEYS = [
   "why_privacy",
   "why_privacy_eve",
   "why_privacy_hand",
+  "why_hold_closed",
+  "why_profile",
   "why_windy_hold",
   "why_tilted",
   "why_closed",

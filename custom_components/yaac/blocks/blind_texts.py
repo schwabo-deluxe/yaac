@@ -4,7 +4,8 @@ Must not import homeassistant.
 ``{name}`` placeholders are filled by the block: ``{gust}`` km/h, ``{limit}``, ``{min}``,
 ``{tilt}`` %, ``{elev}``, ``{elev_min}``, ``{az}``, ``{az_from}``, ``{az_to}``, ``{sun}``,
 ``{sun_min}``, ``{t_max}``, ``{t_max_min}``, ``{t_room}``, ``{t_room_min}``, ``{lit}``,
-``{sunlit_min}``. The ``texts`` param of the block overrides single keys."""
+``{sunlit_min}``, ``{profile}`` (name of the active profile), ``{why}``. The ``texts``
+param of the block overrides single keys."""
 
 from __future__ import annotations
 
@@ -25,6 +26,11 @@ TEXTS: dict[str, dict[str, str]] = {
             "Privacy hold (switch): down, slats closed, only auto ends it "
             "(not the shading, away or a manual move)"
         ),
+        "why_hold_closed": (
+            "Held closed by the active profile (setting hold_closed): down, slats closed, "
+            "no shading, the wind guard still wins"
+        ),
+        "why_profile": "[{profile}] {why}",
         "why_windy_hold": (
             "Wind guard during the privacy hold: gusts {gust} km/h, warning twitches, "
             "up in {min} min (unless the wind stops)"
@@ -81,6 +87,11 @@ TEXTS: dict[str, dict[str, str]] = {
             "Privatsphäre-Halt (Taster): unten, Lamellen zu, nur Automatik beendet ihn "
             "(nicht Beschattung, Abwesenheit oder Handfahrt)"
         ),
+        "why_hold_closed": (
+            "Vom aktiven Profil geschlossen gehalten (Einstellung hold_closed): unten, Lamellen "
+            "zu, keine Beschattung, der Windwächter gewinnt weiterhin"
+        ),
+        "why_profile": "[{profile}] {why}",
         "why_windy_hold": (
             "Windwächter bei Privatsphäre-Halt: Böen {gust} km/h, Warn-Zucken, "
             "hoch in {min} min (außer der Wind lässt nach)"

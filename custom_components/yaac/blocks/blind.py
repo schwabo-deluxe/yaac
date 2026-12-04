@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 
 from ..engine.calendar import wall
 from ..engine.types import PortType, Value, coerce
+from . import cfg_schemas
 from .base import Block, Inputs, Outputs, register
 from .blind_core import DEFAULTS, blind_step, num, resolve_settings
 from .blind_texts import LANGS, texts_for
@@ -43,6 +44,12 @@ NOW_OVERRIDE: dict[str, Any] = {
 #: a position above this counts as open (the group status ``open``)
 OPEN_ABOVE = 5.0
 
+#: at most this many profiles (index 1..n; 0 = the base settings)
+MAX_PROFILES = 8
+#: longest timed profile (hours)
+MAX_PROFILE_H = 720.0
+_PROFILE_KEYS = ("name", "max_h", "set")
+
 DEFAULT_BLINDS: list[dict[str, Any]] = [{"name": "blind", "window": 1, "door": False}]
 
 
@@ -55,6 +62,44 @@ def _settings_problems(where: str, raw: Any) -> list[str]:
             out.append(f"{where}: {k!r} is not a setting of kind blind")
         elif not (num(v) or isinstance(v, bool) or (v is None and DEFAULTS[k] is None)):
             out.append(f"{where}.{k}: a number or true/false")
+    return out
+
+
+def profile_problems(profiles: Any) -> list[str]:
+    """Problems of the ``profiles`` param (empty = fine): a list of ``{name, max_h, set}``; ``set``
+    holds settings of kind blind, keys and values are checked against the schema."""
+    if not isinstance(profiles, list):
+        return ["profiles: a list of {name, max_h, set}"]
+    if len(profiles) > MAX_PROFILES:
+        return [f"profiles: at most {MAX_PROFILES}"]
+    schema = cfg_schemas.SCHEMAS["blind"]
+    out: list[str] = []
+    names: list[str] = []
+    for i, p in enumerate(profiles, 1):
+        w = f"profiles[{i}]"
+        if not isinstance(p, dict):
+            out.append(f"{w}: must be a dict")
+            continue
+        out += [f"{w}.{k}: unknown key (name, max_h, set)" for k in p if k not in _PROFILE_KEYS]
+        name = p.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 30:
+            out.append(f"{w}.name: a text of 1 to 30 characters")
+        elif name in names:
+            out.append(f"{w}.name: {name!r} twice")
+        else:
+            names.append(name)
+        h = p.get("max_h", 0)
+        if not num(h) or not 0 <= h <= MAX_PROFILE_H:
+            out.append(f"{w}.max_h: hours from 0 to {MAX_PROFILE_H:g} (0 = unlimited)")
+        st = p.get("set", {})
+        if not isinstance(st, dict):
+            out.append(f"{w}.set: a dict of settings")
+            continue
+        for k, v in st.items():
+            if k not in schema.fields:
+                out.append(f"{w}.set: {k!r} is not a setting of kind blind")
+            elif msg := cfg_schemas.check(schema, k, v):
+                out.append(f"{w}.set.{msg}")
     return out
 
 
@@ -107,6 +152,9 @@ class Blinds(Block):
         "slats": B,
         "privacy": B,
         "tilt_ofs": PortType.REAL,
+        "profile": PortType.REAL,
+        "profile_set": PortType.REAL,
+        "profile_off": B,
     }
     outputs: ClassVar[dict[str, PortType]] = {
         "status": D,
@@ -116,6 +164,8 @@ class Blinds(Block):
         "wind": B,
         "hand": B,
         "why": TX,
+        "profile": PortType.REAL,
+        "profile_end": B,
     }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {
         "in": ("env", "facade", "cfg"),
@@ -124,6 +174,7 @@ class Blinds(Block):
     cfg_inputs: ClassVar[dict[str, str]] = {"cfg": "blind"}
     params: ClassVar[dict[str, Any]] = {
         "blinds": DEFAULT_BLINDS,
+        "profiles": [],
         "lang": "en",
         "title": "",
         "texts": {},
@@ -134,6 +185,7 @@ class Blinds(Block):
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "blinds": {"kind": "json"},
+        "profiles": {"kind": "json"},
         "lang": {"options": list(LANGS), "desc": "language of the push and reason texts"},
         "title": {"desc": "title of the push messages, empty = the default"},
         "texts": {"kind": "json"},
@@ -155,12 +207,21 @@ class Blinds(Block):
         self.prev_hand = False
         self.prev_auto = False
         self.prev_now = False
+        #: profiles: the manual override (index, since when), the last profile_set and the
+        #: active profile seen, the last profile_off
+        self.ov: int | None = None
+        self.ov_since = 0.0
+        self.prev_set: int | None = None
+        self.prev_active: int | None = None
+        self.prev_off = False
+        self.profile_end = False
         #: the last outputs (kept while the sun position is missing)
         self._out: Outputs = dict.fromkeys(self.outputs)
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
         out = blind_problems(params.get("blinds", DEFAULT_BLINDS))
+        out += profile_problems(params.get("profiles", []))
         if params.get("lang", "en") not in LANGS:
             out.append(f"lang: one of {', '.join(LANGS)}")
         if not isinstance(params.get("title", ""), str):
@@ -190,6 +251,13 @@ class Blinds(Block):
             "dark_since": self.dark_since,
             "prev": [self.prev_shade, self.prev_hand, self.prev_auto],
             "prev_now": self.prev_now,
+            "profile": [
+                self.ov,
+                self.ov_since,
+                self.prev_set,
+                self.prev_active,
+                self.prev_off,
+            ],
         }
 
     def set_state(self, state: Any) -> None:
@@ -202,6 +270,14 @@ class Blinds(Block):
         ds = state.get("dark_since")
         self.dark_since = float(ds) if num(ds) else None
         self.prev_now = state.get("prev_now") is True
+        pr = state.get("profile")
+        if isinstance(pr, list) and len(pr) == 5:
+            ov, since, pset, pact, poff = pr
+            self.ov = int(ov) if num(ov) else None
+            self.ov_since = float(since) if num(since) else 0.0
+            self.prev_set = int(pset) if num(pset) else None
+            self.prev_active = int(pact) if num(pact) else None
+            self.prev_off = poff is True
         prev = state.get("prev")
         if isinstance(prev, list) and len(prev) == 3:
             self.prev_shade, self.prev_hand, self.prev_auto = (p is True for p in prev)
@@ -212,6 +288,42 @@ class Blinds(Block):
         if not isinstance(blinds, list) or blind_problems(blinds):
             return [dict(b) for b in DEFAULT_BLINDS]
         return [dict(b) for b in blinds]
+
+    def _profiles(self) -> list[dict[str, Any]]:
+        profiles = self.p.get("profiles")
+        if not isinstance(profiles, list) or profile_problems(profiles):
+            return []
+        return [dict(p) for p in profiles]
+
+    def _profile_step(self, inp: Inputs, auto: Any, now: float, wakes: list[float]) -> int:
+        """The active profile (0 = base): the automatic choice (input ``profile``) unless a manual
+        override (input ``profile_set`` >= 0, a change of the value starts it) is on; the override
+        ends with a rising edge at ``auto`` or ``profile_off``, after the ``max_h`` of its profile,
+        or when ``profile_set`` goes negative / unwired. An end by edge or time pulses
+        ``profile_end`` (one execution)."""
+        profs = self._profiles()
+        raw = inp.get("profile")
+        choice = int(round(raw)) if num(raw) and 0 <= round(raw) <= len(profs) else 0
+        ps = inp.get("profile_set")
+        want = int(round(ps)) if num(ps) and 0 <= round(ps) <= len(profs) else None
+        if want is None:
+            self.ov = None
+            self.prev_set = int(round(ps)) if num(ps) and ps >= 0 else None  # invalid index
+        elif want != self.prev_set:
+            self.ov, self.ov_since, self.prev_set = want, now, want
+        off = inp.get("profile_off") is True
+        edge = (auto is True and not self.prev_auto) or (off and not self.prev_off)
+        self.prev_off = off
+        self.profile_end = False
+        if self.ov is not None:
+            h = profs[self.ov - 1].get("max_h", 0) if self.ov >= 1 else 0
+            timed_out = num(h) and h > 0 and now - self.ov_since >= h * 3600 - 1e-6
+            if edge or timed_out:
+                self.ov, self.profile_end = None, True
+                wakes.append(1.0)  # the pulse is gone at the next execution
+            elif num(h) and h > 0:
+                wakes.append(self.ov_since + h * 3600 - now)
+        return self.ov if self.ov is not None else choice
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         now = wall(self.clock)
@@ -254,6 +366,13 @@ class Blinds(Block):
         now_edge = inp.get("now") is True and not self.prev_now and not reset
         self.prev_now = inp.get("now") is True
 
+        active = self._profile_step(inp, auto, now, wakes)
+        profs = self._profiles()
+        pname = str(profs[active - 1]["name"]) if active >= 1 else ""
+        pset = profs[active - 1].get("set") if active >= 1 else None
+        profile_edge = self.prev_active is not None and active != self.prev_active
+        self.prev_active = active
+
         cfg = inp.get("cfg")
         close, slats, hold = inp.get("close"), inp.get("slats"), inp.get("privacy")
         raw_ofs = inp.get("tilt_ofs")
@@ -264,7 +383,9 @@ class Blinds(Block):
         for spec in specs:
             name = str(spec["name"])
             s = self.states.setdefault(name, {})
-            c = resolve_settings(cfg, spec.get("override"), NOW_OVERRIDE if self.latch else None)
+            c = resolve_settings(
+                cfg, spec.get("override"), pset, NOW_OVERRIDE if self.latch else None
+            )
             c["privacy_wind_delay_min"] = self.p.get("privacy_wind_delay_min", 10.0)
             c["privacy_wind_now"] = self.p.get("privacy_wind_now", 0.0)
             e = dict(env)
@@ -290,8 +411,15 @@ class Blinds(Block):
 
             out = blind_step(
                 s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
-                woken.append, log, hold, now_edge, tilt_ofs,
+                woken.append, log, hold, now_edge, tilt_ofs, profile_edge,
             )  # fmt: skip
+            if active >= 1:
+                out = {
+                    **out,
+                    "why": tx["why_profile"]
+                    .replace("{profile}", pname)
+                    .replace("{why}", out["why"]),
+                }
             wakes += woken
             results.append((name, out, pos_now))
             for key in (
@@ -332,6 +460,10 @@ class Blinds(Block):
             open=any(p is not None and p > OPEN_ABOVE for _, _, p in results),
             dark=dark is not False,
             now=self.latch,
+            profile=active,
+            profile_name=pname,
+            profile_manual=self.ov is not None,
+            profile_end=self.profile_end,
         )
         push: dict[str, Any] = next((o["push"] for o in outs if o["push"]), {})
         whys = [(n, o["why"]) for n, o, _ in results]
@@ -352,5 +484,7 @@ class Blinds(Block):
             "wind": wind,
             "hand": hand,
             "why": why,
+            "profile": float(active),
+            "profile_end": self.profile_end,
         }
         return dict(self._out)

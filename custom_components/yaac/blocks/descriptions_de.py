@@ -1205,7 +1205,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken "
         "einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, "
         "zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in "
-        "down), move_<name>, ask_auto_<name> / ask_auto.",
+        "down), move_<name>, ask_auto_<name> / ask_auto. "
+        "Profile: `profiles` listet benannte Sätze von Überschreibungen der Jalousie-Einstellungen "
+        "(`set`, jeder Schlüssel der Art blind, gegen seine Grenzen geprüft; unbekannte Schlüssel "
+        "sind Fehler) mit `max_h`. Aktives Profil = das manuelle (`profile_set` >= 0, eine "
+        "Änderung des Werts startet es) sonst die automatische Wahl (`profile`; 0 = "
+        "Grundeinstellungen, 1..n = Listenreihenfolge). Schichten: Standard < `cfg` < eigene "
+        "Einstellungen der Jalousie < Profil < jetzt beschatten. Ein Wechsel des aktiven Profils "
+        "wirkt sofort (Schaltpunkte ohne Verzögerung, Ziele werden neu gesendet). Das manuelle "
+        "Profil endet mit einer steigenden Flanke an `auto` oder `profile_off` (z. B. Fernseher "
+        "aus) oder nach `max_h` Stunden; dann pulst `profile_end` und `status` `profile_end` "
+        "ist wahr, damit der Plan die Auswahl zurücksetzen kann. `status` hat außerdem profile "
+        "(aktiver Index), profile_name, profile_manual; `why` bekommt den Profilnamen "
+        "vorangestellt. Die Einstellung `hold_closed` (+ hold_pos, hold_tilt) hält die "
+        "Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino): der "
+        "manuelle Privatsphäre-Halt, vom Profil gesteuert; der Windwächter gewinnt weiterhin "
+        "mit Verzögerung und Warn-Zucken.",
         "ports": {
             "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
@@ -1217,6 +1232,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
             "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
+            "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; set = Überschreibungen von Jalousie-Einstellungen, max_h = Stunden, bis ein manuelles Profil zurückfällt (0 = unbegrenzt); Index 1..n = Listenreihenfolge, 0 = die Grundeinstellungen",
+            "profile": "Eingang: automatische Profilwahl (Index, 0 = Grundeinstellungen, z. B. 1 = abwesend); ungültig = 0. Ausgang: das aktive Profil (Index)",
+            "profile_set": "Manuelles Profil (z. B. Kino): ein geänderter Wert >= 0 startet es, es hält bis zu einer steigenden Flanke an auto oder profile_off oder bis max_h; negativ oder unverdrahtet = keins. Diese Auswahl zurücksetzen, wenn profile_end pulst",
+            "profile_off": "Eine steigende Flanke beendet das manuelle Profil wie auto, ohne die übrigen Wirkungen von auto (z. B. Fernseher aus)",
             "lang": "Sprache der Push- und Begründungstexte",
             "title": "Titel der Push-Nachrichten (leer = Blinds / Jalousien)",
             "texts": "Eigene Texte: Schlüssel privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
@@ -1230,6 +1249,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "wind": "Windwächter bei einer Jalousie aktiv",
             "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet)",
             "why": "Warum die Jalousien tun, was sie tun (Diagnose)",
+            "profile_end": "Puls für eine Auswertung, wenn das manuelle Profil durch eine Flanke oder max_h endete (die Auswahl an profile_set zurücksetzen)",
         },
     },
     # -- compare --------------------------------------------------------------
@@ -1696,6 +1716,9 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
             "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
             "keep_hand_on_shade_end": "Das Ende der Beschattung beendet eine Handbedienung nicht (sie bleibt bis zur Freigabe, Präsenz-Timeout oder auto); aus = das Ende der Beschattung beendet sie und die Jalousie fährt auf das Ziel der Automatik. Der Beginn der Beschattung beendet sie immer",
+            "hold_closed": "Geschlossen halten (für Profile wie Kino): die Jalousie fährt auf hold_pos, die Lamellen auf hold_tilt, und bleibt dort, egal ob Sonne, Tag oder Nacht; die Beschattungslogik ist umgangen. Wie der manuelle Privatsphäre-Halt: nur der Windwächter gewinnt (Zucken, Verzögerung), eine steigende Flanke an auto oder das Ende des Profils gibt frei",
+            "hold_pos": "Position bei hold_closed (%, 0 = zu)",
+            "hold_tilt": "Lamellen bei hold_closed (%, 0 = zu)",
             "elev_night": "Nacht unterhalb einer Sonnenhöhe von (°): nachts fährt das Ende einer Handbedienung, von close oder der Privatsphäre die Jalousie nie hoch, sie bleibt unten bis auto bei Tag oder bis alle weg sind; 0 = Sonnenuntergang, −6 = bürgerliche Dämmerung",
         },
     },

@@ -10,6 +10,20 @@ import { css, html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import {
   addBlind,
+  addProfile,
+  addSetting,
+  changeSetting,
+  moveProfile,
+  parseSettingText,
+  profileProblems,
+  profileRows,
+  profilesValue,
+  removeProfile,
+  removeSetting,
+  setProfile,
+  settingProblem,
+  MAX_PROFILES,
+  type ProfileRow,
   addText,
   badNames,
   blindProblems,
@@ -30,13 +44,17 @@ import {
   type BlindRow,
   type TextRow,
 } from "../model/blinds";
-import type { Value } from "../model/types";
+import type { CfgSchema, Value } from "../model/types";
 
 export class YaacBlindsEditor extends LitElement {
   /** Text of the `blinds` param (JSON or YAML list). */
   @property() blinds = "";
   /** Text of the `texts` param. */
   @property() texts = "";
+  /** Text of the `profiles` param. */
+  @property() profiles = "";
+  /** Schema of the blind settings (field picker and checks of the profile settings). */
+  @property({ attribute: false }) schema: CfgSchema | undefined;
   /** Default of `blinds` (shown while the text is empty). */
   @property({ attribute: false }) fallback: Value | undefined;
   /** Texts of override cells that do not parse yet, by row. */
@@ -58,6 +76,9 @@ export class YaacBlindsEditor extends LitElement {
     .err { font-size: 12px; color: var(--yaac-error); margin-top: 4px; }
     h4 { margin: 14px 0 6px; font-size: 13px; }
     .trow { display: grid; grid-template-columns: minmax(8em, 12em) 1fr 28px; gap: 4px; align-items: center; margin-bottom: 4px; }
+    .prof { border: 1px solid var(--yaac-border); border-radius: 8px; padding: 6px; margin-bottom: 6px; }
+    .phead { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em auto; gap: 4px; align-items: center; margin-bottom: 4px; }
+    .srow { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(6em, 1fr) 28px; gap: 4px; align-items: center; margin: 0 0 3px 1.4em; }
     .none { padding: 6px 0; color: var(--yaac-muted); font-size: 12px; }
   `;
 
@@ -69,7 +90,7 @@ export class YaacBlindsEditor extends LitElement {
     return d.ok ? d.rows : [];
   }
 
-  private emit(key: "blinds" | "texts", value: Value): void {
+  private emit(key: "blinds" | "texts" | "profiles", value: Value): void {
     this.dispatchEvent(new CustomEvent("change", { detail: { key, value: JSON.stringify(value) }, bubbles: true, composed: true }));
   }
 
@@ -130,6 +151,68 @@ export class YaacBlindsEditor extends LitElement {
         <span>${rows.length} / ${MAX_BLINDS}</span></div>`;
   }
 
+  private putProfiles(rows: ProfileRow[]): void {
+    this.emit("profiles", profilesValue(rows));
+  }
+
+  private renderSetting(rows: ProfileRow[], pi: number, key: string) {
+    const row = rows[pi];
+    const v = row.set[key];
+    const f = this.schema?.fields[key];
+    const bad = settingProblem(this.schema, key, v) !== undefined;
+    const apply = (patch: { key?: string; value?: Value }) => this.putProfiles(setProfile(rows, pi, { set: changeSetting(row, key, patch).set }));
+    const value =
+      typeof f?.default === "boolean"
+        ? html`<input type="checkbox" .checked=${v === true} aria-label=${t("Value")} @change=${(e: Event) => apply({ value: (e.target as HTMLInputElement).checked })} />`
+        : f?.options?.length
+          ? html`<select class=${bad ? "bad" : ""} aria-label=${t("Value")} @change=${(e: Event) => apply({ value: (e.target as HTMLSelectElement).value })}>
+              ${f.options.map((o) => html`<option value=${o} ?selected=${o === v}>${o}</option>`)}
+            </select>`
+          : html`<input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad ? "bad" : ""} .value=${v === null ? "" : String(v)} aria-label=${t("Value")}
+              title=${f?.unit ?? ""}
+              @change=${(e: Event) => {
+                const r = parseSettingText(this.schema, key, (e.target as HTMLInputElement).value);
+                if (r.ok) apply({ value: r.value });
+              }} />`;
+    return html`<div class="srow">
+      <input type="text" list="yaac-blind-setting-keys" autocomplete="off" data-1p-ignore data-lpignore="true" class=${f || !this.schema ? "" : "bad"} .value=${key} aria-label=${t("Setting")}
+        @change=${(e: Event) => apply({ key: (e.target as HTMLInputElement).value.trim() })} />
+      ${value}
+      <button type="button" title=${t("Delete row")} @click=${() => this.putProfiles(setProfile(rows, pi, removeSetting(row, key)))}>✕</button>
+    </div>`;
+  }
+
+  private renderProfiles() {
+    const r = profileRows(this.profiles);
+    if (!r.ok) return html`<div class="err">${t("The profiles are not a valid list; fix them in the field below.")}</div>`;
+    const rows = r.rows;
+    const problems = profileProblems(rows, this.schema);
+    return html`${rows.length ? nothing : html`<div class="none">${t("No profiles: only the base settings apply.")}</div>`}
+      ${rows.map(
+        (row, i) => html`<div class="prof">
+          <div class="phead">
+            <span class="n" title=${t("Profile index (input profile)")}>${i + 1}</span>
+            <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" .value=${row.name} aria-label=${t("Name")}
+              @change=${(e: Event) => this.putProfiles(setProfile(rows, i, { name: (e.target as HTMLInputElement).value.trim() }))} />
+            <input type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" .value=${String(row.max_h)} aria-label=${t("Max. hours")}
+              title=${t("Hours until a manual profile falls back to the automatic one, 0 = unlimited")}
+              @change=${(e: Event) => this.putProfiles(setProfile(rows, i, { max_h: Number((e.target as HTMLInputElement).value.trim() || "0") }))} />
+            <span class="acts">
+              <button type="button" title=${t("Move up")} ?disabled=${i === 0} @click=${() => this.putProfiles(moveProfile(rows, i, -1))}>↑</button>
+              <button type="button" title=${t("Move down")} ?disabled=${i === rows.length - 1} @click=${() => this.putProfiles(moveProfile(rows, i, 1))}>↓</button>
+              <button type="button" title=${t("Delete row")} @click=${() => this.putProfiles(removeProfile(rows, i))}>✕</button>
+            </span>
+          </div>
+          ${Object.keys(row.set).map((k) => this.renderSetting(rows, i, k))}
+          <div class="tools"><button type="button" @click=${() => this.putProfiles(setProfile(rows, i, addSetting(row, this.schema)))}>+ ${t("Setting")}</button></div>
+        </div>`,
+      )}
+      <datalist id="yaac-blind-setting-keys">${Object.keys(this.schema?.fields ?? {}).map((k) => html`<option value=${k}></option>`)}</datalist>
+      ${problems.map((p) => html`<div class="err">${p}</div>`)}
+      <div class="tools"><button type="button" ?disabled=${rows.length >= MAX_PROFILES} @click=${() => this.putProfiles(addProfile(rows))}>+ ${t("Profile")}</button>
+        <span>${rows.length} / ${MAX_PROFILES}</span></div>`;
+  }
+
   private renderTexts() {
     const r = textRows(this.texts);
     if (!r.ok) return html`<div class="none">${t("The texts are not valid; fix them in the field below.")}</div>`;
@@ -153,6 +236,7 @@ export class YaacBlindsEditor extends LitElement {
   render() {
     const rows = this.rows();
     return html`${rows ? this.renderBlinds(rows) : html`<div class="err">${t("The blinds are not a valid list; fix them in the field below.")}</div>`}
+      <h4>${t("Profiles")}</h4>${this.renderProfiles()}
       <h4>${t("Own texts")}</h4>${this.renderTexts()}`;
   }
 }
