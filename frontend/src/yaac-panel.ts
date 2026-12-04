@@ -1927,6 +1927,7 @@ export class YaacPanel extends LitElement {
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
+      ?typeSheet=${!!this.typeEdit && !this.live}
       @save-type=${() => (this.dialog = { kind: "areaType", frame: b.id })}
       @edit-type=${() => {
         this.closeDialog();

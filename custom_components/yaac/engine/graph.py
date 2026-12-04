@@ -47,6 +47,9 @@ class BlockSpec:
     sheet: str = ""  # sheet (page) id inside the plan, "" = first sheet
     # keep the block's state (timers, latches, ramps ...) across a restart; default on
     retain: bool = True
+    #: block types only: params of this block offered as type parameters, {param: label}
+    #: (``engine/composite.py``); empty everywhere else
+    tparams: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -119,6 +122,7 @@ class Plan:
                         },
                         sheet=str(b.get("sheet") or ""),
                         retain=b.get("retain", True) is not False,
+                        tparams={str(k): str(v or "") for k, v in (b.get("tparams") or {}).items()},
                     )
                     for b in data.get("blocks", [])
                 ],
@@ -226,6 +230,8 @@ def _block_dict(b: BlockSpec) -> dict[str, Any]:
         out["sheet"] = b.sheet
     if not b.retain:
         out["retain"] = False
+    if b.tparams:
+        out["tparams"] = dict(b.tparams)
     return out
 
 

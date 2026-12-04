@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Block type parameters: a type can offer params of its inner blocks (`tparams` on the inner block: `{param: label}`, set in the block's properties inside the type sheet with the checkbox "Type parameter"); an instance overrides them with the instance param `@<inner block>.<param>`, the value in the type is the default. Applied before the plan is validated, so the inner block's own checks report a bad value; an unknown `@` key is a normal "unknown param" error, so removing a type parameter only breaks the plans that set it. Nested types can pass a type parameter on (`@l.@sl.step`). `yaac/types/*` return `params`; export and import carry them with the type and the plan.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added

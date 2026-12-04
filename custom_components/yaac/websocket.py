@@ -323,6 +323,10 @@ def _type_info(mgr: Manager, t: TypeDef) -> dict[str, Any]:
     return {
         **t.to_dict(),
         "ports": {"inputs": ports(iface.inputs), "outputs": ports(iface.outputs)},
+        "params": [
+            {"id": key, "block": tp.block, "param": tp.param, "label": tp.label}
+            for key, tp in iface.params.items()
+        ],
         "used_by": {"plans": plans, "types": types},
     }
 

@@ -30,6 +30,45 @@ export function typePorts(t: BlockTypeData): { inputs: TypePort[]; outputs: Type
   return { inputs: t.inputs.map(port), outputs: t.outputs.map(port) };
 }
 
+/** Prefix of an instance param that overrides a type parameter: ``@<inner block>.<param>``. */
+export const TP_PREFIX = "@";
+
+/** A param of an inner block that the type offers to its instances. */
+export interface TypeParam {
+  /** The instance param (``@block.param``). */
+  id: string;
+  block: string;
+  param: string;
+  label: string;
+}
+
+/** Type parameters of a type, from the marks on its inner blocks (``tparams``), in block order. */
+export function typeParams(t: BlockTypeData): TypeParam[] {
+  return t.blocks.flatMap((b) =>
+    Object.entries(b.tparams ?? {}).map(([param, label]) => ({ id: `${TP_PREFIX}${b.id}.${param}`, block: b.id, param, label: label.trim() || param })),
+  );
+}
+
+type ParamParts = { [K in "params" | "meta" | "port_desc" | "labels"]-?: NonNullable<CatalogEntry[K]> };
+
+/** Params, metadata and labels the type parameters add to the instance entry (value = the type's own). */
+function paramEntries(t: BlockTypeData, catalog?: Map<string, CatalogEntry>): ParamParts {
+  const out: ParamParts = { params: {}, meta: {}, port_desc: {}, labels: {} };
+  const byId = new Map(t.blocks.map((b) => [b.id, b]));
+  for (const p of typeParams(t)) {
+    const b = byId.get(p.block);
+    const inner = b && catalog?.get(b.type);
+    const own = b?.params[p.param];
+    out.params[p.id] = own !== undefined ? own : (inner?.params[p.param] ?? null);
+    out.labels[p.id] = p.label;
+    const meta = inner?.meta[p.param];
+    if (meta) out.meta[p.id] = { ...meta };
+    const desc = inner?.port_desc[p.param];
+    if (desc) out.port_desc[p.id] = desc;
+  }
+  return out;
+}
+
 /**
  * Catalog entry of a block type: ports in order, labelled with the area connection names; the input
  * constant defaults to the constant of the area input inside the type.
@@ -42,7 +81,8 @@ export function typeEntry(t: BlockTypeData, catalog?: Map<string, CatalogEntry>)
     const v = byId.get(p.id)?.params.IN;
     return v === undefined || v === null ? typeDefault(p.type) : v;
   };
-  const labels = Object.fromEntries([...inputs, ...outputs].map((p) => [p.id, p.label]));
+  const tp = paramEntries(t, catalog);
+  const labels = { ...Object.fromEntries([...inputs, ...outputs].map((p) => [p.id, p.label])), ...tp.labels };
   return {
     type: instanceType(t.id),
     category: USER_CATEGORY,
@@ -51,13 +91,13 @@ export function typeEntry(t: BlockTypeData, catalog?: Map<string, CatalogEntry>)
     doc: "",
     title: t.name || t.id,
     desc: t.desc ?? "",
-    port_desc: {},
+    port_desc: tp.port_desc,
     labels,
     inputs: Object.fromEntries(inputs.map((p) => [p.id, p.type])),
     outputs: Object.fromEntries(outputs.map((p) => [p.id, p.type])),
-    params: {},
+    params: tp.params,
     input_defaults: Object.fromEntries(inputs.map((p) => [p.id, inDefault(p)])),
-    meta: {},
+    meta: tp.meta,
     ...(bundles ? { bundles } : {}),
   };
 }
@@ -91,7 +131,7 @@ function typeBundles(
 export function withTypes(catalog: CatalogEntry[], types: BlockTypeData[]): CatalogEntry[] {
   const map = new Map(catalog.map((e) => [e.type, e]));
   // nested types: the entries of the other types first, so a bundle passed through one is seen
-  for (const t of types) map.set(instanceType(t.id), typeEntry(t));
+  for (const t of types) map.set(instanceType(t.id), typeEntry(t, map));
   return [...catalog.filter((e) => !isInstance(e.type)), ...types.map((t) => typeEntry(t, map))];
 }
 

@@ -134,6 +134,8 @@ export interface BlockData {
   sheet?: string;
   /** ``false``: the block's state is not kept across a Home Assistant restart (default: kept). */
   retain?: boolean;
+  /** Block types only: params of this block offered as type parameters (param -> label; empty label = the param name). */
+  tparams?: Record<string, string>;
 }
 
 export interface HandEntry {
@@ -249,6 +251,8 @@ export interface BlockTypeData {
   wires: WireData[];
   /** From the backend: ports in order with label and type, and who uses the type. */
   ports?: { inputs: TypePort[]; outputs: TypePort[] };
+  /** From the backend: the type parameters (``id`` is the instance param ``@block.param``). */
+  params?: { id: string; block: string; param: string; label: string }[];
   used_by?: { plans: string[]; types: string[] };
 }
 

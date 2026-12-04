@@ -492,6 +492,8 @@ export const DE: Record<string, string> = {
   "Switch off at once above [ms]": "Sofort abschalten über [ms]",
   "Time per run [ms]": "Zeit pro Lauf [ms]",
   "Type": "Typ",
+  "Type parameter": "Typparameter",
+  "Label on the block (empty = {name})": "Beschriftung am Block (leer = {name})",
   "What an invalid input value does": "Was ein ungültiger Eingangswert bewirkt",
   "default value": "Standardwert",
   "last valid value": "letzter gültiger Wert",
