@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- Heat pump setting `lock_catchup` (`integrate` / `reset` / `aux_after_lock`) for the planner model: what the first slot after a lock does with the deficit of the lock. Default `integrate` is the behaviour the slot model always had (the compressor catches up within its capacity), so existing plans give the same results; `reset` holds the room temperature reached (no catch-up), `aux_after_lock` lets the electric heater (`force_heater_w`, COP 1) help. Texts EN/DE, `docs/energy-planner.md`.
+
+### Changed
+- Building presets `house_5kw` / `house_7kw` / `house_10kw`: floor lag `tau_floor_h` 1.5 h (was 3.5 h; the surface time constant of 50-60 mm wet screed is 1-1.5 h, Ning / Schiavon / Bauman 2015, up to 3.5 h for thick screed, wide pipe spacing or carpet). Field text EN/DE updated. Stored values are not changed or clamped, so older plans load as before.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added

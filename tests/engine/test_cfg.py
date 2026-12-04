@@ -211,3 +211,14 @@ def test_stored_v3_plan_with_blind_cfg_loads_and_runs() -> None:
     out = state.runtime.get_output("cfg")
     assert isinstance(out, dict) and out["elev_min"] == 12.0 and len(out) == 37
     assert validate(Plan.from_dict(state.data)) == []
+
+
+def test_lock_catchup_is_a_heat_pump_choice_and_old_screed_values_load() -> None:
+    f = cs.SCHEMAS["heat_pump"].fields["lock_catchup"]
+    assert f.default == "integrate"
+    assert f.options == ("integrate", "reset", "aux_after_lock")
+    assert cs.problems("heat_pump", {"lock_catchup": "nope"})
+    assert not cs.problems("heat_pump", {"lock_catchup": "reset"})
+    assert not cs.problems("building", {"tau_floor_h": 6.0})
+    assert cs.effective("building", {"tau_floor_h": 6.0})["tau_floor_h"] == 6.0
+    assert cs.effective("building", {"preset": "house_7kw"})["tau_floor_h"] == 1.5

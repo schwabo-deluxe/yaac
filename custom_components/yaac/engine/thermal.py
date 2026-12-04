@@ -29,6 +29,8 @@ TANK_AMBIENT = 20.0
 # SG Ready states (1 lock, 2 normal, 3 boost, 4 force)
 LOCK, NORMAL, BOOST, FORCE = 1, 2, 3, 4
 SG_STATES = (LOCK, NORMAL, BOOST, FORCE)
+#: ``HeatPump.lock_catchup`` modes
+LOCK_CATCHUP = ("integrate", "reset", "aux_after_lock")
 
 #: keys of a building parameter set (later settings kind ``building``); None = must be set
 BUILDING_DEFAULTS: dict[str, Any] = {
@@ -63,6 +65,7 @@ HEAT_PUMP_DEFAULTS: dict[str, Any] = {
     "boost_dhw_k": 8.0,
     "force_dhw_k": 12.0,
     "force_heater_w": 0.0,
+    "lock_catchup": "integrate",
     # timing (used by the plant simulation, not by slot_step)
     "min_run_min": 10.0,
     "min_off_min": 10.0,
@@ -236,6 +239,12 @@ class HeatPump:
     boost_dhw_k: float = 8.0
     force_dhw_k: float = 12.0
     force_heater_w: float = 0.0
+    #: what follows a lock (SG state 1) in the planning slot model: ``integrate`` (the deficit
+    #: of the lock is caught up by the compressor within its capacity: the slot model's
+    #: behaviour before the setting existed), ``reset`` (no catch-up: the first slot after the
+    #: lock only holds the room temperature reached), ``aux_after_lock`` (the electric heater,
+    #: ``force_heater_w``, adds to the compressor in that slot, COP 1)
+    lock_catchup: str = "integrate"
     #: room raise in boost / force (K); not a heat_pump setting: the caller passes
     #: ``sg_ready.boost_room_k`` (the planner) or 0 (HP_SIM takes it on its ROOM_OFS input)
     room_ofs_k: float = 1.0
@@ -310,6 +319,8 @@ def heat_pump_from(cfg: Mapping[str, Any], room_ofs_k: float = 1.0) -> HeatPump:
         else:
             v = _num(raw)
             kw[k] = float(d) if v is None else v
+    if kw["lock_catchup"] not in LOCK_CATCHUP:
+        kw["lock_catchup"] = str(HEAT_PUMP_DEFAULTS["lock_catchup"])
     mode = kw["cop_mode"] if kw["cop_mode"] in ("carnot", "curve") else "carnot"
     kw["cop_mode"] = mode
     w35, w55 = kw.pop("cop_w35"), kw.pop("cop_w55")
@@ -417,13 +428,23 @@ class SlotResult:
     q_dhw_wh: float  # heat to the tank
 
 
-def slot_step(m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Drive) -> SlotResult:
+def slot_step(
+    m: Model,
+    t_b: float,
+    u_f: float,
+    t_w: float,
+    action: int,
+    d: Drive,
+    released: bool = False,
+) -> SlotResult:
     """One planning slot with slot-averaged controllers.
 
     ``action`` is the SG state (1 lock, 2 normal, 3 boost, 4 force). Normal keeps the lower edges
     (tank >= dhw_set - dhw_hyst, room >= t_set); boost and force charge towards the raised
     setpoints as far as the capacity of the slot allows, DHW first; force adds the electric heater.
     The building end state comes from ``building_step`` (floor lag included).
+    ``released``: the previous slot was a lock; ``HeatPump.lock_catchup`` decides how this slot
+    treats the deficit of the lock.
 
     A planner calls this for every grid node of a stage: ``prepare_slot`` once per stage and
     action, then ``Slot.step`` per node gives the same result without recomputing what does not
@@ -431,16 +452,16 @@ def slot_step(m: Model, t_b: float, u_f: float, t_w: float, action: int, d: Driv
     """
     global _LAST_SLOT  # noqa: PLW0603 - a one-entry cache, replaced as a whole (thread-safe)
     hit = _LAST_SLOT
-    if hit is not None and hit[0] is m and hit[1] == action and hit[2] == d:
+    if hit is not None and hit[0] is m and hit[1] == action and hit[2] == d and hit[4] == released:
         slot = hit[3]
     else:
-        slot = prepare_slot(m, action, d)
-        _LAST_SLOT = (m, action, d, slot)
+        slot = prepare_slot(m, action, d, released)
+        _LAST_SLOT = (m, action, d, slot, released)
     return slot.step(t_b, u_f, t_w)
 
 
 #: the last ``prepare_slot`` of ``slot_step`` (callers iterate the nodes of one stage/action)
-_LAST_SLOT: tuple[Model, int, Drive, Slot] | None = None
+_LAST_SLOT: tuple[Model, int, Drive, Slot, bool] | None = None
 
 
 @dataclass(slots=True)
@@ -478,6 +499,9 @@ class Slot:
     curve: bool
     p_aux: float
     p_standby: float
+    #: first slot after a lock with ``lock_catchup`` = reset: the room set point is capped at
+    #: the room temperature at the start of the slot (no catch-up)
+    hold_b: bool = False
 
     def _tank(self, t_w: float, q_w: float) -> float:
         if self.tank == 0:
@@ -526,7 +550,8 @@ class Slot:
         q_b = 0.0
         if cap - q_w > 0:
             a = self.a_b
-            t_eq = (self.tgt_b - a * t_b) / (1.0 - a)
+            tgt_b = min(self.tgt_b, t_b) if self.hold_b else self.tgt_b
+            t_eq = (tgt_b - a * t_b) / (1.0 - a)
             u_need = (t_eq - self.t_out - self.ks_sun - self.k_0) / self.k_h
             if u_need > 0.0:
                 q_b = min(cap - q_w, u_need * self.q_nom * dt)
@@ -561,8 +586,10 @@ class Slot:
         return t_b1, u_f1, t_w1, e, q_b, q_w
 
 
-def prepare_slot(m: Model, action: int, d: Drive) -> Slot:
-    """The state-independent part of ``slot_step`` for one slot and SG ``action``."""
+def prepare_slot(m: Model, action: int, d: Drive, released: bool = False) -> Slot:
+    """The state-independent part of ``slot_step`` for one slot and SG ``action``.
+
+    ``released``: the previous slot was a lock (see ``HeatPump.lock_catchup``)."""
     b, hp = m.b, m.hp
     dt = d.dt_h
     draw_w = d.draw_wh / dt if dt > 0 else 0.0
@@ -574,6 +601,9 @@ def prepare_slot(m: Model, action: int, d: Drive) -> Slot:
         tgt_w = hp.dhw_set + (hp.force_dhw_k if action == FORCE else hp.boost_dhw_k)
         tgt_b = d.t_set + hp.room_ofs_k
     heater = hp.force_heater_w if action == FORCE else 0.0
+    after = released and action != LOCK
+    if after and hp.lock_catchup == "aux_after_lock":
+        heater = hp.force_heater_w
     cap_hp = q_max(hp, d.t_out) * dt  # Wh of the compressor
     c_w, ua_w = hp.c_dhw_wh_k, hp.dhw_loss_wk
     defrost = defrost_factor(hp, d.t_out)
@@ -615,4 +645,5 @@ def prepare_slot(m: Model, action: int, d: Drive) -> Slot:
         curve=curve,
         p_aux=hp.p_aux_w,
         p_standby=hp.p_standby_w,
+        hold_b=after and hp.lock_catchup == "reset",
     )
