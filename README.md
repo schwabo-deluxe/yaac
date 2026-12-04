@@ -439,6 +439,20 @@ tests/integration      HA integration tests  → scripts/test-ha.ps1
 
 Setup, tests, dev page and deploying to a test instance: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Between pushes, run only the tests affected by a change (full suites before a push):
+
+```
+python scripts/test_affected.py              # changed files from git (diff HEAD, staged, untracked)
+python scripts/test_affected.py --base main~3 --explain   # diff vs. a commit, show import chains
+python scripts/test_affected.py --run        # pytest + ruff + vitest related on the selection
+```
+
+It builds the static import graph (stdlib `ast`) of `custom_components/yaac` and `tests` and
+selects every test that transitively imports a changed module, plus rules for the block registry,
+data files, `conftest.py` and name affinity (see the top of the script; extend them when a test
+depends on something the imports do not show). Integration tests are listed separately with the
+`scripts/test-ha.ps1` command; frontend changes use `npx vitest related`.
+
 ### Thermal model (groundwork for heat-pump planning)
 
 The simulator `HP_SIM` and the planner `THERMAL_PLAN` run it. `engine/thermal.py` holds an HA-free building and heat-pump model: a first-order
