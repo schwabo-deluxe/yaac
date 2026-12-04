@@ -25,7 +25,8 @@ the season by ``step`` at that AT and on one side of it (see ``bump``/``warmer_s
 raise → AT and all colder points, heating lowering → AT and all warmer points, cooling mirrored;
 the other side stays, blended over one segment. Every point is limited to ±``max_ofs`` (no
 question when the curve at that AT is at the limit). Without AT YES changes all points. NO keeps
-questions of that direction within ±``band`` of that AT away for ``snooze_d`` days.
+questions of that direction within ±``band`` of that AT away for ``snooze_d`` days
+(``SNZ1``..``SNZ3``: ``snooze1_d``..``snooze3_d`` days).
 Both forget the days of the band (without AT: all days). Curves, counted days, open question
 and snoozes survive a restart; an old flat offset becomes a flat curve.
 """
@@ -155,8 +156,27 @@ class SetpointLearn(Block):
 
     handles_invalid = True
     retain = True
-    inputs = {"ACT": R, "SP": R, "AT": R, "COOL": B, "EN": B, "YES": B, "NO": B}
-    input_defaults = {"COOL": False, "EN": True, "YES": False, "NO": False}
+    inputs = {
+        "ACT": R,
+        "SP": R,
+        "AT": R,
+        "COOL": B,
+        "EN": B,
+        "YES": B,
+        "NO": B,
+        "SNZ1": B,
+        "SNZ2": B,
+        "SNZ3": B,
+    }
+    input_defaults = {
+        "COOL": False,
+        "EN": True,
+        "YES": False,
+        "NO": False,
+        "SNZ1": False,
+        "SNZ2": False,
+        "SNZ3": False,
+    }
     outputs = {
         "OFS": R,
         "OFS_HEAT": R,
@@ -181,6 +201,9 @@ class SetpointLearn(Block):
         "day_min": 0.2,
         "max_ofs": 2.0,
         "snooze_d": 14,
+        "snooze1_d": 7,
+        "snooze2_d": 14,
+        "snooze3_d": 28,
         "lower": False,
         "at_min": -15.0,
         "at_max": 25.0,
@@ -204,6 +227,9 @@ class SetpointLearn(Block):
         "day_min": {"unit": "K", "min": 0, "desc": "smallest net change of a day"},
         "max_ofs": {"unit": "K", "min": 0, "max": 10, "desc": "limit of the learned offset"},
         "snooze_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after NO"},
+        "snooze1_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after SNZ1"},
+        "snooze2_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after SNZ2"},
+        "snooze3_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after SNZ3"},
         "lower": {"desc": "also learn lowering"},
         "at_min": {"unit": "°C", "desc": "first point of the curve (outdoor temperature)"},
         "at_max": {"unit": "°C", "desc": "last point of the curve"},
@@ -251,6 +277,7 @@ class SetpointLearn(Block):
         self._cand_at: float | None = None
         self._yes: bool | None = None
         self._no: bool | None = None
+        self._snz: dict[int, bool | None] = {}
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -450,6 +477,14 @@ class SetpointLearn(Block):
 
         # answers (rising edges; not at the plan start)
         yes, no = bool(inp.get("YES")), bool(inp.get("NO"))
+        days = None  # snooze length of a NO / SNZ1..3 answer (None: none arrived)
+        if no and self._no is False:
+            days = _int(self.p.get("snooze_d"), 14)
+        for i in (1, 2, 3):
+            on = bool(inp.get(f"SNZ{i}"))
+            if on and self._snz.get(i) is False and days is None:
+                days = _int(self.p.get(f"snooze{i}_d"), (7, 14, 28)[i - 1])
+            self._snz[i] = on
         if self.pending and yes and self._yes is False:
             ps = self.pending_season
             raised = bump(
@@ -461,9 +496,9 @@ class SetpointLearn(Block):
             self._set_curve(ps, raised)
             self._forget(self.pending_at)
             self.pending = 0
-        elif self.pending and no and self._no is False:
+        elif self.pending and days is not None:
             key = f"{self.pending_season}_{'up' if self.pending > 0 else 'down'}"
-            until = today + max(_int(self.p.get("snooze_d"), 14), 0)
+            until = today + max(days, 0)
             kept = [s for s in self.snooze.get(key, []) if s[0] > today]
             self.snooze[key] = [*kept, [until, self.pending_at]]
             self._forget(self.pending_at)

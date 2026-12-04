@@ -627,15 +627,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first "
         "answer anywhere counts and removes the question from the other channel. "
         "The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old "
-        "answers no longer count, the timeout starts again). YES, NO (and ALT with a third "
+        "answers no longer count, the timeout starts again). YES, NO (and ALT, ALT2, ALT3 with a third, fourth, fifth "
         "button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in "
-        "time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, "
+        "time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, alt2, alt3, "
         "timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). "
         "The question is removed from the phone (clear, with its tag) and from the repairs when "
         "it ends. An open question survives a restart; a repair issue stays until answered or "
         "withdrawn and goes when the plan is disabled or deleted or the block removed. "
         "A failed notification shows as block error. In dev mode no notifications are sent "
-        "(repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT "
+        "(repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT/ALT2/ALT3 "
         "true on the block) or with a scenario entry `answer`.",
         "ports": {
             "TRIG": "Rising edge asks the question (again)",
@@ -645,9 +645,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "YES": "Pulse: answered with the first button",
             "NO": "Pulse: answered with the second button",
             "ALT": "Pulse: answered with the third button (only with alt_label)",
+            "ALT2": "Pulse: answered with the fourth button (only with alt2_label)",
+            "ALT3": "Pulse: answered with the fifth button (only with alt3_label)",
             "TIMEOUT": "Pulse: no answer within timeout_s",
             "OPEN": "True while the question waits for an answer",
-            "ANSWER": "Result of the last question: yes, no, alt, timeout or cancel",
+            "ANSWER": "Result of the last question: yes, no, alt, alt2, alt3, timeout or cancel",
             "channel": "push (phone notification), repair (Settings → Repairs) or both",
             "service": "Notify action(s) of the phones, e.g. `notify.mobile_app_pixel`, several separated by commas (push)",
             "title": "Title of the notification or repair issue (optional)",
@@ -655,6 +657,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "yes_label": "Label of the first button",
             "no_label": "Label of the second button",
             "alt_label": "Label of an optional third button (empty = two buttons)",
+            "alt2_label": "Label of an optional fourth button (empty = none)",
+            "alt3_label": "Label of an optional fifth button (empty = none)",
             "timeout_s": "Seconds to wait for an answer; -1 = automatic (1800 with push, none for repair only), 0 = no timeout",
             "tag": "Notification tag (empty = one per plan and block); a new question replaces the old one",
             "clear": "Remove the phone notification when the question ends (timeout, answered elsewhere, withdrawn)",
@@ -1287,7 +1291,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "side stay; the curve blends over the one segment in between, and the changed side is evened out "
         "so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps "
         "falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when "
-        "the curve is at the limit there). NO asks no more for `snooze_d` days within that band; both forget "
+        'the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like "don\'t ask for 1/2/4 weeks", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget '
         "the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve "
         "at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held "
         "outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every "
@@ -1305,6 +1309,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "EN": "Learning on (off e.g. while a window is open or the thermostat is not in its manual mode)",
             "YES": "Answer yes (rising edge): apply the step",
             "NO": "Answer no (rising edge): start again, no question for snooze_d days in this AT band",
+            "SNZ1": 'Answer "don\'t ask for a while" 1 (rising edge): like NO, but snooze1_d days',
+            "SNZ2": 'Answer "don\'t ask for a while" 2 (rising edge): like NO, but snooze2_d days',
+            "SNZ3": 'Answer "don\'t ask for a while" 3 (rising edge): like NO, but snooze3_d days',
             "OFS": "Learned offset of the current season at the current AT in K (add it to the base setpoint)",
             "OFS_HEAT": "Learned heating offset at the current AT in K",
             "OFS_COOL": "Learned cooling offset at the current AT in K",
@@ -1325,6 +1332,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hold_s": "A manual change must stay this long (s) to count",
             "max_ofs": "Limit of every curve point (±K); at the limit no more questions",
             "snooze_d": "Days without a question in that AT band after NO",
+            "snooze1_d": "Days without a question in that AT band after SNZ1 (default 7)",
+            "snooze2_d": "Days without a question in that AT band after SNZ2 (default 14)",
+            "snooze3_d": "Days without a question in that AT band after SNZ3 (default 28)",
             "lower": "Also learn lowering (question −step, output ASK_DOWN)",
             "at_min": "Outdoor temperature of the first curve point (°C)",
             "at_max": "Outdoor temperature of the last curve point (°C)",

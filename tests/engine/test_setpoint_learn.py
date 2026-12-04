@@ -58,6 +58,9 @@ class L:
                 ("en", "IN_BOOL"),
                 ("yes", "IN_BOOL"),
                 ("no", "IN_BOOL"),
+                ("snz1", "IN_BOOL"),
+                ("snz2", "IN_BOOL"),
+                ("snz3", "IN_BOOL"),
                 ("sl", "SETPOINT_LEARN", {"room": "Wohnzimmer", **(params or {})}),
             ],
             [
@@ -67,6 +70,9 @@ class L:
                 "en.OUT>sl.EN",
                 "yes.OUT>sl.YES",
                 "no.OUT>sl.NO",
+                "snz1.OUT>sl.SNZ1",
+                "snz2.OUT>sl.SNZ2",
+                "snz3.OUT>sl.SNZ3",
                 *(["at.OUT>sl.AT"] if at is not None else []),
             ],
         )
@@ -76,7 +82,17 @@ class L:
         if state is not None:
             self.rt.restore({"sl": state})
         self.rt.start()
-        self.set(sp=21.0, act=21.0, cool=False, en=True, yes=False, no=False)
+        self.set(
+            sp=21.0,
+            act=21.0,
+            cool=False,
+            en=True,
+            yes=False,
+            no=False,
+            snz1=False,
+            snz2=False,
+            snz3=False,
+        )
         if at is not None:
             self.set(at=at)
 
@@ -96,7 +112,7 @@ class L:
 
     def day_at(self, day: int, hour: float) -> None:
         """Go to ``hour`` on day ``day`` (0 = the start day)."""
-        self.to(ts(2026, 12, 1 + day) + hour * H)
+        self.to(ts(2026, 12, 1) + day * DAY + hour * H)
 
     def raise_by_hand(self, by: float = 0.5, keep: float = 700.0) -> None:
         """The user changes the thermostat; YAAC writes its value back after ``keep`` s."""
@@ -264,6 +280,56 @@ def test_no_forgets_and_snoozes() -> None:
     lr.day_at(14, 9)  # snooze over: the days in the window still count
     lr.raise_by_hand()
     assert lr.out("ASK_UP") is True
+
+
+@pytest.mark.parametrize(("port", "days"), [("snz1", 7), ("snz2", 14), ("snz3", 28)])
+def test_snooze_answers(port: str, days: int) -> None:
+    """SNZ1..3 forget the band like NO, keep the setpoint and snooze for their own days."""
+    lr = L()
+    change_days(lr, list(range(5)))
+    assert lr.out("ASK_UP") is True
+    lr.answer(port)
+    assert lr.out("ASK_UP") is False and lr.out("OFS") == 0.0 and lr.out("UP_DAYS") == 0.0
+    last = days + 3  # snoozed on day 4: asks again from day 4 + days
+    change_days(lr, list(range(5, last + 1)))
+    assert lr.out("ASK_UP") is False
+    lr.day_at(4 + days, 9)
+    lr.raise_by_hand()
+    assert lr.out("ASK_UP") is True
+
+
+def test_snooze_days_are_params_and_no_stays() -> None:
+    lr = L({"snooze2_d": 3, "snooze_d": 10, "n_days": 3})
+    change_days(lr, list(range(5)))
+    lr.answer("snz2")
+    change_days(lr, [5, 6])
+    assert lr.out("ASK_UP") is False
+    lr.day_at(7, 9)  # day 4 + 3
+    lr.raise_by_hand()
+    assert lr.out("ASK_UP") is True
+    lr.answer("no")  # plain NO: snooze_d
+    assert lr.out("ASK_UP") is False
+    change_days(lr, list(range(8, 17)))
+    assert lr.out("ASK_UP") is False
+
+
+def test_snooze_answer_without_question_is_ignored() -> None:
+    lr = L()
+    lr.answer("snz3")  # nothing asked: no snooze
+    change_days(lr, list(range(5)))
+    assert lr.out("ASK_UP") is True
+
+
+def test_snooze_survives_restart() -> None:
+    lr = L()
+    change_days(lr, list(range(5)))
+    lr.answer("snz1")
+    lr2 = L(state=lr.state(), start=ts(2026, 12, 6, 9, 0))
+    change_days(lr2, [5, 6, 7, 8, 9])
+    assert lr2.out("ASK_UP") is False
+    lr2.day_at(11, 9)  # day 4 + 7
+    lr2.raise_by_hand()
+    assert lr2.out("ASK_UP") is True
 
 
 def test_seasons_are_separate() -> None:

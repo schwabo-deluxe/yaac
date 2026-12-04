@@ -341,6 +341,50 @@ def test_third_button() -> None:
     assert out(mgr, "a", "Q1") is True and out(mgr, "q", "ANSWER") == "alt"
 
 
+def test_five_buttons() -> None:
+    data = ask_plan(alt_label="1 week", alt2_label="2 weeks", alt3_label="4 weeks")
+    for n, port in enumerate(("ALT", "ALT2", "ALT3")):
+        data["blocks"].append({"id": f"a{n}", "type": "SR"})
+        data["wires"].append({"from": ["q", port], "to": [f"a{n}", "S1"]})
+    mgr, io, _ = setup(data)
+    io.set(TRIG, "on")
+    tapped = actions(io)
+    assert list(tapped) == ["Yes", "No", "1 week", "2 weeks", "4 weeks"]
+    assert tapped["4 weeks"].endswith(":ALT3")
+    io.tap(tapped["2 weeks"])
+    assert out(mgr, "a1", "Q1") is True and out(mgr, "a0", "Q1") is False
+    assert out(mgr, "a2", "Q1") is False and out(mgr, "q", "ANSWER") == "alt2"
+    assert ask.button_of("4 weeks", {"alt3_label": "4 weeks"}) == "alt3"
+    assert ask.parse_action("YAAC:p:q:n:ALT3", ask.action_prefix("p", "q")) == ("n", "alt3")
+
+
+def test_extra_buttons_off_by_default() -> None:
+    mgr, io, _ = setup(ask_plan())
+    ports = mgr.get("p").runtime.blocks["q"].out_ports  # type: ignore[union-attr]
+    assert "ALT" not in ports and "ALT2" not in ports and "ALT3" not in ports
+    io.set(TRIG, "on")
+    assert list(actions(io)) == ["Yes", "No"]
+
+
+def test_extra_button_survives_restart_and_repair_answers() -> None:
+    data = ask_plan(channel="both", alt2_label="2 weeks", alt3_label="4 weeks")
+    mgr, io, clock = setup(data)
+    io.set(TRIG, "on")
+    assert ["alt3"] == [b[0] for b in io.issues["ask_p__q"]["buttons"] if b[0] == "alt3"]
+    tapped = actions(io)["4 weeks"]
+    mgr.stop()
+    mgr2 = Manager(clock, io, dev_only_test_entities=False)
+    mgr2.retained = copy.deepcopy(mgr.retained)
+    mgr2.load([data])
+    mgr2.start()
+    io.tap(tapped)
+    assert out(mgr2, "q", "ANSWER") == "alt3" and io.issues == {}
+    io.set(TRIG, "off")
+    io.set(TRIG, "on")
+    io.answers["ask_p__q"](io.issues["ask_p__q"]["nonce"], "alt2")
+    assert out(mgr2, "q", "ANSWER") == "alt2"
+
+
 # -- simulation -------------------------------------------------------------------
 def test_simulation_records_questions_and_takes_answers() -> None:
     sim = SimSession(ask_plan(), {"t": [(0.0, False), (10.0, True)]}, 0, 3600)

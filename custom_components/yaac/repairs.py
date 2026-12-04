@@ -61,6 +61,16 @@ class AskFlow(RepairsFlow):
     ) -> data_entry_flow.FlowResult:
         return self._answer("alt")
 
+    async def async_step_alt2(
+        self, user_input: dict[str, str] | None = None
+    ) -> data_entry_flow.FlowResult:
+        return self._answer("alt2")
+
+    async def async_step_alt3(
+        self, user_input: dict[str, str] | None = None
+    ) -> data_entry_flow.FlowResult:
+        return self._answer("alt3")
+
     def _answer(self, key: str) -> data_entry_flow.FlowResult:
         nonce = str(self.data.get("nonce") or "")
         issue = ir.async_get(self.hass).async_get_issue(DOMAIN, self.issue_id)

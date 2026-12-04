@@ -27,9 +27,15 @@ from typing import Any
 #: first part of every action id of an ASK block
 PREFIX = "YAAC"
 #: answer keys in button order; the output port of each is the key in upper case
-BUTTONS = ("yes", "no", "alt")
-#: label params of the buttons (empty ``alt`` = only two buttons)
-LABELS = {"yes": "yes_label", "no": "no_label", "alt": "alt_label"}
+BUTTONS = ("yes", "no", "alt", "alt2", "alt3")
+#: label params of the buttons (empty ``alt``, ``alt2``, ``alt3`` = button not shown)
+LABELS = {
+    "yes": "yes_label",
+    "no": "no_label",
+    "alt": "alt_label",
+    "alt2": "alt2_label",
+    "alt3": "alt3_label",
+}
 #: where a question is asked
 CHANNELS = ("push", "repair", "both")
 #: the bus event the Companion app fires for a tapped notification button
@@ -75,11 +81,11 @@ def services(params: dict[str, Any]) -> list[str]:
 
 
 def buttons(params: dict[str, Any]) -> list[tuple[str, str]]:
-    """``(key, label)`` of the buttons shown: yes, no and alt when its label is set."""
+    """``(key, label)`` of the buttons shown: yes, no and each alt button whose label is set."""
     out: list[tuple[str, str]] = []
     for key in BUTTONS:
         label = str(params.get(LABELS[key]) or "").strip()
-        if key == "alt" and not label:
+        if key.startswith("alt") and not label:
             continue
         out.append((key, label or key.capitalize()))
     return out

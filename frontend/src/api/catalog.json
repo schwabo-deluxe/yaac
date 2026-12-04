@@ -491,9 +491,9 @@
   "symbol": "ASK",
   "color": "#4caf50",
   "retain": true,
-  "doc": "Asks a question with buttons, YES/NO/ALT pulse with the answer.",
+  "doc": "Asks a question with buttons, YES/NO/ALT/ALT2/ALT3 pulse with the answer.",
   "title": "Question",
-  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT with a third button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT true on the block) or with a scenario entry `answer`.",
+  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT, ALT2, ALT3 with a third, fourth, fifth button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, alt2, alt3, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT/ALT2/ALT3 true on the block) or with a scenario entry `answer`.",
   "port_desc": {
    "TRIG": "Rising edge asks the question (again)",
    "EN": "False withdraws an open question and blocks new ones (unwired = true)",
@@ -502,9 +502,11 @@
    "YES": "Pulse: answered with the first button",
    "NO": "Pulse: answered with the second button",
    "ALT": "Pulse: answered with the third button (only with alt_label)",
+   "ALT2": "Pulse: answered with the fourth button (only with alt2_label)",
+   "ALT3": "Pulse: answered with the fifth button (only with alt3_label)",
    "TIMEOUT": "Pulse: no answer within timeout_s",
    "OPEN": "True while the question waits for an answer",
-   "ANSWER": "Result of the last question: yes, no, alt, timeout or cancel",
+   "ANSWER": "Result of the last question: yes, no, alt, alt2, alt3, timeout or cancel",
    "channel": "push (phone notification), repair (Settings → Repairs) or both",
    "service": "Notify action(s) of the phones, e.g. `notify.mobile_app_pixel`, several separated by commas (push)",
    "title": "Title of the notification or repair issue (optional)",
@@ -512,6 +514,8 @@
    "yes_label": "Label of the first button",
    "no_label": "Label of the second button",
    "alt_label": "Label of an optional third button (empty = two buttons)",
+   "alt2_label": "Label of an optional fourth button (empty = none)",
+   "alt3_label": "Label of an optional fifth button (empty = none)",
    "timeout_s": "Seconds to wait for an answer; -1 = automatic (1800 with push, none for repair only), 0 = no timeout",
    "tag": "Notification tag (empty = one per plan and block); a new question replaces the old one",
    "clear": "Remove the phone notification when the question ends (timeout, answered elsewhere, withdrawn)"
@@ -519,7 +523,7 @@
   "i18n": {
    "de": {
     "title": "Frage",
-    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT, ALT2, ALT3 bei drittem, viertem, fünftem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, alt2, alt3, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT/ALT2/ALT3 am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
     "port_desc": {
      "TRIG": "Steigende Flanke stellt die Frage (erneut)",
      "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
@@ -528,9 +532,11 @@
      "YES": "Puls: mit dem ersten Knopf beantwortet",
      "NO": "Puls: mit dem zweiten Knopf beantwortet",
      "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
+     "ALT2": "Puls: mit dem vierten Knopf beantwortet (nur mit alt2_label)",
+     "ALT3": "Puls: mit dem fünften Knopf beantwortet (nur mit alt3_label)",
      "TIMEOUT": "Puls: keine Antwort innerhalb von timeout_s",
      "OPEN": "True, solange die Frage auf eine Antwort wartet",
-     "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, timeout oder cancel",
+     "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, alt2, alt3, timeout oder cancel",
      "channel": "push (Handy-Benachrichtigung), repair (Einstellungen → Reparaturen) oder both",
      "service": "Notify-Aktion(en) der Handys, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt (push)",
      "title": "Titel der Benachrichtigung bzw. des Reparatur-Eintrags (optional)",
@@ -538,6 +544,8 @@
      "yes_label": "Beschriftung des ersten Knopfs",
      "no_label": "Beschriftung des zweiten Knopfs",
      "alt_label": "Beschriftung eines optionalen dritten Knopfs (leer = zwei Knöpfe)",
+     "alt2_label": "Beschriftung eines optionalen vierten Knopfs (leer = keiner)",
+     "alt3_label": "Beschriftung eines optionalen fünften Knopfs (leer = keiner)",
      "timeout_s": "Sekunden Wartezeit auf eine Antwort; -1 = automatisch (1800 mit push, keine bei nur repair), 0 = kein Zeitlimit",
      "tag": "Tag der Benachrichtigung (leer = einer pro Plan und Baustein); eine neue Frage ersetzt die alte",
      "clear": "Benachrichtigung auf dem Handy entfernen, wenn die Frage endet (Zeitlimit, anderswo beantwortet, zurückgezogen)"
@@ -554,6 +562,8 @@
    "YES": "BOOL",
    "NO": "BOOL",
    "ALT": "BOOL",
+   "ALT2": "BOOL",
+   "ALT3": "BOOL",
    "TIMEOUT": "BOOL",
    "OPEN": "BOOL",
    "ANSWER": "TEXT"
@@ -566,6 +576,8 @@
    "yes_label": "Yes",
    "no_label": "No",
    "alt_label": "",
+   "alt2_label": "",
+   "alt3_label": "",
    "timeout_s": -1.0,
    "tag": "",
    "clear": true
@@ -592,6 +604,12 @@
    "alt_label": {
     "desc": "third button, empty = none"
    },
+   "alt2_label": {
+    "desc": "fourth button, empty = none"
+   },
+   "alt3_label": {
+    "desc": "fifth button, empty = none"
+   },
    "timeout_s": {
     "unit": "s",
     "min": -1,
@@ -606,7 +624,9 @@
    }
   },
   "optional_outputs": {
-   "ALT": "alt_label"
+   "ALT": "alt_label",
+   "ALT2": "alt2_label",
+   "ALT3": "alt3_label"
   }
  },
  {
@@ -10902,7 +10922,7 @@
   "retain": true,
   "doc": "Learns a room's setpoint offset curve over the outdoor temperature from manual changes.",
   "title": "Setpoint learning",
-  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band; both forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed.",
+  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like \"don't ask for 1/2/4 weeks\", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed.",
   "port_desc": {
    "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
    "SP": "Setpoint YAAC commands (the value at the output block's input)",
@@ -10911,6 +10931,9 @@
    "EN": "Learning on (off e.g. while a window is open or the thermostat is not in its manual mode)",
    "YES": "Answer yes (rising edge): apply the step",
    "NO": "Answer no (rising edge): start again, no question for snooze_d days in this AT band",
+   "SNZ1": "Answer \"don't ask for a while\" 1 (rising edge): like NO, but snooze1_d days",
+   "SNZ2": "Answer \"don't ask for a while\" 2 (rising edge): like NO, but snooze2_d days",
+   "SNZ3": "Answer \"don't ask for a while\" 3 (rising edge): like NO, but snooze3_d days",
    "OFS": "Learned offset of the current season at the current AT in K (add it to the base setpoint)",
    "OFS_HEAT": "Learned heating offset at the current AT in K",
    "OFS_COOL": "Learned cooling offset at the current AT in K",
@@ -10931,6 +10954,9 @@
    "day_min": "Smallest net change of a day in K; below it the day counts as none",
    "max_ofs": "Limit of every curve point (±K); at the limit no more questions",
    "snooze_d": "Days without a question in that AT band after NO",
+   "snooze1_d": "Days without a question in that AT band after SNZ1 (default 7)",
+   "snooze2_d": "Days without a question in that AT band after SNZ2 (default 14)",
+   "snooze3_d": "Days without a question in that AT band after SNZ3 (default 28)",
    "lower": "Also learn lowering (question −step, output ASK_DOWN)",
    "at_min": "Outdoor temperature of the first curve point (°C)",
    "at_max": "Outdoor temperature of the last curve point (°C)",
@@ -10948,7 +10974,7 @@
   "i18n": {
    "de": {
     "title": "Sollwert lernen",
-    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr; beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird.",
+    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie \"1/2/4 Wochen nicht fragen\", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird.",
     "port_desc": {
      "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
      "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -10957,6 +10983,9 @@
      "EN": "Lernen an (aus z. B. bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist)",
      "YES": "Antwort Ja (steigende Flanke): Schritt übernehmen",
      "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage in diesem AT-Band",
+     "SNZ1": "Antwort \"länger nicht fragen\" 1 (steigende Flanke): wie NO, aber snooze1_d Tage",
+     "SNZ2": "Antwort \"länger nicht fragen\" 2 (steigende Flanke): wie NO, aber snooze2_d Tage",
+     "SNZ3": "Antwort \"länger nicht fragen\" 3 (steigende Flanke): wie NO, aber snooze3_d Tage",
      "OFS": "Gelernte Verschiebung der aktuellen Saison bei der aktuellen AT in K (zum Grundsollwert addieren)",
      "OFS_HEAT": "Gelernte Verschiebung Heizen bei der aktuellen AT in K",
      "OFS_COOL": "Gelernte Verschiebung Kühlen bei der aktuellen AT in K",
@@ -10977,6 +11006,9 @@
      "day_min": "Kleinster Netto-Eingriff eines Tags in K; darunter zählt der Tag als keiner",
      "max_ofs": "Grenze jedes Kennlinienpunkts (±K); an der Grenze keine Fragen mehr",
      "snooze_d": "Tage ohne Frage in diesem AT-Band nach NO",
+     "snooze1_d": "Tage ohne Frage in diesem AT-Band nach SNZ1 (Standard 7)",
+     "snooze2_d": "Tage ohne Frage in diesem AT-Band nach SNZ2 (Standard 14)",
+     "snooze3_d": "Tage ohne Frage in diesem AT-Band nach SNZ3 (Standard 28)",
      "lower": "Auch Absenken lernen (Frage −step, Ausgang ASK_DOWN)",
      "at_min": "Außentemperatur des ersten Kennlinienpunkts (°C)",
      "at_max": "Außentemperatur des letzten Kennlinienpunkts (°C)",
@@ -11000,7 +11032,10 @@
    "COOL": "BOOL",
    "EN": "BOOL",
    "YES": "BOOL",
-   "NO": "BOOL"
+   "NO": "BOOL",
+   "SNZ1": "BOOL",
+   "SNZ2": "BOOL",
+   "SNZ3": "BOOL"
   },
   "outputs": {
    "OFS": "REAL",
@@ -11025,6 +11060,9 @@
    "day_min": 0.2,
    "max_ofs": 2.0,
    "snooze_d": 14,
+   "snooze1_d": 7,
+   "snooze2_d": 14,
+   "snooze3_d": 28,
    "lower": false,
    "at_min": -15.0,
    "at_max": 25.0,
@@ -11043,7 +11081,10 @@
    "COOL": false,
    "EN": true,
    "YES": false,
-   "NO": false
+   "NO": false,
+   "SNZ1": false,
+   "SNZ2": false,
+   "SNZ3": false
   },
   "meta": {
    "n_days": {
@@ -11089,6 +11130,24 @@
     "min": 0,
     "max": 365,
     "desc": "no question after NO"
+   },
+   "snooze1_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ1"
+   },
+   "snooze2_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ2"
+   },
+   "snooze3_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ3"
    },
    "lower": {
     "desc": "also learn lowering"

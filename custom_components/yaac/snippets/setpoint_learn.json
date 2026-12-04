@@ -6,7 +6,7 @@
       "name": "Sollwert lernen (Raum)",
       "desc": "An 5 der letzten 7 Tage bei ähnlicher Außentemperatur von Hand angehoben → einmal fragen, JA hebt die Kennlinie des Raums dort und darunter um 0,5 K",
       "comments": {
-        "note": "Funktion: learn vergleicht den Sollwert des Thermostats (act) mit dem, den YAAC schreibt (add = Automatik + gelernte Verschiebung). Eine Anhebung von Hand um ≥ 0,3 K, die 10 min bleibt, zählt für den Tag, mit der Außentemperatur at (Eingriffe eines Tags netto summiert; eigenes Schreiben bewegt act zu YAAC hin und zählt nie). Nach 5 angehobenen der letzten 7 Tage bei ähnlicher Außentemperatur (±5 K) ist ASK_UP an und QUESTION enthält die Frage mit der mittleren Außentemperatur; JA hebt die gelernte Kennlinie (Punkte alle 5 K von −15 bis 25 °C) dort und bei allen kälteren Punkten um 0,5 K (höchstens ±2 K), NEIN fragt in diesem Band 14 Tage nicht mehr. OFS = Kennlinie bei der aktuellen Außentemperatur; die Kennlinien bleiben über Neustarts erhalten, die Eigenschaften von learn zeigen sie im Kennlinien-Editor (online die gelernten, änderbar). OFS erscheint als Sensor.\nVerdrahten: act = climate.*, Attribut temperature; at = Außentemperatur (z. B. Prognose-Mittel der nächsten 6 h; ohne at: eine feste Verschiebung); auto = eigener Sollwert (oder die eigene Sollwertkette, OFS dort addieren, Draht mit delay); out = dasselbe climate.*; yes/no = input_button.* auf dem Dashboard oder ein ASK-Baustein (TRIG ← ASK_UP, Kanal Reparaturen, ohne Zeitlimit, YES/NO zurück). EN von learn: aus bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist. COOL: Kühlsaison (eigene Kennlinie).",
+        "note": "Funktion: learn vergleicht den Sollwert des Thermostats (act) mit dem, den YAAC schreibt (add = Automatik + gelernte Verschiebung). Eine Anhebung von Hand um ≥ 0,3 K, die 10 min bleibt, zählt für den Tag, mit der Außentemperatur at (Eingriffe eines Tags netto summiert; eigenes Schreiben bewegt act zu YAAC hin und zählt nie). Nach 5 angehobenen der letzten 7 Tage bei ähnlicher Außentemperatur (±5 K) ist ASK_UP an und QUESTION enthält die Frage mit der mittleren Außentemperatur; JA hebt die gelernte Kennlinie (Punkte alle 5 K von −15 bis 25 °C) dort und bei allen kälteren Punkten um 0,5 K (höchstens ±2 K), NEIN fragt in diesem Band 14 Tage nicht mehr; snz1/snz2/snz3 (ASK-Knöpfe ALT/ALT2/ALT3: 1/2/4 Wochen nicht fragen) tun dasselbe für 7/14/28 Tage, ohne den Sollwert zu ändern. OFS = Kennlinie bei der aktuellen Außentemperatur; die Kennlinien bleiben über Neustarts erhalten, die Eigenschaften von learn zeigen sie im Kennlinien-Editor (online die gelernten, änderbar). OFS erscheint als Sensor.\nVerdrahten: act = climate.*, Attribut temperature; at = Außentemperatur (z. B. Prognose-Mittel der nächsten 6 h; ohne at: eine feste Verschiebung); auto = eigener Sollwert (oder die eigene Sollwertkette, OFS dort addieren, Draht mit delay); out = dasselbe climate.*; yes/no = input_button.* auf dem Dashboard oder ein ASK-Baustein (TRIG ← ASK_UP, Kanal Reparaturen, ohne Zeitlimit, YES/NO zurück). EN von learn: aus bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist. COOL: Kühlsaison (eigene Kennlinie).",
         "auto": "Automatik-Sollwert (input_number.* oder eigene Logik)",
         "act": "Aktueller Sollwert des Thermostats (climate.*, Attribut temperature)",
         "at": "Außentemperatur (Sensor oder Prognose-Mittel, z. B. FORECAST.OUT)",
@@ -14,7 +14,10 @@
         "no": "Antwort Nein (input_button.* oder ASK.NO)",
         "add": "Automatik + gelernte Verschiebung",
         "learn": "Sollwert lernen (5 von 7 Tagen, Schritt 0,5 K, Kennlinie über der Außentemperatur)",
-        "out": "Thermostat-Sollwert (climate.*)"
+        "out": "Thermostat-Sollwert (climate.*)",
+        "snz1": "Antwort \"1 Woche nicht fragen\" (input_button.* oder ASK.ALT)",
+        "snz2": "Antwort \"2 Wochen nicht fragen\" (input_button.* oder ASK.ALT2)",
+        "snz3": "Antwort \"4 Wochen nicht fragen\" (input_button.* oder ASK.ALT3)"
       },
       "params": {
         "learn": {
@@ -37,7 +40,7 @@
       "params": {
         "width": 620
       },
-      "comment": "How it works: learn compares the thermostat's setpoint (act) with the one YAAC writes (add = automatic + learned offset). A manual raise by ≥ 0.3 K that stays for 10 min counts for the day, with the outdoor temperature at (changes of a day summed to one net direction; our own writes move act towards YAAC and never count). After 5 raised days of the last 7 at a similar outdoor temperature (±5 K) ASK_UP is on and QUESTION holds the question with their mean outdoor temperature; YES raises the learned curve (points every 5 K from −15 to 25 °C) there and at every colder point by 0.5 K (at most ±2 K), NO asks no more in that band for 14 days. OFS = the curve at the current outdoor temperature; the curves survive restarts, the properties of learn show them in a curve editor (online the learned ones, editable). OFS is shown as a sensor.\nWire: act = climate.*, attribute temperature; at = outdoor temperature (e.g. forecast mean of the next 6 h; without at: one flat offset); auto = your setpoint (or your own setpoint chain: add OFS there, wire with delay); out = the same climate.*; yes/no = input_button.* on the dashboard or an ASK block (TRIG ← ASK_UP, repair channel, no timeout, YES/NO back). EN of learn: off while a window is open or the thermostat is not in manual mode. COOL: cooling season (own curve)."
+      "comment": "How it works: learn compares the thermostat's setpoint (act) with the one YAAC writes (add = automatic + learned offset). A manual raise by ≥ 0.3 K that stays for 10 min counts for the day, with the outdoor temperature at (changes of a day summed to one net direction; our own writes move act towards YAAC and never count). After 5 raised days of the last 7 at a similar outdoor temperature (±5 K) ASK_UP is on and QUESTION holds the question with their mean outdoor temperature; YES raises the learned curve (points every 5 K from −15 to 25 °C) there and at every colder point by 0.5 K (at most ±2 K), NO asks no more in that band for 14 days; snz1/snz2/snz3 (ASK buttons ALT/ALT2/ALT3: don't ask for 1/2/4 weeks) do the same for 7/14/28 days without changing the setpoint. OFS = the curve at the current outdoor temperature; the curves survive restarts, the properties of learn show them in a curve editor (online the learned ones, editable). OFS is shown as a sensor.\nWire: act = climate.*, attribute temperature; at = outdoor temperature (e.g. forecast mean of the next 6 h; without at: one flat offset); auto = your setpoint (or your own setpoint chain: add OFS there, wire with delay); out = the same climate.*; yes/no = input_button.* on the dashboard or an ASK block (TRIG ← ASK_UP, repair channel, no timeout, YES/NO back). EN of learn: off while a window is open or the thermostat is not in manual mode. COOL: cooling season (own curve)."
     },
     {
       "id": "at",
@@ -91,6 +94,36 @@
       "comment": "Answer no (input_button.* or ASK.NO)"
     },
     {
+      "id": "snz1",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 610,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 1 week\" (input_button.* or ASK.ALT)"
+    },
+    {
+      "id": "snz2",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 730,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 2 weeks\" (input_button.* or ASK.ALT2)"
+    },
+    {
+      "id": "snz3",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 850,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 4 weeks\" (input_button.* or ASK.ALT3)"
+    },
+    {
       "id": "add",
       "type": "ADD",
       "x": 240,
@@ -130,13 +163,116 @@
     }
   ],
   "wires": [
-    { "from": ["auto", "OUT"], "to": ["add", "IN1"] },
-    { "from": ["learn", "OFS"], "to": ["add", "IN2"], "delay": true },
-    { "from": ["add", "OUT"], "to": ["out", "IN"] },
-    { "from": ["add", "OUT"], "to": ["learn", "SP"] },
-    { "from": ["act", "OUT"], "to": ["learn", "ACT"] },
-    { "from": ["at", "OUT"], "to": ["learn", "AT"] },
-    { "from": ["yes", "OUT"], "to": ["learn", "YES"] },
-    { "from": ["no", "OUT"], "to": ["learn", "NO"] }
+    {
+      "from": [
+        "auto",
+        "OUT"
+      ],
+      "to": [
+        "add",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "learn",
+        "OFS"
+      ],
+      "to": [
+        "add",
+        "IN2"
+      ],
+      "delay": true
+    },
+    {
+      "from": [
+        "add",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "add",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SP"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "ACT"
+      ]
+    },
+    {
+      "from": [
+        "at",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "AT"
+      ]
+    },
+    {
+      "from": [
+        "yes",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "YES"
+      ]
+    },
+    {
+      "from": [
+        "no",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "NO"
+      ]
+    },
+    {
+      "from": [
+        "snz1",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ1"
+      ]
+    },
+    {
+      "from": [
+        "snz2",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ2"
+      ]
+    },
+    {
+      "from": [
+        "snz3",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ3"
+      ]
+    }
   ]
 }

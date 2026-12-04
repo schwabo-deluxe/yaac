@@ -28,7 +28,7 @@ ENDINGS = ("timeout", "cancel")
 
 @register("ASK", "io", "ASK")
 class Ask(Block):
-    """Asks a question with buttons, YES/NO/ALT pulse with the answer."""
+    """Asks a question with buttons, YES/NO/ALT/ALT2/ALT3 pulse with the answer."""
 
     handles_invalid = True
     soft_error = True
@@ -40,11 +40,13 @@ class Ask(Block):
         "YES": B,
         "NO": B,
         "ALT": B,
+        "ALT2": B,
+        "ALT3": B,
         "TIMEOUT": B,
         "OPEN": B,
         "ANSWER": PortType.TEXT,
     }
-    optional_outputs = {"ALT": "alt_label"}
+    optional_outputs = {"ALT": "alt_label", "ALT2": "alt2_label", "ALT3": "alt3_label"}
     params: ClassVar[dict[str, Any]] = {
         "channel": "push",
         "service": "",
@@ -53,6 +55,8 @@ class Ask(Block):
         "yes_label": "Yes",
         "no_label": "No",
         "alt_label": "",
+        "alt2_label": "",
+        "alt3_label": "",
         "timeout_s": -1.0,
         "tag": "",
         "clear": True,
@@ -71,6 +75,8 @@ class Ask(Block):
             "desc": "-1 = automatic (30 min with push), 0 = no timeout",
         },
         "alt_label": {"desc": "third button, empty = none"},
+        "alt2_label": {"desc": "fourth button, empty = none"},
+        "alt3_label": {"desc": "fifth button, empty = none"},
         "tag": {"desc": "notification tag, empty = automatic"},
         "clear": {"desc": "remove the phone notification when the question ends"},
     }
@@ -84,7 +90,7 @@ class Ask(Block):
         self.nonce = ""
         #: epoch seconds when the open question times out (None: never)
         self.deadline: float | None = None
-        #: ANSWER: yes/no/alt/timeout/cancel of the last question that ended ("" = none yet)
+        #: ANSWER: yes/no/alt/alt2/alt3/timeout/cancel of the last ended question ("" = none)
         self.answer = ""
         self.asked = 0
         #: question text taken from MSG when the open (or last) question was asked ("" = message)
@@ -167,8 +173,9 @@ class Ask(Block):
             "OPEN": self.open,
             "ANSWER": self.answer,
         }
-        if "ALT" in self.out_ports:
-            out["ALT"] = pulse == "alt"
+        for port in ("ALT", "ALT2", "ALT3"):
+            if port in self.out_ports:
+                out[port] = pulse == port.lower()
         return out
 
     def error(self) -> str | None:

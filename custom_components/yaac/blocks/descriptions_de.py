@@ -639,9 +639,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und "
         "entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine "
         "Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das "
-        "Zeitlimit beginnt neu). YES, NO (und ALT bei drittem Knopf) sind für eine Auswertung "
+        "Zeitlimit beginnt neu). YES, NO (und ALT, ALT2, ALT3 bei drittem, viertem, fünftem Knopf) sind für eine Auswertung "
         "true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist "
-        "true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, timeout "
+        "true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, alt2, alt3, timeout "
         "oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). "
         "Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen "
         "entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, "
@@ -649,7 +649,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung "
         "zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen "
         "gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von "
-        "Hand (YES/NO/ALT am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+        "Hand (YES/NO/ALT/ALT2/ALT3 am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
         "ports": {
             "TRIG": "Steigende Flanke stellt die Frage (erneut)",
             "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
@@ -658,9 +658,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "YES": "Puls: mit dem ersten Knopf beantwortet",
             "NO": "Puls: mit dem zweiten Knopf beantwortet",
             "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
+            "ALT2": "Puls: mit dem vierten Knopf beantwortet (nur mit alt2_label)",
+            "ALT3": "Puls: mit dem fünften Knopf beantwortet (nur mit alt3_label)",
             "TIMEOUT": "Puls: keine Antwort innerhalb von timeout_s",
             "OPEN": "True, solange die Frage auf eine Antwort wartet",
-            "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, timeout oder cancel",
+            "ANSWER": "Ergebnis der letzten Frage: yes, no, alt, alt2, alt3, timeout oder cancel",
             "channel": "push (Handy-Benachrichtigung), repair (Einstellungen → Reparaturen) oder both",
             "service": "Notify-Aktion(en) der Handys, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt (push)",
             "title": "Titel der Benachrichtigung bzw. des Reparatur-Eintrags (optional)",
@@ -668,6 +670,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "yes_label": "Beschriftung des ersten Knopfs",
             "no_label": "Beschriftung des zweiten Knopfs",
             "alt_label": "Beschriftung eines optionalen dritten Knopfs (leer = zwei Knöpfe)",
+            "alt2_label": "Beschriftung eines optionalen vierten Knopfs (leer = keiner)",
+            "alt3_label": "Beschriftung eines optionalen fünften Knopfs (leer = keiner)",
             "timeout_s": "Sekunden Wartezeit auf eine Antwort; -1 = automatisch (1800 mit push, keine bei nur repair), 0 = kein Zeitlimit",
             "tag": "Tag der Benachrichtigung (leer = einer pro Plan und Baustein); eine neue Frage ersetzt die alte",
             "clear": "Benachrichtigung auf dem Handy entfernen, wenn die Frage endet (Zeitlimit, anderswo beantwortet, zurückgezogen)",
@@ -1317,7 +1321,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, "
         "und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem "
         "Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf "
-        "±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr; "
+        '±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie "1/2/4 Wochen nicht fragen", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle '
         "beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist "
         "die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, "
         "außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes "
@@ -1335,6 +1339,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "EN": "Lernen an (aus z. B. bei offenem Fenster oder wenn das Thermostat nicht im Handmodus ist)",
             "YES": "Antwort Ja (steigende Flanke): Schritt übernehmen",
             "NO": "Antwort Nein (steigende Flanke): von vorn, snooze_d Tage keine Frage in diesem AT-Band",
+            "SNZ1": 'Antwort "länger nicht fragen" 1 (steigende Flanke): wie NO, aber snooze1_d Tage',
+            "SNZ2": 'Antwort "länger nicht fragen" 2 (steigende Flanke): wie NO, aber snooze2_d Tage',
+            "SNZ3": 'Antwort "länger nicht fragen" 3 (steigende Flanke): wie NO, aber snooze3_d Tage',
             "OFS": "Gelernte Verschiebung der aktuellen Saison bei der aktuellen AT in K (zum Grundsollwert addieren)",
             "OFS_HEAT": "Gelernte Verschiebung Heizen bei der aktuellen AT in K",
             "OFS_COOL": "Gelernte Verschiebung Kühlen bei der aktuellen AT in K",
@@ -1355,6 +1362,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "hold_s": "So lange (s) muss ein Handeingriff bleiben, damit er zählt",
             "max_ofs": "Grenze jedes Kennlinienpunkts (±K); an der Grenze keine Fragen mehr",
             "snooze_d": "Tage ohne Frage in diesem AT-Band nach NO",
+            "snooze1_d": "Tage ohne Frage in diesem AT-Band nach SNZ1 (Standard 7)",
+            "snooze2_d": "Tage ohne Frage in diesem AT-Band nach SNZ2 (Standard 14)",
+            "snooze3_d": "Tage ohne Frage in diesem AT-Band nach SNZ3 (Standard 28)",
             "lower": "Auch Absenken lernen (Frage −step, Ausgang ASK_DOWN)",
             "at_min": "Außentemperatur des ersten Kennlinienpunkts (°C)",
             "at_max": "Außentemperatur des letzten Kennlinienpunkts (°C)",
