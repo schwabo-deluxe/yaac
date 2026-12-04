@@ -75,7 +75,7 @@ async def test_repair_question_answered_in_the_fix_flow(
     hass: HomeAssistant, hass_client: Any
 ) -> None:
     await async_setup_component(hass, "repairs", {})
-    calls = await _ask(hass, channel="both", alt_label="Later")
+    calls = await _ask(hass, channel="both", alt_label="Later", alt2_label="Much later", alt3_label="Never")
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
     assert issue is not None and issue.is_fixable and issue.is_persistent
     assert issue.translation_key == "ask" and issue.severity == ir.IssueSeverity.WARNING
@@ -84,14 +84,20 @@ async def test_repair_question_answered_in_the_fix_flow(
     assert resp.status == 200
     flow = await resp.json()
     assert flow["type"] == "menu"
-    assert flow["menu_options"] == {"yes": "Yes", "no": "No", "alt": "Later"}
+    assert flow["menu_options"] == {
+        "yes": "Yes",
+        "no": "No",
+        "alt": "Later",
+        "alt2": "Much later",
+        "alt3": "Never",
+    }
     assert flow["description_placeholders"]["message"] == "Privacy off?"
     resp = await client.post(
-        f"/api/repairs/issues/fix/{flow['flow_id']}", json={"next_step_id": "alt"}
+        f"/api/repairs/issues/fix/{flow['flow_id']}", json={"next_step_id": "alt3"}
     )
     assert resp.status == 200 and (await resp.json())["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert _out(hass, "ANSWER") == "alt"
+    assert _out(hass, "ANSWER") == "alt3"
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE) is None
     assert calls[-1].data["message"] == ask.CLEAR  # the phone question goes too
 
