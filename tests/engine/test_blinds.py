@@ -349,23 +349,29 @@ def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
     assert out["status"]["now"] is False, reset
 
 
-def test_auto_does_not_reset_the_shade_now_latch(berlin: None) -> None:  # noqa: F811
+def test_auto_ends_the_latch_and_the_normal_logic_follows(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = shade_now_started(clock)
+    drive(blk, clock, 20, **WEAK)
+    out = drive(blk, clock, 1, **WEAK)
+    assert out["status"]["now"] is True and out["shade"] is True
+    out = drive(blk, clock, 1, auto=True, **WEAK)
+    assert out["status"]["now"] is False  # the latch is over ...
+    out = drive(blk, clock, 4 * 120, **WEAK)
+    assert out["shade"] is False  # ... the weak sun ends the shading as usual
+
+
+def test_auto_keeps_a_normal_shading(berlin: None) -> None:  # noqa: F811
     clock = FakeClock(at(2026, 12, 3, 12, 0))
     blk = blinds(clock, blinds=TWO)
-    e = cool_env()
-    run(blk, env=e, facade=FACADE, cfg=CFG)
-    clock.advance(30)
-    run(blk, env=e, facade=FACADE, cfg=CFG, now=True)
-    for _ in range(4):
-        clock.advance(30)
-        out = run(blk, env=e, facade=FACADE, cfg=CFG)
-    assert out["shade"] is True and out["status"]["now"] is True
-    clock.advance(30)
-    out = run(blk, env=e, facade=FACADE, cfg=CFG, auto=True)
-    assert out["status"]["now"] is True and out["shade"] is True  # auto keeps a valid shading
-    clock.advance(30)
-    out = run(blk, env=e, facade=FACADE, cfg=CFG)
-    assert out["shade"] is True and out["status"]["now"] is True
+    assert drive(blk, clock, 30, **STRONG)["shade"] is True
+    out = drive(blk, clock, 1, now=True, **STRONG)
+    assert out["status"]["now"] is True
+    out = drive(blk, clock, 1, auto=True, **STRONG)
+    assert out["status"]["now"] is False and out["shade"] is True
+    assert out["status"]["pos_links"] == 0.0
+    out = drive(blk, clock, 10, **STRONG)
+    assert out["shade"] is True and out["status"]["now"] is False
 
 
 def test_set_and_reset_together_reset_wins(berlin: None) -> None:  # noqa: F811
@@ -608,14 +614,16 @@ STRONG = {"sun": 900.0, "t_max": 20.0, "elev": 20.0}
 WEAK = {"sun": 0.0, "t_max": -5.0, "t_room": 10.0, "elev": 20.0}
 
 
-def drive(blk: Blinds, clock: FakeClock, n: int, now: bool = False, **kw: Any) -> dict[str, Any]:
+def drive(
+    blk: Blinds, clock: FakeClock, n: int, now: bool = False, auto: bool = False, **kw: Any
+) -> dict[str, Any]:
     """n steps of 30 s; the covers follow the commands of the block."""
     out: dict[str, Any] = {}
     for _ in range(n):
         clock.advance(30)
         pos = {f"pos_{k}": p for k, p in COVERS.items()}
-        out = run(blk, env=env(**{**pos, **kw}), facade=FACADE, cfg=CFG, now=now)
-        now = False
+        out = run(blk, env=env(**{**pos, **kw}), facade=FACADE, cfg=CFG, now=now, auto=auto)
+        now = auto = False
         for k in COVERS:
             if out["status"][f"pos_{k}"] is not None:
                 COVERS[k] = out["status"][f"pos_{k}"]

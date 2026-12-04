@@ -1198,7 +1198,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "facade": "Facade and windows (block Balcony / facade)",
             "cfg": "Settings of kind blind; unwired = the defaults",
             "auto": "A rising edge ends the manual position, the manual privacy hold and the manual profile at once and drives to the automatic target; a running shading (and the shade-now latch) stays",
-            "now": "A rising edge: shade now: the shading stays while somebody is home, also when the sun gets weak or cold; it ends only with elev_min / night, nobody home, a manual move or the sun leaving the facade; it also ends a manual position, close and the manual privacy hold and drives the blinds to the shading values",
+            "now": "A rising edge: shade now: the shading stays while somebody is home, also when the sun gets weak or cold; it ends only with elev_min / night, nobody home, a manual move, a rising edge at auto or the sun leaving the facade; it also ends a manual position, close and the manual privacy hold and drives the blinds to the shading values",
             "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
             "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
             "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
