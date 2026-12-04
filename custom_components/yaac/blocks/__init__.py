@@ -4,6 +4,7 @@ from . import (  # noqa: F401
     analog,
     area,
     ask,
+    blind,
     bundle,
     cfg,
     climate,

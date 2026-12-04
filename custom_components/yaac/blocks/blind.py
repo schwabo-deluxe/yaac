@@ -1,0 +1,321 @@
+"""Block ``BLINDS``: the automation of all blinds of a room or facade in one block (sun
+protection with slats that follow the sun, heat and winter mode, manual position, door, privacy,
+close on demand, wind guard, night hold). The state machine of each blind is the one of the blind
+template (``blind_core``); on top of it the block does what was drawn around it: the dark
+detection, the "shade now" latch and the group status. It never writes entities itself: the
+positions and slats leave in the ``status`` bundle (wire them to ``COVER`` blocks).
+Must not import homeassistant."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any, ClassVar
+
+from ..engine.calendar import wall
+from ..engine.types import PortType, Value, coerce
+from .base import Block, Inputs, Outputs, register
+from .blind_core import DEFAULTS, blind_step, num, resolve_settings
+from .blind_texts import LANGS, texts_for
+
+_LOGGER = logging.getLogger(__name__)
+
+B = PortType.BOOL
+D = PortType.DATA
+TX = PortType.TEXT
+
+MAX_BLINDS = 8
+_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,19}$")
+#: the shortest wake-up (s)
+MIN_WAKE = 0.1
+#: while "shade now" is on: thresholds for radiation, temperature and the glass are off, the
+#: sun may be low, shading starts at once, the slats move at most every 20 min
+NOW_OVERRIDE: dict[str, Any] = {
+    "sun_min": 0.0,
+    "t_max_min": -50.0,
+    "t_room_min": -50.0,
+    "t_on_min": 0.0,
+    "elev_min": 0.0,
+    "sunlit_min": 0.0,
+    "sun_light_min": 0.0,
+    "t_tilt_min": 20.0,
+}
+#: a position above this counts as open (the group status ``open``)
+OPEN_ABOVE = 5.0
+
+DEFAULT_BLINDS: list[dict[str, Any]] = [{"name": "blind", "window": 1, "door": False}]
+
+
+def _settings_problems(where: str, raw: Any) -> list[str]:
+    if not isinstance(raw, dict):
+        return [f"{where}: a dict of settings"]
+    out: list[str] = []
+    for k, v in raw.items():
+        if k not in DEFAULTS:
+            out.append(f"{where}: {k!r} is not a setting of kind blind")
+        elif not (num(v) or isinstance(v, bool) or (v is None and DEFAULTS[k] is None)):
+            out.append(f"{where}.{k}: a number or true/false")
+    return out
+
+
+def blind_problems(blinds: Any) -> list[str]:
+    """Problems of the ``blinds`` param (empty = fine)."""
+    if not isinstance(blinds, list) or not blinds:
+        return ["blinds: a list with one entry per blind"]
+    if len(blinds) > MAX_BLINDS:
+        return [f"blinds: at most {MAX_BLINDS}"]
+    out: list[str] = []
+    names: list[str] = []
+    for i, b in enumerate(blinds, 1):
+        if not isinstance(b, dict):
+            out.append(f"blinds[{i}]: must be a dict")
+            continue
+        name = b.get("name")
+        if not isinstance(name, str) or not _NAME.match(name):
+            out.append(f"blinds[{i}].name: letters and digits, starting with a letter")
+        elif name in names:
+            out.append(f"blinds[{i}].name: {name!r} twice")
+        else:
+            names.append(name)
+        w = b.get("window", 0)
+        if isinstance(w, bool) or not isinstance(w, int) or w < 0:
+            out.append(f"blinds[{i}].window: a whole number >= 0 (0 = no glass geometry)")
+        if not isinstance(b.get("door", False), bool):
+            out.append(f"blinds[{i}].door: true or false")
+        if "override" in b:
+            out += _settings_problems(f"blinds[{i}].override", b["override"])
+    return out
+
+
+@register("BLINDS", "io", "BLD")
+class Blinds(Block):
+    """All blinds of a room in one block: sun protection, heat/winter mode, manual position,
+    door, privacy, wind guard, night hold. env = the room sensors (bundle), facade/cfg = the
+    geometry and settings blocks; auto, now, close, slats = commands (rising edges); status =
+    positions, slats and states per blind plus the group; the positions go to COVER blocks."""
+
+    retain = True
+    handles_invalid = True
+
+    inputs: ClassVar[dict[str, PortType]] = {
+        "env": D,
+        "facade": D,
+        "cfg": D,
+        "auto": B,
+        "now": B,
+        "close": B,
+        "slats": B,
+    }
+    outputs: ClassVar[dict[str, PortType]] = {
+        "status": D,
+        "push": D,
+        "shade": B,
+        "privacy": B,
+        "wind": B,
+        "hand": B,
+        "why": TX,
+    }
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {
+        "in": ("env", "facade", "cfg"),
+        "out": ("status",),
+    }
+    cfg_inputs: ClassVar[dict[str, str]] = {"cfg": "blind"}
+    params: ClassVar[dict[str, Any]] = {
+        "blinds": DEFAULT_BLINDS,
+        "lang": "en",
+        "title": "",
+        "texts": {},
+        "elev_dark": -3.0,
+        "t_dark_min": 5.0,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "blinds": {"kind": "json"},
+        "lang": {"options": list(LANGS), "desc": "language of the push and reason texts"},
+        "title": {"desc": "title of the push messages, empty = the default"},
+        "texts": {"kind": "json"},
+        "elev_dark": {"unit": "°", "min": -18, "max": 10},
+        "t_dark_min": {"unit": "min", "min": 0, "max": 1440},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: state of each blind (the keys of ``blind_core``), by blind name
+        self.states: dict[str, dict[str, Any]] = {}
+        #: "shade now" is on (the thresholds are off)
+        self.latch = False
+        self.dark_since: float | None = None
+        #: what the last execution saw, for the edges of the latch
+        self.prev_shade = False
+        self.prev_hand = False
+        self.prev_auto = False
+        #: the last outputs (kept while the sun position is missing)
+        self._out: Outputs = dict.fromkeys(self.outputs)
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        out = blind_problems(params.get("blinds", DEFAULT_BLINDS))
+        if params.get("lang", "en") not in LANGS:
+            out.append(f"lang: one of {', '.join(LANGS)}")
+        if not isinstance(params.get("title", ""), str):
+            out.append("title: a text")
+        tx = params.get("texts", {})
+        if not isinstance(tx, dict) or any(not isinstance(v, str) for v in tx.values()):
+            out.append("texts: a dict of texts")
+        known = texts_for("en")
+        if isinstance(tx, dict):
+            out += [f"texts: {k!r} is not a text key" for k in tx if k not in known]
+        for k, lo, hi in (("elev_dark", -18, 10), ("t_dark_min", 0, 1440)):
+            v = params.get(k, cls.params[k])
+            if not num(v) or not lo <= v <= hi:
+                out.append(f"{k}: a number from {lo} to {hi}")
+        return out
+
+    # -- retain -------------------------------------------------------------------------
+    def get_state(self) -> Any:
+        return {
+            "blinds": coerce(PortType.DATA, self.states),
+            "latch": self.latch,
+            "dark_since": self.dark_since,
+            "prev": [self.prev_shade, self.prev_hand, self.prev_auto],
+        }
+
+    def set_state(self, state: Any) -> None:
+        if not isinstance(state, dict):
+            return
+        blinds = state.get("blinds")
+        if isinstance(blinds, dict):
+            self.states = {k: dict(v) for k, v in blinds.items() if isinstance(v, dict)}
+        self.latch = state.get("latch") is True
+        ds = state.get("dark_since")
+        self.dark_since = float(ds) if num(ds) else None
+        prev = state.get("prev")
+        if isinstance(prev, list) and len(prev) == 3:
+            self.prev_shade, self.prev_hand, self.prev_auto = (p is True for p in prev)
+
+    # -- execution ----------------------------------------------------------------------
+    def _specs(self) -> list[dict[str, Any]]:
+        blinds = self.p.get("blinds")
+        if not isinstance(blinds, list) or blind_problems(blinds):
+            return [dict(b) for b in DEFAULT_BLINDS]
+        return [dict(b) for b in blinds]
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        now = wall(self.clock)
+        raw = inp.get("env")
+        env: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        elev, az = env.get("elev"), env.get("az")
+        if not (num(elev) and num(az)):
+            return dict(self._out)  # without the sun's position nothing runs
+        specs = self._specs()
+        wakes: list[float] = []
+        tx = texts_for(self.p.get("lang"), self.p.get("texts"), str(self.p.get("title") or ""))
+
+        # dark: the sun below elev_dark for t_dark_min (or the env key dark)
+        if elev < float(self.p.get("elev_dark", -3.0)):
+            if self.dark_since is None:
+                self.dark_since = now
+        else:
+            self.dark_since = None
+        t_dark = float(self.p.get("t_dark_min", 5.0)) * 60.0
+        dark_int = self.dark_since is not None and now - self.dark_since >= t_dark - 1e-6
+        if self.dark_since is not None and not dark_int:
+            wakes.append(self.dark_since + t_dark - now)
+        dark: Any = dark_int
+        if "dark" in env:
+            v = env["dark"]
+            dark = (bool(v) if num(v) or isinstance(v, bool) else None)
+
+        # "shade now": set by now; reset by auto, nobody home, night (here) and by the end of the
+        # shading or a manual move (after the blinds ran); reset wins
+        auto = inp.get("auto")
+        night_now = elev < DEFAULTS["elev_night"]
+        day = env["day"] if "day" in env else not night_now
+        anyone = env.get("anyone", True)
+        reset = (
+            auto is True
+            or anyone is False
+            or day is False
+        )
+        if reset:
+            self.latch = False
+        elif inp.get("now") is True:
+            self.latch = True
+
+        cfg = inp.get("cfg")
+        close, slats = inp.get("close"), inp.get("slats")
+        ct = None if slats is None else float(bool(slats))
+        status: dict[str, Value] = {}
+        results: list[tuple[str, dict[str, Any], Any]] = []
+        for spec in specs:
+            name = str(spec["name"])
+            s = self.states.setdefault(name, {})
+            c = resolve_settings(cfg, spec.get("override"), NOW_OVERRIDE if self.latch else None)
+            e = dict(env)
+            suffix = f"_{name}"
+            for k, v in env.items():  # a sensor of this blind only: gust_<name>, wind_ok_<name>
+                if k.endswith(suffix) and not k.startswith(("pos_", "door_")):
+                    e[k[: -len(suffix)]] = v
+            if "dark" not in e:
+                e["dark"] = dark
+            e["tilt_shut"] = ct
+            door = env[f"door_{name}"] if f"door_{name}" in env else (
+                env.get("door") if spec.get("door") else False
+            )
+            pn = env.get(f"pos_{name}")
+            pos_now = float(pn) if num(pn) else None
+            window = float(spec["window"]) if spec.get("window") else None
+            woken: list[float] = []
+
+            def log(*args: Any, _n: str = name) -> None:
+                _LOGGER.info("BLINDS %s %s: %s", self.id, _n, " ".join(str(a) for a in args))
+
+            out = blind_step(
+                s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
+                woken.append, log,
+            )  # fmt: skip
+            wakes += woken
+            results.append((name, out, pos_now))
+            for key in ("pos", "tilt", "shade", "privacy", "wind", "hand", "tilted", "lit", "why"):
+                status[f"{key}_{name}"] = out[key]
+
+        outs = [r[1] for r in results]
+        shade = any(o["shade"] for o in outs)
+        hand = any(o["hand"] for o in outs)
+        if (self.prev_shade and not shade) or (hand and not self.prev_hand):
+            self.latch = False
+        privacy = any(o["privacy"] for o in outs)
+        wind = any(o["wind"] for o in outs)
+        tilted = any(o["tilted"] for o in outs)
+        status.update(
+            shade=shade,
+            privacy=privacy,
+            wind=wind,
+            hand=hand,
+            tilted=tilted,
+            down=privacy or tilted,
+            open=any(p is not None and p > OPEN_ABOVE for _, _, p in results),
+            dark=dark is not False,
+            now=self.latch,
+        )
+        push: dict[str, Any] = next((o["push"] for o in outs if o["push"]), {})
+        whys = [(n, o["why"]) for n, o, _ in results]
+        why = (
+            whys[0][1]
+            if len({w for _, w in whys}) == 1
+            else " | ".join(f"{n}: {w}" for n, w in whys)
+        )
+        self.prev_shade, self.prev_hand = shade, hand
+        self.prev_auto = auto is True
+        if wakes:
+            self.schedule(max(min(wakes), MIN_WAKE))
+        self._out = {
+            "status": coerce(D, status),
+            "push": coerce(D, push),
+            "shade": shade,
+            "privacy": privacy,
+            "wind": wind,
+            "hand": hand,
+            "why": why,
+        }
+        return dict(self._out)
+

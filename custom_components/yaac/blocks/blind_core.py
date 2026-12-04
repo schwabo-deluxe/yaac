@@ -1,0 +1,524 @@
+# ruff: noqa: E501
+# (a line-for-line port of the blind template: the lines stay as they are)
+"""Core of the ``BLINDS`` block: the state machine of one blind (sun protection with slats that
+follow the sun, window geometry, heat and winter mode, manual position, door, privacy, release,
+close on demand, wind guard, night hold). A port of the blind template (``PY`` block) step for
+step, so the behaviour is the one of the template; the block (``blind.py``) feeds it per blind.
+Positions as in Home Assistant: 0 = closed (down), 100 = open (up). Must not import
+homeassistant.
+
+Settings: ``DEFAULTS`` < ``cfg`` (Settings block, kind blind) < own settings of the blind, flat
+keys (``resolve_settings``).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from typing import Any, TypeGuard
+
+# settings of the blind (the defaults of the Settings block, kind blind)
+DEFAULTS: dict[str, Any] = {
+    "facade_az": 180.0, "az_from": None, "az_to": None, "elev_min": 15.0, "sun_min": 250.0,
+    "sun_light_min": 0.0, "t_max_min": 25.0, "t_room_min": 24.0, "sunlit_min": 0.1,
+    "t_on_min": 10.0, "t_off_min": 30.0, "pos_shade": 0.0, "tilt_track": True,
+    "tilt_shade": 25.0, "tilt_light": 25.0, "slat_ratio": 0.9, "slat_deg_closed": 80.0,
+    "slat_deg_open": -80.0, "tilt_margin": 5.0, "tilt_min": 0.0, "tilt_max": 50.0,
+    "tilt_step": 10.0, "t_tilt_min": 10.0, "t_heat_min": 0.0, "tilt_heat": 30.0,
+    "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
+    "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0,
+    "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
+    "hold_after_shade": True, "tilt_after": 50.0,
+    "elev_night": 0.0,
+}  # fmt: skip
+
+#: sensor values of the room when a key is missing in ``env`` (not wired); wind_ok 0 = the wind
+#: data failed (e.g. the VALID output of the gust forecast); dark 0 = nobody can look in (e.g.
+#: light outside): no privacy hold when the shading ends; tilt_shut: a rising edge closes the
+#: slats of a tilted blind (privacy), others ignore it
+ENV: dict[str, Any] = {
+    "t_max": 30, "sun": 1000, "t_room": 0, "presence": False, "home": 1, "gust": 0,
+    "heating": 0, "wind_ok": 1, "dark": 1, "tilt_shut": 0,
+}  # fmt: skip
+
+
+def num(v: Any) -> TypeGuard[float]:
+    return isinstance(v, int | float) and not isinstance(v, bool)
+
+
+def resolve_settings(*layers: Any) -> dict[str, Any]:
+    """``DEFAULTS`` with the numbers and flags of each layer (a dict, others are ignored) laid
+    over it in order; keys that are not settings are ignored."""
+    c = dict(DEFAULTS)
+    for src in layers:
+        if isinstance(src, dict):
+            for k, v in src.items():
+                if k in c and (num(v) or isinstance(v, bool)):
+                    c[k] = v
+    return c
+
+
+def blind_step(
+    s: dict[str, Any],
+    c: dict[str, Any],
+    e: dict[str, Any],
+    facade: Any,
+    window: Any,
+    door: Any,
+    pos_now: Any,
+    auto: Any,
+    close: Any,
+    tx: dict[str, str],
+    now: float,
+    wake: Callable[[float], None],
+    log: Callable[..., None],
+) -> dict[str, Any]:
+    """One execution of one blind: ``s`` = its state (changed in place), ``c`` = its settings,
+    ``e`` = its sensor values (a missing key = not wired: ``ENV``; a key with None = an invalid
+    sensor), ``tx`` = all texts (``blind_texts``). Needs the sun position (elev, az) in ``e``.
+    Returns pos, tilt (None while the automation does not drive the blind), push, shade,
+    privacy, wind, hand, lit, why, tilted."""
+
+    def sensor(key: str) -> Any:
+        # missing key = not wired: the ENV value; a key with null = invalid sensor (None)
+        v = e.get(key, ENV.get(key))
+        return float(v) if num(v) or isinstance(v, bool) else None
+
+    def say(key: str, **kw: Any) -> str:
+        # reason text of the output why (texts why_<key>); {name} = value
+        t = tx["why_" + key]
+        for k, v in kw.items():
+            t = t.replace("{" + k + "}", f"{v:.0f}" if num(v) else str(v))
+        return t
+
+    elev, az = sensor("elev"), sensor("az")
+    t_max, sun, t_room, gust = sensor("t_max"), sensor("sun"), sensor("t_room"), sensor("gust")
+    presence, home, heating = sensor("presence"), sensor("home"), sensor("heating")
+    dark = sensor("dark")
+    night = elev < c["elev_night"]  # night: sun below the twilight angle elev_night
+    ct = sensor("tilt_shut")
+    wind_ok = sensor("wind_ok")
+    if "target" not in s:
+        s.clear()
+        s.update(shade=False, cand=False, cand_since=now, hand=False, hand_until=0.0, door_until=0.0,
+                 presence_until=0.0, away=False, privacy=False, wind=False, gust_high=0.0,
+                 t_cmd=0.0, cycles=0, target=None, cmd=None, push={})
+    s.setdefault("active_until", 0.0)
+    s.setdefault("away_since", None)
+    s.setdefault("tilt", None)
+    s.setdefault("t_tilt", 0.0)
+    s.setdefault("tilt_cycle", -1)
+    s.setdefault("heating_until", 0.0)
+    s.setdefault("auto_prev", False)
+    s.setdefault("closed", False)
+    s.setdefault("close_prev", close is None or bool(close))  # true or unknown at the start: no edge
+    s.setdefault("fail_since", None)
+    s.setdefault("night_hold", False)
+    s.setdefault("hold_pos", None)  # where a night hold keeps the blind (back there after door / wind)
+    s.setdefault("hand_night", False)  # the manual position was made at night
+    s.setdefault("up_prev", False)
+    s.setdefault("sent", s["cmd"])  # the last command the output had (also while cmd is None)
+    s.setdefault("tilted", False)  # down after the shading, slats tilt_after
+    s.setdefault("ct_prev", ct is None or ct >= 0.5)  # true or unknown at the start: no edge
+    if heating is not None and heating > 0:
+        s["heating_until"] = now + c["t_heating_min"] * 60  # counts as heating for t_heating_min more
+    if not s["t_cmd"]:
+        s["cmd"] = None  # nothing commanded yet (also a state of an older version)
+    # Without a stored command (first start, lost state) the position seen at the first run counts
+    # as the last command for the manual-move check below
+    s.setdefault("base", None)
+    s.setdefault("t_base", 0.0)
+    if not s["t_cmd"] and s["base"] is None and pos_now is not None:
+        s["base"], s["t_base"] = pos_now, now
+    title = tx["title"]
+    was_hold = s["night_hold"]  # released at night before this step
+
+    def fresh(target: float) -> float:
+        # target, +-0.4 (same position when rounded) if the output had this value before,
+        # so it sends again
+        last = s["cmd"] if s["cmd"] is not None else s["sent"]
+        same = last is not None and abs(last - target) < 0.2
+        return target + ((-0.4 if target >= 100 else 0.4) if same else 0.0)
+
+    def resend(target: float | None) -> None:
+        # Drive to target again, even if the output wrote this position before
+        if target is not None:
+            s["cmd"] = fresh(target)
+            s["t_cmd"] = now
+            s["cycles"] += 1
+
+    # Facade (Balcony / facade block, metres): facade_az, the windows and with its BALCONY
+    # output the balcony ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x,
+    # wall_r_depth, wall_r_height; missing = 0. The glass: window number `window` (1 = first)
+    bal = facade if isinstance(facade, dict) else {}
+    wins: list[Any] = bal["windows"] if isinstance(bal.get("windows"), list) else []
+    win_x = win_w = win_bottom = win_top = 0.0
+    if window is not None and 1 <= window <= len(wins) and isinstance(wins[int(window) - 1], dict):
+        w = wins[int(window) - 1]
+        win_x, win_w, win_bottom, win_top = (float(w.get(k) or 0) for k in
+                                             ("win_x", "win_w", "win_bottom", "win_top"))
+
+    def geo(key: str, default: float = 0.0) -> float:
+        v = bal.get(key)
+        return float(v) if num(v) else default
+
+    faz = geo("facade_az", c["facade_az"])
+    has_geo = bool(bal) and win_top > win_bottom
+    # Sun on the facade: az_from..az_to, empty = facade_az -+ 90 (wraps around north)
+    az_from = c["az_from"] if num(c["az_from"]) else faz - 90
+    az_to = c["az_to"] if num(c["az_to"]) else faz + 90
+    span = az_to - az_from
+    if span < 0:  # e.g. 300 .. 60 through north
+        span += 360
+    on_facade = span >= 360 or (az - az_from) % 360 <= span
+
+    def sunlit() -> float:
+        # Share of the glass in direct sun (0..1). Reference point: the left corner of the balcony
+        # (seen from inside looking out) = inner face of the left wall at the glass plane, floor;
+        # x to the right along the facade, heights above the floor. A ray from the glass to the
+        # sun climbs tan p per metre out from the facade (profile angle p) and goes tan|g|
+        # sideways (g = azimuth - facade_az, < 0 = sun from the left). Overhang (as wide as the
+        # balcony): shades the glass above ovh_height - ovh_depth * tan p. Side wall on the sun
+        # side (left at x = 0, right at wall_r_x, from the floor): reaches the ray of a glass
+        # point d metres away if d < depth * tan|g|, d * tan(elev) / sin|g| higher, so it shades
+        # the glass below wall height - that. Per strip (16 across the glass) the lit part lies
+        # between both shadows; without a balcony or a window height: 1 while the sun is on it
+        g = (az - faz + 180) % 360 - 180
+        if elev <= 0 or abs(g) >= 89.5:
+            return 0.0  # no direct sun on the facade
+        if not has_geo:
+            return 1.0
+        te = math.tan(math.radians(elev))
+        top = win_top
+        if geo("ovh_depth") > 0:
+            top = min(top, (geo("ovh_height") or win_top) - geo("ovh_depth") * te / math.cos(math.radians(g)))
+        side = "l" if g < 0 else "r"
+        depth, high, wx = geo(f"wall_{side}_depth"), geo(f"wall_{side}_height"), geo("wall_r_x")
+        sg = math.sin(math.radians(abs(g)))
+        lit = 0.0
+        for i in range(16):
+            x = win_x + (i + 0.5) / 16 * win_w
+            d = x if g < 0 else wx - x
+            bot = win_bottom
+            if depth > 0 and (g < 0 or wx > 0) and sg > 0.01 and d < depth * sg / math.cos(math.radians(g)):
+                bot = max(bot, (high or math.inf) - max(d, 0.0) * te / sg)  # height 0: full height
+            lit += max(0.0, top - bot)
+        return min(lit / 16 / (win_top - win_bottom), 1.0)
+
+    def slat_tilt(margin: float) -> float:
+        # Winter mode: while the heating counts as active the slats open by heat_gain of the way to
+        # the most open angle tilt_max (solar heat gain): t + (tilt_max - t) * heat_gain
+        t = shade_tilt(margin)
+        if c["heat_gain"] > 0 and now < s["heating_until"] and t < c["tilt_max"]:
+            t += (c["tilt_max"] - t) * min(c["heat_gain"], 1.0)
+        return t
+
+    def shade_tilt(margin: float) -> float:
+        # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the
+        # profile angle p of the sun on the facade: tan p = tan(elev) / cos(az - facade_az), and
+        # slats (0 deg = horizontal) block it from asin(slat_ratio * cos p) - p. Tilt % to angle:
+        # linear from slat_deg_closed (0 %) to slat_deg_open (100 %); tilt_max = the most open
+        # setting (50 % for slats that close both ways: -80 deg at 100 %). Light shading:
+        # tilt_light more open. Heat mode without direct sun on the glass: tilt_heat
+        if heat and not direct:
+            return float(min(max(c["tilt_heat"], c["tilt_min"], 0.0), c["tilt_max"], 100.0))
+        if not c["tilt_track"]:
+            return float(c["tilt_shade"])
+        g = math.radians(az - faz)
+        if elev <= 0 or math.cos(g) <= 0.01 or not direct:
+            t = 100.0  # no direct sun on the facade or the glass
+        else:
+            p = math.atan(math.tan(math.radians(elev)) / math.cos(g))
+            x = c["slat_ratio"] * math.cos(p)
+            deg = c["slat_deg_closed"] if x >= 1 else math.degrees(math.asin(x) - p) + margin
+            t = (deg - c["slat_deg_closed"]) / (c["slat_deg_open"] - c["slat_deg_closed"]) * 100
+        if c["sun_light_min"] > 0 and sun is not None and sun < c["sun_min"]:
+            t += c["tilt_light"]
+        return float(min(max(t, c["tilt_min"], 0.0), c["tilt_max"], 100.0))
+
+    # Sun protection: sun on the facade, sunny (radiation) and warm (forecast maximum or room);
+    # with sun_light_min > 0 a radiation from sun_light_min shades too, with the slats more open;
+    # with a balcony geometry the sun has to reach at least sunlit_min of the glass, or it is hot
+    # (heat mode, t_heat_min > 0): then down with the slats at tilt_heat against the heat
+    hot = (t_max is not None and t_max >= c["t_max_min"]) or (t_room is not None and t_room >= c["t_room_min"])
+    heat = c["t_heat_min"] > 0 and ((t_max is not None and t_max >= c["t_heat_min"]) or
+                                    (t_room is not None and t_room >= c["t_heat_min"]))
+    sun_need = min(c["sun_min"], c["sun_light_min"]) if c["sun_light_min"] > 0 else c["sun_min"]
+    sunny = sun is None or sun >= sun_need
+    lit = round(sunlit(), 2)
+    direct = c["sunlit_min"] <= 0 or not has_geo or lit >= c["sunlit_min"]
+    cond = on_facade and elev >= c["elev_min"] and sunny and (hot and direct or heat)
+    released = False  # a manual position or close ends in this step (night: no up move)
+    if cond == s["shade"]:
+        s["cand"], s["cand_since"] = cond, now
+    else:
+        if s["cand"] != cond:
+            s["cand"], s["cand_since"] = cond, now
+        if now - s["cand_since"] >= (c["t_on_min"] if cond else c["t_off_min"]) * 60:
+            # Switch point: shading on/off, a manual position ends
+            released = s["hand"] or s["closed"]
+            # shading end: stays down with the slats tilted (not after a manual position)
+            s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"]
+            s["shade"], s["hand"], s["closed"] = cond, False, False
+            if not night:  # a switch point by day ends a night hold
+                s["night_hold"], s["hand_night"] = False, False
+            log("Shading", "on" if cond else "off")
+            if not cond and now < s["presence_until"] and not s["wind"] and (dark is None or dark >= 0.5):
+                # Sun gone but someone is in the room and can be seen from outside (env dark,
+                # e.g. dark outside; not wired = always): stay down (privacy) and tell them
+                s["privacy"] = True
+                s["push"] = {"title": title, "message": tx["privacy"]}
+                log("Privacy", "on")
+            if s["tilted"]:
+                log("Tilted", "on")
+
+    # Presence counts for t_release_min after the last motion; nobody home (for t_away_min:
+    # zone.home drops to 0 for a moment at a Home Assistant restart) = released at once
+    if presence:
+        s["presence_until"] = now + c["t_release_min"] * 60
+        s["active_until"] = now + c["t_wind_presence_min"] * 60
+    if home is None or home >= 1:
+        s["away_since"] = None
+    elif s["away_since"] is None:
+        s["away_since"] = now
+    away = s["away_since"] is not None and now - s["away_since"] >= c["t_away_min"] * 60
+    if away:
+        s["presence_until"] = s["active_until"] = 0.0
+        s["night_hold"] = False  # everybody has left: up again (also at night)
+        if not s["away"]:
+            s["hand_until"] = 0.0  # everybody left: manual positions end too
+    s["away"] = away
+    if s["privacy"] and (s["shade"] or away or (now >= s["presence_until"] and not s.get("privacy_eve"))):
+        s["privacy"], s["push"] = False, {}
+        log("Privacy", "off")
+        if not s["shade"] and not away:
+            released = True  # the room is empty: at night the blind stays down
+    if s["hand"] and now >= max(s["presence_until"], s["hand_until"]):
+        s["hand"] = False
+        log("Release", "nobody home" if away else f"{c['t_release_min']:g} min without presence")
+        released = not away  # nobody home: up (also at night)
+        resend(s["target"])
+
+    # Back to automatic (input auto, e.g. a dashboard button): a rising edge ends the manual
+    # position at once and drives to the automatic target again (not a manual move)
+    if auto and not s["auto_prev"]:
+        s["hand"], s["hand_until"], s["closed"], s["tilted"] = False, 0.0, False, False
+        if s["privacy"]:  # auto also ends the privacy hold
+            s["privacy"], s["push"] = False, {}
+            log("Privacy", "off", "auto")
+        log("Release", "button")
+        released = True
+        if not night:
+            s["night_hold"], s["hand_night"] = False, False  # auto by day: up again
+        if not s["night_hold"]:
+            resend(s["target"])  # (held at night: stays)
+    s["auto_prev"] = bool(auto)
+
+    # Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;
+    # the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than
+    # when nobody is there to react (away, or asleep in another room)
+    wind_max = c["wind_max_present"] if now < s["active_until"] else c["wind_max_absent"]
+    # No wind data: gust wired (its key is in env) but invalid (e.g. the weather station is
+    # unavailable) or wind_ok 0 (e.g. the gust forecast could not be fetched) for
+    # t_wind_fail_min (0 = off) -> up like a wind guard; ends t_wind_min after valid data
+    failed = ("gust" in e and gust is None) or (wind_ok is not None and wind_ok < 1)
+    if not failed or c["t_wind_fail_min"] <= 0:
+        s["fail_since"] = None
+    elif s["fail_since"] is None:
+        s["fail_since"] = now
+    nodata = s["fail_since"] is not None and now - s["fail_since"] >= c["t_wind_fail_min"] * 60
+    if nodata or gust is not None and gust >= wind_max - 10:
+        s["gust_high"] = now
+    if nodata and not s["wind"]:
+        fail_min = (now - s["fail_since"]) / 60
+        s["wind"] = True  # privacy / close / night hold come back afterwards
+        s["push"] = {"title": title, "message": tx["wind_fail"].replace("{min}", f"{fail_min:.0f}")}
+        log("Wind guard", "on", "no wind data")
+    elif gust is not None and gust >= wind_max and not s["wind"]:
+        s["wind"] = True  # privacy / close / night hold come back afterwards
+        s["push"] = {"title": title, "message": tx["wind"].replace("{gust}", f"{gust:.0f}")}
+        log("Wind guard", "on", gust)
+    elif s["wind"] and now - s["gust_high"] >= c["t_wind_min"] * 60:
+        s["wind"], s["hand"], s["push"] = False, False, {}
+        log("Wind guard", "off")
+
+    # Door (motion or contact): up and no lowering while active and t_door_min after it
+    if door:
+        s["door_until"] = now + c["t_door_min"] * 60
+    up = s["wind"] or now < s["door_until"]
+
+    # Close (input close, e.g. an arrival in the dark): a rising edge drives the blind down with
+    # the slats closed (pos 0, tilt 0), not a manual position; ignored while nobody is home.
+    # During the wind guard or the door it is remembered and runs afterwards. Held until
+    # everybody has left, a manual move, auto or the next switch point
+    if s["tilted"] and not s["hand"] and (close and not s["close_prev"] or ct is not None and ct >= 0.5
+                                          and not s["ct_prev"]):
+        # tilted (down after the shading): close / tilt_shut only close the slats (privacy,
+        # no travel), held until auto, the next shading or everybody has left (back to tilted)
+        if not s["privacy"]:
+            s["privacy"], s["privacy_eve"] = True, True
+            log("Privacy", "on", "close while tilted")
+    elif close and not s["close_prev"] and not away:
+        s["closed"], s["privacy"], s["hand"], s["hand_until"] = True, False, False, 0.0
+        log("Close", "on" if not up else "after wind / door")
+        if not up:
+            resend(0.0)
+            s["target"] = 0.0
+    if close is not None:
+        s["close_prev"] = bool(close)
+    if ct is not None:
+        s["ct_prev"] = ct >= 0.5
+    if s["closed"] and away:
+        s["closed"] = False
+        log("Close", "off", "nobody home")
+
+    old = s["target"]
+    if up:
+        target = 100.0
+    elif s["closed"]:
+        target = 0.0
+    elif s["shade"] or s["privacy"] or s["tilted"]:
+        target = c["pos_shade"]  # privacy: stays at the shading position (down again after the door)
+    elif s["night_hold"]:
+        target = None  # released at night: stays where it is
+    else:
+        target = 100.0
+    if (old is not None or was_hold) and target is not None and target != old:
+        if up or not s["hand"]:
+            s["cmd"] = fresh(target)
+        s["t_cmd"] = now
+        s["cycles"] += target != 100.0
+    s["target"] = target
+    # Night (sun below elev_night): when a manual position, close or privacy ends (release, auto,
+    # the next switch point, the room empty for t_release_min) the blind is not driven up; it
+    # stays where it is (no command, target None) until auto by day or everybody has left, also
+    # the next morning and across shading. A manual position made at night counts as night when
+    # it is released by day. Down moves (privacy, close, shading) still run; wind guard and door
+    # drive it up and then back to where it was
+    if released and (night or s["hand_night"]) and not up and not away and s["t_cmd"] == now \
+            and s["cmd"] is not None and s["cmd"] > (pos_now if pos_now is not None else -1) + 2:
+        s["cmd"], s["target"], s["night_hold"], s["hold_pos"] = None, None, True, pos_now
+        log("Release", "night: stays")
+    if released and (night or s["hand_night"]) and up and not away and not s["closed"]:
+        s["night_hold"], s["hold_pos"] = True, s.get("pre_up_pos")  # back there after wind / door
+        log("Release", "night: back after wind / door")
+    if not s["hand"]:
+        s["hand_night"] = False
+    if s["night_hold"] and s["up_prev"] and not up and s["hold_pos"] is not None:
+        resend(s["hold_pos"])  # door / wind guard over: back to the held position
+    elif s["night_hold"] and not up and not s["up_prev"] and pos_now is not None:
+        s["hold_pos"] = pos_now
+    if up and not s["up_prev"]:
+        s["pre_up_pos"] = pos_now  # where it was before wind / door
+    s["up_prev"] = up
+
+    # Manual: 2 min after the last command the position differs by more than 5 %
+    # (during the wind guard: up again, wind wins; during the door: a manual position, it stays
+    # there after the door)
+    ref, t_ref = s["cmd"], s["t_cmd"]  # the last command; before the first one the position at start
+    if ref is None and not s["t_cmd"] and s["base"] is not None:
+        ref, t_ref = s["base"], s["t_base"]
+    if pos_now is not None and s["cmd"] is not None and s["wind"] and now - s["t_cmd"] > 120 \
+            and abs(pos_now - s["cmd"]) > 5:
+        log("Manual", "during the wind guard: up again", pos_now)
+        resend(100.0)
+        s["push"] = {"title": title, "message": tx["wind_hand"]}
+    elif pos_now is not None and ref is not None and not s["wind"] and now - t_ref > 120 \
+            and abs(pos_now - ref) > 5:
+        if s["cmd"] is None and not s["hand"]:
+            s["sent"] = ref  # the output gate still holds the position seen at the start: a target equal to it must be sent again
+        if not s["hand"]:
+            log("Manual", pos_now)
+            s["hand_night"] = night
+            s["hand_until"] = now + c["t_release_min"] * 60  # counts like presence
+        s["hand"], s["closed"], s["tilted"] = True, False, False  # a manual move also ends close / tilted
+
+    # End position as a signal (auto_on_end): moved by hand all the way up -> back to automatic
+    if s["hand"] and c["auto_on_end"] and pos_now is not None and pos_now >= 99.5:
+        s["hand"], s["hand_until"] = False, 0.0
+        log("Release", "end position")
+        if s["target"] is not None and abs(pos_now - s["target"]) > 2:
+            resend(s["target"])
+
+    # Outputs only while the automation drives the blind: before its first command and in
+    # manual mode they are invalid (None), so the output writes nothing (not at a restart either)
+    if s["cmd"] is not None:
+        s["sent"] = s["cmd"]
+    ctl = s["cmd"] is not None and (up or not s["hand"])
+    pos = s["cmd"] if ctl else None
+    # The blind has reached its position: pos_now within 2 % of the command for 2 s (at the
+    # latest 90 s after the command, also without pos_now)
+    at_pos = pos_now is not None and s["cmd"] is not None and abs(pos_now - s["cmd"]) <= 2
+    if not at_pos:
+        s["at_pos"] = None
+    elif s.get("at_pos") is None or s["at_pos"][0] != s["t_cmd"]:
+        s["at_pos"] = [s["t_cmd"], now]
+    settled = now - s["t_cmd"] >= 90 or (s.get("at_pos") is not None and now - s["at_pos"][1] >= 2)
+    # Slats once the position is reached, only while shading: at once after a lowering,
+    # then a new angle at most every t_tilt_min (motor noise) and only when it differs by
+    # tilt_step, reaches a limit or the sun gets through (the margin is used up); +0.4 on every
+    # second lowering: a different value, so the output sends again (the same angle when rounded)
+    tilt = None
+    if ctl and (s["closed"] or s["privacy"]) and not up and settled:
+        tilt = 0.4 * (s["cycles"] % 2)  # closed / privacy: 0 % (+0.4 every second close: sent again)
+    elif ctl and s["tilted"] and not s["shade"] and not up and settled:
+        t = c["tilt_after"]  # down after the shading: slats tilted (-0.4 every second lowering)
+        tilt = t + (-0.4 if t >= min(c["tilt_max"], 100) else 0.4) * (s["cycles"] % 2)
+    elif ctl and s["shade"] and not up and settled:
+        want = round(slat_tilt(c["tilt_margin"]))
+        if s["tilt"] is None or s["tilt_cycle"] != s["cycles"]:
+            s["tilt"], s["t_tilt"], s["tilt_cycle"] = want, now, s["cycles"]
+        elif want != s["tilt"] and now - s["t_tilt"] >= c["t_tilt_min"] * 60 and (
+                abs(want - s["tilt"]) >= c["tilt_step"] or want in (c["tilt_min"], c["tilt_max"], 0, 100)
+                or s["tilt"] > slat_tilt(0)):
+            s["tilt"], s["t_tilt"] = want, now
+            log("Slats", want)
+        tilt = s["tilt"] + (-0.4 if s["tilt"] >= min(c["tilt_max"], 100) else 0.4) * (s["cycles"] % 2)
+
+    # why: the reason for what the blind does now (first match)
+    wait = (c["t_on_min"] if cond else c["t_off_min"]) - (now - s["cand_since"]) / 60
+    if s["wind"] and nodata:
+        why = say("nodata", min=(now - s["fail_since"]) / 60)
+    elif s["wind"] and s["push"].get("message") == tx["wind_hand"]:
+        why = say("wind_hand")
+    elif s["wind"]:
+        why = say("windy", gust=gust if gust is not None else wind_max, limit=wind_max)
+    elif up:
+        why = say("door")
+    elif s["hand"]:
+        why = say("hand")
+    elif s["closed"]:
+        why = say("closed")
+    elif s["privacy"] and s.get("privacy_eve"):
+        why = say("privacy_eve")
+    elif s["privacy"]:
+        why = say("privacy")
+    elif s["tilted"] and not s["shade"]:
+        why = say("tilted", tilt=c["tilt_after"])
+    elif s["night_hold"] and not s["shade"]:
+        why = say("night")
+    elif s["shade"] and cond != s["shade"]:
+        why = say("wait_off", min=max(wait, 0))
+    elif s["shade"]:
+        why = say("heat" if heat and not direct else "shade", tilt=s["tilt"] if s["tilt"] is not None else "-")
+    elif cond:
+        why = say("wait_on", min=max(wait, 0))
+    elif elev < c["elev_min"]:
+        why = say("low", elev=elev, elev_min=c["elev_min"])
+    elif not on_facade:
+        why = say("away", az=az, az_from=az_from % 360, az_to=az_to % 360)
+    elif not sunny:
+        why = say("dull", sun=sun, sun_min=sun_need)
+    elif not hot:
+        why = say("cool", t_max=t_max if t_max is not None else "-", t_max_min=c["t_max_min"],
+                  t_room=t_room if t_room is not None else "-", t_room_min=c["t_room_min"])
+    else:
+        why = say("glass", lit=lit * 100, sunlit_min=c["sunlit_min"] * 100)
+    wake(60 if settled or not at_pos else 2)
+    if not s["privacy"]:
+        s["privacy_eve"] = False
+    return {"pos": pos, "tilt": tilt, "push": s["push"], "shade": s["shade"], "privacy": s["privacy"] or s["closed"] or s["night_hold"],
+            "wind": s["wind"], "hand": s["hand"], "lit": lit, "why": why,
+            "tilted": s["tilted"] and not (s["privacy"] or s["closed"] or s["hand"] or s["shade"])}
+
+
