@@ -1198,7 +1198,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "draußen). `close` wird solange ignoriert. Würde die Beschattung beginnen, fahren die "
         "Jalousien nicht: `status` `ask_auto` ist für eine Auswertung wahr und `push` trägt den "
         "Text `ask_auto` (an einen Frage-Baustein, Ja an `auto`). Der Windwächter gewinnt "
-        "weiterhin, aber nicht sofort: Zucken (0,1 s Lamellen auf, 0,1 s zu, sie enden also "
+        "weiterhin, aber nicht sofort: Zucken (0,05 s Lamellen auf, 0,3 s zu, sie enden also "
         "geschlossen; `move_<name>` = 1 auf, -1 zu, 0 Stopp, sonst ungültig, an einen "
         "Zahlenausgang mit cover = move) warnt den Raum: 1x am Anfang, 2x fünf Minuten vorher, "
         "3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. "

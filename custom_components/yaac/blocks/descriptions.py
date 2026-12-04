@@ -1162,7 +1162,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "`close` is ignored meanwhile. When the shading would start, the blinds do not move: "
         "`status` `ask_auto` is true for one evaluation and `push` carries the text `ask_auto` "
         "(wire it to an Ask block, yes to `auto`). The wind guard still wins, but not at once: "
-        "twitches (0.1 s slats up, 0.1 s down, so they end closed; `move_<name>` = 1 up, -1 "
+        "twitches (0.05 s slats up, 0.3 s down, so they end closed; `move_<name>` = 1 up, -1 "
         "down, 0 stop, invalid otherwise, to a Number output with cover = move) warn the "
         "room: 1 at the start, 2 five minutes before, 3 one minute before the blinds go up after "
         "`privacy_wind_delay_min`. If the wind guard ends before that, nothing moves. Gusts of "

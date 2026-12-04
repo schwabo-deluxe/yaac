@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- BLINDS wind warning twitch (privacy hold): up pulse 0.05 s, down pulse 0.3 s (named constants `TWITCH_UP_S`, `TWITCH_DOWN_S`), so the slats end fully closed on real hardware.
 - Snippet `fbh_setpoint_shift`: PWM.TRACK → PID.TRACK (anti-windup by back-calculation), PID `OUT_MAX` 90, PWM uses the new default minimum on/off time of 180 s.
 - Canvas performance: while blocks are dragged only the nets at a moved port are routed again (`routeNets` takes the other routes as fixed lanes), the others keep their route and line object; the drop routes everything, so the final layout is unchanged. The wire geometry (hops, paths, bridges) is memoized per layout (`model/wire-geo.ts`), so a live tick or a selection change no longer recomputes it, and the path of an unchanged wire is reused while dragging. Measured in Vitest: drag frame `layout()` 362 ms -> 7 ms at 200 blocks (Wohnzimmer plan 19 -> 3 ms), live tick geometry 9 ms -> 0.
 ### Added

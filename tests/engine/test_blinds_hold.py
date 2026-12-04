@@ -42,7 +42,7 @@ class Room:
             self.pos = st["pos_a"]
         mv = st["move_a"]
         if mv is not None and (not self.moves or self.moves[-1][1] != mv):
-            self.moves.append((round(self.t, 1), mv))
+            self.moves.append((round(self.t, 2), mv))
         self.asks += bool(st["ask_auto"])
         return st
 
@@ -143,14 +143,14 @@ def test_wind_during_the_hold_twitches_then_goes_up_after_the_delay(berlin: None
     r.moves.clear()
     r.t = 0.0
     up_at = None
-    for _ in range(6060):
-        st = r.step(0.1, privacy=True, gust=50.0, **COOL)
+    for _ in range(12120):
+        st = r.step(0.05, privacy=True, gust=50.0, **COOL)
         if r.pos == 100.0 and up_at is None:
             up_at = r.t
     assert st["wind"] is True and r.pos == 100.0
     assert up_at is not None and 599.9 <= up_at <= 600.3  # after the 10 min delay, not before
-    # twitch = +1 for 0.1 s, stop 0.2 s, -1 for 0.1 s, stop; 1 at 0, 2 at 5 min, 3 at 9 min
-    assert r.moves[:4] == [(0.1, 1.0), (0.2, 0.0), (0.4, -1.0), (0.5, 0.0)]
+    # twitch = +1 for 0.05 s, stop 0.2 s, -1 for 0.3 s, stop; 1 at 0, 2 at 5 min, 3 at 9 min
+    assert r.moves[:4] == [(0.05, 1.0), (0.1, 0.0), (0.3, -1.0), (0.6, 0.0)]
     starts = [t for t, m in r.moves if m == 1.0]
     assert [round(t) for t in starts] == [0, 300, 301, 540, 541, 542]
     assert len([1 for t, m in r.moves if m == -1.0]) == 6

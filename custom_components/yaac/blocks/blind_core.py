@@ -42,9 +42,13 @@ ENV: dict[str, Any] = {
 }  # fmt: skip
 
 
-#: wind during the manual privacy hold: one twitch = 0.1 s up, 0.2 s stop, 0.1 s down, 0.6 s
-#: stop; the twitches of a group follow at this period (s)
+#: wind during the manual privacy hold: one twitch = 0.05 s up, 0.2 s stop, 0.3 s down (the slats
+#: end fully closed), then stop for the rest of the period; the twitches of a group follow at
+#: TWITCH_PERIOD (s)
 TWITCH_PERIOD = 1.0
+TWITCH_UP_S = 0.05
+TWITCH_DOWN_S = 0.3
+TWITCH_GAP_S = 0.2
 
 
 def num(v: Any) -> TypeGuard[float]:
@@ -422,7 +426,7 @@ def blind_step(
         s["wind"], s["hand"], s["push"] = False, False, {}
         log("Wind guard", "off")
 
-    # Wind during the manual privacy hold: not up at once. Twitches (0.1 s slats up, 0.1 s down:
+    # Wind during the manual privacy hold: not up at once. Twitches (0.05 s slats up, 0.3 s down:
     # they end closed again) warn the people inside: 1 at the start, 2 at delay - 5 min, 3 at
     # delay - 1 min, up after the delay (privacy_wind_delay_min). The wind guard ending before
     # that cancels it (the blind stays down). Gusts from privacy_wind_now (0 = limit + 20): one
@@ -452,13 +456,14 @@ def blind_step(
     move: float | None = None
     if pending:
         nxt = s["wd_up"]
+        d0 = TWITCH_UP_S + TWITCH_GAP_S
         for g0, n in s["wd_groups"]:
             el = now - g0 + 1e-6
             if 0 <= el < n:
                 r = el % TWITCH_PERIOD
-                move = 1.0 if r < 0.1 else (-1.0 if 0.3 <= r < 0.4 else 0.0)
+                move = 1.0 if r < TWITCH_UP_S else (-1.0 if d0 <= r < d0 + TWITCH_DOWN_S else 0.0)
             for k in range(int(n)):
-                for off in (0.0, 0.1, 0.3, 0.4, 1.0):
+                for off in (0.0, TWITCH_UP_S, d0, d0 + TWITCH_DOWN_S, TWITCH_PERIOD):
                     if g0 + k + off > now + 1e-6:
                         nxt = min(nxt, g0 + k + off)
         wake(nxt - now)
