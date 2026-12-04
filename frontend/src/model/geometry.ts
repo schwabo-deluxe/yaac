@@ -282,7 +282,8 @@ function overlap(lanes: Lanes, c: number, lo: number, hi: number, net: string): 
     if (!list) continue;
     for (const l of list) {
       const len = Math.min(hi, l.hi) - Math.max(lo, l.lo);
-      if (l.net !== net && len > 0.5) sum += OVERLAP_HIT + len;
+      // (also end to end: two corners in one point look like a junction)
+      if (l.net !== net && len > -0.5) sum += OVERLAP_HIT + Math.max(len, 0);
     }
   }
   return sum;

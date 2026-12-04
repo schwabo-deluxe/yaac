@@ -85,7 +85,7 @@ describe("arrange: blocks feeding one block", () => {
     expect(at("out").y).toBe(at("ramp").y);
   });
 
-  it("stacks sources closely: block, its texts, the id label of the next one and a raster step", () => {
+  it("stacks sources closely: block, its texts, the id label of the next one and a raster step (half a step below texts of several lines)", () => {
     const ed = new Editor(lightPlan(), cat);
     ed.arrange();
     const at = (id: string) => ed.model.block(id)!;
@@ -95,7 +95,9 @@ describe("arrange: blocks feeding one block", () => {
     };
     for (const [a, b] of [["sun", "clock"], ["clock", "cfg"], ["cfg", "bri"]]) {
       const gap = at(b).y - bottom(a);
-      expect(gap, `${a} → ${b}`).toBeGreaterThanOrEqual(RASTER);
+      // (learned from a hand-corrected sheet: texts of several lines set the blocks apart already)
+      const lines = labelBox(at(a), blockSize(ed.entryOf(at(a)), at(a).params).w).h > 8 + 13;
+      expect(gap, `${a} → ${b}`).toBeGreaterThanOrEqual(lines ? RASTER / 2 : RASTER);
       expect(gap, `${a} → ${b}`).toBeLessThan(16 + 3 * RASTER); // id label + gap, rounded up to the raster
     }
   });
