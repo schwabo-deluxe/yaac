@@ -20,6 +20,8 @@
 
 ### Added
 - Plans navigator: the header (title, collapse button) and a new search field ("Search plans" / "Plan suchen") stay pinned, only the list scrolls. The search filters plans, sheets, groups and block types by name (case and umlaut insensitive, "kuche" finds "Küche"), opens collapsed groups while filtering, Escape clears.
+### Added
+- `BLINDS`: manual privacy hold. New input `privacy` (BOOL, rising edge, e.g. the down switch tapped 4 times): all blinds go down with the slats closed (pos 0, tilt 0) and stay. Only `auto` (rising edge) ends it; shading switch points, nobody home, the presence timeout and manual moves do not (a manual move changes the position, the automation then stays out of it), `close` is ignored meanwhile. When the shading would start the blinds do not move: `status` `ask_auto` is true for one evaluation and `push` carries the new text `ask_auto` (wire it to an `ASK` block, yes to `auto`). Wind still wins, with a delay and warning twitches (0.1 s slats up, 0.1 s down, ends closed; `status` `move_<name>` 1 / -1 / 0 for a Number output with cover = move): 1 twitch at the start, 2 at delay - 5 min, 3 at delay - 1 min, then up; the wind guard ending earlier cancels it. New block params `privacy_wind_delay_min` (10) and `privacy_wind_now` (gust in km/h that goes up after one twitch at once, 0 = wind limit + 20). After the wind the hold resumes. New status keys `privacy_hand` (also in `down`), `privacy_hand_<name>`, `move_<name>`, `ask_auto`, `ask_auto_<name>`; new texts `ask_auto`, `why_privacy_hand`, `why_windy_hold` (EN/DE). Retained.
 
 ## [0.22.0] – 2026-12-04
 

@@ -1190,7 +1190,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "oder eine Handfahrt kommt. `status` hat pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/"
         "lit_/why_<name> je Jalousie und shade, privacy, wind, hand, tilted, down (Privatsphäre "
         "oder gekippt), open (eine Position über 5 %), dark, now für die Gruppe. Positionen wie "
-        "in Home Assistant: 0 = zu, 100 = offen.",
+        "in Home Assistant: 0 = zu, 100 = offen. Privatsphäre-Halt von Hand: eine steigende "
+        "Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten "
+        "mit geschlossenen Lamellen und hält sie dort. Nur `auto` (steigende Flanke) beendet "
+        "ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout "
+        "oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt "
+        "draußen). `close` wird solange ignoriert. Würde die Beschattung beginnen, fahren die "
+        "Jalousien nicht: `status` `ask_auto` ist für eine Auswertung wahr und `push` trägt den "
+        "Text `ask_auto` (an einen Frage-Baustein, Ja an `auto`). Der Windwächter gewinnt "
+        "weiterhin, aber nicht sofort: Zucken (0,1 s Lamellen auf, 0,1 s zu, sie enden also "
+        "geschlossen; `move_<name>` = 1 auf, -1 zu, 0 Stopp, sonst ungültig, an einen "
+        "Zahlenausgang mit cover = move) warnt den Raum: 1x am Anfang, 2x fünf Minuten vorher, "
+        "3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. "
+        "Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken "
+        "einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, "
+        "zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in "
+        "down), move_<name>, ask_auto_<name> / ask_auto.",
         "ports": {
             "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
@@ -1198,6 +1213,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "auto": "Eine steigende Flanke beendet die Handfahrt sofort und fährt auf das Ziel der Automatik",
             "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text)",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
+            "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
             "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
             "lang": "Sprache der Push- und Begründungstexte",
@@ -1205,10 +1221,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "texts": "Eigene Texte: Schlüssel privacy, wind, wind_fail, wind_hand, why_windy ... (JSON)",
             "elev_dark": "Es ist dunkel, wenn die Sonne unter dieser Höhe steht (°)",
             "t_dark_min": "... so lange (min)",
+            "privacy_wind_delay_min": "Wind beim Privatsphäre-Halt: hoch nach so vielen Minuten (Zucken am Anfang, 5 und 1 min vorher); endet der Windwächter früher, wird abgebrochen",
+            "privacy_wind_now": "Böen ab diesem Wert (km/h) fahren auch beim Privatsphäre-Halt nach einmal Zucken hoch; 0 = Windgrenze + 20",
             "status": "Befehle und Zustände je Jalousie und der Gruppe (Bündel, siehe Text)",
             "push": "Push-Nachricht {title, message} (Privatsphäre, Wind); {} zwischen den Nachrichten",
             "shade": "Eine Jalousie beschattet",
-            "privacy": "Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
             "wind": "Windwächter bei einer Jalousie aktiv",
             "hand": "Eine Jalousie ist von Hand verstellt (die Automatik wartet)",
             "why": "Warum die Jalousien tun, was sie tun (Diagnose)",

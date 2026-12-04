@@ -12,6 +12,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "title": "Blinds",
         "privacy": "The sun is gone. The blinds stay down because someone is in the room.",
+        "ask_auto": "Shading would be possible now. Switch the automatic back on?",
         "wind": "Gusts up to {gust} km/h expected, the blinds move up.",
         "wind_fail": "No wind data for {min} min, the blinds move up.",
         "wind_hand": "Wind guard: a blind was moved by hand, it goes up again.",
@@ -20,6 +21,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_door": "Door: up",
         "why_hand": "Moved by hand: the automation waits for the next switch point or the release",
         "why_privacy": "Privacy: stays down, someone is in the room",
+        "why_privacy_hand": (
+            "Privacy hold (switch): down, slats closed, only auto ends it "
+            "(not the shading, away or a manual move)"
+        ),
+        "why_windy_hold": (
+            "Wind guard during the privacy hold: gusts {gust} km/h, warning twitches, "
+            "up in {min} min (unless the wind stops)"
+        ),
         "why_privacy_eve": (
             "Privacy: slats closed (close while tilted), stays down until the morning"
         ),
@@ -50,6 +59,7 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "de": {
         "title": "Jalousien",
+        "ask_auto": "Beschattung wäre jetzt möglich. Automatik wieder einschalten?",
         "privacy": (
             "Die Sonne ist weg. Die Jalousien bleiben unten, weil jemand im Raum ist "
             "(Privatsphäre aktiv)."
@@ -67,6 +77,14 @@ TEXTS: dict[str, dict[str, str]] = {
             "oder die Freigabe"
         ),
         "why_privacy": "Privatsphäre: bleibt unten, jemand ist im Raum",
+        "why_privacy_hand": (
+            "Privatsphäre-Halt (Taster): unten, Lamellen zu, nur Automatik beendet ihn "
+            "(nicht Beschattung, Abwesenheit oder Handfahrt)"
+        ),
+        "why_windy_hold": (
+            "Windwächter bei Privatsphäre-Halt: Böen {gust} km/h, Warn-Zucken, "
+            "hoch in {min} min (außer der Wind lässt nach)"
+        ),
         "why_privacy_eve": (
             "Privatsphäre: Lamellen zu (Abendfrage / Heimkehr, nach der Beschattung) "
             "– bleibt unten bis zur Morgenfrage"

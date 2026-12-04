@@ -105,6 +105,7 @@ class Blinds(Block):
         "now": B,
         "close": B,
         "slats": B,
+        "privacy": B,
     }
     outputs: ClassVar[dict[str, PortType]] = {
         "status": D,
@@ -127,6 +128,8 @@ class Blinds(Block):
         "texts": {},
         "elev_dark": -3.0,
         "t_dark_min": 5.0,
+        "privacy_wind_delay_min": 10.0,
+        "privacy_wind_now": 0.0,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "blinds": {"kind": "json"},
@@ -135,6 +138,8 @@ class Blinds(Block):
         "texts": {"kind": "json"},
         "elev_dark": {"unit": "°", "min": -18, "max": 10},
         "t_dark_min": {"unit": "min", "min": 0, "max": 1440},
+        "privacy_wind_delay_min": {"unit": "min", "min": 0, "max": 120},
+        "privacy_wind_now": {"unit": "km/h", "min": 0, "max": 300},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -164,7 +169,12 @@ class Blinds(Block):
         known = texts_for("en")
         if isinstance(tx, dict):
             out += [f"texts: {k!r} is not a text key" for k in tx if k not in known]
-        for k, lo, hi in (("elev_dark", -18, 10), ("t_dark_min", 0, 1440)):
+        for k, lo, hi in (
+            ("elev_dark", -18, 10),
+            ("t_dark_min", 0, 1440),
+            ("privacy_wind_delay_min", 0, 120),
+            ("privacy_wind_now", 0, 300),
+        ):
             v = params.get(k, cls.params[k])
             if not num(v) or not lo <= v <= hi:
                 out.append(f"{k}: a number from {lo} to {hi}")
@@ -238,7 +248,7 @@ class Blinds(Block):
             self.latch = True
 
         cfg = inp.get("cfg")
-        close, slats = inp.get("close"), inp.get("slats")
+        close, slats, hold = inp.get("close"), inp.get("slats"), inp.get("privacy")
         ct = None if slats is None else float(bool(slats))
         status: dict[str, Value] = {}
         results: list[tuple[str, dict[str, Any], Any]] = []
@@ -246,6 +256,8 @@ class Blinds(Block):
             name = str(spec["name"])
             s = self.states.setdefault(name, {})
             c = resolve_settings(cfg, spec.get("override"), NOW_OVERRIDE if self.latch else None)
+            c["privacy_wind_delay_min"] = self.p.get("privacy_wind_delay_min", 10.0)
+            c["privacy_wind_now"] = self.p.get("privacy_wind_now", 0.0)
             e = dict(env)
             suffix = f"_{name}"
             for k, v in env.items():  # a sensor of this blind only: gust_<name>, wind_ok_<name>
@@ -269,11 +281,24 @@ class Blinds(Block):
 
             out = blind_step(
                 s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
-                woken.append, log,
+                woken.append, log, hold,
             )  # fmt: skip
             wakes += woken
             results.append((name, out, pos_now))
-            for key in ("pos", "tilt", "shade", "privacy", "wind", "hand", "tilted", "lit", "why"):
+            for key in (
+                "pos",
+                "tilt",
+                "shade",
+                "privacy",
+                "privacy_hand",
+                "wind",
+                "hand",
+                "tilted",
+                "lit",
+                "why",
+                "move",
+                "ask_auto",
+            ):
                 status[f"{key}_{name}"] = out[key]
 
         outs = [r[1] for r in results]
@@ -282,6 +307,8 @@ class Blinds(Block):
         if (self.prev_shade and not shade) or (hand and not self.prev_hand):
             self.latch = False
         privacy = any(o["privacy"] for o in outs)
+        privacy_hand = any(o["privacy_hand"] for o in outs)
+        ask_auto = any(o["ask_auto"] for o in outs)
         wind = any(o["wind"] for o in outs)
         tilted = any(o["tilted"] for o in outs)
         status.update(
@@ -290,7 +317,9 @@ class Blinds(Block):
             wind=wind,
             hand=hand,
             tilted=tilted,
-            down=privacy or tilted,
+            privacy_hand=privacy_hand,
+            ask_auto=ask_auto,
+            down=privacy or tilted or privacy_hand,
             open=any(p is not None and p > OPEN_ABOVE for _, _, p in results),
             dark=dark is not False,
             now=self.latch,
