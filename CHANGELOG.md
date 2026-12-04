@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Snippet `fbh_setpoint_shift`: PWM.TRACK → PID.TRACK (anti-windup by back-calculation), PID `OUT_MAX` 90, PWM uses the new default minimum on/off time of 180 s.
+
 ## [0.22.0] – 2026-12-04
 
 ### Added
