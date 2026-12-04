@@ -249,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     py_changed = [c for c in changed if c.endswith(".py") and (ROOT / c).exists()]
 
     py = ROOT / ".venv/Scripts/python.exe"
-    py_cmd = str(py.relative_to(ROOT).as_posix()) if py.exists() else sys.executable
+    py_cmd = str(py) if py.exists() else sys.executable
     cmds: list[tuple[list[str], Path]] = []
     if unit:
         cmds.append(([py_cmd, "-m", "pytest", "-q", *unit], ROOT))
