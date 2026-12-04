@@ -1,5 +1,5 @@
 /** Bundle block (PACK): the ``keys`` param names its inputs; same rules as blocks/bundle.py. */
-import type { CatalogEntry, Value } from "./types";
+import type { CatalogEntry, PortType, Value } from "./types";
 
 export const PACK = "PACK";
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
@@ -39,4 +39,33 @@ export function packEntry(e: CatalogEntry, params: Record<string, Value>): Catal
     if (k !== `IN${i + 1}`) labels[`IN${i + 1}`] = k;
   });
   return Object.keys(labels).length ? { ...e, labels } : e;
+}
+
+export const UNPACK = "UNPACK";
+const UNPACK_TYPES: readonly PortType[] = ["REAL", "BOOL", "INT", "TEXT"];
+const UNPACK_MAX = 16;
+
+/** The ``keys`` param of an Unbundle block as ``[key, type]`` (``a, b:BOOL``); same rules as blocks/bundle.py. */
+export function unpackKeys(raw: Value | undefined): [string, PortType][] {
+  if (typeof raw !== "string") return [];
+  const out: [string, PortType][] = [];
+  for (const part of raw.split(",")) {
+    const [name, kind = ""] = part.trim().split(":", 2).map((s) => s.trim());
+    const type = (kind.toUpperCase() || "REAL") as PortType;
+    if (KEY.test(name) && UNPACK_TYPES.includes(type) && !out.some(([k]) => k === name)) out.push([name, type]);
+  }
+  return out.slice(0, UNPACK_MAX);
+}
+
+const unpackCache = new WeakMap<CatalogEntry, Map<string, CatalogEntry>>();
+
+/** The catalog entry of one Unbundle block: one output per key, named like the key. */
+export function unpackEntry(e: CatalogEntry, params: Record<string, Value>): CatalogEntry {
+  const keys = unpackKeys(params.keys);
+  const id = keys.map(([k, t]) => `${k}:${t}`).join(",");
+  let byKeys = unpackCache.get(e);
+  if (!byKeys) unpackCache.set(e, (byKeys = new Map()));
+  let hit = byKeys.get(id);
+  if (!hit) byKeys.set(id, (hit = { ...e, outputs: Object.fromEntries(keys) as Record<string, PortType> }));
+  return hit;
 }

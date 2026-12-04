@@ -228,13 +228,13 @@ class Blinds(Block):
         # "shade now": set by now; reset by auto, nobody home, night (here) and by the end of the
         # shading or a manual move (after the blinds ran); reset wins
         auto = inp.get("auto")
-        night_now = elev < DEFAULTS["elev_night"]
-        day = env["day"] if "day" in env else not night_now
-        anyone = env.get("anyone", True)
+        # (anyone / day arrive as numbers from a Bundle input: 0 = false; null = unknown)
+        day = env["day"] if "day" in env else elev >= DEFAULTS["elev_night"]
+        anyone = env.get("anyone")
         reset = (
             auto is True
-            or anyone is False
-            or day is False
+            or (anyone is not None and not anyone)
+            or (day is not None and not day)
         )
         if reset:
             self.latch = False

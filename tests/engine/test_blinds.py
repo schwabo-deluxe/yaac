@@ -300,7 +300,7 @@ def test_shade_now_switches_the_thresholds_off(berlin: None) -> None:  # noqa: F
 
 
 @pytest.mark.parametrize(
-    "reset", ["auto", "nobody", "night", "hand", "shade_end"]
+    "reset", ["auto", "nobody", "nobody_bool", "night", "night_bool", "hand", "shade_end"]
 )
 def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
     clock = FakeClock(at(2026, 12, 3, 12, 0))
@@ -317,10 +317,10 @@ def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
     kw: dict[str, Any] = {}
     if reset == "auto":
         kw["auto"] = True
-    elif reset == "nobody":
-        e = {**e, "anyone": False}
-    elif reset == "night":
-        e = {**e, "day": False}
+    elif reset.startswith("nobody"):  # a Bundle input delivers numbers: 0.0 = false
+        e = {**e, "anyone": False if reset.endswith("bool") else 0.0}
+    elif reset.startswith("night"):
+        e = {**e, "day": False if reset.endswith("bool") else 0.0}
     elif reset == "hand":
         e = {**e, "pos_links": 50.0, "pos_rechts": 50.0}
         for _ in range(6):  # moved by hand: noticed 2 min after the command
@@ -338,8 +338,10 @@ def test_shade_now_resets(reset: str, berlin: None) -> None:  # noqa: F811
 def test_set_and_reset_together_reset_wins(berlin: None) -> None:  # noqa: F811
     clock = FakeClock(at(2026, 12, 3, 12, 0))
     blk = blinds(clock, blinds=TWO)
-    out = run(blk, env=cool_env(anyone=False), facade=FACADE, cfg=CFG, now=True)
+    out = run(blk, env=cool_env(anyone=0.0), facade=FACADE, cfg=CFG, now=True)
     assert out["status"]["now"] is False
+    out = run(blk, env=cool_env(anyone=1.0, day=1.0), facade=FACADE, cfg=CFG, now=True)
+    assert out["status"]["now"] is True  # everybody home, day: the latch is set
 
 
 # --- dark ----------------------------------------------------------------------------------
