@@ -773,7 +773,7 @@
    "LOAD": "Average house demand (W)",
    "HOLD_IN": "Hold the charge (mode 2) at once, e.g. while an EV charges fast",
    "LIMIT": "§14a limit active (caps P_SET)",
-   "LIMIT_W": "Grid power allowed for charging while LIMIT (W)",
+   "LIMIT_W": "Grid power allowed for charging while LIMIT (W). Default 4200 W = 4.2 kW per device; with an EMS the guaranteed power is the pooled sum formula (§14a), not 4.2 kW per device",
    "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES); wired = planned strategy, else the rule heuristic",
    "TAKEN": "Power planned by higher planners (EV_PLAN.USED, series in W, with `hold` flags)",
    "FEED_IN": "Feed-in tariff (ct/kWh), planned strategy",
@@ -823,7 +823,7 @@
      "LOAD": "Mittlerer Hausverbrauch (W)",
      "HOLD_IN": "Ladung sofort halten (Modus 2), z. B. während ein E-Auto schnell lädt",
      "LIMIT": "§14a-Begrenzung aktiv (begrenzt P_SET)",
-     "LIMIT_W": "Erlaubte Netzleistung zum Laden bei LIMIT (W)",
+     "LIMIT_W": "Erlaubte Netzleistung zum Laden bei LIMIT (W). Standard 4200 W = 4,2 kW je Gerät; mit EMS ist die garantierte Leistung die Summenformel (§14a), nicht 4,2 kW je Gerät",
      "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES); verbunden = geplante Strategie, sonst Regel-Heuristik",
      "TAKEN": "Von höheren Planern verplante Leistung (EV_PLAN.USED, Reihe in W, mit `hold`-Merkern)",
      "FEED_IN": "Einspeisevergütung (ct/kWh), geplante Strategie",
@@ -1976,19 +1976,19 @@
       "tau_h": 200.0,
       "k_h": 31.0,
       "q_nom_w": 4500.0,
-      "tau_floor_h": 3.0
+      "tau_floor_h": 3.5
      },
      "house_7kw": {
       "tau_h": 150.0,
       "k_h": 31.0,
       "q_nom_w": 6300.0,
-      "tau_floor_h": 3.0
+      "tau_floor_h": 3.5
      },
      "house_10kw": {
       "tau_h": 110.0,
       "k_h": 31.0,
       "q_nom_w": 9000.0,
-      "tau_floor_h": 2.0
+      "tau_floor_h": 3.5
      },
      "house_14kw": {
       "tau_h": 80.0,
@@ -2022,7 +2022,7 @@
       "q_nom_w": "Nominal heat output the model is scaled to (W)",
       "k_s": "Temperature rise per W/m² irradiance (K)",
       "k_0": "Temperature rise from internal gains and neighbours (K)",
-      "tau_floor_h": "Lag of the floor heating (h); 0 = none",
+      "tau_floor_h": "Lag of the floor heating (h); 0 = none; typical wet screed 3–6 h, thin / dry systems ~1 h",
       "fit_date": "Date of the fit (information)",
       "fit_rmse": "Error of the fit (K, information)"
      }
@@ -2053,7 +2053,7 @@
        "q_nom_w": "Nennwärmeleistung, auf die das Modell bezogen ist (W)",
        "k_s": "Temperaturanstieg je W/m² Einstrahlung (K)",
        "k_0": "Temperaturanstieg durch innere Gewinne und Nachbarn (K)",
-       "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine",
+       "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine; typisch Nassestrich 3–6 h, dünne / Trockensysteme ~1 h",
        "fit_date": "Datum des Fits (Information)",
        "fit_rmse": "Fehler des Fits (K, Information)"
       }
@@ -3077,6 +3077,13 @@
       "min": 0,
       "max": 5
      },
+     "boost_dhw_k": {
+      "default": null,
+      "group": "room",
+      "unit": "K",
+      "min": 0,
+      "max": 30
+     },
      "boost_cool": {
       "default": false,
       "group": "room"
@@ -3124,6 +3131,7 @@
       "contacts": "bwp",
       "lock_is_evu": true,
       "boost_room_k": 1.5,
+      "boost_dhw_k": 0.0,
       "accessory": "VR 921 (§14a)",
       "needs_device_setting": "VRC 720: EVU, ME (PV)",
       "p14a_iface": "EEBUS (VR 921)",
@@ -3226,7 +3234,7 @@
       "": "None (BWP standard: all four states, own utility terminal)",
       "generic_bwp": "Generic BWP SG Ready: SG1 1:0 = lock, 0:1 = boost, 1:1 = force, own utility terminal",
       "viessmann_vitocal": "Viessmann Vitocal 150-A / 250-A (One Base): SG1 → 143.4, SG2 → 143.5; the utility lock is part of the SG mode (shared terminal); state 4 heats to the maximum flow (74 °C)",
-      "vaillant_arotherm_plus": "Vaillant aroTHERM plus (VRC 720): SG1 → EVU terminal (X106/S21), SG2 → ME / X41 FB (PV); no state 4; boost loads the tank / buffer",
+      "vaillant_arotherm_plus": "Vaillant aroTHERM plus (VRC 720): SG1 → EVU terminal (X106/S21), SG2 → ME / X41 FB (PV); no state 4; boost (state 3) = one DHW charge to the normal setpoint, only with an active DHW time program (no +K raise); the heating buffer offset (0–20 K) is set in the VRC 720",
       "bosch_buderus": "Bosch Compress / Buderus WLW: SG1 → I13 Extern 1 (SG1/EVU, shared), SG2 → I16 Extern 4 (7800i: I1 / I4); AWEi/AWEiD: set sg_states 1-2-3",
       "nibe_s_f": "NIBE S / F series: SG1 → AUX SG Ready A, SG2 → AUX SG Ready B (A = lock, B = low price, both = overcapacity); own §14a input",
       "mitsubishi_ecodan": "Mitsubishi Ecodan (FTC5-7): SG1 → IN11 (switch-on recommendation), SG2 → IN12 (lock); switch on Mode 7 / 8 first (inactive ex works)",
@@ -3255,6 +3263,7 @@
       "sg_states": "States the heat pump supports; another one is never set (no lock without 1, FORCE gives boost without 4, normal without 3)",
       "lock_is_evu": "State 1 shares the utility (EVU) terminal: wire the utility signal to EXT_LOCK; YAAC only adds its lock, never releases it",
       "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k); per room: ROOM_RAISE room_k",
+      "boost_dhw_k": "DHW setpoint raise in boost for THERMAL_PLAN (K); empty = the heat pump setting boost_dhw_k; set by brand presets (Vaillant: 0 = charge to the normal setpoint); HP_SIM takes boost_dhw_k from the heat pump settings",
       "boost_cool": "Lower the room setpoints in boost / force while cooling (COOL); off by default",
       "accessory": "Accessory needed for SG Ready or §14a (information; - = none)",
       "needs_device_setting": "Settings the installer makes on the heat pump (information)",
@@ -3279,7 +3288,7 @@
        "": "Keine (BWP-Standard: alle vier Zustände, eigene EVU-Klemme)",
        "generic_bwp": "Allgemein BWP SG Ready: SG1 1:0 = Sperre, 0:1 = Anhebung, 1:1 = Zwang, eigene EVU-Klemme",
        "viessmann_vitocal": "Viessmann Vitocal 150-A / 250-A (One Base): SG1 → 143.4, SG2 → 143.5; die EVU-Sperre ist Teil des SG-Modus (gemeinsame Klemme); Zustand 4 heizt auf den maximalen Vorlauf (74 °C)",
-       "vaillant_arotherm_plus": "Vaillant aroTHERM plus (VRC 720): SG1 → EVU-Klemme (X106/S21), SG2 → ME / X41 FB (PV); kein Zustand 4; Anhebung lädt Speicher / Puffer",
+       "vaillant_arotherm_plus": "Vaillant aroTHERM plus (VRC 720): SG1 → EVU-Klemme (X106/S21), SG2 → ME / X41 FB (PV); kein Zustand 4; Anhebung (Zustand 3) = einmalige Warmwasserladung auf den normalen Sollwert, nur bei aktivem Warmwasser-Zeitprogramm (keine +K-Anhebung); der Puffer-Offset (0–20 K) wird im VRC 720 eingestellt",
        "bosch_buderus": "Bosch Compress / Buderus WLW: SG1 → I13 Extern 1 (SG1/EVU, gemeinsam), SG2 → I16 Extern 4 (7800i: I1 / I4); AWEi/AWEiD: sg_states 1-2-3 setzen",
        "nibe_s_f": "NIBE S- / F-Serie: SG1 → AUX SG Ready A, SG2 → AUX SG Ready B (A = Sperre, B = Niedrigpreis, beide = Überkapazität); eigener §14a-Eingang",
        "mitsubishi_ecodan": "Mitsubishi Ecodan (FTC5-7): SG1 → IN11 (Einschaltempfehlung), SG2 → IN12 (Sperre); vorher Mode 7 / 8 einschalten (ab Werk inaktiv)",
@@ -3308,6 +3317,7 @@
        "sg_states": "Zustände, die die Wärmepumpe kann; ein anderer wird nie gesetzt (ohne 1 keine Sperre, ohne 4 ergibt FORCE Anhebung, ohne 3 normal)",
        "lock_is_evu": "Zustand 1 teilt die EVU-Klemme: das EVU-Signal an EXT_LOCK verdrahten; YAAC fügt seine Sperre nur hinzu und hebt sie nie auf",
        "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe); je Raum: ROOM_RAISE room_k",
+       "boost_dhw_k": "Anhebung des Warmwasser-Sollwerts bei Anhebung für THERMAL_PLAN (K); leer = Einstellung boost_dhw_k der Wärmepumpe; von Marken-Voreinstellungen gesetzt (Vaillant: 0 = Ladung auf den normalen Sollwert); HP_SIM nimmt boost_dhw_k aus den Wärmepumpen-Einstellungen",
        "boost_cool": "Raum-Sollwerte bei Anhebung / Zwang im Kühlbetrieb (COOL) senken; Vorgabe aus",
        "accessory": "Für SG Ready oder §14a nötiges Zubehör (Hinweis; - = keins)",
        "needs_device_setting": "Einstellungen, die der Installateur an der Wärmepumpe vornimmt (Hinweis)",
@@ -8818,7 +8828,7 @@
    "RESERVE": "Power kept free (W): stays as export or for the battery",
    "IMPORT_MAX": "Grid import the loads may use on top of the surplus (W), e.g. while the price is cheap; 0 = surplus only",
    "LIMIT": "§14a signal active (control box contact): the import part is capped at LIMIT_W",
-   "LIMIT_W": "Grid power allowed for the controlled loads while LIMIT is on (W)",
+   "LIMIT_W": "Grid power allowed for the controlled loads while LIMIT is on (W). Default 4200 W = 4.2 kW per device; with an EMS the guaranteed power is the pooled sum formula (4.2 kW + (n−1) × factor × 4.2 kW), not 4.2 kW per device",
    "CFG": "Settings (Settings block of kind Power balance); a value set on this block wins",
    "SURPLUS": "Smoothed surplus (W), may be negative",
    "RAW": "Surplus without smoothing (W)",
@@ -8846,7 +8856,7 @@
      "RESERVE": "Freigehaltene Leistung (W): bleibt Einspeisung oder für die Batterie",
      "IMPORT_MAX": "Netzbezug, den die Verbraucher zusätzlich zum Überschuss nutzen dürfen (W), z. B. bei günstigem Preis; 0 = nur Überschuss",
      "LIMIT": "§14a-Signal aktiv (Kontakt der Steuerbox): der Bezugsanteil ist auf LIMIT_W begrenzt",
-     "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W)",
+     "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W). Standard 4200 W = 4,2 kW je Gerät; mit EMS ist die garantierte Leistung die Summenformel (4,2 kW + (n−1) × Gleichzeitigkeitsfaktor × 4,2 kW), nicht 4,2 kW je Gerät",
      "CFG": "Einstellungen (Einstellungs-Baustein der Art Leistungsbilanz); ein an diesem Baustein gesetzter Wert gewinnt",
      "SURPLUS": "Geglätteter Überschuss (W), kann negativ sein",
      "RAW": "Überschuss ohne Glättung (W)",
@@ -11096,6 +11106,7 @@
    "sg_states": "States the heat pump supports; another one is never set (no lock without 1, FORCE gives boost without 4, normal without 3)",
    "lock_is_evu": "State 1 shares the utility (EVU) terminal: wire the utility signal to EXT_LOCK; YAAC only adds its lock, never releases it",
    "boost_room_k": "Room setpoint raise in boost / force (K): + heating, − cooling (COOL); the only room raise setting, used by ROOM_OFS and the planner (replaces heat_pump room_ofs_k); per room: ROOM_RAISE room_k",
+   "boost_dhw_k": "DHW setpoint raise in boost for THERMAL_PLAN (K); empty = the heat pump setting boost_dhw_k; set by brand presets (Vaillant: 0 = charge to the normal setpoint); HP_SIM takes boost_dhw_k from the heat pump settings",
    "boost_cool": "Lower the room setpoints in boost / force while cooling (COOL); off by default",
    "accessory": "Accessory needed for SG Ready or §14a (information; - = none)",
    "needs_device_setting": "Settings the installer makes on the heat pump (information)",
@@ -11144,6 +11155,7 @@
      "sg_states": "Zustände, die die Wärmepumpe kann; ein anderer wird nie gesetzt (ohne 1 keine Sperre, ohne 4 ergibt FORCE Anhebung, ohne 3 normal)",
      "lock_is_evu": "Zustand 1 teilt die EVU-Klemme: das EVU-Signal an EXT_LOCK verdrahten; YAAC fügt seine Sperre nur hinzu und hebt sie nie auf",
      "boost_room_k": "Anhebung des Raum-Sollwerts bei Anhebung / Zwang (K): + Heizen, − Kühlen (COOL); die einzige Einstellung dafür, genutzt von ROOM_OFS und dem Planer (ersetzt room_ofs_k der Wärmepumpe); je Raum: ROOM_RAISE room_k",
+     "boost_dhw_k": "Anhebung des Warmwasser-Sollwerts bei Anhebung für THERMAL_PLAN (K); leer = Einstellung boost_dhw_k der Wärmepumpe; von Marken-Voreinstellungen gesetzt (Vaillant: 0 = Ladung auf den normalen Sollwert); HP_SIM nimmt boost_dhw_k aus den Wärmepumpen-Einstellungen",
      "boost_cool": "Raum-Sollwerte bei Anhebung / Zwang im Kühlbetrieb (COOL) senken; Vorgabe aus",
      "accessory": "Für SG Ready oder §14a nötiges Zubehör (Hinweis; - = keins)",
      "needs_device_setting": "Einstellungen, die der Installateur an der Wärmepumpe vornimmt (Hinweis)",
@@ -11212,6 +11224,7 @@
    "sg_states": null,
    "lock_is_evu": null,
    "boost_room_k": null,
+   "boost_dhw_k": null,
    "boost_cool": null,
    "accessory": null,
    "needs_device_setting": null,
@@ -11348,6 +11361,12 @@
     "unit": "K",
     "min": 0,
     "max": 5
+   },
+   "boost_dhw_k": {
+    "group": "room",
+    "unit": "K",
+    "min": 0,
+    "max": 30
    },
    "boost_cool": {
     "group": "room",
