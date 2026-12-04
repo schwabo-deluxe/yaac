@@ -12,7 +12,8 @@ import { renderBlock, renderFrame, renderSwatch } from "../blocks/block-view";
 import { liveChannels, mixSpec, swatchColor, swatchLabel, swatchRect, type MixSpec } from "../model/color";
 import type { Layout, Target, WirePreview } from "../model/editor";
 import type { Editor } from "../model/editor";
-import { blockSize, FRAME, findHops, glyphCenter, GRID, hopArcs, hopGaps, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { blockSize, FRAME, glyphCenter, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
+import { WireGeo } from "../model/wire-geo";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
@@ -1293,14 +1294,12 @@ export class YaacCanvas extends LitElement {
     return at(w.from[0], w.from[1]) || at(w.to[0], w.to[1]);
   }
 
+  private wireGeo = new WireGeo();
+
   private renderWires(layout: Layout) {
     const ed = this.editor!;
     const live = this.live;
-    const hops = findHops(layout.lines);
-    const bridges = layout.lines
-      .map((l, i) => ({ l, d: hopArcs(l.pts, hops[i]), gap: hopGaps(l.pts, hops[i]) }))
-      .filter((x) => x.d);
-    const sharp = new Set(layout.junctions.map((j) => `${j.x},${j.y}`));
+    const { paths, bridges, gap } = this.wireGeo.of(layout);
     const flows = (w: WireData) => ed.selection.has(w.from[0]) || ed.selection.has(w.to[0]);
     // animated wires last: on a trunk shared with other branches of the net they stay on top
     const order = layout.lines.map((l, i) => ({ l, i, flow: flows(l.wire) }));
@@ -1309,7 +1308,7 @@ export class YaacCanvas extends LitElement {
       order,
       ({ l }) => l.key,
       ({ l, i, flow }) => {
-        const d = roundedPath(l.pts, undefined, hops[i], undefined, sharp);
+        const d = paths[i];
         const sel = ed.wireSelection.has(l.key);
         const delay = !!l.wire.delay;
         const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
@@ -1322,7 +1321,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       },
     )}
     <g class="bridges" pointer-events="none">
-      <path class="bridge-gap" d=${bridges.map((x) => x.gap).join("")}></path>${bridges.map(({ l, d }) => {
+      <path class="bridge-gap" d=${gap}></path>${bridges.map(({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
       return svg`<g class="wire-g ${l.type ?? ""} ${l.bundle ? "bundle" : ""} ${sel ? "selected" : ""} ${flows(l.wire) ? "flow" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;

@@ -552,14 +552,20 @@ function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number, o
  * free lane); backward wires loop around with a free horizontal lane. Wires of different nets never
  * run on top of each other. Junction dots mark where a net splits.
  */
-export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = []): { routes: XY[][]; junctions: Junction[] } {
+export function routeNets(
+  wires: RouteIn[],
+  stub = 15,
+  obstacles: Obstacle[] = [],
+  /** Routes taken over unchanged (whole nets only): they only occupy lanes, the others route around them. */
+  fixed?: (XY[] | undefined)[],
+): { routes: XY[][]; junctions: Junction[] } {
   const obs = new Obstacles(obstacles);
   const vert: Lanes = new Map();
   const horiz: Lanes = new Map();
   const routes: XY[][] = new Array(wires.length);
   const nets = new Map<string, number[]>();
   wires.forEach((w, i) => {
-    if (isForward(w.a, w.b, stub)) (nets.get(w.net) ?? nets.set(w.net, []).get(w.net)!).push(i);
+    if (!fixed?.[i] && isForward(w.a, w.b, stub)) (nets.get(w.net) ?? nets.set(w.net, []).get(w.net)!).push(i);
   });
   // corners of routed wires by rounded x, with the direction of their horizontal (s = ±1)
   const corners = new Map<number, { x: number; y: number; s: number; net: string; w?: number }[]>();
@@ -639,6 +645,11 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
     }
   };
   stubs();
+  fixed?.forEach((pts, i) => {
+    if (!pts) return;
+    routes[i] = pts;
+    lane(pts, wires[i].net);
+  });
   /** Take a net's lanes and corners out again (its stubs stay). */
   const unlane = (net: string) => {
     for (const m of [vert, horiz]) for (const [k, ls] of m) m.set(k, ls.filter((l) => l.net !== net));
@@ -712,8 +723,8 @@ export function routeNets(wires: RouteIn[], stub = 15, obstacles: Obstacle[] = [
   // the columns right in front of the inputs that backward wires come in on (routed last): one per
   // wire, over the rows these wires pass; buses stay left of them when another column is as good
   const arriving = new Map<number, { n: number; lo: number; hi: number }>();
-  for (const w of wires) {
-    if (isForward(w.a, w.b, stub) || w.xb !== undefined) continue;
+  for (const [i, w] of wires.entries()) {
+    if (isForward(w.a, w.b, stub) || w.xb !== undefined || fixed?.[i]) continue;
     const t = arriving.get(w.b.x) ?? arriving.set(w.b.x, { n: 0, lo: Infinity, hi: -Infinity }).get(w.b.x)!;
     [t.n, t.lo, t.hi] = [t.n + 1, Math.min(t.lo, w.a.y, w.b.y), Math.max(t.hi, w.a.y, w.b.y)];
   }

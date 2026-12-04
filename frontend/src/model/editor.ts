@@ -181,6 +181,12 @@ export class Editor {
   private pasteCount = 0;
   private layoutKey = "";
   private layoutCache: Layout = { lines: [], junctions: [] };
+  /** Last layout without a block drag (key without the drag part) and the port ends of its lines: base of the incremental drag routing. */
+  private staticKey = "";
+  private staticLayout: Layout | null = null;
+  private staticEnds = new Map<string, [XY, XY]>();
+  /** Full routings done by ``layout()`` (tests, perf). */
+  fullRoutes = 0;
   private listeners = new Set<() => void>();
   /** Listeners that also follow view-only changes (pan, zoom, gesture previews). */
   private viewListeners = new Set<() => void>();
@@ -657,15 +663,15 @@ export class Editor {
     const bus = g.kind === "bus" ? g : null;
     const lane = g.kind === "lane" ? g : null;
     const side = g.kind === "side" ? g : null;
-    const key = [
+    const staticKey = [
       this.model.version,
-      drag ? `${[...drag.ids].join(",")}:${drag.dx}:${drag.dy}` : "",
       hidden ? wireKey(hidden) : "",
       bus ? `${bus.net}:${bus.x}` : "",
       lane ? `${lane.key}:${lane.y}` : "",
       side ? `${side.key}:${side.side}:${side.x}` : "",
       this.sheet,
     ].join("|");
+    const key = `${drag ? `${[...drag.ids].join(",")}:${drag.dx}:${drag.dy}` : ""}|${staticKey}`;
     if (key === this.layoutKey) return this.layoutCache;
     const at = (b: BlockData) => (drag?.ids.has(b.id) ? { ...b, x: b.x + drag.dx, y: b.y + drag.dy } : b);
     const items: (Omit<LayoutLine, "pts"> & { a: XY; b: XY; x?: number; y?: number; xa?: number; xb?: number })[] = [];
@@ -692,14 +698,41 @@ export class Editor {
       });
     }
     const obstacles = this.shownBlocks.flatMap((b) => blockObstacles(at(b), this.entryOf(b)));
-    const { routes, junctions } = routeNets(items, undefined, obstacles);
+    // while dragging blocks only the nets at a moved port are routed again, the others keep their route
+    // (and line object); the drop routes everything, so the result then equals a full routing
+    let fixed: (XY[] | undefined)[] | undefined;
+    let kept: (LayoutLine | undefined)[] | undefined;
+    const base = this.staticLayout;
+    if (drag && base && this.staticKey === staticKey) {
+      const old = new Map(base.lines.map((l) => [l.key, l]));
+      const moved = new Set<string>();
+      for (const it of items) {
+        const e = this.staticEnds.get(it.key);
+        if (!e || e[0].x !== it.a.x || e[0].y !== it.a.y || e[1].x !== it.b.x || e[1].y !== it.b.y) moved.add(it.net);
+      }
+      if (moved.size < items.length) {
+        kept = items.map((it) => (moved.has(it.net) ? undefined : old.get(it.key)));
+        fixed = kept.map((l) => l?.pts);
+      }
+    }
+    if (!fixed) this.fullRoutes++;
+    const { routes, junctions } = routeNets(items, undefined, obstacles, fixed);
     const types = new Map(items.map((it) => [it.net, it.type]));
     const bundles = new Set(items.filter((it) => it.bundle).map((it) => it.net));
     this.layoutKey = key;
     this.layoutCache = {
-      lines: items.map(({ wire, key, net, type, bundle, from }, i) => ({ wire, key, net, type, bundle, from, pts: routes[i] })),
+      lines: items.map(({ wire, key, net, type, bundle, from }, i) => {
+        const k = kept?.[i];
+        // an unchanged line keeps its object (rendering reuses its geometry)
+        return k && k.wire === wire && k.from.x === from.x && k.from.y === from.y && k.type === type && k.bundle === bundle ? k : { wire, key, net, type, bundle, from, pts: routes[i] };
+      }),
       junctions: junctions.map((j) => ({ ...j, type: types.get(j.net), bundle: bundles.has(j.net) })),
     };
+    if (!drag) {
+      this.staticKey = staticKey;
+      this.staticLayout = this.layoutCache;
+      this.staticEnds = new Map(items.map((it) => [it.key, [it.a, it.b]]));
+    }
     return this.layoutCache;
   }
 
