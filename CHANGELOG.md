@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- `BLINDS`: new input `tilt_ofs` (REAL, percent points, unwired = 0): shading correction of the slats while the automation shades. + = more shading = slats more closed (0 % is closed on every slat preset), − = more open; clamped to `tilt_min` … `tilt_max`; a change is sent at once (not held back by `t_tilt_min` / `tilt_step`). No effect on hand, privacy, closed, night or wind states.
+- `SETPOINT_LEARN`: param `apply` (`season` = default, `local`): with `local` YES changes only the two curve points around the question's AT (linear weights, exactly `step` at the AT, no monotonic pass), e.g. a shading correction in % over the sun elevation. Params `unit` / `at_unit` for the default question texts (`{unit}` placeholder; whole steps without decimals for units other than K), `step` and `max_ofs` now go up to 100. Param `window_en_days`: the n-of-window counts only days on which EN was on at some point (the last `window_days` such days; cloudy or empty days neither count nor push older days out; retained). Default off: heating instances unchanged. Texts EN/DE.
+
 ### Changed
 - BLINDS input `now` ("shade now"): a rising edge also ends a manual position, close and the manual privacy hold (like `auto`) and drives the blinds to the shading values at once; the latch is still reset by a later manual move.
 - BLINDS: the end of shading (switch point to "no shading") no longer ends a manual position, the blind is not driven up while somebody sleeps in the room; release by `t_release_min` without presence, away, `auto`, wind etc. work as before and the start of shading still ends it. New setting `keep_hand_on_shade_end` (Settings block kind Blind, group presence; default on, off = the old behaviour).

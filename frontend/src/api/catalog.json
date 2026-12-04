@@ -1232,6 +1232,7 @@
    "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
    "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
    "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
+   "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
    "status": "Commands and states per blind and of the group (bundle, see the text)",
    "push": "Push message {title, message} (privacy, wind); {} between messages",
    "shade": "Some blind is shading",
@@ -1260,6 +1261,7 @@
      "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
      "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
      "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
+     "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
      "status": "Befehle und Zustände je Jalousie und der Gruppe (Bündel, siehe Text)",
      "push": "Push-Nachricht {title, message} (Privatsphäre, Wind); {} zwischen den Nachrichten",
      "shade": "Eine Jalousie beschattet",
@@ -1285,7 +1287,8 @@
    "now": "BOOL",
    "close": "BOOL",
    "slats": "BOOL",
-   "privacy": "BOOL"
+   "privacy": "BOOL",
+   "tilt_ofs": "REAL"
   },
   "outputs": {
    "status": "DATA",
@@ -11349,7 +11352,7 @@
   "retain": true,
   "doc": "Learns a room's setpoint offset curve over the outdoor temperature from manual changes.",
   "title": "Setpoint learning",
-  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like \"don't ask for 1/2/4 weeks\", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed.",
+  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like \"don't ask for 1/2/4 weeks\", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed. With `apply` `local` YES changes only the two points around the question's AT (linear weights, exactly `step` at the AT, no monotonic pass), e.g. for a shading correction in % over the sun elevation (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). With `window_en_days` the window is the last `window_days` days on which EN was on at some point (cloudy or empty days neither count nor push older days out).",
   "port_desc": {
    "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
    "SP": "Setpoint YAAC commands (the value at the output block's input)",
@@ -11396,12 +11399,16 @@
    "question": "Text of QUESTION without AT; {room} = room, {step} = signed step, {dir} = raise / lower; empty = default of `lang`",
    "question_at": "Text of QUESTION with AT; {room}, {step}, {dir}, {at} = outdoor temperature (°C, whole), {range} = where the change applies (e.g. \"about 3 °C outside and colder\"); empty = default of `lang`",
    "lang": "Language of the default question texts (en or de)",
-   "decimal": "Decimal sign of the step in QUESTION (. or ,)"
+   "decimal": "Decimal sign of the step in QUESTION (. or ,)",
+   "apply": "What YES changes: season = one side of the curve (heating/cooling rule), local = only the two points around the question's AT (shading over the sun elevation)",
+   "window_en_days": "The window counts only days on which EN was on at some point (the last window_days such days); days without learning neither count nor push older days out",
+   "unit": "Unit of step in the default question texts (K, % ...)",
+   "at_unit": "Unit of AT in the default question texts with apply local (°C, ° ...)"
   },
   "i18n": {
    "de": {
     "title": "Sollwert lernen",
-    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie \"1/2/4 Wochen nicht fragen\", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird.",
+    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie \"1/2/4 Wochen nicht fragen\", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird. Mit `apply` `local` ändert JA nur die zwei Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Monotonie), z. B. für eine Beschattungskorrektur in % über der Sonnenhöhe (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). Mit `window_en_days` ist das Fenster die letzten `window_days` Tage, an denen EN irgendwann an war (bewölkte oder leere Tage zählen nicht und schieben ältere nicht hinaus).",
     "port_desc": {
      "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
      "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -11448,7 +11455,11 @@
      "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen, {dir} = anheben / absenken; leer = Standard von `lang`",
      "question_at": "Text von QUESTION mit AT; {room}, {step}, {dir}, {at} = Außentemperatur (°C, ganzzahlig), {range} = wo die Änderung gilt (z. B. \"ca. 3 °C außen und kälter\"); leer = Standard von `lang`",
      "lang": "Sprache der Standard-Fragetexte (en oder de)",
-     "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)"
+     "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
+     "apply": "Was JA ändert: season = eine Seite der Kurve (Heiz-/Kühlregel), local = nur die zwei Punkte um die AT der Frage (Beschattung über die Sonnenhöhe)",
+     "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten window_days solcher Tage); Tage ohne Lernen zählen nicht und schieben ältere nicht hinaus",
+     "unit": "Einheit von step in den Standard-Fragetexten (K, % ...)",
+     "at_unit": "Einheit von AT in den Standard-Fragetexten mit apply local (°C, ° ...)"
     }
    }
   },
@@ -11502,7 +11513,11 @@
    "question": "",
    "question_at": "",
    "lang": "en",
-   "decimal": "."
+   "decimal": ".",
+   "apply": "season",
+   "window_en_days": false,
+   "unit": "K",
+   "at_unit": "°C"
   },
   "input_defaults": {
    "COOL": false,
@@ -11528,7 +11543,7 @@
    "step": {
     "unit": "K",
     "min": 0.1,
-    "max": 2,
+    "max": 100,
     "desc": "added on YES"
    },
    "min_dev": {
@@ -11549,7 +11564,7 @@
    "max_ofs": {
     "unit": "K",
     "min": 0,
-    "max": 10,
+    "max": 100,
     "desc": "limit of the learned offset"
    },
    "snooze_d": {
@@ -11630,6 +11645,22 @@
      ","
     ],
     "desc": "decimal sign in QUESTION"
+   },
+   "apply": {
+    "options": [
+     "season",
+     "local"
+    ],
+    "desc": "YES changes one side of the curve (season) or only around the question's AT"
+   },
+   "window_en_days": {
+    "desc": "window = the last window_days days on which EN was on"
+   },
+   "unit": {
+    "desc": "unit of step in the default QUESTION texts"
+   },
+   "at_unit": {
+    "desc": "unit of AT in the default QUESTION texts (apply local)"
    }
   },
   "optional_outputs": {

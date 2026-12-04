@@ -1177,6 +1177,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "now": "A rising edge: shade now (thresholds off, see the text); it also ends a manual position, close and the manual privacy hold and drives the blinds to the shading values",
             "close": "A rising edge closes the blinds with the slats (e.g. arrival in the dark, yes to the evening question); a tilted blind only closes the slats",
             "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only auto ends it). Output: some blind stays down (privacy, closed, night hold)",
+            "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, − = more open); applies while the automation shades, a change is sent at once; unwired = 0",
             "slats": "A rising edge closes the slats of a tilted blind (privacy, no travel)",
             "blinds": "The blinds: name, window, door, override (JSON list, up to 8)",
             "lang": "Language of the push and reason texts",
@@ -1402,7 +1403,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show "
         "both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited "
         "curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is "
-        "taken over when it is changed.",
+        "taken over when it is changed. With `apply` `local` YES changes only the two points around the question's AT "
+        "(linear weights, exactly `step` at the AT, no monotonic pass), e.g. for a shading correction in % over the sun "
+        'elevation (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°"). With `window_en_days` the window is '
+        "the last `window_days` days on which EN was on at some point (cloudy or empty days neither count nor push older days out).",
         "ports": {
             "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
             "SP": "Setpoint YAAC commands (the value at the output block's input)",
@@ -1450,6 +1454,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "question_at": 'Text of QUESTION with AT; {room}, {step}, {dir}, {at} = outdoor temperature (°C, whole), {range} = where the change applies (e.g. "about 3 °C outside and colder"); empty = default of `lang`',
             "lang": "Language of the default question texts (en or de)",
             "decimal": "Decimal sign of the step in QUESTION (. or ,)",
+            "apply": "What YES changes: season = one side of the curve (heating/cooling rule), local = only the two points around the question's AT (shading over the sun elevation)",
+            "window_en_days": "The window counts only days on which EN was on at some point (the last window_days such days); days without learning neither count nor push older days out",
+            "unit": "Unit of step in the default question texts (K, % ...)",
+            "at_unit": "Unit of AT in the default question texts with apply local (°C, ° ...)",
         },
     },
     "PWM": {

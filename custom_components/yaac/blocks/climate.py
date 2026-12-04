@@ -27,6 +27,9 @@ the other side stays, blended over one segment. Every point is limited to ±``ma
 question when the curve at that AT is at the limit). Without AT YES changes all points. NO keeps
 questions of that direction within ±``band`` of that AT away for ``snooze_d`` days
 (``SNZ1``..``SNZ3``: ``snooze1_d``..``snooze3_d`` days).
+``apply: local`` (e.g. a shading correction in % over the sun elevation, AT = elevation): YES
+changes only the two points bracketing the question's AT (``bump_local``). ``window_en_days``:
+the window is the last ``window_days`` days on which EN was on at some point.
 Both forget the days of the band (without AT: all days). Curves, counted days, open question
 and snoozes survive a restart; an old flat offset becomes a flat curve.
 """
@@ -120,6 +123,30 @@ def bump(curve: Curve, at: float | None, amount: float, warmer: bool = False) ->
     return list(zip(xs, ys, strict=True))
 
 
+def bump_local(curve: Curve, at: float | None, amount: float) -> Curve:
+    """``curve`` changed by ``amount`` at ``at`` only: the two points bracketing ``at`` share
+    the change in proportion to their closeness (linear weights, normalised so the curve changes
+    by exactly ``amount`` at ``at``); a point at ``at`` takes all of it, ``at`` outside the
+    points counts as the nearest end point. No monotonic pass. ``at`` None changes every point.
+    """
+    if at is None:
+        return [(x, y + amount) for x, y in curve]
+    xs = [x for x, _ in curve]
+    ys = [y for _, y in curve]
+    a = min(max(at, xs[0]), xs[-1])
+    hi = min(i for i, x in enumerate(xs) if x >= a - _EPS)
+    lo = hi if xs[hi] - a <= _EPS or hi == 0 else hi - 1
+    if lo == hi:
+        ys[hi] += amount
+    else:
+        w_hi = (a - xs[lo]) / (xs[hi] - xs[lo])
+        w_lo = 1.0 - w_hi
+        norm = w_lo * w_lo + w_hi * w_hi
+        ys[lo] += amount * w_lo / norm
+        ys[hi] += amount * w_hi / norm
+    return list(zip(xs, ys, strict=True))
+
+
 def _fmt(v: float) -> str:
     s = f"{v:.3f}".rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
@@ -133,12 +160,12 @@ def curve_text(curve: Curve) -> str:
 #: default QUESTION texts per language: ``(without AT, with AT)``; {range}: where it applies
 QUESTIONS: dict[str, tuple[str, str]] = {
     "en": (
-        "{room}: setpoint permanently {step} K?",
-        "{room}: setpoint permanently {step} K at {range}?",
+        "{room}: setpoint permanently {step}{unit}?",
+        "{room}: setpoint permanently {step}{unit} at {range}?",
     ),
     "de": (
-        "{room}: Sollwert dauerhaft {step} K?",
-        "{room}: Sollwert dauerhaft {step} K bei {range}?",
+        "{room}: Sollwert dauerhaft {step}{unit}?",
+        "{room}: Sollwert dauerhaft {step}{unit} bei {range}?",
     ),
 }
 #: {range} per language: ``(colder side, warmer side)``; {0} = the outdoor temperature
@@ -146,6 +173,8 @@ RANGES = {
     "en": ("about {0} °C outside and colder", "about {0} °C outside and warmer"),
     "de": ("ca. {0} °C außen und kälter", "ca. {0} °C außen und wärmer"),
 }
+#: {range} per language with ``apply: local``: {0} = AT, {1} = its unit
+RANGES_LOCAL = {"en": "about {0} {1}", "de": "ca. {0} {1}"}
 #: {dir} per language: ``(raise, lower)``
 DIRS = {"en": ("raise", "lower"), "de": ("anheben", "absenken")}
 
@@ -217,15 +246,19 @@ class SetpointLearn(Block):
         "question_at": "",
         "lang": "en",
         "decimal": ".",
+        "apply": "season",
+        "window_en_days": False,
+        "unit": "K",
+        "at_unit": "°C",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "n_days": {"min": 1, "max": MAX_WINDOW, "desc": "days with a change"},
         "window_days": {"unit": "d", "min": 1, "max": MAX_WINDOW, "desc": "of the last days"},
-        "step": {"unit": "K", "min": 0.1, "max": 2, "desc": "added on YES"},
+        "step": {"unit": "K", "min": 0.1, "max": 100, "desc": "added on YES"},
         "min_dev": {"unit": "K", "min": 0.1, "desc": "smallest manual change"},
         "hold_s": {"unit": "s", "min": 0, "desc": "change must stay this long"},
         "day_min": {"unit": "K", "min": 0, "desc": "smallest net change of a day"},
-        "max_ofs": {"unit": "K", "min": 0, "max": 10, "desc": "limit of the learned offset"},
+        "max_ofs": {"unit": "K", "min": 0, "max": 100, "desc": "limit of the learned offset"},
         "snooze_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after NO"},
         "snooze1_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after SNZ1"},
         "snooze2_d": {"unit": "d", "min": 0, "max": 365, "desc": "no question after SNZ2"},
@@ -245,6 +278,13 @@ class SetpointLearn(Block):
         },
         "lang": {"options": list(QUESTIONS), "desc": "language of the default question texts"},
         "decimal": {"options": [".", ","], "desc": "decimal sign in QUESTION"},
+        "apply": {
+            "options": ["season", "local"],
+            "desc": "YES changes one side of the curve (season) or only around the question's AT",
+        },
+        "window_en_days": {"desc": "window = the last window_days days on which EN was on"},
+        "unit": {"desc": "unit of step in the default QUESTION texts"},
+        "at_unit": {"desc": "unit of AT in the default QUESTION texts (apply local)"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -261,6 +301,8 @@ class SetpointLearn(Block):
         #: per local day ordinal: [net manual change K, sum of AT, number of AT values]
         self.days: dict[int, list[float]] = {}
         self.days_season = "heat"
+        #: local day ordinals on which EN was on at some point (window_en_days)
+        self.elig: list[int] = []
         #: last valid AT (OFS while AT is invalid)
         self.last_at: float | None = None
         #: open question: +1 raise / −1 lower / 0 none, for ``pending_season`` at ``pending_at``
@@ -308,6 +350,13 @@ class SetpointLearn(Block):
                     parse_points(text)
                 except ValueError as err:
                     errors.append(f"{key}: {err}")
+        if p.get("apply") not in ("season", "local"):
+            errors.append("apply must be season or local")
+        if not isinstance(p.get("window_en_days"), bool):
+            errors.append("window_en_days must be true or false")
+        for key in ("unit", "at_unit"):
+            if not isinstance(p.get(key), str):
+                errors.append(f"{key} must be a text")
         if p.get("decimal") not in (".", ","):
             errors.append("decimal must be . or ,")
         return errors
@@ -393,19 +442,28 @@ class SetpointLearn(Block):
             return ""
         step = self._f("step") * self.pending
         fine = abs(step * 10 - round(step * 10)) < _EPS
-        text = self._signed(step, "{:+.1f}" if fine else "{:+.2f}")
+        whole = abs(step - round(step)) < _EPS
+        unit = str(self.p.get("unit") if self.p.get("unit") is not None else "K")
+        fmt = "{:+.0f}" if whole and unit != "K" else "{:+.1f}" if fine else "{:+.2f}"
+        text = self._signed(step, fmt)
         room = str(self.p.get("room") or "").strip() or self.id
         at = self.pending_at
         key = "question" if at is None else "question_at"
         lang = str(self.p.get("lang") or "en")
         lang = lang if lang in QUESTIONS else "en"
         tpl = str(self.p.get(key) or "") or QUESTIONS[lang][0 if at is None else 1]
-        tpl = tpl.replace("{room}", room).replace("{step}", text)
+        tpl = tpl.replace("{unit}", f" {unit}" if unit else "").replace("{room}", room)
+        tpl = tpl.replace("{step}", text)
         tpl = tpl.replace("{dir}", DIRS[lang][0 if self.pending > 0 else 1])
         if at is not None:
             num = self._signed(float(round(at)) + 0.0, "{:.0f}")
-            warmer = warmer_side(self.pending_season, self.pending)
-            tpl = tpl.replace("{range}", RANGES[lang][1 if warmer else 0].format(num))
+            at_unit = str(self.p.get("at_unit") if self.p.get("at_unit") is not None else "°C")
+            if self.p.get("apply") == "local":
+                rng = RANGES_LOCAL[lang].format(num, at_unit).rstrip()
+            else:
+                warmer = warmer_side(self.pending_season, self.pending)
+                rng = RANGES[lang][1 if warmer else 0].format(num)
+            tpl = tpl.replace("{range}", rng)
             tpl = tpl.replace("{at}", num)
         return tpl
 
@@ -420,12 +478,17 @@ class SetpointLearn(Block):
     def _band(self, sign: int, today: int) -> tuple[list[int], float | None]:
         """Largest group of days of direction ``sign`` in the window within one AT band
         (ties: the latest), and the mean AT of its days (None: none known)."""
-        first = today - self._i("window_days") + 1
+        if self.p.get("window_en_days") is True:
+            # the last window_days days on which EN was on (days without learning do not count)
+            valid = set(sorted(self.elig)[-self._i("window_days") :])
+        else:
+            first = today - self._i("window_days") + 1
+            valid = {d for d in self.days if d >= first}
         dmin = max(abs(self._f("day_min")), _EPS)
         cand = [
             (d, self._day_at(v))
             for d, v in sorted(self.days.items())
-            if d >= first and v[0] * sign >= dmin - _EPS
+            if d in valid and v[0] * sign >= dmin - _EPS
         ]
         best: list[tuple[int, float | None]] = []
         for _, a0 in cand:
@@ -487,12 +550,13 @@ class SetpointLearn(Block):
             self._snz[i] = on
         if self.pending and yes and self._yes is False:
             ps = self.pending_season
-            raised = bump(
-                self._curve(ps),
-                self.pending_at,
-                self.pending * self._f("step"),
-                warmer_side(ps, self.pending),
-            )
+            amount = self.pending * self._f("step")
+            if self.p.get("apply") == "local":
+                raised = bump_local(self._curve(ps), self.pending_at, amount)
+            else:
+                raised = bump(
+                    self._curve(ps), self.pending_at, amount, warmer_side(ps, self.pending)
+                )
             self._set_curve(ps, raised)
             self._forget(self.pending_at)
             self.pending = 0
@@ -508,8 +572,14 @@ class SetpointLearn(Block):
         # another season starts counting from the beginning; old days leave the window
         if self.days_season != season:
             self.days, self.days_season, self._cand = {}, season, 0
-        first = today - MAX_WINDOW + 1
-        self.days = {d: v for d, v in self.days.items() if d >= first}
+        if enabled and today not in self.elig:
+            self.elig = sorted([*self.elig, today])[-MAX_WINDOW:]
+        if self.p.get("window_en_days") is True:
+            keep = set(self.elig)
+            self.days = {d: v for d, v in self.days.items() if d in keep}
+        else:
+            first = today - MAX_WINDOW + 1
+            self.days = {d: v for d, v in self.days.items() if d >= first}
 
         # manual change detection
         act, sp = _num(inp.get("ACT")), _num(inp.get("SP"))
@@ -571,6 +641,7 @@ class SetpointLearn(Block):
             "seen_curve_cool": self.seen_curve_cool,
             "days": {str(d): list(v) for d, v in sorted(self.days.items())},
             "days_season": self.days_season,
+            "elig": list(self.elig),
             "last_at": self.last_at,
             "pending": self.pending,
             "pending_season": self.pending_season,
@@ -628,6 +699,12 @@ class SetpointLearn(Block):
                     self.days[int(k)] = [n, 0.0, 0]
                 elif isinstance(v, list) and len(v) == 3 and all(_num(x) is not None for x in v):
                     self.days[int(k)] = [float(v[0]), float(v[1]), int(v[2])]
+        elig = state.get("elig")
+        self.elig = (
+            sorted({int(d) for d in elig if isinstance(d, int) and not isinstance(d, bool)})
+            if isinstance(elig, list)
+            else []
+        )
         pending = _int(state.get("pending"))
         self.pending = 1 if pending > 0 else -1 if pending < 0 else 0
         for key in ("days_season", "pending_season"):

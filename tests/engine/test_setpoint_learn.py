@@ -8,8 +8,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.yaac.blocks.climate import bump, curve_text, grid_points, warmer_side
-from custom_components.yaac.blocks.math_adv import interpolate
+from custom_components.yaac.blocks.climate import (
+    bump,
+    bump_local,
+    curve_text,
+    grid_points,
+    warmer_side,
+)
+from custom_components.yaac.blocks.math_adv import interpolate, parse_points
 from custom_components.yaac.engine import calendar as cal
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import validate
@@ -694,3 +700,118 @@ def test_question_names_direction_step_and_the_side_of_the_curve_in_both_languag
     lr4 = L({"question_at": "{dir} {step} K, {range}", "lang": "de"}, at=3.0)
     at_days(lr4, dict.fromkeys(range(5), 3.0))
     assert lr4.out("QUESTION") == "anheben +0.5 K, ca. 3 °C außen und kälter"
+
+
+# -- apply: local (shading: curve over the sun elevation, offset in %) ----------------------
+SHADING = {
+    "apply": "local",
+    "unit": "%",
+    "at_unit": "°",
+    "at_min": 0.0,
+    "at_max": 60.0,
+    "at_step": 5.0,
+    "band": 5.0,
+    "step": 10.0,
+    "min_dev": 5.0,
+    "day_min": 5.0,
+    "max_ofs": 40.0,
+}
+
+
+def test_bump_local_shares_the_step_between_the_bracketing_points() -> None:
+    flat = [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (15.0, 0.0)]
+    assert bump_local(flat, 5.0, 10.0) == [(0.0, 0.0), (5.0, 10.0), (10.0, 0.0), (15.0, 0.0)]
+    mid = bump_local(flat, 7.5, 10.0)  # halfway: both points take the full step
+    assert [y for _, y in mid] == [0.0, 10.0, 10.0, 0.0]
+    quarter = bump_local(flat, 6.25, 10.0)
+    assert interpolate(quarter, 6.25) == pytest.approx(10.0)  # exactly the step at AT
+    assert quarter[1][1] > quarter[2][1] > 0
+    assert bump_local(flat, -3.0, 10.0)[0] == (0.0, 10.0)  # outside: the end point
+    assert bump_local(flat, 99.0, -10.0)[-1] == (15.0, -10.0)
+    assert [y for _, y in bump_local(flat, None, 2.0)] == [2.0] * 4
+
+
+def test_local_apply_changes_only_around_the_elevation() -> None:
+    lr = L(SHADING, at=32.0)
+    for d in range(5):
+        lr.day_at(d, 12)
+        lr.raise_by_hand(by=10.0)
+    assert lr.out("ASK_UP") is True
+    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +10 % at about 32 °?"
+    lr.answer("yes")
+    curve = dict(parse_points(str(lr.out("CURVE_HEAT"))))
+    assert curve[30.0] > 0 and curve[35.0] > 0
+    assert all(v == 0 for x, v in curve.items() if x not in (30.0, 35.0))
+    assert interpolate(sorted(curve.items()), 32.0) == pytest.approx(10.0, abs=0.01)
+    assert lr.out("OFS") == pytest.approx(10.0)
+    lr.set(at=10.0)
+    assert lr.out("OFS") == 0.0
+
+
+def test_local_apply_german_question_and_limit() -> None:
+    lr = L({**SHADING, "lang": "de", "max_ofs": 10.0}, at=30.0)
+    for d in range(5):
+        lr.day_at(d, 12)
+        lr.raise_by_hand(by=10.0)
+    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +10 % bei ca. 30 °?"
+    lr.answer("yes")
+    assert lr.out("OFS") == 10.0
+    for d in range(5, 10):
+        lr.day_at(d, 12)
+        lr.raise_by_hand(by=10.0)
+    assert lr.out("ASK_UP") is False  # at the limit: no question
+
+
+def test_check_params_apply_and_window_en() -> None:
+    from custom_components.yaac.blocks.climate import SetpointLearn
+
+    assert SetpointLearn.check_params(SHADING) == []
+    assert SetpointLearn.check_params({"apply": "x"})
+    assert SetpointLearn.check_params({"window_en_days": "yes"})
+
+
+# -- window_en_days --------------------------------------------------------------------------
+def _gap_run(window_en: bool) -> L:
+    lr = L({"window_en_days": window_en})
+    change_days(lr, [0, 1])
+    lr.day_at(2, 0.5)
+    lr.set(en=False)  # cloudy / nobody home: days 2..4
+    lr.day_at(5, 7)
+    lr.set(en=True)
+    change_days(lr, [5, 6, 7])
+    return lr
+
+
+def test_window_en_days_skips_days_without_learning() -> None:
+    assert _gap_run(False).out("ASK_UP") is False  # calendar window 1..7: only 4 days
+    lr = _gap_run(True)
+    assert lr.out("ASK_UP") is True and lr.out("UP_DAYS") == 5.0
+
+
+def test_window_en_days_days_without_en_do_not_push_out() -> None:
+    lr = L({"window_en_days": True})
+    change_days(lr, [0, 1, 2])
+    lr.set(en=False)
+    lr.day_at(30, 9)  # a month without learning
+    assert lr.out("UP_DAYS") == 3.0
+    lr.set(en=True)
+    change_days(lr, [30, 31])
+    assert lr.out("UP_DAYS") == 5.0 and lr.out("ASK_UP") is True
+
+
+def test_window_en_days_counts_eligible_days_without_change() -> None:
+    lr = L({"window_en_days": True})
+    change_days(lr, [0])
+    for d in range(1, 8):  # 7 eligible days without a change push day 0 out
+        lr.day_at(d, 18)
+        lr.set(en=False)
+        lr.set(en=True)
+    assert lr.out("UP_DAYS") == 0.0
+
+
+def test_window_en_days_survives_restart() -> None:
+    lr = _gap_run(True)
+    st = lr.state()
+    assert st["elig"]
+    lr2 = L({"window_en_days": True}, state=st, start=lr.clock.now())
+    assert lr2.out("ASK_UP") is True

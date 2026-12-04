@@ -84,6 +84,7 @@ def blind_step(
     log: Callable[..., None],
     hold: Any = None,
     now_edge: bool = False,
+    tilt_ofs: float = 0.0,
 ) -> dict[str, Any]:
     """One execution of one blind: ``s`` = its state (changed in place), ``c`` = its settings,
     ``e`` = its sensor values (a missing key = not wired: ``ENV``; a key with None = an invalid
@@ -269,7 +270,8 @@ def blind_step(
         t = shade_tilt(margin)
         if c["heat_gain"] > 0 and now < s["heating_until"] and t < c["tilt_max"]:
             t += (c["tilt_max"] - t) * min(c["heat_gain"], 1.0)
-        return t
+        # tilt_ofs (percent points, + = more shading): the slats close further (0 % = closed)
+        return float(min(max(t - tilt_ofs, c["tilt_min"], 0.0), c["tilt_max"], 100.0))
 
     def shade_tilt(margin: float) -> float:
         # Cut-off: the most open slat angle that still blocks direct sun (+ margin), from the
@@ -642,8 +644,12 @@ def blind_step(
         tilt = t + (-0.4 if t >= min(c["tilt_max"], 100) else 0.4) * (s["cycles"] % 2)
     elif ctl and s["shade"] and not up and settled:
         want = round(slat_tilt(c["tilt_margin"]))
+        ofs_changed = s.get("tilt_ofs") != tilt_ofs  # a changed correction is sent at once
         if s["tilt"] is None or s["tilt_cycle"] != s["cycles"]:
             s["tilt"], s["t_tilt"], s["tilt_cycle"] = want, now, s["cycles"]
+        elif want != s["tilt"] and ofs_changed:
+            s["tilt"], s["t_tilt"] = want, now
+            log("Slats", want, "correction", tilt_ofs)
         elif (
             want != s["tilt"]
             and now - s["t_tilt"] >= c["t_tilt_min"] * 60
@@ -658,6 +664,8 @@ def blind_step(
         tilt = s["tilt"] + (-0.4 if s["tilt"] >= min(c["tilt_max"], 100) else 0.4) * (
             s["cycles"] % 2
         )
+    if ctl and s["shade"] and not up and settled:
+        s["tilt_ofs"] = tilt_ofs
 
     # why: the reason for what the blind does now (first match)
     wait = (c["t_on_min"] if cond else c["t_off_min"]) - (now - s["cand_since"]) / 60

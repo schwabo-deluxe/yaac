@@ -106,6 +106,7 @@ class Blinds(Block):
         "close": B,
         "slats": B,
         "privacy": B,
+        "tilt_ofs": PortType.REAL,
     }
     outputs: ClassVar[dict[str, PortType]] = {
         "status": D,
@@ -255,6 +256,8 @@ class Blinds(Block):
 
         cfg = inp.get("cfg")
         close, slats, hold = inp.get("close"), inp.get("slats"), inp.get("privacy")
+        raw_ofs = inp.get("tilt_ofs")
+        tilt_ofs = max(-100.0, min(100.0, float(raw_ofs))) if num(raw_ofs) else 0.0
         ct = None if slats is None else float(bool(slats))
         status: dict[str, Value] = {}
         results: list[tuple[str, dict[str, Any], Any]] = []
@@ -287,7 +290,7 @@ class Blinds(Block):
 
             out = blind_step(
                 s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
-                woken.append, log, hold, now_edge,
+                woken.append, log, hold, now_edge, tilt_ofs,
             )  # fmt: skip
             wakes += woken
             results.append((name, out, pos_now))

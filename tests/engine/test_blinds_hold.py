@@ -225,3 +225,62 @@ def test_hold_params_and_texts() -> None:
     for key in ("ask_auto", "why_privacy_hand", "why_windy_hold"):
         assert TEXTS["en"][key] and TEXTS["de"][key] and TEXTS["en"][key] != TEXTS["de"][key]
     assert "privacy" in Blinds.inputs
+
+
+# -- tilt_ofs: shading correction of the slats (percent points, + = more shading = more closed)
+def _shade_room(berlin: None, cfg: dict[str, Any] | None = None) -> Room:  # noqa: F811
+    r = Room(blinds(FakeClock(at(2026, 12, 3, 12, 0)), blinds=ONE), FakeClock(0), cfg)
+    r.clock = r.blk.clock
+    return r
+
+
+def _tilt(r: Room, ofs: float, seconds: float = 30.0, **kw: Any) -> float:
+    r.clock.advance(seconds)
+    e = env(**{"pos_a": r.pos, "t_max": 24.0})
+    for k in ("pos_links", "pos_rechts"):
+        e.pop(k, None)
+    out = run(r.blk, env=e, facade=FACADE, cfg=r.cfg or CFG, tilt_ofs=ofs, **kw)
+    st = out["status"]
+    if st["pos_a"] is not None:
+        r.pos = st["pos_a"]
+    r.out = out
+    return st["tilt_a"]
+
+
+def _shading_tilt(
+    berlin: None,  # noqa: F811
+    ofs0: float = 0.0,
+    cfg: dict[str, Any] | None = None,
+) -> tuple[Room, float]:
+    r = _shade_room(berlin, cfg)
+    t = 0.0
+    for _ in range(40):  # 20 min: down, slats
+        t = _tilt(r, ofs0)
+    assert r.out["status"]["shade_a"] is True and r.pos == 0.0
+    return r, round(t)
+
+
+def test_tilt_ofs_closes_the_slats_further_and_is_sent_at_once(berlin: None) -> None:  # noqa: F811
+    r, base = _shading_tilt(berlin)
+    assert 5 < base <= 50
+    t = _tilt(r, 5.0)  # smaller than tilt_step, inside t_tilt_min: still sent
+    assert round(t) == base - 5
+    t = _tilt(r, -5.0)  # less shading: more open (not above tilt_max)
+    assert round(t) == min(base + 5, 50)
+    assert round(_tilt(r, 100.0)) == 0  # limit: closed
+    assert round(_tilt(r, -100.0)) == 50  # limit: tilt_max (two-way slats)
+
+
+def test_tilt_ofs_unwired_or_invalid_is_zero(berlin: None) -> None:  # noqa: F811
+    r, base = _shading_tilt(berlin)
+    assert round(_tilt(r, None)) == base  # type: ignore[arg-type]
+    r2, with_ofs = _shading_tilt(berlin, 10.0)
+    assert with_ofs == base - 10
+
+
+def test_tilt_ofs_does_nothing_outside_the_shading(berlin: None) -> None:  # noqa: F811
+    r = _shade_room(berlin)
+    st = r.step(30.0, **COOL)
+    assert st["tilt_a"] is None
+    out = run(r.blk, env=env(pos_a=100.0, **COOL), facade=FACADE, cfg=CFG, tilt_ofs=20.0)
+    assert out["status"]["tilt_a"] is None and out["status"]["shade_a"] is False

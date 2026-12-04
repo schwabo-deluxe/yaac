@@ -1214,6 +1214,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "now": "Eine steigende Flanke: jetzt beschatten (Schwellen aus, siehe Text); beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
             "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten (Privatsphäre, geschlossen, Nacht-Halt)",
+            "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
             "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
             "lang": "Sprache der Push- und Begründungstexte",
@@ -1437,7 +1438,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache "
         "Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten "
         "CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder "
-        "ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird.",
+        "ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird. Mit `apply` `local` ändert JA nur die zwei "
+        "Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Monotonie), z. B. für eine Beschattungskorrektur "
+        'in % über der Sonnenhöhe (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°"). Mit `window_en_days` ist das '
+        "Fenster die letzten `window_days` Tage, an denen EN irgendwann an war (bewölkte oder leere Tage zählen nicht und schieben ältere nicht hinaus).",
         "ports": {
             "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
             "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -1485,6 +1489,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "question_at": 'Text von QUESTION mit AT; {room}, {step}, {dir}, {at} = Außentemperatur (°C, ganzzahlig), {range} = wo die Änderung gilt (z. B. "ca. 3 °C außen und kälter"); leer = Standard von `lang`',
             "lang": "Sprache der Standard-Fragetexte (en oder de)",
             "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
+            "apply": "Was JA ändert: season = eine Seite der Kurve (Heiz-/Kühlregel), local = nur die zwei Punkte um die AT der Frage (Beschattung über die Sonnenhöhe)",
+            "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten window_days solcher Tage); Tage ohne Lernen zählen nicht und schieben ältere nicht hinaus",
+            "unit": "Einheit von step in den Standard-Fragetexten (K, % ...)",
+            "at_unit": "Einheit von AT in den Standard-Fragetexten mit apply local (°C, ° ...)",
         },
     },
     "PWM": {
