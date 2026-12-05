@@ -61,7 +61,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         assert keys <= set(strings[platform]), platform
         assert set(icons[platform]) == set(strings[platform]), platform
     assert {k: set(v) for k, v in strings.items()} == {
-        "sensor": {"load", "remote_status"},
+        "sensor": {"load", "remote_status", "heartbeat"},
         "switch": {"hand", "hand_value"},
         "number": {"hand_value"},
     }
@@ -74,6 +74,7 @@ def test_issues_selector_and_options_have_texts() -> None:
     assert set(strings["issues"]) == {
         "plan_error",
         "plan_fallback",
+        "store_empty_backup",
         "ref_disabled",
         "ref_stopped",
         "ref_error",
@@ -128,6 +129,8 @@ def test_issues_selector_and_options_have_texts() -> None:
             "allow_code",
             "allow_imports",
             "remote_status",
+            "notify_plan_problems",
+            "notify_services",
         }
     )
     imports = strings["options"]["step"]["imports"]

@@ -88,11 +88,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .events import EventStore, log_limits
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
-    from .retain_saver import RetainSaver
+    from .health import async_check_store, async_clear_store_issue, async_notify_plan_problems
     from .history import HistoryStore
     from .issues import async_sync_issues
     from .plan_backup import UpdateBackup
     from .remote_status import RemoteStatus
+    from .retain_saver import RetainSaver
     from .shelly_provision import get_devices
     from .static import FrontendView
 
@@ -128,6 +129,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     def save_later(_plan_id: str) -> None:
         persist()
         async_sync_issues(hass, data)
+        async_notify_plan_problems(hass, data, entry.options)
+        if manager.plans:
+            async_clear_store_issue(hass)  # plans exist again: no "store empty" issue
         async_dispatcher_send(hass, SIGNAL_PLANS_CHANGED)
 
     # event log (what YAAC switched and why), persisted with a throttled save
@@ -219,6 +223,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         data.unsub_start = hass.bus.async_listen_once("homeassistant_started", start)
         async_sync_issues(hass, data)  # plans that cannot even be loaded
 
+    entry.async_create_background_task(hass, async_check_store(hass, data), "yaac store check")
     websocket.async_register(hass)
     async_sync_devices(hass, entry)  # the YAAC device exists before entities link to it
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -292,6 +297,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     """
     from homeassistant.components import frontend
 
+    from .health import async_clear_store_issue
     from .issues import async_clear_issues
     from .net_listen import close_udp
     from .poll_io import close_modbus
@@ -315,6 +321,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     await data.events.async_close()
     await data.history.async_close()
     async_clear_issues(hass, data)
+    async_clear_store_issue(hass)
     await data.store.async_save(
         {
             "plans": data.manager.dump(),

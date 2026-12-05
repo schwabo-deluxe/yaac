@@ -214,6 +214,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "event_log_mb": 1.0,
         "allow_code": False,
         "allow_imports": False,
+        "notify_plan_problems": False,
+        "notify_services": [],
         "remote_status": False,
     }
     assert _mgr(hass).dev_only is False

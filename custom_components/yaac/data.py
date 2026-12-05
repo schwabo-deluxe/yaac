@@ -40,6 +40,8 @@ class YaacData:
     issues: set[str] = field(default_factory=set)
     #: reference names with an open "no running publisher" repair issue
     ref_issues: set[str] = field(default_factory=set)
+    #: last seen plan status per plan (push notification on a change to error/fallback)
+    notified: dict[str, str] = field(default_factory=dict)
     #: remote status reporter (maintenance option)
     remote: RemoteStatus | None = None
     #: automatic plan backup on a new pending update (maintenance option)

@@ -4,6 +4,9 @@
       "load": {
         "default": "mdi:cpu-64-bit"
       },
+      "heartbeat": {
+        "default": "mdi:heart-pulse"
+      },
       "remote_status": {
         "default": "mdi:cloud-upload-outline",
         "state": {

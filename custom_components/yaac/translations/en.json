@@ -22,7 +22,9 @@
           "event_log_mb": "Event log: maximum size (MB)",
           "allow_code": "Allow Python code blocks",
           "allow_imports": "Allow imports in Python blocks (advanced)",
-          "remote_status": "Remote status (maintenance)"
+          "remote_status": "Remote status (maintenance)",
+          "notify_plan_problems": "Push notification when a plan fails",
+          "notify_services": "Notification services"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
@@ -32,6 +34,8 @@
           "event_log_mb": "The oldest entries are dropped when the entries, saved as JSON, are larger than this (0.1 to 20 MB). Whichever limit is reached first counts. The write counters are not affected.",
           "allow_code": "Plans with Python code blocks (PY) only start when this is on. Off: such plans can still be edited and saved. The code runs inside Home Assistant; the limits (time, loop iterations, no import) prevent accidents but are no sandbox.",
           "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page.",
+          "notify_plan_problems": "Sends a notification when a plan stops with an error or falls back to its last working version (once per change, not repeated while it stays so). Off by default.",
+          "notify_services": "Notify services the notification goes to, for example mobile_app_my_phone (a name without the notify. prefix). Several are allowed; with none chosen nothing is sent.",
           "remote_status": "Sends a health report to your maintenance provider: a heartbeat every interval and an extra report at once on a new error. Only health data (versions, plan states and errors, repair issues, unavailable entities used by plans, event counts, backup age, uptime), no entity states or values and no presence data. The settings follow on the next page."
         }
       },
@@ -258,6 +262,9 @@
       "load": {
         "name": "Compute load"
       },
+      "heartbeat": {
+        "name": "Heartbeat"
+      },
       "remote_status": {
         "name": "Remote status",
         "state": {
@@ -304,6 +311,10 @@
     "plan_fallback": {
       "title": "YAAC plan {plan} runs its last working version",
       "description": "Version {rev} of the plan **{plan}** failed: {error}\n\nVersion {fallback_rev} keeps running in its place. Open the plan in the YAAC panel and fix it. This message disappears when the current version runs, or the plan is disabled or deleted."
+    },
+    "store_empty_backup": {
+      "title": "YAAC plans are missing, a backup exists",
+      "description": "The plan store of YAAC is empty, but the backup **{file}** (folder yaac_backups of the configuration directory) holds plans. If the plans were lost by accident, restore them: Developer tools → Actions → **YAAC: Restore plans** (`yaac.restore_plans`) with the file name {file}. Nothing is restored automatically. This message disappears when plans exist again."
     },
     "ref_disabled": {
       "title": "YAAC reference {name} has no running publisher",

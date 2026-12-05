@@ -352,6 +352,16 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 
 A plan that reads a reference (`REF_IN_*`, e.g. the outdoor-temperature correction of the room plans) whose publishing plan (`REF_OUT_*`) is disabled, stopped or failed, or that nobody publishes, gets a warning under Repairs as well: "Living room, Kitchen read the reference sollwert_korrektur_at_sued, but the plan that publishes it (Setpoint correction from outdoor temperature) is disabled". It appears when a plan is enabled, disabled, saved, started or fails, and goes when the publisher runs again or the readers are disabled or deleted (a value reference nobody publishes counts, a text/data channel without any sender does not: such messages may be pushed by hand). The same names show up as warnings at the reading plan. The `REF_IN_REAL` parameter `default` keeps a sum valid while the publisher is away.
 
+**Plan store empty, backup available.** If the plan store of YAAC is empty at startup but a backup bundle with plans exists in `<config>/yaac_backups/`, an error issue names the newest such file and points to the action `yaac.restore_plans`. Nothing is restored automatically; the issue goes as soon as plans exist again.
+
+## Health: heartbeat, watchdog, push on plan errors
+
+The diagnostic sensor **Heartbeat** (`sensor.yaac_heartbeat`, device YAAC, enabled by default, device class timestamp) is set to the current time by a timer of the plan engine every 60 s, with the attributes `plans_running`, `plans_fallback`, `plans_error` and `plans_stopped`. When YAAC hangs or the event loop is blocked, the value gets old.
+
+The blueprint `blueprints/automation/yaac/yaac_watchdog.yaml` (in this repository) notifies when the heartbeat is older than N minutes (default 5) or unavailable, can switch entities off at the alarm, and says when YAAC is back. Home Assistant cannot install it from an integration: copy the file to `<config>/blueprints/automation/yaac/` (or import it under Settings → Automations & scenes → Blueprints → Import blueprint with the raw GitHub URL of the file), then create an automation from it. It runs inside Home Assistant, so it does not cover an outage of Home Assistant itself.
+
+The options **Push notification when a plan fails** (`notify_plan_problems`, off by default) and **Notification services** (`notify_services`, e.g. `mobile_app_my_phone`) send one notification when a plan stops with an error or falls back to its last working version (not repeated while it stays so). The text is German or English by the Home Assistant language.
+
 ## Usage (short)
 
 | Action | How |

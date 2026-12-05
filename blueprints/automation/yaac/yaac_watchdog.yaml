@@ -1,0 +1,101 @@
+blueprint:
+  name: YAAC watchdog (heartbeat)
+  description: >
+    Notifies when YAAC stops sending its heartbeat: the timestamp sensor
+    (sensor.yaac_heartbeat) is older than the chosen number of minutes, or unavailable
+    for that long. YAAC ticks every minute, so the default of 5 minutes tolerates a
+    short busy phase. Optionally switches other entities off (for example the
+    relays of a heat pump lock) when the alarm starts. Note: this runs inside Home
+    Assistant and so does not cover a Home Assistant outage.
+    Deutsch: Meldet, wenn YAAC keinen Herzschlag mehr sendet (der Zeitstempel-Sensor
+    ist älter als die gewählte Zeit oder so lange nicht verfügbar).
+  domain: automation
+  input:
+    heartbeat:
+      name: Heartbeat sensor / Herzschlag-Sensor
+      description: The YAAC heartbeat sensor (device class timestamp).
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: timestamp
+    max_age_min:
+      name: Maximum age (minutes) / Höchstalter (Minuten)
+      description: Alarm when the last heartbeat is older than this.
+      default: 5
+      selector:
+        number:
+          min: 2
+          max: 120
+          unit_of_measurement: min
+          mode: box
+    notify:
+      name: Notify service / Benachrichtigungsdienst
+      description: >
+        Action to send the message, for example the mobile app notify action. Gets
+        title and message.
+      default: []
+      selector:
+        action: {}
+    safe_off:
+      name: Switch off at alarm / Bei Alarm ausschalten
+      description: Optional entities that are turned off when the alarm starts.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: [switch, light, input_boolean]
+    ok_message:
+      name: Message when YAAC is back / Meldung bei Rückkehr
+      description: Also notify when the heartbeat is current again.
+      default: true
+      selector:
+        boolean: {}
+
+mode: queued
+max_exceeded: silent
+
+trigger_variables:
+  heartbeat: !input heartbeat
+  max_age_min: !input max_age_min
+
+trigger:
+  - platform: template
+    id: stale
+    value_template: >
+      {% set t = states(heartbeat) | as_datetime(none) %}
+      {{ t is none or (now() - t).total_seconds() > (max_age_min | float(5)) * 60 }}
+  - platform: template
+    id: back
+    value_template: >
+      {% set t = states(heartbeat) | as_datetime(none) %}
+      {{ t is not none and (now() - t).total_seconds() <= (max_age_min | float(5)) * 60 }}
+
+variables:
+  ok_message: !input ok_message
+  safe_off: !input safe_off
+
+action:
+  - choose:
+      - conditions: "{{ trigger.id == 'stale' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ safe_off | length > 0 }}"
+            then:
+              - service: homeassistant.turn_off
+                target:
+                  entity_id: "{{ safe_off }}"
+          - variables:
+              title: "YAAC: no heartbeat"
+              message: >
+                YAAC has not reported for more than {{ max_age_min | int(5) }} minutes
+                (YAAC: kein Herzschlag seit mehr als {{ max_age_min | int(5) }} Minuten).
+          - !input notify
+      - conditions: "{{ trigger.id == 'back' and ok_message }}"
+        sequence:
+          - variables:
+              title: "YAAC: heartbeat is back"
+              message: "YAAC reports again (YAAC meldet sich wieder)."
+          - !input notify

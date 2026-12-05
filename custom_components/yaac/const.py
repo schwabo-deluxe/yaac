@@ -53,3 +53,9 @@ DEFAULT_REMOTE_INTERVAL = 15
 REMOTE_INTERVAL_RANGE = (5, 1440)
 #: options with secrets (redacted in diagnostics)
 REMOTE_SECRETS = (CONF_REMOTE_TOKEN, CONF_REMOTE_SECRET)
+#: push notification when a plan goes to error or fallback (default off) and the notify
+#: services (names, with or without the ``notify.`` prefix) it goes to
+CONF_NOTIFY = "notify_plan_problems"
+CONF_NOTIFY_SERVICES = "notify_services"
+#: seconds between two ticks of the heartbeat sensor
+HEARTBEAT_INTERVAL = 60

@@ -30,6 +30,8 @@ from .const import (
     CONF_EXPOSE_DEVICE,
     CONF_LOG_ENTRIES,
     CONF_LOG_MB,
+    CONF_NOTIFY,
+    CONF_NOTIFY_SERVICES,
     CONF_REMOTE,
     CONF_REMOTE_CUSTOMER,
     CONF_REMOTE_INTERVAL,
@@ -47,6 +49,7 @@ from .const import (
     LOG_MB_RANGE,
     REMOTE_INTERVAL_RANGE,
 )
+from .health import notify_services
 from .remote_status import https_url
 
 #: the remote status settings (kept when the option is turned off)
@@ -133,6 +136,20 @@ class YaacOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_ALLOW_IMPORTS, default=options.get(CONF_ALLOW_IMPORTS, False)
                 ): bool,
+                vol.Required(CONF_NOTIFY, default=options.get(CONF_NOTIFY, False)): bool,
+                vol.Required(
+                    CONF_NOTIFY_SERVICES, default=notify_services(options)
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=sorted(
+                            set(self.hass.services.async_services_for_domain("notify"))
+                            | set(notify_services(options))
+                        ),
+                        multiple=True,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Required(CONF_REMOTE, default=options.get(CONF_REMOTE, False)): bool,
             }
         )

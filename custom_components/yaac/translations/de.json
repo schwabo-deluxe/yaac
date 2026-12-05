@@ -22,7 +22,9 @@
           "event_log_mb": "Ereignisprotokoll: maximale Größe (MB)",
           "allow_code": "Python-Code-Bausteine erlauben",
           "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)",
-          "remote_status": "Fernstatus (Wartung)"
+          "remote_status": "Fernstatus (Wartung)",
+          "notify_plan_problems": "Push-Benachrichtigung bei Planfehlern",
+          "notify_services": "Benachrichtigungsdienste"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
@@ -32,6 +34,8 @@
           "event_log_mb": "Die ältesten Einträge werden gelöscht, wenn die als JSON gespeicherten Einträge größer sind (0,1 bis 20 MB). Es zählt die Grenze, die zuerst erreicht wird. Die Schreibzähler bleiben unverändert.",
           "allow_code": "Pläne mit Python-Code-Bausteinen (PY) starten nur, wenn dies an ist. Aus: solche Pläne lassen sich weiter bearbeiten und speichern. Der Code läuft in Home Assistant; die Grenzen (Zeit, Schleifendurchläufe, kein import) verhindern Versehen, sind aber keine Sandbox.",
           "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite.",
+          "notify_plan_problems": "Sendet eine Benachrichtigung, wenn ein Plan mit einem Fehler stoppt oder auf seine letzte funktionierende Version zurückfällt (einmal pro Änderung, nicht wiederholt, solange es so bleibt). Standardmäßig aus.",
+          "notify_services": "Benachrichtigungsdienste (notify), an die die Meldung geht, zum Beispiel mobile_app_mein_handy (Name ohne Präfix notify.). Mehrere sind möglich; ohne Auswahl wird nichts gesendet.",
           "remote_status": "Sendet einen Zustandsbericht an deinen Wartungsdienstleister: einen Heartbeat in jedem Intervall und sofort einen zusätzlichen Bericht bei einem neuen Fehler. Nur Zustandsdaten (Versionen, Planstatus und Fehler, Reparaturmeldungen, nicht verfügbare Entitäten der Pläne, Ereigniszahlen, Backup-Alter, Laufzeit), keine Zustände oder Werte von Entitäten und keine Anwesenheitsdaten. Die Einstellungen folgen auf der nächsten Seite."
         }
       },
@@ -258,6 +262,9 @@
       "load": {
         "name": "Rechenlast"
       },
+      "heartbeat": {
+        "name": "Herzschlag"
+      },
       "remote_status": {
         "name": "Fernstatus",
         "state": {
@@ -304,6 +311,10 @@
     "plan_fallback": {
       "title": "YAAC-Plan {plan} läuft mit der letzten lauffähigen Version",
       "description": "Version {rev} des Plans **{plan}** ist fehlgeschlagen: {error}\n\nStattdessen läuft Version {fallback_rev} weiter. Öffne den Plan im YAAC-Panel und korrigiere ihn. Diese Meldung verschwindet, sobald die aktuelle Version läuft oder der Plan deaktiviert oder gelöscht wird."
+    },
+    "store_empty_backup": {
+      "title": "YAAC-Pläne fehlen, ein Backup ist vorhanden",
+      "description": "Der Planspeicher von YAAC ist leer, aber das Backup **{file}** (Ordner yaac_backups im Konfigurationsverzeichnis) enthält Pläne. Wenn die Pläne versehentlich verloren gingen, stelle sie wieder her: Entwicklerwerkzeuge → Aktionen → **YAAC: Pläne wiederherstellen** (`yaac.restore_plans`) mit dem Dateinamen {file}. Es wird nichts automatisch wiederhergestellt. Diese Meldung verschwindet, sobald wieder Pläne vorhanden sind."
     },
     "ref_disabled": {
       "title": "YAAC-Verweis {name} hat keinen laufenden Absender",
