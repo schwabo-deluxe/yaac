@@ -6,6 +6,7 @@ import type { HandEntry } from "../model/types";
 import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 
 import type { LiveMessage } from "../model/live";
+import type { DemoEvent } from "../model/blind-demo-ctl";
 import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SheetData, SnippetData, Value } from "../model/types";
@@ -117,6 +118,15 @@ export interface YaacApi {
   simSet(session: string, set: SimSet): Promise<SimSetResult>;
   /** The hand changes of the session so far (plus scripted ones still to come) as scenario entries. */
   simScenario(session: string): Promise<SimScenarioResult>;
+  /** Blinds demo with real covers (``yaac/demo/start``): the live plan stops writing to the covers of the given OUT_REAL
+   * blocks of the saved plan, their position and tilt are recorded and set back at the end (stop, closing the page,
+   * shutdown, safety timeout). Resolves to the unsubscribe function, which also ends the demo. The first event carries
+   * ``demo`` (the id), the last ``ended``. */
+  demoStart(req: { plan_id: string; blocks: string[] }, cb: (e: DemoEvent) => void): Promise<() => void>;
+  /** A demo position or tilt (%) for a cover of the demo; the server writes at most one change per cover and kind every 5 s. */
+  demoWrite(demo: string, entity: string, kind: "position" | "tilt", value: number): Promise<{ status: string; remaining: number; writes: number }>;
+  /** End the demo: the covers go back to what they were. */
+  demoStop(demo: string): Promise<{ saved: Record<string, { position: number | null; tilt: number | null }> }>;
 }
 
 export class ApiError extends Error {
@@ -271,5 +281,14 @@ export class HassApi implements YaacApi {
   }
   simScenario(session: string) {
     return this.ws<SimScenarioResult>({ type: "yaac/sim/scenario", session });
+  }
+  demoStart(req: { plan_id: string; blocks: string[] }, cb: (e: DemoEvent) => void) {
+    return this.subscribe<DemoEvent>(cb, { type: "yaac/demo/start", ...req });
+  }
+  demoWrite(demo: string, entity: string, kind: "position" | "tilt", value: number) {
+    return this.ws<{ status: string; remaining: number; writes: number }>({ type: "yaac/demo/write", demo, entity_id: entity, kind, value });
+  }
+  demoStop(demo: string) {
+    return this.ws<{ saved: Record<string, { position: number | null; tilt: number | null }> }>({ type: "yaac/demo/stop", demo });
   }
 }

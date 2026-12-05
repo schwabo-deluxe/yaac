@@ -169,6 +169,8 @@ export function triggerText(trigger: string): string {
       return t("force");
     case "tune":
       return t("online change");
+    case "demo":
+      return t("blinds demo");
     case "ref":
       return t("page reference {id}", { id });
     case "forecast":
@@ -230,6 +232,8 @@ function planText(text: string): string {
     error: t("stopped with an error"),
     fallback: t("runs its last working version"),
     "sheet off": t("sheet switched off"),
+    "demo started": t("blinds demo started"),
+    "demo ended": t("blinds demo ended"),
     "sheet on": t("sheet switched on"),
   };
   const head = words[word] ?? word;
@@ -242,8 +246,10 @@ export function eventMessage(e: EventEntry): string {
   const target = e.block ? (e.port ? `${e.block}.${e.port}` : e.block) : "";
   switch (e.kind) {
     case "write":
+      if (e.text === "restore") return t("{entity}: {change} (set back after the blinds demo)", { entity: e.entity, change });
       return t("{entity}: {change}", { entity: e.entity, change });
     case "write_blocked":
+      if (e.text === "demo") return t("{entity}: {value} not written (a blinds demo drives the cover)", { entity: e.entity, value: valueText(e.new) });
       return t("{entity}: {value} not written (write protection)", { entity: e.entity, value: valueText(e.new) });
     case "write_failed":
       return t("{entity}: {value} refused: {error}", { entity: e.entity, value: valueText(e.new), error: e.text });

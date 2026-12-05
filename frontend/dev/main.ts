@@ -1,5 +1,6 @@
 /** Dev page: panel with mock backend, example plans, a random sheet and an FPS meter. */
 
+import blindTemplate from "../../custom_components/yaac/snippets/blind_auto_blinds.json";
 import { CATALOG, MockApi } from "../src/api/mock";
 import { randomPlan } from "../src/model/demo";
 import type { PlanData } from "../src/model/types";
@@ -66,7 +67,17 @@ const room: PlanData = {
   ],
   wires: [{ from: ["ref", "OUT"], to: ["sel", "IN1"] }, { from: ["sel", "OUT"], to: ["out", "IN"] }],
 };
-const api = new MockApi([room, global, random, ramp]);
+// the shipped blind template with a balcony and cover entities: for the blinds demo (the dev page's BLINDS is a stand-in)
+const blinds: PlanData = {
+  id: "blinds_room", name: "Blinds (template)", group: "Room control", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
+  blocks: (blindTemplate.blocks as unknown as PlanData["blocks"]).map((b) =>
+    b.id === "out_pos" || b.id === "out_tilt" ? { ...b, params: { ...b.params, entity_id: "cover.yaac_demo_blind" } }
+    : b.id === "facade" ? { ...b, params: { facade_az: 215, ovh_depth: 1.2, ovh_height: 2.5, wall_l_depth: 1.5, wall_l_height: 1.1,
+        windows: [{ name: "Terrace door", win_x: 0.2, win_w: 1.4, win_bottom: 0, win_top: 2.1 }] } }
+    : b),
+  wires: blindTemplate.wires as unknown as PlanData["wires"],
+};
+const api = new MockApi([room, global, random, ramp, blinds]);
 // event log samples for the console
 api.record({ kind: "plan", plan: "room_wz", new: 1, text: "started" });
 api.record({ kind: "write", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", old: 20.5, new: 21, trigger: "ref:setpoint" });

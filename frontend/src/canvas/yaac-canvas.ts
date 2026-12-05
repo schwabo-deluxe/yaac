@@ -666,7 +666,7 @@ export class YaacCanvas extends LitElement {
     if (tg.kind === "const" || tg.kind === "inputs" || tg.kind === "refjump" || tg.kind === "frameresize") tg = { kind: "block", id: tg.id };
     const jump = tg.kind === "block" && isJump(ed.model.block(tg.id)?.type ?? "");
     const mt =
-      tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id), jump }
+      tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id), jump, blinds: ed.model.block(tg.id)?.type === "BLINDS" }
       : tg.kind === "wire" ? { kind: "wire" as const }
       : tg.kind === "port" ? { kind: "port" as const, dir: tg.dir, bool: tg.dir === "out" || portType(ed.model, ...this.real(tg), "in") === "BOOL" }
       : tg.kind === "canvas" ? { kind: "canvas" as const } : null;
@@ -710,6 +710,7 @@ export class YaacCanvas extends LitElement {
       if (tg.kind === "block" && !ed.selection.has(tg.id)) ed.viewSelect(tg.id);
     };
     if (a === "edit" && tg.kind === "block") this.requestEdit(tg.id);
+    else if (a === "blindsDemo" && tg.kind === "block") this.dispatchEvent(new CustomEvent("yaac-blinds-demo", { bubbles: true, composed: true, detail: { id: tg.id } }));
     else if (a === "toggleSelect" && tg.kind === "block") ed.viewSelect(tg.id, true);
     else if (a === "copy") {
       own();

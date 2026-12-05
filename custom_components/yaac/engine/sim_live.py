@@ -22,8 +22,9 @@ from .composite import Expansion
 from .runtime import EngineError, live_diff
 from .sim import Budget, SimSession
 
-#: simulated seconds per wall-clock second the user can choose
-SPEEDS = (1, 10, 60, 600)
+#: simulated seconds per wall-clock second the user can choose (the blinds demo: 720 = a day
+#: in two minutes)
+SPEEDS = (1, 2, 5, 10, 20, 30, 60, 120, 240, 360, 600, 720)
 #: wall-clock interval of the ticks and the computing time one tick may use (seconds)
 TICK_SECONDS = 0.1
 TICK_BUDGET = 0.02

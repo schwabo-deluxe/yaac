@@ -11,6 +11,9 @@ import type { BlockTune, HandChange } from "./api";
 import type { HandEntry } from "../model/types";
 import type { LiveMessage } from "../model/live";
 import { OUT_TYPES, type Point, type ReplayRequest, type ReplayResult } from "../model/trend";
+import { DEMO_SPEEDS, clearSky, cutoffTilt, profileAngle, SLAT_DEFAULTS, FALLBACK_SITE } from "../model/blind-demo";
+import { sunPosition } from "../model/facade";
+import type { DemoEvent } from "../model/blind-demo-ctl";
 import { isSimInput, jumpTarget, SIM_SPEEDS, type SimControl, type SimInfo, type SimMessage, type SimRequest, type SimScenarioResult, type SimSet } from "../model/sim";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, ScenarioEntry, SheetData, SignalSpec, Value } from "../model/types";
 import { signalValue } from "../model/signals";
@@ -509,6 +512,35 @@ export class MockApi implements YaacApi {
     }
   }
 
+  /** Blinds demo with real covers: remembers the writes (``demoLog``) so tests and the dev page can look at them. */
+  demoLog: { demo: string; entity: string; kind: string; value: number }[] = [];
+  private demoSeq = 0;
+  private demos = new Map<string, (e: DemoEvent) => void>();
+
+  async demoStart(req: { plan_id: string; blocks: string[] }, cb: (e: DemoEvent) => void) {
+    this.find(req.plan_id);
+    const demo = `mockdemo${++this.demoSeq}`;
+    this.demos.set(demo, cb);
+    cb({ demo, saved: {}, timeout: 1800, min_interval: 5, remaining: 1800 });
+    return () => {
+      if (this.demos.delete(demo)) cb({ ended: "stopped" });
+    };
+  }
+
+  async demoWrite(demo: string, entity: string, kind: "position" | "tilt", value: number) {
+    if (!this.demos.has(demo)) throw new ApiError("not_found", "unknown demo");
+    this.demoLog.push({ demo, entity, kind, value });
+    return { status: "written", remaining: 1800, writes: this.demoLog.length };
+  }
+
+  async demoStop(demo: string) {
+    const cb = this.demos.get(demo);
+    if (!cb) throw new ApiError("not_found", "unknown demo");
+    this.demos.delete(demo);
+    cb({ ended: "stopped" });
+    return { saved: {} };
+  }
+
   async simScenario(session: string): Promise<SimScenarioResult> {
     const sim = this.simOf(session);
     const all = [...structuredClone(sim.overrides), ...structuredClone(sim.script)];
@@ -542,6 +574,11 @@ export class MockApi implements YaacApi {
         const phase = t % (pt * 1.5);
         if (phase < pt) timers[b.id] = { due: t - phase + pt, pt };
       }
+      if (b.type === "BLINDS" && !sim.forces.has(`${b.id}.status`)) {
+        const st = blindsStandIn(b, t);
+        values[`${b.id}.status`] = st.status;
+        values[`${b.id}.why`] = st.why;
+      }
     });
     return { status: "running", error: null, values, blocks, forces: Object.fromEntries(sim.forces), hands: {}, timers, errors: {}, sim: structuredClone(sim.info) };
   }
@@ -552,7 +589,7 @@ export class MockApi implements YaacApi {
     if (ctl.action === "keepalive") return structuredClone(info);
     if (ctl.action === "pause") Object.assign(info, { playing: false, target: null });
     else if (ctl.action === "speed") {
-      if (!(SIM_SPEEDS as readonly number[]).includes(ctl.speed)) throw new ApiError("sim_failed", "bad speed");
+      if (!(SIM_SPEEDS as readonly number[]).includes(ctl.speed) && !(DEMO_SPEEDS as readonly number[]).includes(ctl.speed)) throw new ApiError("sim_failed", "bad speed");
       info.speed = ctl.speed;
     } else if (info.done) throw new ApiError("sim_failed", "the simulation has ended");
     else if (ctl.action === "play") info.playing = true;
@@ -715,4 +752,26 @@ export interface MockSim {
   overrides: ScenarioEntry[];
   /** Scripted hand changes of the chosen scenario still to come, in time order. */
   script: ScenarioEntry[];
+}
+
+/**
+ * Stand-in for the BLINDS block in the dev page's simulation (the real logic runs on the server): the blind comes
+ * down with the cut-off slat angle while the clear-sky sun is strong and in front of the facade, else it is up.
+ * Only so the blinds demo has something to show without a server.
+ */
+function blindsStandIn(b: PlanData["blocks"][number], now: number): { status: Value; why: string } {
+  const sun = sunPosition(now * 1000, FALLBACK_SITE.lat, FALLBACK_SITE.lon);
+  const rows = Array.isArray(b.params.blinds) ? (b.params.blinds as { name?: string }[]) : [{ name: "blind" }];
+  const p = profileAngle(sun.elev, sun.az, SLAT_DEFAULTS.facade_az);
+  const shade = p !== null && sun.elev > 15 && clearSky(sun.elev) > 250;
+  const status: Record<string, Value> = { shade, privacy: false, wind: false, hand: false };
+  const why = shade ? "Shading: sun on the facade" : sun.elev <= 0 ? "Night" : "No shading";
+  for (const r of rows) {
+    const n = r.name ?? "blind";
+    status[`pos_${n}`] = shade ? 0 : 100;
+    status[`tilt_${n}`] = shade && p !== null ? Math.round(cutoffTilt(p, SLAT_DEFAULTS)) : 50;
+    status[`shade_${n}`] = shade;
+    status[`why_${n}`] = why;
+  }
+  return { status, why };
 }

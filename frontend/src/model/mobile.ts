@@ -25,7 +25,7 @@ export function panelLayout(width: number, height: number): PanelLayout {
 
 export type ToolAction =
   | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
-  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme";
+  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo";
 
 export interface ToolMenuItem {
   action: ToolAction;
@@ -50,6 +50,8 @@ export interface ToolState {
   canRedo: boolean;
   single: boolean;
   selection: number;
+  /** BLINDS blocks in the plan (the menu offers the blinds demo when there are some). */
+  blinds?: number;
   /** English text of the theme button. */
   theme: string;
 }
@@ -74,6 +76,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     { action: "properties", label: "Properties…", disabled: s.online || !s.single },
     { action: "arrange", label: "Arrange", disabled: noEdit },
     { action: "untangle", label: "Untangle inputs", disabled: noEdit },
+    ...(s.blinds ? [{ action: "blindsDemo" as const, label: "Blinds demo…", disabled: !s.editor || s.typeEdit }] : []),
     { action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection },
     { action: "deleteSelection", label: "Delete selection", disabled: s.online || !s.selection, danger: true },
     null,
@@ -84,7 +87,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [
   "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
-  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection",
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…",
 ];
 
 /** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */

@@ -590,7 +590,9 @@ export class YaacBlockDialog extends YaacDialogBase {
           const v = parseData(value);
           this.set(key, v.ok ? dataText(v.value) : value);
         }}></yaac-blinds-editor>
-      <div class="help">${t("One row per blind. The name is used in the status (pos_<name>, why_<name>); the order is the order in the block.")}</div>`;
+      <div class="help">${t("One row per blind. The name is used in the status (pos_<name>, why_<name>); the order is the order in the block.")}</div>
+      <div class="tparam"><button type="button" class="link" @click=${() => this.dispatchEvent(new CustomEvent("yaac-blinds-demo", { bubbles: true, composed: true, detail: { id: this.block.id } }))}>${t("Blinds demo…")}</button>
+        <span class="help">${t("Runs this block on a simulated day (the plan as saved in the editor; apply changes first).")}</span></div>`;
   }
 
   /** INTERP: graphical editor of the points (table + plot), synced with the POINTS text field. */

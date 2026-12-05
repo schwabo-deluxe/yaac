@@ -1,5 +1,5 @@
 """Websocket API: yaac/plans/* (revision history included), yaac/types/*, yaac/blocks/catalog,
-yaac/live, yaac/force, yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*."""
+yaac/live, yaac/force, yaac/log/*, yaac/code/*, yaac/replay, yaac/sim/*, yaac/demo/*."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from .builtin_snippets import is_builtin_id
 from .data import YaacData, loaded_data
 from .engine import prices as pr
 from .engine.composite import TypeDef, interface
+from .engine.demo import DemoError
 from .engine.eventlog import ENTRIES_RANGE, KINDS
 from .engine.graph import Plan, ValidationError, migrate
 from .engine.jumps import local_refs
@@ -860,6 +861,9 @@ SIM_IDLE = 600.0
 SIM_TICK = timedelta(seconds=TICK_SECONDS)
 #: longest wait for a forecast fetched for a simulation from now (seconds)
 FORECAST_WAIT = 10.0
+#: most points of one given series and most blocks with one
+MAX_SERIES = 3000
+MAX_SERIES_BLOCKS = 12
 
 
 async def _fetch_forecast(io: HassIO, params: dict[str, Any], block_type: str = "") -> Any:
@@ -1032,6 +1036,21 @@ async def _sim_jump(hass: HomeAssistant, entry: _SimEntry) -> None:
         _sim_push(entry)
 
 
+def _given_series(plan: Plan, inputs: dict[str, Any], series: dict[str, list[Any]]) -> None:
+    """Replace the series of input blocks by the given ones (``ValueError`` for a block that is
+    no input block or a fetched one other than FORECAST, which takes numbers as hourly values)."""
+    specs = {s.id: s for s in plan.blocks}
+    for bid, points in series.items():
+        spec = specs.get(bid)
+        cls = get_block_class(spec.type) if spec else None
+        if cls is None or not issubclass(cls, _In):
+            raise ValueError(f"{bid} is not an input block")
+        fetched = issubclass(cls, _Fetched)
+        if fetched and not issubclass(cls, Forecast):
+            raise ValueError(f"{bid}: a series cannot be given for this block")
+        inputs[bid] = [(t, [float(v)] if fetched else v) for t, v in sorted(points)]
+
+
 def _is_input(block_type: str) -> bool:
     cls = get_block_class(block_type)
     return cls is not None and issubclass(cls, _In)
@@ -1052,6 +1071,13 @@ def _is_input(block_type: str) -> bool:
         #: start values per input block (override the HA states; from a history point: a
         #: fixed value instead of the history)
         vol.Optional("inputs", default={}): {str: vol.Any(bool, int, float, str, None, list, dict)},
+        #: value series per input block, ``[[epoch s, value], ...]``, fed at their times (the
+        #: blinds demo plays the weather of a day); replaces ``inputs`` and the states of
+        #: that block; a FORECAST block takes numbers (its only hourly value)
+        vol.Optional("series", default={}): vol.All(
+            {str: vol.All([[FINITE, vol.Any(bool, int, float)]], vol.Length(max=MAX_SERIES))},
+            vol.Length(max=MAX_SERIES_BLOCKS),
+        ),
         #: retained block states (timers, counters, ...): "fresh" or "live" = those of the
         #: running plan with the same id (start "now" only)
         vol.Optional("states", default="fresh"): vol.In(["fresh", "live"]),
@@ -1191,6 +1217,8 @@ async def ws_sim_subscribe(hass: HomeAssistant, conn: Any, msg: dict) -> None:
         return
     assumed.update(signals)
     try:
+        if msg["series"]:
+            _given_series(plan, inputs, msg["series"])
         sim = SimSession(
             plan,
             inputs,
@@ -1334,6 +1362,102 @@ async def ws_sim_scenario(hass: HomeAssistant, conn: Any, msg: dict) -> None:
     _sim_kick(hass, entry)  # a jump a waiting request held up goes on
 
 
+# -- blinds demo -------------------------------------------------------------------
+
+#: hass.data key of the demo sessions of the page connections (demo id -> connection)
+DEMO_CONNS = "yaac_demo_conns"
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/demo/start",
+        vol.Required("plan_id"): str,
+        #: the OUT_REAL blocks of the saved plan that write the covers (position or slats)
+        vol.Required("blocks"): vol.All([str], vol.Length(min=1, max=16)),
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_demo_start(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Blinds demo: drive real covers from a simulation. The live plans stop writing to
+    exactly these covers, their position and tilt are recorded now and written back when the
+    demo ends: ``yaac/demo/stop``, the page closing (this subscription ends), the shutdown of
+    Home Assistant or the safety timeout (30 min). First event: ``demo`` (id), the recorded
+    values, ``timeout`` and ``min_interval``; the last one is ``{"ended": reason}``. Demo
+    values go through ``yaac/demo/write``."""
+    box: list[Any] = []
+
+    def ended(reason: str) -> None:
+        conn.subscriptions.pop(msg["id"], None)
+        conn.send_message(websocket_api.event_message(msg["id"], {"ended": reason}))
+        hass.data.get(DEMO_CONNS, {}).pop(box[0].id if box else "", None)
+
+    try:
+        session = mgr.demo_start(msg["plan_id"], msg["blocks"], ended)
+    except DemoError as err:
+        conn.send_error(msg["id"], "demo_failed", str(err))
+        return
+    box.append(session)
+    hass.data.setdefault(DEMO_CONNS, {})[session.id] = conn
+    conn.subscriptions[msg["id"]] = lambda: session.stop("disconnect")
+    conn.send_result(msg["id"])
+    conn.send_message(websocket_api.event_message(msg["id"], session.info()))
+
+
+def _demo_session(mgr: Manager, hass: HomeAssistant, conn: Any, msg: dict) -> Any:
+    """The caller's demo session (another connection's session counts as unknown)."""
+    session = mgr.demo.get(msg["demo"])
+    if session is None or hass.data.get(DEMO_CONNS, {}).get(msg["demo"]) is not conn:
+        conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "unknown demo")
+        return None
+    return session
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/demo/write",
+        vol.Required("demo"): str,
+        vol.Required("entity_id"): str,
+        vol.Required("kind"): vol.In(["position", "tilt"]),
+        vol.Required("value"): FINITE,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_demo_write(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Write a demo position or tilt (%) to a held cover. At most one change per cover and
+    kind every 5 s: a faster one waits and the latest value is written when the time is up.
+    Result: ``status`` (written, deferred, unchanged) and ``remaining`` seconds of the demo."""
+    session = _demo_session(mgr, hass, conn, msg)
+    if session is None:
+        return
+    try:
+        status = session.write(msg["entity_id"], msg["kind"], msg["value"])
+    except DemoError as err:
+        conn.send_error(msg["id"], "demo_failed", str(err))
+        return
+    conn.send_result(
+        msg["id"],
+        {"status": status, "remaining": round(session.remaining, 1), "writes": session.writes},
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/demo/stop", vol.Required("demo"): str}
+)
+@websocket_api.require_admin
+@_guard
+def ws_demo_stop(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """End a demo: the covers are set back to their recorded position and tilt and the live
+    plans write to them again. Result: the recorded values."""
+    session = _demo_session(mgr, hass, conn, msg)
+    if session is None:
+        return
+    saved = {e: dict(v) for e, v in session.saved.items()}
+    session.stop("stopped")
+    conn.send_result(msg["id"], {"saved": saved})
+
+
 LOG_FILTERS = {
     vol.Optional("plan"): str,
     vol.Optional("entity"): str,
@@ -1447,6 +1571,9 @@ def async_register(hass: HomeAssistant) -> None:
         ws_sim_control,
         ws_sim_set,
         ws_sim_scenario,
+        ws_demo_start,
+        ws_demo_write,
+        ws_demo_stop,
         ws_load,
         ws_code_policy,
         ws_code_check,

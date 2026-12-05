@@ -60,6 +60,18 @@ def test_play_pause_speed() -> None:
         live.control("rewind")
 
 
+def test_demo_speeds_up_to_720_times() -> None:
+    from custom_components.yaac.engine.sim_live import SPEEDS
+
+    assert SPEEDS[0] == 1 and SPEEDS[-1] == 720 and list(SPEEDS) == sorted(SPEEDS)
+    live = session()
+    live.control("speed", speed=720)
+    live.tick(0.1)
+    assert live.sim.now == pytest.approx(72)
+    live.tick(1.0)  # one second of wall time = 12 minutes
+    assert live.sim.now == pytest.approx(72 + 720)
+
+
 def test_step_runs_to_the_next_timer_and_pauses() -> None:
     live = session()
     live.apply("set_input", "b", value=True)

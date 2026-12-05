@@ -113,7 +113,7 @@ export class DoubleTap {
 
 export type CanvasAction =
   | "edit" | "toggleSelect" | "copy" | "duplicate" | "delete" | "deleteWire" | "negate" | "next"
-  | "paste" | "selectAll" | "marquee" | "arrange" | "untangle" | "fit" | "toJump" | "toWire";
+  | "paste" | "selectAll" | "marquee" | "arrange" | "untangle" | "fit" | "toJump" | "toWire" | "blindsDemo";
 
 export interface CanvasMenuItem {
   action: CanvasAction;
@@ -124,7 +124,7 @@ export interface CanvasMenuItem {
 }
 
 export type MenuTarget =
-  | { kind: "block"; selected: boolean; jump?: boolean }
+  | { kind: "block"; selected: boolean; jump?: boolean; blinds?: boolean }
   | { kind: "wire" }
   | { kind: "port"; dir: "in" | "out"; bool: boolean }
   | { kind: "canvas" };
@@ -139,6 +139,7 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
       const many = target.selected && selection > 1;
       return [
         { action: "edit", label: "Properties…" },
+        ...(target.blinds ? [{ action: "blindsDemo" as const, label: "Blinds demo…" }] : []),
         { action: "toggleSelect", label: target.selected ? "Remove from selection" : "Add to selection" },
         { action: "copy", label: many ? "Copy selection" : "Copy" },
         { action: "duplicate", label: many ? "Duplicate selection" : "Duplicate" },
@@ -171,5 +172,5 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
 export const CANVAS_MENU_LABELS = [
   "Properties…", "Remove from selection", "Add to selection", "Copy selection", "Copy", "Duplicate selection", "Duplicate",
   "Delete selection", "Delete", "Delete wire", "Add next block…", "Negate input", "Paste", "Select all", "Select area", "Arrange", "Fit",
-  "Wire jump mark again", "Replace with jump mark", "Untangle inputs",
+  "Wire jump mark again", "Replace with jump mark", "Untangle inputs", "Blinds demo…",
 ];

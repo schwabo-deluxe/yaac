@@ -32,6 +32,8 @@ import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenar
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
+import "./widgets/yaac-blind-demo";
+import { blindsBlocks } from "./model/blind-demo-wiring";
 import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refMenu, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefMenuEntry, type RefRename } from "./model/sheets";
@@ -96,6 +98,7 @@ type Dialog =
   | { kind: "signals" }
   | { kind: "scenarios" }
   | { kind: "history" }
+  | { kind: "blindsDemo"; id: string; plan: PlanData; saved: boolean }
   | { kind: "areaType"; frame: string }
   | { kind: "typeSettings"; id: string }
   | { kind: "refRename"; id: string; patch: BlockDialogResult; from: string; to: string; links: RefInfo[] }
@@ -597,6 +600,7 @@ export class YaacPanel extends LitElement {
       canRedo: !!(this.live || this.backtest || this.revView ? ed?.history.canRedoMove : ed?.history.canRedo),
       single: !!ed?.singleBlock,
       selection: ed?.selection.size ?? 0,
+      blinds: ed ? blindsBlocks(ed.model.plan).length : 0,
       theme: MODE_TEXT[this.themeMode],
     };
   }
@@ -619,6 +623,7 @@ export class YaacPanel extends LitElement {
     else if (a === "undo") this.undoRedo(false);
     else if (a === "redo") this.undoRedo(true);
     else if (a === "properties") this.editBlock(ed?.singleBlock ?? null);
+    else if (a === "blindsDemo") this.openBlindsDemo(null);
     else if (a === "arrange") this.arrange();
     else if (a === "untangle") this.untangle();
     else if (a === "snippet") void this.saveSnippet();
@@ -1866,6 +1871,18 @@ export class YaacPanel extends LitElement {
     if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
   }
 
+  /** Blinds demo of a BLINDS block (``id``; null: the selected one, else the first of the plan). */
+  private openBlindsDemo(id: string | null): void {
+    const ed = this.editor;
+    if (!ed || this.typeEdit) return;
+    const all = blindsBlocks(ed.model.plan);
+    const pick = all.find((b) => b.id === id) ?? all.find((b) => b.id === ed.singleBlock) ?? all[0];
+    if (!pick) return this.notify(t("This plan has no BLINDS block"), "error");
+    // the plan as it is in the editor now; real devices only when it is the saved one
+    const saved = this.plans.some((p) => p.id === ed.model.plan.id) && !ed.history.dirty;
+    this.dialog = { kind: "blindsDemo", id: pick.id, plan: structuredClone(ed.model.plan), saved };
+  }
+
   private closeDialog(): void {
     this.dialog = null;
     this.canvas?.focus();
@@ -1881,6 +1898,10 @@ export class YaacPanel extends LitElement {
         @close=${() => this.closeDialog()}
         @show=${(e: CustomEvent<{ rev: number }>) => void this.showRevision(e.detail.rev)}
         @restore=${(e: CustomEvent<{ rev: number }>) => void this.restoreRevision(e.detail.rev)}></yaac-history-dialog>`;
+    }
+    if (d.kind === "blindsDemo") {
+      return html`<yaac-blind-demo .api=${this.api!} .plan=${d.plan} .blindsId=${d.id} .catalog=${ed.model.catalog}
+        .site=${siteOf(this.hass)} ?saved=${d.saved} @close=${() => this.closeDialog()}></yaac-blind-demo>`;
     }
     if (d.kind === "refRename") {
       return html`<yaac-ref-rename-dialog .from=${d.from} .to=${d.to} .links=${d.links} .planId=${ed.model.plan.id}
@@ -2740,6 +2761,10 @@ export class YaacPanel extends LitElement {
             @click=${() => this.arrange()}>${icon("layout")}<span class="label">${t("Arrange")}</span></button>
           <button title=${t("Save selection as snippet")} ?disabled=${online || !ed?.selection.size}
             @click=${() => this.saveSnippet()}>${icon("snippet")}</button>
+          ${ed && !this.typeEdit && blindsBlocks(ed.model.plan).length
+            ? html`<button title=${t("Blinds demo: a simulated day of the blind automation")} ?disabled=${online}
+                @click=${() => this.openBlindsDemo(null)}>${icon("sun")}<span class="label">${t("Blinds demo")}</span></button>`
+            : ""}
           <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
             ${icon("trash")}
           </button>
@@ -2801,6 +2826,7 @@ export class YaacPanel extends LitElement {
       <div class="main ${this.sim ? "sim" : this.live ? "online" : this.backtest ? "backtest" : ""}" @yaac-port-pick=${(e: CustomEvent<{ id: string; port: string; dir: "in" | "out" }>) =>
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
+        @yaac-blinds-demo=${(e: CustomEvent<{ id: string }>) => this.openBlindsDemo(e.detail.id)}
         @yaac-arrange=${() => this.arrange()}
         @yaac-untangle=${() => this.untangle()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string; x?: number; y?: number }>) => this.jumpRef(e.detail.id, e.detail.x, e.detail.y)}

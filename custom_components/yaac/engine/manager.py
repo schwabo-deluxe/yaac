@@ -36,6 +36,7 @@ from .composite import (
     uses,
     validate_type,
 )
+from .demo import DemoError, DemoRegistry, DemoSession, DemoTarget, DemoWrite
 from .eventlog import EventLog
 from .graph import (
     CODE_DISABLED,
@@ -48,6 +49,8 @@ from .graph import (
     off_sheets,
 )
 from .io import (
+    COVER_POSITION,
+    COVER_TILT,
     OutputGate,
     data_call_error,
     is_event_entity,
@@ -314,6 +317,8 @@ class Manager:
         self.ref_values: dict[str, Value] = {}
         self._ref_queue: deque[tuple[str, Value]] = deque()
         self._ref_busy = False
+        #: blinds demo: covers driven by a demo session (plans do not write them meanwhile)
+        self.demo = DemoRegistry(clock, self)
 
     # -- persistence --------------------------------------------------------
     def load(self, plans: list[dict[str, Any]], types: list[dict[str, Any]] | None = None) -> None:
@@ -356,6 +361,7 @@ class Manager:
 
     def stop(self) -> None:
         self.started = False
+        self.demo.stop_all("shutdown")  # blinds demo: the covers go back before the plans stop
         for state in self.plans.values():
             self._stop_plan(state)
 
@@ -671,7 +677,7 @@ class Manager:
     ) -> Callable[[], None]:
         def changed() -> None:
             rt = state.runtime
-            if rt is None:
+            if rt is None or self.demo.holds(entity):  # a demo moves the cover: not a hand move
                 return
             port_type = type(rt.blocks[bid]).outputs["OUT"]
             try:
@@ -1104,6 +1110,9 @@ class Manager:
                 "new": _log_value(value),
                 "trigger": state.triggers.get(bid, ""),
             }
+            if self.demo.holds(entity):  # a blinds demo drives this cover
+                self.log.add("write_blocked", **where, text="demo")
+                return
             if not self._allowed(entity) or (
                 data and self.dev_only and not same_action_domain(entity, service)
             ):
@@ -2000,6 +2009,105 @@ class Manager:
             return None
         spec = next((b for b in state.plan.blocks if b.id == block_id), None)
         return None if spec is None else spec.hand.get(port)
+
+    # -- blinds demo -----------------------------------------------------------
+    def demo_start(
+        self, plan_id: str, blocks: list[str], owner: Callable[[str], None] | None = None
+    ) -> DemoSession:
+        """Drive the covers of the given OUT_REAL blocks (position or slats of ``cover.*``)
+        of a saved plan for a demo: the plans stop writing to them, the registry records
+        their position and tilt and gives them back at the end. ``owner(reason)`` is called
+        once when the session ends. Raises DemoError."""
+        state = self.get(plan_id)
+        if state.plan is None:
+            raise DemoError(f"plan {plan_id} cannot be read")
+        specs = {s.id: s for s in state.plan.blocks}
+        targets: dict[str, DemoTarget] = {}
+        name = str(state.data.get("name") or plan_id)
+        for bid in blocks:
+            spec = specs.get(bid)
+            if spec is None or spec.type != "OUT_REAL":
+                raise DemoError(f"{bid} is not an OUT_REAL block of plan {plan_id}")
+            entity = str(spec.params.get("entity_id", "") or "").strip()
+            if not entity.startswith("cover."):
+                raise DemoError(f"{bid} does not write a cover")
+            if not self._allowed(entity):
+                raise DemoError(f"{entity}: write protection (only yaac_test entities)")
+            service = write_service(entity, spec.params, PortType.REAL)
+            kind = {"": "position", COVER_POSITION: "position", COVER_TILT: "tilt"}.get(service)
+            if kind is None:
+                raise DemoError(f"{bid}: only the position or the slats of a cover can be driven")
+            t = targets.setdefault(entity, DemoTarget(entity, plan_id, name))
+            if kind in t.blocks:
+                raise DemoError(f"{entity}: {kind} is written by two blocks")
+            t.blocks[kind] = bid
+        session = self.demo.start(list(targets.values()), owner)
+        self.log.add(
+            "plan", plan=plan_id, text=f"demo started: {', '.join(sorted(session.targets))}"
+        )
+        return session
+
+    def demo_read(self, entity: str, kind: str) -> float | None:
+        attr = "current_tilt_position" if kind == "tilt" else "current_position"
+        value = self.io.read(entity, attr, PortType.REAL)
+        return float(value) if isinstance(value, int | float) else None
+
+    def demo_write(self, write: DemoWrite) -> None:
+        """A demo value (or the restore at the end) through the output path: event log entry
+        (trigger ``demo``) and the I/O write with the plan as origin (logbook)."""
+        t = write.target
+        bid = t.blocks.get(write.kind, "")
+        where: dict[str, Any] = {
+            "plan": t.plan_id,
+            "block": bid,
+            "entity": t.entity,
+            "old": write.old,
+            "new": write.value,
+            "trigger": "demo",
+        }
+        self.log.add("write", **where, text="restore" if write.restore else "")
+
+        def failed(text: str) -> None:
+            self.log.add("write_failed", **where, text=text)
+
+        origin = {
+            "plan_id": t.plan_id,
+            "plan": f"{t.plan_name} (demo)",
+            "block": bid,
+            "trigger": "demo",
+        }
+        service = COVER_TILT if write.kind == "tilt" else ""
+        self.io.write(t.entity, service, PortType.REAL, write.value, failed, origin)
+
+    def demo_released(self, entity: str, restored: dict[str, float | None]) -> None:
+        """A cover is free again: the output gates compare with what it was set back to (the
+        plan writes its next change from there) and the inputs that read it see it again."""
+        for state in self.plans.values():
+            rt, plan = state.runtime, state.plan
+            if rt is None or plan is None:
+                continue
+            for spec in plan.blocks:
+                block = rt.blocks.get(spec.id)
+                if block is None or str(spec.params.get("entity_id", "") or "") != entity:
+                    continue
+                if isinstance(block, _Out):
+                    gate = state.gates.get(spec.id)
+                    service = write_service(entity, block.p, PortType.REAL)
+                    value = restored.get("tilt" if service == COVER_TILT else "position")
+                    if (
+                        gate is not None
+                        and value is not None
+                        and type(block).inputs["IN"] is PortType.REAL
+                    ):
+                        gate.last = gate.previous = value
+                elif isinstance(block, _In):
+                    attr = str(spec.params.get("attribute", "") or "")
+                    match = str(spec.params.get("match", "") or "")
+                    self._input_cb(state, spec.id, entity, attr, match)()
+
+    def demo_ended(self, session: DemoSession, reason: str) -> None:
+        for plan_id in sorted({t.plan_id for t in session.targets.values()}):
+            self.log.add("plan", plan=plan_id, text=f"demo ended: {reason}")
 
     def _runtime(self, plan_id: str) -> Runtime:
         rt = self.get(plan_id).runtime

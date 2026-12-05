@@ -132,6 +132,8 @@ export interface SimRequest {
   start?: "now" | "hand" | { at: number };
   t0?: number;
   inputs?: Record<string, Value>;
+  /** Value series per input block, ``[epoch s, value]``, fed at their times (the blinds demo plays the weather of a day). */
+  series?: Record<string, [number, number | boolean][]>;
   /** Block states: fresh (default) or those of the running plan with the same id (start ``now`` only). */
   states?: SimStates;
   /** Name of a scenario in ``plan.sim.scenarios``: its hand changes are applied at their time. */
