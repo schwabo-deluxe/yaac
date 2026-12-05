@@ -14,9 +14,10 @@ export type EventKind =
   | "tune"
   | "plan"
   | "save"
-  | "block_error";
+  | "block_error"
+  | "shelly";
 
-export const EVENT_KINDS: EventKind[] = ["write", "write_blocked", "write_failed", "hand", "force", "tune", "plan", "save", "block_error"];
+export const EVENT_KINDS: EventKind[] = ["write", "write_blocked", "write_failed", "hand", "force", "tune", "plan", "save", "block_error", "shelly"];
 
 /** One entry of ``yaac/log/*`` (``ts`` in seconds since epoch). */
 export interface EventEntry {
@@ -137,6 +138,7 @@ export function severity(e: EventEntry): "error" | "warning" | "" {
   if (e.kind === "write_failed" || e.kind === "block_error") return "error";
   if (e.kind === "plan" && e.text.startsWith("error")) return "error";
   if (e.kind === "write_blocked") return "warning";
+  if (e.kind === "shelly" && e.text.includes("fallback since")) return "warning";
   if (e.kind === "plan" && e.text.startsWith("fallback")) return "warning";
   return "";
 }
@@ -214,6 +216,8 @@ export function kindText(kind: string): string {
       return t("Saved");
     case "block_error":
       return t("Block error");
+    case "shelly":
+      return t("Shelly");
     default:
       return kind;
   }

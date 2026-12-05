@@ -379,6 +379,14 @@
     "shelly_actuator": {
       "title": "Fußbodenheizungs-Shelly {role}: Stellantrieb-Problem",
       "description": "Der Shelly von **{role}** meldet ein Problem mit den Ventil-Stellantrieben an: {channels}. Keine Last heißt Leitung unterbrochen, Antrieb defekt oder Sicherung gefallen; eine Überlast Kurzschluss oder falscher Antrieb. Die Leistung jedes Kanals wird nach 5 Minuten EIN gelernt; eine geänderte Anzahl Antriebe zeigt die Prüfung (Aktion `yaac.shelly_check`) und das Event `fbh_actuator_count_changed`. Diese Meldung verschwindet nach der nächsten Prüfung ohne Fehler."
+    },
+    "shelly_fallback": {
+      "title": "Fußbodenheizung Shelly {role}: Rückfallbetrieb",
+      "description": "Der Shelly '{role}' läuft seit {since} im Rückfallbetrieb: Der Herzschlag von YAAC fehlt, der Raum wird über den Thermostat-Eingang geregelt. Prüfe den Plan, der den Herzschlag schreibt, und die Verbindung zum Shelly. Diese Meldung verschwindet, sobald der Shelly wieder im Normalbetrieb ist."
+    },
+    "shelly_unreachable": {
+      "title": "Fußbodenheizung Shelly {role}: nicht erreichbar",
+      "description": "Der Shelly '{role}' ist seit {since} in Home Assistant nicht erreichbar. Ohne Verbindung bekommt er keinen Herzschlag von YAAC und fällt auf seinen Thermostat-Eingang zurück. Prüfe Strom, Netzwerk und die Shelly-Integration. Diese Meldung verschwindet, sobald der Shelly wieder erreichbar ist."
     }
   }
 }

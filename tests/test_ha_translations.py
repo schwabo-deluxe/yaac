@@ -85,6 +85,8 @@ def test_issues_selector_and_options_have_texts() -> None:
         "shelly_stopped",
         "shelly_outdated",
         "shelly_actuator",
+        "shelly_fallback",
+        "shelly_unreachable",
     }
     assert 'VERIFY_KEY = "verify_failed"' in code["issues"]
     text = strings["issues"]["verify_failed"]
@@ -100,6 +102,13 @@ def test_issues_selector_and_options_have_texts() -> None:
         text = strings["issues"][key]
         found = set(re.findall(r"\{(\w+)\}", text["title"] + text["description"]))
         assert found == ({"role", "channels"} if key == "shelly_actuator" else {"role"})
+    for key in ("shelly_fallback", "shelly_unreachable"):
+        assert f'= "{key}"' in code["shelly_fallback"]
+        text = strings["issues"][key]
+        assert set(re.findall(r"\{(\w+)\}", text["title"] + text["description"])) == {
+            "role",
+            "since",
+        }
     assert 'f"plan_{state.status}"' in code["issues"]
     assert 'f"ref_{problem.reason}"' in code["issues"]
     for key in ("ref_disabled", "ref_stopped", "ref_error", "ref_no_publisher"):

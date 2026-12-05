@@ -35,6 +35,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .engine import shelly_fbh as fbh
+from .shelly_fallback import FallbackWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -150,6 +151,8 @@ class ShellyDevices:
         self._loaded = False
         self._lock = asyncio.Lock()
         self._unsubs: list[Any] = []
+        self.fallback = FallbackWatch(hass, self)
+        self._wanted = False
 
     async def async_load(self) -> None:
         if not self._loaded:
@@ -260,6 +263,7 @@ class ShellyDevices:
                 entry["fallback"], entry["fallback_at"] = old["fallback"], old.get("fallback_at")
             self.devices[role["role"]] = entry
             await self.async_save()
+        self.fallback.rescan()
         self._sync_issue(role["role"], [])
         _LOGGER.info(
             "shelly %s: %s on %s (%s)", action, role["role"], host, ", ".join(res["actions"]) or "-"
@@ -359,11 +363,21 @@ class ShellyDevices:
         def run(_now: Any) -> None:
             self.hass.async_create_background_task(self.async_check_all(), "yaac shelly check")
 
+        self._wanted = True
+
+        async def watch() -> None:
+            await self.async_load()
+            if self._wanted:
+                self.fallback.start()
+
+        self.hass.async_create_background_task(watch(), "yaac shelly fallback watch")
         self._unsubs.append(async_call_later(self.hass, CHECK_FIRST_S, run))
         self._unsubs.append(async_track_time_interval(self.hass, run, CHECK_EVERY))
 
     @callback
     def stop(self) -> None:
+        self._wanted = False
+        self.fallback.stop()
         while self._unsubs:
             self._unsubs.pop()()
 

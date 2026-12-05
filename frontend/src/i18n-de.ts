@@ -445,6 +445,7 @@ export const DE: Record<string, string> = {
   "Online change": "Online-Änderung",
   "Saved": "Gespeichert",
   "Block error": "Bausteinfehler",
+  "Shelly": "Shelly",
   "started": "gestartet",
   "stopped": "gestoppt",
   "deleted": "gelöscht",
