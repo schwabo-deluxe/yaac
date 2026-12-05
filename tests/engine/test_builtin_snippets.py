@@ -244,6 +244,42 @@ def test_fbh_wall_thermostat_heartbeat_stops_without_valid_pid() -> None:
     assert len(beats) <= n_beats + 1
 
 
+def test_fbh_wall_thermostat_frozen_sensor_stops_heartbeat() -> None:
+    """A room sensor that stops reporting (empty battery, last value stays): after stale_min the
+    PID is invalid, the duty is held and the heartbeat stops (Shelly fallback); plausible
+    reports keep everything running; a new report resumes the heartbeat."""
+    beats: list[Any] = []
+
+    def on_out(bid: str, v: Any) -> None:
+        if v is not None and bid == "hb":
+            beats.append(v)
+
+    clock = FakeClock(0.0)
+    rt = Runtime(as_plan(SNIPPETS["builtin_fbh_wall_thermostat"]), clock, on_out)
+    rt.start()
+    rt.set_input("ofs", 0.0)
+    rt.set_input("win", False)
+    rt.set_input("act", 21.0)
+    rt.set_input("temp", 19.0)
+    clock.advance(61)
+    # plausible reports every 30 min keep the heartbeat running for hours
+    for _ in range(8):
+        clock.advance(1800)
+        rt.set_input("temp", 19.0 + 0.1 * (_ % 2))
+    n = len(beats)
+    clock.advance(600)
+    assert len(beats) >= n + 9
+    # the sensor falls silent: PID 90 % would run on, but the heartbeat stops after stale_min
+    clock.advance(90 * 60 + 120)
+    n = len(beats)
+    clock.advance(6 * 3600)
+    assert len(beats) == n
+    assert rt.get_output("pid") is None
+    rt.set_input("temp", 19.5)
+    clock.advance(300)
+    assert len(beats) > n + 3
+
+
 def test_fbh_wall_thermostat_restart_keeps_base() -> None:
     """The base is retained: after a restart the offset is not added twice."""
     rt, clock = _wall_start()

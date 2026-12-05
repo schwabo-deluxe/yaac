@@ -10,7 +10,7 @@
         "act": "Sollwert des Thermostats (climate.*, Attribut temperature)",
         "ofs": "Versatz in K: Zeitplan, Abwesenheit (input_number.*)",
         "win": "Fenster offen (binary_sensor.*)",
-        "temp": "Raumtemperatur (climate.*, Attribut current_temperature)",
+        "temp": "Raumtemperatur (climate.*, Attribut current_temperature); stale_min 90: VALID falsch, wenn der Sensor 90 min nichts gemeldet hat",
         "clk": "HOUR ändert sich jede Minute = Heartbeat (nur bei gültigem PID)",
         "dev": "Sollwert Thermostat − geschriebener Sollwert",
         "valid": "Sollwert des Thermostats gültig",
@@ -32,7 +32,9 @@
         "duty": "Shelly-Tastgrad (number.*_fbh_duty_1)",
         "hb": "Shelly-Heartbeat (number.*_fbh_heartbeat); bleibt aus, solange der PID ungültig ist",
         "gk": "PID × 0: ungültig, solange der PID ungültig ist",
-        "hbg": "Heartbeat nur, solange der PID-Ausgang gültig ist"
+        "hbg": "Heartbeat nur, solange der PID-Ausgang gültig ist",
+        "vk": "VALID als 1/0 (Teiler von pvg)",
+        "pvg": "Raumtemperatur / VALID: ungültig (PID ungültig, Heartbeat stoppt), wenn der Sensor stale_min lang schweigt"
       }
     }
   },
@@ -85,9 +87,10 @@
       "y": 600,
       "params": {
         "entity_id": "",
-        "attribute": "current_temperature"
+        "attribute": "current_temperature",
+        "stale_min": 90
       },
-      "comment": "Room temperature (climate.*, attribute current_temperature)"
+      "comment": "Room temperature (climate.*, attribute current_temperature); stale_min 90: VALID false when the sensor has not reported for 90 min"
     },
     {
       "id": "clk",
@@ -353,6 +356,22 @@
         "entity_id": ""
       },
       "comment": "Shelly heartbeat (number.*_fbh_heartbeat); stops while the PID is invalid"
+    },
+    {
+      "id": "vk",
+      "type": "B2R",
+      "x": 2880,
+      "y": 700,
+      "params": {},
+      "comment": "VALID as 1/0 (divisor of pvg)"
+    },
+    {
+      "id": "pvg",
+      "type": "DIV",
+      "x": 3120,
+      "y": 620,
+      "params": {},
+      "comment": "Room temperature / VALID: invalid (PID invalid, heartbeat stops) when the sensor has been silent for stale_min"
     }
   ],
   "wires": [
@@ -699,16 +718,6 @@
     },
     {
       "from": [
-        "temp",
-        "OUT"
-      ],
-      "to": [
-        "pid",
-        "PV"
-      ]
-    },
-    {
-      "from": [
         "pid",
         "OUT"
       ],
@@ -755,6 +764,46 @@
       "to": [
         "hb",
         "IN"
+      ]
+    },
+    {
+      "from": [
+        "temp",
+        "OUT"
+      ],
+      "to": [
+        "pvg",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "temp",
+        "VALID"
+      ],
+      "to": [
+        "vk",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "vk",
+        "OUT"
+      ],
+      "to": [
+        "pvg",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "pvg",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "PV"
       ]
     }
   ]
