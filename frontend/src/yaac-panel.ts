@@ -2729,8 +2729,6 @@ export class YaacPanel extends LitElement {
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
           <button title=${t("Arrange (A): selection or whole sheet; click again = next variant")} ?disabled=${online || !ed}
             @click=${() => this.arrange()}>${icon("layout")}<span class="label">${t("Arrange")}</span></button>
-          <button title=${t("Untangle inputs (U): swap the wires on interchangeable inputs (+ × & ≥1 MIN MAX …) so that they do not cross; selection or whole sheet")} ?disabled=${online || !ed}
-            @click=${() => this.untangle()}>${icon("untangle")}</button>
           <button title=${t("Save selection as snippet")} ?disabled=${online || !ed?.selection.size}
             @click=${() => this.saveSnippet()}>${icon("snippet")}</button>
           <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>

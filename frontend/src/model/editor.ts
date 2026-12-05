@@ -30,7 +30,7 @@ import {
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, PermuteInputs, type InputSwap } from "./commute";
-import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
+import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
 import { jumpToWires, wiresToJumps } from "./jumps";
@@ -469,47 +469,112 @@ export class Editor {
    * sources, top down (``inputSwaps``); then any two wires of a block change places where the routed
    * sheet has fewer crossings after it (also a wire coming back from the right). Nothing moves; the
    * negation and the stored constant of an input go with its wire, the plan computes the same. A swap
-   * that would leave more crossings than before, or wires closer to each other, is dropped. Returns the number of blocks changed (one
-   * undo step).
+   * that would leave more crossings than before is dropped. One that would bring wires closer than one
+   * raster step only stays when moving everything beyond it apart (at most 3 raster steps, areas stay
+   * whole) gives them room again, without new wires close to blocks or texts. Returns the number of
+   * blocks changed (one undo step).
    */
   untangle(): number {
     const hidden = this.view.hidden;
     const shown = this.blocks.filter((b) => !hidden.has(b.id));
     const picked = this.selection.size ? shown.filter((b) => this.selection.has(b.id)) : shown;
-    const lines = this.layout().lines;
     /** Wires of different nets closer than one raster step. */
     const tight = (ls: LayoutLine[]) => wireOverlaps(ls.map((l) => l.pts), ls.map((l) => l.net), RASTER).length;
-    /** Crossings of the sheet as routed after ``swaps``; Infinity when wires get closer to each other than they are. */
-    const count = (swaps: InputSwap[]) => {
+    const relayout = () => {
+      this.layoutKey = "";
+      return this.layout().lines;
+    };
+    const at = (): Positions => new Map(shown.map((b) => [b.id, { x: b.x, y: b.y }] as const));
+    /** Blocks and texts with wires too close to them. */
+    const crowded = () => problems(at(), shown, this.wires, this.model).filter((s) => s.why.startsWith("near") || s.why.startsWith("text")).length;
+    /**
+     * With the swap applied: make room for wires that came too close by moving everything beyond the
+     * problem one raster step right (at most ``ROOM_STEPS`` times). The new places, or nothing when
+     * that does not part the wires, cuts an area in two or leaves more wires close to blocks and texts.
+     */
+    const room = (close: number, crowd: number): { pos: Positions; n: number } | undefined => {
+      if (hidden.size) return undefined;
+      const frames = shown.filter((b) => b.type === FRAME);
+      const home = at();
+      const restore = () => home.forEach((p, id) => Object.assign(this.model.block(id)!, p));
+      try {
+        for (let step = 0; step < ROOM_STEPS; step++) {
+          const list = problems(at(), shown, this.wires, this.model)
+            .filter((s) => s.why === "overlap")
+            .sort((p, q) => Number(!!q.hard) - Number(!!p.hard) || p.at - q.at);
+          const s = list[0];
+          if (!s) return undefined;
+          const cut = frames.some((f) => {
+            const { w, h } = frameSize(f.params);
+            return s.axis === "x" ? f.x <= s.from && f.x + w > s.from : f.y <= s.from && f.y + h > s.from;
+          });
+          if (cut) return undefined;
+          for (const b of shown) if (b[s.axis] > s.from) b[s.axis] += RASTER;
+          const ls = relayout();
+          if (tight(ls) <= close) return crowded() <= crowd ? { pos: at(), n: crossings(ls) } : undefined;
+        }
+        return undefined;
+      } finally {
+        restore();
+      }
+    };
+    let lines = this.layout().lines;
+    let close = tight(lines);
+    let best = crossings(lines);
+    let crowd = 0;
+    /** Crossings of the sheet as routed after ``swaps``; wires that get closer to each other: only with room made for them. */
+    const count = (swaps: InputSwap[]): { n: number; pos?: Positions } => {
       const cmd = new PermuteInputs(swaps);
       cmd.do(this.model);
-      this.layoutKey = "";
-      const ls = this.layout().lines;
-      const n = tight(ls) > close ? Infinity : crossings(ls);
+      const ls = relayout();
+      const n = crossings(ls);
+      let out: { n: number; pos?: Positions } = { n };
+      if (tight(ls) > close) {
+        if (n >= best) out = { n: Infinity };
+        else {
+          const r = room(close, crowd);
+          out = r ? { n: r.n, pos: r.pos } : { n: Infinity };
+        }
+      }
       cmd.undo();
-      this.layoutKey = "";
-      return n;
+      relayout();
+      return out;
     };
-    const close = tight(lines);
-    let best = crossings(lines);
+    /** Swaps and shifts that were taken over for good (done in the model until the end). */
+    const done: Command[] = [];
     let keep: InputSwap[] = [];
+    let spaced = new Set<string>();
+    const take = (swaps: InputSwap[], pos: Positions) => {
+      const cmds = [new PermuteInputs(swaps), new SetPositions(pos)];
+      for (const c of cmds) c.do(this.model);
+      done.push(...cmds);
+      for (const s of swaps) spaced.add(s.id);
+      keep = [];
+      lines = relayout();
+      close = tight(lines);
+      best = crossings(lines);
+      crowd = crowded();
+    };
+    crowd = crowded();
     const all = inputSwaps(picked, this.model, lines.map((l) => ({ to: l.wire.to, a: l.from, b: l.pts.at(-1)! })));
     if (all.length) {
-      const n = count(all);
-      if (n <= best) [keep, best] = [all, n];
+      const r = count(all);
+      if (r.pos) take(all, r.pos);
+      else if (r.n <= best) [keep, best] = [all, r.n];
       else
         for (const s of all) {
           const k = count([...keep, s]);
-          if (k <= best) [keep, best] = [[...keep, s], k];
+          if (k.pos) take([...keep, s], k.pos);
+          else if (k.n <= best) [keep, best] = [[...keep, s], k.n];
         }
     }
     // what the order of the sources does not tell (wires around other blocks, wires coming back): try
     // pairs on the routed sheet, a bounded number of times
     let tries = UNTANGLE_TRIES;
-    const wired = new Map<string, Set<string>>();
-    for (const l of lines) (wired.get(l.wire.to[0]) ?? wired.set(l.wire.to[0], new Set()).get(l.wire.to[0])!).add(l.wire.to[1]);
     for (let better = true; better && best > 0 && tries > 0; ) {
       better = false;
+      const wired = new Map<string, Set<string>>();
+      for (const l of lines) (wired.get(l.wire.to[0]) ?? wired.set(l.wire.to[0], new Set()).get(l.wire.to[0])!).add(l.wire.to[1]);
       for (const b of picked) {
         const group = commutativePorts(entryOf(this.model.catalog, b), b.params).filter((q) => wired.get(b.id)?.has(q));
         if (group.some((q) => b.tparams && q in b.tparams)) continue;
@@ -517,15 +582,23 @@ export class Editor {
           for (let j = i + 1; j < group.length && best > 0 && tries > 0; j++) {
             tries--;
             const next = composeSwaps(keep, [{ id: b.id, map: { [group[i]]: group[j], [group[j]]: group[i] } }]);
-            const n = count(next);
-            if (n < best) [keep, best, better] = [next, n, true];
+            const r = count(next);
+            if (r.pos) {
+              take(next, r.pos);
+              better = true;
+            } else if (r.n < best) [keep, best, better] = [next, r.n, true];
           }
       }
     }
-    if (!keep.length) return 0;
-    this.history.run(new PermuteInputs(keep));
+    const ids = new Set([...spaced, ...keep.map((s) => s.id)]);
+    if (!ids.size) return 0;
+    // one undo step: take back what was done for the trials, then run it all as one
+    for (const c of [...done].reverse()) c.undo(this.model);
+    relayout();
+    const cmds = [...done, ...(keep.length ? [new PermuteInputs(keep)] : [])];
+    this.history.run(cmds.length > 1 ? new Batch(cmds, t("Untangle inputs")) : cmds[0]);
     this.wireSelection.clear();
-    return keep.length;
+    return ids.size;
   }
 
   /** Variants of a selection, kept clear of ``others``. */
@@ -1526,6 +1599,8 @@ export class Editor {
 
 /** Untangle: at most this many trial routings of the sheet for swaps of two wires. */
 const UNTANGLE_TRIES = 300;
+/** Untangle: raster steps by which blocks may be moved apart to give a swapped wire room. */
+const ROOM_STEPS = 3;
 
 /** New sizes of areas (FRAME) by id. */
 type AreaSizes = Map<string, { width: number; height: number }>;

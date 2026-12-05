@@ -3,6 +3,7 @@ import { CATALOG } from "../src/api/mock";
 import { commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, PermuteInputs, wireEnds } from "../src/model/commute";
 import { Editor } from "../src/model/editor";
 import { catalogMap, PlanModel } from "../src/model/plan-model";
+import { RASTER, wireOverlaps } from "../src/model/geometry";
 import { emptyPlan, type BlockData, type PlanData, type WireData } from "../src/model/types";
 
 /**
@@ -245,5 +246,46 @@ describe("arrange swaps interchangeable inputs", () => {
     expect(ed.arrange()?.swapped).toBe(0);
     expect(into(ed, "sum")).toEqual(["low.OUT>IN1", "up.OUT>IN2"]);
     expect(cross(ed)).toBe(0);
+  });
+});
+
+describe("untangle makes room", () => {
+  // two sources on top of each other feed two adders side by side: swapping the second adder wires
+  // removes a crossing but would bring wires closer than one raster step, unless the adders move apart
+  const tightPlan = () =>
+    editor(
+      [b("s0", "CONST", 0, 0), b("s1", "CONST", 0, 0), b("a0", "ADD", 180, 0), b("a1", "ADD", 260, 0)],
+      [w("s0.OUT", "a0.IN1"), w("s1.OUT", "a0.IN2"), w("s0.OUT", "a1.IN1"), w("s1.OUT", "a1.IN2")],
+    );
+  const close = (ed: Editor) => {
+    const ls = ed.layout().lines;
+    return wireOverlaps(ls.map((l) => l.pts), ls.map((l) => l.net), RASTER).length;
+  };
+  const places = (ed: Editor) => ed.model.plan.blocks.map((x) => `${x.id}:${x.x},${x.y}`);
+
+  it("moves blocks apart by whole raster steps when that parts the wires, as one undo step", () => {
+    const ed = tightPlan();
+    const [n0, c0, p0, w0] = [cross(ed), close(ed), places(ed), JSON.stringify(ed.model.plan.wires)];
+    expect(ed.untangle()).toBe(1);
+    expect(cross(ed)).toBeLessThan(n0);
+    expect(close(ed)).toBeLessThanOrEqual(c0);
+    const home = tightPlan().model;
+    for (const x of ed.model.plan.blocks) {
+      const dx = x.x - home.block(x.id)!.x;
+      expect(dx % RASTER).toBe(0);
+      expect(dx).toBeGreaterThanOrEqual(0);
+      expect(dx).toBeLessThanOrEqual(3 * RASTER);
+    }
+    expect(places(ed)).not.toEqual(p0);
+    ed.history.undo();
+    expect(places(ed)).toEqual(p0);
+    expect(JSON.stringify(ed.model.plan.wires)).toBe(w0);
+  });
+
+  it("leaves the places alone when the swap does not need room", () => {
+    const ed = crossed();
+    const p0 = places(ed);
+    expect(ed.untangle()).toBe(1);
+    expect(places(ed)).toEqual(p0);
   });
 });
