@@ -145,6 +145,13 @@ password) in `.storage/yaac.shelly_devices` and in the diagnostics. It checks ev
 repair issue. `yaac.shelly_check` checks on demand, `yaac.shelly_export` writes a device
 list for the documentation (`config/yaac_shelly/devices.md` and `devices.json`).
 
+YAAC also watches the "FBH fallback" boolean of every device that is in the Shelly integration
+(entity of the virtual boolean, `binary_sensor`). When it stays `on` (heartbeat missing, the
+room follows its thermostat input) or `unavailable` for more than 5 minutes, YAAC raises the
+repair issue "fallback mode" or "not reachable" and writes an entry (kind `shelly`) to the
+event log; the issue goes when the Shelly is back in normal mode. The 5 minutes cover a restart
+of Home Assistant or YAAC. Devices that are not in the Shelly integration are not watched.
+
 The check also reads the learned fallback duties (`fallback` in the response, per channel:
 `average`, `hours`, `learned`, `fallback_duty` = what the script would run now, `thermostat`)
 and keeps the last result in the store; the export shows it in the column *Fallback duty*

@@ -155,6 +155,14 @@ Passwort) in `.storage/yaac.shelly_devices` und in der Diagnose. Es prüft jeden
 meldet eine Reparatur. `yaac.shelly_check` prüft auf Anfrage, `yaac.shelly_export` schreibt
 eine Geräteliste für die Dokumentation (`config/yaac_shelly/devices.md` und `devices.json`).
 
+YAAC überwacht außerdem das Boolean „FBH fallback“ jedes Geräts, das in der Shelly-Integration
+ist (Entität des virtuellen Booleans, `binary_sensor`). Bleibt es länger als 5 Minuten `on`
+(Herzschlag fehlt, der Raum folgt seinem Thermostat-Eingang) oder `unavailable`, erzeugt YAAC
+die Reparatur-Meldung „Rückfallbetrieb“ bzw. „nicht erreichbar“ und schreibt einen Eintrag
+(Art `shelly`) ins Ereignisprotokoll; die Meldung verschwindet, wenn der Shelly wieder im
+Normalbetrieb ist. Die 5 Minuten decken einen Neustart von Home Assistant oder YAAC ab. Geräte,
+die nicht in der Shelly-Integration sind, werden nicht überwacht.
+
 Die Prüfung liest auch die gelernten Rückfall-Tastgrade (`fallback` in der Antwort, je Kanal:
 `average`, `hours`, `learned`, `fallback_duty` = was das Skript jetzt fahren würde,
 `thermostat`) und behält das letzte Ergebnis im Speicher; der Export zeigt es in der Spalte

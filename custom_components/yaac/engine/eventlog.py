@@ -35,6 +35,7 @@ KINDS = (
     "plan",  # text: started, stopped, error, fallback, promoted
     "save",  # plan (plan = id) or block type (block = type id) saved, new = rev
     "block_error",  # a block's status turned to error, text = error
+    "shelly",  # floor heating Shelly in fallback / unreachable or back to normal, text, entity
 )
 
 Entry = dict[str, Any]

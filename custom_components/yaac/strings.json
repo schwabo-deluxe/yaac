@@ -379,6 +379,14 @@
     "shelly_actuator": {
       "title": "Floor heating Shelly {role}: actuator problem",
       "description": "The Shelly of **{role}** reports a problem with the valve actuators on: {channels}. No load means a broken wire, dead actuator or blown fuse; an overload means a short circuit or a wrong actuator. The power of each channel is learned after 5 minutes ON; a changed number of actuators is shown in the check (action `yaac.shelly_check`) and in the event `fbh_actuator_count_changed`. This message disappears after the next successful check without a fault."
+    },
+    "shelly_fallback": {
+      "title": "Floor heating Shelly {role}: fallback mode",
+      "description": "Shelly '{role}' runs in fallback since {since}: the heartbeat from YAAC is missing, the room is controlled by the thermostat input. Check the plan writing the heartbeat and the connection to the Shelly. This message disappears when the Shelly is back in normal mode."
+    },
+    "shelly_unreachable": {
+      "title": "Floor heating Shelly {role}: not reachable",
+      "description": "Shelly '{role}' has not been reachable in Home Assistant since {since}. Without a connection it receives no heartbeat from YAAC and falls back to its thermostat input. Check power, network and the Shelly integration. This message disappears when the Shelly is reachable again."
     }
   }
 }

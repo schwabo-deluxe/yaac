@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,11 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from test_init import _setup
 
 from custom_components.yaac import shelly_provision
@@ -295,3 +300,92 @@ async def test_auth_and_errors(hass: HomeAssistant, serve: Serve) -> None:
     with pytest.raises(HomeAssistantError) as err:
         await _call(hass, "shelly_provision", {"role": "Bath", "host": addr, "password": "s3cret"})
     assert err.value.translation_key == "shelly_rpc"
+
+
+async def test_fallback_and_unreachable_raise_issue_after_grace(
+    hass: HomeAssistant, serve: Serve
+) -> None:
+    entry = await _setup(hass)
+    dev = FakeShelly(switches=1, mac="AABBCCDDEE03")
+    device = _shelly_device(hass, dev, await serve(dev))
+    await _call(hass, "shelly_provision", {"role": "Bath Room", "device_id": device})
+    devices = shelly_provision.get_devices(hass)
+    watch = devices.fallback
+    watch.start()
+    entity = "binary_sensor.shelly_ee03_boolean_202"
+    assert {r: w.entity_id for r, w in watch.watches.items()} == {"Bath Room": entity}
+    issues = ir.async_get(hass)
+    fallback, unreachable = "shelly_fallback_bath_room", "shelly_unreachable_bath_room"
+    log = entry.runtime_data.events.log
+
+    def raised() -> set[str]:
+        return {i for i in (fallback, unreachable) if issues.async_get_issue(DOMAIN, i)}
+
+    async def wait(seconds: float) -> None:
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+        await hass.async_block_till_done()
+
+    # unavailable: grace first, then "unreachable"
+    hass.states.async_set(entity, "off")
+    await hass.async_block_till_done()
+    assert raised() == set()
+    hass.states.async_set(entity, "unavailable")
+    await wait(watch.grace_s - 10)
+    assert raised() == set()
+    await wait(watch.grace_s + 10)
+    assert raised() == {unreachable}
+    assert log.query(kind="shelly")[-1]["text"].startswith("Bath Room: unreachable since")
+
+    # on: the unreachable issue goes, the fallback issue comes after its own grace
+    hass.states.async_set(entity, "on")
+    await hass.async_block_till_done()
+    assert raised() == set()
+    await wait(watch.grace_s - 10)
+    assert raised() == set()
+    await wait(watch.grace_s + 10)
+    assert raised() == {fallback}
+    issue = issues.async_get_issue(DOMAIN, fallback)
+    assert issue is not None and issue.translation_placeholders["role"] == "Bath Room"
+    assert issue.severity is ir.IssueSeverity.WARNING
+    last = log.query(kind="shelly")[-1]
+    assert last["text"].startswith("Bath Room: fallback since") and last["entity"] == entity
+
+    # back to normal clears the issue and logs it
+    hass.states.async_set(entity, "off")
+    await hass.async_block_till_done()
+    assert raised() == set()
+    assert log.query(kind="shelly")[-1]["text"] == "Bath Room: back to normal"
+
+    # a blip shorter than the grace raises and logs nothing
+    count = len(log.query(kind="shelly"))
+    hass.states.async_set(entity, "on")
+    await hass.async_block_till_done()
+    await wait(60)
+    hass.states.async_set(entity, "off")
+    await wait(2 * watch.grace_s)
+    assert raised() == set() and len(log.query(kind="shelly")) == count
+
+    # stop: a pending grace does not raise anything
+    hass.states.async_set(entity, "on")
+    await hass.async_block_till_done()
+    devices.stop()
+    assert watch.watches == {}
+    await wait(2 * watch.grace_s)
+    assert raised() == set()
+
+
+async def test_fallback_watch_skips_devices_without_entity(
+    hass: HomeAssistant, serve: Serve
+) -> None:
+    await _setup(hass)
+    dev = FakeShelly(switches=1, mac="AABBCCDDEE04")
+    addr = await serve(dev)
+    await _call(hass, "shelly_provision", {"role": "Kitchen", "host": addr})
+    watch = shelly_provision.get_devices(hass).fallback
+    watch.start()
+    assert watch.watches == {}
+    # the device appears in the Shelly integration later: the next scan finds it
+    _shelly_device(hass, dev, addr)
+    await hass.async_block_till_done()
+    assert list(watch.watches) == ["Kitchen"]
+    watch.stop()
