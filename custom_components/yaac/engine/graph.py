@@ -239,7 +239,11 @@ def _hand_entry(h: dict[str, Any]) -> dict[str, Any]:
     value = h.get("value")
     if not (value is None or isinstance(value, bool | int | float | str | dict | list)):
         raise ValueError(f"hand value {value!r}")
-    return {"on": bool(h.get("on", False)), "value": value, "ha": bool(h.get("ha", False))}
+    entry = {"on": bool(h.get("on", False)), "value": value, "ha": bool(h.get("ha", False))}
+    since = h.get("since")  # wall time (epoch s) the manual value was set, for ``hand_max_h``
+    if entry["on"] and isinstance(since, int | float) and not isinstance(since, bool):
+        entry["since"] = float(since)
+    return entry
 
 
 def migrate(data: dict[str, Any]) -> dict[str, Any]:

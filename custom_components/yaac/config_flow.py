@@ -28,6 +28,7 @@ from .const import (
     CONF_DEV_ONLY,
     CONF_DIAG_PLANS,
     CONF_EXPOSE_DEVICE,
+    CONF_HAND_MAX_H,
     CONF_LOG_ENTRIES,
     CONF_LOG_MB,
     CONF_NOTIFY,
@@ -39,12 +40,14 @@ from .const import (
     CONF_REMOTE_TOKEN,
     CONF_REMOTE_UPDATES,
     CONF_REMOTE_URL,
+    DEFAULT_HAND_MAX_H,
     DEFAULT_LOG_ENTRIES,
     DEFAULT_LOG_MB,
     DEFAULT_REMOTE_INTERVAL,
     DOMAIN,
     EXPOSE_DEVICE_MODES,
     EXPOSE_DEVICE_NONE,
+    HAND_MAX_H_RANGE,
     LOG_ENTRIES_RANGE,
     LOG_MB_RANGE,
     REMOTE_INTERVAL_RANGE,
@@ -130,6 +133,17 @@ class YaacOptionsFlow(OptionsFlow):
                             unit_of_measurement="MB",
                             mode=NumberSelectorMode.BOX,
                         )
+                    )
+                ),
+                vol.Required(
+                    CONF_HAND_MAX_H, default=options.get(CONF_HAND_MAX_H, DEFAULT_HAND_MAX_H)
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=HAND_MAX_H_RANGE[0],
+                        max=HAND_MAX_H_RANGE[1],
+                        step=1,
+                        unit_of_measurement="h",
+                        mode=NumberSelectorMode.BOX,
                     )
                 ),
                 vol.Required(CONF_ALLOW_CODE, default=options.get(CONF_ALLOW_CODE, False)): bool,

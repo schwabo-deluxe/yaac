@@ -70,7 +70,7 @@ Do not write `rev` (save counter, set by YAAC).
 | `sheet` | string | Sheet id; missing/unknown = first sheet. |
 | `expose` | object | Publish outputs as HA sensors: `{"OUT": {"name": "Bath fan demand", "unit": ""}}`. Only BOOL/REAL/INT outputs. Only if the user wants it. |
 | `retain` | bool | `false` = do not keep timer/latch/ramp state across restarts. Default: kept. Omit normally. |
-| `hand` | object | Manual mode per output. Do not write it; the user sets it in the editor. |
+| `hand` | object | Manual mode per output. Do not write it; the user sets it in the editor. A manual value ends after the integration option `hand_max_h` (default 24 h; the entry then carries `since`). |
 
 **Inputs and constants.** An unwired input takes `params[<port>]`, else the block's input default (column "Inputs" shows it as `PORT TYPE=default`), else `false` / `0` / `0.0` / `""` / `{}`. A constant is ignored once the input is wired. **Set fixed values directly on the input** (`params[<port>]`) instead of wiring a `CONST`/`CONST_BOOL`/`CONST_DATA` block into it: fewer blocks and wires, and the value shows and is edited at the input. Use a constant block only when one value feeds several blocks (or a `REF_OUT`). Explain such settings in the block `comment` or in a `NOTE` (one line per input: `name = value: meaning`). Write BOOL constants as JSON `true`/`false` – a string such as `"false"` counts as true. `AND` and `MUL` default open inputs to `true`/`1`.
 

@@ -11,6 +11,7 @@ import logging
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from ..blocks.ask import Ask
@@ -25,7 +26,7 @@ from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
 from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
-from .clock import Clock
+from .clock import Clock, Timer
 from .composite import (
     Expansion,
     TypeDef,
@@ -49,6 +50,7 @@ from .graph import (
     off_sheets,
 )
 from .io import (
+    COVER_MOVE,
     COVER_POSITION,
     COVER_TILT,
     VERIFY_SKIP,
@@ -69,6 +71,9 @@ from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_fo
 _LOGGER = logging.getLogger(__name__)
 #: ``on_version(old, new, kind)``: plan data before / after a change that bumps the rev
 VersionHook = Callable[[dict[str, Any] | None, dict[str, Any] | None, str], None]
+
+#: a manual value (``hand``) ends after this many hours, 0 = never (``Manager(hand_max_h=...)``)
+HAND_MAX_H = 24.0
 
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
@@ -246,6 +251,10 @@ class PlanState:
     triggers: dict[str, str] = field(default_factory=dict)
     #: OUT block id -> what its write check found (entity does not follow, see ``verify_s``)
     verify_failed: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: ends the oldest manual value (``hand_max_h``)
+    hand_timer: Timer | None = None
+    #: (block id, port) -> wall time a manual value without stored ``since`` was first seen
+    hand_seen: dict[tuple[str, str], float] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -296,6 +305,7 @@ class Manager:
         on_version: VersionHook | None = None,
         log: EventLog | None = None,
         policy: CodePolicy | None = None,
+        hand_max_h: float = HAND_MAX_H,
     ) -> None:
         """``on_retain`` fires when a retained block state changed (persist ``retained``),
         ``on_types`` when the block types changed (persist ``dump_types()``),
@@ -304,7 +314,11 @@ class Manager:
         tune, hand, meta or delete).
 
         ``policy``: whether Python code blocks may run (and import); default: they may not.
-        Plans with code blocks can still be saved, but not started or enabled then."""
+        Plans with code blocks can still be saved, but not started or enabled then.
+
+        ``hand_max_h``: a manual value (hand mode of an output) ends after this many hours
+        (0 = never); the plan shows a warning while one is on."""
+        self.hand_max_h = max(float(hand_max_h), 0.0)
         self.clock = clock
         self.policy = policy if policy is not None else CodePolicy()
         #: what YAAC switched, when and why
@@ -325,6 +339,7 @@ class Manager:
         #: plan id -> data of the last version that ran GOOD_AFTER without an error (persisted)
         self.last_good: dict[str, dict[str, Any]] = {}
         self.started = False
+        self._warn_refresh: Timer | None = None
         #: while start() runs the plans one after another (a publisher may not run yet)
         self.starting = False
         # page references: last published value per name, delivery queue of (name, value)
@@ -372,11 +387,15 @@ class Manager:
                 self._start_plan(state)
         finally:
             self.starting = False
+        self._refresh_warnings()  # warnings that depend on other plans: now all have started
 
     def stop(self, write_stop: bool = True) -> None:
         """Stop all plans (HA shutdown, unload): outputs with ``on_stop`` get that value;
         ``write_stop=False`` when the plans start again at once (``reload``)."""
         self.started = False
+        if self._warn_refresh is not None:
+            self._warn_refresh.cancel()
+            self._warn_refresh = None
         self.demo.stop_all("shutdown")  # blinds demo: the covers go back before the plans stop
         for state in self.plans.values():
             self._stop_plan(state, write_stop=write_stop)
@@ -387,6 +406,7 @@ class Manager:
         if plan is None or not plan.enabled or not self.started:
             return
         state.error = None
+        self._expire_hands(state, reschedule=False)  # a manual value that ended while it was off
         try:
             self._run(state, plan)
         except (ValidationError, EngineError) as err:
@@ -479,6 +499,9 @@ class Manager:
         published = {str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)}
         if published and not self.starting:  # receivers that warned of a missing publisher
             self._refresh_ref_warnings(published)
+        self._sync_hand_expiry(state)
+        if not self.starting:  # other plans' double-writer / no-receiver warnings
+            self._refresh_warnings()
 
     def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
         """What a block needs from outside when its plan (or its sheet) starts: output gate,
@@ -659,6 +682,9 @@ class Manager:
         stops = self._stop_values(state) if write_stop else []
         state.verify_failed.clear()
         state.flat = None
+        if state.hand_timer is not None:
+            state.hand_timer.cancel()
+            state.hand_timer = None
         rt = state.runtime
         names = (
             [
@@ -691,6 +717,7 @@ class Manager:
             state.status = "stopped"
         state.fallback_rev = None
         self._write_stops(state, stops)
+        self._schedule_warning_refresh()
         if names:
             # a restart (save) publishes again right away; only a real stop invalidates
             self.clock.call_later(0, lambda: self._orphan_refs(names))
@@ -718,6 +745,110 @@ class Manager:
             if warnings != state.warnings:
                 state.warnings = warnings
                 self._changed(state)
+
+    def _schedule_warning_refresh(self) -> None:
+        """Warnings that look at other plans (the same entity written twice, a channel nobody
+        receives) change when a plan stops: refresh right after (a restart does not flicker)."""
+        if not self.started or self._warn_refresh is not None:
+            return
+
+        def run() -> None:
+            self._warn_refresh = None
+            self._refresh_warnings()
+
+        self._warn_refresh = self.clock.call_later(0, run)
+
+    def _refresh_warnings(self) -> None:
+        """Recompute the warnings of every running plan (they depend on the other plans)."""
+        if not self.started or self.starting:
+            return
+        for state in self.plans.values():
+            flat = state.flat
+            if state.runtime is None or flat is None:
+                continue
+            warnings = self._warnings(flat.flat)
+            if warnings != state.warnings:
+                state.warnings = warnings
+                self._changed(state)
+
+    # -- manual values (hand) end after ``hand_max_h`` ---------------------------------
+    def set_hand_max_h(self, hours: float) -> None:
+        """Change the limit of manual values at once (the options changed)."""
+        self.hand_max_h = max(float(hours), 0.0)
+        for state in self.plans.values():
+            self._expire_hands(state)
+
+    def _hand_since(
+        self, state: PlanState, bid: str, port: str, entry: dict[str, Any], now: float
+    ) -> float:
+        """Wall time the manual value was set: stored with it; one stored before this check
+        existed counts from the first time it is seen."""
+        since = entry.get("since")
+        if isinstance(since, int | float) and not isinstance(since, bool):
+            return float(since)
+        return state.hand_seen.setdefault((bid, port), now)
+
+    def _active_hands(self, state: PlanState) -> list[tuple[str, str, dict[str, Any]]]:
+        plan = state.plan
+        if plan is None:
+            return []
+        found = [
+            (spec.id, port, h) for spec in plan.blocks for port, h in spec.hand.items() if h["on"]
+        ]
+        live = {(bid, port) for bid, port, _ in found}
+        state.hand_seen = {k: v for k, v in state.hand_seen.items() if k in live}
+        return found
+
+    def _expire_hands(self, state: PlanState, *, reschedule: bool = True) -> None:
+        """End the manual values older than ``hand_max_h`` and schedule the next end."""
+        if self.hand_max_h > 0:
+            now, limit = wall(self.clock), self.hand_max_h * 3600
+            for bid, port, h in self._active_hands(state):
+                if self._hand_since(state, bid, port, h, now) + limit <= now:
+                    self.set_hand(state.id, bid, port, on=False, why="expired")
+        if reschedule:
+            self._sync_hand_expiry(state)
+
+    def _sync_hand_expiry(self, state: PlanState) -> None:
+        """One timer per plan at the end of its oldest manual value."""
+        if state.hand_timer is not None:
+            state.hand_timer.cancel()
+            state.hand_timer = None
+        if self.hand_max_h <= 0 or not self.started or state.runtime is None:
+            return
+        now, limit = wall(self.clock), self.hand_max_h * 3600
+        ends = [
+            self._hand_since(state, bid, port, h, now) + limit
+            for bid, port, h in self._active_hands(state)
+        ]
+        if ends:
+            state.hand_timer = self.clock.call_later(
+                max(min(ends) - now, 0.0), lambda: self._expire_hands(state)
+            )
+
+    def _hand_warnings(self, plan: Plan) -> list[str]:
+        """A plan warning for every manual value that is on: it keeps the output where it is
+        and the logic (vetoes, limits, budgets) does not reach it."""
+        state = self.plans.get(plan.id)
+        authored = state.plan if state is not None and state.plan is not None else plan
+        out: list[str] = []
+        for spec in authored.blocks:
+            for port, h in spec.hand.items():
+                if not h["on"]:
+                    continue
+                since = h.get("since")
+                when = (
+                    f" since {datetime.fromtimestamp(since, UTC):%Y-%m-%d %H:%M} UTC"
+                    if isinstance(since, int | float) and not isinstance(since, bool)
+                    else ""
+                )
+                ends = (
+                    f", ends after {self.hand_max_h:g} h"
+                    if self.hand_max_h > 0
+                    else ", never ends (hand_max_h 0)"
+                )
+                out.append(f"{spec.id}.{port}: manual value on{when}{ends}")
+        return out
 
     def _fail(self, state: PlanState, err: Exception) -> None:
         """Stop a failing plan; the last working version runs instead until an edit runs."""
@@ -1750,6 +1881,8 @@ class Manager:
                     warnings.append(f"{spec.id}: {gap}")
                 elif self.dev_only and not net_poll.dev_allowed(kind, p):
                     warnings.append(f"{spec.id}: {net_poll.DEV_BLOCKED}")
+                if (short := net_poll.invalid_after_gap(kind, p)) is not None:
+                    warnings.append(f"{spec.id}: {short}")
             elif spec.type in net.KINDS:
                 kind = net.KINDS[spec.type]
                 cls = get_block_class(spec.type)
@@ -1779,6 +1912,8 @@ class Manager:
                 warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
             if entity and not self._allowed(entity):
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")
+        warnings += self._writer_warnings(plan)
+        warnings += self._hand_warnings(plan)
         refs = self.refs()
         ref_outs = {r["name"] for r in refs if r["dir"] == "out"}
         #: plans that publish a name but do not run (disabled, stopped, failed)
@@ -1807,7 +1942,77 @@ class Manager:
                 warnings.append(
                     f"{spec.id}: REF_OUT {name!r} is in plan {idle[name]!r}, which is not running"
                 )
+        warnings += self._channel_warnings(plan)
         return warnings
+
+    @staticmethod
+    def _writer_key(spec: BlockSpec) -> tuple[str, str, str] | None:
+        """What an OUT block writes: (entity, block type, action); None = nothing to compare
+        (no entity; a cover moved by direction, several blocks may open, close and stop it)."""
+        if not spec.type.startswith("OUT_"):
+            return None
+        cls = get_block_class(spec.type)
+        entity = str(spec.params.get("entity_id", "")).strip()
+        if cls is None or not entity or "IN" not in cls.inputs:
+            return None
+        service = write_service(entity, {**cls.params, **spec.params}, cls.inputs["IN"])
+        if service == COVER_MOVE:
+            return None
+        return entity, spec.type, service
+
+    def _writer_warnings(self, plan: Plan) -> list[str]:
+        """The same entity written by more than one OUT block (same type and action): in this
+        plan or in another enabled plan. The writers fight, each one overwrites the other."""
+        mine: dict[tuple[str, str, str], list[str]] = {}
+        for spec in plan.blocks:
+            if (key := self._writer_key(spec)) is not None:
+                mine.setdefault(key, []).append(spec.id)
+        if not mine:
+            return []
+        elsewhere: dict[tuple[str, str, str], list[str]] = {}
+        for other in self.plans.values():
+            if other.id == plan.id or other.plan is None or not other.plan.enabled:
+                continue
+            src = other.flat.flat if other.flat is not None else other.plan
+            for spec in src.blocks:
+                if (key := self._writer_key(spec)) is not None and key in mine:
+                    label = f"{spec.id} of plan {other.plan.name or other.id!r}"
+                    elsewhere.setdefault(key, []).append(label)
+        out: list[str] = []
+        for key, ids in mine.items():
+            for bid in ids:
+                others = [f"{i}" for i in ids if i != bid] + elsewhere.get(key, [])
+                if others:
+                    shown = ", ".join(others[:3]) + (", ..." if len(others) > 3 else "")
+                    out.append(f"{bid}: {key[0]} is also written by {shown}")
+        return out
+
+    def _channel_warnings(self, plan: Plan) -> list[str]:
+        """A message channel this plan sends on that no running plan receives: the messages
+        are lost (the receiving plan is disabled, stopped or has no input of that name)."""
+        names = {
+            str(s.params.get("name", "")).strip(): s.id
+            for s in plan.blocks
+            if (cls := get_block_class(s.type)) is not None
+            and issubclass(cls, RefOut)
+            and cls.channel
+        }
+        names.pop("", None)
+        if not names:
+            return []
+        received = {
+            str(b.p.get("name", "")).strip()
+            for state in self.plans.values()
+            if state.runtime is not None
+            for bid, b in state.runtime.blocks.items()
+            if isinstance(b, RefIn) and is_channel(type(b)) and bid not in state.runtime.off
+        }
+        return [
+            f"{bid}: nobody receives message channel {name!r} (no running plan has a "
+            "message channel input with that name): the messages are lost"
+            for name, bid in names.items()
+            if name not in received
+        ]
 
     # -- API ----------------------------------------------------------------
     def get(self, plan_id: str) -> PlanState:
@@ -2084,11 +2289,14 @@ class Manager:
         on: bool | None = None,
         value: Any = ...,
         ha: bool | None = None,
+        why: str | None = None,
     ) -> PlanState:
         """Change the manual mode of an output and persist it (rev + 1, no restart).
 
         Only the given fields change; the entry is created on first use. Switching hand on
-        without a value takes the current output value.
+        without a value takes the current output value. A manual value that is on carries the
+        time it was set (``since``) and ends after ``hand_max_h`` hours; ``why`` is the text of
+        the event log entry (default on / off).
         """
         state = self.get(plan_id)
         plan = state.plan
@@ -2114,6 +2322,10 @@ class Manager:
             if ha and ptype not in SCALAR_TYPES:
                 raise ValidationError([f"{block_id}.{port}: no manual control in Home Assistant"])
             h["ha"] = ha
+        if h["on"] and (on is not None or value is not ...):
+            h["since"] = wall(self.clock)  # set or changed now: the time to its end starts again
+        elif not h["on"]:
+            h.pop("since", None)
         if not h["on"] and not h["ha"]:
             spec.hand.pop(port, None)
         else:
@@ -2129,7 +2341,7 @@ class Manager:
                 port=port,
                 old=before["value"] if before["on"] else None,
                 new=h["value"] if h["on"] else None,
-                text="on" if h["on"] else "off",
+                text=why or ("on" if h["on"] else "off"),
             )
         if state.runtime is not None:
             state.runtime.trigger = "hand"
@@ -2139,8 +2351,15 @@ class Manager:
                 )
             except EngineError as err:
                 self._fail(state, err)
+        self._after_hand_change(state)
         self._changed(state)
         return state
+
+    def _after_hand_change(self, state: PlanState) -> None:
+        """A manual value was set, changed or ended: its warning and the end timer."""
+        if state.runtime is not None and state.flat is not None:
+            state.warnings = self._warnings(state.flat.flat)
+        self._sync_hand_expiry(state)
 
     def tune(
         self, plan_id: str, block_id: str, patch: dict[str, Any], rev: int
@@ -2171,6 +2390,8 @@ class Manager:
                     raw.pop(key, None)
                 else:
                     raw[key] = copy.deepcopy(patch[key])
+        if "hand" in patch and raw.get("hand"):
+            self._stamp_hand(raw["hand"], old.get("hand") or {})
         params_changed = old.get("params") != raw.get("params")
         changed = [
             k for k in ("params", "comment", "expose", "hand", "retain") if old.get(k) != raw.get(k)
@@ -2219,8 +2440,24 @@ class Manager:
         old_data, state.data = state.data, plan.to_dict()
         self._version(old_data, state.data, "tune")
         self.log.add("tune", plan=plan_id, block=block_id, new=plan.rev, text=", ".join(changed))
+        if "hand" in changed:
+            self._after_hand_change(state)
         self._changed(state)
         return state, True
+
+    def _stamp_hand(self, new: dict[str, Any], before: dict[str, Any]) -> None:
+        """Give the manual values of ``new`` (raw plan data) the time they were set: kept for an
+        entry that did not change, now for a new or changed one, none for one that is off."""
+        now = wall(self.clock)
+        for port, h in new.items():
+            if not isinstance(h, dict):
+                continue
+            if not h.get("on"):
+                h.pop("since", None)
+                continue
+            old = before.get(port) if isinstance(before.get(port), dict) else {}
+            same = bool(old.get("on")) and old.get("value") == h.get("value")
+            h["since"] = old["since"] if same and old.get("since") is not None else now
 
     def hand_controls(self) -> list[dict[str, Any]]:
         """Outputs whose manual mode is controllable from HA (``hand[port].ha``)."""

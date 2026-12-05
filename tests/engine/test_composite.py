@@ -323,7 +323,10 @@ def test_force_hand_neg_and_exposure_on_instance_ports() -> None:
     assert exp["p.b.y"]["type"] == "REAL" and exp["p.b.y"]["name"] == "Hold"
     state = mgr.set_hand("p", "b", "y", on=True, value=12)
     assert io.writes[-1] == (DST, "", 12.0)
+    since = state.data["blocks"][2]["hand"]["y"].pop("since")  # when it was set (hand_max_h)
+    assert isinstance(since, float)
     assert state.data["blocks"][2]["hand"] == {"y": {"on": True, "value": 12.0, "ha": False}}
+    state.data["blocks"][2]["hand"]["y"]["since"] = since
     assert mgr.snapshot("p")["hands"]["b.y"] == 12.0
     with pytest.raises(ValidationError):
         mgr.set_hand("p", "b", "en", on=True)

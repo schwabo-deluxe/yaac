@@ -11,6 +11,8 @@ from .const import (
     CONF_ALLOW_IMPORTS,
     CONF_DEV_ONLY,
     CONF_EXPOSE_DEVICE,
+    CONF_HAND_MAX_H,
+    DEFAULT_HAND_MAX_H,
     DOMAIN,
     EXPOSE_DEVICE_NONE,
     PANEL_ELEMENT,
@@ -165,6 +167,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         io,
         dev_only_test_entities=entry.options.get(CONF_DEV_ONLY, True),
         policy=code_policy(entry.options),
+        hand_max_h=hand_max_h(entry.options),
         on_change=save_later,
         on_retain=persist_retained,
         on_types=lambda: save_later(""),
@@ -251,6 +254,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             await hass.config_entries.async_reload(entry.entry_id)
             return
         await events.async_set_limits(*log_limits(entry.options))
+        manager.set_hand_max_h(hand_max_h(entry.options))
         # remote status settings apply at once (no restart of the plans)
         if data.remote is not None and data.unsub_start is None:
             data.remote.start()
@@ -276,6 +280,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         require_admin=True,
     )
     return True
+
+
+def hand_max_h(options: Any) -> float:
+    """Hours a manual value of an output lasts (option ``hand_max_h``, 0 = never)."""
+    try:
+        return max(float(options.get(CONF_HAND_MAX_H, DEFAULT_HAND_MAX_H)), 0.0)
+    except (TypeError, ValueError):
+        return DEFAULT_HAND_MAX_H
 
 
 def code_policy(options: Any) -> CodePolicy:

@@ -136,6 +136,7 @@ def test_issues_selector_and_options_have_texts() -> None:
             "diagnostics_plans",
             "event_log_entries",
             "event_log_mb",
+            "hand_max_h",
             "allow_code",
             "allow_imports",
             "remote_status",

@@ -212,6 +212,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "diagnostics_plans": False,
         "event_log_entries": 2000,
         "event_log_mb": 1.0,
+        "hand_max_h": 24.0,
         "allow_code": False,
         "allow_imports": False,
         "notify_plan_problems": False,
@@ -219,6 +220,20 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "remote_status": False,
     }
     assert _mgr(hass).dev_only is False
+    assert _mgr(hass).hand_max_h == 24.0
+
+
+async def test_options_hand_max_h_applies_at_once(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    mgr = _mgr(hass)
+    assert mgr.hand_max_h == 24.0
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "hand_max_h": 2.0})
+    await hass.async_block_till_done()
+    assert _mgr(hass) is mgr  # no reload of the plans
+    assert mgr.hand_max_h == 2.0
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "hand_max_h": 0})
+    await hass.async_block_till_done()
+    assert mgr.hand_max_h == 0.0
 
 
 async def test_bool_output_turns_switch(hass: HomeAssistant) -> None:
@@ -568,7 +583,9 @@ async def test_hand_controls_as_switch_and_number(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert hass.states.get("switch.ramp_r_out_manual").state == "on"
     assert float(hass.states.get(OUT).state) == 17.0
-    assert mgr.hand_state("ramp", "r", "OUT") == {"on": True, "value": 17.0, "ha": True}
+    entry = dict(mgr.hand_state("ramp", "r", "OUT") or {})
+    assert isinstance(entry.pop("since"), float)  # when it was set (hand_max_h)
+    assert entry == {"on": True, "value": 17.0, "ha": True}
 
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": "switch.ramp_r_out_manual"}, True
@@ -589,6 +606,7 @@ async def test_ws_hand(hass: HomeAssistant, hass_ws_client: Any) -> None:
     )  # fmt: skip
     res = await client.receive_json()
     assert res["success"], res
+    assert isinstance(res["result"]["hand"].pop("since"), float)  # when it was set (hand_max_h)
     assert res["result"] == {"rev": 2, "hand": {"on": True, "value": 33.0, "ha": False}}
     await hass.async_block_till_done()
     assert float(hass.states.get(OUT).state) == 33.0

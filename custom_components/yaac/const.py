@@ -17,6 +17,10 @@ CONF_DIAG_PLANS = "diagnostics_plans"
 #: event log limits: maximum number of entries and maximum size (MB, entries as JSON)
 CONF_LOG_ENTRIES = "event_log_entries"
 CONF_LOG_MB = "event_log_mb"
+#: manual values (hand mode of an output) end after this many hours, 0 = never
+CONF_HAND_MAX_H = "hand_max_h"
+DEFAULT_HAND_MAX_H = 24.0
+HAND_MAX_H_RANGE = (0.0, 720.0)
 DEFAULT_LOG_ENTRIES = 2000
 DEFAULT_LOG_MB = 1.0
 LOG_ENTRIES_RANGE = (100, 50_000)

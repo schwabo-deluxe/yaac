@@ -448,7 +448,9 @@ def test_hand_mode_persists_and_survives_restart() -> None:
     state = mgr.set_hand("p", "r", "OUT", on=True, value=20)
     assert io.writes[-1] == (DST, "", 20.0)
     assert state.data["rev"] == 5 and state.data["enabled"] is True
-    assert state.data["blocks"][1]["hand"] == {"OUT": {"on": True, "value": 20.0, "ha": False}}
+    assert state.data["blocks"][1]["hand"] == {
+        "OUT": {"on": True, "value": 20.0, "ha": False, "since": 0.0}
+    }
     assert mgr.snapshot("p")["hands"] == {"r.OUT": 20.0}
     mgr.force("p", "r", "OUT", 7)  # live force wins over hand
     assert io.writes[-1] == (DST, "", 7.0)
@@ -472,7 +474,7 @@ def test_hand_takes_current_value_and_ha_controls() -> None:
     assert mgr.hand_state("p", "r", "OUT") == {"on": False, "value": None, "ha": True}
     assert [c["key"] for c in mgr.hand_controls()] == ["p.r.OUT"]
     mgr.set_hand("p", "r", "OUT", on=True)
-    assert mgr.hand_state("p", "r", "OUT") == {"on": True, "value": 3.0, "ha": True}
+    assert mgr.hand_state("p", "r", "OUT") == {"on": True, "value": 3.0, "ha": True, "since": 0.0}
     with pytest.raises(ValidationError):
         mgr.set_hand("p", "o", "IN", on=True)
 
@@ -517,7 +519,8 @@ def test_tune_hand_live_keeps_timers() -> None:
     hand = {"OUT": {"on": True, "value": 9.0, "ha": False}}
     state, live = mgr.tune("p", "i", {"hand": hand}, 1)  # IN block: still live
     assert live and state.runtime is rt and rt.get_output("i") == 9.0
-    assert state.data["blocks"][0]["hand"] == hand and state.data["rev"] == 2
+    stored = {"OUT": {**hand["OUT"], "since": 0.0}}  # the time it was set is added
+    assert state.data["blocks"][0]["hand"] == stored and state.data["rev"] == 2
     state, live = mgr.tune("p", "i", {"hand": None}, 2)
     assert live and state.runtime is rt and rt.get_output("i") == 3.0
     state, live = mgr.tune("p", "r", {"hand": {"OUT": {"on": True, "value": None}}}, 3)
