@@ -23,6 +23,7 @@ from .energy_base import (
     cfg_meta,
     cfg_params,
     enabled_state,
+    is_safe,
     limit_state,
     num,
     round_to,
@@ -235,6 +236,8 @@ class LoadSwitch(CfgBlock):
         self.covered = False
         self.short = False
         self._pt: float | None = None
+        #: last valid P (W), held while a wired P is invalid and the load runs
+        self._p_last: float | None = None
 
     def timer(self) -> float | None:
         return self._pt
@@ -248,7 +251,16 @@ class LoadSwitch(CfgBlock):
         dt = max(dt, 0.0)
         budget_in = num(inp, "BUDGET")
         budget = 0.0 if budget_in is None else budget_in
-        p = max(num(inp, "P", 0.0) or 0.0, 0.0)
+        p_in = num(inp, "P")
+        #: invalid P (unavailable / unknown, wired): with invalid_inputs safe it never switches
+        #: the load on (0 W would look free) and a running load keeps its last valid P, so the
+        #: load neither flaps nor sheds because of a lost reading; ignore = counts as 0 W
+        p_invalid = p_in is None and is_safe(c)
+        if p_in is not None:
+            self._p_last = max(p_in, 0.0)
+        p = max(p_in or 0.0, 0.0)
+        if p_invalid and self.q:
+            p = self._p_last or 0.0
         p_act = num(inp, "P_ACT")
         if p_act is not None and p_act < 0:
             p_act = None  # unwired (-1): not measured
@@ -266,7 +278,7 @@ class LoadSwitch(CfgBlock):
             self.t_on = self.t_off = 0.0
             self.covered = self.short = False
         elif not self.q:
-            want = (force and p <= cap + EPS) or budget >= p
+            want = not p_invalid and ((force and p <= cap + EPS) or budget >= p)
             # the time counts only while the condition held since the last execution
             self.t_on = self.t_on + dt if want and self.covered else 0.0
             self.covered = want

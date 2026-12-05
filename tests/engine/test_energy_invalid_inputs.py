@@ -354,3 +354,28 @@ def test_battery_strategy_invalid_en_is_off() -> None:
 @pytest.mark.parametrize("kind", ["load", "stages"])
 def test_defaults_resolve_to_safe(kind: str) -> None:
     assert cfg_schemas.defaults(kind)["invalid_inputs"] == "safe"
+
+
+def test_load_switch_invalid_p_never_switches_on_and_a_running_load_keeps_its_p() -> None:
+    def mk(extra: dict[str, Any]) -> Rig:
+        fast = {"on_delay_s": 0, "off_delay_s": 0, "min_on_s": 0, "min_off_s": 0}
+        p = plan(
+            [("bud", "IN_REAL"), ("pw", "IN_REAL"), ("l", "LOAD_SWITCH", fast | extra)],
+            ["bud.OUT>l.BUDGET", "pw.OUT>l.P"],
+        )
+        assert validate(p) == []
+        return Rig(p)
+
+    r = mk({})
+    r.set(bud=3000.0, pw=None)
+    assert r.out("l", "Q") is False  # 0 W would look free: not switched on
+    r.set(pw=2000.0)
+    assert r.out("l", "Q") is True
+    r.set(pw=None)  # reading lost while running: no flapping, the last P still counts
+    assert r.out("l", "Q") is True and r.out("l", "P_ON") == 2000.0
+    r.set(bud=1000.0)  # the budget really falls short of the held P: sheds
+    assert r.out("l", "Q") is False
+    # ignore: the old behaviour, an invalid P counts as 0 W
+    r = mk({"invalid_inputs": "ignore"})
+    r.set(bud=3000.0, pw=None)
+    assert r.out("l", "Q") is True

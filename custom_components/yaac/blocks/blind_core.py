@@ -444,8 +444,10 @@ def blind_step(
             s["target"] = 0.0
 
     # Setting hold_closed (e.g. the profile "cinema"): the profile hold, a layer of its own below
-    # the manual privacy hold: down at hold_pos, slats at hold_tilt, no shading position, close
-    # ignored; the shading logic (latch, timers, switch points) keeps running behind it. A rising
+    # the manual privacy hold: down at hold_pos, slats at hold_tilt, no shading position; close
+    # still wins over it (privacy / night close must not be blocked by a profile: a rising edge
+    # at close drives down, slats closed, and the hold resumes when close ends, see below); the
+    # shading logic (latch, timers, switch points) keeps running behind it. A rising
     # edge is an explicit command (ends a manual position); its end only removes this layer:
     # privacy_hand and the shading latch stay, the next lower layer applies at once
     cinema = bool(c["hold_closed"])

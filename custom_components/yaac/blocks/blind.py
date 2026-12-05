@@ -364,10 +364,11 @@ class Blinds(Block):
         reset = reset or (auto is True and not self.prev_auto)
         if reset:
             self.latch = False
-        elif inp.get("now") is True:
-            self.latch = True
         # a rising edge at now also ends manual positions and the manual privacy hold
         now_edge = inp.get("now") is True and not self.prev_now and not reset
+        if not reset and inp.get("now") is True and not self.prev_now:
+            # edge-triggered: a held input sets the latch once and does not keep it alive
+            self.latch = True
         self.prev_now = inp.get("now") is True
 
         active = self._profile_step(inp, auto, now, wakes)

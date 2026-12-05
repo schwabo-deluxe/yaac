@@ -187,7 +187,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "Manueller Privatsphäre-Halt",
-                        "text": "Eine steigende Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten mit geschlossenen Lamellen und hält sie dort (`privacy_hand`). Nur `auto` (steigende Flanke; auch „Beschatten jetzt“) beendet ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt draußen). `close` wird solange ignoriert. Die Flanke wird ignoriert, solange niemand zu Hause ist.\n\nWürde die Beschattung während des Halts beginnen, fahren die Jalousien nicht: `ask_auto` in `status` ist für eine Auswertung wahr und `push` trägt den Text `ask_auto` (an einen [[ASK]]-Baustein, Ja an `auto`).",
+                        "text": "Eine steigende Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten mit geschlossenen Lamellen und hält sie dort (`privacy_hand`). Nur `auto` (steigende Flanke; auch „Beschatten jetzt“) beendet ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt draußen). `close` wird solange ignoriert (ein Profil-Halt `hold_closed` tut das nicht: dort gewinnt `close`, siehe Profil-Halt). Die Flanke wird ignoriert, solange niemand zu Hause ist.\n\nWürde die Beschattung während des Halts beginnen, fahren die Jalousien nicht: `ask_auto` in `status` ist für eine Auswertung wahr und `push` trägt den Text `ask_auto` (an einen [[ASK]]-Baustein, Ja an `auto`).",
                     },
                 ],
             },
@@ -215,7 +215,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Beschatten jetzt",
-                "text": "Eine steigende Flanke an `now` beendet eine Handposition, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte. Der Speicher „Beschatten jetzt“ (`now` in `status`) ist an, solange `now` wahr ist und keine Endbedingung vorliegt. Solange der Speicher an ist, werden diese Einstellungen für alle Jalousien überschrieben (sie stehen in den Schichten über dem Profil):",
+                "text": "Eine steigende Flanke an `now` beendet eine Handposition, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte. Der Speicher „Beschatten jetzt“ (`now` in `status`) wird von einer steigenden Flanke an `now` gesetzt und bleibt an, bis eine Endbedingung vorliegt. Der Eingang ist flankengesteuert: ein dauerhaft wahres `now` hält den Speicher nicht am Leben, er endet wie üblich mit der Beschattung, und nur eine neue steigende Flanke setzt ihn wieder. Einen Taster oder Impuls verdrahten, keinen Dauerzustand. Solange der Speicher an ist, werden diese Einstellungen für alle Jalousien überschrieben (sie stehen in den Schichten über dem Profil):",
                 "table": {
                     "head": ["Einstellung", "Wert", "Wirkung"],
                     "rows": [
@@ -262,7 +262,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "Profil-Halt",
-                        "text": "Die Einstellung `hold_closed` (mit `hold_pos` und `hold_tilt`) hält die Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino; `cinema` in `status`). `profile_off` beendet nur diesen Halt; die Beschattung, der manuelle Privatsphäre-Halt und close bleiben.",
+                        "text": "Die Einstellung `hold_closed` (mit `hold_pos` und `hold_tilt`) hält die Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino; `cinema` in `status`). `profile_off` beendet nur diesen Halt; die Beschattung, der manuelle Privatsphäre-Halt und close bleiben. Eine steigende Flanke an `close` gewinnt gegen den Profil-Halt: die Jalousie fährt mit geschlossenen Lamellen nach unten (`pos` 0, `tilt` 0), damit das Privatsphäre- oder Nacht-Schließen nie von einem Profil blockiert wird; der Halt gilt wieder, wenn close endet. (Beim manuellen Privatsphäre-Halt wird `close` ignoriert.)",
                     },
                 ],
             },
@@ -479,7 +479,7 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "port_notes": {
             "auto": "Eine steigende Flanke beendet Handposition, manuellen Privatsphäre-Halt und manuelles Profil sofort und fährt auf das Ziel der Automatik; eine laufende Beschattung (und der „Beschatten jetzt“-Latch) bleibt.",
-            "now": "Eine steigende Flanke: jetzt beschatten. Die Beschattung bleibt, solange jemand zu Hause ist, auch bei schwacher Sonne oder Kälte; sie endet nur durch `elev_min` / Nacht, niemand zu Hause, eine Handfahrt, eine steigende Flanke an `auto` oder wenn die Sonne die Fassade verlässt; beendet auch eine Handposition, `close` und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte.",
+            "now": "Eine steigende Flanke (flankengesteuert; Taster oder Impuls, ein dauerhaft wahrer Eingang setzt den Speicher nur einmal): jetzt beschatten. Die Beschattung bleibt, solange jemand zu Hause ist, auch bei schwacher Sonne oder Kälte; sie endet nur durch `elev_min` / Nacht, niemand zu Hause, eine Handfahrt, eine steigende Flanke an `auto` oder wenn die Sonne die Fassade verlässt; beendet auch eine Handposition, `close` und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte.",
             "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur `auto` beendet ihn). Ausgang: eine Jalousie bleibt aus Privatsphäre unten (Anwesenheits-Privatsphäre, manueller Privatsphäre-Halt, close, Nacht-Halt); `privacy_hand` in `status` unterscheidet den Halt von Hand.",
             "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, - = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0.",
             "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; `set` = Überschreibungen von Jalousie-Einstellungen, `max_h` = Stunden, bis ein manuelles Profil zurückfällt (0 = unbegrenzt); Index 1..n = Listenreihenfolge, 0 = die Grundeinstellungen.",

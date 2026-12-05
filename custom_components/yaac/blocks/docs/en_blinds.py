@@ -187,7 +187,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "Manual privacy hold",
-                        "text": "A rising edge at `privacy` (e.g. the down switch tapped 4 times) drives all blinds down with the slats closed and holds them there (`privacy_hand`). Only `auto` (a rising edge; also 'shade now') ends it, not the shading switch points, nobody home, the presence timeout or a manual move (a manual move changes the position, the automation stays out of it). `close` is ignored meanwhile. The edge is ignored while nobody is home.\n\nWhen the shading would start during the hold, the blinds do not move: `ask_auto` in `status` is true for one evaluation and `push` carries the text `ask_auto` (wire it to an [[ASK]] block, yes to `auto`).",
+                        "text": "A rising edge at `privacy` (e.g. the down switch tapped 4 times) drives all blinds down with the slats closed and holds them there (`privacy_hand`). Only `auto` (a rising edge; also 'shade now') ends it, not the shading switch points, nobody home, the presence timeout or a manual move (a manual move changes the position, the automation stays out of it). `close` is ignored meanwhile (a profile hold `hold_closed` does not do this: there `close` wins, see Profile hold). The edge is ignored while nobody is home.\n\nWhen the shading would start during the hold, the blinds do not move: `ask_auto` in `status` is true for one evaluation and `push` carries the text `ask_auto` (wire it to an [[ASK]] block, yes to `auto`).",
                     },
                 ],
             },
@@ -215,7 +215,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Shade now",
-                "text": "A rising edge at `now` ends a manual position, close and the manual privacy hold and drives the blinds to the shading values. The latch 'shade now' (`now` in `status`) is on while `now` is true and no end condition is present. While the latch is on, these settings are overridden for all blinds (they sit above the profile in the layers):",
+                "text": "A rising edge at `now` ends a manual position, close and the manual privacy hold and drives the blinds to the shading values. The latch 'shade now' (`now` in `status`) is set by a rising edge at `now` and stays on until an end condition is present. The input is edge-triggered: a `now` that stays true does not keep the latch alive, so the latch ends with the shading as usual and only a new rising edge sets it again. Wire a button or pulse, not a permanent state. While the latch is on, these settings are overridden for all blinds (they sit above the profile in the layers):",
                 "table": {
                     "head": ["Setting", "Value", "Effect"],
                     "rows": [
@@ -259,7 +259,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "Profile hold",
-                        "text": "The setting `hold_closed` (with `hold_pos` and `hold_tilt`) holds the blinds down with closed slats whatever the sun, day or night (cinema; `cinema` in `status`). `profile_off` ends only this hold; the shading, the manual privacy hold and close stay.",
+                        "text": "The setting `hold_closed` (with `hold_pos` and `hold_tilt`) holds the blinds down with closed slats whatever the sun, day or night (cinema; `cinema` in `status`). `profile_off` ends only this hold; the shading, the manual privacy hold and close stay. A rising edge at `close` wins over the profile hold: the blind drives down with the slats closed (`pos` 0, `tilt` 0), so that the privacy or night close is never blocked by a profile; the hold applies again when close ends. (During the manual privacy hold `close` is ignored.)",
                     },
                 ],
             },
@@ -463,7 +463,7 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "port_notes": {
             "auto": "A rising edge ends the manual position, the manual privacy hold and the manual profile at once and drives to the automatic target; a running shading (and the 'shade now' latch) stays.",
-            "now": "A rising edge: shade now. The shading stays while somebody is home, also when the sun gets weak or cold; it ends only with `elev_min` / night, nobody home, a manual move, a rising edge at `auto` or the sun leaving the facade; it also ends a manual position, `close` and the manual privacy hold and drives the blinds to the shading values.",
+            "now": "A rising edge (edge-triggered; a button or pulse, a permanently true input sets the latch only once): shade now. The shading stays while somebody is home, also when the sun gets weak or cold; it ends only with `elev_min` / night, nobody home, a manual move, a rising edge at `auto` or the sun leaving the facade; it also ends a manual position, `close` and the manual privacy hold and drives the blinds to the shading values.",
             "privacy": "Input: a rising edge starts the manual privacy hold (down, slats closed, only `auto` ends it). Output: some blind stays down for privacy (presence privacy, manual privacy hold, close, night hold); `privacy_hand` in `status` tells the manual hold apart.",
             "tilt_ofs": "Shading correction of the slats in percent points (+ = more shading = slats more closed, - = more open); applies while the automation shades, a change is sent at once; unwired = 0.",
             "profiles": "Shading profiles (JSON list, up to 8): {name, max_h, set}; `set` = overrides of blind settings, `max_h` = hours until a manual profile falls back (0 = unlimited); index 1..n = list order, 0 = the base settings.",

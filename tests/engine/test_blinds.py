@@ -383,8 +383,42 @@ def test_set_and_reset_together_reset_wins(berlin: None) -> None:  # noqa: F811
     blk = blinds(clock, blinds=TWO)
     out = run(blk, env=cool_env(anyone=0.0), facade=FACADE, cfg=CFG, now=True)
     assert out["status"]["now"] is False
+    out = run(blk, env=cool_env(anyone=1.0, day=1.0), facade=FACADE, cfg=CFG, now=False)
     out = run(blk, env=cool_env(anyone=1.0, day=1.0), facade=FACADE, cfg=CFG, now=True)
-    assert out["status"]["now"] is True  # everybody home, day: the latch is set
+    assert out["status"]["now"] is True  # everybody home, day: a new rising edge sets the latch
+
+
+def test_shade_now_is_edge_triggered_a_held_input_does_not_keep_the_latch(berlin: None) -> None:  # noqa: F811
+    clock = FakeClock(at(2026, 12, 3, 12, 0))
+    blk = blinds(clock, blinds=TWO)
+    e = cool_env()
+
+    covers: dict[str, float] = {}
+
+    def step(env_: dict[str, Any], now: bool) -> dict[str, Any]:
+        clock.advance(30)
+        out = run(blk, env={**env_, **covers}, facade=FACADE, cfg=CFG, now=now)
+        for k in ("pos_links", "pos_rechts"):  # the covers follow the commands
+            if out["status"][k] is not None:
+                covers[k] = out["status"][k]
+        return out
+
+    step(e, False)
+    out = step(e, True)  # rising edge: latch
+    assert out["status"]["now"] is True
+    for _ in range(6):
+        out = step(e, True)  # still held
+    assert out["shade"] is True and out["status"]["now"] is True
+    away = {**e, "az": 330.0}  # the sun leaves the facade: the shading ends after t_off_min
+    for _ in range(70):
+        out = step(away, True)  # now stays true the whole time
+    assert out["shade"] is False and out["status"]["now"] is False  # the latch expired
+    for _ in range(4):
+        out = step(e, True)
+    assert out["status"]["now"] is False  # held true does not set it again
+    step(e, False)
+    out = step(e, True)  # a new rising edge latches again
+    assert out["status"]["now"] is True
 
 
 # --- dark ----------------------------------------------------------------------------------

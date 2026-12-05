@@ -415,3 +415,15 @@ def test_leaving_does_not_end_the_privacy_hold(berlin: None) -> None:  # noqa: F
     r.step(1.0, privacy=True, **COOL)
     st = r.run(1200, privacy=True, home=0.0, **COOL)
     assert st["privacy_hand"] is True
+
+
+def test_close_wins_over_the_profile_hold(berlin: None) -> None:  # noqa: F811
+    """Unlike the manual privacy hold, a rising edge at ``close`` is not blocked by a profile
+    hold (privacy / night close must work): down, slats closed, also with hold_pos > 0."""
+    prof = [{"name": "dim", "set": {"hold_closed": True, "hold_pos": 30, "hold_tilt": 50}}]
+    r = rig(berlin, profiles=prof)
+    st = r.run(180, profile=1, **COOL)
+    assert st["cinema"] is True and r.pos == 30.0
+    r.step(30.0, profile=1, close=True, **COOL)
+    st = r.run(60, profile=1, close=True, **COOL)
+    assert st["cinema"] is True and r.pos == 0.0 and st["tilt_a"] in (0.0, 0.4)
