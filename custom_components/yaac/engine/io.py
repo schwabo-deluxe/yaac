@@ -65,7 +65,7 @@ def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
     """Convert a HA state or attribute value; unknown/unavailable/garbage -> None.
 
     With ``match`` (BOOL only) the result is True when the text equals it (case-insensitive),
-    e.g. ``match="heat"`` for a climate's hvac mode.
+    e.g. ``match="heat"`` for a climate's hvac mode; unknown/unavailable stay None.
     """
     if raw is None:
         return None
@@ -73,7 +73,10 @@ def parse_state(raw: Any, port_type: PortType, match: str = "") -> Value:
         text = str(raw).strip()
         return None if text.lower() in UNAVAILABLE_STATES else text
     if match and port_type is PortType.BOOL:
-        return str(raw).strip().lower() == match.strip().lower()
+        text = str(raw).strip().lower()
+        if text in UNAVAILABLE_STATES:  # not "no match": the entity says nothing
+            return None
+        return text == match.strip().lower()
     if isinstance(raw, bool | int | float):
         return coerce(port_type, raw)
     text = str(raw).strip().lower()

@@ -114,3 +114,14 @@ def test_default_param(block: str) -> None:
     cls = get_block_class(block)
     assert cls is not None
     assert cls.params["unavail"] == "invalid"
+
+
+def test_match_unavailable_is_invalid_and_held() -> None:
+    """With ``match`` an unavailable entity is invalid (not "no match"), so hold keeps it."""
+    from custom_components.yaac.engine.io import parse_state
+    from custom_components.yaac.engine.types import PortType
+
+    assert parse_state("unavailable", PortType.BOOL, "off") is None
+    assert parse_state("unknown", PortType.BOOL, "off") is None
+    assert parse_state("Off", PortType.BOOL, "off") is True
+    assert parse_state("on", PortType.BOOL, "off") is False
