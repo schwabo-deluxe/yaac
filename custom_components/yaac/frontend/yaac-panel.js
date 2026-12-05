@@ -12275,7 +12275,7 @@ const Kv = Ht`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, qv = "0.22.0";
+`, qv = "0.23.0";
 var Gv = Object.defineProperty, it = (s, t, e, n) => {
   for (var i = void 0, o = s.length - 1, a; o >= 0; o--)
     (a = s[o]) && (i = a(t, e, i) || i);

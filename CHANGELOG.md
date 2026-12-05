@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] – 2026-12-05
+
 ### Added
 - Block type parameters: a type can offer params of its inner blocks (`tparams` on the inner block: `{param: label}`, set in the block's properties inside the type sheet with the checkbox "Type parameter"); an instance overrides them with the instance param `@<inner block>.<param>`, the value in the type is the default. Applied before the plan is validated, so the inner block's own checks report a bad value; an unknown `@` key is a normal "unknown param" error, so removing a type parameter only breaks the plans that set it. Nested types can pass a type parameter on (`@l.@sl.step`). `yaac/types/*` return `params`; export and import carry them with the type and the plan.
 - `BLINDS` settings `hand_wind_max_h` (group wind, default 4 h, 0 = no limit): a manual position that holds the blind against the wind guard ends after that many hours of wind (the counter resets when the wind guard or the manual position ends); the wind guard then drives the blind up with its normal wind message. `hand_end_on_leave` (group presence, default on): leaving the home zone (`t_away_min`) ends a manual position so the automation (away profile, shading, wind) takes over; off = it stays until its own release timer. The manual privacy hold and close are not ended by leaving.
