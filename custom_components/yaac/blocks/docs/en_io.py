@@ -51,6 +51,14 @@ _OUT_START = "At the plan start the block starts with the value it can read from
 
 _OUT_DEV = "In development mode only entities named `<domain>.yaac_test_*` are written; other writes are refused and show up as write_blocked in the event log."
 
+_OUT_SAFETY = (
+    "- **Lost writes.** A write counts as done only when it went out. An unavailable target keeps the newest value pending and gets it as soon as it is back; a refused write is repeated after 5 s, 10 s, 20 s ... up to every 5 min. A newer value replaces the pending one. The event log shows write_failed and the retries.\n"
+    "- **`on_stop`.** Written when the plan stops for good: disabled, deleted, stopped by an error without a last working version, its sheet switched off, Home Assistant shutdown or unload. A save or restart of a running plan does not write it. Set it for relays and heaters; leave it empty for covers.\n"
+    "- **`fallback_after_s`.** With a time, `fallback` is written once IN has been invalid that long, also when IN is invalid from the plan start. Shorter dropouts do not switch.\n"
+    "- **`verify_s`.** The entity is read back this many seconds after a write. If it does not show the value (numbers within the entity step, at least 1 %; cover position, slats and brightness within 5 %), the value is written once more; a second mismatch raises the repair issue verify_<plan>_<block>, which clears when the entity follows again.\n"
+    "- **Plan warning.** An OUT_BOOL on `switch.*`, `valve.*` or `siren.*` without `fallback` and `on_stop` gets a warning."
+)
+
 _OUT_RULES_COMMON = "- **Only on change.** The value is compared with what the block wrote last, not with the state the entity reports. A cover that is still moving is therefore not sent the same value again.\n- **Not before the first valid value.** Nothing is written until IN has been valid once, so a restart of Home Assistant does not switch actuators.\n- **Invalid value.** The entity keeps its value (hold); with `fallback` set, that value is written once when IN turns invalid (not before the first valid value).\n- **Unwired IN.** An unwired IN writes nothing.\n- **Event log.** Every write, every refused (blocked) and every failed write is recorded in the event log; the Home Assistant logbook shows the state change as caused by the plan."
 
 _REAL_TYPE_INPUT: dict[str, Any] = {
@@ -522,6 +530,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **`deadband`.** A change smaller than this, compared with the value written last, is not written. The `fallback` value is exempt.\n- **`min_interval_s`.** At least this time lies between two writes. Values that arrive in between replace each other; the newest is written when the time is over (if it differs from the value written last).\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Safety: retry, stop value, read-back", "text": _OUT_SAFETY},
         ],
         "example": [
             {
@@ -582,6 +591,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Safety: retry, stop value, read-back", "text": _OUT_SAFETY},
         ],
         "port_notes": {
             "fallback": "A value written once when IN turns invalid (empty = hold). Not before the first valid value.",

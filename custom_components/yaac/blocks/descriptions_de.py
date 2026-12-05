@@ -27,6 +27,9 @@ COMMON_PORTS: dict[str, str] = {
     "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal",
     "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+    "on_stop": "Wert, der geschrieben wird, wenn der Plan stoppt: deaktiviert, durch einen Fehler ohne letzte funktionierende Version gestoppt, gelöscht, Blatt ausgeschaltet, Home-Assistant-Herunterfahren oder Entladen (leer = der Ausgang behält seinen Zustand). Speichern oder Neustart eines laufenden Plans schreibt ihn nicht. Für Relais und Heizungen setzen, bei Jalousien leer lassen",
+    "fallback_after_s": "Sekunden, die der Eingang ungültig sein muss, bevor `fallback` geschrieben wird (0 = sofort, aber nie vor dem ersten gültigen Wert). Mit einer Zeit wird der Fallback auch geschrieben, wenn der Eingang ab dem Planstart ungültig ist, und kurze Aussetzer schalten nicht",
+    "verify_s": "Sekunden nach einem Schreiben, nach denen die Entität zurückgelesen wird (0 = aus). Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, Jalousieposition und Lichthelligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; weicht sie weiter ab, gibt es einen Ereignislog-Eintrag und ein Reparatur-Issue, die verschwinden, wenn die Entität wieder folgt",
     "step_s": "Rechenschritt in Sekunden (mindestens 0,01), solange sich der Ausgang bewegt "
     "(leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
 }

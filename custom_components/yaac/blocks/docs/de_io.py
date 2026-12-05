@@ -51,6 +51,14 @@ _OUT_START = "Beim Planstart beginnt der Baustein mit dem Wert, den er an der En
 
 _OUT_DEV = "Im Entwicklungsmodus werden nur Entitäten der Form `<Domäne>.yaac_test_*` geschrieben; andere Schreibvorgänge werden abgewiesen und erscheinen im Ereignisprotokoll als write_blocked."
 
+_OUT_SAFETY = (
+    "- **Verlorene Schreibvorgänge.** Ein Schreiben gilt erst als erledigt, wenn es hinausging. Eine nicht verfügbare Entität behält den neuesten Wert vor und bekommt ihn, sobald sie zurück ist; ein abgelehntes Schreiben wird nach 5 s, 10 s, 20 s ... bis alle 5 min wiederholt. Ein neuerer Wert ersetzt den vorgehaltenen. Das Ereignisprotokoll zeigt write_failed und die Wiederholungen.\n"
+    "- **`on_stop`.** Wird geschrieben, wenn der Plan endgültig stoppt: deaktiviert, gelöscht, durch einen Fehler ohne letzte funktionierende Version gestoppt, sein Blatt ausgeschaltet, Home Assistant fährt herunter oder entlädt. Speichern oder Neustart eines laufenden Plans schreibt ihn nicht. Für Relais und Heizungen setzen, für Rollläden leer lassen.\n"
+    "- **`fallback_after_s`.** Mit einer Zeit wird `fallback` geschrieben, sobald IN so lange ungültig ist, auch wenn IN schon ab dem Planstart ungültig ist. Kürzere Aussetzer schalten nicht.\n"
+    "- **`verify_s`.** Die Entität wird so viele Sekunden nach einem Schreiben zurückgelesen. Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, mindestens 1 %; Rollladenposition, Lamellen und Helligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; eine zweite Abweichung erzeugt die Reparaturmeldung verify_<plan>_<block>, die verschwindet, sobald die Entität wieder folgt.\n"
+    "- **Plan-Warnung.** Ein OUT_BOOL auf `switch.*`, `valve.*` oder `siren.*` ohne `fallback` und `on_stop` erzeugt eine Warnung."
+)
+
 _OUT_RULES_COMMON = "- **Nur bei Änderung.** Der Wert wird mit dem zuletzt geschriebenen verglichen, nicht mit dem Zustand, den die Entität meldet. Ein Rollladen, der noch fährt, bekommt denselben Wert daher nicht noch einmal.\n- **Nicht vor dem ersten gültigen Wert.** Es wird nichts geschrieben, bevor IN einmal gültig war; ein Neustart von Home Assistant schaltet also keine Aktoren.\n- **Ungültiger Wert.** Die Entität behält ihren Wert (halten); ist `fallback` gesetzt, wird dieser Wert einmal geschrieben, sobald IN ungültig wird (nicht vor dem ersten gültigen Wert).\n- **Unverbundenes IN.** Ein unverbundenes IN schreibt nichts.\n- **Ereignisprotokoll.** Jeder Schreibvorgang, jeder abgewiesene (blockierte) und jeder fehlgeschlagene wird im Ereignisprotokoll festgehalten; das Logbuch von Home Assistant zeigt die Zustandsänderung als vom Plan verursacht."
 
 _REAL_TYPE_INPUT: dict[str, Any] = {
@@ -531,6 +539,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **`deadband`.** Eine Änderung, die kleiner ist als dieser Wert, wird (verglichen mit dem zuletzt geschriebenen Wert) nicht geschrieben. Der `fallback`-Wert ist ausgenommen.\n- **`min_interval_s`.** Zwischen zwei Schreibvorgängen liegt mindestens diese Zeit. Werte, die dazwischen eintreffen, ersetzen sich gegenseitig; der neueste wird geschrieben, wenn die Zeit um ist (sofern er sich vom zuletzt geschriebenen unterscheidet).\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Sicherheit: Wiederholen, Stoppwert, Rücklesen", "text": _OUT_SAFETY},
         ],
         "example": [
             {
@@ -591,6 +600,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Sicherheit: Wiederholen, Stoppwert, Rücklesen", "text": _OUT_SAFETY},
         ],
         "port_notes": {
             "fallback": "Ein Wert, der einmal geschrieben wird, wenn IN ungültig wird (leer = halten). Nicht vor dem ersten gültigen Wert.",

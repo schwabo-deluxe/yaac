@@ -33,6 +33,9 @@ COMMON_PORTS: dict[str, str] = {
     "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal",
     "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
     "fallback": "Value written when the input turns invalid (empty = hold the last value)",
+    "on_stop": "Value written when the plan stops: disabled, stopped by an error without a last working version, deleted, sheet switched off, Home Assistant shutdown or unload (empty = the output keeps its state). A save or restart of a running plan does not write it. Set it for relays and heaters, leave it empty for covers",
+    "fallback_after_s": "Seconds the input must be invalid before `fallback` is written (0 = at once, but never before the first valid value). With a time the fallback is also written when the input is invalid from the start of the plan, and short dropouts do not switch",
+    "verify_s": "Seconds after a write the entity is read back (0 = off). If it does not show the value (numbers within the step of the entity, cover position and light brightness within 5 %), the value is written once more; if it still differs an event log entry and a repair issue are raised, which go when the entity follows again",
     "step_s": "Calculation step in seconds (at least 0.01) while the output is moving "
     "(empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
 }

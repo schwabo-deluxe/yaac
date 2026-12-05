@@ -9155,7 +9155,10 @@
    "IN": "Input",
    "entity_id": "Home Assistant entity",
    "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
-   "fallback": "Value written when the input turns invalid (empty = hold the last value)"
+   "fallback": "Value written when the input turns invalid (empty = hold the last value)",
+   "on_stop": "Value written when the plan stops: disabled, stopped by an error without a last working version, deleted, sheet switched off, Home Assistant shutdown or unload (empty = the output keeps its state). A save or restart of a running plan does not write it. Set it for relays and heaters, leave it empty for covers",
+   "fallback_after_s": "Seconds the input must be invalid before `fallback` is written (0 = at once, but never before the first valid value). With a time the fallback is also written when the input is invalid from the start of the plan, and short dropouts do not switch",
+   "verify_s": "Seconds after a write the entity is read back (0 = off). If it does not show the value (numbers within the step of the entity, cover position and light brightness within 5 %), the value is written once more; if it still differs an event log entry and a repair issue are raised, which go when the entity follows again"
   },
   "i18n": {
    "de": {
@@ -9165,7 +9168,10 @@
      "IN": "Eingang",
      "entity_id": "Home-Assistant-Entität",
      "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
-     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)"
+     "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+     "on_stop": "Wert, der geschrieben wird, wenn der Plan stoppt: deaktiviert, durch einen Fehler ohne letzte funktionierende Version gestoppt, gelöscht, Blatt ausgeschaltet, Home-Assistant-Herunterfahren oder Entladen (leer = der Ausgang behält seinen Zustand). Speichern oder Neustart eines laufenden Plans schreibt ihn nicht. Für Relais und Heizungen setzen, bei Jalousien leer lassen",
+     "fallback_after_s": "Sekunden, die der Eingang ungültig sein muss, bevor `fallback` geschrieben wird (0 = sofort, aber nie vor dem ersten gültigen Wert). Mit einer Zeit wird der Fallback auch geschrieben, wenn der Eingang ab dem Planstart ungültig ist, und kurze Aussetzer schalten nicht",
+     "verify_s": "Sekunden nach einem Schreiben, nach denen die Entität zurückgelesen wird (0 = aus). Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, Jalousieposition und Lichthelligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; weicht sie weiter ab, gibt es einen Ereignislog-Eintrag und ein Reparatur-Issue, die verschwinden, wenn die Entität wieder folgt"
     }
    }
   },
@@ -9274,6 +9280,9 @@
    "entity_id": "Home Assistant entity",
    "service": "Service used for writing, e.g. `light.turn_on` (empty = by domain)",
    "fallback": "Value written when the input turns invalid (empty = hold the last value)",
+   "on_stop": "Value written when the plan stops: disabled, stopped by an error without a last working version, deleted, sheet switched off, Home Assistant shutdown or unload (empty = the output keeps its state). A save or restart of a running plan does not write it. Set it for relays and heaters, leave it empty for covers",
+   "fallback_after_s": "Seconds the input must be invalid before `fallback` is written (0 = at once, but never before the first valid value). With a time the fallback is also written when the input is invalid from the start of the plan, and short dropouts do not switch",
+   "verify_s": "Seconds after a write the entity is read back (0 = off). If it does not show the value (numbers within the step of the entity, cover position and light brightness within 5 %), the value is written once more; if it still differs an event log entry and a repair issue are raised, which go when the entity follows again",
    "deadband": "Changes smaller than this are not written",
    "min_interval_s": "Minimum time between two writes in seconds",
    "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt with `cover.set_cover_tilt_position`, move = > 0 open, < 0 close, 0 stop"
@@ -9287,6 +9296,9 @@
      "entity_id": "Home-Assistant-Entität",
      "service": "Dienst zum Schreiben, z. B. `light.turn_on` (leer = passend zur Domäne)",
      "fallback": "Wert, der geschrieben wird, wenn der Eingang ungültig wird (leer = letzten Wert halten)",
+     "on_stop": "Wert, der geschrieben wird, wenn der Plan stoppt: deaktiviert, durch einen Fehler ohne letzte funktionierende Version gestoppt, gelöscht, Blatt ausgeschaltet, Home-Assistant-Herunterfahren oder Entladen (leer = der Ausgang behält seinen Zustand). Speichern oder Neustart eines laufenden Plans schreibt ihn nicht. Für Relais und Heizungen setzen, bei Jalousien leer lassen",
+     "fallback_after_s": "Sekunden, die der Eingang ungültig sein muss, bevor `fallback` geschrieben wird (0 = sofort, aber nie vor dem ersten gültigen Wert). Mit einer Zeit wird der Fallback auch geschrieben, wenn der Eingang ab dem Planstart ungültig ist, und kurze Aussetzer schalten nicht",
+     "verify_s": "Sekunden nach einem Schreiben, nach denen die Entität zurückgelesen wird (0 = aus). Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, Jalousieposition und Lichthelligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; weicht sie weiter ab, gibt es einen Ereignislog-Eintrag und ein Reparatur-Issue, die verschwinden, wenn die Entität wieder folgt",
      "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
      "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
      "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = Lamellenneigung mit `cover.set_cover_tilt_position`, move = > 0 auf, < 0 zu, 0 stopp"
