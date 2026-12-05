@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Time fields in the properties dialog (parameters and constants at inputs whose unit is s, min, h, d) accept durations such as `15m`, `6.5h`, `6,5h`, `1d`, `1h30m`, `2w` and convert them on commit into the unit of the field (`18h` in a field in d becomes 0.75). Plain numbers work as before; invalid text is still "Not a number". Logic in `frontend/src/model/duration.ts`, tests in `frontend/test/duration.test.ts`.
+
 ### Changed
 - Standard room setpoint ramp is 0.1 K/min (6 K/h: `UP` 0.1, `T_UP` 60, `DOWN` 0.1, `T_DOWN` 60, `step_s` 60). The example `sollwert_aussentemperatur.json` uses it; its note no longer says 0.5 K per hour.
 

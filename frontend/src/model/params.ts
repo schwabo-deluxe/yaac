@@ -1,5 +1,6 @@
 /** Generic parameter editing from catalog metadata: fields, parsing, constants, commands. Pure, no DOM. */
 
+import { parseDuration } from "./duration";
 import { t } from "../i18n";
 import { parseData } from "./data-text";
 import type { Command, PlanModel } from "./plan-model";
@@ -131,7 +132,7 @@ export function parseField(f: ParamField, raw: string | boolean): Parsed {
     if (f.kind === "optional" && f.type === "BOOL") value = s === "true" || s === "1";
     else {
       if (!s && f.kind === "number") return { ok: true, value: undefined };
-      const n = parseNumber(s);
+      const n = parseNumber(s) ?? parseDuration(s, f.meta.unit);
       if (n === null) return { ok: false, error: t("Not a number") };
       if (f.meta.min !== undefined && n < f.meta.min) return { ok: false, error: t("At least {n}", { n: f.meta.min }) };
       if (f.meta.max !== undefined && n > f.meta.max) return { ok: false, error: t("At most {n}", { n: f.meta.max }) };

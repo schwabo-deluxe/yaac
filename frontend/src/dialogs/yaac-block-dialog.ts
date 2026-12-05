@@ -5,6 +5,7 @@ import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
+import { parseDuration } from "../model/duration";
 import { fieldApplies, formatValue, paramFields, parseField, parseNumber, type ParamField } from "../model/params";
 import { portLabel } from "../model/geometry";
 import { dataText, loadYaml, parseData } from "../model/data-text";
@@ -371,6 +372,17 @@ export class YaacBlockDialog extends YaacDialogBase {
     if (isLearnCurve(this.entry.type, key)) this.touchedCurves = new Set([...this.touchedCurves, key]);
   }
 
+  /** On commit, a duration like "15m" in a time-unit number field becomes the number in the field's unit. */
+  private commitDuration(f: ParamField, e: Event): void {
+    if (f.kind !== "number" && f.kind !== "optional") return;
+    const input = e.target as HTMLInputElement;
+    if (parseNumber(input.value) !== null) return;
+    const n = parseDuration(input.value, f.meta.unit);
+    if (n === null) return;
+    input.value = formatValue(n);
+    this.set(f.key, input.value);
+  }
+
   private renderInput(f: ParamField, error: string | undefined) {
     const v = this.rawOf(f);
     const disabled = f.input && this.wiredNow().has(f.key);
@@ -428,7 +440,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       return html`<textarea rows=${Math.min(10, Math.max(2, String(v).split("\n").length + 1))} spellcheck="false" class=${error ? "bad" : ""} .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder}
         ?disabled=${disabled} @input=${text}></textarea>`;
     return html`<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" type="text" class=${error ? "bad" : ""} inputmode=${f.kind === "text" ? "text" : "decimal"}
-      .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} />`;
+      .value=${String(v)} placeholder=${disabled ? t("wired") : placeholder} ?disabled=${disabled} @input=${text} @change=${(e: Event) => this.commitDuration(f, e)} />`;
   }
 
   /** The type parameters as they are edited now: only params this block still has. */
@@ -879,7 +891,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         ? html`<input id=${id} type="checkbox" .checked=${!!v} @change=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).checked)} />`
         : html`<input id=${id} type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${error ? "bad" : ""}
             .value=${String(v)} placeholder=${f.default === null ? t("auto") : formatValue(f.default)}
-            @input=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).value)} />`;
+            @input=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).value)} @change=${(ev: Event) => this.commitDuration(f, ev)} />`;
     const title = dev === "set" ? t("Changed here") : dev === "preset" ? t("Changed by the preset") : t("Default");
     return html`<div class="cfg-field ${dev ?? ""}" title=${title}>
       <label for=${id}>${f.key}${unit}</label>
