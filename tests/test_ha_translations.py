@@ -74,6 +74,10 @@ def test_issues_selector_and_options_have_texts() -> None:
     assert set(strings["issues"]) == {
         "plan_error",
         "plan_fallback",
+        "ref_disabled",
+        "ref_stopped",
+        "ref_error",
+        "ref_no_publisher",
         "ask",
         "ask_titled",
         "shelly_stopped",
@@ -86,6 +90,14 @@ def test_issues_selector_and_options_have_texts() -> None:
         found = set(re.findall(r"\{(\w+)\}", text["title"] + text["description"]))
         assert found == ({"role", "channels"} if key == "shelly_actuator" else {"role"})
     assert 'f"plan_{state.status}"' in code["issues"]
+    assert 'f"ref_{problem.reason}"' in code["issues"]
+    for key in ("ref_disabled", "ref_stopped", "ref_error", "ref_no_publisher"):
+        text = strings["issues"][key]
+        assert set(re.findall(r"\{(\w+)\}", text["title"] + text["description"])) == {
+            "name",
+            "plans",
+            "publisher",
+        } - ({"publisher"} if key == "ref_no_publisher" else set()), key
     assert 'ASK_ISSUE_KEYS = ("ask", "ask_titled")' in code["ha_io"]
     for key in ("ask", "ask_titled"):  # questions of ASK blocks: fixable, the flow asks
         issue = strings["issues"][key]

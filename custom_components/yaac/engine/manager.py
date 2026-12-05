@@ -56,6 +56,7 @@ from .io import (
     write_service,
     written_attribute,
 )
+from .ref_deps import PlanRefs, RefProblem, ref_problems
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest, forecast_request, next_refresh
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
@@ -292,6 +293,8 @@ class Manager:
         #: plan id -> data of the last version that ran GOOD_AFTER without an error (persisted)
         self.last_good: dict[str, dict[str, Any]] = {}
         self.started = False
+        #: while start() runs the plans one after another (a publisher may not run yet)
+        self.starting = False
         # page references: last published value per name, delivery queue of (name, value)
         self.ref_values: dict[str, Value] = {}
         self._ref_queue: deque[tuple[str, Value]] = deque()
@@ -329,8 +332,12 @@ class Manager:
     # -- lifecycle ----------------------------------------------------------
     def start(self) -> None:
         self.started = True
-        for state in self.plans.values():
-            self._start_plan(state)
+        self.starting = True
+        try:
+            for state in self.plans.values():
+                self._start_plan(state)
+        finally:
+            self.starting = False
 
     def stop(self) -> None:
         self.started = False
@@ -432,6 +439,9 @@ class Manager:
         rt.trigger = "start"
         rt.start()
         self._started_gates(state, set(rt.blocks))
+        published = {str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)}
+        if published and not self.starting:  # receivers that warned of a missing publisher
+            self._refresh_ref_warnings(published)
 
     def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
         """What a block needs from outside when its plan (or its sheet) starts: output gate,
@@ -573,6 +583,24 @@ class Manager:
         for name in names:
             if name not in live and self.ref_values.get(name) is not None:
                 self._publish(name, None)
+        self._refresh_ref_warnings(set(names))
+
+    def _refresh_ref_warnings(self, names: set[str]) -> None:
+        """Running plans that receive one of ``names`` get their warnings again (a publisher
+        that stopped, or came back, shows up without a restart of the receivers)."""
+        for state in self.plans.values():
+            flat = state.flat
+            if state.runtime is None or flat is None:
+                continue
+            if not any(
+                isinstance(b, RefIn) and str(b.p.get("name", "")) in names
+                for b in state.runtime.blocks.values()
+            ):
+                continue
+            warnings = self._warnings(flat.flat)
+            if warnings != state.warnings:
+                state.warnings = warnings
+                self._changed(state)
 
     def _fail(self, state: PlanState, err: Exception) -> None:
         """Stop a failing plan; the last working version runs instead until an edit runs."""
@@ -863,6 +891,43 @@ class Manager:
                     }
                 )
         return out
+
+    def ref_problems(self) -> list[RefProblem]:
+        """References that enabled plans read and no running plan publishes (nothing while the
+        plans start one after another or are stopped)."""
+        if not self.started or self.starting:
+            return []
+        infos: list[PlanRefs] = []
+        for state in self.plans.values():
+            plan = state.flat.flat if state.flat is not None else state.plan
+            if plan is None:
+                continue
+            reads: set[str] = set()
+            reads_ch: set[str] = set()
+            pubs: set[str] = set()
+            pubs_ch: set[str] = set()
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                name = str(spec.params.get("name", "")).strip()
+                if cls is None or not name or not issubclass(cls, RefIn | RefOut):
+                    continue
+                if issubclass(cls, RefOut):
+                    (pubs_ch if cls.channel else pubs).add(name)
+                else:
+                    (reads_ch if is_channel(cls) else reads).add(name)
+            infos.append(
+                PlanRefs(
+                    state.id,
+                    str(state.data.get("name") or state.id),
+                    bool(state.data.get("enabled", False)),
+                    state.status,
+                    frozenset(reads),
+                    frozenset(reads_ch),
+                    frozenset(pubs),
+                    frozenset(pubs_ch),
+                )
+            )
+        return ref_problems(infos)
 
     def _check_refs(self, plan: Plan) -> None:
         """Names must be set; a REF_OUT name is unique across all plans, except TEXT/DATA
@@ -1450,7 +1515,17 @@ class Manager:
                 warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
             if entity and not self._allowed(entity):
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")
-        ref_outs = {r["name"] for r in self.refs() if r["dir"] == "out"}
+        refs = self.refs()
+        ref_outs = {r["name"] for r in refs if r["dir"] == "out"}
+        #: plans that publish a name but do not run (disabled, stopped, failed)
+        idle: dict[str, str] = {}
+        for r in refs:
+            state = self.plans.get(r["plan_id"])
+            if r["dir"] == "out" and (state is None or state.runtime is None):
+                idle.setdefault(r["name"], r["plan_id"])
+        for r in refs:
+            if r["dir"] == "out" and self.plans[r["plan_id"]].runtime is not None:
+                idle.pop(r["name"], None)
         for spec in plan.blocks:
             cls = get_block_class(spec.type)
             name = str(spec.params.get("name", ""))
@@ -1462,6 +1537,12 @@ class Manager:
                 and name not in ref_outs
             ):
                 warnings.append(f"{spec.id}: no REF_OUT named {name!r}")
+            elif (
+                cls is not None and issubclass(cls, RefIn) and not is_channel(cls) and name in idle
+            ):
+                warnings.append(
+                    f"{spec.id}: REF_OUT {name!r} is in plan {idle[name]!r}, which is not running"
+                )
         return warnings
 
     # -- API ----------------------------------------------------------------

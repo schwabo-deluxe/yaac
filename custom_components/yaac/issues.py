@@ -1,5 +1,6 @@
-"""Repair issues: plans that stopped with an error or run their last working version, and the
-questions of ASK blocks with the repair channel (their fix flow is in ``repairs.py``)."""
+"""Repair issues: plans that stopped with an error or run their last working version, plans
+that read a reference no running plan publishes, and the questions of ASK blocks with the repair
+channel (their fix flow is in ``repairs.py``)."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 from .const import DOMAIN
 from .data import YaacData
 from .engine import ask
+from .engine.ref_deps import RefProblem
 from .ha_io import create_ask_issue
 
 _SEVERITY = {"error": ir.IssueSeverity.ERROR, "fallback": ir.IssueSeverity.WARNING}
@@ -16,6 +18,42 @@ _SEVERITY = {"error": ir.IssueSeverity.ERROR, "fallback": ir.IssueSeverity.WARNI
 
 def issue_id(plan_id: str) -> str:
     return f"plan_{plan_id}"
+
+
+def ref_issue_id(name: str) -> str:
+    return f"ref_{name}"
+
+
+def _names(pairs: tuple[tuple[str, str], ...]) -> str:
+    return ", ".join(name for _id, name in pairs) or "-"
+
+
+@callback
+def async_sync_ref_issues(hass: HomeAssistant, data: YaacData) -> None:
+    """One issue per reference that enabled plans read and no running plan publishes (its
+    publisher is disabled, stopped or failed, or there is none); it goes when it runs again.
+    Not while the plans start (a publisher may come later in the order)."""
+    manager = data.manager
+    if not manager.started or manager.starting:
+        return
+    problems: dict[str, RefProblem] = {p.name: p for p in manager.ref_problems()}
+    for name, problem in problems.items():
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            ref_issue_id(name),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=f"ref_{problem.reason}",
+            translation_placeholders={
+                "name": name,
+                "plans": _names(problem.readers),
+                "publisher": _names(problem.publishers),
+            },
+        )
+    for name in data.ref_issues - set(problems):
+        ir.async_delete_issue(hass, DOMAIN, ref_issue_id(name))
+    data.ref_issues = set(problems)
 
 
 @callback
@@ -44,6 +82,7 @@ def async_sync_issues(hass: HomeAssistant, data: YaacData) -> None:
     for plan_id in data.issues - wanted:
         ir.async_delete_issue(hass, DOMAIN, issue_id(plan_id))
     data.issues = wanted
+    async_sync_ref_issues(hass, data)
     async_sync_questions(hass, data)
 
 
@@ -71,3 +110,6 @@ def async_clear_issues(hass: HomeAssistant, data: YaacData) -> None:
     for plan_id in data.issues:
         ir.async_delete_issue(hass, DOMAIN, issue_id(plan_id))
     data.issues = set()
+    for name in data.ref_issues:
+        ir.async_delete_issue(hass, DOMAIN, ref_issue_id(name))
+    data.ref_issues = set()

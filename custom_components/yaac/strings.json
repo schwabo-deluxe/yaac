@@ -305,6 +305,22 @@
       "title": "YAAC plan {plan} runs its last working version",
       "description": "Version {rev} of the plan **{plan}** failed: {error}\n\nVersion {fallback_rev} keeps running in its place. Open the plan in the YAAC panel and fix it. This message disappears when the current version runs, or the plan is disabled or deleted."
     },
+    "ref_disabled": {
+      "title": "YAAC reference {name} has no running publisher",
+      "description": "The plans **{plans}** read the reference **{name}**, but the plan that publishes it (**{publisher}**) is disabled. They get no value from it, so blocks that depend on it stay invalid.\n\nEnable the plan **{publisher}**, or take the reference out of the plans that read it. This message disappears when the publisher runs again."
+    },
+    "ref_stopped": {
+      "title": "YAAC reference {name} has no running publisher",
+      "description": "The plans **{plans}** read the reference **{name}**, but the plan that publishes it (**{publisher}**) is not running. They get no value from it, so blocks that depend on it stay invalid.\n\nThis message disappears when the publisher runs again."
+    },
+    "ref_error": {
+      "title": "YAAC reference {name} has no running publisher",
+      "description": "The plans **{plans}** read the reference **{name}**, but the plan that publishes it (**{publisher}**) stopped with an error. They get no value from it, so blocks that depend on it stay invalid.\n\nFix or disable the plan **{publisher}**. This message disappears when the publisher runs again."
+    },
+    "ref_no_publisher": {
+      "title": "YAAC reference {name} has no publisher",
+      "description": "The plans **{plans}** read the reference **{name}**, but no plan publishes it (no REF_OUT block of that name). They get no value from it, so blocks that depend on it stay invalid.\n\nAdd a publisher or take the reference out of the plans that read it. This message disappears when a publisher runs."
+    },
     "ask": {
       "title": "YAAC question",
       "fix_flow": {

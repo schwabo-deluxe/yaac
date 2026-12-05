@@ -13,9 +13,13 @@ R = PortType.REAL
 
 @register("SEL", "select", "SEL")
 class Sel(Block):
-    """OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0)."""
+    """OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0).
+
+    Only K and the selected input must be valid: an invalid input that is not selected does
+    not invalidate OUT (a fallback value stays usable while another branch has no value)."""
 
     pure = True
+    handles_invalid = True
 
     inputs = {"K": R, **{f"IN{i}": R for i in range(8)}}
     outputs = {"OUT": R}
@@ -23,7 +27,9 @@ class Sel(Block):
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         n = len(inp) - 1
-        k = cast(float, inp["K"])
+        k = cast(float | None, inp["K"])
+        if k is None:
+            return {"OUT": None}
         i = 0 if math.isnan(k) else min(max(int(round(k)), 0), n - 1)
         return {"OUT": inp[f"IN{i}"]}
 

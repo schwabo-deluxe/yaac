@@ -342,6 +342,8 @@ For installations looked after by a maintenance provider: the integration option
 
 A plan that stopped with an error shows up under Settings → System → Repairs (severity error), a plan that runs its last working version instead of the saved one as a warning. The message disappears when the current version runs again, or the plan is disabled or deleted.
 
+A plan that reads a reference (`REF_IN_*`, e.g. the outdoor-temperature correction of the room plans) whose publishing plan (`REF_OUT_*`) is disabled, stopped or failed, or that nobody publishes, gets a warning under Repairs as well: "Living room, Kitchen read the reference sollwert_korrektur_at_sued, but the plan that publishes it (Setpoint correction from outdoor temperature) is disabled". It appears when a plan is enabled, disabled, saved, started or fails, and goes when the publisher runs again or the readers are disabled or deleted (a value reference nobody publishes counts, a text/data channel without any sender does not: such messages may be pushed by hand). The same names show up as warnings at the reading plan. The `REF_IN_REAL` parameter `default` keeps a sum valid while the publisher is away.
+
 ## Usage (short)
 
 | Action | How |

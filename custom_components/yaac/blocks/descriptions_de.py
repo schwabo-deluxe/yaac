@@ -1661,7 +1661,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "SEL": {
         "title": "Auswahl",
         "text": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen "
-        "Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+        "Eingänge begrenzt. Nur K und der gewählte Eingang müssen gültig sein: ein ungültiger, "
+        "nicht gewählter Eingang macht OUT nicht ungültig. Mit + weitere Eingänge hinzufügen.",
         "ports": {
             "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
             **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},

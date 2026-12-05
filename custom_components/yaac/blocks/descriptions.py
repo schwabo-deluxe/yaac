@@ -1616,7 +1616,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "SEL": {
         "title": "Selector",
         "text": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing "
-        "inputs. Add more inputs with +.",
+        "inputs. Only K and the selected input must be valid: an invalid input that is not "
+        "selected does not invalidate OUT. Add more inputs with +.",
         "ports": {
             "K": "Index of the selected input (0 = IN0); connect a binary value via B→R",
             **{f"IN{i}": f"Value at K = {i}" for i in range(8)},

@@ -305,6 +305,22 @@
       "title": "YAAC-Plan {plan} läuft mit der letzten lauffähigen Version",
       "description": "Version {rev} des Plans **{plan}** ist fehlgeschlagen: {error}\n\nStattdessen läuft Version {fallback_rev} weiter. Öffne den Plan im YAAC-Panel und korrigiere ihn. Diese Meldung verschwindet, sobald die aktuelle Version läuft oder der Plan deaktiviert oder gelöscht wird."
     },
+    "ref_disabled": {
+      "title": "YAAC-Verweis {name} hat keinen laufenden Absender",
+      "description": "Die Pläne **{plans}** lesen den Verweis **{name}**, aber der Plan, der ihn veröffentlicht (**{publisher}**), ist deaktiviert. Sie bekommen keinen Wert, Blöcke, die davon abhängen, bleiben ungültig.\n\nAktiviere den Plan **{publisher}** oder nimm den Verweis aus den lesenden Plänen. Diese Meldung verschwindet, sobald der Absender wieder läuft."
+    },
+    "ref_stopped": {
+      "title": "YAAC-Verweis {name} hat keinen laufenden Absender",
+      "description": "Die Pläne **{plans}** lesen den Verweis **{name}**, aber der Plan, der ihn veröffentlicht (**{publisher}**), läuft nicht. Sie bekommen keinen Wert, Blöcke, die davon abhängen, bleiben ungültig.\n\nDiese Meldung verschwindet, sobald der Absender wieder läuft."
+    },
+    "ref_error": {
+      "title": "YAAC-Verweis {name} hat keinen laufenden Absender",
+      "description": "Die Pläne **{plans}** lesen den Verweis **{name}**, aber der Plan, der ihn veröffentlicht (**{publisher}**), ist mit einem Fehler gestoppt. Sie bekommen keinen Wert, Blöcke, die davon abhängen, bleiben ungültig.\n\nBehebe den Fehler im Plan **{publisher}** oder deaktiviere ihn. Diese Meldung verschwindet, sobald der Absender wieder läuft."
+    },
+    "ref_no_publisher": {
+      "title": "YAAC-Verweis {name} hat keinen Absender",
+      "description": "Die Pläne **{plans}** lesen den Verweis **{name}**, aber kein Plan veröffentlicht ihn (kein REF_OUT-Block dieses Namens). Sie bekommen keinen Wert, Blöcke, die davon abhängen, bleiben ungültig.\n\nLege einen Absender an oder nimm den Verweis aus den lesenden Plänen. Diese Meldung verschwindet, sobald ein Absender läuft."
+    },
     "ask": {
       "title": "YAAC-Frage",
       "fix_flow": {

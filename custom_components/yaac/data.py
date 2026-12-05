@@ -38,6 +38,8 @@ class YaacData:
     unsub_start: Callable[[], None] | None = None
     #: plan ids with an open repair issue
     issues: set[str] = field(default_factory=set)
+    #: reference names with an open "no running publisher" repair issue
+    ref_issues: set[str] = field(default_factory=set)
     #: remote status reporter (maintenance option)
     remote: RemoteStatus | None = None
     #: automatic plan backup on a new pending update (maintenance option)
