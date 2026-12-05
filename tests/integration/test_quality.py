@@ -285,6 +285,7 @@ async def test_write_without_service_and_failing_call(
 
 async def test_forecast_failures(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
     io = HassIO(hass)
+    hass.states.async_set("weather.w", "sunny")
     got: list[Any] = []
 
     async def broken(call: Any) -> dict[str, Any]:

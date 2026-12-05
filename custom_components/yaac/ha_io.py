@@ -425,6 +425,11 @@ class HassIO:
     ) -> tuple[list[float | None], list[float]]:
         key = req.field
         if is_weather(req.entity_id):
+            wstate = self.hass.states.get(req.entity_id)
+            if wstate is None or wstate.state in ("unavailable", "unknown"):
+                # integration not loaded yet: a service call would log an HA error
+                _LOGGER.debug("yaac: %s not available, no forecast fetched", req.entity_id)
+                return forecast_values([], req, now, key, _timestamp, solar=True)
             resp = await self.hass.services.async_call(
                 "weather",
                 "get_forecasts",

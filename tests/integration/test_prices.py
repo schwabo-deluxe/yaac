@@ -124,3 +124,26 @@ async def test_compute_failure_logged_once_until_success(
         await hass.async_block_till_done()
     assert got == [None, None, 1, None]
     assert caplog.text.count("computation of p/b failed") == 2
+
+
+async def test_forecast_missing_weather_entity_no_service_call(hass: HomeAssistant) -> None:
+    from custom_components.yaac.engine.series import SeriesRequest
+
+    calls: list[ServiceCall] = []
+
+    async def _handler(call: ServiceCall) -> dict[str, Any]:
+        calls.append(call)
+        return {}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", _handler, supports_response=SupportsResponse.ONLY
+    )
+    got: list[Any] = []
+    req = SeriesRequest("weather.nope", "temperature", "", 0, 3, "")
+    HassIO(hass).fetch_hourly(req, lambda *a: got.append(a))
+    await hass.async_block_till_done()
+    assert calls == [] and got and got[0][0] is None
+    hass.states.async_set("weather.nope", "unavailable")
+    HassIO(hass).fetch_hourly(req, lambda *a: got.append(a))
+    await hass.async_block_till_done()
+    assert calls == [] and got[1][0] is None

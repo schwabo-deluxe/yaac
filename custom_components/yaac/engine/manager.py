@@ -726,6 +726,8 @@ class Manager:
         request = forecast_request(p)
         interval = max(float(p["refresh_min"] or 60), 1.0) * 60
         timer: list[Any] = [None]
+        retry: list[Any] = [None]  # pending retry timer after a failed fetch
+        backoff = [60.0]
         active = [True]
 
         max_age = float(p.get("max_age_min") or 0) * 60
@@ -756,10 +758,32 @@ class Manager:
                 rt.set_input(bid, None if values is None else (values, offsets, past))
             except EngineError as err:
                 self._fail(state, err)
+                return
+            if retry[0] is not None:
+                retry[0].cancel()
+                retry[0] = None
+            if values is not None:
+                backoff[0] = 60.0
+                return
+            # failed (e.g. the weather integration has not loaded yet): retry sooner than the
+            # next regular refresh, 60 s doubling up to 15 min
+            now = self.clock.now()
+            delay = backoff[0]
+            backoff[0] = min(backoff[0] * 2, 900.0)
+            if now + delay < next_refresh(now, interval):
+                retry[0] = self.clock.call_later(delay, fetch_retry)
+
+        def fetch_retry() -> None:
+            retry[0] = None
+            if active[0]:
+                self.io.fetch_hourly(request, done)
 
         def fetch() -> None:
             if not active[0]:
                 return
+            if retry[0] is not None:
+                retry[0].cancel()
+                retry[0] = None
             now = self.clock.now()
             timer[0] = self.clock.call_later(next_refresh(now, interval) - now, fetch)
             self.io.fetch_hourly(request, done)
@@ -770,6 +794,9 @@ class Manager:
             active[0] = False
             if timer[0] is not None:
                 timer[0].cancel()
+            if retry[0] is not None:
+                retry[0].cancel()
+                retry[0] = None
 
         return cancel
 

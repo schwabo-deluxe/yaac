@@ -502,6 +502,7 @@ async def test_forecast_weather_solar_correction(hass: HomeAssistant) -> None:
     async def get_forecasts(call: Any) -> dict[str, Any]:
         return {"weather.dwd": {"forecast": fc}}
 
+    hass.states.async_set("weather.dwd", "sunny")
     hass.services.async_register(
         "weather", "get_forecasts", get_forecasts, supports_response=SupportsResponse.ONLY
     )

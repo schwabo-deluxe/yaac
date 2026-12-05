@@ -288,6 +288,7 @@ def test_forecast_refresh_on_the_clock_grid() -> None:
     """After the first fetch at the start, fetches follow the clock: 15 min -> :00, :15, ..."""
     clock, io = FakeClock(10 * HOUR + 7 * 60), ForecastIO()  # start 10:07
     mgr = Manager(clock, io)
+    io.reply = [1.0, 2.0]
     mgr.load([forecast_plan(hours_back=0, hours_ahead=1, refresh_min=15)])
     mgr.start()
     clock.advance(0)
@@ -402,3 +403,51 @@ def test_forecast_series_keeps_gaps_and_n_counts_known_hours() -> None:
     out = b.execute({}, 0.0)
     assert out["SERIES"] == {"t0": 10 * HOUR, "step": 3600, "v": [None, 2.0, None, 4.0]}
     assert out["OUT"] == 3.0 and out["N"] == 2.0
+
+
+def test_forecast_retries_failed_fetch_with_backoff() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    io.reply = None
+    mgr.load([forecast_plan(hours_back=0, hours_ahead=1, refresh_min=60)])
+    mgr.start()
+    clock.advance(0)
+    assert len(io.requests) == 1
+    clock.advance(59)
+    assert len(io.requests) == 1
+    clock.advance(1)  # retry at 60 s
+    assert len(io.requests) == 2
+    clock.advance(119)
+    assert len(io.requests) == 2
+    clock.advance(1)  # doubled: 120 s later
+    assert len(io.requests) == 3
+    io.reply = [10.0, 20.0]
+    clock.advance(240)  # 240 s later: success
+    assert len(io.requests) == 4
+    clock.advance(1800)  # no further retry
+    assert len(io.requests) == 4
+    clock.advance(1800)  # regular refresh at 1 h continues
+    assert len(io.requests) == 5
+    io.reply = None
+    clock.advance(7200 - 4020)  # regular refresh at 2 h fails
+    n = len(io.requests)
+    clock.advance(60)  # back-off was reset to 60 s
+    assert len(io.requests) == n + 1
+    mgr.stop()
+    clock.advance(7200)
+    assert len(io.requests) == n + 1
+
+
+def test_forecast_no_retry_after_cancel_and_not_past_regular_refresh() -> None:
+    clock, io = FakeClock(), ForecastIO()
+    mgr = Manager(clock, io)
+    mgr.load([forecast_plan(hours_back=0, hours_ahead=1, refresh_min=2)])
+    mgr.start()
+    clock.advance(0)
+    clock.advance(60)  # retry 1 at 60 s
+    assert len(io.requests) == 2
+    clock.advance(60)  # regular refresh at 120 s; the 120 s retry would not be earlier
+    assert len(io.requests) == 3
+    mgr.stop()
+    clock.advance(3600)
+    assert len(io.requests) == 3
