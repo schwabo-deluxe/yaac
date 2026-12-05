@@ -303,6 +303,7 @@ class SimSession:
                     deadband=float(p.get("deadband", 0) or 0),
                     min_interval=float(p.get("min_interval_s", 0) or 0),
                     fallback=p.get("fallback"),
+                    fallback_after=float(p.get("fallback_after_s", 0) or 0),
                 )
             elif isinstance(block, Ask):
                 block.asker = self._asker(spec.id, self.result.writes.setdefault(spec.id, []))
@@ -547,6 +548,7 @@ class SimSession:
                 deadband=float(p.get("deadband", 0) or 0),
                 min_interval=float(p.get("min_interval_s", 0) or 0),
                 fallback=p.get("fallback"),
+                fallback_after=float(p.get("fallback_after_s", 0) or 0),
             )
         ngate = self._net.get(bid)
         if ngate is not None:

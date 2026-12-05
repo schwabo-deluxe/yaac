@@ -416,7 +416,14 @@ class _Out(Block):
 
     handles_invalid = True
     is_output = True
-    params: ClassVar[dict[str, Any]] = {"entity_id": "", "service": "", "fallback": None}
+    params: ClassVar[dict[str, Any]] = {
+        "entity_id": "",
+        "service": "",
+        "fallback": None,
+        "on_stop": None,
+        "fallback_after_s": 0.0,
+        "verify_s": 0.0,
+    }
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {}

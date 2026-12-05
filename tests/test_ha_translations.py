@@ -79,11 +79,21 @@ def test_issues_selector_and_options_have_texts() -> None:
         "ref_stopped",
         "ref_error",
         "ref_no_publisher",
+        "verify_failed",
         "ask",
         "ask_titled",
         "shelly_stopped",
         "shelly_outdated",
         "shelly_actuator",
+    }
+    assert 'VERIFY_KEY = "verify_failed"' in code["issues"]
+    text = strings["issues"]["verify_failed"]
+    assert set(re.findall(r"\{(\w+)\}", text["title"] + text["description"])) == {
+        "plan",
+        "block",
+        "entity",
+        "wanted",
+        "shown",
     }
     for key in ("shelly_stopped", "shelly_outdated", "shelly_actuator"):
         assert f'ISSUE_{key.split("_")[1].upper()} = "{key}"' in code["shelly_provision"]

@@ -26,6 +26,7 @@ from .engine.io import (
     cover_move_action,
     entity_value,
     parse_state,
+    written_check,
 )
 from .engine.series import (
     HOUR,
@@ -94,6 +95,29 @@ class HassIO:
             return None
         when = getattr(state, "last_reported", None) or state.last_updated
         return max(0.0, (dt_util.utcnow() - when).total_seconds())
+
+    def available(self, entity_id: str) -> bool:
+        """False while the entity does not exist or is unavailable: Home Assistant skips such an
+        entity in a service call without an error, so a write would be lost."""
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state != "unavailable"
+
+    def verify(
+        self, entity_id: str, service: str, port_type: PortType, value: Value
+    ) -> tuple[str, str]:
+        """Does the entity show ``value`` (as written with ``service``)? ``(result, what it
+        shows)``, see ``engine.io.written_check``."""
+        state = self.hass.states.get(entity_id)
+        attributes = dict(state.attributes) if state else {}
+        return written_check(
+            entity_id,
+            service,
+            port_type,
+            value,
+            state.state if state else None,
+            attributes,
+            value_limits(entity_id, attributes),
+        )
 
     def write(
         self,

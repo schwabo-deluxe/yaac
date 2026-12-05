@@ -225,29 +225,153 @@ def data_call_error(service: str, value: Value) -> str | None:
     return None
 
 
+#: first retry delay of a write that failed or found its target unavailable (s); it doubles up to
+#: ``RETRY_MAX`` (the newest value is sent, never a burst)
+RETRY_FIRST = 5.0
+RETRY_MAX = 300.0
+#: how often a check waits for a cover that is still moving
+VERIFY_WAITS = 6
+#: results of a write check (``Verifier``): the entity shows the value, it does not, the entity
+#: is still on its way, or nothing can be checked
+VERIFY_OK = "ok"
+VERIFY_MISMATCH = "mismatch"
+VERIFY_WAIT = "wait"
+VERIFY_SKIP = "skip"
+#: ``(result, what the entity shows)``
+Verifier = Callable[[Value], tuple[str, str]]
+Limits = tuple[float | None, float | None]
+
+
+def _clamp(value: float, limits: Limits) -> float:
+    lo, hi = limits
+    if lo is not None and value < lo:
+        return lo
+    if hi is not None and value > hi:
+        return hi
+    return value
+
+
+def _num(raw: Any) -> float | None:
+    try:
+        return None if raw is None else float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _within(actual: float, want: float, tol: float) -> str:
+    return VERIFY_OK if abs(actual - want) <= tol + 1e-9 else VERIFY_MISMATCH
+
+
+def written_check(
+    entity_id: str,
+    service: str,
+    port_type: PortType,
+    value: Value,
+    state: str | None,
+    attributes: dict[str, Any],
+    limits: Limits = (None, None),
+) -> tuple[str, str]:
+    """Does the entity show what an OUT block wrote? ``(result, what it shows)``.
+
+    Numbers match within a tolerance (the step of the entity, at least 1 % of the value: a
+    thermostat rounds to 0.5 K), cover position, slats and light brightness within 5 %.
+    A cover that is still moving is ``wait``; writes that cannot be read back (move, data,
+    free actions) are ``skip``. ``unavailable`` or a missing entity is a ``mismatch``."""
+    if port_type not in (PortType.REAL, PortType.BOOL) or value is None:
+        return VERIFY_SKIP, ""
+    if state is None or state == "unavailable":
+        return VERIFY_MISMATCH, "unavailable"
+    domain = entity_id.partition(".")[0]
+    if domain == "cover":
+        return _cover_check(service, port_type, value, state, attributes)
+    if service:
+        return VERIFY_SKIP, state
+    if port_type is PortType.REAL:
+        num = float(value)
+        if domain == "light":
+            actual = light_percent(state, attributes)
+            if actual is None:
+                return VERIFY_MISMATCH, state
+            return _within(actual, _clamp(num, (0.0, 100.0)), 5.0), f"{actual:g} %"
+        if domain == "climate" or domain in SET_VALUE_DOMAINS:
+            climate = domain == "climate"
+            actual = _num(attributes.get("temperature")) if climate else _num(state)
+            if actual is None:
+                return VERIFY_MISMATCH, state
+            step = _num(attributes.get("target_temp_step" if climate else "step"))
+            want = _clamp(num, limits)
+            tol = max(step or (0.5 if climate else 0.0), abs(want) * 0.01, 0.01)
+            return _within(actual, want, tol), f"{actual:g}"
+        return VERIFY_SKIP, state
+    if domain in ON_OFF_DOMAINS:
+        shown = parse_state(state, PortType.BOOL)
+        if shown is None:
+            return VERIFY_MISMATCH, state
+        return (VERIFY_OK if shown == bool(value) else VERIFY_MISMATCH), state
+    return VERIFY_SKIP, state
+
+
+def _cover_check(
+    service: str, port_type: PortType, value: Value, state: str, attributes: dict[str, Any]
+) -> tuple[str, str]:
+    if service == COVER_MOVE or (service and service not in COVER_SERVICES):
+        return VERIFY_SKIP, state
+    moving = state in ("opening", "closing")
+    if port_type is PortType.BOOL:
+        if state not in COVER_STATES:
+            return VERIFY_MISMATCH, state
+        want_open = bool(value)
+        if moving and (state == "opening") != want_open:
+            return VERIFY_WAIT, state  # still on its way the other direction
+        ok = (state != "closed") == want_open
+        return (VERIFY_OK if ok else VERIFY_MISMATCH), state
+    attribute = COVER_SERVICES.get(service, COVER_SERVICES[COVER_POSITION])[1]
+    actual = _num(attributes.get(attribute))
+    if actual is None:
+        return VERIFY_SKIP, state
+    result = _within(actual, _clamp(float(value), (0.0, 100.0)), 5.0)
+    if result != VERIFY_OK and moving:
+        return VERIFY_WAIT, f"{actual:g} %"
+    return result, f"{actual:g} %"
+
+
 class OutputGate:
     """Decides when an OUT block writes.
 
     - Writes only on change; REAL changes smaller than ``deadband`` are skipped.
     - ``min_interval`` defers writes; the latest value is written when it expires.
     - Invalid (None): hold, or write ``fallback`` - but never before the first
-      valid value, so a HA restart does not toggle actuators.
+      valid value, so a HA restart does not toggle actuators. With ``fallback_after`` (s) the
+      fallback is written once the input has been invalid that long (counted from the start of
+      the gate, so also before a first valid value) and not before.
     - ``force`` (network blocks: rising edge of TRIG) writes also an unchanged value.
     - ``adopt`` (the manager sets it for covers while their plan or sheet starts): a valid
       value is taken over as written instead of being written, so a start never moves a
       cover; later values compare with it.
+    - A write counts as sent only when it went out: the ``write`` function returns False when
+      the target is unavailable (the value stays pending until ``retry_now`` or the timer), a
+      refusal reported later (``write_failed``) takes the value back. Both retry with a
+      back-off (``RETRY_FIRST`` doubling up to ``RETRY_MAX``); a newer value replaces the
+      pending one, so there is never a burst.
+    - With ``verify_s`` the written value is checked after that time (``verify``): a mismatch is
+      written once more, a second one is reported (``on_verified(False, shown)``); a match
+      reports ``on_verified(True, shown)``.
     """
 
     def __init__(
         self,
         clock: Clock,
-        write: Callable[[Value], None],
+        write: Callable[[Value], bool | None],
         port_type: PortType,
         *,
         deadband: float = 0.0,
         min_interval: float = 0.0,
         fallback: Any = None,
         current: Value = None,
+        fallback_after: float = 0.0,
+        verify_s: float = 0.0,
+        verify: Verifier | None = None,
+        on_verified: Callable[[bool, str], None] | None = None,
     ) -> None:
         self._clock = clock
         self._write = write
@@ -255,6 +379,10 @@ class OutputGate:
         self._deadband = max(float(deadband or 0), 0.0)
         self._min_interval = max(float(min_interval or 0), 0.0)
         self._fallback = None if fallback in (None, "") else coerce(port_type, fallback)
+        self._fallback_after = max(float(fallback_after or 0), 0.0)
+        self._verify_s = max(float(verify_s or 0), 0.0)
+        self._verify = verify
+        self._on_verified = on_verified
         self.last: Value = current  # last written (or current entity state)
         self.previous: Value = current  # value before the last write (event log: old value)
         self._last_time: float | None = None
@@ -263,26 +391,66 @@ class OutputGate:
         self._pending_force = False
         self._timer: Timer | None = None
         self.adopt = False
+        #: counts the writes; a refusal reported later names the write it belongs to
+        self.seq = 0
+        #: the last value handed to the write function
+        self.sent: Value = None
+        #: why the running write is a repeat ("retry", "verify"), empty for a first attempt
+        self.retrying = ""
+        #: a value waits for the target (``retry_now`` or the back-off timer sends it);
+        #: ``unavailable``: because the target is not available, not because it refused
+        self.waiting = False
+        self.unavailable = False
+        self._retry_value: Value = None
+        self._retry_timer: Timer | None = None
+        self._backoff = RETRY_FIRST
+        self._fallback_timer: Timer | None = None
+        self._verify_timer: Timer | None = None
+        self._attempt = 0
+        self._waits = 0
+        if self._fallback is not None and self._fallback_after > 0:
+            self._arm_fallback()
 
-    def retune(self, *, deadband: float, min_interval: float, fallback: Any) -> None:
+    def retune(
+        self,
+        *,
+        deadband: float,
+        min_interval: float,
+        fallback: Any,
+        fallback_after: float = 0.0,
+    ) -> None:
         """New ``deadband``/``min_interval``/``fallback`` (changed params); what was written
         and a deferred write are kept."""
         self._deadband = max(float(deadband or 0), 0.0)
         self._min_interval = max(float(min_interval or 0), 0.0)
         self._fallback = None if fallback in (None, "") else coerce(self._type, fallback)
+        self._fallback_after = max(float(fallback_after or 0), 0.0)
+        self._disarm_fallback()
+        if self._fallback is not None and self._fallback_after > 0 and not self._ever_valid:
+            self._arm_fallback()
 
     def update(self, value: Value, force: bool = False) -> None:
         exact = False
         if value is None:
-            if self._fallback is None or not self._ever_valid:
+            if self._fallback is None:
                 return  # hold: a write min_interval put off still goes out
+            if self._fallback_after > 0:
+                self._arm_fallback()  # written when the input stayed invalid that long
+                return
+            if not self._ever_valid:
+                return
             value, exact = self._fallback, True
         else:
             self._ever_valid = True
+            self._disarm_fallback()
             if self.adopt:
                 self._cancel()
+                self._cancel_verify()
                 self.last = value
                 return
+        self._apply(value, force, exact)
+
+    def _apply(self, value: Value, force: bool, exact: bool) -> None:
         if not force and (
             value == self.last
             if self._type is not PortType.DATA
@@ -304,6 +472,7 @@ class OutputGate:
             return
         now = self._clock.now()
         if self._last_time is not None and now - self._last_time < self._min_interval:
+            self._cancel_retry()  # the newest value is the one that goes out
             self._pending = value
             self._pending_force = self._pending_force or force
             if self._timer is None:
@@ -319,12 +488,112 @@ class OutputGate:
         self._pending = None
         self._pending_force = False
 
-    def _emit(self, value: Value) -> None:
+    def _emit(self, value: Value, retry: str = "") -> None:
         self._cancel()
+        self._cancel_verify()
+        if not retry:
+            self._backoff = RETRY_FIRST
+            self._attempt = 0
+            self._waits = 0
+        saved = (self.previous, self.last, self._last_time)
         self.previous = self.last
         self.last = value
         self._last_time = self._clock.now()
-        self._write(value)
+        self.seq += 1
+        self.sent = value
+        self.retrying = retry
+        try:
+            result = self._write(value)
+        finally:
+            self.retrying = ""
+        if result is False:  # the target is not available: nothing went out
+            self.previous, self.last, self._last_time = saved
+            self._wait(value, unavailable=True)
+        elif not self.waiting:  # (a refusal inside the write already took the value back)
+            self._schedule_verify(value)
+
+    # -- lost writes ------------------------------------------------------------
+    def _wait(self, value: Value, *, unavailable: bool) -> float:
+        self._cancel_retry()
+        self.waiting = True
+        self.unavailable = unavailable
+        self._retry_value = value
+        delay, self._backoff = self._backoff, min(self._backoff * 2, RETRY_MAX)
+        self._retry_timer = self._clock.call_later(delay, self._retry)
+        return delay
+
+    def write_failed(self, seq: int) -> float | None:
+        """The target refused write number ``seq`` (reported later by the I/O adapter): the
+        value counts as not written and is tried again after the back-off; returns that delay
+        (None: a newer write replaced it, nothing to do)."""
+        if seq != self.seq:
+            return None
+        self._cancel_verify()
+        if self.last == self.sent:
+            self.last = self.previous
+        return self._wait(self.sent, unavailable=False)
+
+    def retry_now(self) -> None:
+        """The target may be available again: send the pending value at once."""
+        if self.waiting:
+            self._retry()
+
+    def _retry(self) -> None:
+        if self.waiting:  # (``_emit`` cancels the timer: this may be ``retry_now``)
+            self._emit(self._retry_value, retry="retry")
+
+    def _cancel_retry(self) -> None:
+        self.waiting = self.unavailable = False
+        self._retry_value = None
+        if self._retry_timer is not None:
+            self._retry_timer.cancel()
+            self._retry_timer = None
+
+    # -- fallback after a time ------------------------------------------------------
+    def _arm_fallback(self) -> None:
+        if self._fallback_timer is None:
+            self._fallback_timer = self._clock.call_later(self._fallback_after, self._fallback_due)
+
+    def _disarm_fallback(self) -> None:
+        if self._fallback_timer is not None:
+            self._fallback_timer.cancel()
+            self._fallback_timer = None
+
+    def _fallback_due(self) -> None:
+        self._fallback_timer = None
+        if self._fallback is not None:
+            self._apply(self._fallback, False, True)
+
+    # -- check after the write -----------------------------------------------------------
+    def _schedule_verify(self, value: Value) -> None:
+        if self._verify is not None and self._verify_s > 0:
+            self._verify_timer = self._clock.call_later(self._verify_s, lambda: self._check(value))
+
+    def _cancel_verify(self) -> None:
+        if self._verify_timer is not None:
+            self._verify_timer.cancel()
+            self._verify_timer = None
+
+    def _check(self, value: Value) -> None:
+        self._verify_timer = None
+        if self._verify is None or self.last != value:
+            return
+        result, shown = self._verify(value)
+        if result == VERIFY_WAIT and self._waits < VERIFY_WAITS:
+            self._waits += 1
+            self._schedule_verify(value)
+        elif result == VERIFY_OK:
+            self._notify(True, shown)
+        elif result in (VERIFY_MISMATCH, VERIFY_WAIT):
+            if self._attempt == 0:
+                self._attempt = 1
+                self._emit(value, retry="verify")
+            else:
+                self._notify(False, shown)
+
+    def _notify(self, ok: bool, shown: str) -> None:
+        if self._on_verified is not None:
+            self._on_verified(ok, shown)
 
     def _cancel(self) -> None:
         self._pending = None
@@ -332,6 +601,9 @@ class OutputGate:
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
+        self._cancel_retry()
 
     def close(self) -> None:
         self._cancel()
+        self._cancel_verify()
+        self._disarm_fallback()

@@ -51,10 +51,12 @@ from .graph import (
 from .io import (
     COVER_POSITION,
     COVER_TILT,
+    VERIFY_SKIP,
     OutputGate,
     data_call_error,
     is_event_entity,
     is_test_entity,
+    parse_state,
     same_action_domain,
     write_service,
     written_attribute,
@@ -71,6 +73,10 @@ VersionHook = Callable[[dict[str, Any] | None, dict[str, Any] | None, str], None
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
 
+
+#: domains of outputs that switch something physical (relays, valves): a plan warning when an
+#: output to them has neither ``fallback`` nor ``on_stop``
+RELAY_DOMAINS = frozenset({"switch", "valve", "siren"})
 
 #: longest DATA value kept as is in the event log (longer: shortened JSON text)
 LOG_DATA_CHARS = 300
@@ -111,6 +117,12 @@ class PlanIO(Protocol):
 
         ``origin`` (plan_id, plan, block, trigger) tells the adapter who writes (logbook).
         """
+
+    # Optional (the manager looks them up with getattr, adapters without them get no retry
+    # check and no check after the write):
+    #   available(entity_id) -> bool       False while the entity is missing or unavailable
+    #   verify(entity_id, service, port_type, value) -> (result, shown)
+    #       result "ok" / "mismatch" / "wait" / "skip" (engine.io.written_check)
 
     def fetch_hourly(
         self,
@@ -232,6 +244,8 @@ class PlanState:
     flat: Expansion | None = None
     #: OUT block id -> trigger of the evaluation that last changed its value (event log)
     triggers: dict[str, str] = field(default_factory=dict)
+    #: OUT block id -> what its write check found (entity does not follow, see ``verify_s``)
+    verify_failed: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -359,11 +373,13 @@ class Manager:
         finally:
             self.starting = False
 
-    def stop(self) -> None:
+    def stop(self, write_stop: bool = True) -> None:
+        """Stop all plans (HA shutdown, unload): outputs with ``on_stop`` get that value;
+        ``write_stop=False`` when the plans start again at once (``reload``)."""
         self.started = False
         self.demo.stop_all("shutdown")  # blinds demo: the covers go back before the plans stop
         for state in self.plans.values():
-            self._stop_plan(state)
+            self._stop_plan(state, write_stop=write_stop)
 
     def _start_plan(self, state: PlanState) -> None:
         self._stop_plan(state)
@@ -488,7 +504,14 @@ class Manager:
                     if entity and port_type in SCALAR_TYPES
                     else None
                 ),
+                fallback_after=float(p.get("fallback_after_s", 0) or 0),
+                verify_s=float(p.get("verify_s", 0) or 0),
+                verify=self._verifier(state, spec.id, entity, service, port_type),
+                on_verified=self._verified(state, spec.id, entity),
             )
+            if entity and "," not in entity and getattr(self.io, "available", None) is not None:
+                # a target that was unavailable gets the value that waits for it when it is back
+                unsubs.append(self.io.subscribe(entity, self._target_cb(state, spec.id, entity)))
             # a cover takes over what the start computes (restored states) instead of being
             # driven there: a restart or save never moves a blind (until _started_gates)
             state.gates[spec.id].adopt = entity.strip().startswith("cover.")
@@ -561,8 +584,79 @@ class Manager:
             if ngate is not None:
                 ngate.close()
             state.triggers.pop(bid, None)
+            state.verify_failed.pop(bid, None)
 
-    def _stop_plan(self, state: PlanState) -> None:
+    def _stop_values(
+        self, state: PlanState, only: set[str] | None = None
+    ) -> list[tuple[str, str, str, PortType, Value]]:
+        """What the OUT blocks of the running plan write when it stops (their ``on_stop``):
+        ``(block id, entity, action, type, value)``; ``only``: just these blocks (a sheet
+        switched off). Collected before the runtime is dropped."""
+        rt = state.runtime
+        if rt is None:
+            return []
+        out: list[tuple[str, str, str, PortType, Value]] = []
+        for bid, block in rt.blocks.items():
+            if not isinstance(block, _Out) or isinstance(block, OutData):
+                continue
+            if (only is not None and bid not in only) or (only is None and bid in rt.off):
+                continue  # (blocks of a sheet that is off stopped already)
+            raw = block.p.get("on_stop")
+            entity = str(block.p.get("entity_id", "") or "")
+            if raw in (None, "") or not entity:
+                continue
+            port_type = type(block).inputs["IN"]
+            try:
+                value = (
+                    parse_state(raw, port_type) if isinstance(raw, str) else coerce(port_type, raw)
+                )
+            except (TypeError, ValueError):
+                continue
+            if value is not None:
+                out.append(
+                    (bid, entity, write_service(entity, block.p, port_type), port_type, value)
+                )
+        return out
+
+    def _write_stops(
+        self, state: PlanState, stops: list[tuple[str, str, str, PortType, Value]]
+    ) -> None:
+        """Write the ``on_stop`` values (event log trigger ``stop``); not to a cover a demo
+        drives, not in dev mode outside the test entities."""
+        for bid, entity, service, port_type, value in stops:
+            where: dict[str, Any] = {
+                "plan": state.id,
+                "block": bid,
+                "entity": entity,
+                "old": None,
+                "new": _log_value(value),
+                "trigger": "stop",
+            }
+            if self.demo.holds(entity):
+                self.log.add("write_blocked", **where, text="demo")
+                continue
+            if not self._allowed(entity):
+                self.log.add("write_blocked", **where)
+                continue
+            self.log.add("write", **where, text="on_stop")
+
+            def failed(text: str, where: dict[str, Any] = where) -> None:
+                self.log.add("write_failed", **where, text=text)
+
+            origin = {
+                "plan_id": state.id,
+                "plan": str(state.data.get("name") or state.id),
+                "block": bid,
+                "trigger": "stop",
+            }
+            self.io.write(entity, service, port_type, value, failed, origin)
+
+    def _stop_plan(self, state: PlanState, *, write_stop: bool = False) -> None:
+        """Stop a plan. ``write_stop``: its outputs with ``on_stop`` get that value (plan
+        disabled, deleted, stopped by the shutdown); a stop that is followed by a start (save,
+        restart) or by the last working version (``_fail``) leaves the outputs alone."""
+        stops = self._stop_values(state) if write_stop else []
+        state.verify_failed.clear()
         state.flat = None
         rt = state.runtime
         names = (
@@ -595,6 +689,7 @@ class Manager:
         if state.status in ("running", "fallback"):
             state.status = "stopped"
         state.fallback_rev = None
+        self._write_stops(state, stops)
         if names:
             # a restart (save) publishes again right away; only a real stop invalidates
             self.clock.call_later(0, lambda: self._orphan_refs(names))
@@ -626,12 +721,14 @@ class Manager:
     def _fail(self, state: PlanState, err: Exception) -> None:
         """Stop a failing plan; the last working version runs instead until an edit runs."""
         was_fallback = state.status == "fallback"
+        stops = self._stop_values(state)
         self._stop_plan(state)
         if was_fallback:
             # the last working version failed too: keep the edited version's error
             _LOGGER.error("plan %s: last working version stopped: %s", state.id, err)
             state.status = "error"
             self.log.add("plan", plan=state.id, text=f"error: {err}")
+            self._write_stops(state, stops)
         elif self._start_fallback(state):
             _LOGGER.error(
                 "plan %s failed, running rev %s instead: %s", state.id, state.fallback_rev, err
@@ -642,6 +739,7 @@ class Manager:
             _LOGGER.error("plan %s stopped: %s", state.id, err)
             state.status, state.error = "error", str(err)
             self.log.add("plan", plan=state.id, text=f"error: {err}")
+            self._write_stops(state, stops)
         self._changed(state)
 
     def _on_state(self, plan_id: str, bid: str, st: Any) -> None:
@@ -1041,7 +1139,9 @@ class Manager:
         stop, back = off - rt.off, rt.off - off
         try:
             if stop:
+                stops = self._stop_values(state, stop)
                 self._stop_blocks(state, stop)
+                self._write_stops(state, stops)
                 refs = [
                     str(b.p["name"])
                     for bid, b in rt.blocks.items()
@@ -1125,9 +1225,9 @@ class Manager:
 
         data = port_type is PortType.DATA  # OUT_DATA: action call, the entity is optional
 
-        def write(value: Value) -> None:
+        def write(value: Value) -> bool | None:
             if not entity and not data:
-                return
+                return None
             gate = state.gates.get(bid)
             where: dict[str, Any] = {
                 "plan": state.id,
@@ -1139,20 +1239,38 @@ class Manager:
             }
             if self.demo.holds(entity):  # a blinds demo drives this cover
                 self.log.add("write_blocked", **where, text="demo")
-                return
+                return None
             if not self._allowed(entity) or (
                 data and self.dev_only and not same_action_domain(entity, service)
             ):
                 self.log.add("write_blocked", **where)
-                return
+                return None
             error = data_call_error(service, value) if data else None
             if error is not None:
                 self.log.add("write_failed", **where, text=error)
-                return
-            self.log.add("write", **where)
+                return None
+            if entity and not self._available(entity):
+                # Home Assistant skips an unavailable entity without an error: the value waits
+                # (a first attempt is logged, the repeats of the back-off are not)
+                if gate is None or not gate.retrying:
+                    self.log.add("write_failed", **where, text="target unavailable: pending")
+                return False
+            retry = gate.retrying if gate else ""
+            self.log.add("write", **where, text=retry)
+            seq = gate.seq if gate else 0
+            rt = state.runtime
+            out = rt.blocks.get(bid) if rt else None
+            sent_before = out.sent if isinstance(out, OutData) else None
+            sent = {"to": out.target(), "data": value} if isinstance(out, OutData) else None
 
             def failed(text: str) -> None:
+                current = state.gates.get(bid)
+                if current is not None and current is gate:
+                    current.write_failed(seq)  # tried again after the back-off
                 self.log.add("write_failed", **where, text=text)
+                if isinstance(out, OutData) and out.sent is sent and state.runtime is rt and rt:
+                    out.sent = sent_before  # not sent: a restart sends it again
+                    rt.report_state(bid)
 
             origin = {
                 "plan_id": state.id,
@@ -1160,14 +1278,88 @@ class Manager:
                 "block": bid,
                 "trigger": where["trigger"],
             }
-            self.io.write(entity, service, port_type, value, failed, origin)
-            rt = state.runtime
-            out = rt.blocks.get(bid) if rt else None
-            if rt and isinstance(out, OutData):
-                out.sent = {"to": out.target(), "data": value}
+            if isinstance(out, OutData) and rt:  # before the call: a refusal may come at once
+                out.sent = sent
                 rt.report_state(bid)
+            self.io.write(entity, service, port_type, value, failed, origin)
+            return None
 
         return write
+
+    def _available(self, entity: str) -> bool:
+        """False while the target entity is missing or unavailable (adapters that cannot tell
+        count as available)."""
+        check = getattr(self.io, "available", None)
+        if check is None or not entity or "," in entity:
+            return True
+        return bool(check(entity))
+
+    def _target_cb(self, state: PlanState, bid: str, entity: str) -> Callable[[], None]:
+        """State change of the target of an OUT block: a value that waits for it goes out."""
+
+        def changed() -> None:
+            gate = state.gates.get(bid)
+            if gate is not None and gate.waiting and gate.unavailable and self._available(entity):
+                gate.retry_now()
+
+        return changed
+
+    def _verifier(
+        self, state: PlanState, bid: str, entity: str, service: str, port_type: PortType
+    ) -> Callable[[Value], tuple[str, str]] | None:
+        """The check of what an OUT block wrote (``verify_s``): None when the adapter cannot
+        read it back."""
+        check = getattr(self.io, "verify", None)
+        if check is None or not entity or "," in entity or port_type not in SCALAR_TYPES:
+            return None
+
+        def verify(value: Value) -> tuple[str, str]:
+            if self.demo.holds(entity):
+                return VERIFY_SKIP, ""
+            result: tuple[str, str] = check(entity, service, port_type, value)
+            return result
+
+        return verify
+
+    def _verified(self, state: PlanState, bid: str, entity: str) -> Callable[[bool, str], None]:
+        """Result of the check: an entity that does not follow is an event log entry and a
+        problem (repair issue); it goes when the entity shows the value again."""
+
+        def done(ok: bool, shown: str) -> None:
+            gate = state.gates.get(bid)
+            if ok:
+                if state.verify_failed.pop(bid, None) is not None:
+                    self.log.add("plan", plan=state.id, block=bid, entity=entity, text="verified")
+                    self._changed(state)
+                return
+            wanted = _log_value(gate.last) if gate else None
+            if bid not in state.verify_failed:
+                text = f"{entity} does not follow: shows {shown}, wanted {wanted}"
+                self.log.add(
+                    "write_failed", plan=state.id, block=bid, entity=entity, new=wanted, text=text
+                )
+            state.verify_failed[bid] = {
+                "entity": entity,
+                "wanted": "" if wanted is None else str(wanted),
+                "shown": shown,
+            }
+            self._changed(state)
+
+        return done
+
+    def verify_problems(self) -> list[dict[str, str]]:
+        """OUT blocks whose entity does not follow what they wrote (``verify_s``): plan, block,
+        entity, wanted and shown value; the HA layer shows them as repair issues."""
+        return [
+            {
+                "plan_id": state.id,
+                "plan": str(state.data.get("name") or state.id),
+                "block": bid,
+                **problem,
+            }
+            for state in self.plans.values()
+            for bid, problem in sorted(state.verify_failed.items())
+        ]
 
     # -- network blocks -----------------------------------------------------
     def _net_allowed(self, kind: str, params: dict[str, Any]) -> bool:
@@ -1229,12 +1421,18 @@ class Manager:
                 return
             self.log.add("write", **where)
 
+            sent_before = block.sent
+            sent = {"to": to, "data": value}
+
             def done(result: net.Result) -> None:
                 if result.get("error"):
                     self.log.add("write_failed", **where, text=str(result["error"]))
+                    if block.sent is sent and state.runtime is rt:
+                        block.sent = sent_before  # not sent: a restart sends it again
+                        rt.report_state(bid)
                 self._net_result(state, rt, bid, result)
 
-            block.sent = {"to": to, "data": value}
+            block.sent = sent
             rt.report_state(bid)
             link.send(value, done)
 
@@ -1560,6 +1758,16 @@ class Manager:
             elif spec.type.startswith("OUT_"):
                 if not entity:
                     warnings.append(f"{spec.id}: no entity")
+                elif (
+                    spec.type == "OUT_BOOL"
+                    and entity.partition(".")[0] in RELAY_DOMAINS
+                    and spec.params.get("fallback") in (None, "")
+                    and spec.params.get("on_stop") in (None, "")
+                ):
+                    warnings.append(
+                        f"{spec.id}: {entity} is a switch without fallback and on_stop: it keeps "
+                        "its state when the plan stops or its source fails"
+                    )
                 outs.append((spec.id, entity))
         for bid, entity in outs:
             if entity and entity in ins:
@@ -1640,14 +1848,17 @@ class Manager:
         ):
             # blocks or wire bends only moved (e.g. in online mode): the running plan goes on
             return self._save_layout(old, plan, kind)
+        stops = self._stop_values(old) if old is not None and not plan.enabled else []
         if old is not None:
-            self._stop_plan(old)
+            self._stop_plan(old)  # (a save restarts the plan: the outputs keep their values)
         state = PlanState(data=plan.to_dict(), plan=plan)
         self.plans[plan.id] = state
         self._version(old.data if old is not None else None, state.data, kind)
         self.log.add("save", plan=plan.id, new=plan.rev, text="plan")
         self._log_sheets(plan.id, old.plan if old is not None else None, plan)
         self._start_plan(state)
+        if stops:  # saved as disabled: the plan stops for good
+            self._write_stops(state, stops)
         self._changed(state)
         return state
 
@@ -1681,7 +1892,7 @@ class Manager:
 
     def delete(self, plan_id: str) -> None:
         state = self.get(plan_id)
-        self._stop_plan(state)
+        self._stop_plan(state, write_stop=True)
         del self.plans[plan_id]
         self._version(state.data, None, "delete")
         self.last_good.pop(plan_id, None)
@@ -1702,7 +1913,7 @@ class Manager:
             state.status, state.error = "stopped", None
             self._start_plan(state)
         else:
-            self._stop_plan(state)
+            self._stop_plan(state, write_stop=True)
             state.status = "stopped"
             self.log.add("plan", plan=plan_id, text="stopped")
         self._changed(state)
@@ -1739,8 +1950,9 @@ class Manager:
     def reload(
         self, plans: list[dict[str, Any]], types: list[dict[str, Any]] | None = None
     ) -> None:
-        """Replace all plans (and the block types, when given) and start again."""
-        self.stop()
+        """Replace all plans (and the block types, when given) and start again (the outputs
+        keep their values meanwhile)."""
+        self.stop(write_stop=False)
         self.plans.clear()
         if types is not None:
             self.types.clear()

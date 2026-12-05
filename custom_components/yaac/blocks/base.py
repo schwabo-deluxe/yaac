@@ -54,6 +54,17 @@ COMMON_META: dict[str, dict[str, Any]] = {
     "deadband": {"min": 0, "desc": "write only if the change exceeds this"},
     "min_interval_s": {"unit": "s", "min": 0, "desc": "minimum time between writes"},
     "fallback": {"desc": "written when the value turns invalid, empty = hold"},
+    "on_stop": {"desc": "written when the plan stops (disabled, error, shutdown), empty = hold"},
+    "fallback_after_s": {
+        "unit": "s",
+        "min": 0,
+        "desc": "fallback only after this long invalid (also from the start), 0 = at once",
+    },
+    "verify_s": {
+        "unit": "s",
+        "min": 0,
+        "desc": "check after this time that the entity shows the value, 0 = no check",
+    },
 }
 
 

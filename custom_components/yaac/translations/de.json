@@ -332,6 +332,10 @@
       "title": "YAAC-Verweis {name} hat keinen Absender",
       "description": "Die Pläne **{plans}** lesen den Verweis **{name}**, aber kein Plan veröffentlicht ihn (kein REF_OUT-Block dieses Namens). Sie bekommen keinen Wert, Blöcke, die davon abhängen, bleiben ungültig.\n\nLege einen Absender an oder nimm den Verweis aus den lesenden Plänen. Diese Meldung verschwindet, sobald ein Absender läuft."
     },
+    "verify_failed": {
+      "title": "YAAC-Ausgang {block} im Plan {plan}: {entity} folgt nicht",
+      "description": "Der Ausgangsblock **{block}** des Plans **{plan}** hat {wanted} nach **{entity}** geschrieben, ein zweites Mal geschrieben, und die Entität zeigt weiterhin **{shown}**. Das Gerät führt den Befehl nicht aus (oder meldet einen anderen Wert).\n\nPrüfe das Gerät, seine Integration und die Verbindung. Diese Meldung verschwindet, sobald die Entität den geschriebenen Wert zeigt."
+    },
     "ask": {
       "title": "YAAC-Frage",
       "fix_flow": {

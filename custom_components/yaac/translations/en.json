@@ -332,6 +332,10 @@
       "title": "YAAC reference {name} has no publisher",
       "description": "The plans **{plans}** read the reference **{name}**, but no plan publishes it (no REF_OUT block of that name). They get no value from it, so blocks that depend on it stay invalid.\n\nAdd a publisher or take the reference out of the plans that read it. This message disappears when a publisher runs."
     },
+    "verify_failed": {
+      "title": "YAAC output {block} of plan {plan}: {entity} does not follow",
+      "description": "The output block **{block}** of the plan **{plan}** wrote {wanted} to **{entity}**, wrote it a second time, and the entity still shows **{shown}**. The device does not execute the command (or reports another value).\n\nCheck the device, its integration and its connection. This message disappears when the entity shows the written value."
+    },
     "ask": {
       "title": "YAAC question",
       "fix_flow": {
