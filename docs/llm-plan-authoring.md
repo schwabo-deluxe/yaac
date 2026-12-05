@@ -85,7 +85,7 @@ Do not write `rev` (save counter, set by YAAC).
 - `from` is an **output** port, `to` an **input** port. Port names are case-sensitive (`Q`, `OUT`, `IN1`, …).
 - One wire per input; one output may feed any number of inputs.
 - No loops – unless one wire of the loop has `"delay": true` (feedback with one evaluation of delay; the constant in `params` of that input is the initial value). A loop that never settles stops the plan ("feedback loop does not converge"). Prefer latches (`RS`/`SR`), `MOVE` or `HYST` over feedback wires.
-- Keep wires on one sheet; to cross sheets or plans use page references (section 7).
+- Keep wires on one sheet; to cross sheets use jump marks, between plans use page references (section 7). A wire between blocks on different sheets is not drawn by the editor (invisible) and gives a plan warning; the editor replaces such wires by jump marks whenever it changes the plan.
 - Do not write the layout fields `x`, `y`, `xa`, `xb` on wires; the editor routes wires itself.
 
 **Port type rules** (types: `BOOL`, `REAL`, `INT`, `TEXT`, `DATA`):

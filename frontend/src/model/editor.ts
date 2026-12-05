@@ -33,6 +33,7 @@ import { approachY, commutativePorts, composeSwaps, crossings, inputSwaps, inver
 import { bestFirst, fitFrame, frameAnchor, layoutMissing, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
+import { splitCrossSheetCommand } from "./cross-sheet";
 import { jumpToWires, wiresToJumps } from "./jumps";
 import { crossingWires, mergeRefs, MoveToSheet, newSheetId, RenameRefs, SetSheets, sheetOf, sheetOn, sheetsOf, withSheetOn, type RefRename } from "./sheets";
 import type { BlockData, CatalogEntry, PlanData, PortType, RefInfo, SnippetData, Value, WireData } from "./types";
@@ -196,6 +197,7 @@ export class Editor {
   constructor(plan: PlanData, catalog: Catalog) {
     this.model = new PlanModel(plan, catalog);
     this.history = new History(this.model);
+    this.history.fixup = splitCrossSheetCommand; // a wire across sheets is invisible: jump marks instead
     this.sheet = sheetsOf(this.model.plan)[0].id;
     this.syncStale();
     this.model.onChange(() => {
