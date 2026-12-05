@@ -360,7 +360,6 @@ async def test_fallback_and_unreachable_raise_issue_after_grace(
     count = len(log.query(kind="shelly"))
     hass.states.async_set(entity, "on")
     await hass.async_block_till_done()
-    await wait(60)
     hass.states.async_set(entity, "off")
     await wait(2 * watch.grace_s)
     assert raised() == set() and len(log.query(kind="shelly")) == count

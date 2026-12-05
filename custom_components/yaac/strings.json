@@ -382,11 +382,11 @@
     },
     "shelly_fallback": {
       "title": "Floor heating Shelly {role}: fallback mode",
-      "description": "Shelly '{role}' runs in fallback since {since}: the heartbeat from YAAC is missing, the room is controlled by the thermostat input. Check the plan writing the heartbeat and the connection to the Shelly. This message disappears when the Shelly is back in normal mode."
+      "description": "Shelly {role} runs in fallback since {since}: the heartbeat from YAAC is missing, the room is controlled by the thermostat input. Check the plan writing the heartbeat and the connection to the Shelly. This message disappears when the Shelly is back in normal mode."
     },
     "shelly_unreachable": {
       "title": "Floor heating Shelly {role}: not reachable",
-      "description": "Shelly '{role}' has not been reachable in Home Assistant since {since}. Without a connection it receives no heartbeat from YAAC and falls back to its thermostat input. Check power, network and the Shelly integration. This message disappears when the Shelly is reachable again."
+      "description": "Shelly {role} has not been reachable in Home Assistant since {since}. Without a connection it receives no heartbeat from YAAC and falls back to its thermostat input. Check power, network and the Shelly integration. This message disappears when the Shelly is reachable again."
     }
   }
 }
