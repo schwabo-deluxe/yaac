@@ -57,7 +57,7 @@ class Rig:
                 ("s", "IN_REAL"),
                 ("st", "IN_BOOL"),
                 ("en", "IN_BOOL"),
-                ("ti", "THERMAL_ID", params or {}),
+                ("ti", "THERMAL_ID", {"step_auto": False, **(params or {})}),
             ],
             [
                 "t.OUT>ti.T_ROOM",
@@ -581,3 +581,72 @@ def test_exception_in_the_fit_gives_the_same_back_off(monkeypatch: pytest.Monkey
     assert 1 <= len(calls) <= 5
     st = r.status()
     assert st["failed"] is True and st["retry_at"] is not None
+
+
+# ------------------------------------------------------------------ automatic first-night request
+
+
+def test_auto_request_on_activation_runs_in_the_first_night_only_once() -> None:
+    r, room = new_room({"step_auto": True})
+    room.run(at(0, 22.5))
+    st = r.status()
+    assert st["state"] == "wait" and st["step"]["auto"] is True
+    room.run(at(1, 1.25))
+    assert r.status()["state"] == "heat"
+    room.run(at(1, 12.0))
+    assert r.status()["state"] == "idle"
+    room.run(at(3, 0.0))
+    assert r.status()["state"] == "idle"  # not again
+    assert r.block.auto_done is True
+
+
+def test_auto_request_is_not_repeated_after_a_restart() -> None:
+    r, room = new_room({"step_auto": True})
+    room.run(at(1, 12.0))
+    state = json.loads(json.dumps(r.block.get_state()))
+    r2 = Rig({"step_auto": True}, state=state, start=r.clock.now(), sun=False)
+    r2.to(r2.clock.now() + 2 * Q)
+    assert r2.status()["state"] == "idle"
+    assert r2.block.auto_done is True
+
+
+def test_auto_request_again_after_en_off_on() -> None:
+    r, room = new_room({"step_auto": True})
+    room.run(at(1, 12.0))
+    assert r.status()["state"] == "idle"
+    r.set(en=False)
+    room.run(at(1, 13.0))
+    r.set(en=True)
+    assert r.status()["state"] == "wait" and r.status()["step"]["auto"] is True
+
+
+def test_auto_request_times_out_after_the_first_night() -> None:
+    r, room = new_room({"step_auto": True, "quiet_k": 0.05})
+    rnd = random.Random(2)
+    while r.clock.now() < at(1, 5.0):
+        room.t = 20.0 + rnd.uniform(-0.4, 0.4)
+        room.run(r.clock.now() + Q)
+    st = r.status()
+    assert st["state"] == "idle" and st["step"]["result"] == "timeout" and st["step"]["auto"]
+
+
+def test_manual_request_keeps_the_request_days() -> None:
+    r, room = new_room({"step_auto": False, "quiet_k": 0.05})
+    r.set(st=True)
+    rnd = random.Random(2)
+    while r.clock.now() < at(1, 5.0):
+        room.t = 20.0 + rnd.uniform(-0.4, 0.4)
+        room.run(r.clock.now() + Q)
+    assert r.status()["state"] == "wait" and "auto" not in r.status()["step"]
+
+
+def test_legacy_state_without_flag_makes_no_second_request() -> None:
+    r, room = new_room({"step_auto": True})
+    room.run(at(0, 23.0))
+    state = json.loads(json.dumps(r.block.get_state()))
+    del state["auto_done"], state["auto_until"]
+    state["step"] = ["idle", 0.0]
+    state["step_info"] = {"result": "done", "t": 1.0}
+    r2 = Rig({"step_auto": True}, state=state, start=r.clock.now(), sun=False)
+    r2.to(r2.clock.now() + 2 * Q)
+    assert r2.status()["state"] == "idle" and r2.block.auto_done is True

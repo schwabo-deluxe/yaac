@@ -468,7 +468,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Sprungversuch",
-                "text": "Ein Sprungversuch misst die Antwort des Raums auf einen bekannten Ventilsprung. Eine steigende Flanke an STEP fordert ihn an (EN muss an sein).",
+                "text": "Ein Sprungversuch misst die Antwort des Raums auf einen bekannten Ventilsprung. Eine steigende Flanke an STEP fordert ihn an (EN muss an sein). Zusätzlich fordert der Baustein einmal selbst an (`step_auto`, Standard an): wird EN wahr (erster Start oder aus nach an), stellt er dieselbe Anforderung ohne STEP-Flanke, sodass die erste ruhige Nacht nach der Aktivierung genutzt wird. Die Startzeit stellt man mit `step_start` (HH:MM, z. B. später für ein Schlafzimmer) und `step_window_h` ein. Die automatische Anforderung gilt nur für das kommende Nachtfenster: findet sich dort kein ruhiger Start, wird sie verworfen (STATUS `step` zeigt `auto: true`, Ergebnis `timeout`); eine manuelle Anforderung wartet dagegen bis zu `step_request_d` Tage. Das Merkzeichen wird gespeichert, ein Neustart von Plan oder Home Assistant fordert also nicht erneut an; EN aus und wieder an ist eine neue Aktivierung. Ein gespeicherter Zustand einer älteren Version ohne das Merkzeichen fordert beim ersten Start nicht erneut an.",
                 "sub": [
                     {
                         "title": "Ablauf",
@@ -493,7 +493,7 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ],
                                 [
                                     "timeout",
-                                    "eine Anforderung, die innerhalb von `step_request_d` Tagen keinen ruhigen Start findet, wird verworfen",
+                                    "eine Anforderung, die innerhalb von `step_request_d` Tagen keinen ruhigen Start findet, wird verworfen (eine automatische Anforderung: nach dem ersten Nachtfenster)",
                                 ],
                             ],
                         },

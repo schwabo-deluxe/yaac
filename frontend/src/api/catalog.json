@@ -13475,6 +13475,7 @@
    "step_start": "Earliest start of the test, local time HH:MM",
    "step_window_h": "Length of the start window after step_start (h)",
    "step_request_d": "A request without a quiet start is dropped after this many days",
+   "step_auto": "Request one step test by itself for the first night after EN turns on",
    "quiet_h": "The room must be quiet for this long before the step (h)",
    "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
    "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
@@ -13512,6 +13513,7 @@
      "step_start": "Frühester Start des Tests, Ortszeit HH:MM",
      "step_window_h": "Länge des Startfensters nach step_start (h)",
      "step_request_d": "Eine Anforderung ohne ruhigen Start verfällt nach so vielen Tagen",
+     "step_auto": "Einen Sprungversuch selbst für die erste Nacht anfordern, wenn EN eingeschaltet wird",
      "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
      "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
      "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
@@ -13551,6 +13553,7 @@
    "step_start": "01:00",
    "step_window_h": 3.0,
    "step_request_d": 3.0,
+   "step_auto": true,
    "quiet_h": 1.0,
    "quiet_k": 0.3,
    "out_jump_k": 2.0,
@@ -13652,6 +13655,9 @@
     "unit": "d",
     "min": 0.25,
     "max": 30
+   },
+   "step_auto": {
+    "desc": "request one step test automatically for the first night"
    },
    "quiet_h": {
     "unit": "h",

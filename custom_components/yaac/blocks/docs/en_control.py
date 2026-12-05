@@ -459,7 +459,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Step test",
-                "text": "A step test measures the response of the room to a known valve step. A rising edge at STEP asks for it (EN must be on).",
+                "text": "A step test measures the response of the room to a known valve step. A rising edge at STEP asks for it (EN must be on). In addition the block asks once by itself (`step_auto`, default on): when EN becomes true (first start or off to on again) it makes the same request without a STEP edge, so the first quiet night after activation is used. The start time is set with `step_start` (HH:MM, for example later for a bedroom) and `step_window_h`. The automatic request is only valid for the coming night window: if no quiet start is found there it is dropped (STATUS `step` shows `auto: true`, result `timeout`), unlike a manual request which waits up to `step_request_d` days. The flag is retained, so a plan or Home Assistant restart does not request again; EN off and on again is a new activation. A state saved by an older version without the flag does not request again at the first start.",
                 "sub": [
                     {
                         "title": "Sequence",
@@ -484,7 +484,7 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ],
                                 [
                                     "timeout",
-                                    "a request that finds no quiet start within `step_request_d` days is dropped",
+                                    "a request that finds no quiet start within `step_request_d` days is dropped (an automatic request: after the first night window)",
                                 ],
                             ],
                         },

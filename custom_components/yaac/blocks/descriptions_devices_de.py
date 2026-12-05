@@ -192,6 +192,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "step_min_c": "Abbruch, wenn T_ROOM unter diesen Wert fällt (°C)",
             "step_start": "Frühester Start des Tests, Ortszeit HH:MM",
             "step_window_h": "Länge des Startfensters nach step_start (h)",
+            "step_auto": "Einen Sprungversuch selbst für die erste Nacht anfordern, wenn EN eingeschaltet wird",
             "step_request_d": "Eine Anforderung ohne ruhigen Start verfällt nach so vielen Tagen",
             "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
             "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",

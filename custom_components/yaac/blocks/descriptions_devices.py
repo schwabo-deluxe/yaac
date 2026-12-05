@@ -192,6 +192,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "step_min_c": "Abort when T_ROOM falls below this (°C)",
             "step_start": "Earliest start of the test, local time HH:MM",
             "step_window_h": "Length of the start window after step_start (h)",
+            "step_auto": "Request one step test by itself for the first night after EN turns on",
             "step_request_d": "A request without a quiet start is dropped after this many days",
             "quiet_h": "The room must be quiet for this long before the step (h)",
             "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",

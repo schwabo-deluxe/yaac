@@ -104,6 +104,7 @@ class ThermalId(Block):
         "step_start": "01:00",
         "step_window_h": 3.0,
         "step_request_d": 3.0,
+        "step_auto": True,
         "quiet_h": 1.0,
         "quiet_k": 0.3,
         "out_jump_k": 2.0,
@@ -131,6 +132,7 @@ class ThermalId(Block):
         "step_start": {"desc": "earliest start of the step test, local HH:MM"},
         "step_window_h": {"unit": "h", "min": 0.25, "max": 24},
         "step_request_d": {"unit": "d", "min": 0.25, "max": 30},
+        "step_auto": {"desc": "request one step test automatically for the first night"},
         "quiet_h": {"unit": "h", "min": 0.25, "max": 6},
         "quiet_k": {"unit": "K", "min": 0.05, "max": 2},
         "out_jump_k": {"unit": "K", "min": 0.1, "max": 20},
@@ -163,6 +165,12 @@ class ThermalId(Block):
         self.step_T0 = 0.0
         self.step_peak = 0.0
         self.step_heat_end = 0.0
+        #: the automatic request of this activation was made (or skipped); retained
+        self.auto_done = False
+        #: end of the night window an automatic request may still start in (None: not auto)
+        self.step_auto_until: float | None = None
+        #: state without ``auto_done`` (older version): the first activation requests nothing
+        self._auto_legacy = False
         # --- not retained ----------------------------------------------------------------
         self._last_t: float | None = None
         self._iv = 0.0  # start of the running quarter
@@ -170,6 +178,7 @@ class ThermalId(Block):
         self._acc: dict[str, list[float]] = {}
         self._held: tuple[float | None, float | None, float | None, float | None] | None = None
         self._step_prev: bool | None = None
+        self._en_prev = False
         self._lost: float | None = None
         self._fitting = False
         self._pending_step: dict[str, Any] | None = None
@@ -294,6 +303,15 @@ class ThermalId(Block):
 
     # ---------------------------------------------------------------------------- step test
 
+    def _window_end(self, now: float) -> float:
+        """End of the current or next night window (the last start of an automatic request)."""
+        h, m = cal.parse_time(str(self.p.get("step_start")))
+        loc = cal.local(now)
+        since = (loc.hour * 60 + loc.minute - (h * 60 + m)) % 1440
+        w = self._f("step_window_h") * 60.0
+        left = w - since if since < w else 1440.0 - since + w
+        return now + left * 60.0
+
     def _quiet_start(self, now: float, t_room: float | None) -> bool:
         """Night window reached, room and outdoor temperature quiet for ``quiet_h``."""
         if t_room is None:
@@ -325,11 +343,29 @@ class ThermalId(Block):
     ) -> float | None:
         """The step test state machine; the valve level to force (None: pass through)."""
         mode = self.step_mode
+        was_en, self._en_prev = self._en_prev, en
+        if not en:
+            # a real on -> off edge ends the activation (the start with EN false does not)
+            if was_en and self.auto_done:
+                self.auto_done = False
+                self._dirty = True
+        elif not self.auto_done and self.p.get("step_auto") is not False:
+            self.auto_done = True
+            self._dirty = True
+            if self._auto_legacy:
+                self._auto_legacy = False
+            elif mode == "idle":
+                self.step_mode, self.step_req = "wait", now
+                self.step_auto_until = self._window_end(now)
+                self.step_info = {"result": "waiting", "t": now, "auto": True}
+                mode = "wait"
         if edge and en and mode == "idle":
             self.step_mode, self.step_req = "wait", now
             self.step_info = {"result": "waiting", "t": now}
             self._dirty = True
             mode = "wait"
+        if mode != "wait":
+            self.step_auto_until = None
         if mode == "idle":
             return None
         if not en:
@@ -337,9 +373,15 @@ class ThermalId(Block):
                 self._abort(now, "disabled")
             return None
         if mode == "wait":
-            if now - self.step_req > self._f("step_request_d") * 86400.0:
+            auto = self.step_auto_until
+            if (
+                (now > auto)
+                if auto is not None
+                else (now - self.step_req > self._f("step_request_d") * 86400.0)
+            ):
                 self.step_mode = "idle"
-                self.step_info = {"result": "timeout", "t": now}
+                self.step_auto_until = None
+                self.step_info = {"result": "timeout", "t": now, **({"auto": True} if auto else {})}
                 self._dirty = True
                 return None
             if crossed and t_room is not None and self._quiet_start(now, t_room):
@@ -598,6 +640,8 @@ class ThermalId(Block):
                 "seed_tau": self.seed_tau,
                 "step_info": dict(self.step_info),
                 "step": [self.step_mode, self.step_req],
+                "auto_done": self.auto_done,
+                "auto_until": self.step_auto_until,
             }
             self._dirty = False
         return self._cache
@@ -623,8 +667,11 @@ class ThermalId(Block):
         req = _num(st[1]) if isinstance(st, list) and len(st) == 2 else None
         if isinstance(st, list) and st and st[0] == "wait" and req is not None:
             self.step_mode, self.step_req = "wait", req  # a request survives a restart
+            self.step_auto_until = _num(state.get("auto_until"))
         elif isinstance(st, list) and st and st[0] in ("heat", "cool"):
             # the valve was forced: the response has a hole now, the test does not go on
             self.step_info = {"result": "aborted", "reason": "restart"}
+        self.auto_done = state.get("auto_done") is True
+        self._auto_legacy = "auto_done" not in state
         self._dirty = True
         self._ver += 1
