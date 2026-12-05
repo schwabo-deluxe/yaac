@@ -527,3 +527,57 @@ def test_check_params() -> None:
     assert ThermalId.check_params({"step_h": 0.0})
     assert ThermalId.check_params({"buffer_days": "x"})
     assert ThermalId.check_params({"step_valve": 120})
+
+
+# ------------------------------------------------------------------ failed fit job: back-off
+
+
+def test_failed_job_is_retried_only_after_the_retry_time() -> None:
+    from custom_components.yaac.blocks import energy_thermal_id as eti
+
+    jobs: list[tuple[Any, Any]] = []
+
+    def hook(bid: str, fn: Any, done: Any) -> None:
+        jobs.append((fn, done))
+
+    temp, to, sun, u = synth(8, noise=0.02)
+    r = Rig({"min_days": 7.0}, compute=hook)
+    feed(r, temp, to, sun, u)
+    assert len(jobs) == 1
+    jobs.pop()[1](None)  # the job failed
+    st = r.status()
+    assert st["failed"] is True and st["fitting"] is False and st["retry_at"] is not None
+    retry_at = st["retry_at"]
+    r.to(retry_at - 900)  # quarters pass, still no new job
+    r.set(t=20.0)
+    r.to(retry_at - 1)
+    assert len(jobs) == 0
+    saved = json.loads(json.dumps(r.block.get_state()))
+    restarted = Rig({"min_days": 7.0}, state=saved, compute=hook)
+    assert restarted.status()["retry_at"] == retry_at and len(jobs) == 0
+    r.to(retry_at + 1)
+    r.set(t=20.1)
+    r.to(retry_at + eti.STEP_S + 1)
+    assert len(jobs) == 1
+    fn, done = jobs.pop()
+    done(fn())  # success clears the back-off
+    assert r.status()["failed"] is False and r.status()["retry_at"] is None
+
+
+def test_exception_in_the_fit_gives_the_same_back_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    from custom_components.yaac.blocks import energy_thermal_id as eti
+
+    calls: list[int] = []
+
+    def boom(*a: Any, **k: Any) -> Any:
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(eti.ti, "fit_room", boom)
+    temp, to, sun, u = synth(8, noise=0.02)
+    r = Rig({"min_days": 7.0})  # no compute hook: the job runs at once
+    feed(r, temp, to, sun, u)
+    # about 1 day of data after min_days: one attempt per 6 h, not one per quarter
+    assert 1 <= len(calls) <= 5
+    st = r.status()
+    assert st["failed"] is True and st["retry_at"] is not None

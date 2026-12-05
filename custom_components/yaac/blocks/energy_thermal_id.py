@@ -42,6 +42,8 @@ STEP_PRE_H = 1.0
 STEP_LOST_S = 1800.0
 #: a fit attempt that was not accepted yet is repeated after this many days (at most refit_days)
 RETRY_DAYS = 1.0
+#: a fit job that failed (no result / exception) is not started again before this many seconds
+FAIL_RETRY_S = 6 * 3600.0
 MODES = ("idle", "wait", "heat", "cool")
 
 
@@ -149,6 +151,8 @@ class ThermalId(Block):
         self.rmse = 0.0
         self.ok = False
         self.last_fit: float | None = None
+        #: no new fit job before this time (a job failed); retained
+        self.retry_at: float | None = None
         self.fit_info: dict[str, Any] = {}
         self.seed_floor: float | None = None
         self.seed_tau: float | None = None
@@ -423,7 +427,13 @@ class ThermalId(Block):
         seed_floor, seed_tau = self.seed_floor, self.seed_tau
         t0 = self.t0 or now
 
-        def job() -> dict[str, Any]:
+        def job() -> dict[str, Any] | None:
+            try:
+                return run()
+            except Exception:  # noqa: BLE001 - a failed fit is retried later, not at once
+                return None
+
+        def run() -> dict[str, Any]:
             out: dict[str, Any] = {"t": now}
             sf, st = seed_floor, seed_tau
             if step is not None:
@@ -461,7 +471,9 @@ class ThermalId(Block):
         if out is None:
             self.ok = False
             self.fit_info = {**self.fit_info, "accepted": False, "failed": True}
+            self.retry_at = cal.wall(self.clock) + FAIL_RETRY_S
             return
+        self.retry_at = None
         self.last_fit = out["t"]
         step = out.get("step")
         if "step" in out:
@@ -493,6 +505,8 @@ class ThermalId(Block):
 
     def _fit_wanted(self, now: float) -> bool:
         if self._fitting:
+            return False
+        if self.retry_at is not None and now < self.retry_at:
             return False
         if self._pending_step is not None:
             return True
@@ -555,6 +569,8 @@ class ThermalId(Block):
             "rmse": self.rmse,
             "last_fit": self.last_fit,
             "next_fit": self._next_fit(),
+            "failed": self.fit_info.get("failed") is True,
+            "retry_at": self.retry_at,
             "fit": dict(self.fit_info),
             "step": dict(self.step_info),
             "seed_floor": self.seed_floor,
@@ -576,6 +592,7 @@ class ThermalId(Block):
                 "rmse": self.rmse,
                 "ok": self.ok,
                 "last_fit": self.last_fit,
+                "retry_at": self.retry_at,
                 "fit_info": dict(self.fit_info),
                 "seed_floor": self.seed_floor,
                 "seed_tau": self.seed_tau,
@@ -594,7 +611,7 @@ class ThermalId(Block):
             self.t0 = t0
             self.c_t, self.c_out, self.c_sun, self.c_u = cols
             self._trim()
-        for key in ("tau", "tau_floor", "last_fit", "seed_floor", "seed_tau"):
+        for key in ("tau", "tau_floor", "last_fit", "retry_at", "seed_floor", "seed_tau"):
             setattr(self, key, _num(state.get(key)))
         self.rmse = _num(state.get("rmse")) or 0.0
         self.ok = state.get("ok") is True
