@@ -42,7 +42,7 @@ def charger(params: dict[str, Any] | None = None, p_act: bool = False, **start: 
     p = plan(blocks, [f"{k}.OUT>ev.{port}" for k, (_, port) in ins.items()])
     assert validate(p) == []
     r = Rig(p)
-    r.set(**{"mode": 1.0, "plan": False, "conn": True, "soc": 50.0, "limit": False, **start})
+    r.set(**{"limit": False, "mode": 1.0, "plan": False, "conn": True, "soc": 50.0, **start})
     return r
 
 
@@ -484,9 +484,10 @@ def test_limit_below_the_three_phase_minimum_switches_auto_down_at_once() -> Non
         ["lim.OUT>ev.LIMIT"],
     )
     r = Rig(p)
-    r.set(lim=False)
-    r.clock.advance(5)
+    r.set(lim=False)  # (the unset LIMIT counted as limited: one phase until the hold has passed)
+    r.clock.advance(16 * 60)
     assert (o(r, "ENABLE"), o(r, "PHASES")) == (True, 3)
+    r.clock.advance(5)
     r.set(lim=True)  # inside phase_hold_min: no wait
     assert o(r, "ENABLE") is False
     assert o(r, "STATE") == "phase_switch"

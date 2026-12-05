@@ -1,0 +1,249 @@
+{
+  "name": "SG Ready relays (fail-safe)",
+  "desc": "SG_READY with two relay outputs, safe inputs (control box, utility, temperatures, DATA_OK) and the device-side measures in the note",
+  "i18n": {
+    "de": {
+      "name": "SG-Ready-Relais (ausfallsicher)",
+      "desc": "SG_READY mit zwei Relais-Ausgängen, sicheren Eingängen (Steuerbox, EVU, Temperaturen, DATA_OK) und den Maßnahmen am Gerät in der Notiz",
+      "comments": {
+        "note": "Funktion: SG_READY (sg) macht aus den Anforderungen Sperre / Anhebung / Zwang die zwei SG-Ready-Kontakte (1 Sperre = SG1:SG2 1:0, 2 normal = 0:0, 3 Anhebung = 0:1, 4 Zwang = 1:1) und schreibt sie auf zwei Relais (sg1 / sg2). Jeder Fehler führt in Richtung Zustand 2 (normal): die Ausgänge haben fallback aus (ein ungültiger Zustand von sg schaltet das Relais ab), ein ungültiger Kontakt der Steuerbox (box) zählt als §14a-Dimmen, ein ungültiger EVU-Kontakt (evu) beendet Anhebung / Zwang, ein ungültiges EN zählt als aus, eine veraltete oder eingefrorene Temperatur oder ein fehlendes DATA_OK (ok) beendet Anhebung, Zwang und die Sperre, ein zu warmer Raum oder Speicher beendet Anhebung / Zwang, Anhebung und Zwang enden nach boost_max_min (240) / force_max_min (60) am Stück, und die Zeit, in der Home Assistant aus war, zählt ins Sperrbudget.\nVerdrahten: sg.LOCK / BOOST / FORCE = die Anforderungen (THERMAL_PLAN.LOCK / BOOST / FORCE oder eine eigene Planlogik; unverdrahtet = nicht angefordert); box = Kontakt der §14a-Steuerbox und evu = Kontakt der EVU-Sperre, beide werden hier nur GEMELDET (einen nicht vorhandenen Baustein löschen: unverdrahtet = nicht gedimmt / nicht gesperrt; die echte Sperre bleibt fest an der Wärmepumpe verdrahtet, parallel zum Relais); t_room / t_dhw = Raum- und Speichertemperatur, run = Verdichter läuft (optional); sg1 / sg2 = die Relais. Relais: SCHLIESSER-Kontakte verwenden (ein totes Relais = 0:0 = Zustand 2), und bei einem Shelly auf BEIDEN Kanälen initial_state off und auto_off setzen (Sperrkanal höchstens 7200 s, Anhebungskanal z. B. 14400 s): Switch.SetConfig {\"id\":n,\"config\":{\"initial_state\":\"off\",\"auto_off\":true,\"auto_off_delay\":<s>}}. Sicherheitskette: YAAC -> Home Assistant -> Relais (auto_off) -> eigener Schutz der Wärmepumpe. Die Ausgänge bekommen on_stop (ein sicherer Wert beim Stopp des Plans) mit der Änderung am Ausgangspfad; bis dahin lässt ein gestoppter Plan die Relais, wie sie sind, und nur auto_off beendet den Zustand. Einstellungen der Wärmepumpe (Marken-Vorlage, Kontakte, Sperrzeiten) in cfg_sg.",
+        "box": "Kontakt der §14a-Steuerbox (nur gemeldet; nicht verfügbar zählt als Dimmen; löschen, wenn keiner)",
+        "evu": "Kontakt der EVU-Sperre (nur gemeldet; nicht verfügbar beendet Anhebung / Zwang; löschen, wenn keiner)",
+        "t_room": "Raumtemperatur (°C); VALID falsch nach 90 min ohne Meldung",
+        "t_dhw": "Warmwasserspeicher-Temperatur (°C); VALID falsch nach 90 min ohne Meldung",
+        "run": "Verdichter läuft (optional: Mindestlauf- / Stillstandszeiten)",
+        "ok": "Beide Temperaturen geliefert: DATA_OK",
+        "cfg_sg": "Einstellungen der Wärmepumpe (Marken-Vorlage, Kontakte, Sperr- und Anhebungszeiten)",
+        "sg": "SG-Ready-Zustand 1-4 und Kontakte SG1 / SG2",
+        "sg1": "Relais SG1 (Schließer); aus, wenn der Zustand ungültig ist",
+        "sg2": "Relais SG2 (Schließer); aus, wenn der Zustand ungültig ist"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -510,
+      "params": {
+        "width": 760
+      },
+      "comment": "How it works: SG_READY (sg) turns the requests lock / boost / force into the two SG Ready contacts (1 lock = SG1:SG2 1:0, 2 normal = 0:0, 3 boost = 0:1, 4 force = 1:1) and writes them to two relays (sg1 / sg2). Every failure goes towards state 2 (normal): the outputs have fallback off (an invalid state of sg switches the relay off), an invalid control box contact (box) counts as §14a dimming, an invalid utility contact (evu) ends boost / force, an invalid EN counts as off, a stale or frozen temperature or a missing DATA_OK (ok) ends boost, force and the lock, a too warm room or tank ends boost / force, boost and force end after boost_max_min (240) / force_max_min (60) in a row, and the time Home Assistant was down counts into the lock budget.\nWire: sg.LOCK / BOOST / FORCE = the requests (THERMAL_PLAN.LOCK / BOOST / FORCE or any plan logic; unwired = not requested); box = §14a control box contact and evu = utility lock contact, both only REPORTED here (delete a block you do not have: unwired = not limited / not locked; the real lock stays hardwired to the heat pump, in parallel to the relay); t_room / t_dhw = room and tank temperature, run = compressor running (optional); sg1 / sg2 = the relays. Relays: use NORMALLY OPEN contacts (a dead relay = 0:0 = state 2), and on a Shelly set on BOTH channels initial_state off and auto_off (lock channel at most 7200 s, boost channel e.g. 14400 s): Switch.SetConfig {\"id\":n,\"config\":{\"initial_state\":\"off\",\"auto_off\":true,\"auto_off_delay\":<s>}}. Chain of safety: YAAC -> Home Assistant -> relay (auto_off) -> heat pump's own protections. The outputs get on_stop (a safe value when the plan stops) with the output-path change; until then a stopped plan leaves the relays as they are and only auto_off ends the state. Settings of the heat pump (brand preset, contacts, lock times) in cfg_sg."
+    },
+    {
+      "id": "box",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 410,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "§14a control box contact (reported only; unavailable counts as dimming; delete if none)"
+    },
+    {
+      "id": "evu",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 530,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Utility lock contact (reported only; unavailable ends boost / force; delete if none)"
+    },
+    {
+      "id": "t_room",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 690,
+      "params": {
+        "entity_id": "",
+        "stale_min": 90.0
+      },
+      "comment": "Room temperature (°C); VALID false after 90 min without a report"
+    },
+    {
+      "id": "t_dhw",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 810,
+      "params": {
+        "entity_id": "",
+        "stale_min": 90.0
+      },
+      "comment": "Hot-water tank temperature (°C); VALID false after 90 min without a report"
+    },
+    {
+      "id": "run",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 930,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Compressor running (optional: minimum run / off times)"
+    },
+    {
+      "id": "ok",
+      "type": "AND",
+      "x": 240,
+      "y": 750,
+      "params": {
+        "n_inputs": 2
+      },
+      "comment": "Both temperatures delivered: DATA_OK"
+    },
+    {
+      "id": "cfg_sg",
+      "type": "CFG",
+      "x": 240,
+      "y": 970,
+      "params": {
+        "kind": "sg_ready"
+      },
+      "comment": "Settings of the heat pump (brand preset, contacts, lock and boost times)"
+    },
+    {
+      "id": "sg",
+      "type": "SG_READY",
+      "x": 500,
+      "y": 410,
+      "params": {},
+      "comment": "SG Ready state 1-4 and contacts SG1 / SG2"
+    },
+    {
+      "id": "sg1",
+      "type": "OUT_BOOL",
+      "x": 760,
+      "y": 390,
+      "params": {
+        "entity_id": "",
+        "fallback": false
+      },
+      "comment": "Relay SG1 (normally open); off when the state is invalid"
+    },
+    {
+      "id": "sg2",
+      "type": "OUT_BOOL",
+      "x": 760,
+      "y": 510,
+      "params": {
+        "entity_id": "",
+        "fallback": false
+      },
+      "comment": "Relay SG2 (normally open); off when the state is invalid"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "box",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "LIMIT"
+      ]
+    },
+    {
+      "from": [
+        "evu",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "EXT_LOCK"
+      ]
+    },
+    {
+      "from": [
+        "t_room",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "T_ROOM"
+      ]
+    },
+    {
+      "from": [
+        "t_dhw",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "T_DHW"
+      ]
+    },
+    {
+      "from": [
+        "run",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "RUN"
+      ]
+    },
+    {
+      "from": [
+        "t_room",
+        "VALID"
+      ],
+      "to": [
+        "ok",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "t_dhw",
+        "VALID"
+      ],
+      "to": [
+        "ok",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "ok",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "DATA_OK"
+      ]
+    },
+    {
+      "from": [
+        "cfg_sg",
+        "OUT"
+      ],
+      "to": [
+        "sg",
+        "CFG"
+      ]
+    },
+    {
+      "from": [
+        "sg",
+        "SG1"
+      ],
+      "to": [
+        "sg1",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sg",
+        "SG2"
+      ],
+      "to": [
+        "sg2",
+        "IN"
+      ]
+    }
+  ]
+}

@@ -18,7 +18,15 @@ from .analog import auto_step
 from .base import Inputs, Outputs, register
 from .cfg_schemas import LOAD, POWER_BALANCE
 from .daytime import _Daytime
-from .energy_base import CfgBlock, cfg_meta, cfg_params, num, round_to
+from .energy_base import (
+    CfgBlock,
+    cfg_meta,
+    cfg_params,
+    enabled_state,
+    limit_state,
+    num,
+    round_to,
+)
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -168,7 +176,7 @@ class PowerBalance(CfgBlock):
             self.import_ = False
         surplus = round_to(mean, step)
         allowed = max(num(inp, "IMPORT_MAX", 0.0) or 0.0, 0.0)
-        if inp.get("LIMIT"):
+        if limit_state(inp, c)[0]:  # an invalid LIMIT counts as limited (invalid_inputs)
             allowed = min(allowed, max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
         return {
             "SURPLUS": surplus,
@@ -247,12 +255,12 @@ class LoadSwitch(CfgBlock):
         force = bool(inp.get("FORCE"))
         #: §14a: power allowed while LIMIT; FORCE only up to it, above it the load sheds at once
         cap = float("inf")
-        if inp.get("LIMIT"):
+        if limit_state(inp, c)[0]:  # an invalid LIMIT counts as limited (invalid_inputs)
             cap = max(budget, max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
         self.t_state = min(self.t_state + dt, LONG_AGO)
         self._pt = None
         wait: float | None = None
-        if not _flag(inp.get("EN"), True):
+        if not enabled_state(inp, c)[0]:  # an invalid EN counts as off (invalid_inputs)
             if self.q:
                 self._switch(False)
             self.t_on = self.t_off = 0.0

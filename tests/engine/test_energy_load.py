@@ -267,6 +267,7 @@ def test_cfg_kind_and_own_value() -> None:
         "min_off_s": 300.0,
         "hyst_w": 100.0,
         "measured": False,
+        "invalid_inputs": "safe",
     }
 
 

@@ -421,6 +421,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "timing": "Start und Stopp",
             "car": "Auto",
             "plan": "Planer",
+            "safety": "Sicherheit",
         },
         "presets": {
             "": "Keine (Standard: 6–16 A, automatisch 1/3 Phasen)",
@@ -454,6 +455,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
             "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
             "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+            "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
         },
     },
     "battery": {
@@ -464,6 +466,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "strategy": "Strategie",
             "grid": "Netz",
             "mispel": "MiSpeL (EEG-Mischnutzung)",
+            "safety": "Sicherheit",
         },
         "presets": {
             "": "Keine (Standard: 10 kWh, 3 kW)",
@@ -493,6 +496,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "export_max_w": "Einspeisegrenze (W); leer = keine",
             "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
             "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
+            "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
         },
     },
     "grid": {
@@ -585,15 +589,20 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
         "fields": {
             "hold_min": "Mindestzeit in Sperre oder normal (min)",
             "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
+            "boost_max_min": "Längste Anhebung + Zwang am Stück (min); danach normal, bis die Anforderung einmal beendet war; 0 = keine Grenze",
+            "force_max_min": "Längster Zwang am Stück (min); danach Anhebung, bis die Anforderung einmal beendet war; 0 = keine Grenze",
             "lock_max_min": "Längste einzelne Sperre (min)",
             "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
             "lock_day_max_min": "Sperrbudget je Tag (min)",
             "room_min_c": "Keine Sperre unter dieser Raumtemperatur (°C, T_ROOM)",
             "dhw_min_c": "Keine Sperre unter dieser Speichertemperatur (°C, T_DHW)",
+            "room_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_ROOM auf oder über diesem Wert liegt (°C; nicht in der Kühlperiode); 0 = aus",
+            "dhw_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_DHW auf oder über diesem Wert liegt (°C); 0 = aus",
             "max_age_min": "Keine Sperre, wenn sich eine verdrahtete Temperatur so lange nicht geändert hat (min); 0 = aus",
             "min_run_min": "Verdichter-Mindestlaufzeit: keine Sperre so lange nach seinem Start (min, RUN)",
             "min_off_min": "Verdichter-Mindeststillstand: kein Zwang so lange nach seinem Stopp (min, RUN)",
             "floor_heating": "Fußbodenheizung: nie Zustand 4 (er kann den Vorlauf auf das Maximum der Wärmepumpe fahren)",
+            "invalid_inputs": "Ungültiges LIMIT, EXT_LOCK, EN oder DATA_OK (unavailable, unknown): safe = LIMIT zählt als §14a-Dimmen und EXT_LOCK als mögliche EVU-Sperre (Anhebung / Zwang enden, aus beiden folgt keine eigene Sperre), EN als aus und DATA_OK als nicht in Ordnung, also Zustand 2 (normal); ignore = nicht gedimmt, nicht gesperrt, freigegeben, Daten in Ordnung (altes Verhalten)",
             "force_flow_max_c": "Vorlauftemperatur in Zustand 4 (°C, Hinweis; über 45 °C plant THERMAL_PLAN bei einer Fußbodenheizkurve keinen Zustand 4)",
             "contacts": "Kontaktbelegung: bwp (SG1 1:0 = Sperre) oder swapped (SG2 sperrt: Mitsubishi, Panasonic, Stiebel)",
             "swap": "SG1 und SG2 tauschen (ältere Pläne; wie contacts = swapped)",
@@ -618,6 +627,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "demand": "Anforderung",
             "timing": "Zeitverhalten",
             "temperature": "Temperatur",
+            "safety": "Sicherheit",
         },
         "presets": {
             "": "Keine (3 kumulative Stufen à 2 kW)",
@@ -647,6 +657,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
             "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
             "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)",
+            "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
         },
     },
 }

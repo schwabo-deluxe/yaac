@@ -63,13 +63,13 @@ describe("Settings block (CFG), kind blind", () => {
 describe("Settings block (CFG), other kinds", () => {
   it("has the energy kinds without presets", () => {
     const load = cfgEntry(base, { kind: "load" });
-    expect(cfgGroups(load).map((g) => g.group)).toEqual(["timing"]);
+    expect(cfgGroups(load).map((g) => g.group)).toEqual(["timing", "safety"]);
     expect(load.meta.preset.options).toEqual([""]);
     expect(load.meta.kind.options).toEqual(expect.arrayContaining(["blind", "power_balance", "load"]));
     const fields = paramFields(load, { kind: "load" });
     expect(fields.find((f) => f.key === "measured")!.kind).toBe("bool");
     expect(fields.find((f) => f.key === "min_on_s")!.default).toBe(300);
-    expect(schemaOf(base, { kind: "power_balance" })!.groups).toEqual(["measure", "battery"]);
+    expect(schemaOf(base, { kind: "power_balance" })!.groups).toEqual(["measure", "battery", "safety"]);
   });
 
   it("shows kind, preset and field texts in the current language", () => {
@@ -131,12 +131,12 @@ describe("blocks that read a Settings block (energy)", () => {
   const bal = cat.get("POWER_BALANCE")!;
   it("lists the settings params (meta.group) only for blocks with cfg", () => {
     expect(load.cfg).toBe("load");
-    expect(settingKeys(load)).toEqual(["on_delay_s", "off_delay_s", "min_on_s", "min_off_s", "hyst_w", "measured"]);
+    expect(settingKeys(load)).toEqual(["on_delay_s", "off_delay_s", "min_on_s", "min_off_s", "hyst_w", "measured", "invalid_inputs"]);
     expect(settingKeys(cat.get("ADD")!)).toEqual([]);
   });
   it("groups them in schema order with the schema's titles", () => {
     const g = consumerGroups(bal, base.schemas!.power_balance);
-    expect(g.map((x) => x.group)).toEqual(["measure", "battery"]);
+    expect(g.map((x) => x.group)).toEqual(["measure", "battery", "safety"]);
     expect(g[0].title).toBe(base.schemas!.power_balance.texts.groups.measure);
     expect(g[1].keys).toEqual(["bat_invert", "bat_share", "allow_discharge"]);
     expect(consumerGroups(bal, undefined)).toHaveLength(1);

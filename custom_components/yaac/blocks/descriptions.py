@@ -1435,7 +1435,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
     "power_balance": {
         "title": "Power balance",
         "text": "Tuning of the Power balance block (POWER_BALANCE): averaging, meter direction, rounding, export/import thresholds and how a battery counts.",
-        "groups": {"measure": "Measurement", "battery": "Battery"},
+        "groups": {"measure": "Measurement", "battery": "Battery", "safety": "Safety"},
         "presets": {},
         "fields": {
             "avg_s": "Moving-average window (s) over the surplus; 0 = none",
@@ -1446,12 +1446,13 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "bat_invert": "The battery sensor counts discharging positive",
             "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
             "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
+            "invalid_inputs": "Invalid LIMIT (unavailable, unknown): safe = counts as active (the import part is capped at LIMIT_W), ignore = counts as not active",
         },
     },
     "load": {
         "title": "Load",
         "text": "Timing of the surplus loads (LOAD_SWITCH): delays, minimum times and hysteresis; one Settings block can feed all loads of a chain.",
-        "groups": {"timing": "Timing"},
+        "groups": {"timing": "Timing", "safety": "Safety"},
         "presets": {},
         "fields": {
             "on_delay_s": "The budget must cover the load this long before it switches on (s)",
@@ -1460,6 +1461,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "min_off_s": "Minimum off time (s), also for FORCE",
             "hyst_w": "Shortfall tolerated while on (W)",
             "measured": "Use the measured power P_ACT for REST and P_ON while on",
+            "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
         },
     },
     "price_window": {

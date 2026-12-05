@@ -266,7 +266,7 @@ BLIND = register_schema(
 POWER_BALANCE = register_schema(
     Schema(
         "power_balance",
-        ("measure", "battery"),
+        ("measure", "battery", "safety"),
         {
             "avg_s": Field("measure", 60.0, "s", 0, 3600),
             "invert": Field("measure", False),
@@ -276,6 +276,8 @@ POWER_BALANCE = register_schema(
             "bat_invert": Field("battery", False),
             "bat_share": Field("battery", 0.0, "%", 0, 100),
             "allow_discharge": Field("battery", False),
+            #: an invalid wired LIMIT counts as active (safe) or as not active (ignore)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
         },
     )
 )
@@ -283,7 +285,7 @@ POWER_BALANCE = register_schema(
 LOAD = register_schema(
     Schema(
         "load",
-        ("timing",),
+        ("timing", "safety"),
         {
             "on_delay_s": Field("timing", 60.0, "s", 0, 3600),
             "off_delay_s": Field("timing", 60.0, "s", 0, 3600),
@@ -291,6 +293,8 @@ LOAD = register_schema(
             "min_off_s": Field("timing", 300.0, "s", 0, 86400),
             "hyst_w": Field("timing", 100.0, "W", 0, 10000),
             "measured": Field("timing", False),
+            #: an invalid wired LIMIT counts as active, an invalid EN as off (safe) or not (ignore)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
         },
     )
 )

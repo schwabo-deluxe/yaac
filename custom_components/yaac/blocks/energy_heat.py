@@ -18,7 +18,7 @@ from ..engine.types import PortType
 from .base import Inputs, Outputs, register
 from .cfg_devices import SG_READY, STAGES
 from .daytime import _Daytime
-from .energy_base import CfgBlock, cfg_meta, cfg_params, num
+from .energy_base import CfgBlock, cfg_meta, cfg_params, enabled_state, limit_state, num
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -197,7 +197,7 @@ class Stages(CfgBlock):
         force = bool(inp.get("FORCE"))
         #: §14a: power allowed while LIMIT (also for FORCE); above it the drive sheds at once
         cap = INF
-        if inp.get("LIMIT"):
+        if limit_state(inp, c)[0]:  # an invalid LIMIT counts as limited (invalid_inputs)
             cap = max(budget, max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
         if force:
             budget = cap
@@ -213,7 +213,8 @@ class Stages(CfgBlock):
             self.mask &= 1
         elif self.mask not in {m for m, _ in table}:
             self._set(0, 0.0)
-        if not _flag(inp.get("EN"), True) or self.hot or (not use_demand and p_max <= 0):
+        # an invalid EN counts as off (invalid_inputs)
+        if not enabled_state(inp, c)[0] or self.hot or (not use_demand and p_max <= 0):
             if self.mask or self.pct:
                 self._set(0, 0.0)
             self.cand, self.t_cand = -1, 0.0
@@ -368,6 +369,9 @@ class Stages(CfgBlock):
 #: veto hysteresis: a room / tank veto ends this far above its minimum (K)
 ROOM_VETO_HYST_K = 0.3
 DHW_VETO_HYST_K = 2.0
+#: a gap this much longer than the time since the last execution is a stop of the plan / of
+#: Home Assistant (s); the wall clock and the loop clock differ by less
+WALL_GAP_S = 5.0
 #: temperatures below this count as "not measured" (input sentinel −273)
 _UNKNOWN_C = -200.0
 _STATES = {1: "lock", 2: "normal", 3: "boost", 4: "force"}
@@ -436,10 +440,16 @@ class SgReady(_Daytime, CfgBlock):
         #: veto flags with hysteresis
         self._veto_room = False
         self._veto_dhw = False
+        #: upper veto flags (tank / room too warm) with hysteresis
+        self._warm_room = False
+        self._warm_dhw = False
         #: per temperature input: last value and since when it is unchanged (frozen sensor)
         self._seen: dict[str, tuple[float, float]] = {}
         #: compressor (RUN): last value and since when
         self._run: tuple[bool, float] | None = None
+        #: wall time of the last execution (retained): a stop of the plan or of Home Assistant
+        #: counts into the lock, boost and pause times
+        self.t_wall: float | None = None
 
     def get_state(self) -> Any:
         return {**super().get_state(), **{f"m_{k}": v for k, v in vars(self.m).items()}}
@@ -468,10 +478,12 @@ class SgReady(_Daytime, CfgBlock):
 
     def _safety(
         self, inp: Inputs, c: dict[str, Any], now: float
-    ) -> tuple[list[str], bool, bool, list[float]]:
-        """Hard vetoes (reasons), lock start blocked (minimum run), force blocked (minimum
-        off) and the times when one of them may change."""
+    ) -> tuple[list[str], list[str], bool, bool, list[float]]:
+        """Hard vetoes against a lock (reasons), vetoes against boost / force (reasons: stale or
+        invalid data, tank / room too warm), lock start blocked (minimum run), force blocked
+        (minimum off) and the times when one of them may change."""
         why: list[str] = []
+        warm: list[str] = []
         due: list[float] = []
         t_room = self._temp(inp, "T_ROOM", now)
         t_dhw = self._temp(inp, "T_DHW", now)
@@ -492,6 +504,24 @@ class SgReady(_Daytime, CfgBlock):
             why.append("veto_dhw")
         else:
             self._veto_dhw = False
+        room_max, dhw_max = float(c["room_max_c"]), float(c["dhw_max_c"])
+        cooling = _flag(inp.get("COOL"), False)  # a hot room is no reason against cooling boost
+        if t_room is None or room_max <= 0 or cooling:
+            self._warm_room = False
+        elif t_room >= room_max - EPS or (
+            self._warm_room and t_room > room_max - ROOM_VETO_HYST_K + EPS
+        ):
+            self._warm_room = True
+            warm.append("veto_room_max")
+        else:
+            self._warm_room = False
+        if t_dhw is None or dhw_max <= 0:
+            self._warm_dhw = False
+        elif t_dhw >= dhw_max - EPS or (self._warm_dhw and t_dhw > dhw_max - DHW_VETO_HYST_K + EPS):
+            self._warm_dhw = True
+            warm.append("veto_dhw_max")
+        else:
+            self._warm_dhw = False
         max_age = float(c["max_age_min"]) * 60.0
         if max_age > 0:
             for _, since in self._seen.values():
@@ -499,7 +529,7 @@ class SgReady(_Daytime, CfgBlock):
                     why.append("veto_stale")
                     break
                 due.append(since + max_age)
-        if not _flag(inp.get("DATA_OK"), True):
+        if not enabled_state(inp, c, "DATA_OK")[0]:  # an invalid DATA_OK is not "data ok"
             why.append("veto_data")
         no_start = no_force = False
         if "RUN" in self.wired_inputs and inp.get("RUN") is not None:
@@ -516,7 +546,8 @@ class SgReady(_Daytime, CfgBlock):
                 else:
                     no_force = True
                 due.append(since + limit)
-        return why, no_start, no_force, due
+        stale = [w for w in why if w in ("veto_stale", "veto_data")]
+        return why, stale + warm, no_start, no_force, due
 
     @staticmethod
     def _unsupported(r: sg_rules.SgRules, lock: bool, boost: bool, force: bool, ext: bool) -> bool:
@@ -533,20 +564,32 @@ class SgReady(_Daytime, CfgBlock):
         r = sg_rules.SgRules.from_cfg(c)
         now = self.now()
         lock, boost, force = bool(inp.get("LOCK")), bool(inp.get("BOOST")), bool(inp.get("FORCE"))
-        en = _flag(inp.get("EN"), True)
-        vetoes, no_start, no_force, due = self._safety(inp, c, now)
+        # invalid_inputs = safe: an invalid EN counts as off (state 2), an invalid LIMIT as §14a
+        # dimming and an invalid EXT_LOCK as "the utility may be locking": boost / force end,
+        # no own lock is derived from either (the real lock is hardwired to the heat pump)
+        en, en_bad = enabled_state(inp, c)
+        limit_in, limit_bad = limit_state(inp, c)
+        ext_in, ext_bad = limit_state(inp, c, "EXT_LOCK")
+        ext_set = ext_in and not ext_bad
+        vetoes, boost_vetoes, no_start, no_force, due = self._safety(inp, c, now)
         floor = bool(c.get("floor_heating"))
+        # downtime of the plan or of Home Assistant counts into the lock, boost and pause times
+        elapsed = dt
+        if self.t_wall is not None and now - self.t_wall > dt + WALL_GAP_S:
+            elapsed = now - self.t_wall
+        self.t_wall = now
         kw = {
-            "ext": bool(inp.get("EXT_LOCK")),
+            "ext": ext_set,
             "veto": bool(vetoes),
             "no_start": no_start,
-            "limit": bool(inp.get("LIMIT")),
+            "limit": limit_in,
+            "no_boost": bool(boost_vetoes) or (ext_bad and ext_in),
             # floor heating: state 4 drives the flow to the heat pump's maximum (Viessmann
             # 74 °C), never set it there
             "no_force": no_force or floor,
         }
         args = (lock, boost, force, en)
-        wait = self.m.step(r, dt, *args, **kw)
+        wait = self.m.step(r, elapsed, *args, **kw)
         today = cal.local(now).date()
         if self.day is not None and today.toordinal() != self.day:
             self.m.new_day()
@@ -570,21 +613,26 @@ class SgReady(_Daytime, CfgBlock):
                 ofs = float(c["boost_room_k"])
             elif bool(c.get("boost_cool")):
                 ofs = -float(c["boost_room_k"])
-        ext_in = bool(inp.get("EXT_LOCK"))
-        reasons = ["ext_lock"] if self.m.ext or ext_in else []
+        reasons = ["ext_lock"] if self.m.ext or ext_set else []
         if not en:
-            reasons.append("off")
-        if kw["limit"]:
-            reasons.append("limit")
+            reasons.append("en_invalid" if en_bad else "off")
+        if limit_in:
+            reasons.append("limit_invalid" if limit_bad else "limit")
+        if ext_bad and ext_in:
+            reasons.append("ext_lock_invalid")
         if lock or self.m.ext:
             reasons += vetoes
             if no_start and state != 1:
                 reasons.append("min_run")
+        if boost or force:
+            reasons += [w for w in boost_vetoes if w not in reasons]
+        if (boost or force) and (self.m.boost_spent or self.m.force_spent):
+            reasons.append("boost_max" if self.m.boost_spent else "force_max")
         if force and no_force:
             reasons.append("min_off")
         if force and floor and self.m.state != 1:
             reasons.append("floor")
-        if self._unsupported(r, lock, boost, force, ext_in):
+        if self._unsupported(r, lock, boost, force, ext_set):
             reasons.append("unsupported")
         if c.get("lock_is_evu") is True and "EXT_LOCK" not in self.wired_inputs:
             reasons.append("evu_unwired")

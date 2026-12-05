@@ -421,6 +421,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "timing": "Start and stop",
             "car": "Car",
             "plan": "Planner",
+            "safety": "Safety",
         },
         "presets": {
             "": "None (defaults: 6–16 A, automatic 1/3 phases)",
@@ -454,6 +455,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "start_ct": "Planner cost of an extra charging start (ct)",
             "reserve_min": "Planner: finish this long before departure (min)",
             "pv_first": "Planner counts forecast PV surplus before buying",
+            "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
         },
     },
     "battery": {
@@ -464,6 +466,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "strategy": "Strategy",
             "grid": "Grid",
             "mispel": "MiSpeL (EEG mixed use)",
+            "safety": "Safety",
         },
         "presets": {
             "": "None (defaults: 10 kWh, 3 kW)",
@@ -493,6 +496,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "export_max_w": "Feed-in limit (W); empty = none",
             "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
             "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
+            "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
         },
     },
     "grid": {
@@ -585,15 +589,20 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
         "fields": {
             "hold_min": "Minimum time in lock or normal (min)",
             "boost_hold_min": "Minimum time in boost / force (min)",
+            "boost_max_min": "Longest boost + force in a row (min); then back to normal until the request has ended once; 0 = no limit",
+            "force_max_min": "Longest force in a row (min); then boost until the request has ended once; 0 = no limit",
             "lock_max_min": "Longest single lock (min)",
             "lock_pause_min": "Normal operation after a lock before the next one (min)",
             "lock_day_max_min": "Lock budget per day (min)",
             "room_min_c": "No lock below this room temperature (°C, T_ROOM)",
             "dhw_min_c": "No lock below this tank temperature (°C, T_DHW)",
+            "room_max_c": "Boost / force end and are refused while T_ROOM is at or above this (°C; not in the cooling season); 0 = off",
+            "dhw_max_c": "Boost / force end and are refused while T_DHW is at or above this (°C); 0 = off",
             "max_age_min": "No lock when a wired temperature has not changed this long (min); 0 = off",
             "min_run_min": "Compressor minimum run: no lock start within this time after its start (min, RUN)",
             "min_off_min": "Compressor minimum off: no force within this time after its stop (min, RUN)",
             "floor_heating": "Floor heating: never state 4 (it may drive the flow to the heat pump's maximum)",
+            "invalid_inputs": "Invalid LIMIT, EXT_LOCK, EN or DATA_OK (unavailable, unknown): safe = LIMIT counts as §14a dimming and EXT_LOCK as a possible utility lock (boost / force end, no own lock follows from either), EN as off and DATA_OK as not ok, so state 2 (normal); ignore = not limited, not locked, enabled, data ok (the old behaviour)",
             "force_flow_max_c": "Flow temperature in state 4 (°C, information; above 45 °C with a floor heating curve THERMAL_PLAN plans no state 4)",
             "contacts": "Contact mapping: bwp (SG1 1:0 = lock) or swapped (SG2 locks: Mitsubishi, Panasonic, Stiebel)",
             "swap": "Exchange SG1 and SG2 (older plans; same as contacts = swapped)",
@@ -618,6 +627,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "demand": "Demand",
             "timing": "Timing",
             "temperature": "Temperature",
+            "safety": "Safety",
         },
         "presets": {
             "": "None (3 cumulative stages of 2 kW)",
@@ -647,6 +657,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "min_off_s": "An output stays off at least this long (s)",
             "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
             "t_hyst": "Run again below T_MAX − t_hyst (K)",
+            "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
         },
     },
 }

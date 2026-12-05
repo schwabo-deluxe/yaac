@@ -16,8 +16,14 @@ pause follows it; an own lock may only continue it within the budget, without an
 lock ends together with the external one). ``veto`` = a hard veto (room / tank too cold, stale
 data): no own lock, a running own lock ends at once. ``no_start`` = an own lock may not start now
 (compressor minimum run time). ``limit`` (§14a dimming) and ``EN`` false end boost / force at
-once, without ``boost_hold_min``; neither ever produces a lock. ``no_force`` turns FORCE into
-BOOST (compressor minimum off time).
+once, without ``boost_hold_min``; neither ever produces a lock. ``no_boost`` (a veto against
+heating more: stale or invalid data, tank / room too warm) acts like ``limit``. ``no_force``
+turns FORCE into BOOST (compressor minimum off time).
+
+Boost / force budget: boost and force together last at most ``boost_max_min`` (state 3/4 in a
+row) and force alone ``force_max_min`` (0 = no limit). When a budget is used up the state ends
+at once (force falls back to boost, boost to normal) and stays refused (``boost_spent`` /
+``force_spent``) until the request is gone (BOOST and FORCE false / FORCE false) once.
 
 Supported states (``states``, setting ``sg_states``): a state the heat pump does not support is
 never wanted: no own lock without 1, FORCE gives BOOST without 4, BOOST (and FORCE) give NORMAL
@@ -76,6 +82,9 @@ class SgRules:
     lock_pause_min: float = 120.0
     lock_day_max_min: float = 360.0
     use_force: bool = True
+    #: longest boost + force in a row / longest force in a row (min); 0 = no limit
+    boost_max_min: float = 240.0
+    force_max_min: float = 60.0
     #: states the heat pump supports (``sg_states``); a state outside is never set
     states: frozenset[int] = ALL_STATES
 
@@ -88,6 +97,8 @@ class SgRules:
             float(c.get("lock_pause_min", 120.0)),
             float(c.get("lock_day_max_min", 360.0)),
             bool(c.get("use_force", True)),
+            float(c.get("boost_max_min", 240.0)),
+            float(c.get("force_max_min", 60.0)),
             parse_states(c.get("sg_states")) | ({LOCK} if c.get("lock_is_evu") is True else set()),
         )
 
@@ -112,6 +123,10 @@ class SgMachine:
         self.pause_s = 0.0
         #: the running lock is an external (utility) one
         self.ext = False
+        #: seconds in force in a row; boost / force budget used up (refused until the request ends)
+        self.t_force = 0.0
+        self.boost_spent = False
+        self.force_spent = False
 
     def new_day(self) -> None:
         self.day_lock_s = 0.0
@@ -144,9 +159,9 @@ class SgMachine:
             return LOCK
         if limit:
             return NORMAL  # §14a dimming: no boost / force (and never a lock because of it)
-        if force and r.use_force and not no_force and FORCE in r.states:
+        if force and r.use_force and not no_force and not self.force_spent and FORCE in r.states:
             return FORCE
-        if (force or boost) and BOOST in r.states:
+        if (force or boost) and not self.boost_spent and BOOST in r.states:
             return BOOST
         return NORMAL
 
@@ -156,6 +171,8 @@ class SgMachine:
             self.lock_s = 0.0
         if _group(state) != _group(self.state):
             self.t_state = 0.0
+        if state != FORCE:
+            self.t_force = 0.0
         self.state = state
 
     def step(
@@ -172,13 +189,18 @@ class SgMachine:
         no_start: bool = False,
         limit: bool = False,
         no_force: bool = False,
+        no_boost: bool = False,
     ) -> float | None:
         """Account ``dt_s`` seconds in the current state, then apply the rules; returns the
         seconds until the next deadline (hold, lock budget or pause end), None = none."""
         dt_s = max(dt_s, 0.0)
         if ext and LOCK not in r.states:
             ext, limit = False, True  # the contacts cannot show a lock: like §14a dimming
+        limit = limit or no_boost
         self.t_state = min(self.t_state + dt_s, 1e9)
+        if self.state == FORCE:
+            self.t_force = min(self.t_force + dt_s, 1e9)
+        self._budgets(r, boost, force)
         if self.state == LOCK:
             self.lock_s += dt_s
             self.day_lock_s += dt_s
@@ -198,8 +220,12 @@ class SgMachine:
                 self._set(want, r)
         if self.state == LOCK and (not en or veto or not self.lock_allowed(r)):
             self._set(want, r)  # released (EN false, veto) or budget used up: at once
-        elif self.state in (BOOST, FORCE) and want == NORMAL and (not en or limit):
-            self._set(want, r)  # EN false / §14a dimming: boost and force end at once
+        elif (
+            self.state in (BOOST, FORCE)
+            and want == NORMAL
+            and (not en or limit or self.boost_spent)
+        ):
+            self._set(want, r)  # EN false / §14a dimming / budget used up: end at once
         elif want != self.state:
             if (
                 (want == LOCK and self.state == NORMAL)  # an (economic) lock starts at once,
@@ -209,6 +235,19 @@ class SgMachine:
                 self._set(want, r)
         return self._deadline(r, own, boost, force, en, limit, no_force)
 
+    def _budgets(self, r: SgRules, boost: bool, force: bool) -> None:
+        """Latch a used-up boost / force budget; the request ending releases it."""
+        if self.state in (BOOST, FORCE) and r.boost_max_min > 0:
+            if self.t_state >= r.boost_max_min * 60 - EPS:
+                self.boost_spent = True
+        f_max = r.force_max_min * 60
+        if self.state == FORCE and f_max > 0 and self.t_force >= f_max - EPS:
+            self.force_spent = True
+        if not (boost or force):
+            self.boost_spent = False
+        if not force:
+            self.force_spent = False
+
     def _deadline(
         self, r: SgRules, lock: bool, boost: bool, force: bool, en: bool, limit: bool, nf: bool
     ) -> float | None:
@@ -216,6 +255,10 @@ class SgMachine:
         want = self.wanted(r, lock, boost, force, en, limit=limit, no_force=nf)
         if want != self.state:
             out.append(r.hold_s(self.state) - self.t_state)
+        if self.state in (BOOST, FORCE) and r.boost_max_min > 0:
+            out.append(r.boost_max_min * 60 - self.t_state)
+        if self.state == FORCE and r.force_max_min > 0:
+            out.append(r.force_max_min * 60 - self.t_force)
         if self.state == LOCK:
             out.append(r.lock_max_min * 60 - self.lock_s)
             out.append(r.lock_day_max_min * 60 - self.day_lock_s)

@@ -817,6 +817,7 @@
    "export_max_w": "Feed-in limit (W); empty = none",
    "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
    "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
+   "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
    "SOC": "State of charge of the battery (%); unwired = missing (no_data)",
    "PRICES": "Price series (PRICES.SERIES: t0, step, v in ct/kWh)",
    "SPOT_SERIES": "Market price series (PRICES.SPOT_SERIES, ct/kWh) for zero feed-in at negative prices; missing = no effect",
@@ -869,6 +870,7 @@
      "export_max_w": "Einspeisegrenze (W); leer = keine",
      "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
      "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
+     "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
      "SOC": "Ladestand des Akkus (%); unverbunden = fehlt (no_data)",
      "PRICES": "Preisreihe (PRICES.SERIES: t0, step, v in ct/kWh)",
      "SPOT_SERIES": "Börsenpreisreihe (PRICES.SPOT_SERIES, ct/kWh) für Nulleinspeisung bei negativen Preisen; fehlt sie, ohne Wirkung",
@@ -947,7 +949,8 @@
    "ev_from_battery": null,
    "export_max_w": null,
    "mispel": null,
-   "pv_kwp": null
+   "pv_kwp": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "PV_REST": 0.0,
@@ -1102,6 +1105,13 @@
     "unit": "kWp",
     "min": 0,
     "max": 1000
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {
@@ -1916,7 +1926,8 @@
    "power_balance": {
     "groups": [
      "measure",
-     "battery"
+     "battery",
+     "safety"
     ],
     "fields": {
      "avg_s": {
@@ -1965,6 +1976,14 @@
      "allow_discharge": {
       "default": false,
       "group": "battery"
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      }
     },
     "presets": {},
@@ -1973,7 +1992,8 @@
      "text": "Tuning of the Power balance block (POWER_BALANCE): averaging, meter direction, rounding, export/import thresholds and how a battery counts.",
      "groups": {
       "measure": "Measurement",
-      "battery": "Battery"
+      "battery": "Battery",
+      "safety": "Safety"
      },
      "presets": {},
      "fields": {
@@ -1984,7 +2004,8 @@
       "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
       "bat_invert": "The battery sensor counts discharging positive",
       "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
-      "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)"
+      "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
+      "invalid_inputs": "Invalid LIMIT (unavailable, unknown): safe = counts as active (the import part is capped at LIMIT_W), ignore = counts as not active"
      }
     },
     "i18n": {
@@ -1993,7 +2014,8 @@
       "text": "Feineinstellung des Bausteins Leistungsbilanz (POWER_BALANCE): Mittelung, Zählerrichtung, Rundung, Schwellen für Einspeisung/Bezug und wie ein Akku zählt.",
       "groups": {
        "measure": "Messung",
-       "battery": "Akku"
+       "battery": "Akku",
+       "safety": "Sicherheit"
       },
       "presets": {},
       "fields": {
@@ -2004,14 +2026,16 @@
        "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
        "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
        "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
-       "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)"
+       "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
+       "invalid_inputs": "Ungültiges LIMIT (unavailable, unknown): safe = zählt als aktiv (der Bezugsanteil wird auf LIMIT_W begrenzt), ignore = zählt als nicht aktiv"
       }
      }
     }
    },
    "load": {
     "groups": [
-     "timing"
+     "timing",
+     "safety"
     ],
     "fields": {
      "on_delay_s": {
@@ -2052,6 +2076,14 @@
      "measured": {
       "default": false,
       "group": "timing"
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      }
     },
     "presets": {},
@@ -2059,7 +2091,8 @@
      "title": "Load",
      "text": "Timing of the surplus loads (LOAD_SWITCH): delays, minimum times and hysteresis; one Settings block can feed all loads of a chain.",
      "groups": {
-      "timing": "Timing"
+      "timing": "Timing",
+      "safety": "Safety"
      },
      "presets": {},
      "fields": {
@@ -2068,7 +2101,8 @@
       "min_on_s": "Minimum on time (s); EN false still switches off at once",
       "min_off_s": "Minimum off time (s), also for FORCE",
       "hyst_w": "Shortfall tolerated while on (W)",
-      "measured": "Use the measured power P_ACT for REST and P_ON while on"
+      "measured": "Use the measured power P_ACT for REST and P_ON while on",
+      "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
      }
     },
     "i18n": {
@@ -2076,7 +2110,8 @@
       "title": "Verbraucher",
       "text": "Zeitverhalten der Überschuss-Verbraucher (LOAD_SWITCH): Verzögerungen, Mindestzeiten und Hysterese; ein Einstellungs-Baustein kann alle Verbraucher einer Kette versorgen.",
       "groups": {
-       "timing": "Zeitverhalten"
+       "timing": "Zeitverhalten",
+       "safety": "Sicherheit"
       },
       "presets": {},
       "fields": {
@@ -2085,7 +2120,8 @@
        "min_on_s": "Mindest-Einschaltdauer (s); EN false schaltet trotzdem sofort aus",
        "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
        "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
-       "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen"
+       "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
+       "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
       }
      }
     }
@@ -2713,7 +2749,8 @@
      "phases",
      "timing",
      "car",
-     "plan"
+     "plan",
+     "safety"
     ],
     "fields": {
      "amps_min": {
@@ -2879,6 +2916,14 @@
      "pv_first": {
       "default": true,
       "group": "plan"
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      }
     },
     "presets": {
@@ -2907,7 +2952,8 @@
       "phases": "Phases",
       "timing": "Start and stop",
       "car": "Car",
-      "plan": "Planner"
+      "plan": "Planner",
+      "safety": "Safety"
      },
      "presets": {
       "": "None (defaults: 6–16 A, automatic 1/3 phases)",
@@ -2940,7 +2986,8 @@
       "slot_min": "Planner slot (min)",
       "start_ct": "Planner cost of an extra charging start (ct)",
       "reserve_min": "Planner: finish this long before departure (min)",
-      "pv_first": "Planner counts forecast PV surplus before buying"
+      "pv_first": "Planner counts forecast PV surplus before buying",
+      "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
      }
     },
     "i18n": {
@@ -2952,7 +2999,8 @@
        "phases": "Phasen",
        "timing": "Start und Stopp",
        "car": "Auto",
-       "plan": "Planer"
+       "plan": "Planer",
+       "safety": "Sicherheit"
       },
       "presets": {
        "": "Keine (Standard: 6–16 A, automatisch 1/3 Phasen)",
@@ -2985,7 +3033,8 @@
        "slot_min": "Planer-Abschnitt (min)",
        "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
        "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
-       "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf"
+       "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+       "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
       }
      }
     }
@@ -2995,7 +3044,8 @@
      "battery",
      "strategy",
      "grid",
-     "mispel"
+     "mispel",
+     "safety"
     ],
     "fields": {
      "capacity_kwh": {
@@ -3133,6 +3183,14 @@
       "unit": "kWp",
       "min": 0,
       "max": 1000
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      }
     },
     "presets": {
@@ -3159,7 +3217,8 @@
       "battery": "Battery",
       "strategy": "Strategy",
       "grid": "Grid",
-      "mispel": "MiSpeL (EEG mixed use)"
+      "mispel": "MiSpeL (EEG mixed use)",
+      "safety": "Safety"
      },
      "presets": {
       "": "None (defaults: 10 kWh, 3 kW)",
@@ -3188,7 +3247,8 @@
       "ev_from_battery": "The battery may discharge into a fast or planned EV charge",
       "export_max_w": "Feed-in limit (W); empty = none",
       "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
-      "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive"
+      "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
+      "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
      }
     },
     "i18n": {
@@ -3199,7 +3259,8 @@
        "battery": "Akku",
        "strategy": "Strategie",
        "grid": "Netz",
-       "mispel": "MiSpeL (EEG-Mischnutzung)"
+       "mispel": "MiSpeL (EEG-Mischnutzung)",
+       "safety": "Sicherheit"
       },
       "presets": {
        "": "Keine (Standard: 10 kWh, 3 kW)",
@@ -3228,7 +3289,8 @@
        "ev_from_battery": "Der Akku darf in schnelles oder geplantes E-Auto-Laden entladen",
        "export_max_w": "Einspeisegrenze (W); leer = keine",
        "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
-       "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive"
+       "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
+       "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
       }
      }
     }
@@ -3256,6 +3318,20 @@
       "unit": "min",
       "min": 0,
       "max": 240
+     },
+     "boost_max_min": {
+      "default": 240.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
+     },
+     "force_max_min": {
+      "default": 60.0,
+      "group": "timing",
+      "unit": "min",
+      "min": 0,
+      "max": 1440
      },
      "lock_max_min": {
       "default": 120.0,
@@ -3292,6 +3368,20 @@
       "min": 10,
       "max": 70
      },
+     "room_max_c": {
+      "default": 26.0,
+      "group": "safety",
+      "unit": "°C",
+      "min": 0,
+      "max": 40
+     },
+     "dhw_max_c": {
+      "default": 65.0,
+      "group": "safety",
+      "unit": "°C",
+      "min": 0,
+      "max": 90
+     },
      "max_age_min": {
       "default": 180.0,
       "group": "safety",
@@ -3316,6 +3406,14 @@
      "floor_heating": {
       "default": false,
       "group": "safety"
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      },
      "force_flow_max_c": {
       "default": null,
@@ -3597,15 +3695,20 @@
      "fields": {
       "hold_min": "Minimum time in lock or normal (min)",
       "boost_hold_min": "Minimum time in boost / force (min)",
+      "boost_max_min": "Longest boost + force in a row (min); then back to normal until the request has ended once; 0 = no limit",
+      "force_max_min": "Longest force in a row (min); then boost until the request has ended once; 0 = no limit",
       "lock_max_min": "Longest single lock (min)",
       "lock_pause_min": "Normal operation after a lock before the next one (min)",
       "lock_day_max_min": "Lock budget per day (min)",
       "room_min_c": "No lock below this room temperature (°C, T_ROOM)",
       "dhw_min_c": "No lock below this tank temperature (°C, T_DHW)",
+      "room_max_c": "Boost / force end and are refused while T_ROOM is at or above this (°C; not in the cooling season); 0 = off",
+      "dhw_max_c": "Boost / force end and are refused while T_DHW is at or above this (°C); 0 = off",
       "max_age_min": "No lock when a wired temperature has not changed this long (min); 0 = off",
       "min_run_min": "Compressor minimum run: no lock start within this time after its start (min, RUN)",
       "min_off_min": "Compressor minimum off: no force within this time after its stop (min, RUN)",
       "floor_heating": "Floor heating: never state 4 (it may drive the flow to the heat pump's maximum)",
+      "invalid_inputs": "Invalid LIMIT, EXT_LOCK, EN or DATA_OK (unavailable, unknown): safe = LIMIT counts as §14a dimming and EXT_LOCK as a possible utility lock (boost / force end, no own lock follows from either), EN as off and DATA_OK as not ok, so state 2 (normal); ignore = not limited, not locked, enabled, data ok (the old behaviour)",
       "force_flow_max_c": "Flow temperature in state 4 (°C, information; above 45 °C with a floor heating curve THERMAL_PLAN plans no state 4)",
       "contacts": "Contact mapping: bwp (SG1 1:0 = lock) or swapped (SG2 locks: Mitsubishi, Panasonic, Stiebel)",
       "swap": "Exchange SG1 and SG2 (older plans; same as contacts = swapped)",
@@ -3657,15 +3760,20 @@
       "fields": {
        "hold_min": "Mindestzeit in Sperre oder normal (min)",
        "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
+       "boost_max_min": "Längste Anhebung + Zwang am Stück (min); danach normal, bis die Anforderung einmal beendet war; 0 = keine Grenze",
+       "force_max_min": "Längster Zwang am Stück (min); danach Anhebung, bis die Anforderung einmal beendet war; 0 = keine Grenze",
        "lock_max_min": "Längste einzelne Sperre (min)",
        "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
        "lock_day_max_min": "Sperrbudget je Tag (min)",
        "room_min_c": "Keine Sperre unter dieser Raumtemperatur (°C, T_ROOM)",
        "dhw_min_c": "Keine Sperre unter dieser Speichertemperatur (°C, T_DHW)",
+       "room_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_ROOM auf oder über diesem Wert liegt (°C; nicht in der Kühlperiode); 0 = aus",
+       "dhw_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_DHW auf oder über diesem Wert liegt (°C); 0 = aus",
        "max_age_min": "Keine Sperre, wenn sich eine verdrahtete Temperatur so lange nicht geändert hat (min); 0 = aus",
        "min_run_min": "Verdichter-Mindestlaufzeit: keine Sperre so lange nach seinem Start (min, RUN)",
        "min_off_min": "Verdichter-Mindeststillstand: kein Zwang so lange nach seinem Stopp (min, RUN)",
        "floor_heating": "Fußbodenheizung: nie Zustand 4 (er kann den Vorlauf auf das Maximum der Wärmepumpe fahren)",
+       "invalid_inputs": "Ungültiges LIMIT, EXT_LOCK, EN oder DATA_OK (unavailable, unknown): safe = LIMIT zählt als §14a-Dimmen und EXT_LOCK als mögliche EVU-Sperre (Anhebung / Zwang enden, aus beiden folgt keine eigene Sperre), EN als aus und DATA_OK als nicht in Ordnung, also Zustand 2 (normal); ignore = nicht gedimmt, nicht gesperrt, freigegeben, Daten in Ordnung (altes Verhalten)",
        "force_flow_max_c": "Vorlauftemperatur in Zustand 4 (°C, Hinweis; über 45 °C plant THERMAL_PLAN bei einer Fußbodenheizkurve keinen Zustand 4)",
        "contacts": "Kontaktbelegung: bwp (SG1 1:0 = Sperre) oder swapped (SG2 sperrt: Mitsubishi, Panasonic, Stiebel)",
        "swap": "SG1 und SG2 tauschen (ältere Pläne; wie contacts = swapped)",
@@ -3689,7 +3797,8 @@
      "stages",
      "demand",
      "timing",
-     "temperature"
+     "temperature",
+     "safety"
     ],
     "fields": {
      "stages": {
@@ -3826,6 +3935,14 @@
       "unit": "K",
       "min": 0,
       "max": 50
+     },
+     "invalid_inputs": {
+      "default": "safe",
+      "group": "safety",
+      "options": [
+       "safe",
+       "ignore"
+      ]
      }
     },
     "presets": {
@@ -3881,7 +3998,8 @@
       "stages": "Stages",
       "demand": "Demand",
       "timing": "Timing",
-      "temperature": "Temperature"
+      "temperature": "Temperature",
+      "safety": "Safety"
      },
      "presets": {
       "": "None (3 cumulative stages of 2 kW)",
@@ -3910,7 +4028,8 @@
       "min_on_s": "An output stays on at least this long (s)",
       "min_off_s": "An output stays off at least this long (s)",
       "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
-      "t_hyst": "Run again below T_MAX − t_hyst (K)"
+      "t_hyst": "Run again below T_MAX − t_hyst (K)",
+      "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
      }
     },
     "i18n": {
@@ -3921,7 +4040,8 @@
        "stages": "Stufen",
        "demand": "Anforderung",
        "timing": "Zeitverhalten",
-       "temperature": "Temperatur"
+       "temperature": "Temperatur",
+       "safety": "Sicherheit"
       },
       "presets": {
        "": "Keine (3 kumulative Stufen à 2 kW)",
@@ -3950,7 +4070,8 @@
        "min_on_s": "Ein Ausgang bleibt mindestens so lange ein (s)",
        "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
        "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
-       "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)"
+       "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)",
+       "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
       }
      }
     }
@@ -4967,6 +5088,7 @@
    "start_ct": "Planner cost of an extra charging start (ct)",
    "reserve_min": "Planner: finish this long before departure (min)",
    "pv_first": "Planner counts forecast PV surplus before buying",
+   "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
    "BUDGET": "Power available for this and all lower loads (W)",
    "MODE": "0 off, 1 PV only, 2 min + PV, 3 fast, 4 planned",
    "PLAN": "Mode 4: charge from the grid now (planner or price window)",
@@ -5017,6 +5139,7 @@
      "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
      "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
      "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+     "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
      "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W)",
      "MODE": "0 aus, 1 nur PV, 2 Min + PV, 3 schnell, 4 geplant",
      "PLAN": "Modus 4: jetzt aus dem Netz laden (Planer oder Preisfenster)",
@@ -5088,7 +5211,8 @@
    "slot_min": null,
    "start_ct": null,
    "reserve_min": null,
-   "pv_first": null
+   "pv_first": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "MODE": 1.0,
@@ -5272,6 +5396,13 @@
    "pv_first": {
     "group": "plan",
     "kind": "bool"
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {
@@ -5315,6 +5446,7 @@
    "start_ct": "Planner cost of an extra charging start (ct)",
    "reserve_min": "Planner: finish this long before departure (min)",
    "pv_first": "Planner counts forecast PV surplus before buying",
+   "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
    "PRICES": "Price series (PRICES.SERIES, ct/kWh)",
    "SPOT_SERIES": "Market price series (PRICES.SPOT_SERIES, ct/kWh) for zero feed-in at negative prices; missing = no effect",
    "PV": "PV power forecast (series in W, e.g. FORECAST.SERIES)",
@@ -5370,6 +5502,7 @@
      "start_ct": "Planer-Kosten eines zusätzlichen Ladestarts (ct)",
      "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
      "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
+     "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
      "PRICES": "Preisreihe (PRICES.SERIES, ct/kWh)",
      "SPOT_SERIES": "Börsenpreisreihe (PRICES.SPOT_SERIES, ct/kWh) für Nulleinspeisung bei negativen Preisen; fehlt sie, ohne Wirkung",
      "PV": "PV-Leistungsprognose (Reihe in W, z. B. FORECAST.SERIES)",
@@ -5451,7 +5584,8 @@
    "slot_min": null,
    "start_ct": null,
    "reserve_min": null,
-   "pv_first": null
+   "pv_first": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "LOAD": 400.0,
@@ -5636,6 +5770,13 @@
    "pv_first": {
     "group": "plan",
     "kind": "bool"
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {
@@ -7142,6 +7283,7 @@
    "min_off_s": "Minimum off time (s), also for FORCE",
    "hyst_w": "Shortfall tolerated while on (W)",
    "measured": "Use the measured power P_ACT for REST and P_ON while on",
+   "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
    "BUDGET": "Power available for this and all lower loads (W), from Power balance or the REST of the load before",
    "P": "Nominal power of the load (W)",
    "P_ACT": "Measured power of the load (W), used only with the setting measured; unwired (−1) = not measured, P counts",
@@ -7165,6 +7307,7 @@
      "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
      "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
      "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
+     "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
      "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W), von der Leistungsbilanz oder REST des Verbrauchers davor",
      "P": "Nennleistung des Verbrauchers (W)",
      "P_ACT": "Gemessene Leistung des Verbrauchers (W), nur mit der Einstellung measured; unverbunden (−1) = nicht gemessen, P zählt",
@@ -7200,7 +7343,8 @@
    "min_on_s": null,
    "min_off_s": null,
    "hyst_w": null,
-   "measured": null
+   "measured": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "P": 1000.0,
@@ -7262,6 +7406,13 @@
    "measured": {
     "group": "timing",
     "kind": "bool"
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {
@@ -9611,6 +9762,7 @@
    "bat_invert": "The battery sensor counts discharging positive",
    "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
    "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
+   "invalid_inputs": "Invalid LIMIT (unavailable, unknown): safe = counts as active (the import part is capped at LIMIT_W), ignore = counts as not active",
    "GRID": "Grid power (W): + import, − export (the meter's total power)",
    "ALREADY": "Power the controlled loads draw now (W): the sum of their P_ON (delayed wire) or of their meters",
    "BAT": "Battery power (W): + charging, − discharging; unwired = no battery",
@@ -9639,6 +9791,7 @@
      "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
      "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
      "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
+     "invalid_inputs": "Ungültiges LIMIT (unavailable, unknown): safe = zählt als aktiv (der Bezugsanteil wird auf LIMIT_W begrenzt), ignore = zählt als nicht aktiv",
      "GRID": "Netzleistung (W): + Bezug, − Einspeisung (Gesamtleistung des Zählers)",
      "ALREADY": "Leistung, die die gesteuerten Verbraucher gerade ziehen (W): Summe ihrer P_ON (verzögerter Draht) oder ihrer Zähler",
      "BAT": "Batterieleistung (W): + Laden, − Entladen; unverdrahtet = keine Batterie",
@@ -9682,7 +9835,8 @@
    "stale_s": null,
    "bat_invert": null,
    "bat_share": null,
-   "allow_discharge": null
+   "allow_discharge": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "LIMIT_W": 4200.0
@@ -9756,6 +9910,13 @@
    "allow_discharge": {
     "group": "battery",
     "kind": "bool"
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {
@@ -11965,15 +12126,20 @@
   "port_desc": {
    "hold_min": "Minimum time in lock or normal (min)",
    "boost_hold_min": "Minimum time in boost / force (min)",
+   "boost_max_min": "Longest boost + force in a row (min); then back to normal until the request has ended once; 0 = no limit",
+   "force_max_min": "Longest force in a row (min); then boost until the request has ended once; 0 = no limit",
    "lock_max_min": "Longest single lock (min)",
    "lock_pause_min": "Normal operation after a lock before the next one (min)",
    "lock_day_max_min": "Lock budget per day (min)",
    "room_min_c": "No lock below this room temperature (°C, T_ROOM)",
    "dhw_min_c": "No lock below this tank temperature (°C, T_DHW)",
+   "room_max_c": "Boost / force end and are refused while T_ROOM is at or above this (°C; not in the cooling season); 0 = off",
+   "dhw_max_c": "Boost / force end and are refused while T_DHW is at or above this (°C); 0 = off",
    "max_age_min": "No lock when a wired temperature has not changed this long (min); 0 = off",
    "min_run_min": "Compressor minimum run: no lock start within this time after its start (min, RUN)",
    "min_off_min": "Compressor minimum off: no force within this time after its stop (min, RUN)",
    "floor_heating": "Floor heating: never state 4 (it may drive the flow to the heat pump's maximum)",
+   "invalid_inputs": "Invalid LIMIT, EXT_LOCK, EN or DATA_OK (unavailable, unknown): safe = LIMIT counts as §14a dimming and EXT_LOCK as a possible utility lock (boost / force end, no own lock follows from either), EN as off and DATA_OK as not ok, so state 2 (normal); ignore = not limited, not locked, enabled, data ok (the old behaviour)",
    "force_flow_max_c": "Flow temperature in state 4 (°C, information; above 45 °C with a floor heating curve THERMAL_PLAN plans no state 4)",
    "contacts": "Contact mapping: bwp (SG1 1:0 = lock) or swapped (SG2 locks: Mitsubishi, Panasonic, Stiebel)",
    "swap": "Exchange SG1 and SG2 (older plans; same as contacts = swapped)",
@@ -12014,15 +12180,20 @@
     "port_desc": {
      "hold_min": "Mindestzeit in Sperre oder normal (min)",
      "boost_hold_min": "Mindestzeit in Anhebung / Zwang (min)",
+     "boost_max_min": "Längste Anhebung + Zwang am Stück (min); danach normal, bis die Anforderung einmal beendet war; 0 = keine Grenze",
+     "force_max_min": "Längster Zwang am Stück (min); danach Anhebung, bis die Anforderung einmal beendet war; 0 = keine Grenze",
      "lock_max_min": "Längste einzelne Sperre (min)",
      "lock_pause_min": "Normalbetrieb nach einer Sperre bis zur nächsten (min)",
      "lock_day_max_min": "Sperrbudget je Tag (min)",
      "room_min_c": "Keine Sperre unter dieser Raumtemperatur (°C, T_ROOM)",
      "dhw_min_c": "Keine Sperre unter dieser Speichertemperatur (°C, T_DHW)",
+     "room_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_ROOM auf oder über diesem Wert liegt (°C; nicht in der Kühlperiode); 0 = aus",
+     "dhw_max_c": "Anhebung / Zwang enden und werden abgelehnt, solange T_DHW auf oder über diesem Wert liegt (°C); 0 = aus",
      "max_age_min": "Keine Sperre, wenn sich eine verdrahtete Temperatur so lange nicht geändert hat (min); 0 = aus",
      "min_run_min": "Verdichter-Mindestlaufzeit: keine Sperre so lange nach seinem Start (min, RUN)",
      "min_off_min": "Verdichter-Mindeststillstand: kein Zwang so lange nach seinem Stopp (min, RUN)",
      "floor_heating": "Fußbodenheizung: nie Zustand 4 (er kann den Vorlauf auf das Maximum der Wärmepumpe fahren)",
+     "invalid_inputs": "Ungültiges LIMIT, EXT_LOCK, EN oder DATA_OK (unavailable, unknown): safe = LIMIT zählt als §14a-Dimmen und EXT_LOCK als mögliche EVU-Sperre (Anhebung / Zwang enden, aus beiden folgt keine eigene Sperre), EN als aus und DATA_OK als nicht in Ordnung, also Zustand 2 (normal); ignore = nicht gedimmt, nicht gesperrt, freigegeben, Daten in Ordnung (altes Verhalten)",
      "force_flow_max_c": "Vorlauftemperatur in Zustand 4 (°C, Hinweis; über 45 °C plant THERMAL_PLAN bei einer Fußbodenheizkurve keinen Zustand 4)",
      "contacts": "Kontaktbelegung: bwp (SG1 1:0 = Sperre) oder swapped (SG2 sperrt: Mitsubishi, Panasonic, Stiebel)",
      "swap": "SG1 und SG2 tauschen (ältere Pläne; wie contacts = swapped)",
@@ -12083,15 +12254,20 @@
   "params": {
    "hold_min": null,
    "boost_hold_min": null,
+   "boost_max_min": null,
+   "force_max_min": null,
    "lock_max_min": null,
    "lock_pause_min": null,
    "lock_day_max_min": null,
    "room_min_c": null,
    "dhw_min_c": null,
+   "room_max_c": null,
+   "dhw_max_c": null,
    "max_age_min": null,
    "min_run_min": null,
    "min_off_min": null,
    "floor_heating": null,
+   "invalid_inputs": null,
    "force_flow_max_c": null,
    "contacts": null,
    "swap": null,
@@ -12145,6 +12321,18 @@
     "min": 0,
     "max": 240
    },
+   "boost_max_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
+   "force_max_min": {
+    "group": "timing",
+    "unit": "min",
+    "min": 0,
+    "max": 1440
+   },
    "lock_max_min": {
     "group": "lock",
     "unit": "min",
@@ -12175,6 +12363,18 @@
     "min": 10,
     "max": 70
    },
+   "room_max_c": {
+    "group": "safety",
+    "unit": "°C",
+    "min": 0,
+    "max": 40
+   },
+   "dhw_max_c": {
+    "group": "safety",
+    "unit": "°C",
+    "min": 0,
+    "max": 90
+   },
    "max_age_min": {
     "group": "safety",
     "unit": "min",
@@ -12196,6 +12396,13 @@
    "floor_heating": {
     "group": "safety",
     "kind": "bool"
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    },
    "force_flow_max_c": {
     "group": "safety",
@@ -12737,6 +12944,7 @@
    "min_off_s": "An output stays off at least this long (s)",
    "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
    "t_hyst": "Run again below T_MAX − t_hyst (K)",
+   "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)",
    "BUDGET": "Power available for this and all lower loads (W); budget mode",
    "DEMAND": "Demand: % of the top stage or a stage number (demand_unit); unwired (−1) = budget mode, invalid = off",
    "T": "Temperature (°C, e.g. tank); unwired = 0 (no limit in effect), invalid = off",
@@ -12780,6 +12988,7 @@
      "min_off_s": "Ein Ausgang bleibt mindestens so lange aus (s)",
      "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
      "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)",
+     "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
      "BUDGET": "Leistung für diesen und alle nachrangigen Verbraucher (W); Budgetbetrieb",
      "DEMAND": "Anforderung: % der höchsten Stufe oder Stufennummer (demand_unit); unverbunden (−1) = Budgetbetrieb, ungültig = aus",
      "T": "Temperatur (°C, z. B. Speicher); unverbunden = 0 (keine Grenze wirksam), ungültig = aus",
@@ -12842,7 +13051,8 @@
    "min_on_s": null,
    "min_off_s": null,
    "max_starts_h": null,
-   "t_hyst": null
+   "t_hyst": null,
+   "invalid_inputs": null
   },
   "input_defaults": {
    "DEMAND": -1.0,
@@ -12996,6 +13206,13 @@
     "unit": "K",
     "min": 0,
     "max": 50
+   },
+   "invalid_inputs": {
+    "group": "safety",
+    "options": [
+     "safe",
+     "ignore"
+    ]
    }
   },
   "bundles": {

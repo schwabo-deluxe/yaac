@@ -534,3 +534,156 @@ def test_building_presets_floor_lag_is_wet_screed() -> None:
     for name in ("house_5kw", "house_7kw", "house_10kw"):
         assert presets[name]["tau_floor_h"] == 1.5, name
     assert presets["house_14kw"]["tau_floor_h"] == 0.0  # radiators
+
+
+# --- failsafe: vetoes end boost / force, boost budgets, downtime counts (review 2026-12-05) ----
+
+
+def sg_alone(params: dict[str, Any], start: float = 0.0, restore: Any = None) -> Rig:
+    """An SG_READY with constant requests (``params["BOOST"]`` ...): valid from the first run."""
+    p = plan([("sg", "SG_READY", {**FAST, **params})], [])
+    assert validate(p) == []
+    return Rig(p, start=start, restore=restore)
+
+
+def test_stale_data_ends_boost_and_force_not_only_the_lock() -> None:
+    r = safe_rig({"max_age_min": 30})
+    r.set(boost=True)
+    assert st(r) == 3
+    r.clock.advance(30 * 60 + 1)  # T_ROOM / T_DHW unchanged for 30 min: frozen sensors
+    assert st(r) == 2 and "veto_stale" in why(r)
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, False)
+    r.set(troom=21.5)
+    r.clock.advance(1)
+    assert st(r) == 2  # the other sensor still frozen
+    r.set(tdhw=50.5)
+    r.clock.advance(60.01)  # hold_min of the normal state
+    assert st(r) == 3
+    r.set(force=True)
+    assert st(r) == 4
+    r.set(ok=False)  # e.g. THERMAL_PLAN.VALID false: no force either
+    assert st(r) == 2 and "veto_data" in why(r)
+    r.set(ok=True)
+    r.clock.advance(60.01)
+    assert st(r) == 4
+
+
+def test_invalid_data_ok_counts_as_veto_data() -> None:
+    r = safe_rig()
+    r.set(boost=True)
+    assert st(r) == 3
+    r.set(ok=None)
+    assert st(r) == 2 and "veto_data" in why(r)
+    r = safe_rig({"invalid_inputs": "ignore"})
+    r.set(boost=True, ok=None)
+    assert st(r) == 3
+
+
+def test_a_too_warm_room_or_tank_ends_boost_and_force_with_hysteresis() -> None:
+    r = safe_rig({"room_max_c": 25.0, "dhw_max_c": 60.0})
+    r.set(boost=True)
+    assert st(r) == 3
+    r.set(troom=25.0)
+    assert st(r) == 2 and "veto_room_max" in why(r)
+    r.clock.advance(120)
+    r.set(troom=24.8)  # inside the 0.3 K hysteresis
+    assert st(r) == 2
+    r.set(troom=24.6)
+    r.clock.advance(60.01)
+    assert st(r) == 3
+    r.set(tdhw=60.0)
+    assert st(r) == 2 and "veto_dhw_max" in why(r)
+    r.set(tdhw=58.5)  # inside the 2 K hysteresis
+    r.clock.advance(120)
+    assert st(r) == 2
+    r.set(tdhw=57.5)
+    r.clock.advance(60.01)
+    assert st(r) == 3
+    # 0 = off
+    r = safe_rig({"room_max_c": 0, "dhw_max_c": 0})
+    r.set(boost=True, troom=40.0, tdhw=80.0)
+    assert st(r) == 3
+
+
+def test_a_warm_room_does_not_stop_a_cooling_boost() -> None:
+    p = plan(
+        [("c", "IN_BOOL"), ("t", "IN_REAL"), ("sg", "SG_READY", {**FAST, "BOOST": True})],
+        ["c.OUT>sg.COOL", "t.OUT>sg.T_ROOM"],
+    )
+    r = Rig(p)
+    r.set(c=False, t=28.0)
+    assert st_of(r) == 2 and "veto_room_max" in why_of(r)
+    r.set(c=True)
+    r.clock.advance(60.01)  # hold_min of the normal state
+    assert st_of(r) == 3  # cooling season: a warm room is no veto
+
+
+def test_boost_and_force_budgets_latch_until_the_request_ends() -> None:
+    r = safe_rig({"boost_max_min": 10, "force_max_min": 4})
+    r.set(force=True)
+    assert st(r) == 4
+    r.clock.advance(4 * 60 + 1)  # force budget used up: boost goes on
+    assert st(r) == 3 and "force_max" in why(r)
+    r.clock.advance(6 * 60)  # 10 min of boost + force in all
+    assert st(r) == 2 and "boost_max" in why(r)
+    assert (r.out("sg", "SG1"), r.out("sg", "SG2")) == (False, False)
+    r.clock.advance(3600)
+    assert st(r) == 2  # the request is still there: refused
+    r.set(force=False)
+    r.clock.advance(120)
+    r.set(boost=True)
+    assert st(r) == 3  # a new request is fine
+    r.clock.advance(10 * 60 + 1)
+    assert st(r) == 2
+    r.set(boost=False)
+    r.clock.advance(120)
+    r.set(force=True)
+    assert st(r) == 4
+
+
+def test_budget_defaults_and_zero_means_unlimited() -> None:
+    d = cfg_schemas.defaults("sg_ready")
+    assert (d["boost_max_min"], d["force_max_min"]) == (240.0, 60.0)
+    assert (d["room_max_c"], d["dhw_max_c"]) == (26.0, 65.0)
+    r = safe_rig({"boost_max_min": 0, "force_max_min": 0, "max_age_min": 0})
+    r.set(force=True)
+    r.clock.advance(24 * 3600)
+    assert st(r) == 4
+
+
+def test_downtime_of_the_plan_counts_into_the_lock() -> None:
+    """Lock 30 min, then the plan / Home Assistant is down for 5 h: the restart finds the
+    lock over (max 2 h), the pause after it applies."""
+    params = {"LOCK": True, "lock_max_min": 120, "lock_pause_min": 120, "lock_day_max_min": 480}
+    r = sg_alone(params)
+    assert st(r) == 1
+    r.clock.advance(30 * 60)
+    assert st(r) == 1
+    states = r.rt.retained_states()
+    r2 = sg_alone(params, start=r.clock.now() + 5 * 3600, restore=states)
+    assert st_of(r2) == 2  # the 5 h count: lock_max_min is long over
+    assert (r2.out("sg", "SG1"), r2.out("sg", "SG2")) == (False, False)
+    r2.clock.advance(119 * 60)
+    assert st_of(r2) == 2  # pause_s of the lock_pause_min
+    r2.clock.advance(2 * 60)
+    assert st_of(r2) == 1
+    # without the downtime in the clock (a restart at once) the lock goes on
+    r3 = sg_alone(params, start=r.clock.now() + 10, restore=states)
+    assert st_of(r3) == 1
+
+
+def test_downtime_ends_a_boost_that_has_used_up_its_budget() -> None:
+    params = {"BOOST": True, "boost_max_min": 240}
+    r = sg_alone(params)
+    assert st_of(r) == 3
+    states = r.rt.retained_states()
+    r2 = sg_alone(params, start=r.clock.now() + 5 * 3600, restore=states)
+    assert st_of(r2) == 2 and "boost_max" in why_of(r2)
+
+
+def st_of(r: Rig) -> Any:
+    return r.out("sg", "STATE")
+
+
+def why_of(r: Rig) -> Any:
+    return r.out("sg", "WHY")

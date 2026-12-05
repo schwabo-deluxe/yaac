@@ -155,7 +155,7 @@ HEAT_PUMP = register_schema(
 EV_CHARGER = register_schema(
     Schema(
         "ev_charger",
-        ("current", "phases", "timing", "car", "plan"),
+        ("current", "phases", "timing", "car", "plan", "safety"),
         {
             "amps_min": Field("current", 6.0, "A", 6, 32),
             "amps_max": Field("current", 16.0, "A", 6, 63),
@@ -182,6 +182,8 @@ EV_CHARGER = register_schema(
             "start_ct": Field("plan", 3.0, "ct", 0, 100),
             "reserve_min": Field("plan", 30.0, "min", 0, 240),
             "pv_first": Field("plan", True),
+            #: an invalid wired LIMIT counts as active, an invalid EN as off (safe) or not (ignore)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
         },
         {
             "wallbox_11kw": {"amps_max": 16.0, "phases": "auto"},
@@ -195,7 +197,7 @@ EV_CHARGER = register_schema(
 BATTERY = register_schema(
     Schema(
         "battery",
-        ("battery", "strategy", "grid", "mispel"),
+        ("battery", "strategy", "grid", "mispel", "safety"),
         {
             "capacity_kwh": Field("battery", 10.0, "kWh", 0.5, 1000),
             "soc_min": Field("battery", 10.0, "%", 0, 100),
@@ -218,6 +220,8 @@ BATTERY = register_schema(
             "export_max_w": Field("grid", None, "W", 0, 100000),
             "mispel": Field("mispel", "exclusive", options=("exclusive", "delimitation", "flat")),
             "pv_kwp": Field("mispel", None, "kWp", 0, 1000),
+            #: an invalid wired LIMIT counts as active, an invalid EN as off (safe) or not (ignore)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
         },
         {
             "small_5kwh": {"capacity_kwh": 5.0, "p_charge_w": 2500.0, "p_discharge_w": 2500.0},
@@ -476,15 +480,25 @@ SG_READY = register_schema(
         {
             "hold_min": Field("timing", 10.0, "min", 0, 240),
             "boost_hold_min": Field("timing", 20.0, "min", 0, 240),
+            #: longest boost + force in a row / longest force in a row (0 = no limit)
+            "boost_max_min": Field("timing", 240.0, "min", 0, 1440),
+            "force_max_min": Field("timing", 60.0, "min", 0, 1440),
             "lock_max_min": Field("lock", 120.0, "min", 0, 1440),
             "lock_pause_min": Field("lock", 120.0, "min", 0, 1440),
             "lock_day_max_min": Field("lock", 360.0, "min", 0, 1440),
             "room_min_c": Field("safety", 19.0, "°C", 5, 30),
             "dhw_min_c": Field("safety", 40.0, "°C", 10, 70),
+            #: boost / force end and are refused while the room / tank is this warm (0 = off);
+            #: not checked in the cooling season (COOL)
+            "room_max_c": Field("safety", 26.0, "°C", 0, 40),
+            "dhw_max_c": Field("safety", 65.0, "°C", 0, 90),
             "max_age_min": Field("safety", 180.0, "min", 0, 1440),
             "min_run_min": Field("safety", 10.0, "min", 0, 120),
             "min_off_min": Field("safety", 10.0, "min", 0, 120),
             "floor_heating": Field("safety", False),
+            #: an invalid wired LIMIT / EXT_LOCK counts as active, an invalid EN as off (safe) or
+            #: as before (ignore: not limited / not locked / enabled)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
             #: flow temperature the heat pump drives to in state 4; with a floor heating curve
             #: THERMAL_PLAN never plans state 4 above FLOOR_FORCE_MAX_C
             "force_flow_max_c": Field("safety", None, "°C", 20, 90),
@@ -516,7 +530,7 @@ SG_READY = register_schema(
 STAGES = register_schema(
     Schema(
         "stages",
-        ("stages", "demand", "timing", "temperature"),
+        ("stages", "demand", "timing", "temperature", "safety"),
         {
             "stages": Field("stages", 3.0, "", 1, 4),
             "switching": Field(
@@ -539,6 +553,8 @@ STAGES = register_schema(
             "min_off_s": Field("timing", 0.0, "s", 0, 86400),
             "max_starts_h": Field("timing", 0.0, "", 0, 60),
             "t_hyst": Field("temperature", 5.0, "K", 0, 50),
+            #: an invalid wired LIMIT counts as active, an invalid EN as off (safe) or not (ignore)
+            "invalid_inputs": Field("safety", "safe", options=("safe", "ignore")),
         },
         {
             "heating_rod_3x1kw": {

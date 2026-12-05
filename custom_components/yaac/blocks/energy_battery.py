@@ -21,7 +21,15 @@ from ..engine.types import PortType
 from .base import Block, Inputs, Outputs, register
 from .cfg_devices import BATTERY
 from .daytime import _Daytime
-from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
+from .energy_base import (
+    CfgBlock,
+    CfgCache,
+    cfg_meta,
+    cfg_params,
+    enabled_state,
+    limit_state,
+    num,
+)
 
 #: an idle battery (no power, none due) wakes only every this many steps
 IDLE_STEPS = 15
@@ -456,20 +464,20 @@ class BatteryStrategy(_Daytime, CfgBlock):
         valid = True
         immediate = False
         rules = gr.from_cfg(self._grid_cfg.get(inp.get("GRID")), cal.local(now).date())
+        limited, limit_bad = limit_state(inp, c)  # an invalid LIMIT counts as limited
         limit_w = (
-            rules.limit_w(max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0))
-            if inp.get("LIMIT")
-            else math.inf
+            rules.limit_w(max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0)) if limited else math.inf
         )
-        if not (inp.get("EN") is None or bool(inp.get("EN"))):
-            mode, target, why, wait = 0, soc or 0.0, "off", 3600.0
+        en, en_bad = enabled_state(inp, c)  # an invalid EN counts as off
+        if not en:
+            mode, target, why, wait = 0, soc or 0.0, "en_invalid" if en_bad else "off", 3600.0
             valid, immediate = False, True
         else:
             planned = self._planned(inp, c, now, soc, limit_w, rules)
             mode, target, why, wait = planned or self._decide(inp, c, now, soc)
             if mode == 1 and min(c["p_charge_w"], limit_w) < P_MIN_W:
                 # §14a leaves (almost) nothing for grid charging: hold instead
-                mode, target, why = 2, soc or 0.0, "limit"
+                mode, target, why = 2, soc or 0.0, "limit_invalid" if limit_bad else "limit"
                 immediate = True
             if why == "no_data":
                 valid, immediate = False, True

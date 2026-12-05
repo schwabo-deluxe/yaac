@@ -315,8 +315,8 @@ def test_strategy_with_bat_sim_under_limit_zero_does_not_charge() -> None:
     )
     assert validate(p) == []
     r = Rig(p)
-    r.set(lim=False)
-    r.clock.advance(120)
+    r.set(lim=False)  # (the unset LIMIT counted as limited: the mode hold of 15 min runs first)
+    r.clock.advance(16 * 60)
     assert b(r, "P_BAT") == 3000  # cheap slot: grid charging
     r.set(lim=True)
     r.clock.advance(120)

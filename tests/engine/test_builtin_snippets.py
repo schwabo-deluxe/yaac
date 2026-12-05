@@ -60,6 +60,7 @@ def test_builtins_present() -> None:
             "shade_learn",
             "fbh_setpoint_shift",
             "fbh_wall_thermostat",
+            "sg_ready_relays",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -1855,3 +1856,67 @@ def test_blind_auto_blinds_default_row_matches_the_wires() -> None:
     assert row["door"] is True and row["name"] == "blind"
     assert f"pos_{row['name']}" in blocks["env"]["params"]["keys"]
     assert blocks["un"]["params"]["keys"] == f"pos_{row['name']}, tilt_{row['name']}"
+
+
+# --- sg_ready_relays (failsafe review 2026-12-05, H4 / H5) ---------------------------------
+
+
+def _sg_relays() -> tuple[Runtime, FakeClock]:
+    """The template with a constant boost request on ``sg`` (a planner is wired there)."""
+    snip = copy.deepcopy(SNIPPETS["builtin_sg_ready_relays"])
+    next(b for b in snip["blocks"] if b["id"] == "sg")["params"]["BOOST"] = True
+    clock = FakeClock(0.0)
+    rt = Runtime(as_plan(snip), clock)
+    rt.start()
+    for bid, v in (
+        ("box", False),
+        ("evu", False),
+        ("run", False),
+        ("t_room", 21.0),
+        ("t_dhw", 50.0),
+    ):
+        rt.set_input(bid, v)
+    return rt, clock
+
+
+def test_sg_ready_relays_outputs_fall_back_to_off_and_the_note_names_the_device_measures() -> None:
+    blocks = {b["id"]: b for b in SNIPPETS["builtin_sg_ready_relays"]["blocks"]}
+    for bid in ("sg1", "sg2"):
+        assert blocks[bid]["type"] == "OUT_BOOL" and blocks[bid]["params"]["fallback"] is False
+    note = blocks["note"]["comment"]
+    de = SNIPPETS["builtin_sg_ready_relays"]["i18n"]["de"]["comments"]["note"]
+    for text in (note, de):
+        assert "auto_off" in text and "initial_state" in text and "on_stop" in text
+    assert (
+        blocks["t_room"]["params"]["stale_min"] > 0 and blocks["t_dhw"]["params"]["stale_min"] > 0
+    )
+
+
+def test_sg_ready_relays_boost_and_the_safe_directions() -> None:
+    rt, clock = _sg_relays()
+    assert rt.get_output("sg", "STATE") == 3
+    assert (rt.get_output("sg", "SG1"), rt.get_output("sg", "SG2")) == (False, True)
+    # the control box contact is unavailable: §14a dimming, boost ends at once
+    rt.set_input("box", None)
+    assert rt.get_output("sg", "STATE") == 2 and "limit_invalid" in rt.get_output("sg", "WHY")
+    assert (rt.get_output("sg", "SG1"), rt.get_output("sg", "SG2")) == (False, False)
+    rt.set_input("box", False)
+    clock.advance(11 * 60)  # hold_min of the normal state
+    assert rt.get_output("sg", "STATE") == 3
+    # the utility contact is unavailable: boost ends, no lock is assumed
+    rt.set_input("evu", None)
+    assert rt.get_output("sg", "STATE") == 2 and "ext_lock_invalid" in rt.get_output("sg", "WHY")
+    rt.set_input("evu", False)
+    clock.advance(11 * 60)
+    assert rt.get_output("sg", "STATE") == 3
+    # a temperature sensor stops reporting: VALID false after 90 min -> DATA_OK false
+    for _ in range(8):
+        clock.advance(11 * 60)
+        rt.set_input("t_room", 21.0)  # t_dhw keeps silent
+    assert rt.get_output("sg", "STATE") == 2 and "veto_data" in rt.get_output("sg", "WHY")
+    rt.set_input("t_dhw", 50.1)
+    clock.advance(11 * 60)
+    assert rt.get_output("sg", "STATE") == 3
+    # too warm a room ends the boost
+    rt.set_input("t_room", 26.5)
+    assert rt.get_output("sg", "STATE") == 2 and "veto_room_max" in rt.get_output("sg", "WHY")

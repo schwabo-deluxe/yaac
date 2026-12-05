@@ -1438,7 +1438,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
     "power_balance": {
         "title": "Leistungsbilanz",
         "text": "Feineinstellung des Bausteins Leistungsbilanz (POWER_BALANCE): Mittelung, Zählerrichtung, Rundung, Schwellen für Einspeisung/Bezug und wie ein Akku zählt.",
-        "groups": {"measure": "Messung", "battery": "Akku"},
+        "groups": {"measure": "Messung", "battery": "Akku", "safety": "Sicherheit"},
         "presets": {},
         "fields": {
             "avg_s": "Fenster des gleitenden Mittels (s) über den Überschuss; 0 = keins",
@@ -1449,12 +1449,13 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
             "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
             "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
+            "invalid_inputs": "Ungültiges LIMIT (unavailable, unknown): safe = zählt als aktiv (der Bezugsanteil wird auf LIMIT_W begrenzt), ignore = zählt als nicht aktiv",
         },
     },
     "load": {
         "title": "Verbraucher",
         "text": "Zeitverhalten der Überschuss-Verbraucher (LOAD_SWITCH): Verzögerungen, Mindestzeiten und Hysterese; ein Einstellungs-Baustein kann alle Verbraucher einer Kette versorgen.",
-        "groups": {"timing": "Zeitverhalten"},
+        "groups": {"timing": "Zeitverhalten", "safety": "Sicherheit"},
         "presets": {},
         "fields": {
             "on_delay_s": "Das Budget muss den Verbraucher so lange decken, bevor er einschaltet (s)",
@@ -1463,6 +1464,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "min_off_s": "Mindest-Ausschaltdauer (s), auch für FORCE",
             "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
             "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
+            "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)",
         },
     },
     "price_window": {

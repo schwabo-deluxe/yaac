@@ -243,7 +243,7 @@ def test_force_respects_the_14a_limit() -> None:
     )
     assert validate(p) == []
     r = Rig(p)
-    r.set(bud=0.0, force=True, lim=False)
+    r.set(lim=False, bud=0.0, force=True)
     assert r.out("h", "P_ON") == 7000
     r.set(lim=True)  # default LIMIT_W 4200: the largest level up to 4200 at once
     assert r.out("h", "P_ON") == 4000
@@ -269,7 +269,7 @@ def test_analog_force_respects_the_14a_limit() -> None:
     )
     assert validate(p) == []
     r = Rig(p)
-    r.set(force=True, lim=False)
+    r.set(lim=False, force=True)
     assert r.out("h", "P_ON") == 6000
     r.set(lim=True)
     assert r.out("h", "P_ON") <= 3000
@@ -417,7 +417,7 @@ def test_demand_mode_force_and_14a_limit() -> None:
         FORCE="IN_BOOL",
         LIMIT="IN_BOOL",
     )
-    r.set(demand=0.0, force=True, limit=False)
+    r.set(limit=False, demand=0.0, force=True)
     assert r.out("h", "STAGE") == 3  # FORCE: no up delay
     r.set(limit=True)
     assert r.out("h", "STAGE") == 2  # 2000 W <= 2500 W, at once despite hold_s

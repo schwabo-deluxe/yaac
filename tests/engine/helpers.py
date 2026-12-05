@@ -33,10 +33,14 @@ def plan(
 class Rig:
     """Runtime + FakeClock + recorded OUT writes."""
 
-    def __init__(self, p: Plan) -> None:
-        self.clock = FakeClock()
+    def __init__(self, p: Plan, start: float = 0.0, restore: dict[str, Any] | None = None) -> None:
+        """``start``: the clock's start; ``restore``: retained states (``retained_states()`` of
+        an earlier run) handed to the blocks before the start, as after a restart."""
+        self.clock = FakeClock(start)
         self.writes: list[tuple[str, Value]] = []
         self.rt = Runtime(p, self.clock, lambda bid, v: self.writes.append((bid, v)))
+        if restore:
+            self.rt.restore(restore)
         self.rt.start()
 
     def set(self, **values: Any) -> None:

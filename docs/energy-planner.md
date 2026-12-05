@@ -395,6 +395,33 @@ The plan is advice; `SG_READY` has the last word and overrides it:
   `IN_REAL.VALID` with `stale_min`, or `THERMAL_PLAN.VALID`). Unwired temperatures are not checked.
   With `RUN` (compressor running) wired, a lock never starts within `min_run_min` of the compressor
   start and force waits `min_off_min` after its stop (boost meanwhile). `WHY` names the reason.
+* **Vetoes against boost / force** (end them at once and refuse them, not only the lock): stale or
+  invalid data (`veto_stale`, `veto_data`), and a too warm room or tank (`room_max_c` 26 °C,
+  `dhw_max_c` 65 °C, 0 = off; hysteresis 0.3 K / 2 K; `veto_room_max`, `veto_dhw_max`; the room
+  limit is not checked while `COOL` is true, a hot room is no reason against cooling boost).
+  The cold limits (`room_min_c`, `dhw_min_c`) stay lock vetoes only: boost heats.
+* **Boost / force budget:** boost + force last at most `boost_max_min` in a row (240 min, `WHY`
+  `boost_max`) and force alone `force_max_min` (60 min, then boost, `force_max`); 0 = no limit.
+  A used-up budget is refused until the request has ended once (the state does not restart by
+  itself while `BOOST` / `FORCE` stay true). `THERMAL_PLAN` plans no such limit: a planned boost
+  block longer than `boost_max_min` is cut by `SG_READY` (the plan re-plans, the state is not the
+  planned one).
+* **Downtime counts:** the wall time of the last run is retained. After a stop of the plan or of
+  Home Assistant the lock, boost and pause times are accounted with the real elapsed time: a
+  restart 5 h into a 30 min lock finds the lock over (2 h maximum) and the pause running. The
+  relay is not touched by a stopped plan, see the device-side measures below.
+* **Invalid inputs go the safe way** (setting `invalid_inputs`, `safe` by default; `ignore` gives
+  the earlier behaviour): a wired `LIMIT` that is invalid (unavailable, unknown) counts as §14a
+  dimming (`WHY` `limit_invalid`), an invalid `EXT_LOCK` ends boost / force (`ext_lock_invalid`;
+  no lock is assumed, the real utility lock is hardwired and not ours to simulate), an invalid
+  `EN` gives state 2 (`en_invalid`) and an invalid `DATA_OK` counts as `veto_data`. Invalid
+  `LOCK` / `BOOST` / `FORCE` were always "not requested". The same setting exists for the other
+  energy blocks: `POWER_BALANCE` (invalid `LIMIT` caps the import part at `LIMIT_W`),
+  `LOAD_SWITCH`, `STAGES`, `EV_CHARGER` (STATE `limit_invalid`, `en_invalid`) and
+  `BATTERY_STRATEGY` (WHY `limit_invalid`, `en_invalid`): invalid `LIMIT` = limited to `LIMIT_W`,
+  invalid `EN` = off. An unwired input keeps its constant (not limited, enabled). Wire the control
+  box contact as an input that really reads "unavailable" when the device is gone, and keep the
+  real §14a / utility signal hardwired to the heat pump.
 * **External lock** (`EXT_LOCK`, the utility / control-box signal): state 1 at once, inside any
   hold time. Several brands (Viessmann, Vaillant, Bosch) share the lock terminal with the utility
   signal, so YAAC only ever OR-s: the contacts show the lock too and YAAC never releases it. The
@@ -422,20 +449,53 @@ The plan is advice; `SG_READY` has the last word and overrides it:
   operation (WHY `stale_plan`, VALID false); wire `THERMAL_PLAN.VALID` to `SG_READY.DATA_OK`.
 * The daily lock budget resets at local midnight (not a sliding 24 h).
 
-### Hardware fail-safe for the lock relay
+### Device-side measures for the SG Ready relays
 
-An own (economic) lock must end by itself even when Home Assistant, YAAC or the network fail:
+YAAC, Home Assistant, the network and the Shelly can each fail while a relay is on. The heat pump
+must then still end in **state 2 (normal)**, never stay in 1 (lock) or 4 (force). The chain, from
+the inside out, and what each link covers:
 
-* Drive the lock contact with a relay whose **de-energised state is normal** (SG contact open):
-  a normally-open contact, so a dead relay or Shelly never locks.
-* On a Shelly set **Power-on default = off** and **auto off** (`auto_off`, "Timer: auto off
-  after") to at most **7200 s (2 h)**, better `lock_max_min`: the relay drops out after 2 h even
-  without a command from YAAC. YAAC switches it on again for the next lock (after the pause).
-  Shelly web UI: Output → Timers → Auto off; RPC: `Switch.SetConfig`
-  `{"id":0,"config":{"auto_off":true,"auto_off_delay":7200,"initial_state":"off"}}`.
-* Keep the boost contact on its own relay; auto off there is optional (boost is harmless).
+| Level | Covers | Measure |
+|---|---|---|
+| 1 YAAC block `SG_READY` | invalid / stale inputs, budgets | invalid inputs, vetoes, `lock_max_min`, `boost_max_min`, `force_max_min`, downtime counted (see above) |
+| 2 YAAC output | an invalid state of the block | `OUT_BOOL` `fallback: false` on both relays (written when the state turns invalid after a valid one) |
+| 3 Home Assistant | – | not covered yet (heartbeat / watchdog automation is open) |
+| 4 Relay (Shelly) | plan stopped, YAAC / HA / network dead, Shelly restart | **stage A**: `initial_state` off and `auto_off` on **both** channels, normally open contacts |
+| 5 Heat pump | everything above fails | its own frost protection, limiters, maximum flow / tank temperature, utility lock hardwired in parallel |
+
+**Stage A (do this on every SG Ready installation; no code needed):**
+
+* Wire both SG contacts as **normally open**: a dead relay or Shelly is 0:0 = state 2.
+* On **both** relay channels set power-on default **off** and **auto off**, in the web UI (Output
+  → Timers → Auto off, Power-on default) or by RPC
+  `Switch.SetConfig {"id":n,"config":{"initial_state":"off","auto_off":true,"auto_off_delay":s}}`
+  for `id` 0 and 1. The lock channel: at most **7200 s (2 h)**, better `lock_max_min`; the boost /
+  force channel: the longest planned boost, e.g. **14400 s (4 h)** = `boost_max_min`, a force-only
+  channel `force_max_min` (3600 s). The relay drops out after that time even without a command from
+  YAAC. Boost / force longer than the timer needs the relay switched on again before it runs out
+  (the same value written again; whether `switch.turn_on` on a Shelly that is already on restarts the
+  `auto_off` timer must be checked on the device); `boost_max_min` keeps a state shorter than any
+  sensible timer, so there is nothing to refresh.
+* When the plan is stopped (disabled, error, Home Assistant shutdown) YAAC does not touch the
+  relays: `auto_off` is what ends the state. An output value for that case (`on_stop`) and a
+  delayed fallback (`fallback_after_s`) belong to the output path and are not part of the block.
 * The legally relevant utility / §14a lock stays hardwired from the control box to the heat pump;
   where it shares the terminal with SG state 1, both contacts are wired **in parallel** (OR).
+* Keep the boost relay and the lock relay separate relays (or channels) so that each has its own
+  timer.
+
+The template **SG Ready relays (fail-safe)** (`sg_ready_relays`) wires this: `SG_READY` with
+inputs for the control box and utility contacts, room and tank temperature (`stale_min` 90,
+their `VALID` combined into `DATA_OK`), the compressor, the heat-pump settings and two `OUT_BOOL`
+relays with `fallback: false`; its note lists the Shelly settings. Delete the control box /
+utility blocks you do not have (unwired = not limited / not locked). In the plans you build
+yourself wire `THERMAL_PLAN.VALID` (or `IN_REAL.VALID` with `stale_min`) to `SG_READY.DATA_OK`,
+`T_ROOM`, `T_DHW` and `RUN` to the real sensors, and report the control box and utility contacts
+to `LIMIT` and `EXT_LOCK`.
+
+Not yet covered: a Shelly script that enforces the lock and force times on the device and falls
+back on a missing heartbeat (like the floor heating script), a Home Assistant watchdog for a
+hanging YAAC, and `on_stop` / `fallback_after_s` on the outputs.
 
 ### Heat-pump brand presets
 

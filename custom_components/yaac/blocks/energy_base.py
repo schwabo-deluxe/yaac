@@ -41,6 +41,36 @@ def num(inp: Inputs, port: str, default: float | None = None) -> float | None:
     return float(v)
 
 
+#: ``invalid_inputs`` setting: how an invalid (unavailable / unknown) wired LIMIT, EXT_LOCK or EN
+#: counts
+INVALID_INPUTS = ("safe", "ignore")
+
+
+def is_safe(c: dict[str, Any]) -> bool:
+    """True with ``invalid_inputs`` = safe (the default): an invalid wired LIMIT / EXT_LOCK
+    counts as active and an invalid EN as off, so a lost grid-operator or enable signal never
+    frees a load."""
+    return c.get("invalid_inputs", "safe") != "ignore"
+
+
+def limit_state(inp: Inputs, c: dict[str, Any], port: str = "LIMIT") -> tuple[bool, bool]:
+    """(limited, invalid) of a LIMIT / EXT_LOCK input: invalid (None; an unwired input holds its
+    constant) counts as limited unless ``invalid_inputs`` is ``ignore``."""
+    v = inp.get(port)
+    if v is None:
+        return is_safe(c), True
+    return bool(v), False
+
+
+def enabled_state(inp: Inputs, c: dict[str, Any], port: str = "EN") -> tuple[bool, bool]:
+    """(enabled, invalid) of an EN input: invalid counts as off unless ``invalid_inputs`` is
+    ``ignore`` (then as on)."""
+    v = inp.get(port)
+    if v is None:
+        return not is_safe(c), True
+    return bool(v), False
+
+
 def round_to(v: float, step: float) -> float:
     """``v`` rounded to a multiple of ``step`` (no rounding for ``step <= 0``), without ``-0.0``."""
     if step > 0:

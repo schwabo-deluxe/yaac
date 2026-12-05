@@ -17,7 +17,15 @@ from ..engine.types import PortType
 from .base import Inputs, Outputs, register
 from .cfg_devices import EV_CHARGER
 from .daytime import _Daytime, _err
-from .energy_base import CfgBlock, CfgCache, cfg_meta, cfg_params, num
+from .energy_base import (
+    CfgBlock,
+    CfgCache,
+    cfg_meta,
+    cfg_params,
+    enabled_state,
+    limit_state,
+    num,
+)
 
 B = PortType.BOOL
 R = PortType.REAL
@@ -155,7 +163,7 @@ class EvCharger(CfgBlock):
         if p_act is not None and p_act < 0:
             p_act = None  # unwired (-1): not measured
         soc, soc_max = num(inp, "SOC"), num(inp, "SOC_MAX", 100.0)
-        limit = bool(inp.get("LIMIT"))
+        limit, limit_bad = limit_state(inp, c)  # an invalid LIMIT counts as limited
         limit_w = max(num(inp, "LIMIT_W", 4200.0) or 0.0, 0.0)
         if connected and self.connected_prev is False:
             self.e, self.full = 0.0, False
@@ -175,8 +183,9 @@ class EvCharger(CfgBlock):
             return ev.power_w(c["amps_max"], ph, volt)
 
         stop_state = None
-        if not _flag(inp.get("EN"), True) or mode not in MODES or mode == 0:
-            stop_state = "off"
+        en, en_bad = enabled_state(inp, c)  # an invalid EN counts as off
+        if not en or mode not in MODES or mode == 0:
+            stop_state = "en_invalid" if en_bad and mode in MODES and mode != 0 else "off"
         elif not connected:
             stop_state = "no_car"
         elif soc is not None and soc_max is not None and soc >= soc_max:
@@ -237,7 +246,8 @@ class EvCharger(CfgBlock):
                     self._stop()
                     self.p_prev = 0.0
                     self._wake(waits)
-                    return self._out(budget_in, 0.0, False, p_act, "limit", volt)
+                    state = "limit_invalid" if limit_bad else "limit"
+                    return self._out(budget_in, 0.0, False, p_act, state, volt)
         if self.on:
             short = p_want < lowest - c["hyst_w"]
             self.t_off = _held(self.t_off, dt, short, self.short)
@@ -348,7 +358,8 @@ class EvCharger(CfgBlock):
         else:
             p_on = p_set
         self.p_prev = max(p_act, 0.0) if p_act is not None else p_set
-        state = "full" if self.full else "limit" if capped else "charging"
+        state = "limit_invalid" if capped and limit_bad else "limit" if capped else "charging"
+        state = "full" if self.full else state
         self._wake(waits)
         return self._out(budget_in, p_on, True, p_act, state, volt, p_set)
 

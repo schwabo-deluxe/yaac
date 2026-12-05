@@ -275,7 +275,7 @@
         "x": 940,
         "y": 1050,
         "params": {},
-        "comment": "SG Ready contacts of the heat pump"
+        "comment": "SG Ready contacts of the heat pump; DATA_OK from the planner's VALID, the simulated room / tank temperatures and the compressor feed the vetoes"
       }
     ],
     "wires": [
@@ -879,6 +879,49 @@
           "bs",
           "TAKEN"
         ]
+      },
+      {
+        "from": [
+          "tp",
+          "VALID"
+        ],
+        "to": [
+          "sg",
+          "DATA_OK"
+        ]
+      },
+      {
+        "from": [
+          "hp",
+          "T_ROOM"
+        ],
+        "to": [
+          "sg",
+          "T_ROOM"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "hp",
+          "T_DHW"
+        ],
+        "to": [
+          "sg",
+          "T_DHW"
+        ],
+        "delay": true
+      },
+      {
+        "from": [
+          "hp",
+          "RUN"
+        ],
+        "to": [
+          "sg",
+          "RUN"
+        ],
+        "delay": true
       }
     ]
   }
