@@ -415,6 +415,8 @@ const LANDING_HIT = 1500;
 const LANDING_MAX = 4;
 /** Backward wires that may look for a lane with fewer crossings on every row (per routing; keeps dragging in big, messy plans fast). */
 const WIDE_SCANS = 12;
+/** Detours that may choose again once all nets are routed (per routing). */
+const DOGLEG_REDO = 40;
 
 /** 1 for a coordinate between the raster lines. */
 const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
@@ -671,6 +673,8 @@ export function routeNets(
     again: () => boolean;
   }
   const autos: Auto[] = [];
+  /** Wires with a detour that can choose it again (see below). */
+  const dogs: (() => boolean)[] = [];
   /** Two crossing buses exchange their columns when that leaves fewer crossings (undone otherwise). */
   const swap = (p: Auto, q: Auto) => {
     const [xp, xq] = [p.x, q.x];
@@ -737,7 +741,7 @@ export function routeNets(
   const xSpan = (net: string, y: number, x1: number, x2: number) =>
     overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + pending(net, y, x1, x2);
   /** Cheapest forward detour a → (x1, a.y) → (x1, y) → (x2, y) → (x2, b.y) → b. */
-  const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }) => {
+  const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }, extra?: (pts: XY[]) => number) => {
     const head = x1s.map((x1) => xSpan(net, a.y, a.x, x1));
     const tail = x2s.map((x2) => xSpan(net, b.y, x2, b.x));
     for (const y of ys) {
@@ -750,6 +754,7 @@ export function routeNets(
           if (cost >= best.cost) return;
           const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
           cost += tight(net, pts);
+          if (extra && cost < best.cost) cost += extra(pts);
           if (cost < best.cost) best = { cost, pts };
         }),
       );
@@ -885,8 +890,33 @@ export function routeNets(
         }
       }
       routes[i] = cleanPoints(best.pts);
-      lane(routes[i], net);
+      lane(routes[i], net, i);
+      if (best.pts.length === 6) {
+        // detours are chosen one after the other without knowing the later ones: once everything is routed they
+        // choose again with the crossings counted (the order of the columns in front of a block, for instance)
+        const [near, far] = ends(cols);
+        dogs.push(() => {
+          const old = routes[i];
+          const before = crossCount(net, old);
+          if (!before) return false;
+          unlaneWire(i);
+          const n = (pts: XY[]) => crossCount(net, pts);
+          const r = dogleg(a, b, net, near, far, detourYs(a, b), { cost: Infinity, pts: old }, (pts) => CROSS_HIT * n(pts));
+          const now = r.cost < Infinity ? n(r.pts) : before;
+          if (now < before && r.cost - CROSS_HIT * now < OVERLAP_HIT) {
+            routes[i] = cleanPoints(r.pts);
+            lane(routes[i], net, i);
+            return true;
+          }
+          lane(old, net, i);
+          return false;
+        });
+      }
     }
+  }
+  for (let budget = DOGLEG_REDO, round = 0, moved = true; round < 2 && moved; round++) {
+    moved = false;
+    for (const redo of dogs) if (budget > 0) (budget--, (moved = redo() || moved));
   }
   // move crossing buses to a column with fewer crossings now that every net is known; bridges stay
   // only where no move helps

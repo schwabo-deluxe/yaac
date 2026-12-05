@@ -29,7 +29,7 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
-import { commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, PermuteInputs, type InputSwap } from "./commute";
+import { approachY, commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, permutations, PermuteInputs, type InputSwap } from "./commute";
 import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
@@ -466,8 +466,10 @@ export class Editor {
   /**
    * Swap the wires on interchangeable inputs (+ × & ≥1 MIN MAX …) so that they cross less: for the
    * selected blocks, else the whole sheet. First the wires of each block go in the order of their
-   * sources, top down (``inputSwaps``); then any two wires of a block change places where the routed
-   * sheet has fewer crossings after it (also a wire coming back from the right). Nothing moves; the
+   * sources, top down (``inputSwaps``), then in the order they arrive at the block (the row of their
+   * last vertical part: detour lanes, trunks); then any two wires of a block change places where the
+   * routed sheet has fewer crossings after it (also a wire coming back from the right), and blocks with
+   * 3 or 4 wired inputs try every order. Nothing moves; the
    * negation and the stored constant of an input go with its wire, the plan computes the same. A swap
    * that would leave more crossings than before is dropped. One that would bring wires closer than one
    * raster step only stays when moving everything beyond it apart (at most 3 raster steps, areas stay
@@ -556,7 +558,8 @@ export class Editor {
       crowd = crowded();
     };
     crowd = crowded();
-    const all = inputSwaps(picked, this.model, lines.map((l) => ({ to: l.wire.to, a: l.from, b: l.pts.at(-1)! })));
+    const endsOf = () => lines.map((l) => ({ to: l.wire.to, a: l.from, b: l.pts.at(-1)!, via: approachY(l.pts) }));
+    const all = inputSwaps(picked, this.model, endsOf());
     if (all.length) {
       const r = count(all);
       if (r.pos) take(all, r.pos);
@@ -568,26 +571,40 @@ export class Editor {
           else if (k.n <= best) [keep, best] = [[...keep, s], k.n];
         }
     }
-    // what the order of the sources does not tell (wires around other blocks, wires coming back): try
-    // pairs on the routed sheet, a bounded number of times
+    // wires that come in from below or above the block (detour lanes, trunks) are ordered by where they
+    // come in, which the source heights do not tell
+    const approach = inputSwaps(picked, this.model, endsOf(), "approach");
+    if (approach.length && JSON.stringify(approach) !== JSON.stringify(all)) {
+      const r = count(approach);
+      if (r.pos) take(approach, r.pos);
+      else if (r.n < best) [keep, best] = [approach, r.n];
+    }
+    // what the orders above do not tell (wires around other blocks, wires coming back): pairs, then all
+    // orders of 3 or 4 wires on the routed sheet, a bounded number of times
     let tries = UNTANGLE_TRIES;
     for (let better = true; better && best > 0 && tries > 0; ) {
       better = false;
       const wired = new Map<string, Set<string>>();
       for (const l of lines) (wired.get(l.wire.to[0]) ?? wired.set(l.wire.to[0], new Set()).get(l.wire.to[0])!).add(l.wire.to[1]);
-      for (const b of picked) {
-        const group = commutativePorts(entryOf(this.model.catalog, b), b.params).filter((q) => wired.get(b.id)?.has(q));
-        if (group.some((q) => b.tparams && q in b.tparams)) continue;
-        for (let i = 0; i < group.length; i++)
-          for (let j = i + 1; j < group.length && best > 0 && tries > 0; j++) {
+      for (const orders of [false, true]) {
+        for (const b of picked) {
+          const group = commutativePorts(entryOf(this.model.catalog, b), b.params).filter((q) => wired.get(b.id)?.has(q));
+          if (group.some((q) => b.tparams && q in b.tparams)) continue;
+          const maps: Record<string, string>[] = [];
+          if (!orders) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) maps.push({ [group[i]]: group[j], [group[j]]: group[i] });
+          else if (group.length >= 3 && group.length <= MAX_ORDERS) maps.push(...permutations(b.id, group).map((x) => x.map).filter((x) => Object.keys(x).length > 2));
+          for (const map of maps) {
+            if (best <= 0 || tries <= 0) break;
             tries--;
-            const next = composeSwaps(keep, [{ id: b.id, map: { [group[i]]: group[j], [group[j]]: group[i] } }]);
+            const next = composeSwaps(keep, [{ id: b.id, map }]);
             const r = count(next);
             if (r.pos) {
               take(next, r.pos);
               better = true;
             } else if (r.n < best) [keep, best, better] = [next, r.n, true];
           }
+        }
+        if (better) break;
       }
     }
     const ids = new Set([...spaced, ...keep.map((s) => s.id)]);
@@ -1599,6 +1616,8 @@ export class Editor {
 
 /** Untangle: at most this many trial routings of the sheet for swaps of two wires. */
 const UNTANGLE_TRIES = 300;
+/** Blocks with up to this many wired interchangeable inputs try every order of them. */
+const MAX_ORDERS = 4;
 /** Untangle: raster steps by which blocks may be moved apart to give a swapped wire room. */
 const ROOM_STEPS = 3;
 

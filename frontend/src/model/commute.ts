@@ -23,6 +23,20 @@ export interface WireEnd {
   to: [string, string];
   a: XY;
   b: XY;
+  /** Where the wire comes in at the block's side (``approachY`` of its route), else the source height. */
+  via?: number;
+}
+
+/**
+ * The height the wire approaches its input from: where its last vertical part starts (the row of its
+ * detour lane, of the trunk next to the block, of the source row for a bus), the input's own height
+ * when it runs straight in. Wires that come in from below or above the block are ordered by this, not
+ * by the height of their sources.
+ */
+export function approachY(pts: XY[]): number {
+  const n = pts.length;
+  if (n >= 4 && pts[n - 2].x === pts[n - 3].x && pts[n - 2].y !== pts[n - 3].y) return pts[n - 3].y;
+  return pts[n - 1].y;
 }
 
 /** The interchangeable inputs an instance has (variadic blocks: the used ones), none when fewer than two. */
@@ -47,12 +61,13 @@ export function wireEnds(blocks: BlockData[], wires: WireData[], m: Cat, pos?: M
 
 /**
  * The swaps that put the wires on the interchangeable inputs of each block in the order of their
- * source ports, top down (equal heights keep their order). Only wires that come from the left change
+ * source ports, top down (equal heights keep their order); ``by`` "approach": in the order they come in
+ * at the block (``WireEnd.via``, the source port height breaks ties). Only wires that come from the left change
  * places, and only among the inputs they use now: inputs without a wire (a constant, the default), a
  * wire coming back from the right and wires not in ``ends`` (hidden, from another selection) stay where
  * they are. A block whose inputs are type parameters is left alone.
  */
-export function inputSwaps(blocks: BlockData[], m: Cat, ends: WireEnd[]): InputSwap[] {
+export function inputSwaps(blocks: BlockData[], m: Cat, ends: WireEnd[], by: "source" | "approach" = "source"): InputSwap[] {
   const into = new Map<string, WireEnd[]>();
   for (const e of ends) (into.get(e.to[0]) ?? into.set(e.to[0], []).get(e.to[0])!).push(e);
   const out: InputSwap[] = [];
@@ -61,12 +76,12 @@ export function inputSwaps(blocks: BlockData[], m: Cat, ends: WireEnd[]): InputS
     if (!es || es.length < 2) continue;
     const group = commutativePorts(entryOf(m.catalog, b), b.params);
     if (!group.length || group.some((p) => b.tparams && p in b.tparams)) continue;
-    const slots: { port: string; y: number; i: number }[] = [];
+    const slots: { port: string; y: number; s: number; i: number }[] = [];
     for (const port of group) {
       const e = es.filter((x) => x.to[1] === port);
-      if (e.length === 1 && isForward(e[0].a, e[0].b)) slots.push({ port, y: e[0].a.y, i: slots.length });
+      if (e.length === 1 && isForward(e[0].a, e[0].b)) slots.push({ port, y: by === "approach" ? (e[0].via ?? e[0].a.y) : e[0].a.y, s: e[0].a.y, i: slots.length });
     }
-    const sorted = [...slots].sort((p, q) => p.y - q.y || p.i - q.i);
+    const sorted = [...slots].sort((p, q) => p.y - q.y || p.s - q.s || p.i - q.i);
     const map: Record<string, string> = {};
     sorted.forEach((s, k) => {
       if (s.port !== slots[k].port) map[s.port] = slots[k].port;
@@ -181,4 +196,22 @@ export function crossings(lines: { net: string; pts: XY[] }[]): number {
       }
     }
   return n;
+}
+
+/** All orders of ``ports`` as swaps of one block (old port -> new port), the identity left out. */
+export function permutations(id: string, ports: string[]): InputSwap[] {
+  const out: InputSwap[] = [];
+  const walk = (rest: string[], taken: string[]) => {
+    if (!rest.length) {
+      const map: Record<string, string> = {};
+      taken.forEach((to, k) => {
+        if (to !== ports[k]) map[ports[k]] = to;
+      });
+      if (Object.keys(map).length) out.push({ id, map });
+      return;
+    }
+    rest.forEach((p, k) => walk([...rest.slice(0, k), ...rest.slice(k + 1)], [...taken, p]));
+  };
+  walk(ports, []);
+  return out;
 }

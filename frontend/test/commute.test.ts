@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
-import { commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, PermuteInputs, wireEnds } from "../src/model/commute";
+import { approachY, commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, permutations, PermuteInputs, wireEnds } from "../src/model/commute";
 import { Editor } from "../src/model/editor";
 import { catalogMap, PlanModel } from "../src/model/plan-model";
 import { RASTER, wireOverlaps } from "../src/model/geometry";
 import { emptyPlan, type BlockData, type PlanData, type WireData } from "../src/model/types";
+import fixture from "./fixtures/untangle_window_heating.json";
 
 /**
  * Interchangeable inputs: the wires on + × & ≥1 MIN MAX … are put in the order of their sources, so
@@ -250,11 +251,11 @@ describe("arrange swaps interchangeable inputs", () => {
 });
 
 describe("untangle makes room", () => {
-  // two sources on top of each other feed two adders side by side: swapping the second adder wires
-  // removes a crossing but would bring wires closer than one raster step, unless the adders move apart
+  // two sources feed two adders side by side, one a little higher: swapping their wires removes a
+  // crossing but would bring wires closer than one raster step, unless the adders move apart
   const tightPlan = () =>
     editor(
-      [b("s0", "CONST", 0, 0), b("s1", "CONST", 0, 0), b("a0", "ADD", 180, 0), b("a1", "ADD", 260, 0)],
+      [b("s0", "CONST", 0, 0), b("s1", "CONST", 0, 40), b("a0", "ADD", 180, -40), b("a1", "ADD", 220, -20)],
       [w("s0.OUT", "a0.IN1"), w("s1.OUT", "a0.IN2"), w("s0.OUT", "a1.IN1"), w("s1.OUT", "a1.IN2")],
     );
   const close = (ed: Editor) => {
@@ -287,5 +288,187 @@ describe("untangle makes room", () => {
     const p0 = places(ed);
     expect(ed.untangle()).toBe(1);
     expect(places(ed)).toEqual(p0);
+  });
+});
+
+describe("untangle by the way the wires arrive", () => {
+  /** Wires into ``id`` as "source>port", sorted by port. */
+  const wiresInto = (ed: Editor, id: string) => into(ed, id);
+  const noOverlap = (ed: Editor) => {
+    const ls = ed.layout().lines;
+    return wireOverlaps(ls.map((l) => l.pts), ls.map((l) => l.net), RASTER).length;
+  };
+
+  it("the window/heating sheet: the wire of a net with several targets, coming up from a detour lane, and a negated input change places", () => {
+    // AND with IN3 negated: IN2 comes from a block far left (same height as the rest), IN3 from a TOF whose
+    // output also feeds a block right next to it; both wires run down, along a lane under the sheet and up
+    // in front of the AND, and crossed there and at their start
+    const fix = fixture as unknown as { blocks: BlockData[]; wires: WireData[] };
+    const ed = editor(structuredClone(fix.blocks), structuredClone(fix.wires));
+    const before = cross(ed);
+    expect(wiresInto(ed, "rdet")).toEqual(["rdif.OUT>IN1", "rmode.OUT>IN2", "rkd.Q>IN3"]);
+    expect(ed.untangle()).toBe(1);
+    expect(wiresInto(ed, "rdet")).toEqual(["rdif.OUT>IN1", "rkd.Q>IN2", "rmode.OUT>IN3"]);
+    // the negation went with the wire of rkd
+    expect(ed.model.block("rdet")!.neg).toEqual(["IN2"]);
+    expect(cross(ed)).toBeLessThan(before);
+    expect(noOverlap(ed)).toBeLessThanOrEqual(0);
+    // nothing else moved
+    expect(ed.model.plan.blocks.map((x) => `${x.id}:${x.x},${x.y}`)).toEqual(fix.blocks.map((x) => `${x.id}:${x.x},${x.y}`));
+    ed.history.undo();
+    expect(wiresInto(ed, "rdet")).toEqual(["rdif.OUT>IN1", "rmode.OUT>IN2", "rkd.Q>IN3"]);
+    expect(ed.model.block("rdet")!.neg).toEqual(["IN3"]);
+    expect(cross(ed)).toBe(before);
+  });
+
+  it("Arrange leaves nothing for Untangle to do on that sheet", () => {
+    const fix = fixture as unknown as { blocks: BlockData[]; wires: WireData[] };
+    const ed = editor(structuredClone(fix.blocks), structuredClone(fix.wires));
+    const before = cross(ed);
+    ed.selection.clear();
+    expect(ed.arrange()).not.toBeNull();
+    expect(cross(ed)).toBeLessThan(before);
+    expect(ed.untangle()).toBe(0);
+  });
+
+  it("a net with several targets: its wire to the block goes with the order of the detours, the negation with it", () => {
+    const ed = editor(
+      [
+        b("kd", "TOF", 40, 250),
+        b("kk", "B2R", 220, 250),
+        b("dif", "OR", 1060, 250),
+        b("mode", "IN_BOOL", 40, 350),
+        b("m", "AND", 1200, 350, { n_inputs: 3 }, { neg: ["IN3"] }),
+      ],
+      [w("kd.Q", "kk.IN"), w("dif.OUT", "m.IN1"), w("mode.OUT", "m.IN2"), w("kd.Q", "m.IN3")],
+    );
+    expect(cross(ed)).toBeGreaterThan(0);
+    expect(ed.untangle()).toBe(1);
+    expect(into(ed, "m")).toEqual(["dif.OUT>IN1", "kd.Q>IN2", "mode.OUT>IN3"]);
+    expect(ed.model.block("m")!.neg).toEqual(["IN2"]);
+    expect(cross(ed)).toBe(0);
+  });
+
+  it("two detours into one block choose their columns knowing each other (no crossing that a swap leaves behind)", () => {
+    const ed = editor(
+      [
+        b("kd", "TOF", 40, 250),
+        b("kk", "B2R", 220, 250),
+        b("dif", "OR", 1060, 250),
+        b("mode", "IN_BOOL", 40, 350),
+        b("m", "AND", 1200, 350, { n_inputs: 3 }, { neg: ["IN3"] }),
+      ],
+      [w("kd.Q", "kk.IN"), w("dif.OUT", "m.IN1"), w("mode.OUT", "m.IN3"), w("kd.Q", "m.IN2")],
+    );
+    // already in the right order: nothing to change, nothing crossing
+    expect(cross(ed)).toBe(0);
+    expect(ed.untangle()).toBe(0);
+  });
+
+  it("a block with up to 4 wired inputs tries every order (wires from the left, 4 inputs)", () => {
+    const ed = editor(
+      [b("m", "AND", 400, 140, { n_inputs: 4 }), b("s0", "IN_BOOL", 100, 40), b("s1", "IN_BOOL", 100, 0), b("s2", "IN_BOOL", 0, 0), b("s3", "IN_BOOL", 100, 160)],
+      [w("s0.OUT", "m.IN1"), w("s1.OUT", "m.IN2"), w("s2.OUT", "m.IN3"), w("s3.OUT", "m.IN4")],
+    );
+    const before = cross(ed);
+    expect(before).toBeGreaterThan(0);
+    expect(ed.untangle()).toBe(1);
+    expect(cross(ed)).toBe(0);
+    expect(ed.model.plan.wires).toHaveLength(4);
+    expect(new Set(into(ed, "m").map((x) => x.split(">")[1]))).toEqual(new Set(["IN1", "IN2", "IN3", "IN4"]));
+  });
+
+  it("wires coming back from the right on 3 inputs", () => {
+    const ed = editor(
+      [b("m", "AND", 400, 100, { n_inputs: 3 }), b("s0", "IN_BOOL", 700, 160), b("s1", "IN_BOOL", 700, 280), b("s2", "IN_BOOL", 800, 280)],
+      [w("s0.OUT", "m.IN1"), w("s1.OUT", "m.IN2"), w("s2.OUT", "m.IN3")],
+    );
+    const before = cross(ed);
+    expect(before).toBeGreaterThan(0);
+    expect(ed.untangle()).toBeGreaterThanOrEqual(1);
+    expect(cross(ed)).toBeLessThan(before);
+    expect(cross(ed)).toBe(0);
+  });
+
+  it("mixed: wires from the left and from the right on a block with 4 inputs", () => {
+    const ed = editor(
+      [b("m", "AND", 400, 140, { n_inputs: 4 }), b("s0", "IN_BOOL", 800, 240), b("s1", "IN_BOOL", 700, 40), b("s2", "IN_BOOL", 200, 120), b("s3", "IN_BOOL", 0, 240)],
+      [w("s0.OUT", "m.IN1"), w("s1.OUT", "m.IN2"), w("s2.OUT", "m.IN3"), w("s3.OUT", "m.IN4")],
+    );
+    const before = cross(ed);
+    expect(before).toBeGreaterThan(0);
+    ed.untangle();
+    expect(cross(ed)).toBeLessThan(before);
+    expect(cross(ed)).toBe(0);
+  });
+
+  it("jump marks and references as sources, negated input in the middle of 3", () => {
+    const ed = editor(
+      [
+        b("j", "JUMP_IN_REAL", 0, 0, { name: "a" }),
+        b("r", "REF_IN_REAL", 0, 100, { name: "x" }),
+        b("c", "CONST", 0, 200),
+        b("mx", "MAX", 400, 80, { n_inputs: 3 }),
+        b("n", "AND", 400, 300, { n_inputs: 3 }, { neg: ["IN2"] }),
+        b("j2", "JUMP_IN_BOOL", 0, 300, { name: "b" }),
+        b("r2", "REF_IN_BOOL", 0, 400, { name: "y" }),
+        b("c2", "CONST_BOOL", 0, 500),
+      ],
+      [w("c.OUT", "mx.IN1"), w("r.OUT", "mx.IN2"), w("j.OUT", "mx.IN3"), w("c2.OUT", "n.IN1"), w("j2.OUT", "n.IN2"), w("r2.OUT", "n.IN3")],
+    );
+    expect(cross(ed)).toBeGreaterThan(0);
+    expect(ed.untangle()).toBe(2);
+    expect(into(ed, "mx")).toEqual(["j.OUT>IN1", "r.OUT>IN2", "c.OUT>IN3"]);
+    expect(into(ed, "n")).toEqual(["j2.OUT>IN1", "r2.OUT>IN2", "c2.OUT>IN3"]);
+    // the negation stayed with the wire of j2
+    expect(ed.model.block("n")!.neg).toEqual(["IN1"]);
+    expect(cross(ed)).toBe(0);
+  });
+
+  it("never more than before, also when the sources are in no order the heuristics know", () => {
+    const ed = editor(
+      [b("m", "OR", 400, 100, { n_inputs: 3 }), b("a", "IN_BOOL", 800, 0), b("b", "IN_BOOL", 0, 300), b("c", "IN_BOOL", 100, 0)],
+      [w("a.OUT", "m.IN1"), w("b.OUT", "m.IN2"), w("c.OUT", "m.IN3")],
+    );
+    const before = cross(ed);
+    ed.untangle();
+    expect(cross(ed)).toBeLessThanOrEqual(before);
+  });
+});
+
+describe("how wires arrive at a block", () => {
+  const p = (x: number, y: number) => ({ x, y });
+  it("is the height where the last vertical part starts", () => {
+    // bus: out row, column, in row
+    expect(approachY([p(0, 0), p(20, 0), p(20, 100), p(40, 100)])).toBe(0);
+    // detour lane below: the lane row
+    expect(approachY([p(0, 0), p(20, 0), p(20, 200), p(100, 200), p(100, 100), p(120, 100)])).toBe(200);
+    // detour lane above
+    expect(approachY([p(0, 0), p(20, 0), p(20, -60), p(100, -60), p(100, 100), p(120, 100)])).toBe(-60);
+    // straight in: the height of the input
+    expect(approachY([p(0, 40), p(120, 40)])).toBe(40);
+  });
+
+  it("orders the wires of a block by it, the source heights break ties", () => {
+    const blocks = [b("up", "CONST", 0, 0), b("low", "CONST", 0, 100), b("sum", "ADD", 300, 30)];
+    const wires = [w("up.OUT", "sum.IN1"), w("low.OUT", "sum.IN2")];
+    const ends = wireEnds(blocks, wires, { catalog: cat });
+    // by the sources the order is right; the upper source comes in from far below, the lower one from above
+    expect(inputSwaps(blocks, { catalog: cat }, ends)).toEqual([]);
+    const via = ends.map((e) => ({ ...e, via: e.to[1] === "IN1" ? 300 : 20 }));
+    expect(inputSwaps(blocks, { catalog: cat }, via, "approach")).toEqual([{ id: "sum", map: { IN1: "IN2", IN2: "IN1" } }]);
+    // without it: the source height
+    expect(inputSwaps(blocks, { catalog: cat }, ends, "approach")).toEqual([]);
+    // equal approach: the source heights decide
+    const same = ends.map((e) => ({ ...e, via: 50 }));
+    expect(inputSwaps(blocks, { catalog: cat }, same, "approach")).toEqual([]);
+  });
+
+  it("all orders of some ports without the identity", () => {
+    expect(permutations("x", ["A", "B"])).toEqual([{ id: "x", map: { A: "B", B: "A" } }]);
+    expect(permutations("x", ["A", "B", "C"])).toHaveLength(5);
+    expect(permutations("x", ["A", "B", "C", "D"])).toHaveLength(23);
+    // each is a permutation of the ports
+    for (const s of permutations("x", ["A", "B", "C", "D"])) expect(new Set(Object.values(s.map))).toEqual(new Set(Object.keys(s.map)));
   });
 });

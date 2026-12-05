@@ -8,6 +8,8 @@
 
 ### Changed
 - `MUL` multiplies its inputs in sorted order: the product no longer depends on which input a value is on (rounding in the last digit with three or more inputs, overflow with extreme values).
+- Wire router: wires with a detour lane (down or up along the sheet, then in front of a block) choose their columns and lane once more when all nets are routed, with the crossings counted. Before, the first wire took the column nearest to the input whatever came after it, so two detours into one block could cross although a free order existed (and an input swap that should part them was judged worse than it was and dropped). Over the examples and two live sheets: 375 -> 368 crossings, the number of close wires unchanged.
+- Untangle inputs: wires that come in from below or above a block (detour lanes, trunks) are ordered by where they arrive (the row of their last vertical part), not only by the height of their sources; blocks with 3 or 4 wired interchangeable inputs try every order on the routed sheet, more of them pairs (the pair search alone missed three-way cycles and wires coming back from the right). A window / heating sheet where a negated `AND` input crossed the wire next to it (the wire of an output with several targets) is now untangled.
 
 ## [0.23.0] – 2026-12-05
 
