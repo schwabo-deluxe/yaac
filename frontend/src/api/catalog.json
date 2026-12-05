@@ -513,7 +513,7 @@
   "retain": true,
   "doc": "Asks a question with buttons, YES/NO/ALT/ALT2/ALT3 pulse with the answer.",
   "title": "Question",
-  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks; while a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT, ALT2, ALT3 with a third, fourth, fifth button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, alt2, alt3, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse). The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT/ALT2/ALT3 true on the block) or with a scenario entry `answer`.",
+  "desc": "Asks a question with buttons and pulses the answer. channel push: a notification with action buttons through the Home Assistant Companion app (notify actions in service, e.g. `notify.mobile_app_pixel`, several separated by commas); repair: a fixable issue in Settings → Repairs whose fix dialog offers the buttons; both: on both, the first answer anywhere counts and removes the question from the other channel. The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A rising edge of TRIG asks, and so does TRIG already true at the plan start when no question is open (an open one survives the restart and is not asked twice); a trigger that comes while the question is not allowed (EN false, CANCEL true) is asked as soon as it is allowed while TRIG stays true. While a question is open a new edge asks again (the old answers no longer count, the timeout starts again). YES, NO (and ALT, ALT2, ALT3 with a third, fourth, fifth button) pulse true for one evaluation with the answer, TIMEOUT when nobody answered in time; OPEN is true while the question waits; ANSWER is the last result (yes, no, alt, alt2, alt3, timeout or cancel). CANCEL true or EN false withdraws an open question (no pulse, ANSWER cancel; counts as no answer: while TRIG stays true it is asked again when allowed). To ask the next question right after an answer, TRIG must go low for one evaluation. The question is removed from the phone (clear, with its tag) and from the repairs when it ends. An open question survives a restart; a repair issue stays until answered or withdrawn and goes when the plan is disabled or deleted or the block removed. A failed notification shows as block error. In dev mode no notifications are sent (repairs work). In a simulation nothing is sent: answer by hand (force YES/NO/ALT/ALT2/ALT3 true on the block) or with a scenario entry `answer`.",
   "port_desc": {
    "TRIG": "Rising edge asks the question (again)",
    "EN": "False withdraws an open question and blocks new ones (unwired = true)",
@@ -543,7 +543,7 @@
   "i18n": {
    "de": {
     "title": "Frage",
-    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt; ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT, ALT2, ALT3 bei drittem, viertem, fünftem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, alt2, alt3, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls). Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT/ALT2/ALT3 am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+    "desc": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App (Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt, ebenso TRIG, das beim Planstart schon true ist, wenn keine Frage offen ist (eine offene übersteht den Neustart und wird nicht doppelt gestellt); ein Auslöser, der kommt, während die Frage nicht erlaubt ist (EN false, CANCEL true), wird gestellt, sobald sie erlaubt ist, solange TRIG true bleibt. Ist eine Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das Zeitlimit beginnt neu). YES, NO (und ALT, ALT2, ALT3 bei drittem, viertem, fünftem Knopf) sind für eine Auswertung true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, alt2, alt3, timeout oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls, ANSWER cancel; zählt als keine Antwort: bleibt TRIG true, wird sie bei Erlaubnis erneut gestellt). Für die nächste Frage direkt nach einer Antwort muss TRIG für eine Auswertung false werden. Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von Hand (YES/NO/ALT/ALT2/ALT3 am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
     "port_desc": {
      "TRIG": "Steigende Flanke stellt die Frage (erneut)",
      "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
@@ -6233,7 +6233,7 @@
   "retain": true,
   "doc": "Manual override: a value changed by hand at the device pauses the automatic for a while.",
   "title": "Manual override",
-  "desc": "Pauses the automatic while a value was changed by hand at the device. AUTO is the automatic value, ACT the value read back from the device. A deviation |ACT - AUTO| above `tol` that stays for `t_stable_s` (longer than the writer's minimum interval, so YAAC's own writes never count) is a manual change: for `t_pause_s` OUT holds the manual value (ACT at detection, following later manual changes of ACT) and HAND is true, REMAIN counts the minutes left. The pause ends early on a rising edge of RST, when EN turns false, and (with `end_on_auto_change`) when AUTO moves by more than `tol` against its value at the start of the pause. After the end the deviation is ignored until ACT matched AUTO once or for `t_stable_s`, so the not yet written device is not mistaken for another manual change. While FREEZE is true (e.g. window open) detection compares the ACT remembered at its rising edge instead of the live ACT, no new pause starts and a running pause keeps its manual value, so a window setback written by the plan is not mistaken for a manual change; afterwards the same grace time applies. With EN false there is no detection and OUT = AUTO. AUTO invalid gives OUT invalid unless paused; ACT invalid pauses detection and keeps the state. The pause survives a restart.",
+  "desc": "Pauses the automatic while a value was changed by hand at the device. AUTO is the automatic value, ACT the value read back from the device. A deviation |ACT - AUTO| above `tol` that stays for `t_stable_s` (longer than the writer's minimum interval, so YAAC's own writes never count) is a manual change: for `t_pause_s` OUT holds the manual value (ACT at detection) and HAND is true, REMAIN counts the minutes left. The pause ends early on a rising edge of RST, when EN turns false, and (with `end_on_auto_change`) when AUTO has stood more than `tol` away from its value at the start of the pause for a few seconds (a transient AUTO after a restart does not end it). In the pause ACT only becomes a new manual value when it leaves what the block put out and stays away for `t_stable_s`; a constant offset applied after the block (e.g. a raise) is recognised from the echo of the block's own write and is not taken for a hand. `tol` must be above the writer's dead band and the device's step (rounding), otherwise YAAC's own, not written or rounded values count as a manual change. FREEZE is needed for every setback the plan itself writes after this block (window, away), otherwise it counts as a manual change. After the end the deviation is ignored until ACT matched AUTO once or for `t_stable_s`, so the not yet written device is not mistaken for another manual change. While FREEZE is true (e.g. window open) detection compares the ACT remembered at its rising edge instead of the live ACT, no new pause starts and a running pause keeps its manual value, so a window setback written by the plan is not mistaken for a manual change; afterwards the same grace time applies. With EN false there is no detection and OUT = AUTO. AUTO invalid gives OUT invalid unless paused; ACT invalid pauses detection and keeps the state; EN invalid (e.g. a thermostat dropped out) keeps the state too, only an explicit false ends the pause. `t_stable_s` is at least 1. The pause survives a restart.",
   "port_desc": {
    "AUTO": "Automatic value",
    "ACT": "Value read back from the device (same entity as the output, attribute if needed)",
@@ -6243,15 +6243,15 @@
    "OUT": "AUTO, or the manual value during the pause",
    "HAND": "Pause active (manual change detected)",
    "REMAIN": "Minutes left of the pause (0 = none)",
-   "tol": "Deviation |ACT - AUTO| above this counts as manual",
-   "t_stable_s": "The deviation must stay this long (s); more than the writer's minimum interval",
+   "tol": "Deviation |ACT - AUTO| above this counts as manual; above the writer dead band and the device step",
+   "t_stable_s": "The deviation must stay this long (s), at least 1; more than the writer's minimum interval",
    "t_pause_s": "Length of the pause (s)",
    "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause"
   },
   "i18n": {
    "de": {
     "title": "Handeingriff",
-    "desc": "Pausiert die Automatik, solange ein Wert von Hand am Gerät verstellt wurde. AUTO ist der Automatikwert, ACT der vom Gerät zurückgelesene Wert. Eine Abweichung |ACT - AUTO| über `tol`, die `t_stable_s` lang bleibt (länger als der Mindestabstand des Schreibers, eigenes Schreiben zählt also nie), ist ein Handeingriff: für `t_pause_s` hält OUT den Handwert (ACT bei der Erkennung, folgt späteren Handänderungen von ACT) und HAND ist true, REMAIN zählt die Restminuten. Die Pause endet vorzeitig bei steigender Flanke von RST, wenn EN false wird, und (mit `end_on_auto_change`) wenn AUTO sich um mehr als `tol` gegenüber seinem Wert zu Beginn der Pause ändert. Nach dem Ende wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt. Solange FREEZE true ist (z. B. Fenster offen), vergleicht die Erkennung das bei der steigenden Flanke gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert; eine vom Plan geschriebene Fensterabsenkung gilt so nicht als Handeingriff; danach gilt dieselbe Schonzeit. Mit EN false gibt es keine Erkennung und OUT = AUTO. AUTO ungültig gibt OUT ungültig, außer in der Pause; ACT ungültig setzt die Erkennung aus und behält den Zustand. Die Pause übersteht einen Neustart.",
+    "desc": "Pausiert die Automatik, solange ein Wert von Hand am Gerät verstellt wurde. AUTO ist der Automatikwert, ACT der vom Gerät zurückgelesene Wert. Eine Abweichung |ACT - AUTO| über `tol`, die `t_stable_s` lang bleibt (länger als der Mindestabstand des Schreibers, eigenes Schreiben zählt also nie), ist ein Handeingriff: für `t_pause_s` hält OUT den Handwert (ACT bei der Erkennung) und HAND ist true, REMAIN zählt die Restminuten. Die Pause endet vorzeitig bei steigender Flanke von RST, wenn EN false wird, und (mit `end_on_auto_change`) wenn AUTO einige Sekunden lang um mehr als `tol` von seinem Wert zu Beginn der Pause entfernt steht (ein kurzzeitiger AUTO nach einem Neustart beendet sie nicht). In der Pause wird ACT nur dann ein neuer Handwert, wenn es von dem abweicht, was der Baustein ausgegeben hat, und `t_stable_s` lang abweicht; ein konstanter Versatz, der nach dem Baustein aufgeschaltet wird (z. B. eine Anhebung), wird am Echo des eigenen Schreibens erkannt und nicht für einen Handeingriff gehalten. `tol` muss über der Totzone des Schreibers und der Geräteschrittweite (Rundung) liegen, sonst zählen YAACs eigene, nicht geschriebene oder gerundete Werte als Handeingriff. FREEZE ist für jede Absenkung nötig, die der Plan selbst hinter diesem Baustein schreibt (Fenster, Abwesenheit), sonst gilt sie als Handeingriff. Nach dem Ende wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt. Solange FREEZE true ist (z. B. Fenster offen), vergleicht die Erkennung das bei der steigenden Flanke gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert; eine vom Plan geschriebene Fensterabsenkung gilt so nicht als Handeingriff; danach gilt dieselbe Schonzeit. Mit EN false gibt es keine Erkennung und OUT = AUTO. AUTO ungültig gibt OUT ungültig, außer in der Pause; ACT ungültig setzt die Erkennung aus und behält den Zustand; EN ungültig (z. B. Thermostat ausgefallen) behält den Zustand ebenfalls, nur ein ausdrückliches false beendet die Pause. `t_stable_s` ist mindestens 1. Die Pause übersteht einen Neustart.",
     "port_desc": {
      "AUTO": "Automatikwert",
      "ACT": "Vom Gerät zurückgelesener Wert (dieselbe Entität wie der Ausgang, ggf. Attribut)",
@@ -6261,8 +6261,8 @@
      "OUT": "AUTO, in der Pause der Handwert",
      "HAND": "Pause aktiv (Handeingriff erkannt)",
      "REMAIN": "Restminuten der Pause (0 = keine)",
-     "tol": "Abweichung |ACT - AUTO| darüber gilt als Handeingriff",
-     "t_stable_s": "So lange (s) muss die Abweichung bleiben; mehr als der Mindestabstand des Schreibers",
+     "tol": "Abweichung |ACT - AUTO| darüber gilt als Handeingriff; über Totzone des Schreibers und Geräteschrittweite",
+     "t_stable_s": "So lange (s) muss die Abweichung bleiben, mindestens 1; mehr als der Mindestabstand des Schreibers",
      "t_pause_s": "Länge der Pause (s)",
      "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert"
     }
@@ -6301,7 +6301,7 @@
    },
    "t_stable_s": {
     "unit": "s",
-    "min": 0,
+    "min": 1,
     "desc": "deviation must stay this long"
    },
    "t_pause_s": {
@@ -11410,7 +11410,7 @@
   "retain": false,
   "doc": "OUT = IN<K>; K is rounded and clamped to the used inputs (NaN -> IN0).",
   "title": "Selector",
-  "desc": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing inputs. Add more inputs with +.",
+  "desc": "OUT = input number K (IN0, IN1, …). K is rounded and limited to the existing inputs. Only K and the selected input must be valid: an invalid input that is not selected does not invalidate OUT. Add more inputs with +.",
   "port_desc": {
    "K": "Index of the selected input (0 = IN0); connect a binary value via B→R",
    "IN0": "Value at K = 0",
@@ -11426,7 +11426,7 @@
   "i18n": {
    "de": {
     "title": "Auswahl",
-    "desc": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen Eingänge begrenzt. Mit + weitere Eingänge hinzufügen.",
+    "desc": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen Eingänge begrenzt. Nur K und der gewählte Eingang müssen gültig sein: ein ungültiger, nicht gewählter Eingang macht OUT nicht ungültig. Mit + weitere Eingänge hinzufügen.",
     "port_desc": {
      "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
      "IN0": "Wert bei K = 0",
@@ -11594,7 +11594,7 @@
   "retain": true,
   "doc": "Learns a room's setpoint offset curve over the outdoor temperature from manual changes.",
   "title": "Setpoint learning",
-  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout). YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like \"don't ask for 1/2/4 weeks\", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed. With `apply` `local` YES changes only the two points around the question's AT (linear weights, exactly `step` at the AT, no monotonic pass), e.g. for a shading correction in % over the sun elevation (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). With `window_en_days` the window is the last `window_days` days on which EN was on at some point (cloudy or empty days neither count nor push older days out).",
+  "desc": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor temperature AT. A manual change is a change of the thermostat's target ACT away from YAAC's commanded setpoint SP by at least `min_dev` that stays for `hold_s` (YAAC's own writes move ACT towards SP and never count; a later change of SP, e.g. the hand pause taking over ACT, does not cancel it); its size is ACT minus SP at its start, and the AT at its start is remembered. The changes of a local day are summed to one net direction (up, down, up = up; a net below `day_min` is none) and keep their mean AT; a day counts for up or for down, days of the other direction do not cancel. As soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band (their AT within ±`band` K of one of them), ASK_UP turns on and QUESTION holds the text with the mean AT of those days (e.g. \"Living room: setpoint permanently +0.5 K at about 3 °C outside?\") until YES or NO arrives (rising edges, e.g. from an ASK block with the repair channel and no timeout; ASK_UP / ASK_DOWN stay on while the question is open and go low for one execution after every answer, so a second band that is ready gets its own rising edge; a question withdrawn by CANCEL of the ASK block is no answer, it stays open and is asked again). A change that ACT cannot confirm because ACT is invalid when the hold time ends is dropped. YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at that AT and on one side of it. Heating: a raise applies to the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below), a lowering to the last point at or below the AT and every warmer point. Cooling the other way round (overcooled at 24 °C is even more so when hotter: a raise goes to the warmer points, a lowering to the colder ones). The points on the other side stay; the curve blends over the one segment in between, and the changed side is evened out so it never ends up below (raise) or above (lowering) the AT's level: the heating curve keeps falling with AT, the cooling curve rising. Every point is limited to ±`max_ofs` (no question when the curve is at the limit there). NO asks no more for `snooze_d` days within that band, SNZ1/SNZ2/SNZ3 for `snooze1_d`/`snooze2_d`/`snooze3_d` days (7/14/28: answers like \"don't ask for 1/2/4 weeks\", e.g. from the ALT/ALT2/ALT3 buttons of ASK); all of them forget the band's days. With `lower` the same works for lowering (ASK_DOWN, −`step`). OFS is the curve at the current AT (points every `at_step` K from `at_min` to `at_max`, linear between them, held outside; the last AT while AT is invalid). Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset (text `question`). Add OFS to the room's base setpoint (a wire back into the setpoint chain needs `delay`). Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT/CURVE_COOL); an edited curve (`curve_heat`/`curve_cool`, x:y like INTERP) or a flat value (`ofs_heat`/`ofs_cool`) is taken over when it is changed. With `apply` `local` YES changes only the two points around the question's AT (linear weights, exactly `step` at the AT, no monotonic pass), e.g. for a shading correction in % over the sun elevation (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). With `window_en_days` the window is the last `window_days` days on which EN was on at some point (cloudy or empty days neither count nor push older days out).",
   "port_desc": {
    "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
    "SP": "Setpoint YAAC commands (the value at the output block's input)",
@@ -11650,7 +11650,7 @@
   "i18n": {
    "de": {
     "title": "Sollwert lernen",
-    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit). YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie \"1/2/4 Wochen nicht fragen\", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird. Mit `apply` `local` ändert JA nur die zwei Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Monotonie), z. B. für eine Beschattungskorrektur in % über der Sonnenhöhe (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). Mit `window_en_days` ist das Fenster die letzten `window_days` Tage, an denen EN irgendwann an war (bewölkte oder leere Tage zählen nicht und schieben ältere nicht hinaus).",
+    "desc": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb ±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der mittleren AT dieser Tage (z. B. \"Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?\"), bis YES oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne Zeitlimit; ASK_UP / ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Auswertung auf false, damit ein zweites fertiges Band eine eigene steigende Flanke bekommt; eine durch CANCEL des ASK-Bausteins zurückgezogene Frage ist keine Antwort, sie bleibt offen und wird erneut gestellt). Eine Änderung, die ACT nicht bestätigen kann, weil ACT am Ende der Haltezeit ungültig ist, wird verworfen. YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um `step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf ±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie \"1/2/4 Wochen nicht fragen\", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird. Mit `apply` `local` ändert JA nur die zwei Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Monotonie), z. B. für eine Beschattungskorrektur in % über der Sonnenhöhe (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` \"%\", `at_unit` \"°\"). Mit `window_en_days` ist das Fenster die letzten `window_days` Tage, an denen EN irgendwann an war (bewölkte oder leere Tage zählen nicht und schieben ältere nicht hinaus).",
     "port_desc": {
      "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
      "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -12225,6 +12225,264 @@
    ]
   },
   "cfg": "sg_ready"
+ },
+ {
+  "type": "SHADE_LEARN",
+  "category": "control",
+  "symbol": "SH±",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Learns a shading correction (slat tilt in %) per sun position from manual corrections.",
+  "title": "Shading learning (sun position)",
+  "desc": "Learns a shading (slat tilt) correction per sun position from manual corrections, not per day. The sun's position maps to a field: elevation rows of `elev_step` (10°) from 0° (the last row starts at `elev_max`, 70°, and is open-ended) × azimuth sectors of `az_step` (20°) around the full circle, absolute (0° = north, clockwise; `az_offset` shifts the first edge, e.g. to a facade's edge). A correction is a change of ACT (today's correction, e.g. the +/- helper in %, without the learned offset) by at least `min_dev` that stays for `hold_s`; clicks in a row count as one change. It is one observation, its sign the direction, in the field of the sun (ELEV, AZ) when it was made. A change that returns to the value before the previous change within `undo_s` is a trial taken back: it removes that observation instead of adding an opposite one. Only with EN on, ELEV and AZ valid and ELEV ≥ 0 (a night reset of the helper is no correction). Each field keeps its last `n_obs` (5) observations; as soon as `n_same` (3) of them point the same way the field's offset moves one `step`, limited to ±`max_ofs`, and its observations start again. With `confirm` the step is asked first: ASK_UP / ASK_DOWN turn on and QUESTION holds the text (e.g. \"Living room: shading at sun elevation 30–40°, azimuth 160–180° permanently +5 %?\") until YES or NO arrives (rising edges, e.g. from an ASK block; both go low for one execution after an answer, so the next ready field gets its own rising edge). YES applies the step; NO and SNZ1/SNZ2/SNZ3 apply nothing, clear the field's observations and ask no more for that field and direction for `snooze_d` / `snooze1_d` / `snooze2_d` / `snooze3_d` days. Without `confirm` the step applies at once. OFS is the learned offset at the current sun position, bilinearly interpolated between the four neighbouring field centres (azimuth wraps around, elevation is held above the first and below the last centre). A field without data counts as 0 and stays in the weights: OFS falls off towards 0 next to unlearned fields, a learned value never spreads to sun positions nobody corrected. While the sun is invalid OFS holds. Add OFS to today's correction and wire the sum to BLINDS `tilt_ofs` (a wire back into a loop needs `delay`). TABLE (DATA) lists every field with data (offset and observations) for debugging and a later editor. Fields, observations, the open question and snoozes survive a restart. Moving to a retained state of `SETPOINT_LEARN` (a curve over the elevation) takes its heating curve over as start offsets of all azimuths of a row; the param `start_curve` (the old CURVE_HEAT text, x = elevation) does the same by hand and fills only fields without data. Changing the grid params moves the learned offsets to the new fields and starts the observations again.",
+  "port_desc": {
+   "ACT": "Today's manual correction in % (e.g. the +/- helper as IN_REAL), without the learned offset",
+   "ELEV": "Sun elevation in ° (unwired or invalid: no learning, OFS holds)",
+   "AZ": "Sun azimuth in ° (0 = north, clockwise)",
+   "EN": "Learning on (e.g. only while shading and somebody is home)",
+   "YES": "Answer yes (rising edge): apply the step",
+   "NO": "Answer no (rising edge): no step, no question for snooze_d days for that field and direction",
+   "SNZ1": "Answer \"don't ask for a while\" 1 (rising edge): like NO, but snooze1_d days",
+   "SNZ2": "Answer \"don't ask for a while\" 2 (rising edge): like NO, but snooze2_d days",
+   "SNZ3": "Answer \"don't ask for a while\" 3 (rising edge): like NO, but snooze3_d days",
+   "OFS": "Learned offset at the current sun position in % (add it to today's correction)",
+   "FIELD": "Current field as text (e.g. sun elevation 30–40°, azimuth 160–180°), empty without a valid sun",
+   "STATUS": "off, no_sun, night, wait (a correction waits for its hold time), ask (a question is open), ok",
+   "ASK_UP": "Question open: raise the field permanently by step (→ ASK.TRIG)",
+   "ASK_DOWN": "Question open: lower the field permanently by step (→ ASK.TRIG)",
+   "QUESTION": "Text of the open question, empty when none",
+   "TABLE": "All fields with data: offset and last observations (+ up, − down), grid, current field and open question",
+   "room": "Room name in the question (empty = block id)",
+   "elev_step": "Height of an elevation row in °",
+   "elev_max": "Elevation where the last, open-ended row starts in °",
+   "az_step": "Width of an azimuth sector in ° (divides 360)",
+   "az_offset": "Azimuth of the first sector edge in ° (0 = north)",
+   "n_obs": "Observations kept per field",
+   "n_same": "Of them in one direction for a step (more than half of n_obs)",
+   "step": "Offset change per decision in %",
+   "max_ofs": "Limit of every field's offset (±%); at the limit no more questions",
+   "min_dev": "Smallest manual correction that counts in %",
+   "hold_s": "A correction must stay this long (s) to count",
+   "undo_s": "A correction back to the value before the previous one within this time (s) takes that observation back (0 = off)",
+   "confirm": "Ask (ASK_UP / ASK_DOWN, YES) before a step is applied; off = apply at once",
+   "snooze_d": "Days without a question for that field and direction after NO",
+   "snooze1_d": "Days without a question after SNZ1 (default 7)",
+   "snooze2_d": "Days without a question after SNZ2 (default 14)",
+   "snooze3_d": "Days without a question after SNZ3 (default 28)",
+   "start_curve": "Start offsets per elevation as x:y; … (x = ° elevation), fills fields without data; taken over when changed",
+   "question": "Text of QUESTION; {room}, {step} = signed step, {unit}, {dir} = raise / lower, {elev}, {az}, {range} = both; empty = default of `lang`",
+   "lang": "Language of the default question text (en or de)",
+   "decimal": "Decimal sign of the step in QUESTION (. or ,)",
+   "unit": "Unit of step in the default question text (% ...)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Beschattung lernen (Sonnenstand)",
+    "desc": "Lernt eine Beschattungskorrektur (Lamellenwinkel) je Sonnenstand aus Handkorrekturen, nicht je Tag. Der Sonnenstand wird einem Feld zugeordnet: Höhenzeilen von `elev_step` (10°) ab 0° (die letzte Zeile beginnt bei `elev_max`, 70°, und ist nach oben offen) × Azimutsektoren von `az_step` (20°) rund um den Kreis, absolut (0° = Nord, im Uhrzeigersinn; `az_offset` verschiebt die erste Kante, z. B. auf die Kante einer Fassade). Eine Korrektur ist eine Änderung von ACT (die heutige Korrektur, z. B. der +/- Helfer in %, ohne den gelernten Versatz) um mindestens `min_dev`, die `hold_s` lang bleibt; mehrere Klicks hintereinander sind eine Änderung. Sie ist eine Beobachtung, ihr Vorzeichen die Richtung, im Feld des Sonnenstands (ELEV, AZ) zum Zeitpunkt der Änderung. Eine Änderung, die innerhalb von `undo_s` auf den Wert vor der vorigen Änderung zurückgeht, ist ein zurückgenommener Versuch: sie nimmt jene Beobachtung zurück, statt eine gegenläufige hinzuzufügen. Nur mit EN an, ELEV und AZ gültig und ELEV ≥ 0 (ein nächtliches Zurücksetzen des Helfers ist keine Korrektur). Jedes Feld behält seine letzten `n_obs` (5) Beobachtungen; sobald `n_same` (3) davon in dieselbe Richtung zeigen, bewegt sich der Versatz des Felds um einen Schritt `step`, begrenzt auf ±`max_ofs`, und seine Beobachtungen beginnen neu. Mit `confirm` wird der Schritt zuerst erfragt: ASK_UP / ASK_DOWN gehen an und QUESTION enthält den Text (z. B. \"Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° dauerhaft +5 %?\"), bis JA oder NEIN kommt (steigende Flanken, z. B. von einem ASK-Baustein; beide gehen nach jeder Antwort für eine Ausführung auf low, damit das nächste bereite Feld eine eigene steigende Flanke bekommt). JA wendet den Schritt an; NEIN und SNZ1/SNZ2/SNZ3 ändern nichts, löschen die Beobachtungen des Felds und fragen für dieses Feld und diese Richtung `snooze_d` / `snooze1_d` / `snooze2_d` / `snooze3_d` Tage nicht mehr. Ohne `confirm` wirkt der Schritt sofort. OFS ist der gelernte Versatz beim aktuellen Sonnenstand, bilinear zwischen den vier benachbarten Feldmitten interpoliert (der Azimut läuft um, die Höhe wird oberhalb der ersten und unterhalb der letzten Mitte gehalten). Ein Feld ohne Daten zählt als 0 und bleibt in den Gewichten: neben ungelernten Feldern fällt OFS zu 0 ab, ein gelernter Wert breitet sich nie auf Sonnenstände aus, die niemand korrigiert hat. Bei ungültiger Sonne hält OFS. OFS zur heutigen Korrektur addieren und die Summe an `tilt_ofs` von BLINDS legen (ein Draht zurück in eine Schleife braucht `delay`). TABLE (DATA) listet jedes Feld mit Daten (Versatz und Beobachtungen) für die Fehlersuche und einen späteren Editor. Felder, Beobachtungen, offene Frage und Schlummern überstehen einen Neustart. Ein gespeicherter Zustand von `SETPOINT_LEARN` (Kurve über der Sonnenhöhe) wird mit seiner Heizkurve als Startversatz aller Azimute einer Zeile übernommen; der Parameter `start_curve` (der alte CURVE_HEAT-Text, x = Höhe) tut dasselbe von Hand und füllt nur Felder ohne Daten. Ändert man die Raster-Parameter, wandern die gelernten Versätze auf die neuen Felder und die Beobachtungen beginnen neu.",
+    "port_desc": {
+     "ACT": "Heutige Handkorrektur in % (z. B. der +/- Helfer als IN_REAL), ohne den gelernten Versatz",
+     "ELEV": "Sonnenhöhe in ° (unverdrahtet oder ungültig: kein Lernen, OFS hält)",
+     "AZ": "Sonnen-Azimut in ° (0 = Nord, im Uhrzeigersinn)",
+     "EN": "Lernen frei (z. B. nur beim Beschatten und wenn jemand zu Hause ist)",
+     "YES": "Antwort Ja (steigende Flanke): Schritt anwenden",
+     "NO": "Antwort Nein (steigende Flanke): kein Schritt, `snooze_d` Tage keine Frage für dieses Feld und diese Richtung",
+     "SNZ1": "Antwort \"eine Weile nicht fragen\" 1 (steigende Flanke): wie NEIN, aber snooze1_d Tage",
+     "SNZ2": "Antwort \"eine Weile nicht fragen\" 2 (steigende Flanke): wie NEIN, aber snooze2_d Tage",
+     "SNZ3": "Antwort \"eine Weile nicht fragen\" 3 (steigende Flanke): wie NEIN, aber snooze3_d Tage",
+     "OFS": "Gelernter Versatz beim aktuellen Sonnenstand in % (zur heutigen Korrektur addieren)",
+     "FIELD": "Aktuelles Feld als Text (z. B. Sonnenhöhe 30–40°, Azimut 160–180°), leer ohne gültige Sonne",
+     "STATUS": "off, no_sun, night, wait (eine Korrektur wartet auf ihre Haltezeit), ask (eine Frage ist offen), ok",
+     "ASK_UP": "Frage offen: das Feld dauerhaft um step anheben (→ ASK.TRIG)",
+     "ASK_DOWN": "Frage offen: das Feld dauerhaft um step absenken (→ ASK.TRIG)",
+     "QUESTION": "Text der offenen Frage, leer wenn keine",
+     "TABLE": "Alle Felder mit Daten: Versatz und letzte Beobachtungen (+ hoch, − runter), Raster, aktuelles Feld und offene Frage",
+     "room": "Raumname in der Frage (leer = Baustein-ID)",
+     "elev_step": "Höhe einer Höhenzeile in °",
+     "elev_max": "Höhe, ab der die letzte, offene Zeile beginnt, in °",
+     "az_step": "Breite eines Azimutsektors in ° (teilt 360)",
+     "az_offset": "Azimut der ersten Sektorkante in ° (0 = Nord)",
+     "n_obs": "Beobachtungen je Feld, die behalten werden",
+     "n_same": "Davon in einer Richtung für einen Schritt (mehr als die Hälfte von n_obs)",
+     "step": "Änderung des Versatzes je Entscheidung in %",
+     "max_ofs": "Grenze des Versatzes jedes Felds (±%); an der Grenze keine Fragen mehr",
+     "min_dev": "Kleinste Handkorrektur, die zählt, in %",
+     "hold_s": "Eine Korrektur muss so lange (s) bleiben, um zu zählen",
+     "undo_s": "Eine Korrektur zurück auf den Wert vor der vorigen innerhalb dieser Zeit (s) nimmt jene Beobachtung zurück (0 = aus)",
+     "confirm": "Vor dem Anwenden eines Schritts fragen (ASK_UP / ASK_DOWN, YES); aus = sofort anwenden",
+     "snooze_d": "Tage ohne Frage für dieses Feld und diese Richtung nach NEIN",
+     "snooze1_d": "Tage ohne Frage nach SNZ1 (Standard 7)",
+     "snooze2_d": "Tage ohne Frage nach SNZ2 (Standard 14)",
+     "snooze3_d": "Tage ohne Frage nach SNZ3 (Standard 28)",
+     "start_curve": "Startversatz je Höhe als x:y; … (x = ° Sonnenhöhe), füllt Felder ohne Daten; übernommen, wenn geändert",
+     "question": "Text von QUESTION; {room}, {step} = Schritt mit Vorzeichen, {unit}, {dir} = anheben / absenken, {elev}, {az}, {range} = beides; leer = Standard von `lang`",
+     "lang": "Sprache des Standard-Fragetexts (en oder de)",
+     "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
+     "unit": "Einheit von step im Standard-Fragetext (% ...)"
+    }
+   }
+  },
+  "inputs": {
+   "ACT": "REAL",
+   "ELEV": "REAL",
+   "AZ": "REAL",
+   "EN": "BOOL",
+   "YES": "BOOL",
+   "NO": "BOOL",
+   "SNZ1": "BOOL",
+   "SNZ2": "BOOL",
+   "SNZ3": "BOOL"
+  },
+  "outputs": {
+   "OFS": "REAL",
+   "FIELD": "TEXT",
+   "STATUS": "TEXT",
+   "ASK_UP": "BOOL",
+   "ASK_DOWN": "BOOL",
+   "QUESTION": "TEXT",
+   "TABLE": "DATA"
+  },
+  "params": {
+   "room": "",
+   "elev_step": 10.0,
+   "elev_max": 70.0,
+   "az_step": 20.0,
+   "az_offset": 0.0,
+   "n_obs": 5,
+   "n_same": 3,
+   "step": 5.0,
+   "max_ofs": 40.0,
+   "min_dev": 5.0,
+   "hold_s": 600.0,
+   "undo_s": 3600.0,
+   "confirm": true,
+   "snooze_d": 14,
+   "snooze1_d": 7,
+   "snooze2_d": 14,
+   "snooze3_d": 28,
+   "start_curve": "",
+   "question": "",
+   "lang": "en",
+   "decimal": ".",
+   "unit": "%"
+  },
+  "input_defaults": {
+   "EN": true,
+   "YES": false,
+   "NO": false,
+   "SNZ1": false,
+   "SNZ2": false,
+   "SNZ3": false
+  },
+  "meta": {
+   "elev_step": {
+    "unit": "°",
+    "min": 1,
+    "max": 90,
+    "desc": "height of an elevation field"
+   },
+   "elev_max": {
+    "unit": "°",
+    "min": 1,
+    "max": 90,
+    "desc": "start of the last, open field"
+   },
+   "az_step": {
+    "unit": "°",
+    "min": 1,
+    "max": 360,
+    "desc": "width of an azimuth sector"
+   },
+   "az_offset": {
+    "unit": "°",
+    "min": 0,
+    "max": 360,
+    "desc": "azimuth of the first edge"
+   },
+   "n_obs": {
+    "min": 1,
+    "max": 20,
+    "desc": "observations kept per field"
+   },
+   "n_same": {
+    "min": 1,
+    "max": 20,
+    "desc": "of them in one direction for a step"
+   },
+   "step": {
+    "unit": "%",
+    "min": 0.1,
+    "max": 100,
+    "desc": "offset change per decision"
+   },
+   "max_ofs": {
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "desc": "limit of a field's offset"
+   },
+   "min_dev": {
+    "unit": "%",
+    "min": 0.1,
+    "desc": "smallest manual correction"
+   },
+   "hold_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "correction must stay this long"
+   },
+   "undo_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "taking back a correction within this time"
+   },
+   "confirm": {
+    "desc": "ask (ASK) before a step is applied"
+   },
+   "snooze_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after NO"
+   },
+   "snooze1_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ1"
+   },
+   "snooze2_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ2"
+   },
+   "snooze3_d": {
+    "unit": "d",
+    "min": 0,
+    "max": 365,
+    "desc": "no question after SNZ3"
+   },
+   "start_curve": {
+    "desc": "start offsets per elevation (x:y; …), only empty fields"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of the default question"
+   },
+   "decimal": {
+    "options": [
+     ".",
+     ","
+    ],
+    "desc": "decimal sign in QUESTION"
+   },
+   "unit": {
+    "desc": "unit of step in the default QUESTION text"
+   }
+  }
  },
  {
   "type": "SIGN",
@@ -12871,7 +13129,7 @@
   "retain": true,
   "doc": "Learns the time constants of a heated room (room tau, floor lag) from its own history:",
   "title": "Room time constants",
-  "desc": "Finds the time constants of a heated room (floor heating) by itself: the room time constant `tau` (h) and the screed / floor lag `tau_floor` (h, usually 1 to 3.5 h). Every 15 minutes the block records the room temperature T_ROOM, the valve level VALVE (mean heat demand, 0 to 100 %), the outdoor temperature T_OUT and the irradiance SUN (optional) in a ring buffer of `buffer_days` days (28 days; retained, so a restart does not lose it). Once `min_days` days are complete it fits the room model (the one of the heat-pump planner: first-order room, first-order floor lag, gains for heat, sun and offset) to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted). A fit is only accepted when a held-out week is predicted well enough 24 h ahead (RMSE at most 0.5 K and clearly better than 'the temperature stays'); only an accepted fit changes TAU and TAU_FLOOR, before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error. The fit runs in the background and does not block the plan. The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level; a weak excitation shows in a higher RMSE and a rejected fit. STEP TEST: a rising edge at STEP asks for a measured step of the valve. The block waits for a quiet start (from `step_start`, within `step_window_h` hours: the room within +-`quiet_k` K and the outdoor temperature within `out_jump_k` K for `quiet_h` hours), then forces VALVE_OUT to `step_valve` % for `step_h` hours, then to 0 % until the room peak has passed (T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h, at most `step_wait_h` h), then VALVE_OUT follows VALVE again. It aborts at once (VALVE_OUT follows VALVE) when T_ROOM rises more than `step_max_rise_k` K above its start, falls below `step_min_c`, is missing for 30 minutes or EN turns off; a request that finds no quiet start within `step_request_d` days is dropped. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once and seeds the next fit, which runs right after the test. WIRING: put the block between the controller and the actuator chain: the plan's valve command (e.g. the PID / PWM output in %) goes to VALVE and VALVE_OUT goes on to the actuator chain instead of the controller output itself; otherwise the step test cannot force the valve. Without the test the block can sit beside the chain (VALVE only read). STEP_ACTIVE is true while the valve is forced (hold the controller's integrator, e.g. PID TRACK, and do not count those hours as normal operation). EN off pauses sampling and fitting and ends a running test. Unwired SUN: the sun gain is not fitted. STATUS (a bundle, take it apart with Unbundle) shows the state (idle, wait, heat, cool), samples, days of data, source (default or fit), last and next fit, the fit quality and the result of the last step test.",
+  "desc": "Finds the time constants of a heated room (floor heating) by itself: the room time constant `tau` (h) and the screed / floor lag `tau_floor` (h, usually 1 to 3.5 h). Every 15 minutes the block records the room temperature T_ROOM, the valve level VALVE (mean heat demand, 0 to 100 %), the outdoor temperature T_OUT and the irradiance SUN (optional) in a ring buffer of `buffer_days` days (28 days; retained, so a restart does not lose it). Once `min_days` days are complete it fits the room model (the one of the heat-pump planner: first-order room, first-order floor lag, gains for heat, sun and offset) to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted). A fit is only accepted when a held-out week is predicted well enough 24 h ahead (RMSE at most 0.5 K and clearly better than 'the temperature stays'); only an accepted fit changes TAU and TAU_FLOOR, before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error. The fit runs in the background and does not block the plan. The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level; a weak excitation shows in a higher RMSE and a rejected fit. STEP TEST: a rising edge at STEP asks for a measured step of the valve. The block waits for a quiet start (from `step_start`, within `step_window_h` hours: the room within +-`quiet_k` K and the outdoor temperature within `out_jump_k` K for `quiet_h` hours), then forces VALVE_OUT to `step_valve` % for `step_h` hours, then to 0 % until the room peak has passed (T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h, at most `step_wait_h` h), then VALVE_OUT follows VALVE again. It aborts at once (VALVE_OUT follows VALVE) when T_ROOM rises more than `step_max_rise_k` K above its start, falls below `step_min_c`, is missing for 30 minutes or EN turns off; a request that finds no quiet start within `step_request_d` days is dropped. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once and seeds the next fit, which runs right after the test. WIRING: put the block between the controller and the actuator chain: the plan's valve command (e.g. the PID / PWM output in %) goes to VALVE and VALVE_OUT goes on to the actuator chain instead of the controller output itself; otherwise the step test cannot force the valve. Without the test the block can sit beside the chain (VALVE only read). STEP_ACTIVE is true while the valve is forced (hold the controller's integrator, e.g. PID TRACK, and do not count those hours as normal operation). EN off pauses sampling and fitting and ends a running test. Unwired SUN: the sun gain is not fitted. STATUS (a bundle, take it apart with Unbundle) shows the state (idle, wait, heat, cool), samples, days of data, source (default or fit), last and next fit, `failed` (the last fit job failed; the next attempt waits until `retry_at`, 6 hours later), the fit quality and the result of the last step test.",
   "port_desc": {
    "T_ROOM": "Room temperature (°C)",
    "VALVE": "Valve level / heat demand of the room, mean over the circuits (0 to 100 %); the plan's command",
@@ -12908,7 +13166,7 @@
   "i18n": {
    "de": {
     "title": "Raum-Zeitkonstanten",
-    "desc": "Findet die Zeitkonstanten eines beheizten Raums (Fußbodenheizung) selbst: die Raum-Zeitkonstante `tau` (h) und die Trägheit von Estrich / Boden `tau_floor` (h, meist 1 bis 3,5 h). Alle 15 Minuten speichert der Block die Raumtemperatur T_ROOM, die Ventilstellung VALVE (mittlerer Wärmebedarf, 0 bis 100 %), die Außentemperatur T_OUT und die Einstrahlung SUN (optional) in einem Ringpuffer von `buffer_days` Tagen (28 Tage; bleibt über einen Neustart erhalten). Sind `min_days` Tage vollständig, passt er das Raummodell (das des Wärmepumpen-Planers: Raum erster Ordnung, Boden-Verzögerung erster Ordnung, Verstärkungen für Heizung, Sonne und Offset) an den ganzen Puffer an und wiederholt das alle `refit_days` Tage (täglich, bis die erste Anpassung angenommen wurde). Eine Anpassung wird nur angenommen, wenn eine zurückgehaltene Woche 24 h im Voraus gut genug vorhergesagt wird (RMSE höchstens 0,5 K und deutlich besser als 'die Temperatur bleibt'); nur eine angenommene Anpassung ändert TAU und TAU_FLOOR, davor gelten `tau_default` und `tau_floor_default`. OK ist wahr, wenn die letzte Anpassung angenommen wurde, RMSE ist ihr Validierungsfehler. Die Anpassung läuft im Hintergrund und blockiert den Plan nicht. Die Boden-Verzögerung wird immer modelliert (0,5 bis 6 h); die Anpassung braucht daher Zeiten mit wechselnder Ventilstellung, schwache Anregung zeigt sich als hoher RMSE und abgelehnte Anpassung. SPRUNGTEST: Eine steigende Flanke an STEP fordert einen gemessenen Sprung des Ventils an. Der Block wartet auf einen ruhigen Start (ab `step_start`, innerhalb von `step_window_h` Stunden: Raum innerhalb +-`quiet_k` K und Außentemperatur innerhalb `out_jump_k` K für `quiet_h` Stunden), zwingt dann VALVE_OUT für `step_h` Stunden auf `step_valve` %, danach auf 0 %, bis die Raumspitze vorbei ist (T_ROOM `peak_drop_k` unter dem Maximum, mindestens `step_min_wait_h` h, höchstens `step_wait_h` h), dann folgt VALVE_OUT wieder VALVE. Er bricht sofort ab (VALVE_OUT folgt VALVE), wenn T_ROOM mehr als `step_max_rise_k` K über den Start steigt, unter `step_min_c` fällt, 30 Minuten fehlt oder EN ausgeht; eine Anforderung, die in `step_request_d` Tagen keinen ruhigen Start findet, verfällt. Aus der aufgezeichneten Antwort werden sofort die Boden-Verzögerung (und tau, wenn die Daten es eingrenzen) angepasst; sie dienen als Startwert der nächsten Anpassung, die gleich nach dem Test läuft. VERDRAHTUNG: den Block zwischen Regler und Stellglied-Kette setzen: der Ventilbefehl des Plans (z. B. der PID- / PWM-Ausgang in %) geht an VALVE, und VALVE_OUT geht statt des Reglerausgangs weiter an die Stellglied-Kette; sonst kann der Sprungtest das Ventil nicht zwingen. Ohne Test kann der Block neben der Kette hängen (VALVE nur gelesen). STEP_ACTIVE ist wahr, solange das Ventil gezwungen wird (den Integrator des Reglers anhalten, z. B. PID TRACK, und diese Stunden nicht als Normalbetrieb zählen). EN aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Test. SUN unverdrahtet: die Sonnenverstärkung wird nicht angepasst. STATUS (ein Bündel, mit Unbundle auflösen) zeigt den Zustand (idle, wait, heat, cool), Messwerte, Tage an Daten, Quelle (default oder fit), letzte und nächste Anpassung, die Güte und das Ergebnis des letzten Sprungtests.",
+    "desc": "Findet die Zeitkonstanten eines beheizten Raums (Fußbodenheizung) selbst: die Raum-Zeitkonstante `tau` (h) und die Trägheit von Estrich / Boden `tau_floor` (h, meist 1 bis 3,5 h). Alle 15 Minuten speichert der Block die Raumtemperatur T_ROOM, die Ventilstellung VALVE (mittlerer Wärmebedarf, 0 bis 100 %), die Außentemperatur T_OUT und die Einstrahlung SUN (optional) in einem Ringpuffer von `buffer_days` Tagen (28 Tage; bleibt über einen Neustart erhalten). Sind `min_days` Tage vollständig, passt er das Raummodell (das des Wärmepumpen-Planers: Raum erster Ordnung, Boden-Verzögerung erster Ordnung, Verstärkungen für Heizung, Sonne und Offset) an den ganzen Puffer an und wiederholt das alle `refit_days` Tage (täglich, bis die erste Anpassung angenommen wurde). Eine Anpassung wird nur angenommen, wenn eine zurückgehaltene Woche 24 h im Voraus gut genug vorhergesagt wird (RMSE höchstens 0,5 K und deutlich besser als 'die Temperatur bleibt'); nur eine angenommene Anpassung ändert TAU und TAU_FLOOR, davor gelten `tau_default` und `tau_floor_default`. OK ist wahr, wenn die letzte Anpassung angenommen wurde, RMSE ist ihr Validierungsfehler. Die Anpassung läuft im Hintergrund und blockiert den Plan nicht. Die Boden-Verzögerung wird immer modelliert (0,5 bis 6 h); die Anpassung braucht daher Zeiten mit wechselnder Ventilstellung, schwache Anregung zeigt sich als hoher RMSE und abgelehnte Anpassung. SPRUNGTEST: Eine steigende Flanke an STEP fordert einen gemessenen Sprung des Ventils an. Der Block wartet auf einen ruhigen Start (ab `step_start`, innerhalb von `step_window_h` Stunden: Raum innerhalb +-`quiet_k` K und Außentemperatur innerhalb `out_jump_k` K für `quiet_h` Stunden), zwingt dann VALVE_OUT für `step_h` Stunden auf `step_valve` %, danach auf 0 %, bis die Raumspitze vorbei ist (T_ROOM `peak_drop_k` unter dem Maximum, mindestens `step_min_wait_h` h, höchstens `step_wait_h` h), dann folgt VALVE_OUT wieder VALVE. Er bricht sofort ab (VALVE_OUT folgt VALVE), wenn T_ROOM mehr als `step_max_rise_k` K über den Start steigt, unter `step_min_c` fällt, 30 Minuten fehlt oder EN ausgeht; eine Anforderung, die in `step_request_d` Tagen keinen ruhigen Start findet, verfällt. Aus der aufgezeichneten Antwort werden sofort die Boden-Verzögerung (und tau, wenn die Daten es eingrenzen) angepasst; sie dienen als Startwert der nächsten Anpassung, die gleich nach dem Test läuft. VERDRAHTUNG: den Block zwischen Regler und Stellglied-Kette setzen: der Ventilbefehl des Plans (z. B. der PID- / PWM-Ausgang in %) geht an VALVE, und VALVE_OUT geht statt des Reglerausgangs weiter an die Stellglied-Kette; sonst kann der Sprungtest das Ventil nicht zwingen. Ohne Test kann der Block neben der Kette hängen (VALVE nur gelesen). STEP_ACTIVE ist wahr, solange das Ventil gezwungen wird (den Integrator des Reglers anhalten, z. B. PID TRACK, und diese Stunden nicht als Normalbetrieb zählen). EN aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Test. SUN unverdrahtet: die Sonnenverstärkung wird nicht angepasst. STATUS (ein Bündel, mit Unbundle auflösen) zeigt den Zustand (idle, wait, heat, cool), Messwerte, Tage an Daten, Quelle (default oder fit), letzte und nächste Anpassung, `failed` (der letzte Anpassungslauf ist fehlgeschlagen; der nächste Versuch wartet bis `retry_at`, 6 Stunden später), die Güte und das Ergebnis des letzten Sprungtests.",
     "port_desc": {
      "T_ROOM": "Raumtemperatur (°C)",
      "VALVE": "Ventilstellung / Wärmebedarf des Raums, Mittel über die Kreise (0 bis 100 %); der Befehl des Plans",

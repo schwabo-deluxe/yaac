@@ -1,0 +1,276 @@
+{
+  "name": "Shading learning (sun position)",
+  "desc": "Slat corrections by hand at the same sun position (elevation × azimuth field) → after 3 of the last 5 in one direction ask once, YES moves that field by 5 %",
+  "i18n": {
+    "de": {
+      "name": "Beschattung lernen (Sonnenstand)",
+      "desc": "Lamellenkorrekturen von Hand bei gleichem Sonnenstand (Feld aus Höhe × Azimut) → nach 3 der letzten 5 in einer Richtung einmal fragen, JA verschiebt dieses Feld um 5 %",
+      "comments": {
+        "note": "Funktion: learn zählt Handkorrekturen der Beschattung je Sonnenstand, nicht je Tag. korr ist die heutige Korrektur (z. B. input_number in %, am Dashboard mit + / −, nachts auf 0 zurückgesetzt, ohne den gelernten Versatz). Eine Änderung von korr um mindestens 5 %, die 10 min bleibt, ist eine Beobachtung in dem Feld, in dem die Sonne stand (Höhe in 10°-Zeilen, die letzte ab 70° offen, Azimut in 20°-Sektoren, absolut: 0° = Nord). Eine Änderung, die innerhalb von 1 h auf den Wert davor zurückgeht, ist ein zurückgenommener Versuch und zählt nicht. Jedes Feld merkt sich seine letzten 5 Beobachtungen; sind 3 davon in einer Richtung, ist ASK_UP oder ASK_DOWN an und QUESTION enthält die Frage mit Sonnenhöhe und Azimut; JA verschiebt den Versatz dieses Felds um 5 % (höchstens ±40 %), NEIN fragt für dieses Feld und diese Richtung 14 Tage nicht mehr; snz1/snz2/snz3 (ASK-Knöpfe ALT/ALT2/ALT3: 1/2/4 Wochen nicht fragen) tun dasselbe für 7/14/28 Tage. OFS = gelernter Versatz beim aktuellen Sonnenstand, zwischen den Feldmitten interpoliert; Felder ohne Daten zählen als 0. sum = OFS + korr: an BLINDS tilt_ofs (mehr Beschattung = positiv). Felder und Fragen bleiben über Neustarts erhalten; TABLE zeigt alle Felder mit Daten.\nVerdrahten: korr = input_number der heutigen Korrektur; elev und az = Sonnenhöhe und Azimut (z. B. sun.sun, Attribute elevation und azimuth, oder die Werte, die auch BLINDS bekommt); en = nur lernen, wenn beschattet wird und jemand zu Hause ist; yes/no = input_button.* oder ein ASK-Baustein (TRIG ← ASK_UP und ASK_DOWN über ein ODER, Kanal Reparaturen, ohne Zeitlimit, YES/NO zurück mit delay). sum an BLINDS tilt_ofs (Draht mit delay).",
+        "korr": "Heutige Beschattungskorrektur in % (input_number, ohne den gelernten Versatz)",
+        "elev": "Sonnenhöhe in ° (z. B. sun.sun, Attribut elevation)",
+        "az": "Sonnen-Azimut in ° (z. B. sun.sun, Attribut azimuth)",
+        "en": "Lernen frei (z. B. nur beim Beschatten und wenn jemand zu Hause ist)",
+        "yes": "Antwort Ja (input_button.* oder ASK.YES)",
+        "no": "Antwort Nein (input_button.* oder ASK.NO)",
+        "snz1": "Antwort \"1 Woche nicht fragen\" (input_button.* oder ASK.ALT)",
+        "snz2": "Antwort \"2 Wochen nicht fragen\" (input_button.* oder ASK.ALT2)",
+        "snz3": "Antwort \"4 Wochen nicht fragen\" (input_button.* oder ASK.ALT3)",
+        "learn": "Beschattung lernen (3 von 5, Schritt 5 %, Felder aus Sonnenhöhe × Azimut)",
+        "sum": "Korrektur für die Lamellen: heute + gelernt (an BLINDS tilt_ofs)"
+      },
+      "params": {
+        "learn": {
+          "room": "Raum",
+          "lang": "de",
+          "decimal": ","
+        }
+      },
+      "expose": {
+        "learn": "Gelernte Beschattungskorrektur"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -200,
+      "params": {
+        "width": 620
+      },
+      "comment": "How it works: learn counts manual shading corrections per sun position, not per day. korr is today's correction (e.g. an input_number in %, changed on the dashboard with + / −, reset to 0 at night, without the learned offset). A change of korr by at least 5 % that stays for 10 min is one observation in the field the sun stood in (elevation in rows of 10°, the last one open from 70°; azimuth in sectors of 20°, absolute: 0° = north). A change that returns to the value before within 1 h is a trial taken back and does not count. Each field keeps its last 5 observations; when 3 of them point the same way ASK_UP or ASK_DOWN is on and QUESTION holds the question with sun elevation and azimuth; YES moves that field's offset by 5 % (at most ±40 %), NO asks no more for that field and direction for 14 days; snz1/snz2/snz3 (ASK buttons ALT/ALT2/ALT3: don't ask for 1/2/4 weeks) do the same for 7/14/28 days. OFS = the learned offset at the current sun position, interpolated between the field centres; fields without data count as 0. sum = OFS + korr: wire it to BLINDS tilt_ofs (more shading = positive). Fields and questions survive restarts; TABLE shows every field with data.\nWire: korr = the input_number of today's correction; elev and az = sun elevation and azimuth (e.g. sun.sun, attributes elevation and azimuth, or the values BLINDS gets); en = learn only while shading and somebody is home; yes/no = input_button.* or an ASK block (TRIG ← ASK_UP and ASK_DOWN through an OR, repair channel, no timeout, YES/NO back with delay). sum to BLINDS tilt_ofs (wire with delay)."
+    },
+    {
+      "id": "korr",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 10,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Today's shading correction in % (input_number, without the learned offset)"
+    },
+    {
+      "id": "elev",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 130,
+      "params": {
+        "entity_id": "",
+        "attribute": "elevation"
+      },
+      "comment": "Sun elevation in ° (e.g. sun.sun, attribute elevation)"
+    },
+    {
+      "id": "az",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 250,
+      "params": {
+        "entity_id": "",
+        "attribute": "azimuth"
+      },
+      "comment": "Sun azimuth in ° (e.g. sun.sun, attribute azimuth)"
+    },
+    {
+      "id": "en",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 370,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Learning on (e.g. only while shading and somebody is home)"
+    },
+    {
+      "id": "yes",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 490,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer yes (input_button.* or ASK.YES)"
+    },
+    {
+      "id": "no",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 610,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer no (input_button.* or ASK.NO)"
+    },
+    {
+      "id": "snz1",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 730,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 1 week\" (input_button.* or ASK.ALT)"
+    },
+    {
+      "id": "snz2",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 850,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 2 weeks\" (input_button.* or ASK.ALT2)"
+    },
+    {
+      "id": "snz3",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 970,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Answer \"don't ask for 4 weeks\" (input_button.* or ASK.ALT3)"
+    },
+    {
+      "id": "learn",
+      "type": "SHADE_LEARN",
+      "x": 300,
+      "y": 130,
+      "params": {
+        "room": "Room",
+        "lang": "en",
+        "decimal": "."
+      },
+      "comment": "Shading learning (3 of 5, step 5 %, fields of sun elevation × azimuth)",
+      "expose": {
+        "OFS": {
+          "name": "Learned shading correction",
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "id": "sum",
+      "type": "ADD",
+      "x": 580,
+      "y": 10,
+      "params": {},
+      "comment": "Slat correction: today + learned (to BLINDS tilt_ofs)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "korr",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "ACT"
+      ]
+    },
+    {
+      "from": [
+        "korr",
+        "OUT"
+      ],
+      "to": [
+        "sum",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "learn",
+        "OFS"
+      ],
+      "to": [
+        "sum",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "elev",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "ELEV"
+      ]
+    },
+    {
+      "from": [
+        "az",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "AZ"
+      ]
+    },
+    {
+      "from": [
+        "en",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "EN"
+      ]
+    },
+    {
+      "from": [
+        "yes",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "YES"
+      ]
+    },
+    {
+      "from": [
+        "no",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "NO"
+      ]
+    },
+    {
+      "from": [
+        "snz1",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ1"
+      ]
+    },
+    {
+      "from": [
+        "snz2",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ2"
+      ]
+    },
+    {
+      "from": [
+        "snz3",
+        "OUT"
+      ],
+      "to": [
+        "learn",
+        "SNZ3"
+      ]
+    }
+  ]
+}

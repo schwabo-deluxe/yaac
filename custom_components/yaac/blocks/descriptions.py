@@ -1515,6 +1515,81 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "at_unit": "Unit of AT in the default question texts with apply local (°C, ° ...)",
         },
     },
+    "SHADE_LEARN": {
+        "title": "Shading learning (sun position)",
+        "text": "Learns a shading (slat tilt) correction per sun position from manual corrections, "
+        "not per day. The sun's position maps to a field: elevation rows of `elev_step` (10°) from 0° "
+        "(the last row starts at `elev_max`, 70°, and is open-ended) × azimuth sectors of `az_step` "
+        "(20°) around the full circle, absolute (0° = north, clockwise; `az_offset` shifts the first "
+        "edge, e.g. to a facade's edge). A correction is a change of ACT (today's correction, e.g. the "
+        "+/- helper in %, without the learned offset) by at least `min_dev` that stays for `hold_s`; "
+        "clicks in a row count as one change. It is one observation, its sign the direction, in the "
+        "field of the sun (ELEV, AZ) when it was made. A change that returns to the value before the "
+        "previous change within `undo_s` is a trial taken back: it removes that observation instead "
+        "of adding an opposite one. Only with EN on, ELEV and AZ valid and ELEV ≥ 0 (a night reset of "
+        "the helper is no correction). Each field keeps its last `n_obs` (5) observations; as soon as "
+        "`n_same` (3) of them point the same way the field's offset moves one `step`, limited to "
+        "±`max_ofs`, and its observations start again. With `confirm` the step is asked first: "
+        'ASK_UP / ASK_DOWN turn on and QUESTION holds the text (e.g. "Living room: shading at sun '
+        'elevation 30–40°, azimuth 160–180° permanently +5 %?") until YES or NO arrives (rising '
+        "edges, e.g. from an ASK block; both go low for one execution after an answer, so the next "
+        "ready field gets its own rising edge). YES applies the step; NO and SNZ1/SNZ2/SNZ3 apply "
+        "nothing, clear the field's observations and ask no more for that field and direction for "
+        "`snooze_d` / `snooze1_d` / `snooze2_d` / `snooze3_d` days. Without `confirm` the step "
+        "applies at once. OFS is the learned offset at the current sun position, bilinearly "
+        "interpolated between the four neighbouring field centres (azimuth wraps around, elevation "
+        "is held above the first and below the last centre). A field without data counts as 0 and "
+        "stays in the weights: OFS falls off towards 0 next to unlearned fields, a learned value "
+        "never spreads to sun positions nobody corrected. While the sun is invalid OFS holds. Add "
+        "OFS to today's correction and wire the sum to BLINDS `tilt_ofs` (a wire back into a "
+        "loop needs `delay`). TABLE (DATA) lists every field with data (offset and observations) "
+        "for debugging and a later editor. Fields, observations, the open question and snoozes "
+        "survive a restart. Moving to a retained state of `SETPOINT_LEARN` (a curve over the "
+        "elevation) takes its heating curve over as start offsets of all azimuths of a row; the "
+        "param `start_curve` (the old CURVE_HEAT text, x = elevation) does the same by hand and "
+        "fills only fields without data. Changing the grid params moves the learned offsets to the "
+        "new fields and starts the observations again.",
+        "ports": {
+            "ACT": "Today's manual correction in % (e.g. the +/- helper as IN_REAL), without the learned offset",
+            "ELEV": "Sun elevation in ° (unwired or invalid: no learning, OFS holds)",
+            "AZ": "Sun azimuth in ° (0 = north, clockwise)",
+            "EN": "Learning on (e.g. only while shading and somebody is home)",
+            "YES": "Answer yes (rising edge): apply the step",
+            "NO": "Answer no (rising edge): no step, no question for snooze_d days for that field and direction",
+            "SNZ1": 'Answer "don\'t ask for a while" 1 (rising edge): like NO, but snooze1_d days',
+            "SNZ2": 'Answer "don\'t ask for a while" 2 (rising edge): like NO, but snooze2_d days',
+            "SNZ3": 'Answer "don\'t ask for a while" 3 (rising edge): like NO, but snooze3_d days',
+            "OFS": "Learned offset at the current sun position in % (add it to today's correction)",
+            "FIELD": "Current field as text (e.g. sun elevation 30–40°, azimuth 160–180°), empty without a valid sun",
+            "STATUS": "off, no_sun, night, wait (a correction waits for its hold time), ask (a question is open), ok",
+            "ASK_UP": "Question open: raise the field permanently by step (→ ASK.TRIG)",
+            "ASK_DOWN": "Question open: lower the field permanently by step (→ ASK.TRIG)",
+            "QUESTION": "Text of the open question, empty when none",
+            "TABLE": "All fields with data: offset and last observations (+ up, − down), grid, current field and open question",
+            "room": "Room name in the question (empty = block id)",
+            "elev_step": "Height of an elevation row in °",
+            "elev_max": "Elevation where the last, open-ended row starts in °",
+            "az_step": "Width of an azimuth sector in ° (divides 360)",
+            "az_offset": "Azimuth of the first sector edge in ° (0 = north)",
+            "n_obs": "Observations kept per field",
+            "n_same": "Of them in one direction for a step (more than half of n_obs)",
+            "step": "Offset change per decision in %",
+            "max_ofs": "Limit of every field's offset (±%); at the limit no more questions",
+            "min_dev": "Smallest manual correction that counts in %",
+            "hold_s": "A correction must stay this long (s) to count",
+            "undo_s": "A correction back to the value before the previous one within this time (s) takes that observation back (0 = off)",
+            "confirm": "Ask (ASK_UP / ASK_DOWN, YES) before a step is applied; off = apply at once",
+            "snooze_d": "Days without a question for that field and direction after NO",
+            "snooze1_d": "Days without a question after SNZ1 (default 7)",
+            "snooze2_d": "Days without a question after SNZ2 (default 14)",
+            "snooze3_d": "Days without a question after SNZ3 (default 28)",
+            "start_curve": "Start offsets per elevation as x:y; … (x = ° elevation), fills fields without data; taken over when changed",
+            "question": "Text of QUESTION; {room}, {step} = signed step, {unit}, {dir} = raise / lower, {elev}, {az}, {range} = both; empty = default of `lang`",
+            "lang": "Language of the default question text (en or de)",
+            "decimal": "Decimal sign of the step in QUESTION (. or ,)",
+            "unit": "Unit of step in the default question text (% ...)",
+        },
+    },
     "PWM": {
         "title": "PWM (time-proportional output)",
         "text": "Turns a 0–100 % value (e.g. from a PID) into on/off pulses: Q is on for IN % of "

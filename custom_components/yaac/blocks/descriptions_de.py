@@ -1555,6 +1555,84 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "at_unit": "Einheit von AT in den Standard-Fragetexten mit apply local (°C, ° ...)",
         },
     },
+    "SHADE_LEARN": {
+        "title": "Beschattung lernen (Sonnenstand)",
+        "text": "Lernt eine Beschattungskorrektur (Lamellenwinkel) je Sonnenstand aus Handkorrekturen, "
+        "nicht je Tag. Der Sonnenstand wird einem Feld zugeordnet: Höhenzeilen von `elev_step` (10°) ab 0° "
+        "(die letzte Zeile beginnt bei `elev_max`, 70°, und ist nach oben offen) × Azimutsektoren von "
+        "`az_step` (20°) rund um den Kreis, absolut (0° = Nord, im Uhrzeigersinn; `az_offset` verschiebt "
+        "die erste Kante, z. B. auf die Kante einer Fassade). Eine Korrektur ist eine Änderung von ACT "
+        "(die heutige Korrektur, z. B. der +/- Helfer in %, ohne den gelernten Versatz) um mindestens "
+        "`min_dev`, die `hold_s` lang bleibt; mehrere Klicks hintereinander sind eine Änderung. Sie ist "
+        "eine Beobachtung, ihr Vorzeichen die Richtung, im Feld des Sonnenstands (ELEV, AZ) zum Zeitpunkt "
+        "der Änderung. Eine Änderung, die innerhalb von `undo_s` auf den Wert vor der vorigen Änderung "
+        "zurückgeht, ist ein zurückgenommener Versuch: sie nimmt jene Beobachtung zurück, statt eine "
+        "gegenläufige hinzuzufügen. Nur mit EN an, ELEV und AZ gültig und ELEV ≥ 0 (ein nächtliches "
+        "Zurücksetzen des Helfers ist keine Korrektur). Jedes Feld behält seine letzten `n_obs` (5) "
+        "Beobachtungen; sobald `n_same` (3) davon in dieselbe Richtung zeigen, bewegt sich der Versatz "
+        "des Felds um einen Schritt `step`, begrenzt auf ±`max_ofs`, und seine Beobachtungen beginnen "
+        "neu. Mit `confirm` wird der Schritt zuerst erfragt: ASK_UP / ASK_DOWN gehen an und QUESTION "
+        'enthält den Text (z. B. "Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° '
+        'dauerhaft +5 %?"), bis JA oder NEIN kommt (steigende Flanken, z. B. von einem ASK-Baustein; '
+        "beide gehen nach jeder Antwort für eine Ausführung auf low, damit das nächste bereite Feld "
+        "eine eigene steigende Flanke bekommt). JA wendet den Schritt an; NEIN und SNZ1/SNZ2/SNZ3 "
+        "ändern nichts, löschen die Beobachtungen des Felds und fragen für dieses Feld und diese "
+        "Richtung `snooze_d` / `snooze1_d` / `snooze2_d` / `snooze3_d` Tage nicht mehr. Ohne `confirm` "
+        "wirkt der Schritt sofort. OFS ist der gelernte Versatz beim aktuellen Sonnenstand, bilinear "
+        "zwischen den vier benachbarten Feldmitten interpoliert (der Azimut läuft um, die Höhe wird "
+        "oberhalb der ersten und unterhalb der letzten Mitte gehalten). Ein Feld ohne Daten zählt als 0 "
+        "und bleibt in den Gewichten: neben ungelernten Feldern fällt OFS zu 0 ab, ein gelernter Wert "
+        "breitet sich nie auf Sonnenstände aus, die niemand korrigiert hat. Bei ungültiger Sonne hält "
+        "OFS. OFS zur heutigen Korrektur addieren und die Summe an `tilt_ofs` von BLINDS legen (ein "
+        "Draht zurück in eine Schleife braucht `delay`). TABLE (DATA) listet jedes Feld mit Daten "
+        "(Versatz und Beobachtungen) für die Fehlersuche und einen späteren Editor. Felder, "
+        "Beobachtungen, offene Frage und Schlummern überstehen einen Neustart. Ein gespeicherter "
+        "Zustand von `SETPOINT_LEARN` (Kurve über der Sonnenhöhe) wird mit seiner Heizkurve als "
+        "Startversatz aller Azimute einer Zeile übernommen; der Parameter `start_curve` (der alte "
+        "CURVE_HEAT-Text, x = Höhe) tut dasselbe von Hand und füllt nur Felder ohne Daten. Ändert man "
+        "die Raster-Parameter, wandern die gelernten Versätze auf die neuen Felder und die "
+        "Beobachtungen beginnen neu.",
+        "ports": {
+            "ACT": "Heutige Handkorrektur in % (z. B. der +/- Helfer als IN_REAL), ohne den gelernten Versatz",
+            "ELEV": "Sonnenhöhe in ° (unverdrahtet oder ungültig: kein Lernen, OFS hält)",
+            "AZ": "Sonnen-Azimut in ° (0 = Nord, im Uhrzeigersinn)",
+            "EN": "Lernen frei (z. B. nur beim Beschatten und wenn jemand zu Hause ist)",
+            "YES": "Antwort Ja (steigende Flanke): Schritt anwenden",
+            "NO": "Antwort Nein (steigende Flanke): kein Schritt, `snooze_d` Tage keine Frage für dieses Feld und diese Richtung",
+            "SNZ1": 'Antwort "eine Weile nicht fragen" 1 (steigende Flanke): wie NEIN, aber snooze1_d Tage',
+            "SNZ2": 'Antwort "eine Weile nicht fragen" 2 (steigende Flanke): wie NEIN, aber snooze2_d Tage',
+            "SNZ3": 'Antwort "eine Weile nicht fragen" 3 (steigende Flanke): wie NEIN, aber snooze3_d Tage',
+            "OFS": "Gelernter Versatz beim aktuellen Sonnenstand in % (zur heutigen Korrektur addieren)",
+            "FIELD": "Aktuelles Feld als Text (z. B. Sonnenhöhe 30–40°, Azimut 160–180°), leer ohne gültige Sonne",
+            "STATUS": "off, no_sun, night, wait (eine Korrektur wartet auf ihre Haltezeit), ask (eine Frage ist offen), ok",
+            "ASK_UP": "Frage offen: das Feld dauerhaft um step anheben (→ ASK.TRIG)",
+            "ASK_DOWN": "Frage offen: das Feld dauerhaft um step absenken (→ ASK.TRIG)",
+            "QUESTION": "Text der offenen Frage, leer wenn keine",
+            "TABLE": "Alle Felder mit Daten: Versatz und letzte Beobachtungen (+ hoch, − runter), Raster, aktuelles Feld und offene Frage",
+            "room": "Raumname in der Frage (leer = Baustein-ID)",
+            "elev_step": "Höhe einer Höhenzeile in °",
+            "elev_max": "Höhe, ab der die letzte, offene Zeile beginnt, in °",
+            "az_step": "Breite eines Azimutsektors in ° (teilt 360)",
+            "az_offset": "Azimut der ersten Sektorkante in ° (0 = Nord)",
+            "n_obs": "Beobachtungen je Feld, die behalten werden",
+            "n_same": "Davon in einer Richtung für einen Schritt (mehr als die Hälfte von n_obs)",
+            "step": "Änderung des Versatzes je Entscheidung in %",
+            "max_ofs": "Grenze des Versatzes jedes Felds (±%); an der Grenze keine Fragen mehr",
+            "min_dev": "Kleinste Handkorrektur, die zählt, in %",
+            "hold_s": "Eine Korrektur muss so lange (s) bleiben, um zu zählen",
+            "undo_s": "Eine Korrektur zurück auf den Wert vor der vorigen innerhalb dieser Zeit (s) nimmt jene Beobachtung zurück (0 = aus)",
+            "confirm": "Vor dem Anwenden eines Schritts fragen (ASK_UP / ASK_DOWN, YES); aus = sofort anwenden",
+            "snooze_d": "Tage ohne Frage für dieses Feld und diese Richtung nach NEIN",
+            "snooze1_d": "Tage ohne Frage nach SNZ1 (Standard 7)",
+            "snooze2_d": "Tage ohne Frage nach SNZ2 (Standard 14)",
+            "snooze3_d": "Tage ohne Frage nach SNZ3 (Standard 28)",
+            "start_curve": "Startversatz je Höhe als x:y; … (x = ° Sonnenhöhe), füllt Felder ohne Daten; übernommen, wenn geändert",
+            "question": "Text von QUESTION; {room}, {step} = Schritt mit Vorzeichen, {unit}, {dir} = anheben / absenken, {elev}, {az}, {range} = beides; leer = Standard von `lang`",
+            "lang": "Sprache des Standard-Fragetexts (en oder de)",
+            "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
+            "unit": "Einheit von step im Standard-Fragetext (% ...)",
+        },
+    },
     "PWM": {
         "title": "PWM (Pulsweitenausgang)",
         "text": "Macht aus einem Wert 0–100 % (z. B. von einem PID) Ein/Aus-Pulse: Q ist IN % "

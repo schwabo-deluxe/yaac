@@ -36,6 +36,7 @@ from . import (  # noqa: F401
     rand,
     refs,
     select,
+    shade_learn,
     timer,
 )
 from .base import REGISTRY, Block, catalog, get_block_class, register, unregister  # noqa: F401
