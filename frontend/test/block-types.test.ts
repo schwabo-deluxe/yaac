@@ -51,6 +51,14 @@ describe("block type entries", () => {
     expect(portLabel(e, "x")).toBe("x");
   });
 
+  it("describes a port with the comment of its area connection", () => {
+    const t = heat();
+    t.blocks = t.blocks.map((b) => (b.id === "a_t" ? { ...b, comment: " Outdoor temperature " } : b));
+    const e = typeEntry(t);
+    expect(e.port_desc.a_t).toBe("Outdoor temperature");
+    expect(e.port_desc.a_on).toBeUndefined();
+  });
+
   it("takes the input constants from the area inputs inside the type", () => {
     const e = typeEntry(heat());
     expect(e.input_defaults).toEqual({ a_t: 20, a_on: false });

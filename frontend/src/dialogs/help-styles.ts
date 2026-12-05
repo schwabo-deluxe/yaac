@@ -3,7 +3,8 @@
 import { css } from "lit";
 
 export const helpStyles = css`
-  .bh { gap: 10px; }
+  .bh { gap: 10px; container-type: inline-size; }
+  .bh-dir { display: none; }
   .bh-cols, .bh-grid { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(96px, auto) 26px minmax(0, 1fr); column-gap: 0; }
   .bh-cols h3 { margin: 0; }
   .bh-cols h3.in { text-align: right; padding-right: 6px; }
@@ -43,10 +44,31 @@ export const helpStyles = css`
   .bh-params { display: flex; flex-direction: column; gap: 8px; }
   .bh-param { display: grid; grid-template-columns: 150px 1fr; gap: 10px; }
   .bh-param .unit { color: var(--yaac-muted); font-weight: 400; }
-  @media (max-width: 600px) {
+  @container (max-width: 560px) {
     .bh-cols, .bh-grid { grid-template-columns: minmax(0, 1fr) 14px minmax(72px, auto) 14px minmax(0, 1fr); }
     .bh-body { padding: 6px 4px 10px; gap: 2px; }
     .bh-body .pn { font-size: 11px; }
     .bh-param { grid-template-columns: 1fr; gap: 2px; }
+  }
+  /* Long port names (class bh-list, set by the dialog) or a dialog too narrow for the block drawing: inputs list, then outputs list. */
+  .bh-list .bh-cols { display: none; }
+  .bh-list .bh-grid { grid-template-columns: minmax(0, 1fr); }
+  .bh-list .bh-grid > .bh-pin, .bh-list .bh-grid > .bh-body { display: none; }
+  .bh-list .bh-txt:empty { display: none; }
+  .bh-list .bh-txt.in { order: 1; }
+  .bh-list .bh-txt.out { order: 2; }
+  .bh-list .bh-txt.in, .bh-list .bh-txt.out { text-align: left; padding: 6px 0 6px 8px; border-left: 3px solid var(--yaac-border, #8884); }
+  .bh-list .bh-txt.out { border-left-style: dashed; }
+  .bh-list .bh-dir { display: inline-block; margin-right: 6px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; }
+  @container (max-width: 460px) {
+    .bh-cols { display: none; }
+    .bh-grid { grid-template-columns: minmax(0, 1fr); }
+    .bh-grid > .bh-pin, .bh-grid > .bh-body { display: none; }
+    .bh-txt:empty { display: none; }
+    .bh-txt.in { order: 1; }
+    .bh-txt.out { order: 2; }
+    .bh-txt.in, .bh-txt.out { text-align: left; padding: 6px 0 6px 8px; border-left: 3px solid var(--yaac-border, #8884); }
+    .bh-txt.out { border-left-style: dashed; }
+    .bh-dir { display: inline-block; margin-right: 6px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; }
   }
 `;

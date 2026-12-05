@@ -976,10 +976,10 @@ export class YaacBlockDialog extends YaacDialogBase {
     if (!p) return html`<div class="bh-txt ${side}"></div>`;
     const live = side === "in" ? this.liveInputs[p.name] : undefined;
     return html`<div class="bh-txt ${side}">
-      <div class="bh-name"><b>${p.label}</b> <span class="bh-type t-${p.type} ${p.bundle ? "bundle" : ""}">${p.bundle ? t("DATA bundle") : p.type}</span>
+      <div class="bh-name"><span class="bh-dir">${side === "in" ? t("Input") : t("Output")}</span><b>${p.label}</b> <span class="bh-type t-${p.type} ${p.bundle ? "bundle" : ""}">${p.bundle ? t("DATA bundle") : p.type}</span>
         ${p.wired ? html`<span class="bh-val">${t("wired")}${typeof live === "number" ? ` · ${formatValue(live)}` : ""}</span>`
           : side === "in" ? html`<span class="bh-val ${p.changed ? "set" : ""}">= ${p.value || "—"}</span>` : nothing}</div>
-      <div class="help">${p.desc || t("No description")}</div></div>`;
+      ${p.desc ? html`<div class="help">${p.desc}</div>` : nothing}</div>`;
   }
 
   private renderHelp() {
@@ -989,7 +989,9 @@ export class YaacBlockDialog extends YaacDialogBase {
     const h = blockHelp(entry, params, this.wiredNow());
     const rows = helpRows(h);
     const n = rows.length;
-    return html`<div class="body bh">
+    // long port names do not fit beside the block drawing: the help shows lists instead
+    const longNames = [...h.inputs, ...h.outputs].some((p) => p.label.length > 14);
+    return html`<div class="body bh ${longNames ? "bh-list" : ""}">
       ${e.desc ? html`<p class="desc">${e.desc}</p>` : nothing}
       ${n
         ? html`<div class="bh-cols"><h3 class="in">${h.inputs.length ? t("Inputs") : ""}</h3><span></span><span></span><span></span><h3 class="out">${h.outputs.length ? t("Outputs") : ""}</h3></div>

@@ -91,7 +91,8 @@ export function typeEntry(t: BlockTypeData, catalog?: Map<string, CatalogEntry>)
     doc: "",
     title: t.name || t.id,
     desc: t.desc ?? "",
-    port_desc: tp.port_desc,
+    // the comment of the area connection inside the type describes the port
+    port_desc: { ...Object.fromEntries([...inputs, ...outputs].flatMap((p) => { const c = byId.get(p.id)?.comment?.trim(); return c ? [[p.id, c]] : []; })), ...tp.port_desc },
     labels,
     inputs: Object.fromEntries(inputs.map((p) => [p.id, p.type])),
     outputs: Object.fromEntries(outputs.map((p) => [p.id, p.type])),

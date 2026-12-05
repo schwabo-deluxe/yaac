@@ -3823,7 +3823,12 @@ function xl(s, t) {
     doc: "",
     title: s.name || s.id,
     desc: s.desc ?? "",
-    port_desc: r.port_desc,
+    // the comment of the area connection inside the type describes the port
+    port_desc: { ...Object.fromEntries([...e, ...n].flatMap((h) => {
+      var d, p;
+      const u = (p = (d = o.get(h.id)) == null ? void 0 : d.comment) == null ? void 0 : p.trim();
+      return u ? [[h.id, u]] : [];
+    })), ...r.port_desc },
     labels: c,
     inputs: Object.fromEntries(e.map((h) => [h.id, h.type])),
     outputs: Object.fromEntries(n.map((h) => [h.id, h.type])),
@@ -8122,7 +8127,8 @@ function Qy(s, t = {}, e = /* @__PURE__ */ new Set()) {
   return { inputs: o, outputs: a, params: r };
 }
 const tb = Ht`
-  .bh { gap: 10px; }
+  .bh { gap: 10px; container-type: inline-size; }
+  .bh-dir { display: none; }
   .bh-cols, .bh-grid { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(96px, auto) 26px minmax(0, 1fr); column-gap: 0; }
   .bh-cols h3 { margin: 0; }
   .bh-cols h3.in { text-align: right; padding-right: 6px; }
@@ -8162,11 +8168,32 @@ const tb = Ht`
   .bh-params { display: flex; flex-direction: column; gap: 8px; }
   .bh-param { display: grid; grid-template-columns: 150px 1fr; gap: 10px; }
   .bh-param .unit { color: var(--yaac-muted); font-weight: 400; }
-  @media (max-width: 600px) {
+  @container (max-width: 560px) {
     .bh-cols, .bh-grid { grid-template-columns: minmax(0, 1fr) 14px minmax(72px, auto) 14px minmax(0, 1fr); }
     .bh-body { padding: 6px 4px 10px; gap: 2px; }
     .bh-body .pn { font-size: 11px; }
     .bh-param { grid-template-columns: 1fr; gap: 2px; }
+  }
+  /* Long port names (class bh-list, set by the dialog) or a dialog too narrow for the block drawing: inputs list, then outputs list. */
+  .bh-list .bh-cols { display: none; }
+  .bh-list .bh-grid { grid-template-columns: minmax(0, 1fr); }
+  .bh-list .bh-grid > .bh-pin, .bh-list .bh-grid > .bh-body { display: none; }
+  .bh-list .bh-txt:empty { display: none; }
+  .bh-list .bh-txt.in { order: 1; }
+  .bh-list .bh-txt.out { order: 2; }
+  .bh-list .bh-txt.in, .bh-list .bh-txt.out { text-align: left; padding: 6px 0 6px 8px; border-left: 3px solid var(--yaac-border, #8884); }
+  .bh-list .bh-txt.out { border-left-style: dashed; }
+  .bh-list .bh-dir { display: inline-block; margin-right: 6px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; }
+  @container (max-width: 460px) {
+    .bh-cols { display: none; }
+    .bh-grid { grid-template-columns: minmax(0, 1fr); }
+    .bh-grid > .bh-pin, .bh-grid > .bh-body { display: none; }
+    .bh-txt:empty { display: none; }
+    .bh-txt.in { order: 1; }
+    .bh-txt.out { order: 2; }
+    .bh-txt.in, .bh-txt.out { text-align: left; padding: 6px 0 6px 8px; border-left: 3px solid var(--yaac-border, #8884); }
+    .bh-txt.out { border-left-style: dashed; }
+    .bh-dir { display: inline-block; margin-right: 6px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; }
   }
 `, rs = "FACADE", ho = ["ovh_depth", "ovh_height", "wall_l_depth", "wall_l_height", "wall_r_x", "wall_r_depth", "wall_r_height"], Aa = ["win_x", "win_w", "win_bottom", "win_top"], Hs = 16, Mo = 180, Le = (s) => s * Math.PI / 180, Jl = (s) => s * 180 / Math.PI, ls = (s, t) => (s % t + t) % t;
 function Md(s, t, e) {
@@ -9060,33 +9087,33 @@ const os = {
     if (!t) return g`<div class="bh-txt ${e}"></div>`;
     const n = e === "in" ? this.liveInputs[t.name] : void 0;
     return g`<div class="bh-txt ${e}">
-      <div class="bh-name"><b>${t.label}</b> <span class="bh-type t-${t.type} ${t.bundle ? "bundle" : ""}">${t.bundle ? l("DATA bundle") : t.type}</span>
+      <div class="bh-name"><span class="bh-dir">${l(e === "in" ? "Input" : "Output")}</span><b>${t.label}</b> <span class="bh-type t-${t.type} ${t.bundle ? "bundle" : ""}">${t.bundle ? l("DATA bundle") : t.type}</span>
         ${t.wired ? g`<span class="bh-val">${l("wired")}${typeof n == "number" ? ` · ${vt(n)}` : ""}</span>` : e === "in" ? g`<span class="bh-val ${t.changed ? "set" : ""}">= ${t.value || "—"}</span>` : C}</div>
-      <div class="help">${t.desc || l("No description")}</div></div>`;
+      ${t.desc ? g`<div class="help">${t.desc}</div>` : C}</div>`;
   }
   renderHelp() {
-    const t = this.entry, e = this.currentParams(), n = t.code ? eo(t, { ports: ss(this.ports) }) : t, i = Qy(n, e, this.wiredNow()), o = Yy(i), a = o.length;
-    return g`<div class="body bh">
+    const t = this.entry, e = this.currentParams(), n = t.code ? eo(t, { ports: ss(this.ports) }) : t, i = Qy(n, e, this.wiredNow()), o = Yy(i), a = o.length, r = [...i.inputs, ...i.outputs].some((c) => c.label.length > 14);
+    return g`<div class="body bh ${r ? "bh-list" : ""}">
       ${t.desc ? g`<p class="desc">${t.desc}</p>` : C}
       ${a ? g`<div class="bh-cols"><h3 class="in">${i.inputs.length ? l("Inputs") : ""}</h3><span></span><span></span><span></span><h3 class="out">${i.outputs.length ? l("Outputs") : ""}</h3></div>
           <div class="bh-grid" style="--bh-color:${t.color}">
-            ${o.map(([r, c], h) => g`
-              ${this.renderHelpPort(r, "in")}
-              <div class="bh-pin in ${r ? `t-${r.type}` : "none"} ${r != null && r.bundle ? "bundle" : ""} ${r != null && r.wired ? "wired" : ""}"></div>
-              <div class="bh-body ${h === 0 ? "top" : ""} ${h === a - 1 ? "bottom" : ""}">
-                <span class="pn">${(r == null ? void 0 : r.label) ?? ""}</span>
-                ${h === 0 ? g`<span class="bh-sym" style="background:${t.color}">${t.symbol}</span>` : g`<span></span>`}
-                <span class="pn r">${(c == null ? void 0 : c.label) ?? ""}</span></div>
-              <div class="bh-pin out ${c ? `t-${c.type}` : "none"} ${c != null && c.bundle ? "bundle" : ""}"></div>
-              ${this.renderHelpPort(c, "out")}`)}
+            ${o.map(([c, h], u) => g`
+              ${this.renderHelpPort(c, "in")}
+              <div class="bh-pin in ${c ? `t-${c.type}` : "none"} ${c != null && c.bundle ? "bundle" : ""} ${c != null && c.wired ? "wired" : ""}"></div>
+              <div class="bh-body ${u === 0 ? "top" : ""} ${u === a - 1 ? "bottom" : ""}">
+                <span class="pn">${(c == null ? void 0 : c.label) ?? ""}</span>
+                ${u === 0 ? g`<span class="bh-sym" style="background:${t.color}">${t.symbol}</span>` : g`<span></span>`}
+                <span class="pn r">${(h == null ? void 0 : h.label) ?? ""}</span></div>
+              <div class="bh-pin out ${h ? `t-${h.type}` : "none"} ${h != null && h.bundle ? "bundle" : ""}"></div>
+              ${this.renderHelpPort(h, "out")}`)}
           </div>` : C}
       ${i.params.length ? g`<h3>${l("Parameters")}</h3>
           <div class="bh-params">
-            ${i.params.map((r) => g`<div class="bh-param">
-              <div class="bh-name"><b>${r.key}</b>${r.unit ? g` <span class="unit">[${r.unit}]</span>` : C}</div>
-              <div><span class="bh-val ${r.changed ? "set" : ""}">= ${r.value || "—"}</span>
-                ${r.changed ? g`<span class="help"> · ${l("Default {value}", { value: r.def || "—" })}</span>` : C}
-                <div class="help">${r.desc || l("No description")}</div></div></div>`)}
+            ${i.params.map((c) => g`<div class="bh-param">
+              <div class="bh-name"><b>${c.key}</b>${c.unit ? g` <span class="unit">[${c.unit}]</span>` : C}</div>
+              <div><span class="bh-val ${c.changed ? "set" : ""}">= ${c.value || "—"}</span>
+                ${c.changed ? g`<span class="help"> · ${l("Default {value}", { value: c.def || "—" })}</span>` : C}
+                <div class="help">${c.desc || l("No description")}</div></div></div>`)}
           </div>` : C}
       <p class="help">${l("Highlighted values differ from the default. Inputs without a wire use their constant.")}</p>
       ${Hi(t.type) ? g`<p class="help"><a href=${Sd(t.type) ?? ""} target="_blank" rel="noopener">${l("Full documentation of this block")} ↗</a></p>` : C}
