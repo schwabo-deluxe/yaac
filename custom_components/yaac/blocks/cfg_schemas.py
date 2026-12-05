@@ -272,7 +272,7 @@ POWER_BALANCE = register_schema(
             "invert": Field("measure", False),
             "round_w": Field("measure", 10.0, "W", 0, 1000),
             "thresh_w": Field("measure", 50.0, "W", 0, 5000),
-            "stale_s": Field("measure", 0.0, "s", 0, 3600),
+            "stale_s": Field("measure", 300.0, "s", 0, 3600),
             "bat_invert": Field("battery", False),
             "bat_share": Field("battery", 0.0, "%", 0, 100),
             "allow_discharge": Field("battery", False),

@@ -219,9 +219,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_BOOL": {
         "title": "Page reference in (binary)",
-        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid. "
+        "text": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid, unless `default` is set: then OUT is that value while the source is missing or invalid (e.g. false for a presence flag). "
         "In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
-        "ports": {"OUT": "Value of the reference", "name": "Name of the reference"},
+        "ports": {
+            "OUT": "Value of the reference",
+            "name": "Name of the reference",
+            "default": "Value while there is no valid source (empty = OUT invalid)",
+        },
     },
     "REF_OUT_TEXT": {
         "title": "Message channel out (text)",
@@ -734,7 +738,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_HTTP_POLL": {
         "title": "HTTP poll",
-        "text": "Asks an HTTP(S) API for a value at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the answer or the part at path, VALUE the same as number. A failed request sets OK false and keeps the last good value.",
+        "text": "Asks an HTTP(S) API for a value at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the answer or the part at path, VALUE the same as number. A failed request sets OK false and keeps the last good value (invalid_after_s: for that long).",
         "ports": {
             "TRIG": "Rising edge polls now (in addition to the interval)",
             "OUT": "The answer, or its part at path (JSON as data, else text)",
@@ -753,11 +757,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "timeout_s": "Give up a poll after this many seconds",
             "emit": "change = an event only when OUT changes (default); every = every "
             "answer is an event, also when it is the same",
+            "invalid_after_s": "Outputs invalid when no poll worked for this long (0 = keep the "
+            "last values, default)",
         },
     },
     "NET_MODBUS_READ": {
         "title": "Modbus read",
-        "text": "Reads registers or bits of a Modbus TCP device (heat pump, inverter, meter, wallbox) at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the first value (raw × scale + offset), DATA all values. A failed read sets OK false and keeps the last values.",
+        "text": "Reads registers or bits of a Modbus TCP device (heat pump, inverter, meter, wallbox) at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the first value (raw × scale + offset), DATA all values. A failed read sets OK false and keeps the last values (invalid_after_s: for that long).",
         "ports": {
             "TRIG": "Rising edge reads now (in addition to the interval)",
             "OUT": "First value read, scaled (raw × scale + offset)",
@@ -781,6 +787,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "again on the next read)",
             "emit": "change = an event only when a value changes (default); every = every "
             "read is an event, also when nothing changed",
+            "invalid_after_s": "Outputs invalid when no read worked for this long (0 = keep the "
+            "last values, default)",
         },
     },
     "NET_MODBUS_WRITE": {
@@ -1447,7 +1455,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "invert": "The meter counts export positive (current transformer the other way round)",
             "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
             "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
-            "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+            "stale_s": "GRID unchanged this long = invalid (s); default 300, 0 = off",
             "bat_invert": "The battery sensor counts discharging positive",
             "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
             "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",

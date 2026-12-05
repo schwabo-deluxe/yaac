@@ -1956,7 +1956,7 @@
       "max": 5000
      },
      "stale_s": {
-      "default": 0.0,
+      "default": 300.0,
       "group": "measure",
       "unit": "s",
       "min": 0,
@@ -2001,7 +2001,7 @@
       "invert": "The meter counts export positive (current transformer the other way round)",
       "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
       "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
-      "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+      "stale_s": "GRID unchanged this long = invalid (s); default 300, 0 = off",
       "bat_invert": "The battery sensor counts discharging positive",
       "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
       "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
@@ -2023,7 +2023,7 @@
        "invert": "Der Zähler zählt Einspeisung positiv (Stromwandler andersherum)",
        "round_w": "Ausgänge auf diese Stufe gerundet (W): weniger Neuberechnungen dahinter",
        "thresh_w": "EXPORT/IMPORT ein ab ± dieser Leistung (W), aus wieder bei 0 (Hysterese)",
-       "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
+       "stale_s": "GRID so lange unverändert = ungültig (s); Standard 300, 0 = aus",
        "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
        "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
        "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
@@ -7903,7 +7903,7 @@
   "retain": false,
   "doc": "Polls an HTTP(S) API; OUT is the answer or the part at ``path``, VALUE as number.",
   "title": "HTTP poll",
-  "desc": "Asks an HTTP(S) API for a value at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the answer or the part at path, VALUE the same as number. A failed request sets OK false and keeps the last good value.",
+  "desc": "Asks an HTTP(S) API for a value at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the answer or the part at path, VALUE the same as number. A failed request sets OK false and keeps the last good value (invalid_after_s: for that long).",
   "port_desc": {
    "TRIG": "Rising edge polls now (in addition to the interval)",
    "OUT": "The answer, or its part at path (JSON as data, else text)",
@@ -7917,12 +7917,13 @@
    "path": "Part of the answer, e.g. `data.items[0].power`; empty = the whole answer (see Path)",
    "interval_s": "Seconds between two polls (at least 5, default 60)",
    "timeout_s": "Give up a poll after this many seconds",
-   "emit": "change = an event only when OUT changes (default); every = every answer is an event, also when it is the same"
+   "emit": "change = an event only when OUT changes (default); every = every answer is an event, also when it is the same",
+   "invalid_after_s": "Outputs invalid when no poll worked for this long (0 = keep the last values, default)"
   },
   "i18n": {
    "de": {
     "title": "HTTP-Abfrage",
-    "desc": "Fragt eine HTTP(S)-API beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG nach einem Wert. OUT ist die Antwort oder der Teil bei path, VALUE dasselbe als Zahl. Eine fehlgeschlagene Anfrage setzt OK auf falsch und behält den letzten guten Wert.",
+    "desc": "Fragt eine HTTP(S)-API beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG nach einem Wert. OUT ist die Antwort oder der Teil bei path, VALUE dasselbe als Zahl. Eine fehlgeschlagene Anfrage setzt OK auf falsch und behält den letzten guten Wert (invalid_after_s: so lange).",
     "port_desc": {
      "TRIG": "Steigende Flanke fragt sofort ab (zusätzlich zum Intervall)",
      "OUT": "Die Antwort oder ihr Teil an path (JSON als Daten, sonst Text)",
@@ -7936,7 +7937,8 @@
      "path": "Teil der Antwort, z. B. `data.items[0].power`; leer = die ganze Antwort (siehe Pfad)",
      "interval_s": "Sekunden zwischen zwei Abfragen (mindestens 5, Standard 60)",
      "timeout_s": "Eine Abfrage nach so vielen Sekunden aufgeben",
-     "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede Antwort ist ein Ereignis, auch wenn sie gleich ist"
+     "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede Antwort ist ein Ereignis, auch wenn sie gleich ist",
+     "invalid_after_s": "Ausgänge ungültig, wenn so lange keine Abfrage geklappt hat (0 = letzte Werte behalten, Standard)"
     }
    }
   },
@@ -7957,7 +7959,8 @@
    "path": "",
    "interval_s": 60.0,
    "timeout_s": 10.0,
-   "emit": "change"
+   "emit": "change",
+   "invalid_after_s": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -7998,6 +8001,11 @@
      "every"
     ],
     "desc": "when a poll is an event"
+   },
+   "invalid_after_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "outputs invalid when there was no successful poll for this long, 0 = hold the last values"
    }
   }
  },
@@ -8009,7 +8017,7 @@
   "retain": false,
   "doc": "Reads registers or bits of a Modbus TCP device; OUT is the first value, scaled.",
   "title": "Modbus read",
-  "desc": "Reads registers or bits of a Modbus TCP device (heat pump, inverter, meter, wallbox) at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the first value (raw × scale + offset), DATA all values. A failed read sets OK false and keeps the last values.",
+  "desc": "Reads registers or bits of a Modbus TCP device (heat pump, inverter, meter, wallbox) at the plan start, every interval_s seconds and on a rising edge of TRIG. OUT is the first value (raw × scale + offset), DATA all values. A failed read sets OK false and keeps the last values (invalid_after_s: for that long).",
   "port_desc": {
    "TRIG": "Rising edge reads now (in addition to the interval)",
    "OUT": "First value read, scaled (raw × scale + offset)",
@@ -8028,12 +8036,13 @@
    "offset": "Added after scaling (e.g. −273.15 for Kelvin)",
    "interval_s": "Seconds between two reads (at least 1, default 10)",
    "timeout_s": "Give up a read after this many seconds (the connection is opened again on the next read)",
-   "emit": "change = an event only when a value changes (default); every = every read is an event, also when nothing changed"
+   "emit": "change = an event only when a value changes (default); every = every read is an event, also when nothing changed",
+   "invalid_after_s": "Outputs invalid when no read worked for this long (0 = keep the last values, default)"
   },
   "i18n": {
    "de": {
     "title": "Modbus lesen",
-    "desc": "Liest Register oder Bits eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Zähler, Wallbox) beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. OUT ist der erste Wert (Rohwert × scale + offset), DATA alle Werte. Ein fehlgeschlagenes Lesen setzt OK auf falsch und behält die letzten Werte.",
+    "desc": "Liest Register oder Bits eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Zähler, Wallbox) beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. OUT ist der erste Wert (Rohwert × scale + offset), DATA alle Werte. Ein fehlgeschlagenes Lesen setzt OK auf falsch und behält die letzten Werte (invalid_after_s: so lange).",
     "port_desc": {
      "TRIG": "Steigende Flanke liest sofort (zusätzlich zum Intervall)",
      "OUT": "Erster gelesener Wert, skaliert (Rohwert × scale + offset)",
@@ -8052,7 +8061,8 @@
      "offset": "Wird nach dem Skalieren addiert (z. B. −273,15 für Kelvin)",
      "interval_s": "Sekunden zwischen zwei Lesevorgängen (mindestens 1, Standard 10)",
      "timeout_s": "Ein Lesen nach so vielen Sekunden aufgeben (die Verbindung wird beim nächsten Lesen neu aufgebaut)",
-     "emit": "change = nur ein Ereignis, wenn sich ein Wert ändert (Standard); every = jedes Lesen ist ein Ereignis, auch ohne Änderung"
+     "emit": "change = nur ein Ereignis, wenn sich ein Wert ändert (Standard); every = jedes Lesen ist ein Ereignis, auch ohne Änderung",
+     "invalid_after_s": "Ausgänge ungültig, wenn so lange kein Lesen geklappt hat (0 = letzte Werte behalten, Standard)"
     }
    }
   },
@@ -8078,7 +8088,8 @@
    "offset": 0.0,
    "interval_s": 10.0,
    "timeout_s": 3.0,
-   "emit": "change"
+   "emit": "change",
+   "invalid_after_s": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -8152,6 +8163,11 @@
      "every"
     ],
     "desc": "when a poll is an event"
+   },
+   "invalid_after_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "outputs invalid when there was no successful poll for this long, 0 = hold the last values"
    }
   }
  },
@@ -9791,7 +9807,7 @@
    "invert": "The meter counts export positive (current transformer the other way round)",
    "round_w": "Outputs rounded to this step (W): fewer re-evaluations downstream",
    "thresh_w": "EXPORT/IMPORT switch on at ± this power (W), off again at 0 (hysteresis)",
-   "stale_s": "GRID unchanged this long = invalid (s); 0 = off",
+   "stale_s": "GRID unchanged this long = invalid (s); default 300, 0 = off",
    "bat_invert": "The battery sensor counts discharging positive",
    "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
    "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
@@ -9820,7 +9836,7 @@
      "invert": "Der Zähler zählt Einspeisung positiv (Stromwandler andersherum)",
      "round_w": "Ausgänge auf diese Stufe gerundet (W): weniger Neuberechnungen dahinter",
      "thresh_w": "EXPORT/IMPORT ein ab ± dieser Leistung (W), aus wieder bei 0 (Hysterese)",
-     "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
+     "stale_s": "GRID so lange unverändert = ungültig (s); Standard 300, 0 = aus",
      "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
      "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
      "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
@@ -10830,20 +10846,22 @@
   "symbol": "|>",
   "color": "#3f51b5",
   "retain": false,
-  "doc": "",
+  "doc": "``default`` (empty = none) stands in while there is no source or its value is invalid,",
   "title": "Page reference in (binary)",
-  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid. In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
+  "desc": "Delivers the value of the page reference output with the same name. Without a running source OUT is invalid, unless `default` is set: then OUT is that value while the source is missing or invalid (e.g. false for a presence flag). In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle.",
   "port_desc": {
    "OUT": "Value of the reference",
-   "name": "Name of the reference"
+   "name": "Name of the reference",
+   "default": "Value while there is no valid source (empty = OUT invalid)"
   },
   "i18n": {
    "de": {
     "title": "Seitenverweis Eingang (Binär)",
-    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig. In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
+    "desc": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig, außer `default` ist gesetzt: dann ist OUT dieser Wert, solange die Quelle fehlt oder ungültig ist (z. B. false für ein Anwesenheitssignal). In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
     "port_desc": {
      "OUT": "Wert des Verweises",
-     "name": "Name des Verweises"
+     "name": "Name des Verweises",
+     "default": "Wert, solange keine gültige Quelle da ist (leer = OUT ungültig)"
     }
    }
   },
@@ -10852,13 +10870,18 @@
    "OUT": "BOOL"
   },
   "params": {
-   "name": ""
+   "name": "",
+   "default": null
   },
   "input_defaults": {},
   "meta": {
    "name": {
     "kind": "ref",
     "desc": "reference name, unique across all plans"
+   },
+   "default": {
+    "kind": "bool",
+    "desc": "value while there is no valid source (empty = invalid)"
    }
   }
  },

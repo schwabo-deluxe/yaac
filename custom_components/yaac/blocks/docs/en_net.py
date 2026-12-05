@@ -486,7 +486,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Failed polls",
-                "text": "A failed poll sets OK to false and STATUS, and shows as block error; OUT and VALUE keep the last good value. The next good poll sets OK to true and clears the error. A poll fails on:\n\n- no answer, a timeout (`timeout`) or a connection error,\n- an HTTP status other than 2xx (`HTTP 404 Not Found`),\n- an answer larger than 1048576 bytes,\n- a `path` that is not in the answer (`path: … not found`),\n- a part that is too large for a data value (`… pick a smaller part with path`).",
+                "text": "A failed poll sets OK to false and STATUS, and shows as block error; OUT and VALUE keep the last good value, or become invalid when `invalid_after_s` (seconds, 0 = never, default) has passed without a good poll: the block wakes itself at that time, OK stays false and the next good poll brings the values back. Set it to a few intervals (at least `interval_s` + `timeout_s`, else the plan warns) for a value that drives a load, e.g. a meter reading, so a dead device does not leave a phantom value. In a simulation it has no effect. The next good poll sets OK to true and clears the error. A poll fails on:\n\n- no answer, a timeout (`timeout`) or a connection error,\n- an HTTP status other than 2xx (`HTTP 404 Not Found`),\n- an answer larger than 1048576 bytes,\n- a `path` that is not in the answer (`path: … not found`),\n- a part that is too large for a data value (`… pick a smaller part with path`).",
             },
             {
                 "title": "Simulation, backtest and dev mode",
@@ -523,7 +523,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "path": 'Keys with dots, list items with `[n]` (counted from 0, `[-1]` = the last), keys with dots or spaces in quotes, e.g. `data.items[0].power` or `["sensor.temp"].value`. Empty = the whole answer. See Path.',
         },
-        "invalid": "The block has no value inputs; TRIG counts as false when invalid. A poll with a failing answer keeps the last good values, see Failed polls.",
+        "invalid": "The block has no value inputs; TRIG counts as false when invalid. A poll with a failing answer keeps the last good values (or turns them invalid after `invalid_after_s`), see Failed polls.",
         "start": "The block polls at the plan start (it has no retained state). OUT and VALUE are invalid until the first answer; after a restart they are invalid again until the first poll.",
         "see": ["NET_HTTP", "NET_WEBHOOK", "NET_SSE", "NET_MODBUS_READ"],
     },
@@ -565,7 +565,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Failed reads",
-                "text": "A failed read (no connection, timeout after `timeout_s`, a Modbus exception such as `Modbus exception 2: illegal data address`, an answer with the wrong number of values) sets OK to false and STATUS to the exception code, and shows as block error; OUT and DATA keep the last good value. The connection is opened again on the next read. OUT and DATA are invalid until the first successful read.",
+                "text": "A failed read (no connection, timeout after `timeout_s`, a Modbus exception such as `Modbus exception 2: illegal data address`, an answer with the wrong number of values) sets OK to false and STATUS to the exception code, and shows as block error; OUT and DATA keep the last good value, or become invalid when `invalid_after_s` (seconds, 0 = never, default) has passed without a good read; the next good read brings them back (set it to at least `interval_s` + `timeout_s`, else the plan warns; no effect in a simulation). The connection is opened again on the next read. OUT and DATA are invalid until the first successful read.",
             },
             _MB_EXCEPTIONS,
             {"title": "Connection", "text": _MB_SHARED},
@@ -600,7 +600,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "data_type": "- `uint16`: 0…65535, one register\n- `int16`: −32768…32767, one register\n- `uint32`, `int32`: 32 bit, two registers\n- `float32`: IEEE 754, two registers\n- `bool`: register not 0\n\nNot used for coils and discrete inputs.",
             "word_order": _MB_NOTE_WORD,
         },
-        "invalid": "The block has no value inputs; TRIG counts as false when invalid. A failed read keeps the last good values, see Failed reads.",
+        "invalid": "The block has no value inputs; TRIG counts as false when invalid. A failed read keeps the last good values (or turns them invalid after `invalid_after_s`), see Failed reads.",
         "start": "The block reads at the plan start (it has no retained state). OUT and DATA are invalid until the first successful read; after a restart they are invalid again until the first read.",
         "see": ["NET_MODBUS_WRITE", "NET_HTTP_POLL", "NET_UDP_IN"],
     },

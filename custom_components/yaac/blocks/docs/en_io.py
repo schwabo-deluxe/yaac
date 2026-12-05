@@ -822,9 +822,13 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["REF_OUT_REAL", "JUMP_IN_REAL"],
     },
     "REF_IN_BOOL": {
-        "description": "The binary reference input delivers the value of the page reference output **REF_OUT_BOOL** with the same name, from another sheet or another plan. Without a running source OUT is invalid.",
+        "description": "The binary reference input delivers the value of the page reference output **REF_OUT_BOOL** with the same name, from another sheet or another plan. Without a running source OUT is invalid, unless a `default` is set.",
         "function": [
             {"title": "Page references", "text": _REF_CONCEPT + "\n\n" + _REF_VALUE_RULES},
+            {
+                "title": "Default",
+                "text": "Without a running source OUT is invalid, unless `default` is set (true or false): then OUT is that value while the source is missing or invalid. Typical is false for a presence flag: when its plan is stopped, the receivers read 'nobody home' instead of an invalid value that holds their setpoint. Leave it empty where an invalid value is the safer answer.",
+            },
             {
                 "title": "Pulses in cycle mode",
                 "text": "In a plan in cycle mode a pulse that goes back before the next cycle is still seen for one cycle: the first change since the last sample is held and shown at the next calculation, the current value at the one after.",
@@ -833,8 +837,8 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "name": "Global name of the reference. A value reference has exactly one source."
         },
-        "invalid": "The block handles invalid values itself: without a running source or with an invalid source value OUT is invalid.",
-        "start": "A starting plan takes the value that the source published last; a source that is not running leaves the receiver invalid.",
+        "invalid": "The block handles invalid values itself: without a running source or with an invalid source value OUT is invalid, or `default`, if set.",
+        "start": "A starting plan takes the value that the source published last; a source that is not running leaves the receiver invalid (or at its `default`).",
         "see": ["REF_OUT_BOOL", "JUMP_IN_BOOL"],
     },
     "REF_OUT_REAL": {

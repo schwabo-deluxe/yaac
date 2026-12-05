@@ -215,9 +215,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_IN_BOOL": {
         "title": "Seitenverweis Eingang (Binär)",
-        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig. "
+        "text": "Liefert den Wert des Seitenverweis-Ausgangs mit gleichem Namen. Ohne laufende Quelle ist OUT ungültig, außer `default` ist gesetzt: dann ist OUT dieser Wert, solange die Quelle fehlt oder ungültig ist (z. B. false für ein Anwesenheitssignal). "
         "In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen.",
-        "ports": {"OUT": "Wert des Verweises", "name": "Name des Verweises"},
+        "ports": {
+            "OUT": "Wert des Verweises",
+            "name": "Name des Verweises",
+            "default": "Wert, solange keine gültige Quelle da ist (leer = OUT ungültig)",
+        },
     },
     "REF_OUT_TEXT": {
         "title": "Nachrichtenkanal Ausgang (Text)",
@@ -742,7 +746,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_HTTP_POLL": {
         "title": "HTTP-Abfrage",
-        "text": "Fragt eine HTTP(S)-API beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG nach einem Wert. OUT ist die Antwort oder der Teil bei path, VALUE dasselbe als Zahl. Eine fehlgeschlagene Anfrage setzt OK auf falsch und behält den letzten guten Wert.",
+        "text": "Fragt eine HTTP(S)-API beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG nach einem Wert. OUT ist die Antwort oder der Teil bei path, VALUE dasselbe als Zahl. Eine fehlgeschlagene Anfrage setzt OK auf falsch und behält den letzten guten Wert (invalid_after_s: so lange).",
         "ports": {
             "TRIG": "Steigende Flanke fragt sofort ab (zusätzlich zum Intervall)",
             "OUT": "Die Antwort oder ihr Teil an path (JSON als Daten, sonst Text)",
@@ -761,11 +765,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "timeout_s": "Eine Abfrage nach so vielen Sekunden aufgeben",
             "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede "
             "Antwort ist ein Ereignis, auch wenn sie gleich ist",
+            "invalid_after_s": "Ausgänge ungültig, wenn so lange keine Abfrage geklappt hat (0 = "
+            "letzte Werte behalten, Standard)",
         },
     },
     "NET_MODBUS_READ": {
         "title": "Modbus lesen",
-        "text": "Liest Register oder Bits eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Zähler, Wallbox) beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. OUT ist der erste Wert (Rohwert × scale + offset), DATA alle Werte. Ein fehlgeschlagenes Lesen setzt OK auf falsch und behält die letzten Werte.",
+        "text": "Liest Register oder Bits eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Zähler, Wallbox) beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. OUT ist der erste Wert (Rohwert × scale + offset), DATA alle Werte. Ein fehlgeschlagenes Lesen setzt OK auf falsch und behält die letzten Werte (invalid_after_s: so lange).",
         "ports": {
             "TRIG": "Steigende Flanke liest sofort (zusätzlich zum Intervall)",
             "OUT": "Erster gelesener Wert, skaliert (Rohwert × scale + offset)",
@@ -790,6 +796,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "nächsten Lesen neu aufgebaut)",
             "emit": "change = nur ein Ereignis, wenn sich ein Wert ändert (Standard); every = "
             "jedes Lesen ist ein Ereignis, auch ohne Änderung",
+            "invalid_after_s": "Ausgänge ungültig, wenn so lange kein Lesen geklappt hat (0 = "
+            "letzte Werte behalten, Standard)",
         },
     },
     "NET_MODBUS_WRITE": {
@@ -1451,7 +1459,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "invert": "Der Zähler zählt Einspeisung positiv (Stromwandler andersherum)",
             "round_w": "Ausgänge auf diese Stufe gerundet (W): weniger Neuberechnungen dahinter",
             "thresh_w": "EXPORT/IMPORT ein ab ± dieser Leistung (W), aus wieder bei 0 (Hysterese)",
-            "stale_s": "GRID so lange unverändert = ungültig (s); 0 = aus",
+            "stale_s": "GRID so lange unverändert = ungültig (s); Standard 300, 0 = aus",
             "bat_invert": "Der Akku-Sensor zählt Entladen positiv",
             "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
             "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",

@@ -212,6 +212,25 @@ def interval(kind: str, params: dict[str, Any]) -> float:
     return max(value, MIN_INTERVAL[kind]) if math.isfinite(value) else DEFAULT_INTERVAL[kind]
 
 
+def invalid_after_gap(kind: str, params: dict[str, Any]) -> str | None:
+    """A plan warning when ``invalid_after_s`` is shorter than the poll interval plus its timeout
+    (the outputs would turn invalid between two good polls), None = fine or not set."""
+    try:
+        limit = float(params.get("invalid_after_s") or 0.0)
+        timeout = float(params.get("timeout_s") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(limit) or limit <= 0:
+        return None
+    need = interval(kind, params) + (timeout if math.isfinite(timeout) else 0.0)
+    if limit >= need:
+        return None
+    return (
+        f"invalid_after_s {limit:g} s is shorter than interval_s + timeout_s ({need:g} s): "
+        "the outputs turn invalid between two good polls"
+    )
+
+
 def missing(kind: str, params: dict[str, Any]) -> str | None:
     """What a poller still needs before it can poll (a plan warning), None = complete."""
     if kind == "http":
@@ -243,6 +262,9 @@ def check_params(kind: str, params: dict[str, Any]) -> list[str]:
         isinstance(iv, bool) or not isinstance(iv, int | float) or not lo <= iv <= 86400
     ):
         errors.append(f"interval_s: {lo:g}..86400 seconds")
+    ia = params.get("invalid_after_s")
+    if ia not in (None, "") and (isinstance(ia, bool) or not isinstance(ia, int | float) or ia < 0):
+        errors.append("invalid_after_s: seconds >= 0 (0 = hold the last values)")
     if kind == "modbus":
         return errors + modbus.check_params(params, write=False)
     url = str(params.get("url") or "")

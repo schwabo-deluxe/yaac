@@ -73,9 +73,45 @@ class RefInReal(RefIn):
         return {"OUT": self.value}
 
 
+_TRUE = ("true", "1", "on", "yes")
+_FALSE = ("false", "0", "off", "no")
+
+
+def bool_default(raw: Any) -> bool | None:
+    """The ``default`` of a REF_IN_BOOL as a bool (None = no default or not a bool)."""
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int | float):
+        return bool(raw) if raw in (0, 1) else None
+    text = str(raw).strip().lower() if raw is not None else ""
+    return True if text in _TRUE else False if text in _FALSE else None
+
+
 @register("REF_IN_BOOL", "ref", "|>")
 class RefInBool(RefIn):
+    """``default`` (empty = none) stands in while there is no source or its value is invalid,
+    e.g. false for a presence flag: a stopped publisher then reads as "nobody home"."""
+
     outputs = {"OUT": B}
+    params: ClassVar[dict[str, Any]] = {"name": "", "default": None}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        **_META,
+        "default": {
+            "kind": "bool",
+            "desc": "value while there is no valid source (empty = invalid)",
+        },
+    }
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        raw = params.get("default")
+        if raw is not None and raw != "" and bool_default(raw) is None:
+            return ["default: must be true, false or empty"]
+        return []
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        out = self._sample()  # keeps the pulse catching of a cycle-mode plan
+        return {"OUT": bool_default(self.p.get("default")) if out is None else out}
 
 
 @register("REF_OUT_REAL", "ref", "|>")

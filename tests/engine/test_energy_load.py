@@ -280,7 +280,7 @@ def feedback_plan() -> Plan:
         {"id": "net", "type": "SUB", "params": {}},
         {"id": "grid_sum", "type": "ADD", "params": {}},
         {"id": "meter", "type": "PT1", "params": {"T": 2}},
-        {"id": "bal", "type": "POWER_BALANCE", "params": {"avg_s": 30}},
+        {"id": "bal", "type": "POWER_BALANCE", "params": {"avg_s": 30, "stale_s": 0}},
         {"id": "cfg", "type": "CFG", "params": {"kind": "load", **FAST}},
         {"id": "a", "type": "LOAD_SWITCH", "params": {"P": 2000}},
         {"id": "b", "type": "LOAD_SWITCH", "params": {"P": 1500}},

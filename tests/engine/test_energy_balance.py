@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.yaac.blocks import catalog
+from custom_components.yaac.blocks import catalog, cfg_schemas
 from custom_components.yaac.blocks.energy import WINDOW_MAX, PowerBalance
 from custom_components.yaac.engine.graph import validate
 
@@ -15,9 +15,16 @@ from .helpers import Rig, plan
 INPUTS = ("GRID", "ALREADY", "BAT", "RESERVE", "IMPORT_MAX", "LIMIT", "LIMIT_W")
 
 
-def rig(params: dict[str, Any] | None = None, cfg: dict[str, Any] | None = None) -> Rig:
-    """A balance with every input wired to an IN block (in_GRID ...), optionally a CFG block."""
-    blocks: list[Any] = [("b", "POWER_BALANCE", params or {})]
+def rig(
+    params: dict[str, Any] | None = None, cfg: dict[str, Any] | None = None, stale: bool = False
+) -> Rig:
+    """A balance with every input wired to an IN block (in_GRID ...), optionally a CFG block.
+    The stale check (default 300 s) is off unless ``stale`` or the params set ``stale_s``: the
+    tests of the moving average let long times pass with an unchanged meter."""
+    own = dict(params or {})
+    if not stale:
+        own.setdefault("stale_s", 0.0)
+    blocks: list[Any] = [("b", "POWER_BALANCE", own)]
     wires = []
     for port in INPUTS:
         kind = "IN_BOOL" if port == "LIMIT" else "IN_REAL"
@@ -200,6 +207,34 @@ def test_stale_grid_turns_invalid_without_an_input_change() -> None:
     put(r, GRID=-1010.0)
     assert out(r, "VALID") is True
     assert out(r, "SURPLUS") == 1110
+
+
+def test_stale_check_is_on_by_default() -> None:
+    """A meter that stops reporting must not keep a phantom surplus for the loads (failsafe
+    review M13): without ``stale_s`` the value unchanged for 300 s is invalid."""
+    r = rig(stale=True)
+    put(r, GRID=-1000.0)
+    r.clock.advance(299)
+    assert out(r, "VALID") is True
+    r.clock.advance(2)
+    assert out(r, "VALID") is False
+    assert out(r, "BUDGET") is None
+    put(r, GRID=-1000.0)  # a report with the same value after the stop is not a change either
+    assert out(r, "VALID") is False
+    put(r, GRID=-900.0)
+    assert out(r, "VALID") is True
+
+
+def test_stale_check_can_be_switched_off() -> None:
+    r = rig({"stale_s": 0}, stale=True)
+    put(r, GRID=-1000.0)
+    r.clock.advance(86400)
+    assert out(r, "VALID") is True
+    assert out(r, "SURPLUS") == 1000
+
+
+def test_default_stale_s_is_300() -> None:
+    assert cfg_schemas.defaults("power_balance")["stale_s"] == 300.0
 
 
 def test_own_param_beats_cfg_beats_default() -> None:

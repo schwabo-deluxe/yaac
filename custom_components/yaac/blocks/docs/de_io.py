@@ -831,9 +831,13 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["REF_OUT_REAL", "JUMP_IN_REAL"],
     },
     "REF_IN_BOOL": {
-        "description": "Der Verweis-Eingang Binär liefert den Wert des Seitenverweis-Ausgangs **REF_OUT_BOOL** mit demselben Namen, von einem anderen Blatt oder aus einem anderen Plan. Ohne laufende Quelle ist OUT ungültig.",
+        "description": "Der Verweis-Eingang Binär liefert den Wert des Seitenverweis-Ausgangs **REF_OUT_BOOL** mit demselben Namen, von einem anderen Blatt oder aus einem anderen Plan. Ohne laufende Quelle ist OUT ungültig, sofern kein `default` gesetzt ist.",
         "function": [
             {"title": "Seitenverweise", "text": _REF_CONCEPT + "\n\n" + _REF_VALUE_RULES},
+            {
+                "title": "Standardwert",
+                "text": "Ohne laufende Quelle ist OUT ungültig, außer `default` ist gesetzt (true oder false): dann ist OUT dieser Wert, solange die Quelle fehlt oder ungültig ist. Typisch ist false für ein Anwesenheitssignal: ist sein Plan gestoppt, lesen die Empfänger 'niemand zu Hause' statt eines ungültigen Werts, der ihren Sollwert hält. Leer lassen, wo ein ungültiger Wert die sicherere Antwort ist.",
+            },
             {
                 "title": "Impulse im Zyklusmodus",
                 "text": "In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus zurückgeht, trotzdem einen Zyklus lang gesehen: die erste Änderung seit der letzten Abtastung wird gehalten und bei der nächsten Berechnung gezeigt, der aktuelle Wert bei der darauffolgenden.",
@@ -842,8 +846,8 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "name": "Globaler Name des Verweises. Ein Wert-Verweis hat genau eine Quelle."
         },
-        "invalid": "Der Baustein behandelt ungültige Werte selbst: ohne laufende Quelle oder mit einem ungültigen Quellwert ist OUT ungültig.",
-        "start": "Ein startender Plan übernimmt den Wert, den die Quelle zuletzt veröffentlicht hat; eine Quelle, die nicht läuft, lässt den Empfänger ungültig.",
+        "invalid": "Der Baustein behandelt ungültige Werte selbst: ohne laufende Quelle oder mit einem ungültigen Quellwert ist OUT ungültig, oder `default`, falls gesetzt.",
+        "start": "Ein startender Plan übernimmt den Wert, den die Quelle zuletzt veröffentlicht hat; eine Quelle, die nicht läuft, lässt den Empfänger ungültig (oder auf seinem `default`).",
         "see": ["REF_OUT_BOOL", "JUMP_IN_BOOL"],
     },
     "REF_OUT_REAL": {

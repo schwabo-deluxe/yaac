@@ -501,7 +501,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Fehlgeschlagene Abfragen",
-                "text": "Eine fehlgeschlagene Abfrage setzt OK auf falsch und STATUS, und zeigt sich als Bausteinfehler; OUT und VALUE behalten den letzten guten Wert. Die nächste gute Abfrage setzt OK auf wahr und löscht den Fehler. Eine Abfrage schlägt fehl bei:\n\n- keiner Antwort, einer Zeitüberschreitung (`timeout`) oder einem Verbindungsfehler,\n- einem HTTP-Status außer 2xx (`HTTP 404 Not Found`),\n- einer Antwort über 1048576 Bytes,\n- einem `path`, der nicht in der Antwort liegt (`path: … not found`),\n- einem Teil, der für einen Datenwert zu groß ist (`… pick a smaller part with path`).",
+                "text": "Eine fehlgeschlagene Abfrage setzt OK auf falsch und STATUS, und zeigt sich als Bausteinfehler; OUT und VALUE behalten den letzten guten Wert, oder werden ungültig, wenn `invalid_after_s` (Sekunden, 0 = nie, Standard) ohne gute Abfrage verstrichen ist: der Baustein weckt sich dann selbst, OK bleibt falsch, und die nächste gute Abfrage bringt die Werte zurück. Für einen Wert, der eine Last steuert (z. B. ein Zählerwert), auf einige Intervalle setzen (mindestens `interval_s` + `timeout_s`, sonst warnt der Plan), damit ein ausgefallenes Gerät keinen Phantomwert hinterlässt. In einer Simulation ohne Wirkung. Die nächste gute Abfrage setzt OK auf wahr und löscht den Fehler. Eine Abfrage schlägt fehl bei:\n\n- keiner Antwort, einer Zeitüberschreitung (`timeout`) oder einem Verbindungsfehler,\n- einem HTTP-Status außer 2xx (`HTTP 404 Not Found`),\n- einer Antwort über 1048576 Bytes,\n- einem `path`, der nicht in der Antwort liegt (`path: … not found`),\n- einem Teil, der für einen Datenwert zu groß ist (`… pick a smaller part with path`).",
             },
             {
                 "title": "Simulation, Backtest und Entwicklungsmodus",
@@ -538,7 +538,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "path": 'Schlüssel mit Punkten, Listeneinträge mit `[n]` (ab 0 gezählt, `[-1]` = der letzte), Schlüssel mit Punkten oder Leerzeichen in Anführungszeichen, z. B. `data.items[0].power` oder `["sensor.temp"].value`. Leer = die ganze Antwort. Siehe Pfad.',
         },
-        "invalid": "Der Baustein hat keine Werteingänge; ein ungültiges TRIG gilt als falsch. Eine Abfrage mit fehlerhafter Antwort behält die letzten guten Werte, siehe Fehlgeschlagene Abfragen.",
+        "invalid": "Der Baustein hat keine Werteingänge; ein ungültiges TRIG gilt als falsch. Eine Abfrage mit fehlerhafter Antwort behält die letzten guten Werte (oder macht sie nach `invalid_after_s` ungültig), siehe Fehlgeschlagene Abfragen.",
         "start": "Der Baustein fragt beim Planstart ab (er hat keinen gespeicherten Zustand). OUT und VALUE sind bis zur ersten Antwort ungültig; nach einem Neustart sind sie bis zur ersten Abfrage wieder ungültig.",
         "see": ["NET_HTTP", "NET_WEBHOOK", "NET_SSE", "NET_MODBUS_READ"],
     },
@@ -580,7 +580,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Fehlgeschlagene Lesevorgänge",
-                "text": "Ein fehlgeschlagener Lesevorgang (keine Verbindung, Zeitüberschreitung nach `timeout_s`, eine Modbus-Exception wie `Modbus exception 2: illegal data address`, eine Antwort mit falscher Anzahl Werte) setzt OK auf falsch und STATUS auf den Exception-Code und zeigt sich als Bausteinfehler; OUT und DATA behalten den letzten guten Wert. Die Verbindung wird beim nächsten Lesen neu aufgebaut. OUT und DATA sind bis zum ersten erfolgreichen Lesen ungültig.",
+                "text": "Ein fehlgeschlagener Lesevorgang (keine Verbindung, Zeitüberschreitung nach `timeout_s`, eine Modbus-Exception wie `Modbus exception 2: illegal data address`, eine Antwort mit falscher Anzahl Werte) setzt OK auf falsch und STATUS auf den Exception-Code und zeigt sich als Bausteinfehler; OUT und DATA behalten den letzten guten Wert, oder werden ungültig, wenn `invalid_after_s` (Sekunden, 0 = nie, Standard) ohne gutes Lesen verstrichen ist; das nächste gute Lesen bringt sie zurück (mindestens `interval_s` + `timeout_s` einstellen, sonst warnt der Plan; in einer Simulation ohne Wirkung). Die Verbindung wird beim nächsten Lesen neu aufgebaut. OUT und DATA sind bis zum ersten erfolgreichen Lesen ungültig.",
             },
             _MB_EXCEPTIONS,
             {"title": "Verbindung", "text": _MB_SHARED},
@@ -615,7 +615,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "data_type": "- `uint16`: 0…65535, ein Register\n- `int16`: −32768…32767, ein Register\n- `uint32`, `int32`: 32 Bit, zwei Register\n- `float32`: IEEE 754, zwei Register\n- `bool`: Register ungleich 0\n\nBei Coils und Discrete Inputs ohne Wirkung.",
             "word_order": _MB_NOTE_WORD,
         },
-        "invalid": "Der Baustein hat keine Werteingänge; ein ungültiges TRIG gilt als falsch. Ein fehlgeschlagenes Lesen behält die letzten guten Werte, siehe Fehlgeschlagene Lesevorgänge.",
+        "invalid": "Der Baustein hat keine Werteingänge; ein ungültiges TRIG gilt als falsch. Ein fehlgeschlagenes Lesen behält die letzten guten Werte (oder macht sie nach `invalid_after_s` ungültig), siehe Fehlgeschlagene Lesevorgänge.",
         "start": "Der Baustein liest beim Planstart (er hat keinen gespeicherten Zustand). OUT und DATA sind bis zum ersten erfolgreichen Lesen ungültig; nach einem Neustart sind sie bis zum ersten Lesen wieder ungültig.",
         "see": ["NET_MODBUS_WRITE", "NET_HTTP_POLL", "NET_UDP_IN"],
     },
