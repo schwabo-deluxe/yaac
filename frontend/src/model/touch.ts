@@ -113,7 +113,7 @@ export class DoubleTap {
 
 export type CanvasAction =
   | "edit" | "toggleSelect" | "copy" | "duplicate" | "delete" | "deleteWire" | "negate" | "next"
-  | "paste" | "selectAll" | "marquee" | "arrange" | "fit" | "toJump" | "toWire";
+  | "paste" | "selectAll" | "marquee" | "arrange" | "untangle" | "fit" | "toJump" | "toWire";
 
 export interface CanvasMenuItem {
   action: CanvasAction;
@@ -161,6 +161,7 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
         { action: "selectAll", label: "Select all" },
         { action: "marquee", label: "Select area" },
         { action: "arrange", label: "Arrange" },
+        { action: "untangle", label: "Untangle inputs" },
         { action: "fit", label: "Fit" },
       ];
   }
@@ -170,5 +171,5 @@ export function canvasMenu(target: MenuTarget, selection: number, canPaste: bool
 export const CANVAS_MENU_LABELS = [
   "Properties…", "Remove from selection", "Add to selection", "Copy selection", "Copy", "Duplicate selection", "Duplicate",
   "Delete selection", "Delete", "Delete wire", "Add next block…", "Negate input", "Paste", "Select all", "Select area", "Arrange", "Fit",
-  "Wire jump mark again", "Replace with jump mark",
+  "Wire jump mark again", "Replace with jump mark", "Untangle inputs",
 ];

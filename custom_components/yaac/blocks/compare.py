@@ -40,6 +40,7 @@ class Eq(Block):
     inputs = {"IN1": R, "IN2": R}
     outputs = {"OUT": B}
     params = {"eps": 0.0}
+    commutative = ("IN1", "IN2")
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         diff = abs(cast(float, inp["IN1"]) - cast(float, inp["IN2"]))

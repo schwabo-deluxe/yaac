@@ -24,6 +24,12 @@ export const DE: Record<string, string> = {
   "Arrange (A): selection or whole sheet; click again = next variant": "Anordnen (A): Auswahl oder ganzes Blatt; erneut klicken = nächste Variante",
   "Arrange ({name})": "Anordnen ({name})",
   "Arrangement {i}/{n}: {name}": "Anordnung {i}/{n}: {name}",
+  "Untangle inputs": "Eingänge entwirren",
+  "Untangle inputs (U): swap the wires on interchangeable inputs (+ × & ≥1 MIN MAX …) so that they do not cross; selection or whole sheet":
+    "Eingänge entwirren (U): Leitungen an vertauschbaren Eingängen (+ × & ≥1 MIN MAX …) so tauschen, dass sie sich nicht kreuzen; Auswahl oder ganzes Blatt",
+  "No crossing wires on interchangeable inputs": "Keine gekreuzten Leitungen an vertauschbaren Eingängen",
+  "Untangled: inputs swapped on {n} blocks": "Entwirrt: Eingänge an {n} Bausteinen getauscht",
+  "inputs swapped on {n} blocks": "Eingänge an {n} Bausteinen getauscht",
   "At least {n}": "Mindestens {n}",
   "At most {n}": "Höchstens {n}",
   "Automatic": "Automatik",

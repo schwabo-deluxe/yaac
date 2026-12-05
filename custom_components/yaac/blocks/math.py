@@ -21,6 +21,7 @@ class Add(Block):
 
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
+    commutative = tuple(INS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -33,6 +34,7 @@ class Avg(Block):
 
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
+    commutative = tuple(INS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -57,11 +59,13 @@ class Mul(Block):
 
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
+    commutative = tuple(INS)
     outputs = {"OUT": R}
     input_defaults = dict.fromkeys(INS, 1.0)
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
-        return {"OUT": math.prod(cast(list[float], list(inp.values())))}
+        # sorted: the product does not depend on the order of the inputs (rounding, overflow)
+        return {"OUT": math.prod(sorted(cast(list[float], list(inp.values()))))}
 
 
 @register("DIV", "math", "÷")
@@ -85,6 +89,7 @@ class Min(Block):
 
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
+    commutative = tuple(INS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -97,6 +102,7 @@ class Max(Block):
 
     inputs = dict.fromkeys(INS, R)
     variadic = (2, MAX_INPUTS)
+    commutative = tuple(INS)
     outputs = {"OUT": R}
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:

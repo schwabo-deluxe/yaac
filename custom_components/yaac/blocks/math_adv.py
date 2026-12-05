@@ -57,8 +57,17 @@ def _unary(name: str, category: str, symbol: str, fn: Callable[[float], float], 
     register(name, category, symbol)(cls)
 
 
-def _binary(name: str, symbol: str, fn: Callable[[float, float], float], doc: str) -> None:
-    cls = type(name.title(), (_Binary,), {"fn": staticmethod(fn), "__doc__": doc})
+def _binary(
+    name: str,
+    symbol: str,
+    fn: Callable[[float, float], float],
+    doc: str,
+    commutative: bool = False,
+) -> None:
+    attrs = {"fn": staticmethod(fn), "__doc__": doc}
+    if commutative:
+        attrs["commutative"] = ("IN1", "IN2")
+    cls = type(name.title(), (_Binary,), attrs)
     register(name, ADV, symbol)(cls)
 
 
@@ -82,7 +91,7 @@ _unary("SIN", ADV, "SIN", lambda d: math.sin(math.radians(d)), "Sine of IN in de
 _unary("COS", ADV, "COS", lambda d: math.cos(math.radians(d)), "Cosine of IN in degrees.")
 _binary("POW", "xʸ", math.pow, "IN1 to the power of IN2.")
 _binary("MOD", "MOD", _mod, "Remainder of IN1 / IN2 with the sign of IN2; IN2 = 0 -> invalid.")
-_binary("HYPOT", "HYP", math.hypot, "Vector length sqrt(IN1² + IN2²).")
+_binary("HYPOT", "HYP", math.hypot, "Vector length sqrt(IN1² + IN2²).", commutative=True)
 
 
 @register("ATAN2", ADV, "ATAN2")

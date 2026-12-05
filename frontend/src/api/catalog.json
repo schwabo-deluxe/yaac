@@ -88,7 +88,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "AND",
@@ -155,7 +165,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "AREA_IN_BOOL",
@@ -721,7 +741,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "B2R",
@@ -4897,7 +4927,11 @@
    "eps": 0.0
   },
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "commutative": [
+   "IN1",
+   "IN2"
+  ]
  },
  {
   "type": "EV_CHARGER",
@@ -6393,7 +6427,11 @@
   },
   "params": {},
   "input_defaults": {},
-  "meta": {}
+  "meta": {},
+  "commutative": [
+   "IN1",
+   "IN2"
+  ]
  },
  {
   "type": "HYST",
@@ -7272,7 +7310,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "MIN",
@@ -7330,7 +7378,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "MOD",
@@ -7481,7 +7539,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "NET_HTTP",
@@ -8976,7 +9044,17 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  },
  {
   "type": "OUT_BOOL",
@@ -13591,6 +13669,16 @@
   "variadic": {
    "min": 2,
    "max": 8
-  }
+  },
+  "commutative": [
+   "IN1",
+   "IN2",
+   "IN3",
+   "IN4",
+   "IN5",
+   "IN6",
+   "IN7",
+   "IN8"
+  ]
  }
 ]

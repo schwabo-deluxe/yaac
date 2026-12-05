@@ -25,7 +25,7 @@ export function panelLayout(width: number, height: number): PanelLayout {
 
 export type ToolAction =
   | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
-  | "undo" | "redo" | "properties" | "arrange" | "snippet" | "deleteSelection" | "theme";
+  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme";
 
 export interface ToolMenuItem {
   action: ToolAction;
@@ -73,6 +73,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     { action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo },
     { action: "properties", label: "Properties…", disabled: s.online || !s.single },
     { action: "arrange", label: "Arrange", disabled: noEdit },
+    { action: "untangle", label: "Untangle inputs", disabled: noEdit },
     { action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection },
     { action: "deleteSelection", label: "Delete selection", disabled: s.online || !s.selection, danger: true },
     null,

@@ -34,6 +34,7 @@ export type Cat = Pick<PlanModel, "catalog">;
 import type { BlockData, WireData } from "./types";
 import { entryOf } from "./code-block";
 import { constantBoxes, constantsExt } from "./params";
+import { inputSwaps, swappedWires, wireEnds, type InputSwap } from "./commute";
 
 export type Positions = Map<string, { x: number; y: number }>;
 
@@ -43,6 +44,12 @@ export interface Variant {
   score: number;
   /** Problems left after the clean-up (see ``problems``); 0 = clean. */
   left: number;
+  /**
+   * Wires that change places on interchangeable inputs (+ × & ≥1 …) so that they do not cross, relative
+   * to the wires the variants were made from; the arrangement is made and cleaned up for the wires
+   * after these swaps.
+   */
+  swaps: InputSwap[];
 }
 
 /** A variant whose (costly) clean-up runs on first use. */
@@ -899,6 +906,10 @@ function placeNotes(pos: Positions, notes: BlockData[], blocks: BlockData[], wir
  * Notes go one below the other in their current order above the main consumer (see ``placeNotes``). With
  * ``others`` (the blocks around a selection) the arranged blocks move down or right until they keep
  * clear of them. ``at`` sets the top-left instead of the blocks' current one.
+ *
+ * Wires on interchangeable inputs (catalog ``commutative``) are put in the order of their sources as
+ * the variant places them (``Variant.swaps``): sources whose order is given by something else no
+ * longer cross in front of such a block.
  */
 export function lazyVariants(
   blocks: BlockData[],
@@ -911,7 +922,8 @@ export function lazyVariants(
   if (movable.length < 2) return [];
   const ids = new Set(movable.map((b) => b.id));
   const byId = new Map(movable.map((b) => [b.id, b] as const));
-  const inner = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
+  // copies: a variant is cleaned up later, when the wires of the plan may have changed places already
+  const given = wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0])).map((w) => ({ ...w, to: [...w.to] as [string, string] }));
   const x0 = at?.x ?? Math.min(...blocks.map((b) => b.x));
   const notes = blocks.filter((b) => b.type === NOTE).sort((a, b) => a.y - b.y || a.x - b.x);
   const top = at?.y ?? Math.min(...blocks.map((b) => b.y));
@@ -923,8 +935,17 @@ export function lazyVariants(
   const out: LazyVariant[] = [];
   const place = (raw: Positions): Positions => new Map([...raw].map(([id, p]) => [id, onRaster(byId.get(id)!, p.x + x0, p.y + y0, m)]));
   for (const o of VARIANTS) {
-    let pos = place(shaped(movable, inner, m, o, wired));
-    const key = posKey(pos);
+    let raw = shaped(movable, given, m, o, wired);
+    let inner = given;
+    const swaps = inputSwaps(movable, m, wireEnds(movable, given, m, raw));
+    if (swaps.length) {
+      inner = swappedWires(given, swaps);
+      // the sources follow the new order of the inputs where that settles and is no worse
+      const again = shaped(movable, inner, m, o, wired);
+      if (!inputSwaps(movable, m, wireEnds(movable, inner, m, again)).length && score(movable, inner, m, again) <= score(movable, inner, m, raw)) raw = again;
+    }
+    let pos = place(raw);
+    const key = posKey(pos) + (swaps.length ? JSON.stringify(swaps) : "");
     if (seen.has(key)) continue;
     seen.add(key);
     let done: Variant | undefined;
@@ -948,7 +969,7 @@ export function lazyVariants(
           left = straighten(pos, movable, inner, m, left);
           if (notes.length) left = placeNotes(pos, notes, movable, inner, m, wired, { x: x0, y: top }, left);
           if (others.length) clearOf(pos, blocks, others, m);
-          done = { name: o.name, pos, score: score(movable, inner, m, pos), left };
+          done = { name: o.name, pos, score: score(movable, inner, m, pos), left, swaps };
         }
         return done;
       },

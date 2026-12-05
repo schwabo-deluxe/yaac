@@ -19,6 +19,7 @@ import {
   NOTE,
   ports,
   RASTER,
+  wireOverlaps,
   routeNets,
   snap,
   textRects,
@@ -28,6 +29,7 @@ import {
 } from "./geometry";
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
+import { commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, PermuteInputs, type InputSwap } from "./commute";
 import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
@@ -374,7 +376,19 @@ export class Editor {
   }
 
   /** ``shown``: result key -> the variant that first showed it */
-  private arrangeState: { key: string; variants: Arranged[]; i: number; shown: Map<string, Arranged> } | null = null;
+  private arrangeState: {
+    key: string;
+    variants: Arranged[];
+    i: number;
+    shown: Map<string, Arranged>;
+    /** The wires on interchangeable inputs that have changed places since the variants were made. */
+    applied: InputSwap[];
+  } | null = null;
+
+  /** Which wire ends where: variants are made for the wires of the moment. */
+  private wireSig(): string {
+    return this.wires.map(wireKey).join(";");
+  }
 
   private posKey(ids: string[]): string {
     return ids
@@ -391,9 +405,10 @@ export class Editor {
    * arranged inside itself and fits itself around its blocks; around it, it is placed like one block
    * with its area connections as its ports, and takes everything inside it along. Clicking again right
    * after tries the next variant (best first); returns its name and position, or null when nothing to
-   * arrange.
+   * arrange. Wires on interchangeable inputs (+ × & ≥1 …) change places where that keeps them from
+   * crossing (same undo step; ``swapped`` = blocks with such a change).
    */
-  arrange(): { name: string; i: number; n: number } | null {
+  arrange(): { name: string; i: number; n: number; swapped: number } | null {
     const picked = this.blocks.filter((b) => b.type !== FRAME && this.selection.has(b.id));
     const pickedFrames = this.blocks.filter((b) => b.type === FRAME && this.selection.has(b.id));
     const owners = frameOwners(this.blocks, this.model.catalog);
@@ -412,10 +427,10 @@ export class Editor {
       make = () => this.areasArranged([undefined], owners);
     }
     let st = this.arrangeState;
-    if (!st || st.key !== this.posKey(ids)) {
+    if (!st || st.key !== this.posKey(ids) + this.wireSig()) {
       const variants = make();
       if (!variants.length) return null;
-      st = { key: "", variants, i: -1, shown: new Map() };
+      st = { key: "", variants, i: -1, shown: new Map(), applied: [] };
     }
     // each variant is cleaned up when it is first shown; one that ends like another one is dropped
     // (a variant shown again in the next round is no duplicate of itself)
@@ -437,10 +452,80 @@ export class Editor {
         resize.push(new UpdateBlock(id, { params: { ...b.params, ...size } }));
     }
     const move = new SetPositions(v.pos, label);
-    this.history.run(resize.length ? new Batch([move, ...resize], label) : move);
-    st.key = this.posKey(ids);
+    // the variant's swaps count from the wires the variants were made for: take back what is applied
+    const swaps = composeSwaps(inverseSwaps(st.applied), v.swaps);
+    const cmds = [move, ...resize, ...(swaps.length ? [new PermuteInputs(swaps, label)] : [])];
+    this.history.run(cmds.length > 1 ? new Batch(cmds, label) : move);
+    if (swaps.length) this.wireSelection.clear();
+    st.applied = v.swaps;
+    st.key = this.posKey(ids) + this.wireSig();
     this.arrangeState = st;
-    return { name: v.name, i: st.i, n: st.variants.length };
+    return { name: v.name, i: st.i, n: st.variants.length, swapped: v.swaps.length };
+  }
+
+  /**
+   * Swap the wires on interchangeable inputs (+ × & ≥1 MIN MAX …) so that they cross less: for the
+   * selected blocks, else the whole sheet. First the wires of each block go in the order of their
+   * sources, top down (``inputSwaps``); then any two wires of a block change places where the routed
+   * sheet has fewer crossings after it (also a wire coming back from the right). Nothing moves; the
+   * negation and the stored constant of an input go with its wire, the plan computes the same. A swap
+   * that would leave more crossings than before, or wires closer to each other, is dropped. Returns the number of blocks changed (one
+   * undo step).
+   */
+  untangle(): number {
+    const hidden = this.view.hidden;
+    const shown = this.blocks.filter((b) => !hidden.has(b.id));
+    const picked = this.selection.size ? shown.filter((b) => this.selection.has(b.id)) : shown;
+    const lines = this.layout().lines;
+    /** Wires of different nets closer than one raster step. */
+    const tight = (ls: LayoutLine[]) => wireOverlaps(ls.map((l) => l.pts), ls.map((l) => l.net), RASTER).length;
+    /** Crossings of the sheet as routed after ``swaps``; Infinity when wires get closer to each other than they are. */
+    const count = (swaps: InputSwap[]) => {
+      const cmd = new PermuteInputs(swaps);
+      cmd.do(this.model);
+      this.layoutKey = "";
+      const ls = this.layout().lines;
+      const n = tight(ls) > close ? Infinity : crossings(ls);
+      cmd.undo();
+      this.layoutKey = "";
+      return n;
+    };
+    const close = tight(lines);
+    let best = crossings(lines);
+    let keep: InputSwap[] = [];
+    const all = inputSwaps(picked, this.model, lines.map((l) => ({ to: l.wire.to, a: l.from, b: l.pts.at(-1)! })));
+    if (all.length) {
+      const n = count(all);
+      if (n <= best) [keep, best] = [all, n];
+      else
+        for (const s of all) {
+          const k = count([...keep, s]);
+          if (k <= best) [keep, best] = [[...keep, s], k];
+        }
+    }
+    // what the order of the sources does not tell (wires around other blocks, wires coming back): try
+    // pairs on the routed sheet, a bounded number of times
+    let tries = UNTANGLE_TRIES;
+    const wired = new Map<string, Set<string>>();
+    for (const l of lines) (wired.get(l.wire.to[0]) ?? wired.set(l.wire.to[0], new Set()).get(l.wire.to[0])!).add(l.wire.to[1]);
+    for (let better = true; better && best > 0 && tries > 0; ) {
+      better = false;
+      for (const b of picked) {
+        const group = commutativePorts(entryOf(this.model.catalog, b), b.params).filter((q) => wired.get(b.id)?.has(q));
+        if (group.some((q) => b.tparams && q in b.tparams)) continue;
+        for (let i = 0; i < group.length; i++)
+          for (let j = i + 1; j < group.length && best > 0 && tries > 0; j++) {
+            tries--;
+            const next = composeSwaps(keep, [{ id: b.id, map: { [group[i]]: group[j], [group[j]]: group[i] } }]);
+            const n = count(next);
+            if (n < best) [keep, best, better] = [next, n, true];
+          }
+      }
+    }
+    if (!keep.length) return 0;
+    this.history.run(new PermuteInputs(keep));
+    this.wireSelection.clear();
+    return keep.length;
   }
 
   /** Variants of a selection, kept clear of ``others``. */
@@ -450,8 +535,8 @@ export class Editor {
       return {
         result: () => {
           if (!done) {
-            const pos = v.result().pos;
-            done = { name: v.name, pos, sizes: new Map(), key: resultKey(pos, new Map()) };
+            const { pos, swaps } = v.result();
+            done = { name: v.name, pos, sizes: new Map(), swaps, key: resultKey(pos, new Map(), swaps) };
           }
           return done;
         },
@@ -471,12 +556,14 @@ export class Editor {
           if (!done) {
             const pos: Positions = new Map();
             const sizes: AreaSizes = new Map();
+            const swaps: InputSwap[] = [];
             for (const l of lists) {
               const r = l[i % l.length].result();
               r.pos.forEach((p, id) => pos.set(id, p));
               r.sizes.forEach((z, id) => sizes.set(id, z));
+              swaps.push(...r.swaps);
             }
-            done = { name: lists[0][i % lists[0].length].name, pos, sizes, key: resultKey(pos, sizes) };
+            done = { name: lists[0][i % lists[0].length].name, pos, sizes, swaps, key: resultKey(pos, sizes, swaps) };
           }
           return done;
         },
@@ -490,13 +577,15 @@ export class Editor {
    * with its area connections as its ports, and takes everything inside it along. An area fits itself
    * around the result. Each variant gives the places of everything inside and the new area sizes.
    */
-  private areaVariants(frame: BlockData | undefined, owners: Map<string, string>): { name: string; result: () => { pos: Positions; sizes: AreaSizes } }[] {
+  private areaVariants(frame: BlockData | undefined, owners: Map<string, string>): { name: string; result: () => { pos: Positions; sizes: AreaSizes; swaps: InputSwap[] } }[] {
     const cat = this.model.catalog;
     const own = (b: BlockData) => owners.get(b.id) === frame?.id;
     const direct = this.blocks.filter((b) => b.type !== FRAME && own(b));
     const children = this.blocks.filter((b) => b.type === FRAME && own(b));
     const inner: Positions = new Map();
     const sizes: AreaSizes = new Map();
+    /** Swaps inside the areas in it (each block is arranged with the area it is directly in). */
+    const below: InputSwap[] = [];
     // a collapsed area keeps its insides as they are
     for (const c of children) {
       if (isCollapsed(c)) {
@@ -507,6 +596,7 @@ export class Editor {
       const r = this.areaVariants(c, owners)[0].result();
       r.pos.forEach((p, id) => inner.set(id, p));
       r.sizes.forEach((z, id) => sizes.set(id, z));
+      below.push(...r.swaps);
     }
     const memberOf = new Map<string, string>();
     for (const c of children) for (const id of frameContents(this.blocks, cat, [c.id])) memberOf.set(id, c.id);
@@ -532,7 +622,7 @@ export class Editor {
       if (a && a === b) continue;
       wires.push({ ...w, from: a ? [a, port(w.from[0], AREA_OUT)] : w.from, to: b ? [b, port(w.to[0], AREA_IN)] : w.to });
     }
-    const place = (pos?: Positions) => {
+    const place = (pos?: Positions, swaps: InputSwap[] = []) => {
       const out: Positions = new Map();
       for (const b of direct) {
         const p = pos?.get(b.id) ?? b;
@@ -555,14 +645,14 @@ export class Editor {
         const resized = children.map((c) => ({ ...c, params: { ...c.params, ...sizes.get(c.id) } }));
         sz.set(frame.id, fitFrame(frame, [...direct, ...resized], out, this.model));
       }
-      return { pos: out, sizes: sz };
+      return { pos: out, sizes: sz, swaps: [...below, ...swaps] };
     };
     const all = [...direct, ...stand];
     const vs = bestFirst(lazyVariants(all, wires, { catalog }, [], frame && frameAnchor(frame)), all.length);
     if (!vs.length) return [{ name: "Signal flow", result: () => place() }];
     return vs.map((v) => {
-      let done: { pos: Positions; sizes: AreaSizes } | undefined;
-      return { name: v.name, result: () => (done ??= place(v.result().pos)) };
+      let done: { pos: Positions; sizes: AreaSizes; swaps: InputSwap[] } | undefined;
+      return { name: v.name, result: () => (done ??= place(v.result().pos, v.result().swaps)) };
     });
   }
 
@@ -1434,17 +1524,22 @@ export class Editor {
   }
 }
 
+/** Untangle: at most this many trial routings of the sheet for swaps of two wires. */
+const UNTANGLE_TRIES = 300;
+
 /** New sizes of areas (FRAME) by id. */
 type AreaSizes = Map<string, { width: number; height: number }>;
 
-const resultKey = (pos: Positions, sizes: AreaSizes) =>
-  posKey(pos) + [...sizes].map(([id, z]) => `;${id}=${z.width}x${z.height}`).join("");
+const resultKey = (pos: Positions, sizes: AreaSizes, swaps: InputSwap[]) =>
+  posKey(pos) + [...sizes].map(([id, z]) => `;${id}=${z.width}x${z.height}`).join("") + (swaps.length ? JSON.stringify(swaps) : "");
 
 interface ArrangedResult {
   name: string;
   pos: Positions;
   /** New size of each arranged area (FRAME). */
   sizes: AreaSizes;
+  /** Wires that change places on interchangeable inputs (see ``Variant.swaps``). */
+  swaps: InputSwap[];
   key: string;
 }
 

@@ -68,6 +68,8 @@ export interface CatalogEntry {
   code?: CodeInfo;
   /** Variable input count: instances use the first ``params.n_inputs`` (default ``min``) inputs. */
   variadic?: { min: number; max: number };
+  /** Interchangeable inputs (+ × & ≥1 …): the editor may reorder the wires on them (``model/commute.ts``). */
+  commutative?: string[];
   /** Arrange only: a stand-in of a fixed size with ports at fixed places (an area as one block). */
   box?: {
     w: number;

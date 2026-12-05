@@ -620,6 +620,7 @@ export class YaacPanel extends LitElement {
     else if (a === "redo") this.undoRedo(true);
     else if (a === "properties") this.editBlock(ed?.singleBlock ?? null);
     else if (a === "arrange") this.arrange();
+    else if (a === "untangle") this.untangle();
     else if (a === "snippet") void this.saveSnippet();
     else if (a === "deleteSelection") ed?.deleteSelection();
     else if (a === "theme") this.toggleTheme();
@@ -2632,8 +2633,17 @@ export class YaacPanel extends LitElement {
   private arrange(): void {
     const r = this.editor?.arrange();
     if (!r) return this.notify(t("Nothing to arrange"), "error");
-    this.notify(t("Arrangement {i}/{n}: {name}", { i: r.i + 1, n: r.n, name: t(r.name) }));
+    const swapped = r.swapped ? ` · ${t("inputs swapped on {n} blocks", { n: r.swapped })}` : "";
+    this.notify(t("Arrangement {i}/{n}: {name}", { i: r.i + 1, n: r.n, name: t(r.name) }) + swapped);
     this.fitSoon();
+  }
+
+  /** Swap the wires on interchangeable inputs (+ × & ≥1 …) so that they do not cross; nothing moves. */
+  private untangle(): void {
+    const n = this.editor?.untangle();
+    if (n === undefined) return;
+    if (!n) return this.notify(t("No crossing wires on interchangeable inputs"));
+    this.notify(t("Untangled: inputs swapped on {n} blocks", { n }));
   }
 
   private sheetOp(e: Event, fn: () => unknown): void {
@@ -2719,6 +2729,8 @@ export class YaacPanel extends LitElement {
             @click=${() => this.editBlock(ed?.singleBlock ?? null)}>${icon("sliders")}</button>
           <button title=${t("Arrange (A): selection or whole sheet; click again = next variant")} ?disabled=${online || !ed}
             @click=${() => this.arrange()}>${icon("layout")}<span class="label">${t("Arrange")}</span></button>
+          <button title=${t("Untangle inputs (U): swap the wires on interchangeable inputs (+ × & ≥1 MIN MAX …) so that they do not cross; selection or whole sheet")} ?disabled=${online || !ed}
+            @click=${() => this.untangle()}>${icon("untangle")}</button>
           <button title=${t("Save selection as snippet")} ?disabled=${online || !ed?.selection.size}
             @click=${() => this.saveSnippet()}>${icon("snippet")}</button>
           <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
@@ -2783,6 +2795,7 @@ export class YaacPanel extends LitElement {
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
         @yaac-arrange=${() => this.arrange()}
+        @yaac-untangle=${() => this.untangle()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string; x?: number; y?: number }>) => this.jumpRef(e.detail.id, e.detail.x, e.detail.y)}
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>

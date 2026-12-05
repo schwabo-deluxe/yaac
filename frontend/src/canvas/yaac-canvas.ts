@@ -733,6 +733,7 @@ export class YaacCanvas extends LitElement {
     else if (a === "selectAll") ed.selectAll();
     else if (a === "marquee") this.marqueeNext = true;
     else if (a === "arrange") this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
+    else if (a === "untangle") this.dispatchEvent(new CustomEvent("yaac-untangle", { bubbles: true, composed: true }));
     else if (a === "fit") this.fit();
     this.focus();
   }
@@ -852,6 +853,7 @@ export class YaacCanvas extends LitElement {
       ed.nudge(d[0] * step, d[1] * step);
     } else if (k === "f" && !mod) this.fit(true);
     else if (k === "a" && !mod && !this.live) this.dispatchEvent(new CustomEvent("yaac-arrange", { bubbles: true, composed: true }));
+    else if (k === "u" && !mod && !this.live) this.dispatchEvent(new CustomEvent("yaac-untangle", { bubbles: true, composed: true }));
     else if (e.key === "Enter" && e.shiftKey && ed.singleBlock) ed.openQuickAdd(ed.singleBlock);
     else if (e.key === "Enter" && ed.singleBlock) this.requestEdit(ed.singleBlock);
     else handled = false;

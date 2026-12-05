@@ -108,6 +108,10 @@ class Block:
     handles_invalid: ClassVar[bool] = False
     is_output: ClassVar[bool] = False
     variadic: ClassVar[tuple[int, int] | None] = None
+    #: inputs that are interchangeable: the outputs are the same for every assignment of the
+    #: sources (wires, constants, negations) to these inputs. The editor may reorder the wires
+    #: on them so that they do not cross; all of them need the same type and input default
+    commutative: ClassVar[tuple[str, ...]] = ()
     #: the block has a state that can survive a Home Assistant restart (``get_state``/
     #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
@@ -304,6 +308,7 @@ class Block:
                 if cls.variadic
                 else {}
             ),
+            **({"commutative": list(cls.commutative)} if cls.commutative else {}),
         }
 
 
