@@ -247,7 +247,7 @@ Device blocks are members of the same chain (`BUDGET` in, `REST` out) or decide 
 - `block_types.json` – block type "Smooth + alarm" (PT1 smoothing, alarm after 10 s above a limit) used twice with different limits; importing it also creates the type.
 - `areas.json` – areas with named area inputs and outputs: "Smoothing" (open) smooths a test value with PT1, "Limit & alarm" (collapsed, shown as one block) limits it and raises an alarm above 70 with hysteresis.
 - `ramp.json` – simple ramp on test entities: the output follows the input at +2/s up and −5/s down.
-- `sollwert_aussentemperatur.json` – room setpoint 23 °C at ≤ 6 °C down to 19 °C at ≥ 26 °C outdoor temperature (mean of 12 h history + 12 h forecast), with ramp; manual changes at the thermostat pause the automation for 4 h, writes only in mode `heat`.
+- `sollwert_aussentemperatur.json` – room setpoint 23 °C at ≤ 6 °C down to 19 °C at ≥ 26 °C outdoor temperature (mean of 12 h history + 12 h forecast), with ramp (0.1 K/min, 6 K/h); manual changes at the thermostat pause the automation for 4 h, writes only in mode `heat`.
 
 To let an LLM (Claude, ChatGPT, …) write a plan or a snippet for you, give it [docs/llm-plan-authoring.md](docs/llm-plan-authoring.md) together with your request.
 
