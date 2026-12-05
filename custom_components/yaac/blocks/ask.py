@@ -99,6 +99,9 @@ class Ask(Block):
         self.pending = ""
         self.fault: str | None = None
         self._trig: bool | None = None
+        #: a trigger (rising edge, or TRIG already true at the plan start) not asked yet:
+        #: waits while the question is not allowed and after a withdrawal while TRIG stays true
+        self._want = False
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -138,8 +141,14 @@ class Ask(Block):
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         now = self._now()
         trig = bool(inp.get("TRIG"))
-        rising = trig and self._trig is False  # not at the plan start
+        # a rising edge, or TRIG already true at the plan start with no question open (an open
+        # one survives the restart and is not asked a second time)
+        rising = trig and (self._trig is False or (self._trig is None and not self.open))
         self._trig = trig
+        if not trig:
+            self._want = False
+        elif rising:
+            self._want = True
         allowed = bool(inp.get("EN")) and not inp.get("CANCEL")
         pulse = ""
         if self.open and self.pending:
@@ -150,8 +159,12 @@ class Ask(Block):
             pulse = "timeout"
             self._end(pulse)
         if self.open and not allowed:
+            # withdrawn = no answer: while TRIG stays true the question comes again as soon
+            # as it is allowed (a learner would otherwise keep a question nobody ever asks)
             self._end("cancel")
-        if rising and allowed:
+            self._want = trig
+        if self._want and allowed:
+            self._want = False
             # a new question; one still open is replaced (same tag/issue), its answers no
             # longer count and its timeout starts again
             self.nonce = secrets.token_hex(4)

@@ -540,6 +540,7 @@ class SetpointLearn(Block):
 
         # answers (rising edges; not at the plan start)
         yes, no = bool(inp.get("YES")), bool(inp.get("NO"))
+        gap = False  # an answer was taken: ASK_UP / ASK_DOWN stay low for this execution
         days = None  # snooze length of a NO / SNZ1..3 answer (None: none arrived)
         if no and self._no is False:
             days = _int(self.p.get("snooze_d"), 14)
@@ -559,14 +560,14 @@ class SetpointLearn(Block):
                 )
             self._set_curve(ps, raised)
             self._forget(self.pending_at)
-            self.pending = 0
+            self.pending, gap = 0, True
         elif self.pending and days is not None:
             key = f"{self.pending_season}_{'up' if self.pending > 0 else 'down'}"
             until = today + max(days, 0)
             kept = [s for s in self.snooze.get(key, []) if s[0] > today]
             self.snooze[key] = [*kept, [until, self.pending_at]]
             self._forget(self.pending_at)
-            self.pending = 0
+            self.pending, gap = 0, True
         self._yes, self._no = yes, no
 
         # another season starts counting from the beginning; old days leave the window
@@ -605,12 +606,19 @@ class SetpointLearn(Block):
                 day = [day[0], round(day[1] + self._cand_at, 3), day[2] + 1]
             self.days[today] = day
             self._cand = 0
-        self._maybe_ask(season, today)
+        elif self._cand and now >= self._cand_t + hold - 1e-3:
+            self._cand = 0  # ACT unreadable at the end of the hold time: not confirmed, dropped
+        # no new question in the execution of an answer: ASK_UP / ASK_DOWN go low, so that the
+        # next question (another band is ready) gives ASK a rising edge one execution later
+        if not gap:
+            self._maybe_ask(season, today)
 
-        # wake-ups: confirmation of a change, local midnight
+        # wake-ups: confirmation of a change, local midnight, the question after an answer
         wake = self._next_midnight(now) - now
         if self._cand:
             wake = min(wake, self._cand_t + hold - now)
+        if gap:
+            wake = 0.0
         self.schedule(max(wake, 0.0))
 
         up, _ = self._band(1, today)
