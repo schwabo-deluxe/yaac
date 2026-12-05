@@ -1,19 +1,15 @@
 {
   "name": "Manual change → pause automatic",
-  "desc": "Thermostat setpoint differs from the automatic by > 0.3 K for 15 min → hold it for 4 h",
+  "desc": "Thermostat setpoint differs from the automatic by > 0.3 K for 15 min → hold it for 4 h (one block)",
   "i18n": {
     "de": {
       "name": "Manuelle Änderung → Automatik pausieren",
-      "desc": "Thermostat-Sollwert weicht 15 min um > 0,3 K von der Automatik ab → 4 h halten",
+      "desc": "Thermostat-Sollwert weicht 15 min um > 0,3 K von der Automatik ab → 4 h halten (ein Block)",
       "comments": {
-        "note": "Funktion: vergleicht den Sollwert des Thermostats (act) mit dem der Automatik (auto). Eine Abweichung von mehr als 0,3 K über 15 min ist ein Handeingriff (länger als der Schreibabstand, eigenes Schreiben zählt also nie) → RS hält eine Pause und SEL behält den Hand-Sollwert. Nach 4 h (tout) übernimmt wieder die Automatik.\nVerdrahten: act = climate.*, Attribut temperature; auto = eigener Automatik-Sollwert (oder durch eigene Logik ersetzen); out = dasselbe climate.*. IN2 von rst: optionaler Reset. Andere Ziele: „Handeingriff → Automatik pausieren (allgemein)“.",
+        "note": "Funktion: der Block Handeingriff vergleicht den Sollwert des Thermostats (ACT) mit dem der Automatik (AUTO). Eine Abweichung von mehr als 0,3 K über 15 min ist ein Handeingriff (länger als der Schreibabstand, eigenes Schreiben zählt also nie) → OUT hält den Hand-Sollwert 4 h, danach übernimmt wieder die Automatik; die Pause endet auch, wenn sich AUTO ändert.\nVerdrahten: act = climate.*, Attribut temperature; auto = eigener Automatik-Sollwert (oder durch eigene Logik ersetzen); out = dasselbe climate.*. Optional: RST (steigende Flanke beendet die Pause), EN, FREEZE (z. B. Fenster offen, damit eine Fensterabsenkung nicht als Handeingriff gilt). Andere Ziele: „Handeingriff → Automatik pausieren (allgemein)“.",
         "act": "Aktueller Sollwert des Thermostats (climate.*, Attribut temperature)",
         "auto": "Automatik-Sollwert (input_number.* oder durch eigene Logik ersetzen)",
-        "ton": "Abweichung 15 min stabil (länger als der Schreibabstand)",
-        "hold": "Handeingriff → Pause",
-        "tout": "Pause 4 h",
-        "rst": "Reset: Ende der Pause, IN2 = optionaler externer Reset",
-        "sel": "Pause → manuellen Sollwert halten",
+        "ho": "Abweichung > 0,3 K über 15 min = Handeingriff → Hand-Sollwert 4 h halten",
         "out": "Thermostat-Sollwert (climate.*)"
       }
     }
@@ -27,7 +23,7 @@
       "params": {
         "width": 560
       },
-      "comment": "How it works: compares the thermostat's setpoint (act) with the automatic one (auto). A deviation of more than 0.3 K for 15 min is a manual change (the delay is longer than the write interval, so our own writes never count) → RS holds a pause and SEL keeps the manual setpoint. After 4 h (tout) the automatic takes over again.\nWire: act = climate.*, attribute temperature; auto = your automatic setpoint (or replace it with your logic); out = the same climate.*. IN2 of rst: optional reset. Other targets: see \"Manual change → pause automatic (general)\"."
+      "comment": "How it works: the Manual override block compares the thermostat's setpoint (ACT) with the automatic one (AUTO). A deviation of more than 0.3 K for 15 min is a manual change (the delay is longer than the write interval, so our own writes never count) → OUT keeps the manual setpoint for 4 h, then the automatic takes over again; it also ends when AUTO changes.\nWire: act = climate.*, attribute temperature; auto = your automatic setpoint (or replace it with your logic); out = the same climate.*. Optional: RST (rising edge ends the pause), EN, FREEZE (e.g. window open, so a window setback is not taken for a manual change). Other targets: see \"Manual change → pause automatic (general)\"."
     },
     {
       "id": "act",
@@ -51,100 +47,22 @@
       "comment": "Automatic setpoint (input_number.* or replace with your own logic)"
     },
     {
-      "id": "dev",
-      "type": "SUB",
-      "x": 260,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "hi",
-      "type": "GT",
-      "x": 480,
-      "y": 20,
+      "id": "ho",
+      "type": "HAND_OVERRIDE",
+      "x": 300,
+      "y": 40,
       "params": {
-        "IN2": 0.3
-      }
-    },
-    {
-      "id": "lo",
-      "type": "LT",
-      "x": 480,
-      "y": 120,
-      "params": {
-        "IN2": -0.3
-      }
-    },
-    {
-      "id": "dif",
-      "type": "OR",
-      "x": 700,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "ton",
-      "type": "TON",
-      "x": 920,
-      "y": 60,
-      "params": {
-        "PT": 900
+        "tol": 0.3,
+        "t_stable_s": 900,
+        "t_pause_s": 14400
       },
-      "comment": "Deviation stable for 15 min (longer than the write interval)"
-    },
-    {
-      "id": "trg",
-      "type": "R_TRIG",
-      "x": 1140,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "hold",
-      "type": "RS",
-      "x": 1380,
-      "y": 60,
-      "params": {},
-      "comment": "Manual change → pause"
-    },
-    {
-      "id": "tout",
-      "type": "TON",
-      "x": 1380,
-      "y": 220,
-      "params": {
-        "PT": 14400
-      },
-      "comment": "Pause 4 h"
-    },
-    {
-      "id": "rst",
-      "type": "OR",
-      "x": 1140,
-      "y": 220,
-      "params": {},
-      "comment": "Reset: end of the pause, IN2 = optional external reset"
-    },
-    {
-      "id": "k",
-      "type": "B2R",
-      "x": 1600,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "sel",
-      "type": "SEL",
-      "x": 1820,
-      "y": 0,
-      "params": {},
-      "comment": "Pause → keep the manual setpoint"
+      "comment": "Deviation > 0.3 K for 15 min = manual change → hold the manual setpoint for 4 h"
     },
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 2100,
-      "y": 0,
+      "x": 600,
+      "y": 40,
       "params": {
         "entity_id": "",
         "deadband": 0.1
@@ -159,8 +77,8 @@
         "OUT"
       ],
       "to": [
-        "dev",
-        "IN1"
+        "ho",
+        "ACT"
       ]
     },
     {
@@ -169,154 +87,13 @@
         "OUT"
       ],
       "to": [
-        "dev",
-        "IN2"
+        "ho",
+        "AUTO"
       ]
     },
     {
       "from": [
-        "dev",
-        "OUT"
-      ],
-      "to": [
-        "hi",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "dev",
-        "OUT"
-      ],
-      "to": [
-        "lo",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "hi",
-        "OUT"
-      ],
-      "to": [
-        "dif",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "lo",
-        "OUT"
-      ],
-      "to": [
-        "dif",
-        "IN2"
-      ]
-    },
-    {
-      "from": [
-        "dif",
-        "OUT"
-      ],
-      "to": [
-        "ton",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "ton",
-        "Q"
-      ],
-      "to": [
-        "trg",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "trg",
-        "Q"
-      ],
-      "to": [
-        "hold",
-        "S"
-      ]
-    },
-    {
-      "from": [
-        "hold",
-        "Q1"
-      ],
-      "to": [
-        "tout",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "tout",
-        "Q"
-      ],
-      "to": [
-        "rst",
-        "IN1"
-      ],
-      "delay": true
-    },
-    {
-      "from": [
-        "rst",
-        "OUT"
-      ],
-      "to": [
-        "hold",
-        "R1"
-      ]
-    },
-    {
-      "from": [
-        "hold",
-        "Q1"
-      ],
-      "to": [
-        "k",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "k",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "K"
-      ]
-    },
-    {
-      "from": [
-        "auto",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "IN0"
-      ]
-    },
-    {
-      "from": [
-        "act",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "sel",
+        "ho",
         "OUT"
       ],
       "to": [

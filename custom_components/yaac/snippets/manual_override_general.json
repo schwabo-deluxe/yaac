@@ -1,23 +1,16 @@
 {
   "name": "Manual change → pause automatic (general)",
-  "desc": "Any target: actual value differs from the automatic by more than 1 for 2 min → keep it until the automatic value changes, at most 2 h",
+  "desc": "Any target: actual value differs from the automatic by more than 1 for 2 min → keep it until the automatic value changes, at most 2 h (one block)",
   "i18n": {
     "de": {
       "name": "Handeingriff → Automatik pausieren (allgemein)",
-      "desc": "Beliebiges Ziel: Istwert weicht 2 min um mehr als 1 von der Automatik ab → halten, bis sich der Automatikwert ändert, höchstens 2 h",
+      "desc": "Beliebiges Ziel: Istwert weicht 2 min um mehr als 1 von der Automatik ab → halten, bis sich der Automatikwert ändert, höchstens 2 h (ein Block)",
       "comments": {
-        "note": "Funktion: für jedes Ziel, dessen Wert sich zurücklesen lässt. Weicht der Istwert (act) 2 min um mehr als 1 von der Automatik (auto) ab, wurde von Hand verstellt → RS hält eine Pause und SEL schreibt den Handwert (es ändert sich also nichts). Die Pause endet, wenn sich der Automatikwert selbst ändert (MOVE merkt ihn sich beim Eingriff, cgt vergleicht), nach 2 h (tout) oder per optionalem Reset (IN3 von rst).\nVerdrahten: act = aktueller Wert des Ziels (dieselbe Entität wie out, ggf. Attribut), auto = eigener Automatikwert bzw. Logik, out = das Ziel (input_number, number, climate, Licht in %, Rollladenposition, …). Toleranz: IN2 von big und cgt, in der Einheit des Ziels.",
+        "note": "Funktion: für jedes Ziel, dessen Wert sich zurücklesen lässt. Weicht der Istwert (ACT) 2 min um mehr als 1 von der Automatik (AUTO) ab, wurde von Hand verstellt → der Block Handeingriff hält den Handwert an OUT (es ändert sich also nichts). Die Pause endet, wenn sich der Automatikwert selbst um mehr als 1 ändert, nach 2 h oder per optionalem Reset (RST).\nVerdrahten: act = aktueller Wert des Ziels (dieselbe Entität wie out, ggf. Attribut), auto = eigener Automatikwert bzw. Logik, out = das Ziel (input_number, number, climate, Licht in %, Rollladenposition, …). Toleranz, Zeiten und weitere Optionen: Parameter des Blocks, in der Einheit des Ziels.",
         "act": "Istwert des Ziels, zurückgelesen (dieselbe Entität wie der Ausgang, ggf. Attribut)",
         "auto": "Automatikwert (input_number.* oder durch eigene Logik ersetzen)",
-        "big": "Abweichung > 1 (Toleranz in der Einheit des Ziels)",
-        "ton": "Abweichung 2 min stabil (länger als das Ziel zum Melden braucht)",
-        "hold": "Handeingriff → Pause",
-        "sel": "Pause → Handwert halten",
-        "out": "Ziel (input_number.*, number.*, climate.*, light.*, …)",
-        "smp": "Merkt sich den Automatikwert beim Handeingriff",
-        "cgt": "Automatikwert hat sich geändert (> 1) → Pause endet",
-        "rst": "Pause-Ende: Zeit um, Automatik geändert, IN3 = optionaler externer Reset",
-        "tout": "Pause höchstens 2 h"
+        "ho": "Abweichung > 1 über 2 min = Handeingriff → Handwert halten, bis sich AUTO ändert, höchstens 2 h",
+        "out": "Ziel (input_number.*, number.*, climate.*, light.*, …)"
       }
     }
   },
@@ -26,11 +19,11 @@
       "id": "note",
       "type": "NOTE",
       "x": 0,
-      "y": -220,
+      "y": -180,
       "params": {
         "width": 560
       },
-      "comment": "How it works: for any target whose value can be read back. If the actual value (act) differs from the automatic (auto) by more than 1 for 2 min, it was changed by hand → RS holds a pause and SEL writes the manual value (i.e. nothing changes). The pause ends when the automatic value itself changes (MOVE remembers it at the manual change, cgt compares), after 2 h (tout) or by the optional reset (IN3 of rst).\nWire: act = the target's current value (same entity as out, attribute if needed), auto = your automatic value or logic, out = the target (input_number, number, climate, light in %, cover position, …). Tolerance: IN2 of big and cgt, in the target's unit."
+      "comment": "How it works: for any target whose value can be read back. If the actual value (ACT) differs from the automatic (AUTO) by more than 1 for 2 min, it was changed by hand → the Manual override block keeps the manual value on OUT (i.e. nothing changes). The pause ends when the automatic value itself changes by more than 1, after 2 h or by the optional reset (RST).\nWire: act = the target's current value (same entity as out, attribute if needed), auto = your automatic value or logic, out = the target (input_number, number, climate, light in %, cover position, …). Tolerance, times and the other options: parameters of the block, in the target's unit."
     },
     {
       "id": "act",
@@ -46,139 +39,33 @@
       "id": "auto",
       "type": "IN_REAL",
       "x": 0,
-      "y": 160,
+      "y": 140,
       "params": {
         "entity_id": ""
       },
       "comment": "Automatic value (input_number.* or replace with your own logic)"
     },
     {
-      "id": "dev",
-      "type": "SUB",
-      "x": 260,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "dabs",
-      "type": "ABS",
-      "x": 480,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "big",
-      "type": "GT",
-      "x": 700,
-      "y": 60,
+      "id": "ho",
+      "type": "HAND_OVERRIDE",
+      "x": 300,
+      "y": 40,
       "params": {
-        "IN2": 1
+        "tol": 1,
+        "t_stable_s": 120,
+        "t_pause_s": 7200
       },
-      "comment": "Deviation > 1 (tolerance in the unit of the target)"
-    },
-    {
-      "id": "ton",
-      "type": "TON",
-      "x": 920,
-      "y": 60,
-      "params": {
-        "PT": 120
-      },
-      "comment": "Deviation stable for 2 min (longer than the target needs to report)"
-    },
-    {
-      "id": "trg",
-      "type": "R_TRIG",
-      "x": 1140,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "hold",
-      "type": "RS",
-      "x": 1380,
-      "y": 60,
-      "params": {},
-      "comment": "Manual change → pause"
-    },
-    {
-      "id": "k",
-      "type": "B2R",
-      "x": 1600,
-      "y": 60,
-      "params": {}
-    },
-    {
-      "id": "sel",
-      "type": "SEL",
-      "x": 1820,
-      "y": 0,
-      "params": {},
-      "comment": "Pause → keep the manual value"
+      "comment": "Deviation > 1 for 2 min = manual change → keep the manual value until AUTO changes, at most 2 h"
     },
     {
       "id": "out",
       "type": "OUT_REAL",
-      "x": 2100,
-      "y": 0,
+      "x": 600,
+      "y": 40,
       "params": {
         "entity_id": ""
       },
       "comment": "Target (input_number.*, number.*, climate.*, light.*, …)"
-    },
-    {
-      "id": "smp",
-      "type": "MOVE",
-      "x": 1380,
-      "y": 440,
-      "params": {
-        "mode": "edge"
-      },
-      "comment": "Remembers the automatic value at the manual change"
-    },
-    {
-      "id": "chg",
-      "type": "SUB",
-      "x": 1600,
-      "y": 400,
-      "params": {}
-    },
-    {
-      "id": "cabs",
-      "type": "ABS",
-      "x": 1820,
-      "y": 400,
-      "params": {}
-    },
-    {
-      "id": "cgt",
-      "type": "GT",
-      "x": 2040,
-      "y": 400,
-      "params": {
-        "IN2": 1
-      },
-      "comment": "Automatic value changed (> 1) → pause ends"
-    },
-    {
-      "id": "rst",
-      "type": "OR",
-      "x": 1140,
-      "y": 240,
-      "params": {
-        "n_inputs": 3
-      },
-      "comment": "End of the pause: time over, automatic changed, IN3 = optional external reset"
-    },
-    {
-      "id": "tout",
-      "type": "TON",
-      "x": 1380,
-      "y": 240,
-      "params": {
-        "PT": 7200
-      },
-      "comment": "Pause at most 2 h"
     }
   ],
   "wires": [
@@ -188,8 +75,8 @@
         "OUT"
       ],
       "to": [
-        "dev",
-        "IN1"
+        "ho",
+        "ACT"
       ]
     },
     {
@@ -198,209 +85,18 @@
         "OUT"
       ],
       "to": [
-        "dev",
-        "IN2"
+        "ho",
+        "AUTO"
       ]
     },
     {
       "from": [
-        "dev",
-        "OUT"
-      ],
-      "to": [
-        "dabs",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "dabs",
-        "OUT"
-      ],
-      "to": [
-        "big",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "big",
-        "OUT"
-      ],
-      "to": [
-        "ton",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "ton",
-        "Q"
-      ],
-      "to": [
-        "trg",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "trg",
-        "Q"
-      ],
-      "to": [
-        "hold",
-        "S"
-      ]
-    },
-    {
-      "from": [
-        "hold",
-        "Q1"
-      ],
-      "to": [
-        "k",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "k",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "K"
-      ]
-    },
-    {
-      "from": [
-        "auto",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "IN0"
-      ]
-    },
-    {
-      "from": [
-        "act",
-        "OUT"
-      ],
-      "to": [
-        "sel",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "sel",
+        "ho",
         "OUT"
       ],
       "to": [
         "out",
         "IN"
-      ]
-    },
-    {
-      "from": [
-        "auto",
-        "OUT"
-      ],
-      "to": [
-        "smp",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "trg",
-        "Q"
-      ],
-      "to": [
-        "smp",
-        "EN"
-      ]
-    },
-    {
-      "from": [
-        "auto",
-        "OUT"
-      ],
-      "to": [
-        "chg",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "smp",
-        "OUT"
-      ],
-      "to": [
-        "chg",
-        "IN2"
-      ]
-    },
-    {
-      "from": [
-        "chg",
-        "OUT"
-      ],
-      "to": [
-        "cabs",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "cabs",
-        "OUT"
-      ],
-      "to": [
-        "cgt",
-        "IN1"
-      ]
-    },
-    {
-      "from": [
-        "cgt",
-        "OUT"
-      ],
-      "to": [
-        "rst",
-        "IN2"
-      ]
-    },
-    {
-      "from": [
-        "hold",
-        "Q1"
-      ],
-      "to": [
-        "tout",
-        "IN"
-      ]
-    },
-    {
-      "from": [
-        "tout",
-        "Q"
-      ],
-      "to": [
-        "rst",
-        "IN1"
-      ],
-      "delay": true
-    },
-    {
-      "from": [
-        "rst",
-        "OUT"
-      ],
-      "to": [
-        "hold",
-        "R1"
       ]
     }
   ]

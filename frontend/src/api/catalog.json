@@ -6226,6 +6226,92 @@
   "meta": {}
  },
  {
+  "type": "HAND_OVERRIDE",
+  "category": "control",
+  "symbol": "HND",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Manual override: a value changed by hand at the device pauses the automatic for a while.",
+  "title": "Manual override",
+  "desc": "Pauses the automatic while a value was changed by hand at the device. AUTO is the automatic value, ACT the value read back from the device. A deviation |ACT - AUTO| above `tol` that stays for `t_stable_s` (longer than the writer's minimum interval, so YAAC's own writes never count) is a manual change: for `t_pause_s` OUT holds the manual value (ACT at detection, following later manual changes of ACT) and HAND is true, REMAIN counts the minutes left. The pause ends early on a rising edge of RST, when EN turns false, and (with `end_on_auto_change`) when AUTO moves by more than `tol` against its value at the start of the pause. After the end the deviation is ignored until ACT matched AUTO once or for `t_stable_s`, so the not yet written device is not mistaken for another manual change. While FREEZE is true (e.g. window open) detection compares the ACT remembered at its rising edge instead of the live ACT, no new pause starts and a running pause keeps its manual value, so a window setback written by the plan is not mistaken for a manual change; afterwards the same grace time applies. With EN false there is no detection and OUT = AUTO. AUTO invalid gives OUT invalid unless paused; ACT invalid pauses detection and keeps the state. The pause survives a restart.",
+  "port_desc": {
+   "AUTO": "Automatic value",
+   "ACT": "Value read back from the device (same entity as the output, attribute if needed)",
+   "EN": "false = no detection, a running pause ends, OUT = AUTO",
+   "FREEZE": "true = compare the ACT remembered at the rising edge, no new pause (e.g. window open)",
+   "RST": "Rising edge ends the pause",
+   "OUT": "AUTO, or the manual value during the pause",
+   "HAND": "Pause active (manual change detected)",
+   "REMAIN": "Minutes left of the pause (0 = none)",
+   "tol": "Deviation |ACT - AUTO| above this counts as manual",
+   "t_stable_s": "The deviation must stay this long (s); more than the writer's minimum interval",
+   "t_pause_s": "Length of the pause (s)",
+   "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause"
+  },
+  "i18n": {
+   "de": {
+    "title": "Handeingriff",
+    "desc": "Pausiert die Automatik, solange ein Wert von Hand am Gerät verstellt wurde. AUTO ist der Automatikwert, ACT der vom Gerät zurückgelesene Wert. Eine Abweichung |ACT - AUTO| über `tol`, die `t_stable_s` lang bleibt (länger als der Mindestabstand des Schreibers, eigenes Schreiben zählt also nie), ist ein Handeingriff: für `t_pause_s` hält OUT den Handwert (ACT bei der Erkennung, folgt späteren Handänderungen von ACT) und HAND ist true, REMAIN zählt die Restminuten. Die Pause endet vorzeitig bei steigender Flanke von RST, wenn EN false wird, und (mit `end_on_auto_change`) wenn AUTO sich um mehr als `tol` gegenüber seinem Wert zu Beginn der Pause ändert. Nach dem Ende wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt. Solange FREEZE true ist (z. B. Fenster offen), vergleicht die Erkennung das bei der steigenden Flanke gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert; eine vom Plan geschriebene Fensterabsenkung gilt so nicht als Handeingriff; danach gilt dieselbe Schonzeit. Mit EN false gibt es keine Erkennung und OUT = AUTO. AUTO ungültig gibt OUT ungültig, außer in der Pause; ACT ungültig setzt die Erkennung aus und behält den Zustand. Die Pause übersteht einen Neustart.",
+    "port_desc": {
+     "AUTO": "Automatikwert",
+     "ACT": "Vom Gerät zurückgelesener Wert (dieselbe Entität wie der Ausgang, ggf. Attribut)",
+     "EN": "false = keine Erkennung, laufende Pause endet, OUT = AUTO",
+     "FREEZE": "true = das bei der steigenden Flanke gemerkte ACT vergleichen, keine neue Pause (z. B. Fenster offen)",
+     "RST": "Steigende Flanke beendet die Pause",
+     "OUT": "AUTO, in der Pause der Handwert",
+     "HAND": "Pause aktiv (Handeingriff erkannt)",
+     "REMAIN": "Restminuten der Pause (0 = keine)",
+     "tol": "Abweichung |ACT - AUTO| darüber gilt als Handeingriff",
+     "t_stable_s": "So lange (s) muss die Abweichung bleiben; mehr als der Mindestabstand des Schreibers",
+     "t_pause_s": "Länge der Pause (s)",
+     "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert"
+    }
+   }
+  },
+  "inputs": {
+   "AUTO": "REAL",
+   "ACT": "REAL",
+   "EN": "BOOL",
+   "FREEZE": "BOOL",
+   "RST": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "HAND": "BOOL",
+   "REMAIN": "REAL"
+  },
+  "params": {
+   "tol": 0.3,
+   "t_stable_s": 900.0,
+   "t_pause_s": 14400.0,
+   "end_on_auto_change": true
+  },
+  "input_defaults": {
+   "EN": true,
+   "FREEZE": false,
+   "RST": false
+  },
+  "meta": {
+   "REMAIN": {
+    "unit": "min"
+   },
+   "tol": {
+    "min": 0,
+    "desc": "deviation |ACT - AUTO| above this counts"
+   },
+   "t_stable_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "deviation must stay this long"
+   },
+   "t_pause_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "length of the pause"
+   }
+  }
+ },
+ {
   "type": "HP_SIM",
   "category": "energy",
   "symbol": "HP~",

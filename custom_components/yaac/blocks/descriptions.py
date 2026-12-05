@@ -1409,6 +1409,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "deadband_k": "Dead band around SP in K (0 = none): only the error beyond it counts, the output stays continuous",
         },
     },
+    "HAND_OVERRIDE": {
+        "title": "Manual override",
+        "text": "Pauses the automatic while a value was changed by hand at the device. AUTO is the automatic value, ACT the value read back from the device. A deviation |ACT - AUTO| above `tol` that stays for `t_stable_s` (longer than the writer's minimum interval, so YAAC's own writes never count) is a manual change: for `t_pause_s` OUT holds the manual value (ACT at detection, following later manual changes of ACT) and HAND is true, REMAIN counts the minutes left. The pause ends early on a rising edge of RST, when EN turns false, and (with `end_on_auto_change`) when AUTO moves by more than `tol` against its value at the start of the pause. After the end the deviation is ignored until ACT matched AUTO once or for `t_stable_s`, so the not yet written device is not mistaken for another manual change. While FREEZE is true (e.g. window open) detection compares the ACT remembered at its rising edge instead of the live ACT, no new pause starts and a running pause keeps its manual value, so a window setback written by the plan is not mistaken for a manual change; afterwards the same grace time applies. With EN false there is no detection and OUT = AUTO. AUTO invalid gives OUT invalid unless paused; ACT invalid pauses detection and keeps the state. The pause survives a restart.",
+        "ports": {
+            "AUTO": "Automatic value",
+            "ACT": "Value read back from the device (same entity as the output, attribute if needed)",
+            "EN": "false = no detection, a running pause ends, OUT = AUTO",
+            "FREEZE": "true = compare the ACT remembered at the rising edge, no new pause (e.g. window open)",
+            "RST": "Rising edge ends the pause",
+            "OUT": "AUTO, or the manual value during the pause",
+            "HAND": "Pause active (manual change detected)",
+            "REMAIN": "Minutes left of the pause (0 = none)",
+            "tol": "Deviation |ACT - AUTO| above this counts as manual",
+            "t_stable_s": "The deviation must stay this long (s); more than the writer's minimum interval",
+            "t_pause_s": "Length of the pause (s)",
+            "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause",
+        },
+    },
     "SETPOINT_LEARN": {
         "title": "Setpoint learning",
         "text": "Learns a room's setpoint offset from manual changes, as a curve over the outdoor "

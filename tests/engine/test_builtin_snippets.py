@@ -269,16 +269,21 @@ def test_manual_override() -> None:
     rt, clock = start("manual_override")
     rt.set_input("auto", 21.0)
     rt.set_input("act", 21.0)
-    assert rt.get_output("sel") == 21.0
+    assert rt.get_output("ho") == 21.0
     rt.set_input("act", 23.0)  # user turns the thermostat up
     clock.advance(600)
-    assert rt.get_output("sel") == 21.0  # not yet stable
+    assert rt.get_output("ho") == 21.0  # not yet stable
     clock.advance(301)
-    assert rt.get_output("sel") == 23.0  # pause: keep the manual value
-    rt.set_input("auto", 20.0)
-    assert rt.get_output("sel") == 23.0
+    assert rt.get_output("ho") == 23.0  # pause: keep the manual value
+    rt.set_input("act", 24.0)  # still turned by hand: the pause follows
+    assert rt.get_output("ho") == 24.0
     clock.advance(4 * 3600)
-    assert rt.get_output("sel") == 20.0  # pause over, automatic again
+    assert rt.get_output("ho") == 21.0  # pause over, automatic again
+    rt.set_input("act", 21.0)
+    rt.set_input("act", 25.0)
+    clock.advance(901)
+    rt.set_input("auto", 20.0)  # automatic changed: the pause ends early
+    assert rt.get_output("ho") == 20.0
 
 
 def test_blind_sun() -> None:
@@ -515,23 +520,23 @@ def test_manual_override_general() -> None:
     rt, clock = start("manual_override_general")
     rt.set_input("auto", 20.0)
     rt.set_input("act", 20.0)
-    assert rt.get_output("sel") == 20
+    assert rt.get_output("ho") == 20
     rt.set_input("act", 20.8)  # within the tolerance
     clock.advance(300)
-    assert rt.get_output("sel") == 20
+    assert rt.get_output("ho") == 20
     rt.set_input("act", 25.0)  # changed by hand
     clock.advance(119)
-    assert rt.get_output("sel") == 20
+    assert rt.get_output("ho") == 20
     clock.advance(2)
-    assert rt.get_output("sel") == 25  # pause: keep the manual value
+    assert rt.get_output("ho") == 25  # pause: keep the manual value
     rt.set_input("auto", 22.0)  # automatic value changes → pause ends
-    assert rt.get_output("sel") == 22
+    assert rt.get_output("ho") == 22
     rt.set_input("act", 22.0)
     rt.set_input("act", 30.0)
     clock.advance(121)
-    assert rt.get_output("sel") == 30
+    assert rt.get_output("ho") == 30
     clock.advance(2 * 3600)
-    assert rt.get_output("sel") == 22  # at most 2 h
+    assert rt.get_output("ho") == 22  # at most 2 h
 
 
 def follow(rt: Runtime, clock: FakeClock, until: float, lag: float = 1.0) -> None:

@@ -722,3 +722,157 @@ class SetpointLearn(Block):
                         for s in v
                         if isinstance(s, list) and len(s) == 2 and _int(s[0], -1) >= 0
                     ]
+
+
+@register("HAND_OVERRIDE", "control", "HND")
+class HandOverride(Block):
+    """Manual override: a value changed by hand at the device pauses the automatic for a while."""
+
+    handles_invalid = True
+    retain = True
+    inputs = {"AUTO": R, "ACT": R, "EN": B, "FREEZE": B, "RST": B}
+    input_defaults = {"EN": True, "FREEZE": False, "RST": False}
+    outputs = {"OUT": R, "HAND": B, "REMAIN": R}
+    params: ClassVar[dict[str, Any]] = {
+        "tol": 0.3,
+        "t_stable_s": 900.0,
+        "t_pause_s": 14400.0,
+        "end_on_auto_change": True,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "tol": {"min": 0, "desc": "deviation |ACT - AUTO| above this counts"},
+        "t_stable_s": {"unit": "s", "min": 0, "desc": "deviation must stay this long"},
+        "t_pause_s": {"unit": "s", "min": 1, "desc": "length of the pause"},
+        "REMAIN": {"unit": "min"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # retained: the pause
+        self.paused = False
+        self.t_start = 0.0
+        self.manual = 0.0
+        self.auto0 = 0.0
+        # not retained
+        self._cand: float | None = None  # since when the deviation stands
+        self._quiet_until: float | None = None  # ignore deviations until matched or this time
+        self._freeze: bool | None = None
+        self._ref: float | None = None  # ACT at the rising edge of FREEZE
+        self._rst: bool | None = None
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        p = {**cls.params, **params}
+        errors = []
+        for key in ("tol", "t_stable_s", "t_pause_s"):
+            v = _num(p.get(key))
+            if v is None or v < 0:
+                errors.append(f"{key} must be a number >= 0")
+        if (_num(p.get("t_pause_s")) or 0.0) <= 0:
+            errors.append("t_pause_s must be > 0")
+        return errors
+
+    def get_state(self) -> Any:
+        if not self.paused:
+            return {"paused": False}
+        return {
+            "paused": True,
+            "t_start": self.t_start,
+            "manual": self.manual,
+            "auto0": self.auto0,
+        }
+
+    def set_state(self, state: Any) -> None:
+        if not isinstance(state, dict):
+            return
+        vals = [_num(state.get(k)) for k in ("t_start", "manual", "auto0")]
+        if state.get("paused") is True and None not in vals:
+            self.paused = True
+            self.t_start, self.manual, self.auto0 = (float(v) for v in vals if v is not None)
+
+    def _f(self, key: str) -> float:
+        v = _num(self.p.get(key))
+        return v if v is not None and v >= 0 else float(type(self).params[key])
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        now = wall(self.clock)
+        tol, t_stable, t_pause = self._f("tol"), self._f("t_stable_s"), self._f("t_pause_s")
+        auto, act = _num(inp.get("AUTO")), _num(inp.get("ACT"))
+        en = inp.get("EN") is not False and inp.get("EN") is not None
+        freeze = en and inp.get("FREEZE") is True
+        rst = inp.get("RST") is True
+        rst_edge = rst and self._rst is False
+        self._rst = rst
+        freeze_start = freeze and not self._freeze
+        freeze_end = self._freeze is True and not freeze
+        self._freeze = freeze
+        if freeze_start:
+            self._ref = act  # remembered: the plan's own setback is no manual change
+        wakes: list[float] = []
+
+        def end() -> None:
+            self.paused = False
+            self._cand = None
+            # the device has not been written yet: ignore the deviation until ACT matched AUTO
+            # once or t_stable_s passed
+            self._quiet_until = now + t_stable
+
+        if not en:
+            self.paused = False
+            self._cand = self._quiet_until = None
+        elif self.paused:
+            left = t_pause - (now - self.t_start)
+            if rst_edge or left <= 0:
+                end()
+            elif (
+                self.p.get("end_on_auto_change") is not False
+                and auto is not None
+                and abs(auto - self.auto0) > tol
+            ):
+                end()
+            elif not freeze and act is not None:
+                self.manual = act  # follows later manual changes
+        elif rst_edge:
+            self._cand = None
+        if en and freeze_end:
+            self._cand = None
+            self._quiet_until = now + t_stable  # the device may still hold the setback
+        if freeze_start:
+            self._cand = None
+
+        if en and not self.paused:
+            seen = self._ref if freeze else act
+            if freeze or seen is None:
+                pass  # no new pause during FREEZE; no ACT: keep the state
+            elif auto is None:
+                self._cand = None
+            else:
+                dev = abs(seen - auto) > tol
+                if self._quiet_until is not None:
+                    if not dev or now >= self._quiet_until:
+                        self._quiet_until = None
+                    else:
+                        wakes.append(self._quiet_until - now)
+                        self._cand = None
+                if self._quiet_until is None:
+                    if not dev:
+                        self._cand = None
+                    else:
+                        if self._cand is None:
+                            self._cand = now
+                        if now - self._cand >= t_stable:
+                            self.paused, self.t_start = True, now
+                            self.manual, self.auto0 = seen, auto
+                            self._cand = None
+                        else:
+                            wakes.append(self._cand + t_stable - now)
+        if en and self.paused:
+            left = t_pause - (now - self.t_start)
+            wakes.append(min(left, 60.0))
+            out: float | None = self.manual
+            remain = round(max(left, 0.0) / 60.0, 1)
+        else:
+            out, remain = auto, 0.0
+        if wakes:
+            self.schedule(max(min(wakes), 0.01))
+        return {"OUT": out, "HAND": self.paused, "REMAIN": remain}

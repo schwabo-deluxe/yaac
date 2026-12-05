@@ -62,7 +62,7 @@ The first three screenshots show the editor in edit mode with the input constant
 
 ![Window detection template](docs/template-window-detection.png)
 
-**Manual change → pause automation** – if the thermostat setpoint differs from the automatic one by more than 0.3 K for 15 minutes, the manual value is kept for 4 hours (`TON`, `R_TRIG`, `RS`, `SEL`); a reset input ends the pause early.
+**Manual change → pause automation** – if the thermostat setpoint differs from the automatic one by more than 0.3 K for 15 minutes, the manual value is kept for 4 hours (one `HAND_OVERRIDE` block); a reset input, a changed automatic value or `EN` false end the pause early, `FREEZE` (e.g. window open) keeps a window setback from counting as a manual change.
 
 ![Manual override template](docs/template-manual-override.png)
 

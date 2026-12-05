@@ -1447,6 +1447,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "deadband_k": "Totband um SP in K (0 = keins): nur der Fehler darüber zählt, der Ausgang bleibt stetig",
         },
     },
+    "HAND_OVERRIDE": {
+        "title": "Handeingriff",
+        "text": "Pausiert die Automatik, solange ein Wert von Hand am Gerät verstellt wurde. AUTO ist der Automatikwert, ACT der vom Gerät zurückgelesene Wert. Eine Abweichung |ACT - AUTO| über `tol`, die `t_stable_s` lang bleibt (länger als der Mindestabstand des Schreibers, eigenes Schreiben zählt also nie), ist ein Handeingriff: für `t_pause_s` hält OUT den Handwert (ACT bei der Erkennung, folgt späteren Handänderungen von ACT) und HAND ist true, REMAIN zählt die Restminuten. Die Pause endet vorzeitig bei steigender Flanke von RST, wenn EN false wird, und (mit `end_on_auto_change`) wenn AUTO sich um mehr als `tol` gegenüber seinem Wert zu Beginn der Pause ändert. Nach dem Ende wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt. Solange FREEZE true ist (z. B. Fenster offen), vergleicht die Erkennung das bei der steigenden Flanke gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert; eine vom Plan geschriebene Fensterabsenkung gilt so nicht als Handeingriff; danach gilt dieselbe Schonzeit. Mit EN false gibt es keine Erkennung und OUT = AUTO. AUTO ungültig gibt OUT ungültig, außer in der Pause; ACT ungültig setzt die Erkennung aus und behält den Zustand. Die Pause übersteht einen Neustart.",
+        "ports": {
+            "AUTO": "Automatikwert",
+            "ACT": "Vom Gerät zurückgelesener Wert (dieselbe Entität wie der Ausgang, ggf. Attribut)",
+            "EN": "false = keine Erkennung, laufende Pause endet, OUT = AUTO",
+            "FREEZE": "true = das bei der steigenden Flanke gemerkte ACT vergleichen, keine neue Pause (z. B. Fenster offen)",
+            "RST": "Steigende Flanke beendet die Pause",
+            "OUT": "AUTO, in der Pause der Handwert",
+            "HAND": "Pause aktiv (Handeingriff erkannt)",
+            "REMAIN": "Restminuten der Pause (0 = keine)",
+            "tol": "Abweichung |ACT - AUTO| darüber gilt als Handeingriff",
+            "t_stable_s": "So lange (s) muss die Abweichung bleiben; mehr als der Mindestabstand des Schreibers",
+            "t_pause_s": "Länge der Pause (s)",
+            "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert",
+        },
+    },
     "SETPOINT_LEARN": {
         "title": "Sollwert lernen",
         "text": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der "
