@@ -230,12 +230,12 @@ describe("branches (Abzweigungen)", () => {
       ...ys.map((y, i) => ({ a: { x: i >= 7 ? 160 : 140, y }, b: { x: 420, y: 60 + 20 * i }, net: `n${i}`, x: manual[i] })),
     ];
     const cols = (m?: Record<number, number>) => routeNets(mk(m)).routes.slice(1).map((pts) => pts[1].x);
-    const stair = [180, 200, 220, 240, 260, 280, 300, 320, 340, 360];
+    const stair = [160, 180, 200, 220, 240, 260, 280, 300, 320, 340]; // starts next to the sources
     expect(cols()).toEqual(stair);
     // the third bus dragged within its room: the ones before it stay, the ones after it stay or step aside
     expect(cols({ 2: 210 })).toEqual(stair.map((x, i) => (i === 2 ? 210 : x)));
-    expect(cols({ 2: 230 })).toEqual(stair.map((x, i) => (i === 2 ? 230 : x)));
-    expect(cols({ 2: 260 })).toEqual([180, 200, 260, 280, 300, 320, 340, 360, 380, 400]);
+    expect(cols({ 2: 230 })).toEqual([160, 180, 230, 240, 260, 280, 300, 320, 340, 360]);
+    expect(cols({ 2: 260 })).toEqual([160, 180, 260, 280, 300, 320, 340, 360, 380, 400]);
     // dragged beyond the room of the buses after it: they keep their columns
     expect(cols({ 2: 340 }).slice(3)).toEqual(stair.slice(3));
   });

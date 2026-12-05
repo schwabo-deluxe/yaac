@@ -437,9 +437,10 @@ describe("wire lanes", () => {
       { a: { x: 0, y: 50 }, b: { x: 200, y: 150 }, net: "b" },
       { a: { x: 0, y: 0 }, b: { x: 200, y: 120 }, net: "a" },
     ]).routes;
-    expect(r[0][1].x).toBe(100);
-    expect(r[1][1].x).toBe(80); // left of net a on the raster: no crossing at all
-    expect(r[2][1].x).toBe(100);
+    // the buses bundle next to the source, one raster apart (not in the middle of the gap)
+    expect(r[0][1].x).toBe(40);
+    expect(r[1][1].x).toBe(20); // left of net a on the raster: no crossing at all
+    expect(r[2][1].x).toBe(40);
   });
 
   const overlaps = (routes: { x: number; y: number }[][], nets: string[]) =>

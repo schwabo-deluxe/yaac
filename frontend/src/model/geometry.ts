@@ -408,6 +408,8 @@ const OFF_RASTER_HIT = 80;
 const CROSS_HIT = 40;
 /** A backward wire leaving its output on a vertical of its own although the net already has one. */
 const OWN_TRUNK = 10;
+/** A backward wire landing on the column right in front of its input: the column one raster further left is preferred at equal crossings (room for the next wire, user hand routing). */
+const NEAR_LANDING = 1;
 /** A bus on a column backward wires will come in on (see ``landing``), in units of ``pick``: a crossing and a half. */
 const LANDING_HIT = 1500;
 const LANDING_MAX = 4;
@@ -521,7 +523,7 @@ function busPrefs(wires: RouteIn[], nets: Map<string, number[]>, stub: number, o
     const wall = Math.max(lo, ...walls);
     if (hi - wall >= (order.length + 1) * RASTER) lo = wall;
     const [first, last] = [Math.ceil(lo / RASTER) * RASTER, Math.floor(hi / RASTER) * RASTER];
-    const start = Math.max(first, Math.floor(((lo + hi) / 2 - ((order.length - 1) * RASTER) / 2) / RASTER) * RASTER);
+    const start = first;
     // the buses between two manual ones (or the gap's edges) move aside only as far as there is room;
     // without room for their order they stay where they are
     const anchors = [{ k: -1, x: first - RASTER }];
@@ -910,7 +912,7 @@ export function routeNets(
     const pts = wirePoints(a, b, stub);
     // automatic lanes stay on the raster, so neighbouring wires keep at least one raster step apart
     const x1 = Math.ceil(pts[1].x / RASTER) * RASTER;
-    const x2 = Math.floor(pts[3].x / RASTER) * RASTER;
+    const x2near = Math.floor(pts[3].x / RASTER) * RASTER;
     const mid = Math.round(pts[2].y / RASTER) * RASTER;
     // the verticals the net already has at its output (its bus, an earlier backward wire)
     const trunks = new Set<number>();
@@ -921,7 +923,7 @@ export function routeNets(
     // manual verticals: source side stays right of the output, target side left of the input
     // automatic ones move a little outwards when another net already runs there
     const x1s = xa !== undefined ? [Math.max(xa, a.x + stub / 2)] : [...new Set([...shifts.map((k) => x1 + k * RASTER), ...trunks])];
-    const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2 - k * RASTER);
+    const x2s = xb !== undefined ? [Math.min(xb, b.x - stub / 2)] : shifts.map((k) => x2near - k * RASTER);
     const ys =
       manualY !== undefined
         ? [manualY]
@@ -973,7 +975,7 @@ export function routeNets(
             const [p1, p2, p3, p4] = [{ x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }];
             const n = cuts(a, p1) + cuts(p1, p2) + laneCuts(y, x1, x2) + cuts(p3, p4) + cuts(p4, b);
             if (cost === best.cost && CROSS_HIT * n >= best.rank) continue;
-            const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0);
+            const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0) + (x2 === x2near ? NEAR_LANDING : 0);
             if (cost < best.cost || rank < best.rank) best = { cost, rank, n, x1, x2, y };
             if (cost === 0 && rank === 0) return true;
           }

@@ -86,6 +86,42 @@ describe("routing learned from a hand-wired sheet (two blinds, backward wires fr
   });
 });
 
+describe("hand-routing rules (synthetic)", () => {
+  const wire = (net: string, a: XY, b: XY): RouteIn => ({ net, a, b });
+
+  it("bundles the buses of several nets next to their sources, one raster apart", () => {
+    const { routes } = routeNets([
+      wire("a.OUT", { x: 0, y: 0 }, { x: 400, y: 100 }),
+      wire("b.OUT", { x: 0, y: 40 }, { x: 400, y: 140 }),
+      wire("c.OUT", { x: 0, y: 80 }, { x: 400, y: 180 }),
+    ]);
+    const xs = routes.map((r) => r[1].x).sort((p, q) => p - q);
+    expect(xs[1] - xs[0]).toBe(RASTER);
+    expect(xs[2] - xs[1]).toBe(RASTER);
+    expect(xs[0]).toBeLessThanOrEqual(2 * RASTER);
+  });
+
+  it("lets the wires of one net share one trunk (taps branch off it)", () => {
+    const { routes } = routeNets([
+      wire("a.OUT", { x: 0, y: 0 }, { x: 400, y: 60 }),
+      wire("a.OUT", { x: 0, y: 0 }, { x: 400, y: 120 }),
+      wire("a.OUT", { x: 0, y: 0 }, { x: 400, y: 180 }),
+    ]);
+    expect(new Set(routes.map((r) => r[1].x)).size).toBe(1);
+  });
+
+  it("prefers the landing column two rasters before the input for a lone backward wire", () => {
+    const { routes } = routeNets([wire("s.OUT", { x: 400, y: 300 }, { x: 200, y: 100 })]);
+    const r = routes[0];
+    expect(r[r.length - 3].x).toBe(200 - 2 * RASTER);
+  });
+
+  it("keeps backward wires of two nets into one block nested without crossing each other", () => {
+    const { routes } = routeNets([wire("s.OUT", { x: 400, y: 300 }, { x: 200, y: 100 }), wire("t.OUT", { x: 400, y: 340 }, { x: 200, y: 140 })]);
+    expect(cross(routes[0], routes[1])).toBe(false);
+  });
+});
+
 describe("backward wires", () => {
   const wire = (net: string, a: XY, b: XY): RouteIn => ({ net, a, b });
 
