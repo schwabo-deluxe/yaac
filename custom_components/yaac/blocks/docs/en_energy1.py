@@ -34,7 +34,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Hold times",
-                "text": "- A state is kept at least `hold_min` (states 1 and 2) or `boost_hold_min` (states 3 and 4) to protect the compressor; a change waits until this time has passed.\n- 3 ↔ 4 changes at once; the hold time keeps running.\n- A short BOOST pulse still gives `boost_hold_min` of boost.\n- EN false and LIMIT end boost / force at once, without `boost_hold_min`.",
+                "text": "- A state is kept at least `hold_min` (states 1 and 2) or `boost_hold_min` (states 3 and 4) to protect the compressor; a change waits until this time has passed.\n- 3 ↔ 4 changes at once; the hold time keeps running.\n- A short BOOST pulse still gives `boost_hold_min` of boost.\n- EN false, LIMIT and the vetoes against boost / force end boost / force at once, without `boost_hold_min`.",
             },
             {
                 "title": "Lock",
@@ -42,7 +42,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Safety vetoes",
-                "text": "Hard vetoes end a lock at once and override any plan; an own lock cannot start while one applies. Boost and force are not affected by them. The room and tank vetoes end 0.3 K / 2 K above their minimum.",
+                "text": "Hard vetoes end a lock at once and override any plan; an own lock cannot start while one applies. Boost and force are not affected by the room and tank minimum; stale or invalid data also ends them (see Boost / force vetoes). The room and tank vetoes end 0.3 K / 2 K above their minimum.",
                 "table": {
                     "head": ["WHY code", "Condition"],
                     "rows": [
@@ -79,7 +79,19 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "§14a dimming (LIMIT)",
-                "text": "LIMIT ends boost / force at once (no `boost_hold_min`) and never makes a lock: the control box dims normal operation itself.",
+                "text": "LIMIT ends boost / force at once (no `boost_hold_min`) and never makes a lock: the control box dims normal operation itself. An invalid wired LIMIT counts as active with `invalid_inputs` safe (WHY `limit_invalid`).",
+            },
+            {
+                "title": "Vetos against boost / force",
+                "text": "Some vetoes also end boost / force at once (like LIMIT, without `boost_hold_min`) and refuse them while they apply; a lock request still follows the lock rules.\n\n- `veto_stale` and `veto_data`: stale or invalid data (see Safety vetoes).\n- `veto_room_max`: T_ROOM is at or above `room_max_c` (default 26 °C); it ends 0.3 K below. Not checked while COOL is true, because a hot room is no reason against cooling boost.\n- `veto_dhw_max`: T_DHW is at or above `dhw_max_c` (default 65 °C); it ends 2 K below.\n- `room_max_c` / `dhw_max_c` 0 = off; an unwired or unknown temperature is not checked.\n\nThe reasons are listed in WHY while BOOST or FORCE is requested.",
+            },
+            {
+                "title": "Boost / force budgets",
+                "text": "- `boost_max_min` (default 240 min): boost and force together last at most this long in a row (state 3 / 4).\n- `force_max_min` (default 60 min): force alone lasts at most this long in a row.\n- 0 = no limit.\n- When a budget is used up the state ends at once: force falls back to boost (WHY `force_max`), boost to normal (WHY `boost_max`).\n- The state stays refused until the request has ended once: BOOST and FORCE both false for `boost_max_min`, FORCE false for `force_max_min`.",
+            },
+            {
+                "title": "Downtime and restart",
+                "text": 'The wall time of the last run is retained. After a stop of the plan or of Home Assistant (a gap of more than 5 s beyond the normal step) the lock, boost and pause times are accounted with the real elapsed time: a restart 5 h into a 30 min lock finds the lock over and the pause running.\n\nThe relays are not touched by a stopped plan. Device-side measures cover that case, see the energy planner documentation (`docs/energy-planner.md`, "Device-side measures for the SG Ready relays"): on both relay channels of the Shelly set the power-on default `initial_state` to off and `auto_off` with a time at most `lock_max_min` (lock) or `boost_max_min` (boost / force); contacts normally open. The template `sg_ready_relays` ("SG Ready relays (fail-safe)") wires the block with two OUT_BOOL relays with `fallback` false and lists these settings in its note.',
             },
             {
                 "title": "Heat-pump capabilities",
@@ -119,11 +131,33 @@ DOCS: dict[str, dict[str, Any]] = {
                     "rows": [
                         ["ext_lock", "A utility lock is reported on EXT_LOCK (state 1)."],
                         ["off", "EN is false."],
+                        ["en_invalid", "EN is wired and invalid (`invalid_inputs` safe): state 2."],
                         ["limit", "LIMIT is active."],
+                        [
+                            "limit_invalid",
+                            "LIMIT is wired and invalid: counts as active (`invalid_inputs` safe).",
+                        ],
+                        [
+                            "ext_lock_invalid",
+                            "EXT_LOCK is wired and invalid: boost / force end (`invalid_inputs` safe); no own lock follows.",
+                        ],
                         ["veto_room", "Room veto (see Safety vetoes)."],
                         ["veto_dhw", "Tank veto."],
                         ["veto_stale", "Frozen sensor."],
-                        ["veto_data", "DATA_OK is false."],
+                        [
+                            "veto_data",
+                            "DATA_OK is false or wired and invalid (`invalid_inputs` safe). Also ends boost / force.",
+                        ],
+                        ["veto_room_max", "T_ROOM at or above `room_max_c`: boost / force end."],
+                        ["veto_dhw_max", "T_DHW at or above `dhw_max_c`: boost / force end."],
+                        [
+                            "boost_max",
+                            "`boost_max_min` used up: refused until the request has ended.",
+                        ],
+                        [
+                            "force_max",
+                            "`force_max_min` used up: force gives boost until FORCE has ended.",
+                        ],
                         [
                             "min_run",
                             "A lock may not start yet (minimum run time of the compressor).",
@@ -217,8 +251,13 @@ DOCS: dict[str, dict[str, Any]] = {
             "DATA_OK": "Wire IN_REAL.VALID (with `stale_min`) or THERMAL_PLAN.VALID.",
             "RUN": "Compressor feedback; it enables the minimum run / off time checks.",
             "ROOM_OFS": "Wire to HP_SIM.ROOM_OFS, or publish it (REF_OUT_REAL) and add it to the room setpoints.",
+            "boost_max_min": "Boost + force in a row; used up = back to normal (WHY boost_max), refused until BOOST and FORCE have both ended once. 0 = no limit.",
+            "force_max_min": "Force alone in a row; used up = boost (WHY force_max), refused until FORCE has ended once. 0 = no limit.",
+            "room_max_c": "Upper veto with 0.3 K hysteresis (veto_room_max); not checked while COOL is true or T_ROOM is unwired. 0 = off.",
+            "dhw_max_c": "Upper veto with 2 K hysteresis (veto_dhw_max); not checked while T_DHW is unwired. 0 = off.",
+            "invalid_inputs": "safe: invalid LIMIT = dimming, invalid EXT_LOCK ends boost / force, invalid EN = off, invalid DATA_OK = veto_data. ignore: as if not limited, not locked, enabled, data ok.",
         },
-        "invalid": "An invalid or unwired T_ROOM / T_DHW (−273) is not checked. An invalid EN or DATA_OK counts as true; an invalid LOCK, BOOST, FORCE, COOL, EXT_LOCK or LIMIT counts as false; an invalid RUN is not checked.",
+        "invalid": "An invalid or unwired T_ROOM / T_DHW (−273) is not checked. An invalid LOCK, BOOST, FORCE or COOL counts as false (not requested); an invalid RUN is not checked. A wired but invalid LIMIT, EXT_LOCK, EN or DATA_OK is handled by the setting `invalid_inputs`:\n\n- `safe` (default): LIMIT counts as §14a dimming (WHY `limit_invalid`), EXT_LOCK as a possible utility lock (boost / force end, WHY `ext_lock_invalid`), EN as off (state 2, WHY `en_invalid`) and DATA_OK as not ok (WHY `veto_data`). An own lock is never derived from LIMIT or EXT_LOCK: the real lock is hardwired.\n- `ignore`: not limited, not locked, enabled, data ok (the earlier behaviour).\n\nAn unwired LIMIT, EXT_LOCK, EN or DATA_OK keeps its constant (not limited, not locked, enabled, data ok); a wired input that has no value yet at the start counts as invalid.",
         "start": "The state machine (state, time in the state, running lock, lock time of today, pause, external-lock flag) is retained: after a restart the hold times, the lock budget and the pause continue. The compressor times (RUN) and the temperature ages are not retained; an unknown RUN history counts as long ago.",
         "see": ["THERMAL_PLAN", "HP_SIM", "ROOM_RAISE"],
     },
@@ -421,8 +460,13 @@ DOCS: dict[str, dict[str, Any]] = {
                         ["mode_hold", "The old mode is kept for `mode_hold_min`."],
                         ["hold_in", "HOLD_IN is true."],
                         ["limit", "LIMIT leaves less than 100 W for charging: hold."],
+                        [
+                            "limit_invalid",
+                            "Like limit, but the wired LIMIT is invalid (`invalid_inputs` safe).",
+                        ],
                         ["no_data", "SOC missing or fewer than two prices: MODE 0, VALID false."],
                         ["off", "EN is false: MODE 0."],
+                        ["en_invalid", "The wired EN is invalid (`invalid_inputs` safe): MODE 0."],
                     ],
                 },
             },
@@ -478,7 +522,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "SPOT_SERIES": "With zero feed-in at negative prices the feed-in earns nothing in stages where the market price is below 0; missing = no effect.",
             "GRID": "§14a minimum power as a floor of LIMIT_W, feed-in limit and zero feed-in at negative spot prices; unwired = none.",
         },
-        "invalid": "A missing SOC (also unwired, −1) or fewer than two prices gives MODE 0 and VALID false (no_data). An unwired PV selects the rule heuristic. LIMIT_W below 100 W holds instead of grid charging.",
+        "invalid": "A missing SOC (also unwired, −1) or fewer than two prices gives MODE 0 and VALID false (no_data). An unwired PV selects the rule heuristic. LIMIT_W below 100 W holds instead of grid charging. With `invalid_inputs` safe (default) an invalid LIMIT counts as active (P_SET capped at LIMIT_W; WHY limit_invalid when it holds) and an invalid EN as off (MODE 0, WHY en_invalid); with `ignore` LIMIT counts as not active and EN as on. An unwired LIMIT or EN keeps its constant (not limited, enabled); a wired input that has no value yet at the start counts as invalid.",
         "start": "The mode, the time in the mode and the target SoC are retained, so `mode_hold_min` continues after a restart. The plan is computed again.",
         "see": ["BAT_SIM", "THERMAL_PLAN"],
     },
@@ -591,7 +635,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "T": "Unwired = 0 °C (no limit from YAAC); an invalid T switches the drive off.",
             "LIMIT": "At most max(BUDGET, LIMIT_W); a stage above it is reduced at once, also with FORCE.",
         },
-        "invalid": "An invalid BUDGET counts as 0 W and REST is invalid. A wired but invalid DEMAND switches the drive off. An invalid T or T_MAX switches off (temperature limit active). An invalid EN counts as true; an invalid FORCE or LIMIT as false; an invalid P_ACT as not measured.",
+        "invalid": "An invalid BUDGET counts as 0 W and REST is invalid. A wired but invalid DEMAND switches the drive off. An invalid T or T_MAX switches off (temperature limit active). An invalid FORCE counts as false and an invalid P_ACT as not measured. With `invalid_inputs` safe (default) an invalid LIMIT counts as active (a stage above max(BUDGET, LIMIT_W) is reduced at once) and an invalid EN as off (switches off at once); with `ignore` LIMIT counts as not active and EN as on. An unwired LIMIT or EN keeps its constant (not limited, enabled); a wired input that has no value yet at the start counts as invalid.",
         "start": "The outputs, the running times of the outputs (minimum on / off times) and the switch-ons of the last hour are retained: after a restart the drive keeps its stage and the minimum times continue.",
         "see": ["SG_READY"],
     },

@@ -34,7 +34,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Haltezeiten",
-                "text": "- Ein Zustand bleibt mindestens `hold_min` (Zustände 1 und 2) bzw. `boost_hold_min` (Zustände 3 und 4) zum Schutz des Verdichters; ein Wechsel wartet, bis diese Zeit vergangen ist.\n- 3 ↔ 4 wechselt sofort; die Haltezeit läuft weiter.\n- Ein kurzer BOOST-Impuls ergibt trotzdem `boost_hold_min` Anhebung.\n- EN false und LIMIT beenden Anhebung / Zwang sofort, ohne `boost_hold_min`.",
+                "text": "- Ein Zustand bleibt mindestens `hold_min` (Zustände 1 und 2) bzw. `boost_hold_min` (Zustände 3 und 4) zum Schutz des Verdichters; ein Wechsel wartet, bis diese Zeit vergangen ist.\n- 3 ↔ 4 wechselt sofort; die Haltezeit läuft weiter.\n- Ein kurzer BOOST-Impuls ergibt trotzdem `boost_hold_min` Anhebung.\n- EN false, LIMIT und die Vetos gegen Anhebung / Zwang beenden Anhebung / Zwang sofort, ohne `boost_hold_min`.",
             },
             {
                 "title": "Sperre",
@@ -42,7 +42,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Sicherheits-Vetos",
-                "text": "Harte Vetos beenden eine Sperre sofort und gehen jedem Plan vor; solange eines gilt, kann keine eigene Sperre beginnen. Anhebung und Zwang bleiben davon unberührt. Das Raum- und das Speicher-Veto enden 0,3 K / 2 K über ihrem Minimum.",
+                "text": "Harte Vetos beenden eine Sperre sofort und gehen jedem Plan vor; solange eines gilt, kann keine eigene Sperre beginnen. Anhebung und Zwang bleiben vom Raum- und Speicher-Minimum unberührt; veraltete oder ungültige Daten beenden sie ebenfalls (siehe Vetos gegen Anhebung / Zwang). Das Raum- und das Speicher-Veto enden 0,3 K / 2 K über ihrem Minimum.",
                 "table": {
                     "head": ["WHY-Code", "Bedingung"],
                     "rows": [
@@ -79,7 +79,19 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "§14a-Dimmen (LIMIT)",
-                "text": "LIMIT beendet Anhebung / Zwang sofort (ohne `boost_hold_min`) und sperrt nie: den Normalbetrieb dimmt die Steuerbox selbst.",
+                "text": "LIMIT beendet Anhebung / Zwang sofort (ohne `boost_hold_min`) und sperrt nie: den Normalbetrieb dimmt die Steuerbox selbst. Ein ungültiges verbundenes LIMIT zählt mit `invalid_inputs` safe als aktiv (WHY `limit_invalid`).",
+            },
+            {
+                "title": "Vetos gegen Anhebung / Zwang",
+                "text": "Einige Vetos beenden auch Anhebung / Zwang sofort (wie LIMIT, ohne `boost_hold_min`) und verweigern sie, solange sie gelten; eine Sperr-Anforderung folgt weiter den Sperrregeln.\n\n- `veto_stale` und `veto_data`: veraltete oder ungültige Daten (siehe Sicherheits-Vetos).\n- `veto_room_max`: T_ROOM liegt bei oder über `room_max_c` (Vorgabe 26 °C); es endet 0,3 K darunter. Nicht geprüft, solange COOL true ist, weil ein heißer Raum kein Grund gegen eine Kühl-Anhebung ist.\n- `veto_dhw_max`: T_DHW liegt bei oder über `dhw_max_c` (Vorgabe 65 °C); es endet 2 K darunter.\n- `room_max_c` / `dhw_max_c` 0 = aus; eine nicht verdrahtete oder unbekannte Temperatur wird nicht geprüft.\n\nDie Gründe stehen in WHY, solange BOOST oder FORCE angefordert ist.",
+            },
+            {
+                "title": "Budgets für Anhebung / Zwang",
+                "text": "- `boost_max_min` (Vorgabe 240 min): Anhebung und Zwang zusammen dauern höchstens so lange am Stück (Zustand 3 / 4).\n- `force_max_min` (Vorgabe 60 min): Zwang allein dauert höchstens so lange am Stück.\n- 0 = keine Grenze.\n- Ist ein Budget aufgebraucht, endet der Zustand sofort: Zwang fällt auf Anhebung zurück (WHY `force_max`), Anhebung auf Normal (WHY `boost_max`).\n- Der Zustand bleibt verweigert, bis die Anforderung einmal beendet war: BOOST und FORCE beide false bei `boost_max_min`, FORCE false bei `force_max_min`.",
+            },
+            {
+                "title": "Stillstand und Neustart",
+                "text": 'Die Wanduhrzeit des letzten Laufs wird gespeichert. Nach einem Stopp des Plans oder von Home Assistant (eine Lücke von mehr als 5 s über den normalen Schritt hinaus) werden Sperr-, Anhebungs- und Pausenzeiten mit der echten vergangenen Zeit gerechnet: Ein Neustart 5 h nach Beginn einer 30-min-Sperre findet die Sperre beendet und die Pause laufend.\n\nEin gestoppter Plan fasst die Relais nicht an. Maßnahmen im Gerät decken diesen Fall ab, siehe die Energieplaner-Dokumentation (`docs/energy-planner.md`, "Device-side measures for the SG Ready relays"): an beiden Relaiskanälen des Shelly den Zustand beim Einschalten `initial_state` auf aus und `auto_off` mit einer Zeit von höchstens `lock_max_min` (Sperre) bzw. `boost_max_min` (Anhebung / Zwang) setzen; Kontakte als Schließer (normally open). Die Vorlage `sg_ready_relays` ("SG-Ready-Relais (ausfallsicher)") verdrahtet den Baustein mit zwei OUT_BOOL-Relais mit `fallback` false und listet diese Einstellungen in ihrer Notiz.',
             },
             {
                 "title": "Fähigkeiten der Wärmepumpe",
@@ -122,11 +134,42 @@ DOCS: dict[str, dict[str, Any]] = {
                             "Eine Sperre des Netzbetreibers wird an EXT_LOCK gemeldet (Zustand 1).",
                         ],
                         ["off", "EN ist false."],
+                        [
+                            "en_invalid",
+                            "EN ist verdrahtet und ungültig (`invalid_inputs` safe): Zustand 2.",
+                        ],
                         ["limit", "LIMIT ist aktiv."],
+                        [
+                            "limit_invalid",
+                            "LIMIT ist verdrahtet und ungültig: zählt als aktiv (`invalid_inputs` safe).",
+                        ],
+                        [
+                            "ext_lock_invalid",
+                            "EXT_LOCK ist verdrahtet und ungültig: Anhebung / Zwang enden (`invalid_inputs` safe); keine eigene Sperre folgt.",
+                        ],
                         ["veto_room", "Raum-Veto (siehe Sicherheits-Vetos)."],
                         ["veto_dhw", "Speicher-Veto."],
                         ["veto_stale", "Eingefrorener Sensor."],
-                        ["veto_data", "DATA_OK ist false."],
+                        [
+                            "veto_data",
+                            "DATA_OK ist false oder verdrahtet und ungültig (`invalid_inputs` safe). Beendet auch Anhebung / Zwang.",
+                        ],
+                        [
+                            "veto_room_max",
+                            "T_ROOM bei oder über `room_max_c`: Anhebung / Zwang enden.",
+                        ],
+                        [
+                            "veto_dhw_max",
+                            "T_DHW bei oder über `dhw_max_c`: Anhebung / Zwang enden.",
+                        ],
+                        [
+                            "boost_max",
+                            "`boost_max_min` aufgebraucht: verweigert, bis die Anforderung beendet war.",
+                        ],
+                        [
+                            "force_max",
+                            "`force_max_min` aufgebraucht: Zwang ergibt Anhebung, bis FORCE beendet war.",
+                        ],
                         [
                             "min_run",
                             "Eine Sperre darf noch nicht beginnen (Mindestlaufzeit des Verdichters).",
@@ -223,8 +266,13 @@ DOCS: dict[str, dict[str, Any]] = {
             "DATA_OK": "IN_REAL.VALID (mit `stale_min`) oder THERMAL_PLAN.VALID verdrahten.",
             "RUN": "Rückmeldung des Verdichters; sie schaltet die Prüfung der Mindestlauf- und Mindeststillstandszeit ein.",
             "ROOM_OFS": "An HP_SIM.ROOM_OFS verdrahten, oder veröffentlichen (REF_OUT_REAL) und auf die Raum-Sollwerte addieren.",
+            "boost_max_min": "Anhebung + Zwang am Stück; aufgebraucht = zurück auf Normal (WHY boost_max), verweigert, bis BOOST und FORCE einmal beide beendet waren. 0 = keine Grenze.",
+            "force_max_min": "Zwang allein am Stück; aufgebraucht = Anhebung (WHY force_max), verweigert, bis FORCE einmal beendet war. 0 = keine Grenze.",
+            "room_max_c": "Oberes Veto mit 0,3 K Hysterese (veto_room_max); nicht geprüft, solange COOL true ist oder T_ROOM nicht verdrahtet ist. 0 = aus.",
+            "dhw_max_c": "Oberes Veto mit 2 K Hysterese (veto_dhw_max); nicht geprüft, solange T_DHW nicht verdrahtet ist. 0 = aus.",
+            "invalid_inputs": "safe: ungültiges LIMIT = Dimmen, ungültiges EXT_LOCK beendet Anhebung / Zwang, ungültiges EN = aus, ungültiges DATA_OK = veto_data. ignore: wie nicht begrenzt, nicht gesperrt, freigegeben, Daten in Ordnung.",
         },
-        "invalid": "Ein ungültiges oder nicht verdrahtetes T_ROOM / T_DHW (−273) wird nicht geprüft. Ein ungültiges EN oder DATA_OK zählt als true; ein ungültiges LOCK, BOOST, FORCE, COOL, EXT_LOCK oder LIMIT zählt als false; ein ungültiges RUN wird nicht geprüft.",
+        "invalid": "Ein ungültiges oder nicht verdrahtetes T_ROOM / T_DHW (−273) wird nicht geprüft. Ein ungültiges LOCK, BOOST, FORCE oder COOL zählt als false (nicht angefordert); ein ungültiges RUN wird nicht geprüft. Ein verbundenes, aber ungültiges LIMIT, EXT_LOCK, EN oder DATA_OK behandelt die Einstellung `invalid_inputs`:\n\n- `safe` (Vorgabe): LIMIT zählt als §14a-Dimmen (WHY `limit_invalid`), EXT_LOCK als mögliche EVU-Sperre (Anhebung / Zwang enden, WHY `ext_lock_invalid`), EN als aus (Zustand 2, WHY `en_invalid`) und DATA_OK als nicht in Ordnung (WHY `veto_data`). Eine eigene Sperre folgt nie aus LIMIT oder EXT_LOCK: die echte Sperre ist fest verdrahtet.\n- `ignore`: nicht begrenzt, nicht gesperrt, freigegeben, Daten in Ordnung (das frühere Verhalten).\n\nEin unverbundenes LIMIT, EXT_LOCK, EN oder DATA_OK behält seine Konstante (nicht begrenzt, nicht gesperrt, freigegeben, Daten in Ordnung); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.",
         "start": "Der Zustandsautomat (Zustand, Zeit im Zustand, laufende Sperre, Sperrzeit von heute, Pause, Merker der externen Sperre) wird gespeichert: nach einem Neustart laufen Haltezeiten, Sperrbudget und Pause weiter. Die Verdichterzeiten (RUN) und das Alter der Temperaturen werden nicht gespeichert; eine unbekannte RUN-Vorgeschichte zählt als lange her.",
         "see": ["THERMAL_PLAN", "HP_SIM", "ROOM_RAISE"],
     },
@@ -431,8 +479,16 @@ DOCS: dict[str, dict[str, Any]] = {
                         ["mode_hold", "Der alte Modus bleibt für `mode_hold_min`."],
                         ["hold_in", "HOLD_IN ist true."],
                         ["limit", "LIMIT lässt weniger als 100 W zum Laden: halten."],
+                        [
+                            "limit_invalid",
+                            "Wie limit, aber das verbundene LIMIT ist ungültig (`invalid_inputs` safe).",
+                        ],
                         ["no_data", "SOC fehlt oder weniger als zwei Preise: MODE 0, VALID false."],
                         ["off", "EN ist false: MODE 0."],
+                        [
+                            "en_invalid",
+                            "Das verbundene EN ist ungültig (`invalid_inputs` safe): MODE 0.",
+                        ],
                     ],
                 },
             },
@@ -488,7 +544,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "SPOT_SERIES": "Bei Nulleinspeisung bei negativen Preisen bringt die Einspeisung in Stufen mit Börsenpreis unter 0 nichts; fehlt sie, ohne Wirkung.",
             "GRID": "§14a-Mindestleistung als Untergrenze von LIMIT_W, Einspeisegrenze und Nulleinspeisung bei negativem Börsenpreis; unverbunden = keine.",
         },
-        "invalid": "Ein fehlender SOC (auch unverbunden, −1) oder weniger als zwei Preise ergibt MODE 0 und VALID false (no_data). Ein unverbundenes PV wählt die Regel-Heuristik. Ein LIMIT_W unter 100 W hält statt Netzladen.",
+        "invalid": "Ein fehlender SOC (auch unverbunden, −1) oder weniger als zwei Preise ergibt MODE 0 und VALID false (no_data). Ein unverbundenes PV wählt die Regel-Heuristik. Ein LIMIT_W unter 100 W hält statt Netzladen. Mit `invalid_inputs` safe (Vorgabe) zählt ein ungültiges LIMIT als aktiv (P_SET auf LIMIT_W begrenzt; WHY limit_invalid, wenn es hält) und ein ungültiges EN als aus (MODE 0, WHY en_invalid); mit `ignore` zählt LIMIT als nicht aktiv und EN als ein. Ein unverbundenes LIMIT oder EN behält seine Konstante (nicht begrenzt, freigegeben); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.",
         "start": "Der Modus, die Zeit im Modus und der Ziel-Ladestand werden gespeichert, sodass `mode_hold_min` nach einem Neustart weiterläuft. Der Plan wird neu berechnet.",
         "see": ["BAT_SIM", "THERMAL_PLAN"],
     },
@@ -601,7 +657,7 @@ DOCS: dict[str, dict[str, Any]] = {
             "T": "Unverbunden = 0 °C (keine Grenze durch YAAC); ein ungültiges T schaltet den Antrieb aus.",
             "LIMIT": "Höchstens max(BUDGET, LIMIT_W); eine Stufe darüber wird sofort reduziert, auch mit FORCE.",
         },
-        "invalid": "Ein ungültiges BUDGET zählt als 0 W und REST ist ungültig. Ein verbundenes, aber ungültiges DEMAND schaltet den Antrieb aus. Ein ungültiges T oder T_MAX schaltet aus (Temperaturgrenze aktiv). Ein ungültiges EN zählt als true; ein ungültiges FORCE oder LIMIT als false; ein ungültiges P_ACT als nicht gemessen.",
+        "invalid": "Ein ungültiges BUDGET zählt als 0 W und REST ist ungültig. Ein verbundenes, aber ungültiges DEMAND schaltet den Antrieb aus. Ein ungültiges T oder T_MAX schaltet aus (Temperaturgrenze aktiv). Ein ungültiges FORCE zählt als false und ein ungültiges P_ACT als nicht gemessen. Mit `invalid_inputs` safe (Vorgabe) zählt ein ungültiges LIMIT als aktiv (eine Stufe über max(BUDGET, LIMIT_W) wird sofort reduziert) und ein ungültiges EN als aus (schaltet sofort ab); mit `ignore` zählt LIMIT als nicht aktiv und EN als ein. Ein unverbundenes LIMIT oder EN behält seine Konstante (nicht begrenzt, freigegeben); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.",
         "start": "Die Ausgänge, die Laufzeiten der Ausgänge (Mindest-Ein-/Ausschaltzeiten) und die Einschaltungen der letzten Stunde werden gespeichert: nach einem Neustart behält der Antrieb seine Stufe und die Mindestzeiten laufen weiter.",
         "see": ["SG_READY"],
     },

@@ -102,7 +102,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "LIMIT_W": "Default 4200 W = 4.2 kW per device. With an energy management system (EMS) the guaranteed power is the pooled sum formula 4.2 kW + (n - 1) x simultaneity factor x 4.2 kW (n = number of devices), not 4.2 kW per device.",
         },
-        "invalid": "GRID invalid, or unchanged for `stale_s` seconds (0 = not checked, a frozen meter value is detected this way): VALID is false, SURPLUS, RAW and BUDGET are invalid, EXPORT and IMPORT false, and the averaging window is cleared. The loads of the chain then shed after their off delays. BAT, ALREADY, RESERVE and IMPORT_MAX count as 0 when invalid, LIMIT as false and LIMIT_W as 4200 W.",
+        "invalid": "GRID invalid, or unchanged for `stale_s` seconds (0 = not checked, a frozen meter value is detected this way): VALID is false, SURPLUS, RAW and BUDGET are invalid, EXPORT and IMPORT false, and the averaging window is cleared. The loads of the chain then shed after their off delays. BAT, ALREADY, RESERVE and IMPORT_MAX count as 0 when invalid and LIMIT_W as 4200 W. A wired LIMIT that is invalid counts as active with the setting `invalid_inputs` safe (default): the import part of BUDGET is capped at LIMIT_W; with `ignore` it counts as not active. An unwired LIMIT keeps its constant (not limited); a wired input that has no value yet at the start counts as invalid.",
         "start": "After a start the averaging window is empty (see Smoothing). The block is not retained: nothing has to be restored, the first meter value is enough.",
         "see": ["LOAD_SWITCH", "EV_CHARGER"],
     },
@@ -221,7 +221,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "REST": "BUDGET - P_ON. While the load waits to switch on (on delay, minimum off time) BUDGET - P: it reserves its power so lower loads do not take it. May be negative; invalid when BUDGET is invalid.",
         },
-        "invalid": 'An invalid BUDGET counts as 0 W: a load that is on sheds after its delays and REST is invalid; a missing value never switches a load on. P counts as 0 W when invalid. An invalid P_ACT means "not measured", EN counts as true, FORCE and LIMIT as false and LIMIT_W as 4200 W.',
+        "invalid": 'An invalid BUDGET counts as 0 W: a load that is on sheds after its delays and REST is invalid; a missing value never switches a load on. P counts as 0 W when invalid. An invalid P_ACT means "not measured", FORCE counts as false and LIMIT_W as 4200 W. With `invalid_inputs` safe (default) an invalid LIMIT counts as active (the load is capped at max(BUDGET, LIMIT_W)) and an invalid EN as off (the load switches off at once); with `ignore` LIMIT counts as not active and EN as on. An unwired LIMIT or EN keeps its constant (not limited, enabled); a wired input that has no value yet at the start counts as invalid.',
         "start": "The state (on/off, running delays, time in the state) is retained. After a first start the minimum times count as met, so the load may switch on as soon as the on delay has passed.",
         "see": ["POWER_BALANCE", "EV_CHARGER"],
     },
@@ -354,6 +354,14 @@ DOCS: dict[str, dict[str, Any]] = {
                                     "limit",
                                     "§14a: charging is capped by LIMIT, or paused because the minimum power is above the cap.",
                                 ],
+                                [
+                                    "limit_invalid",
+                                    "Like limit, but the wired LIMIT is invalid (`invalid_inputs` safe).",
+                                ],
+                                [
+                                    "en_invalid",
+                                    "The wired EN is invalid (`invalid_inputs` safe): charging stopped.",
+                                ],
                             ],
                         },
                     }
@@ -439,7 +447,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "STATE": "off, no_car, wait_surplus, charging, phase_switch, full, limit (see the table STATE).",
         },
-        "invalid": 'An invalid BUDGET counts as 0 W and REST is invalid. An invalid MODE counts as 0 (off), CONNECTED and EN as true, PLAN and LIMIT as false, LIMIT_W as 4200 W, SOC_MAX as 100 %. An invalid or negative P_ACT means "not measured"; an invalid SOC is ignored.',
+        "invalid": 'An invalid BUDGET counts as 0 W and REST is invalid. An invalid MODE counts as 0 (off), CONNECTED as true, PLAN as false, LIMIT_W as 4200 W, SOC_MAX as 100 %. An invalid or negative P_ACT means "not measured"; an invalid SOC is ignored. With `invalid_inputs` safe (default) an invalid LIMIT counts as active (charging capped at max(BUDGET, LIMIT_W), STATE limit_invalid) and an invalid EN as off (charging stops, STATE en_invalid; with MODE 0 or an invalid MODE STATE stays off); with `ignore` LIMIT counts as not active and EN as on. An unwired LIMIT or EN keeps its constant (not limited, enabled); a wired input that has no value yet at the start counts as invalid.',
         "start": "The state is retained: on/off, phases, current, learnt phases, running delays and the energy E of the session. After a first start the minimum times count as met.",
         "see": ["LOAD_SWITCH", "POWER_BALANCE", "EV_PLAN"],
     },

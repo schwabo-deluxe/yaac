@@ -107,7 +107,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "LIMIT_W": "Standard 4200 W = 4,2 kW je Gerät. Mit Energiemanagementsystem (EMS) ist die garantierte Leistung die Summenformel 4,2 kW + (n - 1) x Gleichzeitigkeitsfaktor x 4,2 kW (n = Anzahl der Geräte), nicht 4,2 kW je Gerät.",
         },
-        "invalid": "GRID ungültig oder `stale_s` Sekunden unverändert (0 = nicht geprüft; so wird ein eingefrorener Zählerwert erkannt): VALID ist falsch, SURPLUS, RAW und BUDGET sind ungültig, EXPORT und IMPORT falsch, und das Mittelungsfenster wird geleert. Die Verbraucher der Kette schalten dann nach ihren Ausschaltverzögerungen ab. BAT, ALREADY, RESERVE und IMPORT_MAX zählen bei ungültigem Wert als 0, LIMIT als falsch und LIMIT_W als 4200 W.",
+        "invalid": "GRID ungültig oder `stale_s` Sekunden unverändert (0 = nicht geprüft; so wird ein eingefrorener Zählerwert erkannt): VALID ist falsch, SURPLUS, RAW und BUDGET sind ungültig, EXPORT und IMPORT falsch, und das Mittelungsfenster wird geleert. Die Verbraucher der Kette schalten dann nach ihren Ausschaltverzögerungen ab. BAT, ALREADY, RESERVE und IMPORT_MAX zählen bei ungültigem Wert als 0 und LIMIT_W als 4200 W. Ein verbundenes, aber ungültiges LIMIT zählt mit der Einstellung `invalid_inputs` safe (Vorgabe) als aktiv: Der Bezugsanteil von BUDGET wird auf LIMIT_W begrenzt; mit `ignore` zählt es als nicht aktiv. Ein unverbundenes LIMIT behält seine Konstante (nicht begrenzt); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.",
         "start": "Nach einem Start ist das Mittelungsfenster leer (siehe Glättung). Der Baustein ist nicht remanent: Es muss nichts wiederhergestellt werden, der erste Zählerwert genügt.",
         "see": ["LOAD_SWITCH", "EV_CHARGER"],
     },
@@ -230,7 +230,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "REST": "BUDGET - P_ON. Während der Verbraucher auf das Einschalten wartet (Einschaltverzögerung, Mindestauszeit) BUDGET - P: Er reserviert seine Leistung, niedrigere nehmen sie nicht. Kann negativ sein; ungültig, wenn BUDGET ungültig ist.",
         },
-        "invalid": 'Ein ungültiges BUDGET zählt als 0 W: Ein eingeschalteter Verbraucher schaltet nach seinen Verzögerungen ab, und REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Ein ungültiges P zählt als 0 W. Ein ungültiges P_ACT heißt "nicht gemessen", EN zählt als wahr, FORCE und LIMIT als falsch und LIMIT_W als 4200 W.',
+        "invalid": 'Ein ungültiges BUDGET zählt als 0 W: Ein eingeschalteter Verbraucher schaltet nach seinen Verzögerungen ab, und REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Ein ungültiges P zählt als 0 W. Ein ungültiges P_ACT heißt "nicht gemessen", FORCE zählt als falsch und LIMIT_W als 4200 W. Mit `invalid_inputs` safe (Vorgabe) zählt ein ungültiges LIMIT als aktiv (der Verbraucher wird auf max(BUDGET, LIMIT_W) begrenzt) und ein ungültiges EN als aus (der Verbraucher schaltet sofort ab); mit `ignore` zählt LIMIT als nicht aktiv und EN als ein. Ein unverbundenes LIMIT oder EN behält seine Konstante (nicht begrenzt, freigegeben); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.',
         "start": "Der Zustand (ein/aus, laufende Verzögerungen, Zeit im Zustand) bleibt erhalten. Nach einem ersten Start gelten die Mindestzeiten als erfüllt, der Verbraucher darf also schalten, sobald die Einschaltverzögerung abgelaufen ist.",
         "see": ["POWER_BALANCE", "EV_CHARGER"],
     },
@@ -363,6 +363,14 @@ DOCS: dict[str, dict[str, Any]] = {
                                     "limit",
                                     "§14a: Das Laden ist durch LIMIT begrenzt oder pausiert, weil die Mindestleistung über der Grenze liegt.",
                                 ],
+                                [
+                                    "limit_invalid",
+                                    "Wie limit, aber das verbundene LIMIT ist ungültig (`invalid_inputs` safe).",
+                                ],
+                                [
+                                    "en_invalid",
+                                    "Das verbundene EN ist ungültig (`invalid_inputs` safe): Laden gestoppt.",
+                                ],
                             ],
                         },
                     }
@@ -456,7 +464,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "STATE": "off, no_car, wait_surplus, charging, phase_switch, full, limit (siehe Tabelle STATE).",
         },
-        "invalid": 'Ein ungültiges BUDGET zählt als 0 W, und REST ist ungültig. Ein ungültiges MODE zählt als 0 (aus), CONNECTED und EN als wahr, PLAN und LIMIT als falsch, LIMIT_W als 4200 W, SOC_MAX als 100 %. Ein ungültiges oder negatives P_ACT heißt "nicht gemessen"; ein ungültiges SOC wird ignoriert.',
+        "invalid": 'Ein ungültiges BUDGET zählt als 0 W, und REST ist ungültig. Ein ungültiges MODE zählt als 0 (aus), CONNECTED als wahr, PLAN als falsch, LIMIT_W als 4200 W, SOC_MAX als 100 %. Ein ungültiges oder negatives P_ACT heißt "nicht gemessen"; ein ungültiges SOC wird ignoriert. Mit `invalid_inputs` safe (Vorgabe) zählt ein ungültiges LIMIT als aktiv (Laden auf max(BUDGET, LIMIT_W) begrenzt, STATE limit_invalid) und ein ungültiges EN als aus (Laden stoppt, STATE en_invalid; bei MODE 0 oder ungültigem MODE bleibt STATE off); mit `ignore` zählt LIMIT als nicht aktiv und EN als ein. Ein unverbundenes LIMIT oder EN behält seine Konstante (nicht begrenzt, freigegeben); ein verbundener Eingang, der beim Start noch keinen Wert hat, zählt als ungültig.',
         "start": "Der Zustand bleibt erhalten: ein/aus, Phasen, Strom, gelernte Phasen, laufende Verzögerungen und die Energie E des Ladevorgangs. Nach einem ersten Start gelten die Mindestzeiten als erfüllt.",
         "see": ["LOAD_SWITCH", "POWER_BALANCE", "EV_PLAN"],
     },
