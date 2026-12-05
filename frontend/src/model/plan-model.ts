@@ -222,6 +222,20 @@ export function sameWire(a: WireData, b: WireData): boolean {
   return a.from[0] === b.from[0] && a.from[1] === b.from[1] && a.to[0] === b.to[0] && a.to[1] === b.to[1];
 }
 
+/** Commands that are one undo step (the Batch of wiring.ts, which cannot be imported here). */
+class Steps implements Command {
+  constructor(
+    readonly cmds: Command[],
+    readonly label: string,
+  ) {}
+  do(m: PlanModel): void {
+    for (const c of this.cmds) c.do(m);
+  }
+  undo(m: PlanModel): void {
+    for (const c of [...this.cmds].reverse()) c.undo(m);
+  }
+}
+
 // -- history ----------------------------------------------------------------
 
 export class History {
@@ -247,9 +261,17 @@ export class History {
     this.markSaved();
   }
 
+  /** Called after every command: a follow-up change that joins the same undo step (e.g. jump marks for cross-sheet wires). */
+  fixup?: (m: PlanModel) => Command | null;
+
   run(cmd: Command): void {
     const before = this.store ? structuredClone(this.model.plan) : null;
     cmd.do(this.model);
+    const fix = this.fixup?.(this.model);
+    if (fix) {
+      fix.do(this.model);
+      cmd = new Steps([cmd, fix], cmd.label);
+    }
     if (before)
       this.steps.set(cmd, { label: cmd.label, d: planDiff(before, this.model.plan), h: planHash(this.model.plan), t: Date.now() });
     this.done.push(cmd);

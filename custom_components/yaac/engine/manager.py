@@ -850,6 +850,28 @@ class Manager:
                 out.append(f"{spec.id}.{port}: manual value on{when}{ends}")
         return out
 
+    def _sheet_warnings(self, plan: Plan) -> list[str]:
+        """A wire between blocks on different sheets: the editor does not draw it (invisible
+        wire); a jump mark pair shows it. The editor converts such wires on every change."""
+        state = self.plans.get(plan.id)
+        authored = state.plan if state is not None and state.plan is not None else plan
+        if len(authored.sheets) < 2:
+            return []
+        ids = {s["id"] for s in authored.sheets}
+        first = authored.sheets[0]["id"]
+        sheet = {b.id: (b.sheet if b.sheet in ids else first) for b in authored.blocks}
+        names = {s["id"]: s.get("name") or s["id"] for s in authored.sheets}
+        out: list[str] = []
+        for w in authored.wires:
+            a, b = sheet.get(w.src), sheet.get(w.dst)
+            if a is not None and b is not None and a != b:
+                out.append(
+                    f"{w.dst}.{w.dst_port}: wire from {w.src}.{w.src_port} crosses sheets "
+                    f"({names[a]!r} -> {names[b]!r}) and is not drawn; "
+                    "use a jump mark pair (JUMP_OUT / JUMP_IN)"
+                )
+        return out
+
     def _fail(self, state: PlanState, err: Exception) -> None:
         """Stop a failing plan; the last working version runs instead until an edit runs."""
         was_fallback = state.status == "fallback"
@@ -1914,6 +1936,7 @@ class Manager:
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")
         warnings += self._writer_warnings(plan)
         warnings += self._hand_warnings(plan)
+        warnings += self._sheet_warnings(plan)
         refs = self.refs()
         ref_outs = {r["name"] for r in refs if r["dir"] == "out"}
         #: plans that publish a name but do not run (disabled, stopped, failed)
