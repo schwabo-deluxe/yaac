@@ -204,6 +204,45 @@ def test_fbh_wall_thermostat() -> None:
     assert rt.get_output("lim") == 19.0
 
 
+def test_fbh_wall_thermostat_heartbeat_stops_without_valid_pid() -> None:
+    """Room temperature lost: duty held, heartbeat stops (Shelly fallback); valid again: resumes."""
+    beats: list[Any] = []
+    duties: list[Any] = []
+
+    def on_out(bid: str, v: Any) -> None:
+        if v is not None:  # None = nothing new
+            (beats if bid == "hb" else duties if bid == "duty" else []).append(v)
+
+    clock = FakeClock(0.0)
+    rt = Runtime(as_plan(SNIPPETS["builtin_fbh_wall_thermostat"]), clock, on_out)
+    rt.start()
+    rt.set_input("ofs", 0.0)
+    rt.set_input("win", False)
+    rt.set_input("temp", 20.5)
+    rt.set_input("act", 21.0)
+    clock.advance(61)
+    clock.advance(300)
+    assert len(beats) >= 4 and duties  # normal operation: heartbeat every minute
+    last_duty = rt.get_output("pid")
+    for name in ("temp", "act"):
+        rt.set_input(name, None)
+    clock.advance(10)
+    n_beats, n_duties = len(beats), len(duties)
+    clock.advance(6 * 3600)
+    assert len(beats) == n_beats  # no heartbeat while the PID is invalid
+    assert len(duties) == n_duties  # duty held, nothing written
+    assert last_duty > 0 and duties[-1] == pytest.approx(last_duty, abs=1)  # duty held
+    rt.set_input("temp", 20.5)
+    rt.set_input("act", 21.0)
+    clock.advance(300)
+    assert len(beats) > n_beats + 3  # heartbeat resumes
+    # temperature alone lost (thermostat setpoint still known): also no heartbeat
+    n_beats = len(beats)
+    rt.set_input("temp", None)
+    clock.advance(1800)
+    assert len(beats) <= n_beats + 1
+
+
 def test_fbh_wall_thermostat_restart_keeps_base() -> None:
     """The base is retained: after a restart the offset is not added twice."""
     rt, clock = _wall_start()

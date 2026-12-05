@@ -6,12 +6,12 @@
       "name": "Fußbodenheizung: Wandthermostat + Shelly (PID → Tastgrad)",
       "desc": "Basis-Sollwert vom Wandthermostat plus YAAC-Versätze (Zeitplan, Abwesenheit, Fenster); ein PID schreibt den Tastgrad in einen Shelly mit dem FBH-Skript, ein Heartbeat hält ihn im Normalbetrieb. Der wirksame Sollwert wird ins Thermostat gespiegelt, dessen Relais als Rückfall am Shelly-Eingang hängt; eine Änderung an der Wand wird die neue Basis",
       "comments": {
-        "note": "Funktion: Fußbodenheizungsraum mit Zigbee-Wandthermostat (z. B. Sonoff TP-WGZBA) und einem Shelly 1PM Gen4 mit dem YAAC-FBH-Skript (PWM im Gerät, Tastgrad von YAAC). Das Relais des Thermostats liegt als Hardware-Rückfall am Shelly-Eingang SW1. Basis-Sollwert = was am Wandthermostat eingestellt wird; wirksamer Sollwert = Basis + Versätze (ofs: Zeitplan/Abwesenheit in K, win: Fenster offen → −5 K), begrenzt auf 5–30 °C. Der PID regelt die Raumtemperatur auf den wirksamen Sollwert und schreibt den Tastgrad 0–100 % in den Shelly; CLOCK schreibt jede Minute den Heartbeat (10 min kein Schlag → der Shelly folgt dem Thermostat-Relais). Spiegel: der wirksame Sollwert wird ins Thermostat geschrieben, damit dessen eigener Sollwert (für seine Hysterese, wenn Home Assistant fehlt) aktuell ist. Handänderung: der Sollwert des Thermostats (act) liegt 2 min lang mehr als 0,3 K neben dem geschriebenen Wert (länger als die Schreibverzögerung, eigene Schreibvorgänge zählen nie) → er wird die neue Basis und die aktuellen Versätze pausieren, bis sich ein Versatz ändert (kein Kampf mit dem Nutzer). Beim allerersten Start wird der Sollwert des Thermostats als Basis übernommen (init).\nVerdrahten: act = climate.* des Thermostats, Attribut temperature; temp = Raumtemperatur (dasselbe climate.*, Attribut current_temperature); ofs = Versatz in K (input_number.*, Zeitplan, REF_IN_REAL …; 0 = keiner); win = Fenster offen (binary_sensor.*); out = dasselbe climate.*; duty = number.*_fbh_duty_1 des Shelly; hb = number.*_fbh_heartbeat. Thermostate mit 0,5-K-Schritten: Versätze in 0,5-K-Schritten wählen.",
+        "note": "Funktion: Fußbodenheizungsraum mit Zigbee-Wandthermostat (z. B. Sonoff TP-WGZBA) und einem Shelly 1PM Gen4 mit dem YAAC-FBH-Skript (PWM im Gerät, Tastgrad von YAAC). Das Relais des Thermostats liegt als Hardware-Rückfall am Shelly-Eingang SW1. Basis-Sollwert = was am Wandthermostat eingestellt wird; wirksamer Sollwert = Basis + Versätze (ofs: Zeitplan/Abwesenheit in K, win: Fenster offen → −5 K), begrenzt auf 5–30 °C. Der PID regelt die Raumtemperatur auf den wirksamen Sollwert und schreibt den Tastgrad 0–100 % in den Shelly; CLOCK schreibt jede Minute den Heartbeat, aber nur solange der PID-Ausgang gültig ist (10 min kein Schlag, z. B. Raumtemperatur verloren → der Shelly folgt dem Thermostat-Relais, sonst seinem gelernten Tastgrad). Spiegel: der wirksame Sollwert wird ins Thermostat geschrieben, damit dessen eigener Sollwert (für seine Hysterese, wenn Home Assistant fehlt) aktuell ist. Handänderung: der Sollwert des Thermostats (act) liegt 2 min lang mehr als 0,3 K neben dem geschriebenen Wert (länger als die Schreibverzögerung, eigene Schreibvorgänge zählen nie) → er wird die neue Basis und die aktuellen Versätze pausieren, bis sich ein Versatz ändert (kein Kampf mit dem Nutzer). Beim allerersten Start wird der Sollwert des Thermostats als Basis übernommen (init).\nVerdrahten: act = climate.* des Thermostats, Attribut temperature; temp = Raumtemperatur (dasselbe climate.*, Attribut current_temperature); ofs = Versatz in K (input_number.*, Zeitplan, REF_IN_REAL …; 0 = keiner); win = Fenster offen (binary_sensor.*); out = dasselbe climate.*; duty = number.*_fbh_duty_1 des Shelly; hb = number.*_fbh_heartbeat. Thermostate mit 0,5-K-Schritten: Versätze in 0,5-K-Schritten wählen.",
         "act": "Sollwert des Thermostats (climate.*, Attribut temperature)",
         "ofs": "Versatz in K: Zeitplan, Abwesenheit (input_number.*)",
         "win": "Fenster offen (binary_sensor.*)",
         "temp": "Raumtemperatur (climate.*, Attribut current_temperature)",
-        "clk": "HOUR ändert sich jede Minute = Heartbeat",
+        "clk": "HOUR ändert sich jede Minute = Heartbeat (nur bei gültigem PID)",
         "dev": "Sollwert Thermostat − geschriebener Sollwert",
         "valid": "Sollwert des Thermostats gültig",
         "tinit": "1 min gültig",
@@ -30,7 +30,9 @@
         "out": "Sollwert des Thermostats (climate.*): geschrieben, wenn sich ein Versatz ändert",
         "pid": "Tastgrad 0–90 % (FBH: KP 30 %/K, TI 2 h); der Shelly quantisiert den Tastgrad selbst, daher bleibt TRACK unverdrahtet",
         "duty": "Shelly-Tastgrad (number.*_fbh_duty_1)",
-        "hb": "Shelly-Heartbeat (number.*_fbh_heartbeat)"
+        "hb": "Shelly-Heartbeat (number.*_fbh_heartbeat); bleibt aus, solange der PID ungültig ist",
+        "gk": "PID × 0: ungültig, solange der PID ungültig ist",
+        "hbg": "Heartbeat nur, solange der PID-Ausgang gültig ist"
       }
     }
   },
@@ -43,7 +45,7 @@
       "params": {
         "width": 800
       },
-      "comment": "How it works: floor heating room with a Zigbee wall thermostat (e.g. Sonoff TP-WGZBA) and a Shelly 1PM Gen4 running the YAAC floor heating script (PWM on the device, duty from YAAC). The thermostat's relay is wired to the Shelly input SW1 as hardware fallback. Base setpoint = what the user sets on the wall thermostat; effective setpoint = base + offsets (ofs: schedule/absence in K, win: window open → −5 K), limited to 5–30 °C. The PID controls the room temperature to the effective setpoint and writes the duty 0–100 % to the Shelly; CLOCK writes the heartbeat every minute (no beat for 10 min → the Shelly follows the thermostat relay). Mirror: the effective setpoint is written to the thermostat, so its own setpoint (used for its hysteresis when Home Assistant is gone) is current. Manual change: the thermostat's setpoint (act) stays more than 0.3 K away from what YAAC wrote for 2 min (longer than the write delay, so own writes never count) → it becomes the new base and the current offsets are paused until an offset changes (no fight with the user). At the first start the thermostat's setpoint is taken as the base (init).\nWire: act = the thermostat's climate.*, attribute temperature; temp = room temperature (the same climate.*, attribute current_temperature); ofs = offset in K (input_number.*, a schedule, REF_IN_REAL …; 0 = none); win = window open (binary_sensor.*); out = the same climate.*; duty = number.*_fbh_duty_1 of the Shelly; hb = number.*_fbh_heartbeat. Thermostats with 0.5 K steps: keep offsets in 0.5 K steps."
+      "comment": "How it works: floor heating room with a Zigbee wall thermostat (e.g. Sonoff TP-WGZBA) and a Shelly 1PM Gen4 running the YAAC floor heating script (PWM on the device, duty from YAAC). The thermostat's relay is wired to the Shelly input SW1 as hardware fallback. Base setpoint = what the user sets on the wall thermostat; effective setpoint = base + offsets (ofs: schedule/absence in K, win: window open → −5 K), limited to 5–30 °C. The PID controls the room temperature to the effective setpoint and writes the duty 0–100 % to the Shelly; CLOCK writes the heartbeat every minute, but only while the PID output is valid (no beat for 10 min, e.g. room temperature lost → the Shelly follows the thermostat relay, else its learned duty). Mirror: the effective setpoint is written to the thermostat, so its own setpoint (used for its hysteresis when Home Assistant is gone) is current. Manual change: the thermostat's setpoint (act) stays more than 0.3 K away from what YAAC wrote for 2 min (longer than the write delay, so own writes never count) → it becomes the new base and the current offsets are paused until an offset changes (no fight with the user). At the first start the thermostat's setpoint is taken as the base (init).\nWire: act = the thermostat's climate.*, attribute temperature; temp = room temperature (the same climate.*, attribute current_temperature); ofs = offset in K (input_number.*, a schedule, REF_IN_REAL …; 0 = none); win = window open (binary_sensor.*); out = the same climate.*; duty = number.*_fbh_duty_1 of the Shelly; hb = number.*_fbh_heartbeat. Thermostats with 0.5 K steps: keep offsets in 0.5 K steps."
     },
     {
       "id": "act",
@@ -95,7 +97,7 @@
       "params": {
         "step_s": 60
       },
-      "comment": "HOUR changes every minute = heartbeat"
+      "comment": "HOUR changes every minute = heartbeat (only while the PID is valid)"
     },
     {
       "id": "dev",
@@ -325,14 +327,32 @@
       "comment": "Shelly duty (number.*_fbh_duty_1)"
     },
     {
+      "id": "gk",
+      "type": "MUL",
+      "x": 3360,
+      "y": 880,
+      "params": {
+        "IN2": 0
+      },
+      "comment": "pid x 0: invalid while the PID is invalid"
+    },
+    {
+      "id": "hbg",
+      "type": "ADD",
+      "x": 3600,
+      "y": 760,
+      "params": {},
+      "comment": "Heartbeat only while the PID output is valid"
+    },
+    {
       "id": "hb",
       "type": "OUT_REAL",
-      "x": 240,
+      "x": 3840,
       "y": 760,
       "params": {
         "entity_id": ""
       },
-      "comment": "Shelly heartbeat (number.*_fbh_heartbeat)"
+      "comment": "Shelly heartbeat (number.*_fbh_heartbeat); stops while the PID is invalid"
     }
   ],
   "wires": [
@@ -699,8 +719,38 @@
     },
     {
       "from": [
+        "pid",
+        "OUT"
+      ],
+      "to": [
+        "gk",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
         "clk",
         "HOUR"
+      ],
+      "to": [
+        "hbg",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "gk",
+        "OUT"
+      ],
+      "to": [
+        "hbg",
+        "IN2"
+      ]
+    },
+    {
+      "from": [
+        "hbg",
+        "OUT"
       ],
       "to": [
         "hb",
