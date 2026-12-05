@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import validate
+from custom_components.yaac.engine.runtime import Runtime
 
 from .helpers import Rig, plan
 
@@ -78,7 +80,11 @@ def test_short_deviation_is_ignored() -> None:
 def test_out_follows_manual_changes_in_the_pause() -> None:
     r = rig()
     hand(r)
+    r.clock.advance(300)  # outside the echo window of our own write
     r.set(act=24.0)
+    r.clock.advance(800)
+    assert o(r) == 23.0 and o(r, "HAND") is True  # not yet: has to stay for t_stable_s
+    r.clock.advance(101)
     assert o(r) == 24.0 and o(r, "HAND") is True
 
 
@@ -105,6 +111,7 @@ def test_ends_on_auto_change() -> None:
     r.set(auto=21.2)  # within the tolerance: pause goes on
     assert o(r, "HAND") is True and o(r) == 23.0
     r.set(auto=20.0)
+    r.clock.advance(6)  # AUTO has to stand for a few seconds
     assert o(r, "HAND") is False and o(r) == 20.0
 
 
@@ -209,6 +216,7 @@ def test_no_redetection_after_auto_change_until_written() -> None:
     r = rig()
     hand(r)
     r.set(auto=20.0)  # pause ends, the device still shows 23
+    r.clock.advance(6)
     r.clock.advance(800)
     assert o(r, "HAND") is False and o(r) == 20.0
     r.set(act=20.0)
@@ -294,3 +302,189 @@ def test_check_params() -> None:
     assert cls.check_params({"t_pause_s": 0})
     assert cls.check_params({"tol": -1})
     assert cls.check_params({"t_stable_s": "x"})
+
+
+# --- review I4 -------------------------------------------------------------------------------
+
+
+def loop_rig(
+    params: dict[str, Any] | None = None,
+    state: Any = None,
+    t0: float = 1_800_000_000.0,
+) -> tuple[Runtime, FakeClock]:
+    """auto, act -> ho -> ADD(+ofs) -> device; the device confirms OUT + ofs on ACT after 5 s."""
+    p = plan(
+        [
+            ("auto", "IN_REAL"),
+            ("act", "IN_REAL"),
+            ("frz", "IN_BOOL"),
+            ("ofs", "IN_REAL"),
+            ("ho", "HAND_OVERRIDE", params or {}),
+            ("add", "ADD", {}),
+            ("out", "OUT_REAL", {}),
+        ],
+        [
+            "auto.OUT>ho.AUTO",
+            "act.OUT>ho.ACT",
+            "frz.OUT>ho.FREEZE",
+            "ho.OUT>add.IN1",
+            "ofs.OUT>add.IN2",
+            "add.OUT>out.IN",
+        ],
+    )
+    assert validate(p) == []
+    clock = FakeClock(t0)
+    box: dict[str, Runtime] = {}
+
+    def on_out(_bid: str, v: Any) -> None:
+        if v is not None:
+            clock.call_later(5.0, lambda v=v: box["rt"].set_input("act", v))
+
+    rt = Runtime(p, clock, on_out)
+    box["rt"] = rt
+    if state:
+        rt.restore(state)
+    rt.start()
+    rt.set_input("frz", False)
+    rt.set_input("ofs", 0.0)
+    return rt, clock
+
+
+def test_offset_downstream_does_not_run_away() -> None:
+    """Probe: +1 K applied after the block in a pause made OUT 22 -> 238."""
+    rt, clock = loop_rig()
+    rt.set_input("auto", 21.0)
+    rt.set_input("act", 21.0)
+    clock.advance(60)
+    rt.set_input("act", 22.0)
+    clock.advance(1000)
+    assert rt.get_output("ho", "HAND") is True and rt.get_output("ho") == 22.0
+    rt.set_input("ofs", 1.0)  # a raise behind the block
+    for _ in range(40):
+        clock.advance(600)
+    assert rt.get_output("ho", "HAND") is True
+    assert rt.get_output("ho") <= 23.0  # at most the one step it could not tell from a hand
+    assert rt.get_output("act") <= 24.0
+
+
+def test_hand_change_behind_an_offset_is_still_followed() -> None:
+    rt, clock = loop_rig()
+    rt.set_input("ofs", 1.0)
+    rt.set_input("auto", 21.0)
+    rt.set_input("act", 21.0)
+    clock.advance(60)
+    rt.set_input("act", 23.0)
+    clock.advance(1000)  # pause with manual 23, the device echoes 24
+    clock.advance(300)
+    assert rt.get_output("act") == 24.0
+    rt.set_input("act", 20.0)  # the user takes it down (outside the echo window)
+    clock.advance(1000)
+    assert rt.get_output("ho") == 19.0  # ACT minus the learned offset, the device echoes 20
+    clock.advance(3000)
+    assert rt.get_output("ho") == 19.0 and rt.get_output("act") == 20.0
+
+
+def test_t_stable_zero_is_rejected_and_clamped() -> None:
+    from custom_components.yaac.blocks import get_block_class
+
+    cls = get_block_class("HAND_OVERRIDE")
+    assert cls.check_params({"t_stable_s": 0})
+    assert cls.check_params({"t_stable_s": 0.5})
+    assert cls.check_params({"t_stable_s": 1}) == []
+    # a stored plan with 0: acts as 1 s, the pause ends with AUTO and does not come back at once
+    r = rig({"t_stable_s": 1})
+    r.rt.blocks["ho"].p["t_stable_s"] = 0  # cannot be saved any more; the block still guards
+    r.set(act=23.0)
+    r.clock.advance(2)
+    assert o(r, "HAND") is True
+    r.set(auto=19.0)
+    r.clock.advance(6)
+    assert o(r, "HAND") is False and o(r) == 19.0
+
+
+def restored(paused_state: Any) -> Rig:
+    r = rig()
+    r.clock.advance(1000)
+    r.rt.blocks["ho"].set_state(paused_state)
+    return r
+
+
+def test_restart_transient_auto_keeps_the_pause() -> None:
+    r = rig()
+    hand(r)
+    state = r.rt.blocks["ho"].get_state()
+    rt, clock = loop_rig(t0=r.clock.now() + 30)
+    rt.blocks["ho"].set_state(state)
+    # the restart: AUTO not settled in the first evaluations, then back
+    rt.set_input("act", 23.0)
+    rt.set_input("auto", 20.0)
+    assert rt.get_output("ho", "HAND") is True and rt.get_output("ho") == 23.0
+    rt.set_input("auto", 21.0)
+    clock.advance(30)
+    assert rt.get_output("ho", "HAND") is True and rt.get_output("ho") == 23.0
+
+
+def test_restart_auto_change_that_stands_ends_the_pause() -> None:
+    r = rig()
+    hand(r)
+    r.set(auto=20.0)
+    assert o(r, "HAND") is True  # first execution after the change: not yet
+    r.clock.advance(4)
+    assert o(r, "HAND") is True
+    r.clock.advance(2)
+    assert o(r, "HAND") is False and o(r) == 20.0
+
+
+def test_auto_flicker_restarts_the_settle_time() -> None:
+    r = rig()
+    hand(r)
+    r.set(auto=20.0)
+    r.clock.advance(4)
+    r.set(auto=21.0)  # back
+    r.clock.advance(4)
+    r.set(auto=20.0)
+    r.clock.advance(4)
+    assert o(r, "HAND") is True
+    r.clock.advance(2)
+    assert o(r, "HAND") is False
+
+
+def test_invalid_en_keeps_the_pause_and_timers() -> None:
+    r = rig()
+    hand(r)
+    r.set(en=None)  # thermostat dropped out, the mode input is invalid
+    r.clock.advance(100)
+    assert o(r, "HAND") is True and o(r) == 23.0
+    r.set(en=True)
+    assert o(r, "HAND") is True and o(r) == 23.0
+    r.set(en=False)  # only an explicit false ends it
+    assert o(r, "HAND") is False and o(r) == 21.0
+
+
+def test_invalid_en_keeps_a_running_detection() -> None:
+    r = rig()
+    r.set(act=23.0)
+    r.clock.advance(500)
+    r.set(en=None)
+    r.clock.advance(100)
+    r.set(en=True)
+    r.clock.advance(301)  # the deviation had stood for 901 s
+    assert o(r, "HAND") is True
+
+
+def test_invalid_en_after_en_false_stays_off() -> None:
+    r = rig()
+    r.set(en=False)
+    r.set(en=None)
+    r.set(act=25.0)
+    r.clock.advance(5000)
+    assert o(r, "HAND") is False and o(r) == 21.0
+
+
+def test_description_names_deadband_and_freeze() -> None:
+    from custom_components.yaac.blocks.descriptions import DESCRIPTIONS
+    from custom_components.yaac.blocks.descriptions_de import DESCRIPTIONS as DESCRIPTIONS_DE
+
+    en, de = DESCRIPTIONS["HAND_OVERRIDE"]["text"], DESCRIPTIONS_DE["HAND_OVERRIDE"]["text"]
+    assert "dead band" in en and "FREEZE is needed for every setback" in en
+    assert "Totzone" in de and "FREEZE ist für jede Absenkung nötig" in de

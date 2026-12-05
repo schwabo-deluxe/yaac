@@ -314,14 +314,18 @@ def test_manual_override() -> None:
     assert rt.get_output("ho") == 21.0  # not yet stable
     clock.advance(301)
     assert rt.get_output("ho") == 23.0  # pause: keep the manual value
-    rt.set_input("act", 24.0)  # still turned by hand: the pause follows
+    clock.advance(300)
+    rt.set_input("act", 24.0)  # still turned by hand: the pause follows once it stays
+    assert rt.get_output("ho") == 23.0
+    clock.advance(901)
     assert rt.get_output("ho") == 24.0
     clock.advance(4 * 3600)
     assert rt.get_output("ho") == 21.0  # pause over, automatic again
     rt.set_input("act", 21.0)
     rt.set_input("act", 25.0)
     clock.advance(901)
-    rt.set_input("auto", 20.0)  # automatic changed: the pause ends early
+    rt.set_input("auto", 20.0)  # automatic changed (for a few seconds): the pause ends early
+    clock.advance(6)
     assert rt.get_output("ho") == 20.0
 
 
@@ -569,6 +573,7 @@ def test_manual_override_general() -> None:
     clock.advance(2)
     assert rt.get_output("ho") == 25  # pause: keep the manual value
     rt.set_input("auto", 22.0)  # automatic value changes → pause ends
+    clock.advance(6)
     assert rt.get_output("ho") == 22
     rt.set_input("act", 22.0)
     rt.set_input("act", 30.0)

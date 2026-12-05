@@ -741,10 +741,15 @@ class HandOverride(Block):
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "tol": {"min": 0, "desc": "deviation |ACT - AUTO| above this counts"},
-        "t_stable_s": {"unit": "s", "min": 0, "desc": "deviation must stay this long"},
+        "t_stable_s": {"unit": "s", "min": 1, "desc": "deviation must stay this long"},
         "t_pause_s": {"unit": "s", "min": 1, "desc": "length of the pause"},
         "REMAIN": {"unit": "min"},
     }
+
+    # an ACT change this soon after an own change of OUT is the echo of a downstream offset
+    ECHO_S = 120.0
+    # AUTO must have stood away from its value at the start of the pause this long
+    AUTO_SETTLE_S = 5.0
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -754,6 +759,13 @@ class HandOverride(Block):
         self.manual = 0.0
         self.auto0 = 0.0
         # not retained
+        self._en = True  # last valid EN: an invalid EN keeps the state
+        self._off = 0.0  # offset applied downstream of OUT, learned from the echo
+        self._out_at: float | None = None  # when OUT last changed in the pause
+        self._pc: float | None = None  # since when ACT stands away from OUT + offset
+        self._pc_act = 0.0
+        self._auto_since: float | None = None  # since when AUTO stands away from auto0
+        self._auto_val = 0.0
         self._cand: float | None = None  # since when the deviation stands
         self._quiet_until: float | None = None  # ignore deviations until matched or this time
         self._freeze: bool | None = None
@@ -770,6 +782,9 @@ class HandOverride(Block):
                 errors.append(f"{key} must be a number >= 0")
         if (_num(p.get("t_pause_s")) or 0.0) <= 0:
             errors.append("t_pause_s must be > 0")
+        ts = _num(p.get("t_stable_s"))
+        if ts is not None and 0 <= ts < 1:
+            errors.append("t_stable_s must be >= 1")  # 0: every own write would count at once
         return errors
 
     def get_state(self) -> Any:
@@ -794,11 +809,48 @@ class HandOverride(Block):
         v = _num(self.p.get(key))
         return v if v is not None and v >= 0 else float(type(self).params[key])
 
+    def _track_manual(
+        self,
+        act: float | None,
+        now: float,
+        tol: float,
+        t_stable: float,
+        freeze: bool,
+        wakes: list[float],
+    ) -> None:
+        """In the pause: ACT becomes the new manual value only when it leaves what the block put
+        out (plus the offset learned from downstream) and stays away for t_stable_s."""
+        if freeze:
+            self._pc = None
+            return
+        if act is None:
+            return  # keep the state
+        assert self._out_at is not None
+        if abs(act - (self.manual + self._off)) <= tol:
+            self._pc = None
+            return
+        if self._pc is None or abs(act - self._pc_act) > tol:
+            if now - self._out_at <= self.ECHO_S:
+                # the answer to our own write: an offset applied after the block, not a hand
+                self._off = act - self.manual
+                self._pc = None
+                return
+            self._pc, self._pc_act = now, act
+        if now - self._pc >= t_stable:
+            self.manual = act - self._off
+            self._out_at = now
+            self._pc = None
+        else:
+            wakes.append(self._pc + t_stable - now)
+
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         now = wall(self.clock)
         tol, t_stable, t_pause = self._f("tol"), self._f("t_stable_s"), self._f("t_pause_s")
+        t_stable = max(t_stable, 1.0)  # plans saved with 0: every own write would count at once
         auto, act = _num(inp.get("AUTO")), _num(inp.get("ACT"))
-        en = inp.get("EN") is not False and inp.get("EN") is not None
+        if inp.get("EN") is not None:  # invalid (a thermostat dropped out) keeps the last state
+            self._en = inp.get("EN") is not False
+        en = self._en
         freeze = en and inp.get("FREEZE") is True
         rst = inp.get("RST") is True
         rst_edge = rst and self._rst is False
@@ -812,26 +864,39 @@ class HandOverride(Block):
 
         def end() -> None:
             self.paused = False
-            self._cand = None
+            self._cand = self._pc = self._auto_since = self._out_at = None
+            self._off = 0.0
             # the device has not been written yet: ignore the deviation until ACT matched AUTO
             # once or t_stable_s passed
             self._quiet_until = now + t_stable
 
         if not en:
             self.paused = False
-            self._cand = self._quiet_until = None
+            self._cand = self._quiet_until = self._pc = self._auto_since = self._out_at = None
+            self._off = 0.0
         elif self.paused:
             left = t_pause - (now - self.t_start)
+            if self._out_at is None:
+                self._out_at = now  # restored pause: the writer may write again
             if rst_edge or left <= 0:
                 end()
-            elif (
-                self.p.get("end_on_auto_change") is not False
-                and auto is not None
-                and abs(auto - self.auto0) > tol
-            ):
-                end()
-            elif not freeze and act is not None:
-                self.manual = act  # follows later manual changes
+            else:
+                if (
+                    self.p.get("end_on_auto_change") is not False
+                    and auto is not None
+                    and abs(auto - self.auto0) > tol
+                ):
+                    # a transient AUTO (restart, upstream not settled) must not end the pause
+                    if self._auto_since is None or abs(auto - self._auto_val) > tol:
+                        self._auto_since, self._auto_val = now, auto
+                    if now - self._auto_since >= self.AUTO_SETTLE_S:
+                        end()
+                    else:
+                        wakes.append(self._auto_since + self.AUTO_SETTLE_S - now)
+                elif auto is not None:
+                    self._auto_since = None
+                if self.paused:
+                    self._track_manual(act, now, tol, t_stable, freeze, wakes)
         elif rst_edge:
             self._cand = None
         if en and freeze_end:
@@ -863,7 +928,8 @@ class HandOverride(Block):
                         if now - self._cand >= t_stable:
                             self.paused, self.t_start = True, now
                             self.manual, self.auto0 = seen, auto
-                            self._cand = None
+                            self._cand = self._pc = self._auto_since = None
+                            self._off, self._out_at = 0.0, now
                         else:
                             wakes.append(self._cand + t_stable - now)
         if en and self.paused:
