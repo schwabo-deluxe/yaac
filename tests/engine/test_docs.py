@@ -233,3 +233,17 @@ def test_no_identifier_of_the_former_long_texts_is_lost() -> None:
             page = unescape(text_of(render.render_page(name, lang) or ""))
             missing += [f"{lang} {name}: {t}" for t in toks if t not in page]
     assert missing == []
+
+
+# -- CFG: fields of every kind (generated) --------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_cfg_page_lists_every_field_of_every_kind(lang: str) -> None:
+    from custom_components.yaac.blocks.cfg_schemas import SCHEMAS
+
+    page = render.render_page("CFG", lang) or ""
+    for kind, schema in SCHEMAS.items():
+        assert f'id="kind-{kind}"' in page
+        for key in schema.fields:
+            assert f'id="cfg-{kind}-{key}"' in page, (kind, key)

@@ -8,6 +8,7 @@ import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
 import { glyphOf } from "../model/glyphs";
 import { badge, isInstance, USER_PREFIX } from "../model/block-types";
+import { hasDoc, openDoc } from "../model/block-doc";
 import type { CatalogEntry, SnippetData } from "../model/types";
 import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
 
@@ -119,6 +120,13 @@ export class YaacLibrary extends LitElement {
     .item .del { margin-left: auto; padding: 0 6px; border-radius: 6px; opacity: 0; color: var(--yaac-muted); cursor: pointer; }
     .item:hover .del { opacity: 1; }
     .item .del:hover { color: var(--yaac-error); background: var(--yaac-surface-2); }
+    .item .doc { margin-left: auto; flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
+      background: var(--yaac-surface-2); color: var(--yaac-muted); font: 600 12px/20px var(--yaac-font, system-ui, sans-serif);
+      text-align: center; cursor: pointer; opacity: 0; }
+    .item:hover .doc, .item .doc:focus-visible { opacity: 1; }
+    .item .doc:hover { color: var(--yaac-accent); }
+    @media (pointer: coarse) { .item .doc { opacity: 1; width: 28px; height: 28px; font-size: 14px; line-height: 28px; } }
+    :host([drawer]) .item .doc { opacity: 1; width: 28px; height: 28px; font-size: 14px; line-height: 28px; }
     .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
     :host([drawer]) .item { padding: 9px 6px; cursor: pointer; }
     :host([drawer]) .item .del { opacity: 1; padding: 4px 10px; }
@@ -198,6 +206,10 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
                      }}>
                   <span class="sym" style="background:${e.color}">${glyphOf(e.type) ? glyphIcon(e.type) : badge(e)}</span>
                   <span class="text"><span class="name">${e.title || e.type}</span><span class="type">${e.type}</span></span>
+                  ${hasDoc(e.type)
+                    ? html`<button class="doc" title=${t("Documentation of this block (opens a new tab)")} aria-label=${t("Documentation of this block (opens a new tab)")}
+                        draggable="false" @click=${(ev: Event) => { ev.stopPropagation(); openDoc(e.type); }}>?</button>`
+                    : ""}
                 </div>`,
             )}`,
         )}

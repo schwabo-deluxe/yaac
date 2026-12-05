@@ -232,6 +232,51 @@ def port_table(
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
+def cfg_kinds_html(lang: str, base: str) -> str:
+    """Every kind of the Settings block with its fields (generated from the schemas and CFG_TEXTS)."""
+    from ..cfg_schemas import SCHEMAS
+    from ..descriptions import cfg_texts
+
+    out: list[str] = []
+    for kind, schema in SCHEMAS.items():
+        tx = cfg_texts(kind, lang)
+        title = escape(str(tx.get("title", kind)))
+        out.append(f'<h3 id="kind-{escape(kind)}"><code>{escape(kind)}</code> &ndash; {title}</h3>')
+        if tx.get("text"):
+            out.append(rich(tx["text"], lang, base))
+        presets = tx.get("presets") or {}
+        if schema.presets:
+            items = "".join(
+                f"<li><code>{escape(n)}</code> &ndash; {escape(str(presets.get(n, '')))}</li>"
+                for n in schema.presets
+            )
+            out.append(f"<p><strong>{label(lang, 'cfg_presets')}</strong></p><ul>{items}</ul>")
+        head = "".join(
+            f"<th>{label(lang, k)}</th>"
+            for k in ("col_name", "col_default", "col_range", "col_desc")
+        )
+        for group in schema.groups:
+            rows: list[str] = []
+            for key, f in schema.fields.items():
+                if f.group != group:
+                    continue
+                meta = {"unit": f.unit, "min": f.min, "max": f.max, "options": list(f.options)}
+                desc = inline(str((tx.get("fields") or {}).get(key, "")), lang, base)
+                rows.append(
+                    f'<tr id="cfg-{escape(kind)}-{escape(key)}"><td><code>{escape(key)}</code></td>'
+                    f'<td class="dflt">{escape(_fmt(f.default, lang))}</td>'
+                    f"<td>{_range(meta, lang)}</td><td>{desc}</td></tr>"
+                )
+            if rows:
+                gtitle = escape(str((tx.get("groups") or {}).get(group, group)))
+                out.append(
+                    f"<h4>{gtitle}</h4>"
+                    f'<div class="scroll"><table><thead><tr>{head}</tr></thead>'
+                    f"<tbody>{''.join(rows)}</tbody></table></div>"
+                )
+    return "".join(out)
+
+
 def symbol_svg(cat: dict[str, Any]) -> str:
     """The block as drawn in the editor: coloured tag, inputs on the left, outputs on the right."""
     ins, outs = list(cat["inputs"].items()), list(cat["outputs"].items())
@@ -350,6 +395,8 @@ def render_page(type_name: str, lang: str = "en", base: str = BASE) -> str | Non
         sections.append(
             _sec("function", label(lang, "function"), sections_html(doc["function"], 3, lang, base))
         )
+    if type_name == "CFG":
+        sections.append(_sec("kinds", label(lang, "cfg_kinds"), cfg_kinds_html(lang, base)))
     if doc.get("timing"):
         figs = "".join(
             f'<figure class="diagram">{f"<figcaption>{inline(s['title'], lang, base)}</figcaption>" if s.get("title") else ""}'
