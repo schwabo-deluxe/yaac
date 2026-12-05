@@ -223,6 +223,18 @@ def test_fbh_wall_thermostat_restart_keeps_base() -> None:
     assert rt2.get_output("lim") == 19.0
 
 
+def test_fbh_snippets_pid_track_and_out_max() -> None:
+    """FBH snippets: OUT_MAX 90; with a PWM the delivered duty feeds PID.TRACK (delayed)."""
+    for key in ("fbh_setpoint_shift", "fbh_wall_thermostat"):
+        pid = next(b for b in SNIPPETS[f"builtin_{key}"]["blocks"] if b["type"] == "PID")
+        assert pid["params"]["OUT_MAX"] == 90
+    wires = SNIPPETS["builtin_fbh_setpoint_shift"]["wires"]
+    track = [w for w in wires if w["to"] == ["pid", "TRACK"]]
+    assert track == [{"from": ["pwm", "TRACK"], "to": ["pid", "TRACK"], "delay": True}]
+    wall = SNIPPETS["builtin_fbh_wall_thermostat"]["wires"]
+    assert not [w for w in wall if w["to"] == ["pid", "TRACK"]]  # the Shelly quantizes itself
+
+
 def test_window_setback() -> None:
     rt, clock = start("window_setback")
     rt.set_input("act", 21.0)

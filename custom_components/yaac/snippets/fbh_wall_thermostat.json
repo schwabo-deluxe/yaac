@@ -28,7 +28,7 @@
         "eff": "Wirksamer Sollwert",
         "lim": "5–30 °C",
         "out": "Sollwert des Thermostats (climate.*): geschrieben, wenn sich ein Versatz ändert",
-        "pid": "Tastgrad 0–100 % (FBH: KP 30 %/K, TI 2 h)",
+        "pid": "Tastgrad 0–90 % (FBH: KP 30 %/K, TI 2 h); der Shelly quantisiert den Tastgrad selbst, daher bleibt TRACK unverdrahtet",
         "duty": "Shelly-Tastgrad (number.*_fbh_duty_1)",
         "hb": "Shelly-Heartbeat (number.*_fbh_heartbeat)"
       }
@@ -308,9 +308,10 @@
       "params": {
         "KP": 30,
         "TI": 7200,
-        "cycle_s": 60
+        "cycle_s": 60,
+        "OUT_MAX": 90
       },
-      "comment": "Duty 0–100 % (floor heating: KP 30 %/K, TI 2 h)"
+      "comment": "Duty 0–90 % (floor heating: KP 30 %/K, TI 2 h); the Shelly quantizes the duty itself, so TRACK stays unwired"
     },
     {
       "id": "duty",
