@@ -88,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .events import EventStore, log_limits
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
+    from .retain_saver import RetainSaver
     from .history import HistoryStore
     from .issues import async_sync_issues
     from .plan_backup import UpdateBackup
@@ -114,8 +115,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     retain_store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, f"{STORE_KEY}.retain")
     retained = await retain_store.async_load() or {}
 
-    def persist_retained() -> None:
-        retain_store.async_delay_save(lambda: {"plans": manager.retained}, 10)
+    def write_retained(delay: float) -> None:
+        retain_store.async_delay_save(lambda: {"plans": manager.retained}, delay)
+
+    # HA's async_delay_save pushes the write back on every call, so continuous changes (running
+    # timers, PID) would never reach the disk: own debounce with a maximum delay
+    retain_saver = RetainSaver(hass.loop.call_later, hass.loop.time, write_retained)
+    persist_retained = retain_saver.changed
+    entry.async_on_unload(retain_saver.flush)
 
     @callback
     def save_later(_plan_id: str) -> None:
@@ -201,6 +208,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
             data.update_backup.stop()
         get_devices(hass).stop()
         manager.stop()
+        retain_saver.flush()
         events.flush_on_stop()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown))
