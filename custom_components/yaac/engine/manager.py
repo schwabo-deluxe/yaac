@@ -213,6 +213,10 @@ class ConflictError(Exception):
     """Plan was saved by someone else since it was loaded (rev mismatch)."""
 
 
+class EmptyPlanError(Exception):
+    """A save would replace a plan that has blocks by one without any (use ``allow_empty``)."""
+
+
 class UnknownPlanError(KeyError):
     pass
 
@@ -2051,8 +2055,12 @@ class Manager:
         *,
         base_rev: int = 0,
         kind: str = "save",
+        allow_empty: bool = False,
     ) -> PlanState:
         """Validate and store a plan; ``rev`` must match the stored rev of an existing plan.
+
+        A plan without blocks does not replace a stored one that has blocks (EmptyPlanError)
+        unless ``allow_empty``; new plans may be empty.
 
         New plans start disabled with rev ``base_rev + 1`` (a plan id used before goes on
         with its old numbering). Raises ValidationError or ConflictError.
@@ -2063,6 +2071,8 @@ class Manager:
         if old is not None:
             if rev is None or rev != int(old.data.get("rev", 0)):
                 raise ConflictError(plan.id)
+            if not plan.blocks and old.data.get("blocks") and not allow_empty:
+                raise EmptyPlanError(plan.id)
             if old.plan is not None and old.runtime is not None and _only_sheets(old.plan, plan):
                 # e.g. a sheet switched off or on: applied to the running plan, no restart
                 return self.set_sheets(plan.id, plan.sheets, rev, kind=kind)

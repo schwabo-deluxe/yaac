@@ -2694,7 +2694,9 @@ export class YaacPanel extends LitElement {
     const text =
       err.code === "conflict"
         ? t("Conflict: the plan was changed elsewhere – please reload")
-        : err.errors.length && err.message !== err.errors.join("; ")
+        : err.code === "empty_plan"
+          ? t("Not saved: the plan has no blocks but the stored plan has. Nothing was overwritten.")
+          : err.errors.length && err.message !== err.errors.join("; ")
           ? `${serverText(err.message)}: ${err.errors.map(serverText).join("; ")}`
           : err.errors.length === 1
             ? serverText(err.errors[0])

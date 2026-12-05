@@ -109,4 +109,13 @@ describe("mock history", () => {
     expect([back.rev, back.enabled]).toEqual([5, false]);
     expect(await api.deletedPlans()).toEqual([]);
   });
+
+  it("refuses saving an empty plan over one with blocks, but allows new empty plans", async () => {
+    const api = new MockApi();
+    await api.savePlan({ ...plan(), rev: 0, id: "n", blocks: [], wires: [] }, 0);
+    await api.savePlan({ ...plan(), rev: 0 }, 0);
+    await expect(api.savePlan({ ...plan(), rev: 1, blocks: [], wires: [] }, 1)).rejects.toMatchObject({
+      code: "empty_plan",
+    });
+  });
 });

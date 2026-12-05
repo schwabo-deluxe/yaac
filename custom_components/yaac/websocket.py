@@ -37,6 +37,7 @@ from .engine.graph import Plan, ValidationError, migrate
 from .engine.jumps import local_refs
 from .engine.manager import (
     ConflictError,
+    EmptyPlanError,
     Manager,
     TypeImpactError,
     UnknownPlanError,
@@ -104,6 +105,12 @@ def _guard(handler: Any) -> Any:
             conn.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"unknown plan {err}")
         except ConflictError:
             conn.send_error(msg["id"], "conflict", "changed elsewhere, reload it")
+        except EmptyPlanError:
+            conn.send_error(
+                msg["id"],
+                "empty_plan",
+                "refused: the plan has no blocks but the stored one has (allow_empty to confirm)",
+            )
         except TypeImpactError as err:
             conn.send_message(_error(msg["id"], "type_impact", str(err), impact=err.impact))
         except ValidationError as err:
@@ -141,6 +148,8 @@ def ws_get(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
         vol.Optional("rev"): vol.Any(int, None),
         #: optional text stored with this version in the revision history
         vol.Optional("note"): vol.All(str, vol.Length(max=200)),
+        #: confirm replacing a plan that has blocks by an empty one (refused otherwise)
+        vol.Optional("allow_empty"): bool,
     }
 )
 @websocket_api.require_admin
@@ -151,7 +160,9 @@ def ws_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     # a new plan with the id of a deleted one goes on with its rev numbering
     base = history.history.last_rev(pid) if pid not in mgr.plans else 0
     with history.acting(conn.user, note=msg.get("note")):
-        state = mgr.save(msg["plan"], msg.get("rev"), base_rev=base)
+        state = mgr.save(
+            msg["plan"], msg.get("rev"), base_rev=base, allow_empty=msg.get("allow_empty", False)
+        )
     conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 
@@ -249,7 +260,7 @@ def ws_restore(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
             state = mgr.save(data, None, base_rev=history.history.last_rev(pid))
         else:
             data["enabled"] = msg.get("enabled", bool(current.data.get("enabled", False)))
-            state = mgr.save(data, msg.get("current_rev"))
+            state = mgr.save(data, msg.get("current_rev"), allow_empty=True)
     conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 

@@ -64,6 +64,8 @@ export const DE: Record<string, string> = {
   "Collapse navigator": "Navigator einklappen",
   "Comment": "Kommentar",
   "Compare": "Vergleich",
+  "Not saved: the plan has no blocks but the stored plan has. Nothing was overwritten.":
+    "Nicht gespeichert: Der Plan hat keine Blöcke, der gespeicherte Plan schon. Nichts wurde überschrieben.",
   "Conflict: the plan was changed elsewhere – please reload": "Konflikt: Plan wurde anderswo geändert – bitte neu laden",
   "Constant": "Konstante",
   "Constant {name} = {value}": "Konstante {name} = {value}",

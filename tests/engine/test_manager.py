@@ -10,7 +10,12 @@ from custom_components.yaac.blocks import catalog
 from custom_components.yaac.engine.clock import FakeClock
 from custom_components.yaac.engine.graph import ValidationError, migrate
 from custom_components.yaac.engine.io import OutputGate, is_test_entity, light_percent, parse_state
-from custom_components.yaac.engine.manager import ConflictError, Manager, UnknownPlanError
+from custom_components.yaac.engine.manager import (
+    ConflictError,
+    EmptyPlanError,
+    Manager,
+    UnknownPlanError,
+)
 from custom_components.yaac.engine.runtime import EngineError
 from custom_components.yaac.engine.types import PortType, Value
 
@@ -278,6 +283,19 @@ def test_rev_conflict_and_reload_without_restart() -> None:
     state = mgr.save(changed, rev=1)
     assert (state.data["rev"], state.status) == (2, "running")
     assert len(io.subs[SRC]) == 1  # old subscription removed
+
+
+def test_empty_save_over_plan_with_blocks_refused() -> None:
+    mgr, _, _, _ = setup()
+    mgr.save({"id": "e", "name": "E", "blocks": []})  # a new empty plan is fine
+    mgr.save(ramp_plan())
+    empty = {"id": "p", "name": "Ramp", "blocks": [], "wires": []}
+    with pytest.raises(EmptyPlanError):
+        mgr.save(empty, rev=1)
+    assert mgr.get("p").data["rev"] == 1 and mgr.get("p").data["blocks"]
+    state = mgr.save(empty, rev=1, allow_empty=True)
+    assert (state.data["rev"], state.data["blocks"]) == (2, [])
+    mgr.save({**empty, "name": "E2"}, rev=2)  # stored plan is empty now: allowed
 
 
 def test_save_invalid_plan_rejected() -> None:

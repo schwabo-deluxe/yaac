@@ -138,3 +138,22 @@ async def test_imports_need_confirmation(hass: HomeAssistant, hass_ws_client: An
     result = await flow.async_init(entry.entry_id)
     result = await flow.async_configure(result["flow_id"], {**base, CONF_ALLOW_IMPORTS: True})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_empty_save_over_plan_with_blocks_refused(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    await _setup(hass, ON)
+    ws = await hass_ws_client(hass)
+    new = await _call(ws, 1, type="yaac/plans/save", plan={"id": "e", "name": "E", "blocks": []})
+    assert new["success"], new  # a new empty plan is fine
+    saved = await _call(ws, 2, type="yaac/plans/save", plan=code_plan())
+    assert saved["success"], saved
+    rev = saved["result"]["rev"]
+    empty = {"id": "py", "name": "Py", "blocks": [], "wires": []}
+    res = await _call(ws, 3, type="yaac/plans/save", plan=empty, rev=rev)
+    assert not res["success"] and res["error"]["code"] == "empty_plan"
+    assert _mgr(hass).get("py").data["blocks"]
+    ok = await _call(ws, 4, type="yaac/plans/save", plan=empty, rev=rev, allow_empty=True)
+    assert ok["success"], ok
+    assert _mgr(hass).get("py").data["blocks"] == []

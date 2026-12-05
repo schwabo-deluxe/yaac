@@ -263,6 +263,8 @@ export class MockApi implements YaacApi {
     const stored = structuredClone(plan);
     if (old) {
       if (rev !== old.rev) throw new ApiError("conflict", `plan ${plan.id} was changed elsewhere`);
+      if (!plan.blocks.length && old.blocks.length && kind !== "restore")
+        throw new ApiError("empty_plan", "refused: the plan has no blocks but the stored one has");
       stored.rev = rev + 1;
     } else {
       stored.rev = this.lastRev(plan.id) + 1;

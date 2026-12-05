@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Safety
+- Saving a plan with no blocks over a stored plan that has blocks is refused (`yaac/plans/save` error `empty_plan`, `Manager.save` raises `EmptyPlanError`) unless the request carries `allow_empty: true`; new plans may be empty, restoring a revision is not affected. The panel shows the translated error and keeps the stored plan. Tests in `tests/engine/test_manager.py`, `tests/integration/test_code_options.py`, `frontend/test/history.test.ts`.
+
 ### Fixed
 - `HAND_OVERRIDE`: while a manual deviation is pending (before `t_stable_s`), OUT now keeps the value it had when the deviation began (param `hold_pending`, default on). Before, a changing AUTO (e.g. a ramp) was written to the thermostat and overwrote the hand value before it was taken over. Off = old behaviour.
 
