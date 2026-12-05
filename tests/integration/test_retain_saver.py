@@ -48,7 +48,7 @@ def test_continuous_changes_save_within_max_delay():
         s.advance(5)
     times = [w[0] for w in writes]
     assert times and times[0] <= 300
-    assert all(b - a <= 300 + 1e-6 for a, b in zip(times, times[1:]))
+    assert all(b - a <= 300 + 1e-6 for a, b in zip(times, times[1:], strict=False))
     assert len(times) >= 3
 
 

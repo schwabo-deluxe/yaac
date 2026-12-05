@@ -537,7 +537,7 @@ def blind_step(
                     groups.append([now + off, n])
         s["wd_groups"] = groups
         s["wd_up"] = max(now + (TWITCH_PERIOD if emerg else delay), groups[-1][0] + groups[-1][1])
-        log("Wind guard", "privacy hold: delay", f"{(s['wd_up'] - now) / 60:.1f} min")
+        log("Wind guard", "privacy hold: delay", f"{(float(s['wd_up'] or 0.0) - now) / 60:.1f} min")
     elif s["wd_up"] is not None and emerg and s["wd_up"] > now + TWITCH_PERIOD + 1e-6:
         started = [g for g in groups if g[0] <= now + 1e-6]
         start = max([now] + [g[0] + g[1] for g in started])

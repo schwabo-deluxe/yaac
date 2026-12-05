@@ -297,7 +297,7 @@ def written_check(
     if service:
         return VERIFY_SKIP, state
     if port_type is PortType.REAL:
-        num = float(value)
+        num = float(value)  # type: ignore[arg-type]  # REAL value, a bad one must still raise
         if domain == "light":
             actual = light_percent(state, attributes)
             if actual is None:
@@ -339,7 +339,7 @@ def _cover_check(
     actual = _num(attributes.get(attribute))
     if actual is None:
         return VERIFY_SKIP, state
-    result = _within(actual, _clamp(float(value), (0.0, 100.0)), 5.0)
+    result = _within(actual, _clamp(float(value), (0.0, 100.0)), 5.0)  # type: ignore[arg-type]  # as above
     if result != VERIFY_OK and moving:
         return VERIFY_WAIT, f"{actual:g} %"
     return result, f"{actual:g} %"

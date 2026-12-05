@@ -13,7 +13,7 @@ import re
 from html import escape
 from typing import Any
 
-from .. import REGISTRY
+from ..base import REGISTRY
 from . import entry as doc_entry
 from .labels import CATEGORIES, LANGUAGES, category_title, label
 from .style import CSS

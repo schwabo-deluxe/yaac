@@ -102,7 +102,7 @@ class DemoSession:
         self._pending: dict[tuple[str, str], float] = {}
         self._timers: dict[tuple[str, str], Timer] = {}
         self.writes = 0
-        self._safety: Timer = clock.call_later(registry.timeout, lambda: self.stop("timeout"))
+        self._safety: Timer = clock.call_later(registry.timeout, lambda: self._stop_timeout())
 
     @property
     def remaining(self) -> float:
@@ -180,6 +180,9 @@ class DemoSession:
             timer.cancel()
 
     # -- end -----------------------------------------------------------------
+    def _stop_timeout(self) -> None:
+        self.stop("timeout")
+
     def stop(self, reason: str = "stopped") -> bool:
         """Give every cover back: position and tilt as recorded at the start (not rate
         limited), then free it for the plans. False when it had already ended."""
@@ -258,7 +261,7 @@ class DemoRegistry:
         blocked): e.g. ``wind``, when the wind guard wants the cover up."""
         for session in list(self.sessions.values()):
             if entity in session.targets:
-                self.clock.call_later(0, lambda s=session: s.stop(reason))
+                self.clock.call_later(0, lambda s=session: s.stop(reason))  # type: ignore[misc]  # bool result is ignored
 
     def stop_all(self, reason: str = "shutdown") -> None:
         for session in list(self.sessions.values()):

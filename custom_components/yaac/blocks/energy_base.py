@@ -50,7 +50,7 @@ def is_safe(c: dict[str, Any]) -> bool:
     """True with ``invalid_inputs`` = safe (the default): an invalid wired LIMIT / EXT_LOCK
     counts as active and an invalid EN as off, so a lost grid-operator or enable signal never
     frees a load."""
-    return c.get("invalid_inputs", "safe") != "ignore"
+    return bool(c.get("invalid_inputs", "safe") != "ignore")
 
 
 def limit_state(inp: Inputs, c: dict[str, Any], port: str = "LIMIT") -> tuple[bool, bool]:

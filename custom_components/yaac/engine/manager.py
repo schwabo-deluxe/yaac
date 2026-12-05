@@ -1378,7 +1378,7 @@ class Manager:
 
     def _writer(
         self, state: PlanState, bid: str, entity: str, service: str, port_type: PortType
-    ) -> Callable[[Value], None]:
+    ) -> Callable[[Value], bool | None]:
         """Write of an OUT block; every write (or blocked/failed one) goes to the event log."""
 
         data = port_type is PortType.DATA  # OUT_DATA: action call, the entity is optional
@@ -2488,7 +2488,8 @@ class Manager:
             if not h.get("on"):
                 h.pop("since", None)
                 continue
-            old = before.get(port) if isinstance(before.get(port), dict) else {}
+            prev = before.get(port)
+            old: dict[str, Any] = prev if isinstance(prev, dict) else {}
             same = bool(old.get("on")) and old.get("value") == h.get("value")
             h["since"] = old["since"] if same and old.get("since") is not None else now
 
@@ -2550,6 +2551,7 @@ class Manager:
                 raise DemoError(f"{bid} does not write a cover")
             if not self._allowed(entity):
                 raise DemoError(f"{entity}: write protection (only yaac_test entities)")
+            kind: str | None
             if cover_part:
                 kind = cover_part
             else:
