@@ -1,0 +1,529 @@
+"""THERMAL_ID: sampling, weekly refit, step test, retain, defaults, garbage data (FakeClock)."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from custom_components.yaac.engine import calendar as cal
+from custom_components.yaac.engine import thermal as th
+from custom_components.yaac.engine.clock import FakeClock
+from custom_components.yaac.engine.graph import validate
+from custom_components.yaac.engine.runtime import Runtime
+from custom_components.yaac.engine.types import Value
+
+from .helpers import plan
+
+BERLIN = ZoneInfo("Europe/Berlin")
+Q = 900.0
+H = 3600.0
+START = datetime(2026, 12, 1, 0, 0, tzinfo=BERLIN).timestamp()
+
+
+@pytest.fixture(autouse=True)
+def site() -> Any:
+    old = (cal.SITE.tz, cal.SITE.lat, cal.SITE.lon)
+    cal.configure(BERLIN, 48.8, 9.8)
+    yield
+    cal.SITE.tz, cal.SITE.lat, cal.SITE.lon = old
+
+
+def at(day: int, hour: float) -> float:
+    return START + day * 24 * H + hour * H
+
+
+class Rig:
+    """Runtime with the inputs t, v, o, s, st, en and the block ``ti``."""
+
+    def __init__(
+        self,
+        params: dict[str, Any] | None = None,
+        state: Any = None,
+        start: float = START,
+        sun: bool = True,
+        compute: Any = None,
+    ) -> None:
+        p = plan(
+            [
+                ("t", "IN_REAL"),
+                ("v", "IN_REAL"),
+                ("o", "IN_REAL"),
+                ("s", "IN_REAL"),
+                ("st", "IN_BOOL"),
+                ("en", "IN_BOOL"),
+                ("ti", "THERMAL_ID", params or {}),
+            ],
+            [
+                "t.OUT>ti.T_ROOM",
+                "v.OUT>ti.VALVE",
+                "o.OUT>ti.T_OUT",
+                "st.OUT>ti.STEP",
+                "en.OUT>ti.EN",
+                *(["s.OUT>ti.SUN"] if sun else []),
+            ],
+        )
+        assert validate(p) == []
+        self.clock = FakeClock(start)
+        self.rt = Runtime(p, self.clock, lambda bid, v: None, compute=compute)
+        if state is not None:
+            self.rt.restore({"ti": state})
+        self.rt.start()
+        self.set(en=True, st=False, t=20.0, v=0.0, o=3.0, s=0.0)
+
+    def set(self, **values: Any) -> None:
+        for bid, value in values.items():
+            self.rt.set_input(bid, value)
+
+    def out(self, port: str) -> Value:
+        return self.rt.get_output("ti", port)
+
+    @property
+    def block(self) -> Any:
+        return self.rt.blocks["ti"]
+
+    def status(self) -> dict[str, Any]:
+        st = self.out("STATUS")
+        assert isinstance(st, dict)
+        return st
+
+    def to(self, when: float) -> None:
+        assert when >= self.clock.now() - 1e-9, (when, self.clock.now())
+        self.clock.advance(when - self.clock.now())
+
+
+def feed(rig: Rig, temp: list[float], tout: list[float], sun: list[float], u: list[float]) -> None:
+    """Quarter k: inputs at START + k*Q + 0.5 s; T is the value at the *end* of the quarter."""
+    rig.to(rig.clock.now() + 0.5)
+    rig.set(t=temp[0])
+    for k in range(len(u)):
+        rig.set(o=tout[k], s=sun[k], v=u[k] * 100.0)
+        rig.set(t=temp[k + 1] if k + 1 < len(temp) else temp[k])
+        rig.to(START + (k + 1) * Q + 0.5)
+
+
+def synth(
+    days: int,
+    tau: float = 60.0,
+    tau_floor: float = 2.3,
+    noise: float = 0.0,
+    seed: int = 1,
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    rnd = random.Random(seed)
+    n = days * 96
+    b = th.Building(tau_h=tau, k_h=6.0, k_s=0.004, k_0=1.5, q_nom_w=1.0, tau_floor_h=tau_floor)
+    to = [
+        5 + 4 * math.sin(2 * math.pi * (k * 0.25 - 14) / 24) + 3 * math.sin(k * 0.25 / 19)
+        for k in range(n)
+    ]
+    sun = [
+        max(0.0, 400 * math.sin(2 * math.pi * (k * 0.25 - 6) / 24))
+        * (0.3 + 0.7 * math.sin(k * 0.25 / 37) ** 2)
+        for k in range(n)
+    ]
+    u: list[float] = []
+    level, hold = 0.0, 0
+    for _ in range(n):
+        if hold <= 0:
+            level = rnd.choice([0, 0, 0.3, 0.6, 1.0])
+            hold = int(rnd.uniform(1, 6) / 0.25)
+        hold -= 1
+        u.append(level)
+    sim = th.simulate(b, 20.0, to, sun, u, 0.25, u_f0=u[0])
+    temp = [v + rnd.gauss(0, noise) for v in sim]
+    return temp, to, sun, u
+
+
+# ------------------------------------------------------------------ defaults, sampling
+
+
+def test_defaults_before_the_first_accepted_fit() -> None:
+    r = Rig({"tau_default": 70.0, "tau_floor_default": 2.0})
+    assert r.out("TAU") == 70.0 and r.out("TAU_FLOOR") == 2.0
+    assert r.out("OK") is False and r.out("RMSE") == 0.0
+    assert r.out("STEP_ACTIVE") is False
+    assert r.status()["source"] == "default" and r.status()["state"] == "idle"
+    cur = Rig()
+    assert cur.out("TAU_FLOOR") == 1.5  # the current default of the planner models
+
+
+def test_valve_out_passes_the_valve_through() -> None:
+    r = Rig()
+    r.set(v=37.5)
+    assert r.out("VALVE_OUT") == 37.5
+    r.set(v=0.0)
+    assert r.out("VALVE_OUT") == 0.0
+
+
+def test_quarters_hold_start_temperature_and_mean_of_the_rest() -> None:
+    r = Rig()
+    r.to(START + Q - 0.5)
+    r.set(t=21.0)  # T at the boundary
+    r.to(START + Q + 0.5)
+    r.set(v=0.0, o=0.0, s=0.0)
+    r.to(START + Q + 450.0)
+    r.set(v=100.0, o=10.0, s=400.0)  # second half of the quarter
+    r.to(START + 2 * Q - 0.5)
+    r.set(t=22.0)
+    r.to(START + 2 * Q + 0.5)
+    b = r.block
+    assert len(b.c_t) == 2 and b.t0 == START
+    assert b.c_t[1] == 21.0
+    assert b.c_u[1] == pytest.approx(50.0, abs=0.5)
+    assert b.c_out[1] == pytest.approx(5.0, abs=0.1)
+    assert b.c_sun[1] == pytest.approx(200.0, abs=2.0)
+    r.to(START + 3 * Q + 0.5)
+    assert b.c_t[2] == 22.0
+
+
+def test_gaps_are_not_filled_and_en_off_pauses() -> None:
+    r = Rig()
+    r.to(START + 4 * Q + 0.5)
+    r.set(en=False)
+    r.to(START + 8 * Q + 0.5)
+    r.set(en=True)
+    r.to(START + 12 * Q + 0.5)
+    b = r.block
+    assert len(b.c_t) == 12
+    assert all(v is not None for v in b.c_t[5:8]) is False  # paused quarters are None
+    assert b.c_u[5] is None and b.c_u[1] is not None and b.c_u[10] is not None
+
+
+def test_ring_buffer_keeps_buffer_days() -> None:
+    r = Rig({"buffer_days": 7.0, "min_days": 90.0})
+    r.to(START + 8 * 24 * H)
+    b = r.block
+    assert len(b.c_t) == 7 * 96
+    assert b.t0 == pytest.approx(START + 24 * H, abs=Q)
+
+
+# ------------------------------------------------------------------ weekly refit
+
+
+@pytest.fixture(scope="module")
+def fitted() -> dict[str, Any]:
+    """28 days at 15 min through the block (tau 60 h, floor lag 2.3 h, 0.02 K noise)."""
+    temp, to, sun, u = synth(28, noise=0.02)
+    r = Rig({"min_days": 27.0})
+    feed(r, temp, to, sun, u)
+    return {"rig": r, "state": json.loads(json.dumps(r.block.get_state()))}
+
+
+def test_refit_recovers_tau_and_floor_lag(fitted: dict[str, Any]) -> None:
+    r: Rig = fitted["rig"]
+    assert r.out("OK") is True
+    tau, tf = r.out("TAU"), r.out("TAU_FLOOR")
+    assert isinstance(tau, float) and isinstance(tf, float)
+    assert abs(tau - 60.0) <= 0.1 * 60.0
+    assert abs(tf - 2.3) <= 0.2 * 2.3
+    rmse = r.out("RMSE")
+    assert isinstance(rmse, float) and 0.0 < rmse <= 0.5
+    st = r.status()
+    assert st["source"] == "fit" and st["ok"] is True and st["fit"]["accepted"] is True
+    assert st["days"] > 27 and st["last_fit"] is not None and st["next_fit"] > st["last_fit"]
+    assert st["fit"]["persistence24"] > st["fit"]["rmse24"]
+
+
+def test_retain_round_trip(fitted: dict[str, Any]) -> None:
+    src: Rig = fitted["rig"]
+    r = Rig(state=fitted["state"], start=src.clock.now())
+    assert r.out("TAU") == src.out("TAU") and r.out("TAU_FLOOR") == src.out("TAU_FLOOR")
+    assert r.out("OK") is True and r.out("RMSE") == src.out("RMSE")
+    assert r.block.c_t == src.block.c_t and r.block.t0 == src.block.t0
+    assert r.block.c_u == src.block.c_u
+    assert r.status()["source"] == "fit"
+    assert len(r.block.c_t) == 28 * 96
+
+
+def test_retain_state_is_cached_and_json(fitted: dict[str, Any]) -> None:
+    b = fitted["rig"].block
+    assert b.get_state() is b.get_state()  # unchanged: the same object, cheap to compare
+    json.dumps(b.get_state())
+
+
+def test_bad_state_is_ignored() -> None:
+    r = Rig(state={"t0": "x", "t": [1], "out": [], "sun": [], "u": [], "tau": "abc"})
+    assert r.out("TAU") == 60.0 and r.block.t0 is None
+    Rig(state="junk")
+
+
+def test_only_accepted_fits_change_tau() -> None:
+    temp, to, sun, u = synth(8, noise=0.02)
+    r = Rig({"min_days": 7.0, "refit_days": 1.0, "buffer_days": 8.0})
+    feed(r, temp, to, sun, u)
+    assert r.status()["last_fit"] is not None and r.out("OK") is True
+    # garbage afterwards: day by day it replaces the good data in the buffer
+    rnd = random.Random(9)
+    history = []
+    for _ in range(10):
+        for _ in range(96):
+            r.set(
+                t=rnd.uniform(15, 25),
+                o=rnd.uniform(-5, 15),
+                s=rnd.uniform(0, 600),
+                v=rnd.uniform(0, 100),
+            )
+            r.to(r.clock.now() + Q)
+        history.append((r.out("OK"), r.out("TAU"), r.out("TAU_FLOOR")))
+    assert history[-1][0] is False
+    first_bad = next(i for i, h in enumerate(history) if not h[0])
+    # from the first rejected fit on, the outputs stay at the last accepted values
+    assert len({h[1:] for h in history[first_bad:]}) == 1
+    assert history[first_bad][1] != 60.0 or history[first_bad][2] != 1.5  # not the defaults
+    assert r.status()["source"] == "fit" and r.status()["fit"]["accepted"] is False
+
+
+def test_garbage_data_is_not_accepted_and_keeps_defaults() -> None:
+    rnd = random.Random(4)
+    r = Rig({"min_days": 7.0})
+    r.to(START + 0.5)
+    for _ in range(8 * 96):
+        r.set(
+            t=rnd.uniform(15, 25),
+            o=rnd.uniform(-5, 15),
+            s=rnd.uniform(0, 600),
+            v=rnd.uniform(0, 100),
+        )
+        r.to(r.clock.now() + Q)
+    assert r.status()["last_fit"] is not None  # a fit was tried
+    assert r.out("OK") is False
+    assert r.out("TAU") == 60.0 and r.out("TAU_FLOOR") == 1.5 and r.status()["source"] == "default"
+
+
+def test_no_fit_before_min_days() -> None:
+    temp, to, sun, u = synth(3)
+    r = Rig({"min_days": 7.0})
+    feed(r, temp, to, sun, u)
+    assert r.status()["last_fit"] is None and r.out("OK") is False
+
+
+def test_fit_runs_offloaded_without_blocking_and_only_one_at_a_time() -> None:
+    jobs: list[tuple[Any, Any]] = []
+    temp, to, sun, u = synth(8, noise=0.02)
+    r = Rig({"min_days": 7.0}, compute=lambda bid, fn, done: jobs.append((fn, done)))
+    feed(r, temp, to, sun, u)
+    assert len(jobs) == 1  # the later quarters did not start another one
+    assert r.status()["fitting"] is True and r.out("OK") is False
+    fn, done = jobs[0]
+    done(fn())  # the executor finished
+    assert r.status()["fitting"] is False and r.out("OK") is True
+
+
+def test_without_sun_input_the_sun_gain_is_not_fitted() -> None:
+    temp, to, sun, u = synth(8, noise=0.0)
+    r = Rig({"min_days": 7.0}, sun=False)
+    feed(r, temp, to, sun, u)
+    # the data contain sun, the block does not see it: no crash, a fit was tried
+    assert r.status()["last_fit"] is not None
+    assert set(r.block.c_sun) == {0.0}
+
+
+# ------------------------------------------------------------------ step test
+
+
+class Room:
+    """Closed loop: the room model answers the valve the block applies."""
+
+    def __init__(self, rig: Rig, tau: float = 60.0, tau_floor: float = 2.5, k_h: float = 12.0):
+        self.rig = rig
+        self.b = th.Building(tau, k_h, 0.0, 17.0, 1.0, tau_floor)
+        self.t = 20.0  # equilibrium at 3 °C outside, valve closed
+        self.uf = 0.0
+        self.k = 0
+        self.log: list[tuple[float, float, bool]] = []
+
+    def run(self, until: float, cmd: float = 0.0, o: float | Any = 3.0) -> None:
+        """Quarter by quarter up to ``until``: the valve command ``cmd`` (the plan)."""
+        r = self.rig
+        while r.clock.now() < until - 1.0:
+            now = r.clock.now()
+            r.set(v=cmd, o=o(now) if callable(o) else o, s=0.0)
+            applied = r.out("VALVE_OUT")
+            assert isinstance(applied, float)
+            self.log.append((now, applied, bool(r.out("STEP_ACTIVE"))))
+            self.t, self.uf = th.building_step(
+                self.b, self.t, self.uf, o(now) if callable(o) else o, 0.0, applied / 100.0, 0.25
+            )
+            r.set(t=self.t)
+            r.to(math.floor(now / Q) * Q + Q + 0.5)
+
+
+def new_room(params: dict[str, Any] | None = None, tau_floor: float = 2.5) -> tuple[Rig, Room]:
+    r = Rig(params, start=at(0, 22.0), sun=False)
+    r.set(t=20.0)
+    return r, Room(r, tau_floor=tau_floor)
+
+
+def test_step_waits_for_the_night_window_then_heats_holds_and_returns() -> None:
+    r, room = new_room()
+    room.run(at(0, 22.5))
+    r.set(st=True)  # request in the evening
+    room.run(at(1, 0.75))
+    assert r.status()["state"] == "wait" and r.out("STEP_ACTIVE") is False
+    assert r.out("VALVE_OUT") == 0.0
+    room.run(at(1, 1.25))
+    assert r.status()["state"] == "heat" and r.out("STEP_ACTIVE") is True
+    t0 = r.status()["step"]["t0"]
+    assert t0 == pytest.approx(at(1, 1.0), abs=1.0)  # the first quiet quarter of the window
+    r.set(v=20.0)  # the plan's command is overridden while forced
+    assert r.out("VALVE_OUT") == 100.0
+    room.run(at(1, 2.75), cmd=20.0)
+    assert r.out("VALVE_OUT") == 100.0
+    room.run(at(1, 3.25), cmd=20.0)
+    assert r.status()["state"] == "cool" and r.out("VALVE_OUT") == 0.0
+    assert r.out("STEP_ACTIVE") is True
+    # the peak of a room with tau 60 h hardly falls: it ends at the longest wait (4 h)
+    room.run(at(1, 7.25), cmd=20.0)
+    st = r.status()
+    assert st["state"] == "idle" and r.out("STEP_ACTIVE") is False and r.out("VALVE_OUT") == 20.0
+    assert st["step"]["result"] == "done" and st["step"]["why"] == "max_wait"
+    assert 0.1 < st["step"]["rise_k"] < 1.0
+    # the response was fitted: the floor lag seeds the next refit (true value 2.5 h)
+    assert st["seed_floor"] is not None and abs(st["seed_floor"] - 2.5) <= 0.4
+    assert st["step"]["fit"]["tau_h"] is None
+    # the forced valve was recorded, not the plan's command
+    forced = [u for _, u, active in room.log if active]
+    assert set(forced) == {0.0, 100.0}
+    i = int((at(1, 1.5) - r.block.t0) / Q)
+    assert r.block.c_u[i] == 100.0 and r.block.c_u[int((at(1, 4.0) - r.block.t0) / Q)] == 0.0
+    # no accepted fit without data: the defaults stay
+    assert r.out("OK") is False and r.out("TAU_FLOOR") == 1.5
+
+
+def test_step_ends_when_the_peak_passed() -> None:
+    r, room = new_room({"peak_drop_k": 0.02, "step_wait_h": 10.0, "step_valve": 50.0})
+    room.b = th.Building(20.0, 12.0, 0.0, 17.0, 1.0, 1.0)
+    r.set(st=True)
+    room.run(at(1, 1.25))
+    assert r.status()["state"] == "heat"
+    t0 = r.status()["step"]["t0"]
+    assert r.out("VALVE_OUT") == 50.0
+    room.run(t0 + 12 * H)
+    st = r.status()["step"]
+    assert st["result"] == "done" and st["why"] == "peak"
+    assert (st["t"] - t0) / H < 10.0 + 2.0
+
+
+def test_step_waits_for_a_quiet_outdoor_temperature() -> None:
+    r, room = new_room({"step_window_h": 6.0})
+
+    def outdoor(now: float) -> float:
+        # jumps every quarter until 03:00, constant afterwards
+        k = int((now - at(1, 0.0)) / Q)
+        return 3.0 + (3.0 * (k % 2) if now < at(1, 3.0) else 0.0)
+
+    r.set(st=True)
+    room.run(at(1, 3.0), o=outdoor)
+    assert r.status()["state"] == "wait" and r.out("STEP_ACTIVE") is False
+    room.run(at(1, 4.25), o=outdoor)
+    assert r.status()["state"] == "heat"
+    assert r.status()["step"]["t0"] == pytest.approx(at(1, 4.0), abs=1.0)
+
+
+def test_step_waits_for_a_quiet_room() -> None:
+    r, room = new_room({"step_window_h": 6.0})
+    r.set(st=True)
+    room.run(at(1, 0.75))
+    room.t += 1.0  # a disturbance (sun, stove): the room warms by 1 K
+    room.run(at(1, 1.5))
+    assert r.status()["state"] == "wait"
+    room.run(at(1, 3.0))
+    assert r.status()["state"] == "heat"
+    assert r.status()["step"]["t0"] == pytest.approx(at(1, 2.0), abs=1.0)
+
+
+def test_request_without_a_quiet_start_times_out() -> None:
+    r, room = new_room({"step_request_d": 1.0, "quiet_k": 0.05})
+    r.set(st=True)
+    room.run(at(0, 23.0))
+    assert r.status()["state"] == "wait"
+    rnd = random.Random(2)  # the room never gets quiet: noise above quiet_k
+    while r.clock.now() < at(2, 0.0):
+        room.t = 20.0 + rnd.uniform(-0.4, 0.4)
+        room.run(r.clock.now() + Q)
+    assert r.status()["state"] == "idle" and r.status()["step"]["result"] == "timeout"
+    assert r.out("STEP_ACTIVE") is False
+
+
+def test_step_aborts_when_the_room_rises_too_much() -> None:
+    r, room = new_room({"step_max_rise_k": 0.1})
+    r.set(st=True)
+    room.run(at(1, 1.25))
+    assert r.out("STEP_ACTIVE") is True
+    room.run(at(1, 7.25), cmd=35.0)
+    assert r.out("STEP_ACTIVE") is False
+    assert r.out("VALVE_OUT") == 35.0  # back to pass-through
+    st = r.status()
+    assert st["state"] == "idle" and st["step"]["result"] == "aborted"
+    assert st["step"]["reason"] == "overshoot"
+    assert st["seed_floor"] is None  # no fit from an aborted test
+
+
+def test_step_aborts_when_too_cold() -> None:
+    r, room = new_room({"step_min_c": 25.0})
+    r.set(st=True)
+    room.run(at(1, 1.5))
+    assert r.status()["step"]["reason"] == "too_cold" and r.out("STEP_ACTIVE") is False
+
+
+def test_step_aborts_when_disabled() -> None:
+    r, room = new_room()
+    r.set(st=True)
+    room.run(at(1, 1.5))
+    assert r.out("STEP_ACTIVE") is True
+    r.set(en=False)
+    assert r.out("STEP_ACTIVE") is False and r.status()["step"]["reason"] == "disabled"
+    r.set(v=12.0)
+    assert r.out("VALVE_OUT") == 12.0 and r.status()["state"] == "idle"
+
+
+def test_step_aborts_without_room_temperature() -> None:
+    r, room = new_room()
+    r.set(st=True)
+    room.run(at(1, 1.5))
+    assert r.out("STEP_ACTIVE") is True
+    r.rt.set_input("t", None)  # the sensor is gone
+    r.to(r.clock.now() + 3000.0)
+    assert r.out("STEP_ACTIVE") is False and r.status()["step"]["reason"] == "no_data"
+
+
+def test_step_request_needs_a_rising_edge_while_enabled() -> None:
+    r, room = new_room()
+    r.set(en=False)
+    r.set(st=True)
+    r.set(en=True)  # the level stays, but there was no rising edge while enabled
+    room.run(at(1, 1.5))
+    assert r.status()["state"] == "idle"
+    r.set(st=False)
+    r.set(st=True)
+    assert r.status()["state"] == "wait"
+
+
+def test_wait_survives_a_restart_but_a_running_test_does_not() -> None:
+    r, room = new_room()
+    r.set(st=True)
+    room.run(at(0, 23.0))
+    state = json.loads(json.dumps(r.block.get_state()))
+    r2 = Rig(state=state, start=r.clock.now(), sun=False)
+    assert r2.status()["state"] == "wait"
+    room.run(at(1, 1.5))
+    assert r.out("STEP_ACTIVE") is True
+    state = json.loads(json.dumps(r.block.get_state()))
+    r3 = Rig(state=state, start=r.clock.now(), sun=False)
+    assert r3.status()["state"] == "idle" and r3.out("STEP_ACTIVE") is False
+    assert r3.status()["step"]["reason"] == "restart"
+
+
+def test_check_params() -> None:
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert ThermalId.check_params({}) == []
+    assert ThermalId.check_params({"step_start": "25:00"})
+    assert ThermalId.check_params({"step_h": 0.0})
+    assert ThermalId.check_params({"buffer_days": "x"})
+    assert ThermalId.check_params({"step_valve": 120})

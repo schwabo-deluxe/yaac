@@ -12,15 +12,16 @@ the time constants (golden-section refinement of ``tau``) and a small constraine
 per candidate give the fit; a one-step ARX regression is kept as a sanity check. Validation:
 held-out blocks (weeks when there is enough data) predicted from the measured start value.
 
-Input series are aligned lists at a fixed step (default 1 h) with ``None`` for missing values.
+Input series are aligned lists at a fixed step (default 1 h, 15 min for single rooms) with ``None``
+for missing values.
 The heat input ``u`` is 0..1 of ``q_nom`` (see ``heat_input``). Pure Python, no numpy.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .thermal import Building, HeatPump, cop, flow_temp, simulate
@@ -30,6 +31,10 @@ GAINS = ("k_s", "k_h", "k_0")
 #: several hundred hours), floor lag in hours
 TAU_GRID = tuple(10.0 * 100.0 ** (i / 23) for i in range(24))
 FLOOR_GRID = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0)
+#: finer floor lag grid for 15 min data (single rooms; ``refine_floor`` polishes between the points)
+FLOOR_GRID_FINE = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
+#: warm-up of the floor filter before each window of a room fit (hours)
+ROOM_WARM_H = 12.0
 # acceptance for use in the optimiser
 ACCEPT_RMSE24_K = 0.5
 ACCEPT_VS_PERSISTENCE = 0.7
@@ -53,6 +58,9 @@ class IdData:
     exclude: Sequence[bool] | None = None
     t0: float = 0.0
     step_h: float = 1.0
+    #: the filtered heat input at a window start is warmed up over this many hours of earlier
+    #: ``u`` (0 = assumed equal to ``u`` at the start, the old behaviour)
+    warm_h: float = 0.0
 
     def __post_init__(self) -> None:
         n = len(self.temp)
@@ -63,6 +71,23 @@ class IdData:
 
     def __len__(self) -> int:
         return len(self.temp)
+
+    def uf0(self, s: int, tau_floor: float) -> float:
+        """Filtered heat input at index ``s``: ``u[s]`` or, with ``warm_h``, the floor filter run
+        over the earlier ``u`` (gaps hold the last value)."""
+        u_s = self.u[s]
+        assert u_s is not None
+        warm = int(round(self.warm_h / self.step_h))
+        if tau_floor <= 0 or warm <= 0 or s == 0:
+            return u_s
+        af = math.exp(-self.step_h / tau_floor)
+        first = max(s - warm, 0)
+        uf = next((v for v in self.u[first:s] if v is not None), u_s)
+        for k in range(first, s):
+            uk = self.u[k]
+            if uk is not None:
+                uf = uk + (uf - uk) * af
+        return uf
 
     def valid(self) -> list[bool]:
         ex = self.exclude
@@ -271,8 +296,8 @@ def _gram(
     for s, e in wins:
         f = temp[s]
         xs = xh = x0 = 0.0
-        uf = u[s]
-        assert f is not None and uf is not None
+        uf = data.uf0(s, tau_floor)
+        assert f is not None
         for k in range(s, e - 1):
             uk = u[k]
             uf = uk + (uf - uk) * af  # type: ignore[operator]
@@ -356,14 +381,65 @@ class _Candidate:
     rows: int
 
 
+def _golden(cost: Callable[[float], float], lo: float, hi: float, iters: int) -> None:
+    """Golden-section search of ``cost`` on [lo, hi]; ``cost`` records what it evaluates."""
+    r = (math.sqrt(5) - 1) / 2
+    x1, x2 = hi - r * (hi - lo), lo + r * (hi - lo)
+    f1, f2 = cost(x1), cost(x2)
+    for _ in range(iters):
+        if f1 < f2:
+            hi, x2, f2 = x2, x1, f1
+            x1 = hi - r * (hi - lo)
+            f1 = cost(x1)
+        else:
+            lo, x1, f1 = x1, x2, f2
+            x2 = lo + r * (hi - lo)
+            f2 = cost(x2)
+
+
+def _refine_floor(
+    data: IdData,
+    wins: Sequence[tuple[int, int]],
+    fixed: Mapping[str, float],
+    floors: Sequence[float],
+    best: _Candidate,
+) -> list[_Candidate]:
+    """Polish the floor lag between the neighbours of the best grid point (golden section on
+    the floor lag at the best tau), then tau again in a narrow band around its value."""
+    fl = sorted(set(floors))
+    i = fl.index(best.tau_floor)
+    lo = max(fl[i - 1] if i > 0 else 0.0, 0.05)
+    hi = fl[i + 1] if i + 1 < len(fl) else best.tau_floor * 1.5
+    out: list[_Candidate] = []
+
+    def evaluate(tau: float, tf: float) -> float:
+        g, rows = _gram(data, wins, tau, tf)
+        c = _Candidate(tau, tf, _solve_gains(g, fixed), rows)
+        out.append(c)
+        return c.gains.sse
+
+    if hi > lo:
+        _golden(lambda tf: evaluate(best.tau, tf), lo, hi, 10)
+    cur = min([*out, best], key=lambda c: c.gains.sse)
+    _golden(
+        lambda lt: evaluate(math.exp(lt), cur.tau_floor),
+        math.log(cur.tau / 1.1),
+        math.log(cur.tau * 1.1),
+        8,
+    )
+    return out
+
+
 def _fit_tau(
     data: IdData,
     wins: Sequence[tuple[int, int]],
     fixed: Mapping[str, float],
     taus: Sequence[float],
     floors: Sequence[float],
+    refine_floor: bool = False,
 ) -> tuple[_Candidate | None, list[_Candidate]]:
-    """Grid over (tau, tau_floor), golden-section refinement of tau at the best floor lag."""
+    """Grid over (tau, tau_floor), golden-section refinement of tau at the best floor lag
+    (``refine_floor``: and of the floor lag between its grid neighbours)."""
     grid: list[_Candidate] = []
     for tf in floors:
         for tau in taus:
@@ -398,7 +474,11 @@ def _fit_tau(
                 x2 = lo + r * (hi - lo)
                 f2 = cost(x2)
     allc = grid + refined
-    return min(allc, key=lambda c: c.gains.sse), allc
+    top = min(allc, key=lambda c: c.gains.sse)
+    if refine_floor and top.tau_floor > 0 and len(floors) > 1:
+        allc += _refine_floor(data, wins, fixed, floors, top)
+        top = min(allc, key=lambda c: c.gains.sse)
+    return top, allc
 
 
 def _sim_windows(
@@ -416,7 +496,7 @@ def _sim_windows(
             [float(v) for v in data.sun[s : e - 1]],  # type: ignore[arg-type]
             [float(v) for v in data.u[s : e - 1]],  # type: ignore[arg-type]
             data.step_h,
-            u_f0=data.u[s],
+            u_f0=data.uf0(s, b.tau_floor_h),
         )
         out.append((s, sim))
     return out
@@ -536,13 +616,16 @@ def _fit_core(
     fixed: Mapping[str, float],
     taus: Sequence[float],
     floors: Sequence[float],
+    refine_floor: bool = False,
 ) -> tuple[Building | None, _Candidate | None, list[_Candidate]]:
     lagged = tuple(f for f in floors if f > 0)
-    best, allc = _fit_tau(data, wins, fixed, taus, (0.0,) if 0.0 in floors else lagged)
+    best, allc = _fit_tau(
+        data, wins, fixed, taus, (0.0,) if 0.0 in floors else lagged, refine_floor
+    )
     if best is None:
         return None, None, []
     if 0.0 in floors and lagged:
-        m2, more = _fit_tau(data, wins, fixed, taus, lagged)
+        m2, more = _fit_tau(data, wins, fixed, taus, lagged, refine_floor)
         allc += more
         # the floor lag must earn its place: RMSE at least 10 % better than M1
         if m2 is not None and m2.gains.sse <= 0.81 * best.gains.sse:
@@ -655,8 +738,11 @@ def fit(
     min_len_h: float = 48.0,
     window_h: float = 72.0,
     do_validate: bool = True,
+    refine_floor: bool = False,
 ) -> FitResult:
     """Fit ``Building`` parameters; result with standard errors, checks and validation.
+
+    ``refine_floor`` polishes the floor lag between the points of ``floors`` (golden section).
 
     ``fixed`` pins gains (e.g. ``{"k_s": 0.02}`` without irradiance data). Failed checks are
     warnings, not errors; ``FitResult.accepted`` tells whether the model may drive a planner.
@@ -671,7 +757,7 @@ def fit(
     if not wins:
         res.warnings.append(f"no continuous valid data of at least {min_len_h:g} h")
         return res
-    b, best, allc = _fit_core(data, wins, q_nom_w, fixed, taus, floors)
+    b, best, allc = _fit_core(data, wins, q_nom_w, fixed, taus, floors, refine_floor)
     if best is None:
         res.warnings.append("no data rows")
         return res
@@ -778,3 +864,94 @@ def fit(
             res.warnings.append("no held-out data for validation")
     res.series = {"t0": data.t0, "step_h": data.step_h, "meas": meas_series, "sim": sim_series}
     return res
+
+
+# ---------------------------------------------------------------- single rooms (15 min)
+
+
+def fit_room(
+    data: IdData,
+    fixed: Mapping[str, float] | None = None,
+    seed_floor: float | None = None,
+    seed_tau: float | None = None,
+) -> FitResult:
+    """Fit one room with floor heating from 15 min data: the floor lag is always modelled (the
+    fine grid without 0, polished by golden section), ``seed_*`` (e.g. from a step test) joins the
+    grids. Heat input ``u`` = valve level 0..1, so ``k_h`` is the temperature rise at a fully
+    open valve."""
+    if data.warm_h <= 0:
+        data = replace(data, warm_h=ROOM_WARM_H)
+    floors = {f for f in FLOOR_GRID_FINE if f > 0}
+    if seed_floor is not None and seed_floor > 0:
+        floors.add(round(seed_floor, 3))
+    taus = set(TAU_GRID)
+    if seed_tau is not None and seed_tau > 0:
+        taus.add(round(seed_tau, 3))
+    return fit(
+        data,
+        q_nom_w=1.0,
+        fixed=fixed,
+        taus=sorted(taus),
+        floors=sorted(floors),
+        refine_floor=True,
+    )
+
+
+@dataclass
+class StepFit:
+    """Result of ``fit_step``: ``tau_h`` only when the step data bound it."""
+
+    tau_floor_h: float
+    tau_h: float | None
+    rmse: float
+    n: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tau_floor_h": self.tau_floor_h,
+            "tau_h": self.tau_h,
+            "rmse": self.rmse,
+            "n": self.n,
+        }
+
+
+def fit_step(
+    data: IdData,
+    tau_hint: float,
+    fixed: Mapping[str, float] | None = None,
+    floors: Sequence[float] = FLOOR_GRID_FINE,
+    taus: Sequence[float] = TAU_GRID,
+    start: int = 0,
+) -> StepFit | None:
+    """Floor lag (and tau when identifiable) from one recorded step response.
+
+    One window from sample ``start`` (the samples before it only warm up the floor filter, see
+    ``IdData.warm_h``) to the end (no gaps allowed). The floor lag is fitted at ``tau_hint``; a
+    second fit over ``taus`` only gives a tau when its SSE interval (SSE within 1 + 16/n of the
+    minimum) stays inside the grid. ``None``: gap in the data, no heat gain or too few samples.
+    """
+    n = len(data)
+    if n - start < 8 or not all(data.valid()[start:]):
+        return None
+    wins = [(start, n)]
+    fixed = dict(fixed or {})
+    lagged = tuple(f for f in floors if f > 0)
+    best, _ = _fit_tau(data, wins, fixed, (tau_hint,), lagged, True)
+    if best is None or best.gains.theta.get("k_h", 0.0) <= 0:
+        return None
+    tau: float | None = None
+    joint, _ = _fit_tau(data, wins, fixed, taus, lagged, True)
+    if joint is not None and joint.gains.theta.get("k_h", 0.0) > 0:
+        # profile of the SSE over tau at the floor lag found: bounded inside the grid = identifiable
+        prof = []
+        for t in taus:
+            g, _rows = _gram(data, wins, t, joint.tau_floor)
+            prof.append((t, _solve_gains(g, fixed).sse))
+        lim = joint.gains.sse * (1 + 16 / max(joint.rows, 1)) + 1e-9
+        inside = [t for t, sse in prof if sse <= lim]
+        lo, hi = min(inside, default=0.0), max(inside, default=0.0)
+        if lo > min(taus) * 1.0001 and hi < max(taus) * 0.9999 and hi / lo <= 2.0:
+            tau = joint.tau
+            best = joint
+    rows = max(best.rows, 1)
+    return StepFit(best.tau_floor, tau, math.sqrt(best.gains.sse / rows), rows)

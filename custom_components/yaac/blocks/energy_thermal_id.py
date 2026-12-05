@@ -1,0 +1,613 @@
+"""Room time constants ``THERMAL_ID``: samples a room every 15 min, fits the room time constant
+``tau`` and the floor lag ``tau_floor`` weekly (the maths is in ``engine.thermal_id``) and runs
+an optional step test of the valve. Must not import homeassistant.
+
+Sampling: the block is woken at every quarter of an hour of the wall clock. A sample holds the room
+temperature at the start of the quarter and the means over the quarter of the outdoor temperature,
+the irradiance and the valve level that was actually applied (``VALVE_OUT``). Missing data is a
+gap (a quarter with less than half coverage). The samples are kept as dense columns
+(``buffer_days``, 28 days = 2688 quarters) and are retained.
+
+Fit: weekly (``refit_days``, daily until the first accepted fit) over the whole buffer, in an
+executor thread (``Block.offload``): ``engine.thermal_id.fit_room`` (time constants by grid and
+golden section, gains by constrained least squares on the simulation error, held-out weeks for the
+acceptance). Only an accepted fit changes TAU / TAU_FLOOR.
+
+Step test: a rising edge at STEP waits for a quiet start in a night window, forces the valve to
+``step_valve`` for ``step_h`` hours, then to 0 until the room peak has passed, and gives the
+response to ``engine.thermal_id.fit_step`` whose floor lag seeds the next refit.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, ClassVar
+
+from ..engine import calendar as cal
+from ..engine import thermal_id as ti
+from ..engine.types import PortType
+from .base import Block, Inputs, Outputs, register
+
+B, R, D = PortType.BOOL, PortType.REAL, PortType.DATA
+
+#: sampling step (s)
+STEP_S = 900.0
+STEP_H = STEP_S / 3600.0
+#: a quarter needs this share of it covered by valid values
+MIN_COVER = 0.5
+#: step test: samples before the step that warm up the floor filter / that the fit starts with (h)
+STEP_CONTEXT_H = 16.0
+STEP_PRE_H = 1.0
+#: step test: no room temperature for this long aborts it (s)
+STEP_LOST_S = 1800.0
+#: a fit attempt that was not accepted yet is repeated after this many days (at most refit_days)
+RETRY_DAYS = 1.0
+MODES = ("idle", "wait", "heat", "cool")
+
+
+def _num(v: Any) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+        return None
+    return float(v)
+
+
+def _round(v: float | None, nd: int) -> float | None:
+    return None if v is None else round(v, nd)
+
+
+def _plain_list(v: Any) -> list[float | None]:
+    if not isinstance(v, list):
+        return []
+    return [_num(x) for x in v]
+
+
+@register("THERMAL_ID", "energy", "τID")
+class ThermalId(Block):
+    """Learns the time constants of a heated room (room tau, floor lag) from its own history:
+    samples every 15 min, refits weekly, optional step test of the valve."""
+
+    retain = True
+    handles_invalid = True
+    inputs: ClassVar[dict[str, PortType]] = {
+        "T_ROOM": R,
+        "VALVE": R,
+        "T_OUT": R,
+        "SUN": R,
+        "STEP": B,
+        "EN": B,
+    }
+    input_defaults: ClassVar[dict[str, Any]] = {"STEP": False, "EN": True}
+    outputs: ClassVar[dict[str, PortType]] = {
+        "TAU": R,
+        "TAU_FLOOR": R,
+        "RMSE": R,
+        "OK": B,
+        "VALVE_OUT": R,
+        "STEP_ACTIVE": B,
+        "STATUS": D,
+    }
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS",)}
+    params: ClassVar[dict[str, Any]] = {
+        "refit_days": 7.0,
+        "min_days": 7.0,
+        "buffer_days": 28.0,
+        "tau_default": 60.0,
+        "tau_floor_default": 1.5,
+        "step_valve": 100.0,
+        "step_h": 2.0,
+        "step_wait_h": 4.0,
+        "step_min_wait_h": 1.0,
+        "step_max_rise_k": 1.0,
+        "step_min_c": 15.0,
+        "step_start": "01:00",
+        "step_window_h": 3.0,
+        "step_request_d": 3.0,
+        "quiet_h": 1.0,
+        "quiet_k": 0.3,
+        "out_jump_k": 2.0,
+        "peak_drop_k": 0.1,
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        **{p: {"unit": "°C"} for p in ("T_ROOM", "T_OUT")},
+        "VALVE": {"unit": "%", "min": 0, "max": 100},
+        "SUN": {"unit": "W/m²"},
+        "VALVE_OUT": {"unit": "%"},
+        "TAU": {"unit": "h"},
+        "TAU_FLOOR": {"unit": "h"},
+        "RMSE": {"unit": "K"},
+        "refit_days": {"unit": "d", "min": 1, "max": 90},
+        "min_days": {"unit": "d", "min": 3, "max": 90},
+        "buffer_days": {"unit": "d", "min": 7, "max": 60},
+        "tau_default": {"unit": "h", "min": 1, "max": 2000},
+        "tau_floor_default": {"unit": "h", "min": 0, "max": 24},
+        "step_valve": {"unit": "%", "min": 0, "max": 100},
+        "step_h": {"unit": "h", "min": 0.25, "max": 12},
+        "step_wait_h": {"unit": "h", "min": 0.25, "max": 24},
+        "step_min_wait_h": {"unit": "h", "min": 0, "max": 24},
+        "step_max_rise_k": {"unit": "K", "min": 0.1, "max": 5},
+        "step_min_c": {"unit": "°C"},
+        "step_start": {"desc": "earliest start of the step test, local HH:MM"},
+        "step_window_h": {"unit": "h", "min": 0.25, "max": 24},
+        "step_request_d": {"unit": "d", "min": 0.25, "max": 30},
+        "quiet_h": {"unit": "h", "min": 0.25, "max": 6},
+        "quiet_k": {"unit": "K", "min": 0.05, "max": 2},
+        "out_jump_k": {"unit": "K", "min": 0.1, "max": 20},
+        "peak_drop_k": {"unit": "K", "min": 0.02, "max": 2},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # --- retained --------------------------------------------------------------------
+        #: epoch seconds of index 0 of the sample columns (None: no samples yet)
+        self.t0: float | None = None
+        self.c_t: list[float | None] = []  # room temperature at the start of the quarter
+        self.c_out: list[float | None] = []  # means over the quarter
+        self.c_sun: list[float | None] = []
+        self.c_u: list[float | None] = []  # applied valve level in %
+        self.tau: float | None = None  # last accepted fit (None: the defaults apply)
+        self.tau_floor: float | None = None
+        self.rmse = 0.0
+        self.ok = False
+        self.last_fit: float | None = None
+        self.fit_info: dict[str, Any] = {}
+        self.seed_floor: float | None = None
+        self.seed_tau: float | None = None
+        self.step_info: dict[str, Any] = {}
+        self.step_mode = "idle"
+        self.step_req = 0.0
+        self.step_t0 = 0.0
+        self.step_T0 = 0.0
+        self.step_peak = 0.0
+        self.step_heat_end = 0.0
+        # --- not retained ----------------------------------------------------------------
+        self._last_t: float | None = None
+        self._iv = 0.0  # start of the running quarter
+        self._t_b: float | None = None  # room temperature at its start
+        self._acc: dict[str, list[float]] = {}
+        self._held: tuple[float | None, float | None, float | None, float | None] | None = None
+        self._step_prev: bool | None = None
+        self._lost: float | None = None
+        self._fitting = False
+        self._pending_step: dict[str, Any] | None = None
+        self._dirty = True
+        self._cache: dict[str, Any] | None = None
+        #: counts changes of the sample columns (cache key of ``valid_days``)
+        self._ver = 0
+        self._vd: tuple[int, float] = (-1, 0.0)
+        self._reset_acc()
+
+    # ---------------------------------------------------------------------------- params
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        p = {**cls.params, **params}
+        errors: list[str] = []
+        for key, m in cls.meta.items():
+            if key not in cls.params or "min" not in m and "max" not in m:
+                continue
+            v = _num(p.get(key))
+            lo, hi = m.get("min"), m.get("max")
+            if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
+                errors.append(f"{key}: a number from {lo} to {hi}")
+        try:
+            cal.parse_time(str(p.get("step_start")))
+        except ValueError as err:
+            errors.append(f"step_start: {err}")
+        return errors
+
+    def _f(self, key: str) -> float:
+        v = _num(self.p.get(key))
+        return v if v is not None else float(type(self).params[key])
+
+    @property
+    def _max_n(self) -> int:
+        return max(int(self._f("buffer_days") * 86400.0 / STEP_S), 8)
+
+    def tau_now(self) -> float:
+        return self.tau if self.tau is not None else self._f("tau_default")
+
+    def tau_floor_now(self) -> float:
+        return self.tau_floor if self.tau_floor is not None else self._f("tau_floor_default")
+
+    # ---------------------------------------------------------------------------- samples
+
+    def _reset_acc(self) -> None:
+        self._acc = {"out": [0.0, 0.0], "sun": [0.0, 0.0], "u": [0.0, 0.0]}
+
+    def _acc_add(self, a: float, b: float) -> None:
+        h = self._held
+        if h is None or b <= a:
+            return
+        for key, v in (("out", h[1]), ("sun", h[2]), ("u", h[3])):
+            if v is not None:
+                self._acc[key][0] += v * (b - a)
+                self._acc[key][1] += b - a
+
+    def _mean(self, key: str) -> float | None:
+        s, c = self._acc[key]
+        return s / c if c >= MIN_COVER * STEP_S else None
+
+    def _append(
+        self, ts: float, t: float | None, out: float | None, sun: float | None, u: float | None
+    ) -> None:
+        if self.t0 is None or not self.c_t:
+            self.t0 = ts
+            self.c_t, self.c_out, self.c_sun, self.c_u = [], [], [], []
+        idx = round((ts - self.t0) / STEP_S)
+        if idx < len(self.c_t):
+            return
+        if idx - len(self.c_t) > self._max_n:  # long stop: start again
+            self.t0 = ts
+            self.c_t, self.c_out, self.c_sun, self.c_u = [], [], [], []
+            idx = 0
+        for col in (self.c_t, self.c_out, self.c_sun, self.c_u):
+            col.extend([None] * (idx - len(col)))
+        self.c_t.append(_round(t, 2))
+        self.c_out.append(_round(out, 2))
+        self.c_sun.append(_round(sun, 0))
+        self.c_u.append(_round(u, 1))
+        self._trim()
+        self._dirty = True
+        self._ver += 1
+
+    def _trim(self) -> None:
+        extra = len(self.c_t) - self._max_n
+        if extra > 0 and self.t0 is not None:
+            for col in (self.c_t, self.c_out, self.c_sun, self.c_u):
+                del col[:extra]
+            self.t0 += extra * STEP_S
+
+    def _sample(self, now: float) -> bool:
+        """Close the quarters that ended up to ``now``; True when at least one ended."""
+        if self._last_t is None:
+            self._iv = math.floor(now / STEP_S) * STEP_S
+            self._t_b = None
+            self._last_t = now
+            return False
+        crossed = False
+        while self._iv + STEP_S <= now + 1e-6:
+            end = self._iv + STEP_S
+            self._acc_add(self._last_t, end)
+            self._append(self._iv, self._t_b, self._mean("out"), self._mean("sun"), self._mean("u"))
+            self._reset_acc()
+            self._t_b = self._held[0] if self._held is not None else None
+            self._last_t, self._iv = end, end
+            crossed = True
+        self._acc_add(self._last_t, now)
+        self._last_t = now
+        return crossed
+
+    def valid_days(self) -> float:
+        """Days of complete samples in the buffer."""
+        if self._vd[0] != self._ver:
+            n = sum(
+                1
+                for t, o, s, u in zip(self.c_t, self.c_out, self.c_sun, self.c_u, strict=True)
+                if t is not None and o is not None and s is not None and u is not None
+            )
+            self._vd = (self._ver, n * STEP_H / 24.0)
+        return self._vd[1]
+
+    # ---------------------------------------------------------------------------- step test
+
+    def _quiet_start(self, now: float, t_room: float | None) -> bool:
+        """Night window reached, room and outdoor temperature quiet for ``quiet_h``."""
+        if t_room is None:
+            return False
+        h, m = cal.parse_time(str(self.p.get("step_start")))
+        loc = cal.local(now)
+        minutes = (loc.hour * 60 + loc.minute - (h * 60 + m)) % 1440
+        if minutes >= self._f("step_window_h") * 60.0 - 1e-6:
+            return False
+        n = max(round(self._f("quiet_h") / STEP_H), 1)
+        ts = self.c_t[-n:]
+        outs = self.c_out[-n:]
+        if len(ts) < n or any(v is None for v in ts) or any(v is None for v in outs):
+            return False
+        vals = [*(v for v in ts if v is not None), t_room]
+        if max(vals) - min(vals) > 2.0 * self._f("quiet_k") + 1e-9:  # within +-quiet_k of stable
+            return False
+        o = [v for v in outs if v is not None]
+        return max(o) - min(o) <= self._f("out_jump_k") + 1e-9
+
+    def _abort(self, now: float, reason: str) -> None:
+        self.step_mode = "idle"
+        self._lost = None
+        self.step_info = {"result": "aborted", "reason": reason, "t": now}
+        self._dirty = True
+
+    def _step(
+        self, now: float, en: bool, t_room: float | None, crossed: bool, edge: bool
+    ) -> float | None:
+        """The step test state machine; the valve level to force (None: pass through)."""
+        mode = self.step_mode
+        if edge and en and mode == "idle":
+            self.step_mode, self.step_req = "wait", now
+            self.step_info = {"result": "waiting", "t": now}
+            self._dirty = True
+            mode = "wait"
+        if mode == "idle":
+            return None
+        if not en:
+            if mode != "wait":  # a request only waits while disabled
+                self._abort(now, "disabled")
+            return None
+        if mode == "wait":
+            if now - self.step_req > self._f("step_request_d") * 86400.0:
+                self.step_mode = "idle"
+                self.step_info = {"result": "timeout", "t": now}
+                self._dirty = True
+                return None
+            if crossed and t_room is not None and self._quiet_start(now, t_room):
+                self.step_mode = mode = "heat"
+                self.step_t0, self.step_T0, self.step_peak = now, t_room, t_room
+                self.step_info = {"result": "running", "t": now, "t0": now, "T0": t_room}
+                self._lost = None
+                self._dirty = True
+            else:
+                return None
+        # heat / cool: safety first
+        if t_room is None:
+            if self._lost is None:
+                self._lost = now
+            if now - self._lost > STEP_LOST_S:
+                self._abort(now, "no_data")
+                return None
+        else:
+            self._lost = None
+            if t_room > self.step_T0 + self._f("step_max_rise_k") + 1e-9:
+                self._abort(now, "overshoot")
+                return None
+            if t_room < self._f("step_min_c"):
+                self._abort(now, "too_cold")
+                return None
+            self.step_peak = max(self.step_peak, t_room)
+        valve = min(max(self._f("step_valve"), 0.0), 100.0)
+        if mode == "heat":
+            dur = math.ceil(self._f("step_h") * 3600.0 / STEP_S) * STEP_S
+            if now < self.step_t0 + dur - 1e-6:
+                return valve
+            self.step_mode, self.step_heat_end = "cool", now
+            self._dirty = True
+        # cool: valve closed until the peak has passed
+        waited = now - self.step_heat_end
+        passed = (
+            t_room is not None
+            and waited >= self._f("step_min_wait_h") * 3600.0 - 1e-6
+            and t_room <= self.step_peak - self._f("peak_drop_k") + 1e-9
+        )
+        if crossed and (passed or waited >= self._f("step_wait_h") * 3600.0 - 1e-6):
+            self._finish_step(now, "peak" if passed else "max_wait")
+            return None
+        return 0.0
+
+    def _finish_step(self, now: float, why: str) -> None:
+        self.step_mode = "idle"
+        self.step_info = {
+            "result": "done",
+            "why": why,
+            "t": now,
+            "t0": self.step_t0,
+            "T0": self.step_T0,
+            "rise_k": round(self.step_peak - self.step_T0, 3),
+            "heat_h": round((self.step_heat_end - self.step_t0) / 3600.0, 3),
+        }
+        self._dirty = True
+        if self.t0 is None:
+            return
+        i0 = max(round((self.step_t0 - STEP_CONTEXT_H * 3600.0 - self.t0) / STEP_S), 0)
+        start = round((self.step_t0 - STEP_PRE_H * 3600.0 - self.t0) / STEP_S) - i0
+        self._pending_step = {
+            "cols": self._columns(i0),
+            "start": max(start, 0),
+        }
+
+    # ---------------------------------------------------------------------------- fit
+
+    def _columns(self, i0: int = 0) -> tuple[list[float | None], ...]:
+        """Copies of the columns from ``i0`` with short gaps filled; ``u`` as 0..1."""
+        t = ti.fill_gaps(self.c_t[i0:])
+        o = ti.fill_gaps(self.c_out[i0:])
+        s = ti.fill_gaps(self.c_sun[i0:])
+        u = ti.fill_gaps([None if v is None else v / 100.0 for v in self.c_u[i0:]])
+        return t, o, s, u
+
+    def _fit_job(self, now: float, sun_wired: bool) -> None:
+        """Hand the fit (and a pending step response) to ``offload``."""
+        self._fitting = True
+        step = self._pending_step
+        self._pending_step = None
+        cols = self._columns()
+        fixed = {} if sun_wired else {"k_s": 0.0}
+        tau_hint = self.tau_now()
+        seed_floor, seed_tau = self.seed_floor, self.seed_tau
+        t0 = self.t0 or now
+
+        def job() -> dict[str, Any]:
+            out: dict[str, Any] = {"t": now}
+            sf, st = seed_floor, seed_tau
+            if step is not None:
+                t, o, s, u = step["cols"]
+                sd = ti.IdData(t, o, s, u, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
+                sr = ti.fit_step(sd, tau_hint, {"k_s": 0.0}, start=step["start"])
+                out["step"] = sr.to_dict() if sr is not None else None
+                if sr is not None:
+                    sf = sr.tau_floor_h
+                    st = sr.tau_h if sr.tau_h is not None else st
+            out["seed"] = [sf, st]
+            t, o, s, u = cols
+            data = ti.IdData(t, o, s, u, t0=t0, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
+            res = ti.fit_room(data, fixed, sf, st)
+            b = res.building
+            v = res.validation
+            out.update(
+                accepted=bool(res.accepted),
+                tau=b.tau_h if b else None,
+                tau_floor=b.tau_floor_h if b else None,
+                k_h=b.k_h if b else None,
+                rmse=res.fit.get("rmse"),
+                rmse24=v.get("rmse24"),
+                persistence24=v.get("persistence24"),
+                hours=res.fit.get("hours"),
+                warnings=list(res.warnings),
+            )
+            return out
+
+        self.offload(job, self._fit_done)
+
+    def _fit_done(self, out: dict[str, Any] | None) -> None:
+        self._fitting = False
+        self._dirty = True
+        if out is None:
+            self.ok = False
+            self.fit_info = {**self.fit_info, "accepted": False, "failed": True}
+            return
+        self.last_fit = out["t"]
+        step = out.get("step")
+        if "step" in out:
+            self.step_info = {**self.step_info, "fit": step}
+        sf, st = out.get("seed", (None, None))
+        if step is not None:
+            self.seed_floor, self.seed_tau = sf, st
+        info = {
+            k: out.get(k)
+            for k in ("accepted", "rmse", "rmse24", "persistence24", "hours", "warnings", "k_h")
+        }
+        info["t"] = out["t"]
+        self.fit_info = info
+        self.ok = bool(out["accepted"])
+        if self.ok:
+            self.tau, self.tau_floor = float(out["tau"]), float(out["tau_floor"])
+            r = out.get("rmse24")
+            self.rmse = float(r if r is not None else out.get("rmse") or 0.0)
+
+    def _next_fit(self) -> float | None:
+        if self.last_fit is None:
+            return None
+        days = (
+            self._f("refit_days")
+            if self.tau is not None
+            else min(self._f("refit_days"), RETRY_DAYS)
+        )
+        return self.last_fit + days * 86400.0
+
+    def _fit_wanted(self, now: float) -> bool:
+        if self._fitting:
+            return False
+        if self._pending_step is not None:
+            return True
+        if self.valid_days() < self._f("min_days"):
+            return False
+        nxt = self._next_fit()
+        return nxt is None or now >= nxt
+
+    # ---------------------------------------------------------------------------- run
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        now = cal.wall(self.clock)
+        wired = self.wired_inputs
+        en = bool(inp.get("EN"))
+        t_room = _num(inp.get("T_ROOM")) if "T_ROOM" in wired else None
+        valve = _num(inp.get("VALVE")) if "VALVE" in wired else None
+        t_out = _num(inp.get("T_OUT")) if "T_OUT" in wired else None
+        sun_wired = "SUN" in wired
+        sun = _num(inp.get("SUN")) if sun_wired else 0.0
+
+        crossed = self._sample(now)
+        step_in = bool(inp.get("STEP"))
+        edge = self._step_prev is False and step_in
+        self._step_prev = step_in
+        forced = self._step(now, en, t_room, crossed, edge)
+        applied = forced if forced is not None else valve
+
+        self._held = (
+            t_room if en else None,
+            t_out if en else None,
+            sun if en else None,
+            applied if en else None,
+        )
+        if en and self._fit_wanted(now):
+            self._fit_job(now, sun_wired)
+
+        # wake at the next quarter
+        self.schedule(max(self._iv + STEP_S - now, 0.0) + 0.001)
+        active = self.step_mode in ("heat", "cool")
+        return {
+            "TAU": self.tau_now(),
+            "TAU_FLOOR": self.tau_floor_now(),
+            "RMSE": self.rmse,
+            "OK": self.ok,
+            "VALVE_OUT": applied,
+            "STEP_ACTIVE": active,
+            "STATUS": self._status(now),
+        }
+
+    def _status(self, now: float) -> dict[str, Any]:
+        return {
+            "state": self.step_mode,
+            "samples": len(self.c_t),
+            "days": round(self.valid_days(), 2),
+            "source": "fit" if self.tau is not None else "default",
+            "ok": self.ok,
+            "fitting": self._fitting,
+            "tau": self.tau_now(),
+            "tau_floor": self.tau_floor_now(),
+            "rmse": self.rmse,
+            "last_fit": self.last_fit,
+            "next_fit": self._next_fit(),
+            "fit": dict(self.fit_info),
+            "step": dict(self.step_info),
+            "seed_floor": self.seed_floor,
+            "seed_tau": self.seed_tau,
+        }
+
+    # ---------------------------------------------------------------------------- retain
+
+    def get_state(self) -> Any:
+        if self._dirty or self._cache is None:
+            self._cache = {
+                "t0": self.t0,
+                "t": list(self.c_t),
+                "out": list(self.c_out),
+                "sun": list(self.c_sun),
+                "u": list(self.c_u),
+                "tau": self.tau,
+                "tau_floor": self.tau_floor,
+                "rmse": self.rmse,
+                "ok": self.ok,
+                "last_fit": self.last_fit,
+                "fit_info": dict(self.fit_info),
+                "seed_floor": self.seed_floor,
+                "seed_tau": self.seed_tau,
+                "step_info": dict(self.step_info),
+                "step": [self.step_mode, self.step_req],
+            }
+            self._dirty = False
+        return self._cache
+
+    def set_state(self, state: Any) -> None:
+        if not isinstance(state, dict):
+            return
+        t0 = _num(state.get("t0"))
+        cols = [_plain_list(state.get(k)) for k in ("t", "out", "sun", "u")]
+        if t0 is not None and len({len(c) for c in cols}) == 1:
+            self.t0 = t0
+            self.c_t, self.c_out, self.c_sun, self.c_u = cols
+            self._trim()
+        for key in ("tau", "tau_floor", "last_fit", "seed_floor", "seed_tau"):
+            setattr(self, key, _num(state.get(key)))
+        self.rmse = _num(state.get("rmse")) or 0.0
+        self.ok = state.get("ok") is True
+        for key, attr in (("fit_info", "fit_info"), ("step_info", "step_info")):
+            v = state.get(key)
+            if isinstance(v, dict):
+                setattr(self, attr, v)
+        st = state.get("step")
+        req = _num(st[1]) if isinstance(st, list) and len(st) == 2 else None
+        if isinstance(st, list) and st and st[0] == "wait" and req is not None:
+            self.step_mode, self.step_req = "wait", req  # a request survives a restart
+        elif isinstance(st, list) and st and st[0] in ("heat", "cool"):
+            # the valve was forced: the response has a hole now, the test does not go on
+            self.step_info = {"result": "aborted", "reason": "restart"}
+        self._dirty = True
+        self._ver += 1

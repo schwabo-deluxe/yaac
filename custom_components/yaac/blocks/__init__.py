@@ -19,6 +19,7 @@ from . import (  # noqa: F401
     energy_ev_plan,
     energy_heat,
     energy_hp,
+    energy_thermal_id,
     energy_thermal_plan,
     facade,
     inout,

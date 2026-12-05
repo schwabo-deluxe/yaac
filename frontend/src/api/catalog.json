@@ -12700,6 +12700,248 @@
   }
  },
  {
+  "type": "THERMAL_ID",
+  "category": "energy",
+  "symbol": "τID",
+  "color": "#c0ca33",
+  "retain": true,
+  "doc": "Learns the time constants of a heated room (room tau, floor lag) from its own history:",
+  "title": "Room time constants",
+  "desc": "Finds the time constants of a heated room (floor heating) by itself: the room time constant `tau` (h) and the screed / floor lag `tau_floor` (h, usually 1 to 3.5 h). Every 15 minutes the block records the room temperature T_ROOM, the valve level VALVE (mean heat demand, 0 to 100 %), the outdoor temperature T_OUT and the irradiance SUN (optional) in a ring buffer of `buffer_days` days (28 days; retained, so a restart does not lose it). Once `min_days` days are complete it fits the room model (the one of the heat-pump planner: first-order room, first-order floor lag, gains for heat, sun and offset) to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted). A fit is only accepted when a held-out week is predicted well enough 24 h ahead (RMSE at most 0.5 K and clearly better than 'the temperature stays'); only an accepted fit changes TAU and TAU_FLOOR, before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error. The fit runs in the background and does not block the plan. The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level; a weak excitation shows in a higher RMSE and a rejected fit. STEP TEST: a rising edge at STEP asks for a measured step of the valve. The block waits for a quiet start (from `step_start`, within `step_window_h` hours: the room within +-`quiet_k` K and the outdoor temperature within `out_jump_k` K for `quiet_h` hours), then forces VALVE_OUT to `step_valve` % for `step_h` hours, then to 0 % until the room peak has passed (T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h, at most `step_wait_h` h), then VALVE_OUT follows VALVE again. It aborts at once (VALVE_OUT follows VALVE) when T_ROOM rises more than `step_max_rise_k` K above its start, falls below `step_min_c`, is missing for 30 minutes or EN turns off; a request that finds no quiet start within `step_request_d` days is dropped. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once and seeds the next fit, which runs right after the test. WIRING: put the block between the controller and the actuator chain: the plan's valve command (e.g. the PID / PWM output in %) goes to VALVE and VALVE_OUT goes on to the actuator chain instead of the controller output itself; otherwise the step test cannot force the valve. Without the test the block can sit beside the chain (VALVE only read). STEP_ACTIVE is true while the valve is forced (hold the controller's integrator, e.g. PID TRACK, and do not count those hours as normal operation). EN off pauses sampling and fitting and ends a running test. Unwired SUN: the sun gain is not fitted. STATUS (a bundle, take it apart with Unbundle) shows the state (idle, wait, heat, cool), samples, days of data, source (default or fit), last and next fit, the fit quality and the result of the last step test.",
+  "port_desc": {
+   "T_ROOM": "Room temperature (°C)",
+   "VALVE": "Valve level / heat demand of the room, mean over the circuits (0 to 100 %); the plan's command",
+   "T_OUT": "Outdoor temperature (°C)",
+   "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
+   "STEP": "Rising edge: request a step test of the valve",
+   "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
+   "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
+   "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, before that tau_floor_default)",
+   "RMSE": "Validation error of the last fit at +24 h in K (0 before the first fit)",
+   "OK": "The last fit was accepted",
+   "VALVE_OUT": "Valve command to the actuator chain: VALVE, except while a step test forces it",
+   "STEP_ACTIVE": "A step test forces the valve (heating or waiting for the peak)",
+   "STATUS": "Status bundle: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
+   "refit_days": "Days between two fits (daily until the first accepted fit)",
+   "min_days": "Days of complete samples needed before the first fit",
+   "buffer_days": "Days kept in the ring buffer (28 = 2688 samples)",
+   "tau_default": "TAU before the first accepted fit (h)",
+   "tau_floor_default": "TAU_FLOOR before the first accepted fit (h)",
+   "step_valve": "Valve level of the step test (%)",
+   "step_h": "Duration of the heating step (h)",
+   "step_wait_h": "Longest wait for the room peak after the step (h)",
+   "step_min_wait_h": "Shortest wait after the step before the peak counts as passed (h)",
+   "step_max_rise_k": "Abort when T_ROOM is this far above its start (K)",
+   "step_min_c": "Abort when T_ROOM falls below this (°C)",
+   "step_start": "Earliest start of the test, local time HH:MM",
+   "step_window_h": "Length of the start window after step_start (h)",
+   "step_request_d": "A request without a quiet start is dropped after this many days",
+   "quiet_h": "The room must be quiet for this long before the step (h)",
+   "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
+   "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
+   "peak_drop_k": "The peak has passed when T_ROOM is this far below its maximum (K)"
+  },
+  "i18n": {
+   "de": {
+    "title": "Raum-Zeitkonstanten",
+    "desc": "Findet die Zeitkonstanten eines beheizten Raums (Fußbodenheizung) selbst: die Raum-Zeitkonstante `tau` (h) und die Trägheit von Estrich / Boden `tau_floor` (h, meist 1 bis 3,5 h). Alle 15 Minuten speichert der Block die Raumtemperatur T_ROOM, die Ventilstellung VALVE (mittlerer Wärmebedarf, 0 bis 100 %), die Außentemperatur T_OUT und die Einstrahlung SUN (optional) in einem Ringpuffer von `buffer_days` Tagen (28 Tage; bleibt über einen Neustart erhalten). Sind `min_days` Tage vollständig, passt er das Raummodell (das des Wärmepumpen-Planers: Raum erster Ordnung, Boden-Verzögerung erster Ordnung, Verstärkungen für Heizung, Sonne und Offset) an den ganzen Puffer an und wiederholt das alle `refit_days` Tage (täglich, bis die erste Anpassung angenommen wurde). Eine Anpassung wird nur angenommen, wenn eine zurückgehaltene Woche 24 h im Voraus gut genug vorhergesagt wird (RMSE höchstens 0,5 K und deutlich besser als 'die Temperatur bleibt'); nur eine angenommene Anpassung ändert TAU und TAU_FLOOR, davor gelten `tau_default` und `tau_floor_default`. OK ist wahr, wenn die letzte Anpassung angenommen wurde, RMSE ist ihr Validierungsfehler. Die Anpassung läuft im Hintergrund und blockiert den Plan nicht. Die Boden-Verzögerung wird immer modelliert (0,5 bis 6 h); die Anpassung braucht daher Zeiten mit wechselnder Ventilstellung, schwache Anregung zeigt sich als hoher RMSE und abgelehnte Anpassung. SPRUNGTEST: Eine steigende Flanke an STEP fordert einen gemessenen Sprung des Ventils an. Der Block wartet auf einen ruhigen Start (ab `step_start`, innerhalb von `step_window_h` Stunden: Raum innerhalb +-`quiet_k` K und Außentemperatur innerhalb `out_jump_k` K für `quiet_h` Stunden), zwingt dann VALVE_OUT für `step_h` Stunden auf `step_valve` %, danach auf 0 %, bis die Raumspitze vorbei ist (T_ROOM `peak_drop_k` unter dem Maximum, mindestens `step_min_wait_h` h, höchstens `step_wait_h` h), dann folgt VALVE_OUT wieder VALVE. Er bricht sofort ab (VALVE_OUT folgt VALVE), wenn T_ROOM mehr als `step_max_rise_k` K über den Start steigt, unter `step_min_c` fällt, 30 Minuten fehlt oder EN ausgeht; eine Anforderung, die in `step_request_d` Tagen keinen ruhigen Start findet, verfällt. Aus der aufgezeichneten Antwort werden sofort die Boden-Verzögerung (und tau, wenn die Daten es eingrenzen) angepasst; sie dienen als Startwert der nächsten Anpassung, die gleich nach dem Test läuft. VERDRAHTUNG: den Block zwischen Regler und Stellglied-Kette setzen: der Ventilbefehl des Plans (z. B. der PID- / PWM-Ausgang in %) geht an VALVE, und VALVE_OUT geht statt des Reglerausgangs weiter an die Stellglied-Kette; sonst kann der Sprungtest das Ventil nicht zwingen. Ohne Test kann der Block neben der Kette hängen (VALVE nur gelesen). STEP_ACTIVE ist wahr, solange das Ventil gezwungen wird (den Integrator des Reglers anhalten, z. B. PID TRACK, und diese Stunden nicht als Normalbetrieb zählen). EN aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Test. SUN unverdrahtet: die Sonnenverstärkung wird nicht angepasst. STATUS (ein Bündel, mit Unbundle auflösen) zeigt den Zustand (idle, wait, heat, cool), Messwerte, Tage an Daten, Quelle (default oder fit), letzte und nächste Anpassung, die Güte und das Ergebnis des letzten Sprungtests.",
+    "port_desc": {
+     "T_ROOM": "Raumtemperatur (°C)",
+     "VALVE": "Ventilstellung / Wärmebedarf des Raums, Mittel über die Kreise (0 bis 100 %); der Befehl des Plans",
+     "T_OUT": "Außentemperatur (°C)",
+     "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
+     "STEP": "Steigende Flanke: einen Sprungtest des Ventils anfordern",
+     "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
+     "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
+     "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, davor tau_floor_default)",
+     "RMSE": "Validierungsfehler der letzten Anpassung bei +24 h in K (0 vor der ersten Anpassung)",
+     "OK": "Die letzte Anpassung wurde angenommen",
+     "VALVE_OUT": "Ventilbefehl an die Stellglied-Kette: VALVE, außer während ein Sprungtest ihn erzwingt",
+     "STEP_ACTIVE": "Ein Sprungtest erzwingt das Ventil (Heizen oder Warten auf die Spitze)",
+     "STATUS": "Status-Bündel: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
+     "refit_days": "Tage zwischen zwei Anpassungen (täglich bis zur ersten angenommenen)",
+     "min_days": "Tage vollständiger Messwerte vor der ersten Anpassung",
+     "buffer_days": "Tage im Ringpuffer (28 = 2688 Messwerte)",
+     "tau_default": "TAU vor der ersten angenommenen Anpassung (h)",
+     "tau_floor_default": "TAU_FLOOR vor der ersten angenommenen Anpassung (h)",
+     "step_valve": "Ventilstellung des Sprungtests (%)",
+     "step_h": "Dauer des Heizsprungs (h)",
+     "step_wait_h": "Längstes Warten auf die Raumspitze nach dem Sprung (h)",
+     "step_min_wait_h": "Kürzestes Warten nach dem Sprung, bevor die Spitze als vorbei gilt (h)",
+     "step_max_rise_k": "Abbruch, wenn T_ROOM so weit über dem Start liegt (K)",
+     "step_min_c": "Abbruch, wenn T_ROOM unter diesen Wert fällt (°C)",
+     "step_start": "Frühester Start des Tests, Ortszeit HH:MM",
+     "step_window_h": "Länge des Startfensters nach step_start (h)",
+     "step_request_d": "Eine Anforderung ohne ruhigen Start verfällt nach so vielen Tagen",
+     "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
+     "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
+     "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
+     "peak_drop_k": "Die Spitze ist vorbei, wenn T_ROOM so weit unter ihrem Maximum liegt (K)"
+    }
+   }
+  },
+  "inputs": {
+   "T_ROOM": "REAL",
+   "VALVE": "REAL",
+   "T_OUT": "REAL",
+   "SUN": "REAL",
+   "STEP": "BOOL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "TAU": "REAL",
+   "TAU_FLOOR": "REAL",
+   "RMSE": "REAL",
+   "OK": "BOOL",
+   "VALVE_OUT": "REAL",
+   "STEP_ACTIVE": "BOOL",
+   "STATUS": "DATA"
+  },
+  "params": {
+   "refit_days": 7.0,
+   "min_days": 7.0,
+   "buffer_days": 28.0,
+   "tau_default": 60.0,
+   "tau_floor_default": 1.5,
+   "step_valve": 100.0,
+   "step_h": 2.0,
+   "step_wait_h": 4.0,
+   "step_min_wait_h": 1.0,
+   "step_max_rise_k": 1.0,
+   "step_min_c": 15.0,
+   "step_start": "01:00",
+   "step_window_h": 3.0,
+   "step_request_d": 3.0,
+   "quiet_h": 1.0,
+   "quiet_k": 0.3,
+   "out_jump_k": 2.0,
+   "peak_drop_k": 0.1
+  },
+  "input_defaults": {
+   "STEP": false,
+   "EN": true
+  },
+  "meta": {
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "VALVE": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "T_OUT": {
+    "unit": "°C"
+   },
+   "SUN": {
+    "unit": "W/m²"
+   },
+   "TAU": {
+    "unit": "h"
+   },
+   "TAU_FLOOR": {
+    "unit": "h"
+   },
+   "RMSE": {
+    "unit": "K"
+   },
+   "VALVE_OUT": {
+    "unit": "%"
+   },
+   "refit_days": {
+    "unit": "d",
+    "min": 1,
+    "max": 90
+   },
+   "min_days": {
+    "unit": "d",
+    "min": 3,
+    "max": 90
+   },
+   "buffer_days": {
+    "unit": "d",
+    "min": 7,
+    "max": 60
+   },
+   "tau_default": {
+    "unit": "h",
+    "min": 1,
+    "max": 2000
+   },
+   "tau_floor_default": {
+    "unit": "h",
+    "min": 0,
+    "max": 24
+   },
+   "step_valve": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "step_h": {
+    "unit": "h",
+    "min": 0.25,
+    "max": 12
+   },
+   "step_wait_h": {
+    "unit": "h",
+    "min": 0.25,
+    "max": 24
+   },
+   "step_min_wait_h": {
+    "unit": "h",
+    "min": 0,
+    "max": 24
+   },
+   "step_max_rise_k": {
+    "unit": "K",
+    "min": 0.1,
+    "max": 5
+   },
+   "step_min_c": {
+    "unit": "°C"
+   },
+   "step_start": {
+    "desc": "earliest start of the step test, local HH:MM"
+   },
+   "step_window_h": {
+    "unit": "h",
+    "min": 0.25,
+    "max": 24
+   },
+   "step_request_d": {
+    "unit": "d",
+    "min": 0.25,
+    "max": 30
+   },
+   "quiet_h": {
+    "unit": "h",
+    "min": 0.25,
+    "max": 6
+   },
+   "quiet_k": {
+    "unit": "K",
+    "min": 0.05,
+    "max": 2
+   },
+   "out_jump_k": {
+    "unit": "K",
+    "min": 0.1,
+    "max": 20
+   },
+   "peak_drop_k": {
+    "unit": "K",
+    "min": 0.02,
+    "max": 2
+   }
+  },
+  "bundles": {
+   "out": [
+    "STATUS"
+   ]
+  }
+ },
+ {
   "type": "THERMAL_PLAN",
   "category": "energy",
   "symbol": "HP€",
