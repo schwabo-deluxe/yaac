@@ -504,6 +504,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
             "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
             "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+            "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = "
+            "der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt "
+            "(z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem "
+            "Neustart wird der erste gültige Wert abgewartet",
         },
     },
     "FORECAST": {
@@ -570,6 +574,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
             "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
             "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+            "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = "
+            "der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt "
+            "(z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem "
+            "Neustart wird der erste gültige Wert abgewartet",
         },
     },
     "COVER": {

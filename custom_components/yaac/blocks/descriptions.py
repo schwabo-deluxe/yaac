@@ -502,6 +502,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "stale_min": "Minutes without a report (an unchanged value written again counts) "
             "after which VALID turns false; 0 = no data check and no VALID output. "
             "Backtest and simulation check only unavailable",
+            "unavail": "Unreadable state (unavailable, unknown, other text): invalid = the "
+            "output is invalid (default); hold = the last valid value is kept (e.g. a TV "
+            "integration that drops out must not count as off). After a restart the first "
+            "valid value is awaited",
         },
     },
     "FORECAST": {
@@ -564,6 +568,10 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "stale_min": "Minutes without a report (an unchanged value written again counts) "
             "after which VALID turns false; 0 = no data check and no VALID output. "
             "Backtest and simulation check only unavailable",
+            "unavail": "Unreadable state (unavailable, unknown, other text): invalid = the "
+            "output is invalid (default); hold = the last valid value is kept (e.g. a TV "
+            "integration that drops out must not count as off). After a restart the first "
+            "valid value is awaited",
         },
     },
     "COVER": {

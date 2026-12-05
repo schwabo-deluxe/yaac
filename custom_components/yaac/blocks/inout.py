@@ -120,15 +120,25 @@ class _In(Block):
         return {"OUT": self._sample()}
 
 
+#: ``unavail`` of an entity input: ``invalid`` = an unreadable state gives an invalid value
+#: (default), ``hold`` = the last valid value is kept
+UNAVAIL_MODES = ("invalid", "hold")
+
+
 class _EntityIn(_In):
     """Entity input with an optional data check: with ``stale_min`` > 0 the output ``VALID``
     tells whether the entity delivers: false while it is unavailable or has not reported for
     ``stale_min`` minutes (an unchanged report counts too). OUT keeps the last value.
     In backtest/simulation only unavailable counts (the history has no reports)."""
 
-    params: ClassVar[dict[str, Any]] = {**_In.params, "stale_min": 0.0}
+    params: ClassVar[dict[str, Any]] = {**_In.params, "stale_min": 0.0, "unavail": "invalid"}
     optional_outputs: ClassVar[dict[str, str]] = {"VALID": "stale_min"}
     meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "unavail": {
+            "options": list(UNAVAIL_MODES),
+            "desc": "unreadable state (unavailable, unknown, other text): invalid = OUT invalid, "
+            "hold = keep the last valid value",
+        },
         "stale_min": {
             "unit": "min",
             "min": 0,
@@ -144,7 +154,26 @@ class _EntityIn(_In):
     def _now(self) -> float:
         return float(self.clock.now()) if self.clock is not None else 0.0
 
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        mode = params.get("unavail", "invalid")
+        if mode not in UNAVAIL_MODES:
+            return [f"unavail: must be one of {', '.join(UNAVAIL_MODES)}"]
+        return []
+
+    def holds(self, value: Any) -> bool:
+        """True when ``unavail`` is hold, ``value`` is unreadable and a valid value is known:
+        the unreadable value is ignored (the last valid one stays, no report is counted, so
+        ``stale_min`` still runs; after a restart the first valid value is awaited)."""
+        return (
+            self.p.get("unavail") == "hold"
+            and self.value is not None
+            and coerce(type(self).outputs["OUT"], value) is None
+        )
+
     def accept(self, value: Any) -> None:
+        if self.holds(value):
+            return
         super().accept(value)
         self.seen = self._now()
 
@@ -196,6 +225,8 @@ class InBool(_EntityIn):
         self.pulse_until: float | None = None
 
     def accept(self, value: Any) -> None:
+        if self.holds(value):
+            return
         super().accept(value)
         if self.value is True and is_event_entity(str(self.p.get("entity_id") or "")):
             self.pulse_until = self._now() + PULSE_S

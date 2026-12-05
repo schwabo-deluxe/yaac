@@ -6499,6 +6499,7 @@
    "entity_id": "Home Assistant entity",
    "attribute": "Read this attribute instead of the state (empty = state); name.N = element N of a list attribute, e.g. hs_color.0 = hue",
    "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable",
+   "unavail": "Unreadable state (unavailable, unknown, other text): invalid = the output is invalid (default); hold = the last valid value is kept (e.g. a TV integration that drops out must not count as off). After a restart the first valid value is awaited",
    "match": "IN_BOOL only: 1 if the text is equal (e.g. heat), else 0; empty = normal"
   },
   "i18n": {
@@ -6511,6 +6512,7 @@
      "entity_id": "Home-Assistant-Entität",
      "attribute": "Attribut statt Zustand lesen (leer = Zustand); Name.N = Element N eines Listen-Attributs, z. B. hs_color.0 = Farbton",
      "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+     "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt (z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem Neustart wird der erste gültige Wert abgewartet",
      "match": "Nur IN_BOOL: 1, wenn der Text gleich ist (z. B. heat), sonst 0; leer = normal"
     }
    }
@@ -6524,6 +6526,7 @@
    "entity_id": "",
    "attribute": "",
    "stale_min": 0.0,
+   "unavail": "invalid",
    "match": ""
   },
   "input_defaults": {},
@@ -6539,6 +6542,13 @@
     "unit": "min",
     "min": 0,
     "desc": "VALID false after this long without a report, 0 = no VALID output"
+   },
+   "unavail": {
+    "options": [
+     "invalid",
+     "hold"
+    ],
+    "desc": "unreadable state (unavailable, unknown, other text): invalid = OUT invalid, hold = keep the last valid value"
    }
   },
   "optional_outputs": {
@@ -6559,7 +6569,8 @@
    "VALID": "Data check (only with stale_min > 0): false while the entity is unavailable or has not reported for stale_min minutes; OUT keeps the last value",
    "entity_id": "Home Assistant entity",
    "attribute": "Read this attribute instead of the state (empty = state); name.N = element N of a list attribute, e.g. hs_color.0 = hue",
-   "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable"
+   "stale_min": "Minutes without a report (an unchanged value written again counts) after which VALID turns false; 0 = no data check and no VALID output. Backtest and simulation check only unavailable",
+   "unavail": "Unreadable state (unavailable, unknown, other text): invalid = the output is invalid (default); hold = the last valid value is kept (e.g. a TV integration that drops out must not count as off). After a restart the first valid value is awaited"
   },
   "i18n": {
    "de": {
@@ -6570,7 +6581,8 @@
      "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den letzten Wert",
      "entity_id": "Home-Assistant-Entität",
      "attribute": "Attribut statt Zustand lesen (leer = Zustand); Name.N = Element N eines Listen-Attributs, z. B. hs_color.0 = Farbton",
-     "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar"
+     "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
+     "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt (z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem Neustart wird der erste gültige Wert abgewartet"
     }
    }
   },
@@ -6582,7 +6594,8 @@
   "params": {
    "entity_id": "",
    "attribute": "",
-   "stale_min": 0.0
+   "stale_min": 0.0,
+   "unavail": "invalid"
   },
   "input_defaults": {},
   "meta": {
@@ -6597,6 +6610,13 @@
     "unit": "min",
     "min": 0,
     "desc": "VALID false after this long without a report, 0 = no VALID output"
+   },
+   "unavail": {
+    "options": [
+     "invalid",
+     "hold"
+    ],
+    "desc": "unreadable state (unavailable, unknown, other text): invalid = OUT invalid, hold = keep the last valid value"
    }
   },
   "optional_outputs": {
