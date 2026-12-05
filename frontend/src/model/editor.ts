@@ -30,7 +30,7 @@ import {
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { approachY, commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, permutations, PermuteInputs, type InputSwap } from "./commute";
-import { bestFirst, fitFrame, frameAnchor, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
+import { bestFirst, fitFrame, frameAnchor, layoutMissing, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
 import { jumpToWires, wiresToJumps } from "./jumps";
@@ -365,6 +365,20 @@ export class Editor {
     return sheetsOf(this.model.plan);
   }
 
+  /**
+   * The current sheet has no layout (blocks stacked on identical coordinates): arrange it, unsaved
+   * (the change is on the undo stack and marks the plan dirty). True when it arranged.
+   */
+  arrangeIfMissing(): boolean {
+    if (!layoutMissing(this.blocks)) return false;
+    this.selection.clear();
+    this.wireSelection.clear();
+    return this.arrange() !== null;
+  }
+
+  /** Set by the panel: a sheet without layout is arranged when it is shown; called after that. */
+  onLayoutMissing?: () => void;
+
   /** Show another sheet (selection is cleared). */
   setSheet(id: string): void {
     if (id === this.sheet || !this.sheets.some((s) => s.id === id)) return;
@@ -373,6 +387,7 @@ export class Editor {
     this.wireSelection.clear();
     this.layoutKey = "";
     this.emit();
+    if (this.onLayoutMissing && this.arrangeIfMissing()) this.onLayoutMissing();
   }
 
   /** ``shown``: result key -> the variant that first showed it */

@@ -245,8 +245,23 @@ class PlanState:
             "status": self.status,
             "error": self.error,
             "fallback_rev": self.fallback_rev,
-            "warnings": list(self.warnings),
+            "warnings": [*self.warnings, *(stack_warnings(self.plan.blocks) if self.plan else [])],
         }
+
+
+def stack_warnings(blocks: list[BlockSpec]) -> list[str]:
+    """Warn when 3+ blocks (not notes) of one sheet share one position (layout missing)."""
+    groups: dict[tuple[str, float, float], int] = {}
+    for b in blocks:
+        if b.type == "NOTE":
+            continue
+        key = (b.sheet, float(b.x), float(b.y))
+        groups[key] = groups.get(key, 0) + 1
+    return [
+        f"{n} blocks share the position ({x:g}, {y:g}): layout missing, arrange the sheet"
+        for (_, x, y), n in groups.items()
+        if n >= 3
+    ]
 
 
 class Manager:

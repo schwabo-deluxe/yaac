@@ -650,7 +650,7 @@ async def test_block_types_crud_impact_and_persist(
     res = await ws.receive_json()
     assert res["success"], res
     t = res["result"]
-    assert t["rev"] == 1
+    assert t["rev"] == 1 and t["warnings"] == []
     assert t["ports"] == {
         "inputs": [{"id": "a", "label": "in", "type": "REAL"}],
         "outputs": [{"id": "b", "label": "out", "type": "REAL"}],

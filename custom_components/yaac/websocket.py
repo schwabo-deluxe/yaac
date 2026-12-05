@@ -40,6 +40,7 @@ from .engine.manager import (
     TypeImpactError,
     UnknownPlanError,
     forecast_request,
+    stack_warnings,
 )
 from .engine.replay import Budget, forecast_inputs, replay, thin
 from .engine.runtime import EngineError
@@ -352,7 +353,7 @@ def ws_types_list(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> No
 def ws_types_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     """Save a block type; a breaking change fails with ``type_impact`` unless forced."""
     t = mgr.save_type(msg["block_type"], msg.get("rev"), msg["force"])
-    conn.send_result(msg["id"], _type_info(mgr, t))
+    conn.send_result(msg["id"], {**_type_info(mgr, t), "warnings": stack_warnings(t.blocks)})
 
 
 @websocket_api.websocket_command(

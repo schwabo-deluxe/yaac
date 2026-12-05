@@ -912,7 +912,16 @@ export class YaacPanel extends LitElement {
     this.editor = ed;
     // pan, zoom and gesture previews only redraw the canvas, not the whole panel
     this.unsub = ed.onChange(() => this.requestUpdate(), false);
-    void this.updateComplete.then(() => this.canvas?.fit());
+    // blocks stacked on one spot (made by a script): arrange, unsaved, with a hint
+    const hint = () => this.notify(t("Layout was missing; arranged automatically – save to keep"));
+    ed.onLayoutMissing = () => {
+      hint();
+      this.fitSoon();
+    };
+    void this.updateComplete.then(() => {
+      if (this.editor === ed && ed.arrangeIfMissing()) hint();
+      this.canvas?.fit();
+    });
   }
 
   private async open(id: string): Promise<void> {

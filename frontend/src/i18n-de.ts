@@ -182,6 +182,7 @@ export const DE: Record<string, string> = {
   "Notes": "Notizen",
   "Nothing found": "Nichts gefunden",
   "Nothing to arrange": "Nichts anzuordnen",
+  "Layout was missing; arranged automatically – save to keep": "Layout fehlte; automatisch angeordnet – zum Behalten speichern",
   "Online: live values, click an output to force it, drag blocks to move them": "Online: Live-Werte, Ausgang anklicken zum Forcen, Blöcke ziehen zum Verschieben",
   "Output forced": "Ausgang geforct",
   "Output is at the manual value": "Ausgang steht auf dem Handwert",

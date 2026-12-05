@@ -956,3 +956,27 @@ def test_runtime_error_falls_back_and_fallback_error_stops() -> None:
     assert "converge" in (state.error or "")
     clock.advance(GOOD_AFTER + 1)
     assert mgr.last_good["loop"]["rev"] == 1
+
+
+def test_stacked_blocks_warn_only_from_three_on_one_sheet() -> None:
+    from custom_components.yaac.engine.graph import BlockSpec
+    from custom_components.yaac.engine.manager import stack_warnings
+
+    def b(i: str, x: float = 0, y: float = 0, sheet: str = "", type: str = "ADD") -> BlockSpec:
+        return BlockSpec(id=i, type=type, x=x, y=y, sheet=sheet)
+
+    assert stack_warnings([b("a"), b("b")]) == []
+    assert len(stack_warnings([b("a"), b("b"), b("c")])) == 1
+    assert stack_warnings([b("a"), b("b"), b("c", sheet="s2")]) == []
+    assert stack_warnings([b("a"), b("b"), b("n", type="NOTE")]) == []
+    assert stack_warnings([b("a"), b("b"), b("c", x=20)]) == []
+
+
+def test_plan_save_reports_stacked_blocks() -> None:
+    mgr, io, _, _ = setup()
+    data = ramp_plan()
+    for blk in data["blocks"]:
+        blk["x"] = blk["y"] = 0
+    mgr.start()
+    state = mgr.save(data)
+    assert any("share the position" in w for w in state.summary()["warnings"])

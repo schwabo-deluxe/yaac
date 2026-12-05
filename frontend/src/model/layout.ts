@@ -1288,3 +1288,15 @@ export class SetPositions implements Command {
     for (const [w, c] of this.prevWires) for (const k of WIRE_COORDS) if (c[k] !== undefined) w[k] = c[k];
   }
 }
+
+/**
+ * Blocks without a layout (made by scripts): all non-note blocks (at least 2) stand on one spot, or
+ * 3+ of them share the same coordinates. Overlaps from hand edits (different coordinates) do not count.
+ */
+export function layoutMissing(blocks: BlockData[]): boolean {
+  const own = blocks.filter((b) => b.type !== NOTE);
+  const groups = new Map<string, number>();
+  for (const b of own) groups.set(`${b.x},${b.y}`, (groups.get(`${b.x},${b.y}`) ?? 0) + 1);
+  const biggest = Math.max(0, ...groups.values());
+  return own.length >= 2 && (biggest === own.length || biggest >= 3);
+}
