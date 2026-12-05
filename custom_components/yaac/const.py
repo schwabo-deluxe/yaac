@@ -6,6 +6,8 @@ PANEL_TITLE = "YAAC"
 PANEL_ICON = "mdi:vector-polyline"
 PANEL_ELEMENT = "yaac-panel"
 STATIC_URL = "/yaac_static"
+#: block documentation pages (``doc_view.py``): ``/yaac_doc/<lang>/<type>``
+DOC_URL = "/yaac_doc"
 STORE_KEY = "yaac.plans"
 STORE_VERSION = 1
 CONF_DEV_ONLY = "dev_only_test_entities"

@@ -1,0 +1,979 @@
+# ruff: noqa: E501  (text data)
+"""Documentation of the control blocks (English); German in ``de_control``. Format: see ``docs``."""
+
+from __future__ import annotations
+
+from typing import Any
+
+DOCS: dict[str, dict[str, Any]] = {
+    "HAND_OVERRIDE": {
+        "description": "The manual override pauses an automatic value while someone has changed the device by hand. **AUTO** is the value the plan wants, **ACT** the value read back from the device (same entity as the output, attribute if needed). As long as ACT follows AUTO, **OUT** = AUTO. When ACT leaves AUTO and stays away, the block assumes a manual change: for `t_pause_s` OUT holds the manual value (the ACT at detection), **HAND** is true and **REMAIN** counts the minutes left. Typical use: a room thermostat that is also operated at the device, between the schedule and the output block of the climate entity.",
+        "function": [
+            {
+                "title": "Detecting a manual change",
+                "text": "- A deviation |ACT − AUTO| above `tol` that stays for `t_stable_s` is a manual change.\n- `t_stable_s` is longer than the minimum interval of the writer (the output block), so YAAC's own writes, which reach ACT only after a while, never count. It is at least 1 s; a plan saved with 0 runs with 1.\n- `tol` must be above the dead band of the writer and the step of the device (rounding). Otherwise values that YAAC did not write because of the dead band, or that the device rounded, count as a manual change.\n- A deviation that ends before `t_stable_s` (for example the own write comes back) is ignored; the time starts again with the next deviation.",
+            },
+            {
+                "title": "The pause",
+                "text": "- For `t_pause_s` OUT holds the manual value (the ACT at detection) and HAND is true. REMAIN counts the minutes left (0 = no pause).\n- The pause ends early on a rising edge of RST, when EN turns false and, with `end_on_auto_change`, when AUTO has stood more than `tol` away from its value at the start of the pause for 5 seconds. A transient AUTO after a restart therefore does not end the pause.\n- With EN false there is no detection and OUT = AUTO.",
+            },
+            {
+                "title": "Changes during the pause",
+                "text": "In the pause ACT only becomes a new manual value when it leaves what the block put out and stays away for `t_stable_s`. The length of the pause does not start again.\n\nA constant offset that is applied after the block (for example a raise of the setpoint) is recognised from the echo of the block's own write: an ACT change within 120 s after OUT changed is taken as that offset and not for a hand. A new manual value is then ACT minus that offset.",
+            },
+            {
+                "title": "After the pause",
+                "text": "After the end of a pause the deviation is ignored until ACT matched AUTO once or `t_stable_s` has passed, so that the device, which has not been written yet, is not mistaken for another manual change.",
+            },
+            {
+                "title": "Setbacks written by the plan: FREEZE",
+                "text": "FREEZE is needed for every setback that the plan itself writes after this block (window open, away); otherwise the written value counts as a manual change.\n\nWhile FREEZE is true, detection compares the ACT remembered at the rising edge of FREEZE instead of the live ACT, no new pause starts and a running pause keeps its manual value. After FREEZE ends the same grace time (`t_stable_s`) applies as after a pause.",
+            },
+        ],
+        "timing": [
+            {
+                "title": "Hand change at 1, detected after t_stable_s, pause of t_pause_s, then back to AUTO (values arbitrary; 1 step = 15 min, t_stable_s = 15 min, t_pause_s = 4 h)",
+                "unit": "×15 min",
+                "signals": [
+                    {"name": "AUTO", "points": [[0, 20]], "max": 100},
+                    {
+                        "name": "ACT",
+                        "points": [[0, 20], [1, 20], [1, 60], [18, 60], [18, 20]],
+                        "max": 100,
+                    },
+                    {
+                        "name": "OUT",
+                        "points": [[0, 20], [2, 20], [2, 60], [18, 60], [18, 20]],
+                        "max": 100,
+                    },
+                    {"name": "HAND", "wave": "00111111111111111100"},
+                    {"name": "REMAIN", "points": [[0, 0], [2, 0], [2, 240], [18, 0]], "max": 240},
+                ],
+                "marks": [
+                    {"t": 1, "text": "hand"},
+                    {"t": 2, "text": "t_stable_s"},
+                    {"t": 18, "text": "t_pause_s"},
+                ],
+            },
+            {
+                "title": "AUTO changes in the pause (end_on_auto_change): the pause ends after 5 s",
+                "unit": "×15 min",
+                "signals": [
+                    {"name": "AUTO", "points": [[0, 20], [6, 20], [6, 40]], "max": 100},
+                    {
+                        "name": "ACT",
+                        "points": [[0, 20], [1, 20], [1, 60], [6, 60], [6, 40]],
+                        "max": 100,
+                    },
+                    {
+                        "name": "OUT",
+                        "points": [[0, 20], [2, 20], [2, 60], [6, 60], [6, 40]],
+                        "max": 100,
+                    },
+                    {"name": "HAND", "wave": "001111000000"},
+                ],
+                "marks": [
+                    {"t": 1, "text": "hand"},
+                    {"t": 2, "text": "pause"},
+                    {"t": 6, "text": "AUTO"},
+                ],
+            },
+        ],
+        "example": [
+            {
+                "title": "Thermostat turned up by hand",
+                "text": "tol = 0.3, t_stable_s = 900 s, t_pause_s = 14400 s; AUTO = 21. Someone sets the device to 23 at minute 10:",
+                "table": {
+                    "head": ["t [min]", "Event", "OUT", "HAND", "REMAIN [min]"],
+                    "rows": [
+                        ["0", "ACT = AUTO = 21", "21", "false", "0"],
+                        ["10", "ACT becomes 23", "21", "false", "0"],
+                        ["24", "deviation for 14 min", "21", "false", "0"],
+                        ["25", "deviation for t_stable_s: pause starts", "23", "true", "240"],
+                        ["145", "pause running", "23", "true", "120"],
+                        ["265", "t_pause_s over", "21", "false", "0"],
+                    ],
+                },
+            },
+            {
+                "title": "AUTO changes in the pause",
+                "text": "The pause of the first example is running. At minute 85 the plan changes AUTO to 19 (more than `tol` away from the 21 at the start of the pause). OUT leaves the manual value 5 s later:",
+                "table": {
+                    "head": ["t", "Event", "OUT", "HAND"],
+                    "rows": [
+                        ["25 min", "pause running", "23", "true"],
+                        ["85 min", "AUTO = 19", "23", "true"],
+                        ["85 min 5 s", "AUTO stood away for 5 s", "19", "false"],
+                    ],
+                },
+            },
+            {
+                "title": "Offset behind the block",
+                "text": "A raise of +1 K is added after the block, so the device reports 24 while OUT is 23. The pause has just started (OUT = 23):",
+                "table": {
+                    "head": ["t", "Event", "ACT", "OUT"],
+                    "rows": [
+                        [
+                            "+30 s",
+                            "echo of the own write: ACT = OUT + 1, offset 1 learned",
+                            "24",
+                            "23",
+                        ],
+                        ["+34 min", "no new manual value: ACT = OUT + offset", "24", "23"],
+                        [
+                            "later",
+                            "someone sets the device to 25 and ACT stays there for t_stable_s",
+                            "25",
+                            "24",
+                        ],
+                    ],
+                },
+            },
+        ],
+        "port_notes": {
+            "tol": "Must be above the dead band of the writer and the step of the device (rounding), otherwise YAAC's own values that were not written or were rounded count as a manual change.",
+            "t_stable_s": "Longer than the minimum interval of the writer, so that YAAC's own writes never count. At least 1.",
+            "FREEZE": "Needed for every setback that the plan itself writes after this block (window, away); otherwise it counts as a manual change.",
+            "end_on_auto_change": "AUTO must stay more than `tol` away from its value at the start of the pause for 5 s; a transient AUTO after a restart does not end the pause.",
+        },
+        "invalid": "AUTO invalid gives OUT invalid, unless a pause is running (OUT keeps the manual value). ACT invalid pauses the detection and keeps the state. EN invalid (for example a thermostat dropped out) keeps the state too; only an explicit false ends the pause and switches the detection off. RST or FREEZE that is not true count as false.",
+        "start": "The pause survives a restart (start time, manual value and AUTO at the start are retained). After a restored pause the writer may write again, so an ACT change in the first 120 s counts as the echo of the block's own write. A deviation that has started but is not yet confirmed is not retained.",
+        "see": ["SETPOINT_LEARN", "ASK"],
+    },
+    "ASK": {
+        "description": 'The question block asks a question with two to five buttons and pulses the answer. It connects an automatic to the people at home: "Close the blinds?", "Raise the setpoint permanently?". The question goes to the phone (push), to Settings → Repairs (repair) or to both; the answer comes back at **YES**, **NO** or one of the optional **ALT**, **ALT2**, **ALT3**, or **TIMEOUT** when nobody answers in time.',
+        "function": [
+            {
+                "title": "Channels",
+                "text": "The parameter `channel` chooses where the question appears:",
+                "table": {
+                    "head": ["Value", "Meaning"],
+                    "rows": [
+                        [
+                            "push",
+                            "A notification with action buttons through the Home Assistant Companion app. `service` names the notify actions of the phones (for example `notify.mobile_app_pixel`, several separated by commas).",
+                        ],
+                        [
+                            "repair",
+                            "A fixable issue in Settings → Repairs; its fix dialog offers the buttons.",
+                        ],
+                        [
+                            "both",
+                            "On both channels. The first answer anywhere counts and removes the question from the other channel.",
+                        ],
+                    ],
+                },
+            },
+            {
+                "title": "Asking",
+                "text": "- A rising edge of TRIG asks. TRIG already true at the plan start asks too, when no question is open (an open one survives the restart and is not asked twice).\n- A trigger that comes while the question is not allowed (EN false, CANCEL true) is asked as soon as it is allowed, as long as TRIG stays true.\n- While a question is open, a new rising edge asks again: the old answers no longer count and the timeout starts again.\n- To ask the next question right after an answer, TRIG must go low for one evaluation.\n- The optional text input MSG replaces `message` for a question when it is wired and not empty at the rising edge of TRIG. A change of MSG while the question is open sends nothing new.",
+            },
+            {
+                "title": "Answers and outputs",
+                "text": "YES, NO and, with a third, fourth and fifth button, ALT, ALT2 and ALT3 pulse true for one evaluation with the answer; TIMEOUT pulses when nobody answered in time. OPEN is true while the question waits. The ALT outputs exist only while `alt_label`, `alt2_label` or `alt3_label` is set. A button of an older question (an older notification) does not count; only the first answer to the open question does.\n\nANSWER holds the result of the last question:",
+                "table": {
+                    "head": ["ANSWER", "Meaning"],
+                    "rows": [
+                        ["yes", "first button (`yes_label`)"],
+                        ["no", "second button (`no_label`)"],
+                        ["alt", "third button (`alt_label`)"],
+                        ["alt2", "fourth button (`alt2_label`)"],
+                        ["alt3", "fifth button (`alt3_label`)"],
+                        ["timeout", "nobody answered within `timeout_s`"],
+                        ["cancel", "the question was withdrawn"],
+                    ],
+                },
+            },
+            {
+                "title": "Withdrawing",
+                "text": "CANCEL true or EN false withdraws an open question: no pulse, ANSWER = cancel. A withdrawal counts as no answer: while TRIG stays true, the question is asked again as soon as it is allowed again.",
+            },
+            {
+                "title": "Timeout and clean-up",
+                "text": "- `timeout_s` is the time to wait for an answer: -1 = automatic (1800 s with push, none for repair only), 0 = no timeout, at most 7 days.\n- When the question ends (answer, timeout or withdrawal) it is removed from the phone (clear notification with its `tag`, when `clear` is on) and from the repairs.\n- All notifications of a block share one tag (`tag`, empty = one per plan and block): a new question replaces the one before on the phone.\n- An open question survives a restart. A repair issue stays until it is answered or withdrawn and goes when the plan is disabled or deleted or the block removed.",
+            },
+            {
+                "title": "Errors and test modes",
+                "text": "- A failed notification shows as block error.\n- In dev mode no notifications are sent (repairs work).\n- In a simulation nothing is sent: answer by hand (force YES, NO, ALT, ALT2 or ALT3 true on the block) or with a scenario entry `answer`.",
+            },
+        ],
+        "timing": [
+            {
+                "title": "Question answered with YES, then a question that times out (timeout_s = 4 min; pulses drawn one step wide)",
+                "unit": "min",
+                "signals": [
+                    {"name": "TRIG", "wave": "0110000011100000"},
+                    {"name": "OPEN", "wave": "0110000011110000"},
+                    {"name": "YES", "wave": "0001000000000000"},
+                    {"name": "TIMEOUT", "wave": "0000000000001000"},
+                ],
+                "marks": [
+                    {"t": 1, "text": "ask"},
+                    {"t": 3, "text": "tap Yes"},
+                    {"t": 8, "text": "ask"},
+                    {"t": 12, "text": "timeout_s"},
+                ],
+            },
+            {
+                "title": "CANCEL withdraws the question while TRIG stays true: it is asked again, then answered with NO",
+                "unit": "min",
+                "signals": [
+                    {"name": "TRIG", "wave": "011111111111"},
+                    {"name": "CANCEL", "wave": "000011100000"},
+                    {"name": "OPEN", "wave": "011100011000"},
+                    {"name": "NO", "wave": "000000000100"},
+                ],
+                "marks": [
+                    {"t": 1, "text": "ask"},
+                    {"t": 4, "text": "CANCEL"},
+                    {"t": 7, "text": "ask again"},
+                    {"t": 9, "text": "tap No"},
+                ],
+            },
+        ],
+        "example": [
+            {
+                "title": "Answer and timeout",
+                "text": "`channel` push, `timeout_s` 240 (alt buttons unused). TRIG is a switch that is turned on twice:",
+                "table": {
+                    "head": ["t [min]", "Event", "OPEN", "Pulse", "ANSWER"],
+                    "rows": [
+                        ["0", "TRIG false", "false", "—", "(empty)"],
+                        ["1", "TRIG rises: notification sent", "true", "—", "(empty)"],
+                        ["3", "tap on Yes", "false", "YES", "yes"],
+                        ["8", "TRIG off and on again: asked again", "true", "—", "yes"],
+                        ["12", "timeout_s over, nobody answered", "false", "TIMEOUT", "timeout"],
+                    ],
+                },
+            },
+            {
+                "title": "Question from a learner",
+                "text": 'The learner SETPOINT_LEARN asks through ASK: its ASK_UP goes to TRIG, its QUESTION to MSG, the pulses YES, NO (and ALT, ALT2, ALT3 with `alt_label` "1 week", "2 weeks", "4 weeks") go back to YES, NO, SNZ1, SNZ2, SNZ3. Use `channel` repair (or both) and `timeout_s` 0, so the question stays until someone answers.',
+            },
+        ],
+        "port_notes": {
+            "MSG": "When wired and not empty at the rising edge of TRIG, the text replaces `message` for that question (notification and repair). A change while the question is open sends nothing new; the text of the open question is retained.",
+            "timeout_s": "-1 = automatic: 1800 s with push, none for repair only. 0 = no timeout. At most 7 days.",
+        },
+        "invalid": "The block does not become invalid: an invalid TRIG or CANCEL counts as false, an invalid EN as false (an open question is withdrawn), an invalid or empty MSG as not wired.",
+        "start": "An open question (id, deadline, text and the last answer) is retained, so a tap after the restart still counts and the question is not asked twice. TRIG already true at the plan start asks only when no question is open.",
+        "see": ["SETPOINT_LEARN", "HAND_OVERRIDE"],
+    },
+    "SETPOINT_LEARN": {
+        "description": "Learns from repeated manual changes how a room's setpoint should be shifted. The learned offset is a curve over the outdoor temperature **AT** (one for heating, one for cooling), so that \"too cold at 3 °C outside\" does not also raise the setpoint in spring. **OFS** is the curve at the current AT in K; add it to the room's base setpoint. The block never changes a curve on its own: after enough days with the same change it asks (**ASK_UP**, **QUESTION**, to be wired to an ASK block) and only a YES changes the curve.",
+        "function": [
+            {
+                "title": "Detecting a manual change",
+                "text": "- A manual change is a change of the thermostat's target ACT away from the setpoint SP that YAAC commands (the value at the input of the output block) by at least `min_dev` that stays for `hold_s`.\n- YAAC's own writes move ACT towards SP and never count. A later change of SP (for example the hand pause taking over ACT) neither confirms nor cancels a change that has started. A change that is taken back before `hold_s` is dropped.\n- The size of the change is ACT minus SP at its start; the outdoor temperature AT at its start is remembered with it.\n- A change that ACT cannot confirm because ACT is invalid when the hold time ends is dropped. With ACT or SP missing or EN false there is no detection (for example while a window is open or the thermostat is not in its manual mode).",
+            },
+            {
+                "title": "Days and direction",
+                "text": "- The confirmed changes of a local day are summed to one net direction (up, down, up = up). A net below `day_min` counts as none. The day keeps the mean AT of its changes.\n- A day counts for up or for down; days of the other direction do not cancel.\n- A question comes as soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band: their AT lie within ±`band` K of one of them. Days without AT fit every band. UP_DAYS and DOWN_DAYS show the most days within one band.\n- With `window_en_days` the window is the last `window_days` days on which EN was on at some point: cloudy or empty days neither count nor push older days out.\n- A change of COOL starts the counting from the beginning. At most 60 days are kept.",
+            },
+            {
+                "title": "The question",
+                "text": '- ASK_UP turns on and QUESTION holds the text with the mean AT of those days (for example "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?") until YES or NO arrives.\n- No question comes when the curve at that AT is already at the limit ±`max_ofs`, or inside the snooze time of the AT band.\n- ASK_UP and ASK_DOWN stay on while the question is open and go low for one execution after every answer, so that a second band that is ready gets its own rising edge.\n- Wire ASK_UP to TRIG and QUESTION to MSG of an ASK block and its answers back (for example with the repair channel and no timeout). A question withdrawn by CANCEL of the ASK block is no answer: it stays open and is asked again.\n- With `lower` the same works for lowering: ASK_DOWN, −`step`.',
+                "sub": [
+                    {
+                        "title": "Answers",
+                        "text": "All answers are rising edges (not at the plan start). All of them forget the days of the band.",
+                        "table": {
+                            "head": ["Input", "Effect"],
+                            "rows": [
+                                ["YES", "Changes the curve by `step` (see below)."],
+                                ["NO", "No question in this AT band for `snooze_d` days (14)."],
+                                [
+                                    "SNZ1",
+                                    'Like NO, for `snooze1_d` days (7: "don\'t ask for a week").',
+                                ],
+                                ["SNZ2", "Like NO, for `snooze2_d` days (14)."],
+                                [
+                                    "SNZ3",
+                                    "Like NO, for `snooze3_d` days (28). SNZ1 to SNZ3 can come from the ALT, ALT2 and ALT3 buttons of ASK.",
+                                ],
+                            ],
+                        },
+                    }
+                ],
+            },
+            {
+                "title": "What YES changes",
+                "text": "YES changes the learned curve of the season (heating, or cooling while COOL is on) by `step` at the AT of the question and on one side of it. The points on the other side stay; the curve blends over the one segment in between.",
+                "table": {
+                    "head": ["Season, direction", "Points that get the full change"],
+                    "rows": [
+                        [
+                            "Heating, raise",
+                            "the first point at or above the AT and every colder point (too cold at 4 °C is at least as cold below)",
+                        ],
+                        [
+                            "Heating, lowering",
+                            "the last point at or below the AT and every warmer point",
+                        ],
+                        [
+                            "Cooling, raise",
+                            "the last point at or below the AT and every warmer point (overcooled at 24 °C is even more so when hotter)",
+                        ],
+                        [
+                            "Cooling, lowering",
+                            "the first point at or above the AT and every colder point",
+                        ],
+                    ],
+                },
+                "sub": [
+                    {
+                        "title": "Rules for the changed curve",
+                        "text": "- The changed side is evened out so that it never ends up below (raise) or above (lowering) the level at the AT: the heating curve keeps falling with AT, the cooling curve rising.\n- Every point is limited to ±`max_ofs`.\n- An AT outside the points counts as the nearest end point.\n- Without AT (not wired) every point changes.",
+                    },
+                    {
+                        "title": "apply: local",
+                        "text": 'With `apply` `local` YES changes only the two points around the AT of the question (linear weights, exactly `step` at the AT, no evening out). Use it for example for a shading correction in % over the sun elevation: `at_min` / `at_max` / `at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°".',
+                    },
+                ],
+            },
+            {
+                "title": "The offset curve",
+                "text": "- OFS is the curve of the current season (COOL) at the current AT: points every `at_step` K from `at_min` to `at_max` (at most 20 points), linear between them, held outside. While AT is invalid OFS uses the last AT; before any AT it is the mean of the points.\n- OFS_HEAT and OFS_COOL give both curves at the current AT; CURVE_HEAT and CURVE_COOL give the points as text `x:y; x:y` (AT in °C : offset in K).\n- Add OFS to the base setpoint of the room. A wire back into the setpoint chain needs `delay`.\n- Changing `at_min`, `at_max` or `at_step` moves the learned curve to the new points.",
+                "sub": [
+                    {
+                        "title": "Setting a curve by hand",
+                        "text": "The properties show both curves in a curve editor (online: the learned curves CURVE_HEAT and CURVE_COOL). An edited curve (`curve_heat` / `curve_cool`, `x:y` like INTERP) or a flat value (`ofs_heat` / `ofs_cool`) is taken over when it is changed. An empty `curve_heat` or `curve_cool` means: learned only.",
+                    }
+                ],
+            },
+            {
+                "title": "Without outdoor temperature",
+                "text": "Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset. The question uses the text `question` (without AT).",
+            },
+            {
+                "title": "Question text",
+                "text": 'QUESTION is built from `question` (without AT) or `question_at` (with AT); empty = the default of `lang`. The defaults are "{room}: setpoint permanently {step}{unit}?" and "{room}: setpoint permanently {step}{unit} at {range}?". Placeholders:',
+                "table": {
+                    "head": ["Placeholder", "Meaning"],
+                    "rows": [
+                        ["{room}", "`room` (empty = block id)"],
+                        ["{step}", "signed `step`; `decimal` sets . or , as decimal sign"],
+                        ["{dir}", "raise or lower"],
+                        ["{unit}", "`unit` of the step (K, %, ...) in the default texts"],
+                        ["{at}", "outdoor temperature in whole °C"],
+                        [
+                            "{range}",
+                            'where the change applies, for example "about 3 °C outside and colder" (heating raise) or "and warmer"; with `apply` `local`: "about 33 °" (`at_unit`)',
+                        ],
+                    ],
+                },
+            },
+        ],
+        "timing": [
+            {
+                "title": "A change must stay for hold_s (10 min): the first one is taken back after 8 min and ignored, the second counts and TODAY becomes 0.5 K",
+                "unit": "min",
+                "signals": [
+                    {
+                        "name": "ACT−SP",
+                        "points": [
+                            [0, 0],
+                            [2, 0],
+                            [2, 0.5],
+                            [10, 0.5],
+                            [10, 0],
+                            [14, 0],
+                            [14, 0.5],
+                            [28, 0.5],
+                            [28, 0],
+                        ],
+                        "max": 1,
+                    },
+                    {"name": "TODAY", "points": [[0, 0], [24, 0], [24, 0.5]], "max": 1},
+                ],
+                "marks": [
+                    {"t": 2, "text": "dropped"},
+                    {"t": 14, "text": "change"},
+                    {"t": 24, "text": "hold_s"},
+                ],
+            }
+        ],
+        "example": [
+            {
+                "title": "Five days of raising, then YES",
+                "text": "Heating, AT wired and 3 °C, defaults (`n_days` 5, `window_days` 7, `step` 0.5, `min_dev` 0.3, `hold_s` 600 s). Every evening someone sets the thermostat from 21 to 21.5 for more than 10 minutes; YAAC writes 21 back afterwards:",
+                "table": {
+                    "head": ["Day", "Manual change", "UP_DAYS", "ASK_UP"],
+                    "rows": [
+                        ["0", "+0.5 K", "1", "false"],
+                        ["1", "+0.5 K", "2", "false"],
+                        ["2", "none", "2", "false"],
+                        ["3", "+0.5 K", "3", "false"],
+                        ["4", "+0.5 K", "4", "false"],
+                        ["5", "none", "4", "false"],
+                        ["6", "+0.5 K", "5", "true"],
+                    ],
+                },
+            },
+            {
+                "title": "The curve after YES",
+                "text": 'QUESTION was "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". After YES (`at_min` −15, `at_max` 25, `at_step` 5) the points up to 5 °C are raised; OFS is 0.5 at AT 3 °C, 0.25 at 7.5 °C and 0 from 10 °C on. UP_DAYS is 0 again and ASK_UP false.',
+                "table": {
+                    "head": ["AT [°C]", "before", "after YES"],
+                    "rows": [
+                        ["−15", "0", "0.5"],
+                        ["−10", "0", "0.5"],
+                        ["−5", "0", "0.5"],
+                        ["0", "0", "0.5"],
+                        ["5", "0", "0.5"],
+                        ["10", "0", "0"],
+                        ["15", "0", "0"],
+                        ["20", "0", "0"],
+                        ["25", "0", "0"],
+                    ],
+                },
+            },
+            {
+                "title": "Lowering and cooling",
+                "text": 'With `lower`, five days of −0.5 K at 3 °C give the question "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). After YES the points 0 °C and warmer are −0.5 and the points −5 °C and colder stay 0.\n\nIn cooling (COOL on) a raise at 24 °C goes to the warmer side: the points 20 °C and 25 °C get +0.5, the points up to 15 °C stay 0 and OFS blends in between.',
+            },
+            {
+                "title": "Shading correction (apply local)",
+                "text": "`apply` `local`, `step` 5, `max_ofs` 30, `at_min` 0, `at_max` 60, `at_step` 5, AT = sun elevation 33 °. After YES the two points around 33 ° share the change: 30 ° gets 3.846, 35 ° gets 5.769, all others stay 0. OFS at 33 ° is exactly 5.",
+            },
+        ],
+        "port_notes": {
+            "question_at": 'Placeholders {room}, {step}, {dir}, {at} (outdoor temperature in whole °C) and {range} (where the change applies, for example "about 3 °C outside and colder"). Empty = default of `lang`.',
+            "window_en_days": "The window counts only days on which EN was on at some point (the last `window_days` such days); days without learning neither count nor push older days out.",
+            "apply": "season: YES changes one side of the curve (heating or cooling rule). local: only the two points around the AT of the question (for example a shading correction over the sun elevation).",
+        },
+        "invalid": "The block does not become invalid. ACT or SP invalid: no detection (an unconfirmed change is dropped when ACT is invalid at the end of the hold time). AT invalid: OFS uses the last valid AT; a change that starts meanwhile carries no AT and fits every band. EN invalid counts as off, COOL invalid as heating, YES, NO and SNZ1 to SNZ3 invalid as false.",
+        "start": "Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",
+        "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
+    },
+    "THERMAL_ID": {
+        "description": "Finds the time constants of a heated room (floor heating) by itself: the room time constant **TAU** (`tau`, in h) and the screed / floor lag **TAU_FLOOR** (`tau_floor`, in h, usually 1 to 3.5 h). The block needs no measurement campaign: it records the room, the outdoor temperature, the sun and the valve and fits the room model (the one of the heat-pump planner: first-order room, first-order floor lag, gains for heat, sun and offset) to this history. An optional step test of the valve measures the floor lag directly.",
+        "function": [
+            {
+                "title": "Sampling",
+                "text": "- Every 15 minutes (the quarters of the wall clock) the block records the room temperature T_ROOM at the start of the quarter and the means over the quarter of the outdoor temperature T_OUT, the irradiance SUN (optional) and the valve level that was actually applied (VALVE_OUT, 0 to 100 %, the mean heat demand of the room).\n- The samples are kept in a ring buffer of `buffer_days` days (28 days = 2688 samples). The buffer is retained, so a restart does not lose it.\n- Missing data is a gap: a quarter with less than half coverage. Short gaps are filled for the fit.\n- EN off pauses sampling and fitting and ends a running step test.",
+            },
+            {
+                "title": "Fit and acceptance",
+                "text": '- Once `min_days` days of complete samples are in the buffer, the block fits the room model to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted).\n- The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level. A weak excitation shows in a higher RMSE and a rejected fit.\n- A fit is only accepted when a held-out week is predicted well enough 24 h ahead: RMSE at most 0.5 K and at most 0.7 times the error of "the temperature stays".\n- Only an accepted fit changes TAU and TAU_FLOOR; before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error.\n- The fit runs in the background and does not block the plan. A failed job (`failed`) is not repeated before `retry_at`, 6 hours later.\n- Unwired SUN: the sun gain is not fitted.',
+            },
+            {
+                "title": "Step test",
+                "text": "A step test measures the response of the room to a known valve step. A rising edge at STEP asks for it (EN must be on).",
+                "sub": [
+                    {
+                        "title": "Sequence",
+                        "text": "1. State `wait`: the block waits for a quiet start. From `step_start` (local time HH:MM), within `step_window_h` hours, the room must stay within ±`quiet_k` K (spread at most twice this) and the outdoor temperature must vary at most `out_jump_k` K for `quiet_h` hours. The check runs at the quarters; until then VALVE_OUT follows VALVE.\n2. State `heat`: VALVE_OUT is forced to `step_valve` % for `step_h` hours. STEP_ACTIVE is true.\n3. State `cool`: VALVE_OUT is forced to 0 % until the room peak has passed: T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h and at most `step_wait_h` h after the heating.\n4. State `idle`: VALVE_OUT follows VALVE again. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once and seeds the next fit, which runs right after the test.",
+                    },
+                    {
+                        "title": "Abort and drop",
+                        "text": "An abort ends the forcing at once (VALVE_OUT follows VALVE). It is shown in STATUS under `step`.",
+                        "table": {
+                            "head": ["Reason", "Condition"],
+                            "rows": [
+                                [
+                                    "overshoot",
+                                    "T_ROOM rises more than `step_max_rise_k` K above its start",
+                                ],
+                                ["too_cold", "T_ROOM falls below `step_min_c`"],
+                                ["no_data", "T_ROOM is missing for 30 minutes"],
+                                ["disabled", "EN turns off (a waiting request only waits)"],
+                                [
+                                    "restart",
+                                    "the plan restarted while the valve was forced; the response has a hole and the test does not go on",
+                                ],
+                                [
+                                    "timeout",
+                                    "a request that finds no quiet start within `step_request_d` days is dropped",
+                                ],
+                            ],
+                        },
+                    },
+                    {
+                        "title": "Wiring",
+                        "text": "Put the block between the controller and the actuator chain: the valve command of the plan (for example the PID or PWM output in %) goes to VALVE, and VALVE_OUT goes on to the actuator chain instead of the controller output itself. Otherwise the step test cannot force the valve. Without the test the block can sit beside the chain (VALVE is only read).\n\nSTEP_ACTIVE is true while the valve is forced. Hold the integrator of the controller then (for example PID TRACK) and do not count those hours as normal operation.",
+                    },
+                ],
+            },
+            {
+                "title": "STATUS",
+                "text": "STATUS is a bundle; take it apart with Unbundle. The keys:",
+                "table": {
+                    "head": ["Key", "Meaning"],
+                    "rows": [
+                        ["state", "idle, wait, heat or cool (step test)"],
+                        ["samples", "number of quarters in the buffer"],
+                        ["days", "days of complete samples"],
+                        ["source", "default (`tau_default`) or fit (accepted fit)"],
+                        ["ok", "the last fit was accepted"],
+                        ["fitting", "a fit job is running"],
+                        ["tau, tau_floor", "the values of TAU and TAU_FLOOR (h)"],
+                        ["rmse", "validation error (K)"],
+                        [
+                            "last_fit, next_fit",
+                            "time of the last fit and of the next one (epoch seconds)",
+                        ],
+                        ["failed", "the last fit job failed"],
+                        [
+                            "retry_at",
+                            "no new fit job before this time (6 hours after a failed one)",
+                        ],
+                        ["fit", "details of the last fit (below)"],
+                        ["step", "result of the last step test (below)"],
+                        [
+                            "seed_floor, seed_tau",
+                            "floor lag and tau from the step test, used to seed the next fit",
+                        ],
+                    ],
+                },
+                "sub": [
+                    {
+                        "title": "Keys of fit",
+                        "table": {
+                            "head": ["Key", "Meaning"],
+                            "rows": [
+                                ["accepted", "the fit was accepted"],
+                                ["rmse", "error of the fit (K)"],
+                                ["rmse24", "validation error 24 h ahead (K)"],
+                                [
+                                    "persistence24",
+                                    'error of "the temperature stays" 24 h ahead (K)',
+                                ],
+                                ["hours", "hours of data used in the fit"],
+                                ["k_h", "temperature rise at a fully open valve"],
+                                ["warnings", "warnings of the fit"],
+                                ["t", "time of the fit"],
+                            ],
+                        },
+                    },
+                    {
+                        "title": "Keys of step",
+                        "table": {
+                            "head": ["Key", "Meaning"],
+                            "rows": [
+                                ["result", "waiting, running, aborted, timeout or done"],
+                                ["reason", "with aborted: the reason (table above)"],
+                                [
+                                    "why",
+                                    "with done: peak (the peak has passed) or max_wait (`step_wait_h` over)",
+                                ],
+                                [
+                                    "t, t0, T0",
+                                    "time of the entry, start of the step (t0) and room temperature at its start (T0)",
+                                ],
+                                [
+                                    "rise_k, heat_h",
+                                    "with done: rise of the room (K) and hours of heating",
+                                ],
+                                [
+                                    "fit",
+                                    "the step fit: tau_floor_h, tau_h (only when the data bound it), rmse, n",
+                                ],
+                            ],
+                        },
+                    },
+                ],
+            },
+        ],
+        "timing": [
+            {
+                "title": "Step test (schematic, step_valve 100 %, step_h 2 h, the VALVE command of the plan is 30 %)",
+                "unit": "h",
+                "signals": [
+                    {"name": "STEP", "wave": "011000000000"},
+                    {"name": "VALVE", "points": [[0, 30]], "max": 100},
+                    {
+                        "name": "VALVE_OUT",
+                        "points": [
+                            [0, 30],
+                            [3, 30],
+                            [3, 100],
+                            [5, 100],
+                            [5, 0],
+                            [8, 0],
+                            [8, 30],
+                            [12, 30],
+                        ],
+                        "max": 100,
+                    },
+                    {"name": "STEP_ACTIVE", "wave": "000111110000"},
+                ],
+                "marks": [
+                    {"t": 1, "text": "STEP"},
+                    {"t": 3, "text": "quiet start"},
+                    {"t": 5, "text": "step_h"},
+                    {"t": 8, "text": "peak passed"},
+                ],
+            }
+        ],
+        "example": [
+            {
+                "title": "A step test night",
+                "text": "Defaults (`step_start` 01:00, `step_window_h` 3, `step_valve` 100, `step_h` 2, `step_min_wait_h` 1, `step_wait_h` 4). STEP rises in the evening; the room and the outdoor temperature are quiet at 01:00:",
+                "table": {
+                    "head": ["Time", "Event", "state", "VALVE_OUT", "STEP_ACTIVE"],
+                    "rows": [
+                        ["18:00", "rising edge at STEP", "wait", "= VALVE", "false"],
+                        [
+                            "01:00",
+                            "first quarter in the window with a quiet room",
+                            "heat",
+                            "100 %",
+                            "true",
+                        ],
+                        ["03:00", "step_h over", "cool", "0 %", "true"],
+                        [
+                            "04:00 to 07:00",
+                            "peak passed (T_ROOM 0.1 K below the maximum), at the latest after 4 h (why max_wait)",
+                            "idle",
+                            "= VALVE",
+                            "false",
+                        ],
+                    ],
+                },
+            }
+        ],
+        "invalid": "The block does not become invalid. A missing or unwired T_ROOM, T_OUT or VALVE makes the quarter a gap; unwired SUN counts as 0 and the sun gain is not fitted. EN invalid counts as off (no sampling).",
+        "start": "Samples, the last accepted fit, the fit details, the seeds and the step result are retained, so a restart loses nothing. A waiting step request survives a restart; a running step test is aborted (reason restart).",
+        "see": ["THERMAL_PLAN", "PID", "PWM"],
+    },
+    "PID": {
+        "description": "The PID controller controls the process value **PV** to the setpoint **SP**. It has anti-windup, bumpless switching between manual and automatic and derivative action on PV only. The output **OUT** is limited to OUT_MIN … OUT_MAX (default 0 … 100). For floor heating, OUT_MAX 90 and **TRACK** from a PWM block are recommended.",
+        "function": [
+            {
+                "title": "Calculation",
+                "text": "- The error is e = SP − PV; with `reverse` (for example cooling: the output rises when PV is above SP) e = PV − SP.\n- The form is the ideal (ISA) one: u = KP · (e + 1/TI · ∫e dt + TD · de/dt), with the D part taken from PV only: −KP · TD · dPV/dt (mirrored with `reverse`), so there is no kick when the setpoint changes. TI and TD are in seconds. TI = 0 switches the I part off (it then holds its value as a bias), TD = 0 switches the D part off.\n- The D part is updated every `cycle_s` seconds.\n- The I part integrates on every calculation over the elapsed time with the previous error. The block wakes every `cycle_s` seconds.\n- `deadband_k` (K, 0 = none): errors within ± the dead band count as 0. Only the part beyond it counts, so the output stays continuous.\n- `i_rate_pct_h` (0 = no limit): the error-driven change of the I part is at most this many % per hour.",
+            },
+            {
+                "title": "Anti-windup",
+                "text": "- Clamping: the I part stops at the output limits. It is frozen while it would push the output further into a limit.\n- Back-calculation: with TRACK wired (the duty that is really delivered, for example PWM TRACK over a delayed wire) the I part is pulled towards that value by (TRACK − u) / Tt per second. Tt = `track_ti`; 0 = TI / 2; a shorter Tt pulls faster. So a disabled valve or a limited actuator does not wind up the I part. TRACK is only used when it is ≥ 0; unwired (−1) = off, clamping only.",
+            },
+            {
+                "title": "Manual mode",
+                "text": "With MAN true the output is MAN_VAL (limited to OUT_MIN … OUT_MAX). The I part follows so that the output stays the same, so switching back to automatic is bumpless.",
+            },
+        ],
+        "example": [
+            {
+                "title": "I part and limit",
+                "text": "KP = 10, TI = 600 s, SP = 21, PV constant at 20 (e = 1 K), OUT_MAX 100. P gives 10, the I part adds 10 every 600 s:",
+                "table": {
+                    "head": ["t [s]", "OUT"],
+                    "rows": [["1", "10.02"], ["300", "15"], ["600", "20"], ["1200", "30"]],
+                },
+            },
+            {
+                "title": "Anti-windup with TRACK",
+                "text": "KP = 10, TI = 600 s, e = 5 K (PV 16). Without TRACK the output goes to OUT_MAX and the I part stops there. With TRACK = 0 (the valve is disabled) the I part is pulled down: the output settles where the error-driven rise equals the pull, at TRACK + Tt · KP · e / TI = 0 + 300 · 50 / 600 = 25 (Tt = TI / 2):",
+                "table": {
+                    "head": ["t [s]", "OUT without TRACK (OUT_MAX 90)", "OUT with TRACK = 0"],
+                    "rows": [
+                        ["1", "50.1", "49.9"],
+                        ["60", "55", "45.5"],
+                        ["300", "75", "34.2"],
+                        ["1200", "89.9", "25.5"],
+                    ],
+                },
+            },
+        ],
+        "invalid": "OUT_MIN above OUT_MAX makes OUT invalid. KP, TI, TD, OUT_MIN, OUT_MAX and TRACK have defaults while unwired (KP 1, TI 0, TD 0, 0, 100, TRACK −1).",
+        "start": "The I part, the D part and the last error are retained: after a restart the controller continues where it was.",
+        "see": ["PWM", "HYST"],
+    },
+    "PWM": {
+        "description": "The time-proportional output (pulse width modulation) turns a 0 to 100 % value, for example from a PID, into on/off pulses: **Q** is on for **IN** % of every **CYCLE**. 30 % of 20 min = 6 min on, 14 min off. Use it for floor-heating valves with thermal actuators or for a thermostat driven by setpoint shifting.",
+        "function": [
+            {
+                "title": "Cycle",
+                "text": "- The duty is taken at the start of a cycle (ON phase first, then OFF phase).\n- A change of IN during the ON phase shortens or extends it at once (a running pulse still lasts MIN_ON; a remaining pause shorter than MIN_OFF keeps Q on to the end of the cycle). A change during the OFF phase waits for the next cycle.\n- 0 % stays off and 100 % stays on, without toggling.\n- A missed cycle end (restart, time jump) starts the next cycle at once. Skipped cycles are not caught up.\n- EN false: Q off and all outputs 0; EN true again starts a new cycle at once.",
+            },
+            {
+                "title": "Minimum times and quantize",
+                "text": "A pulse shorter than MIN_ON or a pause shorter than MIN_OFF is not cut. With `quantize` (default) the missing or surplus energy is carried to the next cycles: 5 % is one MIN_ON pulse every few cycles, 95 % is full cycles and now and then a longer pause. So the mean duty is right and there is no dead zone. DEFICIT shows what is still owed (+) or delivered too much (−), in % of a cycle; 0 % and 100 % reset it.\n\nWithout `quantize` such pulses are dropped (0 %) and such pauses filled (100 %).",
+            },
+            {
+                "title": "TRACK",
+                "text": "TRACK is the duty that is really delivered: IN limited to 0 … 100 %, 0 while EN is false. Wire it over a delayed wire to TRACK of the PID, so that the controller does not wind up when the actuator cannot follow.",
+            },
+        ],
+        "timing": [
+            {
+                "title": "IN = 30 %, CYCLE = 10 min, MIN_ON = 2 min: 3 min on in every cycle",
+                "unit": "min",
+                "signals": [
+                    {"name": "Q", "wave": "111000000011100000001110000000"},
+                ],
+            },
+            {
+                "title": "IN = 5 %, quantize: 30 s wanted per cycle (below MIN_ON = 2 min), the energy is carried until one 2 min pulse is due",
+                "unit": "min",
+                "signals": [
+                    {"name": "Q", "wave": "0000000000000000000000000000001100000000"},
+                    {
+                        "name": "DEFICIT",
+                        "points": [
+                            [0, 5],
+                            [10, 5],
+                            [10, 10],
+                            [20, 10],
+                            [20, 15],
+                            [30, 15],
+                            [30, 0],
+                            [40, 0],
+                        ],
+                        "max": 20,
+                    },
+                ],
+                "marks": [
+                    {"t": 10, "text": "cycle"},
+                    {"t": 20, "text": "cycle"},
+                    {"t": 30, "text": "pulse"},
+                ],
+            },
+        ],
+        "example": [
+            {
+                "title": "Small duty",
+                "text": "CYCLE 1200 s, MIN_ON 180 s, IN = 5 % (60 s wanted per cycle):",
+                "table": {
+                    "head": ["Cycle", "Wanted + carried", "On time", "DUTY", "DEFICIT"],
+                    "rows": [
+                        ["1", "60 s", "0 s", "0 %", "5 %"],
+                        ["2", "120 s", "0 s", "0 %", "10 %"],
+                        ["3", "180 s", "180 s", "15 %", "0 %"],
+                    ],
+                },
+            },
+            {
+                "title": "Large duty",
+                "text": "CYCLE 1200 s, MIN_OFF 180 s, IN = 95 % (1140 s wanted, the pause of 60 s is too short):",
+                "table": {
+                    "head": ["Cycle", "Wanted + carried", "On time", "DUTY", "DEFICIT"],
+                    "rows": [
+                        ["1", "1140 s", "1200 s", "100 %", "−5 %"],
+                        ["2", "1080 s", "1200 s", "100 %", "−10 %"],
+                        ["3", "1020 s", "1020 s", "85 %", "0 %"],
+                    ],
+                },
+            },
+        ],
+        "invalid": "CYCLE below 1 s counts as 1 s, negative MIN_ON and MIN_OFF as 0; IN is limited to 0 … 100.",
+        "start": "The position in the cycle and the carried energy are retained: after a restart the cycle continues; when its end has passed meanwhile, the next cycle starts at once.",
+        "see": ["PID", "TON"],
+    },
+    "SEQ": {
+        "description": "The sequence block plays a list of steps one after the other. A rising edge at **TRIG** starts it: **OUT** takes the value of each step for its time, afterwards OUT returns to `idle` and **DONE** is true for one evaluation. A typical use is a short jog of a cover or a pulse train for a device without a pulse input.",
+        "function": [
+            {
+                "title": "Steps",
+                "text": "- `steps` is a list of value:seconds pairs separated by commas, for example `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Steps of 0 seconds are skipped.\n- BUSY is true while the sequence plays.\n- INV mirrors the values (taken at the start): −1 becomes 1 and the other way round.\n- EN false skips the steps: DONE follows the trigger at once.\n- A trigger while the sequence plays is ignored.",
+            },
+            {
+                "title": "Cover jog",
+                "text": "With a Number output (cover = move) on a cover.* entity the sequence is a short jog: a value > 0 opens, < 0 closes, 0 stops. End with a 0 step so that the cover has stopped before DONE.",
+            },
+        ],
+        "timing": [
+            {
+                "title": "steps = 1:2, 0:1, 1:1 with idle = 0 (pulses drawn one step wide)",
+                "unit": "s",
+                "signals": [
+                    {"name": "TRIG", "wave": "01100000"},
+                    {
+                        "name": "OUT",
+                        "points": [
+                            [0, 0],
+                            [1, 0],
+                            [1, 1],
+                            [3, 1],
+                            [3, 0],
+                            [4, 0],
+                            [4, 1],
+                            [5, 1],
+                            [5, 0],
+                            [8, 0],
+                        ],
+                        "max": 1,
+                    },
+                    {"name": "BUSY", "wave": "01111000"},
+                    {"name": "DONE", "wave": "00000100"},
+                ],
+                "marks": [{"t": 1, "text": "TRIG"}, {"t": 5, "text": "end"}],
+            }
+        ],
+        "example": [
+            {
+                "title": "Default jog",
+                "text": "`steps` -1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5 (default), `idle` 0, trigger at t = 0. With INV true the values of the steps are mirrored:",
+                "table": {
+                    "head": ["t [s]", "OUT", "OUT with INV", "BUSY", "DONE"],
+                    "rows": [
+                        ["0", "-1", "1", "true", "false"],
+                        ["1", "1", "-1", "true", "false"],
+                        ["1.5", "0", "0", "true", "false"],
+                        ["1.7", "1", "-1", "true", "false"],
+                        ["2.2", "0", "0", "true", "false"],
+                        ["2.7", "idle (0)", "idle (0)", "false", "one evaluation true"],
+                    ],
+                },
+            }
+        ],
+        "invalid": "The block does not become invalid (DONE often feeds a shared release): an invalid TRIG is no edge, an invalid EN counts as true, an invalid INV as false.",
+        "start": "A sequence that is playing is not retained; after a restart the block is idle.",
+        "see": ["CONFIRM_JOG", "TAPS"],
+    },
+    "TAPS": {
+        "description": "The multi-tap detects a quick pattern of changes at **IN**: **Q** is true for one evaluation when IN has changed **N** times within **PT** seconds, for example a wall switch flipped on-off-on quickly or a button pressed three times. **CNT** shows the changes counted in the window.",
+        "function": [
+            {
+                "title": "Operation",
+                "text": "- `edges` picks what counts: both (every change, for switches), rising or falling (presses of a button).\n- The first valid IN is the reference, not a change.\n- Each counted change stays in the window for PT seconds. Q pulses when N changes are in the window together; after Q the count starts again.\n- N is rounded to a whole number, at least 1.",
+            }
+        ],
+        "timing": [
+            {
+                "title": "N = 3, PT = 3 s, edges = both: three changes in 3 s give Q, three slower changes do not (pulses drawn one step wide)",
+                "unit": "s",
+                "signals": [
+                    {"name": "IN", "wave": "01011100110000"},
+                    {"name": "Q", "wave": "00010000000000"},
+                    {
+                        "name": "CNT",
+                        "points": [
+                            [0, 0],
+                            [1, 0],
+                            [1, 1],
+                            [2, 1],
+                            [2, 2],
+                            [3, 2],
+                            [3, 3],
+                            [4, 3],
+                            [4, 0],
+                            [6, 0],
+                            [6, 1],
+                            [8, 1],
+                            [8, 2],
+                            [9, 2],
+                            [9, 1],
+                            [10, 1],
+                            [10, 2],
+                            [11, 2],
+                            [11, 1],
+                            [13, 1],
+                            [13, 0],
+                            [14, 0],
+                        ],
+                        "max": 3,
+                    },
+                ],
+                "marks": [{"t": 3, "text": "N reached"}, {"t": 9, "text": "window over"}],
+            }
+        ],
+        "example": [
+            {
+                "title": "Triple flip",
+                "text": "N = 3, PT = 3 s, `edges` both. IN changes at the seconds 1, 2, 3 and later at 6, 8, 10:",
+                "table": {
+                    "head": ["t [s]", "IN change", "CNT", "Q"],
+                    "rows": [
+                        ["1", "false → true", "1", "false"],
+                        ["2", "true → false", "2", "false"],
+                        ["3", "false → true", "3", "true (one evaluation)"],
+                        ["6", "true → false", "1", "false"],
+                        ["8", "false → true", "2", "false"],
+                        ["9", "(the change of second 6 leaves the window)", "1", "false"],
+                        ["10", "true → false", "2", "false"],
+                    ],
+                },
+            }
+        ],
+        "invalid": "An invalid IN, N or PT makes all outputs invalid. PT below 0 counts as 0.",
+        "start": "The count is not retained: after a restart the first valid IN is the reference again.",
+        "see": ["CONFIRM_JOG", "SEQ", "R_TRIG"],
+    },
+    "ROOM_RAISE": {
+        "description": "The room raise lifts the setpoint of one room while the heat pump boosts. It sits AFTER the setpoint learner: **SP** is the setpoint of the room (base + SETPOINT_LEARN.OFS, schedule, presence ...), **OUT** = SP + **RAISE** goes to the thermostat. **OFS** is SG_READY.ROOM_OFS: positive = boost or force while heating, negative = while cooling (only with `cool`, off by default). The size of OFS does not matter: the room raises by its own `room_k` (0 = this room takes part in no boost).",
+        "function": [
+            {
+                "title": "Does the room take part?",
+                "text": "At the start of every boost block (OFS leaves 0) the room decides whether it takes part. The reason it does not shows in WHY and stays for the rest of the block:",
+                "table": {
+                    "head": ["WHY", "The room does not take part because ..."],
+                    "rows": [
+                        ["cool_off", "OFS is negative (cooling boost) and `cool` is off"],
+                        ["no_raise", "`room_k` is 0"],
+                        [
+                            "short",
+                            "the block is shorter than `min_boost_h` (BOOST_H from THERMAL_PLAN; unwired = not checked)",
+                        ],
+                        [
+                            "sun",
+                            "the irradiance SUN is at least `sun_max` (0 = off; unwired = not checked)",
+                        ],
+                        [
+                            "warm",
+                            "T_ROOM is already `margin_k` above SP (sun, stove; for a cooling boost below SP)",
+                        ],
+                    ],
+                },
+            },
+            {
+                "title": "During the block",
+                "text": "- The raise ends for the rest of the block when T_ROOM reaches SP + `room_k` + `margin_k` (WHY warm) or SUN reaches `sun_max` (WHY sun). The raise does not flap on and off.\n- SP + RAISE never exceeds `room_max_c` (WHY max); a setpoint that is already above it is never lowered.\n- WHY shows: off (no boost), raise (raising), max (raise limited by `room_max_c`) or one of the reasons above.",
+            },
+            {
+                "title": "Learner pause",
+                "text": "LEARN is false while the room is raised and `learn_pause_h` hours after. Wire LEARN to SETPOINT_LEARN.EN and OUT to SETPOINT_LEARN.SP: the learner then neither learns the raise nor a resident who turns it back.",
+            },
+        ],
+        "timing": [
+            {
+                "title": "Boost block of 3 h (OFS > 0), room_k = 0.8, learn_pause_h = 3",
+                "unit": "h",
+                "signals": [
+                    {"name": "OFS > 0", "wave": "001110000000"},
+                    {
+                        "name": "RAISE",
+                        "points": [[0, 0], [2, 0], [2, 0.8], [5, 0.8], [5, 0], [12, 0]],
+                        "max": 1,
+                    },
+                    {"name": "LEARN", "wave": "110000001111"},
+                ],
+                "marks": [
+                    {"t": 2, "text": "boost"},
+                    {"t": 5, "text": "end"},
+                    {"t": 8, "text": "learn_pause_h"},
+                ],
+            }
+        ],
+        "example": [
+            {
+                "title": "Raise and cap",
+                "text": "`room_k` 0.8, SP = 21:",
+                "table": {
+                    "head": ["Event", "OUT", "RAISE", "WHY", "LEARN"],
+                    "rows": [
+                        ["OFS = 0", "21", "0", "off", "true"],
+                        ["OFS = 1 (boost)", "21.8", "0.8", "raise", "false"],
+                        ["SP moves to 21.5", "22.3", "0.8", "raise", "false"],
+                        ["OFS = 0", "21.5", "0", "off", "false for 3 h"],
+                    ],
+                },
+            },
+            {
+                "title": "Cap at room_max_c",
+                "text": "`room_k` 1.5, `room_max_c` 22, T_ROOM 20.8:",
+                "table": {
+                    "head": ["Event", "OUT", "RAISE", "WHY"],
+                    "rows": [
+                        ["OFS = 1, SP = 21", "22", "1", "max"],
+                        ["SP = 22.5 (already above the cap)", "22.5", "0", "max"],
+                    ],
+                },
+            },
+        ],
+        "invalid": "T_ROOM, SUN and BOOST_H have defaults while unwired: −273 = not measured and −1 = not known (no check).",
+        "start": "The state of the boost block (inside a block, taking part, the reason for skipping, the end of the last raise) is retained: after a restart a running raise continues and the decision made at the start of the block is not repeated.",
+        "see": ["SETPOINT_LEARN", "SG_READY", "THERMAL_PLAN"],
+    },
+}

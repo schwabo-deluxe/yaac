@@ -31,19 +31,6 @@ COMMON_PORTS: dict[str, str] = {
     "(leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
 }
 
-_NET_COMMON_NO_DEV = (
-    "Sendet nur, wenn sich IN ändert (mode change), und bei einer steigenden Flanke von TRIG, "
-    "auch mit gleichem Wert (mode trigger: nur dann). Wartet nie: die Antwort kommt später und "
-    "wird zu OK, STATUS und RESPONSE; ein fehlgeschlagenes Senden zeigt sich als "
-    "Bausteinfehler mit dem Text in RESPONSE. Der zuletzt gesendete Wert bleibt gespeichert: "
-    "nach einem Neustart wird nur ein anderer Wert gesendet. Ein unverbundenes IN sendet nichts. "
-    "Im Backtest und in der Simulation "
-    'wird nichts gesendet: die Sendungen werden aufgezeichnet und RESPONSE ist `{"simulated": '
-    "true}`."
-)
-_NET_COMMON = (
-    _NET_COMMON_NO_DEV + " Im Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk)."
-)
 _NET_PORTS: dict[str, str] = {
     "IN": "Zu sendender Wert (Daten oder Text)",
     "TRIG": "Steigende Flanke sendet IN erneut, auch unverändert",
@@ -54,27 +41,15 @@ _NET_PORTS: dict[str, str] = {
     "wartet)",
 }
 
-_NET_IN_COMMON = (
-    "Jede Nachricht ist ein Ereignis an OUT (die angeschlossenen Bausteine rechnen erneut, "
-    "auch wenn sie der vorigen gleicht); der Modus legt fest, was mit Nachrichten passiert, "
-    "die gleichzeitig oder während der Belegtzeit (gap_s) ankommen, wie bei einem "
-    "Nachrichtenkanal-Eingang. Nutzlastgröße und Nachrichten pro Sekunde sind begrenzt; "
-    "verworfene Nachrichten zählt DROPPED. Bis zur ersten Nachricht ungültig; solange der "
-    "Plan gestoppt oder das Blatt aus ist, wird nichts empfangen. Lauscht auch im "
-    "Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts empfangen: "
-    "Handwerte, Signale und Szenarien sind die Nachrichten."
-)
 _NET_IN_PORTS: dict[str, str] = {
     "OUT": "Zuletzt gelieferte Nachricht: JSON als Daten, sonst Text (siehe decode)",
     "DROPPED": "Seit dem Start verworfene Nachrichten (Absender nicht erlaubt, zu groß, "
     "Ratengrenze, nicht dekodierbar)",
-    "decode": "Wie die Nutzlast zu OUT wird: auto = JSON, wenn es sich parsen lässt, sonst "
-    "Text; text = immer Text (UTF-8); json = nur JSON, alles andere wird verworfen; hex = "
-    "die Bytes als Hex-Ziffern",
+    "decode": "Wie die Nutzlast zu OUT wird: auto, text, json oder hex",
     "rate_per_s": "Höchstzahl Nachrichten pro Sekunde (weitere werden verworfen und gezählt)",
-    "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
-    "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
-    "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+    "mode": "Behandlung von Nachrichten, die gleichzeitig oder während der Belegtzeit ankommen: latest, fifo, pipeline, first, last_pending",
+    "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+    "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000); ist sie voll, fällt die älteste weg",
 }
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
@@ -90,7 +65,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FRAME": {
         "title": "Bereich",
-        "text": 'Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (z. B. "Außentemperatur"). Die Überschrift steht im Feld Kommentar; verschieben an Überschrift oder Rand, Größe an der Ecke unten rechts ändern. Eingeklappt (Knopf links der Überschrift) erscheint der Bereich als ein Baustein mit seinen Bereichs-Anschlüssen als Anschlüssen und behält seinen Platz. Die Engine ignoriert den Baustein.',
+        "text": 'Durchsichtiger Rahmen mit großer Überschrift, um einen Teil eines Blatts zu beschriften (zum Beispiel "Außentemperatur"); die Überschrift steht im Feld Kommentar. Eingeklappt erscheint der Bereich als ein Baustein mit seinen Bereichs-Anschlüssen als Ports. Die Engine ignoriert ihn.',
         "ports": {
             "width": "Breite des Bereichs in Pixel",
             "height": "Höhe des Bereichs in Pixel",
@@ -179,7 +154,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "JUMP_OUT_REAL": {
         "title": "Sprungmarke Ausgang (Zahl)",
-        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf; jeder Sprungmarken-Eingang dieses Plans mit demselben Namen liefert ihn, auf jedem Blatt. Er verhält sich genau wie ein Draht, auch bei der Schleifenprüfung. Der Name ist im Plan eindeutig.",
         "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
     },
     "JUMP_IN_REAL": {
@@ -189,7 +164,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "JUMP_OUT_BOOL": {
         "title": "Sprungmarke Ausgang (Binär)",
-        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf; jeder Sprungmarken-Eingang dieses Plans mit demselben Namen liefert ihn, auf jedem Blatt. Er verhält sich genau wie ein Draht, auch bei der Schleifenprüfung. Der Name ist im Plan eindeutig.",
         "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
     },
     "JUMP_IN_BOOL": {
@@ -199,7 +174,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "JUMP_OUT_TEXT": {
         "title": "Sprungmarke Ausgang (Text)",
-        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf; jeder Sprungmarken-Eingang dieses Plans mit demselben Namen liefert ihn, auf jedem Blatt. Er verhält sich genau wie ein Draht, auch bei der Schleifenprüfung. Der Name ist im Plan eindeutig.",
         "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
     },
     "JUMP_IN_TEXT": {
@@ -209,7 +184,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "JUMP_OUT_DATA": {
         "title": "Sprungmarke Ausgang (Daten)",
-        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf. Jeder Sprungmarken-Eingang dieses Plans mit gleichem Namen liefert den Wert, auf jedem Blatt. Verhält sich genau wie ein Draht: der Wert kommt in derselben Rechnung an, Text und Daten behalten ihren Wert, und eine Schleife über Sprungmarken braucht wie jede Schleife eine Verzögerungsmarke. Der Name ist im Plan eindeutig (andere Pläne dürfen ihn auch verwenden); eine zweite Quelle mit gleichem Namen ist ein Fehler.",
+        "text": "Nimmt IN unter einem Namen innerhalb dieses Plans auf; jeder Sprungmarken-Eingang dieses Plans mit demselben Namen liefert ihn, auf jedem Blatt. Er verhält sich genau wie ein Draht, auch bei der Schleifenprüfung. Der Name ist im Plan eindeutig.",
         "ports": {"IN": "Weitergegebener Wert", "name": "Name der Sprungmarke, im Plan eindeutig"},
     },
     "JUMP_IN_DATA": {
@@ -242,34 +217,34 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "REF_OUT_TEXT": {
         "title": "Nachrichtenkanal Ausgang (Text)",
-        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
+        "text": "Sendet IN als Nachricht an jeden Nachrichten-Eingang mit demselben Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen sich einen Namen teilen. Gesendet werden nur Änderungen: nicht der Wert beim Planstart und nicht ein ungültiger Wert.",
         "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
     },
     "REF_OUT_DATA": {
         "title": "Nachrichtenkanal Ausgang (Daten)",
-        "text": "Schickt IN als Nachricht an jeden Nachrichtenkanal-Eingang mit gleichem Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen denselben Namen haben (z. B. ein Benachrichtigungskanal für alle Pläne). Gesendet werden nur Änderungen: nicht der Wert beim Planstart und kein ungültiger Wert. Dieselbe Nachricht zweimal hintereinander wird einmal gesendet; ein Ausgang, der direkt an einem Nachrichtenkanal-Eingang hängt, leitet jede Nachricht weiter, die dieser liefert.",
+        "text": "Sendet IN als Nachricht an jeden Nachrichten-Eingang mit demselben Namen, auf jedem Blatt und in jedem Plan. Mehrere Ausgänge dürfen sich einen Namen teilen. Gesendet werden nur Änderungen: nicht der Wert beim Planstart und nicht ein ungültiger Wert.",
         "ports": {"IN": "Nachricht", "name": "Name des Kanals"},
     },
     "REF_IN_TEXT": {
         "title": "Nachrichtenkanal Eingang (Text)",
-        "text": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
+        "text": "Liefert die Nachrichten, die ein Nachrichten-Ausgang gleichen Namens an diesen Kanal sendet, auf jedem Blatt und in jedem Plan. Der Modus bestimmt, was mit Nachrichten geschieht, die gleichzeitig oder während der Beschäftigtzeit des Eingangs eintreffen. Jede gelieferte Nachricht ist ein Ereignis.",
         "ports": {
             "OUT": "Zuletzt gelieferte Nachricht",
             "name": "Name des Kanals",
-            "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
-            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
-            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+            "mode": "Was bei mehreren Nachrichten auf einmal oder bei Beschäftigtzeit geschieht: latest, fifo, pipeline, first oder last_pending",
+            "gap_s": "Beschäftigtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline), 1–1000",
         },
     },
     "REF_IN_DATA": {
         "title": "Nachrichtenkanal Eingang (Daten)",
-        "text": "Liefert die Nachrichten, die ein Nachrichtenkanal-Ausgang mit gleichem Namen an diesen Kanal schickt, auf jedem Blatt und in jedem Plan. Bis zur ersten Nachricht nach dem Planstart ungültig. Der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig ankommen oder während der Eingang noch mit der vorigen beschäftigt ist (Belegtzeit gap_s): latest behält nur die neueste, fifo und pipeline liefern jede Nachricht nacheinander, first und last_pending verwerfen Nachrichten, solange er belegt ist. Jede gelieferte Nachricht ist ein Ereignis: die an OUT angeschlossenen Bausteine rechnen erneut, auch wenn sie der vorigen gleicht. Wartende Nachrichten werden nicht gespeichert: sie verfallen, wenn der Plan stoppt oder das Blatt ausgeschaltet wird, und solange er gestoppt oder aus ist, kommt nichts an.",
+        "text": "Liefert die Nachrichten, die ein Nachrichten-Ausgang gleichen Namens an diesen Kanal sendet, auf jedem Blatt und in jedem Plan. Der Modus bestimmt, was mit Nachrichten geschieht, die gleichzeitig oder während der Beschäftigtzeit des Eingangs eintreffen. Jede gelieferte Nachricht ist ein Ereignis.",
         "ports": {
             "OUT": "Zuletzt gelieferte Nachricht",
             "name": "Name des Kanals",
-            "mode": "Was mit mehreren Nachrichten gleichzeitig oder während der Belegtzeit passiert: latest = nur die neueste Nachricht zählt, von mehreren gleichzeitig kommt nur die letzte an (Standard); fifo = jede Nachricht in Ankunftsreihenfolge, jede in einer eigenen Berechnung, keine geht verloren (bis max_queue); pipeline = wie fifo, aber die nächste Nachricht erst gap_s Sekunden nach der vorigen, die übrigen warten; first = die erste Nachricht behalten, alle weiteren innerhalb von gap_s verwerfen; last_pending = während der Belegtzeit (gap_s) nur die neueste wartende Nachricht behalten und liefern, sobald frei",
-            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending; bei latest und fifo ohne Wirkung). 0 = belegt nur für Nachrichten, die im selben Moment ankommen",
-            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000). Ist die Warteschlange voll, fällt die älteste weg und der Baustein zeigt einen Fehler, bis sie wieder leer ist",
+            "mode": "Was bei mehreren Nachrichten auf einmal oder bei Beschäftigtzeit geschieht: latest, fifo, pipeline, first oder last_pending",
+            "gap_s": "Beschäftigtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline), 1–1000",
         },
     },
     "CONST": {
@@ -290,9 +265,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "FACADE": {
         "title": "Balkon / Fassade",
-        "text": "Die Geometrie einer Fassade und ihres Balkons als DATA für die Jalousie-Vorlage. FACADE trägt nur die Fassade (`facade_az`, falls gesetzt, und die Fenster): an den Eingang `facade` von Jalousien ohne Balkon davor verdrahten. BALCONY (Port-ID OUT, wie in der ersten Version) fügt Decke und Seitenwände des Balkons hinzu: an die Jalousien hinter dem Balkon verdrahten. Eine Fassade ohne Balkon lässt den Balkonteil auf 0. Alle Längen in Metern; Bezugspunkt: die Innenseite der LINKEN Balkonwand (von innen nach draußen gesehen) in der Glasebene, auf dem Boden; x läuft nach rechts entlang der Fassade. Die Eigenschaften zeichnen sie (Draufsicht, Ansicht von innen oder Seitenschnitt) und zeigen die Sonne auf den Scheiben für ein Datum und eine Uhrzeit: den besonnten Teil jedes Fensters und seinen Anteil, berechnet wie der Ausgang `lit` der Vorlage. Die Fenster sind in der Reihenfolge der Liste nummeriert (1 = erstes, angezeigt in der Tabelle und den Zeichnungen): den Eingang `window` eines Jalousie-Bausteins auf diese Nummer setzen, dann nimmt er seine Scheibe von hier. Entfernen oder Umsortieren nummeriert die folgenden Fenster neu.",
+        "text": "Die Geometrie einer Fassade und ihres Balkons (Decke, Seitenwände, Fenster) als DATA für BLINDS. FACADE trägt nur die Fassade, BALCONY (Port OUT) fügt den Balkon hinzu. Die Eigenschaften zeichnen sie und zeigen die Sonne auf der Scheibe.",
         "ports": {
-            "OUT": "BALCONY: die Fassade mit der Balkongeometrie: ovh_depth, ovh_height, wall_l_depth, wall_l_height, wall_r_x, wall_r_depth, wall_r_height, facade_az (falls gesetzt) und windows",
+            "OUT": "BALCONY: die Fassade mit der Balkongeometrie (Decke, Wände), facade_az (falls gesetzt) und windows",
             "FACADE": "Nur die Fassade: facade_az (falls gesetzt) und windows, ohne Balkongeometrie",
             "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; leer = die Jalousien nehmen facade_az aus ihren Einstellungen",
             "ovh_depth": "Balkondecke: Glasebene bis zur Vorderkante (m); 0 = keine Decke",
@@ -307,7 +282,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "CFG": {
         "title": "Einstellungen",
-        "text": "Einstellungen einer Art als ein DATA-Wert: `kind` wählt das Schema (Jalousie, Leistungsbilanz, Verbraucher …), jede Einstellung hat ihren Standardwert, die Eigenschaften zeigen sie in Gruppen, markieren Abweichungen und speichern nur diese. Ein Preset (wo die Art welche hat) setzt mehrere Werte auf einmal; hier gesetzte Werte gewinnen gegen ihn. OUT ist flach und enthält den wirksamen Wert jeder Einstellung der Art. An den Eingang `cfg` der Jalousien (Jalousie-Vorlage) oder an den Eingang `CFG` von Energie-Bausteinen verdrahten; dort gewinnt ein am Baustein selbst gesetzter Wert gegen den Einstellungs-Baustein, die Standardwerte füllen den Rest. Ein Einstellungs-Baustein kann viele Bausteine versorgen (eine Fassade, alle Verbraucher).",
+        "text": "Einstellungen einer Art (Jalousie, Energie ...) als ein DATA-Wert: jede Einstellung hat ihren Standardwert, ein Preset setzt mehrere Werte auf einmal, und die Eigenschaften speichern nur Abweichungen. OUT an den Eingang `cfg` / `CFG` der Bausteine legen, die die Einstellungen nutzen.",
         "ports": {
             "kind": "Art der Einstellungen (Schema): welche Einstellungen der Baustein hat und welche Bausteine sie lesen",
             "preset": "Preset der Art (z. B. der Jalousietyp): setzt mehrere Werte; jeder Wert lässt sich trotzdem einzeln setzen; leer = die Standardwerte",
@@ -316,7 +291,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "POWER_BALANCE": {
         "title": "Leistungsbilanz",
-        "text": "PV-Überschuss und Budget für eine Kette von Überschuss-Verbrauchern, aus dem Netzzähler (z. B. Gesamtleistung eines Shelly Pro 3EM). Vorzeichen: Netzleistung + = Bezug, − = Einspeisung; Batterie + = Laden, − = Entladen (umdrehen per Einstellung `invert` / `bat_invert`). RAW = Einspeisung + ALREADY (was die gesteuerten Verbraucher gerade ziehen, damit ihr Schalten die Bilanz nicht ändert) + der angerechnete Teil der Ladeleistung − Entladeleistung (sofern nicht erlaubt) − RESERVE. SURPLUS ist der gleitende Mittelwert über `avg_s` (gemittelt wird die Summe: schaltet ein Verbraucher ein, steigt ALREADY sofort und GRID kurz danach, ohne Einbruch). BUDGET = max(SURPLUS, 0) + IMPORT_MAX; IMPORT_MAX ist bei aktivem §14a-Signal LIMIT auf LIMIT_W begrenzt (nur die Netzleistung der gesteuerten Verbraucher zählt, der Haushalt wird nicht begrenzt). BUDGET an den ersten Verbraucher (Überschuss-Schalter) der Kette, die Summe aller P_ON mit verzögertem Draht zurück an ALREADY, oder je Verbraucher ein Zähler. GRID ungültig oder `stale_s` lang unverändert: VALID falsch, SURPLUS, RAW und BUDGET ungültig (Verbraucher schalten nach ihren Verzögerungen ab). Einstellungen kommen von einem Einstellungs-Baustein der Art Leistungsbilanz an CFG; ein hier gesetzter Wert gewinnt.",
+        "text": "Macht aus der Anzeige des Netzzählers den PV-Überschuss und das Budget für eine Kette von Überschuss-Verbrauchern: Der Überschuss wird geglättet, die gesteuerten Verbraucher werden zurückgerechnet, erlaubter Netzbezug (durch die §14a-Grenze begrenzt) kommt hinzu.",
         "ports": {
             "GRID": "Netzleistung (W): + Bezug, − Einspeisung (Gesamtleistung des Zählers)",
             "ALREADY": "Leistung, die die gesteuerten Verbraucher gerade ziehen (W): Summe ihrer P_ON (verzögerter Draht) oder ihrer Zähler",
@@ -324,7 +299,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "RESERVE": "Freigehaltene Leistung (W): bleibt Einspeisung oder für die Batterie",
             "IMPORT_MAX": "Netzbezug, den die Verbraucher zusätzlich zum Überschuss nutzen dürfen (W), z. B. bei günstigem Preis; 0 = nur Überschuss",
             "LIMIT": "§14a-Signal aktiv (Kontakt der Steuerbox): der Bezugsanteil ist auf LIMIT_W begrenzt",
-            "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W). Standard 4200 W = 4,2 kW je Gerät; mit EMS ist die garantierte Leistung die Summenformel (4,2 kW + (n−1) × Gleichzeitigkeitsfaktor × 4,2 kW), nicht 4,2 kW je Gerät",
+            "LIMIT_W": "Erlaubte Netzleistung der gesteuerten Verbraucher bei aktivem LIMIT (W); Standard 4200 W = 4,2 kW je Gerät",
             "CFG": "Einstellungen (Einstellungs-Baustein der Art Leistungsbilanz); ein an diesem Baustein gesetzter Wert gewinnt",
             "SURPLUS": "Geglätteter Überschuss (W), kann negativ sein",
             "RAW": "Überschuss ohne Glättung (W)",
@@ -336,7 +311,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "LOAD_SWITCH": {
         "title": "Verbraucher (Überschuss-Schalter)",
-        "text": "Schaltet einen Verbraucher einer Prioritätskette nach dem Budget: ein, wenn BUDGET die Leistung P `on_delay_s` lang deckt, aus, wenn mehr als `hyst_w` fehlen, `off_delay_s` lang, mit Mindestein- und Mindestauszeit. REST = BUDGET − P_ON geht an BUDGET des nächsten (niedriger priorisierten) Verbrauchers, die Reihenfolge der Kette ist also die Priorität: ein höherer Verbraucher, der die Leistung braucht, nimmt sie, die niedrigeren schalten nach ihren Verzögerungen ab. BUDGET enthält, was die Kette gerade zieht (die Leistungsbilanz rechnet es über ALREADY zurück), ein laufender Verbraucher schaltet sich also nicht selbst ab. EN falsch schaltet sofort aus (Thermostat, Speicher voll, Zeitfenster); FORCE schaltet unabhängig vom Budget ein (günstiger Preis, Hand), wartet aber die Mindestauszeit ab. LIMIT (§14a) begrenzt den Verbraucher auf max(BUDGET, LIMIT_W), auch mit FORCE: ein Verbraucher darüber schaltet sofort aus, ohne Verzögerungen und Mindestzeiten. Mit `measured` zählt im Ein-Zustand die gemessene Leistung P_ACT für REST und P_ON (P_ACT unverbunden = nicht gemessen, P zählt). Ein ungültiges BUDGET zählt als 0 W: der Verbraucher schaltet nach seinen Verzögerungen ab, REST ist ungültig; ein fehlender Wert schaltet nie einen Verbraucher ein. Einstellungen kommen von einem Einstellungs-Baustein der Art Verbraucher an CFG (einer für die ganze Kette); ein hier gesetzter Wert gewinnt.",
+        "text": "Schaltet einen Verbraucher einer Prioritätskette nach dem Budget: ein, wenn BUDGET die Leistung P die Einschaltverzögerung lang deckt, aus, wenn es die Ausschaltverzögerung lang zu knapp ist, mit Mindestzeiten. REST gibt das übrige Budget an den nächsten, niedriger priorisierten Verbraucher.",
         "ports": {
             "BUDGET": "Verfügbare Leistung für diesen und alle niedrigeren Verbraucher (W), von der Leistungsbilanz oder REST des Verbrauchers davor",
             "P": "Nennleistung des Verbrauchers (W)",
@@ -347,13 +322,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "LIMIT_W": "Erlaubte Netzleistung für den Verbraucher während LIMIT (W)",
             "CFG": "Einstellungen (Einstellungs-Baustein der Art Verbraucher); ein an diesem Baustein gesetzter Wert gewinnt",
             "Q": "Verbraucher einschalten",
-            "REST": "Budget für den nächsten Verbraucher (W): BUDGET − P_ON, während er auf das Einschalten wartet BUDGET − P (der Verbraucher reserviert seine Leistung, niedrigere nehmen sie nicht); kann negativ sein",
+            "REST": "Budget für den nächsten Verbraucher (W): BUDGET - P_ON; beim Warten auf das Einschalten BUDGET - P (reserviert). Kann negativ sein",
             "P_ON": "Leistung dieses Verbrauchers laut Plan (W): P (oder P_ACT mit measured) wenn ein, sonst 0; summiert an ALREADY der Leistungsbilanz",
         },
     },
     "ENERGY_COUNTER": {
         "title": "Energie- und Kostenzähler",
-        "text": "Integriert die Leistung P (W) zur Energie (kWh) und mit PRICE (ct/kWh) zu Kosten (Währungseinheiten = ct / 100): seit dem letzten Zurücksetzen (E, COST), seit Mitternacht (E_DAY, COST_DAY) und für den Vortag (E_PREV, COST_PREV; ungültig, bis ein Tageswechsel vorbei ist). Leistung und Preis der letzten Aktualisierung gelten bis zur nächsten; bei ungültigem P oder EN falsch wird nichts gezählt, ein ungültiger Preis zählt Energie ohne Kosten. `count`: both = mit Vorzeichen, positive = nur Bezug (positive Leistung), negative = nur Einspeisung (Betrag der negativen Leistung). Ein steigendes RESET löscht alles (der erste Wert nach einem Start ist nur die Referenz). Bleibt über einen Neustart erhalten; die Zeit, in der HA aus war, zählt nicht. Aktualisiert alle `step_s` und um Mitternacht; anders als die HA-Helfer funktioniert er auch im Backtest.",
+        "text": "Integriert die Leistung P (W) zur Energie (kWh) und mit PRICE (ct/kWh) zu Kosten: seit dem letzten Zurücksetzen, seit lokaler Mitternacht und für den Vortag. Bleibt über einen Neustart erhalten, funktioniert im Backtest.",
         "ports": {
             "P": "Leistung (W); Netzleistung: + Bezug, − Einspeisung",
             "PRICE": "Preis (ct/kWh); ungültig = Energie ohne Kosten",
@@ -371,7 +346,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "PRICES": {
         "title": "Strompreise",
-        "text": "Dynamische Strompreise von heute und morgen (Tibber, Nord Pool, EPEX Spot, ENTSO-E, aWATTar, Octopus … als Sensor) als eine kompakte Reihe in ct/kWh (SERIES: {t0, step, v}, viertelstündlich, halbstündlich oder stündlich, ab lokaler Mitternacht). `source` auto: Ein Tibber- oder Nord-Pool-Sensor (Core) wird über seine Aktion gelesen (Nord Pool in 15-Minuten-Auflösung), jeder andere Sensor aus seinen Attributen (`attribute` leer = die bekannten Namen wie data, prices_today/prices_tomorrow, raw_today/raw_tomorrow, today/tomorrow, forecast, rates). `factor` rechnet den Rohwert in ct/kWh um (leer = aus der Einheit: /MWh × 0,1, €/kWh × 100). Gesamtpreis NOW = (Spot + adder + adder_program) × (1 + vat_pct/100); SPOT und NEGATIVE nutzen nur den Börsenpreis. Abruf alle `refresh_min` Minuten zur vollen Uhrzeit; ein fehlgeschlagener Abruf behält die Reihe. Im Backtest ist der aufgezeichnete Sensorzustand die Reihe, morgen ab 13:00 bekannt (Nord-Pool- und Tibber-Daten werden nicht aufgezeichnet). Nur die Formate von Tibber und Nord Pool (Core) sind am HA-Code geprüft; andere Attributformate werden generisch gelesen.",
+        "text": "Liest die dynamischen Strompreise von heute und morgen von einem Preissensor (Tibber, Nord Pool, EPEX Spot, ENTSO-E, aWATTar, Octopus) und liefert sie als eine Reihe in ct/kWh mit aktuellem Preis und Tagesstatistik.",
         "ports": {
             "NOW": "Gesamtpreis des aktuellen Abschnitts (ct/kWh)",
             "SPOT": "Börsenpreis des aktuellen Abschnitts (ct/kWh, ohne Aufschläge und MwSt.)",
@@ -396,7 +371,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "PRICE_WINDOW": {
         "title": "Günstigste Stunden",
-        "text": "Schaltet eine Last für DURATION Stunden in den günstigsten Abschnitten eines täglichen Fensters ein (z. B. Spülmaschine, Poolpumpe, Heizstab). SERIES: Preisreihe von PRICES. Die Periode ist das Fenster (`from`-`until`, Ortszeit; beide leer = Kalendertag, `until` vor `from` = über Mitternacht), in dem jetzt liegt; außerhalb ist ACTIVE false und PLAN/START beschreiben die nächste Periode. Bereits gelaufene Zeit der Periode zählt, der Rest geht in die günstigsten verbleibenden Abschnitte (`slot_min` 15/30/60 min, mindestens die Schrittweite der Reihe). `contiguous`: ein Lauf aufeinanderfolgender Abschnitte mit dem niedrigsten Mittel, einmal gestartet wird er beibehalten. `max_price`: Abschnitte darüber werden nicht genutzt; Abschnitte ohne Preis (morgen noch unbekannt) nur mit `ensure`, nach den bekannten und so spät wie möglich, damit die Last trotzdem läuft. `free_below`: zusätzlich aktiv, solange der Preis höchstens so hoch ist. Einstellungen von einem Einstellungsbaustein (Art price_window) an CFG, ein am Baustein gesetzter Wert gewinnt. Behält die gelaufene Zeit der Periode.",
+        "text": "Schaltet eine Last für DURATION Stunden in den günstigsten Abschnitten eines täglichen Fensters ein (Spülmaschine, Poolpumpe, Heizstab), aus der Preisreihe von PRICES. Die in der Periode schon gelaufene Zeit zählt.",
         "ports": {
             "SERIES": "Preisreihe {t0, step, v} (ct/kWh), z. B. PRICES.SERIES",
             "DURATION": "Gewünschte Laufzeit pro Periode (h)",
@@ -420,12 +395,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "UNPACK": {
         "title": "Entbündeln",
-        "text": "Nimmt ein Bündel auseinander (das Gegenstück zu Bündeln): ein Ausgang je "
-        "Schlüssel. `keys` listet die herauszunehmenden Schlüssel durch Kommas getrennt, "
-        "wahlweise mit Typ (`pos_links, shade:BOOL, why:TEXT`; REAL, BOOL, INT oder TEXT, "
-        "Standard REAL); jeder Ausgang heißt wie sein Schlüssel und lässt sich wie jeder "
-        "Ausgang verdrahten und bereitstellen. Ein fehlender Schlüssel oder null ist ein "
-        "ungültiger Ausgang. Bis zu 16 Schlüssel.",
+        "text": "Nimmt ein Bündel auseinander (das Gegenstück zu PACK): ein Ausgang je Schlüssel. `keys` listet die herauszunehmenden Schlüssel durch Kommas getrennt auf, wahlweise mit Typ (`pos_links, shade:BOOL, why:TEXT`). Ein fehlender Schlüssel oder null ist ein ungültiger Ausgang.",
         "ports": {
             "IN": "Das Bündel {Schlüssel: Wert}",
             "keys": "Herauszunehmende Schlüssel: Name oder Name:TYP, durch Kommas getrennt",
@@ -433,7 +403,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "PACK": {
         "title": "Bündeln",
-        "text": "Bündelt mehrere Werte zu einem DATA-Dict, sodass ein Draht sie alle trägt (z. B. die Raumsensoren der Jalousie-Vorlage als deren Eingang `env`). `keys` benennt die Eingänge der Reihe nach, durch Kommas getrennt (`elev, az, sun`); ein Eingang ohne Namen behält seinen Portnamen (IN4). Ein ungültiger Eingang wird zum Schlüssel mit null (der Empfänger entscheidet, was das heißt); ein unverdrahteter Eingang ist seine Konstante. Mit + / − Eingänge hinzufügen oder entfernen (bis 16).",
+        "text": "Bündelt mehrere Werte zu einem DATA-Dict, sodass ein Draht sie alle trägt (zum Beispiel die Raumsensoren der Jalousie-Vorlage als deren Eingang `env`). `keys` benennt die Eingänge der Reihe nach, durch Kommas getrennt (`elev, az, sun`). Ein ungültiger Eingang wird zum Schlüssel mit null.",
         "ports": {
             "IN1": "Wert 1 (sein Schlüssel: der 1. Name in keys)",
             "IN2": "Wert 2 (sein Schlüssel: der 2. Name in keys)",
@@ -457,7 +427,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "COLOR": {
         "title": "Farbe",
-        "text": "Mischt eine Farbe aus Rot, Grün und Blau (je 0–255). Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler, Schieberegler, Hex-Code); der Baustein zeigt die Farbe als Farbfeld, online die aktuelle. Die Kanäle werden auf 0–255 begrenzt und gerundet. RGB passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist die Farbe als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",
+        "text": "Mischt eine Farbe aus Rot, Grün und Blau (je 0–255) und liefert sie als Licht-Daten (RGB, für `light.turn_on`) und als Hex-Text (HEX). Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften; der Baustein zeigt die Farbe als Farbfeld.",
         "ports": {
             "R": "Rot 0–255",
             "G": "Grün 0–255",
@@ -471,7 +441,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "RGBWW": {
         "title": "RGBWW-Lichtfarbe",
-        "text": "Mischt eine Lichtfarbe aus Rot, Grün, Blau, Kaltweiß und Warmweiß (je 0–255) und einer Helligkeit in % (0–100), für Lampen mit RGBWW-Farbmodus. Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften (Farbwähler und Hex-Code für RGB, Schieberegler für jeden Kanal); der Baustein zeigt eine Annäherung des Lichts als Farbfeld, online das aktuelle. Die Kanäle werden begrenzt und gerundet. LIGHT passt direkt zu `light.turn_on` (über `OUT_DATA` oder einen Python-Baustein), HEX ist der RGB-Anteil als Text (`#ff8000`). Ein ungültiger Kanal macht alle Ausgänge ungültig.",
+        "text": "Mischt eine Lichtfarbe aus Rot, Grün, Blau, Kaltweiß und Warmweiß (je 0–255) und einer Helligkeit in % (0–100), für Lampen mit RGBWW-Farbmodus. Unverdrahtete Kanäle sind Konstanten, eingestellt mit dem Farbmischer in den Eigenschaften. LIGHT passt direkt zu `light.turn_on`.",
         "ports": {
             "R": "Rot 0–255",
             "G": "Grün 0–255",
@@ -491,32 +461,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "IN_REAL": {
         "title": "Eingang Zahl",
-        "text": "Liest eine Zahl aus einer Entität (z. B. Temperatur). "
-        "Nicht lesbare Zustände wie `unavailable` ergeben einen ungültigen Wert. "
-        "light.*: Helligkeit in % (0 = aus), wie `OUT_REAL` sie schreibt. "
-        "cover.*: Position in % (`current_position`, 0 = geschlossen; während der Fahrt die "
-        "Zwischenstände), die Lamellenneigung mit dem Attribut `current_tilt_position`. "
-        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
+        "text": "Liest eine Zahl aus einer Entität (zum Beispiel eine Temperatur); ein nicht lesbarer Zustand wie `unavailable` ergibt einen ungültigen Wert. Lichter lesen als Helligkeit in %, Rollläden als Position in %. Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
         "ports": {
-            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
-            "verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den "
-            "letzten Wert",
-            "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
-            "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
-            "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
-            "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = "
-            "der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt "
-            "(z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem "
-            "Neustart wird der erste gültige Wert abgewartet",
+            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat",
+            "stale_min": "Minuten ohne Meldung, nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID",
+            "unavail": "Nicht lesbarer Zustand: invalid = OUT ungültig (Standard); hold = letzten gültigen Wert behalten",
         },
     },
     "FORECAST": {
         "title": "Wetter-Vorhersage",
-        "text": "Bildet Mittelwert, Minimum oder Maximum aus Stundenwerten: hours_back Stunden "
-        "Vergangenheit (Recorder) und hours_ahead Stunden stündliche Vorhersage. Quelle ist "
-        "eine Wetter-Entität (Größe über field) oder ein Vorhersage-Sensor, z. B. DWD "
-        "(Attribut data), Solcast (detailedHourly, kW) oder Open-Meteo Solar Forecast "
-        "(wh_period, watts); feinere Werte werden je Stunde gemittelt (Energien je Zeitraum, wh_period, werden summiert). Sind hours_back und hours_ahead 0, liefert er den aktuellen Wert. SERIES gibt die Vorhersagestunden als Reihe weiter, z. B. an einen Planer-Baustein. Abruf beim Start, dann alle refresh_min Minuten zur vollen Uhrzeit (15 → :00, :15, :30, :45; 60 → volle Stunden).",
+        "text": "Mittelwert, Median, Minimum, Maximum oder Summe aus Stundenwerten: hours_back Stunden Vergangenheit und hours_ahead Stunden stündliche Vorhersage aus einer Wetter-Entität oder einem Vorhersage-Sensor (DWD, Solcast, Open-Meteo). SERIES gibt die Vorhersagestunden an Planer-Bausteine weiter.",
         "ports": {
             "OUT": "Ergebnis inklusive Einstrahlungskorrektur (hält den letzten Wert, wenn "
             "der Abruf fehlschlägt)",
@@ -525,20 +479,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "N": "Anzahl der verwendeten Stundenwerte (Stunden ohne Daten zählen nicht)",
             "VALID": "Wahr, wenn der letzte Abruf Werte geliefert hat (und die Quelle sich "
             "innerhalb von max_age_min gemeldet hat)",
-            "SERIES": "Die Vorhersagestunden als Reihe (DATA `{t0, step: 3600, v}`, t0 = Beginn "
-            "der Stunde des Abrufs, mit Einstrahlungskorrektur, ohne Vergangenheit; eine "
-            "Stunde ohne Daten ist null, spätere Stunden behalten ihre Zeit); für "
-            "Planer-Bausteine",
+            "SERIES": "Vorhersagestunden als Reihe für Planer-Bausteine: DATA {t0, step: 3600, v}, einstrahlungskorrigiert, ohne Vergangenheit",
             "until": "midnight = die Vorhersage endet um Mitternacht (Rest des Tages, z. B. "
             "heute noch erwartete PV-Energie mit function sum); leer = nur hours_ahead",
-            "max_age_min": "Datenprüfung: ein Abruf gilt als fehlgeschlagen (VALID falsch), "
-            "wenn sich die Quell-Entität so viele Minuten nicht gemeldet hat, z. B. eine "
-            "Integration, die nicht mehr aktualisiert; 0 = aus. Geprüft bei jedem Abruf",
+            "max_age_min": "VALID falsch, wenn sich die Quelle so viele Minuten nicht gemeldet hat (bei jedem Abruf geprüft); 0 = aus",
             "entity_id": "Wetter-Entität (weather.*) oder Sensor mit Vorhersage-Attribut "
             "(data, detailedHourly, wh_period …)",
-            "field": "Größe aus der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne "
-            "Bedeutung. wind_bearing akzeptiert Grad oder Himmelsrichtungen (N, SSW, O/E …) und "
-            "wird als Richtung gemittelt",
+            "field": "Größe der Wetter-Vorhersage, z. B. temperature; bei Sensoren ohne Bedeutung. wind_bearing: Grad oder Himmelsrichtungen",
             "history_entity": "Sensor für die Vergangenheit; leer = Attribut der Wetter-Entität",
             "hours_back": "Stunden zurück, 0 = keine (beide 0 = aktueller Wert)",
             "hours_ahead": "Stunden voraus, 0 = keine",
@@ -546,51 +493,23 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "PV-Energie in Wh über die Stunden)",
             "refresh_min": "Abrufintervall in Minuten, zur vollen Uhrzeit (15 = :00, :15, …)",
             "solar_field": "Einstrahlungsfeld der Vorhersage in W/m², z. B. sun_irradiance (DWD)",
-            "solar_factor": "Einstrahlungskorrektur in K pro W/m², wird auf jede Vorhersagestunde "
-            "addiert (0,0125: 20 °C bei 800 W/m² zählen wie 30 °C); 0 = aus. Vergangene Stunden "
-            "bleiben unkorrigiert",
-            "attribute": "Vorhersage-Attribut eines Sensors: data (DWD), detailedHourly oder "
-            "detailedForecast (Solcast), wh_period oder watts (Open-Meteo Solar Forecast); "
-            "leer = das erste vorhandene",
-            "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, "
-            "nach Zeit zusammengeführt, z. B. der Morgen-Sensor von Solcast oder Open-Meteo für "
-            "ein Fenster über Mitternacht",
+            "solar_factor": "Einstrahlungskorrektur in K pro W/m², auf jede Vorhersagestunde addiert; 0 = aus",
+            "attribute": "Vorhersage-Attribut eines Sensors (data, detailedHourly, detailedForecast, wh_period, watts); leer = das erste vorhandene",
+            "more_entities": "Weitere Sensoren mit demselben Attribut, durch Komma getrennt, nach Zeit zusammengeführt",
         },
     },
     "IN_BOOL": {
         "title": "Eingang Binär",
-        "text": "Liest einen Ein/Aus-Zustand aus einer Entität "
-        "(on/off, true/false, home/not_home usw.). "
-        "cover.*: 1 = offen (jeder Zustand außer `closed`, auch opening/closing). "
-        "input_button.*, button.*, event.*: ein Impuls von 1 s je Druck (event.* mit match: "
-        "nur dieser Ereignistyp, z. B. double_push). "
-        "Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert. "
-        "In einem Plan im Zyklusmodus wird ein Impuls, der vor dem nächsten Zyklus "
-        "zurückgeht, trotzdem einen Zyklus lang gesehen.",
+        "text": "Liest einen Ein/Aus-Zustand aus einer Entität (on/off, true/false, home/not_home usw.). Tasten- und Ereignis-Entitäten liefern einen Impuls von 1 s je Druck. Mit stale_min zeigt der Ausgang VALID, ob die Entität noch Daten liefert.",
         "ports": {
-            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht "
-            "verfügbar ist oder sich stale_min Minuten nicht gemeldet hat; OUT behält den "
-            "letzten Wert",
-            "stale_min": "Minuten ohne Meldung (ein unverändert neu geschriebener Wert zählt "
-            "auch), nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang "
-            "VALID. Backtest und Simulation prüfen nur auf nicht verfügbar",
-            "unavail": "Nicht lesbarer Zustand (unavailable, unknown, anderer Text): invalid = "
-            "der Ausgang ist ungültig (Standard); hold = der letzte gültige Wert bleibt "
-            "(z. B. darf eine ausfallende TV-Integration nicht als aus zählen). Nach einem "
-            "Neustart wird der erste gültige Wert abgewartet",
+            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange die Entität nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat",
+            "stale_min": "Minuten ohne Meldung, nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID",
+            "unavail": "Nicht lesbarer Zustand: invalid = OUT ungültig (Standard); hold = letzten gültigen Wert behalten",
         },
     },
     "COVER": {
         "title": "Rollladen",
-        "text": "Ein Block für einen Rollladen (Jalousie, Raffstore) statt mehrerer Ein- und "
-        "Ausgangsblöcke: liest Zustand, Position und Lamellenneigung und schreibt Position und "
-        "Neigung. Schreibt wie ein Zahlenausgang: nur bei Änderung, mit deadband und "
-        "min_interval_s, erst nachdem der Wert einmal gültig war, nie beim Plan-Start (auch "
-        "Speichern oder ein eingeschaltetes Blatt: der beim Start berechnete Wert gilt als "
-        "geschrieben); einem Rollladen, der noch fährt, wird der Wert nicht erneut gesendet. "
-        "Ein unverbundener Eingang schreibt nichts. Im Dev-Modus wird nur "
-        "`cover.yaac_test_*` geschrieben. Simulation und Backtest lesen den Verlauf des "
-        "Rollladens und fahren ihn mit den Schreibvorgängen.",
+        "text": "Ein Baustein für einen Rollladen (Jalousie, Raffstore): liest Zustand, Position und Lamellenneigung und schreibt Position und Neigung wie ein Zahlenausgang (nur bei Änderung, mit deadband und min_interval_s, nie beim Plan-Start).",
         "ports": {
             "POS": "Anzufahrende Position in % (0 = geschlossen, 100 = offen); Ausgang: die "
             "gemeldete Position (`current_position`)",
@@ -607,17 +526,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "OUT_REAL": {
         "title": "Ausgang Zahl",
-        "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt "
-        "nichts. climate.*: Solltemperatur; light.*: Helligkeit in % (0 = aus); "
-        "cover.*: Position in % (0 = geschlossen, 100 = offen) oder mit cover = tilt die "
-        "Lamellenneigung in %; mit cover = move fährt ihn das Vorzeichen: > 0 "
-        "`cover.open_cover`, < 0 `cover.close_cover`, 0 `cover.stop_cover` (z. B. aus einem "
-        "Sequenz-Block für ein kurzes Antippen). Einem Rollladen, der noch fährt, wird der Wert "
-        "nicht erneut "
-        "gesendet: der Ausgang vergleicht mit dem, was er geschrieben hat, nicht mit der "
-        "gemeldeten Position. Ein Plan-Start (auch Speichern oder ein eingeschaltetes Blatt) "
-        "fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben.",
+        "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung: einen Sollwert in einen Thermostat, eine Helligkeit in ein Licht, eine Position oder Lamellenneigung in einen Rollladen. Ein Totband und ein Mindestabstand begrenzen, wie oft geschrieben wird. Vor dem ersten gültigen Wert wird nichts geschrieben.",
         "ports": {
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
@@ -627,24 +536,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "OUT_BOOL": {
         "title": "Ausgang Binär",
-        "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. "
-        "Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. "
-        "cover.*: 1 öffnet (`cover.open_cover`), 0 schließt (`cover.close_cover`); ein "
-        "Plan-Start fährt nie einen Rollladen (der beim Start berechnete Wert gilt als "
-        "geschrieben).",
+        "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. Bei einem Rollladen öffnet 1 und schließt 0.",
         "ports": {},
     },
     "OUT_DATA": {
         "title": "Ausgang Aktion",
-        "text": "Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, "
-        "nur bei Änderung, z. B. `light.turn_on` mit "
-        '`{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. '
-        "Die Entität ist das Ziel (leer = keins, z. B. für `notify.*`); Zielangaben wie "
-        "entity_id in den Daten werden abgelehnt. Schreibt erst, nachdem der Wert einmal gültig war; "
-        "ein unverbundenes IN sendet nichts. "
-        "Die zuletzt gesendeten Daten bleiben gespeichert: nach einem Neustart wird nur gesendet, "
-        "was sich unterscheidet (Speichern ausschalten, um bei jedem Start zu senden). Im "
-        "Entwicklungsmodus muss die Aktion zur Domäne der Test-Entität gehören.",
+        "text": 'Ruft eine Home-Assistant-Aktion mit dem DATA-Wert (ein Dict) als Daten auf, nur bei Änderung, zum Beispiel `light.turn_on` mit `{"rgb_color": [255, 0, 0], "brightness_pct": 40}`. Die Entität ist das Ziel (leer = keins). Schreibt erst, nachdem der Wert einmal gültig war.',
         "ports": {
             "IN": "Daten der Aktion (Dict)",
             "service": "Aufzurufende Aktion, z. B. `light.turn_on`",
@@ -654,29 +551,12 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "ASK": {
         "title": "Frage",
-        "text": "Stellt eine Frage mit Knöpfen und gibt die Antwort als Puls aus. channel push: "
-        "eine Benachrichtigung mit Aktionsknöpfen über die Home-Assistant-Companion-App "
-        "(Notify-Aktionen in service, z. B. `notify.mobile_app_pixel`, mehrere durch Kommas "
-        "getrennt); repair: ein behebbares Problem unter Einstellungen → Reparaturen, dessen "
-        "Dialog die Knöpfe anbietet; both: auf beiden Wegen, die erste Antwort zählt und "
-        "entfernt die Frage vom anderen Weg. Der optionale Texteingang MSG ersetzt `message` für eine Frage, wenn er verbunden und bei der steigenden Flanke von TRIG nicht leer ist. Eine steigende Flanke an TRIG fragt, ebenso TRIG, das beim Planstart schon true ist, wenn keine Frage offen ist (eine offene übersteht den Neustart und wird nicht doppelt gestellt); ein Auslöser, der kommt, während die Frage nicht erlaubt ist (EN false, CANCEL true), wird gestellt, sobald sie erlaubt ist, solange TRIG true bleibt. Ist eine "
-        "Frage offen, fragt eine neue Flanke erneut (alte Antworten zählen nicht mehr, das "
-        "Zeitlimit beginnt neu). YES, NO (und ALT, ALT2, ALT3 bei drittem, viertem, fünftem Knopf) sind für eine Auswertung "
-        "true mit der Antwort, TIMEOUT, wenn niemand rechtzeitig geantwortet hat; OPEN ist "
-        "true, solange die Frage wartet; ANSWER ist das letzte Ergebnis (yes, no, alt, alt2, alt3, timeout "
-        "oder cancel). CANCEL true oder EN false zieht eine offene Frage zurück (kein Puls, ANSWER cancel; zählt als keine Antwort: bleibt TRIG true, wird sie bei Erlaubnis erneut gestellt). Für die nächste Frage direkt nach einer Antwort muss TRIG für eine Auswertung false werden. "
-        "Endet die Frage, wird sie vom Handy (clear, über ihren Tag) und aus den Reparaturen "
-        "entfernt. Eine offene Frage übersteht einen Neustart; ein Reparatur-Eintrag bleibt, "
-        "bis er beantwortet oder zurückgezogen ist, und verschwindet, wenn der Plan deaktiviert "
-        "oder gelöscht oder der Baustein entfernt wird. Eine fehlgeschlagene Benachrichtigung "
-        "zeigt sich als Bausteinfehler. Im Entwicklungsmodus werden keine Benachrichtigungen "
-        "gesendet (Reparaturen gehen). In einer Simulation wird nichts gesendet: Antwort von "
-        "Hand (YES/NO/ALT/ALT2/ALT3 am Baustein auf true forcen) oder per Szenario-Eintrag `answer`.",
+        "text": "Stellt eine Frage mit zwei bis fünf Tasten auf dem Handy, unter Einstellungen → Reparaturen oder auf beiden und gibt die Antwort als Impuls an YES, NO, ALT, ALT2 oder ALT3 aus, oder TIMEOUT, wenn niemand rechtzeitig antwortet.",
         "ports": {
             "TRIG": "Steigende Flanke stellt die Frage (erneut)",
             "EN": "False zieht eine offene Frage zurück und sperrt neue (unverbunden = true)",
             "CANCEL": "True zieht eine offene Frage zurück und sperrt neue",
-            "MSG": "Text der Frage (optional): ist er verbunden und bei der steigenden TRIG-Flanke nicht leer, ersetzt er `message` für diese Frage (Benachrichtigung und Reparatur); eine Änderung bei offener Frage sendet nichts neu",
+            "MSG": "Text der Frage (optional); ersetzt `message`, wenn verdrahtet und bei der steigenden Flanke von TRIG nicht leer",
             "YES": "Puls: mit dem ersten Knopf beantwortet",
             "NO": "Puls: mit dem zweiten Knopf beantwortet",
             "ALT": "Puls: mit dem dritten Knopf beantwortet (nur mit alt_label)",
@@ -702,10 +582,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- network --------------------------------------------------------------
     "NET_HTTP": {
         "title": "HTTP-Anfrage",
-        "text": "Sendet eine HTTP-Anfrage an eine URL mit IN als Inhalt: ein Dict oder eine "
-        "Liste als JSON, Text als reiner Text, ein leeres Dict ohne Inhalt; GET setzt ein Dict "
-        "in die Query. STATUS ist der HTTP-Statuscode, RESPONSE die Antwort (JSON, wenn es "
-        "sich lesen lässt, sonst Text), OK wahr bei 2xx. " + _NET_COMMON,
+        "text": "Sendet eine HTTP-Anfrage mit IN als Inhalt (GET: als Query) und zeigt die Antwort: OK wahr bei 2xx, STATUS-Code, RESPONSE als JSON oder Text. Sendet, wenn sich IN ändert oder TRIG steigt, und wartet nie auf die Antwort.",
         "ports": {
             **_NET_PORTS,
             "STATUS": "HTTP-Statuscode (0 = keine Antwort)",
@@ -719,10 +596,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_UDP": {
         "title": "UDP senden",
-        "text": "Sendet IN als UDP-Datagramm an Host:Port: Text als UTF-8 (oder aus base64 bzw. "
-        "hex dekodiert, siehe encoding), ein Dict als kompaktes JSON, eine Liste als ein "
-        "Datagramm je Eintrag. STATUS ist die Zahl gesendeter Datagramme; mit Wartezeit ist "
-        "RESPONSE die erste Antwort. " + _NET_COMMON,
+        "text": "Sendet IN als UDP-Datagramm an host:port: Text als UTF-8, ein Dict als kompaktes JSON, eine Liste als ein Datagramm je Eintrag. STATUS ist die Zahl der gesendeten Datagramme; mit Wartezeit auf eine Antwort ist RESPONSE die erste Antwort. Sendet, wenn sich IN ändert oder TRIG steigt.",
         "ports": {
             **_NET_PORTS,
             "STATUS": "Gesendete Datagramme (0 = fehlgeschlagen)",
@@ -737,11 +611,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_MQTT": {
         "title": "MQTT veröffentlichen",
-        "text": "Veröffentlicht IN auf einem MQTT-Topic über die MQTT-Integration von Home "
-        "Assistant (sie muss eingerichtet sein, sonst zeigt der Baustein einen Fehler): Text "
-        "unverändert, alles andere als JSON. STATUS ist 1 nach dem Veröffentlichen. Im "
-        "Entwicklungsmodus sind nur Topics erlaubt, die mit `yaac_test/` beginnen. "
-        + _NET_COMMON_NO_DEV,
+        "text": "Veröffentlicht IN an einem MQTT-Topic über die MQTT-Integration von Home Assistant: Text unverändert, alles andere als JSON. Sendet, wenn sich IN ändert oder TRIG steigt. STATUS ist 1 nach einer Veröffentlichung.",
         "ports": {
             **_NET_PORTS,
             "STATUS": "1 = veröffentlicht, 0 = fehlgeschlagen",
@@ -753,10 +623,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_WS": {
         "title": "WebSocket",
-        "text": "Hält eine WebSocket-Verbindung zur URL, solange der Plan läuft (verbindet sich "
-        "nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als "
-        "Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE "
-        "ist die zuletzt empfangene Nachricht. " + _NET_COMMON,
+        "text": "Hält, solange der Plan läuft, eine WebSocket-Verbindung zur URL und sendet IN darüber: Text als Textnachricht, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Nachricht. Sendet, wenn sich IN ändert oder TRIG steigt.",
         "ports": {
             **_NET_PORTS,
             "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
@@ -772,11 +639,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_TCP": {
         "title": "TCP senden",
-        "text": "Hält eine TCP-Verbindung zu Host:Port, solange der Plan läuft (verbindet sich "
-        "nach einem Abbruch mit wachsender Pause neu), und sendet IN darüber: Text als UTF-8 "
-        "(oder aus base64 bzw. hex dekodiert), ein Dict als JSON, eine Liste als eine "
-        "Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile (bzw. das letzte "
-        "Stück). " + _NET_COMMON,
+        "text": "Hält, solange der Plan läuft, eine TCP-Verbindung zu host:port und sendet IN darüber: Text als UTF-8, ein Dict als JSON, eine Liste als eine Nachricht je Eintrag. RESPONSE ist die zuletzt empfangene Zeile. Sendet, wenn sich IN ändert oder TRIG steigt.",
         "ports": {
             **_NET_PORTS,
             "STATUS": "Gesendete Nachrichten (0 = fehlgeschlagen)",
@@ -793,9 +656,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_MQTT_IN": {
         "title": "MQTT empfangen",
-        "text": "Empfängt die Nachrichten eines MQTT-Topics (Platzhalter `+` und `#` erlaubt) "
-        "über die MQTT-Integration von Home Assistant (sie muss eingerichtet sein, sonst zeigt "
-        "der Baustein einen Fehler). " + _NET_IN_COMMON,
+        "text": "Empfängt die Nachrichten eines MQTT-Topics (Platzhalter + und # erlaubt) über die MQTT-Integration von Home Assistant. Jede Nachricht ist ein Ereignis an OUT; der Modus legt fest, was mit Nachrichten passiert, die gleichzeitig oder während der Belegtzeit ankommen.",
         "ports": {
             **_NET_IN_PORTS,
             "TOPIC": "Topic der Nachricht (bei Platzhaltern: das tatsächliche Topic)",
@@ -808,39 +669,32 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "schickt (aus: ignorieren)",
             "max_bytes": "Größte Nutzlast in Bytes (größere Nachrichten werden verworfen und "
             "gezählt)",
+            "mode": "Behandlung von Nachrichten, die gleichzeitig oder während der Belegtzeit ankommen: latest, fifo, pipeline, first, last_pending",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000); ist sie voll, fällt die älteste weg",
+            "decode": "Wie die Nutzlast zu OUT wird: auto, text, json oder hex",
         },
     },
     "NET_UDP_IN": {
         "title": "UDP empfangen",
-        "text": "Lauscht auf UDP-Datagramme an einem Port (1024–65535) des Home-Assistant-"
-        "Hosts, z. B. von einem Sensor oder Skript. Nur Absender aus der Erlaubt-Liste werden "
-        "angenommen (Standard: private Netze), andere verworfen und gezählt. Mehrere Bausteine "
-        "dürfen auf derselben Adresse und demselben Port lauschen: sie teilen sich den Socket, "
-        "jeder bekommt jedes Datagramm (mit eigener Erlaubt-Liste und eigenen Grenzen). Ein "
-        "von einem anderen Programm belegter Port erscheint als Bausteinfehler. " + _NET_IN_COMMON,
+        "text": "Lauscht auf einem Port (1024–65535) des Home-Assistant-Hosts auf UDP-Datagramme. Nur Absender aus der Erlaubnisliste werden angenommen (Standard: private Netze). Jedes Datagramm ist ein Ereignis an OUT; FROM ist der Absender als ip:port.",
         "ports": {
             **_NET_IN_PORTS,
             "FROM": "Absender der Nachricht als ip:port",
             "port": "UDP-Port, auf dem gelauscht wird (1024–65535)",
             "bind": "Lokale Adresse: 0.0.0.0 = alle IPv4-Schnittstellen, :: = alle IPv6, oder "
             "eine Adresse des Hosts",
-            "allow": "Erlaubte Absender: IP-Adressen oder Netze (CIDR, z. B. "
-            "`192.168.1.0/24`), durch Komma getrennt. Leer = nur private Netze (10/8, "
-            "172.16/12, 192.168/16, 127/8, IPv6 link-local und ULA)",
+            "allow": "Erlaubte Absender: IP-Adressen oder Netze (CIDR), durch Komma getrennt; leer = private Netze",
             "max_bytes": "Größtes Datagramm in Bytes (größere werden verworfen und gezählt)",
+            "mode": "Behandlung von Nachrichten, die gleichzeitig oder während der Belegtzeit ankommen: latest, fifo, pipeline, first, last_pending",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000); ist sie voll, fällt die älteste weg",
+            "decode": "Wie die Nutzlast zu OUT wird: auto, text, json oder hex",
         },
     },
     "NET_WEBHOOK": {
         "title": "Webhook empfangen",
-        "text": "Empfängt HTTP-Anfragen an einen Home-Assistant-Webhook, URL "
-        "`<HA-Adresse>/api/webhook/<webhook_id>` (im Bausteindialog mit Kopierknopf). Die Id "
-        "ist ein zufälliges Geheimnis, erzeugt beim Anlegen des Bausteins: wer sie kennt, kann "
-        "senden, also wie ein Passwort weitergeben; sie muss über alle Pläne eindeutig sein. "
-        "OUT ist der Body (JSON als Daten, sonst Text); eine Anfrage ohne Body (GET) liefert "
-        'die Query-Parameter. Die Antwort ist 200 `{"ok": true}`; 405 für eine nicht '
-        "erlaubte Methode, 413 für einen zu großen Body, 429 über der Ratengrenze, 400 für "
-        "einen nicht dekodierbaren Body. Mit local_only werden Anfragen von außerhalb des "
-        "lokalen Netzes ignoriert. " + _NET_IN_COMMON,
+        "text": "Empfängt HTTP-Anfragen an einen Home-Assistant-Webhook, URL `<HA-Adresse>/api/webhook/<webhook_id>`. OUT ist der Body (JSON als Daten, sonst Text); eine Anfrage ohne Body liefert die Query-Parameter. Die Id ist ein Geheimnis: wie ein Passwort weitergeben.",
         "ports": {
             **_NET_IN_PORTS,
             "QUERY": "Query-Parameter der URL als Dict",
@@ -851,19 +705,15 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "Internet, z. B. über Nabu Casa)",
             "methods": "Erlaubte HTTP-Methoden, durch Komma getrennt: POST, PUT, GET",
             "max_bytes": "Größter Body in Bytes (größere Anfragen bekommen 413 und werden gezählt)",
+            "mode": "Behandlung von Nachrichten, die gleichzeitig oder während der Belegtzeit ankommen: latest, fifo, pipeline, first, last_pending",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000); ist sie voll, fällt die älteste weg",
+            "decode": "Wie die Nutzlast zu OUT wird: auto, text, json oder hex",
         },
     },
     "NET_SSE": {
         "title": "Ereignisstrom empfangen (SSE)",
-        "text": "Hält eine HTTP(S)-Verbindung zu einem Server-Sent-Events-Strom "
-        "(`text/event-stream`), solange der Plan läuft, z. B. die Live-Daten einer Wallbox, "
-        "eines Wechselrichter-Gateways oder einer Cloud-API. Jedes Ereignis (oder nur "
-        "Ereignisse eines Namens) ist eine Nachricht: OUT sind seine Daten, EVENT sein Name. "
-        "Ein abgerissener oder abgewiesener Strom verbindet sich mit wachsender Pause neu "
-        "(1 s, verdoppelt bis 60 s; ein `retry:` des Servers legt die erste Pause fest) und "
-        "schickt die Id des letzten Ereignisses als `Last-Event-ID` mit, damit der Server "
-        "Verpasstes nachliefern kann. HTTP 204 beendet den Strom endgültig (Bausteinfehler). "
-        + _NET_IN_COMMON,
+        "text": "Hält, solange der Plan läuft, eine HTTP(S)-Verbindung zu einem Server-Sent-Events-Stream und verbindet sich nach einem Verlust neu. Jedes Ereignis (oder nur die eines Namens) ist eine Nachricht: OUT ist seine Daten, EVENT sein Name.",
         "ports": {
             **_NET_IN_PORTS,
             "OUT": "Daten des zuletzt gelieferten Ereignisses: JSON als Daten, sonst Text "
@@ -873,26 +723,17 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "headers": "HTTP-Header als Dict Name: Wert, z. B. "
             '`{"Authorization": "Bearer …"}` (in der Diagnose verborgen)',
             "event": "Nur Ereignisse dieses Namens annehmen (z. B. `power`), leer = alle",
-            "decode": "Wie die Daten zu OUT werden: auto = JSON, wenn es sich parsen lässt, "
-            "sonst Text; text = immer Text; json = nur JSON, alles andere wird verworfen",
+            "decode": "Wie die Daten zu OUT werden: auto, text oder json",
             "max_bytes": "Größte Ereignisdaten in Bytes (größere Ereignisse werden verworfen "
             "und gezählt)",
+            "mode": "Behandlung von Nachrichten, die gleichzeitig oder während der Belegtzeit ankommen: latest, fifo, pipeline, first, last_pending",
+            "gap_s": "Belegtzeit in Sekunden nach jeder gelieferten Nachricht (pipeline, first, last_pending)",
+            "max_queue": "Höchstzahl wartender Nachrichten (fifo, pipeline, 1–1000); ist sie voll, fällt die älteste weg",
         },
     },
     "NET_HTTP_POLL": {
         "title": "HTTP-Abfrage",
-        "text": "Fragt eine HTTP(S)-API nach einem Wert: beim Planstart, alle interval_s "
-        "Sekunden und bei einer steigenden Flanke von TRIG (immer nur eine Anfrage "
-        "gleichzeitig). OUT ist die Antwort (JSON als Daten, sonst Text) oder, mit path, ein "
-        "Teil davon, z. B. `data.items[0].power`; VALUE ist OUT als Zahl (Zahlen, Text mit "
-        "einer Zahl, true/false als 1/0), sonst ungültig. Mit emit change ist nur ein neuer "
-        "Wert ein Ereignis, mit every jede Antwort. Eine fehlgeschlagene Anfrage (keine "
-        "Antwort, Zeitüberschreitung, HTTP-Status nicht 2xx, path nicht gefunden) setzt OK "
-        "auf falsch und zeigt sich als Bausteinfehler; OUT und VALUE behalten den letzten "
-        "guten Wert. Bis zur ersten Antwort ungültig; solange der Plan gestoppt oder das "
-        "Blatt aus ist, wird nichts abgefragt. Im Entwicklungsmodus ist nur GET erlaubt (POST "
-        "ist gesperrt). In einer Simulation oder einem Backtest wird nichts abgefragt: "
-        "Handwerte, Signale und Szenarien sind OUT.",
+        "text": "Fragt eine HTTP(S)-API beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG nach einem Wert. OUT ist die Antwort oder der Teil bei path, VALUE dasselbe als Zahl. Eine fehlgeschlagene Anfrage setzt OK auf falsch und behält den letzten guten Wert.",
         "ports": {
             "TRIG": "Steigende Flanke fragt sofort ab (zusätzlich zum Intervall)",
             "OUT": "Die Antwort oder ihr Teil an path (JSON als Daten, sonst Text)",
@@ -906,10 +747,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             '`{"Authorization": "Bearer …"}` (in der Diagnose verborgen)',
             "body": "Body eines POST: ein Dict oder eine Liste wird als JSON gesendet, Text als "
             "reiner Text; leer = kein Body. Bei GET ohne Wirkung",
-            "path": "Welcher Teil der Antwort: Schlüssel mit Punkten, Listeneinträge mit [n] "
-            "(ab 0 gezählt, [-1] = der letzte), Schlüssel mit Punkten oder Leerzeichen in "
-            'Anführungszeichen, z. B. `data.items[0].power` oder `["sensor.temp"].value`; '
-            "leer = die ganze Antwort",
+            "path": "Teil der Antwort, z. B. `data.items[0].power`; leer = die ganze Antwort (siehe Pfad)",
             "interval_s": "Sekunden zwischen zwei Abfragen (mindestens 5, Standard 60)",
             "timeout_s": "Eine Abfrage nach so vielen Sekunden aufgeben",
             "emit": "change = nur ein Ereignis, wenn sich OUT ändert (Standard); every = jede "
@@ -918,49 +756,24 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_MODBUS_READ": {
         "title": "Modbus lesen",
-        "text": "Liest Werte eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Energiezähler, "
-        "Batterie, Wallbox oder ein RS485-Gateway): beim Planstart, alle interval_s Sekunden "
-        "und bei einer steigenden Flanke von TRIG. Die Register stehen in der Anleitung des "
-        "Geräts: z. B. ein Wechselrichter mit der AC-Leistung im Input-Register 30775 als "
-        "int32, oder eine Wärmepumpe mit der Vorlauftemperatur im Holding-Register 40001 als "
-        "int16 in 0,1 °C. Viele Anleitungen zählen ab 1 und stellen die Tabellennummer voran "
-        "(4xxxx = holding, 3xxxx = input, 1xxxx = discrete, 0xxxx = coil): dann ist Holding "
-        "40001 die Adresse 0, 40002 die Adresse 1. Sieht der Wert falsch aus, die Adresse um "
-        "eins kleiner oder größer versuchen. OUT ist der erste Wert als Zahl (Rohwert × scale "
-        "+ offset; eine Coil oder ein Discrete Input als 1/0), DATA alle count Werte als "
-        "Liste. Ein fehlgeschlagenes Lesen (keine Verbindung, Zeitüberschreitung, "
-        "Modbus-Exception) setzt OK auf falsch, STATUS auf den Exception-Code und zeigt sich "
-        "als Bausteinfehler; OUT und DATA behalten den letzten guten Wert. Bausteine, die "
-        "denselben Host und Port lesen oder schreiben, teilen sich eine Verbindung (immer nur "
-        "eine Anfrage; viele Geräte und Gateways erlauben nur eine oder zwei). Liest auch im "
-        "Entwicklungsmodus. In einer Simulation oder einem Backtest wird nichts gelesen: "
-        "Handwerte, Signale und Szenarien sind OUT.",
+        "text": "Liest Register oder Bits eines Modbus-TCP-Geräts (Wärmepumpe, Wechselrichter, Zähler, Wallbox) beim Planstart, alle interval_s Sekunden und bei einer steigenden Flanke von TRIG. OUT ist der erste Wert (Rohwert × scale + offset), DATA alle Werte. Ein fehlgeschlagenes Lesen setzt OK auf falsch und behält die letzten Werte.",
         "ports": {
             "TRIG": "Steigende Flanke liest sofort (zusätzlich zum Intervall)",
             "OUT": "Erster gelesener Wert, skaliert (Rohwert × scale + offset)",
             "DATA": "Alle gelesenen Werte als Liste, skaliert",
             "OK": "Das letzte Lesen hat geklappt",
-            "STATUS": "Modbus-Exception-Code des letzten Lesens (0 = keiner; 1 unzulässige "
-            "Funktion, 2 unzulässige Datenadresse, 3 unzulässiger Datenwert, 4 Gerätefehler, "
-            "6 beschäftigt, 10/11 Gateway-Problem)",
+            "STATUS": "Modbus-Exception-Code des letzten Lesens (0 = keiner, siehe Statuscodes)",
             "host": "Hostname oder IP-Adresse des Geräts oder Gateways",
             "port": "TCP-Port (Modbus TCP: 502)",
             "unit": "Unit-Id (Slave-Id) des Geräts, oft 1; hinter einem Gateway die "
             "RS485-Adresse des Geräts; manche Geräte brauchen 0 oder 255",
-            "table": "Welche Tabelle: holding = Holding-Register (lesen/schreiben, Funktion 3, "
-            "4xxxx); input = Input-Register (nur lesen, Funktion 4, 3xxxx); coil = Coils "
-            "(einzelne Bits lesen/schreiben, Funktion 1, 0xxxx); discrete = Discrete Inputs "
-            "(einzelne Bits nur lesen, Funktion 2, 1xxxx)",
+            "table": "Welche Tabelle gelesen wird: holding, input, coil oder discrete",
             "address": "Adresse des ersten Registers oder Bits, ab 0 gezählt (Holding 40001 in "
             "der Anleitung = 0)",
             "count": "Anzahl der zu lesenden Werte (1–125; ein 32-Bit-Typ belegt zwei "
             "Register pro Wert)",
-            "data_type": "Wie Register zu Zahlen werden: uint16 (0…65535), int16 "
-            "(−32768…32767), uint32/int32 (zwei Register), float32 (zwei Register, IEEE 754), "
-            "bool (Register nicht 0). Bei Coils und Discrete Inputs ohne Wirkung",
-            "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes "
-            "Wort zuerst (AB CD, die meisten Geräte), little = unteres Wort zuerst (CD AB, "
-            "„Word Swap“). Liest sich eine Leistung von 1500 W als 98 304 000, umstellen",
+            "data_type": "Wie Register zu Zahlen werden: uint16, int16, uint32, int32, float32 oder bool",
+            "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes Wort zuerst, little = unteres Wort zuerst",
             "scale": "Faktor für den Rohwert: 0,1 macht aus 215 21,5 °C, 0,001 aus Wh kWh",
             "offset": "Wird nach dem Skalieren addiert (z. B. −273,15 für Kelvin)",
             "interval_s": "Sekunden zwischen zwei Lesevorgängen (mindestens 1, Standard 10)",
@@ -972,23 +785,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "NET_MODBUS_WRITE": {
         "title": "Modbus schreiben",
-        "text": "Schreibt IN in ein Holding-Register oder eine Coil eines Modbus-TCP-Geräts, "
-        "z. B. die Solltemperatur einer Wärmepumpe oder die Leistungsgrenze eines "
-        "Wechselrichters. Eine Zahl wird zuerst durch scale geteilt und gerundet (scale 0,1: "
-        "21,5 °C wird als 215 geschrieben); eine Coil bekommt 1 für wahr oder eine Zahl "
-        "ungleich 0. Ein Register nutzt Funktion 6 (Coil: 5), ein 32-Bit-Typ oder "
-        "write_multiple Funktion 16 (Coil: 15). Die Adresse in der Anleitung des Geräts "
-        "prüfen (Holding 40001 = Adresse 0) und wie oft das Gerät beschrieben werden darf: "
-        "manche speichern jeden Schreibvorgang im Flash, dafür min_interval_s nutzen. STATUS "
-        "ist der Modbus-Exception-Code eines abgewiesenen Schreibens. Teilt die Verbindung mit "
-        "den anderen Modbus-Bausteinen desselben Hosts und Ports. Schreibt nur, wenn sich IN "
-        "ändert (mode change), und bei einer steigenden Flanke von TRIG, auch mit gleichem "
-        "Wert (mode trigger: nur dann). Wartet nie: das Ergebnis kommt später und wird zu OK "
-        "und STATUS; ein fehlgeschlagenes Schreiben zeigt sich als Bausteinfehler. Der zuletzt "
-        "geschriebene Wert bleibt gespeichert: nach einem Neustart wird nur ein anderer Wert "
-        "geschrieben. Ein unverbundenes IN schreibt nichts. Im Backtest und in der Simulation "
-        "wird nichts geschrieben: die Schreibvorgänge werden nur aufgezeichnet. Im "
-        "Entwicklungsmodus ist der Baustein gesperrt (kein Netzwerk).",
+        "text": "Schreibt IN in ein Holding-Register oder eine Coil eines Modbus-TCP-Geräts (eine Zahl wird zuerst durch scale geteilt). Schreibt, wenn sich IN ändert oder TRIG steigt; OK und STATUS (Modbus-Exception-Code) zeigen das Ergebnis.",
         "ports": {
             **_NET_PORTS,
             "IN": "Zu schreibender Wert (Zahl, oder bool für eine Coil)",
@@ -1003,9 +800,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "(Funktion 5/15, 0xxxx)",
             "address": "Adresse des Registers oder der Coil, ab 0 gezählt (Holding 40001 in der "
             "Anleitung = 0)",
-            "data_type": "Wie IN zu Registern wird: uint16, int16, uint32/int32 (zwei "
-            "Register), float32 (zwei Register), bool (1/0). Ein Wert außerhalb des Bereichs "
-            "wird nicht geschrieben (Bausteinfehler)",
+            "data_type": "Wie IN zu Registern wird: uint16, int16, uint32, int32, float32 oder bool",
             "word_order": "Reihenfolge der beiden Register eines 32-Bit-Werts: big = oberes "
             "Wort zuerst (AB CD), little = unteres Wort zuerst (CD AB, „Word Swap“)",
             "scale": "IN wird vor dem Schreiben dadurch geteilt: 0,1 schreibt 21,5 als 215",
@@ -1119,11 +914,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "TAPS": {
         "title": "Mehrfach-Tippen",
-        "text": "Q ist für einen Rechenschritt wahr, wenn IN innerhalb von PT Sekunden N-mal "
-        "gewechselt hat, z. B. ein Wandschalter schnell an-aus-an geschaltet oder ein Taster "
-        "dreimal gedrückt. `edges` legt fest, was zählt: both (jeder Wechsel, für Schalter), "
-        "rising oder falling (Tastendrücke). Das erste gültige IN ist die Referenz, kein "
-        "Wechsel; nach Q beginnt die Zählung neu. CNT zeigt die gezählten Wechsel im Fenster.",
+        "text": "Q pulst für eine Auswertung, wenn sich IN innerhalb von PT Sekunden N-mal geändert hat, zum Beispiel ein Wandschalter, der schnell ein-aus-ein geschaltet wird, oder ein dreimal gedrückter Taster. CNT zeigt die gezählten Wechsel.",
         "ports": {
             "IN": "Zustand des Schalters oder Tasters",
             "N": "Anzahl Wechsel, die Q auslösen",
@@ -1135,15 +926,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SEQ": {
         "title": "Sequenz",
-        "text": "Eine steigende Flanke an TRIG spielt die `steps` an OUT ab: Paare Wert:Sekunden, "
-        "durch Kommas getrennt, z. B. `-1:1, 1:0.5, 0:0.2, 1:0.5, 0:0.5`. Danach geht OUT auf "
-        "`idle` zurück und DONE ist für einen Rechenschritt wahr. INV spiegelt die Werte "
-        "(beim Start übernommen), EN falsch überspringt die Schritte (DONE sofort nach dem "
-        "Auslöser). Ein Auslöser während des Ablaufs wird ignoriert. Mit einem Ausgang Zahl "
-        "(cover = move) auf einem cover.* ist das ein kurzes Antippen: > 0 öffnet, < 0 "
-        "schließt, 0 stoppt; mit einem 0-Schritt enden, damit der Rollladen vor DONE steht. "
-        "Ungültige Eingänge machen ihn nicht ungültig: TRIG ist dann keine Flanke, EN gilt als "
-        "wahr, INV als falsch.",
+        "text": "Eine steigende Flanke an TRIG spielt die steps (Paare Wert:Sekunden) an OUT ab, danach geht OUT auf idle zurück und DONE pulst. Typische Anwendung: ein kurzer Tipp-Befehl für eine Jalousie.",
         "ports": {
             "TRIG": "Eine steigende Flanke startet die Sequenz",
             "EN": "Falsch: Schritte überspringen, DONE sofort",
@@ -1157,13 +940,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "CONFIRM_JOG": {
         "title": "Bestätigungsfahrt",
-        "text": "Bestätigt eine Wandschalter-Geste mit dem Motor: eine steigende Flanke an TRIG "
-        "(z. B. von Mehrfachtipp) spielt `steps` an MOVE ab (Wert:Sekunden, -1 ab, 1 auf, 0 "
-        "Stopp; MOVE an einen Ausgang Zahl mit cover = move). Standard: 2 s ab, dreimal "
-        "Lamellen wackeln, 2 s zurück, Stopp. Steht der Rollladen unten (POS unter `below` % "
-        "jetzt oder in den letzten `hold_s` Sekunden), läuft die Fahrt gespiegelt. Ist die "
-        "Fahrt zu Ende, ist AUTO für einen Rechenschritt wahr (zurück auf Automatik); AUTO "
-        "folgt auch dem Taster BTN. Ein Auslöser während der Fahrt wird ignoriert.",
+        "text": "Bestätigt eine Wandschalter-Geste mit dem Motor: eine steigende Flanke an TRIG spielt `steps` an MOVE ab (Standard: kurze Fahrt ab, Lamellen wackeln, zurück), danach pulst AUTO für einen Rechenschritt, um zurück auf Automatik zu gehen.",
         "ports": {
             "TRIG": "Eine steigende Flanke startet die Fahrt (die Geste)",
             "POS": "Position des Rollladens (%)",
@@ -1179,82 +956,21 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "BLINDS": {
         "title": "Jalousien",
-        "text": "Die Automatik aller Jalousien eines Raums in einem Baustein: Sonnenschutz mit "
-        "Lamellen, die der Sonne folgen (Cut-off), Fenstergeometrie (Überstand, Seitenwände), "
-        "Hitze- und Wintermodus, Handfahrt (die Automatik wartet), Tür, Privatsphäre, Schließen "
-        "auf Abruf, Windwächter, Nacht-Halt. Der Baustein schreibt keine Entitäten: Positionen "
-        "und Lamellen verlassen ihn in `status` (mit Entbündeln auf COVER-Bausteine, die die "
-        "Position über `pos_<name>` in `env` zurückmelden). `env` enthält die Raumsensoren "
-        "(Bündel): elev, az (nötig), t_max, sun, t_room, presence, home, gust, heating, wind_ok "
-        "(0 = keine Winddaten), door, pos_<name> (Position jeder Jalousie), anyone, day und "
-        "optional dark; ein Schlüssel mit `_<name>` am Ende gilt nur für diese Jalousie "
-        "(gust_links = der Wind dieser Fassade). `blinds` listet die Jalousien: name, window "
-        "(Nummer im Fassaden-Baustein, 0 = keins), door (true = der Türeingang sperrt diese "
-        "Jalousie), override (eigene Einstellungen). Einstellungen: Standard < `cfg` < eigene. "
-        "Zusätzlich zur Logik der Vorlage erkennt der Baustein Dunkelheit (Sonne unter "
-        "`elev_dark` für `t_dark_min`; der env-Schlüssel dark gewinnt) und führt den Speicher "
-        "„Beschatten jetzt“: `now` schaltet die Schwellen für Einstrahlung, Temperatur und "
-        "Scheibe aus, bis auto, das Ende der Beschattung, niemand zuhause (anyone), Nacht (day) "
-        "oder eine Handfahrt kommt. `status` hat pos_/tilt_/shade_/privacy_/wind_/hand_/tilted_/"
-        "lit_/why_<name> je Jalousie und shade, privacy, wind, hand, tilted, down (Privatsphäre "
-        "oder gekippt), open (eine Position über 5 %), dark, now für die Gruppe. Positionen wie "
-        "in Home Assistant: 0 = zu, 100 = offen. Privatsphäre-Halt von Hand: eine steigende "
-        "Flanke an `privacy` (z. B. unterer Taster 4x getippt) fährt alle Jalousien nach unten "
-        "mit geschlossenen Lamellen und hält sie dort. Nur `auto` (steigende Flanke) beendet "
-        "ihn, nicht die Schaltpunkte der Beschattung, Abwesenheit, der Anwesenheits-Timeout "
-        "oder eine Handfahrt (eine Handfahrt ändert die Position, die Automatik bleibt "
-        "draußen). `close` wird solange ignoriert. Würde die Beschattung beginnen, fahren die "
-        "Jalousien nicht: `status` `ask_auto` ist für eine Auswertung wahr und `push` trägt den "
-        "Text `ask_auto` (an einen Frage-Baustein, Ja an `auto`). Der Windwächter gewinnt "
-        "weiterhin, aber nicht sofort: Zucken (0,05 s Lamellen auf, 0,3 s zu, sie enden also "
-        "geschlossen; `move_<name>` = 1 auf, -1 zu, 0 Stopp, sonst ungültig, an einen "
-        "Zahlenausgang mit cover = move) warnt den Raum: 1x am Anfang, 2x fünf Minuten vorher, "
-        "3x eine Minute vorher, dann fahren die Jalousien nach `privacy_wind_delay_min` hoch. "
-        "Endet der Windwächter vorher, bewegt sich nichts. Böen ab `privacy_wind_now` zucken "
-        "einmal und fahren sofort hoch. Nach dem Windwächter gilt der Halt wieder (unten, "
-        "zu). `status` hat zusätzlich privacy_hand_<name> / privacy_hand (Halt aktiv, auch in privacy und "
-        "down), move_<name>, ask_auto_<name> / ask_auto. "
-        "Profile: `profiles` listet benannte Sätze von Überschreibungen der Jalousie-Einstellungen "
-        "(`set`, jeder Schlüssel der Art blind, gegen seine Grenzen geprüft; unbekannte Schlüssel "
-        "sind Fehler) mit `max_h`. Aktives Profil = das manuelle (`profile_set` >= 0, eine "
-        "Änderung des Werts startet es) sonst die automatische Wahl (`profile`; 0 = "
-        "Grundeinstellungen, 1..n = Listenreihenfolge). Schichten: Standard < `cfg` < eigene "
-        "Einstellungen der Jalousie < Profil < jetzt beschatten. Ein Wechsel des aktiven Profils "
-        "wirkt sofort (Schaltpunkte ohne Verzögerung, Ziele werden neu gesendet). Das manuelle "
-        "Profil endet mit einer steigenden Flanke an `auto` oder `profile_off` (z. B. Fernseher "
-        "aus) oder nach `max_h` Stunden; dann pulst `profile_end` und `status` `profile_end` "
-        "ist wahr, damit der Plan die Auswahl zurücksetzen kann. `status` hat außerdem profile "
-        "(aktiver Index), profile_name, profile_manual; `why` bekommt den Profilnamen "
-        "vorangestellt. Die Einstellung `hold_closed` (+ hold_pos, hold_tilt) hält die "
-        "Jalousien unten mit geschlossenen Lamellen, egal ob Sonne, Tag oder Nacht (Kino, "
-        "`status` cinema). Schichten, die oberste gewinnt: 1 Handposition (am Behang oder in "
-        "Home Assistant; NICHT vor Wind geschützt: der Windwächter fährt diese Jalousie nicht "
-        "hoch, solange sie gilt, `status` wind bleibt wahr, und er greift sofort, wenn die "
-        "Handposition endet), 2 Windwächter (Tür: hoch wie bisher), 3 manueller "
-        "Privatsphäre-Halt, `close` und die Zustände gekippt / Abend-Privatsphäre, 4 "
-        "Profil-Halt `hold_closed`, 5 automatische Beschattung, 6 Nacht, Privatsphäre durch "
-        "Anwesenheit und der Standard. Die Modi setzen sich nicht gegenseitig zurück: das Ende "
-        "des Profil-Halts (`profile_off`, `max_h`, `profile_set` gelöscht) nimmt nur seine "
-        "Schicht weg, Beschattungs-Latch, Beschattungszustand und manueller Privatsphäre-Halt "
-        "bleiben, die nächste Schicht gilt sofort (Beschattungsposition, nicht hoch); die "
-        "Beschattungslogik (Latch, `t_on_min` / `t_off_min`, Schaltpunkte) läuft hinter jedem "
-        "Halt weiter. `auto` beendet Handposition, manuellen Privatsphäre-Halt, manuelles Profil "
-        "und close, setzt aber eine laufende Beschattung oder den Jetzt-beschatten-Latch nicht "
-        "zurück: gelten die Sonnenbedingungen, wird sofort beschattet.",
+        "text": "Die Automatik aller Jalousien eines Raums in einem Baustein: Sonnenschutz mit Lamellen, die der Sonne folgen, Fenstergeometrie, Hitze- und Wintermodus, Handfahrt, Tür, Privatsphäre, Windwächter, Nacht-Halt und Profile. Er schreibt keine Entitäten: Positionen und Lamellen verlassen ihn in `status` (auf COVER-Bausteine entbündeln).",
         "ports": {
             "env": "Raumsensoren und Positionen (Bündel, z. B. aus Bündeln)",
             "facade": "Fassade und Fenster (Baustein Balkon / Fassade)",
             "cfg": "Einstellungen der Art blind; unverdrahtet = die Standardwerte",
-            "auto": "Eine steigende Flanke beendet Handfahrt, manuellen Privatsphäre-Halt und manuelles Profil sofort und fährt auf das Ziel der Automatik; eine laufende Beschattung (und der Jetzt-beschatten-Latch) bleibt",
-            "now": "Eine steigende Flanke: jetzt beschatten: die Beschattung bleibt, solange jemand zu Hause ist, auch bei schwacher Sonne oder Kälte; sie endet nur durch elev_min / Nacht, niemand zu Hause, eine Handfahrt, eine steigende Flanke an auto oder wenn die Sonne die Fassade verlässt; beendet auch eine Handbedienung, close und den manuellen Privatsphäre-Halt und fährt die Jalousien auf die Beschattungswerte",
+            "auto": "Eine steigende Flanke beendet Handposition, manuellen Privatsphäre-Halt und manuelles Profil und fährt auf das Ziel der Automatik; eine laufende Beschattung bleibt",
+            "now": "Eine steigende Flanke: jetzt beschatten (beendet auch Handposition, close und manuellen Privatsphäre-Halt); die Beschattung wird gehalten bis Nacht, niemand zu Hause, Handfahrt oder auto",
             "close": "Eine steigende Flanke schließt die Jalousien samt Lamellen (z. B. Heimkehr im Dunkeln, Ja auf die Abendfrage); eine gekippte schließt nur die Lamellen",
-            "privacy": "Eingang: eine steigende Flanke startet den Privatsphäre-Halt von Hand (unten, Lamellen zu, nur auto beendet ihn). Ausgang: Eine Jalousie bleibt unten wegen Privatsphäre (Anwesenheits-Privatsphäre, Privatsphäre-Halt von Hand, geschlossen, Nacht-Halt); `privacy_hand` im status unterscheidet den Halt von Hand",
-            "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = mehr Beschattung = Lamellen weiter geschlossen, − = offener); gilt, solange die Automatik beschattet, eine Änderung wird sofort gesendet; unbeschaltet = 0",
+            "privacy": "Eingang: eine steigende Flanke startet den manuellen Privatsphäre-Halt (nur auto beendet ihn). Ausgang: eine Jalousie bleibt aus Privatsphäre unten",
+            "tilt_ofs": "Beschattungskorrektur der Lamellen in Prozentpunkten (+ = weiter geschlossen, - = offener), solange die Automatik beschattet; unbeschaltet = 0",
             "slats": "Eine steigende Flanke schließt die Lamellen einer gekippten Jalousie (Privatsphäre, keine Fahrt)",
             "blinds": "Die Jalousien: name, window, door, override (JSON-Liste, bis 8)",
-            "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; set = Überschreibungen von Jalousie-Einstellungen, max_h = Stunden, bis ein manuelles Profil zurückfällt (0 = unbegrenzt); Index 1..n = Listenreihenfolge, 0 = die Grundeinstellungen",
+            "profiles": "Beschattungsprofile (JSON-Liste, bis 8): {name, max_h, set}; set = Überschreibungen von Jalousie-Einstellungen, max_h = Stunden eines manuellen Profils (0 = unbegrenzt)",
             "profile": "Eingang: automatische Profilwahl (Index, 0 = Grundeinstellungen, z. B. 1 = abwesend); ungültig = 0. Ausgang: das aktive Profil (Index)",
-            "profile_set": "Manuelles Profil (z. B. Kino): ein geänderter Wert >= 0 startet es, es hält bis zu einer steigenden Flanke an auto oder profile_off oder bis max_h; negativ oder unverdrahtet = keins. Diese Auswahl zurücksetzen, wenn profile_end pulst",
+            "profile_set": "Manuelles Profil (z. B. Kino): ein geänderter Wert >= 0 startet es; endet mit auto, profile_off oder max_h; negativ oder unverdrahtet = keins",
             "profile_off": "Eine steigende Flanke beendet das manuelle Profil (z. B. Fernseher aus): nur der Profil-Halt geht, Beschattung, manueller Privatsphäre-Halt und close bleiben",
             "lang": "Sprache der Push- und Begründungstexte",
             "title": "Titel der Push-Nachrichten (leer = Blinds / Jalousien)",
@@ -1303,11 +1019,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "ROUND": {
         "title": "Runden",
-        "text": "Rundet IN auf ein Vielfaches von STEP: 1 = ganze Zahl, 0,5 = halbe Schritte, "
-        "0,1 = eine Nachkommastelle. MODE: nearest = kaufmännisch (2,5 → 3), up = auf, down = ab. "
-        "HYST > 0 hält den letzten Wert, bis IN mehr als STEP/2 + HYST davon entfernt ist – so springt "
-        "ein Wert um eine Rundungsgrenze nicht hin und her (z. B. STEP 0,5, HYST 0,1 für Thermostate "
-        "mit halben Graden).",
+        "text": "Rundet IN auf ein Vielfaches von STEP (1 = ganze Zahl, 0,5 = halbe Schritte, 0,1 = eine Nachkommastelle); MODE: nearest (2,5 → 3), up oder down. HYST > 0 hält den Ausgang stabil, solange IN um eine Rundungsgrenze schwankt.",
         "ports": {
             "STEP": "Raster, z. B. 1, 0,5 oder 0,1 (≤ 0 = nicht runden)",
             "HYST": "Hysterese über den halben Schritt hinaus (0 = aus)",
@@ -1378,10 +1090,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SOLAR_TEMP": {
         "title": "Temperatur mit Sonnenzuschlag",
-        "text": "Addiert einen Sonnenzuschlag zu einer Temperatur: OUT = IN + K × RAD, RAD = "
-        "Globalstrahlung in W/m² (z. B. von einem Strahlungssensor oder einem FORECAST-Block). "
-        "Mit K = 0,0125 zählen 20 °C bei 800 W/m² wie 30 °C. MAX begrenzt den Zuschlag. Ist RAD "
-        "nicht verfügbar, gilt OUT = IN.",
+        "text": "Addiert einen Sonnenzuschlag zu einer Temperatur: OUT = IN + K × RAD, mit RAD der Globalstrahlung in W/m² (z. B. von einem Strahlungssensor oder einem FORECAST-Block). MAX begrenzt den Zuschlag; ist RAD nicht verfügbar, gilt OUT = IN.",
         "ports": {
             "IN": "Temperatur in °C",
             "RAD": "Globalstrahlung in W/m²",
@@ -1421,13 +1130,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- control --------------------------------------------------------------
     "PID": {
         "title": "PID-Regler",
-        "text": "Regelt den Istwert PV auf den Sollwert SP. Mit Anti-Windup, "
-        "stoßfreier Hand/Automatik-Umschaltung und D-Anteil nur auf den Istwert. Anti-Windup: "
-        "der I-Anteil hält an den Stellgrenzen an; ist TRACK verbunden (der wirklich gelieferte "
-        "Tastgrad, z. B. PWM TRACK über eine verzögerte Leitung), zieht eine Rückrechnung ihn "
-        "auf diesen Wert, sodass ein gesperrtes Ventil oder ein begrenzter Antrieb ihn nicht "
-        "aufwickelt. Fußbodenheizung: OUT_MAX 90 und TRACK vom PWM empfohlen. Optional: "
-        "Änderungsgrenze für den I-Anteil und Totband.",
+        "text": "Regelt den Istwert PV auf den Sollwert SP, mit Anti-Windup, stoßfreier Hand/Auto-Umschaltung und D-Anteil nur auf PV. TRACK meldet das tatsächlich gelieferte Tastverhältnis zurück, damit ein begrenzter Aktor den I-Anteil nicht aufzieht.",
         "ports": {
             "SP": "Sollwert",
             "PV": "Istwert",
@@ -1449,7 +1152,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "HAND_OVERRIDE": {
         "title": "Handeingriff",
-        "text": "Pausiert die Automatik, solange ein Wert von Hand am Gerät verstellt wurde. AUTO ist der Automatikwert, ACT der vom Gerät zurückgelesene Wert. Eine Abweichung |ACT - AUTO| über `tol`, die `t_stable_s` lang bleibt (länger als der Mindestabstand des Schreibers, eigenes Schreiben zählt also nie), ist ein Handeingriff: für `t_pause_s` hält OUT den Handwert (ACT bei der Erkennung) und HAND ist true, REMAIN zählt die Restminuten. Die Pause endet vorzeitig bei steigender Flanke von RST, wenn EN false wird, und (mit `end_on_auto_change`) wenn AUTO einige Sekunden lang um mehr als `tol` von seinem Wert zu Beginn der Pause entfernt steht (ein kurzzeitiger AUTO nach einem Neustart beendet sie nicht). In der Pause wird ACT nur dann ein neuer Handwert, wenn es von dem abweicht, was der Baustein ausgegeben hat, und `t_stable_s` lang abweicht; ein konstanter Versatz, der nach dem Baustein aufgeschaltet wird (z. B. eine Anhebung), wird am Echo des eigenen Schreibens erkannt und nicht für einen Handeingriff gehalten. `tol` muss über der Totzone des Schreibers und der Geräteschrittweite (Rundung) liegen, sonst zählen YAACs eigene, nicht geschriebene oder gerundete Werte als Handeingriff. FREEZE ist für jede Absenkung nötig, die der Plan selbst hinter diesem Baustein schreibt (Fenster, Abwesenheit), sonst gilt sie als Handeingriff. Nach dem Ende wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt. Solange FREEZE true ist (z. B. Fenster offen), vergleicht die Erkennung das bei der steigenden Flanke gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert; eine vom Plan geschriebene Fensterabsenkung gilt so nicht als Handeingriff; danach gilt dieselbe Schonzeit. Mit EN false gibt es keine Erkennung und OUT = AUTO. AUTO ungültig gibt OUT ungültig, außer in der Pause; ACT ungültig setzt die Erkennung aus und behält den Zustand; EN ungültig (z. B. Thermostat ausgefallen) behält den Zustand ebenfalls, nur ein ausdrückliches false beendet die Pause. `t_stable_s` ist mindestens 1. Die Pause übersteht einen Neustart.",
+        "text": "Pausiert einen Automatikwert, solange jemand das Gerät von Hand verstellt hat. Bleibt ACT für t_stable_s von AUTO entfernt, hält OUT für t_pause_s den Handwert und HAND ist wahr.",
         "ports": {
             "AUTO": "Automatikwert",
             "ACT": "Vom Gerät zurückgelesener Wert (dieselbe Entität wie der Ausgang, ggf. Attribut)",
@@ -1467,41 +1170,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SETPOINT_LEARN": {
         "title": "Sollwert lernen",
-        "text": "Lernt die Sollwert-Verschiebung eines Raums aus Handeingriffen, als Kennlinie über der "
-        "Außentemperatur AT. Ein Handeingriff ist eine Änderung des Thermostat-Sollwerts ACT weg vom Sollwert SP, "
-        "den YAAC vorgibt, um mindestens `min_dev`, die `hold_s` lang bleibt (eigene Schreibvorgänge von YAAC "
-        "bewegen ACT zu SP hin und zählen nie; eine spätere Änderung von SP, z. B. die Handpause, die ACT "
-        "übernimmt, bricht ihn nicht ab); seine Größe ist ACT minus SP bei seinem Beginn, die AT bei seinem "
-        "Beginn wird gemerkt. Die Eingriffe eines Kalendertags werden zu einer Netto-Richtung summiert (hoch, "
-        "runter, hoch = hoch; netto unter `day_min` = keine) und behalten ihre mittlere AT; ein Tag zählt für hoch "
-        "oder für runter, Tage der Gegenrichtung heben sich nicht auf. Sobald `n_days` der letzten `window_days` "
-        "Tage (5 von 7, heute mitgezählt, einzelne Tage ohne Eingriff erlaubt) in einem AT-Band (AT innerhalb "
-        "±`band` K um einen von ihnen) angehoben wurden, wird ASK_UP an und QUESTION enthält den Text mit der "
-        'mittleren AT dieser Tage (z. B. "Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?"), bis YES '
-        "oder NO kommt (steigende Flanken, z. B. von einem ASK-Baustein mit Kanal Reparaturen und ohne "
-        "Zeitlimit; ASK_UP / ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Auswertung auf false, "
-        "damit ein zweites fertiges Band eine eigene steigende Flanke bekommt; eine durch CANCEL des ASK-Bausteins zurückgezogene Frage ist keine Antwort, "
-        "sie bleibt offen und wird erneut gestellt). Eine Änderung, die ACT nicht bestätigen kann, weil ACT am Ende der Haltezeit ungültig ist, wird verworfen. YES ändert die gelernte Kennlinie der Saison (Heizen, oder Kühlen solange COOL an ist) um "
-        "`step` bei dieser AT und auf einer Seite davon. Heizen: eine Anhebung gilt für den ersten Punkt bei oder "
-        "über der AT und alle kälteren Punkte (bei 4 °C zu kalt ist darunter mindestens so kalt), eine Absenkung "
-        "für den letzten Punkt bei oder unter der AT und alle wärmeren. Kühlen umgekehrt (bei 24 °C zu stark "
-        "gekühlt ist es bei mehr Hitze erst recht: Anhebung zu den wärmeren Punkten, Absenkung zu den kälteren). "
-        "Die Punkte der anderen Seite bleiben; die Kennlinie geht über das eine Segment dazwischen linear über, "
-        "und die geänderte Seite wird ausgeglichen, damit sie nie unter (Anhebung) bzw. über (Absenkung) dem "
-        "Wert an der AT liegt: die Heizkennlinie fällt mit AT, die Kühlkennlinie steigt. Jeder Punkt ist auf "
-        '±`max_ofs` begrenzt (an der Grenze keine Frage). NO fragt in diesem Band `snooze_d` Tage nicht mehr, SNZ1/SNZ2/SNZ3 `snooze1_d`/`snooze2_d`/`snooze3_d` Tage (7/14/28: Antworten wie "1/2/4 Wochen nicht fragen", z. B. von den Knöpfen ALT/ALT2/ALT3 von ASK); alle '
-        "beide vergessen die Tage des Bands. Mit `lower` gilt dasselbe fürs Absenken (ASK_DOWN, −`step`). OFS ist "
-        "die Kennlinie bei der aktuellen AT (Punkte alle `at_step` K von `at_min` bis `at_max`, linear dazwischen, "
-        "außerhalb gehalten; bei ungültiger AT die letzte AT). Ohne Draht an AT haben die Tage keine AT und jedes "
-        "YES verschiebt die ganze Kennlinie: eine feste Verschiebung (Text `question`). OFS zum Grundsollwert des "
-        "Raums addieren (ein Draht zurück in die Sollwertkette braucht `delay`). Kennlinien, gezählte Tage, offene "
-        "Frage und Sperrzeiten überstehen einen Neustart (eine alte feste Verschiebung wird eine flache "
-        "Kennlinie). Die Eigenschaften zeigen beide Kennlinien in einem Kennlinien-Editor (online: die gelernten "
-        "CURVE_HEAT/CURVE_COOL); eine bearbeitete Kennlinie (`curve_heat`/`curve_cool`, x:y wie bei INTERP) oder "
-        "ein fester Wert (`ofs_heat`/`ofs_cool`) wird übernommen, wenn er geändert wird. Mit `apply` `local` ändert JA nur die zwei "
-        "Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Monotonie), z. B. für eine Beschattungskorrektur "
-        'in % über der Sonnenhöhe (`at_min`/`at_max`/`at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°"). Mit `window_en_days` ist das '
-        "Fenster die letzten `window_days` Tage, an denen EN irgendwann an war (bewölkte oder leere Tage zählen nicht und schieben ältere nicht hinaus).",
+        "text": "Lernt aus wiederholten Handeingriffen am Thermostat den Sollwert-Versatz eines Raums, als Kurve über der Außentemperatur. Nach genug Tagen mit derselben Änderung fragt er nach; nur ein YES ändert die Kurve. OFS ist der gelernte Versatz zum Grundsollwert.",
         "ports": {
             "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
             "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -1546,52 +1215,18 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "curve_heat": "Heiz-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
             "curve_cool": "Kühl-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
             "question": "Text von QUESTION ohne AT; {room} = Raum, {step} = Schritt mit Vorzeichen, {dir} = anheben / absenken; leer = Standard von `lang`",
-            "question_at": 'Text von QUESTION mit AT; {room}, {step}, {dir}, {at} = Außentemperatur (°C, ganzzahlig), {range} = wo die Änderung gilt (z. B. "ca. 3 °C außen und kälter"); leer = Standard von `lang`',
+            "question_at": "Text von QUESTION mit AT: {room}, {step}, {dir}, {at}, {range}; leer = Standard von `lang`",
             "lang": "Sprache der Standard-Fragetexte (en oder de)",
             "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
-            "apply": "Was JA ändert: season = eine Seite der Kurve (Heiz-/Kühlregel), local = nur die zwei Punkte um die AT der Frage (Beschattung über die Sonnenhöhe)",
-            "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten window_days solcher Tage); Tage ohne Lernen zählen nicht und schieben ältere nicht hinaus",
+            "apply": "Was YES ändert: season = eine Seite der Kurve, local = nur die zwei Punkte um die AT der Frage",
+            "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten window_days solchen Tage)",
             "unit": "Einheit von step in den Standard-Fragetexten (K, % ...)",
             "at_unit": "Einheit von AT in den Standard-Fragetexten mit apply local (°C, ° ...)",
         },
     },
     "SHADE_LEARN": {
         "title": "Beschattung lernen (Sonnenstand)",
-        "text": "Lernt eine Beschattungskorrektur (Lamellenwinkel) je Sonnenstand aus Handkorrekturen, "
-        "nicht je Tag. Der Sonnenstand wird einem Feld zugeordnet: Höhenzeilen von `elev_step` (10°) ab 0° "
-        "(die letzte Zeile beginnt bei `elev_max`, 70°, und ist nach oben offen) × Azimutsektoren von "
-        "`az_step` (20°) rund um den Kreis, absolut (0° = Nord, im Uhrzeigersinn; `az_offset` verschiebt "
-        "die erste Kante, z. B. auf die Kante einer Fassade). Eine Korrektur ist eine Änderung von ACT "
-        "(die heutige Korrektur, z. B. der +/- Helfer in %, ohne den gelernten Versatz) um mindestens "
-        "`min_dev`, die `hold_s` lang bleibt; mehrere Klicks hintereinander sind eine Änderung. Sie ist "
-        "eine Beobachtung, ihr Vorzeichen die Richtung, im Feld des Sonnenstands (ELEV, AZ) zum Zeitpunkt "
-        "der Änderung. Eine Änderung, die innerhalb von `undo_s` auf den Wert vor der vorigen Änderung "
-        "zurückgeht, ist ein zurückgenommener Versuch: sie nimmt jene Beobachtung zurück, statt eine "
-        "gegenläufige hinzuzufügen. Nur mit EN an, ELEV und AZ gültig und ELEV ≥ 0 (ein nächtliches "
-        "Zurücksetzen des Helfers ist keine Korrektur). Jedes Feld behält seine letzten `n_obs` (5) "
-        "Beobachtungen; sobald `n_same` (3) davon in dieselbe Richtung zeigen, bewegt sich der Versatz "
-        "des Felds um einen Schritt `step`, begrenzt auf ±`max_ofs`, und seine Beobachtungen beginnen "
-        "neu. Mit `confirm` wird der Schritt zuerst erfragt: ASK_UP / ASK_DOWN gehen an und QUESTION "
-        'enthält den Text (z. B. "Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° '
-        'dauerhaft +5 %?"), bis JA oder NEIN kommt (steigende Flanken, z. B. von einem ASK-Baustein; '
-        "beide gehen nach jeder Antwort für eine Ausführung auf low, damit das nächste bereite Feld "
-        "eine eigene steigende Flanke bekommt). JA wendet den Schritt an; NEIN und SNZ1/SNZ2/SNZ3 "
-        "ändern nichts, löschen die Beobachtungen des Felds und fragen für dieses Feld und diese "
-        "Richtung `snooze_d` / `snooze1_d` / `snooze2_d` / `snooze3_d` Tage nicht mehr. Ohne `confirm` "
-        "wirkt der Schritt sofort. OFS ist der gelernte Versatz beim aktuellen Sonnenstand, bilinear "
-        "zwischen den vier benachbarten Feldmitten interpoliert (der Azimut läuft um, die Höhe wird "
-        "oberhalb der ersten und unterhalb der letzten Mitte gehalten). Ein Feld ohne Daten zählt als 0 "
-        "und bleibt in den Gewichten: neben ungelernten Feldern fällt OFS zu 0 ab, ein gelernter Wert "
-        "breitet sich nie auf Sonnenstände aus, die niemand korrigiert hat. Bei ungültiger Sonne hält "
-        "OFS. OFS zur heutigen Korrektur addieren und die Summe an `tilt_ofs` von BLINDS legen (ein "
-        "Draht zurück in eine Schleife braucht `delay`). TABLE (DATA) listet jedes Feld mit Daten "
-        "(Versatz und Beobachtungen) für die Fehlersuche und einen späteren Editor. Felder, "
-        "Beobachtungen, offene Frage und Schlummern überstehen einen Neustart. Ein gespeicherter "
-        "Zustand von `SETPOINT_LEARN` (Kurve über der Sonnenhöhe) wird mit seiner Heizkurve als "
-        "Startversatz aller Azimute einer Zeile übernommen; der Parameter `start_curve` (der alte "
-        "CURVE_HEAT-Text, x = Höhe) tut dasselbe von Hand und füllt nur Felder ohne Daten. Ändert man "
-        "die Raster-Parameter, wandern die gelernten Versätze auf die neuen Felder und die "
-        "Beobachtungen beginnen neu.",
+        "text": "Lernt eine Beschattungskorrektur (Lamellenwinkel) je Sonnenstand aus Handkorrekturen: zeigen 3 der letzten 5 Korrekturen in einem Feld aus Höhe x Azimut in dieselbe Richtung, bewegt sich der Versatz des Felds um einen Schritt (auf Wunsch nach einer Frage). OFS zur heutigen Korrektur addieren und an `tilt_ofs` von BLINDS legen.",
         "ports": {
             "ACT": "Heutige Handkorrektur in % (z. B. der +/- Helfer als IN_REAL), ohne den gelernten Versatz",
             "ELEV": "Sonnenhöhe in ° (unverdrahtet oder ungültig: kein Lernen, OFS hält)",
@@ -1635,20 +1270,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "PWM": {
         "title": "PWM (Pulsweitenausgang)",
-        "text": "Macht aus einem Wert 0–100 % (z. B. von einem PID) Ein/Aus-Pulse: Q ist IN % "
-        "jeder Zykluszeit CYCLE an, z. B. 30 % von 20 min = 6 min an, 14 min aus. Für "
-        "Fußbodenheizung, Stellantriebe oder ein Thermostat mit Sollwertverschiebung. Der "
-        "Tastgrad wird zu Beginn eines Zyklus übernommen; eine Änderung während der Ein-Phase "
-        "verkürzt oder verlängert sie sofort, eine Änderung während der Aus-Phase wirkt ab dem "
-        "nächsten Zyklus. Ein Puls kürzer als MIN_ON oder eine Pause kürzer als MIN_OFF wird "
-        "nicht abgeschnitten: mit `quantize` (Standard) wird die fehlende oder überschüssige "
-        "Energie in die nächsten Zyklen übertragen (z. B. 5 % = alle drei Zyklen ein 180-s-Puls, "
-        "95 % = volle Zyklen und ab und zu eine längere Pause), der mittlere Tastgrad stimmt und "
-        "es gibt keine Totzone; DEFICIT zeigt, was noch aussteht. Ohne `quantize` entfallen "
-        "solche Pulse und solche Pausen werden aufgefüllt. 0 % bleibt aus und 100 % an. EN "
-        "falsch = aus. Ein verpasstes Zyklusende (Neustart, Zeitsprung) startet sofort den "
-        "nächsten Zyklus. TRACK (IN auf 0–100 % begrenzt, 0 bei EN falsch) geht über eine "
-        "verzögerte Leitung an PID TRACK.",
+        "text": "Macht aus einem Wert von 0–100 %, zum Beispiel von einem PID, Ein/Aus-Impulse: Q ist IN % von jedem CYCLE an. Impulse kürzer als MIN_ON und Pausen kürzer als MIN_OFF werden auf die nächsten Zyklen übertragen, damit das mittlere Tastverhältnis stimmt.",
         "ports": {
             "IN": "Tastgrad in % (0–100)",
             "EN": "Freigabe (falsch = Q aus)",
@@ -1666,21 +1288,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- code -----------------------------------------------------------------
     "PY": {
         "title": "Python-Code",
-        "text": "Einige Zeilen Python mit eigenen Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). "
-        "Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. "
-        "Außerdem verfügbar: state (Dict, das Neustarts übersteht), dt (Sekunden seit dem letzten Lauf), now (Epochensekunden), "
-        "wake(sekunden) (später erneut rechnen), log(...) und math. Läuft nur, wenn die Integrationsoption "
-        '"Python-Code-Bausteine erlauben" an ist; import braucht "Importe in Python-Bausteinen erlauben". '
-        "Module für Netzwerk und andere Prozesse (socket, http, urllib, requests, aiohttp, "
-        "asyncio, subprocess und weitere) sind auch dann gesperrt: die Nachricht als DATA "
-        "ausgeben und mit einem Netzwerk-Baustein senden (NET_HTTP, NET_UDP, NET_MQTT, NET_WS, "
-        "NET_TCP). "
-        "Grenzen: 20 ms pro Lauf (3-mal hintereinander oder ein Lauf über 200 ms schalten den Baustein bis zum Neustart des Plans ab), "
-        "100 000 Schleifendurchläufe und Aufrufe pro Lauf. Der Editor erlaubt 4000 Zeichen sowie 4 Eingänge und 4 Ausgänge; "
-        "bei Bedarf unter Grenzen erhöhen, ein Maximum gibt es nicht. "
-        "Die Prüfungen verhindern Versehen, sie sind keine Sandbox: der Code läuft in Home Assistant. "
-        "Im Backtest und in der Simulation ist socket eine Attrappe, die nichts sendet, nur Module "
-        "ohne Nebenwirkungen lassen sich importieren und keine Datei lässt sich öffnen.",
+        "text": 'Einige Zeilen Python mit eigenen typisierten Ein- und Ausgängen (BOOL, REAL, INT, TEXT, DATA). Ein- und Ausgänge sind gleichnamige Variablen; ein Ausgang, den der Code nicht setzt, behält seinen letzten Wert. Läuft nur, wenn die Integrationsoption "Python-Code-Bausteine erlauben" an ist.',
         "ports": {
             "code": "Das Python-Programm",
             "ports": "Ein- und Ausgänge: Name, Typ und (Eingänge) was ein ungültiger Wert bewirkt",
@@ -1690,11 +1298,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- random -------------------------------------------------------------
     "RANDOM": {
         "title": "Zufallswert",
-        "text": "OUT ist eine Zufallszahl zwischen MIN und MAX (gleichverteilt). Solange EN an ist, "
-        "wird alle PT Sekunden und bei jeder steigenden Flanke an TRIG eine neue gezogen; ist EN aus, "
-        "bleibt die letzte stehen. Zu Beginn wird ein Zufallswert gezogen. Wert und Laufzeit "
-        "überstehen einen Neustart von Home Assistant. Mit seed kommt nach jedem Start dieselbe "
-        "Folge (Tests, Backtest).",
+        "text": "Zufallszahl zwischen MIN und MAX (gleichverteilt), die bei aktivem EN alle PT Sekunden und bei jeder steigenden Flanke an TRIG neu gezogen wird; bei EN aus bleibt der letzte Wert stehen. Wert und Laufzeit überstehen einen Neustart.",
         "ports": {
             "EN": "Freigabe: neue Werte ziehen (aus = halten)",
             "MIN": "Kleinster Wert",
@@ -1707,12 +1311,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "RANDOM_SWITCH": {
         "title": "Zufallsschalter",
-        "text": "Anwesenheitssimulation: solange EN an ist, schaltet Q von selbst ein und aus. Jede "
-        "Einphase dauert zufällig zwischen ON_MIN und ON_MAX Sekunden, jede Ausphase zwischen "
-        "OFF_MIN und OFF_MAX (mindestens 1 s). Beim Einschalten von EN beginnt eine Ausphase; EN aus "
-        "schaltet Q sofort aus. REMAIN ist die Zeit bis zum nächsten Umschalten bei der letzten "
-        "Berechnung. Die laufende Phase übersteht einen Neustart von Home Assistant. Mit seed kommt "
-        "nach jedem Start dieselbe Folge.",
+        "text": "Anwesenheitssimulation: Solange EN an ist, schaltet Q von selbst ein und aus. Jede Einphase dauert zufällig zwischen ON_MIN und ON_MAX Sekunden, jede Ausphase zwischen OFF_MIN und OFF_MAX (mindestens 1 s); EN aus schaltet Q sofort aus.",
         "ports": {
             "EN": "Freigabe (z. B. abwesend und abends)",
             "ON_MIN": "Kürzeste Einzeit in Sekunden",
@@ -1726,12 +1325,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "RANDOM_DELAY": {
         "title": "Zufallsverzögerung",
-        "text": "Q folgt IN nach einer zufälligen Verzögerung zwischen DMIN und DMAX Sekunden, für jede "
-        "Änderung neu gezogen (z. B. Licht aus um 22:30 plus 0–40 min). Geht IN zurück, bevor die "
-        "Verzögerung abgelaufen ist, bleibt Q wie es ist. Mit edges = rising wird nur das "
-        "Einschalten verzögert und Q folgt einem fallenden IN sofort. Der erste Wert nach dem Start "
-        "wird sofort übernommen. Eine laufende Verzögerung übersteht einen Neustart von Home "
-        "Assistant. Mit seed kommt nach jedem Start dieselbe Folge.",
+        "text": "Q folgt IN nach einer zufälligen Verzögerung zwischen DMIN und DMAX Sekunden, für jede Änderung neu gezogen (etwa Licht aus um 22:30 plus 0–40 min). Geht IN zurück, bevor die Verzögerung abgelaufen ist, bleibt Q wie es ist.",
         "ports": {
             "IN": "Eingang",
             "DMIN": "Kürzeste Verzögerung in Sekunden",
@@ -1745,10 +1339,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     # -- select ---------------------------------------------------------------
     "MOVE": {
         "title": "Übernehmen (Speicher)",
-        "text": "Kopiert IN nach OUT und hält den Wert dort. Modus edge: bei steigender Flanke "
-        "von EN kopieren (Moment, in dem EN einschaltet). Modus level: IN folgen, solange EN an "
-        "ist, halten, solange es aus ist. Bis zur ersten Übernahme folgt OUT dem Eingang IN. "
-        "Der gespeicherte Wert bleibt über einen Home-Assistant-Neustart erhalten.",
+        "text": "Kopiert IN nach OUT und hält den Wert dort: im Modus edge bei steigender Flanke von EN, im Modus level, solange EN an ist (sonst hält er). Der gespeicherte Wert bleibt über einen Home-Assistant-Neustart erhalten.",
         "ports": {
             "IN": "Zu speichernder Wert",
             "EN": "Auslöser (edge) bzw. Freigabe (level)",
@@ -1758,9 +1349,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "SEL": {
         "title": "Auswahl",
-        "text": "OUT = Eingang Nummer K (IN0, IN1, …). K wird gerundet und auf die vorhandenen "
-        "Eingänge begrenzt. Nur K und der gewählte Eingang müssen gültig sein: ein ungültiger, "
-        "nicht gewählter Eingang macht OUT nicht ungültig. Mit + weitere Eingänge hinzufügen.",
+        "text": "OUT = Eingang Nummer K (IN0, IN1, …); K wird gerundet und auf die vorhandenen Eingänge begrenzt. Nur K und der gewählte Eingang müssen gültig sein. Mit + weitere Eingänge hinzufügen.",
         "ports": {
             "K": "Index des gewählten Eingangs (0 = IN0); Binärwert über B→R anschließen",
             **{f"IN{i}": f"Wert bei K = {i}" for i in range(8)},

@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PKG_DIRS = ("custom_components/yaac", "tests", "scripts")
 BLOCKS_PKG = "custom_components.yaac.blocks"
 # Block modules that are infrastructure, not registered blocks (a change there is a normal edge).
-NOT_BLOCK_MODULES = {"base", "descriptions", "descriptions_de"}
+NOT_BLOCK_MODULES = {"base", "descriptions", "descriptions_de", "docs"}
 
 # --- Rules (extend here) -------------------------------------------------------------------
 # Registry rule: blocks register on import of the `blocks` package, which would make every
@@ -131,6 +131,8 @@ class Graph:
                 add(base)
                 for a in node.names:
                     add(f"{base}.{a.name}")
+        if m == f"{BLOCKS_PKG}.docs":  # the content modules are imported by name at run time
+            found |= {x for x in self.files if x.startswith(m + ".")}
         return found
 
     def _registry_rules(self) -> None:

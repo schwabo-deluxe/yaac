@@ -129,6 +129,8 @@ export const DE: Record<string, string> = {
   "Green dot: current value.": "Grüner Punkt: aktueller Wert.",
   "Group": "Gruppe",
   "Help: what the inputs, outputs and parameters do": "Hilfe: was die Ein-, Ausgänge und Parameter tun",
+  "Documentation of this block (opens a new tab)": "Dokumentation dieses Bausteins (öffnet einen neuen Tab)",
+  "Full documentation of this block": "Vollständige Dokumentation dieses Bausteins",
   "Highlighted values differ from the default. Inputs without a wire use their constant.": "Hervorgehobene Werte weichen vom Standard ab. Eingänge ohne Draht verwenden ihre Konstante.",
   "Hover over the chart: IN → OUT.": "Maus über das Diagramm: IN → OUT.",
   "Import JSON": "JSON importieren",

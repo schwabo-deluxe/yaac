@@ -13,6 +13,7 @@ unregister = await async_register_extension(
     block_types=["MY_BLOCK"],  # classes registered with yaac.blocks.register on import
     descriptions={"en": {"MY_BLOCK": {"title": "...", "text": "...", "ports": {...}}},
                   "de": {...}},
+    docs={"en": {"MY_BLOCK": {"description": "...", "function": [...]}}},  # optional manual page
 )
 entry.async_on_unload(unregister)
 ```
@@ -46,6 +47,7 @@ from homeassistant.util.hass_dict import HassKey
 from .blocks import REGISTRY
 from .blocks import unregister as unregister_block
 from .blocks.descriptions import add_descriptions, remove_descriptions
+from .blocks.docs import add_docs, remove_docs
 from .builtin_snippets import PREFIX, load_builtin_snippets
 from .const import DOMAIN
 
@@ -76,6 +78,7 @@ async def async_register_extension(
     snippet_dirs: Iterable[Path] = (),
     block_types: Iterable[str] = (),
     descriptions: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    docs: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
 ) -> Callable[[], None]:
     """Register an extension; returns the callback that removes it again.
 
@@ -104,6 +107,8 @@ async def async_register_extension(
     snippets = await hass.async_add_executor_job(_load)
     if descriptions:
         add_descriptions({lang: dict(table) for lang, table in descriptions.items()})
+    if docs:
+        add_docs({lang: dict(table) for lang, table in docs.items()})
     registry[name] = YaacExtension(name, dirs, types, snippets)
     async_dispatcher_send(hass, SIGNAL_EXTENSIONS_CHANGED)
 
@@ -115,6 +120,7 @@ async def async_register_extension(
         for t in ext.block_types:
             unregister_block(t)
         remove_descriptions(ext.block_types)
+        remove_docs(ext.block_types)
         async_dispatcher_send(hass, SIGNAL_EXTENSIONS_CHANGED)
 
     return unregister

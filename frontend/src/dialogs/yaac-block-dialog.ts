@@ -9,6 +9,7 @@ import { fieldApplies, formatValue, paramFields, parseField, parseNumber, type P
 import { portLabel } from "../model/geometry";
 import { dataText, loadYaml, parseData } from "../model/data-text";
 import { isInstance } from "../model/block-types";
+import { docUrl, hasDoc, openDoc } from "../model/block-doc";
 import { N_INPUTS, type BlockData, type CatalogEntry, type CfgSchema, type ExposeMeta, type HandEntry, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
@@ -908,8 +909,11 @@ export class YaacBlockDialog extends YaacDialogBase {
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
         <span class="grow"></span>
+          ${hasDoc(e.type)
+            ? html`<button class="ghost-btn" title=${t("Documentation of this block (opens a new tab)")} @click=${() => openDoc(e.type)}>?</button>`
+            : nothing}
           <button class="ghost-btn ${this.help ? "on" : ""}" title=${t("Help: what the inputs, outputs and parameters do")}
-            aria-pressed=${this.help ? "true" : "false"} @click=${() => (this.help = !this.help)}>?</button>
+            aria-pressed=${this.help ? "true" : "false"} @click=${() => (this.help = !this.help)}>${hasDoc(e.type) ? "ⓘ" : "?"}</button>
           ${this.ghostButton()}</header>
         ${this.help ? this.renderHelp() : html`<div class="body">
           ${e.desc
@@ -1012,6 +1016,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           </div>`
         : nothing}
       <p class="help">${t("Highlighted values differ from the default. Inputs without a wire use their constant.")}</p>
+      ${hasDoc(e.type) ? html`<p class="help"><a href=${docUrl(e.type) ?? ""} target="_blank" rel="noopener">${t("Full documentation of this block")} ↗</a></p>` : nothing}
     </div>`;
   }
 

@@ -481,10 +481,10 @@ def test_invalid_en_after_en_false_stays_off() -> None:
     assert o(r, "HAND") is False and o(r) == 21.0
 
 
-def test_description_names_deadband_and_freeze() -> None:
-    from custom_components.yaac.blocks.descriptions import DESCRIPTIONS
-    from custom_components.yaac.blocks.descriptions_de import DESCRIPTIONS as DESCRIPTIONS_DE
+def test_documentation_names_deadband_and_freeze() -> None:
+    """The long description lives in the block documentation (summary stays short)."""
+    from custom_components.yaac.blocks.docs.render import render_page
 
-    en, de = DESCRIPTIONS["HAND_OVERRIDE"]["text"], DESCRIPTIONS_DE["HAND_OVERRIDE"]["text"]
+    en, de = render_page("HAND_OVERRIDE", "en") or "", render_page("HAND_OVERRIDE", "de") or ""
     assert "dead band" in en and "FREEZE is needed for every setback" in en
     assert "Totzone" in de and "FREEZE ist für jede Absenkung nötig" in de

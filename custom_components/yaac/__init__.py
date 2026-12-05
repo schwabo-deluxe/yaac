@@ -80,6 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from . import websocket
     from .builtin_snippets import load_builtin_snippets
     from .data import YaacData
+    from .doc_view import DocView
     from .engine import calendar
     from .engine.clock import SystemClock
     from .engine.eventlog import EventLog
@@ -263,6 +264,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         # yaac-panel.js always revalidated: a new build shows on the next page load (static.py)
         hass.http.register_view(FrontendView(hass, _FRONTEND.parent))
         hass.data[f"{DOMAIN}_static"] = True
+        # block documentation, rendered on request (the panel's "?" opens it in a new tab)
+        hass.http.register_view(DocView(hass))
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name=PANEL_ELEMENT,
