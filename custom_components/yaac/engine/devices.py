@@ -6,8 +6,9 @@ A ``COVER`` block ``c`` becomes:
 - ``c/pos`` (IN_REAL): the position (``current_position``),
 - ``c/tilt`` (IN_REAL, attribute ``current_tilt_position``): the slat tilt,
 - ``c/set_pos`` (OUT_REAL) and ``c/set_tilt`` (OUT_REAL, ``cover: tilt``) for the wired inputs
-  POS and TILT, with the block's ``deadband`` and ``min_interval_s``. An unwired input writes
-  nothing (like an unwired OUT block).
+  POS and TILT, with the block's ``deadband``, ``min_interval_s`` and ``repeat_s``. An unwired
+  input writes nothing (like an unwired OUT block). A wire to SAFE goes to the SAFE input of
+  each of these outputs.
 
 Wires and hand values move to these blocks; ``Expansion.ports`` maps the device's ports to them,
 so live values, exposed outputs and hand values work under the device's id.
@@ -66,11 +67,17 @@ def _cover(spec: BlockSpec, wired: set[str]) -> tuple[list[BlockSpec], Ports]:
         "deadband": spec.params.get("deadband", 0.0) or 0.0,
         "min_interval_s": spec.params.get("min_interval_s", 0.0) or 0.0,
     }
+    if spec.params.get("repeat_s"):
+        limits["repeat_s"] = spec.params["repeat_s"]
     ports: Ports = {}
+    safes: list[str] = []
     for port, (suffix, cover) in _COVER_IN.items():
         if port in wired:
             blocks.append(inner(suffix, "OUT_REAL", cover=cover, **limits))
             ports[(spec.id, port, "in")] = (pre + suffix, "IN")
+            safes.append(pre + suffix)
+    if safes and "SAFE" in wired:  # the safety input goes to every output of the cover
+        ports[(spec.id, "SAFE", "in")] = (safes[0], "SAFE")
     by_id = {b.id: b for b in blocks}
     for port, (suffix, real) in _COVER_OUT.items():
         ports[(spec.id, port, "out")] = (pre + suffix, real)
@@ -102,4 +109,10 @@ def expand_devices(plan: Plan) -> tuple[Plan, Ports]:
         src = ports.get((w.src, w.src_port, "out"), (w.src, w.src_port))
         dst = ports.get((w.dst, w.dst_port, "in"), (w.dst, w.dst_port))
         wires.append(replace(w, src=src[0], src_port=src[1], dst=dst[0], dst_port=dst[1]))
+        if w.dst in devices and w.dst_port == "SAFE":  # (only those outputs that exist)
+            for other in (b.id for b in blocks if b.id.startswith(w.dst + SEP + "set_")):
+                if other != dst[0]:
+                    wires.append(
+                        replace(w, src=src[0], src_port=src[1], dst=other, dst_port="SAFE")
+                    )
     return replace(plan, blocks=blocks, wires=wires), ports

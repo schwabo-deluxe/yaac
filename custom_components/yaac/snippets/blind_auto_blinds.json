@@ -7,7 +7,7 @@
       "desc": "Jalousien eines Raums in einem Baustein Jalousien: Sonnenschutz mit Lamellen nach dem Sonnenstand, Fassadengeometrie, gemeinsame Einstellungen, Hitze- und Wintermodus, Handfahrt, Tür, Privatsphäre mit Push, Windwächter, Grund je Jalousie; Wandtaster-Geste mit Bestätigungsruck",
       "comments": {
         "note": "Funktion: der Baustein Jalousien (BLINDS) fährt alle Jalousien eines Raums in einem Baustein (die Python-Vorlage blind_auto nimmt einen Baustein je Jalousie). Was die Jalousien teilen, kommt als DATA: env (die Raumsensoren, gebündelt im Baustein Bündeln env, dazu die Tür und die Position der Jalousie), facade (Baustein Balkon / Fassade) und cfg (Baustein Einstellungen, Art Jalousie). Die Jalousien selbst stehen als Tabelle im Baustein Jalousien (Eigenschaften: Name, Fensternummer im Fassaden-Baustein, Tür-Flag, eigene Einstellungen); die Schlüsselnamen in env und im Entbündeln folgen dem Namen der Jalousie (pos_blind, tilt_blind): beim Umbenennen dort mit ändern. Weitere Jalousien des Raums: Zeilen hinzufügen, pos_<name> im Bündeln ergänzen, die Schlüssel pos_<name>, tilt_<name> im Entbündeln und je Jalousie ein Paar Cover-Ausgänge. Wirksame Einstellung = eigene Einstellungen > cfg > Standard; die Logik ist die von blind_auto (Beschattung mit Lamellen nach dem Sonnenstand, Hitze- und Wintermodus, Handfahrt, Tür, Privatsphäre, Schließen auf Abruf, Windwächter, Nacht-Halt). Zusätzlich: Dunkelheitserkennung (Sonne unter elev_dark), der Eingang now (jetzt beschatten), die Gruppenausgänge. Die Taster-Geste an der Wand läuft über den Bestätigungsruck (eine kurze Motorbewegung zeigt, dass die Geste verstanden wurde) und setzt die Jalousie danach zurück auf Automatik; der Taster tut das sofort. Online steht der Grund jeder Jalousie (why) über dem Baustein. Verdrahten: die Sensoren (Sonne, Vorhersage, Raum), Balkon / Fassade, Einstellungen, die Cover-Position (now), den Türkontakt, den Taster und die Geste, danach die Entitäten wählen: das Cover für Position, Lamellen und den Bestätigungsruck (cover = move), ein Push-Ziel am REF-Ausgang.",
-        "wind_note": "WINDDATEN NÖTIG: ohne funktionierende Windquelle fahren die Jalousien nach t_wind_fail_min (30 min) hoch. Windquelle = die Böen-Vorhersage (Wetter-Entität) oder eine Wetterstation (IN_REAL mit stale_min, ihr VALID → env wind_ok). Keine Windquelle → den Baustein gust löschen.",
+        "wind_note": "WINDDATEN NÖTIG: ohne funktionierende Windquelle fahren die Jalousien nach t_wind_fail_min (30 min) hoch. Windquelle = die Böen-Vorhersage (Wetter-Entität) oder eine Wetterstation (IN_REAL mit stale_min, ihr VALID → env wind_ok). Keine Windquelle → den Baustein gust löschen. SAFE: der Ausgang wind von BLINDS geht auf den Eingang SAFE der Positions- und Lamellen-Ausgänge: solange der Windwächter aktiv ist, wird die Jalousie auch nach einem Neustart oder Speichern des Plans hochgefahren und alle 5 min erneut, wenn sie heruntergefahren wurde (repeat_s 300).",
         "sun": "Sonnenstand",
         "tmax": "Höchsttemperatur nächste 12 h (°C)",
         "rad": "Einstrahlung nächste Stunde (W/m²)",
@@ -61,7 +61,7 @@
         "width": 520,
         "font_size": 20
       },
-      "comment": "WIND DATA REQUIRED: without a working wind source the blinds go up after t_wind_fail_min (30 min). Wind source = the gust forecast (weather entity) or a weather station (IN_REAL with stale_min, its VALID → env wind_ok). No wind source → delete the gust block."
+      "comment": "WIND DATA REQUIRED: without a working wind source the blinds go up after t_wind_fail_min (30 min). Wind source = the gust forecast (weather entity) or a weather station (IN_REAL with stale_min, its VALID → env wind_ok). No wind source → delete the gust block. SAFE: the wind output of BLINDS goes to the SAFE input of the position and slat outputs: while the wind guard is on, the blind is driven up also after a restart or a save of the plan, and every 5 min again if it was moved down (repeat_s 300)."
     },
     {
       "id": "sun",
@@ -278,7 +278,8 @@
       "params": {
         "entity_id": "",
         "deadband": 0,
-        "min_interval_s": 30
+        "min_interval_s": 30,
+        "repeat_s": 300
       },
       "comment": "Blind position (cover.*)"
     },
@@ -289,7 +290,8 @@
       "y": 90,
       "params": {
         "entity_id": "",
-        "cover": "tilt"
+        "cover": "tilt",
+        "repeat_s": 300
       },
       "comment": "Slats (same cover)"
     },
@@ -554,6 +556,26 @@
       "to": [
         "out_move",
         "IN"
+      ]
+    },
+    {
+      "from": [
+        "blinds",
+        "wind"
+      ],
+      "to": [
+        "out_pos",
+        "SAFE"
+      ]
+    },
+    {
+      "from": [
+        "blinds",
+        "wind"
+      ],
+      "to": [
+        "out_tilt",
+        "SAFE"
       ]
     }
   ]

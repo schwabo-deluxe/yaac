@@ -518,7 +518,8 @@
       "params": {
         "entity_id": "",
         "deadband": 0,
-        "min_interval_s": 30
+        "min_interval_s": 30,
+        "repeat_s": 300
       },
       "comment": "Blind position (cover.*)"
     },
@@ -529,7 +530,8 @@
       "y": 90,
       "params": {
         "entity_id": "",
-        "cover": "tilt"
+        "cover": "tilt",
+        "repeat_s": 300
       },
       "comment": "Slats (same cover)"
     },
@@ -733,6 +735,26 @@
       "to": [
         "push",
         "IN"
+      ]
+    },
+    {
+      "from": [
+        "blind",
+        "wind"
+      ],
+      "to": [
+        "out_pos",
+        "SAFE"
+      ]
+    },
+    {
+      "from": [
+        "blind",
+        "wind"
+      ],
+      "to": [
+        "out_tilt",
+        "SAFE"
       ]
     }
   ]

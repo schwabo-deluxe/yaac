@@ -47,7 +47,7 @@ _IN_START = "At the plan start the block reads the current state of the entity (
 
 # -- outputs to entities (OUT_REAL, OUT_BOOL, OUT_DATA) -------------------------------------------
 
-_OUT_START = "At the plan start the block starts with the value it can read from the entity: a value equal to it is not written again. A plan start (also a save of the plan or a sheet switched on) never moves a cover: the value computed at the start counts as written, and only later values are compared with it. A write put off by `min_interval_s` is dropped when the plan stops."
+_OUT_START = "At the plan start the block starts with the value it can read from the entity: a value equal to it is not written again. A plan start (also a save of the plan or a sheet switched on) never moves a cover: the value computed at the start counts as written, and only later values are compared with it. Exception: with **SAFE** true the value is written at the start (see Safety value). A write put off by `min_interval_s` is dropped when the plan stops."
 
 _OUT_DEV = "In development mode only entities named `<domain>.yaac_test_*` are written; other writes are refused and show up as write_blocked in the event log."
 
@@ -57,6 +57,16 @@ _OUT_SAFETY = (
     "- **`fallback_after_s`.** With a time, `fallback` is written once IN has been invalid that long, also when IN is invalid from the plan start. Shorter dropouts do not switch.\n"
     "- **`verify_s`.** The entity is read back this many seconds after a write. If it does not show the value (numbers within the entity step, at least 1 %; cover position, slats and brightness within 5 %), the value is written once more; a second mismatch raises the repair issue verify_<plan>_<block>, which clears when the entity follows again.\n"
     "- **Plan warning.** An OUT_BOOL on `switch.*`, `valve.*` or `siren.*` without `fallback` and `on_stop` gets a warning."
+)
+
+
+_OUT_SAFE = (
+    "**SAFE** (BOOL, optional) marks the value at IN as a safety value, for example the wind guard of a blind that wants it up. While SAFE is true:\n"
+    "- The value is written at once, ignoring `deadband` and `min_interval_s`, and **also at the plan start**: a start, save or restart that normally never moves a cover moves it now. It is not taken over as already written.\n"
+    "- A rising edge of SAFE writes the value again even when it is unchanged (a cover that was moved by hand during a storm goes up again).\n"
+    "- With `repeat_s` (at least 10 s, 0 = off) the value is sent again every that many seconds while SAFE stays true, unless the entity is read back and already shows the value or is still moving to it (for a cover moved by direction, `cover: move`, it is sent again without a check). A newer value or the end of SAFE stops the repeat.\n"
+    "- A blinds demo that holds the cover ends (reason wind) and the safety value goes out after the covers were set back.\n"
+    "Unwired or invalid SAFE counts as false. When SAFE ends nothing is written: the plan goes on with its normal values."
 )
 
 _OUT_RULES_COMMON = "- **Only on change.** The value is compared with what the block wrote last, not with the state the entity reports. A cover that is still moving is therefore not sent the same value again.\n- **Not before the first valid value.** Nothing is written until IN has been valid once, so a restart of Home Assistant does not switch actuators.\n- **Invalid value.** The entity keeps its value (hold); with `fallback` set, that value is written once when IN turns invalid (not before the first valid value).\n- **Unwired IN.** An unwired IN writes nothing.\n- **Event log.** Every write, every refused (blocked) and every failed write is recorded in the event log; the Home Assistant logbook shows the state change as caused by the plan."
@@ -530,6 +540,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **`deadband`.** A change smaller than this, compared with the value written last, is not written. The `fallback` value is exempt.\n- **`min_interval_s`.** At least this time lies between two writes. Values that arrive in between replace each other; the newest is written when the time is over (if it differs from the value written last).\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Safety value: SAFE and repeat_s", "text": _OUT_SAFE},
             {"title": "Safety: retry, stop value, read-back", "text": _OUT_SAFETY},
         ],
         "example": [
@@ -549,6 +560,8 @@ DOCS: dict[str, dict[str, Any]] = {
             }
         ],
         "port_notes": {
+            "SAFE": "A true value makes IN a safety value: written at once, also at the plan start, repeated with `repeat_s`.",
+            "repeat_s": "While SAFE is true: send the value again every this many seconds (at least 10, 0 = off), unless the entity already shows it.",
             "deadband": "Compared with the value written last; it does not apply to `fallback`.",
             "min_interval_s": "Newer values replace the pending one; the newest is written when the interval is over.",
             "cover": "Only for `cover.*` entities; see the cover modes.",
@@ -591,9 +604,12 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Safety value: SAFE and repeat_s", "text": _OUT_SAFE},
             {"title": "Safety: retry, stop value, read-back", "text": _OUT_SAFETY},
         ],
         "port_notes": {
+            "SAFE": "A true value makes IN a safety value: written at once, also at the plan start, repeated with `repeat_s`.",
+            "repeat_s": "While SAFE is true: send the value again every this many seconds (at least 10, 0 = off), unless the entity already shows it.",
             "fallback": "A value written once when IN turns invalid (empty = hold). Not before the first valid value.",
             "service": "Overrides the choice by domain: the action is called with the entity and the value as `value`.",
         },

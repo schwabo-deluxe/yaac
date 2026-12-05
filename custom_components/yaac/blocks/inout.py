@@ -423,15 +423,23 @@ class _Out(Block):
         "on_stop": None,
         "fallback_after_s": 0.0,
         "verify_s": 0.0,
+        "repeat_s": 0.0,
     }
+    #: SAFE (OUT_REAL / OUT_BOOL) is true: the value is a safety value (see ``OutputGate``)
+    safe = False
+    #: SAFE changed in the last run: the gate hears of it although IN did not change
+    kick = False
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
+        safe = inp.get("SAFE") is True
+        self.kick = safe != self.safe
+        self.safe = safe
         return {}
 
 
 @register("OUT_REAL", "io", "OUT")
 class OutReal(_Out):
-    inputs = {"IN": R}
+    inputs = {"IN": R, "SAFE": B}
     params = {**_Out.params, "deadband": 0.0, "min_interval_s": 0.0, "cover": "position"}
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         # only for cover.* (the editor hides it for other entities)
@@ -445,7 +453,7 @@ class OutReal(_Out):
 
 @register("OUT_BOOL", "io", "OUT")
 class OutBool(_Out):
-    inputs = {"IN": B}
+    inputs = {"IN": B, "SAFE": B}
 
 
 @register("OUT_DATA", "io", "OUT")

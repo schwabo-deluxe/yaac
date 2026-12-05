@@ -33,7 +33,9 @@ describe("param fields from catalog", () => {
       ["on_stop", "optional", false],
       ["fallback_after_s", "number", false],
       ["verify_s", "number", false],
+      ["repeat_s", "number", false],
       ["IN", "bool", true],
+      ["SAFE", "bool", true],
     ]);
     expect(field("OUT_BOOL", "fallback").type).toBe("BOOL");
     expect(field("OUT_BOOL", "on_stop").type).toBe("BOOL");

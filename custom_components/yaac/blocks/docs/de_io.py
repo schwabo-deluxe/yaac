@@ -47,7 +47,7 @@ _IN_START = "Beim Planstart liest der Baustein den aktuellen Zustand der Entitä
 
 # -- Ausgänge an Entitäten (OUT_REAL, OUT_BOOL, OUT_DATA) -------------------------------------------
 
-_OUT_START = "Beim Planstart beginnt der Baustein mit dem Wert, den er an der Entität lesen kann: ein gleicher Wert wird nicht erneut geschrieben. Ein Planstart (auch Speichern des Plans oder ein eingeschaltetes Blatt) fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben, erst spätere Werte werden damit verglichen. Ein durch `min_interval_s` aufgeschobenes Schreiben entfällt, wenn der Plan stoppt."
+_OUT_START = "Beim Planstart beginnt der Baustein mit dem Wert, den er an der Entität lesen kann: ein gleicher Wert wird nicht erneut geschrieben. Ein Planstart (auch Speichern des Plans oder ein eingeschaltetes Blatt) fährt nie einen Rollladen: der beim Start berechnete Wert gilt als geschrieben, erst spätere Werte werden damit verglichen. Ausnahme: ist **SAFE** wahr, wird der Wert beim Start geschrieben (siehe Sicherheitswert). Ein durch `min_interval_s` aufgeschobenes Schreiben entfällt, wenn der Plan stoppt."
 
 _OUT_DEV = "Im Entwicklungsmodus werden nur Entitäten der Form `<Domäne>.yaac_test_*` geschrieben; andere Schreibvorgänge werden abgewiesen und erscheinen im Ereignisprotokoll als write_blocked."
 
@@ -57,6 +57,16 @@ _OUT_SAFETY = (
     "- **`fallback_after_s`.** Mit einer Zeit wird `fallback` geschrieben, sobald IN so lange ungültig ist, auch wenn IN schon ab dem Planstart ungültig ist. Kürzere Aussetzer schalten nicht.\n"
     "- **`verify_s`.** Die Entität wird so viele Sekunden nach einem Schreiben zurückgelesen. Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, mindestens 1 %; Rollladenposition, Lamellen und Helligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; eine zweite Abweichung erzeugt die Reparaturmeldung verify_<plan>_<block>, die verschwindet, sobald die Entität wieder folgt.\n"
     "- **Plan-Warnung.** Ein OUT_BOOL auf `switch.*`, `valve.*` oder `siren.*` ohne `fallback` und `on_stop` erzeugt eine Warnung."
+)
+
+
+_OUT_SAFE = (
+    "**SAFE** (BOOL, optional) macht den Wert an IN zum Sicherheitswert, zum Beispiel den Windschutz einer Jalousie, die hoch soll. Solange SAFE wahr ist:\n"
+    "- Der Wert wird sofort geschrieben, ohne `deadband` und `min_interval_s`, und **auch beim Planstart**: ein Start, Speichern oder Neustart, der sonst nie einen Rollladen fährt, fährt ihn jetzt. Der Wert wird nicht als bereits geschrieben übernommen.\n"
+    "- Eine steigende Flanke von SAFE schreibt den Wert erneut, auch wenn er unverändert ist (ein Rollladen, der im Sturm von Hand verfahren wurde, fährt wieder hoch).\n"
+    "- Mit `repeat_s` (mindestens 10 s, 0 = aus) wird der Wert alle so viele Sekunden erneut gesendet, solange SAFE wahr bleibt, außer die Entität wird zurückgelesen und zeigt den Wert schon oder ist noch dorthin unterwegs (bei einem Rollladen mit Richtungsbefehl, `cover: move`, wird ohne Prüfung erneut gesendet). Ein neuerer Wert oder das Ende von SAFE beendet die Wiederholung.\n"
+    "- Eine Jalousie-Demo, die den Rollladen hält, endet (Grund wind), und der Sicherheitswert geht hinaus, nachdem die Rollläden zurückgesetzt wurden.\n"
+    "Ein unverdrahtetes oder ungültiges SAFE gilt als falsch. Wenn SAFE endet, wird nichts geschrieben: der Plan läuft mit seinen normalen Werten weiter."
 )
 
 _OUT_RULES_COMMON = "- **Nur bei Änderung.** Der Wert wird mit dem zuletzt geschriebenen verglichen, nicht mit dem Zustand, den die Entität meldet. Ein Rollladen, der noch fährt, bekommt denselben Wert daher nicht noch einmal.\n- **Nicht vor dem ersten gültigen Wert.** Es wird nichts geschrieben, bevor IN einmal gültig war; ein Neustart von Home Assistant schaltet also keine Aktoren.\n- **Ungültiger Wert.** Die Entität behält ihren Wert (halten); ist `fallback` gesetzt, wird dieser Wert einmal geschrieben, sobald IN ungültig wird (nicht vor dem ersten gültigen Wert).\n- **Unverbundenes IN.** Ein unverbundenes IN schreibt nichts.\n- **Ereignisprotokoll.** Jeder Schreibvorgang, jeder abgewiesene (blockierte) und jeder fehlgeschlagene wird im Ereignisprotokoll festgehalten; das Logbuch von Home Assistant zeigt die Zustandsänderung als vom Plan verursacht."
@@ -539,6 +549,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **`deadband`.** Eine Änderung, die kleiner ist als dieser Wert, wird (verglichen mit dem zuletzt geschriebenen Wert) nicht geschrieben. Der `fallback`-Wert ist ausgenommen.\n- **`min_interval_s`.** Zwischen zwei Schreibvorgängen liegt mindestens diese Zeit. Werte, die dazwischen eintreffen, ersetzen sich gegenseitig; der neueste wird geschrieben, wenn die Zeit um ist (sofern er sich vom zuletzt geschriebenen unterscheidet).\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Sicherheitswert: SAFE und repeat_s", "text": _OUT_SAFE},
             {"title": "Sicherheit: Wiederholen, Stoppwert, Rücklesen", "text": _OUT_SAFETY},
         ],
         "example": [
@@ -558,6 +569,8 @@ DOCS: dict[str, dict[str, Any]] = {
             }
         ],
         "port_notes": {
+            "SAFE": "Ein wahrer Wert macht IN zum Sicherheitswert: sofort geschrieben, auch beim Planstart, mit `repeat_s` wiederholt.",
+            "repeat_s": "Solange SAFE wahr ist: den Wert alle so viele Sekunden erneut senden (mindestens 10, 0 = aus), außer die Entität zeigt ihn schon.",
             "deadband": "Wird mit dem zuletzt geschriebenen Wert verglichen; gilt nicht für `fallback`.",
             "min_interval_s": "Neuere Werte ersetzen den wartenden; der neueste wird geschrieben, wenn der Abstand um ist.",
             "cover": "Nur für `cover.*`-Entitäten; siehe die Rollladen-Modi.",
@@ -600,9 +613,12 @@ DOCS: dict[str, dict[str, Any]] = {
                 + "\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
                 + _OUT_DEV,
             },
+            {"title": "Sicherheitswert: SAFE und repeat_s", "text": _OUT_SAFE},
             {"title": "Sicherheit: Wiederholen, Stoppwert, Rücklesen", "text": _OUT_SAFETY},
         ],
         "port_notes": {
+            "SAFE": "Ein wahrer Wert macht IN zum Sicherheitswert: sofort geschrieben, auch beim Planstart, mit `repeat_s` wiederholt.",
+            "repeat_s": "Solange SAFE wahr ist: den Wert alle so viele Sekunden erneut senden (mindestens 10, 0 = aus), außer die Entität zeigt ihn schon.",
             "fallback": "Ein Wert, der einmal geschrieben wird, wenn IN ungültig wird (leer = halten). Nicht vor dem ersten gültigen Wert.",
             "service": "Überstimmt die Wahl nach Domäne: die Aktion wird mit der Entität und dem Wert als `value` aufgerufen.",
         },

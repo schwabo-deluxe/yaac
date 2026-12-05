@@ -177,12 +177,13 @@ def test_stop_restores_position_and_tilt_and_frees_the_plan() -> None:
     io.writes.clear()
     assert s.stop() and not s.stop()
     assert ended == ["stopped"] and not mgr.demo.holds(BLIND)
-    assert io.writes == [(BLIND, "", 100.0), (BLIND, COVER_TILT, 50.0)]  # height, then slats
+    # height, then slats (the restore), then what the plan wanted meanwhile (H8: not lost)
+    assert io.writes == [(BLIND, "", 100.0), (BLIND, COVER_TILT, 50.0), (BLIND, "", 20.0)]
     restore = [e for e in entries(mgr, "write") if e["text"] == "restore"]
     assert [(e["new"], e["old"]) for e in restore] == [(100.0, 30.0), (50.0, 80.0)]
     assert any(e["text"].startswith("demo ended: stopped") for e in entries(mgr, "plan"))
     # free again: the plan's gates compare with the restored cover, its input follows the cover
-    assert mgr.value("p", "now", "OUT") == 100.0  # the restored position (the FakeIO says so)
+    assert mgr.value("p", "now", "OUT") == 20.0
     io.writes.clear()
     io.set(H, "60")
     assert io.writes == [(BLIND, "", 60.0)]

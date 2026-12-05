@@ -926,6 +926,7 @@ export const DE: Record<string, string> = {
   "the connection was closed": "die Verbindung wurde geschlossen",
   "Home Assistant stopped": "Home Assistant wurde beendet",
   "YAAC was unloaded": "YAAC wurde entladen",
+  "the wind guard wants the blind up": "der Windwächter will die Jalousie oben",
   "Real devices": "Echte Geräte",
   "Drive real slats": "Echte Lamellen ansteuern",
   "Drive real height too": "Auch echte Höhe ansteuern",

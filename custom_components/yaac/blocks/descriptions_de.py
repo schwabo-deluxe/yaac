@@ -30,6 +30,7 @@ COMMON_PORTS: dict[str, str] = {
     "on_stop": "Wert, der geschrieben wird, wenn der Plan stoppt: deaktiviert, durch einen Fehler ohne letzte funktionierende Version gestoppt, gelöscht, Blatt ausgeschaltet, Home-Assistant-Herunterfahren oder Entladen (leer = der Ausgang behält seinen Zustand). Speichern oder Neustart eines laufenden Plans schreibt ihn nicht. Für Relais und Heizungen setzen, bei Jalousien leer lassen",
     "fallback_after_s": "Sekunden, die der Eingang ungültig sein muss, bevor `fallback` geschrieben wird (0 = sofort, aber nie vor dem ersten gültigen Wert). Mit einer Zeit wird der Fallback auch geschrieben, wenn der Eingang ab dem Planstart ungültig ist, und kurze Aussetzer schalten nicht",
     "verify_s": "Sekunden nach einem Schreiben, nach denen die Entität zurückgelesen wird (0 = aus). Zeigt sie den Wert nicht (Zahlen innerhalb der Schrittweite der Entität, Jalousieposition und Lichthelligkeit innerhalb 5 %), wird der Wert noch einmal geschrieben; weicht sie weiter ab, gibt es einen Ereignislog-Eintrag und ein Reparatur-Issue, die verschwinden, wenn die Entität wieder folgt",
+    "repeat_s": "Solange SAFE wahr ist: den Wert alle so viele Sekunden erneut senden (mindestens 10; 0 = aus), außer die Entität zeigt ihn schon",
     "step_s": "Rechenschritt in Sekunden (mindestens 0,01), solange sich der Ausgang bewegt "
     "(leer = automatisch: PT1 T/50, Rampe 1/100 der Restzeit, 1–60 s)",
 }
@@ -518,6 +519,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "gemeldete Position (`current_position`)",
             "TILT": "Zu setzende Lamellenneigung in %; Ausgang: die gemeldete Neigung "
             "(`current_tilt_position`)",
+            "SAFE": "Sicherheitswert: solange wahr, werden POS und TILT sofort geschrieben, auch beim "
+            "Planstart, und mit repeat_s wiederholt (z. B. Windschutz)",
             "STATE": "Zustand als Text: open, closed, opening oder closing (ungültig, solange "
             "nicht verfügbar)",
             "AVAILABLE": "Falsch, solange der Rollladen nicht verfügbar oder unbekannt ist",
@@ -531,6 +534,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Ausgang Zahl",
         "text": "Schreibt eine Zahl in eine Entität, nur bei Änderung: einen Sollwert in einen Thermostat, eine Helligkeit in ein Licht, eine Position oder Lamellenneigung in einen Rollladen. Ein Totband und ein Mindestabstand begrenzen, wie oft geschrieben wird. Vor dem ersten gültigen Wert wird nichts geschrieben.",
         "ports": {
+            "SAFE": "Sicherheitswert: solange wahr, wird IN sofort geschrieben (auch beim Planstart, ohne Totband und Mindestabstand) und bei jeder steigenden Flanke erneut; repeat_s wiederholt ihn. Unverdrahtet = falsch",
             "deadband": "Änderungen kleiner als dieser Wert werden nicht geschrieben",
             "min_interval_s": "Mindestabstand zwischen zwei Schreibvorgängen in Sekunden",
             "cover": "Nur cover.*: position = `cover.set_cover_position`, tilt = "
@@ -540,7 +544,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_BOOL": {
         "title": "Ausgang Binär",
         "text": "Schaltet eine Entität ein oder aus, nur bei Änderung. Schreibt erst, nachdem der Wert einmal gültig war; ein unverbundenes IN schreibt nichts. Bei einem Rollladen öffnet 1 und schließt 0.",
-        "ports": {},
+        "ports": {
+            "SAFE": "Sicherheitswert: solange wahr, wird IN sofort geschrieben (auch beim Planstart, ohne Totband und Mindestabstand) und bei jeder steigenden Flanke erneut; repeat_s wiederholt ihn. Unverdrahtet = falsch"
+        },
     },
     "OUT_DATA": {
         "title": "Ausgang Aktion",

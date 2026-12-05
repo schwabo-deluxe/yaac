@@ -253,6 +253,13 @@ class DemoRegistry:
     def get(self, sid: str) -> DemoSession | None:
         return self.sessions.get(sid)
 
+    def stop_entity(self, entity: str, reason: str) -> None:
+        """End the demo that drives ``entity``, in a moment (not inside the write that found it
+        blocked): e.g. ``wind``, when the wind guard wants the cover up."""
+        for session in list(self.sessions.values()):
+            if entity in session.targets:
+                self.clock.call_later(0, lambda s=session: s.stop(reason))
+
     def stop_all(self, reason: str = "shutdown") -> None:
         for session in list(self.sessions.values()):
             session.stop(reason)

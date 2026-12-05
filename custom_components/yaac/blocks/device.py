@@ -31,9 +31,14 @@ class Device(Block):
 
 @register("COVER", "io", "▤")
 class Cover(Device):
-    inputs = {"POS": R, "TILT": R}
+    inputs = {"POS": R, "TILT": R, "SAFE": B}
     outputs = {"STATE": TX, "POS": R, "TILT": R, "AVAILABLE": B}
-    params: ClassVar[dict[str, Any]] = {"entity_id": "", "deadband": 0.0, "min_interval_s": 0.0}
+    params: ClassVar[dict[str, Any]] = {
+        "entity_id": "",
+        "deadband": 0.0,
+        "min_interval_s": 0.0,
+        "repeat_s": 0.0,
+    }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "entity_id": {"kind": "entity", "domains": ["cover"], "desc": "cover entity"},
     }

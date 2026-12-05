@@ -242,6 +242,16 @@ Verifier = Callable[[Value], tuple[str, str]]
 Limits = tuple[float | None, float | None]
 
 
+#: shortest ``repeat_s`` (s)
+REPEAT_MIN = 10.0
+
+
+def _repeat(raw: Any) -> float:
+    """``repeat_s`` as seconds: 0 = off, else at least ``REPEAT_MIN``."""
+    seconds = max(float(raw or 0), 0.0)
+    return max(seconds, REPEAT_MIN) if seconds > 0 else 0.0
+
+
 def _clamp(value: float, limits: Limits) -> float:
     lo, hi = limits
     if lo is not None and value < lo:
@@ -356,6 +366,14 @@ class OutputGate:
     - With ``verify_s`` the written value is checked after that time (``verify``): a mismatch is
       written once more, a second one is reported (``on_verified(False, shown)``); a match
       reports ``on_verified(True, shown)``.
+    - ``safe`` (the SAFE input of the OUT block, a safety value such as "wind guard: up"): a
+      valid value is written at once, also at the plan start (never adopted), ignoring
+      ``deadband`` and ``min_interval``, and again on every rising edge of SAFE even when it is
+      unchanged (the target may have been moved by hand meanwhile). With ``repeat_s`` the value
+      is sent again every that many seconds while SAFE stays true, unless the read-back
+      (``verify``) shows the target at the value or still on its way.
+    - A demo that holds the target blocks a write (``held`` keeps the value, ``release`` sends
+      it after the demo).
     """
 
     def __init__(
@@ -372,6 +390,7 @@ class OutputGate:
         verify_s: float = 0.0,
         verify: Verifier | None = None,
         on_verified: Callable[[bool, str], None] | None = None,
+        repeat_s: float = 0.0,
     ) -> None:
         self._clock = clock
         self._write = write
@@ -383,6 +402,7 @@ class OutputGate:
         self._verify_s = max(float(verify_s or 0), 0.0)
         self._verify = verify
         self._on_verified = on_verified
+        self._repeat_s = _repeat(repeat_s)
         self.last: Value = current  # last written (or current entity state)
         self.previous: Value = current  # value before the last write (event log: old value)
         self._last_time: float | None = None
@@ -408,6 +428,12 @@ class OutputGate:
         self._verify_timer: Timer | None = None
         self._attempt = 0
         self._waits = 0
+        #: SAFE is true now; ``wanted`` is the newest valid value it applies to
+        self.safe = False
+        self.wanted: Value = None
+        self._repeat_timer: Timer | None = None
+        #: the value a demo blocked (the writer sets it), sent by ``release``
+        self.held: Value = None
         if self._fallback is not None and self._fallback_after > 0:
             self._arm_fallback()
 
@@ -418,9 +444,15 @@ class OutputGate:
         min_interval: float,
         fallback: Any,
         fallback_after: float = 0.0,
+        repeat_s: float | None = None,
     ) -> None:
         """New ``deadband``/``min_interval``/``fallback`` (changed params); what was written
         and a deferred write are kept."""
+        if repeat_s is not None:
+            self._repeat_s = _repeat(repeat_s)
+            self._disarm_repeat()
+            if self.safe and self.wanted is not None:
+                self._arm_repeat()
         self._deadband = max(float(deadband or 0), 0.0)
         self._min_interval = max(float(min_interval or 0), 0.0)
         self._fallback = None if fallback in (None, "") else coerce(self._type, fallback)
@@ -429,8 +461,22 @@ class OutputGate:
         if self._fallback is not None and self._fallback_after > 0 and not self._ever_valid:
             self._arm_fallback()
 
-    def update(self, value: Value, force: bool = False) -> None:
+    def update(self, value: Value, force: bool = False, safe: bool = False) -> None:
         exact = False
+        was_safe, self.safe = self.safe, safe
+        self.wanted = value
+        if not safe or value is None:
+            self._disarm_repeat()  # (an invalid value while SAFE holds: nothing to repeat)
+        if safe and value is not None:
+            first = not self._ever_valid  # (the start computation: compare with the entity)
+            self._ever_valid = True
+            self._disarm_fallback()
+            rising = not was_safe
+            if self._differs(value) or (rising and not first):
+                self._emit(value)
+            if rising or self._repeat_timer is None:
+                self._arm_repeat()
+            return
         if value is None:
             if self._fallback is None:
                 return  # hold: a write min_interval put off still goes out
@@ -450,12 +496,16 @@ class OutputGate:
                 return
         self._apply(value, force, exact)
 
+    def _same(self, value: Value) -> bool:
+        if self._type is not PortType.DATA:
+            return bool(value == self.last)
+        return self.last is not None and _canonical(value) == _canonical(self.last)
+
+    def _differs(self, value: Value) -> bool:
+        return not self._same(value)
+
     def _apply(self, value: Value, force: bool, exact: bool) -> None:
-        if not force and (
-            value == self.last
-            if self._type is not PortType.DATA
-            else self.last is not None and _canonical(value) == _canonical(self.last)
-        ):  # DATA: True and 1, 1 and 1.0 differ
+        if not force and self._same(value):  # DATA: True and 1, 1 and 1.0 differ
             if self._pending_force:  # a deferred TRIG send still goes out, with this value
                 self._pending = value
                 return
@@ -549,6 +599,45 @@ class OutputGate:
             self._retry_timer.cancel()
             self._retry_timer = None
 
+    # -- safety value ---------------------------------------------------------------
+    def _arm_repeat(self) -> None:
+        if self._repeat_s > 0 and self._repeat_timer is None:
+            self._repeat_timer = self._clock.call_later(self._repeat_s, self._repeat_due)
+
+    def _disarm_repeat(self) -> None:
+        if self._repeat_timer is not None:
+            self._repeat_timer.cancel()
+            self._repeat_timer = None
+
+    def _repeat_due(self) -> None:
+        """While SAFE: send the value again unless the target shows it (or is on its way)."""
+        self._repeat_timer = None
+        if not self.safe or self.wanted is None:
+            return
+        value = self.wanted
+        if not self.waiting:  # (a write that waits for its target goes out by itself)
+            result = self._verify(value)[0] if self._verify is not None else VERIFY_SKIP
+            if result not in (VERIFY_OK, VERIFY_WAIT):
+                self._attempt = 0
+                self._emit(value, retry="repeat")
+        self._arm_repeat()
+
+    def release(self, restored: Value) -> None:
+        """A demo that held the target is over and set it back to ``restored`` (None: unknown):
+        from there on the gate compares with it, and what a demo blocked is written now (the
+        ``min_interval`` counts from the restore; a safety value at once)."""
+        held, self.held = self.held, None
+        if restored is not None or held is not None:
+            self._cancel()
+            self.last = self.previous = restored
+            self._last_time = self._clock.now()
+        if held is None:
+            return
+        if self.safe:
+            self._emit(held)
+        else:
+            self._apply(held, False, False)
+
     # -- fallback after a time ------------------------------------------------------
     def _arm_fallback(self) -> None:
         if self._fallback_timer is None:
@@ -607,3 +696,4 @@ class OutputGate:
         self._cancel()
         self._cancel_verify()
         self._disarm_fallback()
+        self._disarm_repeat()

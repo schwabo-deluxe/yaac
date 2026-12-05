@@ -36,6 +36,7 @@ COMMON_PORTS: dict[str, str] = {
     "on_stop": "Value written when the plan stops: disabled, stopped by an error without a last working version, deleted, sheet switched off, Home Assistant shutdown or unload (empty = the output keeps its state). A save or restart of a running plan does not write it. Set it for relays and heaters, leave it empty for covers",
     "fallback_after_s": "Seconds the input must be invalid before `fallback` is written (0 = at once, but never before the first valid value). With a time the fallback is also written when the input is invalid from the start of the plan, and short dropouts do not switch",
     "verify_s": "Seconds after a write the entity is read back (0 = off). If it does not show the value (numbers within the step of the entity, cover position and light brightness within 5 %), the value is written once more; if it still differs an event log entry and a repair issue are raised, which go when the entity follows again",
+    "repeat_s": "While SAFE is true: send the value again every this many seconds (at least 10; 0 = off), unless the entity already shows it",
     "step_s": "Calculation step in seconds (at least 0.01) while the output is moving "
     "(empty = automatic: PT1 T/50, ramp 1/100 of the remaining time, 1–60 s)",
 }
@@ -520,6 +521,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "POS": "Position to drive to in % (0 = closed, 100 = open); output: the reported "
             "position (`current_position`)",
             "TILT": "Slat tilt to set in %; output: the reported tilt (`current_tilt_position`)",
+            "SAFE": "Safety value: while true, POS and TILT are written at once, also at the plan start, and repeated with repeat_s (e.g. the wind guard)",
             "STATE": "State text: open, closed, opening or closing (invalid while unavailable)",
             "AVAILABLE": "False while the cover is unavailable or unknown",
             "entity_id": "Cover entity (cover.*)",
@@ -531,6 +533,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
         "title": "Number output",
         "text": "Writes a number to an entity, only on change: a setpoint to a thermostat, a brightness to a light, a position or slat tilt to a cover. A dead band and a minimum interval limit how often it writes. Nothing is written before the value has been valid once.",
         "ports": {
+            "SAFE": "Safety value: while true, IN is written at once (also at the plan start, ignoring dead band and minimum interval) and again on every rising edge; repeat_s repeats it. Unwired = false",
             "deadband": "Changes smaller than this are not written",
             "min_interval_s": "Minimum time between two writes in seconds",
             "cover": "cover.* only: position = `cover.set_cover_position`, tilt = slat tilt "
@@ -540,7 +543,9 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "OUT_BOOL": {
         "title": "Binary output",
         "text": "Switches an entity on or off, only on change. Writes only after the value has been valid once; an unwired IN writes nothing. On a cover 1 opens and 0 closes it.",
-        "ports": {},
+        "ports": {
+            "SAFE": "Safety value: while true, IN is written at once (also at the plan start, ignoring dead band and minimum interval) and again on every rising edge; repeat_s repeats it. Unwired = false"
+        },
     },
     "OUT_DATA": {
         "title": "Action output",

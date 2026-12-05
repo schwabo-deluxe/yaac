@@ -184,3 +184,54 @@ async def test_on_stop_is_written_on_unload(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert calls == [("turn_on", HEATER), ("turn_off", HEATER)]
+
+
+def _blind_plan(plan_id: str, cover: str, safe: bool) -> dict[str, Any]:
+    wires = [
+        {"from": ["w", "OUT"], "to": ["k", "IN"]},
+        {"from": ["k", "OUT"], "to": ["o", "IN"]},
+    ]
+    if safe:
+        wires.append({"from": ["w", "OUT"], "to": ["o", "SAFE"]})
+    return {
+        "id": plan_id,
+        "name": plan_id,
+        "blocks": [
+            {"id": "w", "type": "IN_BOOL", "params": {"entity_id": SW}},
+            {"id": "k", "type": "B2R", "params": {}},
+            {"id": "o", "type": "OUT_REAL", "params": {"entity_id": cover, "repeat_s": 60}},
+        ],
+        "wires": wires,
+    }
+
+
+async def test_safe_cover_output_moves_the_cover_at_the_plan_start(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """H7: a plan start never moves a cover, except with SAFE true (the wind guard); repeat_s
+    drives it again when it was moved away."""
+    await _setup(hass, {CONF_DEV_ONLY: False})
+    positions: list[tuple[str, int]] = []
+
+    async def set_position(call: ServiceCall) -> None:
+        entity, position = call.data["entity_id"], call.data["position"]
+        positions.append((entity, position))
+        hass.states.async_set(entity, "open", {"current_position": position})
+
+    hass.services.async_register("cover", "set_cover_position", set_position)
+    for cover in ("cover.safe", "cover.plain"):
+        hass.states.async_set(cover, "closed", {"current_position": 0})
+    await _flip(hass, "on")
+    mgr = _mgr(hass)
+    mgr.save(_blind_plan("plain", "cover.plain", safe=False))
+    mgr.set_enabled("plain", True)
+    mgr.save(_blind_plan("safe", "cover.safe", safe=True))
+    mgr.set_enabled("safe", True)
+    await hass.async_block_till_done()
+    assert positions == [("cover.safe", 1)]  # only the one with SAFE moves at its start
+    hass.states.async_set("cover.safe", "open", {"current_position": 50})  # moved by hand
+    await _tick(hass, freezer, 61)
+    assert positions == [("cover.safe", 1), ("cover.safe", 1)]
+    await _flip(hass, "off")  # the wind is over: back to the normal rules
+    await _tick(hass, freezer, 300)
+    assert [p for p in positions if p[0] == "cover.safe"][-1] == ("cover.safe", 0)

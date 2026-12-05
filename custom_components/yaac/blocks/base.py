@@ -65,6 +65,11 @@ COMMON_META: dict[str, dict[str, Any]] = {
         "min": 0,
         "desc": "check after this time that the entity shows the value, 0 = no check",
     },
+    "repeat_s": {
+        "unit": "s",
+        "min": 0,
+        "desc": "while SAFE: send the value again every this long (at least 10), 0 = off",
+    },
 }
 
 

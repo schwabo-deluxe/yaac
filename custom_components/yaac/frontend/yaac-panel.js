@@ -1024,6 +1024,7 @@ const hu = {
   "the connection was closed": "die Verbindung wurde geschlossen",
   "Home Assistant stopped": "Home Assistant wurde beendet",
   "YAAC was unloaded": "YAAC wurde entladen",
+  "the wind guard wants the blind up": "der Windwächter will die Jalousie oben",
   "Real devices": "Echte Geräte",
   "Drive real slats": "Echte Lamellen ansteuern",
   "Drive real height too": "Auch echte Höhe ansteuern",
@@ -12989,7 +12990,8 @@ const Bn = (s) => (Math.round(s * 10) / 10).toFixed(1), wt = { x: 24, y: 150, w:
       disconnect: l("the connection was closed"),
       shutdown: l("Home Assistant stopped"),
       unload: l("YAAC was unloaded"),
-      stopped: l("stopped")
+      stopped: l("stopped"),
+      wind: l("the wind guard wants the blind up")
     }[t] ?? t;
   }
   renderReal(t) {

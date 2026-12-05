@@ -79,7 +79,7 @@ def test_catalog_lists_cover_but_not_its_internal_reader() -> None:
     types = {e["type"]: e for e in catalog()}
     assert "COVER_STATE" not in types
     e = types["COVER"]
-    assert e["inputs"] == {"POS": "REAL", "TILT": "REAL"}
+    assert e["inputs"] == {"POS": "REAL", "TILT": "REAL", "SAFE": "BOOL"}
     assert e["outputs"] == {"STATE": "TEXT", "POS": "REAL", "TILT": "REAL", "AVAILABLE": "BOOL"}
     assert e["meta"]["entity_id"]["domains"] == ["cover"]
 

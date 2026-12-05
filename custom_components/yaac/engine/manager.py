@@ -508,6 +508,7 @@ class Manager:
                 verify_s=float(p.get("verify_s", 0) or 0),
                 verify=self._verifier(state, spec.id, entity, service, port_type),
                 on_verified=self._verified(state, spec.id, entity),
+                repeat_s=float(p.get("repeat_s", 0) or 0),
             )
             if entity and "," not in entity and getattr(self.io, "available", None) is not None:
                 # a target that was unavailable gets the value that waits for it when it is back
@@ -1120,7 +1121,7 @@ class Manager:
         gate = state.gates.get(bid)
         if gate is not None:
             state.triggers[bid] = rt.trigger if rt else ""
-            gate.update(value)
+            gate.update(value, safe=bool(getattr(block, "safe", False)))
 
     def _switch_sheets(self, state: PlanState, off: set[str], names: str) -> None:
         """Apply switched-off sheets to the running plan without restarting the rest of it
@@ -1239,6 +1240,10 @@ class Manager:
             }
             if self.demo.holds(entity):  # a blinds demo drives this cover
                 self.log.add("write_blocked", **where, text="demo")
+                if gate is not None:
+                    gate.held = value  # written when the demo is over
+                    if gate.safe:  # a safety value (wind guard) ends the demo
+                        self.demo.stop_entity(entity, "wind")
                 return None
             if not self._allowed(entity) or (
                 data and self.dev_only and not same_action_domain(entity, service)
@@ -2326,7 +2331,9 @@ class Manager:
 
     def demo_released(self, entity: str, restored: dict[str, float | None]) -> None:
         """A cover is free again: the output gates compare with what it was set back to (the
-        plan writes its next change from there) and the inputs that read it see it again."""
+        plan writes its next change from there), a value the plan wanted during the demo and a
+        demo blocked is written now (``min_interval`` counts from the restore), and the inputs
+        that read it see it again."""
         for state in self.plans.values():
             rt, plan = state.runtime, state.plan
             if rt is None or plan is None:
@@ -2337,14 +2344,19 @@ class Manager:
                     continue
                 if isinstance(block, _Out):
                     gate = state.gates.get(spec.id)
-                    service = write_service(entity, block.p, PortType.REAL)
-                    value = restored.get("tilt" if service == COVER_TILT else "position")
-                    if (
-                        gate is not None
-                        and value is not None
-                        and type(block).inputs["IN"] is PortType.REAL
-                    ):
-                        gate.last = gate.previous = value
+                    port_type = type(block).inputs["IN"]
+                    service = write_service(entity, block.p, port_type)
+                    if gate is None or port_type not in SCALAR_TYPES:
+                        continue
+                    value: Value
+                    if port_type is PortType.REAL and service in ("", COVER_TILT):
+                        value = restored.get("tilt" if service == COVER_TILT else "position")
+                    else:  # (a state the demo did not set back: what the entity shows)
+                        value = self.io.read(
+                            entity, written_attribute(entity, service, port_type), port_type
+                        )
+                    state.triggers[spec.id] = "demo"
+                    gate.release(value)
                 elif isinstance(block, _In):
                     attr = str(spec.params.get("attribute", "") or "")
                     match = str(spec.params.get("match", "") or "")

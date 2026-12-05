@@ -304,6 +304,7 @@ class SimSession:
                     min_interval=float(p.get("min_interval_s", 0) or 0),
                     fallback=p.get("fallback"),
                     fallback_after=float(p.get("fallback_after_s", 0) or 0),
+                    repeat_s=float(p.get("repeat_s", 0) or 0),
                 )
             elif isinstance(block, Ask):
                 block.asker = self._asker(spec.id, self.result.writes.setdefault(spec.id, []))
@@ -549,6 +550,7 @@ class SimSession:
                 min_interval=float(p.get("min_interval_s", 0) or 0),
                 fallback=p.get("fallback"),
                 fallback_after=float(p.get("fallback_after_s", 0) or 0),
+                repeat_s=float(p.get("repeat_s", 0) or 0),
             )
         ngate = self._net.get(bid)
         if ngate is not None:
@@ -796,7 +798,7 @@ class SimSession:
             return
         gate = self._gates.get(bid)
         if gate is not None:
-            gate.update(value)
+            gate.update(value, safe=bool(getattr(self.rt.blocks.get(bid), "safe", False)))
 
     def _block_error(self, bid: str, text: str) -> None:
         """A block turned to error: noted like the live event log (the plan goes on)."""

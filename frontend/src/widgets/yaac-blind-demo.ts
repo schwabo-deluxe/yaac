@@ -305,6 +305,7 @@ export class YaacBlindDemo extends YaacDialogBase {
       shutdown: t("Home Assistant stopped"),
       unload: t("YAAC was unloaded"),
       stopped: t("stopped"),
+      wind: t("the wind guard wants the blind up"),
     };
     return map[reason] ?? reason;
   }
