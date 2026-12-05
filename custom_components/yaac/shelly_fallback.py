@@ -182,6 +182,11 @@ class FallbackWatch:
         @callback
         def raise_it(_now: Any) -> None:
             watch.cancel = None
+            # The state machine is already updated while its event may still be queued: only
+            # raise if the entity really still shows this problem.
+            current = self.hass.states.get(watch.entity_id)
+            if _kind(current.state if current is not None else None) != kind:
+                return
             self._raise(role, watch)
 
         watch.cancel = async_call_later(self.hass, self.grace_s, raise_it)
