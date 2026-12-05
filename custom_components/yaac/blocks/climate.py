@@ -746,6 +746,7 @@ class HandOverride(Block):
         "t_stable_s": 900.0,
         "t_pause_s": 14400.0,
         "end_on_auto_change": True,
+        "hold_pending": True,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "tol": {"min": 0, "desc": "deviation |ACT - AUTO| above this counts"},
@@ -775,6 +776,8 @@ class HandOverride(Block):
         self._auto_since: float | None = None  # since when AUTO stands away from auto0
         self._auto_val = 0.0
         self._cand: float | None = None  # since when the deviation stands
+        self._hold: float | None = None  # OUT kept while the deviation is pending
+        self._last_out: float | None = None  # OUT of the last run
         self._quiet_until: float | None = None  # ignore deviations until matched or this time
         self._freeze: bool | None = None
         self._ref: float | None = None  # ACT at the rising edge of FREEZE
@@ -933,6 +936,8 @@ class HandOverride(Block):
                     else:
                         if self._cand is None:
                             self._cand = now
+                            # the value the device was last written with: stays until decided
+                            self._hold = self._last_out if self._last_out is not None else auto
                         if now - self._cand >= t_stable:
                             self.paused, self.t_start = True, now
                             self.manual, self.auto0 = seen, auto
@@ -947,6 +952,12 @@ class HandOverride(Block):
             remain = round(max(left, 0.0) / 60.0, 1)
         else:
             out, remain = auto, 0.0
+            if en and self._cand is not None and self._hold is not None:
+                if self.p.get("hold_pending") is not False:
+                    out = self._hold  # a downstream writer must not overwrite the hand value
+            else:
+                self._hold = None
+        self._last_out = out
         if wakes:
             self.schedule(max(min(wakes), 0.01))
         return {"OUT": out, "HAND": self.paused, "REMAIN": remain}

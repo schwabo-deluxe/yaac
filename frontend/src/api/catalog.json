@@ -6398,7 +6398,8 @@
    "tol": "Deviation |ACT - AUTO| above this counts as manual; above the writer dead band and the device step",
    "t_stable_s": "The deviation must stay this long (s), at least 1; more than the writer's minimum interval",
    "t_pause_s": "Length of the pause (s)",
-   "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause"
+   "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause",
+   "hold_pending": "While a deviation is pending (before t_stable_s), OUT keeps the last value instead of following AUTO, so a changing AUTO does not overwrite the hand value"
   },
   "i18n": {
    "de": {
@@ -6416,7 +6417,8 @@
      "tol": "Abweichung |ACT - AUTO| darüber gilt als Handeingriff; über Totzone des Schreibers und Geräteschrittweite",
      "t_stable_s": "So lange (s) muss die Abweichung bleiben, mindestens 1; mehr als der Mindestabstand des Schreibers",
      "t_pause_s": "Länge der Pause (s)",
-     "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert"
+     "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert",
+     "hold_pending": "Solange eine Abweichung ansteht (vor t_stable_s), behält OUT den letzten Wert statt AUTO zu folgen, damit ein sich änderndes AUTO den Handwert nicht überschreibt"
     }
    }
   },
@@ -6436,7 +6438,8 @@
    "tol": 0.3,
    "t_stable_s": 900.0,
    "t_pause_s": 14400.0,
-   "end_on_auto_change": true
+   "end_on_auto_change": true,
+   "hold_pending": true
   },
   "input_defaults": {
    "EN": true,

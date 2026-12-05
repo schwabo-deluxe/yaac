@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `HAND_OVERRIDE`: while a manual deviation is pending (before `t_stable_s`), OUT now keeps the value it had when the deviation began (param `hold_pending`, default on). Before, a changing AUTO (e.g. a ramp) was written to the thermostat and overwrote the hand value before it was taken over. Off = old behaviour.
+
 ### Added
 - `THERMAL_ID` asks for the step test by itself (param `step_auto`, default on): when EN becomes true it makes the same request as a STEP edge, which then waits for a quiet start from `step_start` within `step_window_h` (the start time is configurable, e.g. for bedrooms). Once per activation (retained flag; a plan or HA restart does not repeat it, EN off and on again does); an automatic request is dropped (`timeout`) after the first night window instead of waiting `step_request_d` days; STATUS `step` shows `auto: true`. A state of an older version without the flag does not request again at its first start.
 - Floor heating Shelly in fallback: YAAC watches the "FBH fallback" boolean (`binary_sensor` of the Shelly integration) of every provisioned device (`shelly_fallback.py`). On for more than 5 min (heartbeat from YAAC missing, the room follows its thermostat input) raises the repair issue `shelly_fallback_<role>`, `unavailable` / `unknown` for more than 5 min the issue `shelly_unreachable_<role>` (texts EN/DE, with the time since); it goes when the boolean is `off` again. The grace covers a restart of Home Assistant or YAAC. New event log kind `shelly` (raise and back to normal, filter and text in the panel). Re-scan after provision / replace, renamed or new entities; devices without an entity in the Shelly integration are not watched.

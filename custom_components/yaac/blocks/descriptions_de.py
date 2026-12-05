@@ -1183,6 +1183,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "t_stable_s": "So lange (s) muss die Abweichung bleiben, mindestens 1; mehr als der Mindestabstand des Schreibers",
             "t_pause_s": "Länge der Pause (s)",
             "end_on_auto_change": "Die Pause endet vorzeitig, wenn AUTO sich seit Beginn der Pause um mehr als tol ändert",
+            "hold_pending": "Solange eine Abweichung ansteht (vor t_stable_s), behält OUT den letzten Wert statt AUTO zu folgen, damit ein sich änderndes AUTO den Handwert nicht überschreibt",
         },
     },
     "SETPOINT_LEARN": {

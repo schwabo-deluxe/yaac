@@ -488,3 +488,50 @@ def test_documentation_names_deadband_and_freeze() -> None:
     en, de = render_page("HAND_OVERRIDE", "en") or "", render_page("HAND_OVERRIDE", "de") or ""
     assert "dead band" in en and "FREEZE is needed for every setback" in en
     assert "Totzone" in de and "FREEZE ist für jede Absenkung nötig" in de
+
+
+def test_hold_pending_keeps_out_while_auto_ramps() -> None:
+    r = rig()
+    r.set(act=24.0)
+    r.clock.advance(200)
+    assert o(r) == 21.0
+    for i in range(1, 4):  # AUTO ramps up during the candidate
+        r.set(auto=21.0 + 0.1 * i)
+        r.clock.advance(200)
+        assert o(r) == 21.0 and o(r, "HAND") is False
+    r.clock.advance(400)
+    assert o(r, "HAND") is True and o(r) == 24.0
+
+
+def test_hold_pending_big_auto_change_still_holds() -> None:
+    r = rig()
+    r.set(act=24.0)
+    r.clock.advance(100)
+    r.set(auto=22.0)
+    r.clock.advance(100)
+    assert o(r) == 21.0
+
+
+def test_hold_pending_released_when_deviation_goes() -> None:
+    r = rig()
+    r.set(act=24.0)
+    r.clock.advance(100)
+    r.set(auto=21.5)
+    assert o(r) == 21.0
+    r.set(act=21.5)
+    assert o(r) == 21.5 and o(r, "HAND") is False
+
+
+def test_hold_pending_off_is_old_behaviour() -> None:
+    r = rig({"hold_pending": False})
+    r.set(act=24.0)
+    r.clock.advance(100)
+    r.set(auto=21.4)
+    assert o(r) == 21.4
+
+
+def test_hold_pending_restart_mid_candidate_drops_the_hold() -> None:
+    r2 = rig(auto=21.4, act=24.0)  # fresh block: the candidate starts with the current AUTO
+    assert o(r2) == 21.4 and o(r2, "HAND") is False
+    r2.clock.advance(901)
+    assert o(r2, "HAND") is True and o(r2) == 24.0

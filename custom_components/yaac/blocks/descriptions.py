@@ -1178,6 +1178,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "t_stable_s": "The deviation must stay this long (s), at least 1; more than the writer's minimum interval",
             "t_pause_s": "Length of the pause (s)",
             "end_on_auto_change": "The pause ends early when AUTO changes by more than tol since the start of the pause",
+            "hold_pending": "While a deviation is pending (before t_stable_s), OUT keeps the last value instead of following AUTO, so a changing AUTO does not overwrite the hand value",
         },
     },
     "SETPOINT_LEARN": {
