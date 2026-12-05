@@ -1,0 +1,3195 @@
+{
+ "id": "room",
+ "name": "Room",
+ "version": 4,
+ "mode": "event",
+ "cycle_ms": 1000,
+ "enabled": true,
+ "rev": 186,
+ "blocks": [
+  {
+   "id": "note",
+   "type": "NOTE",
+   "x": 340.0,
+   "y": -160.0,
+   "params": {
+    "width": 560
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "ramp",
+   "type": "RAMP",
+   "x": 1280.0,
+   "y": 410.0,
+   "params": {
+    "step_s": 60,
+    "UP": 0.1,
+    "T_UP": 180,
+    "DOWN": 0.1,
+    "T_DOWN": 180
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "act",
+   "type": "IN_REAL",
+   "x": -60.0,
+   "y": 410.0,
+   "params": {
+    "entity_id": "climate.test_1",
+    "attribute": "temperature"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "mode",
+   "type": "IN_BOOL",
+   "x": -60.0,
+   "y": 730.0,
+   "params": {
+    "entity_id": "climate.test_1",
+    "attribute": "",
+    "match": "heat"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "pause",
+   "type": "OR",
+   "x": 1980.0,
+   "y": 850.0,
+   "params": {},
+   "neg": [
+    "IN1"
+   ],
+   "sheet": "1"
+  },
+  {
+   "id": "k",
+   "type": "B2R",
+   "x": 2160.0,
+   "y": 850.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "sel",
+   "type": "SEL",
+   "x": 2360.0,
+   "y": 390.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "out",
+   "type": "OUT_REAL",
+   "x": 2560.0,
+   "y": 110.0,
+   "params": {
+    "entity_id": "climate.test_1",
+    "deadband": 0.2,
+    "min_interval_s": 600
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "korr",
+   "type": "REF_IN_REAL",
+   "x": -60.0,
+   "y": 860.0,
+   "params": {
+    "name": "sollwert_korrektur_at_sued",
+    "default": 0
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "basis",
+   "type": "ADD",
+   "x": 900.0,
+   "y": 410.0,
+   "params": {
+    "IN2": 22,
+    "n_inputs": 3
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "lim",
+   "type": "LIMIT",
+   "x": 1080.0,
+   "y": 410.0,
+   "params": {
+    "MIN": 16,
+    "MAX": 24
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "wt",
+   "type": "IN_REAL",
+   "x": -60.0,
+   "y": -10.0,
+   "params": {
+    "entity_id": "sensor.test_2"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "wtrend",
+   "type": "PT1",
+   "x": 140.0,
+   "y": -10.0,
+   "params": {
+    "T": 900
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "wdrop",
+   "type": "SUB",
+   "x": 340.0,
+   "y": 50.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "wdet",
+   "type": "HYST",
+   "x": 520.0,
+   "y": 50.0,
+   "params": {
+    "HIGH": 0.5,
+    "LOW": 0.1
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "win",
+   "type": "TOF",
+   "x": 720.0,
+   "y": 50.0,
+   "params": {
+    "PT": 1200
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "wk",
+   "type": "B2R",
+   "x": 980.0,
+   "y": 50.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "hact",
+   "type": "SEL",
+   "x": 2160.0,
+   "y": 1010.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "wsel",
+   "type": "SEL",
+   "x": 1160.0,
+   "y": 50.0,
+   "params": {
+    "IN1": 15
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "note1",
+   "type": "NOTE",
+   "x": 880.0,
+   "y": -120.0,
+   "params": {
+    "width": 900
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "sun1",
+   "type": "SUN",
+   "x": 540.0,
+   "y": 590.0,
+   "params": {},
+   "sheet": "2"
+  },
+  {
+   "id": "clock1",
+   "type": "CLOCK",
+   "x": 760.0,
+   "y": 70.0,
+   "params": {
+    "step_s": 10
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "inreal1",
+   "type": "IN_REAL",
+   "x": 540.0,
+   "y": 170.0,
+   "params": {
+    "entity_id": "light.test_3"
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "outdata1",
+   "type": "OUT_DATA",
+   "x": 1580.0,
+   "y": 70.0,
+   "params": {
+    "entity_id": "light.test_3",
+    "service": "light.test_4",
+    "min_interval_s": 3
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_ende",
+   "type": "CONST",
+   "x": 100.0,
+   "y": 370.0,
+   "params": {
+    "value": 22
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_licht_abend",
+   "type": "RGBWW",
+   "x": 320.0,
+   "y": 130.0,
+   "params": {
+    "R": 255,
+    "G": 0,
+    "B": 0,
+    "CW": 0,
+    "WW": 0,
+    "BRI": 5
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_licht_morgen",
+   "type": "RGBWW",
+   "x": 760.0,
+   "y": 430.0,
+   "params": {
+    "R": 0,
+    "G": 0,
+    "B": 0,
+    "BRI": 50
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_licht_vorlauf",
+   "type": "RGBWW",
+   "x": 320.0,
+   "y": 610.0,
+   "params": {
+    "R": 255,
+    "G": 100,
+    "B": 0,
+    "CW": 0,
+    "WW": 255,
+    "BRI": 30
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_licht_orange",
+   "type": "RGBWW",
+   "x": 100.0,
+   "y": 710.0,
+   "params": {
+    "R": 255,
+    "G": 100,
+    "B": 0,
+    "CW": 0,
+    "WW": 0,
+    "BRI": 30
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_t_start",
+   "type": "CONST",
+   "x": 940.0,
+   "y": 890.0,
+   "params": {
+    "value": -120
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_t_wwo",
+   "type": "CONST",
+   "x": 720.0,
+   "y": 990.0,
+   "params": {
+    "value": -60
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_t_orange",
+   "type": "CONST",
+   "x": 500.0,
+   "y": 1090.0,
+   "params": {
+    "value": 0
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_t_rot",
+   "type": "CONST",
+   "x": 280.0,
+   "y": 1190.0,
+   "params": {
+    "value": 60
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_t_dimm",
+   "type": "CONST",
+   "x": 940.0,
+   "y": 1250.0,
+   "params": {
+    "value": 0
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_m_start",
+   "type": "CONST",
+   "x": 720.0,
+   "y": 1350.0,
+   "params": {
+    "value": 4
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_m_farbe",
+   "type": "CONST",
+   "x": 500.0,
+   "y": 1450.0,
+   "params": {
+    "value": 15
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_m_ende",
+   "type": "CONST",
+   "x": 280.0,
+   "y": 1550.0,
+   "params": {
+    "value": 6
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_m_bewegung",
+   "type": "CONST_BOOL",
+   "x": 940.0,
+   "y": 1610.0,
+   "params": {
+    "value": true
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "ga_bewegung",
+   "type": "IN_BOOL",
+   "x": 720.0,
+   "y": 1710.0,
+   "params": {
+    "entity_id": "binary_sensor.test_5"
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "rnd",
+   "type": "ROUND",
+   "x": 1360.0,
+   "y": 50.0,
+   "params": {
+    "STEP": 0.5,
+    "HYST": 0.1,
+    "MODE": "nearest"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "in_hue",
+   "type": "IN_REAL",
+   "x": 500.0,
+   "y": 1810.0,
+   "params": {
+    "entity_id": "light.test_3",
+    "attribute": "hs_color.0"
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "in_sat",
+   "type": "IN_REAL",
+   "x": 280.0,
+   "y": 1910.0,
+   "params": {
+    "entity_id": "light.test_3",
+    "attribute": "hs_color.1"
+   },
+   "sheet": "2"
+  },
+  {
+   "id": "rr",
+   "type": "ROOM_RAISE",
+   "x": 1540.0,
+   "y": 110.0,
+   "params": {
+    "room_k": 1,
+    "room_max_c": 24,
+    "margin_k": 0.5,
+    "sun_max": 0,
+    "min_boost_h": 2,
+    "cool": false,
+    "learn_pause_h": 3
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "rr_en",
+   "type": "AND",
+   "x": 2160.0,
+   "y": 1210.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "neg": [
+    "IN1",
+    "IN2"
+   ],
+   "sheet": "1"
+  },
+  {
+   "id": "radd",
+   "type": "ADD",
+   "x": 1540.0,
+   "y": 850.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "lrn_at",
+   "type": "IN_REAL",
+   "x": -60.0,
+   "y": 610.0,
+   "params": {
+    "entity_id": "sensor.test_6"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "lrn_en",
+   "type": "AND",
+   "x": 140.0,
+   "y": 730.0,
+   "params": {
+    "n_inputs": 3
+   },
+   "neg": [
+    "IN2"
+   ],
+   "sheet": "1"
+  },
+  {
+   "id": "ein_note",
+   "type": "NOTE",
+   "x": -4340.0,
+   "y": -5000.0,
+   "params": {
+    "width": 620
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_sun",
+   "type": "SUN",
+   "x": -4560.0,
+   "y": -4890.0,
+   "params": {
+    "step_s": 60,
+    "RISE_OFFSET_MIN": 15
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_tmax",
+   "type": "FORECAST",
+   "x": -5000.0,
+   "y": -4750.0,
+   "params": {
+    "entity_id": "weather.test_hourly",
+    "field": "temperature",
+    "function": "max",
+    "hours_back": 0,
+    "hours_ahead": 6,
+    "refresh_min": 60
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_sonne",
+   "type": "FORECAST",
+   "x": -4780.0,
+   "y": -4690.0,
+   "params": {
+    "entity_id": "weather.test_now",
+    "field": "sun_irradiance",
+    "function": "mean",
+    "hours_back": 0,
+    "hours_ahead": 1,
+    "refresh_min": 15
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_traum",
+   "type": "IN_REAL",
+   "x": -5000.0,
+   "y": -4450.0,
+   "params": {
+    "entity_id": "sensor.test_2"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_anwesend",
+   "type": "IN_BOOL",
+   "x": -4780.0,
+   "y": -4390.0,
+   "params": {
+    "entity_id": "binary_sensor.test_5"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_zuhause",
+   "type": "IN_REAL",
+   "x": -4560.0,
+   "y": -4330.0,
+   "params": {
+    "entity_id": "zone.home"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_boe",
+   "type": "FORECAST",
+   "x": -4560.0,
+   "y": -4630.0,
+   "params": {
+    "entity_id": "weather.test_hourly",
+    "field": "wind_gust_speed",
+    "function": "max",
+    "hours_back": 0,
+    "hours_ahead": 2,
+    "refresh_min": 30,
+    "max_age_min": 180
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_heizung",
+   "type": "IN_REAL",
+   "x": -5000.0,
+   "y": -4270.0,
+   "params": {
+    "entity_id": "sensor.test_7"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_balkon",
+   "type": "IN_BOOL",
+   "x": -4780.0,
+   "y": -4210.0,
+   "params": {
+    "entity_id": "input_boolean.yaac_test_b3"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_pos_l",
+   "type": "IN_REAL",
+   "x": -4560.0,
+   "y": -4150.0,
+   "params": {
+    "entity_id": "cover.test_links"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_pos_r",
+   "type": "IN_REAL",
+   "x": -5000.0,
+   "y": -4090.0,
+   "params": {
+    "entity_id": "cover.test_rechts"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "prv_jemand",
+   "type": "REF_IN_BOOL",
+   "x": -4780.0,
+   "y": -4020.0,
+   "params": {
+    "name": "jemand_zuhause"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "prv_ankunft",
+   "type": "REF_IN_BOOL",
+   "x": -4560.0,
+   "y": -3960.0,
+   "params": {
+    "name": "ankunft"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_env",
+   "type": "PACK",
+   "x": -4040.0,
+   "y": -4890.0,
+   "params": {
+    "n_inputs": 16,
+    "keys": "day, elev, az, t_max, sun, gust, wind_ok, t_room, presence, home, heating, door, pos_links, pos_rechts, anyone, ankunft"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jp_umgebung_out",
+   "type": "JUMP_OUT_DATA",
+   "x": -3820.0,
+   "y": -4880.0,
+   "params": {
+    "name": "wz_umgebung"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "tap_in_l",
+   "type": "IN_BOOL",
+   "x": -4560.0,
+   "y": -3890.0,
+   "params": {
+    "entity_id": "binary_sensor.test_8"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "tap_in_dn_l",
+   "type": "IN_BOOL",
+   "x": -5000.0,
+   "y": -3810.0,
+   "params": {
+    "entity_id": "binary_sensor.test_9"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "tap_in_r",
+   "type": "IN_BOOL",
+   "x": -4780.0,
+   "y": -3750.0,
+   "params": {
+    "entity_id": "binary_sensor.test_10"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "tap_in_dn_r",
+   "type": "IN_BOOL",
+   "x": -4560.0,
+   "y": -3690.0,
+   "params": {
+    "entity_id": "binary_sensor.test_11"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_auto",
+   "type": "IN_BOOL",
+   "x": -5000.0,
+   "y": -3610.0,
+   "params": {
+    "entity_id": "input_button.test_12"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "sh_btn",
+   "type": "IN_BOOL",
+   "x": -4780.0,
+   "y": -3550.0,
+   "params": {
+    "entity_id": "input_button.test_13"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_bedien",
+   "type": "PACK",
+   "x": -4240.0,
+   "y": -3890.0,
+   "params": {
+    "n_inputs": 6,
+    "keys": "sw_l_up, sw_l_dn, sw_r_up, sw_r_dn, btn_auto, btn_now"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jp_bedien_out",
+   "type": "JUMP_OUT_DATA",
+   "x": -3860.0,
+   "y": -3880.0,
+   "params": {
+    "name": "wz_bedien"
+   },
+   "sheet": "3"
+  },
+  {
+   "id": "jal_note",
+   "type": "NOTE",
+   "x": -4420.0,
+   "y": -4800.0,
+   "params": {
+    "width": 620
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_umgebung_in",
+   "type": "JUMP_IN_DATA",
+   "x": -5000.0,
+   "y": -4960.0,
+   "params": {
+    "name": "wz_umgebung"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jal_geom",
+   "type": "FACADE",
+   "x": -5000.0,
+   "y": -4870.0,
+   "params": {
+    "ovh_depth": 2.62,
+    "ovh_height": 2.52,
+    "wall_l_depth": 1.18,
+    "wall_l_height": 0,
+    "wall_r_x": 3.39,
+    "wall_r_depth": 2.62,
+    "wall_r_height": 1.89,
+    "facade_az": 216,
+    "windows": [
+     {
+      "name": "links",
+      "win_x": 0,
+      "win_w": 1.05,
+      "win_bottom": 0,
+      "win_top": 2.1
+     },
+     {
+      "name": "rechts",
+      "win_x": 1.05,
+      "win_w": 2.34,
+      "win_bottom": 0,
+      "win_top": 2.1
+     }
+    ]
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jal_cfg",
+   "type": "CFG",
+   "x": -5000.0,
+   "y": -4750.0,
+   "params": {
+    "kind": "blind",
+    "preset": "two_way_80",
+    "t_max_min": 16,
+    "t_room_min": 23,
+    "tilt_shade": 50,
+    "elev_min": 3
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jal_blinds",
+   "type": "BLINDS",
+   "x": -4420.0,
+   "y": -4670.0,
+   "params": {
+    "blinds": [
+     {
+      "name": "links",
+      "window": 1,
+      "door": true
+     },
+     {
+      "name": "rechts",
+      "window": 2,
+      "door": false
+     }
+    ],
+    "lang": "de",
+    "title": "Room: blinds",
+    "texts": {
+     "privacy": "The sun is gone. The blinds stay down because someone is in the room."
+    },
+    "profiles": [
+     {
+      "name": "Abwesend",
+      "max_h": 0,
+      "set": {
+       "t_max_min": 18,
+       "t_room_min": 22,
+       "t_on_min": 2,
+       "tilt_shade": 40
+      }
+     },
+     {
+      "name": "Kino",
+      "max_h": 4,
+      "set": {
+       "hold_closed": true,
+       "hold_pos": 0,
+       "hold_tilt": 0
+      }
+     }
+    ]
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_auto_in",
+   "type": "JUMP_IN_BOOL",
+   "x": -5000.0,
+   "y": -4660.0,
+   "params": {
+    "name": "wz_auto"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_jetzt_in",
+   "type": "JUMP_IN_BOOL",
+   "x": -5000.0,
+   "y": -4580.0,
+   "params": {
+    "name": "wz_jetzt"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_zu_in",
+   "type": "JUMP_IN_BOOL",
+   "x": -5000.0,
+   "y": -4500.0,
+   "params": {
+    "name": "wz_zu"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_abend_in",
+   "type": "JUMP_IN_BOOL",
+   "x": -5000.0,
+   "y": -4420.0,
+   "params": {
+    "name": "wz_abend_zu"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_jal_out",
+   "type": "JUMP_OUT_DATA",
+   "x": -3740.0,
+   "y": -4660.0,
+   "params": {
+    "name": "wz_jal"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jp_push_out",
+   "type": "JUMP_OUT_DATA",
+   "x": -3740.0,
+   "y": -4580.0,
+   "params": {
+    "name": "wz_push"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "aus_note",
+   "type": "NOTE",
+   "x": -5100.0,
+   "y": -5000.0,
+   "params": {
+    "width": 620
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jp_jal_in",
+   "type": "JUMP_IN_DATA",
+   "x": -5100.0,
+   "y": -4880.0,
+   "params": {
+    "name": "wz_jal"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jal_out",
+   "type": "UNPACK",
+   "x": -4960.0,
+   "y": -4890.0,
+   "params": {
+    "keys": "pos_links, tilt_links, pos_rechts, tilt_rechts, shade:BOOL, privacy:BOOL, wind:BOOL, move_links, move_rechts"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jal_cov_l",
+   "type": "COVER",
+   "x": -4720.0,
+   "y": -4890.0,
+   "params": {
+    "entity_id": "cover.test_links",
+    "deadband": 0,
+    "min_interval_s": 0
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jal_cov_r",
+   "type": "COVER",
+   "x": -4720.0,
+   "y": -4730.0,
+   "params": {
+    "entity_id": "cover.test_rechts",
+    "deadband": 0,
+    "min_interval_s": 0
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jp_fahren_l_in",
+   "type": "JUMP_IN_REAL",
+   "x": -5100.0,
+   "y": -4360.0,
+   "params": {
+    "name": "wz_fahren_l"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jp_fahren_r_in",
+   "type": "JUMP_IN_REAL",
+   "x": -5100.0,
+   "y": -4260.0,
+   "params": {
+    "name": "wz_fahren_r"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "tap_mv_l",
+   "type": "OUT_REAL",
+   "x": -4760.0,
+   "y": -4370.0,
+   "params": {
+    "entity_id": "cover.test_links",
+    "cover": "move"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "tap_mv_r",
+   "type": "OUT_REAL",
+   "x": -4760.0,
+   "y": -4270.0,
+   "params": {
+    "entity_id": "cover.test_rechts",
+    "cover": "move"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jp_push_in",
+   "type": "JUMP_IN_DATA",
+   "x": -5100.0,
+   "y": -4180.0,
+   "params": {
+    "name": "wz_push"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jal_push",
+   "type": "REF_OUT_DATA",
+   "x": -4760.0,
+   "y": -4180.0,
+   "params": {
+    "name": "push_beide_data"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "tap_note",
+   "type": "NOTE",
+   "x": 40.0,
+   "y": 10.0,
+   "params": {
+    "width": 560
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_bedien_in",
+   "type": "JUMP_IN_DATA",
+   "x": 40.0,
+   "y": 180.0,
+   "params": {
+    "name": "wz_bedien"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_un",
+   "type": "UNPACK",
+   "x": 260.0,
+   "y": 170.0,
+   "params": {
+    "keys": "sw_l_up:BOOL, sw_l_dn:BOOL, sw_r_up:BOOL, sw_r_dn:BOOL, btn_auto:BOOL, btn_now:BOOL"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_umgebung_in2",
+   "type": "JUMP_IN_DATA",
+   "x": 700.0,
+   "y": 300.0,
+   "params": {
+    "name": "wz_umgebung"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_pos",
+   "type": "UNPACK",
+   "x": 860.0,
+   "y": 290.0,
+   "params": {
+    "keys": "pos_links, pos_rechts"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_xor",
+   "type": "XOR",
+   "x": 520.0,
+   "y": 170.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_taps",
+   "type": "TAPS",
+   "x": 700.0,
+   "y": 170.0,
+   "params": {
+    "N": 4,
+    "PT": 2
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_fragen_in",
+   "type": "JUMP_IN_BOOL",
+   "x": 700.0,
+   "y": 500.0,
+   "params": {
+    "name": "wz_fragen_auto"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "prv_auto_or",
+   "type": "OR",
+   "x": 860.0,
+   "y": 490.0,
+   "params": {},
+   "sheet": "6"
+  },
+  {
+   "id": "tap_jog_l",
+   "type": "CONFIRM_JOG",
+   "x": 1120.0,
+   "y": 170.0,
+   "params": {
+    "below": 5,
+    "hold_s": 10,
+    "steps": "-1:0.3, 1:0.3, -1:0.3, 1:0.3, 0:1.5"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_jog_r",
+   "type": "CONFIRM_JOG",
+   "x": 1120.0,
+   "y": 410.0,
+   "params": {
+    "below": 5,
+    "hold_s": 10,
+    "steps": "-1:0.3, 1:0.3, -1:0.3, 1:0.3, 0:1.5"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_auto_or",
+   "type": "OR",
+   "x": 1340.0,
+   "y": 270.0,
+   "params": {},
+   "sheet": "6"
+  },
+  {
+   "id": "jp_auto_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 1500.0,
+   "y": 280.0,
+   "params": {
+    "name": "wz_auto"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_jetzt_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 1500.0,
+   "y": 360.0,
+   "params": {
+    "name": "wz_jetzt"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_fahren_l_out",
+   "type": "JUMP_OUT_REAL",
+   "x": 1500.0,
+   "y": 180.0,
+   "params": {
+    "name": "wz_fahren_l"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_fahren_r_out",
+   "type": "JUMP_OUT_REAL",
+   "x": 1500.0,
+   "y": 520.0,
+   "params": {
+    "name": "wz_fahren_r"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "prv_note",
+   "type": "NOTE",
+   "x": 620.0,
+   "y": 20.0,
+   "params": {
+    "width": 620
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_umgebung_in3",
+   "type": "JUMP_IN_DATA",
+   "x": 40.0,
+   "y": 260.0,
+   "params": {
+    "name": "wz_umgebung"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "prv_umg",
+   "type": "UNPACK",
+   "x": 160.0,
+   "y": 250.0,
+   "params": {
+    "keys": "day:BOOL, anyone:BOOL, ankunft:BOOL, elev, az"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_jal_in3",
+   "type": "JUMP_IN_DATA",
+   "x": 40.0,
+   "y": 420.0,
+   "params": {
+    "name": "wz_jal"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "prv_jal",
+   "type": "UNPACK",
+   "x": 160.0,
+   "y": 410.0,
+   "params": {
+    "keys": "down:BOOL, open:BOOL, tilted:BOOL, shade:BOOL, dark:BOOL, ask_auto:BOOL, profile"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "prv_los",
+   "type": "AND",
+   "x": 620.0,
+   "y": 730.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "prv_zu_or",
+   "type": "OR",
+   "x": 880.0,
+   "y": 690.0,
+   "params": {},
+   "sheet": "7"
+  },
+  {
+   "id": "jp_fragen_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 1680.0,
+   "y": 260.0,
+   "params": {
+    "name": "wz_fragen_auto"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_zu_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 1680.0,
+   "y": 720.0,
+   "params": {
+    "name": "wz_zu"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_abend_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 1680.0,
+   "y": 560.0,
+   "params": {
+    "name": "wz_abend_zu"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "prv_zu_pos",
+   "type": "NOT",
+   "x": 620.0,
+   "y": 430.0,
+   "params": {},
+   "sheet": "7"
+  },
+  {
+   "id": "tap_xor_dn",
+   "type": "XOR",
+   "x": 520.0,
+   "y": 650.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "tap_taps_dn",
+   "type": "TAPS",
+   "x": 700.0,
+   "y": 650.0,
+   "params": {
+    "N": 4,
+    "PT": 2
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_tapzu_out",
+   "type": "JUMP_OUT_BOOL",
+   "x": 900.0,
+   "y": 660.0,
+   "params": {
+    "name": "wz_tap_zu"
+   },
+   "sheet": "6"
+  },
+  {
+   "id": "jp_privacy_in",
+   "type": "JUMP_IN_BOOL",
+   "x": -5000.0,
+   "y": -4340.0,
+   "params": {
+    "name": "wz_tap_zu"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "jal_tw_l",
+   "type": "OUT_REAL",
+   "x": -4720.0,
+   "y": -4570.0,
+   "params": {
+    "entity_id": "cover.test_links",
+    "cover": "move"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "jal_tw_r",
+   "type": "OUT_REAL",
+   "x": -4720.0,
+   "y": -4470.0,
+   "params": {
+    "entity_id": "cover.test_rechts",
+    "cover": "move"
+   },
+   "sheet": "5"
+  },
+  {
+   "id": "prv_auto_ask",
+   "type": "OR",
+   "x": 1060.0,
+   "y": 250.0,
+   "params": {},
+   "sheet": "7"
+  },
+  {
+   "id": "bs_note",
+   "type": "NOTE",
+   "x": 620.0,
+   "y": 140.0,
+   "params": {
+    "width": 600
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_korr",
+   "type": "IN_REAL",
+   "x": 40.0,
+   "y": 870.0,
+   "params": {
+    "entity_id": "input_number.test_14"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_en",
+   "type": "AND",
+   "x": 880.0,
+   "y": 950.0,
+   "params": {
+    "n_inputs": 3
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_sum",
+   "type": "ADD",
+   "x": 1540.0,
+   "y": 810.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_tiltofs_out",
+   "type": "JUMP_OUT_REAL",
+   "x": 1700.0,
+   "y": 820.0,
+   "params": {
+    "name": "wz_tilt_ofs"
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "jp_tiltofs_in",
+   "type": "JUMP_IN_REAL",
+   "x": -5000.0,
+   "y": -4260.0,
+   "params": {
+    "name": "wz_tilt_ofs"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "pf_home",
+   "type": "REF_IN_BOOL",
+   "x": -5000.0,
+   "y": -4180.0,
+   "params": {
+    "name": "jemand_zuhause"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "pf_away",
+   "type": "NOT",
+   "x": -4820.0,
+   "y": -4190.0,
+   "params": {},
+   "sheet": "4"
+  },
+  {
+   "id": "pf_auto",
+   "type": "B2R",
+   "x": -4680.0,
+   "y": -4190.0,
+   "params": {},
+   "sheet": "4"
+  },
+  {
+   "id": "pf_kino",
+   "type": "IN_BOOL",
+   "x": -5000.0,
+   "y": -3970.0,
+   "params": {
+    "entity_id": "input_button.test_15"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "pf_latch",
+   "type": "RS",
+   "x": -4180.0,
+   "y": -3970.0,
+   "params": {},
+   "sheet": "4"
+  },
+  {
+   "id": "pf_k",
+   "type": "B2R",
+   "x": -4040.0,
+   "y": -3970.0,
+   "params": {},
+   "sheet": "4"
+  },
+  {
+   "id": "pf_sel",
+   "type": "SEL",
+   "x": -3900.0,
+   "y": -3970.0,
+   "params": {
+    "IN0": -1,
+    "IN1": 2
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "pf_tv",
+   "type": "IN_BOOL",
+   "x": -5000.0,
+   "y": -4090.0,
+   "params": {
+    "entity_id": "media_player.test_16",
+    "match": "off",
+    "unavail": "hold"
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "bs_prof0",
+   "type": "LT",
+   "x": 620.0,
+   "y": 990.0,
+   "params": {
+    "IN2": 0.5
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "pf_tv_t",
+   "type": "TON",
+   "x": -4820.0,
+   "y": -4090.0,
+   "params": {
+    "PT": 300
+   },
+   "sheet": "4"
+  },
+  {
+   "id": "hand",
+   "type": "HAND_OVERRIDE",
+   "x": 1760.0,
+   "y": 850.0,
+   "params": {
+    "tol": 0.3,
+    "t_stable_s": 900,
+    "t_pause_s": 14400,
+    "end_on_auto_change": true
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "hen",
+   "type": "IN_BOOL",
+   "x": -60.0,
+   "y": 950.0,
+   "params": {
+    "entity_id": "climate.test_1",
+    "attribute": "",
+    "match": "heat",
+    "unavail": "hold"
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "fz",
+   "type": "TOF",
+   "x": 980.0,
+   "y": 950.0,
+   "params": {
+    "PT": 900
+   },
+   "sheet": "1"
+  },
+  {
+   "id": "hk",
+   "type": "B2R",
+   "x": 1980.0,
+   "y": 1010.0,
+   "params": {},
+   "sheet": "1"
+  },
+  {
+   "id": "bs_lrn",
+   "type": "SHADE_LEARN",
+   "x": 1060.0,
+   "y": 870.0,
+   "params": {
+    "room": "Room",
+    "lang": "de",
+    "decimal": ",",
+    "unit": "%",
+    "step": 5,
+    "max_ofs": 40,
+    "min_dev": 5,
+    "snooze_d": 7,
+    "snooze1_d": 14,
+    "snooze2_d": 28,
+    "snooze3_d": 182
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_orq",
+   "type": "OR",
+   "x": 1300.0,
+   "y": 950.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_ask",
+   "type": "ASK",
+   "x": 1420.0,
+   "y": 950.0,
+   "params": {
+    "channel": "both",
+    "service": "notify.mobile_app_test, notify.mobile_app_test",
+    "title": "Room: shading",
+    "message": "Keep the slat change permanently?",
+    "yes_label": "Ja",
+    "no_label": "Nein (1W)",
+    "alt_label": "Nein (2W)",
+    "alt2_label": "Nein (4W)",
+    "alt3_label": "Nicht mehr fragen",
+    "timeout_s": 86400
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_no",
+   "type": "OR",
+   "x": 1660.0,
+   "y": 1010.0,
+   "params": {
+    "n_inputs": 2
+   },
+   "sheet": "7"
+  },
+  {
+   "id": "bs_rnd",
+   "type": "ROUND",
+   "x": 1300.0,
+   "y": 830.0,
+   "params": {
+    "STEP": 5,
+    "HYST": 0,
+    "MODE": "nearest"
+   },
+   "sheet": "7"
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "mode",
+    "OUT"
+   ],
+   "to": [
+    "pause",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "pause",
+    "OUT"
+   ],
+   "to": [
+    "k",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "k",
+    "OUT"
+   ],
+   "to": [
+    "sel",
+    "K"
+   ]
+  },
+  {
+   "from": [
+    "ramp",
+    "OUT"
+   ],
+   "to": [
+    "sel",
+    "IN0"
+   ]
+  },
+  {
+   "from": [
+    "hact",
+    "OUT"
+   ],
+   "to": [
+    "sel",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "wsel",
+    "OUT"
+   ],
+   "to": [
+    "rnd",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "korr",
+    "OUT"
+   ],
+   "to": [
+    "basis",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "basis",
+    "OUT"
+   ],
+   "to": [
+    "lim",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "lim",
+    "OUT"
+   ],
+   "to": [
+    "ramp",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "wt",
+    "OUT"
+   ],
+   "to": [
+    "wtrend",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "wtrend",
+    "OUT"
+   ],
+   "to": [
+    "wdrop",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "wt",
+    "OUT"
+   ],
+   "to": [
+    "wdrop",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "wdrop",
+    "OUT"
+   ],
+   "to": [
+    "wdet",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "wdet",
+    "Q"
+   ],
+   "to": [
+    "win",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "win",
+    "Q"
+   ],
+   "to": [
+    "wk",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "act",
+    "OUT"
+   ],
+   "to": [
+    "hact",
+    "IN0"
+   ]
+  },
+  {
+   "from": [
+    "sel",
+    "OUT"
+   ],
+   "to": [
+    "wsel",
+    "IN0"
+   ]
+  },
+  {
+   "from": [
+    "wk",
+    "OUT"
+   ],
+   "to": [
+    "wsel",
+    "K"
+   ]
+  },
+  {
+   "from": [
+    "rr",
+    "OUT"
+   ],
+   "to": [
+    "out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "rnd",
+    "OUT"
+   ],
+   "to": [
+    "rr",
+    "SP"
+   ]
+  },
+  {
+   "from": [
+    "wt",
+    "OUT"
+   ],
+   "to": [
+    "rr",
+    "T_ROOM"
+   ]
+  },
+  {
+   "from": [
+    "rr_en",
+    "OUT"
+   ],
+   "to": [
+    "rr",
+    "EN"
+   ],
+   "y": 640.0
+  },
+  {
+   "from": [
+    "pause",
+    "OUT"
+   ],
+   "to": [
+    "rr_en",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "win",
+    "Q"
+   ],
+   "to": [
+    "rr_en",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "ramp",
+    "OUT"
+   ],
+   "to": [
+    "radd",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "rr",
+    "RAISE"
+   ],
+   "to": [
+    "radd",
+    "IN2"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "mode",
+    "OUT"
+   ],
+   "to": [
+    "lrn_en",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "win",
+    "Q"
+   ],
+   "to": [
+    "lrn_en",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "rr",
+    "LEARN"
+   ],
+   "to": [
+    "lrn_en",
+    "IN1"
+   ],
+   "y": 660.0
+  },
+  {
+   "from": [
+    "jal_sun",
+    "DAY"
+   ],
+   "to": [
+    "jal_env",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "jal_sun",
+    "ELEV"
+   ],
+   "to": [
+    "jal_env",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "jal_sun",
+    "AZ"
+   ],
+   "to": [
+    "jal_env",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "jal_tmax",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN4"
+   ]
+  },
+  {
+   "from": [
+    "jal_sonne",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN5"
+   ]
+  },
+  {
+   "from": [
+    "jal_boe",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN6"
+   ]
+  },
+  {
+   "from": [
+    "jal_boe",
+    "VALID"
+   ],
+   "to": [
+    "jal_env",
+    "IN7"
+   ]
+  },
+  {
+   "from": [
+    "jal_traum",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN8"
+   ]
+  },
+  {
+   "from": [
+    "jal_anwesend",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN9"
+   ]
+  },
+  {
+   "from": [
+    "jal_zuhause",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN10"
+   ]
+  },
+  {
+   "from": [
+    "jal_heizung",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN11"
+   ]
+  },
+  {
+   "from": [
+    "jal_balkon",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN12"
+   ]
+  },
+  {
+   "from": [
+    "jal_pos_l",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN13"
+   ]
+  },
+  {
+   "from": [
+    "jal_pos_r",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN14"
+   ]
+  },
+  {
+   "from": [
+    "prv_jemand",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN15"
+   ]
+  },
+  {
+   "from": [
+    "prv_ankunft",
+    "OUT"
+   ],
+   "to": [
+    "jal_env",
+    "IN16"
+   ]
+  },
+  {
+   "from": [
+    "jal_env",
+    "OUT"
+   ],
+   "to": [
+    "jp_umgebung_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_in_l",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "tap_in_dn_l",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "tap_in_r",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "tap_in_dn_r",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN4"
+   ]
+  },
+  {
+   "from": [
+    "jal_auto",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN5"
+   ]
+  },
+  {
+   "from": [
+    "sh_btn",
+    "OUT"
+   ],
+   "to": [
+    "jal_bedien",
+    "IN6"
+   ]
+  },
+  {
+   "from": [
+    "jal_bedien",
+    "OUT"
+   ],
+   "to": [
+    "jp_bedien_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_umgebung_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "env"
+   ]
+  },
+  {
+   "from": [
+    "jal_geom",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "facade"
+   ]
+  },
+  {
+   "from": [
+    "jal_cfg",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "cfg"
+   ]
+  },
+  {
+   "from": [
+    "jp_auto_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "auto"
+   ]
+  },
+  {
+   "from": [
+    "jp_jetzt_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "now"
+   ]
+  },
+  {
+   "from": [
+    "jp_zu_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "close"
+   ]
+  },
+  {
+   "from": [
+    "jp_abend_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "slats"
+   ]
+  },
+  {
+   "from": [
+    "jal_blinds",
+    "status"
+   ],
+   "to": [
+    "jp_jal_out",
+    "IN"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "jal_blinds",
+    "push"
+   ],
+   "to": [
+    "jp_push_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_jal_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "pos_links"
+   ],
+   "to": [
+    "jal_cov_l",
+    "POS"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "tilt_links"
+   ],
+   "to": [
+    "jal_cov_l",
+    "TILT"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "pos_rechts"
+   ],
+   "to": [
+    "jal_cov_r",
+    "POS"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "tilt_rechts"
+   ],
+   "to": [
+    "jal_cov_r",
+    "TILT"
+   ]
+  },
+  {
+   "from": [
+    "jp_fahren_l_in",
+    "OUT"
+   ],
+   "to": [
+    "tap_mv_l",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_fahren_r_in",
+    "OUT"
+   ],
+   "to": [
+    "tap_mv_r",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_push_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_push",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_bedien_in",
+    "OUT"
+   ],
+   "to": [
+    "tap_un",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_xor",
+    "OUT"
+   ],
+   "to": [
+    "tap_taps",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_taps",
+    "Q"
+   ],
+   "to": [
+    "tap_jog_l",
+    "TRIG"
+   ]
+  },
+  {
+   "from": [
+    "tap_taps",
+    "Q"
+   ],
+   "to": [
+    "tap_jog_r",
+    "TRIG"
+   ]
+  },
+  {
+   "from": [
+    "jp_umgebung_in2",
+    "OUT"
+   ],
+   "to": [
+    "tap_pos",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_pos",
+    "pos_links"
+   ],
+   "to": [
+    "tap_jog_l",
+    "POS"
+   ]
+  },
+  {
+   "from": [
+    "tap_pos",
+    "pos_rechts"
+   ],
+   "to": [
+    "tap_jog_r",
+    "POS"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "btn_auto"
+   ],
+   "to": [
+    "prv_auto_or",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "jp_fragen_in",
+    "OUT"
+   ],
+   "to": [
+    "prv_auto_or",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "prv_auto_or",
+    "OUT"
+   ],
+   "to": [
+    "tap_jog_l",
+    "BTN"
+   ]
+  },
+  {
+   "from": [
+    "prv_auto_or",
+    "OUT"
+   ],
+   "to": [
+    "tap_jog_r",
+    "BTN"
+   ]
+  },
+  {
+   "from": [
+    "tap_jog_l",
+    "AUTO"
+   ],
+   "to": [
+    "tap_auto_or",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "tap_jog_r",
+    "AUTO"
+   ],
+   "to": [
+    "tap_auto_or",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "tap_auto_or",
+    "OUT"
+   ],
+   "to": [
+    "jp_auto_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "btn_now"
+   ],
+   "to": [
+    "jp_jetzt_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_jog_l",
+    "MOVE"
+   ],
+   "to": [
+    "jp_fahren_l_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_jog_r",
+    "MOVE"
+   ],
+   "to": [
+    "jp_fahren_r_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_umgebung_in3",
+    "OUT"
+   ],
+   "to": [
+    "prv_umg",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_jal_in3",
+    "OUT"
+   ],
+   "to": [
+    "prv_jal",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_umg",
+    "ankunft"
+   ],
+   "to": [
+    "prv_los",
+    "IN1"
+   ],
+   "x": 320.0
+  },
+  {
+   "from": [
+    "prv_jal",
+    "dark"
+   ],
+   "to": [
+    "prv_los",
+    "IN2"
+   ],
+   "x": 300.0
+  },
+  {
+   "from": [
+    "prv_los",
+    "OUT"
+   ],
+   "to": [
+    "prv_zu_or",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "prv_zu_or",
+    "OUT"
+   ],
+   "to": [
+    "jp_zu_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_jal",
+    "open"
+   ],
+   "to": [
+    "prv_zu_pos",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "sw_l_up"
+   ],
+   "to": [
+    "tap_xor",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "sw_r_up"
+   ],
+   "to": [
+    "tap_xor",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "sw_l_dn"
+   ],
+   "to": [
+    "tap_xor_dn",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "tap_un",
+    "sw_r_dn"
+   ],
+   "to": [
+    "tap_xor_dn",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "tap_xor_dn",
+    "OUT"
+   ],
+   "to": [
+    "tap_taps_dn",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "tap_taps_dn",
+    "Q"
+   ],
+   "to": [
+    "jp_tapzu_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_privacy_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "privacy"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "move_links"
+   ],
+   "to": [
+    "jal_tw_l",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jal_out",
+    "move_rechts"
+   ],
+   "to": [
+    "jal_tw_r",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_auto_ask",
+    "OUT"
+   ],
+   "to": [
+    "jp_fragen_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "prv_jal",
+    "shade"
+   ],
+   "to": [
+    "bs_en",
+    "IN2"
+   ],
+   "x": 380.0
+  },
+  {
+   "from": [
+    "prv_umg",
+    "anyone"
+   ],
+   "to": [
+    "bs_en",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "bs_korr",
+    "OUT"
+   ],
+   "to": [
+    "bs_sum",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "bs_sum",
+    "OUT"
+   ],
+   "to": [
+    "jp_tiltofs_out",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "jp_tiltofs_in",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "tilt_ofs"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "pf_home",
+    "OUT"
+   ],
+   "to": [
+    "pf_away",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "pf_away",
+    "OUT"
+   ],
+   "to": [
+    "pf_auto",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "pf_auto",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "profile"
+   ]
+  },
+  {
+   "from": [
+    "pf_kino",
+    "OUT"
+   ],
+   "to": [
+    "pf_latch",
+    "S"
+   ]
+  },
+  {
+   "from": [
+    "jal_blinds",
+    "profile_end"
+   ],
+   "to": [
+    "pf_latch",
+    "R1"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "pf_latch",
+    "Q1"
+   ],
+   "to": [
+    "pf_k",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "pf_k",
+    "OUT"
+   ],
+   "to": [
+    "pf_sel",
+    "K"
+   ]
+  },
+  {
+   "from": [
+    "pf_sel",
+    "OUT"
+   ],
+   "to": [
+    "jal_blinds",
+    "profile_set"
+   ]
+  },
+  {
+   "from": [
+    "pf_tv_t",
+    "Q"
+   ],
+   "to": [
+    "jal_blinds",
+    "profile_off"
+   ]
+  },
+  {
+   "from": [
+    "prv_jal",
+    "profile"
+   ],
+   "to": [
+    "bs_prof0",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "bs_prof0",
+    "OUT"
+   ],
+   "to": [
+    "bs_en",
+    "IN3"
+   ]
+  },
+  {
+   "from": [
+    "pf_tv",
+    "OUT"
+   ],
+   "to": [
+    "pf_tv_t",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "act",
+    "OUT"
+   ],
+   "to": [
+    "hand",
+    "ACT"
+   ]
+  },
+  {
+   "from": [
+    "radd",
+    "OUT"
+   ],
+   "to": [
+    "hand",
+    "AUTO"
+   ]
+  },
+  {
+   "from": [
+    "hen",
+    "OUT"
+   ],
+   "to": [
+    "hand",
+    "EN"
+   ]
+  },
+  {
+   "from": [
+    "win",
+    "Q"
+   ],
+   "to": [
+    "fz",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "fz",
+    "Q"
+   ],
+   "to": [
+    "hand",
+    "FREEZE"
+   ]
+  },
+  {
+   "from": [
+    "hand",
+    "HAND"
+   ],
+   "to": [
+    "pause",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "hand",
+    "OUT"
+   ],
+   "to": [
+    "hact",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "hand",
+    "HAND"
+   ],
+   "to": [
+    "hk",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "hk",
+    "OUT"
+   ],
+   "to": [
+    "hact",
+    "K"
+   ]
+  },
+  {
+   "from": [
+    "bs_korr",
+    "OUT"
+   ],
+   "to": [
+    "bs_lrn",
+    "ACT"
+   ]
+  },
+  {
+   "from": [
+    "prv_umg",
+    "elev"
+   ],
+   "to": [
+    "bs_lrn",
+    "ELEV"
+   ]
+  },
+  {
+   "from": [
+    "prv_umg",
+    "az"
+   ],
+   "to": [
+    "bs_lrn",
+    "AZ"
+   ]
+  },
+  {
+   "from": [
+    "bs_en",
+    "OUT"
+   ],
+   "to": [
+    "bs_lrn",
+    "EN"
+   ]
+  },
+  {
+   "from": [
+    "bs_lrn",
+    "OFS"
+   ],
+   "to": [
+    "bs_rnd",
+    "IN"
+   ]
+  },
+  {
+   "from": [
+    "bs_rnd",
+    "OUT"
+   ],
+   "to": [
+    "bs_sum",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "bs_lrn",
+    "ASK_UP"
+   ],
+   "to": [
+    "bs_orq",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "bs_lrn",
+    "ASK_DOWN"
+   ],
+   "to": [
+    "bs_orq",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "bs_orq",
+    "OUT"
+   ],
+   "to": [
+    "bs_ask",
+    "TRIG"
+   ]
+  },
+  {
+   "from": [
+    "bs_lrn",
+    "QUESTION"
+   ],
+   "to": [
+    "bs_ask",
+    "MSG"
+   ]
+  },
+  {
+   "from": [
+    "bs_ask",
+    "YES"
+   ],
+   "to": [
+    "bs_lrn",
+    "YES"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "bs_ask",
+    "NO"
+   ],
+   "to": [
+    "bs_no",
+    "IN1"
+   ]
+  },
+  {
+   "from": [
+    "bs_ask",
+    "TIMEOUT"
+   ],
+   "to": [
+    "bs_no",
+    "IN2"
+   ]
+  },
+  {
+   "from": [
+    "bs_no",
+    "OUT"
+   ],
+   "to": [
+    "bs_lrn",
+    "NO"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "bs_ask",
+    "ALT"
+   ],
+   "to": [
+    "bs_lrn",
+    "SNZ1"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "bs_ask",
+    "ALT2"
+   ],
+   "to": [
+    "bs_lrn",
+    "SNZ2"
+   ],
+   "delay": true
+  },
+  {
+   "from": [
+    "bs_ask",
+    "ALT3"
+   ],
+   "to": [
+    "bs_lrn",
+    "SNZ3"
+   ],
+   "delay": true
+  }
+ ],
+ "group": "",
+ "sheets": [
+  {
+   "id": "1",
+   "name": "Temperatur"
+  },
+  {
+   "id": "2",
+   "name": "Evening light"
+  },
+  {
+   "id": "3",
+   "name": "Eingänge"
+  },
+  {
+   "id": "4",
+   "name": "Jalousien"
+  },
+  {
+   "id": "5",
+   "name": "Ausgänge"
+  },
+  {
+   "id": "6",
+   "name": "Bedienung"
+  },
+  {
+   "id": "7",
+   "name": "Fragen"
+  }
+ ]
+}

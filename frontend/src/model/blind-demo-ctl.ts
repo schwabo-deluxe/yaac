@@ -25,6 +25,7 @@ import {
 import { blindWiring, daySeries, posActions, seriesFor, slatsOf, startActions, windowOf, type BlindWiring } from "./blind-demo-wiring";
 import { SimState, type SimControl, type SimMessage } from "./sim";
 import type { CatalogEntry, PlanData, Value } from "./types";
+import { t } from "../i18n";
 
 /** Events of ``yaac/demo/start``. */
 export interface DemoEvent {
@@ -163,9 +164,20 @@ export class BlindDemo {
     return this.motion.get(name)?.step(this.now()) ?? { pos: 100, tilt: 50, moving: false };
   }
 
+  /** The speed the server really runs at when it falls clearly short of the chosen one (else null). */
+  get lagging(): number | null {
+    const a = this.clock.achieved();
+    return a !== undefined && this.sim.info?.playing && a < this.speed * 0.85 ? Math.max(0, Math.round(a)) : null;
+  }
+
   get options(): { slats: RealOption; height: RealOption } {
     const c = this.wiring.covers[this.blind?.name ?? ""] ?? {};
-    return realOptions({ speed: this.speed, hasTilt: !!c.tilt, hasPos: !!c.pos, saved: this.saved });
+    const o = realOptions({ speed: this.speed, hasTilt: !!c.tilt, hasPos: !!c.pos, saved: this.saved });
+    if (this.wiring.unclear.includes(this.blind?.name ?? "")) {
+      const reason = t("The height or slats of this blind reach more than one cover: the demo cannot tell which one to drive");
+      return { slats: { enabled: false, reason }, height: { enabled: false, reason } };
+    }
+    return o;
   }
 
   // -- session ----------------------------------------------------------------------------------
@@ -219,7 +231,7 @@ export class BlindDemo {
     if (token !== this.token || this.closed) return;
     this.sim.apply(msg);
     const info = this.sim.info;
-    if (info) this.clock.update(info.now, info.speed, info.playing, this.wallNow());
+    if (info) this.clock.update(info.now, info.speed, info.playing, this.wallNow(), !!info.target);
     if (msg.ended) this.error = `ended: ${msg.ended}`;
     this.follow();
     this.onChange();
@@ -269,7 +281,7 @@ export class BlindDemo {
     try {
       const info = await this.api.simControl(this.sim.session, ctl);
       this.sim.setInfo(info);
-      this.clock.update(info.now, info.speed, info.playing, this.wallNow());
+      this.clock.update(info.now, info.speed, info.playing, this.wallNow(), !!info.target);
     } catch (err) {
       this.error = message(err);
     }

@@ -8,6 +8,7 @@
 import { kindOf, CFG } from "./cfg";
 import { blindRows, type BlindRow } from "./blinds";
 import { FACADE, GEOMETRY, toWindows, type FacadeWindow, type Geometry } from "./facade";
+import { traceSinks, traceSource, type Endpoint } from "./jumps";
 import { isSimInput, type SimSet } from "./sim";
 import { dayStart, envAt, slatCfg, type DemoSetup, type Site, type SlatCfg } from "./blind-demo";
 import type { BlockData, CatalogEntry, PlanData, Value } from "./types";
@@ -45,6 +46,8 @@ export interface BlindWiring {
   settings: Record<string, Value>;
   /** Per blind name: the OUT_REAL blocks moving its height and its slats. */
   covers: Record<string, { pos?: CoverOut; tilt?: CoverOut }>;
+  /** Blind names whose slats or height reach more than one cover (the demo drives none of them). */
+  unclear: string[];
   /** The SUN block makes elevation and azimuth itself (nothing to feed). */
   sunBlock: boolean;
   /** Per blind name: the IN block that reports the blind's position back (``pos_<name>`` of the bundle), if any. */
@@ -98,6 +101,27 @@ function facadeGeometry(b: BlockData | undefined): { geometry: Geometry; windows
   return { geometry, windows: toWindows(b.params.windows) };
 }
 
+/** Blocks a value passes through unchanged on its way to a cover: the output to follow (SEL data inputs, ROUND ...). */
+function through(b: BlockData, inPort: string): string | undefined {
+  if (b.type === "SEL") return /^IN\d+$/.test(inPort) ? "OUT" : undefined;
+  return ["ROUND", "LIMIT", "B2R"].includes(b.type) && inPort === "IN" ? "OUT" : undefined;
+}
+
+/** The real cover an endpoint writes for ``kind`` (height or slats): an OUT_REAL on ``cover.*`` or the POS/TILT input of a COVER block. */
+function coverOut(e: Endpoint, kind: "pos" | "tilt"): CoverOut | undefined {
+  const entity = str(e.block.params.entity_id).trim();
+  if (!entity.startsWith("cover.")) return undefined;
+  if (e.block.type === "COVER") {
+    if (e.port !== (kind === "tilt" ? "TILT" : "POS")) return undefined;
+    // the demo session names the expanded OUT_REAL of the device block
+    return { block: `${e.block.id}/${kind === "tilt" ? "set_tilt" : "set_pos"}`, entity };
+  }
+  if (e.block.type !== "OUT_REAL" || e.port !== "IN") return undefined;
+  const mode = str(e.block.params.cover) || "position";
+  if (mode !== (kind === "tilt" ? "tilt" : "position")) return undefined;
+  return { block: e.block.id, entity };
+}
+
 /** Everything the demo needs to know about the wiring of one BLINDS block. */
 export function blindWiring(plan: PlanData, blindsId: string, catalog: Map<string, CatalogEntry>): BlindWiring | null {
   const blocks = new Map(plan.blocks.map((b) => [b.id, b]));
@@ -105,11 +129,9 @@ export function blindWiring(plan: PlanData, blindsId: string, catalog: Map<strin
   if (!blinds || blinds.type !== "BLINDS") return null;
   const parsed = blindRows(JSON.stringify(blinds.params.blinds ?? []));
   const rows = parsed.ok ? parsed.rows : [];
-  const into = (id: string, port: string) => plan.wires.find((w) => w.to[0] === id && w.to[1] === port);
-  const from = (port: string) => {
-    const w = into(blindsId, port);
-    return w ? { block: blocks.get(w.from[0]), port: w.from[1] } : undefined;
-  };
+  // the source of an input, looking through jump marks (across sheets)
+  const into = (id: string, port: string) => traceSource(plan, id, port);
+  const from = (port: string) => into(blindsId, port);
 
   // env
   const envSrc = from("env");
@@ -127,9 +149,9 @@ export function blindWiring(plan: PlanData, blindsId: string, catalog: Map<strin
       keys.forEach((key, i) => {
         const port = `IN${i + 1}`;
         const w = into(pack.id, port);
-        const src = w ? blocks.get(w.from[0]) : undefined;
+        const src = w?.block;
         if (w && src) {
-          sources.push({ key, block: src.id, port: w.from[1], type: src.type, ptype: catalog.get(src.type)?.outputs[w.from[1]] ?? "" });
+          sources.push({ key, block: src.id, port: w.port, type: src.type, ptype: catalog.get(src.type)?.outputs[w.port] ?? "" });
           if (src.type === "SUN" && (key === "elev" || key === "az")) sunBlock = true;
         } else consts[key] = port;
       });
@@ -142,23 +164,27 @@ export function blindWiring(plan: PlanData, blindsId: string, catalog: Map<strin
   const { geometry, windows } = facadeGeometry(fac?.block);
   const settings = resolveSettings(from("cfg")?.block, catalog);
 
-  // covers: BLINDS.status -> UNPACK (pos_<name>, tilt_<name>) -> OUT_REAL on a cover
+  // covers: BLINDS.status -> UNPACK (pos_<name>, tilt_<name>) -> OUT_REAL on a cover or a COVER block, through jump
+  // marks and pass-through blocks; when a value reaches several covers the blind gets no cover (``unclear``)
   const covers: BlindWiring["covers"] = {};
-  for (const w of plan.wires.filter((x) => x.from[0] === blindsId && x.from[1] === "status")) {
-    const un = blocks.get(w.to[0]);
-    if (!un || un.type !== "UNPACK") continue;
-    for (const o of plan.wires.filter((x) => x.from[0] === un.id)) {
-      const m = /^(pos|tilt)_(.+)$/.exec(o.from[1]);
-      const out = blocks.get(o.to[0]);
-      const entity = out ? str(out.params.entity_id).trim() : "";
-      if (!m || !out || out.type !== "OUT_REAL" || !entity.startsWith("cover.")) continue;
-      const mode = str(out.params.cover) || "position";
-      const kind = mode === "tilt" ? "tilt" : mode === "position" ? "pos" : null;
-      if (kind === null || (m[1] === "tilt") !== (kind === "tilt")) continue;
-      (covers[m[2]] ??= {})[kind] = { block: out.id, entity };
+  const unclear = new Set<string>();
+  for (const e of traceSinks(plan, blindsId, "status", through)) {
+    if (e.block.type !== "UNPACK" || e.port !== "IN") continue;
+    const un = e.block;
+    for (const o of new Set(plan.wires.filter((x) => x.from[0] === un.id).map((x) => x.from[1]))) {
+      const m = /^(pos|tilt)_(.+)$/.exec(o);
+      if (!m) continue;
+      const kind = m[1] as "pos" | "tilt";
+      const found = traceSinks(plan, un.id, o, through)
+        .map((t) => coverOut(t, kind))
+        .filter((c): c is CoverOut => !!c);
+      const uniq = [...new Map(found.map((c) => [c.block, c])).values()];
+      if (uniq.length > 1) unclear.add(m[2]);
+      else if (uniq.length === 1) (covers[m[2]] ??= {})[kind] = uniq[0];
     }
   }
-  return { block: blindsId, blinds: rows, env, geometry, windows, settings, covers, sunBlock, posIn };
+  for (const name of unclear) delete covers[name];
+  return { block: blindsId, blinds: rows, env, geometry, windows, settings, covers, unclear: [...unclear], sunBlock, posIn };
 }
 
 /** Slat settings of a blind: its own overrides over the resolved settings, the facade azimuth of the geometry. */
@@ -187,19 +213,27 @@ export type EnvSeries = Record<string, [number, number | boolean][]>;
 export function daySeries(setup: DemoSetup, site: Site): EnvSeries {
   const t0 = dayStart(setup.date);
   const grid: Record<string, number> = { sun: 5, t_room: 5, elev: 2, az: 2 };
-  const keys = ["elev", "az", "t_max", "sun", "t_room", "presence", "home", "gust", "heating", "wind_ok", "door"];
+  // every key BLINDS reads from the bundle gets a sane value: wind_ok 1 and a mild gust (else the wind guard
+  // trips on "no wind data"), nobody arriving, anyone = presence, dark when the sun is low
+  const keys = ["elev", "az", "t_max", "sun", "t_room", "presence", "home", "gust", "heating", "wind_ok", "door", "anyone", "ankunft", "dark"];
   const out: EnvSeries = {};
   for (const key of keys) {
     const step = grid[key] ?? 1440;
     const pts: [number, number | boolean][] = [];
     for (let m = 0; m <= 1440; m += step) {
-      const e = { ...envAt(setup, m, site), heating: 0, wind_ok: 1, door: false } as unknown as Record<string, number | boolean>;
+      const env = envAt(setup, m, site);
+      const e = { ...env, heating: 0, wind_ok: 1, door: false, anyone: env.presence, ankunft: false, dark: env.elev < -3 } as unknown as Record<string, number | boolean>;
       const v = e[key];
       if (!pts.length || pts[pts.length - 1][1] !== v) pts.push([t0 + m * 60, v]);
     }
     out[key] = pts;
   }
   return out;
+}
+
+/** The day's series of an env key; ``door_<name>`` (a door per blind) is closed like ``door``. */
+function dayKey(day: EnvSeries, key: string): [number, number | boolean][] | undefined {
+  return day[key] ?? (key.startsWith("door_") ? day.door : undefined);
 }
 
 /** The series per input block for ``yaac/sim/subscribe``: every env key whose source can be set; sources that
@@ -209,7 +243,7 @@ export function seriesFor(w: BlindWiring, day: EnvSeries): Record<string, [numbe
   const out: Record<string, [number, number | boolean][]> = {};
   if (w.env.kind !== "pack") return out;
   for (const s of w.env.sources) {
-    const pts = day[s.key];
+    const pts = dayKey(day, s.key);
     if (!pts || s.port !== "OUT" || !settable(s.type) || out[s.block]) continue;
     const bool = s.ptype === "BOOL" || s.type === "IN_BOOL";
     out[s.block] = pts.map(([t, v]) => [t, bool ? v === true || (typeof v === "number" && v !== 0) : typeof v === "boolean" ? (v ? 1 : 0) : v] as [number, number | boolean]);
@@ -236,14 +270,14 @@ export function startActions(w: BlindWiring, setup: DemoSetup, site: Site): SimS
   const params: Record<string, Value> = { ...w.env.params };
   let consts = 0;
   for (const [key, port] of Object.entries(w.env.consts))
-    if (day[key]) {
-      params[port] = day[key][0][1];
+    if (dayKey(day, key)) {
+      params[port] = dayKey(day, key)![0][1];
       consts++;
     }
   if (consts) out.push({ action: "set_params", block_id: w.env.pack, params });
   const seen = new Set<string>();
   for (const s of w.env.sources) {
-    const pts = day[s.key];
+    const pts = dayKey(day, s.key);
     if (!pts || settable(s.type) || s.type === "SUN" || s.port === "VALID" || seen.has(`${s.block}.${s.port}`)) continue;
     seen.add(`${s.block}.${s.port}`);
     const raw = pts[0][1];

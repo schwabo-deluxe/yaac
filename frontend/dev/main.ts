@@ -1,6 +1,7 @@
 /** Dev page: panel with mock backend, example plans, a random sheet and an FPS meter. */
 
 import blindTemplate from "../../custom_components/yaac/snippets/blind_auto_blinds.json";
+import realBlinds from "../test/fixtures/blinds-real-plan.json";
 import { CATALOG, MockApi } from "../src/api/mock";
 import { randomPlan } from "../src/model/demo";
 import type { PlanData } from "../src/model/types";
@@ -77,7 +78,9 @@ const blinds: PlanData = {
     : b),
   wires: blindTemplate.wires as unknown as PlanData["wires"],
 };
-const api = new MockApi([room, global, random, ramp, blinds]);
+// a real room plan (sanitized) with the blinds behind jump marks on several sheets: for the blinds demo
+const blindsReal = { ...(realBlinds as unknown as PlanData), id: "blinds_real", name: "Blinds (jump marks, 7 sheets)", group: "Room control", enabled: false, rev: 1 } as PlanData;
+const api = new MockApi([room, global, random, ramp, blinds, blindsReal]);
 // event log samples for the console
 api.record({ kind: "plan", plan: "room_wz", new: 1, text: "started" });
 api.record({ kind: "write", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", old: 20.5, new: 21, trigger: "ref:setpoint" });

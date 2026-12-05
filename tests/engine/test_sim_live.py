@@ -133,6 +133,23 @@ def test_slow_when_the_budget_is_hit() -> None:
     assert live.info()["slow"] and 0 < live.sim.now < 600
 
 
+def test_a_slow_tick_is_made_up_by_the_next_ones() -> None:
+    p = plan([("x", "IN_REAL"), ("c", "PID", {"SP": 21})], ["x.OUT>c.PV"], cycle_ms=100)
+    sim = SimSession(p, {"x": [(0, 20.0)]}, 0, 86400, keys=[])
+    live = LiveSim(sim, speed=600, budget=0.0)
+    live.tick(0.1)  # no time to compute: 60 s are owed
+    assert (
+        live.info()["slow"] and live.sim.now < 60 and live.lag == pytest.approx(60 - live.sim.now)
+    )
+    live.budget = 10.0
+    live.tick(0.1)  # the next tick runs its own 60 s and the owed ones
+    assert live.sim.now == pytest.approx(120) and live.lag == 0 and not live.info()["slow"]
+    live.budget = 0.0
+    live.tick(0.1)
+    live.control("pause")
+    assert live.lag == 0  # nothing is owed after a pause
+
+
 def test_hand_values_forces_and_params() -> None:
     live = session()
     live.apply("set_input", "b", value="on")  # coerced like an entity state

@@ -63,6 +63,10 @@ class LiveSim:
         self.target: float | None = None
         #: the last tick could not keep up with the speed (budget hit)
         self.slow = False
+        #: simulated seconds the last ticks fell short of the speed: the next ticks make them up
+        #: (at most one wall second's worth), so a plan whose average tick fits the budget keeps
+        #: the speed even when single ticks run over
+        self.lag = 0.0
         #: OUT block -> number of values its output gate would have written
         self.writes: dict[str, int] = {}
         self._last: dict[str, Any] | None = None
@@ -82,13 +86,19 @@ class LiveSim:
         if self.target is not None:
             goal = self.target
         elif self.playing:
-            goal = sim.now + self.speed * max(0.0, min(wall_dt, MAX_TICK_GAP))
+            goal = sim.now + self.speed * max(0.0, min(wall_dt, MAX_TICK_GAP)) + self.lag
         else:
             return
         self._dirty = True
         seconds = self.budget if budget is None else budget
         reached = sim.run_until(goal, Budget(executions=None, seconds=seconds))
         self.slow = not reached and not sim.done
+        playing = self.target is None and self.playing
+        self.lag = (
+            min(max(0.0, goal - sim.now), self.speed * MAX_TICK_GAP)
+            if playing and not reached
+            else 0.0
+        )
         if reached and self.target is not None:
             self.target = None
         self._count_writes()
@@ -119,9 +129,11 @@ class LiveSim:
             if speed not in SPEEDS:
                 raise ValueError(f"speed must be one of {', '.join(map(str, SPEEDS))}")
             self.speed = speed
+            self.lag = 0.0
             return
         if action == "pause":
             self.playing = False
+            self.lag = 0.0
             self.target = None
             return
         if action not in CONTROLS:

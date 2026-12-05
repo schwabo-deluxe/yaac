@@ -239,6 +239,23 @@ def test_only_cover_outputs_of_the_plan_can_be_driven() -> None:
         mgr.demo_start("p", ["o"])
 
 
+def test_a_cover_block_is_driven_through_its_expanded_outputs() -> None:
+    mgr, _io, _clock = rig()
+    data = demo_plan()
+    data["blocks"] = [b for b in data["blocks"] if b["id"] not in ("pos", "tilt")] + [
+        {"id": "cv", "type": "COVER", "params": {"entity_id": BLIND}}
+    ]
+    data["wires"] = [w for w in data["wires"] if w["to"][0] not in ("pos", "tilt")] + [
+        {"from": ["h", "OUT"], "to": ["cv", "POS"]},
+        {"from": ["t", "OUT"], "to": ["cv", "TILT"]},
+    ]
+    mgr.save(data, rev=mgr.get("p").data["rev"])
+    s = mgr.demo_start("p", ["cv/set_pos", "cv/set_tilt"])
+    assert s.info()["targets"] == {BLIND: ["position", "tilt"]}
+    with pytest.raises(DemoError, match="not an OUT_REAL"):
+        mgr.demo_start("p", ["h/set_pos"])
+
+
 def test_move_mode_cannot_be_driven() -> None:
     mgr, _io, _clock = rig()
     data = demo_plan()

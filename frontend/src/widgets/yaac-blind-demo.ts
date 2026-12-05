@@ -439,6 +439,7 @@ export class YaacBlindDemo extends YaacDialogBase {
                   ${PRESET_SPEEDS.map((v) => html`<button class=${d.speed === v ? "on" : ""} @click=${() => void d.setSpeed(v)}>${v}×</button>`)}
                 </span>
                 <b>${shown}×</b><span class="readout" style="margin:0">${t("a day in {time}", { time: dayDurationText(shown) })}</span>
+                ${d.lagging !== null ? html`<span class="readout" style="margin:0;color:var(--warning-color,#d98e04)">${t("runs at {speed}×", { speed: d.lagging })}</span>` : nothing}
               </div>
               <input type="range" min="0" max="11" step="1" aria-label=${t("Speed")} .value=${String(speedIndex(shown))}
                 @input=${(e: Event) => (this.speedPreview = speedAt(Number((e.target as HTMLInputElement).value)))}

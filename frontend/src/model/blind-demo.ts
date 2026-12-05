@@ -351,11 +351,29 @@ export class ClockEstimator {
   /** Estimates run at most this far (wall ms) ahead of the last message: a stalled server does not run away. */
   static MAX_AHEAD_MS = 600;
 
-  update(now: number, speed: number, playing: boolean, wallMs: number): void {
+  /** (wall ms, simulated s) of the last messages at an unchanged speed: the speed the server really achieves. */
+  private samples: [number, number][] = [];
+  /** The rate is measured over this much wall time (ms). */
+  static WINDOW_MS = 3000;
+
+  update(now: number, speed: number, playing: boolean, wallMs: number, jumping = false): void {
+    if (!playing || jumping || speed !== this.speed || now < this.base) this.samples = [];
+    else {
+      this.samples.push([wallMs, now]);
+      while (this.samples.length > 2 && wallMs - this.samples[0][0] > ClockEstimator.WINDOW_MS) this.samples.shift();
+    }
     this.base = now;
     this.wall = wallMs;
     this.speed = speed;
     this.playing = playing;
+  }
+
+  /** Simulated seconds per wall second the server achieves while playing (undefined: not enough messages yet). */
+  achieved(): number | undefined {
+    const a = this.samples[0];
+    const b = this.samples[this.samples.length - 1];
+    if (!this.playing || !a || !b || b[0] - a[0] < 1500) return undefined;
+    return (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
   }
 
   estimate(wallMs: number): number {

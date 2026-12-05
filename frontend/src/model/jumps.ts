@@ -48,6 +48,70 @@ export function jumpEdges(p: Pick<PlanData, "blocks">): [string, string][] {
     .map((b) => [src.get(jumpName(b))!, b.id] as [string, string]);
 }
 
+/** One end of a traced wire: the block and the port it reaches. */
+export interface Endpoint {
+  block: BlockData;
+  port: string;
+}
+
+/**
+ * The block output that feeds input ``port`` of block ``id``, looking through jump marks (any number, across
+ * sheets: a JUMP_IN is followed to the JUMP_OUT of its name and on to what feeds that). Undefined when the input is
+ * unwired or the chain is broken (no source, loop).
+ */
+export function traceSource(p: Pick<PlanData, "blocks" | "wires">, id: string, port: string): Endpoint | undefined {
+  const byId = new Map(p.blocks.map((b) => [b.id, b]));
+  const seen = new Set<string>();
+  let w = p.wires.find((x) => x.to[0] === id && x.to[1] === port);
+  while (w) {
+    const b = byId.get(w.from[0]);
+    if (!b) return undefined;
+    if (!isJumpIn(b.type)) return { block: b, port: w.from[1] };
+    if (seen.has(b.id) || !jumpName(b)) return undefined;
+    seen.add(b.id);
+    const outs = p.blocks.filter((x) => isJumpOut(x.type) && jumpName(x) === jumpName(b));
+    const jo = outs.find((x) => p.wires.some((v) => v.to[0] === x.id && v.to[1] === "IN"));
+    if (!jo) return undefined;
+    w = p.wires.find((x) => x.to[0] === jo.id && x.to[1] === "IN");
+  }
+  return undefined;
+}
+
+/**
+ * Where output ``port`` of block ``id`` ends up, looking through jump marks (a JUMP_OUT continues at every
+ * JUMP_IN of its name). ``through`` may name an output to follow past a pass-through block (given the block and the
+ * input the value arrives at), e.g. SEL, ROUND; every other block is an endpoint.
+ */
+export function traceSinks(
+  p: Pick<PlanData, "blocks" | "wires">,
+  id: string,
+  port: string,
+  through?: (b: BlockData, inPort: string) => string | undefined,
+): Endpoint[] {
+  const byId = new Map(p.blocks.map((b) => [b.id, b]));
+  const out: Endpoint[] = [];
+  const seen = new Set<string>();
+  const queue: [string, string][] = [[id, port]];
+  while (queue.length) {
+    const [bid, bport] = queue.shift()!;
+    if (seen.has(`${bid}.${bport}`)) continue;
+    seen.add(`${bid}.${bport}`);
+    for (const w of p.wires) {
+      if (w.from[0] !== bid || w.from[1] !== bport) continue;
+      const t = byId.get(w.to[0]);
+      if (!t) continue;
+      if (isJumpOut(t.type)) {
+        for (const ji of p.blocks) if (isJumpIn(ji.type) && jumpName(ji) === jumpName(t) && jumpName(t)) queue.push([ji.id, "OUT"]);
+        continue;
+      }
+      const next = through?.(t, w.to[1]);
+      if (next) queue.push([t.id, next]);
+      else out.push({ block: t, port: w.to[1] });
+    }
+  }
+  return out;
+}
+
 /** A free jump mark name built from ``base`` (letters, digits, _). */
 export function freeJumpName(p: Pick<PlanData, "blocks">, base: string, taken: Set<string> = new Set()): string {
   const used = new Set([...p.blocks.filter((b) => isJump(b.type)).map(jumpName), ...taken]);

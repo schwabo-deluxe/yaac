@@ -2052,16 +2052,22 @@ class Manager:
         targets: dict[str, DemoTarget] = {}
         name = str(state.data.get("name") or plan_id)
         for bid in blocks:
-            spec = specs.get(bid)
-            if spec is None or spec.type != "OUT_REAL":
-                raise DemoError(f"{bid} is not an OUT_REAL block of plan {plan_id}")
+            # a COVER block is named "<id>/set_pos" or "<id>/set_tilt" (its expanded OUT_REAL)
+            base, _, part = bid.partition("/")
+            cover_part = {"set_pos": "position", "set_tilt": "tilt"}.get(part)
+            spec = specs.get(base if cover_part else bid)
+            if spec is None or spec.type != ("COVER" if cover_part else "OUT_REAL"):
+                raise DemoError(f"{bid} is not an OUT_REAL or COVER block of plan {plan_id}")
             entity = str(spec.params.get("entity_id", "") or "").strip()
             if not entity.startswith("cover."):
                 raise DemoError(f"{bid} does not write a cover")
             if not self._allowed(entity):
                 raise DemoError(f"{entity}: write protection (only yaac_test entities)")
-            service = write_service(entity, spec.params, PortType.REAL)
-            kind = {"": "position", COVER_POSITION: "position", COVER_TILT: "tilt"}.get(service)
+            if cover_part:
+                kind = cover_part
+            else:
+                service = write_service(entity, spec.params, PortType.REAL)
+                kind = {"": "position", COVER_POSITION: "position", COVER_TILT: "tilt"}.get(service)
             if kind is None:
                 raise DemoError(f"{bid}: only the position or the slats of a cover can be driven")
             t = targets.setdefault(entity, DemoTarget(entity, plan_id, name))
