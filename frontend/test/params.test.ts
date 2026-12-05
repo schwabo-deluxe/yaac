@@ -30,9 +30,14 @@ describe("param fields from catalog", () => {
       ["entity_id", "entity", false],
       ["service", "text", false],
       ["fallback", "optional", false],
+      ["on_stop", "optional", false],
+      ["fallback_after_s", "number", false],
+      ["verify_s", "number", false],
       ["IN", "bool", true],
     ]);
     expect(field("OUT_BOOL", "fallback").type).toBe("BOOL");
+    expect(field("OUT_BOOL", "on_stop").type).toBe("BOOL");
+    expect(field("OUT_REAL", "on_stop").type).toBe("REAL");
     expect(field("OUT_REAL", "fallback").type).toBe("REAL");
     expect(field("PID", "reverse").kind).toBe("bool");
     const ti = field("PID", "TI");

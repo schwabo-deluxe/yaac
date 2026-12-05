@@ -298,6 +298,18 @@ YAAC creates one service device **YAAC** with the diagnostic sensor **Compute lo
 
 Changing the option keeps unique ids and entity ids (also the ones you renamed); only the device and with it the name prefix change, and devices no longer needed are removed. Entities created later get their entity id from the device name and their own name, as usual in Home Assistant. Manual controls are named in the HA language ("… manual" / "… manual value", German "… Hand" / "… Handwert"); entity ids of existing installations stay as they are.
 
+## Safe outputs
+
+An output counts a write as done only when it went out. Home Assistant skips an unavailable entity in an action call without an error, so YAAC checks first: while the target is unavailable (or does not exist yet) the newest value stays pending and goes out as soon as the entity is back (its state change) or at the next retry; a write the target refuses is repeated after 5 s, 10 s, 20 s … up to every 5 minutes. A newer value replaces the pending one, so there is never a burst. The event log shows the first failed attempt (`target unavailable: pending` or the error) and every repeat as a write with the text `retry`. `OUT_DATA` and the network blocks do not remember a refused call as sent, so a restart sends it again.
+
+Parameters of `OUT_REAL` and `OUT_BOOL`:
+
+- `on_stop`: the value written when the plan stops for good: disabled, saved as disabled, deleted, stopped by an error without a last working version, a sheet switched off (its outputs), Home Assistant shutdown and unload of the integration. Empty = the output keeps its state. A save or restart of a running plan, the hand-over to the last working version and the `yaac.reload` action write nothing. Event log: trigger `stop`, text `on_stop`. Set it for relays and heaters, leave it empty for blinds.
+- `fallback_after_s`: seconds the input must be invalid before `fallback` is written. With it the fallback also works when the input is invalid from the plan start (before: only after a first valid value) and a short dropout (e.g. 100 s) does not switch. 0 = as before.
+- `verify_s`: see Repairs.
+
+A `OUT_BOOL` on a `switch.*`, `valve.*` or `siren.*` entity with neither `fallback` nor `on_stop` gets a plan warning.
+
 ## Event log and HA logbook
 
 YAAC keeps a log of what it did: every write to an entity (old → new value and what triggered it: an entity change, a timer, the cycle, the plan start, manual mode, a force or an online change), writes blocked by the write protection, writes the target refused, manual mode and force changes, online changes, plan start/stop/error/last working version, saves and block errors. It keeps the last 2000 entries or 1 MB (entries as JSON), whichever limit is reached first, and counts the writes per plan and per entity (total and last hour). Both limits are integration options (**Event log: maximum entries**, 100–50 000, and **Event log: maximum size (MB)**, 0.1–20); a change applies at once (a smaller limit drops the oldest entries and saves the log), the plans keep running and the write counters are not affected. The log survives restarts: it is saved at most once a minute while new entries come in (no write per event, kind to SD cards) and when Home Assistant stops or YAAC is unloaded (`.storage/yaac.plans.events`).
@@ -357,6 +369,8 @@ A plan that stopped with an error shows up under Settings → System → Repairs
 A plan that reads a reference (`REF_IN_*`, e.g. the outdoor-temperature correction of the room plans) whose publishing plan (`REF_OUT_*`) is disabled, stopped or failed, or that nobody publishes, gets a warning under Repairs as well: "Living room, Kitchen read the reference sollwert_korrektur_at_sued, but the plan that publishes it (Setpoint correction from outdoor temperature) is disabled". It appears when a plan is enabled, disabled, saved, started or fails, and goes when the publisher runs again or the readers are disabled or deleted (a value reference nobody publishes counts, a text/data channel without any sender does not: such messages may be pushed by hand). The same names show up as warnings at the reading plan. The `REF_IN_REAL` parameter `default` keeps a sum valid while the publisher is away.
 
 **Plan store empty, backup available.** If the plan store of YAAC is empty at startup but a backup bundle with plans exists in `<config>/yaac_backups/`, an error issue names the newest such file and points to the action `yaac.restore_plans`. Nothing is restored automatically; the issue goes as soon as plans exist again.
+
+An output (`OUT_REAL`, `OUT_BOOL`) with `verify_s` reads the entity back that long after a write; if it does not show the value (numbers within the step of the entity, cover position and light brightness within 5 %) the value is written once more, and if it still differs a warning "YAAC output o of plan Heater: switch.heater does not follow" appears under Repairs and in the event log. It goes when the entity follows again or the plan stops.
 
 ## Health: heartbeat, watchdog, push on plan errors
 

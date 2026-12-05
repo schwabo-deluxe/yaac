@@ -9176,7 +9176,10 @@
   "params": {
    "entity_id": "",
    "service": "",
-   "fallback": null
+   "fallback": null,
+   "on_stop": null,
+   "fallback_after_s": 0.0,
+   "verify_s": 0.0
   },
   "input_defaults": {},
   "meta": {
@@ -9189,6 +9192,19 @@
    },
    "fallback": {
     "desc": "written when the value turns invalid, empty = hold"
+   },
+   "on_stop": {
+    "desc": "written when the plan stops (disabled, error, shutdown), empty = hold"
+   },
+   "fallback_after_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "fallback only after this long invalid (also from the start), 0 = at once"
+   },
+   "verify_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "check after this time that the entity shows the value, 0 = no check"
    }
   }
  },
@@ -9285,6 +9301,9 @@
    "entity_id": "",
    "service": "",
    "fallback": null,
+   "on_stop": null,
+   "fallback_after_s": 0.0,
+   "verify_s": 0.0,
    "deadband": 0.0,
    "min_interval_s": 0.0,
    "cover": "position"
@@ -9300,6 +9319,19 @@
    },
    "fallback": {
     "desc": "written when the value turns invalid, empty = hold"
+   },
+   "on_stop": {
+    "desc": "written when the plan stops (disabled, error, shutdown), empty = hold"
+   },
+   "fallback_after_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "fallback only after this long invalid (also from the start), 0 = at once"
+   },
+   "verify_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "check after this time that the entity shows the value, 0 = no check"
    },
    "deadband": {
     "min": 0,
