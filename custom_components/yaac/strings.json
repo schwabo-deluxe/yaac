@@ -23,7 +23,7 @@
           "hand_max_h": "Manual values end after (hours)",
           "allow_code": "Allow Python code blocks",
           "allow_imports": "Allow imports in Python blocks (advanced)",
-          "remote_status": "Remote status (maintenance)",
+          "remote_status": "Remote status report",
           "notify_plan_problems": "Push notification when a plan fails",
           "notify_services": "Notification services"
         },
@@ -38,7 +38,7 @@
           "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page.",
           "notify_plan_problems": "Sends a notification when a plan stops with an error or falls back to its last working version (once per change, not repeated while it stays so). Off by default.",
           "notify_services": "Notify services the notification goes to, for example mobile_app_my_phone (a name without the notify. prefix). Several are allowed; with none chosen nothing is sent.",
-          "remote_status": "Sends a health report to your maintenance provider: a heartbeat every interval and an extra report at once on a new error. Only health data (versions, plan states and errors, repair issues, unavailable entities used by plans, event counts, backup age, uptime), no entity states or values and no presence data. The settings follow on the next page."
+          "remote_status": "Sends a health report to a server of your choice: a heartbeat every interval and an extra report at once on a new error. Only health data (versions, plan states and errors, repair issues, unavailable entities used by plans, event counts, backup age, uptime), no entity states or values and no presence data. The settings follow on the next page."
         }
       },
       "imports": {
@@ -53,10 +53,10 @@
       },
       "remote": {
         "title": "Remote status",
-        "description": "Where the health report goes. URL, customer ID, token and signing secret come from your maintenance provider. Only HTTPS is accepted.",
+        "description": "Where the health report goes. URL, installation ID, token and signing secret are set on your receiving server. Only HTTPS is accepted.",
         "data": {
-          "remote_url": "Collector URL",
-          "remote_customer": "Customer ID",
+          "remote_url": "Report URL",
+          "remote_customer": "Installation ID",
           "remote_token": "Token",
           "remote_secret": "Signing secret",
           "remote_interval": "Heartbeat interval",
@@ -64,7 +64,7 @@
         },
         "data_description": {
           "remote_url": "HTTPS address the reports are posted to (http:// is rejected).",
-          "remote_customer": "Identifies this installation at the collector; sent in every report.",
+          "remote_customer": "Identifies this installation at the receiving server; sent in every report.",
           "remote_token": "Sent as a bearer token in the Authorization header.",
           "remote_secret": "Signs every report (HMAC-SHA256); at least 16 characters. It is never sent.",
           "remote_interval": "Minutes between two heartbeats (5 to 1440).",

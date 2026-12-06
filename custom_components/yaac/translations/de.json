@@ -23,7 +23,7 @@
           "hand_max_h": "Handwerte enden nach (Stunden)",
           "allow_code": "Python-Code-Bausteine erlauben",
           "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)",
-          "remote_status": "Fernstatus (Wartung)",
+          "remote_status": "Fernstatus-Bericht",
           "notify_plan_problems": "Push-Benachrichtigung bei Planfehlern",
           "notify_services": "Benachrichtigungsdienste"
         },
@@ -38,7 +38,7 @@
           "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite.",
           "notify_plan_problems": "Sendet eine Benachrichtigung, wenn ein Plan mit einem Fehler stoppt oder auf seine letzte funktionierende Version zurückfällt (einmal pro Änderung, nicht wiederholt, solange es so bleibt). Standardmäßig aus.",
           "notify_services": "Benachrichtigungsdienste (notify), an die die Meldung geht, zum Beispiel mobile_app_mein_handy (Name ohne Präfix notify.). Mehrere sind möglich; ohne Auswahl wird nichts gesendet.",
-          "remote_status": "Sendet einen Zustandsbericht an deinen Wartungsdienstleister: einen Heartbeat in jedem Intervall und sofort einen zusätzlichen Bericht bei einem neuen Fehler. Nur Zustandsdaten (Versionen, Planstatus und Fehler, Reparaturmeldungen, nicht verfügbare Entitäten der Pläne, Ereigniszahlen, Backup-Alter, Laufzeit), keine Zustände oder Werte von Entitäten und keine Anwesenheitsdaten. Die Einstellungen folgen auf der nächsten Seite."
+          "remote_status": "Sendet einen Zustandsbericht an einen Server deiner Wahl: einen Heartbeat in jedem Intervall und sofort einen zusätzlichen Bericht bei einem neuen Fehler. Nur Zustandsdaten (Versionen, Planstatus und Fehler, Reparaturmeldungen, nicht verfügbare Entitäten der Pläne, Ereigniszahlen, Backup-Alter, Laufzeit), keine Zustände oder Werte von Entitäten und keine Anwesenheitsdaten. Die Einstellungen folgen auf der nächsten Seite."
         }
       },
       "imports": {
@@ -53,10 +53,10 @@
       },
       "remote": {
         "title": "Fernstatus",
-        "description": "Wohin der Zustandsbericht geht. URL, Kunden-ID, Token und Signaturschlüssel bekommst du von deinem Wartungsdienstleister. Nur HTTPS ist erlaubt.",
+        "description": "Wohin der Zustandsbericht geht. URL, Installations-ID, Token und Signaturschlüssel legst du auf deinem Empfangsserver fest. Nur HTTPS ist erlaubt.",
         "data": {
-          "remote_url": "Collector-URL",
-          "remote_customer": "Kunden-ID",
+          "remote_url": "Bericht-URL",
+          "remote_customer": "Installations-ID",
           "remote_token": "Token",
           "remote_secret": "Signaturschlüssel",
           "remote_interval": "Heartbeat-Intervall",
@@ -64,7 +64,7 @@
         },
         "data_description": {
           "remote_url": "HTTPS-Adresse, an die die Berichte gesendet werden (http:// wird abgelehnt).",
-          "remote_customer": "Kennzeichnet diese Installation beim Collector; wird in jedem Bericht mitgesendet.",
+          "remote_customer": "Kennzeichnet diese Installation beim Empfangsserver; wird in jedem Bericht mitgesendet.",
           "remote_token": "Wird als Bearer-Token im Authorization-Header gesendet.",
           "remote_secret": "Signiert jeden Bericht (HMAC-SHA256); mindestens 16 Zeichen. Er wird nie gesendet.",
           "remote_interval": "Minuten zwischen zwei Heartbeats (5 bis 1440).",
