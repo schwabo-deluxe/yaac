@@ -5255,6 +5255,91 @@
   }
  },
  {
+  "type": "DIST_MODE",
+  "category": "control",
+  "symbol": "DST",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Stages of the distance of the nearest resident (``DIST`` in km, e.g. the minimum of the",
+  "title": "Distance mode",
+  "desc": "Derives a house mode from the distance of the nearest resident: each stage (e.g. vacation beyond 100 km, away far beyond 10 km) switches on after the distance stayed beyond its limit for the on time and off after it stayed closer for the off time. Wire MODE to AUTO_MODE of HOUSE_MODE.",
+  "port_desc": {
+   "DIST": "Distance of the nearest resident to the home zone in km (e.g. the minimum of the proximity sensors); invalid holds all stages",
+   "MODE": "Mode id of the first active stage in list order, empty = none; wire it to AUTO_MODE of HOUSE_MODE",
+   "S1": "Stage 1 is active",
+   "S2": "Stage 2 is active",
+   "S3": "Stage 3 is active",
+   "S4": "Stage 4 is active",
+   "WHY": "Reason in words (language per lang), also running timers",
+   "STATUS": "idle (no stage), active (a stage is on), pending (a timer runs) or hold (distance invalid)",
+   "stages": "Up to 4 stages as a list of mode, far_km, on_min (or on_h), near_km (default far_km) and off_min (or off_h); the first active one wins",
+   "lang": "Language of WHY"
+  },
+  "i18n": {
+   "de": {
+    "title": "Entfernungsmodus",
+    "desc": "Leitet einen Hausmodus aus der Entfernung des nächsten Bewohners ab: jede Stufe (z. B. Urlaub über 100 km, Abwesend weit über 10 km) schaltet ein, wenn die Entfernung die Einschaltzeit lang über ihrer Grenze blieb, und aus, wenn sie die Ausschaltzeit lang darunter blieb. MODE an AUTO_MODE von HOUSE_MODE verdrahten.",
+    "port_desc": {
+     "DIST": "Entfernung des nächsten Bewohners zur Home-Zone in km (z. B. das Minimum der Proximity-Sensoren); ungültig hält alle Stufen",
+     "MODE": "Modus-id der ersten aktiven Stufe in Listenreihenfolge, leer = keine; an AUTO_MODE von HOUSE_MODE verdrahten",
+     "S1": "Stufe 1 ist aktiv",
+     "S2": "Stufe 2 ist aktiv",
+     "S3": "Stufe 3 ist aktiv",
+     "S4": "Stufe 4 ist aktiv",
+     "WHY": "Begründung in Worten (Sprache nach lang), auch laufende Timer",
+     "STATUS": "idle (keine Stufe), active (eine Stufe ist an), pending (ein Timer läuft) oder hold (Entfernung ungültig)",
+     "stages": "Bis zu 4 Stufen als Liste aus mode, far_km, on_min (oder on_h), near_km (Standard far_km) und off_min (oder off_h); die erste aktive gewinnt",
+     "lang": "Sprache von WHY"
+    }
+   }
+  },
+  "inputs": {
+   "DIST": "REAL"
+  },
+  "outputs": {
+   "MODE": "TEXT",
+   "S1": "BOOL",
+   "S2": "BOOL",
+   "S3": "BOOL",
+   "S4": "BOOL",
+   "WHY": "TEXT",
+   "STATUS": "TEXT"
+  },
+  "params": {
+   "stages": [
+    {
+     "mode": "vacation",
+     "far_km": 100,
+     "on_min": 720,
+     "near_km": 100,
+     "off_min": 60
+    },
+    {
+     "mode": "away_far",
+     "far_km": 10,
+     "on_min": 30,
+     "near_km": 10,
+     "off_min": 5
+    }
+   ],
+   "lang": "en"
+  },
+  "input_defaults": {},
+  "meta": {
+   "stages": {
+    "kind": "json",
+    "desc": "stages: [{mode, far_km, on_min, near_km, off_min}], first active wins"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY"
+   }
+  }
+ },
+ {
   "type": "DIV",
   "category": "math",
   "symbol": "÷",
@@ -7079,7 +7164,7 @@
   "retain": true,
   "doc": "The mode of the house (present / away / sleep / vacation / guests / own modes) from manual",
   "title": "House mode",
-  "desc": "Decides what is going on in the house: at home, away, sleeping, vacation, guests or an own mode. Priority: manual choice, then calendar and periods, then presence and sleep. A vacation ends only when the residents return, never by short presence at home.",
+  "desc": "Decides what is going on in the house: at home, away, sleeping, vacation, guests or an own mode. Priority: manual choice, then calendar and periods, then the distance mode (DIST_MODE), then presence and sleep. A vacation ends only when the residents return, never by short presence at home.",
   "port_desc": {
    "SET": "A new text (mode id or label) chooses that mode manually; empty = no choice (e.g. an input_select)",
    "GO_AWAY": "Rising edge: leaving the house, chooses the away mode manually",
@@ -7087,6 +7172,7 @@
    "AUTO": "Rising edge: ends the manual mode, the automatic decides again",
    "HOME": "true = somebody is home (e.g. the OR of the persons); unwired = presence is not used",
    "DIST": "Distance of the residents to the home zone in km (the nearest one); ends a vacation when they return",
+   "AUTO_MODE": "Mode id from DIST_MODE: a non-empty id replaces the presence automatic (not manual, calendar or period); empty = the normal automatic",
    "ASLEEP": "true = sleeping time (bed sensor, entity); adds to sleep_program, only counts while somebody is home",
    "CAL": "Title of the running calendar entry (empty = none); a mode id or label in it chooses that mode",
    "CAL_END": "End of the calendar entry (timestamp), optional",
@@ -7100,7 +7186,7 @@
    "VACATION": "The class is vacation",
    "GUESTS": "The current mode is a guests mode",
    "MANUAL": "A manual mode is active",
-   "SOURCE": "Where the mode comes from: manual, calendar, period, presence, sleep or default",
+   "SOURCE": "Where the mode comes from: manual, calendar, period, dist, presence, sleep or default",
    "UNTIL": "End of the current choice (timestamp), 0 = open",
    "WHY": "Reason in words (language per lang)",
    "HOUSE": "The house state bundle (mode, class, flags, source, since, until, hvac, seq) that goes to the linked blocks",
@@ -7124,7 +7210,7 @@
   "i18n": {
    "de": {
     "title": "Hausmodus",
-    "desc": "Entscheidet, was im Haus los ist: zu Hause, abwesend, schlafen, Urlaub, Gäste oder ein eigener Modus. Vorrang: manuelle Wahl, dann Kalender und Zeiträume, dann Anwesenheit und Schlafen. Ein Urlaub endet nur durch die Rückkehr der Bewohner, nie durch kurze Anwesenheit.",
+    "desc": "Entscheidet, was im Haus los ist: zu Hause, abwesend, schlafen, Urlaub, Gäste oder ein eigener Modus. Vorrang: manuelle Wahl, dann Kalender und Zeiträume, dann der Entfernungsmodus (DIST_MODE), dann Anwesenheit und Schlafen. Ein Urlaub endet nur durch die Rückkehr der Bewohner, nie durch kurze Anwesenheit.",
     "port_desc": {
      "SET": "Ein neuer Text (Modus-id oder Bezeichnung) wählt diesen Modus manuell; leer = keine Wahl (z. B. ein input_select)",
      "GO_AWAY": "Steigende Flanke: Haus verlassen, wählt den Modus Abwesend manuell",
@@ -7132,6 +7218,7 @@
      "AUTO": "Steigende Flanke: beendet den manuellen Modus, die Automatik entscheidet wieder",
      "HOME": "true = jemand ist zu Hause (z. B. ODER der Personen); unverdrahtet = Anwesenheit wird nicht genutzt",
      "DIST": "Entfernung der Bewohner zur Home-Zone in km (der nächste); beendet einen Urlaub bei Rückkehr",
+     "AUTO_MODE": "Modus-id von DIST_MODE: eine nicht leere id ersetzt die Anwesenheits-Automatik (nicht manuell, Kalender oder Zeitraum); leer = normale Automatik",
      "ASLEEP": "true = Schlafenszeit (Bettsensor, Entität); ergänzt sleep_program, zählt nur, solange jemand zu Hause ist",
      "CAL": "Titel des laufenden Kalendereintrags (leer = keiner); eine Modus-id oder Bezeichnung darin wählt diesen Modus",
      "CAL_END": "Ende des Kalendereintrags (Zeitstempel), optional",
@@ -7145,7 +7232,7 @@
      "VACATION": "Die Klasse ist vacation",
      "GUESTS": "Der aktuelle Modus ist ein Gästemodus",
      "MANUAL": "Ein manueller Modus ist aktiv",
-     "SOURCE": "Woher der Modus kommt: manual, calendar, period, presence, sleep oder default",
+     "SOURCE": "Woher der Modus kommt: manual, calendar, period, dist, presence, sleep oder default",
      "UNTIL": "Ende der aktuellen Wahl (Zeitstempel), 0 = offen",
      "WHY": "Grund in Worten (Sprache nach lang)",
      "HOUSE": "Das Bundle des Hauszustands (mode, class, flags, source, since, until, hvac, seq) für die verknüpften Bausteine",
@@ -7175,6 +7262,7 @@
    "AUTO": "BOOL",
    "HOME": "BOOL",
    "DIST": "REAL",
+   "AUTO_MODE": "TEXT",
    "ASLEEP": "BOOL",
    "CAL": "TEXT",
    "CAL_END": "REAL",
@@ -7205,6 +7293,10 @@
     },
     {
      "id": "away",
+     "class": "away"
+    },
+    {
+     "id": "away_far",
      "class": "away"
     },
     {
