@@ -26,6 +26,8 @@ Detailed editor usage.
 | Save | `Ctrl+S` |
 | Old versions of a plan | right-click the plan → "Versions…" (or the clock button): *Show* (read-only, `Esc` closes) or *Restore* |
 | Restore a deleted plan | navigator → "Deleted plans" → click it (it comes back disabled) |
+| Online mode | **Online** button (live values); a second click on it goes back to edit mode |
+| Backtest / Simulation | click the YAAC logo (top left) → **Backtest** or **Simulation** (on small screens in the ⋯ menu); *Edit* returns to edit mode |
 | Force / manual (online) | click an output |
 | Move blocks (online) | drag them (positions only); save as usual, the plan keeps running |
 | Manual (editor) | properties → manual mode |

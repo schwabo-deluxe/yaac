@@ -4,7 +4,7 @@ Integration option, not a plan: it works while plans are broken. A heartbeat eve
 an extra report at once on a new error (rate-limited, ``engine/status.py``). Sent with HA's
 aiohttp session as a signed HTTPS POST; a failure is retried with backoff and then shown on
 the diagnostic sensor "Remote status", never raised into Home Assistant and never blocking
-the plans. What is sent: ``docs/remote-status.md`` (no entity states or values, no presence).
+the plans. What is sent: (no entity states or values, no presence).
 """
 
 from __future__ import annotations

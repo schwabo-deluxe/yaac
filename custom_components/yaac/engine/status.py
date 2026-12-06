@@ -2,7 +2,7 @@
 
 The HA layer (``remote_status.py``) collects plain inputs, ``build_report`` turns them into
 the report dict (schema ``SCHEMA``, lists sorted, texts cut), ``encode`` gives the body that
-is signed and sent. Field by field description: ``docs/remote-status.md``. The report holds
+is signed and sent. The report holds
 health data only: no entity states or values, no presence data.
 
 ``ReportScheduler`` decides when to send: a heartbeat every interval and an extra report at

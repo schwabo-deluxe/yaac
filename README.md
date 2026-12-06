@@ -23,7 +23,7 @@ Graphical function block diagram editor for Home Assistant. Wire blocks such as 
 
 **Manual:** copy `custom_components/yaac` to `<config>/custom_components/yaac`, restart Home Assistant and add the integration.
 
-Requires Home Assistant 2024.12 or newer. YAAC appears in the sidebar for administrators. On installations you look after for others, install a tested release and skip untested updates ([pinning](docs/update-flow.md#pin-the-yaac-version)). To remove YAAC see [Removal](docs/operations.md#removal).
+Requires Home Assistant 2024.12 or newer. YAAC appears in the sidebar for administrators. To remove YAAC see [Removal](docs/operations.md#removal).
 
 ## Quick start
 
@@ -32,7 +32,7 @@ Requires Home Assistant 2024.12 or newer. YAAC appears in the sidebar for admini
 3. Set entities and constants in the properties (double click), then **Save**.
 4. Switch to **Online** to see live values, and start the plan with **Start**.
 
-Test before you write: run a plan over the recorder history (**Backtest**) or in a sandbox (**Simulation**, beta) without touching any entity. Importable examples are in [`examples/`](examples/) (plan list → import JSON). To have an LLM write a plan for you, give it [docs/llm-plan-authoring.md](docs/llm-plan-authoring.md).
+Test before you write: run a plan over the recorder history (**Backtest**) or in a sandbox (**Simulation**, beta) without touching any entity; both are in the menu that opens when you click the YAAC logo. Importable examples are in [`examples/`](examples/) (plan list → import JSON). To have an LLM write a plan for you, give it [docs/llm-plan-authoring.md](docs/llm-plan-authoring.md).
 
 ## What it does
 
@@ -63,7 +63,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 **Safety and diagnostics**
 - Plans are checked on save; a plan that fails keeps its last working version running.
 - Safe outputs: fallback and stop values, safety values, unavailable targets handled. Data checks on inputs (`VALID`, stale detection, hold on unavailable).
-- Write protection for testing, event log with logbook, repairs for dead sensors and failed writes, heartbeat and watchdog, push on plan errors, diagnostics download. Optional remote status for maintenance providers ([docs/remote-status.md](docs/remote-status.md)).
+- Write protection for testing, event log with logbook, repairs for dead sensors and failed writes, heartbeat and watchdog, push on plan errors, diagnostics download.
 
 **Home Assistant integration**
 - Any block output as `sensor`, `binary_sensor`, `switch`, `number` or `select` entity; devices per plan or one YAAC device.
@@ -81,7 +81,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 | Templates, blind automation, example plans | [docs/templates.md](docs/templates.md) |
 | Energy blocks and planners | [docs/energy.md](docs/energy.md), [docs/energy-planner.md](docs/energy-planner.md) |
 | Safe outputs, entities, Python blocks, diagnostics, repairs, troubleshooting | [docs/operations.md](docs/operations.md) |
-| Remote status and update flow | [docs/remote-status.md](docs/remote-status.md), [docs/update-flow.md](docs/update-flow.md) |
+| Updates, plan backup, rollback, pinning a version | [docs/update-flow.md](docs/update-flow.md) |
 | Extending YAAC from other integrations | [docs/extensions.md](docs/extensions.md) |
 | Writing plans with an LLM | [docs/llm-plan-authoring.md](docs/llm-plan-authoring.md) |
 | Development, tests, status | [docs/development.md](docs/development.md), [CONTRIBUTING.md](CONTRIBUTING.md) |

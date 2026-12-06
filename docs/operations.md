@@ -1,6 +1,6 @@
 # Operations: safety, diagnostics and reference
 
-Removal, write protection, entity names, safe outputs, event log, Python blocks, diagnostics, remote status, repairs, health, actions and troubleshooting.
+Removal, write protection, entity names, safe outputs, event log, Python blocks, diagnostics, plan backup, repairs, health, actions and troubleshooting.
 
 [Back to the README](../README.md)
 
@@ -86,11 +86,9 @@ info = f"mean {mean:.1f} °C"
 
 **Settings → Devices & services → YAAC → ⋮ → Download diagnostics** creates a file for bug reports: YAAC version, options, per plan its status, error, revision, block count per type, write counters and last working revision, the block types and where they are used, the compute load, open repair issues, the write counters, the last 200 event log entries and the number and size of the stored plan versions. The plans themselves (blocks, wires, entity ids, comments) and their stored versions are only included when the integration option **Include full plans in diagnostics** is on (off by default; changing it does not restart the plans). The remote status token and signing secret are redacted; the home coordinates are not included.
 
-## Remote status (maintenance)
+## Plan backup
 
-For installations looked after by a maintenance provider: the integration option **Remote status** (off by default) posts a health report over HTTPS to the provider's collector, a heartbeat every interval (default 15 min) and an extra report at once when a plan or block runs into an error or a repair issue opens (at most one extra report per 5 min). The settings on the next options page: collector URL (https only), customer ID, token (bearer header) and signing secret (HMAC-SHA256 signature of every report). The report contains versions, pending updates, plan states and errors, open repair issues, the IDs of unavailable entities used by plans, event counts, the age of the newest backup and the uptime; **no entity states or values and no presence data**. It works while plans are broken, never blocks them, and the diagnostic sensor **Remote status** shows the result of the last attempt (`last_ok`, `last_error`). Field-by-field description and the signature scheme: [docs/remote-status.md](remote-status.md).
-
-**Update check and plan backup.** On the remote status options page, **Update check and plan backup** (off by default) adds the installed and latest version of every pending update to the report and backs up the plans automatically as soon as a new update is pending (once per new version, after 30 s). The actions **YAAC: Back up plans** (`yaac.backup_plans`) and **YAAC: Restore plans** (`yaac.restore_plans`, file name from `<config>/yaac_backups/`; the current state is backed up first, YAAC reloads) are always available; a backup holds plans, block types, snippets, last working versions and the revision history, the newest 20 are kept. The report also carries `tailscale_connected` (Tailscale add-on started, from the Supervisor; null without it). `scripts/plan_backup.py` restores on the files with HA stopped, for a rollback to an older YAAC. Details: [docs/update-flow.md](update-flow.md).
+The actions **YAAC: Back up plans** (`yaac.backup_plans`) and **YAAC: Restore plans** (`yaac.restore_plans`, file name from `<config>/yaac_backups/`; the current state is backed up first, YAAC reloads) are always available; a backup holds plans, block types, snippets, last working versions and the revision history, the newest 20 are kept. `scripts/plan_backup.py` restores on the files with HA stopped, for a rollback to an older YAAC. Details: [docs/update-flow.md](update-flow.md).
 
 ## Repairs
 

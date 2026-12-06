@@ -434,7 +434,7 @@ The plan is advice; `SG_READY` has the last word and overrides it:
   never locks; the control box dims normal operation itself. `THERMAL_PLAN` plans no boost / force
   for `limit_h` (`Problem.limit_n`) and caps the ledger's `cap_w` at `LIMIT_W` there; the cap
   only refuses boost / force (`_money(..., capped)`), normal and lock are never pushed by it.
-* **Defaults:** `use_lock` off (customer default: normal ↔ boost only, states 2 ↔ 3),
+* **Defaults:** `use_lock` off (default: normal ↔ boost only, states 2 ↔ 3),
   `use_force` off (Viessmann drives the flow to its maximum, default 74 °C, in state 4);
   `floor_heating` never sets state 4; `THERMAL_PLAN` plans no state 4 with `floor_heating` or when
   `force_flow_max_c` is above 45 °C and the heating curve is a floor one (`flow_at_m12` ≤ 35 °C).
