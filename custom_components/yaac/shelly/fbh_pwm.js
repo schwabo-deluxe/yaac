@@ -1,17 +1,12 @@
 // YAAC floor heating (FBH) PWM with local fallback - Shelly script (Gen2 Pro, Gen3, Gen4).
 // Docs: shelly/README.md in the YAAC repository (https://github.com/schwabo-deluxe/yaac).
 //
-// Home Assistant / YAAC writes a duty 0-100 % per channel and a heartbeat into virtual
-// number components; this script runs the PWM on the device. Every ON is sent with
-// toggle_after, so a stopped script or a dead device never leaves a valve open for long.
-// Heartbeat stale -> fallback: follow a wired room thermostat input, else a duty learned
-// from the duties received in normal mode (average of hourly means, kept in KVS).
-// With a BLU H&T (BTHome v2 over BLE, unencrypted) assigned to a channel, a fresh room
-// temperature plus the last setpoint (virtual number, written by YAAC) come first: a local PI
-// controller sets the duty ("fallback_blu"). Order: BLU PI, thermostat input, learned duty.
+// YAAC writes a duty 0-100 % per channel and a heartbeat into virtual numbers; this script
+// runs the PWM. Every ON carries toggle_after (a dead script never leaves a valve open).
+// Heartbeat stale -> fallback: BLU H&T local PI, else thermostat input, else learned duty.
 //
-// Language subset for mJS: let/var, function declarations defined before use (no
-// hoisting), no arrow functions, no const, no template strings, no classes, no forEach.
+// mJS subset: let/var, functions defined before use, no arrow functions, const, template
+// strings, classes, forEach.
 
 // Events for Home Assistant (event entity of the Shelly integration). Kept at the top:
 // Home Assistant only scans the first 5 KB of a script for emitEvent names.
@@ -30,31 +25,25 @@ function emitCount(ch, w, was) {
 function emitOverload(ch, w, was) {
   Shelly.emitEvent("fbh_actuator_overload", { channel: ch.name, switch: ch.sw, apower: w, learned: was });
 }
+function emitBleOff() {
+  Shelly.emitEvent("fbh_ble_off", { reason: "Bluetooth disabled, BLU H&T not heard" });
+}
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.3.0";
-// KVS key of the learned fallback duties: {"<sw>": [average %, hours]}, written once per
-// hour of normal mode. Must not match CFG.kvs_match.
+let FBH_VERSION = "1.3.1";
+// KVS keys (must not match CFG.kvs_match): learned duties {"<sw>": [avg %, hours]},
 let LEARN_KEY = "yaac_fbh_learn";
-// KVS key of the learned steady power per channel: {"<sw>": [watts, samples, state, previous]},
-// state ok | fault | overload | changed. Must not match CFG.kvs_match.
+// steady power {"<sw>": [W, samples, state, previous]}, setpoints {"<sw>": degC}.
 let POWER_KEY = "yaac_fbh_power";
-// KVS key of the last setpoint per channel: {"<sw>": degC}, written on change >= 0.1 K at
-// most every sp_save_s. Must not match CFG.kvs_match.
 let SP_KEY = "yaac_fbh_sp";
-// BTHome v2 object id -> data length in bytes (objects a BLU H&T sends, plus a few common
-// ones so they can be skipped); parsing stops at an unknown id.
+// BTHome v2 object id -> data length (bytes); parsing stops at an unknown id.
 let BTH_LEN = { "0": 1, "1": 1, "5": 3, "33": 1, "45": 1, "46": 1, "58": 1, "63": 2, "69": 2 };
 
 // ---------------------------------------------------------------- configuration --
-// YAAC's provisioning replaces this block (from "let CFG = {" to the first line "};")
-// with the role of the device; keys it does not set keep these defaults.
+// Provisioning replaces this block (from "let CFG = {" to the first line "};").
 let CFG = {
-  // One entry per heating circuit (room). sw: Switch id. duty: virtual number id
-  // (e.g. 200) or "kvs:<key>". input: Input id the channel follows in fallback
-  // (room thermostat contact), or null = learned fallback duty. name: for events/logs.
-  // sp: virtual number id of the setpoint (degC, 0 = unknown). blu: MAC of a BLU H&T
-  // (lower case, colons) or null.
+  // Per room: sw Switch id, duty number id or "kvs:<key>", input thermostat Input id or
+  // null, sp setpoint number id (degC, 0 = unknown), blu BLU H&T MAC (lower case) or null.
   channels: [
     { sw: 0, duty: 200, input: 0, name: "Room 1", sp: 206, blu: null },
     { sw: 1, duty: 201, input: 1, name: "Room 2", sp: 207, blu: null },
@@ -66,14 +55,13 @@ let CFG = {
   cycle_s: 1200, // PWM period
   min_on_s: 180, // shortest ON pulse
   min_off_s: 180, // shortest OFF pause
-  quantize: true, // energy a cycle cannot deliver (pulse < min_on_s, pause < min_off_s) is
-  // carried to the next cycles, as the YAAC PWM block does; false = old: raise to min_on_s
+  quantize: true, // carry energy a cycle cannot deliver to the next cycles (YAAC PWM block)
   duty_off_pct: 5, // quantize false: duty below this = OFF (no switching)
   duty_full_pct: 95, // quantize false: duty above this = ON (no switching)
   hb_timeout_s: 600, // heartbeat older than this -> fallback
   boot_grace_s: 300, // after start: stored duties until the first heartbeat, then fallback
   fallback_duty_pct: 35, // fallback duty of channels without input until enough is learned
-  blu_timeout_s: 1800, // BLU temperature older than this is not used
+  blu_timeout_s: 3600, // BLU temperature older than this is not used
   blu_kp: 30, // local PI: gain in % duty per K
   blu_ti_s: 7200, // local PI: integral time
   sp_save_s: 900, // setpoint written to KVS at most this often
@@ -122,6 +110,8 @@ let S = {
   blu: {}, // mac -> { t: degC, at: uptime of the last advert }
   enc: {}, // macs reported as encrypted
   bleAt: 0, // uptime of the last scanner check
+  bleOff: false, // Bluetooth disabled (event sent once)
+  pid: {}, // mac -> last BTHome packet id
   spOk: false, // stored setpoints loaded
   hasBlu: false, // a channel has a BLU sensor
   spAt: -1000000 // uptime of the last setpoint save
@@ -247,8 +237,6 @@ function updateMode(t) {
   }
 }
 
-// Reported mode once the channels have decided this tick: fallback_blu while at least one
-// channel is controlled by its BLU sensor.
 function finishMode() {
   if (S.fb && S.anyBlu) setMode("fallback_blu", S.why + ", local BLU control");
   else setMode(S.base, S.why);
@@ -269,10 +257,8 @@ function shape(on, c) {
   return on;
 }
 
-// Quantized duty (CFG.quantize): per cycle the wanted energy is d x cycle plus the energy
-// carried over from the cycles before (ch.def = wanted - delivered, seconds). Algorithm of the
-// YAAC PWM block: the duty is sampled at the start of a cycle, during the ON phase it is
-// followed (a started pulse lasts min_on_s), during the OFF phase it waits.
+// Quantized duty: wanted energy + carry (ch.def, s); sampled at cycle start, followed in the
+// ON phase, waits in the OFF phase.
 function wantQuant(ch, d, t) {
   let c = CFG.cycle_s;
   let x = t - S.t0 - ch.off;
@@ -338,9 +324,8 @@ function fallbackDuty(ch) {
 }
 
 // ------------------------------------------------------------------ BLU sensor --
-// BTHome v2 service data (UUID fcd2): byte 0 device info (bit 0 = encrypted, bits 5-7 =
-// version 2), then objects: id byte + little-endian data. Returns { t, h } (missing = absent),
-// "enc" for an encrypted packet, null when not usable.
+// BTHome v2 service data (fcd2): info byte, then id + little-endian data objects.
+// Returns { t, h, p }, "enc" (encrypted) or null.
 function parseBth(s) {
   if (typeof s !== "string" || s.length < 2) return null;
   let info = s.at(0);
@@ -353,7 +338,8 @@ function parseBth(s) {
     i++;
     let len = BTH_LEN[id];
     if (len === undefined || i + len > s.length) break; // unknown object: stop
-    if (id === 69) {
+    if (id === 0) r.p = s.at(i);
+    else if (id === 69) {
       let v = s.at(i) | (s.at(i + 1) << 8);
       if (v >= 32768) v -= 65536;
       r.t = v / 10;
@@ -378,6 +364,10 @@ function onBle(ev, res) {
     return;
   }
   if (r === null || typeof r.t !== "number") return;
+  if (r.p !== undefined) {
+    if (S.pid[mac] === r.p) return; // repeated advert of the same packet
+    S.pid[mac] = r.p;
+  }
   S.blu[mac] = { t: r.t, at: now() };
   log("blu " + mac + " " + r.t);
 }
@@ -387,12 +377,20 @@ function onBleStart(ev, res) {}
 function startBle(t) {
   S.bleAt = t;
   if (typeof BLE === "undefined" || !BLE.Scanner) return;
+  let bc = Shelly.getComponentConfig("ble");
+  if (bc && bc.enable === false) {
+    if (!S.bleOff) {
+      S.bleOff = true;
+      print("FBH Bluetooth is disabled, BLU H&T cannot be heard");
+      emitBleOff();
+    }
+    return;
+  }
+  S.bleOff = false;
   if (!BLE.Scanner.isRunning()) BLE.Scanner.Start({ duration_ms: BLE.Scanner.INFINITE_SCAN, active: false }, onBleStart);
 }
 
-// Local PI of a channel from the BLU temperature and the last setpoint; -1 = not usable (no
-// BLU, stale, no setpoint). Kp in %/K, integral part with anti-windup (frozen while the
-// output is saturated in the direction of the error, clamped to 0-100 %).
+// Local PI duty from BLU temperature and setpoint, -1 = not usable. Anti-windup.
 function bluDuty(ch, t) {
   if (typeof ch.blu !== "string" || ch.sp === null) return -1;
   let b = S.blu[ch.blu];
@@ -422,7 +420,7 @@ function bluDuty(ch, t) {
   return u;
 }
 
-// Setpoint of every channel (virtual number, 0 = unknown); saved to KVS on change.
+// Setpoints (number, 0 = unknown); saved to KVS on change.
 function readSetpoints(t) {
   if (!S.hasBlu) return;
   for (let i = 0; i < S.chans.length; i++) {
@@ -431,7 +429,16 @@ function readSetpoints(t) {
     let r = readSrc(ch.spId);
     if (r === null) continue;
     let v = toNum(r.v);
-    if (v >= 5 && v <= 40) {
+    if (v === 0) {
+      // 0 after a live value = unknown: drop the setpoint, also the stored one (a 0 at
+      // start keeps the stored setpoint)
+      if (ch.spLive) {
+        ch.spLive = false;
+        ch.sp = null;
+        ch.spDirty = true;
+      }
+    } else if (v >= 5 && v <= 40) {
+      ch.spLive = true;
       ch.sp = v;
       if (ch.spSaved === null || Math.abs(v - ch.spSaved) >= 0.1) ch.spDirty = true;
     }
@@ -502,10 +509,7 @@ function want(ch, t) {
   return wantDuty(ch, d, t);
 }
 
-// Power check. Until a steady power is learned a channel is faulty below power_min_w. Once
-// learned (EMA of apower after power_learn_s ON): fault below 10 % of it, count changed when
-// the steady power is off by more than power_tol_pct (the new level becomes the reference),
-// overload above power_over_x times it.
+// Power check: fault / count changed / overload against the learned steady power.
 function setPstate(ch, st) {
   if (ch.pst !== st) {
     ch.pst = st;
@@ -844,6 +848,7 @@ function init() {
       sp: null, // last known setpoint (degC)
       spSaved: null, // setpoint stored in KVS
       spDirty: false,
+      spLive: false, // sp comes from the live number
       pi: false, // local PI active
       ii: 0, // PI integral part (%)
       pit: 0 // uptime of the last PI step

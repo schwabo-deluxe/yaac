@@ -57,7 +57,7 @@ SETTINGS: dict[str, tuple[float, float]] = {
     "watchdog_min": (0, 60),
     "blu_kp": (1, 200),
     "blu_ti_s": (300, 86400),
-    "blu_timeout_s": (300, 86400),
+    "blu_timeout_s": (300, 86400),  # default 3600: a BLU H&T may advertise only every ~30 min
 }
 
 _MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
@@ -441,6 +441,18 @@ async def _read_meta(call: Call, key: str = META_KEY) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
+async def _ble_enabled(call: Call) -> bool | None:
+    """Bluetooth switch of the device; ``None`` when it has none / cannot tell."""
+    try:
+        conf = await call("BLE.GetConfig", None) or {}
+    except ShellyAuthError:
+        raise
+    except ShellyError:
+        return None
+    value = conf.get("enable")
+    return value if isinstance(value, bool) else None
+
+
 async def provision(
     call: Call, template: str, role: Mapping[str, Any], *, force: bool = False
 ) -> dict[str, Any]:
@@ -497,6 +509,12 @@ async def provision(
             if sc.get("in_mode") != "detached":
                 await call("Switch.SetConfig", {"id": i, "config": {"in_mode": "detached"}})
                 actions.append(f"switch:{i} in_mode detached")
+
+    # Bluetooth must be on for the BLU H&T sensors to be heard
+    if any(c.get("blu") for c in role["channels"]):
+        if await _ble_enabled(call) is False:
+            await call("BLE.SetConfig", {"config": {"enable": True}})
+            actions.append("ble enabled")
 
     # script
     code = role_code(template, role)
@@ -575,7 +593,10 @@ async def check(call: Call, template: str, role: Mapping[str, Any]) -> dict[str,
         "errors": [],
         "fallback": [],
         "power": [],
+        "ble": None,
     }
+    if any(c.get("blu") for c in role["channels"]):
+        out["ble"] = await _ble_enabled(call)
     script = await _find_script(call)
     if script is None:
         return out
@@ -682,7 +703,7 @@ def learned(
 def problems(result: Mapping[str, Any]) -> list[str]:
     """What a check result says is wrong: ``stopped``, ``missing``, ``outdated``,
     ``changed`` (code differs from the role), ``fallback``, ``actuator`` (a channel reports no
-    load or an overload)."""
+    load or an overload), ``ble_off`` (a BLU sensor is configured but Bluetooth is disabled)."""
     out: list[str] = []
     if result.get("script") in ("stopped", "missing"):
         out.append(str(result["script"]))
@@ -695,6 +716,8 @@ def problems(result: Mapping[str, Any]) -> list[str]:
         out.append("fallback")
     if any(p.get("state") in ("fault", "overload") for p in result.get("power") or []):
         out.append("actuator")
+    if result.get("ble") is False:
+        out.append("ble_off")
     return out
 
 

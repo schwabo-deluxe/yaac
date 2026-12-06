@@ -43,14 +43,17 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
 - **Fallback:** the heartbeat is older than `hb_timeout_s` (600 s), or none has come since
   the script started and `boot_grace_s` (300 s) is over. Per channel:
   - with a **BLU H&T** (`blu` = MAC, Shelly BLU H&T, BTHome v2 over BLE, unencrypted) whose
-    temperature is fresher than `blu_timeout_s` (1800 s) and a known setpoint: a local PI
+    temperature is fresher than `blu_timeout_s` (3600 s; a BLU H&T may advertise only every ~30 min) and a known setpoint: a local PI
     controller (`blu_kp` 30 %/K, `blu_ti_s` 7200 s, integral part clamped to 0-100 % and frozen
     while the output saturates) sets the duty, which then runs through the normal PWM. The
     setpoint is the virtual number `FBH setpoint n` (degC, 0 = unknown) that YAAC writes in
     normal mode; the script keeps the last one in the KVS key `yaac_fbh_sp` (written on a
     change of at least 0.1 K, at most every `sp_save_s` = 900 s). Mode `fallback_blu`. The sensor
     needs no pairing: the script listens to its advertisements (needs Bluetooth enabled on the
-    Shelly). Encrypted BTHome packets are ignored (one log line). Else, per channel:
+    Shelly: provisioning enables it; if it is off the script logs once and emits `fbh_ble_off`, and
+    `yaac.shelly_check` reports `ble_off` as a repair issue). Encrypted BTHome packets are ignored
+    (one log line); repeated packet ids are skipped. A setpoint of 0 written by YAAC after a
+    valid one clears it (also the stored one). Else, per channel:
   - with `input` set: the channel follows that input. A wired room thermostat switches the
     Shelly input (`SW1`…`SW4`); the thermostat's own hysteresis regulates. ON still carries
     `toggle_after` (refreshed); min on/off times still apply.
@@ -257,7 +260,7 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | `hb_timeout_s` | 600 | heartbeat age that starts the fallback |
 | `boot_grace_s` | 300 | after a start: stored duties until the first heartbeat |
 | `fallback_duty_pct` | 35 | duty of channels without input in fallback until enough is learned |
-| `blu_timeout_s` | 1800 | age of a BLU temperature after which it is not used |
+| `blu_timeout_s` | 3600 | age of a BLU temperature after which it is not used |
 | `blu_kp` / `blu_ti_s` | 30 / 7200 | local PI (BLU fallback): gain in % per K / integral time (s) |
 | `sp_save_s` | 900 | setpoint saved to the KVS at most this often |
 | `learn` | true | learn the fallback duty from the duties received in normal mode |
@@ -313,7 +316,7 @@ The Home Assistant Shelly integration (local, no cloud) shows the virtual compon
 | `number:200`…`203` | `number.fbh_manifold_fbh_duty_1` … |
 | `number:204` | `number.fbh_manifold_fbh_heartbeat` |
 | `boolean:205` (label) | `binary_sensor.fbh_manifold_fbh_fallback` |
-| `Shelly.emitEvent` | event entity of the script with types `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload` |
+| `Shelly.emitEvent` | event entity of the script with types `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload`, `fbh_ble_off` |
 | script | `switch.fbh_manifold_script_yaac_fbh_pwm` (disabled by default) |
 
 Suggested YAAC plan per room:

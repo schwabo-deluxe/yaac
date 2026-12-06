@@ -179,7 +179,7 @@
         },
         "blu_timeout_s": {
           "name": "BLU-Zeitüberschreitung",
-          "description": "Eine BLU-Temperatur, die älter ist, wird nicht verwendet (Standard 1800 s)."
+          "description": "Eine BLU-Temperatur, die älter ist, wird nicht verwendet (Standard 3600 s)."
         },
         "force": {
           "name": "Hochladen erzwingen",
@@ -395,6 +395,10 @@
     "shelly_actuator": {
       "title": "Fußbodenheizungs-Shelly {role}: Stellantrieb-Problem",
       "description": "Der Shelly von **{role}** meldet ein Problem mit den Ventil-Stellantrieben an: {channels}. Keine Last heißt Leitung unterbrochen, Antrieb defekt oder Sicherung gefallen; eine Überlast Kurzschluss oder falscher Antrieb. Die Leistung jedes Kanals wird nach 5 Minuten EIN gelernt; eine geänderte Anzahl Antriebe zeigt die Prüfung (Aktion `yaac.shelly_check`) und das Event `fbh_actuator_count_changed`. Diese Meldung verschwindet nach der nächsten Prüfung ohne Fehler."
+    },
+    "shelly_ble": {
+      "title": "Fußbodenheizungs-Shelly {role}: Bluetooth ausgeschaltet",
+      "description": "Dem Shelly von **{role}** ist ein BLU-H&T-Sensor zugeordnet, aber Bluetooth ist am Gerät ausgeschaltet; der lokale Raumtemperatur-Notlauf kann den Sensor daher nicht hören. Die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen (sie schaltet Bluetooth ein) oder Bluetooth in den Shelly-Einstellungen einschalten. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung."
     },
     "shelly_fallback": {
       "title": "Fußbodenheizung Shelly {role}: Rückfallbetrieb",

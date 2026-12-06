@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 
 def run(coro: Any) -> Any:
@@ -336,3 +336,24 @@ def test_check_reports_learned_power_and_problems() -> None:
     assert "actuator" not in fbh.problems(only_changed)  # a changed number is info, not an alarm
     assert not fbh.POWER_KEY.startswith(fbh.parse_cfg(TEMPLATE)["kvs_match"].rstrip("*"))
     assert f'let POWER_KEY = "{fbh.POWER_KEY}";' in TEMPLATE
+
+
+def test_ble_enabled_by_provision_and_reported_by_check() -> None:
+    dev = FakeShelly(switches=1)
+    dev.ble["enable"] = False
+    plain = fbh.make_role("Bath")
+    run(fbh.provision(dev.call, TEMPLATE, plain))
+    assert dev.ble["enable"] is False  # no BLU: Bluetooth left alone
+    assert "ble_off" not in fbh.problems(run(fbh.check(dev.call, TEMPLATE, plain)))
+    role = fbh.make_role("Bath", blu=["aa:bb:cc:dd:ee:01"])
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert res["ble"] is False and "ble_off" in fbh.problems(res)
+    res = run(fbh.provision(dev.call, TEMPLATE, role))
+    assert "ble enabled" in res["actions"] and dev.ble["enable"] is True
+    assert "ble_off" not in fbh.problems(run(fbh.check(dev.call, TEMPLATE, role)))
+    dev.calls.clear()
+    assert "ble enabled" not in run(fbh.provision(dev.call, TEMPLATE, role))["actions"]
+
+
+def test_blu_timeout_default_is_an_hour() -> None:
+    assert fbh.parse_cfg(TEMPLATE)["blu_timeout_s"] == 3600

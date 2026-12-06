@@ -179,7 +179,7 @@
         },
         "blu_timeout_s": {
           "name": "BLU timeout",
-          "description": "A BLU temperature older than this is not used (default 1800 s)."
+          "description": "A BLU temperature older than this is not used (default 3600 s)."
         },
         "force": {
           "name": "Force upload",
@@ -395,6 +395,10 @@
     "shelly_actuator": {
       "title": "Floor heating Shelly {role}: actuator problem",
       "description": "The Shelly of **{role}** reports a problem with the valve actuators on: {channels}. No load means a broken wire, dead actuator or blown fuse; an overload means a short circuit or a wrong actuator. The power of each channel is learned after 5 minutes ON; a changed number of actuators is shown in the check (action `yaac.shelly_check`) and in the event `fbh_actuator_count_changed`. This message disappears after the next successful check without a fault."
+    },
+    "shelly_ble": {
+      "title": "Floor heating Shelly {role}: Bluetooth disabled",
+      "description": "A BLU H&T sensor is assigned to the Shelly of **{role}**, but Bluetooth is disabled on the device, so the local room-temperature fallback cannot hear the sensor. Run the action `yaac.shelly_provision` with role {role} (it enables Bluetooth) or enable Bluetooth in the Shelly settings. This message disappears after the next successful check."
     },
     "shelly_fallback": {
       "title": "Floor heating Shelly {role}: fallback mode",

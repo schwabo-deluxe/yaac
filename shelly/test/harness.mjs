@@ -193,6 +193,7 @@ export class Device {
           if (type === "switch") return dev.switches[id] ? { ...dev.switches[id].cfg } : null;
           if (type === "input") return dev.inputs[id] ? { ...dev.inputs[id].cfg } : null;
           if (type === "script") return { ...dev.scriptCfg };
+          if (type === "ble") return dev.bleCfg ? { ...dev.bleCfg } : null;
           return null;
         },
       },
@@ -216,7 +217,8 @@ export class Device {
   // BLE advertisement of a BLU H&T (BTHome v2, unencrypted) seen by the scanner.
   advert(mac, tempC, opts = {}) {
     const raw = Math.round(tempC * 10) & 0xffff;
-    const bytes = [opts.info ?? 0x44, 0x00, 0x01, 0x01, 0x64];
+    this.pidSeq = ((this.pidSeq ?? 0) + 1) & 0xff; // a new packet id per advert unless opts.pid
+    const bytes = [opts.info ?? 0x44, 0x00, opts.pid ?? this.pidSeq, 0x01, 0x64];
     if (opts.unknown) bytes.push(0x50, 0x01);
     bytes.push(0x45, raw & 0xff, raw >> 8, 0x2e, 50);
     const data = String.fromCharCode(...bytes);

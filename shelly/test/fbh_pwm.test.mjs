@@ -712,7 +712,7 @@ test("BLU: fresh temperature and setpoint run the local PI in fallback_blu", () 
 test("BLU: stale temperature falls back to the thermostat input, mode fallback", () => {
   const d = lost(BLU, 21);
   d.advert(MAC, 19);
-  d.advance(620 + 1900); // no advert for > blu_timeout_s
+  d.advance(620 + 3700); // no advert for > blu_timeout_s
   assert.equal(lastMode(d), "fallback");
   d.inputs[0].state = true;
   d.advance(15);
@@ -763,4 +763,63 @@ test("BLU: BTHome parser handles negative values, unknown ids and encrypted pack
   assert.ok(d.prints.some((p) => p.includes("encrypted")));
   d.advert("aa:bb:cc:dd:ee:99", 30);
   assert.equal(bluOf(d)["aa:bb:cc:dd:ee:99"], undefined, "other devices ignored");
+});
+
+test("BLU: timeout default is 60 minutes", () => {
+  const d = lost(BLU, 21);
+  assert.equal(vm.runInContext("CFG.blu_timeout_s", d.ctx), 3600);
+});
+
+test("BLU: Bluetooth disabled is logged and reported once, no crash", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.bleCfg = { enable: false };
+  d.setNumber(206, 21);
+  d.start(BLU);
+  d.advance(200);
+  const ev = d.events.filter((e) => e.name === "fbh_ble_off");
+  assert.equal(ev.length, 1);
+  assert.ok(d.prints.some((l) => l.includes("Bluetooth is disabled")));
+  assert.equal(d.bleRunning, undefined, "scanner not started");
+  d.bleCfg = { enable: true };
+  d.advance(100);
+  assert.equal(d.bleRunning, true);
+});
+
+test("BLU: no BLU channel, no Bluetooth event", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.bleCfg = { enable: false };
+  d.start({ watchdog_min: 0 });
+  d.advance(200);
+  assert.equal(d.events.filter((e) => e.name === "fbh_ble_off").length, 0);
+});
+
+test("BLU: setpoint 0 clears the setpoint and the stored one", () => {
+  const d = lost(BLU, 21);
+  d.advance(30);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], 21);
+  d.setNumber(206, 0);
+  d.advance(1000);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], undefined);
+  d.setNumber(206, 50); // out of range: ignored
+  d.advance(30);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+  // restart with 0: the cleared entry stays cleared
+  d.stop();
+  d.setNumber(206, 0);
+  d.start(BLU);
+  d.advance(30);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+});
+
+test("BLU: repeated packet id is skipped", () => {
+  const d = lost(BLU, 21);
+  d.advert(MAC, 20, { pid: 7 });
+  const at = bluOf(d)[MAC].at;
+  d.advance(50);
+  d.advert(MAC, 25, { pid: 7 });
+  assert.equal(bluOf(d)[MAC].t, 20);
+  assert.equal(bluOf(d)[MAC].at, at);
+  d.advert(MAC, 25, { pid: 8 });
+  assert.equal(bluOf(d)[MAC].t, 25);
 });

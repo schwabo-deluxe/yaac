@@ -51,6 +51,7 @@ CHECK_EVERY = timedelta(hours=12)
 ISSUE_STOPPED = "shelly_stopped"
 ISSUE_OUTDATED = "shelly_outdated"
 ISSUE_ACTUATOR = "shelly_actuator"
+ISSUE_BLE = "shelly_ble"
 
 
 def _actuator_text(power: list[dict[str, Any]]) -> str:
@@ -305,6 +306,7 @@ class ShellyDevices:
             (ISSUE_STOPPED, {"stopped", "missing"}),
             (ISSUE_OUTDATED, {"outdated", "changed"}),
             (ISSUE_ACTUATOR, {"actuator"}),
+            (ISSUE_BLE, {"ble_off"}),
         ):
             issue = f"{key}_{slug}"
             if codes & set(found):
@@ -461,8 +463,11 @@ def async_register_services(hass: HomeAssistant) -> None:
             rooms = [c["name"] for c in stored["channels"]]
             if inputs is None:
                 inputs = [c["input"] for c in stored["channels"]]
-            if blu is None:
-                blu = [c.get("blu") for c in stored["channels"]]
+        if blu is None and stored is not None:
+            # keep the stored sensor of every room that keeps its name (new rooms: none)
+            by_name = {c["name"]: c.get("blu") for c in stored["channels"]}
+            names = [str(r).strip() for r in rooms or [] if str(r).strip()] or [name]
+            blu = [by_name.get(n) for n in names]
         base = dict(stored.get("settings") or {}) if stored is not None else {}
         try:
             role = fbh.make_role(name, rooms, inputs, {**base, **given}, blu)

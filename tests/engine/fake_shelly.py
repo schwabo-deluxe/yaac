@@ -53,6 +53,7 @@ class FakeShelly:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.nonces: set[str] = set()
         self.online = True
+        self.ble: dict[str, Any] = {"enable": True}
 
     # ------------------------------------------------------------------ helpers --
     def writes(self) -> list[str]:
@@ -130,6 +131,11 @@ class FakeShelly:
             if key not in self.virtual:
                 raise FakeRpcError(-105, "not found")
             return {"value": self.virtual[key]["value"]}
+        if m == "BLE.GetConfig":
+            return dict(self.ble)
+        if m == "BLE.SetConfig":
+            self.ble.update(p["config"])
+            return {"restart_required": True}
         if m == "Switch.GetConfig":
             return dict(self._sw(p["id"]))
         if m == "Switch.SetConfig":

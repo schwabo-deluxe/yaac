@@ -392,3 +392,39 @@ async def test_fallback_watch_skips_devices_without_entity(
     await hass.async_block_till_done()
     assert list(watch.watches) == ["Kitchen"]
     watch.stop()
+
+
+async def test_reprovision_with_rooms_keeps_blu_and_ble_issue(
+    hass: HomeAssistant, serve: Serve
+) -> None:
+    await _setup(hass)
+    dev = FakeShelly(switches=2)
+    dev.ble["enable"] = False
+    addr = await serve(dev)
+    await _call(
+        hass,
+        "shelly_provision",
+        {
+            "role": "Duo",
+            "host": addr,
+            "rooms": ["Bath", "Kitchen"],
+            "blu": ["AA:BB:CC:DD:EE:01", "-"],
+        },
+    )
+    assert dev.ble["enable"] is True
+    # new room list without blu: the sensor stays with the room of the same name
+    await _call(hass, "shelly_provision", {"role": "Duo", "rooms": ["Hall", "Bath"]})
+    stored = shelly_provision.get_devices(hass).devices["Duo"]
+    assert [(c["name"], c["blu"]) for c in stored["channels"]] == [
+        ("Hall", None),
+        ("Bath", "aa:bb:cc:dd:ee:01"),
+    ]
+    # Bluetooth switched off later: the check raises the repair issue, then clears it
+    dev.ble["enable"] = False
+    check = await _call(hass, "shelly_check", {})
+    assert "ble_off" in check["Duo"]["problems"]
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "shelly_ble_duo") is not None
+    dev.ble["enable"] = True
+    await _call(hass, "shelly_check", {})
+    assert issues.async_get_issue(DOMAIN, "shelly_ble_duo") is None

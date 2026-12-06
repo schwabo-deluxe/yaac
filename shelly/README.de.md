@@ -43,6 +43,14 @@ durchgehen.
   nie zu warm).
 - **Rückfallebene:** der Heartbeat ist älter als `hb_timeout_s` (600 s), oder seit dem
   Skriptstart kam keiner und `boot_grace_s` (300 s) ist vorbei. Pro Kanal:
+  - mit **BLU H&T** (`blu` = MAC, BTHome v2 über BLE, unverschlüsselt), dessen Temperatur
+    jünger als `blu_timeout_s` (3600 s; ein BLU H&T sendet bei stabilen Werten evtl. nur alle
+    ~30 min) ist, und bekanntem Sollwert: ein lokaler PI-Regler (`blu_kp` 30 %/K, `blu_ti_s`
+    7200 s) setzt den Tastgrad (Modus `fallback_blu`). Der Sollwert ist die virtuelle Zahl
+    `FBH setpoint n`, die YAAC im Normalbetrieb schreibt (0 nach einem gültigen Wert löscht ihn,
+    auch den gespeicherten). Bluetooth muss am Shelly an sein: die Provisionierung schaltet es
+    ein; ist es aus, loggt das Skript einmal und sendet `fbh_ble_off`, und `yaac.shelly_check`
+    meldet `ble_off` als Reparaturhinweis. Wiederholte Paket-IDs werden übersprungen. Sonst je Kanal:
   - mit `input`: der Kanal folgt diesem Eingang. Ein verdrahteter Raumthermostat schaltet
     den Shelly-Eingang (`SW1`…`SW4`); die Hysterese des Thermostats regelt. EIN trägt
     weiterhin `toggle_after` (erneuert); Mindestzeiten gelten weiter.
@@ -277,7 +285,7 @@ Komponenten:
 | `number:200`…`203` | `number.fbh_verteiler_fbh_duty_1` … |
 | `number:204` | `number.fbh_verteiler_fbh_heartbeat` |
 | `boolean:205` (Label) | `binary_sensor.fbh_verteiler_fbh_fallback` |
-| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload` |
+| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload`, `fbh_ble_off` |
 | Skript | `switch.fbh_verteiler_script_yaac_fbh_pwm` (standardmäßig deaktiviert) |
 
 Vorschlag für einen YAAC-Plan pro Raum:
