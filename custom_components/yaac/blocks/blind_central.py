@@ -1,11 +1,13 @@
 """The central layer of the ``BLINDS`` block: what a central block (``CENTRAL_SHADE``) asks of a
 blind, put around the state machine of ``blind_core`` without changing it for blinds that no central
 addresses. Priority: central lock > protection (wind) > central momentary command > local hand >
-central state (sun protection off) > automatic.
+central state (sun protection off) > automatic. Protection is wind, frost and rain (rain only
+for blinds with ``rain_retract``); like the wind each of them ends a manual position of a blind
+unless its ``central_protect_hand`` is false.
 
-Input ``_central`` (the central bus): ``{lock, wind, shade_off, cmd, seen, sources}``; ``cmd`` =
-``{id, kind, value, until}`` is a momentary command (up, down, pos, auto, shade_now). Must not
-import homeassistant."""
+Input ``_central`` (the central bus): ``{lock, wind, frost, rain, shade_off, cmd, seen,
+sources}``; ``cmd`` = ``{id, kind, value, until}`` is a momentary command (up, down, pos, auto,
+shade_now). Must not import homeassistant."""
 
 from __future__ import annotations
 
@@ -32,6 +34,8 @@ def parse(raw: Any) -> dict[str, Any] | None:
     return {
         "lock": raw.get("lock") is True,
         "wind": raw.get("wind") is True,
+        "frost": raw.get("frost") is True,
+        "rain": raw.get("rain") is True,
         "shade_off": raw.get("shade_off") is True,
         "cmd": cmd if isinstance(cmd, dict) and isinstance(cmd.get("id"), int) else None,
         "seen": raw["seen"] if isinstance(raw.get("seen"), int) else 0,
@@ -41,7 +45,8 @@ def parse(raw: Any) -> dict[str, Any] | None:
 
 #: what a block that was addressed before sees when no central addresses it any more
 NEUTRAL: dict[str, Any] = {
-    "lock": False, "wind": False, "shade_off": False, "cmd": None, "seen": 0, "sources": [],
+    "lock": False, "wind": False, "frost": False, "rain": False, "shade_off": False,
+    "cmd": None, "seen": 0, "sources": [],
 }  # fmt: skip
 
 
@@ -82,7 +87,11 @@ def before(
     this execution (or None). ``s`` = state of the blind, ``cst`` = its central state."""
     c["central_shade_off"] = cen["shade_off"]
     c["central_wind"] = cen["wind"]
+    c["central_frost"] = bool(cen.get("frost"))
+    # (central rain only drives blinds that retract for rain)
+    c["central_rain"] = bool(cen.get("rain")) and bool(c.get("rain_retract"))
     over = spec.get("central_protect_hand", True) is not False
+    prot = cen["wind"] or c["central_frost"] or c["central_rain"]
     c["central_hold"] = False
     if "target" not in s:  # the first run builds the state: nothing to change yet
         cst["lock_prev"] = cen["lock"]
@@ -93,13 +102,13 @@ def before(
     if cst.get("lock_prev") and not cen["lock"] and s["target"] is not None and not s["hand"]:
         last = s["cmd"] if s["cmd"] is not None else s.get("sent")
         s["cmd"], s["t_cmd"] = _fresh(float(s["target"]), last), now  # drive to the target again
-    if cen["wind"] and over and (s["hand"] or cst.get("hand_c")):
+    if prot and over and (s["hand"] or cst.get("hand_c")):
         # protection ranks above a manual position (per blind): it ends, the wind guard drives up
         s["hand"], s["hand_until"] = False, 0.0
         cst["hand_c"], cst["c_pos"] = False, None
     pos = command_position(cmd) if cmd is not None else None
     # protection (central or the local wind guard) ranks above a command
-    protected = (cen["wind"] and over) or bool(s.get("wind"))
+    protected = (prot and over) or bool(s.get("wind"))
     if cmd is not None and pos is not None and not cen["lock"] and not protected:
         s["hand"], s["closed"], s["tilted"] = True, False, False
         s["privacy_hand"], s["wd_groups"], s["wd_up"] = False, [], None
@@ -116,6 +125,11 @@ def before(
         and s.get("hand")
         and now < s.get("hand_until", 0.0)
     )
+
+
+def c_rain_shown(cen: dict[str, Any], out: dict[str, Any]) -> bool:
+    """The central rain protection is what holds the blind (it retracts for rain)."""
+    return bool(cen.get("rain") and out.get("rain"))
 
 
 def after(
@@ -148,6 +162,10 @@ def after(
         out["why"] = tx["why_central_lock"]
     elif cen["wind"] and s["wind"]:
         out["why"] = tx["why_central_wind"]
+    elif c_rain_shown(cen, out):
+        out["why"] = tx["why_central_rain"]
+    elif cen.get("frost") and out.get("frost"):
+        out["why"] = tx["why_central_frost"]
     elif cst.get("hand_c") and s["hand"]:
         out["why"] = tx["why_central_hand"]
     elif cen["shade_off"] and not (
@@ -177,7 +195,7 @@ def feedback(
         "up": bool(pos) and all(p >= UP_ABOVE for p in pos) and len(pos) == len(results),
         "down": bool(pos) and all(p <= DOWN_BELOW for p in pos) and len(pos) == len(results),
         "hand": any(o["hand"] for o in outs),
-        "protect": any(o["wind"] for o in outs),
+        "protect": any(o.get("protect", o["wind"]) for o in outs),
         "lock": bool(cen and cen["lock"]),
         "shade": any(o["shade"] for o in outs),
         "central_hand": any(c.get("hand_c") for c in csts.values()),

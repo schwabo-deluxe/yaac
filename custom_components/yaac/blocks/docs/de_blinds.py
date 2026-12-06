@@ -67,6 +67,21 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ],
                                 ["heating", "Über 0 = Heizung aktiv (Wintermodus)", "0"],
                                 [
+                                    "t_out",
+                                    "Außentemperatur in °C (Frostschutz mit `t_frost`); ungültig behält den Frostzustand",
+                                    "kein Frost",
+                                ],
+                                [
+                                    "rain",
+                                    "Es regnet (Einfahren mit `rain_retract`, Vereisung mit `ice_hold`)",
+                                    "false",
+                                ],
+                                [
+                                    "wet",
+                                    "Draußen nass oder feucht (nur für den Vereisungs-Halt `ice_hold`)",
+                                    "false",
+                                ],
+                                [
                                     "wind_ok",
                                     "0 = keine Winddaten (z. B. die Vorhersage konnte nicht geholt werden), 1 = in Ordnung",
                                     "1",
@@ -159,7 +174,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Fenstergeometrie",
-                "text": "Mit einem Fassaden-Baustein ([[FACADE]]) an `facade` und `window` je Jalousie berechnet der Baustein den Anteil der Scheibe in direkter Sonne (`lit` in `status`, 0 bis 1): die Balkondecke beschattet die Scheibe oberhalb von `ovh_height` - `ovh_depth` x tan(Profilwinkel), die Seitenwand auf der Sonnenseite beschattet die Scheibe unterhalb ihrer Höhe minus der Reichweite des Sonnenstrahls; der Anteil wird über 16 Streifen quer über die Scheibe berechnet. Die Sonne muss mindestens `sunlit_min` (Standard 0,1) der Scheibe erreichen, sonst beschattet die Jalousie nicht, außer im Hitzemodus (dort gehen die Lamellen auf `tilt_heat`). Ohne Balkon oder Fensterhöhe gilt die Scheibe als voll besonnt, solange die Sonne auf der Fassade steht. Das `facade_az` des Fassaden-Bausteins gewinnt gegen das `facade_az` der Einstellungen.",
+                "text": "Mit einem Fassaden-Baustein ([[FACADE]]) an `facade` und `window` je Jalousie berechnet der Baustein den Anteil der Scheibe in direkter Sonne (`lit` in `status`, 0 bis 1): die Balkondecke beschattet die Scheibe oberhalb von `ovh_height` - `ovh_depth` x tan(Profilwinkel), die Seitenwand auf der Sonnenseite beschattet die Scheibe unterhalb ihrer Höhe minus der Reichweite des Sonnenstrahls; der Anteil wird über 16 Streifen quer über die Scheibe berechnet. Die Sonne muss mindestens `sunlit_min` (Standard 0,1) der Scheibe erreichen, sonst beschattet die Jalousie nicht, außer im Hitzemodus (dort gehen die Lamellen auf `tilt_heat`). Ohne Balkon oder Fensterhöhe gilt die Scheibe als voll besonnt, solange die Sonne auf der Fassade steht. Das `facade_az` des Fassaden-Bausteins gewinnt gegen das `facade_az` der Einstellungen.\n\nDachfenster: `tilt_deg` (Fassaden-Baustein oder Einstellungen; Standard 90 = senkrechte Wand) ist die Neigung der Scheibe aus der Waagerechten. Die Sonne zählt auf der Scheibe, wenn sie vor der geneigten Scheibe steht (die Normale zeigt nach `facade_az` und 90 - `tilt_deg` Grad über den Horizont), gleich welcher Azimut, außer `az_from` / `az_to` sind gesetzt. Ein geneigtes Fenster ignoriert die Balkongeometrie (die Scheibe gilt als ganz oder gar nicht besonnt) und hat keinen Lamellen-Cut-off: `tilt_track` ausschalten. Bei 90 sind die Ergebnisse genau die einer Wand.",
             },
             {
                 "title": "Hitze- und Wintermodus",
@@ -208,6 +223,32 @@ DOCS: dict[str, dict[str, Any]] = {
                         "text": "Beim manuellen Privatsphäre-Halt (und beim Profil-Halt `hold_closed`) fahren die Jalousien nicht sofort hoch. Zucken warnt den Raum: ein Zucken sind 0,05 s Lamellen auf, 0,2 s Stopp, 0,3 s zu, die Lamellen enden also geschlossen. Es verlässt den Baustein als `move_<name>` (1 = auf, -1 = zu, 0 = Stopp, sonst ungültig), an einen Zahlenausgang mit cover = move. Endet der Windwächter vor der Verzögerung, wird alles abgebrochen: nichts bewegt sich. Nach dem Windwächter gilt der Halt wieder (unten, zu). Mit `privacy_wind_delay_min` = 10:\n\n- zu Beginn des Windwächters: 1 Zucken\n- 5 Minuten bevor die Jalousien hochfahren: 2 Zucken\n- 1 Minute vorher: 3 Zucken\n- nach der Verzögerung: hoch\n\nBöen ab `privacy_wind_now` (0 = Windgrenze + 20) zucken einmal und fahren dann sofort hoch.",
                     },
                 ],
+            },
+            {
+                "title": "Frost, Regen und Vereisung",
+                "text": "Drei weitere Schutzfunktionen stehen mit dem Windwächter in Schicht 2 (siehe Schichten). Alle sind aus oder neutral, bis du sie einstellst; ein Baustein ohne sie verhält sich genau wie bisher.",
+                "sub": [
+                    {
+                        "title": "Frost (t_frost, pos_frost)",
+                        "text": "Ist `t_frost` gesetzt (leer = aus) und die Außentemperatur `t_out` in `env` darunter, fährt die Jalousie nie tiefer als `pos_frost` (Standard 100 = bleibt oben): eine Beschattungsposition wird angehoben, Privatsphäre und close ebenso. Der Frost endet, wenn `t_out` mindestens `t_frost` + 2 Grad erreicht; ein ungültiges `t_out` behält den Zustand; ohne `t_out` in `env` gibt es keinen Frost. Eine Handposition wird nicht bewegt (der lokale Frost steht nicht über ihr, anders als der zentrale Frostschutz). `frost` in `status` ist wahr und der Grund ist `frost`.",
+                    },
+                    {
+                        "title": "Vereisung (ice_hold, t_ice_min)",
+                        "text": "Ist `ice_hold` an, fährt nichts, solange Frost herrscht und innerhalb `t_ice_min` (Standard 120 min) Regen oder Nässe gesehen wurde: `pos` und `tilt` sind ungültig (der COVER-Baustein schreibt nichts), auch für den Windwächter, denn eine festgefrorene Jalousie darf nicht gefahren werden. Regen ist `rain` in `env`, Nässe das optionale `wet` (z. B. ein Feuchte-Merker). Ist die Vereisungsgefahr vorbei, fährt die Jalousie auf ihr Ziel. `ice` in `status` ist wahr und der Grund ist `ice`.",
+                    },
+                    {
+                        "title": "Regen (rain_retract, pos_rain, t_rain_min)",
+                        "text": "Ist `rain_retract` an (für Markisen), fährt die Jalousie auf `pos_rain` (Standard 100 = eingefahren), solange `rain` in `env` wahr ist, und bleibt dort `t_rain_min` (Standard 10 min) nach dem letzten Regen; eine Handposition bleibt. Ohne `rain_retract` wird Regen ignoriert. `rain` in `status` ist wahr und der Grund ist `rain`.",
+                    },
+                    {
+                        "title": "Position bei Wind (wind_pos)",
+                        "text": "Der Windwächter fährt auf `wind_pos` (Standard 100 = ganz hoch). Ein niedrigerer Wert lässt einen Raffstore oder eine Markise teilweise draußen. Bei Wind und Regen zugleich gilt die höhere Position; eine Tür bedeutet immer ganz hoch.",
+                    },
+                ],
+            },
+            {
+                "title": "Einfach-Modus und Fenstertypen",
+                "text": "**Einfach-Modus**: das Preset `simple` des Einstellungs-Bausteins ([[CFG]], Art blind) setzt `hand_day_end`: eine Handposition gilt bis zum Tagesende (sie übersteht Schaltpunkte und Anwesenheits-Zeiten), und das Verlassen der Home-Zone beendet sie nicht (`hand_end_on_leave` aus). Die Eigenschaften des Einstellungs-Bausteins zeigen dann nur vier Einstellungen (`facade_az`, `t_max_min`, `pos_shade`, `hand_day_end`), bis Erweitert eingeschaltet wird.\n\n**Fenstertypen**: die Presets `south_window`, `roof_window` (schräge Scheibe: `tilt_deg`, frühere und niedrigere Schwellen, keine Lamellennachführung), `patio_door` (nur teilweise unten, damit sie begehbar bleibt, längere Türzeit) und `awning` (keine Lamellen, fährt bei Wind und Regen ein) setzen die passenden Werte; jeder Wert, den du setzt, gewinnt gegen das Preset. Ein Preset ist eine Wahl: den Lamellentyp (`two_way_80`, `one_way_80`) und den Fenstertyp setzt du über einzelne Werte. Eine Markise wird wie eine Jalousie gefahren: 0 = ausgefahren (Beschattung), 100 = eingefahren; invertiere die Position im COVER-Baustein, wenn die Markise andersherum zählt.",
             },
             {
                 "title": "Nacht-Halt und Dunkelheit",
@@ -268,7 +309,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Schichten",
-                "text": "Was eine Jalousie tut, folgt diesen Schichten; die oberste gewinnt:\n\n1. Handposition (am Behang oder in Home Assistant); NICHT vor Wind geschützt (siehe Windwächter)\n2. Windwächter (Tür: hoch wie bisher)\n3. manueller Privatsphäre-Halt, `close` und die Zustände gekippt / Abend-Privatsphäre\n4. Profil-Halt `hold_closed`\n5. automatische Beschattung\n6. Nacht, Privatsphäre durch Anwesenheit und der Standard (hoch)",
+                "text": "Was eine Jalousie tut, folgt diesen Schichten; die oberste gewinnt:\n\n1. Handposition (am Behang oder in Home Assistant); NICHT vor Wind geschützt (siehe Windwächter)\n2. Schutz: Windwächter, Regen, Frost (Tür: hoch wie bisher)\n3. manueller Privatsphäre-Halt, `close` und die Zustände gekippt / Abend-Privatsphäre\n4. Profil-Halt `hold_closed`\n5. automatische Beschattung\n6. Nacht, Privatsphäre durch Anwesenheit und der Standard (hoch)",
                 "sub": [
                     {
                         "title": "Die Modi setzen sich nicht gegenseitig zurück",
@@ -333,6 +374,9 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ["privacy", "Eine Jalousie bleibt aus Privatsphäre unten"],
                                 ["privacy_hand", "Ein manueller Privatsphäre-Halt ist aktiv"],
                                 ["wind", "Windwächter bei einer Jalousie aktiv"],
+                                ["frost", "Frostschutz bei einer Jalousie aktiv"],
+                                ["rain", "Regen-Einfahren bei einer Jalousie aktiv"],
+                                ["ice", "Vereisungs-Halt bei einer Jalousie aktiv (nichts fährt)"],
                                 ["hand", "Eine Jalousie ist von Hand verstellt"],
                                 ["tilted", "Eine Jalousie ist gekippt"],
                                 ["cinema", "Eine Jalousie ist im Profil-Halt"],
@@ -367,14 +411,17 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Grund", "Wann"],
                             "rows": [
                                 ["wind_hand", "Windwächter, aber eine Handposition bleibt"],
+                                ["ice", "Vereisungs-Halt: nichts fährt"],
                                 ["nodata", "Windwächter wegen fehlender Winddaten"],
                                 [
                                     "windy_hold",
                                     "Windwächter beim Privatsphäre-Halt: Warn-Zucken, hoch nach der Verzögerung",
                                 ],
                                 ["windy", "Windwächter: hoch"],
+                                ["rain", "Regen: eingefahren"],
                                 ["door", "Tür: hoch"],
                                 ["hand", "Von Hand verstellt, die Automatik wartet"],
+                                ["frost", "Frostschutz: nicht tiefer als `pos_frost`"],
                                 ["privacy_hand", "Manueller Privatsphäre-Halt"],
                                 ["closed", "Mit `close` geschlossen"],
                                 ["privacy_eve", "Lamellen zu im gekippten Zustand"],
@@ -401,7 +448,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Zentralsteuerung",
-                "text": "Ein Zentralbaustein ([[CENTRAL_SHADE]]) kann diesen Baustein ansprechen: Du wählst ihn im Auswahldialog des Zentralbausteins, dieser Plan wird nicht verändert und zeigt am Baustein ein Zentralsymbol. Der Zentralbaustein sendet **Zustände** (Sperre, Windschutz, Sonnenschutz aus), die den Baustein bei jedem Start seines Plans wieder erreichen, und **Befehle** (alle hoch, alle runter, eine Position, zurück zur Automatik, jetzt beschatten), die jedes laufende Ziel einmal ausführt und die nach einem Neustart nie wiederholt werden.\n\nPriorität, höchste zuerst: zentrale Sperre, Schutz (Wind), zentraler Befehl, Handposition, zentraler Zustand (Sonnenschutz aus), Automatik.\n\n- **Sperre**: die Jalousie fährt gar nicht, auch nicht für den Schutz; nach dem Ende fährt sie wieder zu ihrem Ziel.\n- **Windschutz**: wie der Windwächter fährt die Jalousie hoch. Je Jalousie entscheidet `central_protect_hand` (Standard true), ob er eine Handposition beendet oder die Handposition bleibt (wie beim lokalen Windwächter).\n- **Befehl**: alle hoch / alle runter / Position halten die Position wie eine Handposition: sie endet nach den Regeln einer Handposition (Freigabezeit, niemand zu Hause, Schaltpunkt, `auto`) oder am Tagesende, wenn der Zentralbaustein `central_hand_until` = `day_end` hat. Ein Befehl während einer Sperre oder (mit `central_protect_hand`) während des Schutzes wird ignoriert. Zurück zur Automatik beendet Hand- und Zentralpositionen; jetzt beschatten wirkt wie der Eingang `now`.\n- **Sonnenschutz aus**: solange er an ist, wird nicht beschattet, eine laufende Beschattung endet sofort.\n\nDas Statusbündel bekommt den Schlüssel `central`, solange ein Zentralbaustein den Baustein anspricht. Der Parameter `room` ist der Raumname im Auswahldialog (leer = der Titel, sonst der Titel des Bereichs, in dem der Baustein liegt, sonst der Plan-Name). Ohne Zentralbaustein ändert sich nichts.",
+                "text": "Ein Zentralbaustein ([[CENTRAL_SHADE]]) kann diesen Baustein ansprechen: Du wählst ihn im Auswahldialog des Zentralbausteins, dieser Plan wird nicht verändert und zeigt am Baustein ein Zentralsymbol. Der Zentralbaustein sendet **Zustände** (Sperre, Wind-, Frost- und Regenschutz, Sonnenschutz aus), die den Baustein bei jedem Start seines Plans wieder erreichen, und **Befehle** (alle hoch, alle runter, eine Position, zurück zur Automatik, jetzt beschatten), die jedes laufende Ziel einmal ausführt und die nach einem Neustart nie wiederholt werden.\n\nPriorität, höchste zuerst: zentrale Sperre, Schutz (Wind, Frost, Regen), zentraler Befehl, Handposition, zentraler Zustand (Sonnenschutz aus), Automatik.\n\n- **Sperre**: die Jalousie fährt gar nicht, auch nicht für den Schutz; nach dem Ende fährt sie wieder zu ihrem Ziel.\n- **Windschutz**: wie der Windwächter fährt die Jalousie hoch. Je Jalousie entscheidet `central_protect_hand` (Standard true), ob er eine Handposition beendet oder die Handposition bleibt (wie beim lokalen Windwächter).\n- **Frost- und Regenschutz**: genauso. Zentraler Frost hält die Jalousie auf `pos_frost` oder höher (Standard ganz oben), zentraler Regen fährt Jalousien mit `rain_retract` auf `pos_rain`; andere Jalousien ignorieren zentralen Regen. `central_protect_hand` gilt für beide.\n- **Befehl**: alle hoch / alle runter / Position halten die Position wie eine Handposition: sie endet nach den Regeln einer Handposition (Freigabezeit, niemand zu Hause, Schaltpunkt, `auto`) oder am Tagesende, wenn der Zentralbaustein `central_hand_until` = `day_end` hat. Ein Befehl während einer Sperre oder (mit `central_protect_hand`) während des Schutzes wird ignoriert. Zurück zur Automatik beendet Hand- und Zentralpositionen; jetzt beschatten wirkt wie der Eingang `now`.\n- **Sonnenschutz aus**: solange er an ist, wird nicht beschattet, eine laufende Beschattung endet sofort.\n\nDas Statusbündel bekommt den Schlüssel `central`, solange ein Zentralbaustein den Baustein anspricht. Der Parameter `room` ist der Raumname im Auswahldialog (leer = der Titel, sonst der Titel des Bereichs, in dem der Baustein liegt, sonst der Plan-Name). Ohne Zentralbaustein ändert sich nichts.",
             },
         ],
         "timing": [
@@ -563,7 +610,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["BLINDS", "SETPOINT_LEARN", "ASK"],
     },
     "FACADE": {
-        "description": "Die Geometrie einer Fassade und ihres Balkons als DATA für die Jalousie-Automatik. FACADE trägt nur die Fassade (`facade_az`, falls gesetzt, und die Fenster): an den Eingang `facade` von [[BLINDS]] ohne Balkon davor verdrahten. BALCONY (Port-ID OUT, wie in der ersten Version) fügt Decke und Seitenwände des Balkons hinzu: an die Jalousien hinter dem Balkon verdrahten. Eine Fassade ohne Balkon lässt den Balkonteil auf 0.",
+        "description": "Die Geometrie einer Fassade (Neigung der Scheibe `tilt_deg` für Dachfenster, Standard senkrechte Wand) und ihres Balkons als DATA für die Jalousie-Automatik. FACADE trägt nur die Fassade (`facade_az`, falls gesetzt, und die Fenster): an den Eingang `facade` von [[BLINDS]] ohne Balkon davor verdrahten. BALCONY (Port-ID OUT, wie in der ersten Version) fügt Decke und Seitenwände des Balkons hinzu: an die Jalousien hinter dem Balkon verdrahten. Eine Fassade ohne Balkon lässt den Balkonteil auf 0.",
         "function": [
             {
                 "title": "Maße",
@@ -626,7 +673,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Art blind",
-                "text": "Die Einstellungen der Jalousie liegen in den Gruppen Sonne (wann beschatten), Lamellen (wie beschatten), Hitze und Winter, Wind sowie Anwesenheit, Tür und Handfahrt. Die Presets setzen die Lamellengeometrie:",
+                "text": "Die Einstellungen der Jalousie liegen in den Gruppen Sonne (wann beschatten), Lamellen (wie beschatten), Hitze und Winter, Wind, Frost und Regen sowie Anwesenheit, Tür und Handfahrt. Der Dialog zeigt die wesentlichen Einstellungen; die übrigen (als erweitert markiert) erscheinen mit dem Schalter Erweitert, und eine Einstellung mit einem Wert wird immer gezeigt. Die Presets `two_way_80` und `one_way_80` setzen die Lamellengeometrie (die übrigen Presets sind der Einfach-Modus und die Fenstertypen, siehe BLINDS):",
                 "table": {
                     "head": ["Einstellung", "Standard", "two_way_80", "one_way_80"],
                     "rows": [

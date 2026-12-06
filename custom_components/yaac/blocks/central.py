@@ -24,7 +24,7 @@ MIN_WAKE = 0.1
 MAX_CMDS = 20
 HAND_UNTIL = ("rules", "day_end")
 #: states the Home Assistant switches of the block set (OR-ed with the inputs)
-HA_STATES = ("lock", "wind", "shade_off")
+HA_STATES = ("lock", "wind", "frost", "rain", "shade_off")
 #: commands the Home Assistant buttons and the position number send
 HA_COMMANDS = ("up", "down", "auto", "shade_now", "pos")
 LANGS = ("en", "de")
@@ -41,6 +41,8 @@ _WHY: dict[str, dict[str, str]] = {
         "locked": "Lock on",
         "lock_end": "Lock ended after {h:g} h",
         "wind": "Wind protection on",
+        "frost": "Frost protection on",
+        "rain": "Rain protection on",
     },
     "de": {
         "none": "Keine Ziele verknüpft",
@@ -53,6 +55,8 @@ _WHY: dict[str, dict[str, str]] = {
         "locked": "Sperre an",
         "lock_end": "Sperre nach {h:g} h beendet",
         "wind": "Windschutz an",
+        "frost": "Frostschutz an",
+        "rain": "Regenschutz an",
     },
 }
 
@@ -95,6 +99,8 @@ class CentralShade(Block):
         "SHADE_OFF": B,
         "LOCK": B,
         "WIND": B,
+        "FROST": B,
+        "RAIN": B,
         "_targets": D,
         "_ha": D,
     }
@@ -130,7 +136,7 @@ class CentralShade(Block):
             "unit": "min",
             "min": 0,
             "max": 240,
-            "desc": "wind protection stays on this long after WIND ends",
+            "desc": "wind and rain protection stay on this long after WIND / RAIN end",
         },
         "central_hand_until": {
             "options": list(HAND_UNTIL),
@@ -150,6 +156,7 @@ class CentralShade(Block):
         #: the lock ran out while LOCK is still on: off until LOCK goes off and on again
         self.lock_expired = False
         self._wind_until = 0.0
+        self._rain_until = 0.0
         self._lock_prev = False
         #: the Home Assistant entities of the block: states (lock, wind, shade_off) are kept over
         #: a restart; ``_ha`` (hidden input) carries them and the commands (id, kind, value)
@@ -160,7 +167,9 @@ class CentralShade(Block):
         self._lock_t = 0.0
         self._prev: dict[str, Any] | None = None
         self._cmds: list[tuple[str, float | None]] = []
-        self._states: dict[str, bool] = {"lock": False, "wind": False, "shade_off": False}
+        self._states: dict[str, bool] = dict.fromkeys(
+            ("lock", "wind", "frost", "rain", "shade_off"), False
+        )
         self._targets_seen: dict[str, Any] = {}
 
     @classmethod
@@ -187,20 +196,31 @@ class CentralShade(Block):
             "ha": {k: v for k, v in self.ha_states.items() if v},
             "ha_pos": self.ha_pos,
             "wind_left": self._wind_left(),
+            "rain_left": self._rain_left(),
         }
 
     def _wind_left(self) -> float:
         """Seconds the wind protection is still held after its input ended."""
         if self.clock is None:
             return 0.0
-        return max(self._wind_until - self.clock.now(), 0.0)
+        return float(max(self._wind_until - self.clock.now(), 0.0))
+
+    def _rain_left(self) -> float:
+        """Seconds the rain protection is still held after its input ended."""
+        if self.clock is None:
+            return 0.0
+        return float(max(self._rain_until - self.clock.now(), 0.0))
 
     def set_state(self, state: Any) -> None:
         if not isinstance(state, dict):
             return
+        base = self.clock.now() if self.clock is not None else 0.0
         left = state.get("wind_left")
         if isinstance(left, int | float) and not isinstance(left, bool) and left > 0:
-            self._wind_until = (self.clock.now() if self.clock is not None else 0.0) + float(left)
+            self._wind_until = base + float(left)
+        left = state.get("rain_left")
+        if isinstance(left, int | float) and not isinstance(left, bool) and left > 0:
+            self._rain_until = base + float(left)
         hp = state.get("ha_pos")
         if isinstance(hp, int | float) and not isinstance(hp, bool):
             self.ha_pos = max(0.0, min(100.0, float(hp)))
@@ -292,9 +312,17 @@ class CentralShade(Block):
         wind = wind_in or now < self._wind_until
         if wind and not wind_in:
             wakes.append(self._wind_until - now)
+        rain_in = inp.get("RAIN") is True or self.ha_states.get("rain", False)
+        if rain_in:
+            self._rain_until = now + hold
+        rain = rain_in or now < self._rain_until
+        if rain and not rain_in:
+            wakes.append(self._rain_until - now)
         self._states = {
             "lock": lock,
             "wind": wind,
+            "frost": inp.get("FROST") is True or self.ha_states.get("frost", False),
+            "rain": rain,
             "shade_off": inp.get("SHADE_OFF") is True or self.ha_states.get("shade_off", False),
         }
         self._prev = {k: inp.get(k) for k in ("UP", "DOWN", "AUTO", "SHADE_NOW", "POS")}
@@ -335,6 +363,10 @@ class CentralShade(Block):
             parts.append(tx["lock_end"].format(h=float(self.p.get("lock_max_h", 4.0))))
         if wind:
             parts.append(tx["wind"])
+        if self._states["frost"]:
+            parts.append(tx["frost"])
+        if self._states["rain"]:
+            parts.append(tx["rain"])
         status: dict[str, Value] = {
             "n": n_all,
             "on": c["on"],

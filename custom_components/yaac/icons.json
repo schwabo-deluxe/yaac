@@ -29,6 +29,12 @@
       "central_wind": {
         "default": "mdi:weather-windy"
       },
+      "central_frost": {
+        "default": "mdi:snowflake-alert"
+      },
+      "central_rain": {
+        "default": "mdi:weather-pouring"
+      },
       "central_shade_off": {
         "default": "mdi:white-balance-sunny"
       }

@@ -67,6 +67,21 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ],
                                 ["heating", "Above 0 = heating active (winter mode)", "0"],
                                 [
+                                    "t_out",
+                                    "Outdoor temperature in °C (frost protection with `t_frost`); invalid keeps the frost state",
+                                    "no frost",
+                                ],
+                                [
+                                    "rain",
+                                    "Rain now (retracting with `rain_retract`, icing with `ice_hold`)",
+                                    "false",
+                                ],
+                                [
+                                    "wet",
+                                    "Wet or humid outside (only for the icing hold `ice_hold`)",
+                                    "false",
+                                ],
+                                [
                                     "wind_ok",
                                     "0 = no wind data (e.g. the forecast could not be fetched), 1 = fine",
                                     "1",
@@ -159,7 +174,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Window geometry",
-                "text": "With a facade block ([[FACADE]]) wired to `facade` and `window` set per blind, the block calculates the share of the glass that is in direct sun (`lit` in `status`, 0 to 1): the balcony ceiling shades the glass above `ovh_height` - `ovh_depth` x tan(profile angle), the side wall on the sun's side shades the glass below its height minus the reach of the sun ray; the share is calculated over 16 strips across the glass. The sun must reach at least `sunlit_min` (default 0.1) of the glass or the blind does not shade, except in heat mode (there the slats go to `tilt_heat`). Without a balcony or window height the glass counts as fully lit while the sun is on the facade. `facade_az` of the facade block wins over the `facade_az` of the settings.",
+                "text": "With a facade block ([[FACADE]]) wired to `facade` and `window` set per blind, the block calculates the share of the glass that is in direct sun (`lit` in `status`, 0 to 1): the balcony ceiling shades the glass above `ovh_height` - `ovh_depth` x tan(profile angle), the side wall on the sun's side shades the glass below its height minus the reach of the sun ray; the share is calculated over 16 strips across the glass. The sun must reach at least `sunlit_min` (default 0.1) of the glass or the blind does not shade, except in heat mode (there the slats go to `tilt_heat`). Without a balcony or window height the glass counts as fully lit while the sun is on the facade. `facade_az` of the facade block wins over the `facade_az` of the settings.\n\nRoof windows: `tilt_deg` (facade block or settings; default 90 = a vertical wall) is the inclination of the glass from the horizontal. The sun counts as on the glass when it is in front of the inclined glass (the normal points to `facade_az` and 90 - `tilt_deg` degrees above the horizon), whatever its azimuth, unless `az_from` / `az_to` are set. A sloped window ignores the balcony geometry (the glass counts as fully lit or not) and has no slat cut-off: use `tilt_track` off. With 90 the results are exactly those of a wall.",
             },
             {
                 "title": "Heat and winter mode",
@@ -208,6 +223,32 @@ DOCS: dict[str, dict[str, Any]] = {
                         "text": "During the manual privacy hold (and during a profile hold `hold_closed`) the blinds do not go up at once. Twitches warn the room: one twitch is 0.05 s slats up, 0.2 s stop, 0.3 s down, so the slats end closed. They leave the block as `move_<name>` (1 = up, -1 = down, 0 = stop, invalid otherwise), to a Number output with cover = move. The wind guard ending before the delay cancels everything: nothing moves. After the wind guard the hold resumes (down, closed). With `privacy_wind_delay_min` = 10:\n\n- at the start of the wind guard: 1 twitch\n- 5 minutes before the blinds go up: 2 twitches\n- 1 minute before: 3 twitches\n- after the delay: up\n\nGusts of `privacy_wind_now` or more (0 = wind limit + 20) send one twitch and then go up at once.",
                     },
                 ],
+            },
+            {
+                "title": "Frost, rain and icing",
+                "text": "Three more protections rank with the wind guard (layer 2, see Layers). All are off or neutral until you set them, so a block without them behaves exactly as before.",
+                "sub": [
+                    {
+                        "title": "Frost (t_frost, pos_frost)",
+                        "text": "With `t_frost` set (empty = off) and the outdoor temperature `t_out` in `env` below it, the blind never goes lower than `pos_frost` (default 100 = it stays up): a shading position is raised, privacy and close too. Frost ends when `t_out` is `t_frost` + 2 degrees or more; an invalid `t_out` keeps the state; without `t_out` in `env` there is no frost. A manual position is not moved (local frost does not rank above it, unlike the central frost protection). `frost` in `status` is true and the reason is `frost`.",
+                    },
+                    {
+                        "title": "Icing (ice_hold, t_ice_min)",
+                        "text": "With `ice_hold` on, nothing moves while it is frosty and rain or wet was seen within `t_ice_min` (default 120 min): `pos` and `tilt` are invalid (the COVER block writes nothing), also for the wind guard, because a frozen blind must not be driven. Rain is `rain` in `env`, wet is the optional `wet` (e.g. a humidity flag). When the icing risk is over the blind drives to its target. `ice` in `status` is true and the reason is `ice`.",
+                    },
+                    {
+                        "title": "Rain (rain_retract, pos_rain, t_rain_min)",
+                        "text": "With `rain_retract` on (for awnings) the blind drives to `pos_rain` (default 100 = retracted) while `rain` in `env` is true and stays there `t_rain_min` (default 10 min) after the last rain; a manual position stays. Without `rain_retract` rain is ignored. `rain` in `status` is true and the reason is `rain`.",
+                    },
+                    {
+                        "title": "Position in wind (wind_pos)",
+                        "text": "The wind guard drives to `wind_pos` (default 100 = fully up). A lower value lets a venetian blind or an awning stay partly out. With wind and rain together the higher position wins; a door always means fully up.",
+                    },
+                ],
+            },
+            {
+                "title": "Simple mode and window types",
+                "text": "**Simple mode**: the preset `simple` of the settings block ([[CFG]], kind blind) sets `hand_day_end`: a manual position lasts until the end of the day (it survives switch points and presence timeouts) and leaving the home zone does not end it (`hand_end_on_leave` off). The properties of the settings block then show only four settings (`facade_az`, `t_max_min`, `pos_shade`, `hand_day_end`) until Advanced is switched on.\n\n**Window types**: the presets `south_window`, `roof_window` (sloped glass: `tilt_deg`, earlier and lower thresholds, no slat tracking), `patio_door` (partly down so that it stays passable, a longer door time) and `awning` (no slats, retracts in wind and rain) set the values that fit; every value you set wins over the preset. A preset is one choice: take the slat type (`two_way_80`, `one_way_80`) and the window type by setting single values. An awning is driven like a blind: 0 = extended (shading), 100 = retracted; invert the position in the COVER block if the awning counts the other way round.",
             },
             {
                 "title": "Night hold and darkness",
@@ -265,7 +306,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Layers",
-                "text": "What a blind does follows these layers; the top one wins:\n\n1. manual position (hand, at the blind or in Home Assistant); NOT protected from wind (see wind guard)\n2. wind guard (door: up as before)\n3. manual privacy hold, `close` and the tilted / evening privacy states\n4. profile hold `hold_closed`\n5. automatic shading\n6. night, privacy by presence and the default (up)",
+                "text": "What a blind does follows these layers; the top one wins:\n\n1. manual position (hand, at the blind or in Home Assistant); NOT protected from wind (see wind guard)\n2. protection: wind guard, rain, frost (door: up as before)\n3. manual privacy hold, `close` and the tilted / evening privacy states\n4. profile hold `hold_closed`\n5. automatic shading\n6. night, privacy by presence and the default (up)",
                 "sub": [
                     {
                         "title": "Modes do not reset each other",
@@ -330,6 +371,9 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ["privacy", "Some blind stays down for privacy"],
                                 ["privacy_hand", "A manual privacy hold is active"],
                                 ["wind", "Wind guard active for some blind"],
+                                ["frost", "Frost protection active for some blind"],
+                                ["rain", "Rain retraction active for some blind"],
+                                ["ice", "Icing hold active for some blind (nothing moves)"],
                                 ["hand", "Some blind is moved by hand"],
                                 ["tilted", "Some blind is tilted"],
                                 ["cinema", "Some blind is in a profile hold"],
@@ -361,14 +405,17 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Reason", "When"],
                             "rows": [
                                 ["wind_hand", "Wind guard, but a manual position is kept"],
+                                ["ice", "Icing hold: nothing moves"],
                                 ["nodata", "Wind guard because of missing wind data"],
                                 [
                                     "windy_hold",
                                     "Wind guard during the privacy hold: warning twitches, up after the delay",
                                 ],
                                 ["windy", "Wind guard: up"],
+                                ["rain", "Rain: retracted"],
                                 ["door", "Door: up"],
                                 ["hand", "Moved by hand, the automation waits"],
+                                ["frost", "Frost protection: not lower than `pos_frost`"],
                                 ["privacy_hand", "Manual privacy hold"],
                                 ["closed", "Closed with `close`"],
                                 ["privacy_eve", "Slats closed while tilted"],
@@ -392,7 +439,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Central control",
-                "text": "A central block ([[CENTRAL_SHADE]]) can address this block: you pick it in the selection dialog of the central block, this plan is not changed and shows a central symbol on the block. The central block sends **states** (lock, wind protection, sun protection off), which also reach the block again whenever its plan starts, and **commands** (all up, all down, a position, back to automatic, shade now), which every running target runs once and which are never replayed after a restart.\n\nPriority, highest first: central lock, protection (wind), central command, manual position, central state (sun protection off), automation.\n\n- **Lock**: the blind does not move at all, also not for protection; when it ends the blind drives to its target again.\n- **Wind protection**: like the wind guard, the blind drives up. Per blind, `central_protect_hand` (default true) decides whether it ends a manual position or the manual position stays (like the local wind guard).\n- **Command**: all up / all down / position keep the position like a manual position: it ends by the rules of a manual position (release time, nobody home, switch point, `auto`) or at the end of the day when the central block has `central_hand_until` = `day_end`. A command during a lock or (with `central_protect_hand`) during protection is ignored. Back to automatic ends manual and central positions; shade now works like the input `now`.\n- **Sun protection off**: no shading while it is on, an ongoing shading ends at once.\n\nThe status bundle gets the key `central` while a central block addresses the block. The parameter `room` is the room name in the selection dialog (empty = the title, else the title of the area the block sits in, else the plan name). Without a central block nothing changes.",
+                "text": "A central block ([[CENTRAL_SHADE]]) can address this block: you pick it in the selection dialog of the central block, this plan is not changed and shows a central symbol on the block. The central block sends **states** (lock, wind, frost and rain protection, sun protection off), which also reach the block again whenever its plan starts, and **commands** (all up, all down, a position, back to automatic, shade now), which every running target runs once and which are never replayed after a restart.\n\nPriority, highest first: central lock, protection (wind, frost, rain), central command, manual position, central state (sun protection off), automation.\n\n- **Lock**: the blind does not move at all, also not for protection; when it ends the blind drives to its target again.\n- **Wind protection**: like the wind guard, the blind drives up. Per blind, `central_protect_hand` (default true) decides whether it ends a manual position or the manual position stays (like the local wind guard).\n- **Frost and rain protection**: the same way. Central frost holds the blind at `pos_frost` or higher (default fully up), central rain drives blinds with `rain_retract` to `pos_rain`; other blinds ignore central rain. `central_protect_hand` applies to both.\n- **Command**: all up / all down / position keep the position like a manual position: it ends by the rules of a manual position (release time, nobody home, switch point, `auto`) or at the end of the day when the central block has `central_hand_until` = `day_end`. A command during a lock or (with `central_protect_hand`) during protection is ignored. Back to automatic ends manual and central positions; shade now works like the input `now`.\n- **Sun protection off**: no shading while it is on, an ongoing shading ends at once.\n\nThe status bundle gets the key `central` while a central block addresses the block. The parameter `room` is the room name in the selection dialog (empty = the title, else the title of the area the block sits in, else the plan name). Without a central block nothing changes.",
             },
         ],
         "timing": [
@@ -547,7 +594,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["BLINDS", "SETPOINT_LEARN", "ASK"],
     },
     "FACADE": {
-        "description": "The geometry of a facade and its balcony as DATA for the blind automation. FACADE carries the facade only (`facade_az` if set and the windows): wire it to the `facade` input of [[BLINDS]] without a balcony in front. BALCONY (port id OUT, as in the first version) adds the balcony's ceiling and side walls: wire it to the blinds behind the balcony. A facade without a balcony leaves the balcony section at 0.",
+        "description": "The geometry of a facade (inclination of the glass `tilt_deg` for roof windows, default a vertical wall) and its balcony as DATA for the blind automation. FACADE carries the facade only (`facade_az` if set and the windows): wire it to the `facade` input of [[BLINDS]] without a balcony in front. BALCONY (port id OUT, as in the first version) adds the balcony's ceiling and side walls: wire it to the blinds behind the balcony. A facade without a balcony leaves the balcony section at 0.",
         "function": [
             {
                 "title": "Measures",
@@ -610,7 +657,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Kind blind",
-                "text": "The settings of the blind are in the groups sun (when to shade), slats (how to shade), heat and winter, wind, and presence, door and manual. The presets set the slat geometry:",
+                "text": "The settings of the blind are in the groups sun (when to shade), slats (how to shade), heat and winter, wind, frost and rain, and presence, door and manual. The dialog shows the essential settings; the others (marked advanced) appear with the switch Advanced, and a setting that has a value always shows. The presets `two_way_80` and `one_way_80` set the slat geometry (the other presets are the simple mode and the window types, see BLINDS):",
                 "table": {
                     "head": ["Setting", "Default", "two_way_80", "one_way_80"],
                     "rows": [

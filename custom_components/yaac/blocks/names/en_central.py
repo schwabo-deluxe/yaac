@@ -12,6 +12,8 @@ NAMES: dict[str, dict[str, str]] = {
         "SHADE_OFF": "Sun protection off",
         "LOCK": "Lock",
         "WIND": "Wind protection",
+        "FROST": "Frost protection",
+        "RAIN": "Rain protection",
         "N": "Targets",
         "N_ON": "Targets running",
         "N_UP": "Targets up",

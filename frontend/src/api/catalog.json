@@ -1380,7 +1380,8 @@
     "kind": "json"
    },
    "profiles": {
-    "kind": "json"
+    "kind": "json",
+    "advanced": true
    },
    "lang": {
     "options": [
@@ -1396,27 +1397,32 @@
     "desc": "room name for the selection dialog of central blocks, empty = the title"
    },
    "texts": {
-    "kind": "json"
+    "kind": "json",
+    "advanced": true
    },
    "elev_dark": {
     "unit": "°",
     "min": -18,
-    "max": 10
+    "max": 10,
+    "advanced": true
    },
    "t_dark_min": {
     "unit": "min",
     "min": 0,
-    "max": 1440
+    "max": 1440,
+    "advanced": true
    },
    "privacy_wind_delay_min": {
     "unit": "min",
     "min": 0,
-    "max": 120
+    "max": 120,
+    "advanced": true
    },
    "privacy_wind_now": {
     "unit": "km/h",
     "min": 0,
-    "max": 300
+    "max": 300,
+    "advanced": true
    }
   },
   "bundles": {
@@ -1433,9 +1439,11 @@
    "domain": "shading",
    "features": [
     "auto",
+    "frost",
     "lock",
     "move",
     "position",
+    "rain",
     "shade_now",
     "shade_off",
     "wind"
@@ -1460,6 +1468,8 @@
    "SHADE_OFF": "true = sun protection off in all linked blinds (the other functions stay)",
    "LOCK": "true = the linked blinds do not move at all (not even for protection); ends after lock_max_h",
    "WIND": "true = wind protection: the linked blinds drive up (per blind over a manual position or not)",
+   "FROST": "true = frost protection: the linked blinds do not go lower than their frost position (per blind over a manual position or not)",
+   "RAIN": "true = rain protection: the linked blinds that retract for rain (rain_retract, e.g. awnings) drive to their rain position (per blind over a manual position or not)",
    "N": "Number of linked targets",
    "N_ON": "Targets that run and answer",
    "N_UP": "Targets that are completely up",
@@ -1474,7 +1484,7 @@
    "title": "Name of the central block in lists and Home Assistant entities (empty = the plan name)",
    "targets": "Linked blocks as a list of plan and block (edit in the selection dialog)",
    "lock_max_h": "The lock ends after this many hours",
-   "protect_hold_min": "Wind protection stays on this many minutes after WIND ends",
+   "protect_hold_min": "Wind and rain protection stay on this many minutes after WIND / RAIN end",
    "central_hand_until": "rules: a commanded position ends like a manual one; day_end: at the end of the day",
    "expose": "Offer the central functions as Home Assistant entities",
    "lang": "Language of WHY"
@@ -1492,6 +1502,8 @@
      "SHADE_OFF": "true = Sonnenschutz in allen verknüpften Jalousien aus (die übrigen Funktionen bleiben)",
      "LOCK": "true = die verknüpften Jalousien fahren gar nicht (auch nicht für den Schutz); endet nach lock_max_h",
      "WIND": "true = Windschutz: die verknüpften Jalousien fahren hoch (je Jalousie über einer Handposition oder nicht)",
+     "FROST": "true = Frostschutz: die verknüpften Jalousien fahren nicht tiefer als ihre Frostposition (je Jalousie über einer Handposition oder nicht)",
+     "RAIN": "true = Regenschutz: die verknüpften Jalousien, die bei Regen einfahren (rain_retract, z. B. Markisen), fahren auf ihre Regenposition (je Jalousie über einer Handposition oder nicht)",
      "N": "Anzahl der verknüpften Ziele",
      "N_ON": "Ziele, die laufen und antworten",
      "N_UP": "Ziele, die ganz oben sind",
@@ -1506,7 +1518,7 @@
      "title": "Name des Zentralbausteins in Listen und Home-Assistant-Entitäten (leer = der Plan-Name)",
      "targets": "Verknüpfte Bausteine als Liste aus Plan und Baustein (im Auswahldialog bearbeiten)",
      "lock_max_h": "Die Sperre endet nach so vielen Stunden",
-     "protect_hold_min": "Der Windschutz bleibt so viele Minuten nach dem Ende von WIND an",
+     "protect_hold_min": "Wind- und Regenschutz bleiben so viele Minuten nach dem Ende von WIND / RAIN an",
      "central_hand_until": "rules: eine befohlene Position endet wie eine Handposition; day_end: am Tagesende",
      "expose": "Die Zentralfunktionen als Home-Assistant-Entitäten anbieten",
      "lang": "Sprache von WHY"
@@ -1521,7 +1533,9 @@
    "SHADE_NOW": "BOOL",
    "SHADE_OFF": "BOOL",
    "LOCK": "BOOL",
-   "WIND": "BOOL"
+   "WIND": "BOOL",
+   "FROST": "BOOL",
+   "RAIN": "BOOL"
   },
   "outputs": {
    "N": "REAL",
@@ -1572,7 +1586,7 @@
     "unit": "min",
     "min": 0,
     "max": 240,
-    "desc": "wind protection stays on this long after WIND ends"
+    "desc": "wind and rain protection stay on this long after WIND / RAIN end"
    },
    "central_hand_until": {
     "options": [
@@ -1663,6 +1677,7 @@
      "slats",
      "heat",
      "wind",
+     "protect",
      "presence"
     ],
     "fields": {
@@ -1673,19 +1688,28 @@
       "min": 0,
       "max": 360
      },
+     "tilt_deg": {
+      "default": 90.0,
+      "group": "sun",
+      "unit": "°",
+      "min": 0,
+      "max": 90
+     },
      "az_from": {
       "default": null,
       "group": "sun",
       "unit": "°",
       "min": 0,
-      "max": 360
+      "max": 360,
+      "advanced": true
      },
      "az_to": {
       "default": null,
       "group": "sun",
       "unit": "°",
       "min": 0,
-      "max": 360
+      "max": 360,
+      "advanced": true
      },
      "elev_min": {
       "default": 15.0,
@@ -1706,7 +1730,8 @@
       "group": "sun",
       "unit": "W/m²",
       "min": 0,
-      "max": 2000
+      "max": 2000,
+      "advanced": true
      },
      "t_max_min": {
       "default": 25.0,
@@ -1726,21 +1751,24 @@
       "default": 0.1,
       "group": "sun",
       "min": 0,
-      "max": 1
+      "max": 1,
+      "advanced": true
      },
      "t_on_min": {
       "default": 10.0,
       "group": "sun",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "t_off_min": {
       "default": 30.0,
       "group": "sun",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "pos_shade": {
       "default": 0.0,
@@ -1758,69 +1786,79 @@
       "group": "slats",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "tilt_light": {
       "default": 25.0,
       "group": "slats",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "slat_ratio": {
       "default": 0.9,
       "group": "slats",
       "min": 0.1,
-      "max": 3
+      "max": 3,
+      "advanced": true
      },
      "slat_deg_closed": {
       "default": 80.0,
       "group": "slats",
       "unit": "°",
       "min": -90,
-      "max": 90
+      "max": 90,
+      "advanced": true
      },
      "slat_deg_open": {
       "default": -80.0,
       "group": "slats",
       "unit": "°",
       "min": -90,
-      "max": 90
+      "max": 90,
+      "advanced": true
      },
      "tilt_margin": {
       "default": 5.0,
       "group": "slats",
       "unit": "°",
       "min": 0,
-      "max": 45
+      "max": 45,
+      "advanced": true
      },
      "tilt_min": {
       "default": 0.0,
       "group": "slats",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "tilt_max": {
       "default": 50.0,
       "group": "slats",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "tilt_step": {
       "default": 10.0,
       "group": "slats",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "t_tilt_min": {
       "default": 10.0,
       "group": "slats",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "t_heat_min": {
       "default": 0.0,
@@ -1834,20 +1872,23 @@
       "group": "heat",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "heat_gain": {
       "default": 0.5,
       "group": "heat",
       "min": 0,
-      "max": 1
+      "max": 1,
+      "advanced": true
      },
      "t_heating_min": {
       "default": 30.0,
       "group": "heat",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "wind_max_present": {
       "default": 55.0,
@@ -1868,28 +1909,87 @@
       "group": "wind",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "t_wind_min": {
       "default": 20.0,
       "group": "wind",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "t_wind_fail_min": {
       "default": 30.0,
       "group": "wind",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
+     },
+     "wind_pos": {
+      "default": 100.0,
+      "group": "wind",
+      "unit": "%",
+      "min": 0,
+      "max": 100
+     },
+     "t_frost": {
+      "default": null,
+      "group": "protect",
+      "unit": "°C",
+      "min": -50,
+      "max": 20
+     },
+     "pos_frost": {
+      "default": 100.0,
+      "group": "protect",
+      "unit": "%",
+      "min": 0,
+      "max": 100,
+      "advanced": true
+     },
+     "ice_hold": {
+      "default": false,
+      "group": "protect",
+      "advanced": true
+     },
+     "t_ice_min": {
+      "default": 120.0,
+      "group": "protect",
+      "unit": "min",
+      "min": 0,
+      "max": 1440,
+      "advanced": true
+     },
+     "rain_retract": {
+      "default": false,
+      "group": "protect"
+     },
+     "pos_rain": {
+      "default": 100.0,
+      "group": "protect",
+      "unit": "%",
+      "min": 0,
+      "max": 100,
+      "advanced": true
+     },
+     "t_rain_min": {
+      "default": 10.0,
+      "group": "protect",
+      "unit": "min",
+      "min": 0,
+      "max": 1440,
+      "advanced": true
      },
      "t_door_min": {
       "default": 5.0,
       "group": "presence",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
      "t_release_min": {
       "default": 60.0,
@@ -1903,51 +2003,64 @@
       "group": "presence",
       "unit": "min",
       "min": 0,
-      "max": 1440
+      "max": 1440,
+      "advanced": true
      },
-     "auto_on_end": {
+     "hand_day_end": {
       "default": false,
       "group": "presence"
      },
+     "auto_on_end": {
+      "default": false,
+      "group": "presence",
+      "advanced": true
+     },
      "keep_hand_on_shade_end": {
       "default": true,
-      "group": "presence"
+      "group": "presence",
+      "advanced": true
      },
      "elev_night": {
       "default": 0.0,
       "group": "presence",
       "unit": "°",
       "min": -18,
-      "max": 10
+      "max": 10,
+      "advanced": true
      },
      "hold_closed": {
       "default": false,
-      "group": "presence"
+      "group": "presence",
+      "advanced": true
      },
      "hold_pos": {
       "default": 0.0,
       "group": "presence",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "hold_tilt": {
       "default": 0.0,
       "group": "presence",
       "unit": "%",
       "min": 0,
-      "max": 100
+      "max": 100,
+      "advanced": true
      },
      "hand_wind_max_h": {
       "default": 4.0,
       "group": "wind",
       "unit": "h",
       "min": 0,
-      "max": 168
+      "max": 168,
+      "advanced": true
      },
      "hand_end_on_leave": {
       "default": true,
-      "group": "presence"
+      "group": "presence",
+      "advanced": true
      }
     },
     "presets": {
@@ -1969,8 +2082,56 @@
       "tilt_shade": 50.0,
       "tilt_light": 50.0,
       "tilt_heat": 60.0
+     },
+     "simple": {
+      "hand_day_end": true,
+      "hand_end_on_leave": false
+     },
+     "south_window": {
+      "facade_az": 180.0,
+      "elev_min": 15.0,
+      "pos_shade": 0.0
+     },
+     "roof_window": {
+      "tilt_deg": 35.0,
+      "elev_min": 5.0,
+      "sun_min": 200.0,
+      "t_max_min": 22.0,
+      "t_room_min": 23.0,
+      "t_on_min": 5.0,
+      "sunlit_min": 0.0,
+      "tilt_track": false,
+      "tilt_shade": 50.0
+     },
+     "patio_door": {
+      "pos_shade": 30.0,
+      "tilt_track": false,
+      "t_door_min": 15.0,
+      "t_on_min": 15.0
+     },
+     "awning": {
+      "tilt_track": false,
+      "pos_shade": 0.0,
+      "elev_min": 10.0,
+      "sunlit_min": 0.0,
+      "t_on_min": 5.0,
+      "t_off_min": 20.0,
+      "wind_max_present": 30.0,
+      "wind_max_absent": 25.0,
+      "wind_pos": 100.0,
+      "t_wind_min": 10.0,
+      "rain_retract": true,
+      "pos_rain": 100.0,
+      "t_rain_min": 10.0,
+      "t_door_min": 0.0
      }
     },
+    "simple": [
+     "facade_az",
+     "t_max_min",
+     "pos_shade",
+     "hand_day_end"
+    ],
     "texts": {
      "title": "Blind",
      "text": "The settings of the blind template: wire OUT to the `cfg` input of every blind that shares them (a facade or a room). A blind's `override` input (DATA with the same keys, e.g. `pos_shade: 20`) wins: override > these settings > the template's defaults.",
@@ -1979,16 +2140,23 @@
       "slats": "Position and slats: how to shade",
       "heat": "Heat and winter",
       "wind": "Wind",
+      "protect": "Frost and rain",
       "presence": "Presence, door and manual"
      },
      "presets": {
       "": "None (defaults)",
       "two_way_80": "Two-way slats 80 mm (closed at 0 % and 100 %)",
-      "one_way_80": "One-way slats 80 mm (closed at 0 %)"
+      "one_way_80": "One-way slats 80 mm (closed at 0 %)",
+      "simple": "Simple mode (a manual position lasts until the end of the day)",
+      "south_window": "Window type: south window",
+      "roof_window": "Window type: roof window (sloped glass)",
+      "patio_door": "Window type: patio door (stays passable)",
+      "awning": "Window type: awning (retracts in wind and rain)"
      },
-     "preset": "Blind type (preset)",
+     "preset": "Blind or window type (preset)",
      "fields": {
       "facade_az": "The facade faces azimuth (°), e.g. 180 = south; only used when the facade input has no facade_az",
+      "tilt_deg": "Inclination of the glass (°): 90 = a vertical wall, 0 = horizontal (a roof window is about 20–60); the sun counts as on the glass when it is in front of the glass (facade azimuth, inclined); only used when the facade input has no tilt_deg",
       "az_from": "Sun on the facade from azimuth (°); empty = facade azimuth − 90°",
       "az_to": "Sun on the facade up to azimuth (°); empty = facade azimuth + 90°",
       "elev_min": "Minimum sun elevation (°)",
@@ -2020,8 +2188,17 @@
       "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
       "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
       "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
+      "wind_pos": "Position while the wind guard holds the blind (%): 100 = fully up (retracted); lower for venetian blinds or awnings that may stay partly out",
+      "t_frost": "Frost protection below this outdoor temperature (°C, env t_out; ends 2 °C above): the blind never goes lower than pos_frost; empty = off",
+      "pos_frost": "Frost: the blind does not go lower than this position (%); 100 = it stays up",
+      "ice_hold": "Icing: while frost holds and rain or wet (env rain, wet) was seen within t_ice_min, nothing moves (a frozen blind is not driven); it drives to its target when that ends",
+      "t_ice_min": "Rain or wet counts as icing risk this long (min)",
+      "rain_retract": "Rain (env rain, or the central rain protection): the blind drives to pos_rain and stays there t_rain_min after the rain; for awnings",
+      "pos_rain": "Position while it rains (%): 100 = retracted",
+      "t_rain_min": "Stays retracted this long after the last rain (min)",
       "hand_wind_max_h": "A manual position that holds the blind against the wind guard ends after this many hours of wind (h, 0 = no limit); the counter runs while wind and the manual position are both active and starts again when the wind guard ends; then the wind guard drives the blind up",
       "t_door_min": "Door: stays up this long afterwards (min)",
+      "hand_day_end": "Simple mode: a manual position lasts until the end of the day (it survives switch points, presence timeouts and, with hand_end_on_leave off, leaving)",
       "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",
       "t_away_min": "Nobody in the home zone this long → release (min); bridges the short drop at a Home Assistant restart",
       "auto_on_end": "A manual move all the way up (100 %) ends the manual position at once, like a press on auto (the blind goes back to the automation's target, so it cannot be kept fully open by hand while shading)",
@@ -2042,16 +2219,23 @@
        "slats": "Position und Lamellen: wie beschatten",
        "heat": "Hitze und Winter",
        "wind": "Wind",
+       "protect": "Frost und Regen",
        "presence": "Anwesenheit, Tür und Hand"
       },
       "presets": {
        "": "Keine (Standardwerte)",
        "two_way_80": "Wendelamellen 80 mm (zu bei 0 % und 100 %)",
-       "one_way_80": "Lamellen 80 mm in eine Richtung (zu bei 0 %)"
+       "one_way_80": "Lamellen 80 mm in eine Richtung (zu bei 0 %)",
+       "simple": "Einfach-Modus (eine Handposition gilt bis zum Tagesende)",
+       "south_window": "Fenstertyp: Südfenster",
+       "roof_window": "Fenstertyp: Dachfenster (schräge Scheibe)",
+       "patio_door": "Fenstertyp: Terrassentür (bleibt begehbar)",
+       "awning": "Fenstertyp: Markise (fährt bei Wind und Regen ein)"
       },
-      "preset": "Jalousie-Typ (Vorlage)",
+      "preset": "Jalousie- oder Fenstertyp (Vorlage)",
       "fields": {
        "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; nur wenn der Fassaden-Eingang kein facade_az hat",
+       "tilt_deg": "Neigung der Scheibe (°): 90 = senkrechte Wand, 0 = waagerecht (ein Dachfenster hat etwa 20–60); die Sonne zählt auf der Scheibe, wenn sie vor der (geneigten) Scheibe steht; nur wenn der Fassaden-Eingang kein tilt_deg hat",
        "az_from": "Sonne auf der Fassade ab Azimut (°); leer = Fassadenazimut − 90°",
        "az_to": "Sonne auf der Fassade bis Azimut (°); leer = Fassadenazimut + 90°",
        "elev_min": "Mindest-Sonnenhöhe (°)",
@@ -2083,8 +2267,17 @@
        "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
        "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
        "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
+       "wind_pos": "Position, solange der Windwächter die Jalousie hält (%): 100 = ganz oben (eingefahren); niedriger für Raffstores oder Markisen, die teilweise draußen bleiben dürfen",
+       "t_frost": "Frostschutz unter dieser Außentemperatur (°C, env t_out; endet 2 °C darüber): die Jalousie fährt nie tiefer als pos_frost; leer = aus",
+       "pos_frost": "Frost: die Jalousie fährt nicht tiefer als diese Position (%); 100 = bleibt oben",
+       "ice_hold": "Vereisung: solange Frost herrscht und innerhalb t_ice_min Regen oder Nässe (env rain, wet) gesehen wurde, fährt nichts (eine festgefrorene Jalousie wird nicht gefahren); danach fährt sie ihre Zielposition an",
+       "t_ice_min": "Regen oder Nässe gilt so lange als Vereisungsrisiko (min)",
+       "rain_retract": "Regen (env rain oder zentraler Regenschutz): die Jalousie fährt auf pos_rain und bleibt dort t_rain_min nach dem Regen; für Markisen",
+       "pos_rain": "Position bei Regen (%): 100 = eingefahren",
+       "t_rain_min": "Bleibt so lange nach dem letzten Regen eingefahren (min)",
        "hand_wind_max_h": "Eine Handposition, die die Jalousie gegen den Windwächter hält, endet nach so vielen Stunden Wind (h, 0 = keine Grenze); der Zähler läuft, solange Wind und Handposition beide aktiv sind, und beginnt neu, wenn der Windwächter endet; danach fährt der Windwächter die Jalousie hoch",
        "t_door_min": "Tür: bleibt danach so lange oben (min)",
+       "hand_day_end": "Einfach-Modus: eine Handposition gilt bis zum Tagesende (sie übersteht Schaltpunkte, Anwesenheits-Zeiten und, mit hand_end_on_leave aus, das Weggehen)",
        "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",
        "t_away_min": "So lange niemand in der Home-Zone → Freigabe (min); überbrückt den kurzen Abfall beim Neustart von Home Assistant",
        "auto_on_end": "Eine Handfahrt ganz nach oben (100 %) beendet die Handbedienung sofort, wie ein Druck auf auto (die Jalousie fährt wieder auf das Ziel der Automatik, lässt sich beim Beschatten also nicht von Hand ganz offen halten)",
@@ -6297,6 +6490,7 @@
    "OUT": "BALCONY: the facade with the balcony geometry (ceiling, walls), facade_az (if set) and windows",
    "FACADE": "The facade only: facade_az (if set) and windows, no balcony geometry",
    "facade_az": "The facade faces azimuth (°), e.g. 180 = south; empty = the blinds use the facade_az of their settings",
+   "tilt_deg": "Inclination of the glass (°): 90 = a vertical wall; less = a roof window (0 = horizontal); empty = the blinds use the tilt_deg of their settings. A sloped window ignores the balcony geometry",
    "ovh_depth": "Balcony ceiling: glass plane to its front edge (m); 0 = no ceiling",
    "ovh_height": "Balcony ceiling: underside at the front edge above the floor (m); 0 = at the top of the glass",
    "wall_l_depth": "Left wall: how far it reaches out from the glass plane (m); 0 = no wall",
@@ -6314,6 +6508,7 @@
      "OUT": "BALCONY: die Fassade mit der Balkongeometrie (Decke, Wände), facade_az (falls gesetzt) und windows",
      "FACADE": "Nur die Fassade: facade_az (falls gesetzt) und windows, ohne Balkongeometrie",
      "facade_az": "Die Fassade zeigt nach Azimut (°), z. B. 180 = Süden; leer = die Jalousien nehmen facade_az aus ihren Einstellungen",
+     "tilt_deg": "Neigung der Scheibe (°): 90 = senkrechte Wand; weniger = Dachfenster (0 = waagerecht); leer = die Jalousien nehmen tilt_deg aus ihren Einstellungen. Ein geneigtes Fenster ignoriert die Balkongeometrie",
      "ovh_depth": "Balkondecke: Glasebene bis zur Vorderkante (m); 0 = keine Decke",
      "ovh_height": "Balkondecke: Unterseite an der Vorderkante über dem Boden (m); 0 = an der Oberkante der Scheibe",
      "wall_l_depth": "Linke Wand: wie weit sie aus der Glasebene nach draußen reicht (m); 0 = keine Wand",
@@ -6332,6 +6527,7 @@
   },
   "params": {
    "facade_az": null,
+   "tilt_deg": null,
    "ovh_depth": 0.0,
    "ovh_height": 0.0,
    "wall_l_depth": 0.0,
@@ -6347,6 +6543,11 @@
     "unit": "°",
     "min": 0,
     "max": 360
+   },
+   "tilt_deg": {
+    "unit": "°",
+    "min": 0,
+    "max": 90
    },
    "ovh_depth": {
     "unit": "m",

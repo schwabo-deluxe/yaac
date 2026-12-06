@@ -78,6 +78,7 @@ class Cfg(Block):
                     for k, f in s.fields.items()
                 },
                 "presets": s.presets,
+                **({"simple": list(s.simple)} if s.simple else {}),
                 "texts": cfg_texts(kind, "en"),
                 "i18n": {"de": cfg_texts(kind, "de")},
             }

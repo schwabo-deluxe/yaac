@@ -18,11 +18,11 @@ from .calendar import wall
 from .clock import Clock, Timer
 
 #: states of a central block that count as protection (kept after the central stops)
-PROTECT_STATES = ("wind",)
+PROTECT_STATES = ("wind", "frost", "rain")
 #: seconds a protection state is held after its central block stopped
 PROTECT_HOLD_S = 300.0
 #: all boolean states of the shading domain
-SHADE_STATES = ("lock", "wind", "shade_off")
+SHADE_STATES = ("lock", "wind", "frost", "rain", "shade_off")
 
 Key = tuple[str, str]  # (plan id, block id)
 

@@ -81,6 +81,8 @@ HAND_MAX_H = 24.0
 CENTRAL_FUNCTIONS = (
     ("lock", "SWITCH"),
     ("wind", "SWITCH"),
+    ("frost", "SWITCH"),
+    ("rain", "SWITCH"),
     ("shade_off", "SWITCH"),
     ("up", "BUTTON"),
     ("down", "BUTTON"),
