@@ -13903,7 +13903,7 @@
    "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",
    "step_sp_hi": "actuator setpoint: setpoint during the heating step (°C)",
    "step_sp_lo": "actuator setpoint: setpoint while cooling down after the step (°C)",
-   "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h and tau_floor_default of a radiator, no automatic step test (only where left at the floor default)"
+   "preset": "radiator: radiator values for the step and tau_floor_default params left at (or equal to) the floor default; step_auto = true is ignored (STATUS note), use STEP"
   },
   "i18n": {
    "de": {
@@ -13948,7 +13948,7 @@
      "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",
      "step_sp_hi": "actuator setpoint: Sollwert während des Heizsprungs (°C)",
      "step_sp_lo": "actuator setpoint: Sollwert beim Abkühlen nach dem Sprung (°C)",
-     "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h und tau_floor_default eines Heizkörpers, kein automatischer Sprungtest (nur wo auf dem FBH-Standard belassen)"
+     "preset": "radiator: Heizkörperwerte für die Sprung-Params und tau_floor_default, wo auf (oder gleich) dem FBH-Standard; step_auto = true wird ignoriert (STATUS-Hinweis), STEP nutzen"
     }
    }
   },
@@ -13984,7 +13984,7 @@
    "step_min_wait_h": 1.0,
    "step_max_rise_k": 1.0,
    "step_min_c": 15.0,
-   "step_start": "01:00",
+   "step_start": "00:00",
    "step_window_h": 3.0,
    "step_request_d": 3.0,
    "step_auto": true,
