@@ -9,7 +9,10 @@ through an async ``call(method, params)`` (HA: ``shelly_provision.py`` over aioh
 ``shelly/upload_fbh.py`` over urllib).
 
 Layout per device with *n* channels (as ``upload_fbh.py`` always did): duty numbers
-``200 … 200+n-1``, heartbeat number ``200+n``, fallback boolean ``201+n``. A KVS key
+``200 … 200+n-1``, heartbeat number ``200+n``, fallback boolean ``201+n``, setpoint numbers
+(°C, 0 = unknown, written by YAAC in normal mode) ``202+n … 202+2n-1``. A channel may name a
+Shelly BLU H&T (``blu``, BTHome v2 over BLE): in fallback the script then runs a local PI from
+its temperature and the last setpoint. A KVS key
 ``yaac_fbh_meta`` records version, hash of the uploaded code and the role, so a check
 can tell an outdated or changed script without reading the code back. The script keeps the
 fallback duty it learned per channel in the KVS key ``yaac_fbh_learn`` (``{"<sw>": [average
@@ -34,6 +37,7 @@ MAX_CHANNELS = 4
 META_KEY = "yaac_fbh_meta"  # must not match the script's kvs_match "fbh_*"
 LEARN_KEY = "yaac_fbh_learn"  # learned fallback duties, written by the script
 POWER_KEY = "yaac_fbh_power"  # learned steady power per channel, written by the script
+SP_KEY = "yaac_fbh_sp"  # last setpoint per channel, written by the script
 DEFAULT_USER = "admin"
 
 #: role settings that may be set per device (others keep the script defaults)
@@ -51,7 +55,29 @@ SETTINGS: dict[str, tuple[float, float]] = {
     "hb_timeout_s": (120, 7200),
     "boot_grace_s": (60, 3600),
     "watchdog_min": (0, 60),
+    "blu_kp": (1, 200),
+    "blu_ti_s": (300, 86400),
+    "blu_timeout_s": (300, 86400),
 }
+
+_MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+
+
+def normalize_mac(value: Any) -> str | None:
+    """A BLE MAC as lower-case ``aa:bb:cc:dd:ee:ff`` (also ``-`` or no separator); ``None`` for
+    empty / ``-`` / ``none``. Raises ``RoleError`` for anything else."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if text in ("", "-", "none"):
+        return None
+    hexa = re.sub(r"[:\-]", "", text)
+    if len(hexa) == 12 and re.fullmatch(r"[0-9a-f]{12}", hexa):
+        text = ":".join(hexa[i : i + 2] for i in range(0, 12, 2))
+    if not _MAC_RE.match(text):
+        raise RoleError(f"blu: invalid MAC address {value!r}")
+    return text
+
 
 _CFG_START = "let CFG = {"
 _CFG_RE = re.compile(r"^let CFG = \{.*?\n\};", re.S | re.M)
@@ -143,6 +169,7 @@ def component_ids(channels: int) -> dict[str, Any]:
         "duty": [BASE_ID + i for i in range(channels)],
         "heartbeat": BASE_ID + channels,
         "mode": BASE_ID + channels + 1,
+        "setpoint": [BASE_ID + channels + 2 + i for i in range(channels)],
     }
 
 
@@ -151,9 +178,11 @@ def make_role(
     rooms: Sequence[str] | None = None,
     inputs: Sequence[int | None] | None = None,
     settings: Mapping[str, Any] | None = None,
+    blu: Sequence[str | None] | None = None,
 ) -> dict[str, Any]:
-    """A checked role: ``{"role", "channels": [{"sw","name","input","duty"}], "heartbeat",
-    "mode", "settings"}``. One channel per room (default: one channel named like the role);
+    """A checked role: ``{"role", "channels": [{"sw","name","input","duty","sp","blu"}],
+    "heartbeat", "mode", "settings"}``; ``blu`` = BLU H&T MAC per room (``None`` = none).
+    One channel per room (default: one channel named like the role);
     ``inputs`` default to the same number as the channel (wired thermostat), ``None`` = no
     thermostat (fixed fallback duty)."""
     role = str(role).strip()
@@ -169,6 +198,12 @@ def make_role(
     for i in ins:
         if i is not None and (not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < 8):
             raise RoleError("inputs: input number 0..7 or null")
+    macs = [normalize_mac(m) for m in (blu if blu is not None else [None] * n)]
+    if len(macs) != n:
+        raise RoleError(f"blu: one entry per room ({n})")
+    given_macs = [m for m in macs if m]
+    if len(set(given_macs)) != len(given_macs):
+        raise RoleError("blu: the same sensor on two rooms")
     sets: dict[str, float | int] = {}
     for key, value in (settings or {}).items():
         if value is None:
@@ -197,12 +232,28 @@ def make_role(
     return {
         "role": role,
         "channels": [
-            {"sw": i, "name": names[i], "input": ins[i], "duty": ids["duty"][i]} for i in range(n)
+            {
+                "sw": i,
+                "name": names[i],
+                "input": ins[i],
+                "duty": ids["duty"][i],
+                "sp": ids["setpoint"][i],
+                "blu": macs[i],
+            }
+            for i in range(n)
         ],
         "heartbeat": ids["heartbeat"],
         "mode": ids["mode"],
         "settings": dict(sorted(sets.items())),
     }
+
+
+def setpoint_id(role: Mapping[str, Any], i: int) -> int:
+    """Setpoint number of channel ``i`` (roles stored before 1.3.0 have no ``sp``)."""
+    c = role["channels"][i]
+    if c.get("sp") is not None:
+        return int(c["sp"])
+    return int(component_ids(len(role["channels"]))["setpoint"][i])
 
 
 def build_cfg(defaults: Mapping[str, Any], role: Mapping[str, Any]) -> dict[str, Any]:
@@ -213,8 +264,10 @@ def build_cfg(defaults: Mapping[str, Any], role: Mapping[str, Any]) -> dict[str,
             "duty": c["duty"],
             "input": c["input"],
             "name": ascii_name(str(c["name"])) or f"Room {c['sw'] + 1}",
+            "sp": setpoint_id(role, i),
+            "blu": c.get("blu"),
         }
-        for c in role["channels"]
+        for i, c in enumerate(role["channels"])
     ]
     cfg["heartbeat"] = role["heartbeat"]
     cfg["mode_bool"] = role["mode"]
@@ -265,6 +318,21 @@ def components(role: Mapping[str, Any]) -> list[tuple[str, int, dict[str, Any]]]
             {"name": "FBH fallback", "persisted": False, "meta": {"ui": {"view": "label"}}},
         )
     )
+    for i in range(len(role["channels"])):
+        out.append(
+            (
+                "number",
+                setpoint_id(role, i),
+                {
+                    "name": f"FBH setpoint {i + 1}",
+                    "min": 0,
+                    "max": 40,
+                    "persisted": True,
+                    "default_value": 0,
+                    "meta": {"ui": {"view": "field", "unit": "\u00b0C", "step": 0.1}},
+                },
+            )
+        )
     return out
 
 

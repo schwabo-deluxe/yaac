@@ -32,6 +32,11 @@ shelly_provision:
       example: "[0]"
       selector:
         object:
+    blu:
+      example: '["aa:bb:cc:dd:ee:01"]'
+      selector:
+        text:
+          multiple: true
     password:
       selector:
         text:
@@ -99,6 +104,24 @@ shelly_provision:
           min: 0
           max: 60
           unit_of_measurement: min
+    blu_kp:
+      selector:
+        number:
+          min: 1
+          max: 200
+          unit_of_measurement: "%/K"
+    blu_ti_s:
+      selector:
+        number:
+          min: 300
+          max: 86400
+          unit_of_measurement: s
+    blu_timeout_s:
+      selector:
+        number:
+          min: 300
+          max: 86400
+          unit_of_measurement: s
     force:
       default: false
       selector:

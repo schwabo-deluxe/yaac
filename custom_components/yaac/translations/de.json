@@ -125,6 +125,10 @@
           "name": "Thermostat-Eingänge",
           "description": "Je Kanal die Nummer des Eingangs mit dem verdrahteten Raumthermostat (0 = SW1) oder null für keinen (feste Notlauf-Leistung). Standard: dieselbe Nummer wie der Kanal."
         },
+        "blu": {
+          "name": "BLU-H&T-Sensoren",
+          "description": "Je Kanal die MAC-Adresse eines Shelly BLU H&T (BTHome, unverschlüsselt) im Raum oder '-' für keinen. Solange Home Assistant schweigt, regelt das Skript die Raumtemperatur dann lokal (PI) aus diesem Sensor und dem letzten Sollwert, vor dem Thermostat-Eingang und der gelernten Leistung. YAAC schreibt den Sollwert in die Zahl FBH setpoint n. Standard: die gespeicherten Sensoren."
+        },
         "cycle_s": {
           "name": "PWM-Zyklus",
           "description": "Periode der Ventil-PWM (Standard 1200 s)."
@@ -164,6 +168,18 @@
         "watchdog_min": {
           "name": "Watchdog",
           "description": "Zeitplan, der ein gestopptes Skript alle N Minuten neu startet (Standard 5, 0 = keiner)."
+        },
+        "blu_kp": {
+          "name": "BLU-Verstärkung",
+          "description": "Lokaler PI-Regler (BLU-Notlauf): Leistung in % je K Regelabweichung (Standard 30)."
+        },
+        "blu_ti_s": {
+          "name": "BLU-Nachstellzeit",
+          "description": "Lokaler PI-Regler (BLU-Notlauf): Nachstellzeit (Standard 7200 s)."
+        },
+        "blu_timeout_s": {
+          "name": "BLU-Zeitüberschreitung",
+          "description": "Eine BLU-Temperatur, die älter ist, wird nicht verwendet (Standard 1800 s)."
         },
         "force": {
           "name": "Hochladen erzwingen",

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Floor heating Shelly script 1.3.0: local room-temperature fallback with a Shelly BLU H&T (BTHome v2, unencrypted, listened to over BLE). Per channel an optional `blu` MAC; while the heartbeat is missing and the BLU temperature is fresher than `blu_timeout_s` (1800 s) and a setpoint is known, a local PI controller (`blu_kp` 30 %/K, `blu_ti_s` 7200 s, anti-windup) sets the duty (mode `fallback_blu`, `fbh_fallback` boolean true in both modes); else the wired thermostat input, else the learned duty as before. New virtual number `FBH setpoint n` per channel (ids `202+n`..., persisted, written by YAAC in normal mode) and KVS key `yaac_fbh_sp` (last setpoint, on change of 0.1 K at most every 900 s). `yaac.shelly_provision` and `upload_fbh.py` take `blu` (MAC per room) and the settings `blu_kp`, `blu_ti_s`, `blu_timeout_s` (EN/DE texts). Existing devices get the setpoint numbers on the next provision. Tests in `tests/engine/test_shelly_fbh.py`, `shelly/test/fbh_pwm.test.mjs`.
+
 ## [0.24.0] - 2026-12-05
 
 ### Safety

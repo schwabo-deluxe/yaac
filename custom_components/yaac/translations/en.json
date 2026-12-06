@@ -125,6 +125,10 @@
           "name": "Thermostat inputs",
           "description": "Per channel the input number of the wired room thermostat (0 = SW1), or null for none (fixed fallback duty). Default: the same number as the channel."
         },
+        "blu": {
+          "name": "BLU H&T sensors",
+          "description": "Per channel the MAC address of a Shelly BLU H&T (BTHome, unencrypted) in the room, or '-' for none. While Home Assistant is silent the script then controls the room temperature locally (PI) from this sensor and the last setpoint, before the thermostat input and the learned duty. YAAC writes the setpoint to the number FBH setpoint n. Default: the stored sensors."
+        },
         "cycle_s": {
           "name": "PWM cycle",
           "description": "Period of the valve PWM (default 1200 s)."
@@ -164,6 +168,18 @@
         "watchdog_min": {
           "name": "Watchdog",
           "description": "Schedule that restarts a stopped script every N minutes (default 5, 0 = none)."
+        },
+        "blu_kp": {
+          "name": "BLU gain",
+          "description": "Local PI controller (BLU fallback): duty in % per K of control error (default 30)."
+        },
+        "blu_ti_s": {
+          "name": "BLU integral time",
+          "description": "Local PI controller (BLU fallback): integral time (default 7200 s)."
+        },
+        "blu_timeout_s": {
+          "name": "BLU timeout",
+          "description": "A BLU temperature older than this is not used (default 1800 s)."
         },
         "force": {
           "name": "Force upload",

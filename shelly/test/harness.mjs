@@ -142,6 +142,20 @@ export class Device {
           return true;
         },
       },
+      BLE: {
+        Scanner: {
+          SCAN_RESULT: 1,
+          INFINITE_SCAN: -1,
+          Subscribe: (cb) => {
+            dev.bleCb = cb;
+          },
+          Start: () => {
+            dev.bleRunning = true;
+            return true;
+          },
+          isRunning: () => dev.bleRunning,
+        },
+      },
       Shelly: {
         getUptimeMs: () => dev.t,
         getCurrentScriptId: () => 1,
@@ -190,11 +204,23 @@ export class Device {
     const body = code.replace(/\ninit\(\);\s*$/, "\n");
     if (body === code) throw new Error("script must end with init();");
     this.ctx = vm.createContext(this.globals());
+    // mJS: String.at(i) returns the byte value
+    vm.runInContext("String.prototype.at = function (i) { return this.charCodeAt(i); };", this.ctx);
     vm.runInContext(body, this.ctx, { filename: "fbh_pwm.js" });
     this.ctx.__cfg = JSON.parse(JSON.stringify(cfg));
     vm.runInContext("Object.assign(CFG, __cfg); init();", this.ctx);
     this.running = true;
     this.settle();
+  }
+
+  // BLE advertisement of a BLU H&T (BTHome v2, unencrypted) seen by the scanner.
+  advert(mac, tempC, opts = {}) {
+    const raw = Math.round(tempC * 10) & 0xffff;
+    const bytes = [opts.info ?? 0x44, 0x00, 0x01, 0x01, 0x64];
+    if (opts.unknown) bytes.push(0x50, 0x01);
+    bytes.push(0x45, raw & 0xff, raw >> 8, 0x2e, 50);
+    const data = String.fromCharCode(...bytes);
+    if (this.bleCb) this.bleCb(1, { addr: mac, rssi: -60, service_data: { fcd2: data } });
   }
 
   // Script stops (crash, Script.Stop): timers and pending callbacks are gone.

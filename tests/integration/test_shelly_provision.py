@@ -94,7 +94,11 @@ async def test_provision_from_scratch_again_export_and_diagnostics(
     entry = await _setup(hass)
     dev = FakeShelly(switches=1)
     addr = await serve(dev)
-    res = await _call(hass, "shelly_provision", {"role": "Bath", "host": addr, "cycle_s": 900})
+    res = await _call(
+        hass,
+        "shelly_provision",
+        {"role": "Bath", "host": addr, "cycle_s": 900, "blu": ["AA:BB:CC:DD:EE:01"]},
+    )
     assert res["uploaded"] and res["version"] == fbh.script_version(fbh.load_script())
     assert res["device"]["mac"] == dev.mac
     script = dev.script()
@@ -242,7 +246,7 @@ async def test_replace_restores_role_on_new_device_and_moves_entities(
     assert script is not None and script["running"]
     cfg = fbh.parse_cfg(script["code"])
     assert cfg["fallback_duty_pct"] == 25 and cfg["channels"][0]["name"] == "Bath"
-    assert set(new.virtual) == {"number:200", "number:201", "boolean:202"}
+    assert set(new.virtual) == {"number:200", "number:201", "boolean:202", "number:203"}
     assert new.switch_cfg[0]["in_mode"] == "detached"
 
     stored = shelly_provision.get_devices(hass).devices["Bath"]
