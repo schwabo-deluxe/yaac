@@ -25,7 +25,7 @@ export function panelLayout(width: number, height: number): PanelLayout {
 
 export type ToolAction =
   | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
-  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo";
+  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo" | "simulation" | "backtest";
 
 export interface ToolMenuItem {
   action: ToolAction;
@@ -33,6 +33,10 @@ export interface ToolMenuItem {
   label: string;
   disabled?: boolean;
   danger?: boolean;
+  /** Mode entry that is currently active (shown checked). */
+  active?: boolean;
+  /** Hover text (English, translated by the panel). */
+  title?: string;
 }
 
 /** What the overflow menu needs to know about the panel. */
@@ -54,6 +58,28 @@ export interface ToolState {
   blinds?: number;
   /** English text of the theme button. */
   theme: string;
+  /** Backtest mode is shown. */
+  backtest?: boolean;
+  /** A simulation is running / is starting. */
+  sim?: boolean;
+  simStarting?: boolean;
+}
+
+export const BACKTEST_TITLE = "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them";
+export const SIM_TITLE = "Simulation: run the plan in a sandbox from the current states or from a point of the history (chosen in the simulation bar), set inputs by hand, play fast (nothing is written)";
+
+/** Backtest and simulation entries: in the menu of the YAAC logo and in the overflow menu. */
+export function modeMenu(s: ToolState): ToolMenuItem[] {
+  const off = !s.editor || s.typeEdit;
+  return [
+    { action: "simulation", label: s.simStarting ? "Starting…" : "Simulation", disabled: off || !!s.simStarting, active: !!s.sim, title: SIM_TITLE },
+    { action: "backtest", label: "Backtest", disabled: off, active: !!s.backtest, title: BACKTEST_TITLE },
+  ];
+}
+
+/** The Online button: starts online mode, or leaves it again (back to edit mode) while it is on. */
+export function onlineClick(live: boolean, sim: boolean): "start" | "stop" {
+  return live && !sim ? "stop" : "start";
 }
 
 /**
@@ -71,6 +97,8 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     { action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit },
     { action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true },
     null,
+    ...modeMenu(s),
+    null,
     { action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo },
     { action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo },
     { action: "properties", label: "Properties…", disabled: s.online || !s.single },
@@ -87,7 +115,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [
   "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
-  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…",
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…",
 ];
 
 /** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */

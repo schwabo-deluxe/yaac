@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Viewport } from "../src/model/viewport";
-import { defaultLocked, fitMinScale, keyboardInset, panelLayout, READABLE_SCALE, TOOL_MENU_LABELS, toolbarMenu, type ToolState } from "../src/model/mobile";
+import { defaultLocked, fitMinScale, keyboardInset, modeMenu, onlineClick, panelLayout, READABLE_SCALE, TOOL_MENU_LABELS, toolbarMenu, type ToolState } from "../src/model/mobile";
 import { canvasMenu, CANVAS_MENU_LABELS, DoubleTap, moved, pinchStep, TouchTracker } from "../src/model/touch";
 import { setLang, t } from "../src/i18n";
 
@@ -139,5 +139,29 @@ describe("touch gestures", () => {
     } finally {
       setLang("en");
     }
+  });
+});
+
+describe("mode menu (simulation, backtest, online toggle)", () => {
+  const st: ToolState = { editor: true, online: false, typeEdit: false, saved: true, canUndo: false, canRedo: false, single: false, selection: 0, theme: "Auto" };
+  it("offers simulation and backtest with their states", () => {
+    let m = modeMenu(st);
+    expect(m.map((i) => i.action)).toEqual(["simulation", "backtest"]);
+    expect(m.every((i) => !i.disabled && !i.active && i.title)).toBe(true);
+    m = modeMenu({ ...st, sim: true, backtest: true, simStarting: true });
+    expect(m[0]).toMatchObject({ label: "Starting…", disabled: true, active: true });
+    expect(m[1].active).toBe(true);
+    expect(modeMenu({ ...st, typeEdit: true }).every((i) => i.disabled)).toBe(true);
+    expect(modeMenu({ ...st, editor: false }).every((i) => i.disabled)).toBe(true);
+  });
+  it("the overflow menu contains them", () => {
+    const a = toolbarMenu(st).flatMap((i) => (i ? [i.action] : []));
+    expect(a).toContain("simulation");
+    expect(a).toContain("backtest");
+  });
+  it("online click toggles back to edit mode", () => {
+    expect(onlineClick(false, false)).toBe("start");
+    expect(onlineClick(true, false)).toBe("stop");
+    expect(onlineClick(true, true)).toBe("start");
   });
 });

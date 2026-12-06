@@ -105,6 +105,8 @@ export const DE: Record<string, string> = {
   "e.g. sensor.temperature": "z. B. sensor.temperatur",
   "e.g. setpoint_living": "z. B. sollwert_wohnen",
   "Edit": "Bearbeiten",
+  "Back to edit mode": "Zurück zum Bearbeiten",
+  "Simulation and backtest": "Simulation und Backtest",
   "empty = state": "leer = Zustand",
   "Empty plan": "Leerer Plan",
   "empty: hold last value": "leer: letzten Wert halten",

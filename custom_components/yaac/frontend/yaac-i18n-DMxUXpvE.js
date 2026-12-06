@@ -286,7 +286,7 @@ A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProper
  */
 const _ = globalThis, q = (i) => i, O = _.trustedTypes, Q = O ? O.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, S = document, D = () => S.createComment(""), N = (i) => i === null || typeof i != "object" && typeof i != "function", I = Array.isArray, ye = (i) => I(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", L = `[ 	
 \f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${L}(?:([^\\s"'>=/]+)(${L}*=${L}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Me = he(1), Le = he(2), E = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = S.createTreeWalker(S, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Me = he(1), Le = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = S.createTreeWalker(S, 129);
 function de(i, e) {
   if (!I(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return Q !== void 0 ? Q.createHTML(e) : e;
@@ -317,7 +317,7 @@ class T {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
           const p = c[r++], g = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(p);
-          o.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? Ee : C[1] === "?" ? ze : C[1] === "@" ? Be : U }), s.removeAttribute(u);
+          o.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : U }), s.removeAttribute(u);
         } else u.startsWith(f) && (o.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
           const u = s.textContent.split(f), p = u.length - 1;
@@ -340,12 +340,12 @@ class T {
     return t.innerHTML = e, t;
   }
 }
-function z(i, e, n = i, t) {
+function E(i, e, n = i, t) {
   var r, h;
-  if (e === E) return e;
+  if (e === z) return e;
   let s = t !== void 0 ? (r = n._$Co) == null ? void 0 : r[t] : n._$Cl;
   const a = N(e) ? void 0 : e._$litDirective$;
-  return (s == null ? void 0 : s.constructor) !== a && ((h = s == null ? void 0 : s._$AO) == null || h.call(s, !1), a === void 0 ? s = void 0 : (s = new a(i), s._$AT(i, n, t)), t !== void 0 ? (n._$Co ?? (n._$Co = []))[t] = s : n._$Cl = s), s !== void 0 && (e = z(i, s._$AS(i, e.values), s, t)), e;
+  return (s == null ? void 0 : s.constructor) !== a && ((h = s == null ? void 0 : s._$AO) == null || h.call(s, !1), a === void 0 ? s = void 0 : (s = new a(i), s._$AT(i, n, t)), t !== void 0 ? (n._$Co ?? (n._$Co = []))[t] = s : n._$Cl = s), s !== void 0 && (e = E(i, s._$AS(i, e.values), s, t)), e;
 }
 class Ae {
   constructor(e, n) {
@@ -395,7 +395,7 @@ class B {
     return this._$AB;
   }
   _$AI(e, n = this) {
-    e = z(this, e, n), N(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== E && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : ye(e) ? this.k(e) : this._(e);
+    e = E(this, e, n), N(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : ye(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -451,11 +451,11 @@ class U {
   _$AI(e, n = this, t, s) {
     const a = this.strings;
     let r = !1;
-    if (a === void 0) e = z(this, e, n, 0), r = !N(e) || e !== this._$AH && e !== E, r && (this._$AH = e);
+    if (a === void 0) e = E(this, e, n, 0), r = !N(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
     else {
       const h = e;
       let o, l;
-      for (e = a[0], o = 0; o < a.length - 1; o++) l = z(this, h[t + o], n, o), l === E && (l = this._$AH[o]), r || (r = !N(l) || l !== this._$AH[o]), l === m ? e = m : e !== m && (e += (l ?? "") + a[o + 1]), this._$AH[o] = l;
+      for (e = a[0], o = 0; o < a.length - 1; o++) l = E(this, h[t + o], n, o), l === z && (l = this._$AH[o]), r || (r = !N(l) || l !== this._$AH[o]), l === m ? e = m : e !== m && (e += (l ?? "") + a[o + 1]), this._$AH[o] = l;
     }
     r && !s && this.j(e);
   }
@@ -463,7 +463,7 @@ class U {
     e === m ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class Ee extends U {
+class ze extends U {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -471,7 +471,7 @@ class Ee extends U {
     this.element[this.name] = e === m ? void 0 : e;
   }
 }
-class ze extends U {
+class Ee extends U {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -484,7 +484,7 @@ class Be extends U {
     super(e, n, t, s, a), this.type = 5;
   }
   _$AI(e, n = this) {
-    if ((e = z(this, e, n, 0) ?? m) === E) return;
+    if ((e = E(this, e, n, 0) ?? m) === z) return;
     const t = this._$AH, s = e === m && t !== m || e.capture !== t.capture || e.once !== t.once || e.passive !== t.passive, a = e !== m && (t === m || s);
     s && this.element.removeEventListener(this.name, this, t), a && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
@@ -501,7 +501,7 @@ class Pe {
     return this._$AM._$AU;
   }
   _$AI(e) {
-    z(this, e);
+    E(this, e);
   }
 }
 const Fe = { I: B }, F = _.litHtmlPolyfillSupport;
@@ -543,7 +543,7 @@ class H extends A {
     super.disconnectedCallback(), (e = this._$Do) == null || e.setConnected(!1);
   }
   render() {
-    return E;
+    return z;
   }
 }
 var se;
@@ -695,6 +695,8 @@ const Te = {
   "e.g. sensor.temperature": "z. B. sensor.temperatur",
   "e.g. setpoint_living": "z. B. sollwert_wohnen",
   Edit: "Bearbeiten",
+  "Back to edit mode": "Zurück zum Bearbeiten",
+  "Simulation and backtest": "Simulation und Backtest",
   "empty = state": "leer = Zustand",
   "Empty plan": "Leerer Plan",
   "empty: hold last value": "leer: letzten Wert halten",
@@ -1798,7 +1800,7 @@ function Ge(i) {
 }
 export {
   m as A,
-  E,
+  z as E,
   Oe as a,
   Me as b,
   Ge as c,

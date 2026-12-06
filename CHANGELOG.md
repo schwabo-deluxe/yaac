@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Toolbar: **Simulation** and **Backtest** moved from the mode switch into the menu that opens when clicking the YAAC logo (and into the ⋯ menu on small screens); same behaviour, disabled states and tooltips. The **Online** button is a toggle now: while online it is shown pressed and a click returns to edit mode ("Back to edit mode" / "Zurück zum Bearbeiten").
+
 ## [0.25.0] - 2026-12-06
 
 ### Added
