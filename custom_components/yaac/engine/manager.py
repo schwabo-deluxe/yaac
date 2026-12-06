@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
+from ..blocks.calendar_in import CalendarIn
 from ..blocks.central import CentralShade
 from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
@@ -605,6 +606,11 @@ class Manager:
         elif isinstance(block, Prices):
             if entity:
                 unsubs.append(self._start_prices(state, rt, spec.id, block))
+        elif isinstance(block, CalendarIn):
+            if entity:
+                block.accept(self._calendar_snapshot(entity))
+                cb = self._calendar_cb(state, rt, spec.id, entity)
+                unsubs.append(self.io.subscribe(entity, cb))
         elif isinstance(block, _In) and entity:
             attr = str(spec.params.get("attribute", ""))
             port_type = type(block).outputs["OUT"]
@@ -1016,6 +1022,35 @@ class Manager:
             try:
                 rt.trigger = f"entity:{entity}"
                 rt.set_input(bid, True)
+            except EngineError as err:
+                self._fail(state, err)
+
+        return changed
+
+    def _calendar_snapshot(self, entity: str) -> dict[str, Any] | None:
+        """The state and attributes of a calendar entity for a CALENDAR block (None while the
+        entity is unavailable or missing)."""
+        text, flag = PortType.TEXT, PortType.BOOL
+        state = self.io.read(entity, "", text)
+        if state is None:
+            return None
+        return {
+            "state": state,
+            "title": self.io.read(entity, "message", text),
+            "start": self.io.read(entity, "start_time", text),
+            "end": self.io.read(entity, "end_time", text),
+            "all_day": self.io.read(entity, "all_day", flag),
+        }
+
+    def _calendar_cb(
+        self, state: PlanState, rt: Runtime, bid: str, entity: str
+    ) -> Callable[[], None]:
+        def changed() -> None:
+            if state.runtime is not rt or bid in rt.off:
+                return
+            try:
+                rt.trigger = f"entity:{entity}"
+                rt.deliver(bid, self._calendar_snapshot(entity))
             except EngineError as err:
                 self._fail(state, err)
 
@@ -2657,7 +2692,10 @@ class Manager:
             or rt is None
             or block is None
             # a jump mark's name is a wire: a new name rewires the plan
-            or (params_changed and isinstance(block, _Out | _In | NetBlock | JumpIn | JumpOut))
+            or (
+                params_changed
+                and isinstance(block, _Out | _In | CalendarIn | NetBlock | JumpIn | JumpOut)
+            )
         ):
             return self.save(data, rev, kind="tune"), False
         plan = Plan.from_dict(migrate(data))
