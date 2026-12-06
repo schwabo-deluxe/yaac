@@ -619,21 +619,21 @@ DOCS: dict[str, dict[str, Any]] = {
         "example": [
             {
                 "title": "Eine Nacht mit Sprungversuch",
-                "text": "Standardwerte (`step_start` 01:00, `step_window_h` 3, `step_valve` 100, `step_h` 2, `step_min_wait_h` 1, `step_wait_h` 4). STEP steigt am Abend; Raum und Außentemperatur sind um 01:00 ruhig:",
+                "text": "Standardwerte (`step_start` 00:00, `step_window_h` 3, `step_valve` 100, `step_h` 2, `step_min_wait_h` 1, `step_wait_h` 4). STEP steigt am Abend; Raum und Außentemperatur sind um 00:00 ruhig:",
                 "table": {
                     "head": ["Uhrzeit", "Ereignis", "state", "VALVE_OUT", "STEP_ACTIVE"],
                     "rows": [
                         ["18:00", "steigende Flanke an STEP", "wait", "= VALVE", "falsch"],
                         [
-                            "01:00",
+                            "00:00",
                             "erste Viertelstunde im Fenster mit ruhigem Raum",
                             "heat",
                             "100 %",
                             "wahr",
                         ],
-                        ["03:00", "step_h abgelaufen", "cool", "0 %", "wahr"],
+                        ["02:00", "step_h abgelaufen", "cool", "0 %", "wahr"],
                         [
-                            "04:00 bis 07:00",
+                            "03:00 bis 06:00",
                             "Spitze vorbei (T_ROOM 0,1 K unter dem Maximum), spätestens nach 4 h (why max_wait)",
                             "idle",
                             "= VALVE",

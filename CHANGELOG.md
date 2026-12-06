@@ -7,6 +7,7 @@
 
 ### Changed
 - Standard room setpoint ramp is 0.1 K/min (6 K/h: `UP` 0.1, `T_UP` 60, `DOWN` 0.1, `T_DOWN` 60, `step_s` 60). The example `sollwert_aussentemperatur.json` uses it; its note no longer says 0.5 K per hour.
+- THERMAL_ID: the step test starts at 00:00 by default (was 01:00).
 
 ## [0.24.0] - 2026-12-05
 

@@ -360,7 +360,7 @@ def new_room(params: dict[str, Any] | None = None, tau_floor: float = 2.5) -> tu
 
 
 def test_step_waits_for_the_night_window_then_heats_holds_and_returns() -> None:
-    r, room = new_room()
+    r, room = new_room({"step_start": "01:00"})
     room.run(at(0, 22.5))
     r.set(st=True)  # request in the evening
     room.run(at(1, 0.75))
@@ -426,7 +426,7 @@ def test_step_waits_for_a_quiet_outdoor_temperature() -> None:
 
 
 def test_step_waits_for_a_quiet_room() -> None:
-    r, room = new_room({"step_window_h": 6.0})
+    r, room = new_room({"step_start": "01:00", "step_window_h": 6.0})
     r.set(st=True)
     room.run(at(1, 0.75))
     room.t += 1.0  # a disturbance (sun, stove): the room warms by 1 K

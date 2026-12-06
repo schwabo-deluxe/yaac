@@ -101,7 +101,7 @@ class ThermalId(Block):
         "step_min_wait_h": 1.0,
         "step_max_rise_k": 1.0,
         "step_min_c": 15.0,
-        "step_start": "01:00",
+        "step_start": "00:00",
         "step_window_h": 3.0,
         "step_request_d": 3.0,
         "step_auto": True,
