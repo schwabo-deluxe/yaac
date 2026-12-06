@@ -532,19 +532,19 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "The field grid",
-                "text": "The sun position (ELEV, AZ) maps to a field: elevation rows of `elev_step` (default 10 degrees) from 0 degrees, the last row starts at `elev_max` (70 degrees) and is open-ended, times azimuth sectors of `az_step` (20 degrees) around the full circle. The azimuth is absolute (0 = north, clockwise); `az_offset` shifts the first sector edge, e.g. to the edge of a facade. With the defaults that are 8 rows x 18 sectors = 144 fields (at most 800). Changing the grid parameters moves the learned offsets to the new fields and starts the observations again.",
+                "text": "The sun position (ELEV, AZ) maps to a field: elevation rows of `elev_step` (default 10 degrees) from 0 degrees, the last row starts at `elev_max` (70 degrees) and is open-ended, times azimuth sectors of `az_step` (20 degrees) around the full circle. The azimuth is absolute (0 = north, clockwise); `az_offset` shifts the first sector edge, e.g. to the edge of a facade. With the defaults that are 8 rows x 18 sectors = 144 fields (at most 800). Changing the grid parameters moves the learned offsets to the new fields and starts the counters again.",
             },
             {
-                "title": "Corrections and observations",
-                "text": "A correction is a change of ACT (today's correction, e.g. the +/- helper in %, without the learned offset) by at least `min_dev` (default 5 %) that stays for `hold_s` (600 s); clicks in a row count as one change. It is one observation, its sign the direction, in the field of the sun when it was made.\n\n- A change that returns to the value before the previous change within `undo_s` (3600 s; 0 = off) is a trial taken back: it removes that observation instead of adding an opposite one.\n- Observations count only with EN on, ELEV and AZ valid and ELEV >= 0 (a night reset of the helper is no correction).\n- Each field keeps its last `n_obs` (5) observations.",
+                "title": "Corrections and counter",
+                "text": "A correction is a change of ACT (today's correction, e.g. the +/- helper in %, without the learned offset) by at least `min_dev` (default 5 %) that stays for `hold_s` (600 s); clicks in a row count as one change. It counts in the field of the sun when it was made: a correction towards more shading (+) adds 1 to the counter of that field, one towards more open (-) subtracts 1, so an opposite correction cancels one.\n\n- A change that returns to the value before the previous change within `undo_s` (3600 s; 0 = off) is a trial taken back: it reverts that counter change instead of adding an opposite one.\n- Corrections count only with EN on, ELEV and AZ valid and ELEV >= 0 (a night reset of the helper is no correction).\n- The counter is limited to +-`n_corr`.",
             },
             {
                 "title": "Decision",
-                "text": "As soon as `n_same` (3, more than half of `n_obs`) observations of a field point the same way, the offset of the field moves one `step` (5 %) that way, limited to +-`max_ofs` (40 %), and the observations of the field start again. At the limit no more questions are asked.\n\nWith `confirm` (default on) the step is asked first: ASK_UP / ASK_DOWN turn on and QUESTION holds the text (e.g. 'Living room: shading at sun elevation 30-40 degrees, azimuth 160-180 degrees permanently +5 %?') until YES or NO arrives (rising edges, e.g. from an [[ASK]] block). One question is open at a time; both outputs go low for one execution after an answer, so the next ready field gets its own rising edge. Without `confirm` the step applies at once.",
+                "text": "As soon as the counter of a field reaches +`n_corr` or -`n_corr` (default 5, 1..20), the offset of the field moves one `step` (5 %) that way, limited to +-`max_ofs` (40 %), and the counter of the field starts again at 0. On a cloudy day nobody corrects, so the counter simply stays where it is. At the limit no more questions are asked.\n\nWith `confirm` (default on) the step is asked first: ASK_UP / ASK_DOWN turn on and QUESTION holds the text (e.g. 'Living room: shading at sun elevation 30-40 degrees, azimuth 160-180 degrees permanently +5 %?') until YES or NO arrives (rising edges, e.g. from an [[ASK]] block). One question is open at a time; both outputs go low for one execution after an answer, so the next ready field gets its own rising edge. Without `confirm` the step applies at once.",
                 "sub": [
                     {
                         "title": "Answers",
-                        "text": "- YES applies the step.\n- NO and SNZ1 / SNZ2 / SNZ3 apply nothing, clear the observations of the field and ask no more for that field and direction for `snooze_d` (14) / `snooze1_d` (7) / `snooze2_d` (14) / `snooze3_d` (28) days.",
+                        "text": "- YES applies the step.\n- NO and SNZ1 / SNZ2 / SNZ3 apply nothing, reset the counter of the field to 0 and ask no more for that field and direction for `snooze_d` (14) / `snooze1_d` (7) / `snooze2_d` (14) / `snooze3_d` (28) days.",
                     },
                     {
                         "title": "Text of the question",
@@ -554,7 +554,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Output OFS",
-                "text": "OFS is the learned offset at the current sun position, bilinearly interpolated between the four neighbouring field centres (the azimuth wraps around, the elevation is held above the last and below the first centre). A field without data counts as 0 and stays in the weights: OFS falls off towards 0 next to unlearned fields, a learned value never spreads to sun positions nobody corrected. While the sun is invalid OFS holds.\n\nAdd OFS to today's correction and wire the sum to `tilt_ofs` of [[BLINDS]] (a wire back into a loop needs `delay`). TABLE (DATA) lists every field with data (offset and observations) for debugging and a later editor.",
+                "text": "OFS is the learned offset at the current sun position, bilinearly interpolated between the four neighbouring field centres (the azimuth wraps around, the elevation is held above the last and below the first centre). A field without data counts as 0 and stays in the weights: OFS falls off towards 0 next to unlearned fields, a learned value never spreads to sun positions nobody corrected. While the sun is invalid OFS holds.\n\nAdd OFS to today's correction and wire the sum to `tilt_ofs` of [[BLINDS]] (a wire back into a loop needs `delay`). TABLE (DATA) lists every field with data (offset and counter) for debugging and a later editor.",
                 "table": {
                     "head": ["STATUS", "Meaning"],
                     "rows": [
@@ -568,32 +568,37 @@ DOCS: dict[str, dict[str, Any]] = {
                 },
             },
             {
+                "title": "Corrections still needed",
+                "text": "REMAIN and INFO report the field of the current sun position: REMAIN is the number of corrections still needed in the direction its counter points to (`n_corr` - |counter|; `n_corr` when the counter is 0, 0 when the step is due), COUNT is the counter itself. INFO is a text in the language `lang`, e.g. 'More open: 3 more corrections needed (sun 10-20 degrees, 200-220 degrees)' or, with counter 0, 'No corrections in this field yet (...)'. Without a valid sun INFO is empty.\n\nTo see them in Home Assistant, switch on the exposure of the output REMAIN in the block's properties: the sensor shows REMAIN and carries the attributes `info`, `field`, `counter` and `n_corr`. The parameters `n_obs` and `n_same` of the former 3-of-5 rule are still accepted in old plans and ignored.",
+            },
+            {
                 "title": "Start curve",
                 "text": "A retained state of [[SETPOINT_LEARN]] (a curve over the elevation) is taken over as the start offsets of all azimuths of a row. The parameter `start_curve` (the old CURVE_HEAT text, x = elevation as x:y; ...) does the same by hand and fills only fields without data; it is taken over when it changes.",
             },
         ],
         "example": [
             {
-                "title": "Three corrections in one field",
-                "text": "Default settings, `confirm` on. The sun stands in the field elevation 30-40 degrees, azimuth 160-180 degrees. The resident closes the slats a bit on three days (ACT changes by +5 % and stays more than 10 min):",
+                "title": "Five corrections in one field",
+                "text": "Default settings, `confirm` on. The sun stands in the field elevation 30-40 degrees, azimuth 160-180 degrees. The resident closes the slats a bit on five days (ACT changes by +5 % and stays more than 10 min):",
                 "table": {
-                    "head": ["Event", "Observations of the field", "STATUS / QUESTION", "OFS"],
+                    "head": ["Event", "Counter of the field (REMAIN)", "STATUS / QUESTION", "OFS"],
                     "rows": [
-                        ["1st correction +5 %", "+", "ok", "0"],
-                        ["2nd correction +5 %", "++", "ok", "0"],
+                        ["1st correction +5 %", "1 (4)", "ok", "0"],
+                        ["2nd correction -5 % (2 h later)", "0 (5)", "ok", "0"],
+                        ["3rd to 6th correction +5 %", "4 (1)", "ok", "0"],
                         [
-                            "3rd correction +5 %",
-                            "+++ = n_same",
+                            "7th correction +5 %",
+                            "5 = n_corr (0)",
                             "ask, ASK_UP true, QUESTION asks for +5 %",
                             "0",
                         ],
-                        ["YES", "cleared", "ok", "5 in the middle of the field"],
+                        ["YES", "0 (5)", "ok", "5 in the middle of the field"],
                     ],
                 },
             }
         ],
         "invalid": "ELEV or AZ unwired or invalid: no learning and OFS holds its last value (STATUS no_sun). An invalid EN switches learning off (STATUS off). ACT invalid: no change is recognised, a correction that is still waiting for its hold time is dropped. Invalid YES, NO and SNZ inputs count as false.",
-        "start": "Fields, observations, the open question and the snoozes are retained and survive a restart.",
+        "start": "Fields, counters, the open question and the snoozes are retained and survive a restart.",
         "see": ["BLINDS", "SETPOINT_LEARN", "ASK"],
     },
     "FACADE": {

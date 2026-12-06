@@ -551,19 +551,19 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "Das Feldraster",
-                "text": "Der Sonnenstand (ELEV, AZ) wird einem Feld zugeordnet: Höhenzeilen von `elev_step` (Standard 10 Grad) ab 0 Grad, die letzte Zeile beginnt bei `elev_max` (70 Grad) und ist nach oben offen, mal Azimutsektoren von `az_step` (20 Grad) rund um den Kreis. Der Azimut ist absolut (0 = Nord, im Uhrzeigersinn); `az_offset` verschiebt die erste Sektorkante, z. B. auf die Kante einer Fassade. Mit den Standardwerten sind das 8 Zeilen x 18 Sektoren = 144 Felder (höchstens 800). Ändert man die Raster-Parameter, wandern die gelernten Versätze auf die neuen Felder und die Beobachtungen beginnen neu.",
+                "text": "Der Sonnenstand (ELEV, AZ) wird einem Feld zugeordnet: Höhenzeilen von `elev_step` (Standard 10 Grad) ab 0 Grad, die letzte Zeile beginnt bei `elev_max` (70 Grad) und ist nach oben offen, mal Azimutsektoren von `az_step` (20 Grad) rund um den Kreis. Der Azimut ist absolut (0 = Nord, im Uhrzeigersinn); `az_offset` verschiebt die erste Sektorkante, z. B. auf die Kante einer Fassade. Mit den Standardwerten sind das 8 Zeilen x 18 Sektoren = 144 Felder (höchstens 800). Ändert man die Raster-Parameter, wandern die gelernten Versätze auf die neuen Felder und die Zähler beginnen neu.",
             },
             {
-                "title": "Korrekturen und Beobachtungen",
-                "text": "Eine Korrektur ist eine Änderung von ACT (die heutige Korrektur, z. B. der +/- Helfer in %, ohne den gelernten Versatz) um mindestens `min_dev` (Standard 5 %), die `hold_s` (600 s) lang bleibt; mehrere Klicks hintereinander sind eine Änderung. Sie ist eine Beobachtung, ihr Vorzeichen die Richtung, im Feld des Sonnenstands zum Zeitpunkt der Änderung.\n\n- Eine Änderung, die innerhalb von `undo_s` (3600 s; 0 = aus) auf den Wert vor der vorigen Änderung zurückgeht, ist ein zurückgenommener Versuch: sie nimmt jene Beobachtung zurück, statt eine gegenläufige hinzuzufügen.\n- Beobachtungen zählen nur mit EN an, ELEV und AZ gültig und ELEV >= 0 (ein nächtliches Zurücksetzen des Helfers ist keine Korrektur).\n- Jedes Feld behält seine letzten `n_obs` (5) Beobachtungen.",
+                "title": "Korrekturen und Zähler",
+                "text": "Eine Korrektur ist eine Änderung von ACT (die heutige Korrektur, z. B. der +/- Helfer in %, ohne den gelernten Versatz) um mindestens `min_dev` (Standard 5 %), die `hold_s` (600 s) lang bleibt; mehrere Klicks hintereinander sind eine Änderung. Sie zählt im Feld des Sonnenstands zum Zeitpunkt der Änderung: eine Korrektur zu mehr Beschattung (+) addiert 1 zum Zähler dieses Felds, eine zu mehr offen (-) zieht 1 ab, so hebt eine Gegenkorrektur eine auf.\n\n- Eine Änderung, die innerhalb von `undo_s` (3600 s; 0 = aus) auf den Wert vor der vorigen Änderung zurückgeht, ist ein zurückgenommener Versuch: sie macht jene Zähleränderung rückgängig, statt eine gegenläufige hinzuzufügen.\n- Korrekturen zählen nur mit EN an, ELEV und AZ gültig und ELEV >= 0 (ein nächtliches Zurücksetzen des Helfers ist keine Korrektur).\n- Der Zähler ist auf +-`n_corr` begrenzt.",
             },
             {
                 "title": "Entscheidung",
-                "text": "Sobald `n_same` (3, mehr als die Hälfte von `n_obs`) Beobachtungen eines Felds in dieselbe Richtung zeigen, bewegt sich der Versatz des Felds um einen Schritt `step` (5 %) in diese Richtung, begrenzt auf +-`max_ofs` (40 %), und die Beobachtungen des Felds beginnen neu. An der Grenze werden keine Fragen mehr gestellt.\n\nMit `confirm` (Standard an) wird der Schritt zuerst erfragt: ASK_UP / ASK_DOWN gehen an und QUESTION enthält den Text (z. B. „Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° dauerhaft +5 %?“), bis JA oder NEIN kommt (steigende Flanken, z. B. von einem [[ASK]]-Baustein). Es ist immer nur eine Frage offen; beide Ausgänge gehen nach jeder Antwort für eine Ausführung auf low, damit das nächste bereite Feld eine eigene steigende Flanke bekommt. Ohne `confirm` wirkt der Schritt sofort.",
+                "text": "Sobald der Zähler eines Felds +`n_corr` oder -`n_corr` erreicht (Standard 5, 1..20), bewegt sich der Versatz des Felds um einen Schritt `step` (5 %) in diese Richtung, begrenzt auf +-`max_ofs` (40 %), und der Zähler des Felds beginnt wieder bei 0. An bewölkten Tagen korrigiert niemand, der Zähler bleibt dann einfach stehen. An der Grenze werden keine Fragen mehr gestellt.\n\nMit `confirm` (Standard an) wird der Schritt zuerst erfragt: ASK_UP / ASK_DOWN gehen an und QUESTION enthält den Text (z. B. „Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° dauerhaft +5 %?“), bis JA oder NEIN kommt (steigende Flanken, z. B. von einem [[ASK]]-Baustein). Es ist immer nur eine Frage offen; beide Ausgänge gehen nach jeder Antwort für eine Ausführung auf low, damit das nächste bereite Feld eine eigene steigende Flanke bekommt. Ohne `confirm` wirkt der Schritt sofort.",
                 "sub": [
                     {
                         "title": "Antworten",
-                        "text": "- YES wendet den Schritt an.\n- NO und SNZ1 / SNZ2 / SNZ3 ändern nichts, löschen die Beobachtungen des Felds und fragen für dieses Feld und diese Richtung `snooze_d` (14) / `snooze1_d` (7) / `snooze2_d` (14) / `snooze3_d` (28) Tage nicht mehr.",
+                        "text": "- YES wendet den Schritt an.\n- NO und SNZ1 / SNZ2 / SNZ3 ändern nichts, setzen den Zähler des Felds auf 0 und fragen für dieses Feld und diese Richtung `snooze_d` (14) / `snooze1_d` (7) / `snooze2_d` (14) / `snooze3_d` (28) Tage nicht mehr.",
                     },
                     {
                         "title": "Text der Frage",
@@ -573,7 +573,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Ausgang OFS",
-                "text": "OFS ist der gelernte Versatz beim aktuellen Sonnenstand, bilinear zwischen den vier benachbarten Feldmitten interpoliert (der Azimut läuft um, die Höhe wird oberhalb der letzten und unterhalb der ersten Mitte gehalten). Ein Feld ohne Daten zählt als 0 und bleibt in den Gewichten: neben ungelernten Feldern fällt OFS zu 0 ab, ein gelernter Wert breitet sich nie auf Sonnenstände aus, die niemand korrigiert hat. Bei ungültiger Sonne hält OFS.\n\nOFS zur heutigen Korrektur addieren und die Summe an `tilt_ofs` von [[BLINDS]] legen (ein Draht zurück in eine Schleife braucht `delay`). TABLE (DATA) listet jedes Feld mit Daten (Versatz und Beobachtungen) für die Fehlersuche und einen späteren Editor.",
+                "text": "OFS ist der gelernte Versatz beim aktuellen Sonnenstand, bilinear zwischen den vier benachbarten Feldmitten interpoliert (der Azimut läuft um, die Höhe wird oberhalb der letzten und unterhalb der ersten Mitte gehalten). Ein Feld ohne Daten zählt als 0 und bleibt in den Gewichten: neben ungelernten Feldern fällt OFS zu 0 ab, ein gelernter Wert breitet sich nie auf Sonnenstände aus, die niemand korrigiert hat. Bei ungültiger Sonne hält OFS.\n\nOFS zur heutigen Korrektur addieren und die Summe an `tilt_ofs` von [[BLINDS]] legen (ein Draht zurück in eine Schleife braucht `delay`). TABLE (DATA) listet jedes Feld mit Daten (Versatz und Zähler) für die Fehlersuche und einen späteren Editor.",
                 "table": {
                     "head": ["STATUS", "Bedeutung"],
                     "rows": [
@@ -587,32 +587,37 @@ DOCS: dict[str, dict[str, Any]] = {
                 },
             },
             {
+                "title": "Noch nötige Korrekturen",
+                "text": "REMAIN und INFO melden das Feld des aktuellen Sonnenstands: REMAIN ist die Zahl der noch nötigen Korrekturen in die Richtung, in die der Zähler zeigt (`n_corr` - |Zähler|; `n_corr` bei Zähler 0, 0 wenn der Schritt fällig ist), COUNT ist der Zähler selbst. INFO ist ein Text in der Sprache `lang`, z. B. „Mehr öffnen: noch 3 Korrekturen nötig (Sonne 10-20°, 200-220°)“ oder, bei Zähler 0, „Noch keine Korrekturen in diesem Feld (...)“. Ohne gültige Sonne ist INFO leer.\n\nFür Home Assistant in den Eigenschaften des Bausteins die Veröffentlichung des Ausgangs REMAIN einschalten: der Sensor zeigt REMAIN und trägt die Attribute `info`, `field`, `counter` und `n_corr`. Die Parameter `n_obs` und `n_same` der früheren 3-von-5-Regel werden in alten Plänen weiter akzeptiert und ignoriert.",
+            },
+            {
                 "title": "Startkurve",
                 "text": "Ein gespeicherter Zustand von [[SETPOINT_LEARN]] (eine Kurve über der Sonnenhöhe) wird als Startversatz aller Azimute einer Zeile übernommen. Der Parameter `start_curve` (der alte CURVE_HEAT-Text, x = Höhe als x:y; ...) tut dasselbe von Hand und füllt nur Felder ohne Daten; er wird übernommen, wenn er sich ändert.",
             },
         ],
         "example": [
             {
-                "title": "Drei Korrekturen in einem Feld",
-                "text": "Standardeinstellungen, `confirm` an. Die Sonne steht im Feld Höhe 30-40 Grad, Azimut 160-180 Grad. Der Bewohner schließt an drei Tagen die Lamellen etwas (ACT ändert sich um +5 % und bleibt länger als 10 min):",
+                "title": "Fünf Korrekturen in einem Feld",
+                "text": "Standardeinstellungen, `confirm` an. Die Sonne steht im Feld Höhe 30-40 Grad, Azimut 160-180 Grad. Der Bewohner schließt an fünf Tagen die Lamellen etwas (ACT ändert sich um +5 % und bleibt länger als 10 min):",
                 "table": {
-                    "head": ["Ereignis", "Beobachtungen des Felds", "STATUS / QUESTION", "OFS"],
+                    "head": ["Ereignis", "Zähler des Felds (REMAIN)", "STATUS / QUESTION", "OFS"],
                     "rows": [
-                        ["1. Korrektur +5 %", "+", "ok", "0"],
-                        ["2. Korrektur +5 %", "++", "ok", "0"],
+                        ["1. Korrektur +5 %", "1 (4)", "ok", "0"],
+                        ["2. Korrektur -5 % (2 h später)", "0 (5)", "ok", "0"],
+                        ["3. bis 6. Korrektur +5 %", "4 (1)", "ok", "0"],
                         [
-                            "3. Korrektur +5 %",
-                            "+++ = n_same",
+                            "7. Korrektur +5 %",
+                            "5 = n_corr (0)",
                             "ask, ASK_UP wahr, QUESTION fragt nach +5 %",
                             "0",
                         ],
-                        ["YES", "gelöscht", "ok", "5 in der Feldmitte"],
+                        ["YES", "0 (5)", "ok", "5 in der Feldmitte"],
                     ],
                 },
             }
         ],
         "invalid": "ELEV oder AZ unverdrahtet oder ungültig: kein Lernen, OFS hält seinen letzten Wert (STATUS no_sun). Ein ungültiges EN schaltet das Lernen aus (STATUS off). ACT ungültig: keine Änderung wird erkannt, eine Korrektur, die noch auf ihre Haltezeit wartet, wird verworfen. Ungültige Eingänge YES, NO und SNZ zählen als falsch.",
-        "start": "Felder, Beobachtungen, die offene Frage und das Schlummern bleiben erhalten (Remanenz) und überstehen einen Neustart.",
+        "start": "Felder, Zähler, die offene Frage und das Schlummern bleiben erhalten (Remanenz) und überstehen einen Neustart.",
         "see": ["BLINDS", "SETPOINT_LEARN", "ASK"],
     },
     "FACADE": {

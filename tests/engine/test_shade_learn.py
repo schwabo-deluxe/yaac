@@ -1,4 +1,4 @@
-"""SHADE_LEARN: field mapping, 3 of 5 rule, steps, clamp, interpolation, retain, ASK, invalid sun."""
+"""SHADE_LEARN: field mapping, signed counter rule, steps, clamp, interpolation, retain, ASK, invalid sun."""
 
 from __future__ import annotations
 
@@ -93,8 +93,8 @@ class S:
         assert isinstance(b, ShadeLearn)
         return b
 
-    def obs(self, field: tuple[int, int] = (3, 8)) -> str:
-        return self.block().obs.get(field, "")
+    def cnt(self, field: tuple[int, int] = (3, 8)) -> int:
+        return self.block().cnt.get(field, 0)
 
     def ofs(self, field: tuple[int, int] = (3, 8)) -> float:
         return self.block().ofs.get(field, 0.0)
@@ -144,47 +144,67 @@ def test_other_grid_sizes() -> None:
     assert g.field(59.9, 45.0) == (3, 1)
 
 
-# -- the 3 of 5 rule -----------------------------------------------------------------------------
-def test_three_of_five_in_one_direction_ask_one_step() -> None:
+# -- the counter rule ----------------------------------------------------------------------------
+def test_five_corrections_ask_one_step() -> None:
     s = S()
+    for i in range(4):
+        s.correct(5)
+        assert s.cnt() == i + 1 and s.out("ASK_UP") is False
+    assert s.out("REMAIN") == 1.0
     s.correct(5)
-    s.correct(5)
-    assert s.obs() == "++" and s.out("ASK_UP") is False
-    s.correct(-5)  # a third observation, the other way (undone? no: 2 h later)
-    assert s.obs() == "++-" and s.out("ASK_UP") is False
-    s.correct(5)
-    assert s.obs() == "++-+" and s.out("ASK_UP") is True  # 3 of 4
-    assert s.out("ASK_DOWN") is False
+    assert s.out("ASK_UP") is True and s.out("ASK_DOWN") is False
     assert s.out("QUESTION") == (
         "Living room: shading at sun elevation 30–40°, azimuth 160–180° permanently +5 %?"
     )
     assert s.out("STATUS") == "ask" and s.ofs() == 0.0
     s.answer("yes")
-    assert s.ofs() == 5.0 and s.obs() == "" and s.out("ASK_UP") is False
+    assert s.ofs() == 5.0 and s.cnt() == 0 and s.out("ASK_UP") is False
     assert s.out("OFS") == 5.0  # at the centre of the field
 
 
-def test_two_of_four_ask_nothing_and_the_fifth_decides() -> None:
+def test_opposite_corrections_cancel_one() -> None:
     s = S()
-    for by in (5, -5, 5, -5):  # 2 h apart, so nothing is taken back
+    for by in (5, 5, 5, -5, 5, -5, -5):  # 2 h apart, so nothing is taken back
         s.correct(by)
-    assert s.obs() == "+-+-" and s.out("ASK_UP") is False and s.out("ASK_DOWN") is False
-    s.correct(5)  # 3 of the last 5 went up
+    assert s.cnt() == 1
+    for _ in range(3):
+        s.correct(5)
+    assert s.cnt() == 4 and s.out("ASK_UP") is False
+    s.correct(5)
     assert s.out("ASK_UP") is True
 
 
-def test_the_window_keeps_the_last_five_observations() -> None:
-    s = S({"confirm": False, "n_obs": 5, "n_same": 4})
-    for by in (5, 5, 5, -5, -5, -5):  # never 4 of 5 in one direction
-        s.correct(by)
-    assert s.obs() == "++---" and s.ofs() == 0.0  # the oldest + left the window
-    s.correct(-5)  # 4 of the last 5 down: the old ups have left the window
-    assert s.ofs() == -5.0
+def test_n_corr_param() -> None:
+    s = S({"n_corr": 2, "confirm": False})
+    s.correct(5)
+    assert s.ofs() == 0.0
+    s.correct(5)
+    assert s.ofs() == 5.0 and s.cnt() == 0
+    s3 = S({"n_corr": 1, "confirm": False})
+    s3.correct(-5)
+    assert s3.ofs() == -5.0
+
+
+def test_old_params_n_obs_n_same_are_ignored() -> None:
+    old = {"n_obs": 7, "n_same": 4}
+    p = plan([("sl", "SHADE_LEARN", old)], [])
+    assert validate(p) == []
+    s = S({**old, "n_corr": 3, "confirm": False})
+    for _ in range(3):
+        s.correct(5)
+    assert s.ofs() == 5.0
+
+
+def test_counter_never_leaves_the_limit() -> None:
+    s = S({"max_ofs": 5.0})
+    for _ in range(8):
+        s.correct(5)
+    assert s.cnt() == 5  # asked once pending, counter stays at n_corr
 
 
 def test_down_direction_asks_down() -> None:
     s = S()
-    for _ in range(3):
+    for _ in range(5):
         s.correct(-5)
     assert s.out("ASK_DOWN") is True and s.out("ASK_UP") is False
     assert "−5 %" in str(s.out("QUESTION"))
@@ -194,13 +214,13 @@ def test_down_direction_asks_down() -> None:
 
 def test_one_step_per_decision() -> None:
     s = S({"confirm": False})
-    s.correct(5)
-    s.correct(5)
+    for _ in range(4):
+        s.correct(5)
     assert s.ofs() == 0.0
     s.correct(5)
-    assert s.ofs() == 5.0 and s.obs() == ""  # applied at once, observations start again
-    s.correct(5)
-    s.correct(5)
+    assert s.ofs() == 5.0 and s.cnt() == 0  # applied at once, counter starts again
+    for _ in range(4):
+        s.correct(5)
     assert s.ofs() == 5.0
     s.correct(5)
     assert s.ofs() == 10.0
@@ -209,13 +229,13 @@ def test_one_step_per_decision() -> None:
 
 def test_confirm_one_step_per_yes() -> None:
     s = S()
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     s.answer("yes")
     assert s.ofs() == 5.0
-    s.correct(5)
-    s.correct(5)
-    assert s.out("ASK_UP") is False  # needs 3 new observations
+    for _ in range(4):
+        s.correct(5)
+    assert s.out("ASK_UP") is False  # needs 5 new corrections
     s.correct(5)
     assert s.out("ASK_UP") is True
     s.answer("yes")
@@ -224,27 +244,27 @@ def test_confirm_one_step_per_yes() -> None:
 
 def test_clamp_to_max_ofs() -> None:
     s = S({"confirm": False, "max_ofs": 8.0})
-    for _ in range(6):
+    for _ in range(10):
         s.correct(5)
     assert s.ofs() == 8.0  # 5, then clamped 10 -> 8
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
-    assert s.ofs() == 8.0 and s.obs() == ""
-    for _ in range(3):  # the other way moves down from the limit
+    assert s.ofs() == 8.0 and s.cnt() == 0
+    for _ in range(5):  # the other way moves down from the limit
         s.correct(-5)
     assert s.ofs() == 3.0
 
 
 def test_no_question_at_the_limit() -> None:
     s = S({"max_ofs": 5.0})
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     s.answer("yes")
     assert s.ofs() == 5.0
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     assert s.out("ASK_UP") is False and s.out("QUESTION") == ""
-    for _ in range(3):
+    for _ in range(10):
         s.correct(-5)
     assert s.out("ASK_DOWN") is True
 
@@ -255,9 +275,10 @@ def test_separate_fields_do_not_mix() -> None:
     s.correct(5)
     s.set(elev=55.0)  # field (5, 8)
     s.correct(5)
-    assert s.obs((3, 8)) == "++" and s.obs((5, 8)) == "+" and s.ofs() == 0.0
+    assert s.cnt((3, 8)) == 2 and s.cnt((5, 8)) == 1 and s.ofs() == 0.0
     s.set(elev=35.0)
-    s.correct(5)
+    for _ in range(3):
+        s.correct(5)
     assert s.ofs((3, 8)) == 5.0 and s.ofs((5, 8)) == 0.0
 
 
@@ -265,23 +286,24 @@ def test_separate_fields_do_not_mix() -> None:
 def test_a_trial_that_is_taken_back_is_no_observation() -> None:
     s = S()
     s.correct(5, gap=600)
-    assert s.obs() == "+"
+    assert s.cnt() == 1
     s.correct(-5, gap=600)  # back to the value before, within undo_s
-    assert s.obs() == ""
+    assert s.cnt() == 0
     s.correct(5, gap=600)
     s.correct(-5, gap=3 * H)  # undo_s 1 h: taken back after it is... still undone
-    assert s.obs() == ""
+    assert s.cnt() == 0
 
 
 def test_taking_back_after_undo_s_is_an_opposite_observation() -> None:
     s = S()
     s.correct(5, gap=2 * H)
     s.correct(-5, gap=600)
-    assert s.obs() == "+-"
+    assert s.cnt() == 0  # an opposite correction cancels one
     s2 = S({"undo_s": 0.0})
     s2.correct(5, gap=600)
+    s2.correct(5, gap=600)
     s2.correct(-5, gap=600)
-    assert s2.obs() == "+-"
+    assert s2.cnt() == 1
 
 
 def test_clicks_in_a_row_are_one_correction() -> None:
@@ -291,7 +313,7 @@ def test_clicks_in_a_row_are_one_correction() -> None:
         s.set(act=s.value)
         s.wait(20)
     s.wait(700)
-    assert s.obs() == "+"
+    assert s.cnt() == 1
 
 
 def test_change_back_before_the_hold_time_counts_nothing() -> None:
@@ -300,17 +322,17 @@ def test_change_back_before_the_hold_time_counts_nothing() -> None:
     s.wait(300)
     s.set(act=0.0)
     s.wait(2 * H)
-    assert s.obs() == "" and s.out("STATUS") == "ok"
+    assert s.cnt() == 0 and s.out("STATUS") == "ok"
 
 
 def test_small_change_below_min_dev_counts_nothing() -> None:
     s = S()
     s.set(act=3.0)
     s.wait(2 * H)
-    assert s.obs() == ""
+    assert s.cnt() == 0
     s.set(act=5.0)  # 5 against the baseline 0
     s.wait(700)
-    assert s.obs() == "+"
+    assert s.cnt() == 1
 
 
 def test_waiting_status_and_field_text() -> None:
@@ -328,41 +350,41 @@ def test_field_is_the_one_when_the_change_was_made() -> None:
     s.wait(300)
     s.set(elev=45.0)  # the sun moves on during the hold time
     s.wait(400)
-    assert s.obs((3, 8)) == "+" and s.obs((4, 8)) == ""
+    assert s.cnt((3, 8)) == 1 and s.cnt((4, 8)) == 0
 
 
 def test_en_off_learns_nothing_but_moves_the_baseline() -> None:
     s = S()
     s.set(en=False)
     s.correct(5)
-    assert s.obs() == "" and s.out("STATUS") == "off"
+    assert s.cnt() == 0 and s.out("STATUS") == "off"
     s.set(en=True)
     s.wait(10)
     s.correct(5)  # the baseline is 5: one correction of +5
-    assert s.obs() == "+"
+    assert s.cnt() == 1
 
 
 def test_night_learns_nothing() -> None:
     s = S(sun=(-5.0, 20.0))
     assert s.out("STATUS") == "night"
     s.correct(-5)
-    assert s.obs((0, 1)) == "" and s.block().obs == {}
+    assert s.cnt((0, 1)) == 0 and s.block().cnt == {}
     s.set(elev=0.0, az=10.0)  # the horizon itself counts
     s.correct(5)
-    assert s.obs((0, 0)) == "+"
+    assert s.cnt((0, 0)) == 1
 
 
 def test_daily_reset_of_the_helper_at_night_is_no_correction() -> None:
     s = S({"confirm": False})
     s.correct(10)
-    assert s.obs() == "+"
+    assert s.cnt() == 1
     s.set(elev=-20.0, az=5.0)
     s.set(act=0.0)  # the reset at midnight
     s.wait(2 * H)
-    assert s.block().obs == {(3, 8): "+"}
+    assert s.block().cnt == {(3, 8): 1}
     s.set(elev=35.0, az=170.0)
     s.correct(5)  # next day: relative to 0
-    assert s.obs() == "++"
+    assert s.cnt() == 2
 
 
 def test_invalid_sun_learns_nothing_and_the_output_holds() -> None:
@@ -374,7 +396,7 @@ def test_invalid_sun_learns_nothing_and_the_output_holds() -> None:
     assert s.out("STATUS") == "no_sun" and s.out("FIELD") == ""
     s.set(az=100.0)  # would be another value
     s.correct(5)
-    assert s.block().obs == {} and s.out("OFS") == 10.0
+    assert s.block().cnt == {} and s.out("OFS") == 10.0
     s.set(elev=35.0)  # valid again: the value for the new position (az 100: no data there)
     assert s.out("OFS") == 0.0 and s.out("STATUS") == "ok"
 
@@ -390,7 +412,7 @@ def test_unwired_sun_is_invalid() -> None:
     rt.set_input("act", 0.0)
     rt.set_input("act", 10.0)
     clock.advance(700)
-    assert rt.get_output("sl", "STATUS") == "no_sun" and rt.blocks["sl"].obs == {}
+    assert rt.get_output("sl", "STATUS") == "no_sun" and rt.blocks["sl"].cnt == {}
 
 
 # -- the output ------------------------------------------------------------------------------------
@@ -467,9 +489,10 @@ def test_table_output() -> None:
     s.correct(5)
     t = s.out("TABLE")
     assert isinstance(t, dict)
-    assert t["fields"]["3,8"] == {"ofs": 0.0, "obs": "++"}
+    assert t["fields"]["3,8"] == {"ofs": 0.0, "cnt": 2}
     assert (t["n_elev"], t["n_az"], t["ask"]) == (8, 18, None)
-    s.correct(5)
+    for _ in range(3):
+        s.correct(5)
     t = s.out("TABLE")
     assert isinstance(t, dict) and t["ask"] == [3, 8, 1]
     json.dumps(t)
@@ -478,7 +501,7 @@ def test_table_output() -> None:
 # -- retain and migration ---------------------------------------------------------------------------
 def test_retain_round_trip() -> None:
     s = S()
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     s.answer("yes")
     s.correct(-5)
@@ -486,37 +509,38 @@ def test_retain_round_trip() -> None:
     s.correct(5)
     state = s.block().get_state()
     json.dumps(state)
-    assert state["ofs"] == {"3,8": 5.0} and state["obs"] == {"3,8": "-", "5,12": "+"}
+    assert state["v"] == 2
+    assert state["ofs"] == {"3,8": 5.0} and state["cnt"] == {"3,8": -1, "5,12": 1}
     s.rt.stop()
     s2 = S(state=state, start=s.clock.now() + 60)
     assert {**s2.block().get_state(), "out": 0.0} == {**state, "out": 0.0}
     assert s2.out("OFS") == 5.0  # at (35, 170) again
-    assert s2.obs() == "-"
+    assert s2.cnt() == -1
 
 
 def test_retain_keeps_open_question_and_snooze() -> None:
     s = S()
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     assert s.block().pending == ((3, 8), 1)
     s.answer("no")
     s.set(no=False)
-    assert s.block().pending is None and s.obs() == ""
+    assert s.block().pending is None and s.cnt() == 0
     state = s.block().get_state()
     assert state["snz"] and state["snz"][0][:3] == [3, 8, 1]
     s.rt.stop()
     s2 = S(state=state, start=s.clock.now() + 60)
-    for _ in range(3):
+    for _ in range(5):
         s2.correct(5)
     assert s2.out("ASK_UP") is False  # snoozed for 14 days
     s3 = S({"confirm": True}, state=s2.block().get_state(), start=s.clock.now() + 15 * DAY)
     s3.wait(10)
-    assert s3.out("ASK_UP") is True  # the three observations are still there
+    assert s3.out("ASK_UP") is True  # the counter is still at n_corr
 
 
 def test_pending_question_survives_a_restart() -> None:
     s = S()
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     state = s.block().get_state()
     assert state["pend"] == [3, 8, 1]
@@ -528,7 +552,14 @@ def test_pending_question_survives_a_restart() -> None:
 
 
 def test_bad_state_is_ignored() -> None:
-    for state in (None, 5, [], {}, {"ofs": 3, "obs": "x", "pend": "a", "snz": 1, "grid": [1]}):
+    for state in (
+        None,
+        5,
+        [],
+        {},
+        {"ofs": 3, "obs": "x", "pend": "a", "snz": 1, "grid": [1]},
+        {"v": 2, "cnt": {"3,8": "x", "a": 2}},
+    ):
         s = S(state=state)
         assert s.out("OFS") == 0.0
 
@@ -543,7 +574,7 @@ def test_migration_from_setpoint_learn_state() -> None:
         "pending": 1,
     }
     s = S(state=old)
-    assert s.block().obs == {} and s.block().pending is None  # days and questions are dropped
+    assert s.block().cnt == {} and s.block().pending is None  # days and questions are dropped
     # every azimuth of a row starts with the old curve at the row's centre elevation
     assert s.ofs((1, 0)) == 10.0 and s.ofs((1, 17)) == 10.0  # 15 deg
     assert s.ofs((2, 5)) == 20.0  # 25 deg
@@ -575,7 +606,7 @@ def test_grid_change_moves_the_offsets() -> None:
     s2 = S({"elev_step": 5.0, "elev_max": 60.0, "az_step": 10.0}, state=state, sun=(40.0, 180.0))
     s2.wait(1)
     assert s2.out("OFS") == 10.0  # the same position, other fields
-    assert s2.block().seen_grid == [5.0, 60.0, 10.0, 0.0] and s2.block().obs == {}
+    assert s2.block().seen_grid == [5.0, 60.0, 10.0, 0.0] and s2.block().cnt == {}
 
 
 # -- parameters ---------------------------------------------------------------------------------------
@@ -586,9 +617,9 @@ def test_grid_change_moves_the_offsets() -> None:
         {"elev_max": 95.0},
         {"az_step": 25.0},
         {"az_step": 1.0, "elev_step": 1.0, "elev_max": 90.0},
-        {"n_obs": 5, "n_same": 2},
-        {"n_obs": 3, "n_same": 4},
-        {"n_obs": 0},
+        {"n_corr": 0},
+        {"n_corr": 21},
+        {"n_corr": 2.5},
         {"step": 0.0},
         {"min_dev": 0.0},
         {"max_ofs": -1.0},
@@ -603,18 +634,18 @@ def test_bad_params_are_reported(params: dict[str, Any]) -> None:
 
 def test_defaults_are_valid() -> None:
     assert ShadeLearn.check_params({}) == []
-    assert ShadeLearn.check_params({"n_obs": 7, "n_same": 4, "az_step": 15.0}) == []
+    assert ShadeLearn.check_params({"n_obs": 7, "n_same": 4, "n_corr": 8, "az_step": 15.0}) == []
 
 
 def test_question_text_in_german_and_custom() -> None:
     s = S({"lang": "de", "decimal": ",", "step": 2.5, "room": "Wohnzimmer"})
-    for _ in range(3):
+    for _ in range(5):
         s.correct(5)
     assert s.out("QUESTION") == (
         "Wohnzimmer: Beschattung bei Sonnenhöhe 30–40°, Azimut 160–180° dauerhaft +2,5 %?"
     )
     s2 = S({"question": "{room}: {dir} {elev} / {az} {step}{unit}"})
-    for _ in range(3):
+    for _ in range(5):
         s2.correct(5)
     assert s2.out("QUESTION") == "Living room: raise 30–40° / 160–180° +5 %"
 
@@ -677,12 +708,12 @@ def correct_at(rt: Runtime, clock: FakeClock, value: float, elev: float, az: flo
 def test_ask_flow_with_the_ask_block_and_second_field() -> None:
     rt, clock = build_ask()
     v = 0.0
-    for _ in range(3):  # field (3, 8)
+    for _ in range(5):  # field (3, 8)
         v += 5
         correct_at(rt, clock, v, 35.0, 170.0)
     ask = rt.blocks["ask"]
     assert ask.asked == 1 and rt.get_output("ask", "OPEN") is True
-    for _ in range(3):  # field (5, 12) is ready while the first question is open
+    for _ in range(5):  # field (5, 12) is ready while the first question is open
         v += 5
         correct_at(rt, clock, v, 55.0, 250.0)
     assert ask.asked == 1
@@ -696,19 +727,19 @@ def test_ask_flow_with_the_ask_block_and_second_field() -> None:
     ask_answer(rt, "no")
     clock.advance(5)
     assert rt.get_output("ask", "OPEN") is False and rt.get_output("sl", "ASK_UP") is False
-    assert (5, 12) not in rt.blocks["sl"].obs
+    assert (5, 12) not in rt.blocks["sl"].cnt
 
 
 def test_snooze_answer_keeps_a_field_quiet_for_its_days() -> None:
     rt, clock = build_ask()
     v = 0.0
-    for _ in range(3):
+    for _ in range(5):
         v += 5
         correct_at(rt, clock, v, 35.0, 170.0)
     ask_answer(rt, "alt")  # SNZ1: 7 days
     clock.advance(5)
     assert rt.get_output("ask", "OPEN") is False
-    for _ in range(3):
+    for _ in range(5):
         v += 5
         correct_at(rt, clock, v, 35.0, 170.0)
     assert rt.get_output("sl", "ASK_UP") is False
@@ -723,4 +754,56 @@ def test_answers_alone_do_nothing_without_a_question() -> None:
     s.answer("no")
     assert s.ofs() == 0.0 and s.block().snooze == {}
     s.correct(5)
-    assert s.obs() == "+"
+    assert s.cnt() == 1
+
+
+# -- migration of the old observation strings and the feedback ----------------------------------------
+def test_migration_from_observation_strings() -> None:
+    old = {
+        "v": 1,
+        "grid": [10.0, 70.0, 20.0, 0.0],
+        "ofs": {},
+        "obs": {"0,11": "-", "1,10": "-", "3,8": "++-+", "4,8": "+-"},
+    }
+    s = S(state=old)
+    assert s.block().cnt == {(0, 11): -1, (1, 10): -1, (3, 8): 2}  # "+-" is 0: not stored
+    assert s.block().get_state()["v"] == 2 and "obs" not in s.block().get_state()
+
+
+def test_remain_and_info_follow_the_sun_position() -> None:
+    s = S()
+    assert s.out("REMAIN") == 5.0 and s.out("COUNT") == 0.0
+    assert s.out("INFO") == "No corrections in this field yet (sun 30–40°, 160–180°)"
+    s.correct(-5)
+    s.correct(-5)
+    assert s.out("REMAIN") == 3.0 and s.out("COUNT") == -2.0
+    assert s.out("INFO") == "More open: 3 more corrections needed (sun 30–40°, 160–180°)"
+    s.correct(-5)
+    s.correct(-5)
+    assert s.out("INFO") == "More open: 1 more correction needed (sun 30–40°, 160–180°)"
+    s.set(elev=55.0)  # another field
+    assert s.out("REMAIN") == 5.0 and s.out("INFO").startswith("No corrections")
+    s.set(elev=35.0)
+    s.correct(-5)
+    assert (
+        s.out("REMAIN") == 0.0 and s.out("INFO") == "More open: step is due (sun 30–40°, 160–180°)"
+    )
+    s.set(elev=None)
+    assert s.out("INFO") == "" and s.out("REMAIN") == 5.0
+
+
+def test_info_in_german_and_more_shading() -> None:
+    s = S({"lang": "de"})
+    s.correct(5)
+    assert s.out("INFO") == "Mehr beschatten: noch 4 Korrekturen nötig (Sonne 30–40°, 160–180°)"
+    for _ in range(3):
+        s.correct(5)
+    assert s.out("INFO") == "Mehr beschatten: noch 1 Korrektur nötig (Sonne 30–40°, 160–180°)"
+
+
+def test_no_answer_resets_the_counter() -> None:
+    s = S()
+    for _ in range(5):
+        s.correct(5)
+    s.answer("no")
+    assert s.cnt() == 0 and s.out("REMAIN") == 5.0

@@ -1,6 +1,6 @@
 {
   "name": "Shading learning (sun position)",
-  "desc": "Slat corrections by hand at the same sun position (elevation × azimuth field) → after 3 of the last 5 in one direction ask once, YES moves that field by 5 %",
+  "desc": "Slat corrections by hand at the same sun position (elevation × azimuth field) → after 5 net corrections in one direction ask once, YES moves that field by 5 %",
   "i18n": {
     "de": {
       "name": "Beschattung lernen (Sonnenstand)",
@@ -40,7 +40,7 @@
       "params": {
         "width": 620
       },
-      "comment": "How it works: learn counts manual shading corrections per sun position, not per day. korr is today's correction (e.g. an input_number in %, changed on the dashboard with + / −, reset to 0 at night, without the learned offset). A change of korr by at least 5 % that stays for 10 min is one observation in the field the sun stood in (elevation in rows of 10°, the last one open from 70°; azimuth in sectors of 20°, absolute: 0° = north). A change that returns to the value before within 1 h is a trial taken back and does not count. Each field keeps its last 5 observations; when 3 of them point the same way ASK_UP or ASK_DOWN is on and QUESTION holds the question with sun elevation and azimuth; YES moves that field's offset by 5 % (at most ±40 %), NO asks no more for that field and direction for 14 days; snz1/snz2/snz3 (ASK buttons ALT/ALT2/ALT3: don't ask for 1/2/4 weeks) do the same for 7/14/28 days. OFS = the learned offset at the current sun position, interpolated between the field centres; fields without data count as 0. sum = OFS + korr: wire it to BLINDS tilt_ofs (more shading = positive). Fields and questions survive restarts; TABLE shows every field with data.\nWire: korr = the input_number of today's correction; elev and az = sun elevation and azimuth (e.g. sun.sun, attributes elevation and azimuth, or the values BLINDS gets); en = learn only while shading and somebody is home; yes/no = input_button.* or an ASK block (TRIG ← ASK_UP and ASK_DOWN through an OR, repair channel, no timeout, YES/NO back with delay). sum to BLINDS tilt_ofs (wire with delay)."
+      "comment": "How it works: learn counts manual shading corrections per sun position, not per day. korr is today's correction (e.g. an input_number in %, changed on the dashboard with + / −, reset to 0 at night, without the learned offset). A change of korr by at least 5 % that stays for 10 min is one correction in the field the sun stood in (more shading +1, more open −1) (elevation in rows of 10°, the last one open from 70°; azimuth in sectors of 20°, absolute: 0° = north). A change that returns to the value before within 1 h is a trial taken back and does not count. Each field has a counter; when it reaches +5 or −5 (n_corr) ASK_UP or ASK_DOWN is on and QUESTION holds the question with sun elevation and azimuth; YES moves that field's offset by 5 % (at most ±40 %), NO asks no more for that field and direction for 14 days; snz1/snz2/snz3 (ASK buttons ALT/ALT2/ALT3: don't ask for 1/2/4 weeks) do the same for 7/14/28 days. OFS = the learned offset at the current sun position, interpolated between the field centres; fields without data count as 0. sum = OFS + korr: wire it to BLINDS tilt_ofs (more shading = positive). Fields and questions survive restarts; TABLE shows every field with data.\nWire: korr = the input_number of today's correction; elev and az = sun elevation and azimuth (e.g. sun.sun, attributes elevation and azimuth, or the values BLINDS gets); en = learn only while shading and somebody is home; yes/no = input_button.* or an ASK block (TRIG ← ASK_UP and ASK_DOWN through an OR, repair channel, no timeout, YES/NO back with delay). sum to BLINDS tilt_ofs (wire with delay)."
     },
     {
       "id": "korr",
@@ -144,7 +144,7 @@
         "lang": "en",
         "decimal": "."
       },
-      "comment": "Shading learning (3 of 5, step 5 %, fields of sun elevation × azimuth)",
+      "comment": "Shading learning (counter ±5, step 5 %, fields of sun elevation × azimuth)",
       "expose": {
         "OFS": {
           "name": "Learned shading correction",

@@ -3016,7 +3016,8 @@ class Manager:
         """Outputs published as HA sensors, over all valid plans (also stopped ones).
 
         Each item: ``key`` (stable, ``plan.block.port``), ``plan_id``, ``block_id``, ``port``,
-        ``type`` ("BOOL"/"REAL"/"INT"), ``name`` and ``unit``.
+        ``type`` ("BOOL"/"REAL"/"INT"), ``name``, ``unit`` and ``attrs`` (extra sensor attributes
+        of the block type: ``{"port": P}`` = live value of output P, otherwise a param value).
         """
         out: list[dict[str, Any]] = []
         for state in self.plans.values():
@@ -3028,8 +3029,15 @@ class Manager:
                 for port, meta in spec.expose.items():
                     if outs is None or port not in outs:
                         continue
+                    cls = None if is_instance(spec) else get_block_class(spec.type)
+                    attrs = dict(getattr(cls, "expose_attrs", {}).get(port, {}))
+                    own = {**cls.params, **spec.params} if cls is not None else {}
                     out.append(
                         {
+                            "attrs": {
+                                k: own.get(v[6:]) if v.startswith("param:") else {"port": v}
+                                for k, v in attrs.items()
+                            },
                             "key": f"{plan.id}.{spec.id}.{port}",
                             "plan_id": plan.id,
                             "block_id": spec.id,

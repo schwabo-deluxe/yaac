@@ -443,6 +443,28 @@ def test_exposures_and_values() -> None:
     assert mgr.get("p").data["blocks"][1]["expose"]["OUT"] == {"name": "Rampe", "unit": "°C"}
 
 
+def test_exposure_attrs_of_block_types() -> None:
+    mgr, *_ = setup()
+    plan = ramp_plan()
+    plan["blocks"].append(
+        {
+            "id": "sl",
+            "type": "SHADE_LEARN",
+            "params": {"n_corr": 3},
+            "expose": {"REMAIN": {"name": "Shade"}},
+        }
+    )
+    mgr.start()
+    mgr.save(plan)
+    item = {e["key"]: e for e in mgr.exposures()}["p.sl.REMAIN"]
+    assert item["attrs"] == {
+        "info": {"port": "INFO"},
+        "field": {"port": "FIELD"},
+        "counter": {"port": "COUNT"},
+        "n_corr": 3,
+    }
+
+
 def test_expose_unknown_port_rejected() -> None:
     mgr, *_ = setup()
     plan = ramp_plan()

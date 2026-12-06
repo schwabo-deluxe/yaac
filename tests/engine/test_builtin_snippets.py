@@ -1820,7 +1820,7 @@ def test_setpoint_learn(berlin: None) -> None:
 
 
 def test_shade_learn(berlin: None) -> None:
-    """Three corrections at one sun position → question; YES moves that field by 5 %, and the
+    """Five corrections at one sun position → question; YES moves that field by 5 %, and the
     sum for BLINDS tilt_ofs is today's correction plus the learned offset there only."""
     rt, clock = start("shade_learn", at(2026, 6, 15, 12, 0))
     for name, value in (("elev", 35.0), ("az", 170.0), ("korr", 0.0)):
@@ -1828,7 +1828,7 @@ def test_shade_learn(berlin: None) -> None:
     rt.set_input("en", True)
     for name in ("yes", "no", "snz1", "snz2", "snz3"):
         rt.set_input(name, False)
-    for n in range(1, 4):
+    for n in range(1, 6):
         rt.set_input("korr", 5.0 * n)
         clock.advance(700 + 2 * 3600)
     assert rt.get_output("learn", "ASK_UP") is True
@@ -1838,10 +1838,10 @@ def test_shade_learn(berlin: None) -> None:
     rt.set_input("yes", True)
     rt.set_input("yes", False)
     assert rt.get_output("learn", "OFS") == 5.0
-    assert rt.get_output("sum") == 20.0  # today 15 + learned 5
+    assert rt.get_output("sum") == 30.0  # today 25 + learned 5
     rt.set_input("az", 250.0)  # another sun position: nothing learned there
     assert rt.get_output("learn", "OFS") == 0.0
-    assert rt.get_output("sum") == 15.0
+    assert rt.get_output("sum") == 25.0
 
 
 def test_preheat_trv(berlin: None) -> None:

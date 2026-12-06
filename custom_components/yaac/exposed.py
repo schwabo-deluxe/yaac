@@ -142,6 +142,7 @@ class ExposedMixin(Entity):
             "port": info["port"],
         }
         self._last: Any = ...
+        self._extra_attrs: dict[str, Any] = {}
 
     def _set_name(self, info: dict[str, Any]) -> None:
         """Exposed outputs carry the user's name; hand controls override this."""
@@ -162,13 +163,30 @@ class ExposedMixin(Entity):
     async def async_added_to_hass(self) -> None:
         self.refresh()
 
+    def extra_attributes(self, mgr: Any) -> dict[str, Any]:
+        """Attributes of the block type next to the fixed ones (``info["attrs"]``)."""
+        out: dict[str, Any] = {}
+        for name, src in (self.info.get("attrs") or {}).items():
+            if isinstance(src, dict):
+                out[name] = mgr.value(self.info["plan_id"], self.info["block_id"], src["port"])
+            else:
+                out[name] = src
+        return out
+
     @callback
     def refresh(self) -> None:
         value = self.current(self.data.manager)
-        if value == self._last and type(value) is type(self._last):
+        extra = self.extra_attributes(self.data.manager)
+        if value == self._last and type(value) is type(self._last) and extra == self._extra_attrs:
             return
-        self._last = value
+        self._last, self._extra_attrs = value, extra
         self._attr_available = value is not None
+        self._attr_extra_state_attributes = {
+            "plan_id": self.info["plan_id"],
+            "block_id": self.info["block_id"],
+            "port": self.info["port"],
+            **extra,
+        }
         self.apply(value)
         self.async_write_ha_state()
 

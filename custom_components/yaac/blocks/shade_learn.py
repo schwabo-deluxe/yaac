@@ -19,12 +19,15 @@ one change. A change that returns to the value before the previous change within
 need EN on, ELEV and AZ valid and the sun above the horizon (ELEV ≥ 0); everything else only
 moves the baseline of ACT (the daily reset of the helper at night is no correction).
 
-Decision: each field keeps its last ``n_obs`` (5) observations. As soon as ``n_same`` (3) of them
-point the same way, the field's offset moves one ``step`` that way (limit ±``max_ofs``) and the
-field's observations start again. With ``confirm`` the step is asked first (ASK_UP / ASK_DOWN,
-QUESTION; YES applies, NO and SNZ1..3 snooze that field and direction); one question at a time,
-the next ready field follows one execution after an answer. Without ``confirm`` it applies at
-once.
+Decision: each field has a signed counter: a correction "more shading" (+) adds 1, "more open"
+(-) subtracts 1, so an opposite correction cancels one. As soon as the counter reaches
++``n_corr`` or -``n_corr`` (5), the field's offset moves one ``step`` that way (limit
+±``max_ofs``) and the counter starts again at 0. With ``confirm`` the step is asked first
+(ASK_UP / ASK_DOWN, QUESTION; YES applies, NO and SNZ1..3 snooze that field and direction and
+reset its counter); one question at a time, the next ready field follows one execution after an
+answer. Without ``confirm`` it applies at once. REMAIN and INFO tell how many corrections the
+field of the current sun position still needs (``n_obs`` / ``n_same`` of the old 3-of-5 rule are
+accepted and ignored).
 
 Output: OFS is the learned offset at the current sun position, bilinear between the four
 neighbouring field centres (azimuth wraps around). A field without data counts as 0 and is not
@@ -33,7 +36,8 @@ spreads into unknown sun positions. Above the last centre and below the first on
 elevation is held. Invalid sun: OFS holds. TABLE (DATA) holds all fields with data for
 debugging and a later editor.
 
-Retain: field offsets, observation buffers, the open question, snoozes. A retained state of
+Retain: field offsets, counters, the open question, snoozes. An old state with observation
+strings (``obs``) becomes counters (number of "+" minus number of "-"). A retained state of
 ``SETPOINT_LEARN`` (a curve over the sun elevation) is taken over as the start offsets of all
 azimuths of a row; the param ``start_curve`` (the old CURVE_HEAT text) does the same by hand,
 filling only fields without data.
@@ -57,7 +61,7 @@ _MIDNIGHT_PAD = 5.0
 _EPS = 1e-6
 #: most fields (elevation rows × azimuth sectors)
 MAX_FIELDS = 800
-MAX_OBS = 20
+MAX_CORR = 20
 
 Field = tuple[int, int]
 
@@ -154,6 +158,23 @@ RANGES = {
 }
 #: {dir} per language: (raise, lower)
 DIRS = {"en": ("raise", "lower"), "de": ("anheben", "absenken")}
+#: INFO texts per language: "more" = (shading, open); {n} corrections still needed; {range}
+INFO: dict[str, dict[str, Any]] = {
+    "en": {
+        "more": ("More shading", "More open"),
+        "need": ("{dir}: {n} more correction{s} needed ({range})", "{dir}: step is due ({range})"),
+        "none": "No corrections in this field yet ({range})",
+        "range": "sun {0}, {1}",
+        "plural": ("", "s"),
+    },
+    "de": {
+        "more": ("Mehr beschatten", "Mehr öffnen"),
+        "need": ("{dir}: noch {n} {s} nötig ({range})", "{dir}: Schritt fällig ({range})"),
+        "none": "Noch keine Korrekturen in diesem Feld ({range})",
+        "range": "Sonne {0}, {1}",
+        "plural": ("Korrektur", "Korrekturen"),
+    },
+}
 #: STATUS texts
 STATUS = ("off", "no_sun", "night", "wait", "ask", "ok")
 
@@ -185,6 +206,9 @@ class ShadeLearn(Block):
     }
     outputs: ClassVar[dict[str, PortType]] = {
         "OFS": R,
+        "REMAIN": R,
+        "INFO": T,
+        "COUNT": R,
         "FIELD": T,
         "STATUS": T,
         "ASK_UP": B,
@@ -198,8 +222,7 @@ class ShadeLearn(Block):
         "elev_max": 70.0,
         "az_step": 20.0,
         "az_offset": 0.0,
-        "n_obs": 5,
-        "n_same": 3,
+        "n_corr": 5,
         "step": 5.0,
         "max_ofs": 40.0,
         "min_dev": 5.0,
@@ -221,8 +244,7 @@ class ShadeLearn(Block):
         "elev_max": {"unit": "°", "min": 1, "max": 90, "desc": "start of the last, open field"},
         "az_step": {"unit": "°", "min": 1, "max": 360, "desc": "width of an azimuth sector"},
         "az_offset": {"unit": "°", "min": 0, "max": 360, "desc": "azimuth of the first edge"},
-        "n_obs": {"min": 1, "max": MAX_OBS, "desc": "observations kept per field"},
-        "n_same": {"min": 1, "max": MAX_OBS, "desc": "of them in one direction for a step"},
+        "n_corr": {"min": 1, "max": MAX_CORR, "desc": "net corrections in one direction per step"},
         "step": {"unit": "%", "min": 0.1, "max": 100, "desc": "offset change per decision"},
         "max_ofs": {"unit": "%", "min": 0, "max": 100, "desc": "limit of a field's offset"},
         "min_dev": {"unit": "%", "min": 0.1, "desc": "smallest manual correction"},
@@ -239,12 +261,28 @@ class ShadeLearn(Block):
         "unit": {"desc": "unit of step in the default QUESTION text"},
     }
 
+    #: Home Assistant sensor of an exposed port: attribute -> output port or "param:<name>"
+    expose_attrs: ClassVar[dict[str, dict[str, str]]] = {
+        "REMAIN": {
+            "info": "INFO",
+            "field": "FIELD",
+            "counter": "COUNT",
+            "n_corr": "param:n_corr",
+        }
+    }
+    #: params of the former 3-of-5 rule: accepted in old plans, ignored
+    _OLD_PARAMS: ClassVar[dict[str, Any]] = {"n_obs": 5, "n_same": 3}
+
+    @classmethod
+    def params_for(cls, params: dict[str, Any]) -> dict[str, Any]:
+        return {**cls.params, **cls._OLD_PARAMS}
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         #: learned offset per field (only fields with data)
         self.ofs: dict[Field, float] = {}
-        #: last observations per field, oldest first: "+" up, "-" down
-        self.obs: dict[Field, str] = {}
+        #: signed correction counter per field (+ more shading, - more open), only non-zero
+        self.cnt: dict[Field, int] = {}
         #: grid the offsets were last built on (None: not yet known)
         self.seen_grid: list[float] | None = None
         #: start_curve text last applied
@@ -289,12 +327,9 @@ class ShadeLearn(Block):
             (int(math.floor(em / es + _EPS)) + 1) * int(round(360.0 / az)) > MAX_FIELDS
         ):
             errors.append(f"at most {MAX_FIELDS} fields (elevation rows × azimuth sectors)")
-        for key in ("n_obs", "n_same"):
-            n = p.get(key)
-            if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MAX_OBS:
-                errors.append(f"{key} must be a whole number from 1 to {MAX_OBS}")
-        if not errors and (p["n_same"] > p["n_obs"] or 2 * p["n_same"] <= p["n_obs"]):
-            errors.append("n_same must be more than half of n_obs, and at most n_obs")
+        n = p.get("n_corr")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MAX_CORR:
+            errors.append(f"n_corr must be a whole number from 1 to {MAX_CORR}")
         if float(p["step"]) <= 0:
             errors.append("step must be > 0")
         if float(p["min_dev"]) <= 0:
@@ -323,8 +358,8 @@ class ShadeLearn(Block):
         v = _num(self.p.get(key))
         return v if v is not None else float(self.params[key])
 
-    def _n(self, key: str) -> int:
-        return min(max(_int(self.p.get(key), self.params[key]), 1), MAX_OBS)
+    def _n(self) -> int:
+        return min(max(_int(self.p.get("n_corr"), self.params["n_corr"]), 1), MAX_CORR)
 
     def _grid(self) -> Grid:
         g = Grid(*(self._f(k) for k in ("elev_step", "elev_max", "az_step", "az_offset")))
@@ -352,7 +387,7 @@ class ShadeLearn(Block):
                         v = self._limit(old.interp(self.ofs, *grid.centre((e, a))))
                         if abs(v) >= 0.0005:
                             new[(e, a)] = v
-            self.ofs, self.obs, self.snooze = new, {}, {}
+            self.ofs, self.cnt, self.snooze = new, {}, {}
             self.pending = self.last_obs = None
             self._cand = None
             self.seen_grid = grid.as_list()
@@ -412,17 +447,25 @@ class ShadeLearn(Block):
         tpl = tpl.replace("{elev}", g.elev_range(f[0])).replace("{az}", g.az_range(f[1]))
         return tpl.replace("{range}", self._range(f))
 
-    def _count(self, f: Field, sign: int) -> int:
-        buf = self.obs.get(f, "")[-self._n("n_obs") :]
-        return buf.count("+" if sign > 0 else "-")
+    def _add(self, f: Field, d: int) -> None:
+        """Counter of ``f`` changes by ``d``, limited to ±n_corr; 0 is not stored."""
+        n = self._n()
+        v = min(max(self.cnt.get(f, 0) + d, -n), n)
+        if v:
+            self.cnt[f] = v
+        else:
+            self.cnt.pop(f, None)
+
+    def _due(self, f: Field, sign: int) -> bool:
+        return self.cnt.get(f, 0) * sign >= self._n()
 
     def _at_limit(self, f: Field, sign: int) -> bool:
         return self.ofs.get(f, 0.0) * sign >= abs(self._f("max_ofs")) - _EPS
 
     def _move(self, f: Field, sign: int) -> None:
-        """One step: the field's offset moves, its observations start again."""
+        """One step: the field's offset moves, its counter starts again."""
         self.ofs[f] = self._limit(self.ofs.get(f, 0.0) + sign * self._f("step"))
-        self.obs.pop(f, None)
+        self.cnt.pop(f, None)
         if self.last_obs is not None and self.last_obs[0] == f:
             self.last_obs = None
 
@@ -432,10 +475,10 @@ class ShadeLearn(Block):
     def _maybe_ask(self, today: int) -> None:
         if self.pending is not None:
             return
-        for f in sorted(self.obs):
+        for f in sorted(self.cnt):
             for sign in (1, -1):
                 if (
-                    self._count(f, sign) >= self._n("n_same")
+                    self._due(f, sign)
                     and not self._snoozed(f, sign, today)
                     and not self._at_limit(f, sign)
                 ):
@@ -454,24 +497,19 @@ class ShadeLearn(Block):
             and now - last[2] <= undo
             and sign == -last[1]
             and abs(act - last[3]) < self._f("min_dev") - _EPS
-            and self.obs.get(last[0], "").endswith("+" if last[1] > 0 else "-")
         ):
-            buf = self.obs[last[0]][:-1]
-            if buf:
-                self.obs[last[0]] = buf
-            else:
-                self.obs.pop(last[0], None)
+            self._add(last[0], -last[1])
             self.last_obs = None
             return
         if f is None:
             return
-        self.obs[f] = (self.obs.get(f, "") + ("+" if sign > 0 else "-"))[-self._n("n_obs") :]
+        self._add(f, sign)
         self.last_obs = (f, sign, now, before)
-        if not self._confirm() and self._count(f, sign) >= self._n("n_same"):
+        if not self._confirm() and self._due(f, sign):
             if not self._at_limit(f, sign):
                 self._move(f, sign)
             else:
-                self.obs.pop(f, None)
+                self.cnt.pop(f, None)
 
     # -- run ---------------------------------------------------------------------------
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -504,7 +542,9 @@ class ShadeLearn(Block):
             f, sign = self.pending
             self.snooze = {k: v for k, v in self.snooze.items() if v > today}
             self.snooze[(f, sign)] = today + max(days, 0)
-            self.obs.pop(f, None)
+            self.cnt.pop(f, None)
+            if self.last_obs is not None and self.last_obs[0] == f:
+                self.last_obs = None
             self.pending, gap = None, True
         self._yes, self._no = yes, no
 
@@ -546,8 +586,10 @@ class ShadeLearn(Block):
             wake = 0.0
         self.schedule(max(wake, 0.0))
 
-        if sun_ok and elev is not None and az is not None:
+        cur = grid.field(elev, az) if sun_ok and elev is not None and az is not None else None
+        if cur is not None and elev is not None and az is not None:
             self.last_out = round(grid.interp(self.ofs, elev, az), 3)
+        remain, info, count = self._remain(grid, cur)
         if not enabled:
             status = "off"
         elif not sun_ok:
@@ -562,11 +604,10 @@ class ShadeLearn(Block):
             status = "ok"
         return {
             "OFS": self.last_out,
-            "FIELD": (
-                self._range(grid.field(elev, az))
-                if sun_ok and elev is not None and az is not None
-                else ""
-            ),
+            "REMAIN": remain,
+            "INFO": info,
+            "COUNT": count,
+            "FIELD": self._range(cur) if cur is not None else "",
             "STATUS": status,
             "ASK_UP": self.pending is not None and self.pending[1] > 0,
             "ASK_DOWN": self.pending is not None and self.pending[1] < 0,
@@ -574,8 +615,27 @@ class ShadeLearn(Block):
             "TABLE": self._table(grid, here if sun_ok else None),
         }
 
+    def _remain(self, grid: Grid, cur: Field | None) -> tuple[float, str, float]:
+        """Corrections still needed in the field of the sun, the text about it, the counter."""
+        n = self._n()
+        if cur is None:
+            return float(n), "", 0.0
+        c = self.cnt.get(cur, 0)
+        tx = INFO[self._lang()]
+        rng = tx["range"].format(grid.elev_range(cur[0]), grid.az_range(cur[1]))
+        if c == 0:
+            return float(n), tx["none"].format(range=rng), 0.0
+        left = max(n - abs(c), 0)
+        d = tx["more"][0 if c > 0 else 1]
+        if left == 0:
+            text = tx["need"][1].format(dir=d, range=rng)
+        else:
+            s = tx["plural"][0 if left == 1 else 1]
+            text = tx["need"][0].format(dir=d, n=left, s=s, range=rng)
+        return float(left), text, float(c)
+
     def _table(self, grid: Grid, cur: Field | None) -> dict[str, Any]:
-        keys = sorted({*self.ofs, *self.obs})
+        keys = sorted({*self.ofs, *self.cnt})
         return {
             "elev_step": grid.elev_step,
             "elev_max": grid.elev_max,
@@ -588,7 +648,7 @@ class ShadeLearn(Block):
             "cur": list(cur) if cur is not None else None,
             "ask": [*self.pending[0], self.pending[1]] if self.pending is not None else None,
             "fields": {
-                f"{e},{a}": {"ofs": self.ofs.get((e, a), 0.0), "obs": self.obs.get((e, a), "")}
+                f"{e},{a}": {"ofs": self.ofs.get((e, a), 0.0), "cnt": self.cnt.get((e, a), 0)}
                 for e, a in keys
             },
         }
@@ -596,11 +656,11 @@ class ShadeLearn(Block):
     # -- retain ------------------------------------------------------------------------
     def get_state(self) -> Any:
         return {
-            "v": 1,
+            "v": 2,
             "grid": self.seen_grid,
             "start": self.seen_start,
             "ofs": {f"{e},{a}": v for (e, a), v in sorted(self.ofs.items())},
-            "obs": {f"{e},{a}": s for (e, a), s in sorted(self.obs.items()) if s},
+            "cnt": {f"{e},{a}": c for (e, a), c in sorted(self.cnt.items()) if c},
             "pend": [*self.pending[0], self.pending[1]] if self.pending is not None else None,
             "snz": [[e, a, s, u] for ((e, a), s), u in sorted(self.snooze.items())],
             "last": (
@@ -641,16 +701,24 @@ class ShadeLearn(Block):
         start = state.get("start")
         if isinstance(start, str):
             self.seen_start = start
-        self.ofs, self.obs, self.snooze = {}, {}, {}
-        ofs, obs = state.get("ofs"), state.get("obs")
+        self.ofs, self.cnt, self.snooze = {}, {}, {}
+        ofs, obs, cnt = state.get("ofs"), state.get("obs"), state.get("cnt")
         for k, v in ofs.items() if isinstance(ofs, dict) else []:
             f = self._key(k)
             if f is not None and _num(v) is not None:
                 self.ofs[f] = float(v)
-        for k, s in obs.items() if isinstance(obs, dict) else []:
-            f = self._key(k)
-            if f is not None and isinstance(s, str) and s and set(s) <= {"+", "-"}:
-                self.obs[f] = s[-MAX_OBS:]
+        if isinstance(cnt, dict) and _int(state.get("v"), 1) >= 2:
+            for k, c in cnt.items():
+                f = self._key(k)
+                if f is not None and _int(c) != 0:
+                    self.cnt[f] = _int(c)
+        else:  # v1: observation strings "+-+" become counters
+            for k, s in obs.items() if isinstance(obs, dict) else []:
+                f = self._key(k)
+                if f is not None and isinstance(s, str) and set(s) <= {"+", "-"}:
+                    c = s.count("+") - s.count("-")
+                    if c:
+                        self.cnt[f] = c
         pend = state.get("pend")
         self.pending = None
         if (
