@@ -1,0 +1,88 @@
+"""Port and parameter names (German) of the math blocks."""
+
+from __future__ import annotations
+
+NAMES: dict[str, dict[str, str]] = {
+    "ABS": {
+        "IN": "Eingang",
+        "OUT": "Ausgang",
+    },
+    "ADD": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "IN3": "Eingang 3",
+        "IN4": "Eingang 4",
+        "IN5": "Eingang 5",
+        "IN6": "Eingang 6",
+        "IN7": "Eingang 7",
+        "IN8": "Eingang 8",
+        "OUT": "Ausgang",
+    },
+    "AVG": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "IN3": "Eingang 3",
+        "IN4": "Eingang 4",
+        "IN5": "Eingang 5",
+        "IN6": "Eingang 6",
+        "IN7": "Eingang 7",
+        "IN8": "Eingang 8",
+        "OUT": "Ausgang",
+    },
+    "DIV": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "OUT": "Ausgang",
+    },
+    "LIMIT": {
+        "IN": "Eingang",
+        "MIN": "Untere Grenze",
+        "MAX": "Obere Grenze",
+        "OUT": "Ausgang",
+    },
+    "MAX": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "IN3": "Eingang 3",
+        "IN4": "Eingang 4",
+        "IN5": "Eingang 5",
+        "IN6": "Eingang 6",
+        "IN7": "Eingang 7",
+        "IN8": "Eingang 8",
+        "OUT": "Ausgang",
+    },
+    "MIN": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "IN3": "Eingang 3",
+        "IN4": "Eingang 4",
+        "IN5": "Eingang 5",
+        "IN6": "Eingang 6",
+        "IN7": "Eingang 7",
+        "IN8": "Eingang 8",
+        "OUT": "Ausgang",
+    },
+    "MUL": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "IN3": "Eingang 3",
+        "IN4": "Eingang 4",
+        "IN5": "Eingang 5",
+        "IN6": "Eingang 6",
+        "IN7": "Eingang 7",
+        "IN8": "Eingang 8",
+        "OUT": "Ausgang",
+    },
+    "ROUND": {
+        "IN": "Eingang",
+        "STEP": "Schritt",
+        "HYST": "Hysterese",
+        "OUT": "Ausgang",
+        "MODE": "Rundungsmodus",
+    },
+    "SUB": {
+        "IN1": "Eingang 1",
+        "IN2": "Eingang 2",
+        "OUT": "Ausgang",
+    },
+}
