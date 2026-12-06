@@ -129,36 +129,70 @@ def test_an_invalid_outdoor_temperature_keeps_the_frost_state(berlin: None) -> N
     assert r.pos == 100.0 and r.out["status"]["frost"] is True
 
 
-def test_a_manual_position_is_not_moved_by_local_frost(berlin: None) -> None:  # noqa: F811
+def test_frost_ends_a_manual_position_below_pos_frost(berlin: None) -> None:  # noqa: F811
     r = shaded({"t_frost": 2.0})
     r.pos = 50.0  # moved by hand
     r.run(150)
     assert r.out["status"]["hand_a"] is True
+    r.run(120, t_out=-5.0)  # frost wins over the hand: raised to pos_frost, hand cleared
+    assert abs(r.pos - 100.0) < 1.0 and r.out["status"]["hand_a"] is False
+    assert r.out["status"]["why_a"] == TX["why_frost"].replace("{pos}", "100")
+
+
+def test_a_manual_position_at_or_above_pos_frost_stays_in_frost(berlin: None) -> None:  # noqa: F811
+    r = shaded({"t_frost": 2.0, "pos_frost": 40.0})
+    r.pos = 50.0
+    r.run(150)
     r.run(120, t_out=-5.0)
     assert r.pos == 50.0 and r.out["status"]["hand_a"] is True
 
 
-def test_icing_holds_every_move_until_it_dried(berlin: None) -> None:  # noqa: F811
-    r = shaded({"t_frost": 2.0, "ice_hold": True, "t_ice_min": 30.0})
-    st = r.step(30.0, t_out=-5.0, rain=1)  # frost after rain: nothing moves
+COOL = {"t_max": 5.0, "t_room": 5.0}
+
+
+def iced(cfg: dict[str, Any], rain: int = 1) -> CRoom:
+    """Frost with pos_frost 40: the shading blind is raised to 40, then the shading ends (an
+    automatic move up) while it is wet (``rain``) or dry."""
+    r = shaded(
+        {"t_frost": 2.0, "pos_frost": 40.0, "t_ice_min": 30.0, "hold_after_shade": False, **cfg}
+    )
+    r.run(60, t_out=-5.0, rain=rain)
+    assert abs(r.pos - 40.0) < 1.0  # the frost position is a protection move: it drives
+    r.run(40 * 60, t_out=-5.0, rain=rain, **COOL)
+    return r
+
+
+def test_icing_holds_automatic_moves_until_it_dried(berlin: None) -> None:  # noqa: F811
+    r = iced({"ice_hold": True})
+    assert abs(r.pos - 40.0) < 1.0  # the shading ended but the blind is not driven up
+    st = r.out["status"]
     assert st["pos_a"] is None and st["tilt_a"] is None and st["ice"] is True
     assert st["why_a"] == TX["why_ice"]
-    r.run(20 * 60, t_out=-5.0)
-    assert r.pos == 0.0  # the frost target (up) is held back
-    r.run(12 * 60, t_out=-5.0)  # 30 min without rain / wet: drives to the target
+    r.run(40 * 60, t_out=-5.0, rain=0, **COOL)  # 30 min without rain / wet: drives on
     assert abs(r.pos - 100.0) < 1.0 and r.out["status"]["ice"] is False
 
 
 def test_icing_needs_rain_or_wet_and_ice_hold(berlin: None) -> None:  # noqa: F811
-    r = shaded({"t_frost": 2.0, "ice_hold": True})
-    r.run(60, t_out=-5.0)  # dry frost: up as usual
-    assert r.pos == 100.0
-    r = shaded({"t_frost": 2.0})  # ice_hold off: rain does not hold
-    r.run(60, t_out=-5.0, rain=1)
-    assert r.pos == 100.0
-    r = shaded({"t_frost": 2.0, "ice_hold": True})
-    r.run(60, t_out=-5.0, wet=1)  # the wet flag counts too
-    assert r.pos == 0.0 and r.out["status"]["ice"] is True
+    assert abs(iced({"ice_hold": True}, rain=0).pos - 100.0) < 1.0  # dry frost: up as usual
+    assert abs(iced({}).pos - 100.0) < 1.0  # ice_hold off: rain does not hold
+    r = shaded({"t_frost": 2.0, "pos_frost": 40.0, "ice_hold": True, "hold_after_shade": False})
+    r.run(60, t_out=-5.0, wet=1)
+    r.run(40 * 60, t_out=-5.0, wet=1, **COOL)  # the wet flag counts too
+    assert abs(r.pos - 40.0) < 1.0 and r.out["status"]["ice"] is True
+
+
+def test_icing_does_not_hold_wind_and_rain_protection(berlin: None) -> None:  # noqa: F811
+    r = iced({"ice_hold": True})
+    assert r.out["status"]["ice"] is True
+    r.run(60, t_out=-5.0, rain=1, gust=80.0, **COOL)  # wind guard drives although it is icy
+    assert abs(r.pos - 100.0) < 1.0 and r.out["status"]["ice"] is False
+    cfg = {"t_frost": 2.0, "pos_frost": 40.0, "ice_hold": True, "hold_after_shade": False}
+    r = shaded({**cfg, "rain_retract": True, "pos_rain": 90.0})
+    r.run(60, t_out=-5.0, wet=1)
+    r.run(40 * 60, t_out=-5.0, wet=1, **COOL)
+    assert r.out["status"]["ice"] is True
+    r.run(60, t_out=-5.0, rain=1, **COOL)  # so does the rain retraction
+    assert abs(r.pos - 90.0) < 1.0
 
 
 # -- rain and awnings -----------------------------------------------------------------------

@@ -635,6 +635,10 @@ def blind_step(
         elif t_out >= c["t_frost"] + FROST_HYST:
             s["frost"] = False
     frost_on = s["frost"] or bool(c.get("central_frost"))
+    if s["frost"] and s["hand"] and (pos_now is None or pos_now < c["pos_frost"]):
+        # frost wins over a manual position below pos_frost: it ends, the blind is raised
+        s["hand"], s["hand_until"] = False, 0.0
+        log("Release", "frost")
     # Rain (env rain, 0 / 1): with rain_retract the blind (an awning) retracts to pos_rain while
     # it rains and t_rain_min after; a central block (RAIN) counts as rain. Rain or wet (env wet,
     # e.g. a humidity flag) within t_ice_min counts as wet for the icing hold (ice_hold)
@@ -647,7 +651,8 @@ def blind_step(
     rain_on = bool(c["rain_retract"]) and (
         raining or now < s["rain_until"] or bool(c.get("central_rain"))
     )
-    # icing: frost after rain / wet: nothing moves (no output) until it dried or t_ice_min passed
+    # icing: frost after rain / wet: no automatic move (no output) until it dried or t_ice_min
+    # passed; wind, rain, door and the frost position still drive (see below)
     ice_on = frost_on and bool(c["ice_hold"]) and now < s["wet_until"]
 
     # Door (motion or contact): up and no lowering while active and t_door_min after it
@@ -714,6 +719,7 @@ def blind_step(
     frost_lift = False
     if frost_on and target is not None and target < c["pos_frost"]:
         target, frost_lift = c["pos_frost"], True  # frost: never lower than pos_frost
+    ice_on = ice_on and not (up or frost_lift)  # protection moves are not held back
     if (old is not None or was_hold) and target is not None and target != old:
         if up or not s["hand"]:
             s["cmd"] = fresh(target)
@@ -723,7 +729,7 @@ def blind_step(
     if (
         s["hand_prev"]
         and not s["hand"]
-        and (s["wind"] and up or rain_up or cin_wins)
+        and (s["wind"] and up or rain_up or frost_lift or cin_wins)
         and (s["t_cmd"] != now)
     ):
         resend(target)  # a manual position ended: wind / profile hold applies at once

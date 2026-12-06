@@ -230,11 +230,11 @@ DOCS: dict[str, dict[str, Any]] = {
                 "sub": [
                     {
                         "title": "Frost (t_frost, pos_frost)",
-                        "text": "With `t_frost` set (empty = off) and the outdoor temperature `t_out` in `env` below it, the blind never goes lower than `pos_frost` (default 100 = it stays up): a shading position is raised, privacy and close too. Frost ends when `t_out` is `t_frost` + 2 degrees or more; an invalid `t_out` keeps the state; without `t_out` in `env` there is no frost. A manual position is not moved (local frost does not rank above it, unlike the central frost protection). `frost` in `status` is true and the reason is `frost`.",
+                        "text": "With `t_frost` set (empty = off) and the outdoor temperature `t_out` in `env` below it, the blind never goes lower than `pos_frost` (default 100 = it stays up): a shading position is raised, privacy and close too. Frost ends when `t_out` is `t_frost` + 2 degrees or more; an invalid `t_out` keeps the state; without `t_out` in `env` there is no frost. Frost wins over a manual position below `pos_frost`: it ends and the blind is raised (like the central frost protection with `central_protect_hand`); a manual position at or above `pos_frost` stays. `frost` in `status` is true and the reason is `frost`.",
                     },
                     {
                         "title": "Icing (ice_hold, t_ice_min)",
-                        "text": "With `ice_hold` on, nothing moves while it is frosty and rain or wet was seen within `t_ice_min` (default 120 min): `pos` and `tilt` are invalid (the COVER block writes nothing), also for the wind guard, because a frozen blind must not be driven. Rain is `rain` in `env`, wet is the optional `wet` (e.g. a humidity flag). When the icing risk is over the blind drives to its target. `ice` in `status` is true and the reason is `ice`.",
+                        "text": "With `ice_hold` on, no automatic move (sun, shading, schedule) happens while it is frosty and rain or wet was seen within `t_ice_min` (default 120 min): `pos` and `tilt` are invalid (the COVER block writes nothing). Wind guard, rain retraction, door and the frost position still drive, because with frost the blind is kept at `pos_frost` or higher and is not frozen to the sill. Rain is `rain` in `env`, wet is the optional `wet` (e.g. a humidity flag). When the icing risk is over the blind drives to its target. `ice` in `status` is true and the reason is `ice`.",
                     },
                     {
                         "title": "Rain (rain_retract, pos_rain, t_rain_min)",

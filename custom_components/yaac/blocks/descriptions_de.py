@@ -1573,7 +1573,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "wind_pos": "Position, solange der Windwächter die Jalousie hält (%): 100 = ganz oben (eingefahren); niedriger für Raffstores oder Markisen, die teilweise draußen bleiben dürfen",
             "t_frost": "Frostschutz unter dieser Außentemperatur (°C, env t_out; endet 2 °C darüber): die Jalousie fährt nie tiefer als pos_frost; leer = aus",
             "pos_frost": "Frost: die Jalousie fährt nicht tiefer als diese Position (%); 100 = bleibt oben",
-            "ice_hold": "Vereisung: solange Frost herrscht und innerhalb t_ice_min Regen oder Nässe (env rain, wet) gesehen wurde, fährt nichts (eine festgefrorene Jalousie wird nicht gefahren); danach fährt sie ihre Zielposition an",
+            "ice_hold": "Vereisung: solange Frost herrscht und innerhalb t_ice_min Regen oder Nässe (env rain, wet) gesehen wurde, gibt es keine automatische Fahrt (Wind, Regen, Tür und die Frostposition fahren weiter); danach fährt sie ihre Zielposition an",
             "t_ice_min": "Regen oder Nässe gilt so lange als Vereisungsrisiko (min)",
             "rain_retract": "Regen (env rain oder zentraler Regenschutz): die Jalousie fährt auf pos_rain und bleibt dort t_rain_min nach dem Regen; für Markisen",
             "pos_rain": "Position bei Regen (%): 100 = eingefahren",

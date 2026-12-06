@@ -56,7 +56,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_central_shade_off": "Central: sun protection off",
         "why_central_rain": "Central rain protection: retracted",
         "why_central_frost": "Central frost protection: not lower than the frost position",
-        "why_ice": "Icing: frost after rain, nothing moves until it has dried",
+        "why_ice": "Icing: frost after rain, no automatic move until it has dried",
         "why_rain": "Rain: retracted",
         "why_frost": "Frost protection: not lower than {pos} %",
         "why_night": (
@@ -129,7 +129,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_central_shade_off": "Zentrale: Sonnenschutz aus",
         "why_central_rain": "Zentraler Regenschutz: eingefahren",
         "why_central_frost": "Zentraler Frostschutz: nicht tiefer als die Frostposition",
-        "why_ice": "Vereisung: Frost nach Regen, nichts fährt, bis es getrocknet ist",
+        "why_ice": "Vereisung: Frost nach Regen, keine automatische Fahrt, bis es getrocknet ist",
         "why_rain": "Regen: eingefahren",
         "why_frost": "Frostschutz: nicht tiefer als {pos} %",
         "why_night": (

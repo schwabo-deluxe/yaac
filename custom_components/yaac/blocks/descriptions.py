@@ -1569,7 +1569,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "wind_pos": "Position while the wind guard holds the blind (%): 100 = fully up (retracted); lower for venetian blinds or awnings that may stay partly out",
             "t_frost": "Frost protection below this outdoor temperature (°C, env t_out; ends 2 °C above): the blind never goes lower than pos_frost; empty = off",
             "pos_frost": "Frost: the blind does not go lower than this position (%); 100 = it stays up",
-            "ice_hold": "Icing: while frost holds and rain or wet (env rain, wet) was seen within t_ice_min, nothing moves (a frozen blind is not driven); it drives to its target when that ends",
+            "ice_hold": "Icing: while frost holds and rain or wet (env rain, wet) was seen within t_ice_min, no automatic move happens (wind, rain, door and the frost position still drive); it drives to its target when that ends",
             "t_ice_min": "Rain or wet counts as icing risk this long (min)",
             "rain_retract": "Rain (env rain, or the central rain protection): the blind drives to pos_rain and stays there t_rain_min after the rain; for awnings",
             "pos_rain": "Position while it rains (%): 100 = retracted",
