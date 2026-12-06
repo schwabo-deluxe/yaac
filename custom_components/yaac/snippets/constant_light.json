@@ -1,0 +1,194 @@
+{
+  "name": "Constant light",
+  "desc": "Keeps the brightness in a room at a target (PID on a lux sensor, dimmer as output), only while somebody is there; a manual change pauses it",
+  "i18n": {
+    "de": {
+      "name": "Konstantlicht",
+      "desc": "Hält die Helligkeit im Raum auf einem Zielwert (PID auf einen Lux-Sensor, Dimmer als Ausgang), nur bei Anwesenheit; ein Handeingriff pausiert die Regelung",
+      "comments": {
+        "note": "Funktion: Der PID regelt die Helligkeit am Lux-Sensor auf den Zielwert (300 lx) und gibt die Dimmerhelligkeit in % aus. Freigabe über Anwesenheit: niemand da → Handbetrieb mit 0 % (Licht aus), der Integrator läuft mit und startet beim Eintreten ohne Sprung. Ein Handeingriff am Licht (Dimmer oder Schalter; act liest die Helligkeit zurück) pausiert die Regelung für 2 h (Handeingriff) und endet beim Verlassen des Raums; der PID folgt währenddessen dem echten Ausgang (TRACK über eine verzögerte Leitung), läuft also nicht weg.\nVerdrahten: lux = Helligkeitssensor des Raums (sensor.*, lx), pres = Anwesenheit des Raums (binary_sensor.* oder input_boolean.*), act und out = derselbe Dimmer (light.*, Helligkeit in %). Den Zielwert im Feld SP des PID einstellen; KP (% je lx) und TI an Raum und Lampe anpassen (eine träge Lampe braucht kleineres KP und längeres TI).",
+        "lux": "Helligkeitssensor des Raums (lx)",
+        "pres": "Anwesenheit im Raum (an = jemand da)",
+        "np": "Niemand da → Handbetrieb 0 % und Ende einer Handpause",
+        "pid": "Zielwert 300 lx, KP 0,1 %/lx, TI 60 s; Handbetrieb (niemand da) = 0 %",
+        "act": "Derselbe Dimmer (light.*): Ist-Helligkeit in %, 0 = aus",
+        "ho": "Von Hand gedimmt oder geschaltet (> 5 % für 30 s) → Wert 2 h halten, endet beim Verlassen des Raums",
+        "out": "Dimmer (light.*): Helligkeit in %, 0 = aus"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -260,
+      "params": {
+        "width": 720
+      },
+      "comment": "How it works: the PID controls the brightness at the lux sensor to the target (300 lx) and outputs the dimmer brightness in %. It is enabled by presence: nobody there → manual mode with 0 % (light off), the integrator follows, so it starts without a jump when someone comes in. A manual change at the light (dimmer or switch; act reads the brightness back) pauses the control for 2 h (manual override) and ends when the room is left; the PID follows the real output meanwhile (TRACK over a delayed wire), so it does not wind up.\nWire: lux = illuminance sensor of the room (sensor.*, lx), pres = presence of the room (binary_sensor.* or input_boolean.*), act and out = the same dimmer (light.*, brightness in %). Set the target in the SP field of the PID; tune KP (% per lx) and TI to the room and the lamp (a slow lamp needs a smaller KP and a longer TI)."
+    },
+    {
+      "id": "lux",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Illuminance sensor of the room (lx)"
+    },
+    {
+      "id": "pres",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 160,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Presence in the room (on = somebody there)"
+    },
+    {
+      "id": "np",
+      "type": "NOT",
+      "x": 240,
+      "y": 160,
+      "params": {},
+      "comment": "Nobody there → manual mode 0 % and end of a hand pause"
+    },
+    {
+      "id": "pid",
+      "type": "PID",
+      "x": 480,
+      "y": 0,
+      "params": {
+        "SP": 300,
+        "KP": 0.1,
+        "TI": 60,
+        "OUT_MIN": 0,
+        "OUT_MAX": 100,
+        "MAN_VAL": 0,
+        "cycle_s": 5,
+        "track_ti": 10
+      },
+      "comment": "Target 300 lx, KP 0.1 %/lx, TI 60 s; manual mode (nobody there) = 0 %"
+    },
+    {
+      "id": "act",
+      "type": "IN_REAL",
+      "x": 720,
+      "y": 160,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Same dimmer (light.*): actual brightness in %, 0 = off"
+    },
+    {
+      "id": "ho",
+      "type": "HAND_OVERRIDE",
+      "x": 720,
+      "y": 0,
+      "params": {
+        "tol": 5,
+        "t_stable_s": 30,
+        "t_pause_s": 7200,
+        "end_on_auto_change": false
+      },
+      "comment": "Dimmed or switched by hand (> 5 % for 30 s) → keep that value for 2 h, ends when the room is left"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 960,
+      "y": 0,
+      "params": {
+        "entity_id": "",
+        "deadband": 1
+      },
+      "comment": "Dimmer (light.*): brightness in %, 0 = off"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "lux",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "PV"
+      ]
+    },
+    {
+      "from": [
+        "pres",
+        "OUT"
+      ],
+      "to": [
+        "np",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "np",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "MAN"
+      ]
+    },
+    {
+      "from": [
+        "np",
+        "OUT"
+      ],
+      "to": [
+        "ho",
+        "RST"
+      ]
+    },
+    {
+      "from": [
+        "pid",
+        "OUT"
+      ],
+      "to": [
+        "ho",
+        "AUTO"
+      ]
+    },
+    {
+      "from": [
+        "act",
+        "OUT"
+      ],
+      "to": [
+        "ho",
+        "ACT"
+      ]
+    },
+    {
+      "from": [
+        "ho",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "ho",
+        "OUT"
+      ],
+      "to": [
+        "pid",
+        "TRACK"
+      ],
+      "delay": true
+    }
+  ]
+}

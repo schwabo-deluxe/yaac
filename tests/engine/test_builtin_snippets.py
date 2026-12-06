@@ -62,6 +62,7 @@ def test_builtins_present() -> None:
             "fbh_setpoint_shift",
             "fbh_wall_thermostat",
             "sg_ready_relays",
+            "constant_light",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())
@@ -125,6 +126,45 @@ def test_presence() -> None:
     assert rt.get_output("sel") == 21
     clock.advance(2)
     assert rt.get_output("sel") == 18
+
+
+def test_constant_light() -> None:
+    rt, clock = start("constant_light")
+
+    def run(seconds: int) -> None:
+        """Time passes; the lamp reports the written brightness back every 5 s."""
+        for _ in range(seconds // 5):
+            clock.advance(5)
+            rt.set_input("act", rt.get_output("ho"))
+
+    rt.set_input("pres", False)
+    rt.set_input("lux", 100.0)
+    rt.set_input("act", 0.0)
+    assert rt.get_output("pid") == 0.0 and rt.get_output("ho") == 0.0  # nobody there: off
+    rt.set_input("pres", True)
+    run(30)
+    first = rt.get_output("ho")
+    assert 0.0 < first < 100.0  # too dark: the dimmer opens
+    run(60)
+    assert rt.get_output("ho") > first  # the I part keeps raising it
+    assert rt.get_output("ho", "HAND") is False  # its own writes are no hand change
+    bright = rt.get_output("ho")
+    rt.set_input("lux", 500.0)  # daylight: the dimmer closes
+    run(60)
+    assert rt.get_output("ho") < bright
+    rt.set_input("lux", 200.0)
+    run(30)
+    # dimmed by hand: the control pauses and holds the hand value
+    rt.set_input("act", 90.0)
+    clock.advance(31)
+    assert rt.get_output("ho", "HAND") is True and rt.get_output("ho") == 90.0
+    rt.set_input("lux", 500.0)
+    clock.advance(600)
+    assert rt.get_output("ho") == 90.0
+    # leaving the room ends the pause and switches the light off
+    rt.set_input("pres", False)
+    clock.advance(10)
+    assert rt.get_output("ho", "HAND") is False and rt.get_output("ho") == 0.0
 
 
 def test_fbh_setpoint_shift() -> None:
