@@ -33,6 +33,8 @@ export interface CentralCandidate {
 export interface CentralLink {
   plan: string;
   block: string;
+  /** Sheet of the central block (the jump target). */
+  sheet: string;
   name: string;
   running: boolean;
   states: Record<string, boolean>;
@@ -247,6 +249,12 @@ export function linkLines(links: CentralLink[]): string[] {
     const what = !l.running ? t("not running") : on.length ? on.join(", ") : t("no state active");
     return `${l.name}: ${what}`;
   });
+}
+
+/** Where a click on the central symbol goes: the central block of the first running link, else of the first one. */
+export function centralJumpTarget(links: CentralLink[]): { plan: string; block: string; sheet: string; name: string } | null {
+  const l = links.find((x) => x.running) ?? links[0];
+  return l ? { plan: l.plan, block: l.block, sheet: l.sheet, name: l.name } : null;
 }
 
 /** A central state is active on a linked block (the symbol shows in colour). */

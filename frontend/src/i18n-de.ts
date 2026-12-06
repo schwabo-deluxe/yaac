@@ -1020,4 +1020,5 @@ export const DE: Record<string, string> = {
   "Targets": "Ziele",
   "The plans of the targets are not changed; only this plan is saved. Commands run once in every running target, states reach a target again whenever its plan starts.": "Die Pläne der Ziele werden nicht geändert; nur dieser Plan wird gespeichert. Befehle laufen einmal in jedem laufenden Ziel, Zustände erreichen ein Ziel bei jedem Start seines Plans erneut.",
   "Central control": "Zentralsteuerung",
+  "Click: open the central block": "Klick: Zentralbaustein öffnen",
 };

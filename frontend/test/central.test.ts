@@ -11,6 +11,7 @@ import {
   invertRows,
   keyOf,
   linkActive,
+  centralJumpTarget,
   linkLines,
   parseTargets,
   removeMissing,
@@ -153,7 +154,7 @@ describe("coverage", () => {
 });
 
 describe("central symbol", () => {
-  const link = (over: Partial<CentralLink>): CentralLink => ({ plan: "c", block: "z", name: "House", running: true, states: {}, ...over });
+  const link = (over: Partial<CentralLink>): CentralLink => ({ plan: "c", block: "z", sheet: "s1", name: "House", running: true, states: {}, ...over });
 
   it("lists the central blocks with their active states", () => {
     expect(linkLines([link({ states: { lock: true, wind: false } }), link({ name: "South", running: false })])).toEqual([
@@ -167,6 +168,14 @@ describe("central symbol", () => {
     expect(linkActive([link({ states: { lock: true } })])).toBe(true);
     expect(linkActive([link({ running: false, states: { lock: true } })])).toBe(false);
     expect(linkActive([link({})])).toBe(false);
+  });
+
+  it("jumps to the running central block first, else the first one", () => {
+    expect(centralJumpTarget([])).toBeNull();
+    const a = link({ plan: "a", block: "x", running: false, name: "A" });
+    const b = link({ plan: "b", block: "y", sheet: "s9", name: "B" });
+    expect(centralJumpTarget([a, b])).toEqual({ plan: "b", block: "y", sheet: "s9", name: "B" });
+    expect(centralJumpTarget([a])).toEqual({ plan: "a", block: "x", sheet: "s1", name: "A" });
   });
 
   it("translates the feature labels", () => {

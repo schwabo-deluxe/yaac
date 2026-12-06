@@ -262,7 +262,7 @@ function centralSymbol(links: CentralLink[], w: number): SVGTemplateResult {
   const on = linkActive(links);
   const c = on ? "#e65100" : "#5c6bc0";
   return svg`<g class="central ${on ? "on" : ""}" transform="translate(${w - 9} -9)" data-central="1">
-    <title>${t("Central control")}\n${linkLines(links).join("\n")}</title>
+    <title>${t("Central control")}\n${linkLines(links).join("\n")}\n${t("Click: open the central block")}</title>
     <circle r="8" cx="0" cy="0" fill="#fff" stroke=${c} stroke-width="1.2"></circle>
     <path d="M0 3 V-2 M-3 -3 A4 4 0 0 1 3 -3 M-5 -5 A7 7 0 0 1 5 -5" fill="none" stroke=${c} stroke-width="1.3" stroke-linecap="round"></path>
     <circle r="1.3" cx="0" cy="-2" fill=${c}></circle>

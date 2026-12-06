@@ -1,6 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
-import type { CentralLink } from "./model/central";
+import { centralJumpTarget, type CentralLink } from "./model/central";
 import { defineOnce } from "./define";
 import { UndoStore } from "./model/undo-store";
 import { localizeCatalog, localizeSnippets, serverText, setLang, t } from "./i18n";
@@ -890,6 +890,15 @@ export class YaacPanel extends LitElement {
       return;
     }
     await this.jumpTo(entries[0]);
+  }
+
+  /** A click on the central symbol of a block: open the central block (its plan and sheet, block selected). */
+  private async jumpCentral(id: string): Promise<void> {
+    const ed = this.editor;
+    const tgt = ed ? centralJumpTarget(ed.centralLinks[id] ?? []) : null;
+    if (!ed || !tgt) return;
+    if (tgt.plan !== ed.model.plan.id && ed.history.dirty && !this.live) return this.notify(t("Unsaved changes: save first"), "error");
+    await this.gotoSheet(tgt.plan, tgt.sheet, tgt.block);
   }
 
   private async jumpTo(tgt: RefMenuEntry): Promise<void> {
@@ -2849,6 +2858,7 @@ export class YaacPanel extends LitElement {
         @yaac-arrange=${() => this.arrange()}
         @yaac-untangle=${() => this.untangle()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string; x?: number; y?: number }>) => this.jumpRef(e.detail.id, e.detail.x, e.detail.y)}
+        @yaac-central-jump=${(e: CustomEvent<{ id: string }>) => void this.jumpCentral(e.detail.id)}
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}

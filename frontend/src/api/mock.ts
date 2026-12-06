@@ -276,19 +276,19 @@ export class MockApi implements YaacApi {
   async centralLinks() {
     const out: Record<string, CentralLink[]> = {};
     for (const c of this.centralTargets()) {
-      for (const t of c.targets) (out[`${t.plan}/${t.block}`] ??= []).push({ plan: c.plan, block: c.block, name: c.name, running: c.running, states: {} });
+      for (const t of c.targets) (out[`${t.plan}/${t.block}`] ??= []).push({ plan: c.plan, block: c.block, name: c.name, running: c.running, sheet: c.sheet, states: {} });
     }
     return out;
   }
 
   /** The central blocks of the saved plans with their stored targets. */
-  private centralTargets(): { plan: string; block: string; name: string; running: boolean; targets: { plan: string; block: string }[] }[] {
+  private centralTargets(): { plan: string; block: string; sheet: string; name: string; running: boolean; targets: { plan: string; block: string }[] }[] {
     const out = [];
     for (const p of this.plans.values()) {
       for (const b of p.blocks) {
         if (b.type !== "CENTRAL_SHADE") continue;
         const targets = Array.isArray(b.params.targets) ? (b.params.targets as { plan: string; block: string }[]) : [];
-        out.push({ plan: p.id, block: b.id, name: String(b.params.title || `${p.name || p.id} / ${b.id}`), running: !!p.enabled, targets });
+        out.push({ plan: p.id, block: b.id, sheet: b.sheet ?? p.sheets?.[0]?.id ?? "", name: String(b.params.title || `${p.name || p.id} / ${b.id}`), running: !!p.enabled, targets });
       }
     }
     return out;

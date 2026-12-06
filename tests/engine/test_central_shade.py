@@ -274,6 +274,7 @@ def test_candidates_and_links() -> None:
     assert c["also_in"] == [{"plan": "c", "block": "z", "name": "Central c / z"}]
     links = mgr.central_hub.links()
     assert list(links) == ["t/b"] and links["t/b"][0]["running"] is True
+    assert links["t/b"][0]["sheet"] == ""  # (a plan without sheets)
 
 
 # -- the block alone ----------------------------------------------------------------------

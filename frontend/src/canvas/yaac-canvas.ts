@@ -455,6 +455,12 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     let target = this.targetOf(e);
+    if (e.button === 0 && target.kind === "block" && e.composedPath().some((el) => el instanceof SVGGElement && !!el.dataset.central)) {
+      // the central symbol of a linked block: jump to the central block
+      this.pointerId = null;
+      this.dispatchEvent(new CustomEvent("yaac-central-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
+      return;
+    }
     this.editor.tapWiring = touch;
     this.editor.snapPx = touch ? SNAP_TOUCH_PX : SNAP_MOUSE_PX;
     const at = this.local(e);

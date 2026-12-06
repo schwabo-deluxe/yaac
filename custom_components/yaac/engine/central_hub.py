@@ -253,6 +253,16 @@ class CentralHub:
             return block.central_features()
         return cls.central.features if cls.central is not None else frozenset()
 
+    def _sheet_of(self, key: Key) -> str:
+        """The sheet of a block (the first one when it has none)."""
+        state = self.m.plans.get(key[0])
+        plan = state.plan if state is not None else None
+        if plan is None:
+            return ""
+        spec = next((b for b in plan.blocks if b.id == key[1]), None)
+        first = plan.sheets[0]["id"] if plan.sheets else ""
+        return (spec.sheet if spec is not None else "") or first
+
     def _central_name(self, key: Key) -> str:
         state = self.m.plans.get(key[0])
         spec = None
@@ -305,6 +315,7 @@ class CentralHub:
                         "plan": ckey[0],
                         "block": ckey[1],
                         "name": self._central_name(ckey),
+                        "sheet": self._sheet_of(ckey),
                         "running": src is not None and src.hold_until <= 0,
                         "states": st,
                     }
