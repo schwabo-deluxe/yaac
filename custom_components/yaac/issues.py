@@ -81,7 +81,7 @@ def async_sync_central_issues(hass: HomeAssistant, data: YaacData) -> None:
             translation_placeholders={
                 "plan": p.plan_name,
                 "block": p.block_id,
-                "target": p.detail,
+                **({"target": p.detail} if p.detail else {}),
             },
         )
     for key in data.central_issues - set(problems):

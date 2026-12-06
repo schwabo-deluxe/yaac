@@ -83,9 +83,13 @@ def before(
     c["central_shade_off"] = cen["shade_off"]
     c["central_wind"] = cen["wind"]
     over = spec.get("central_protect_hand", True) is not False
+    c["central_hold"] = False
     if "target" not in s:  # the first run builds the state: nothing to change yet
         cst["lock_prev"] = cen["lock"]
         return
+    if cen["lock"]:
+        # nothing moves, so a position that differs from the (suppressed) command is no manual move
+        s["settle_until"] = max(s.get("settle_until", 0.0), now + SETTLE_S)
     if cst.get("lock_prev") and not cen["lock"] and s["target"] is not None and not s["hand"]:
         last = s["cmd"] if s["cmd"] is not None else s.get("sent")
         s["cmd"], s["t_cmd"] = _fresh(float(s["target"]), last), now  # drive to the target again
@@ -94,15 +98,24 @@ def before(
         s["hand"], s["hand_until"] = False, 0.0
         cst["hand_c"], cst["c_pos"] = False, None
     pos = command_position(cmd) if cmd is not None else None
-    if cmd is not None and pos is not None and not cen["lock"] and not (cen["wind"] and over):
+    # protection (central or the local wind guard) ranks above a command
+    protected = (cen["wind"] and over) or bool(s.get("wind"))
+    if cmd is not None and pos is not None and not cen["lock"] and not protected:
         s["hand"], s["closed"], s["tilted"] = True, False, False
         s["privacy_hand"], s["wd_groups"], s["wd_up"] = False, [], None
         rel = float(c.get("t_release_min", 60.0)) * 60.0
         s["hand_until"] = end_of_day(now) if cmd.get("until") == "day_end" else now + rel
         s["cmd"], s["t_cmd"], s["settle_until"] = pos, now, now + SETTLE_S
-        cst["hand_c"], cst["c_pos"] = True, pos
+        cst["hand_c"], cst["c_pos"], cst["until"] = True, pos, cmd.get("until")
         cst["c_emit"] = _fresh(pos, cst.get("c_emit"))
     cst["lock_prev"] = cen["lock"]
+    # "until the end of the day": the position stays over switch points and absence
+    c["central_hold"] = bool(
+        cst.get("hand_c")
+        and cst.get("until") == "day_end"
+        and s.get("hand")
+        and now < s.get("hand_until", 0.0)
+    )
 
 
 def after(
@@ -111,9 +124,20 @@ def after(
     cst: dict[str, Any],
     out: dict[str, Any],
     tx: dict[str, str],
+    now: float = 0.0,
+    pos_now: float | None = None,
 ) -> None:
     """After ``blind_step``: the position of a central command while the blind is in hand, the
     lock (no output), the reason text. Changes ``out`` in place."""
+    if (
+        cst.get("hand_c")
+        and pos_now is not None
+        and cst.get("c_pos") is not None
+        and now >= s.get("settle_until", 0.0)
+        and now - s.get("t_cmd", 0.0) > 120
+        and abs(pos_now - cst["c_pos"]) > 5
+    ):
+        cst["hand_c"], cst["c_pos"] = False, None  # moved by hand since: a local manual position
     if cst.get("hand_c"):
         if not s["hand"]:
             cst["hand_c"], cst["c_pos"] = False, None

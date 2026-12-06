@@ -20,6 +20,8 @@ TX = PortType.TEXT
 
 #: shortest wake-up (s)
 MIN_WAKE = 0.1
+#: commands kept for the bus (the newest)
+MAX_CMDS = 20
 HAND_UNTIL = ("rules", "day_end")
 #: states the Home Assistant switches of the block set (OR-ed with the inputs)
 HA_STATES = ("lock", "wind", "shade_off")
@@ -183,11 +185,25 @@ class CentralShade(Block):
             "lock_s": live,
             "lock_expired": self.lock_expired,
             "ha": {k: v for k, v in self.ha_states.items() if v},
+            "ha_pos": self.ha_pos,
+            "wind_left": self._wind_left(),
         }
+
+    def _wind_left(self) -> float:
+        """Seconds the wind protection is still held after its input ended."""
+        if self.clock is None:
+            return 0.0
+        return max(self._wind_until - self.clock.now(), 0.0)
 
     def set_state(self, state: Any) -> None:
         if not isinstance(state, dict):
             return
+        left = state.get("wind_left")
+        if isinstance(left, int | float) and not isinstance(left, bool) and left > 0:
+            self._wind_until = (self.clock.now() if self.clock is not None else 0.0) + float(left)
+        hp = state.get("ha_pos")
+        if isinstance(hp, int | float) and not isinstance(hp, bool):
+            self.ha_pos = max(0.0, min(100.0, float(hp)))
         ls = state.get("lock_s")
         self.lock_s = float(ls) if isinstance(ls, int | float) and not isinstance(ls, bool) else 0.0
         self.lock_expired = state.get("lock_expired") is True
@@ -251,7 +267,7 @@ class CentralShade(Block):
         prev_pos = self._prev.get("POS") if self._prev else pos_v
         if pos_v is not None and prev_pos is not None and not first and pos_v != prev_pos:
             cmds.append(("pos", max(0.0, min(100.0, pos_v))))
-        self._cmds += cmds
+        self._cmds = (self._cmds + cmds)[-MAX_CMDS:]  # (nobody takes them in a simulation)
 
         # lock: counts while the plan runs; ends after lock_max_h even if LOCK stays on
         lock_in = inp.get("LOCK") is True or self.ha_states.get("lock", False)

@@ -404,7 +404,9 @@ class Manager:
         self.started = True
         self.starting = True
         try:
-            for state in self.plans.values():
+            # plans with central blocks first: a target that starts before its central would
+            # see no central at all (and treat that as the end of a lock)
+            for state in sorted(self.plans.values(), key=lambda s: not self._has_central(s)):
                 self._start_plan(state)
         finally:
             self.starting = False
@@ -420,6 +422,11 @@ class Manager:
         self.demo.stop_all("shutdown")  # blinds demo: the covers go back before the plans stop
         for state in self.plans.values():
             self._stop_plan(state, write_stop=write_stop)
+
+    @staticmethod
+    def _has_central(state: PlanState) -> bool:
+        plan = state.plan
+        return plan is not None and any(b.type.startswith("CENTRAL_") for b in plan.blocks)
 
     def _start_plan(self, state: PlanState) -> None:
         self._stop_plan(state)
@@ -1212,7 +1219,7 @@ class Manager:
         state = self.plans.get(plan_id)
         if block is None or state is None or state.runtime is None:
             raise EngineError(f"central block {plan_id}/{block_id} is not running")
-        self._ha_seq = max(self._ha_seq + 1, int(self.clock.now() * 1000))
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
         cmd = {"id": self._ha_seq, "kind": kind, "value": value}
         state.runtime.trigger = "central"
         state.runtime.set_hidden(block_id, "_ha", {"states": dict(block.ha_states), "cmd": cmd})
@@ -1413,6 +1420,9 @@ class Manager:
                 ]
                 rt.trigger = f"sheet_off:{names}"
                 rt.switch_off(stop)
+                for bid in stop:  # a central block on the sheet lets go of its targets
+                    if isinstance(rt.blocks.get(bid), CentralShade):
+                        self.central_hub.bus.release((state.id, bid))
                 self._orphan_refs(refs)
             if back:
                 rt.renew(back)

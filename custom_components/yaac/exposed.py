@@ -99,7 +99,14 @@ def async_sync_devices(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
     keep = {yaac.id}
     if device_mode(entry) == EXPOSE_DEVICE_PLAN:
         by_identifier = {i: dev for dev in devices for i in dev.identifiers}
-        plans = {e["plan_id"] for e in (*data.manager.exposures(), *data.manager.hand_controls())}
+        plans = {
+            e["plan_id"]
+            for e in (
+                *data.manager.exposures(),
+                *data.manager.hand_controls(),
+                *data.manager.central_controls(),
+            )
+        }
         for plan_id in plans:
             dev = by_identifier.get(_plan_identifier(entry, plan_id))
             if dev is None:

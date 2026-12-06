@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .calendar import wall
 from .clock import Clock, Timer
 
 #: states of a central block that count as protection (kept after the central stops)
@@ -64,8 +65,8 @@ class CentralBus:
     _sent: dict[Key, dict[str, Any] | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        # command ids grow across restarts too (a block keeps the last id it ran)
-        self._seq = int(self.clock.now() * 1000)
+        # command ids grow across restarts too (wall clock: the loop clock restarts at a reboot)
+        self._seq = int(wall(self.clock) * 1000)
 
     # -- queries ----------------------------------------------------------------------
     def addressed(self, target: Key) -> bool:
@@ -131,7 +132,7 @@ class CentralBus:
         self.sources[key] = CentralSource(dict(states), list(targets), hand_until, name)
         affected = before | set(targets)
         for kind, value in cmds or []:
-            self._seq = max(self._seq + 1, int(self.clock.now() * 1000))
+            self._seq = max(self._seq + 1, int(wall(self.clock) * 1000))
             cmd = _Cmd(self._seq, kind, value, hand_until, key)
             for t in targets:
                 self.cmds[t] = cmd
@@ -177,6 +178,9 @@ class CentralBus:
                 continue
             self._sent[t] = value
             self.deliver(t, value)
+            if value is None:  # nobody addresses it any more: forget its command and state
+                self.cmds.pop(t, None)
+                self._sent.pop(t, None)
 
     def snapshot(self, target: Key) -> dict[str, Any] | None:
         """The state for a target that starts now: no command (they are never replayed)."""

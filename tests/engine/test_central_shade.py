@@ -95,7 +95,7 @@ def test_lock_stops_the_output_and_ends_with_a_resend() -> None:
     assert "lock" in str(status(mgr)["why_blind"]).lower()
     io.set(IN + "lock", False)
     clock.advance(1)
-    assert status(mgr)["pos_blind"] in (0.0, 0.4)  # drives to the target again
+    assert status(mgr)["pos_blind"] == 0.4  # drives to the target again (sent again)
 
 
 def test_central_up_is_a_hand_position_that_ends_like_a_local_one() -> None:

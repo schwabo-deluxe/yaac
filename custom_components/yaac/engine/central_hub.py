@@ -108,6 +108,7 @@ class CentralHub:
             self.m.clock.call_later(0, lambda: self._release(keys))
         for bid in bids:
             self._reports.pop((state.id, bid), None)
+            self._sent_items.pop((state.id, bid), None)
         self.clock_reports(state.id)
 
     def clock_reports(self, plan_id: str) -> None:
@@ -118,6 +119,7 @@ class CentralHub:
 
     def _release(self, keys: list[Key]) -> None:
         for key in keys:
+            self._sent_items.pop(key, None)
             state = self.m.plans.get(key[0])
             rt = state.runtime if state else None
             if rt is not None and key[1] in rt.blocks and key[1] not in rt.off:
@@ -193,7 +195,7 @@ class CentralHub:
         if spec is None:
             return info
         info["name"] = str(spec.params.get("title") or spec.comment or spec.id)
-        info["room"] = room_of(spec.params, spec.comment, info["plan_name"])
+        info["room"] = room_of(spec.params, area_title(plan.blocks, spec), info["plan_name"])
         rt = state.runtime
         if state.status == "error":
             info["state"] = "error"
@@ -332,6 +334,23 @@ class CentralHub:
         return out
 
 
-def room_of(params: dict[str, Any], comment: str, plan_name: str) -> str:
-    """The room of a target block: its ``room`` param, else its title, else the plan name."""
-    return str(params.get("room") or params.get("title") or plan_name)
+def area_title(blocks: list[Any], spec: Any) -> str:
+    """The title (comment) of the smallest area (FRAME) on the block's sheet that encloses it."""
+    best: tuple[float, str] | None = None
+    for f in blocks:
+        if f.type != "FRAME" or f.sheet != spec.sheet or not str(f.comment or "").strip():
+            continue
+        w, h = float(f.params.get("width", 400)), float(f.params.get("height", 240))
+        if (
+            f.x <= spec.x <= f.x + w
+            and f.y <= spec.y <= f.y + h
+            and (best is None or w * h < best[0])
+        ):
+            best = (w * h, str(f.comment).strip())
+    return best[1] if best else ""
+
+
+def room_of(params: dict[str, Any], area: str, plan_name: str) -> str:
+    """The room of a target block: its ``room`` param, else its title, else the title of the area
+    it sits in, else the plan name."""
+    return str(params.get("room") or params.get("title") or area or plan_name)

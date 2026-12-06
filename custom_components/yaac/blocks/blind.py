@@ -269,7 +269,7 @@ class Blinds(Block):
             "dark_since": self.dark_since,
             "prev": [self.prev_shade, self.prev_hand, self.prev_auto],
             "prev_now": self.prev_now,
-            "central": {"states": coerce(PortType.DATA, self.cstates), "done": self.c_done},
+            "central": {"states": coerce(PortType.DATA, self.cstates)},
             "profile": [
                 self.ov,
                 self.ov_since,
@@ -294,8 +294,6 @@ class Blinds(Block):
             cs = cen.get("states")
             if isinstance(cs, dict):
                 self.cstates = {k: dict(v) for k, v in cs.items() if isinstance(v, dict)}
-            d = cen.get("done")
-            self.c_done = int(d) if num(d) else 0
         pr = state.get("profile")
         if isinstance(pr, list) and len(pr) == 5:
             ov, since, pset, pact, poff = pr
@@ -467,7 +465,7 @@ class Blinds(Block):
                 woken.append, log, hold, now_edge, tilt_ofs, profile_edge,
             )  # fmt: skip
             if cen is not None:
-                blind_central.after(cen, s, cst, out, tx)
+                blind_central.after(cen, s, cst, out, tx, now, pos_now)
             if active >= 1:
                 out = {
                     **out,
@@ -556,9 +554,6 @@ class Blinds(Block):
             "profile_end": self.profile_end,
         }
         return dict(self._out)
-
-    def central_features(self) -> frozenset[str]:
-        return type(self).central.features if type(self).central is not None else frozenset()
 
     def central_status(self) -> dict[str, Any]:
         """The report to the central blocks (positions, manual, protected, locked, reason)."""

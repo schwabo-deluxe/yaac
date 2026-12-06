@@ -349,7 +349,7 @@ def blind_step(
             # the holds (manual privacy hold, profile hold) ignore switch points
             hold_on = s["privacy_hand"] or bool(c["hold_closed"])
             # keep_hand_on_shade_end: the END of shading leaves a manual position alone
-            keep_hand = not cond and c["keep_hand_on_shade_end"]
+            keep_hand = (not cond and c["keep_hand_on_shade_end"]) or bool(c.get("central_hold"))
             released = (s["hand"] and not keep_hand or s["closed"]) and not hold_on
             # shading end: stays down with the slats tilted (not after a manual position)
             s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"] and not hold_on
@@ -392,7 +392,7 @@ def blind_step(
     if away:
         s["presence_until"] = s["active_until"] = 0.0
         s["night_hold"] = False  # everybody has left: up again (also at night)
-        if not s["away"] and c["hand_end_on_leave"]:
+        if not s["away"] and c["hand_end_on_leave"] and not c.get("central_hold"):
             s["hand_until"] = 0.0  # everybody left: manual positions end too (privacy_hand stays)
     s["away"] = away
     if s["privacy"] and (
@@ -407,6 +407,7 @@ def blind_step(
         s["hand"]
         and not s["privacy_hand"]
         and now >= max(s["presence_until"], s["hand_until"])
+        and not c.get("central_hold")
         and (not away or c["hand_end_on_leave"] or now >= s["hand_until"])
     ):
         s["hand"] = False

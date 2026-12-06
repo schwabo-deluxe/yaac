@@ -145,3 +145,25 @@ async def test_websocket_candidates_and_links(hass: HomeAssistant, hass_ws_clien
     await ws.send_json({"id": 3, "type": "yaac/central/links"})
     res = await ws.receive_json()
     assert res["result"]["room/b"][0]["name"] == "House"
+
+
+async def test_plan_device_is_kept_for_a_plan_with_only_central_entities(
+    hass: HomeAssistant,
+) -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.yaac.const import CONF_EXPOSE_DEVICE
+
+    entry = await _setup(hass, options={CONF_EXPOSE_DEVICE: "plan"})
+    mgr = _mgr(hass)
+    mgr.save(_central())
+    mgr.set_enabled("house", True)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+    await hass.async_block_till_done()
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert "House" in [d.name for d in devices]
+    mgr.save(_target())  # another plan change runs the device sync again
+    await hass.async_block_till_done()
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert "House" in [d.name for d in devices]
