@@ -56,7 +56,7 @@ import { codeBlockIds, entryOf } from "./model/code-block";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
-import { defaultLocked, keyboardInset, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
+import { defaultLocked, keyboardInset, modeMenu, onlineClick, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
 import { adoptWebhookIds } from "./model/webhook";
 
@@ -186,7 +186,7 @@ export class YaacPanel extends LitElement {
   @state() private navFilter = "";
   @state() private libDrawer = false;
   /** Overflow menu (⋯) of the small toolbar. */
-  @state() private toolMenu: { x: number; y: number } | null = null;
+  @state() private toolMenu: { x: number; y: number; brand?: boolean } | null = null;
   /** Edit lock (view only) on touch devices and small layouts, remembered in the browser. */
   @state() private locked = defaultLocked(localStorage.getItem("yaac-lock"), mq("(pointer: coarse)"), mq("(any-pointer: fine)"));
   private resizer = new ResizeObserver(() => this.measure());
@@ -240,7 +240,9 @@ export class YaacPanel extends LitElement {
       .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex-shrink: 0;
         position: relative; z-index: 1; background: var(--yaac-surface); border-bottom: 1px solid var(--yaac-border);
         box-shadow: 0 1px 3px var(--yaac-shadow); }
-      .brand { display: flex; align-items: center; gap: 10px; padding-right: 6px; font-weight: 650; letter-spacing: 0.02em; }
+      .brand { display: flex; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; border-radius: 6px; align-items: center; gap: 10px; padding-right: 6px; font-weight: 650; letter-spacing: 0.02em; }
+      .brand:hover, .brand.on { background: var(--yaac-surface); }
+      .ctxmenu button.on { font-weight: 650; color: var(--yaac-accent); }
       .version { margin-left: 6px; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--yaac-muted); }
       .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff;
         background: linear-gradient(135deg, var(--yaac-accent), var(--yaac-accent-2));
@@ -604,12 +606,20 @@ export class YaacPanel extends LitElement {
       selection: ed?.selection.size ?? 0,
       blinds: ed ? blindsBlocks(ed.model.plan).length : 0,
       theme: MODE_TEXT[this.themeMode],
+      backtest: !!this.backtest,
+      sim: !!this.sim,
+      simStarting: this.simStarting,
     };
   }
 
   private openToolMenu(e: MouseEvent): void {
     const r = (e.currentTarget as Element).getBoundingClientRect();
     this.toolMenu = this.toolMenu ? null : { x: Math.max(8, Math.min(r.right - 230, window.innerWidth - 238)), y: r.bottom + 4 };
+  }
+
+  private openBrandMenu(e: MouseEvent): void {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    this.toolMenu = this.toolMenu ? null : { x: Math.max(8, Math.min(r.left, window.innerWidth - 238)), y: r.bottom + 4, brand: true };
   }
 
   private toolAction(a: ToolAction): void {
@@ -631,6 +641,16 @@ export class YaacPanel extends LitElement {
     else if (a === "snippet") void this.saveSnippet();
     else if (a === "deleteSelection") ed?.deleteSelection();
     else if (a === "theme") this.toggleTheme();
+    else if (a === "simulation") void this.goSim();
+    else if (a === "backtest") {
+      if (!this.backtest) void this.goBacktest();
+    }
+  }
+
+  /** Menu of the YAAC logo: simulation and backtest, plus the blinds demo when the plan has blinds. */
+  private brandItems() {
+    const s = this.toolState();
+    return [...modeMenu(s), ...toolbarMenu(s).filter((i) => i?.action === "blindsDemo")];
   }
 
   private renderToolMenu() {
@@ -643,9 +663,10 @@ export class YaacPanel extends LitElement {
     return html`<div class="ctxback" @pointerdown=${close} @contextmenu=${close}></div>
       <div class="ctxmenu tools" role="menu" style="left:${m.x}px;top:${m.y}px;max-height:calc(100dvh - ${m.y + 8}px - var(--yaac-sab))"
         @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
-        ${toolbarMenu(this.toolState()).map((i) =>
+        ${(m.brand ? this.brandItems() : toolbarMenu(this.toolState())).map((i) =>
           i
-            ? html`<button role="menuitem" class=${i.danger ? "danger" : ""} ?disabled=${i.disabled}
+            ? html`<button role="menuitem" class="${i.danger ? "danger" : ""} ${i.active ? "on" : ""}" ?disabled=${i.disabled}
+                title=${i.title ? t(i.title) : ""} aria-checked=${i.active ? "true" : "false"}
                 @click=${() => this.toolAction(i.action)}>${t(i.label)}</button>`
             : html`<hr />`,
         )}
@@ -2755,7 +2776,7 @@ export class YaacPanel extends LitElement {
               this.navDrawer = !this.navDrawer;
             }}>${icon("list", 20)}</button>`
           : ""}
-        <div class="brand"><span class="logo">${icon("logo", 18)}</span><span>YAAC<span class="version">${version}</span></span></div>
+        <button class="brand ${this.toolMenu?.brand ? "on" : ""}" title=${t("Simulation and backtest")} aria-haspopup="menu" @click=${(e: MouseEvent) => this.openBrandMenu(e)}><span class="logo">${icon("logo", 18)}</span><span>YAAC<span class="version">${version}</span></span></button>
         <div class="select">
           <select title=${t("Choose plan")} @change=${(e: Event) => this.open((e.target as HTMLSelectElement).value)}>
             ${this.plans.map(
@@ -2805,19 +2826,20 @@ export class YaacPanel extends LitElement {
             this.stopLive();
           }}>
             ${icon("edit")}<span class="label">Edit</span></button>
-          <button class="${this.backtest ? "on backtest" : ""}" ?disabled=${!ed || !!this.typeEdit}
-            title=${t("Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them")}
-            @click=${() => (this.backtest ? undefined : this.goBacktest())}>${icon("chart")}<span class="label">${t("Backtest")}</span></button>
-          <button class="${this.sim ? "on sim" : ""}" ?disabled=${!ed || !!this.typeEdit || this.simStarting}
-            title=${t("Simulation: run the plan in a sandbox from the current states or from a point of the history (chosen in the simulation bar), set inputs by hand, play fast (nothing is written)")}
-            @click=${() => this.goSim()}>${icon("flask")}<span class="label">${this.simStarting ? t("Starting…") : t("Simulation")}</span><span class="beta" title=${t("Beta: still being tested, may change")}>${t("BETA")}</span></button>
-          <button class="${this.live && !this.sim ? "on online" : ""}" ?disabled=${!ed || !summary}
+          <button class="${this.live && !this.sim ? "on online" : ""}" aria-pressed=${this.live && !this.sim ? "true" : "false"} ?disabled=${!ed || !summary}
             title=${summary
-              ? t("Online: live values, click an output to force it, drag blocks to move them")
+              ? onlineClick(!!this.live, !!this.sim) === "stop"
+                ? t("Back to edit mode")
+                : t("Online: live values, click an output to force it, drag blocks to move them")
               : this.typeEdit
                 ? t("A block type runs inside the plans that use it")
                 : t("Save the plan first")}
-            @click=${() => this.goOnline()}>${icon("play")}<span class="label">Online</span></button>
+            @click=${() => {
+              if (onlineClick(!!this.live, !!this.sim) === "stop") {
+                this.closeRevision();
+                this.stopLive();
+              } else void this.goOnline();
+            }}>${icon("play")}<span class="label">Online</span></button>
         </div>
         ${summary && !this.typeEdit
           ? html`<button title=${summary.enabled ? t("Stop plan") : t("Start plan")} @click=${() => this.toggleEnabled()}>
