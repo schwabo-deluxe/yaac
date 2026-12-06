@@ -226,6 +226,46 @@
     "shelly_export": {
       "name": "Shelly: export device list",
       "description": "Write the provisioned Shellies (room per output, thermostat inputs, MAC, host, script version, history) as Markdown and JSON into the folder yaac_shelly of the configuration directory, for the installation documentation."
+    },
+    "set_house_mode": {
+      "name": "Set house mode",
+      "description": "Choose a house mode manually, for a duration or until a time. Without both, the rule of the HOUSE_MODE block decides how long it lasts (a duration of 0 keeps it until you go back to automatic).",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "Id or name of the mode (e.g. vacation, Vacation or Urlaub)."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the mode lasts from now. 0 = until you go back to automatic. Not together with Until."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Date and time the mode ends (local time). Not together with Duration."
+        },
+        "plan": {
+          "name": "Plan",
+          "description": "Plan of the HOUSE_MODE block; only needed when there is more than one."
+        },
+        "block": {
+          "name": "Block",
+          "description": "Id of the HOUSE_MODE block; only needed when there is more than one."
+        }
+      }
+    },
+    "house_mode_auto": {
+      "name": "House mode: back to automatic",
+      "description": "End the manual house mode; the automatic (calendar, periods, presence) decides again.",
+      "fields": {
+        "plan": {
+          "name": "Plan",
+          "description": "Plan of the HOUSE_MODE block; only needed when there is more than one."
+        },
+        "block": {
+          "name": "Block",
+          "description": "Id of the HOUSE_MODE block; only needed when there is more than one."
+        }
+      }
     }
   },
   "exceptions": {
@@ -270,6 +310,9 @@
     },
     "select_failed": {
       "message": "The option of {block} in plan {plan} could not be set: {error}"
+    },
+    "house_mode_failed": {
+      "message": "The house mode could not be set: {error}"
     }
   },
   "selector": {
@@ -334,6 +377,9 @@
       },
       "central_shade_off": {
         "name": "{name} sun protection off"
+      },
+      "central_light_auto": {
+        "name": "{name} light automatic"
       }
     },
     "number": {

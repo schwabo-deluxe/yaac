@@ -405,7 +405,10 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Reason", "When"],
                             "rows": [
                                 ["wind_hand", "Wind guard, but a manual position is kept"],
-                                ["ice", "Icing hold: only protection moves (wind, rain, door, frost)"],
+                                [
+                                    "ice",
+                                    "Icing hold: only protection moves (wind, rain, door, frost)",
+                                ],
                                 ["nodata", "Wind guard because of missing wind data"],
                                 [
                                     "windy_hold",

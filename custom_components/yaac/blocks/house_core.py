@@ -341,12 +341,14 @@ def auto_for(ms: list[Mode], f: Facts, chosen: Mode) -> Mode:
 @dataclass(frozen=True)
 class Manual:
     """A manual choice: the mode, when it was made, its end (wall time, 0 = open) and the mode
-    the automatic had at that time."""
+    the automatic had at that time. ``fixed``: the end was named by the caller (action, card), so
+    a change of the automatic does not end it earlier (rule ``next_auto``)."""
 
     mode: str
     since: float
     until: float
     auto: str
+    fixed: bool = False
 
 
 def manual_until(rule: str, hours: float, now: float) -> float:
@@ -368,7 +370,7 @@ def manual_end(
         return "mode"
     if m.until > 0 and now >= m.until:
         return "until"
-    if rule == "next_auto" and mode.cls != "vacation" and auto_now != m.auto:
+    if rule == "next_auto" and not m.fixed and mode.cls != "vacation" and auto_now != m.auto:
         return "auto"
     return None
 

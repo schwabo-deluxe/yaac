@@ -64,6 +64,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         "central_frost",
         "central_rain",
         "central_shade_off",
+        "central_light_auto",
     }
     used["number"] |= {"central_pos"}
     used["button"] = {"central_up", "central_down", "central_auto", "central_shade_now"}
@@ -82,6 +83,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
             "central_frost",
             "central_rain",
             "central_shade_off",
+            "central_light_auto",
         },
         "number": {"hand_value", "central_pos"},
         "button": {"central_up", "central_down", "central_auto", "central_shade_now"},
@@ -202,6 +204,8 @@ def test_issues_selector_and_options_have_texts() -> None:
         "shelly_replace",
         "shelly_check",
         "shelly_export",
+        "set_house_mode",
+        "house_mode_auto",
     }
     services = (BASE / "services.yaml").read_text(encoding="utf-8")
     for name in strings["services"]:

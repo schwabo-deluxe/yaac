@@ -25,6 +25,7 @@ NAMES: dict[str, dict[str, str]] = {
         "NIGHT": "Night mode",
         "WHY": "Reason",
         "STATUS": "Status bundle",
+        "title": "Name",
         "circuits": "Circuits",
         "scenes": "Scenes",
         "auto_scene": "Scene per house mode",
@@ -46,6 +47,7 @@ NAMES: dict[str, dict[str, str]] = {
         "const_min_pct": "Constant light minimum",
         "const_step_s": "Constant light interval",
         "fade_s": "Transition time",
+        "expose": "Home Assistant",
         "lang": "Language",
     },
 }

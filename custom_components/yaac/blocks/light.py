@@ -12,6 +12,7 @@ from ..engine.central import house_view
 from ..engine.types import PortType
 from . import light_core as core
 from .base import Block, CentralCaps, HouseCaps, Inputs, Outputs, register
+from .select_expose import SelectHost, SelectSpec
 
 B, R, T, D = PortType.BOOL, PortType.REAL, PortType.TEXT, PortType.DATA
 LANGS = ("en", "de")
@@ -90,9 +91,18 @@ def _check_int_map(raw: Any, scenes: set[int]) -> list[str]:
     return out
 
 
+_OFF = {"en": "Off", "de": "Aus"}
+_SELECT_NAME = {"en": "Light scene", "de": "Lichtszene"}
+
+
 @register("LIGHT_CTRL", "io", "LGT")
-class LightCtrl(Block):
-    """Room light: scenes, presence / motion automatic, manual pause, night mode, constant light."""
+class LightCtrl(SelectHost, Block):
+    """Room light: scenes, presence / motion automatic, manual pause, night mode, constant light.
+    With ``expose`` it offers a select of the scene and a switch "light automatic" (EN) to Home
+    Assistant."""
+
+    #: the select name gets the plan name in front when the block has no ``title``
+    plan_named = True
 
     handles_invalid = True
     retain = True
@@ -100,7 +110,7 @@ class LightCtrl(Block):
     #: over ``_house``
     central = CentralCaps("light", frozenset({"off", "on", "scene", "auto", "lock", "night"}))
     house = HouseCaps(frozenset({"mode"}))
-    hidden_ports: ClassVar[tuple[str, ...]] = ("_house", "_central")
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_house", "_central", "_select", "_ha")
 
     inputs: ClassVar[dict[str, PortType]] = {
         "PRES": B,
@@ -116,6 +126,8 @@ class LightCtrl(Block):
         "EN": B,
         "_house": D,
         "_central": D,
+        "_select": D,
+        "_ha": D,
     }
     input_defaults: ClassVar[dict[str, Any]] = {"EN": True}
     outputs: ClassVar[dict[str, PortType]] = {
@@ -133,6 +145,7 @@ class LightCtrl(Block):
     }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS",)}
     params: ClassVar[dict[str, Any]] = {
+        "title": "",
         "circuits": 1,
         "scenes": core.DEFAULT_SCENES,
         "auto_scene": core.DEFAULT_AUTO,
@@ -154,9 +167,11 @@ class LightCtrl(Block):
         "const_min_pct": 5.0,
         "const_step_s": 10.0,
         "fade_s": 1.0,
+        "expose": True,
         "lang": "en",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "title": {"desc": "name of the room light in Home Assistant entities (default: plan name)"},
         "circuits": {"min": 1, "max": 4, "desc": "number of circuits (L1..L4)"},
         "scenes": {"desc": "scenes: id, name, per circuit brightness / colour"},
         "auto_scene": {"desc": "scene of the presence automatic per house mode (0 = none)"},
@@ -190,7 +205,11 @@ class LightCtrl(Block):
         "const_min_pct": {"unit": "%", "min": 0, "max": 100, "desc": "constant light: lowest"},
         "const_step_s": {"unit": "s", "min": 1, "desc": "constant light: control interval"},
         "fade_s": {"unit": "s", "min": 0, "desc": "transition time"},
-        "lang": {"options": list(LANGS), "desc": "language of WHY"},
+        "expose": {
+            "kind": "bool",
+            "desc": "offer the scene select and the light automatic switch to Home Assistant",
+        },
+        "lang": {"options": list(LANGS), "desc": "language of WHY and of the select"},
         "BRI": {"unit": "%"},
         "SCENE": {"desc": "scene id; 0 = off"},
         "LUX": {"unit": "lx"},
@@ -205,6 +224,10 @@ class LightCtrl(Block):
         self.logic = core.LightLogic(self._cfg())
         self._cen_done = 0
         self._fb: dict[str, Any] = {}
+        #: Home Assistant: the switch "light automatic" (retained) and the chosen scene (select)
+        self.ha_auto = True
+        self._ha_scene: int | None = None
+        self._scene_now = 0
 
     # -- parameters --
     def _cfg(self) -> core.Cfg:
@@ -310,10 +333,68 @@ class LightCtrl(Block):
 
     # -- retain --
     def get_state(self) -> Any:
-        return self.logic.get_state()
+        state = self.logic.get_state()
+        if not self.ha_auto:
+            state["ha_auto"] = False
+        return state
 
     def set_state(self, state: Any) -> None:
         self.logic.set_state(state)
+        self.ha_auto = not (isinstance(state, dict) and state.get("ha_auto") is False)
+
+    # -- Home Assistant: scene select and switch "light automatic" --
+    @staticmethod
+    def _scene_names(params: dict[str, Any]) -> list[tuple[int, str]]:
+        """(id, option text) of the scenes in list order; equal names get the id appended."""
+        scenes = core.parse_scenes(params.get("scenes"))
+        raw = params.get("scenes")
+        named: list[tuple[int, str]] = []
+        for s in raw if isinstance(raw, list) else []:
+            sid = s.get("id") if isinstance(s, dict) else None
+            if isinstance(sid, int) and not isinstance(sid, bool) and sid in scenes:
+                if sid in (core.SCENE_WAKE, core.SCENE_ALL) or any(sid == i for i, _ in named):
+                    continue
+                name = str(s.get("name") or "").strip() or f"Scene {sid}"
+                named.append((sid, name))
+        counts = [n for _, n in named]
+        return [(i, f"{n} ({i})" if counts.count(n) > 1 else n) for i, n in named]
+
+    @classmethod
+    def select_specs(cls, params: dict[str, Any]) -> list[SelectSpec]:
+        lang = params.get("lang") if params.get("lang") in LANGS else "en"
+        off = _OFF[str(lang)]
+        names = [n for _, n in cls._scene_names({**cls.params, **params})]
+        if off in names:
+            off = f"{off} (0)"
+        name = str(params.get("title") or "") or _SELECT_NAME[str(lang)]
+        return [SelectSpec("scene", name, (off, *names), "mdi:lightbulb-group")]
+
+    def _option(self, scene: int) -> str | None:
+        (spec,) = self.own_selects()
+        if scene == 0:
+            return spec.options[0]
+        for (sid, _), opt in zip(
+            self._scene_names({**self.params, **self.p}), spec.options[1:], strict=True
+        ):
+            if sid == scene:
+                return opt
+        return None  # hand, scene 99 or an unknown scene: nothing of the list
+
+    def select_current(self, key: str) -> str | None:
+        return self._option(self._scene_now) if key == "scene" else None
+
+    def select_apply(self, key: str, option: str) -> None:
+        (spec,) = self.own_selects()
+        if key != "scene" or option not in spec.options:
+            return
+        if option == spec.options[0]:
+            self._ha_scene = 0
+            return
+        names = self._scene_names({**self.params, **self.p})
+        self._ha_scene = names[spec.options.index(option) - 1][0]
+
+    def select_attributes(self, key: str) -> dict[str, Any]:
+        return {"scene": self._scene_now, "automatic": self.ha_auto}
 
     # -- central bus (``CENTRAL_LIGHT`` is a later package: the contract is states lock / night
     # and one momentary command {id, kind: off | on | scene | auto, value}) --
@@ -339,6 +420,10 @@ class LightCtrl(Block):
             if isinstance(c, dict) and isinstance(c.get("id"), int) and c["id"] > self._cen_done:
                 self._cen_done = c["id"]
                 cmd = {"kind": c.get("kind"), "value": c.get("value")}
+        ha = inp.get("_ha")
+        if isinstance(ha, dict) and isinstance(ha.get("auto"), bool):
+            self.ha_auto = ha["auto"]
+        ha_scene, self._ha_scene = self._ha_scene, None
         ev = core.Ev(
             now=now,
             pres=self._bool(self._in(inp, "PRES")),
@@ -348,7 +433,8 @@ class LightCtrl(Block):
             scene_in=core.num(self._in(inp, "SCENE")),
             off=self._in(inp, "OFF") is True,
             acts=[core.num(self._in(inp, f"ACT{i + 1}")) for i in range(core.MAX_CIRCUITS)],
-            en=inp.get("EN") is not False,
+            scene_ha=ha_scene,
+            en=inp.get("EN") is not False and self.ha_auto,
             house=house,
             central=cen,
             cmd=cmd,
@@ -368,6 +454,7 @@ class LightCtrl(Block):
             "night": res.night,
             "scene": res.scene,
         }
+        self._scene_now = res.scene
         out: Outputs = {
             "BRI": res.bri[0],
             "SCENE": float(res.scene),

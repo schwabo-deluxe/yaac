@@ -157,3 +157,30 @@ shelly_check:
       selector:
         text:
 shelly_export:
+set_house_mode:
+  fields:
+    mode:
+      required: true
+      example: vacation
+      selector:
+        text:
+    duration:
+      selector:
+        duration:
+    until:
+      selector:
+        datetime:
+    plan:
+      selector:
+        text:
+    block:
+      selector:
+        text:
+house_mode_auto:
+  fields:
+    plan:
+      selector:
+        text:
+    block:
+      selector:
+        text:

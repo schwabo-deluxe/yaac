@@ -37,6 +37,9 @@
       },
       "central_shade_off": {
         "default": "mdi:white-balance-sunny"
+      },
+      "central_light_auto": {
+        "default": "mdi:lightbulb-auto"
       }
     },
     "number": {
@@ -88,6 +91,12 @@
     },
     "shelly_export": {
       "service": "mdi:file-export-outline"
+    },
+    "set_house_mode": {
+      "service": "mdi:home-clock"
+    },
+    "house_mode_auto": {
+      "service": "mdi:home-sync"
     }
   }
 }

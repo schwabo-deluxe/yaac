@@ -34,6 +34,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "The house mode comes over the central bus from [[HOUSE_MODE]]. When the house is left (mode away or vacation) the light goes off if `on_leave` is `off`; with `keep` it stays. A central block of the light domain can lock the block (nothing changes), force the night state and send one command each: off, on (scene 99), a scene, back to automatic. A central off, on and scene override a manual pause; the last command wins.",
             },
             {
+                "title": "Home Assistant entities",
+                "text": "With `expose` (default on) the block offers a **select** of the scene (Off and the scenes by name; the select picks a scene like a manual command) and a **switch** *light automatic*: off stops the automatic like **EN** false (both must allow it); the switch is retained. The entities carry the plan name unless `title` is set. The select shows nothing while a lamp was changed by hand.",
+            },
+            {
                 "title": "Outputs",
                 "text": "**L1..L4** data per circuit (a circuit above `circuits` stays empty), **BRI** brightness of circuit 1, **SCENE**, **ON**, **HAND** (manual scene or change at the lamp), **NIGHT**, **WHY** and the bundle **STATUS** (`scene`, `source` auto / manual / central, `on`, `hand`, `night`, `present`, `lock`, `rearm`, `run_on_s`, `house`). The state (scene, pause, lock, run-on) is retained over a restart.",
             },

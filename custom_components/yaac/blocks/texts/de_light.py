@@ -31,6 +31,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "NIGHT": "Nachtmodus ist aktiv",
             "WHY": "Grund für den Zustand in Worten",
             "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+            "title": "Name des Raumlichts in den Home-Assistant-Entitäten (Standard: Planname)",
             "circuits": "Anzahl der Kreise (1 bis 4)",
             "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb}, ...]}, höchstens 16; id 99 = alles an (Standard alle Kreise 100 %), 98 frei verwendbar",
             "auto_scene": "Szene der Präsenzautomatik je Hausmodus oder Klasse ({present, sleep, guests, away, vacation}); 0 = keine Automatik",
@@ -52,7 +53,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "const_min_pct": "Konstantlicht: kleinste Helligkeit in %",
             "const_step_s": "Konstantlicht: Regelintervall in Sekunden",
             "fade_s": "Übergangszeit in Sekunden (0 = keine)",
-            "lang": "Sprache von WHY",
+            "expose": "Szenenauswahl und Schalter Lichtautomatik für Home Assistant anbieten",
+            "lang": "Sprache von WHY und der Auswahl",
         },
     },
 }

@@ -34,6 +34,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "Der Hausmodus kommt über den Zentralbus von [[HOUSE_MODE]]. Beim Verlassen des Hauses (Modus abwesend oder Urlaub) geht das Licht aus, wenn `on_leave` auf `off` steht; mit `keep` bleibt es. Ein Zentralbaustein der Lichtdomäne kann den Baustein sperren (nichts ändert sich), den Nachtzustand erzwingen und je einen Befehl senden: aus, an (Szene 99), eine Szene, zurück auf Automatik. Ein zentrales Aus, An und eine zentrale Szene verdrängen eine Handpause; der letzte Befehl gewinnt.",
             },
             {
+                "title": "Home-Assistant-Entitäten",
+                "text": "Mit `expose` (Standard an) bietet der Baustein eine **Auswahl** der Szene (Aus und die Szenen mit Namen; die Auswahl setzt eine Szene wie ein manuelles Kommando) und einen **Schalter** *Lichtautomatik*: aus stoppt die Automatik wie **EN** false (beide müssen sie erlauben); der Schalter bleibt erhalten. Die Entitäten tragen den Planname, wenn kein `title` gesetzt ist. Die Auswahl zeigt nichts an, solange eine Lampe von Hand verstellt wurde.",
+            },
+            {
                 "title": "Ausgänge",
                 "text": "**L1..L4** Daten je Kreis (ein Kreis über `circuits` bleibt leer), **BRI** Helligkeit von Kreis 1, **SCENE**, **ON**, **HAND** (manuelle Szene oder Änderung an der Lampe), **NIGHT**, **WHY** und das Bündel **STATUS** (`scene`, `source` auto / manual / central, `on`, `hand`, `night`, `present`, `lock`, `rearm`, `run_on_s`, `house`). Der Zustand (Szene, Pause, Sperre, Nachlauf) bleibt über einen Neustart erhalten.",
             },
