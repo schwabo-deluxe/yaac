@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-06
+
 ### Added
 - Home Assistant `select` platform for blocks: a block that mixes in `SelectHost` (`blocks/select_expose.py`) offers selects (options and current option from the running block, writing a choice calls back into the block and recomputes it); `Manager.select_controls()` / `select_state()` / `select_option()`, entity texts and icon in English and German. No library block uses it yet.
 - Time fields in the properties dialog (parameters and constants at inputs whose unit is s, min, h, d) accept durations such as `15m`, `6.5h`, `6,5h`, `1d`, `1h30m`, `2w` and convert them on commit into the unit of the field (`18h` in a field in d becomes 0.75). Plain numbers work as before; invalid text is still "Not a number". Logic in `frontend/src/model/duration.ts`, tests in `frontend/test/duration.test.ts`.
