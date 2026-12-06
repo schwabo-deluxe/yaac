@@ -45,6 +45,7 @@ from . import (  # noqa: F401
     room_ctrl,
     room_sp,
     select,
+    setpoint_mode,
     shade_learn,
     timer,
 )
