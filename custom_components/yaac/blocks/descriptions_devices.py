@@ -185,7 +185,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",
             "step_sp_hi": "actuator setpoint: setpoint during the heating step (°C)",
             "step_sp_lo": "actuator setpoint: setpoint while cooling down after the step (°C)",
-            "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h and tau_floor_default of a radiator, no automatic step test (only where left at the floor default)",
+            "preset": "radiator: radiator values for the step and tau_floor_default params left at (or equal to) the floor default; step_auto = true is ignored (STATUS note), use STEP",
             "refit_days": "Days between two fits (daily until the first accepted fit)",
             "min_days": "Days of complete samples needed before the first fit",
             "buffer_days": "Days kept in the ring buffer (28 = 2688 samples)",

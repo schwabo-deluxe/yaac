@@ -198,7 +198,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "unreach": "Target not reachable (outdoor temperature too low)",
         "model": "model",
         "fallback": "fallback",
-        "early": "Reached {n} min early, lead reduced",
+        "early": "Reached {n} min early",
         "late": "Not reached in time, lead increased",
         "on_time": "Reached on time",
     },
@@ -220,7 +220,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "unreach": "Ziel nicht erreichbar (Außentemperatur zu niedrig)",
         "model": "Modell",
         "fallback": "Notwert",
-        "early": "{n} min zu früh erreicht, Vorlauf verkürzt",
+        "early": "{n} min zu früh erreicht",
         "late": "Nicht rechtzeitig erreicht, Vorlauf verlängert",
         "on_time": "Pünktlich erreicht",
     },
@@ -230,6 +230,9 @@ TEXTS: dict[str, dict[str, str]] = {
 NOTE_S = 1800.0
 #: a run that starts this much later than planned counts as tight (not learned from) (s)
 TIGHT_S = 120.0
+#: a program run that is still on this long after its arrival without the program being on is
+#: stale (the program was edited or emptied) and is dropped (s)
+PROG_HOLD_S = 300.0
 #: outdoor temperature change that makes a run unusable for learning (K)
 LEARN_OUT_K = 5.0
 
@@ -431,7 +434,10 @@ class Preheat(Block):
     # ---------------------------------------------------------------------------- run
 
     def _finish(self, now: float, reason: str) -> None:
-        """End of a run: learn from it (clean runs only), block a restart for this arrival."""
+        """End of a run: learn from it (clean runs only), block a restart for this arrival.
+        ``reason`` is ``arrival`` (the run's own source arrived), ``warm`` (overshoot) or
+        ``other`` (the run was ended by something else, e.g. a program edge during an ETA run or a
+        stale program run): only ``arrival`` counts a missed target."""
         key = None
         if self._flag("learn") and not self.dirty and self.pred_min >= 1.0:
             lo, hi = self._f("factor_min"), self._f("factor_max")
@@ -441,11 +447,16 @@ class Preheat(Block):
                 a = self._f("learn_alpha")
                 new = min(max((1.0 - a) * self.factor + a * r, lo), hi)
                 early = (self.arrival - self.reached) / 60.0
-                key = "early" if new < self.factor - 0.02 else "on_time"
+                if early >= 1.0:
+                    key = "early"
+                elif early <= -1.0:
+                    key = "late"
+                else:
+                    key = "on_time"
                 self.factor = new
                 self.runs += 1
                 self.last_run = {"t": now, "took_min": round(took, 1), "r": round(r, 2)}
-                self._note = (key, now + NOTE_S, {"n": max(round(early), 0)})
+                self._note = (key, now + NOTE_S, {"n": max(round(early), 1)})
             elif reason == "arrival":
                 self.factor = min(self.factor * 1.1, hi)
                 self.last_run = {"t": now, "missed": True}
@@ -509,8 +520,9 @@ class Preheat(Block):
         t_room = _num(inp.get("T_ROOM")) if "T_ROOM" in wired else None
         sp = _num(inp.get("COMFORT_SP")) if "COMFORT_SP" in wired else None
         if t_room is None or sp is None:
-            if self.pre and self._program_reached(prog_on, now):
-                self._finish(now, "arrival")
+            ended = self._run_over(prog_on, now) if self.pre else None
+            if ended is not None:
+                self._finish(now, ended)
             return out(self._tx("wait_in"), self._lead_eff)
 
         raw, eff, model, reachable = self._lead(inp, t_room, sp)
@@ -530,10 +542,13 @@ class Preheat(Block):
                 and abs(t_out - self.tout0) > LEARN_OUT_K
             ):
                 self.dirty = True
-            if self._program_reached(prog_on, now):
-                self._finish(now, "arrival")
+            ended = self._run_over(prog_on, now)
+            if ended is not None:
+                self._finish(now, ended)
             elif t_room >= sp + self._f("overshoot_k"):
                 self._finish(now, "warm")
+            elif self.src == "prog" and (rise is None or abs(rise - self.arrival) > 1.0):
+                self._abort()  # the program was edited: drop the latch, the start is re-planned
         if self.pre:
             if self.src == "eta":
                 wake.append(self.arrival + self._f("eta_hold_min") * 60.0 - now)
@@ -621,12 +636,15 @@ class Preheat(Block):
             )
         return out(why, eff, (start_ts - now) / 60.0)
 
-    def _program_reached(self, prog_on: bool, now: float) -> bool:
-        """The run is over: the program is on (program run, or the program took over) or the
-        hold after an ETA arrival has passed."""
-        if prog_on:
-            return True
-        return self.src == "eta" and now >= self.arrival + self._f("eta_hold_min") * 60.0
+    def _run_over(self, prog_on: bool, now: float) -> str | None:
+        """Why the run is over: ``arrival`` (own source arrived), ``other`` or ``None``."""
+        if self.src == "prog":
+            if prog_on:
+                return "arrival"
+            return "other" if now >= self.arrival + PROG_HOLD_S else None
+        if now >= self.arrival + self._f("eta_hold_min") * 60.0:
+            return "arrival"
+        return "other" if prog_on else None
 
     def _note_text(self, now: float) -> str | None:
         if self._note is None or now >= self._note[1]:

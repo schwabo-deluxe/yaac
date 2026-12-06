@@ -263,7 +263,9 @@ class ThermalId(Block):
     def _auto_on(self) -> bool:
         v = self.p.get("step_auto")
         if v is True and self.p.get("preset") == "radiator":
-            return False  # the radiator preset does not request a step test by itself
+            # the floor default of step_auto is true, so an explicit true cannot be told from the
+            # default: the radiator preset keeps it off (STATUS "note" says so)
+            return False
         return v is not False
 
     @property
@@ -705,7 +707,14 @@ class ThermalId(Block):
             "step": dict(self.step_info),
             "seed_floor": self.seed_floor,
             "seed_tau": self.seed_tau,
+            "note": self._note(),
         }
+
+    def _note(self) -> str | None:
+        """Hint about a param the radiator preset overrides (plans cannot mark values explicit)."""
+        if self.p.get("preset") == "radiator" and self.p.get("step_auto") is True:
+            return "step_auto ignored under radiator preset (use the STEP input)"
+        return None
 
     # ---------------------------------------------------------------------------- retain
 

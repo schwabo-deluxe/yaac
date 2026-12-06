@@ -100,3 +100,11 @@ def test_check_params_actuator_and_preset() -> None:
     assert ThermalId.check_params({"actuator": "x"}) != []
     assert ThermalId.check_params({"preset": "x"}) != []
     assert ThermalId.check_params({"step_sp_hi": 20.0, "step_sp_lo": 20.0}) != []
+
+
+def test_radiator_step_auto_true_is_ignored_with_a_note() -> None:
+    r = Rig({"preset": "radiator", "step_auto": True})
+    note = r.status()["note"]
+    assert isinstance(note, str) and "step_auto ignored" in note
+    assert Rig({"preset": "radiator"}).status()["note"] is None
+    assert Rig({"step_auto": True}).status()["note"] is None

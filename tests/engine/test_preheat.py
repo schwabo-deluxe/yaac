@@ -649,3 +649,68 @@ def test_eta_invalid_distance_and_params() -> None:
     assert Eta.check_params({"unit": "yd"}) != []
     assert Eta.check_params({"speed_min": 60.0, "speed_max": 40.0}) != []
     assert Eta.check_params({"stale_min": 0}) != []
+
+
+def _edit_program(r: Rig, program: str) -> None:
+    r.block.p["PROGRAM"] = program
+    r.set(t=18.01)  # any input change executes the block
+
+
+def test_program_edit_mid_run_drops_the_latch_and_restarts_for_the_new_arrival() -> None:
+    r = Rig(start=at_(0, 5, 50), wire_model=False)
+    assert r.out("PRE") is True and r.block.arrival == at_(0, 6, 30)
+    _edit_program(r, "Mo-Fr 08:00=1; Mo-Fr 22:00=0")
+    assert r.out("PRE") is False and r.out("Q") is False
+    assert r.block.factor == 1.0 and r.block.runs == 0  # nothing learned
+    r.run(at_(0, 6, 40))
+    assert r.out("PRE") is False  # 06:30 passes without Q
+    r.run(at_(0, 7, 40))
+    assert r.out("PRE") is True and r.block.arrival == at_(0, 8, 0)
+    r.to(at_(0, 8, 1))
+    assert r.out("PRE") is False and r.out("Q") is True
+
+
+def test_emptied_program_ends_the_run() -> None:
+    r = Rig(start=at_(0, 5, 50), wire_model=False)
+    assert r.out("PRE") is True
+    _edit_program(r, "")
+    assert r.out("PRE") is False and r.out("Q") is False
+    r.run(at_(0, 7, 0))
+    assert r.out("PRE") is False
+
+
+def test_stale_program_run_ends_after_the_hold() -> None:
+    r = Rig(start=at_(0, 5, 50), wire_model=False)
+    r.block.arrival = at_(0, 6, 30)
+    r.to(at_(0, 6, 30) - 1)
+    r.block.p["PROGRAM"] = "Mo-Fr 06:30=0"  # the edge never comes on
+    r.run(at_(0, 6, 30) + 6 * MIN)
+    assert r.out("PRE") is False
+
+
+def test_program_edge_ending_an_eta_run_does_not_learn_a_miss() -> None:
+    r = Rig(start=at_(0, 5, 0), wire_model=False)
+    r.set(home=False, tw=True, eta=40.0)
+    r.run(at_(0, 5, 3))
+    assert r.out("PRE") is True and r.block.src == "eta"
+    r.block.arrival = at_(0, 9, 0)  # the phone would arrive later than the program edge
+    r.to(at_(0, 6, 31))
+    assert r.out("PRE") is False
+    assert r.block.factor == 1.0 and r.block.runs == 0
+    assert "increased" not in str(r.out("WHY"))
+
+
+def test_note_key_follows_the_timing_and_never_says_zero_minutes() -> None:
+    early = _learn_run(37.0)  # reached 74-37... well before 06:30
+    assert "early" in str(early.out("WHY"))
+    on_time = Rig(start=at_(0, 5, 0), wire_model=False)
+    on_time.run(at_(0, 5, 16) + 5)
+    on_time.to(at_(0, 6, 29) + 40)
+    on_time.set(t=20.9)
+    on_time.to(at_(0, 6, 31))
+    why = str(on_time.out("WHY"))
+    assert why == "Reached on time" and "0 min" not in why
+    de = _learn_run(37.0, lang="de")
+    assert "min zu früh erreicht" in str(de.out("WHY")) and " 0 min" not in str(de.out("WHY"))
+    late = _learn_run(None)
+    assert str(late.out("WHY")) == "Not reached in time, lead increased"

@@ -185,7 +185,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",
             "step_sp_hi": "actuator setpoint: Sollwert während des Heizsprungs (°C)",
             "step_sp_lo": "actuator setpoint: Sollwert beim Abkühlen nach dem Sprung (°C)",
-            "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h und tau_floor_default eines Heizkörpers, kein automatischer Sprungtest (nur wo auf dem FBH-Standard belassen)",
+            "preset": "radiator: Heizkörperwerte für die Sprung-Params und tau_floor_default, wo auf (oder gleich) dem FBH-Standard; step_auto = true wird ignoriert (STATUS-Hinweis), STEP nutzen",
             "refit_days": "Tage zwischen zwei Anpassungen (täglich bis zur ersten angenommenen)",
             "min_days": "Tage vollständiger Messwerte vor der ersten Anpassung",
             "buffer_days": "Tage im Ringpuffer (28 = 2688 Messwerte)",
