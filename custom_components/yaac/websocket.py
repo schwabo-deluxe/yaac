@@ -340,13 +340,17 @@ def ws_central_candidates(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manage
     conn.send_result(msg["id"], mgr.central_hub.candidates(msg["domain"], current))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "yaac/central/links"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "yaac/central/links", vol.Optional("domain"): str}
+)
 @websocket_api.require_admin
 @_guard
 def ws_central_links(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     """Target ``plan/block`` -> the central blocks that link it, with their running state
-    (the central symbol and its tooltip in the editor)."""
-    conn.send_result(msg["id"], mgr.central_hub.links())
+    (the central symbol and its tooltip in the editor). ``domain`` (default ``shading``; ``all``
+    for every domain) limits it to the central blocks of one domain."""
+    domain = msg.get("domain", "shading")
+    conn.send_result(msg["id"], mgr.central_hub.links(None if domain == "all" else domain))
 
 
 # -- block types: areas saved as reusable blocks (USER:<id>) --------------------

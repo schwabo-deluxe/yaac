@@ -96,6 +96,16 @@ class CentralCaps:
     features: frozenset[str] = frozenset()
 
 
+@dataclass(frozen=True)
+class HouseCaps:
+    """A block that reads the house state (``HOUSE_MODE``) of the central bus: the bus delivers it
+    to the hidden input ``_house`` (declare it in ``inputs`` and ``hidden_ports``; a block that
+    gets nothing sees None = everybody present). ``features``: ``mode`` (the mode and its flags),
+    ``hvac`` (heating / cooling). An instance may offer fewer (``Block.house_features``)."""
+
+    features: frozenset[str] = frozenset({"mode"})
+
+
 class Block:
     """Subclass, set ports/params, implement ``execute``.
 
@@ -142,6 +152,12 @@ class Block:
     #: the block can be a target of a central block (a ``CENTRAL_*`` block lists it in its
     #: ``targets``); the central bus delivers to the hidden input ``_central``
     central: ClassVar[CentralCaps | None] = None
+    #: the block reads the house state: a house source (``bus_domain = "house"``) lists it in its
+    #: ``targets``; the central bus delivers to the hidden input ``_house``
+    house: ClassVar[HouseCaps | None] = None
+    #: the block is a source of the central bus of this domain (``CENTRAL_*``, ``HOUSE_MODE``);
+    #: it offers ``bus_states()``, ``target_list()`` and ``take_cmds()`` for the manager
+    bus_domain: ClassVar[str | None] = None
     #: the block has a state that can survive a Home Assistant restart (``get_state``/
     #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
@@ -238,6 +254,17 @@ class Block:
     def central_features(self) -> frozenset[str]:
         """Central features of this instance (default: those of the class)."""
         return self.central.features if self.central is not None else frozenset()
+
+    def house_features(self) -> frozenset[str]:
+        """House features of this instance (default: those of the class)."""
+        return self.house.features if self.house is not None else frozenset()
+
+    @classmethod
+    def bus_preload(cls, retained: Any, params: dict[str, Any]) -> dict[str, Any] | None:
+        """A bus source with a retained state (``retain``): the state it publishes after a
+        restart, built from its retained ``get_state`` value, before any plan starts; None when
+        it has nothing to say yet (default)."""
+        return None
 
     def central_status(self) -> dict[str, Any]:
         """Feedback for the central blocks (target blocks): small JSON dict; default empty."""
@@ -356,6 +383,9 @@ class Block:
                 }
                 if cls.central is not None
                 else {}
+            ),
+            **(
+                {"house": {"features": sorted(cls.house.features)}} if cls.house is not None else {}
             ),
         }
 

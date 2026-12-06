@@ -27,7 +27,7 @@ from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
 from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
-from .central_hub import CentralHub, CentralProblem
+from .central_hub import CentralHub, CentralProblem, source_domain
 from .clock import Clock, Timer
 from .composite import (
     Expansion,
@@ -406,6 +406,8 @@ class Manager:
         self.started = True
         self.starting = True
         try:
+            # house states retained by their sources are on the bus before any plan starts
+            self.central_hub.preload()
             # plans with central blocks first: a target that starts before its central would
             # see no central at all (and treat that as the end of a lock)
             for state in sorted(self.plans.values(), key=lambda s: not self._has_central(s)):
@@ -428,7 +430,12 @@ class Manager:
     @staticmethod
     def _has_central(state: PlanState) -> bool:
         plan = state.plan
-        return plan is not None and any(b.type.startswith("CENTRAL_") for b in plan.blocks)
+        return plan is not None and any(
+            b.type.startswith("CENTRAL_")
+            or (c := get_block_class(b.type)) is not None
+            and source_domain(c) is not None
+            for b in plan.blocks
+        )
 
     def _start_plan(self, state: PlanState) -> None:
         self._stop_plan(state)
@@ -714,10 +721,12 @@ class Manager:
         stops = self._stop_values(state) if write_stop else []
         state.verify_failed.clear()
         state.flat = None
+        old_rt = state.runtime
+        old_off = old_rt.off if old_rt else set()
         central_keys = [
             (state.id, bid)
-            for bid, b in (state.runtime.blocks.items() if state.runtime else [])
-            if isinstance(b, CentralShade) and bid not in state.runtime.off
+            for bid, b in (old_rt.blocks.items() if old_rt else [])
+            if source_domain(b) is not None and bid not in old_off
         ]
         central_bids = list(state.runtime.blocks) if state.runtime else []
         if state.hand_timer is not None:
@@ -1423,7 +1432,8 @@ class Manager:
                 rt.trigger = f"sheet_off:{names}"
                 rt.switch_off(stop)
                 for bid in stop:  # a central block on the sheet lets go of its targets
-                    if isinstance(rt.blocks.get(bid), CentralShade):
+                    blk = rt.blocks.get(bid)
+                    if blk is not None and source_domain(blk) is not None:
                         self.central_hub.bus.release((state.id, bid))
                 self._orphan_refs(refs)
             if back:
