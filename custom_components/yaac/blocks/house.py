@@ -36,6 +36,7 @@ _WHY: dict[str, dict[str, str]] = {
         "calendar": "{mode}: calendar entry {text}",
         "period": "{mode}: period until {end}",
         "away": "{mode}: nobody home for {m:g} min",
+        "dist": "{mode}: distance of the residents (DIST_MODE)",
         "vacation": "{mode}: away for {h:g} h",
         "vacation_kept": "{mode}: vacation, the return of the residents ends it",
         "sleep": "{mode}: sleeping",
@@ -49,6 +50,7 @@ _WHY: dict[str, dict[str, str]] = {
         "calendar": "{mode}: Kalendereintrag {text}",
         "period": "{mode}: Zeitraum bis {end}",
         "away": "{mode}: seit {m:g} min niemand zu Hause",
+        "dist": "{mode}: Entfernung der Bewohner (DIST_MODE)",
         "vacation": "{mode}: seit {h:g} h abwesend",
         "vacation_kept": "{mode}: Urlaub, erst die Rückkehr der Bewohner beendet ihn",
         "sleep": "{mode}: Schlafenszeit",
@@ -84,7 +86,9 @@ def _stamp(ts: float, lang: str) -> str:
 class HouseMode(SelectHost, Block):
     """The mode of the house (present / away / sleep / vacation / guests / own modes) from manual
     choice, calendar, periods and presence; the single source of the house domain of the central
-    bus. A vacation ends only when the residents return (``DIST``)."""
+    bus. A vacation ends only when the residents return (``DIST``). ``AUTO_MODE`` (from
+    ``DIST_MODE``) is an automatic source above presence and below manual / calendar / period; a
+    vacation that comes from it is ended by ``DIST_MODE``, not by ``return_km``."""
 
     retain = True
     handles_invalid = True
@@ -97,6 +101,7 @@ class HouseMode(SelectHost, Block):
         "AUTO": B,
         "HOME": B,
         "DIST": R,
+        "AUTO_MODE": TX,
         "ASLEEP": B,
         "CAL": TX,
         "CAL_END": R,
@@ -190,6 +195,8 @@ class HouseMode(SelectHost, Block):
         self._away_since = 0.0
         #: away for so long that the automatic is the vacation (kept while HOME blips)
         self._vac_auto = False
+        #: the mode ``AUTO_MODE`` asks for (None = none or unknown id)
+        self._dist_mode: Mode | None = None
         #: the residents left during the vacation: their return is detected from now on
         self._armed = False
         self._ret_since: float | None = None
@@ -372,6 +379,7 @@ class HouseMode(SelectHost, Block):
         # presence, debounced
         arrived = self._presence(self._in(inp, "HOME"), now, wakes)
         home = self._deb
+        self._dist_mode = core.find(modes, self._in(inp, "AUTO_MODE"))
         h_vac = float(p.get("vacation_after_h") or 0)
         if (
             h_vac > 0
@@ -464,11 +472,13 @@ class HouseMode(SelectHost, Block):
                 vacation_auto=self._vac_auto,
                 sleeping=sleeping,
                 released=self._released,
+                dist_mode=self._dist_mode.id if self._dist_mode is not None else None,
             )
 
         res = core.resolve(modes, facts())
-        # the return of the residents ends a vacation
-        if self._returned(_num(self._in(inp, "DIST")), now, wakes, res.mode.cls == "vacation"):
+        # the return of the residents ends a vacation (not one of AUTO_MODE: DIST_MODE ends it)
+        vac = res.mode.cls == "vacation" and res.source != "dist"
+        if self._returned(_num(self._in(inp, "DIST")), now, wakes, vac):
             res = core.resolve(modes, facts())
         if self._released and not any(
             md is not None and md.cls == "vacation" for md in (cal_mode, per_mode)
@@ -499,7 +509,9 @@ class HouseMode(SelectHost, Block):
     def _auto_id(self, home: bool | None, sleeping: bool, suppress: bool | None = None) -> str:
         if suppress is None:
             suppress = self._guests_manual()
-        return core.automatic(self.modes, home, self._vac_auto, sleeping, suppress)[0].id
+        return core.automatic(
+            self.modes, home, self._vac_auto, sleeping, suppress, self._dist_mode
+        )[0].id
 
     def _presence(self, raw: Any, now: float, wakes: list[float]) -> bool:
         """Debounce HOME; True when somebody arrived (away -> home) in this run."""
@@ -579,6 +591,8 @@ class HouseMode(SelectHost, Block):
                     mode=mode, h=float(self.p.get("vacation_after_h") or 0)
                 )
             return tx["away"].format(mode=mode, m=float(self.p.get("t_away_min") or 0))
+        if res.source == "dist":
+            return tx["dist"].format(mode=mode)
         if res.source == "sleep":
             return tx["sleep"].format(mode=mode)
         why = tx["default"].format(mode=mode)

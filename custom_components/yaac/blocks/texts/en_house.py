@@ -8,7 +8,7 @@ from typing import Any
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "HOUSE_MODE": {
         "title": "House mode",
-        "text": "Decides what is going on in the house: at home, away, sleeping, vacation, guests or an own mode. Priority: manual choice, then calendar and periods, then presence and sleep. A vacation ends only when the residents return, never by short presence at home.",
+        "text": "Decides what is going on in the house: at home, away, sleeping, vacation, guests or an own mode. Priority: manual choice, then calendar and periods, then the distance mode (DIST_MODE), then presence and sleep. A vacation ends only when the residents return, never by short presence at home.",
         "ports": {
             "SET": "A new text (mode id or label) chooses that mode manually; empty = no choice (e.g. an input_select)",
             "GO_AWAY": "Rising edge: leaving the house, chooses the away mode manually",
@@ -16,6 +16,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "AUTO": "Rising edge: ends the manual mode, the automatic decides again",
             "HOME": "true = somebody is home (e.g. the OR of the persons); unwired = presence is not used",
             "DIST": "Distance of the residents to the home zone in km (the nearest one); ends a vacation when they return",
+            "AUTO_MODE": "Mode id from DIST_MODE: a non-empty id replaces the presence automatic (not manual, calendar or period); empty = the normal automatic",
             "ASLEEP": "true = sleeping time (bed sensor, entity); adds to sleep_program, only counts while somebody is home",
             "CAL": "Title of the running calendar entry (empty = none); a mode id or label in it chooses that mode",
             "CAL_END": "End of the calendar entry (timestamp), optional",
@@ -29,7 +30,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VACATION": "The class is vacation",
             "GUESTS": "The current mode is a guests mode",
             "MANUAL": "A manual mode is active",
-            "SOURCE": "Where the mode comes from: manual, calendar, period, presence, sleep or default",
+            "SOURCE": "Where the mode comes from: manual, calendar, period, dist, presence, sleep or default",
             "UNTIL": "End of the current choice (timestamp), 0 = open",
             "WHY": "Reason in words (language per lang)",
             "HOUSE": "The house state bundle (mode, class, flags, source, since, until, hvac, seq) that goes to the linked blocks",
@@ -70,6 +71,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HOUSE": "The whole house state as a bundle",
             "title": "Name of the block in lists and in the target dialog",
             "fallback_mode": "Class shown while no house mode is known",
+        },
+    },
+    "DIST_MODE": {
+        "title": "Distance mode",
+        "text": "Derives a house mode from the distance of the nearest resident: each stage (e.g. vacation beyond 100 km, away far beyond 10 km) switches on after the distance stayed beyond its limit for the on time and off after it stayed closer for the off time. Wire MODE to AUTO_MODE of HOUSE_MODE.",
+        "ports": {
+            "DIST": "Distance of the nearest resident to the home zone in km (e.g. the minimum of the proximity sensors); invalid holds all stages",
+            "MODE": "Mode id of the first active stage in list order, empty = none; wire it to AUTO_MODE of HOUSE_MODE",
+            "S1": "Stage 1 is active",
+            "S2": "Stage 2 is active",
+            "S3": "Stage 3 is active",
+            "S4": "Stage 4 is active",
+            "WHY": "Reason in words (language per lang), also running timers",
+            "STATUS": "idle (no stage), active (a stage is on), pending (a timer runs) or hold (distance invalid)",
+            "stages": "Up to 4 stages as a list of mode, far_km, on_min (or on_h), near_km (default far_km) and off_min (or off_h); the first active one wins",
+            "lang": "Language of WHY",
         },
     },
 }

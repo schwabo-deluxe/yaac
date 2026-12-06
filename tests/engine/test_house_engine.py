@@ -186,7 +186,7 @@ def test_select_and_button_of_home_assistant() -> None:
     mgr, _, clock = boot([room(), house()], **{HOME: "on"})
     (ctl,) = mgr.select_controls()
     assert ctl["key"] == "h.m.select_mode" and ctl["name"] == "House mode"
-    assert ctl["options"] == ["At home", "Away", "Sleeping", "Vacation", "Guests"]
+    assert ctl["options"] == ["At home", "Away", "Away (far)", "Sleeping", "Vacation", "Guests"]
     assert mgr.select_state("h", "m", "mode") == "At home"
     mgr.select_option("h", "m", "mode", "Guests")
     assert mgr.select_state("h", "m", "mode") == "Guests"
@@ -199,6 +199,36 @@ def test_select_and_button_of_home_assistant() -> None:
     mgr.central_press("h", "m", "auto")
     assert out(mgr, "MODE") == "present" and mgr.select_state("h", "m", "mode") == "At home"
     clock.advance(1)
+
+
+def house_dist() -> dict[str, Any]:
+    """The house plan with DIST_MODE: DIST -> DIST_MODE -> AUTO_MODE of HOUSE_MODE."""
+    p = house()
+    p["blocks"].append({"id": "dm", "type": "DIST_MODE", "params": {}})
+    p["wires"] += [
+        {"from": ["dist", "OUT"], "to": ["dm", "DIST"]},
+        {"from": ["dm", "MODE"], "to": ["m", "AUTO_MODE"]},
+    ]
+    return p
+
+
+def test_dist_mode_reaches_house_in_over_the_bus() -> None:
+    mgr, io, clock = boot([room(), house_dist()], **{HOME: "on", DIST: "0"})
+    assert (out(mgr, "MODE"), out(mgr, "CLASS")) == ("present", "present")
+    io.set(DIST, "20")
+    clock.advance(29 * MIN)
+    assert out(mgr, "MODE") == "present"
+    clock.advance(2 * MIN)
+    # away_far has the class away: HOUSE_IN (and rooms) treat it like away
+    assert (out(mgr, "MODE"), out(mgr, "CLASS"), out(mgr, "AWAY")) == ("away_far", "away", True)
+    io.set(DIST, "150")
+    clock.advance(12 * HOUR + MIN)
+    assert (out(mgr, "MODE"), out(mgr, "VACATION")) == ("vacation", True)
+    io.set(DIST, "3")  # the return: the vacation ends after 1 h, away_far after 5 min
+    clock.advance(10 * MIN)
+    assert out(mgr, "MODE") == "vacation"
+    clock.advance(HOUR)
+    assert (out(mgr, "MODE"), out(mgr, "CLASS")) == ("present", "present")  # HOME is on
 
 
 def test_expose_off_hides_the_entities() -> None:

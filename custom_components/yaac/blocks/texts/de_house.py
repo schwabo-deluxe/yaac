@@ -8,7 +8,7 @@ from typing import Any
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "HOUSE_MODE": {
         "title": "Hausmodus",
-        "text": "Entscheidet, was im Haus los ist: zu Hause, abwesend, schlafen, Urlaub, Gäste oder ein eigener Modus. Vorrang: manuelle Wahl, dann Kalender und Zeiträume, dann Anwesenheit und Schlafen. Ein Urlaub endet nur durch die Rückkehr der Bewohner, nie durch kurze Anwesenheit.",
+        "text": "Entscheidet, was im Haus los ist: zu Hause, abwesend, schlafen, Urlaub, Gäste oder ein eigener Modus. Vorrang: manuelle Wahl, dann Kalender und Zeiträume, dann der Entfernungsmodus (DIST_MODE), dann Anwesenheit und Schlafen. Ein Urlaub endet nur durch die Rückkehr der Bewohner, nie durch kurze Anwesenheit.",
         "ports": {
             "SET": "Ein neuer Text (Modus-id oder Bezeichnung) wählt diesen Modus manuell; leer = keine Wahl (z. B. ein input_select)",
             "GO_AWAY": "Steigende Flanke: Haus verlassen, wählt den Modus Abwesend manuell",
@@ -16,6 +16,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "AUTO": "Steigende Flanke: beendet den manuellen Modus, die Automatik entscheidet wieder",
             "HOME": "true = jemand ist zu Hause (z. B. ODER der Personen); unverdrahtet = Anwesenheit wird nicht genutzt",
             "DIST": "Entfernung der Bewohner zur Home-Zone in km (der nächste); beendet einen Urlaub bei Rückkehr",
+            "AUTO_MODE": "Modus-id von DIST_MODE: eine nicht leere id ersetzt die Anwesenheits-Automatik (nicht manuell, Kalender oder Zeitraum); leer = normale Automatik",
             "ASLEEP": "true = Schlafenszeit (Bettsensor, Entität); ergänzt sleep_program, zählt nur, solange jemand zu Hause ist",
             "CAL": "Titel des laufenden Kalendereintrags (leer = keiner); eine Modus-id oder Bezeichnung darin wählt diesen Modus",
             "CAL_END": "Ende des Kalendereintrags (Zeitstempel), optional",
@@ -29,7 +30,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VACATION": "Die Klasse ist vacation",
             "GUESTS": "Der aktuelle Modus ist ein Gästemodus",
             "MANUAL": "Ein manueller Modus ist aktiv",
-            "SOURCE": "Woher der Modus kommt: manual, calendar, period, presence, sleep oder default",
+            "SOURCE": "Woher der Modus kommt: manual, calendar, period, dist, presence, sleep oder default",
             "UNTIL": "Ende der aktuellen Wahl (Zeitstempel), 0 = offen",
             "WHY": "Grund in Worten (Sprache nach lang)",
             "HOUSE": "Das Bundle des Hauszustands (mode, class, flags, source, since, until, hvac, seq) für die verknüpften Bausteine",
@@ -70,6 +71,22 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HOUSE": "Der ganze Hauszustand als Bundle",
             "title": "Name des Bausteins in Listen und im Zieldialog",
             "fallback_mode": "Klasse, die gezeigt wird, solange kein Hausmodus bekannt ist",
+        },
+    },
+    "DIST_MODE": {
+        "title": "Entfernungsmodus",
+        "text": "Leitet einen Hausmodus aus der Entfernung des nächsten Bewohners ab: jede Stufe (z. B. Urlaub über 100 km, Abwesend weit über 10 km) schaltet ein, wenn die Entfernung die Einschaltzeit lang über ihrer Grenze blieb, und aus, wenn sie die Ausschaltzeit lang darunter blieb. MODE an AUTO_MODE von HOUSE_MODE verdrahten.",
+        "ports": {
+            "DIST": "Entfernung des nächsten Bewohners zur Home-Zone in km (z. B. das Minimum der Proximity-Sensoren); ungültig hält alle Stufen",
+            "MODE": "Modus-id der ersten aktiven Stufe in Listenreihenfolge, leer = keine; an AUTO_MODE von HOUSE_MODE verdrahten",
+            "S1": "Stufe 1 ist aktiv",
+            "S2": "Stufe 2 ist aktiv",
+            "S3": "Stufe 3 ist aktiv",
+            "S4": "Stufe 4 ist aktiv",
+            "WHY": "Begründung in Worten (Sprache nach lang), auch laufende Timer",
+            "STATUS": "idle (keine Stufe), active (eine Stufe ist an), pending (ein Timer läuft) oder hold (Entfernung ungültig)",
+            "stages": "Bis zu 4 Stufen als Liste aus mode, far_km, on_min (oder on_h), near_km (Standard far_km) und off_min (oder off_h); die erste aktive gewinnt",
+            "lang": "Sprache von WHY",
         },
     },
 }

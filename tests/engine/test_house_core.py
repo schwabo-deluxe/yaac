@@ -21,7 +21,9 @@ def mid(**kw: Any) -> str:
 
 def test_default_modes_are_fine() -> None:
     assert PROBLEMS == []
-    assert [m.id for m in MODES] == ["present", "away", "sleep", "vacation", "guests"]
+    assert [m.id for m in MODES] == ["present", "away", "away_far", "sleep", "vacation", "guests"]
+    assert core.by_id(MODES, "away_far").cls == "away"  # same class as away, never picked by class
+    assert core.for_class(MODES, "away").id == "away"
     assert core.by_id(MODES, "guests").guests is True  # type: ignore[union-attr]
     assert core.for_class(MODES, "present").id == "present"  # not the guests mode
     assert MODES[0].label("de") == "Zu Hause" and MODES[0].label("en") == "At home"
@@ -138,6 +140,92 @@ def test_until_of_the_source_is_reported() -> None:
     r = core.resolve(MODES, Facts(period="guests", period_until=300.0))
     assert r.until == 300.0
     assert core.resolve(MODES, Facts()).until == 0.0
+
+
+# -- distance mode (AUTO_MODE) and stages ------------------------------------------------------
+@pytest.mark.parametrize(
+    ("facts", "mode", "source"),
+    [
+        (dict(dist_mode="away_far"), "away_far", "dist"),
+        (dict(dist_mode="away_far", home=True), "away_far", "dist"),  # beats presence
+        (dict(dist_mode="vacation", home=True, sleeping=True), "vacation", "dist"),
+        (dict(dist_mode="away_far", period="guests"), "guests", "period"),  # period beats it
+        (dict(dist_mode="away_far", calendar="sleep"), "sleep", "calendar"),
+        (dict(dist_mode="away_far", manual="present"), "present", "manual"),
+        (dict(dist_mode="nope", home=False), "away", "presence"),  # unknown id is ignored
+        (dict(dist_mode=None, home=False), "away", "presence"),
+    ],
+)
+def test_dist_mode_priority_table(facts: dict[str, Any], mode: str, source: str) -> None:
+    r = core.resolve(MODES, Facts(**facts))
+    assert (r.mode.id, r.source) == (mode, source)
+
+
+def test_dist_mode_is_ignored_for_away_under_guests() -> None:
+    r = core.resolve(MODES, Facts(manual="guests", dist_mode="away_far", home=True))
+    assert r.mode.id == "guests" and r.auto.id == "present"
+    r = core.resolve(MODES, Facts(manual="present", dist_mode="away_far"))
+    assert r.auto.id == "away_far"
+
+
+def stage(**kw: Any) -> core.Stage:
+    return core.Stage(**{"mode": "v", "far_km": 100, "on_s": 60, "near_km": 100, "off_s": 30, **kw})
+
+
+def test_parse_stages_default_and_units() -> None:
+    stages, problems = core.parse_stages(core.DEFAULT_STAGES)
+    assert problems == [] and [s.mode for s in stages] == ["vacation", "away_far"]
+    assert (stages[0].on_s, stages[0].off_s, stages[1].on_s, stages[1].off_s) == (
+        43200.0,
+        3600.0,
+        1800.0,
+        300.0,
+    )
+    (s,), problems = core.parse_stages([{"mode": "x", "far_km": 5, "on_h": 2, "off_min": 3}])
+    assert problems == [] and (s.near_km, s.on_s, s.off_s) == (5.0, 7200.0, 180.0)
+
+
+@pytest.mark.parametrize(
+    ("raw", "fragment"),
+    [
+        ("x", "list"),
+        ([], "list"),
+        ([{"mode": "a", "far_km": 1}] * 5, "list"),
+        ([{"mode": "A", "far_km": 1}], "mode id"),
+        ([{"mode": "a", "far_km": 1}, {"mode": "a", "far_km": 2}], "twice"),
+        ([{"mode": "a", "far_km": "x"}], "far_km"),
+        ([{"mode": "a", "far_km": 5, "near_km": 6}], "near_km"),
+        ([{"mode": "a", "far_km": 5, "on_min": 1, "on_h": 1}], "not both"),
+        ([{"mode": "a", "far_km": 5, "off_min": -1}], "duration"),
+        ([{"mode": "a", "far_km": 5, "on_h": 500}], "duration"),
+    ],
+)
+def test_parse_stages_problems(raw: Any, fragment: str) -> None:
+    assert any(fragment in p for p in core.parse_stages(raw)[1])
+
+
+def test_stage_step_table() -> None:
+    s = stage()
+    # off: farther starts the timer, on after on_s, a break restarts
+    assert core.stage_step(s, False, None, 150, 0) == (False, 0, 60)
+    assert core.stage_step(s, False, 0, 150, 59) == (False, 0, 60)
+    assert core.stage_step(s, False, 0, 150, 60) == (True, None, None)
+    assert core.stage_step(s, False, 0, 100, 30) == (False, None, None)  # not strictly farther
+    # on: closer starts the off timer
+    assert core.stage_step(s, True, None, 50, 0) == (True, 0, 30)
+    assert core.stage_step(s, True, 0, 50, 30) == (False, None, None)
+    assert core.stage_step(s, True, 0, 100, 10) == (True, None, None)  # not strictly closer
+    # invalid: nothing changes (the block pauses the timer)
+    assert core.stage_step(s, False, 0, None, 10) == (False, 0, None)
+    assert core.stage_step(s, True, 0, None, 10) == (True, 0, None)
+
+
+def test_stage_step_hysteresis_and_zero_time() -> None:
+    s = stage(far_km=10, near_km=5, on_s=0, off_s=0)
+    assert core.stage_step(s, False, None, 11, 5)[0] is True  # on at once
+    assert core.stage_step(s, True, None, 7, 5) == (True, None, None)  # in between: stays on
+    assert core.stage_step(s, True, None, 4, 5)[0] is False
+    assert core.stage_step(s, False, None, 7, 5) == (False, None, None)  # in between: stays off
 
 
 @pytest.mark.parametrize(

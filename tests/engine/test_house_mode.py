@@ -452,12 +452,12 @@ def test_hvac_goes_into_the_house_state() -> None:
 def test_select_specs_follow_the_language() -> None:
     (sel,) = HouseMode.select_specs({"lang": "de", "modes": HouseMode.params["modes"]})
     assert sel.key == "mode" and sel.name == "Hausmodus"
-    assert sel.options == ("Zu Hause", "Abwesend", "Schlafen", "Urlaub", "Gäste")
+    assert sel.options == ("Zu Hause", "Abwesend", "Abwesend (weit)", "Schlafen", "Urlaub", "Gäste")
     (sel,) = HouseMode.select_specs({"title": "House"})
     assert sel.name == "House" and sel.options[0] == "At home"
     # an unusable modes list falls back to the default modes
     (sel,) = HouseMode.select_specs({"modes": "x"})
-    assert len(sel.options) == 5
+    assert len(sel.options) == 6
 
 
 def test_select_write_back_and_button() -> None:
