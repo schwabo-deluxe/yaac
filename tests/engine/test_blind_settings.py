@@ -57,6 +57,14 @@ OLD_DEFAULTS: dict[str, Any] = {
     "hand_end_on_leave": True,
 }  # fmt: skip
 
+#: settings added after the old block (protection, window inclination, simple mode): all off or
+#: neutral, so that the blind behaves as before while they are not set
+NEW_DEFAULTS: dict[str, Any] = {
+    "tilt_deg": 90.0, "wind_pos": 100.0, "t_frost": None, "pos_frost": 100.0, "ice_hold": False,
+    "t_ice_min": 120.0, "rain_retract": False, "pos_rain": 100.0, "t_rain_min": 10.0,
+    "hand_day_end": False,
+}  # fmt: skip
+
 #: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)
 OLD_MATRIX: list[tuple[dict[str, Any], dict[str, Any]]] = [
     ({}, {}),
@@ -78,7 +86,7 @@ OLD_MATRIX: list[tuple[dict[str, Any], dict[str, Any]]] = [
 
 def test_cfg_blind_outputs_all_defaults() -> None:
     rig = Rig(plan([("c", "CFG", {"kind": "blind"})], []))
-    assert rig.out("c") == DEFAULTS == OLD_DEFAULTS
+    assert rig.out("c") == DEFAULTS == {**OLD_DEFAULTS, **NEW_DEFAULTS}
     assert DEFAULTS["az_from"] is None and DEFAULTS["tilt_track"] is True
     rig.clock.advance(3600)  # pure, no wake-ups
     assert rig.out("c") == DEFAULTS
@@ -89,8 +97,9 @@ def test_cfg_blind_outputs_all_defaults() -> None:
 def test_cfg_blind_equals_the_old_block(params: dict[str, Any], deviations: dict[str, Any]) -> None:
     """The Settings block of kind blind gives exactly what BLIND_CFG gave (old literals)."""
     out = Rig(plan([("c", "CFG", {"kind": "blind", **params})], [])).out("c")
-    assert out == {**OLD_DEFAULTS, **deviations}
-    assert list(out) == list(OLD_DEFAULTS)  # same key order: byte-identical JSON
+    assert out == {**OLD_DEFAULTS, **NEW_DEFAULTS, **deviations}
+    # the old keys keep their order and values; the new ones are neutral
+    assert [k for k in out if k in OLD_DEFAULTS] == list(OLD_DEFAULTS)
 
 
 def test_cfg_blind_preset_and_explicit_values() -> None:
@@ -211,6 +220,7 @@ def test_blind_auto_defaults_match_the_settings_block() -> None:
         "hold_closed",
         "hold_pos",
         "hold_tilt",
+        *NEW_DEFAULTS,
     }
     assert ast.literal_eval(node.value) == {
         k: v for k, v in DEFAULTS.items() if k not in only_blinds

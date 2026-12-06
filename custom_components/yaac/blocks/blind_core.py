@@ -17,6 +17,8 @@ import math
 from collections.abc import Callable
 from typing import Any, TypeGuard
 
+from .blind_central import end_of_day
+
 # settings of the blind (the defaults of the Settings block, kind blind)
 DEFAULTS: dict[str, Any] = {
     "facade_az": 180.0, "az_from": None, "az_to": None, "elev_min": 15.0, "sun_min": 250.0,
@@ -31,7 +33,16 @@ DEFAULTS: dict[str, Any] = {
     "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "hand_end_on_leave": True,
     "hold_after_shade": True, "tilt_after": 50.0,
     "elev_night": 0.0, "hold_closed": False, "hold_pos": 0.0, "hold_tilt": 0.0,
+    # protection (all off or as before): the position in wind, frost (below t_frost the blind
+    # does not go lower than pos_frost; ice_hold: nothing moves while it freezes after rain),
+    # rain (rain_retract: drive to pos_rain), the glass inclination, manual until the end of day
+    "wind_pos": 100.0, "t_frost": None, "pos_frost": 100.0, "ice_hold": False, "t_ice_min": 120.0,
+    "rain_retract": False, "pos_rain": 100.0, "t_rain_min": 10.0, "tilt_deg": 90.0,
+    "hand_day_end": False,
 }  # fmt: skip
+
+#: frost ends when the outdoor temperature is this many degrees above ``t_frost``
+FROST_HYST = 2.0
 
 #: sensor values of the room when a key is missing in ``env`` (not wired); wind_ok 0 = the wind
 #: data failed (e.g. the VALID output of the gust forecast); dark 0 = nobody can look in (e.g.
@@ -39,7 +50,7 @@ DEFAULTS: dict[str, Any] = {
 #: slats of a tilted blind (privacy), others ignore it
 ENV: dict[str, Any] = {
     "t_max": 30, "sun": 1000, "t_room": 0, "presence": False, "home": 1, "gust": 0,
-    "heating": 0, "wind_ok": 1, "dark": 1, "tilt_shut": 0,
+    "heating": 0, "wind_ok": 1, "dark": 1, "tilt_shut": 0, "rain": 0, "wet": 0,
 }  # fmt: skip
 
 
@@ -170,6 +181,12 @@ def blind_step(
     s.setdefault("settle_until", 0.0)  # moves by a wall-switch gesture are not manual until then
     s.setdefault("wd_up", None)  # ... and when the blind goes up (None = no delay running)
     s["ask_auto"] = False  # a pulse: the shading would start while the hold is on
+    s.setdefault("frost", False)  # below t_frost (with hysteresis)
+    s.setdefault("rain_until", 0.0)  # rain held until then (t_rain_min after the last rain)
+    s.setdefault("wet_until", 0.0)  # rain / wet seen within t_ice_min (icing)
+    s.setdefault("ice_prev", False)
+    if c.get("hand_day_end") and s["hand"] and now < s["hand_until"]:
+        c["central_hold"] = True  # simple mode: a manual position lasts until the end of the day
     if heating is not None and heating > 0:
         s["heating_until"] = (
             now + c["t_heating_min"] * 60
@@ -227,6 +244,17 @@ def blind_step(
 
     faz = geo("facade_az", c["facade_az"])
     has_geo = bool(bal) and win_top > win_bottom
+    # Inclination of the glass (90 = a vertical wall, 0 = horizontal): a roof window. The sun
+    # hits the glass when it is in front of the glass normal, which points to facade_az and
+    # 90 - tilt_deg above the horizon: cos(angle) = sin(t) cos(e) cos(g) + cos(t) sin(e)
+    tilt_deg = geo("tilt_deg", c["tilt_deg"])
+    sloped = abs(tilt_deg - 90.0) > 1e-9
+
+    def incidence() -> float:
+        tr, gr = math.radians(tilt_deg), math.radians(az - faz)
+        er = math.radians(elev)
+        return math.sin(tr) * math.cos(er) * math.cos(gr) + math.cos(tr) * math.sin(er)
+
     # Sun on the facade: az_from..az_to, empty = facade_az -+ 90 (wraps around north)
     az_from = c["az_from"] if num(c["az_from"]) else faz - 90
     az_to = c["az_to"] if num(c["az_to"]) else faz + 90
@@ -234,6 +262,8 @@ def blind_step(
     if span < 0:  # e.g. 300 .. 60 through north
         span += 360
     on_facade = span >= 360 or (az - az_from) % 360 <= span
+    if sloped and not (num(c["az_from"]) or num(c["az_to"])):
+        on_facade = elev > 0 and incidence() > math.cos(math.radians(89.5))  # the glass sees it
 
     def sunlit() -> float:
         # Share of the glass in direct sun (0..1). Reference point: the left corner of the balcony
@@ -247,6 +277,8 @@ def blind_step(
         # the glass below wall height - that. Per strip (16 across the glass) the lit part lies
         # between both shadows; without a balcony or a window height: 1 while the sun is on it
         g = (az - faz + 180) % 360 - 180
+        if sloped:  # a sloped window: no balcony geometry, only the angle to the glass
+            return 1.0 if elev > 0 and incidence() > math.cos(math.radians(89.5)) else 0.0
         if elev <= 0 or abs(g) >= 89.5:
             return 0.0  # no direct sun on the facade
         if not has_geo:
@@ -591,10 +623,45 @@ def blind_step(
                         nxt = min(nxt, g0 + k + off)
         wake(nxt - now)
 
+    # Frost: the outdoor temperature (env t_out) below t_frost (ends t_frost + FROST_HYST); a
+    # central block (FROST) counts as frost too. No t_frost / no t_out wired = no local frost;
+    # an invalid t_out keeps the state. Frost keeps every target at pos_frost or above
+    frost_set = num(c["t_frost"])
+    if not frost_set or "t_out" not in e:
+        s["frost"] = False
+    elif (t_out := sensor("t_out")) is not None:
+        if t_out < c["t_frost"]:
+            s["frost"] = True
+        elif t_out >= c["t_frost"] + FROST_HYST:
+            s["frost"] = False
+    frost_on = s["frost"] or bool(c.get("central_frost"))
+    if s["frost"] and s["hand"] and (pos_now is None or pos_now < c["pos_frost"]):
+        # frost wins over a manual position below pos_frost: it ends, the blind is raised
+        s["hand"], s["hand_until"] = False, 0.0
+        log("Release", "frost")
+    # Rain (env rain, 0 / 1): with rain_retract the blind (an awning) retracts to pos_rain while
+    # it rains and t_rain_min after; a central block (RAIN) counts as rain. Rain or wet (env wet,
+    # e.g. a humidity flag) within t_ice_min counts as wet for the icing hold (ice_hold)
+    rain_in, wet_in = sensor("rain"), sensor("wet")
+    raining = rain_in is not None and rain_in >= 0.5
+    if raining or (wet_in is not None and wet_in >= 0.5):
+        s["wet_until"] = now + c["t_ice_min"] * 60
+    if raining and c["rain_retract"]:
+        s["rain_until"] = now + c["t_rain_min"] * 60
+    rain_on = bool(c["rain_retract"]) and (
+        raining or now < s["rain_until"] or bool(c.get("central_rain"))
+    )
+    # icing: frost after rain / wet: no automatic move (no output) until it dried or t_ice_min
+    # passed; wind, rain, door and the frost position still drive (see below)
+    ice_on = frost_on and bool(c["ice_hold"]) and now < s["wet_until"]
+
     # Door (motion or contact): up and no lowering while active and t_door_min after it
     if door:
         s["door_until"] = now + c["t_door_min"] * 60
-    up = (s["wind"] and not pending and not s["hand"]) or now < s["door_until"]
+    door_on = now < s["door_until"]
+    wind_up = s["wind"] and not pending and not s["hand"]
+    rain_up = rain_on and not s["hand"]
+    up = wind_up or rain_up or door_on
 
     # Close (input close, e.g. an arrival in the dark): a rising edge drives the blind down with
     # the slats closed (pos 0, tilt 0), not a manual position; ignored while nobody is home.
@@ -630,7 +697,13 @@ def blind_step(
     evening = (s["tilted"] and not s["shade"]) or (s["privacy"] and s.get("privacy_eve"))
     cin_wins = cinema and not (s["privacy_hand"] or s["closed"] or evening)
     if up:
-        target = 100.0
+        # the door wins (fully up); else the protection position: wind_pos / pos_rain (the
+        # higher one when both), 100 as before
+        target = (
+            100.0
+            if door_on
+            else max(([c["wind_pos"]] if wind_up else []) + ([c["pos_rain"]] if rain_up else []))
+        )
     elif s["closed"] or s["privacy_hand"]:
         target = 0.0
     elif cin_wins:
@@ -643,13 +716,22 @@ def blind_step(
         target = None  # released at night: stays where it is
     else:
         target = 100.0
+    frost_lift = False
+    if frost_on and target is not None and target < c["pos_frost"]:
+        target, frost_lift = c["pos_frost"], True  # frost: never lower than pos_frost
+    ice_on = ice_on and not (up or frost_lift)  # protection moves are not held back
     if (old is not None or was_hold) and target is not None and target != old:
         if up or not s["hand"]:
             s["cmd"] = fresh(target)
         s["t_cmd"] = now
         s["cycles"] += target != 100.0
     s["target"] = target
-    if s["hand_prev"] and not s["hand"] and (s["wind"] and up or cin_wins) and s["t_cmd"] != now:
+    if (
+        s["hand_prev"]
+        and not s["hand"]
+        and (s["wind"] and up or rain_up or frost_lift or cin_wins)
+        and (s["t_cmd"] != now)
+    ):
         resend(target)  # a manual position ended: wind / profile hold applies at once
     # Night (sun below elev_night): when a manual position, close or privacy ends (release, auto,
     # the next switch point, the room empty for t_release_min) the blind is not driven up; it
@@ -681,6 +763,20 @@ def blind_step(
         s["pre_up_pos"] = pos_now  # where it was before wind / door
     s["up_prev"] = up
 
+    # Icing: nothing moves (a position that is not reached is no manual move); when it ends the
+    # blind drives to its target
+    if ice_on:
+        s["settle_until"] = max(s["settle_until"], now + GESTURE_SETTLE_S)
+    if (
+        s["ice_prev"]
+        and not ice_on
+        and s["target"] is not None
+        and not s["hand"]
+        and not s["night_hold"]
+    ):
+        resend(s["target"])
+    s["ice_prev"] = ice_on
+
     # Manual: 2 min after the last command the position differs by more than 5 %
     # (during the wind guard: up again, wind wins; during the door: a manual position, it stays
     # there after the door)
@@ -705,7 +801,9 @@ def blind_step(
         if not s["hand"]:
             log("Manual", pos_now)
             s["hand_night"] = night
-            s["hand_until"] = now + c["t_release_min"] * 60  # counts like presence
+            s["hand_until"] = (
+                end_of_day(now) if c["hand_day_end"] else now + c["t_release_min"] * 60
+            )  # counts like presence (simple mode: until the end of the day)
             if s["wind"]:  # a manual position ranks above the wind guard
                 s["push"] = {"title": title, "message": tx["wind_hand"]}
         s["hand"], s["closed"], s["tilted"] = (
@@ -780,7 +878,9 @@ def blind_step(
 
     # why: the reason for what the blind does now (first match)
     wait = (c["t_on_min"] if cond else c["t_off_min"]) - (now - s["cand_since"]) / 60
-    if s["wind"] and s["hand"]:
+    if ice_on:
+        why = say("ice")
+    elif s["wind"] and s["hand"]:
         why = say("wind_hand")
     elif s["wind"] and nodata:
         why = say("nodata", min=(now - s["fail_since"]) / 60)
@@ -790,10 +890,14 @@ def blind_step(
         )
     elif s["wind"]:
         why = say("windy", gust=gust if gust is not None else wind_max, limit=wind_max)
+    elif rain_up and not door_on:
+        why = say("rain")
     elif up:
         why = say("door")
     elif s["hand"]:
         why = say("hand")
+    elif frost_lift:
+        why = say("frost", pos=c["pos_frost"])
     elif s["privacy_hand"]:
         why = say("privacy_hand")
     elif s["closed"]:
@@ -841,8 +945,12 @@ def blind_step(
     if hold is not None:
         s["hold_prev"] = bool(hold)
     return {
-        "pos": pos,
-        "tilt": tilt,
+        "pos": None if ice_on else pos,
+        "tilt": None if ice_on else tilt,
+        "frost": frost_on,
+        "rain": rain_on,
+        "ice": ice_on,
+        "protect": bool(s["wind"] or rain_on or frost_on),
         "push": s["push"],
         "shade": s["shade"] and not (s["privacy_hand"] or cinema),
         "shade_state": s["shade"],

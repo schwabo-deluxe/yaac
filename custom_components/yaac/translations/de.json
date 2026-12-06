@@ -323,6 +323,12 @@
       "central_wind": {
         "name": "{name} Windschutz"
       },
+      "central_frost": {
+        "name": "{name} Frostschutz"
+      },
+      "central_rain": {
+        "name": "{name} Regenschutz"
+      },
       "central_shade_off": {
         "name": "{name} Sonnenschutz aus"
       }

@@ -43,7 +43,7 @@ def central_plan(
         {"id": "z", "type": "CENTRAL_SHADE", "params": {"targets": tl, **params}}
     ]
     wires = []
-    for port in ("UP", "DOWN", "AUTO", "SHADE_NOW", "SHADE_OFF", "LOCK", "WIND"):
+    for port in ("UP", "DOWN", "AUTO", "SHADE_NOW", "SHADE_OFF", "LOCK", "WIND", "FROST", "RAIN"):
         bid = "i_" + port.lower()
         ent = IN + prefix + port.lower()
         blocks.append({"id": bid, "type": "IN_BOOL", "params": {"entity_id": ent}})
@@ -328,3 +328,42 @@ def test_wind_is_held_for_protect_hold_min() -> None:
     assert block.bus_states()["wind"] is True
     rig.clock.advance(400)
     assert block.bus_states()["wind"] is False
+
+
+def test_rain_is_held_for_protect_hold_min_and_frost_is_not() -> None:
+    p = plan(
+        [("r", "IN_BOOL"), ("f", "IN_BOOL"), ("z", "CENTRAL_SHADE", {"protect_hold_min": 10.0})],
+        ["r.OUT>z.RAIN", "f.OUT>z.FROST"],
+    )
+    rig = Rig(p)
+    block: Any = rig.rt.blocks["z"]
+    rig.set(r=True, f=True)
+    assert block.bus_states()["rain"] is True and block.bus_states()["frost"] is True
+    rig.set(r=False, f=False)
+    assert block.bus_states()["frost"] is False  # a state, no hold
+    rig.clock.advance(300)
+    assert block.bus_states()["rain"] is True
+    rig.clock.advance(400)
+    assert block.bus_states()["rain"] is False
+
+
+def test_central_frost_and_rain_reach_the_blinds_and_survive_a_stop() -> None:
+    mgr, io, clock = start([target_plan(), central_plan(protect_hold_min=0)])
+    shaded(mgr, clock)
+    io.set(IN + "frost", True)
+    clock.advance(1)
+    st = status(mgr)
+    assert st["frost"] is True and st["pos_blind"] in (100.0, 99.6)
+    io.set(IN + "frost", False)
+    clock.advance(1)
+    assert status(mgr)["frost"] is False
+    io.set(IN + "rain", True)  # this blind does not retract for rain: nothing happens
+    clock.advance(1)
+    assert status(mgr)["rain"] is False and status(mgr)["pos_blind"] in (0.0, 0.4)
+    io.set(IN + "frost", True)
+    clock.advance(1)
+    mgr.set_enabled("c", False)  # a stopped central holds the protection for a while
+    clock.advance(1)
+    assert status(mgr)["central"] is True
+    clock.advance(PROTECT_HOLD_S + 30)
+    assert status(mgr)["frost"] is False and not status(mgr).get("central")

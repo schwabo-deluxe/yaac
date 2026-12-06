@@ -24,6 +24,9 @@ WINDOW_KEYS = ("win_x", "win_w", "win_bottom", "win_top")
 MAX_WINDOWS = 20
 #: strips across the glass (same as the blind template)
 STRIPS = 16
+#: the sun counts as on the glass above this cosine of the angle of incidence (vertical glass:
+#: the azimuth difference is below 89.5 degrees)
+_COS_EDGE = math.cos(math.radians(89.5))
 
 
 def _num(v: Any) -> bool:
@@ -58,8 +61,9 @@ def window_problems(windows: Any) -> list[str]:
 @register("FACADE", "io", "FAC")
 class Facade(Block):
     """Facade and balcony geometry as DATA for the blind template: optional facade azimuth and
-    the windows (FACADE), plus the ceiling and side walls of a balcony (OUT, shown as
-    BALCONY); the editor draws it and previews the sunlit glass."""
+    the windows (FACADE), the inclination of the glass (``tilt_deg``, 90 = a vertical wall, less =
+    a roof window) plus the ceiling and side walls of a balcony (OUT, shown as BALCONY); the
+    editor draws it and previews the sunlit glass."""
 
     pure = True
 
@@ -70,11 +74,13 @@ class Facade(Block):
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("OUT", "FACADE")}
     params: ClassVar[dict[str, Any]] = {
         "facade_az": None,
+        "tilt_deg": None,
         **dict.fromkeys(GEOMETRY, 0.0),
         "windows": [],
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "facade_az": {"unit": "°", "min": 0, "max": 360},
+        "tilt_deg": {"unit": "°", "min": 0, "max": 90},
         **{k: {"unit": "m", "min": 0, "max": 100} for k in GEOMETRY},
         "windows": {"kind": "json"},
     }
@@ -89,6 +95,9 @@ class Facade(Block):
         az = params.get("facade_az")
         if az is not None and (not _num(az) or not 0 <= az <= 360):
             out.append("facade_az: empty or 0 to 360 (°)")
+        tilt = params.get("tilt_deg")
+        if tilt is not None and (not _num(tilt) or not 0 <= tilt <= 90):
+            out.append("tilt_deg: empty or 0 to 90 (°)")
         return out + window_problems(params.get("windows", []))
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -96,6 +105,9 @@ class Facade(Block):
         az = self.p.get("facade_az")
         if _num(az):
             face["facade_az"] = float(cast(float, az))
+        tilt = self.p.get("tilt_deg")
+        if _num(tilt):
+            face["tilt_deg"] = float(cast(float, tilt))
         windows = self.p.get("windows")
         face["windows"] = [
             {
@@ -110,6 +122,14 @@ class Facade(Block):
             "OUT": coerce(PortType.DATA, {**value, **face}),
             "FACADE": coerce(PortType.DATA, face),
         }
+
+
+def incidence(elev: float, az: float, facade_az: float, tilt_deg: float) -> float:
+    """Cosine of the angle between the sun and the normal of the glass (> 0 = the sun is in front
+    of it): the glass faces ``facade_az`` and is inclined by ``tilt_deg`` from the horizontal (90 =
+    a vertical wall: cos(elev) cos(az - facade_az))."""
+    t, g, e = math.radians(tilt_deg), math.radians(az - facade_az), math.radians(elev)
+    return math.sin(t) * math.cos(e) * math.cos(g) + math.cos(t) * math.sin(e)
 
 
 def sunlit(
@@ -127,6 +147,9 @@ def sunlit(
     win_x, win_w = float(win.get("win_x", 0)), float(win.get("win_w", 0))
     win_bottom, win_top = float(win.get("win_bottom", 0)), float(win.get("win_top", 0))
     g = (az - faz + 180) % 360 - 180
+    tilt = float(geo["tilt_deg"]) if _num(geo.get("tilt_deg")) else 90.0
+    if abs(tilt - 90.0) > 1e-9:  # a sloped window: only the angle to the glass counts
+        return 1.0 if elev > 0 and incidence(elev, az, faz, tilt) > _COS_EDGE else 0.0
     if elev <= 0 or abs(g) >= 89.5:
         return 0.0
     if not geo or win_top <= win_bottom:

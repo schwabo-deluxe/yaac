@@ -20,10 +20,10 @@ describe("Settings block (CFG), kind blind", () => {
     expect(Object.keys(cfg.params).slice(0, 2)).toEqual(["kind", "preset"]);
     expect(cfg.params.facade_az).toBe(180);
     expect(cfg.params.az_from).toBeNull();
-    expect(cfg.meta.preset.options).toEqual(["", "two_way_80", "one_way_80"]);
+    expect(cfg.meta.preset.options).toEqual(["", "two_way_80", "one_way_80", "simple", "south_window", "roof_window", "patio_door", "awning"]);
     expect(cfg.meta.facade_az).toMatchObject({ group: "sun", unit: "°", min: 0, max: 360 });
     expect(cfg.port_desc.facade_az).toBeTruthy();
-    expect(cfg.port_desc.preset).toBe("Blind type (preset)");
+    expect(cfg.port_desc.preset).toBe("Blind or window type (preset)");
     // the entry for the canvas and the dialog comes from entryOf
     expect(entryOf(cat, { type: CFG, params: { kind: "load" } })!.params.min_on_s).toBe(300);
     expect(entryOf(cat, { type: CFG, params: {} })!.cfgKind).toBe("blind");
@@ -33,7 +33,7 @@ describe("Settings block (CFG), kind blind", () => {
 
   it("puts every setting except kind and preset into exactly one group", () => {
     const groups = cfgGroups(cfg);
-    expect(groups.map((g) => g.group)).toEqual(["sun", "slats", "heat", "wind", "presence"]);
+    expect(groups.map((g) => g.group)).toEqual(["sun", "slats", "heat", "wind", "protect", "presence"]);
     expect(groups[0].title).toBe("Sun: when to shade");
     const keys = groups.flatMap((g) => g.keys);
     expect(new Set(keys).size).toBe(keys.length);
@@ -79,7 +79,7 @@ describe("Settings block (CFG), other kinds", () => {
     const blindDe = cfgEntry(de, { kind: "blind" });
     expect(presetTitle(blindDe, "")).toBe("Keine (Standardwerte)");
     expect(cfgGroups(blindDe)[0].title).toBe("Sonne: wann beschatten");
-    expect(blindDe.port_desc.preset).toBe("Jalousie-Typ (Vorlage)");
+    expect(blindDe.port_desc.preset).toBe("Jalousie- oder Fenstertyp (Vorlage)");
     expect(cfgEntry(de, { kind: "load" }).port_desc.min_on_s).toMatch(/Mindest/);
     // the English original stays available
     expect(de.schemas!.load.i18n!.en.title).toBe("Load");

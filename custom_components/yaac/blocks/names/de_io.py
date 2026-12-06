@@ -102,6 +102,7 @@ NAMES: dict[str, dict[str, str]] = {
         "OUT": "Ausgang",
         "FACADE": "Fassade",
         "facade_az": "Fassadenazimut",
+        "tilt_deg": "Scheibenneigung",
         "ovh_depth": "Deckentiefe",
         "ovh_height": "Deckenhöhe",
         "wall_l_depth": "Tiefe linke Wand",

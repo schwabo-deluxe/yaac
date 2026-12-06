@@ -15,15 +15,15 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Commands and states",
-                "text": "- **Commands** are edges: `UP`, `DOWN`, `AUTO`, `SHADE_NOW`, and a new value at `POS` (0 = closed, 100 = open). Every linked block that is running executes the command once. A target that is off (plan or sheet off) misses it, the command is never made up for later (a blind must not move hours afterwards). An edge that is already there when the plan starts is no command. With several central blocks on one target, the last command wins.\n- **States** are levels: `LOCK`, `WIND`, `SHADE_OFF`. The bus keeps them: a target that starts later (after a restart, a save or a switched-on sheet) gets them at once. With several central blocks they are OR-ed.\n- `LOCK` ends after `lock_max_h` (default 4 h) even if the input stays on; the time counts only while the plan runs. `WIND` stays on `protect_hold_min` (default 10 min) after the input ended.",
+                "text": "- **Commands** are edges: `UP`, `DOWN`, `AUTO`, `SHADE_NOW`, and a new value at `POS` (0 = closed, 100 = open). Every linked block that is running executes the command once. A target that is off (plan or sheet off) misses it, the command is never made up for later (a blind must not move hours afterwards). An edge that is already there when the plan starts is no command. With several central blocks on one target, the last command wins.\n- **States** are levels: `LOCK`, `WIND`, `FROST`, `RAIN`, `SHADE_OFF`. The bus keeps them: a target that starts later (after a restart, a save or a switched-on sheet) gets them at once. With several central blocks they are OR-ed.\n- `LOCK` ends after `lock_max_h` (default 4 h) even if the input stays on; the time counts only while the plan runs. `WIND` and `RAIN` stay on `protect_hold_min` (default 10 min) after the input ended. `FROST` holds the linked blinds at their frost position or higher (`pos_frost`); `RAIN` only drives the blinds that retract for rain (`rain_retract`, e.g. awnings).",
             },
             {
                 "title": "What the targets do",
-                "text": "Priority, highest first: lock, protection (wind), command, manual position, sun protection off, automation. See [[BLINDS]], section Central control. The position of a command is kept like a manual position and ends by the same rules, or at the end of the day with `central_hand_until` = `day_end`.",
+                "text": "Priority, highest first: lock, protection (wind, frost, rain), command, manual position, sun protection off, automation. See [[BLINDS]], section Central control. The position of a command is kept like a manual position and ends by the same rules, or at the end of the day with `central_hand_until` = `day_end`.",
             },
             {
                 "title": "When the central plan does not run",
-                "text": "If the plan of the central block stops, is disabled or fails, its states end at once (the blinds follow their own automation), the wind protection is held for 5 more minutes, and a repair issue shows when an enabled plan does not run. A save of the plan is no stop: nothing changes for the targets.",
+                "text": "If the plan of the central block stops, is disabled or fails, its states end at once (the blinds follow their own automation), the wind, frost and rain protection is held for 5 more minutes, and a repair issue shows when an enabled plan does not run. A save of the plan is no stop: nothing changes for the targets.",
             },
             {
                 "title": "Feedback",
@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Home Assistant entities",
-                "text": "With `expose` (default on) the block offers its functions as entities: switches for lock, wind protection and sun protection off, buttons for all up, all down, back to automatic and shade now, and a number for the position. They work like the inputs (switches are OR-ed with the inputs, the lock too counts towards `lock_max_h`) and the switch states survive a restart.",
+                "text": "With `expose` (default on) the block offers its functions as entities: switches for lock, wind, frost and rain protection and sun protection off, buttons for all up, all down, back to automatic and shade now, and a number for the position. They work like the inputs (switches are OR-ed with the inputs, the lock too counts towards `lock_max_h`) and the switch states survive a restart.",
             },
         ],
         "example": [

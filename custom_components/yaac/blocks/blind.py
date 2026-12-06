@@ -147,7 +147,9 @@ class Blinds(Block):
     #: central blocks (CENTRAL_SHADE) can address this block; the bus delivers to ``_central``
     central = CentralCaps(
         "shading",
-        frozenset({"move", "position", "auto", "shade_now", "shade_off", "lock", "wind"}),
+        frozenset(
+            {"move", "position", "auto", "shade_now", "shade_off", "lock", "wind", "frost", "rain"}
+        ),
     )
     hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
 
@@ -196,15 +198,15 @@ class Blinds(Block):
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         "blinds": {"kind": "json"},
-        "profiles": {"kind": "json"},
+        "profiles": {"kind": "json", "advanced": True},
         "lang": {"options": list(LANGS), "desc": "language of the push and reason texts"},
         "title": {"desc": "title of the push messages, empty = the default"},
         "room": {"desc": "room name for the selection dialog of central blocks, empty = the title"},
-        "texts": {"kind": "json"},
-        "elev_dark": {"unit": "°", "min": -18, "max": 10},
-        "t_dark_min": {"unit": "min", "min": 0, "max": 1440},
-        "privacy_wind_delay_min": {"unit": "min", "min": 0, "max": 120},
-        "privacy_wind_now": {"unit": "km/h", "min": 0, "max": 300},
+        "texts": {"kind": "json", "advanced": True},
+        "elev_dark": {"unit": "°", "min": -18, "max": 10, "advanced": True},
+        "t_dark_min": {"unit": "min", "min": 0, "max": 1440, "advanced": True},
+        "privacy_wind_delay_min": {"unit": "min", "min": 0, "max": 120, "advanced": True},
+        "privacy_wind_now": {"unit": "km/h", "min": 0, "max": 300, "advanced": True},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -509,6 +511,9 @@ class Blinds(Block):
             shade=shade,
             privacy=privacy,
             wind=wind,
+            frost=any(o["frost"] for o in outs),
+            rain=any(o["rain"] for o in outs),
+            ice=any(o["ice"] for o in outs),
             hand=hand,
             tilted=tilted,
             privacy_hand=privacy_hand,
@@ -527,6 +532,8 @@ class Blinds(Block):
             status["central"] = (
                 cen["lock"]
                 or cen["wind"]
+                or cen.get("frost", False)
+                or cen.get("rain", False)
                 or cen["shade_off"]
                 or any(c.get("hand_c") for c in self.cstates.values())
             )

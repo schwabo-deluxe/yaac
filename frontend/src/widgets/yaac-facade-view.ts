@@ -16,6 +16,7 @@ import {
   localMs,
   relAzimuth,
   sunlitStrips,
+  sunOnGlass,
   sunPosition,
   timeText,
   topViewDir,
@@ -123,7 +124,7 @@ export class YaacFacadeView extends LitElement {
     const lon = this.lon ?? FALLBACK.lon;
     const { elev, az } = sunPosition(localMs(this.date, this.minutes), lat, lon);
     const g = relAzimuth(az, facadeAz(this.geo));
-    return { elev, az, g, on: elev > 0 && Math.abs(g) < 89.5 };
+    return { elev, az, g, on: sunOnGlass(this.geo, elev, az) };
   }
 
   render() {

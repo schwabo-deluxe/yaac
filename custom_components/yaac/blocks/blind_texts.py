@@ -4,8 +4,8 @@ Must not import homeassistant.
 ``{name}`` placeholders are filled by the block: ``{gust}`` km/h, ``{limit}``, ``{min}``,
 ``{tilt}`` %, ``{elev}``, ``{elev_min}``, ``{az}``, ``{az_from}``, ``{az_to}``, ``{sun}``,
 ``{sun_min}``, ``{t_max}``, ``{t_max_min}``, ``{t_room}``, ``{t_room_min}``, ``{lit}``,
-``{sunlit_min}``, ``{profile}`` (name of the active profile), ``{why}``. The ``texts``
-param of the block overrides single keys."""
+``{sunlit_min}``, ``{pos}`` (frost position), ``{profile}`` (name of the active profile),
+``{why}``. The ``texts`` param of the block overrides single keys."""
 
 from __future__ import annotations
 
@@ -54,6 +54,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_central_wind": "Central wind protection: up",
         "why_central_hand": "Central command: position kept like a manual position",
         "why_central_shade_off": "Central: sun protection off",
+        "why_central_rain": "Central rain protection: retracted",
+        "why_central_frost": "Central frost protection: not lower than the frost position",
+        "why_ice": "Icing: frost after rain, no automatic move until it has dried",
+        "why_rain": "Rain: retracted",
+        "why_frost": "Frost protection: not lower than {pos} %",
         "why_night": (
             "Released at night: stays where it is, no automatic up move (until auto by day, "
             "the next switch point by day or everybody has left)"
@@ -122,6 +127,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_central_wind": "Zentraler Windschutz: hoch",
         "why_central_hand": "Zentralbefehl: Position bleibt wie eine Handposition",
         "why_central_shade_off": "Zentrale: Sonnenschutz aus",
+        "why_central_rain": "Zentraler Regenschutz: eingefahren",
+        "why_central_frost": "Zentraler Frostschutz: nicht tiefer als die Frostposition",
+        "why_ice": "Vereisung: Frost nach Regen, keine automatische Fahrt, bis es getrocknet ist",
+        "why_rain": "Regen: eingefahren",
+        "why_frost": "Frostschutz: nicht tiefer als {pos} %",
         "why_night": (
             "Nachts freigegeben: bleibt stehen, fährt nicht automatisch hoch (bis zur "
             "Morgenfrage, auto bei Tag, dem nächsten Schaltpunkt bei Tag oder alle weg sind)"

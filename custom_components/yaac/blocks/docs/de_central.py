@@ -15,15 +15,15 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Befehle und Zustände",
-                "text": "- **Befehle** sind Flanken: `UP`, `DOWN`, `AUTO`, `SHADE_NOW` und ein neuer Wert an `POS` (0 = geschlossen, 100 = offen). Jeder laufende verknüpfte Baustein führt den Befehl einmal aus. Ein Ziel, das aus ist (Plan oder Blatt aus), verpasst ihn, der Befehl wird nie nachgeholt (eine Jalousie soll nicht Stunden später fahren). Eine Flanke, die beim Start des Plans schon da ist, ist kein Befehl. Bei mehreren Zentralbausteinen an einem Ziel gewinnt der letzte Befehl.\n- **Zustände** sind Pegel: `LOCK`, `WIND`, `SHADE_OFF`. Der Bus hält sie: ein Ziel, das später startet (nach einem Neustart, einem Speichern oder einem eingeschalteten Blatt), bekommt sie sofort. Bei mehreren Zentralbausteinen werden sie ODER-verknüpft.\n- `LOCK` endet nach `lock_max_h` (Standard 4 h), auch wenn der Eingang an bleibt; die Zeit zählt nur, solange der Plan läuft. `WIND` bleibt `protect_hold_min` (Standard 10 min) nach dem Ende des Eingangs an.",
+                "text": "- **Befehle** sind Flanken: `UP`, `DOWN`, `AUTO`, `SHADE_NOW` und ein neuer Wert an `POS` (0 = geschlossen, 100 = offen). Jeder laufende verknüpfte Baustein führt den Befehl einmal aus. Ein Ziel, das aus ist (Plan oder Blatt aus), verpasst ihn, der Befehl wird nie nachgeholt (eine Jalousie soll nicht Stunden später fahren). Eine Flanke, die beim Start des Plans schon da ist, ist kein Befehl. Bei mehreren Zentralbausteinen an einem Ziel gewinnt der letzte Befehl.\n- **Zustände** sind Pegel: `LOCK`, `WIND`, `FROST`, `RAIN`, `SHADE_OFF`. Der Bus hält sie: ein Ziel, das später startet (nach einem Neustart, einem Speichern oder einem eingeschalteten Blatt), bekommt sie sofort. Bei mehreren Zentralbausteinen werden sie ODER-verknüpft.\n- `LOCK` endet nach `lock_max_h` (Standard 4 h), auch wenn der Eingang an bleibt; die Zeit zählt nur, solange der Plan läuft. `WIND` und `RAIN` bleiben `protect_hold_min` (Standard 10 min) nach dem Ende des Eingangs an. `FROST` hält die verknüpften Jalousien auf ihrer Frostposition (`pos_frost`) oder höher; `RAIN` fährt nur die Jalousien, die bei Regen einfahren (`rain_retract`, z. B. Markisen).",
             },
             {
                 "title": "Was die Ziele tun",
-                "text": "Priorität, höchste zuerst: Sperre, Schutz (Wind), Befehl, Handposition, Sonnenschutz aus, Automatik. Siehe [[BLINDS]], Abschnitt Zentralsteuerung. Die Position eines Befehls bleibt wie eine Handposition und endet nach denselben Regeln, oder am Tagesende mit `central_hand_until` = `day_end`.",
+                "text": "Priorität, höchste zuerst: Sperre, Schutz (Wind, Frost, Regen), Befehl, Handposition, Sonnenschutz aus, Automatik. Siehe [[BLINDS]], Abschnitt Zentralsteuerung. Die Position eines Befehls bleibt wie eine Handposition und endet nach denselben Regeln, oder am Tagesende mit `central_hand_until` = `day_end`.",
             },
             {
                 "title": "Wenn der Zentralplan nicht läuft",
-                "text": "Stoppt der Plan des Zentralbausteins, wird er deaktiviert oder fällt er aus, enden seine Zustände sofort (die Jalousien folgen ihrer eigenen Automatik), der Windschutz wird 5 Minuten länger gehalten, und ein Reparaturhinweis zeigt, wenn ein aktivierter Plan nicht läuft. Ein Speichern des Plans ist kein Stopp: für die Ziele ändert sich nichts.",
+                "text": "Stoppt der Plan des Zentralbausteins, wird er deaktiviert oder fällt er aus, enden seine Zustände sofort (die Jalousien folgen ihrer eigenen Automatik), der Wind-, Frost- und Regenschutz wird 5 Minuten länger gehalten, und ein Reparaturhinweis zeigt, wenn ein aktivierter Plan nicht läuft. Ein Speichern des Plans ist kein Stopp: für die Ziele ändert sich nichts.",
             },
             {
                 "title": "Rückmeldung",
@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Home-Assistant-Entitäten",
-                "text": "Mit `expose` (Standard an) bietet der Baustein seine Funktionen als Entitäten an: Schalter für Sperre, Windschutz und Sonnenschutz aus, Knöpfe für alle hoch, alle runter, zurück zur Automatik und jetzt beschatten und eine Zahl für die Position. Sie wirken wie die Eingänge (Schalter werden mit den Eingängen ODER-verknüpft, auch die Sperre zählt für `lock_max_h`), und die Schalterzustände überleben einen Neustart.",
+                "text": "Mit `expose` (Standard an) bietet der Baustein seine Funktionen als Entitäten an: Schalter für Sperre, Wind-, Frost- und Regenschutz und Sonnenschutz aus, Knöpfe für alle hoch, alle runter, zurück zur Automatik und jetzt beschatten und eine Zahl für die Position. Sie wirken wie die Eingänge (Schalter werden mit den Eingängen ODER-verknüpft, auch die Sperre zählt für `lock_max_h`), und die Schalterzustände überleben einen Neustart.",
             },
         ],
         "example": [
