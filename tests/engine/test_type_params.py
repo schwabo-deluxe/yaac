@@ -27,8 +27,8 @@ def learn_type(**extra: Any) -> dict[str, Any]:
             {
                 "id": "sl",
                 "type": "SETPOINT_LEARN",
-                "params": {"step": 1.0, "n_days": 3},
-                "tparams": {"step": "Step", "max_ofs": "", "n_days": "Days"},
+                "params": {"step": 1.0, "n_corr": 3},
+                "tparams": {"step": "Step", "max_ofs": "", "n_corr": "Days"},
             },
             {"id": "ofs", "type": "AREA_OUT_REAL", "params": {"name": "ofs"}},
         ],
@@ -59,12 +59,12 @@ def learn_plan(params: dict[str, Any] | None = None) -> Plan:
 def test_defaults_and_overrides() -> None:
     iface, errors = interface(TypeDef.from_dict(learn_type()))
     assert errors == []
-    assert list(iface.params) == ["@sl.step", "@sl.max_ofs", "@sl.n_days"]
+    assert list(iface.params) == ["@sl.step", "@sl.max_ofs", "@sl.n_corr"]
     assert iface.params["@sl.max_ofs"].label == "max_ofs"  # empty label = param name
     plan = learn_plan({"@sl.step": 0.25, "@sl.max_ofs": 3})
     flat = {b.id: b for b in expand(plan, types(learn_type())).flat.blocks}
-    assert flat["a/sl"].params == {"step": 1.0, "n_days": 3}  # the type's own values
-    assert flat["b/sl"].params == {"step": 0.25, "n_days": 3, "max_ofs": 3}
+    assert flat["a/sl"].params == {"step": 1.0, "n_corr": 3}  # the type's own values
+    assert flat["b/sl"].params == {"step": 0.25, "n_corr": 3, "max_ofs": 3}
     assert flat["b/sl"].tparams == {}
     assert validate_type(TypeDef.from_dict(learn_type()), {}) == []
     # the stored type is not changed by an instance
@@ -78,11 +78,11 @@ def test_invalid_values_and_unknown_keys() -> None:
     with pytest.raises(ValidationError, match="unknown param '@sl.band'"):
         expand(learn_plan({"@sl.band": 1}), defs)
     # the inner block's own checks report a value of the right kind that does not work
-    flat = expand(learn_plan({"@sl.step": -1, "@sl.n_days": 2.5}), defs).flat
+    flat = expand(learn_plan({"@sl.step": -1, "@sl.n_corr": 2.5}), defs).flat
     with pytest.raises(ValidationError) as err:
         check(flat)
     text = str(err.value)
-    assert "block 'b/sl'" in text and "step must be > 0" in text and "n_days" in text
+    assert "block 'b/sl'" in text and "step must be > 0" in text and "n_corr" in text
     check(expand(learn_plan({"@sl.step": 0.5}), defs).flat)
 
 
@@ -153,18 +153,18 @@ def test_removing_a_type_param_breaks_only_plans_that_set_it() -> None:
         [learn_type()],
     )
     fewer = learn_type()
-    fewer["blocks"][1]["tparams"] = {"max_ofs": "", "n_days": "Days"}  # step is gone
+    fewer["blocks"][1]["tparams"] = {"max_ofs": "", "n_corr": "Days"}  # step is gone
     impact = mgr.type_impact(fewer)
     assert list(impact["plans"]) == ["p"]
     assert "unknown param '@sl.step'" in impact["plans"]["p"][0]
     relabel = learn_type()
-    relabel["blocks"][1]["tparams"] = {"step": "Increment", "max_ofs": "", "n_days": "Days"}
+    relabel["blocks"][1]["tparams"] = {"step": "Increment", "max_ofs": "", "n_corr": "Days"}
     assert mgr.type_impact(relabel) == {"plans": {}, "types": {}}
 
 
 def lower_type(lower: bool) -> dict[str, Any]:
     d = learn_type()
-    d["blocks"][1]["params"] = {"step": 1.0, "n_days": 3, "lower": lower}
+    d["blocks"][1]["params"] = {"step": 1.0, "n_corr": 3, "lower": lower}
     d["blocks"][1]["tparams"] = {"lower": ""}
     d["blocks"].append({"id": "orq", "type": "OR", "params": {}})
     d["wires"].append({"from": ["sl", "ASK_DOWN"], "to": ["orq", "IN2"]})

@@ -81,26 +81,26 @@ def answer(rt: Runtime, button: str) -> None:
 
 
 def test_restart_with_pending_question_and_closed_ask_asks() -> None:
-    rt, clock = build({"n_days": 5})
+    rt, clock = build({"n_corr": 5})
     for d in range(3):
         hand(rt, clock, d, 0.0)
     state = {b: rt.blocks[b].get_state() for b in ("sl", "ask")}
     assert state["sl"]["pending"] == 0 and rt.blocks["ask"].asked == 0
     rt.stop()
-    # n_days lowered in the dialog, plan saved: the question is true in the first execution
-    rt2, _ = build({"n_days": 3}, state=state, start=clock.now() + 10)
+    # n_corr lowered in the dialog, plan saved: the question is true in the first execution
+    rt2, _ = build({"n_corr": 3}, state=state, start=clock.now() + 10)
     assert rt2.blocks["sl"].pending == 1
     assert rt2.get_output("ask", "OPEN") is True and rt2.blocks["ask"].asked == 1
     # a retained pending question whose ASK was closed (answer lost, old state) is asked as well
     state2 = {b: rt2.blocks[b].get_state() for b in ("sl", "ask")}
     state2["ask"] = {**state2["ask"], "open": False, "nonce": "", "asked": 1}
     rt2.stop()
-    rt3, _ = build({"n_days": 3}, state=state2, start=clock.now() + 20)
+    rt3, _ = build({"n_corr": 3}, state=state2, start=clock.now() + 20)
     assert rt3.get_output("ask", "OPEN") is True and rt3.blocks["ask"].asked == 2
 
 
 def test_open_ask_at_restart_is_not_asked_twice() -> None:
-    rt, clock = build({"n_days": 3})
+    rt, clock = build({"n_corr": 3})
     for d in range(3):
         hand(rt, clock, d, 0.0)
     ask = rt.blocks["ask"]
@@ -108,7 +108,7 @@ def test_open_ask_at_restart_is_not_asked_twice() -> None:
     nonce = ask.nonce
     state = {b: rt.blocks[b].get_state() for b in ("sl", "ask")}
     rt.stop()
-    rt2, clock2 = build({"n_days": 3}, state=state, start=clock.now() + 10)
+    rt2, clock2 = build({"n_corr": 3}, state=state, start=clock.now() + 10)
     assert rt2.blocks["ask"].asked == 1 and rt2.blocks["ask"].nonce == nonce
     clock2.advance(3600)
     assert rt2.blocks["ask"].asked == 1
@@ -118,7 +118,7 @@ def test_open_ask_at_restart_is_not_asked_twice() -> None:
 
 
 def test_second_ready_group_is_asked_after_the_first_answer() -> None:
-    rt, clock = build({"n_days": 2})
+    rt, clock = build({"n_corr": 2})
     hand(rt, clock, 0, -10.0)
     hand(rt, clock, 1, 15.0)
     hand(rt, clock, 2, -10.0)
@@ -136,7 +136,7 @@ def test_second_ready_group_is_asked_after_the_first_answer() -> None:
 
 
 def test_asks_go_low_for_one_execution_after_an_answer() -> None:
-    lr = L({"n_days": 2, "lower": True}, at=0.0)
+    lr = L({"n_corr": 2, "lower": True}, at=0.0)
     for day, at in enumerate((-10.0, 15.0, -10.0, 15.0)):
         lr.day_at(day, 18)
         lr.set(at=at)
@@ -219,7 +219,7 @@ def test_invalid_act_during_a_change_does_not_spin() -> None:
     lr.set(act=None)  # ... and ACT becomes unreadable before it is confirmed
     lr.clock.advance(2 * H)
     assert count < 20
-    assert lr.out("TODAY") == 0.0 and lr.out("UP_DAYS") == 0.0
-    assert block.get_state()["days"] == {}
+    assert lr.out("COUNT") == 0.0
+    assert block.get_state()["counts"] == {}
     lr.clock.advance(DAY)
     assert count < 30

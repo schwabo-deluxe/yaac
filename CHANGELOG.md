@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `SETPOINT_LEARN`: the 5-of-7-days rule is replaced by a correction counter. Per season and AT segment (bins of `band` K from `at_min`, one segment without AT) every confirmed manual change counts +1 (raised) or -1 (lowered), opposite changes cancel one, nothing expires. At +-`n_corr` (new param, default 5, 1 to 20) in one segment the question comes (`ASK_UP` / `ASK_DOWN`, `QUESTION`); YES, NO and SNZ1 to SNZ3 reset that segment's counter. Removed params `n_days`, `window_days`, `day_min`, `window_en_days` (old plans still load, the values are ignored), removed outputs `UP_DAYS`, `DOWN_DAYS`, `TODAY`; retained day data is dropped, curves, snoozes and the open question are kept. New outputs `COUNT` (signed counter of the current AT segment), `REMAIN` (corrections still needed) and `INFO` (text in `lang`, e.g. "Warmer: 3 more corrections needed (outdoor 0 to 5 °C)"); `expose` for `REMAIN` offers it as a Home Assistant sensor. EN and DE block texts, manual page and catalog updated
+
 ## [0.25.0] - 2026-12-06
 
 ### Added

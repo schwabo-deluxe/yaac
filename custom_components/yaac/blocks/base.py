@@ -133,6 +133,8 @@ class Block:
     #: validation reports a Settings block of another kind wired to them
     cfg_inputs: ClassVar[dict[str, str]] = {}
     params: ClassVar[dict[str, Any]] = {}
+    #: params of older versions that plans may still carry: accepted by the validation, ignored
+    legacy_params: ClassVar[frozenset[str]] = frozenset()
     #: outputs that exist only while a param is set (not 0/empty): ``{port: param}``, e.g. the
     #: VALID output of an input block with ``stale_min``; ``outputs`` lists them all
     optional_outputs: ClassVar[dict[str, str]] = {}
