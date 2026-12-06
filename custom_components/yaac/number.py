@@ -58,6 +58,27 @@ class YaacCentralPosition(_CentralBase, NumberEntity):
         self.call(lambda p, b: self.data.manager.central_press(p, b, "pos", value))
 
 
+class YaacCentralOffset(_CentralBase, NumberEntity):
+    """Offset (K) of a CENTRAL_HEAT block: adds to its input OFS for all linked rooms."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = -3.0
+    _attr_native_max_value = 3.0
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = "K"
+
+    def current(self, mgr: Any) -> Any:
+        i = self.info
+        return mgr.central_state(i["plan_id"], i["block_id"], "ofs")
+
+    def apply(self, value: Any) -> None:
+        self._attr_native_value = value
+        self._attr_available = value is not None
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.call(lambda p, b: self.data.manager.central_press(p, b, "ofs", value))
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: YaacConfigEntry, add: AddEntitiesCallback
 ) -> None:
@@ -65,3 +86,4 @@ async def async_setup_entry(
         hass, entry, add, ("REAL", "INT"), YaacHandNumber, "hand_controls", ".hand_value"
     )
     setup_platform(hass, entry, add, ("POSITION",), YaacCentralPosition, "central_controls", ".pos")
+    setup_platform(hass, entry, add, ("OFFSET",), YaacCentralOffset, "central_controls", ".ofs")

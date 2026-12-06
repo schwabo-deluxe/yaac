@@ -388,6 +388,9 @@
       },
       "central_pos": {
         "name": "{name} position"
+      },
+      "central_ofs": {
+        "name": "{name} heating offset"
       }
     },
     "button": {
@@ -402,6 +405,9 @@
       },
       "central_shade_now": {
         "name": "{name} shade now"
+      },
+      "central_reset": {
+        "name": "{name} end manual pauses"
       }
     },
     "select": {

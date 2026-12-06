@@ -44,6 +44,8 @@ export interface CatalogEntry {
   retain?: boolean;
   /** The block can be the target of a central block (``CENTRAL_*``): its domain and functions. */
   central?: { domain: string; features: string[] };
+  /** The block is a source of the central bus of this domain (CENTRAL_*, HOUSE_MODE): the target selection looks up this domain. */
+  bus_domain?: string;
   /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */
   i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string> }>;
   inputs: Record<string, PortType>;

@@ -23,7 +23,7 @@ import "../widgets/yaac-curve-editor";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
-import type { CentralCandidate } from "../model/central";
+import { centralDomain, type CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
 import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
@@ -634,7 +634,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** CENTRAL_*: the target selection (all compatible blocks of all plans), synced with the `targets` field. */
   private renderCentral() {
     return html`<h3>${t("Targets")}</h3>
-      <yaac-central-targets .value=${String(this.raw.targets ?? "")} domain="shading" .planId=${this.planId} .blockId=${this.block.id} .load=${this.centralLoad}
+      <yaac-central-targets .value=${String(this.raw.targets ?? "")} domain=${centralDomain(this.entry.bus_domain)} .planId=${this.planId} .blockId=${this.block.id} .load=${this.centralLoad}
         @change=${(ev: CustomEvent<{ value: string }>) => this.set("targets", ev.detail.value)}></yaac-central-targets>
       <div class="help">${t("The plans of the targets are not changed; only this plan is saved. Commands run once in every running target, states reach a target again whenever its plan starts.")}</div>`;
   }

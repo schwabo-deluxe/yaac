@@ -89,6 +89,7 @@ class CentralShade(Block):
 
     retain = True
     handles_invalid = True
+    bus_domain: ClassVar[str | None] = "shading"
 
     inputs: ClassVar[dict[str, PortType]] = {
         "UP": B,

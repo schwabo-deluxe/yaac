@@ -19,6 +19,7 @@ from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
 from ..blocks.calendar_in import CalendarIn
 from ..blocks.central import CentralShade
+from ..blocks.central_heat import CentralHeat
 from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
@@ -94,6 +95,11 @@ CENTRAL_FUNCTIONS = (
     ("auto", "BUTTON"),
     ("shade_now", "BUTTON"),
     ("pos", "POSITION"),
+)
+#: the functions of a CENTRAL_HEAT block (the mode is a select, see ``select_controls``)
+HEAT_FUNCTIONS = (
+    ("ofs", "OFFSET"),
+    ("reset", "BUTTON"),
 )
 
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
@@ -1249,10 +1255,15 @@ class Manager:
                         }
                     )
                     continue
-                if not issubclass(cls, CentralShade):
+                funcs: tuple[tuple[str, str], ...]
+                if issubclass(cls, CentralShade):
+                    funcs = CENTRAL_FUNCTIONS
+                elif issubclass(cls, CentralHeat):
+                    funcs = HEAT_FUNCTIONS
+                else:
                     continue
                 name = str(spec.params.get("title") or plan.name or plan.id)
-                for func, kind in CENTRAL_FUNCTIONS:
+                for func, kind in funcs:
                     out.append(
                         {
                             "key": f"{plan.id}.{spec.id}.central_{func}",
@@ -1272,6 +1283,9 @@ class Manager:
         light = self._light_block(plan_id, block_id)
         if light is not None:
             return light.ha_auto
+        heat = self._heat_block(plan_id, block_id)
+        if heat is not None:
+            return heat.ha_ofs  # (any function: the block runs)
         block = self._central_block(plan_id, block_id)
         if block is None:
             return None
@@ -1284,6 +1298,12 @@ class Manager:
         rt = state.runtime if state else None
         block = rt.blocks.get(block_id) if rt else None
         return block if isinstance(block, CentralShade) and block_id not in rt.off else None  # type: ignore[union-attr]
+
+    def _heat_block(self, plan_id: str, block_id: str) -> CentralHeat | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, CentralHeat) and block_id not in rt.off else None  # type: ignore[union-attr]
 
     def _light_block(self, plan_id: str, block_id: str) -> LightCtrl | None:
         state = self.plans.get(plan_id)
@@ -1462,6 +1482,16 @@ class Manager:
             self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
             state.runtime.trigger = "select"
             state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+            return
+        heat = self._heat_block(plan_id, block_id)
+        if heat is not None and state is not None and state.runtime is not None:
+            self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+            state.runtime.trigger = "central"
+            if kind == "ofs":  # the number: the offset, no command
+                state.runtime.set_hidden(block_id, "_ha", {"ofs": value, "cmd": None})
+            else:
+                cmd = {"id": self._ha_seq, "kind": kind, "value": value}
+                state.runtime.set_hidden(block_id, "_ha", {"ofs": heat.ha_ofs, "cmd": cmd})
             return
         block = self._central_block(plan_id, block_id)
         if block is None or state is None or state.runtime is None:

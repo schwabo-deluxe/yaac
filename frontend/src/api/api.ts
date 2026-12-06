@@ -204,8 +204,14 @@ export class HassApi implements YaacApi {
   async calendarDelete(entityId: string, uid: string) {
     await this.ws<null>({ type: "yaac/calendar/delete", entity_id: entityId, uid });
   }
-  centralLinks() {
-    return this.ws<Record<string, CentralLink[]>>({ type: "yaac/central/links" });
+  async centralLinks() {
+    // blinds and heating centrals (the house mode has its own display)
+    const [shading, heating] = await Promise.all(
+      ["shading", "heating"].map((domain) => this.ws<Record<string, CentralLink[]>>({ type: "yaac/central/links", domain })),
+    );
+    const out: Record<string, CentralLink[]> = { ...shading };
+    for (const [k, v] of Object.entries(heating)) out[k] = [...(out[k] ?? []), ...v];
+    return out;
   }
   systemLog() {
     return this.ws<LogEntry[]>({ type: "system_log/list" });

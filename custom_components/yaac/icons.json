@@ -48,6 +48,9 @@
       },
       "central_pos": {
         "default": "mdi:blinds-horizontal"
+      },
+      "central_ofs": {
+        "default": "mdi:thermometer-plus"
       }
     },
     "button": {
@@ -62,6 +65,9 @@
       },
       "central_shade_now": {
         "default": "mdi:blinds"
+      },
+      "central_reset": {
+        "default": "mdi:hand-back-right-off"
       }
     },
     "select": {

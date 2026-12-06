@@ -389,6 +389,7 @@ class Block:
             **(
                 {"house": {"features": sorted(cls.house.features)}} if cls.house is not None else {}
             ),
+            **({"bus_domain": cls.bus_domain} if cls.bus_domain else {}),
         }
 
 

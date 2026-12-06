@@ -1,5 +1,5 @@
 /**
- * Central blocks (CENTRAL_SHADE): the logic of the target selection dialog (rows, filter, sort,
+ * Central blocks (CENTRAL_SHADE, CENTRAL_HEAT): the logic of the target selection dialog (rows, filter, sort,
  * feature coverage, diff) and of the central symbol on linked blocks. Pure, no rendering; the
  * widget `yaac-central-targets` and the canvas use it.
  */
@@ -61,7 +61,11 @@ export const NO_FILTER: CentralFilter = { text: "", group: "", feature: "", only
 /** The central functions per domain, in the order of the coverage line. */
 export const FEATURES: Record<string, string[]> = {
   shading: ["move", "position", "auto", "shade_now", "shade_off", "lock", "wind", "frost", "rain"],
+  heating: ["offset", "force", "reset"],
 };
+
+/** The domain of the central bus a central block type belongs to (the catalog's `bus_domain`, else shading). */
+export const centralDomain = (busDomain: string | undefined): string => busDomain || "shading";
 
 /** Label of a feature (the coverage line, the feature column). */
 export function featureLabel(feature: string): string {
@@ -75,6 +79,9 @@ export function featureLabel(feature: string): string {
     case "wind": return t("Wind protection");
     case "frost": return t("Frost protection");
     case "rain": return t("Rain protection");
+    case "offset": return t("Central offset");
+    case "force": return t("Central mode");
+    case "reset": return t("End manual pauses");
     default: return feature;
   }
 }
@@ -270,6 +277,8 @@ function stateName(k: string): string {
     case "frost": return t("Frost protection");
     case "rain": return t("Rain protection");
     case "shade_off": return t("Sun protection off");
+    case "ofs": return t("Central offset");
+    case "force": return t("Central mode");
     default: return k;
   }
 }
