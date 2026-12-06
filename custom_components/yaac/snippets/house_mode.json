@@ -12,7 +12,8 @@
         "any": "Jemand zu Hause (ODER der Personen)",
         "dist": "Entfernung des nächsten Bewohners zur Home-Zone in km (proximity.*)",
         "house": "Hausmodus: Auswahl und Taster in Home Assistant, Ziele im Zieldialog",
-        "dm": "Entfernungsstufen: Urlaub (weiter als 100 km seit 12 h) und Abwesend weit (weiter als 10 km seit 30 min); Ausgang MODE geht an AUTO_MODE"
+        "dm": "Entfernungsstufen: Urlaub (weiter als 100 km seit 12 h) und Abwesend weit (weiter als 10 km seit 30 min); Ausgang MODE geht an AUTO_MODE",
+        "cal": "Kalender (calendar.*, empfohlen ist ein lokaler Kalender): Der Titel eines laufenden Termins (z. B. Urlaub, Gäste) wählt den Hausmodus bis zum Ende des Termins; Termine werden im Baustein-Dialog bearbeitet"
       }
     }
   },
@@ -89,6 +90,17 @@
         "return_min": 2
       },
       "comment": "House mode: select and button in Home Assistant, targets in the target dialog"
+    },
+    {
+      "id": "cal",
+      "type": "CALENDAR",
+      "x": 280,
+      "y": 340,
+      "params": {
+        "entity_id": "",
+        "match": ""
+      },
+      "comment": "Calendar (calendar.*, a local calendar is recommended): the title of a running event (e.g. Vacation, Guests) chooses the house mode until the end of the event; events are edited in the block dialog"
     }
   ],
   "wires": [
@@ -150,6 +162,26 @@
       "to": [
         "house",
         "AUTO_MODE"
+      ]
+    },
+    {
+      "from": [
+        "cal",
+        "TITLE"
+      ],
+      "to": [
+        "house",
+        "CAL"
+      ]
+    },
+    {
+      "from": [
+        "cal",
+        "END"
+      ],
+      "to": [
+        "house",
+        "CAL_END"
       ]
     }
   ]

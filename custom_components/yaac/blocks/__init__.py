@@ -6,6 +6,7 @@ from . import (  # noqa: F401
     ask,
     blind,
     bundle,
+    calendar_in,
     central,
     central_heat,
     central_light,
