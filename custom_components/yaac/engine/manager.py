@@ -1296,10 +1296,10 @@ class Manager:
         "light automatic" of a LIGHT_CTRL."""
         light = self._light_block(plan_id, block_id)
         if light is not None:
-            state = self.plans[plan_id]
-            assert state.runtime is not None
-            state.runtime.trigger = "central"
-            state.runtime.set_hidden(block_id, "_ha", {"auto": on})
+            lrt = self.plans[plan_id].runtime
+            assert lrt is not None
+            lrt.trigger = "central"
+            lrt.set_hidden(block_id, "_ha", {"auto": on})
             return
         block = self._central_block(plan_id, block_id)
         state = self.plans.get(plan_id)
