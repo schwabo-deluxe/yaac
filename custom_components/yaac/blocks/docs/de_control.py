@@ -456,6 +456,36 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Kurven, gezählte Tage, offene Frage und Ruhezeiten überstehen einen Neustart (ein alter fester Versatz wird zur flachen Kurve). Eine Änderung, die auf ihre Haltezeit wartet, wird nicht gespeichert. Antworten sind steigende Flanken: ein Pegel, der beim Planstart schon wahr ist, ist keine Antwort.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
+    "HVAC_MODE": {
+        "description": "Entscheidet einmal für das ganze Gebäude, ob geheizt, gekühlt oder nichts getan wird. Grundlage ist die Außentemperatur **T_OUT**, gemittelt über `avg_h` Stunden, damit eine kalte Nacht oder ein warmer Nachmittag die Betriebsart nicht ändert. **MODE** ist 0 (aus), 1 (Heizen) oder 2 (Kühlen); **HEAT** und **COOL** sind dasselbe als Bool, **WHY** nennt den Grund im Klartext, und das Bündel **HVAC** (`mode`, `heat`, `cool`, `manual`, `t_avg`) führt alles über eine Leitung zu den Raumreglern.",
+        "function": [
+            {
+                "title": "Automatik",
+                "text": "- Heizen beginnt, wenn der Mittelwert unter `t_heat_below` liegt, und endet über `t_heat_below` + `hyst_k`.\n- Kühlen beginnt, wenn der Mittelwert über `t_cool_above` liegt, und endet unter `t_cool_above` - `hyst_k`.\n- Dazwischen ist die Betriebsart Aus. Die beiden Bereiche dürfen sich nicht überlappen (`t_heat_below` + `hyst_k` < `t_cool_above` - `hyst_k`).\n- Der Mittelwert ist zeitgewichtet über die letzten `avg_h` Stunden (0 = aktueller Wert). Ohne Wert ist die Betriebsart Aus.",
+            },
+            {
+                "title": "Mindesthaltezeit",
+                "text": "Nach einem automatischen Wechsel wartet der nächste `min_hold_h` Stunden, damit ein Wetterwechsel das Gebäude nicht hin und her schaltet. WHY nennt dann, wie lange der Wechsel noch wartet. Die erste Betriebsart nach einem Start ohne gespeicherten Zustand gilt sofort.",
+            },
+            {
+                "title": "Handbetrieb",
+                "text": "MODE_SET = 0, 1 oder 2 erzwingt Aus, Heizen oder Kühlen sofort, ohne Haltezeit. -1 (Standard), ein Wert, der nicht 0, 1 oder 2 ist, oder ein ungültiger Wert bedeutet Automatik. Die Automatik läuft währenddessen weiter und ist nach dem Handbetrieb schon in der richtigen Betriebsart (für ihren nächsten Wechsel gilt weiter die Haltezeit). Der Bündelschlüssel `manual` ist wahr, solange ein Handbetrieb aktiv ist.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Herbst",
+                "text": "Mit den Standardwerten (Heizen unter 15 °C, Kühlen über 24 °C, 1 K Hysterese, 6 h Haltezeit, 24 h Mittel) beginnt das Gebäude zu heizen, wenn das 24-h-Mittel unter 15 °C fällt, und hört auf, wenn es über 16 °C liegt, frühestens 6 h nach dem Start.",
+            }
+        ],
+        "port_notes": {
+            "MODE_SET": "-1 = Automatik, 0 = aus, 1 = Heizen, 2 = Kühlen. Im Dashboard eine Zahleneingabe oder Auswahl verwenden.",
+            "HVAC": "Schlüssel: `mode` (0, 1, 2), `heat`, `cool`, `manual` (Handbetrieb aktiv), `t_avg` (Mittelwert, null ohne Daten). In den Raumplänen mit UNPACK auspacken.",
+        },
+        "invalid": "T_OUT ungültig: der letzte Wert zählt und der Mittelwert läuft weiter (gar keine Daten: Betriebsart Aus, WHY sagt es). MODE_SET ungültig: Automatik.",
+        "start": "Die automatische Betriebsart, ihre Wechselzeit und die Stützwerte des Mittelwerts bleiben erhalten, ein Neustart ändert also weder die Betriebsart noch startet er Haltezeit oder Mittelung neu.",
+        "see": ["HYST", "UNPACK", "SETPOINT_LEARN", "PREHEAT"],
+    },
     "ETA": {
         "description": "Schätzt, in wie vielen Minuten ein Handy an der Heimzone ankommt. Eingang ist die Entfernung des Handys (die Integration `proximity` von Home Assistant liefert sie je Person: `sensor.<name>_distance`, in der Einheit des Home-Assistant-Einheitensystems) und optional seine Fahrtrichtung. Der Block misst die Annäherungsgeschwindigkeit aus der sinkenden Entfernung und macht daraus **ETA_MIN**. **TOWARDS** sagt, dass sich jemand wirklich nähert: erst wahr nach `towards_updates` (2) Meldungen mit sinkender Entfernung, nie wenn der Richtungssensor etwas anderes sagt. Ein Handy meldet unregelmäßig (Hintergrunddienst, Akkuoptimierung), daher sind Daten älter als `stale_min` ungültig.",
         "function": [

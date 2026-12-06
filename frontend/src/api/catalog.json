@@ -6943,6 +6943,111 @@
   }
  },
  {
+  "type": "HVAC_MODE",
+  "category": "control",
+  "symbol": "HVC",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Building mode heat / cool / off from the averaged outdoor temperature.",
+  "title": "Operating mode (heat / cool)",
+  "desc": "Building mode off, heat or cool from the outdoor temperature averaged over avg_h, with hysteresis and a minimum time between changes. MODE_SET overrides the automatic; the bundle HVAC feeds the room controllers.",
+  "port_desc": {
+   "T_OUT": "Outdoor temperature (°C); invalid keeps the last value",
+   "MODE_SET": "Manual mode: 0 off, 1 heat, 2 cool; -1 or invalid = automatic",
+   "MODE": "Active mode: 0 off, 1 heat, 2 cool",
+   "HEAT": "Mode is heat",
+   "COOL": "Mode is cool",
+   "WHY": "Reason for the mode (average, limits, waiting time, manual)",
+   "HVAC": "Bundle for room controllers: mode, heat, cool, manual, t_avg",
+   "t_heat_below": "Heating starts when the average outdoor temperature is below this (°C)",
+   "t_cool_above": "Cooling starts when the average outdoor temperature is above this (°C)",
+   "hyst_k": "Hysteresis (K): heating ends above t_heat_below + hyst_k, cooling below t_cool_above - hyst_k",
+   "min_hold_h": "Shortest time between two automatic mode changes (h)",
+   "avg_h": "Averaging time of the outdoor temperature (h, 0 = current value)",
+   "lang": "Language of WHY"
+  },
+  "i18n": {
+   "de": {
+    "title": "Betriebsart (Heizen / Kühlen)",
+    "desc": "Gebäudebetriebsart Aus, Heizen oder Kühlen aus der über avg_h gemittelten Außentemperatur, mit Hysterese und Mindestzeit zwischen Wechseln. MODE_SET übersteuert die Automatik; das Bündel HVAC speist die Raumregler.",
+    "port_desc": {
+     "T_OUT": "Außentemperatur (°C); ungültig behält den letzten Wert",
+     "MODE_SET": "Handbetrieb: 0 aus, 1 heizen, 2 kühlen; -1 oder ungültig = Automatik",
+     "MODE": "Aktive Betriebsart: 0 aus, 1 heizen, 2 kühlen",
+     "HEAT": "Betriebsart ist Heizen",
+     "COOL": "Betriebsart ist Kühlen",
+     "WHY": "Grund der Betriebsart (Mittelwert, Grenzen, Wartezeit, Handbetrieb)",
+     "HVAC": "Bündel für Raumregler: mode, heat, cool, manual, t_avg",
+     "t_heat_below": "Heizen beginnt, wenn die mittlere Außentemperatur darunter liegt (°C)",
+     "t_cool_above": "Kühlen beginnt, wenn die mittlere Außentemperatur darüber liegt (°C)",
+     "hyst_k": "Hysterese (K): Heizen endet über t_heat_below + hyst_k, Kühlen unter t_cool_above - hyst_k",
+     "min_hold_h": "Kürzeste Zeit zwischen zwei automatischen Wechseln (h)",
+     "avg_h": "Mittelungszeit der Außentemperatur (h, 0 = aktueller Wert)",
+     "lang": "Sprache von WHY"
+    }
+   }
+  },
+  "inputs": {
+   "T_OUT": "REAL",
+   "MODE_SET": "REAL"
+  },
+  "outputs": {
+   "MODE": "REAL",
+   "HEAT": "BOOL",
+   "COOL": "BOOL",
+   "WHY": "TEXT",
+   "HVAC": "DATA"
+  },
+  "params": {
+   "t_heat_below": 15.0,
+   "t_cool_above": 24.0,
+   "hyst_k": 1.0,
+   "min_hold_h": 6.0,
+   "avg_h": 24.0,
+   "lang": "en"
+  },
+  "input_defaults": {
+   "MODE_SET": -1.0
+  },
+  "meta": {
+   "t_heat_below": {
+    "unit": "°C",
+    "desc": "heating starts when the average is below this"
+   },
+   "t_cool_above": {
+    "unit": "°C",
+    "desc": "cooling starts when the average is above this"
+   },
+   "hyst_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "hysteresis at both limits"
+   },
+   "min_hold_h": {
+    "unit": "h",
+    "min": 0,
+    "desc": "shortest time between two mode changes"
+   },
+   "avg_h": {
+    "unit": "h",
+    "min": 0,
+    "desc": "averaging time of the outdoor temperature"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY"
+   }
+  },
+  "bundles": {
+   "out": [
+    "HVAC"
+   ]
+  }
+ },
+ {
   "type": "HYPOT",
   "category": "math_adv",
   "symbol": "HYP",
