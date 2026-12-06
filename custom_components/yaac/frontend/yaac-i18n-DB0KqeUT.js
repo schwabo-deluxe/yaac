@@ -3,18 +3,18 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const x = globalThis, W = x.ShadowRoot && (x.ShadyCSS === void 0 || x.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), I = /* @__PURE__ */ new WeakMap();
+const x = globalThis, K = x.ShadowRoot && (x.ShadyCSS === void 0 || x.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, W = Symbol(), j = /* @__PURE__ */ new WeakMap();
 let ae = class {
   constructor(e, n, t) {
-    if (this._$cssResult$ = !0, t !== K) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
+    if (this._$cssResult$ = !0, t !== W) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = e, this.t = n;
   }
   get styleSheet() {
     let e = this.o;
     const n = this.t;
-    if (W && e === void 0) {
+    if (K && e === void 0) {
       const t = n !== void 0 && n.length === 1;
-      t && (e = I.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), t && I.set(n, e));
+      t && (e = j.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), t && j.set(n, e));
     }
     return e;
   }
@@ -22,20 +22,20 @@ let ae = class {
     return this.cssText;
   }
 };
-const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, K), Oe = (i, ...e) => {
+const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Oe = (i, ...e) => {
   const n = i.length === 1 ? i[0] : e.reduce((t, s, a) => t + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + r + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
   })(s) + i[a + 1], i[0]);
-  return new ae(n, i, K);
+  return new ae(n, i, W);
 }, ce = (i, e) => {
-  if (W) i.adoptedStyleSheets = e.map((n) => n instanceof CSSStyleSheet ? n : n.styleSheet);
+  if (K) i.adoptedStyleSheets = e.map((n) => n instanceof CSSStyleSheet ? n : n.styleSheet);
   else for (const n of e) {
     const t = document.createElement("style"), s = x.litNonce;
     s !== void 0 && t.setAttribute("nonce", s), t.textContent = n.cssText, i.appendChild(t);
   }
-}, J = W ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
+}, J = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
   let n = "";
   for (const t of e.cssRules) n += t.cssText;
   return ue(n);
@@ -45,7 +45,7 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, K), Oe = (i,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, G = b.trustedTypes, ke = G ? G.emptyScript : "", M = b.reactiveElementPolyfillSupport, $ = (i, e) => i, H = { toAttribute(i, e) {
+const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, G = b.trustedTypes, ke = G ? G.emptyScript : "", M = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
   switch (e) {
     case Boolean:
       i = i ? ke : null;
@@ -73,7 +73,7 @@ const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnProperty
       }
   }
   return n;
-} }, V = (i, e) => !me(i, e), Y = { attribute: !0, type: String, converter: H, reflect: !1, useDefault: !1, hasChanged: V };
+} }, V = (i, e) => !me(i, e), Y = { attribute: !0, type: String, converter: R, reflect: !1, useDefault: !1, hasChanged: V };
 Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), b.litPropertyMetadata ?? (b.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
 let A = class extends HTMLElement {
   static addInitializer(e) {
@@ -184,7 +184,7 @@ let A = class extends HTMLElement {
     var a;
     const t = this.constructor.elementProperties.get(e), s = this.constructor._$Eu(e, t);
     if (s !== void 0 && t.reflect === !0) {
-      const r = (((a = t.converter) == null ? void 0 : a.toAttribute) !== void 0 ? t.converter : H).toAttribute(n, t.type);
+      const r = (((a = t.converter) == null ? void 0 : a.toAttribute) !== void 0 ? t.converter : R).toAttribute(n, t.type);
       this._$Em = e, r == null ? this.removeAttribute(s) : this.setAttribute(s, r), this._$Em = null;
     }
   }
@@ -192,7 +192,7 @@ let A = class extends HTMLElement {
     var a, r;
     const t = this.constructor, s = t._$Eh.get(e);
     if (s !== void 0 && this._$Em !== s) {
-      const h = t.getPropertyOptions(s), o = typeof h.converter == "function" ? { fromAttribute: h.converter } : ((a = h.converter) == null ? void 0 : a.fromAttribute) !== void 0 ? h.converter : H;
+      const h = t.getPropertyOptions(s), o = typeof h.converter == "function" ? { fromAttribute: h.converter } : ((a = h.converter) == null ? void 0 : a.fromAttribute) !== void 0 ? h.converter : R;
       this._$Em = s;
       const l = o.fromAttribute(n, h.type);
       this[s] = l ?? ((r = this._$Ej) == null ? void 0 : r.get(s)) ?? l, this._$Em = null;
@@ -284,11 +284,11 @@ A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProper
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _ = globalThis, q = (i) => i, O = _.trustedTypes, Q = O ? O.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, S = document, D = () => S.createComment(""), N = (i) => i === null || typeof i != "object" && typeof i != "function", j = Array.isArray, ye = (i) => j(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", F = `[ 	
-\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${F}(?:([^\\s"'>=/]+)(${F}*=${F}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Me = he(1), Fe = he(2), E = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = S.createTreeWalker(S, 129);
+const _ = globalThis, q = (i) => i, O = _.trustedTypes, Q = O ? O.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, S = document, D = () => S.createComment(""), N = (i) => i === null || typeof i != "object" && typeof i != "function", I = Array.isArray, ye = (i) => I(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", L = `[ 	
+\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${L}(?:([^\\s"'>=/]+)(${L}*=${L}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Me = he(1), Le = he(2), E = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = S.createTreeWalker(S, 129);
 function de(i, e) {
-  if (!j(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
+  if (!I(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return Q !== void 0 ? Q.createHTML(e) : e;
 }
 const Se = (i, e) => {
@@ -303,21 +303,21 @@ const Se = (i, e) => {
   }
   return [de(i, a + (i[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), t];
 };
-class C {
+class T {
   constructor({ strings: e, _$litType$: n }, t) {
     let s;
     this.parts = [];
     let a = 0, r = 0;
     const h = e.length - 1, o = this.parts, [l, c] = Se(e, n);
-    if (this.el = C.createElement(l, t), v.currentNode = this.el.content, n === 2 || n === 3) {
+    if (this.el = T.createElement(l, t), v.currentNode = this.el.content, n === 2 || n === 3) {
       const u = this.el.content.firstChild;
       u.replaceWith(...u.childNodes);
     }
     for (; (s = v.nextNode()) !== null && o.length < h; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
-          const p = c[r++], g = s.getAttribute(u).split(f), T = /([.?@])?(.*)/.exec(p);
-          o.push({ type: 1, index: a, name: T[2], strings: g, ctor: T[1] === "." ? Ee : T[1] === "?" ? ze : T[1] === "@" ? Be : U }), s.removeAttribute(u);
+          const p = c[r++], g = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(p);
+          o.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? Ee : C[1] === "?" ? ze : C[1] === "@" ? Be : U }), s.removeAttribute(u);
         } else u.startsWith(f) && (o.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
           const u = s.textContent.split(f), p = u.length - 1;
@@ -408,7 +408,7 @@ class B {
   }
   $(e) {
     var a;
-    const { values: n, _$litType$: t } = e, s = typeof t == "number" ? this._$AC(e) : (t.el === void 0 && (t.el = C.createElement(de(t.h, t.h[0]), this.options)), t);
+    const { values: n, _$litType$: t } = e, s = typeof t == "number" ? this._$AC(e) : (t.el === void 0 && (t.el = T.createElement(de(t.h, t.h[0]), this.options)), t);
     if (((a = this._$AH) == null ? void 0 : a._$AD) === s) this._$AH.p(n);
     else {
       const r = new Ae(s, this), h = r.u(this.options);
@@ -417,10 +417,10 @@ class B {
   }
   _$AC(e) {
     let n = ie.get(e.strings);
-    return n === void 0 && ie.set(e.strings, n = new C(e)), n;
+    return n === void 0 && ie.set(e.strings, n = new T(e)), n;
   }
   k(e) {
-    j(this._$AH) || (this._$AH = [], this._$AR());
+    I(this._$AH) || (this._$AH = [], this._$AR());
     const n = this._$AH;
     let t, s = 0;
     for (const a of e) s === n.length ? n.push(t = new B(this.O(D()), this.O(D()), this, this.options)) : t = n[s], t._$AI(a), s++;
@@ -504,8 +504,8 @@ class Pe {
     z(this, e);
   }
 }
-const Le = { I: B }, L = _.litHtmlPolyfillSupport;
-L == null || L(C, B), (_.litHtmlVersions ?? (_.litHtmlVersions = [])).push("3.3.3");
+const Fe = { I: B }, F = _.litHtmlPolyfillSupport;
+F == null || F(T, B), (_.litHtmlVersions ?? (_.litHtmlVersions = [])).push("3.3.3");
 const $e = (i, e, n) => {
   const t = (n == null ? void 0 : n.renderBefore) ?? e;
   let s = t._$litPart$;
@@ -521,7 +521,7 @@ const $e = (i, e, n) => {
  * SPDX-License-Identifier: BSD-3-Clause
  */
 const y = globalThis;
-class R extends A {
+class H extends A {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -547,16 +547,16 @@ class R extends A {
   }
 }
 var se;
-R._$litElement$ = !0, R.finalized = !0, (se = y.litElementHydrateSupport) == null || se.call(y, { LitElement: R });
+H._$litElement$ = !0, H.finalized = !0, (se = y.litElementHydrateSupport) == null || se.call(y, { LitElement: H });
 const Z = y.litElementPolyfillSupport;
-Z == null || Z({ LitElement: R });
+Z == null || Z({ LitElement: H });
 (y.litElementVersions ?? (y.litElementVersions = [])).push("4.2.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _e = { attribute: !0, type: String, converter: H, reflect: !1, hasChanged: V }, De = (i = _e, e, n) => {
+const _e = { attribute: !0, type: String, converter: R, reflect: !1, hasChanged: V }, De = (i = _e, e, n) => {
   const { kind: t, metadata: s } = n;
   let a = globalThis.litPropertyMetadata.get(s);
   if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), t === "setter" && ((i = Object.create(i)).wrapped = !0), a.set(n.name, i), t === "accessor") {
@@ -591,10 +591,10 @@ function Ne(i) {
 function Ze(i) {
   return Ne({ ...i, state: !0, attribute: !1 });
 }
-function We(i, e, n = customElements) {
+function Ke(i, e, n = customElements) {
   return n.get(i) ? !1 : (n.define(i, e), !0);
 }
-const Ce = {
+const Te = {
   "Compute load, last minute": "Rechenlast, letzte Minute",
   "This plan": "Dieser Plan",
   "Not running": "Läuft nicht",
@@ -1618,10 +1618,30 @@ const Ce = {
   "Choose a date and time in the future": "Datum und Uhrzeit in der Zukunft wählen",
   "No house mode found. Add a HOUSE_MODE block with the Home Assistant select.": "Kein Hausmodus gefunden. Fügen Sie einen HOUSE_MODE-Baustein mit der Home-Assistant-Auswahl hinzu.",
   "Back to automatic": "Zurück zur Automatik",
-  "{mode} for how long?": "{mode} für wie lange?"
+  "{mode} for how long?": "{mode} für wie lange?",
+  "The title is empty.": "Der Titel ist leer.",
+  "Start or end is not a valid date.": "Beginn oder Ende ist kein gültiges Datum.",
+  "The end must be after the start.": "Das Ende muss nach dem Beginn liegen.",
+  "Recurring events are changed in Home Assistant.": "Serientermine werden in Home Assistant geändert.",
+  "This event has no id and cannot be changed.": "Dieser Termin hat keine Kennung und kann nicht geändert werden.",
+  "This calendar is read-only.": "Dieser Kalender ist schreibgeschützt.",
+  "all day until {day}": "ganztägig bis {day}",
+  "all day": "ganztägig",
+  "Choose a calendar first.": "Zuerst einen Kalender wählen.",
+  "Next {n} days": "Nächste {n} Tage",
+  "Add event": "Termin hinzufügen",
+  "This calendar cannot create events.": "Dieser Kalender kann keine Termine anlegen.",
+  "No events in this period.": "Keine Termine in diesem Zeitraum.",
+  "Delete?": "Löschen?",
+  "All day": "Ganztägig",
+  "Last day": "Letzter Tag",
+  End: "Ende",
+  "Save event": "Termin speichern",
+  "Create event": "Termin anlegen",
+  "Changes are written to the calendar at once. A local calendar (Home Assistant integration Local Calendar) can be edited here; calendars that do not support writing are read-only.": "Änderungen werden sofort in den Kalender geschrieben. Ein lokaler Kalender (Home-Assistant-Integration Local Calendar) lässt sich hier bearbeiten; Kalender ohne Schreibunterstützung sind schreibgeschützt."
 };
 let w = "en";
-function Ke(i) {
+function We(i) {
   const e = i != null && i.toLowerCase().startsWith("de") ? "de" : "en", n = e !== w;
   return w = e, n;
 }
@@ -1629,13 +1649,13 @@ function Ve() {
   return w;
 }
 function d(i, e) {
-  const n = w === "de" ? Ce[i] ?? i : i;
+  const n = w === "de" ? Te[i] ?? i : i;
   return e ? n.replace(/\{(\w+)\}/g, (t, s) => s in e ? String(e[s]) : t) : n;
 }
-function je() {
+function Ie() {
   return w === "de" ? "de-DE" : "en-US";
 }
-function Te(i) {
+function Ce(i) {
   const e = {};
   for (const n of Object.values(i.i18n ?? {}))
     for (const [t, s] of Object.entries(n.params ?? {})) {
@@ -1645,7 +1665,7 @@ function Te(i) {
     }
   return e;
 }
-function Ie(i, e = w) {
+function je(i, e = w) {
   return i.map((n) => {
     if (!n.i18n) return n;
     const t = n.i18n.en ?? {
@@ -1655,7 +1675,7 @@ function Ie(i, e = w) {
       expose: Object.fromEntries(
         n.blocks.filter((l) => l.expose && Object.keys(l.expose).length).map((l) => [l.id, Object.values(l.expose)[0].name ?? ""])
       ),
-      params: Te(n)
+      params: Ce(n)
     }, s = e === "en" ? void 0 : n.i18n[e], a = { ...t.comments, ...(s == null ? void 0 : s.comments) ?? {} }, r = { ...t.expose, ...(s == null ? void 0 : s.expose) ?? {} }, h = (l) => {
       var u, p;
       const c = { ...(u = t.params) == null ? void 0 : u[l.id], ...(p = s == null ? void 0 : s.params) == null ? void 0 : p[l.id] };
@@ -1703,7 +1723,7 @@ function xe(i, e) {
     })
   );
 }
-const Re = [
+const He = [
   // simulation and backtest (yaac/sim/*, yaac/replay)
   [/^the simulation has ended$/, () => d("the simulation has ended")],
   [/^at most (?<n>\d+) simulations at a time$/, (i) => d("at most {n} simulations at a time", i)],
@@ -1770,7 +1790,7 @@ const Re = [
 ];
 function Ge(i) {
   if (w === "en") return i;
-  for (const [e, n] of Re) {
+  for (const [e, n] of He) {
     const t = e.exec(i);
     if (t) return n(t.groups ?? {});
   }
@@ -1782,16 +1802,16 @@ export {
   Oe as a,
   Me as b,
   Ge as c,
-  We as d,
+  Ke as d,
   Ve as e,
   Je as f,
-  Ie as g,
-  R as i,
-  Le as j,
-  je as l,
+  je as g,
+  H as i,
+  Fe as j,
+  Ie as l,
   Ne as n,
   Ze as r,
-  Ke as s,
+  We as s,
   d as t,
-  Fe as w
+  Le as w
 };

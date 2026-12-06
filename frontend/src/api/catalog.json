@@ -1451,6 +1451,97 @@
   }
  },
  {
+  "type": "CALENDAR",
+  "category": "io",
+  "symbol": "CAL",
+  "color": "#4caf50",
+  "retain": true,
+  "doc": "A calendar entity: ``ACTIVE`` while an event whose title matches ``match`` runs (extended",
+  "title": "Calendar",
+  "desc": "Reads a Home Assistant calendar (calendar.*): ACTIVE is true while an event runs whose title matches the filter, optionally extended by a lead and a follow-up time. Title and end go to CAL and CAL_END of HOUSE_MODE. Events can be added, changed and deleted in the block dialog; a local calendar is the recommended target.",
+  "port_desc": {
+   "ACTIVE": "An event matching the filter runs (including lead and follow-up time); invalid while the calendar is unavailable",
+   "TITLE": "Title of the running event, empty = none; wire it to CAL of HOUSE_MODE",
+   "START": "Start of the active window (timestamp, event start minus lead time), 0 = none",
+   "END": "End of the active window (timestamp, event end plus follow-up time), 0 = none or unknown; wire it to CAL_END of HOUSE_MODE",
+   "ALL_DAY": "The running event lasts all day",
+   "WHY": "Reason in words (language per lang)",
+   "STATUS": "idle (nothing), before (lead time), active, after (follow-up time) or invalid (calendar unavailable)",
+   "entity_id": "Calendar entity (calendar.*)",
+   "match": "Keyword or regular expression on the title, case-insensitive; events that do not match count as no event, empty = all events",
+   "offset_before_min": "ACTIVE this many minutes before the start of an event",
+   "offset_after_min": "ACTIVE this many minutes after the end of an event",
+   "lang": "Language of WHY"
+  },
+  "i18n": {
+   "de": {
+    "title": "Kalender",
+    "desc": "Liest einen Home-Assistant-Kalender (calendar.*): ACTIVE ist wahr, solange ein Termin läuft, dessen Titel zum Filter passt, optional verlängert um Vor- und Nachlauf. Titel und Ende gehen an CAL und CAL_END von HOUSE_MODE. Termine lassen sich im Baustein-Dialog anlegen, ändern und löschen; empfohlen ist ein lokaler Kalender.",
+    "port_desc": {
+     "ACTIVE": "Ein zum Filter passender Termin läuft (inkl. Vor- und Nachlauf); ungültig, solange der Kalender nicht verfügbar ist",
+     "TITLE": "Titel des laufenden Termins, leer = keiner; an CAL von HOUSE_MODE legen",
+     "START": "Beginn des aktiven Fensters (Zeitstempel, Terminbeginn minus Vorlauf), 0 = keiner",
+     "END": "Ende des aktiven Fensters (Zeitstempel, Terminende plus Nachlauf), 0 = keiner oder unbekannt; an CAL_END von HOUSE_MODE legen",
+     "ALL_DAY": "Der laufende Termin dauert den ganzen Tag",
+     "WHY": "Grund in Worten (Sprache nach lang)",
+     "STATUS": "idle (nichts), before (Vorlauf), active, after (Nachlauf) oder invalid (Kalender nicht verfügbar)",
+     "entity_id": "Kalender-Entität (calendar.*)",
+     "match": "Stichwort oder regulärer Ausdruck auf den Titel, Groß-/Kleinschreibung egal; nicht passende Termine zählen als kein Termin, leer = alle Termine",
+     "offset_before_min": "ACTIVE so viele Minuten vor dem Beginn eines Termins",
+     "offset_after_min": "ACTIVE so viele Minuten nach dem Ende eines Termins",
+     "lang": "Sprache von WHY"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "ACTIVE": "BOOL",
+   "TITLE": "TEXT",
+   "START": "REAL",
+   "END": "REAL",
+   "ALL_DAY": "BOOL",
+   "WHY": "TEXT",
+   "STATUS": "TEXT"
+  },
+  "params": {
+   "entity_id": "",
+   "match": "",
+   "offset_before_min": 0.0,
+   "offset_after_min": 0.0,
+   "lang": "en"
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "calendar entity",
+    "domains": [
+     "calendar"
+    ]
+   },
+   "match": {
+    "desc": "keyword or regular expression on the title (case-insensitive); events that do not match count as no event, empty = all"
+   },
+   "offset_before_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "ACTIVE this long before the start"
+   },
+   "offset_after_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "ACTIVE this long after the end"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY"
+   }
+  }
+ },
+ {
   "type": "CENTRAL_SHADE",
   "category": "io",
   "symbol": "CSH",
@@ -8292,6 +8383,7 @@
    "NIGHT": "Night mode is active",
    "WHY": "Reason for the state in words",
    "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+   "title": "Name of the room light in Home Assistant entities (default: plan name)",
    "circuits": "Number of circuits (1 to 4)",
    "scenes": "List of scenes {id, name, l: [{bri, ct | rgb}, ...]}, at most 16; id 99 = all on (default all circuits 100 %), 98 free to use",
    "auto_scene": "Scene of the presence automatic per house mode or class ({present, sleep, guests, away, vacation}); 0 = no automatic",
@@ -8313,7 +8405,8 @@
    "const_min_pct": "Constant light: lowest brightness in %",
    "const_step_s": "Constant light: control interval in seconds",
    "fade_s": "Transition time in seconds (0 = none)",
-   "lang": "Language of WHY"
+   "expose": "Offer the scene select and the light automatic switch to Home Assistant",
+   "lang": "Language of WHY and of the select"
   },
   "i18n": {
    "de": {
@@ -8341,6 +8434,7 @@
      "NIGHT": "Nachtmodus ist aktiv",
      "WHY": "Grund für den Zustand in Worten",
      "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+     "title": "Name des Raumlichts in den Home-Assistant-Entitäten (Standard: Planname)",
      "circuits": "Anzahl der Kreise (1 bis 4)",
      "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb}, ...]}, höchstens 16; id 99 = alles an (Standard alle Kreise 100 %), 98 frei verwendbar",
      "auto_scene": "Szene der Präsenzautomatik je Hausmodus oder Klasse ({present, sleep, guests, away, vacation}); 0 = keine Automatik",
@@ -8362,7 +8456,8 @@
      "const_min_pct": "Konstantlicht: kleinste Helligkeit in %",
      "const_step_s": "Konstantlicht: Regelintervall in Sekunden",
      "fade_s": "Übergangszeit in Sekunden (0 = keine)",
-     "lang": "Sprache von WHY"
+     "expose": "Szenenauswahl und Schalter Lichtautomatik für Home Assistant anbieten",
+     "lang": "Sprache von WHY und der Auswahl"
     }
    }
   },
@@ -8393,6 +8488,7 @@
    "STATUS": "DATA"
   },
   "params": {
+   "title": "",
    "circuits": 1,
    "scenes": [
     {
@@ -8441,6 +8537,7 @@
    "const_min_pct": 5.0,
    "const_step_s": 10.0,
    "fade_s": 1.0,
+   "expose": true,
    "lang": "en"
   },
   "input_defaults": {
@@ -8475,6 +8572,9 @@
    },
    "BRI": {
     "unit": "%"
+   },
+   "title": {
+    "desc": "name of the room light in Home Assistant entities (default: plan name)"
    },
    "circuits": {
     "min": 1,
@@ -8579,12 +8679,16 @@
     "min": 0,
     "desc": "transition time"
    },
+   "expose": {
+    "kind": "bool",
+    "desc": "offer the scene select and the light automatic switch to Home Assistant"
+   },
    "lang": {
     "options": [
      "en",
      "de"
     ],
-    "desc": "language of WHY"
+    "desc": "language of WHY and of the select"
    }
   },
   "bundles": {
