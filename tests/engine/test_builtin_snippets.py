@@ -58,6 +58,7 @@ def test_builtins_present() -> None:
             "energy_surplus",
             "setpoint_learn",
             "shade_learn",
+            "preheat_trv",
             "fbh_setpoint_shift",
             "fbh_wall_thermostat",
             "sg_ready_relays",
@@ -1800,6 +1801,37 @@ def test_shade_learn(berlin: None) -> None:
     rt.set_input("az", 250.0)  # another sun position: nothing learned there
     assert rt.get_output("learn", "OFS") == 0.0
     assert rt.get_output("sum") == 15.0
+
+
+def test_preheat_trv(berlin: None) -> None:
+    """Monday 04:00: the setback holds; PREHEAT starts 74 min (fallback 20 min/K x 3 K, margin)
+    before 06:30 and bypasses the ramp (the full comfort setpoint at once); the duty of the
+    thermostat reaches THERMAL_ID in %; the step test forces the setpoint."""
+    rt, clock = start("preheat_trv", at(2026, 12, 7, 4, 0))
+    for name, value in (("troom", 18.0), ("tout", 5.0), ("comf", 21.0), ("setb", 17.0)):
+        rt.set_input(name, value)
+    for name, value in (("home", True), ("win", False), ("run", False), ("app", False)):
+        rt.set_input(name, value)
+    rt.set_input("dist", 20.0)
+    assert rt.get_output("sel2") == 17.0 and rt.get_output("pre", "PRE") is False
+    clock.advance(at(2026, 12, 7, 5, 10) - clock.now())
+    assert rt.get_output("pre", "PRE") is False and rt.get_output("sel2") == 17.0
+    clock.advance(10 * 60)  # 05:20, started at 05:16
+    assert rt.get_output("pre", "PRE") is True and rt.get_output("pre", "OK") is False
+    assert rt.get_output("sel2") == 21.0  # no ramp: 0.1 K/min would only give 17.4 K
+    clock.advance(at(2026, 12, 7, 6, 31) - clock.now())
+    assert rt.get_output("pre", "PRE") is False and rt.get_output("pre", "Q") is True
+    assert rt.get_output("sel2") == 21.0
+    # the duty: heat is 100 % at THERMAL_ID.VALVE
+    rt.set_input("run", True)
+    assert rt.get_output("sc", "OUT") == 100.0
+    # the step test: the setpoint is forced, PREHEAT is locked
+    tid = rt.blocks["tid"]
+    tid.step_mode, tid.step_t0 = "heat", clock.now()
+    tid.step_T0 = tid.step_peak = 18.0
+    rt.set_input("troom", 18.1)
+    assert rt.get_output("tid", "SP_STEP") == 30.0 and rt.get_output("sel2") == 30.0
+    assert rt.get_output("pre", "WHY") == "Paused: step test"
 
 
 def blinds_snippet_runtime(clock: FakeClock, writes: dict[str, list[Any]]) -> Runtime:

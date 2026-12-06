@@ -493,7 +493,7 @@ describe("wire lanes", () => {
   });
 
   it("Arrange shows a clean variant first and cycles through distinct ones, cleaning each up when shown", () => {
-    const p = demoPlan(CATALOG, 50, 1.6, 6);
+    const p = demoPlan(CATALOG, 50, 1.6, 8);
     const lazy = lazyVariants(p.blocks, p.wires, new PlanModel(structuredClone(p), cat));
     expect(lazy.length).toBeGreaterThan(1);
     const ed = new Editor(p, cat);

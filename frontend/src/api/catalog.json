@@ -5066,6 +5066,139 @@
   ]
  },
  {
+  "type": "ETA",
+  "category": "control",
+  "symbol": "ETA",
+  "color": "#f44336",
+  "retain": false,
+  "doc": "Minutes until a phone arrives, from its distance to the home zone (the ``proximity``",
+  "title": "Arrival estimate",
+  "desc": "Minutes until a phone arrives, from its distance to the home zone (sensor of the proximity integration) and a measured approach speed. TOWARDS turns true after two updates with a falling distance; data older than stale_min is invalid.",
+  "port_desc": {
+   "DIST": "Distance to the zone (unit as set in unit), e.g. sensor.<name>_distance of the proximity integration",
+   "APPROACH": "Optional: direction of travel is towards (IN_BOOL on the direction sensor with match towards); false = never TOWARDS; unwired = from the falling distance",
+   "EN": "Enable (default on); off resets the measurement",
+   "ETA_MIN": "Minutes until arrival (0 when arrived); invalid without valid data",
+   "TOWARDS": "Someone is approaching: at least towards_updates falling updates, direction not away, data valid",
+   "VALID": "The last report is not older than stale_min",
+   "SPEED": "Approach speed in km/h used for ETA_MIN (measured, limited, else speed_kmh)",
+   "unit": "Unit of DIST: km, m or mi",
+   "speed_kmh": "Speed in km/h that counts without a measurement (the road factor applies to it)",
+   "speed_min": "Lower limit of the measured approach speed (km/h)",
+   "speed_max": "Upper limit of the measured approach speed (km/h)",
+   "road_factor": "Road distance per air line distance, used with speed_kmh",
+   "stale_min": "Data older than this many minutes are invalid (the phone reports irregularly)",
+   "measure_min": "Window in minutes over which the approach speed is measured",
+   "towards_updates": "Consecutive updates with a falling distance before TOWARDS turns true",
+   "arrived_km": "Below this distance (km) the phone counts as arrived"
+  },
+  "i18n": {
+   "de": {
+    "title": "Ankunftsschätzung",
+    "desc": "Minuten bis ein Handy ankommt, aus seiner Entfernung zur Heimzone (Sensor der Proximity-Integration) und einer gemessenen Annäherungsgeschwindigkeit. TOWARDS wird nach zwei Meldungen mit sinkender Entfernung wahr; Daten älter als stale_min sind ungültig.",
+    "port_desc": {
+     "DIST": "Entfernung zur Zone (Einheit laut unit), z. B. sensor.<name>_distance der Proximity-Integration",
+     "APPROACH": "Optional: Fahrtrichtung ist towards (IN_BOOL auf dem Richtungssensor mit match towards); false = nie TOWARDS; unverdrahtet = aus der sinkenden Entfernung",
+     "EN": "Freigabe (Standard an); aus setzt die Messung zurück",
+     "ETA_MIN": "Minuten bis zur Ankunft (0 wenn angekommen); ungültig ohne gültige Daten",
+     "TOWARDS": "Jemand nähert sich: mindestens towards_updates sinkende Meldungen, Richtung nicht weg, Daten gültig",
+     "VALID": "Die letzte Meldung ist nicht älter als stale_min",
+     "SPEED": "Annäherungsgeschwindigkeit in km/h für ETA_MIN (gemessen, begrenzt, sonst speed_kmh)",
+     "unit": "Einheit von DIST: km, m oder mi",
+     "speed_kmh": "Geschwindigkeit in km/h ohne Messung (dafür gilt der Straßenfaktor)",
+     "speed_min": "Untergrenze der gemessenen Annäherungsgeschwindigkeit (km/h)",
+     "speed_max": "Obergrenze der gemessenen Annäherungsgeschwindigkeit (km/h)",
+     "road_factor": "Straßenstrecke je Luftlinie, gilt mit speed_kmh",
+     "stale_min": "Daten älter als diese Minuten sind ungültig (das Handy meldet unregelmäßig)",
+     "measure_min": "Fenster in Minuten, über das die Annäherungsgeschwindigkeit gemessen wird",
+     "towards_updates": "Aufeinanderfolgende Meldungen mit sinkender Entfernung, bevor TOWARDS wahr wird",
+     "arrived_km": "Unter dieser Entfernung (km) gilt das Handy als angekommen"
+    }
+   }
+  },
+  "inputs": {
+   "DIST": "REAL",
+   "APPROACH": "BOOL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "ETA_MIN": "REAL",
+   "TOWARDS": "BOOL",
+   "VALID": "BOOL",
+   "SPEED": "REAL"
+  },
+  "params": {
+   "unit": "km",
+   "speed_kmh": 40.0,
+   "speed_min": 10.0,
+   "speed_max": 100.0,
+   "road_factor": 1.3,
+   "stale_min": 10.0,
+   "measure_min": 8.0,
+   "towards_updates": 2,
+   "arrived_km": 0.15
+  },
+  "input_defaults": {
+   "EN": true
+  },
+  "meta": {
+   "DIST": {
+    "min": 0
+   },
+   "ETA_MIN": {
+    "unit": "min"
+   },
+   "SPEED": {
+    "unit": "km/h"
+   },
+   "unit": {
+    "options": [
+     "km",
+     "m",
+     "mi"
+    ]
+   },
+   "speed_kmh": {
+    "unit": "km/h",
+    "min": 5,
+    "max": 200
+   },
+   "speed_min": {
+    "unit": "km/h",
+    "min": 1,
+    "max": 100
+   },
+   "speed_max": {
+    "unit": "km/h",
+    "min": 10,
+    "max": 300
+   },
+   "road_factor": {
+    "min": 1,
+    "max": 3
+   },
+   "stale_min": {
+    "unit": "min",
+    "min": 1,
+    "max": 240
+   },
+   "measure_min": {
+    "unit": "min",
+    "min": 1,
+    "max": 60
+   },
+   "towards_updates": {
+    "min": 1,
+    "max": 10
+   },
+   "arrived_km": {
+    "unit": "km",
+    "min": 0,
+    "max": 5
+   }
+  }
+ },
+ {
   "type": "EV_CHARGER",
   "category": "energy",
   "symbol": "EV",
@@ -9979,6 +10112,287 @@
   "cfg": "power_balance"
  },
  {
+  "type": "PREHEAT",
+  "category": "control",
+  "symbol": "PRE",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Optimum start: Q is the comfort program with its rising edge brought forward by the lead",
+  "title": "Preheat (optimum start)",
+  "desc": "Optimum start: brings the comfort start of a weekly program forward so the room is at its setpoint on arrival. Drop-in replacement for a schedule's Q; the lead time comes from the room model of THERMAL_ID, else from min_per_k_min, scaled by a learned factor.",
+  "port_desc": {
+   "T_ROOM": "Room temperature (°C), external room sensor",
+   "COMFORT_SP": "Comfort setpoint (°C) including the learned offset, without a distance setback",
+   "MODEL": "Room model from THERMAL_ID.MODEL (optional; without it or when not ok the fallback min_per_k_min applies)",
+   "T_OUT": "Outdoor temperature (°C)",
+   "T_OUT_FC": "Forecast mean of the outdoor temperature over the lead time (°C, optional, replaces T_OUT in the model)",
+   "SUN_FC": "Forecast mean of the irradiance in W/m² (optional, unwired = 0)",
+   "ETA_MIN": "Minutes until someone arrives (from ETA, optional)",
+   "TOWARDS": "Someone is approaching (from ETA, optional)",
+   "HOME": "Someone is at home (default true = the ETA source is off)",
+   "HOLIDAY": "Holiday mode: no preheating for the program (the ETA source still works)",
+   "WINDOW": "Window open: pauses preheating, the run is not learned from",
+   "HAND": "Manual pause (HAND_OVERRIDE.HAND): pauses preheating, the run is not learned from",
+   "LOCK": "true pauses preheating, e.g. THERMAL_ID.STEP_ACTIVE during a step test",
+   "EN": "Enable (default on); off: Q is the plain program",
+   "Q": "Comfort wanted: the program with its rising edge brought forward (drop-in for a schedule's Q)",
+   "PRE": "Preheating is running (use it to bypass the ramp)",
+   "LEAD_MIN": "Current lead time in minutes including margin and factor",
+   "START_IN_MIN": "Minutes until the preheating starts (invalid when none is planned)",
+   "FACTOR": "Learned correction of the lead time (1 = model as is)",
+   "OK": "The lead time comes from the model (false: fallback)",
+   "WHY": "Reason in words (language per lang)",
+   "STATUS": "Status bundle: state, source, arrival, model, lead_min, start_in_min, factor, runs, last_run, why",
+   "PROGRAM": "Weekly comfort program as for SCHEDULE, e.g. Mo-Fr 06:30=1; Mo-Fr 22:00=0 (1 = comfort, 0 = setback)",
+   "max_lead_h": "Longest lead time in hours (TRV about 2, floor heating about 6)",
+   "margin_pct": "Safety margin on the lead time in %",
+   "margin_min": "Safety margin on the lead time in minutes",
+   "u_max": "Heating power available in the model, 0..1 (floor heating: PID OUT_MAX)",
+   "kp": "Model regulator in %/K (0 = full power, floor heating: PID KP)",
+   "min_per_k_min": "Fallback without a model: minutes per K of difference (TRV about 20, floor heating about 150)",
+   "min_delta_k": "No preheating when the room is less than this below the setpoint (K)",
+   "tol_k": "The target counts as reached this far below the setpoint (K)",
+   "overshoot_k": "Preheating ends early when T_ROOM is this far above the setpoint (K)",
+   "sched_when_home": "true: the program is preheated also when someone is home; false: only when nobody is home",
+   "eta_use": "Use the ETA source (HOME false, TOWARDS true, ETA_MIN)",
+   "eta_max_h": "ETA beyond this many hours is ignored",
+   "eta_buffer_min": "Minutes added to ETA_MIN as arrival buffer",
+   "eta_hold_min": "Minutes Q stays on after the ETA arrival (bridges the gap to the presence logic)",
+   "learn": "Learn the factor from clean runs",
+   "learn_alpha": "Weight of a new run in the factor (0..1)",
+   "factor_min": "Lower limit of the factor",
+   "factor_max": "Upper limit of the factor",
+   "sim_step_min": "Step of the heating simulation in minutes",
+   "lang": "Language of WHY: en or de"
+  },
+  "i18n": {
+   "de": {
+    "title": "Vorheizen (Optimum Start)",
+    "desc": "Optimum Start: zieht den Komfortbeginn eines Wochenprogramms vor, damit der Raum bei Ankunft auf Soll ist. Drop-in-Ersatz für das Q eines Schedules; die Vorlaufzeit kommt aus dem Raummodell von THERMAL_ID, sonst aus min_per_k_min, skaliert mit einem gelernten Faktor.",
+    "port_desc": {
+     "T_ROOM": "Raumtemperatur (°C), externer Raumfühler",
+     "COMFORT_SP": "Komfortsollwert (°C) inklusive gelerntem Offset, ohne Entfernungsabsenkung",
+     "MODEL": "Raummodell von THERMAL_ID.MODEL (optional; ohne oder bei nicht ok gilt der Notwert min_per_k_min)",
+     "T_OUT": "Außentemperatur (°C)",
+     "T_OUT_FC": "Prognose-Mittel der Außentemperatur über den Vorlauf (°C, optional, ersetzt T_OUT im Modell)",
+     "SUN_FC": "Prognose-Mittel der Einstrahlung in W/m² (optional, unverdrahtet = 0)",
+     "ETA_MIN": "Minuten bis jemand ankommt (von ETA, optional)",
+     "TOWARDS": "Jemand nähert sich (von ETA, optional)",
+     "HOME": "Jemand ist zu Hause (Standard true = die ETA-Quelle ist aus)",
+     "HOLIDAY": "Urlaubsmodus: kein Vorheizen für das Programm (die ETA-Quelle wirkt weiter)",
+     "WINDOW": "Fenster offen: pausiert das Vorheizen, der Lauf wird nicht gelernt",
+     "HAND": "Handpause (HAND_OVERRIDE.HAND): pausiert das Vorheizen, der Lauf wird nicht gelernt",
+     "LOCK": "true pausiert das Vorheizen, z. B. THERMAL_ID.STEP_ACTIVE während eines Sprungtests",
+     "EN": "Freigabe (Standard an); aus: Q ist das reine Programm",
+     "Q": "Komfort gewünscht: das Programm mit vorgezogener steigender Flanke (Drop-in für das Q eines Schedules)",
+     "PRE": "Vorheizen läuft (zum Umgehen der Rampe)",
+     "LEAD_MIN": "Aktueller Vorlauf in Minuten inklusive Marge und Faktor",
+     "START_IN_MIN": "Minuten bis das Vorheizen startet (ungültig, wenn keines geplant ist)",
+     "FACTOR": "Gelernte Korrektur der Vorlaufzeit (1 = Modell unverändert)",
+     "OK": "Die Vorlaufzeit kommt aus dem Modell (false: Notwert)",
+     "WHY": "Grund in Worten (Sprache laut lang)",
+     "STATUS": "Statusbündel: state, source, arrival, model, lead_min, start_in_min, factor, runs, last_run, why",
+     "PROGRAM": "Komfort-Wochenprogramm wie bei SCHEDULE, z. B. Mo-Fr 06:30=1; Mo-Fr 22:00=0 (1 = Komfort, 0 = Absenkung)",
+     "max_lead_h": "Längster Vorlauf in Stunden (TRV etwa 2, Fußbodenheizung etwa 6)",
+     "margin_pct": "Sicherheitsmarge auf den Vorlauf in %",
+     "margin_min": "Sicherheitsmarge auf den Vorlauf in Minuten",
+     "u_max": "Im Modell verfügbare Heizleistung, 0..1 (Fußbodenheizung: OUT_MAX des PID)",
+     "kp": "Modellregler in %/K (0 = volle Leistung, Fußbodenheizung: KP des PID)",
+     "min_per_k_min": "Notwert ohne Modell: Minuten je K Differenz (TRV etwa 20, Fußbodenheizung etwa 150)",
+     "min_delta_k": "Kein Vorheizen, wenn der Raum weniger als dies unter dem Sollwert liegt (K)",
+     "tol_k": "Das Ziel gilt als erreicht, wenn es höchstens so weit unter dem Sollwert liegt (K)",
+     "overshoot_k": "Das Vorheizen endet früher, wenn T_ROOM so weit über dem Sollwert liegt (K)",
+     "sched_when_home": "true: das Programm wird auch vorgeheizt, wenn jemand zu Hause ist; false: nur wenn niemand zu Hause ist",
+     "eta_use": "ETA-Quelle benutzen (HOME false, TOWARDS true, ETA_MIN)",
+     "eta_max_h": "ETA über so vielen Stunden wird ignoriert",
+     "eta_buffer_min": "Minuten, die zu ETA_MIN als Ankunftspuffer addiert werden",
+     "eta_hold_min": "Minuten, die Q nach der ETA-Ankunft an bleibt (überbrückt bis die Anwesenheitslogik übernimmt)",
+     "learn": "Den Faktor aus sauberen Läufen lernen",
+     "learn_alpha": "Gewicht eines neuen Laufs im Faktor (0..1)",
+     "factor_min": "Untergrenze des Faktors",
+     "factor_max": "Obergrenze des Faktors",
+     "sim_step_min": "Schritt der Heizsimulation in Minuten",
+     "lang": "Sprache von WHY: en oder de"
+    }
+   }
+  },
+  "inputs": {
+   "T_ROOM": "REAL",
+   "COMFORT_SP": "REAL",
+   "MODEL": "DATA",
+   "T_OUT": "REAL",
+   "T_OUT_FC": "REAL",
+   "SUN_FC": "REAL",
+   "ETA_MIN": "REAL",
+   "TOWARDS": "BOOL",
+   "HOME": "BOOL",
+   "HOLIDAY": "BOOL",
+   "WINDOW": "BOOL",
+   "HAND": "BOOL",
+   "LOCK": "BOOL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "Q": "BOOL",
+   "PRE": "BOOL",
+   "LEAD_MIN": "REAL",
+   "START_IN_MIN": "REAL",
+   "FACTOR": "REAL",
+   "OK": "BOOL",
+   "WHY": "TEXT",
+   "STATUS": "DATA"
+  },
+  "params": {
+   "PROGRAM": "Mo-Fr 06:30=1; Mo-Fr 22:00=0; Sa-So 08:00=1; Sa-So 23:00=0",
+   "max_lead_h": 2.0,
+   "margin_pct": 15.0,
+   "margin_min": 5.0,
+   "u_max": 1.0,
+   "kp": 0.0,
+   "min_per_k_min": 20.0,
+   "min_delta_k": 0.3,
+   "tol_k": 0.2,
+   "overshoot_k": 0.3,
+   "sched_when_home": true,
+   "eta_use": true,
+   "eta_max_h": 1.5,
+   "eta_buffer_min": 5.0,
+   "eta_hold_min": 30.0,
+   "learn": true,
+   "learn_alpha": 0.3,
+   "factor_min": 0.6,
+   "factor_max": 2.0,
+   "sim_step_min": 5.0,
+   "lang": "en"
+  },
+  "input_defaults": {
+   "TOWARDS": false,
+   "HOME": true,
+   "HOLIDAY": false,
+   "WINDOW": false,
+   "HAND": false,
+   "LOCK": false,
+   "EN": true
+  },
+  "meta": {
+   "T_ROOM": {
+    "unit": "°C"
+   },
+   "COMFORT_SP": {
+    "unit": "°C"
+   },
+   "T_OUT": {
+    "unit": "°C"
+   },
+   "T_OUT_FC": {
+    "unit": "°C"
+   },
+   "SUN_FC": {
+    "unit": "W/m²"
+   },
+   "ETA_MIN": {
+    "unit": "min",
+    "min": 0
+   },
+   "LEAD_MIN": {
+    "unit": "min"
+   },
+   "START_IN_MIN": {
+    "unit": "min"
+   },
+   "max_lead_h": {
+    "unit": "h",
+    "min": 0.1,
+    "max": 12
+   },
+   "margin_pct": {
+    "unit": "%",
+    "min": 0,
+    "max": 200
+   },
+   "margin_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 180
+   },
+   "u_max": {
+    "min": 0.05,
+    "max": 1
+   },
+   "kp": {
+    "unit": "%/K",
+    "min": 0,
+    "max": 100
+   },
+   "min_per_k_min": {
+    "unit": "min/K",
+    "min": 1,
+    "max": 600
+   },
+   "min_delta_k": {
+    "unit": "K",
+    "min": 0,
+    "max": 5
+   },
+   "tol_k": {
+    "unit": "K",
+    "min": 0,
+    "max": 2
+   },
+   "overshoot_k": {
+    "unit": "K",
+    "min": 0,
+    "max": 3
+   },
+   "eta_max_h": {
+    "unit": "h",
+    "min": 0.1,
+    "max": 12
+   },
+   "eta_buffer_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 120
+   },
+   "eta_hold_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 240
+   },
+   "learn_alpha": {
+    "min": 0.01,
+    "max": 1
+   },
+   "factor_min": {
+    "min": 0.1,
+    "max": 1
+   },
+   "factor_max": {
+    "min": 1,
+    "max": 10
+   },
+   "sim_step_min": {
+    "unit": "min",
+    "min": 1,
+    "max": 30
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ]
+   }
+  },
+  "bundles": {
+   "in": [
+    "MODEL"
+   ],
+   "out": [
+    "STATUS"
+   ]
+  }
+ },
+ {
   "type": "PRICES",
   "category": "energy",
   "symbol": "€",
@@ -13464,6 +13878,9 @@
    "VALVE_OUT": "Valve command to the actuator chain: VALVE, except while a step test forces it",
    "STEP_ACTIVE": "A step test forces the valve (heating or waiting for the peak)",
    "STATUS": "Status bundle: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
+   "MODEL": "Fitted room model for PREHEAT, bundle: tau, tau_floor, k_h, k_s, k_0 and ok (ok only after an accepted fit)",
+   "K_H": "Temperature rise at a fully open valve in K (last accepted fit, invalid before)",
+   "SP_STEP": "Setpoint the step test forces with actuator setpoint (step_sp_hi heating, step_sp_lo cooling); invalid otherwise",
    "refit_days": "Days between two fits (daily until the first accepted fit)",
    "min_days": "Days of complete samples needed before the first fit",
    "buffer_days": "Days kept in the ring buffer (28 = 2688 samples)",
@@ -13482,7 +13899,11 @@
    "quiet_h": "The room must be quiet for this long before the step (h)",
    "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
    "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
-   "peak_drop_k": "The peak has passed when T_ROOM is this far below its maximum (K)"
+   "peak_drop_k": "The peak has passed when T_ROOM is this far below its maximum (K)",
+   "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",
+   "step_sp_hi": "actuator setpoint: setpoint during the heating step (°C)",
+   "step_sp_lo": "actuator setpoint: setpoint while cooling down after the step (°C)",
+   "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h and tau_floor_default of a radiator, no automatic step test (only where left at the floor default)"
   },
   "i18n": {
    "de": {
@@ -13502,6 +13923,9 @@
      "VALVE_OUT": "Ventilbefehl an die Stellglied-Kette: VALVE, außer während ein Sprungtest ihn erzwingt",
      "STEP_ACTIVE": "Ein Sprungtest erzwingt das Ventil (Heizen oder Warten auf die Spitze)",
      "STATUS": "Status-Bündel: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
+     "MODEL": "Angepasstes Raummodell für PREHEAT, Bündel: tau, tau_floor, k_h, k_s, k_0 und ok (ok erst nach einem akzeptierten Fit)",
+     "K_H": "Temperaturanstieg bei voll offenem Ventil in K (letzter akzeptierter Fit, davor ungültig)",
+     "SP_STEP": "Sollwert, den der Sprungtest mit actuator setpoint erzwingt (step_sp_hi beim Heizen, step_sp_lo beim Abkühlen); sonst ungültig",
      "refit_days": "Tage zwischen zwei Anpassungen (täglich bis zur ersten angenommenen)",
      "min_days": "Tage vollständiger Messwerte vor der ersten Anpassung",
      "buffer_days": "Tage im Ringpuffer (28 = 2688 Messwerte)",
@@ -13520,7 +13944,11 @@
      "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
      "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
      "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
-     "peak_drop_k": "Die Spitze ist vorbei, wenn T_ROOM so weit unter ihrem Maximum liegt (K)"
+     "peak_drop_k": "Die Spitze ist vorbei, wenn T_ROOM so weit unter ihrem Maximum liegt (K)",
+     "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",
+     "step_sp_hi": "actuator setpoint: Sollwert während des Heizsprungs (°C)",
+     "step_sp_lo": "actuator setpoint: Sollwert beim Abkühlen nach dem Sprung (°C)",
+     "preset": "radiator: step_h, step_max_rise_k, step_wait_h, step_min_wait_h und tau_floor_default eines Heizkörpers, kein automatischer Sprungtest (nur wo auf dem FBH-Standard belassen)"
     }
    }
   },
@@ -13539,7 +13967,10 @@
    "OK": "BOOL",
    "VALVE_OUT": "REAL",
    "STEP_ACTIVE": "BOOL",
-   "STATUS": "DATA"
+   "STATUS": "DATA",
+   "MODEL": "DATA",
+   "K_H": "REAL",
+   "SP_STEP": "REAL"
   },
   "params": {
    "refit_days": 7.0,
@@ -13560,7 +13991,11 @@
    "quiet_h": 1.0,
    "quiet_k": 0.3,
    "out_jump_k": 2.0,
-   "peak_drop_k": 0.1
+   "peak_drop_k": 0.1,
+   "actuator": "valve",
+   "step_sp_hi": 30.0,
+   "step_sp_lo": 5.0,
+   "preset": "floor"
   },
   "input_defaults": {
    "STEP": false,
@@ -13592,6 +14027,12 @@
    },
    "VALVE_OUT": {
     "unit": "%"
+   },
+   "K_H": {
+    "unit": "K"
+   },
+   "SP_STEP": {
+    "unit": "°C"
    },
    "refit_days": {
     "unit": "d",
@@ -13681,11 +14122,34 @@
     "unit": "K",
     "min": 0.02,
     "max": 2
+   },
+   "actuator": {
+    "options": [
+     "valve",
+     "setpoint"
+    ]
+   },
+   "step_sp_hi": {
+    "unit": "°C",
+    "min": 10,
+    "max": 40
+   },
+   "step_sp_lo": {
+    "unit": "°C",
+    "min": 4,
+    "max": 25
+   },
+   "preset": {
+    "options": [
+     "floor",
+     "radiator"
+    ]
    }
   },
   "bundles": {
    "out": [
-    "STATUS"
+    "STATUS",
+    "MODEL"
    ]
   }
  },

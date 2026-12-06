@@ -32,6 +32,7 @@ from . import (  # noqa: F401
     net_poll,
     note,
     pid,
+    preheat,
     prices,
     rand,
     refs,

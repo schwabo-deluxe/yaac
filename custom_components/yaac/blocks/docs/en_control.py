@@ -447,6 +447,99 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
+    "ETA": {
+        "description": "Estimates in how many minutes a phone arrives at the home zone. The input is the distance of the phone (the `proximity` integration of Home Assistant gives it per person: `sensor.<name>_distance`, in the unit of the Home Assistant unit system) and optionally its direction of travel. The block measures the approach speed from the falling distance and turns it into **ETA_MIN**. **TOWARDS** says that somebody is really approaching: it is only true after `towards_updates` (2) updates with a falling distance, never when the direction sensor says otherwise. A phone reports irregularly (background service, battery saving), so data older than `stale_min` are invalid.",
+        "function": [
+            {
+                "title": "Estimate",
+                "text": "- With a measured approach speed: ETA_MIN = distance / speed. The speed is the fall of the distance over the last `measure_min` minutes (at least 60 s apart), smoothed, limited to `speed_min` .. `speed_max`. It is an air line speed, so the road factor is already inside it.\n- Without a measurement (the first reports): ETA_MIN = distance x `road_factor` / `speed_kmh` (40 km/h).\n- A turn (the distance rises) drops the measurement and TOWARDS.\n- Distance below `arrived_km`: ETA_MIN = 0, TOWARDS false.\n- The block wakes itself when the data become stale: VALID false, ETA_MIN invalid, TOWARDS false.",
+            },
+            {
+                "title": "Wiring",
+                "text": "- DIST: an `IN_REAL` on the distance sensor of the proximity integration. Set `unit` to the unit of that sensor (km, m or mi).\n- APPROACH (optional): an `IN_BOOL` on the direction sensor (`sensor.<name>_direction_of_travel`) with `match` = `towards`. Without it the direction is taken from the falling distance only.\n- A travel time sensor (Waze, Google Travel Time) gives the minutes including traffic directly: wire it to `PREHEAT.ETA_MIN` and `TOWARDS` from your own logic, ETA is not needed then.\n- ETA_MIN and TOWARDS go to [[PREHEAT]].",
+            },
+        ],
+        "example": [
+            {
+                "title": "Approach",
+                "text": "The phone reports 30 km, 28 km two minutes later and 26 km after another two minutes: TOWARDS turns true, the approach speed is 60 km/h and ETA_MIN is 26 minutes.",
+            }
+        ],
+        "invalid": "DIST invalid or negative: all outputs invalid (TOWARDS false, VALID false). The state of the measurement stays.",
+        "start": "Nothing is retained. After a restart the first report starts a new measurement; TOWARDS needs two further reports.",
+        "see": ["PREHEAT", "THERMAL_ID"],
+    },
+    "PREHEAT": {
+        "description": "Optimum start: the room is at its comfort setpoint when somebody arrives, not only after. PREHEAT is a drop-in replacement for the Q output of a schedule: **Q** is the comfort program with its rising edge brought forward by the time the room needs to heat up. The rest of the chain (setback selection, ramp, [[HAND_OVERRIDE]], controller or thermostat) stays as it is. The lead time comes from the room model of [[THERMAL_ID]] (`MODEL`), without a valid model from `min_per_k_min` minutes per K. A learned **FACTOR** corrects it from the runs of the last days.",
+        "function": [
+            {
+                "title": "Principle",
+                "text": "1. The next rising edge of `PROGRAM` is the planned arrival (comfort starts). A phone ETA is a second source (below). The earlier one counts.\n2. The lead time is simulated with the room model: heating at `u_max` (or with the regulator `kp`) from T_ROOM up to COMFORT_SP minus `tol_k`, with the outdoor temperature (T_OUT_FC, else T_OUT) and the sun (SUN_FC). Without a gain to reach the target the lead is `max_lead_h` and WHY says so.\n3. Lead = model time x FACTOR x (1 + `margin_pct` / 100) + `margin_min`, at most `max_lead_h`.\n4. PRE and Q turn true at arrival minus lead. The run is latched: a changing forecast does not make PRE flutter. It ends at the program edge (Q stays true through the program, no glitch), early when T_ROOM rises `overshoot_k` above the setpoint, or by pause.\n5. No preheating when the room is less than `min_delta_k` below the setpoint.",
+            },
+            {
+                "title": "Arrival sources",
+                "table": {
+                    "head": ["Source", "Condition", "Arrival"],
+                    "rows": [
+                        [
+                            "Program",
+                            "next rising edge of PROGRAM; not with HOLIDAY; with `sched_when_home` false only when HOME is false",
+                            "edge of the program",
+                        ],
+                        [
+                            "Phone",
+                            "`eta_use`, HOME false, TOWARDS true, ETA_MIN valid and at most `eta_max_h`",
+                            "now + ETA_MIN + `eta_buffer_min`",
+                        ],
+                    ],
+                },
+                "text": "When the ETA is shorter than the lead the preheating starts at once (best effort) and WHY says `Tight`. An ETA run ends `eta_hold_min` after the arrival and starts again only after TOWARDS was false. With floor heating the phone source is hardly of use (the lead is hours), the program carries.",
+            },
+            {
+                "title": "Wiring",
+                "text": "1. Replace the schedule: PREHEAT.Q goes where the schedule's Q went (setpoint selection between comfort and setback). Put the weekly program into `PROGRAM` (1 = comfort, 0 = setback).\n2. COMFORT_SP is the comfort setpoint including the learned offset of [[SETPOINT_LEARN]] but without a distance setback.\n3. MODEL from THERMAL_ID.MODEL, T_OUT from the outdoor sensor, T_ROOM from the external room sensor.\n4. WINDOW from the window detection, HAND from [[HAND_OVERRIDE]], LOCK from THERMAL_ID.STEP_ACTIVE (no preheating during a step test).\n5. Ramp bypass: a [[RAMP]] would raise the setpoint slowly and keep the control error small. Wire PRE to the `RESET` input of the ramp: while PRE is true the ramp output jumps to its input (the full comfort setpoint), afterwards it runs normally again.\n6. Phone: [[ETA]] gives ETA_MIN and TOWARDS; HOME from your presence logic.",
+            },
+            {
+                "title": "Learning",
+                "text": "With `learn` every clean run corrects FACTOR: the time until T_ROOM reached the setpoint minus `tol_k`, divided by the model time, blended in with weight `learn_alpha` (limits `factor_min` .. `factor_max`). A run that did not reach the target by the arrival raises FACTOR at once by 10 %. A run is clean without window, manual pause, step test lock, a changed setpoint, an outdoor temperature change of more than 5 K and a tight start. Other runs are not learned from. STATUS shows the number of runs (`runs`) and the last one (`last_run`); WHY reports the last result for half an hour.",
+            },
+            {
+                "title": "Pause",
+                "text": "WINDOW, HAND and LOCK pause: a running preheat is dropped (no learning), a new one starts when the pause ends and the start is due. EN false: Q is the plain program, PRE false.",
+            },
+            {
+                "title": "Radiators and floor heating",
+                "table": {
+                    "head": ["Param", "Radiator (TRV)", "Floor heating"],
+                    "rows": [
+                        ["`max_lead_h`", "2", "6"],
+                        ["`margin_pct` / `margin_min`", "15 / 5", "20 / 15"],
+                        ["`u_max` / `kp`", "1 / 0", "0.9 / 30 (as the PID: OUT_MAX / KP)"],
+                        ["`min_per_k_min`", "20", "150"],
+                        ["`eta_use`", "true", "false"],
+                    ],
+                },
+                "text": "The defaults are those of a radiator. A floor heating is slow (about 3 h per K at full power in the pilot): preheating only pays for small setbacks of 1 to 1.5 K, a phone ETA does not help there. The PID stays in the control loop; `kp` and `u_max` describe it in the model, its integral part is ignored (conservative: earlier start).",
+            },
+            {
+                "title": "STATUS and WHY",
+                "text": "STATUS is a bundle: `state` (idle or pre), `source` (prog or eta), `arrival`, `model` (the lead comes from the model), `lead_min`, `start_in_min`, `factor`, `runs`, `last_run`, `why`. WHY is the reason in words in the language `lang`, for example `Preheat from 05:12 for 06:30 (forecast 78 min, model)`, `Preheating: arrival in 18 min (phone ETA)`, `Tight: ETA 20 min, lead 45 min`, `Target not reachable (outdoor temperature too low)`, `Paused: window open`, `Nobody expected, no preheat`.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Bathroom, 06:30",
+                "text": "The room is 18.0 K at 04:00, COMFORT_SP is 21 K, the model gives 90 minutes: with 15 % and 5 minutes of margin the lead is 109 minutes. Q rises at 04:41 instead of 06:30, PRE is true until 06:30. At 06:30 the program takes over, Q stays true without a gap.",
+            }
+        ],
+        "port_notes": {
+            "PROGRAM": "Format as `SCHEDULE`: `Mo-Fr 06:30=1; Mo-Fr 22:00=0; Sa-So 08:00=1; Sa-So 23:00=0`. Every value other than 0 counts as comfort.",
+            "lang": "The text of WHY only; the other outputs are language neutral.",
+        },
+        "invalid": "T_ROOM or COMFORT_SP invalid: no new start, a running run is kept and ends at the program edge. MODEL, T_OUT, T_OUT_FC, SUN_FC and ETA_MIN invalid or unwired: the model is not used (fallback, OK false) or the source is off. HOME invalid counts as true, the pause inputs as false.",
+        "start": "FACTOR, the number of runs, the last run and a running preheat survive a restart (a run continues until the arrival). Q and PRE follow the clock at once, the program is evaluated anew.",
+        "see": ["ETA", "THERMAL_ID", "SCHEDULE", "RAMP", "HAND_OVERRIDE", "SETPOINT_LEARN"],
+    },
     "THERMAL_ID": {
         "description": "Finds the time constants of a heated room (floor heating) by itself: the room time constant **TAU** (`tau`, in h) and the screed / floor lag **TAU_FLOOR** (`tau_floor`, in h, usually 1 to 3.5 h). The block needs no measurement campaign: it records the room, the outdoor temperature, the sun and the valve and fits the room model (the one of the heat-pump planner: first-order room, first-order floor lag, gains for heat, sun and offset) to this history. An optional step test of the valve measures the floor lag directly.",
         "function": [
@@ -495,6 +588,10 @@ DOCS: dict[str, dict[str, Any]] = {
                         "text": "Put the block between the controller and the actuator chain: the valve command of the plan (for example the PID or PWM output in %) goes to VALVE, and VALVE_OUT goes on to the actuator chain instead of the controller output itself. Otherwise the step test cannot force the valve. Without the test the block can sit beside the chain (VALVE is only read).\n\nSTEP_ACTIVE is true while the valve is forced. Hold the integrator of the controller then (for example PID TRACK) and do not count those hours as normal operation.",
                     },
                 ],
+            },
+            {
+                "title": "Model output and radiators (TRV)",
+                "text": "**MODEL** is a bundle with the fitted model: `tau`, `tau_floor`, `k_h` (also K_H), `k_s`, `k_0` and `ok`. It is kept after the fit, retained, and feeds [[PREHEAT]]; `ok` is true after an accepted fit with all gains (a state of an older version has no `k_0` until the next fit). For a radiator with a thermostat (TRV) the valve command is not under control, so:\n\n- `preset` = `radiator` uses radiator defaults for `step_h` (0.5), `step_max_rise_k` (1.5), `step_wait_h` (2), `step_min_wait_h` (0.5) and `tau_floor_default` (0.3 h) wherever the param is left at its floor heating default, makes no automatic step test request and adds 0.25 h to the floor lag grid. A value that equals the floor default is replaced as well (a plan cannot mark a value as explicit), so `step_auto` = true is ignored under `radiator` (STATUS `note`); request a test with STEP.\n- `actuator` = `setpoint`: the step test forces the setpoint instead of the valve. SP_STEP is `step_sp_hi` (30 °C) while heating and `step_sp_lo` (5 °C) while cooling down, invalid otherwise; wire it (while STEP_ACTIVE) in place of the normal setpoint. VALVE_OUT stays VALVE: the duty of the thermostat is only measured.\n- VALVE needs a number in %. A TRV that reports only heat / idle (for example `running_state` of a Sonoff TRVZB) goes through `B2R` and a `SCALE` (0..1 to 0..100 %). The 15 minute mean over a quarter is then exactly the duty. A step test is optional for a TRV: its two-point control already excites the room.",
             },
             {
                 "title": "STATUS",
