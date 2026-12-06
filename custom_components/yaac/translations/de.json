@@ -264,6 +264,9 @@
     },
     "shelly_rpc": {
       "message": "Der Shelly unter {host} konnte nicht eingerichtet werden: {error}"
+    },
+    "central_failed": {
+      "message": "Die Zentralfunktion von {block} im Plan {plan} ist fehlgeschlagen: {error}"
     }
   },
   "selector": {
@@ -313,11 +316,37 @@
       },
       "hand_value": {
         "name": "{name} Handwert"
+      },
+      "central_lock": {
+        "name": "{name} Sperre"
+      },
+      "central_wind": {
+        "name": "{name} Windschutz"
+      },
+      "central_shade_off": {
+        "name": "{name} Sonnenschutz aus"
       }
     },
     "number": {
       "hand_value": {
         "name": "{name} Handwert"
+      },
+      "central_pos": {
+        "name": "{name} Position"
+      }
+    },
+    "button": {
+      "central_up": {
+        "name": "{name} alle hoch"
+      },
+      "central_down": {
+        "name": "{name} alle runter"
+      },
+      "central_auto": {
+        "name": "{name} zurück zur Automatik"
+      },
+      "central_shade_now": {
+        "name": "{name} jetzt beschatten"
       }
     }
   },
@@ -407,6 +436,14 @@
     "shelly_unreachable": {
       "title": "Fußbodenheizung Shelly {role}: nicht erreichbar",
       "description": "Der Shelly {role} ist seit {since} in Home Assistant nicht erreichbar. Ohne Verbindung bekommt er keinen Herzschlag von YAAC und fällt auf seinen Thermostat-Eingang zurück. Prüfe Strom, Netzwerk und die Shelly-Integration. Diese Meldung verschwindet, sobald der Shelly wieder erreichbar ist."
+    },
+    "central_plan_stopped": {
+      "title": "YAAC-Zentralbaustein {block} läuft nicht",
+      "description": "Der Plan **{plan}** mit dem Zentralbaustein **{block}** ist aktiviert, läuft aber nicht. Seine Zustände (Sperre, Sonnenschutz aus) sind freigegeben, der Windschutz wird 5 Minuten gehalten; die verknüpften Jalousien folgen ihrer eigenen Automatik.\n\nBehebe den Fehler im Plan **{plan}** oder deaktiviere ihn. Diese Meldung verschwindet, sobald er wieder läuft."
+    },
+    "central_missing_target": {
+      "title": "YAAC-Zentralbaustein {block}: Ziel {target} fehlt",
+      "description": "Der Zentralbaustein **{block}** im Plan **{plan}** verknüpft den Baustein **{target}**, den es nicht (mehr) gibt. Die übrigen Ziele sind nicht betroffen.\n\nÖffne die Zielauswahl des Bausteins und entferne die Verknüpfung, oder stelle den Baustein wieder her. Diese Meldung verschwindet, sobald das Ziel wieder existiert."
     }
   }
 }

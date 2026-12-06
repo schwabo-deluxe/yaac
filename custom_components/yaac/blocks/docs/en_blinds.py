@@ -390,6 +390,10 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                 ],
             },
+            {
+                "title": "Central control",
+                "text": "A central block ([[CENTRAL_SHADE]]) can address this block: you pick it in the selection dialog of the central block, this plan is not changed and shows a central symbol on the block. The central block sends **states** (lock, wind protection, sun protection off), which also reach the block again whenever its plan starts, and **commands** (all up, all down, a position, back to automatic, shade now), which every running target runs once and which are never replayed after a restart.\n\nPriority, highest first: central lock, protection (wind), central command, manual position, central state (sun protection off), automation.\n\n- **Lock**: the blind does not move at all, also not for protection; when it ends the blind drives to its target again.\n- **Wind protection**: like the wind guard, the blind drives up. Per blind, `central_protect_hand` (default true) decides whether it ends a manual position or the manual position stays (like the local wind guard).\n- **Command**: all up / all down / position keep the position like a manual position: it ends by the rules of a manual position (release time, nobody home, switch point, `auto`) or at the end of the day when the central block has `central_hand_until` = `day_end`. A command during a lock or (with `central_protect_hand`) during protection is ignored. Back to automatic ends manual and central positions; shade now works like the input `now`.\n- **Sun protection off**: no shading while it is on, an ongoing shading ends at once.\n\nThe status bundle gets the key `central` while a central block addresses the block. The parameter `room` is the room name in the selection dialog (empty = the title, else the plan name). Without a central block nothing changes.",
+            },
         ],
         "timing": [
             {

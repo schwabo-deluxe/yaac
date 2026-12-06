@@ -264,6 +264,9 @@
     },
     "shelly_rpc": {
       "message": "The Shelly at {host} could not be configured: {error}"
+    },
+    "central_failed": {
+      "message": "The central function of {block} in plan {plan} failed: {error}"
     }
   },
   "selector": {
@@ -313,11 +316,37 @@
       },
       "hand_value": {
         "name": "{name} manual value"
+      },
+      "central_lock": {
+        "name": "{name} lock"
+      },
+      "central_wind": {
+        "name": "{name} wind protection"
+      },
+      "central_shade_off": {
+        "name": "{name} sun protection off"
       }
     },
     "number": {
       "hand_value": {
         "name": "{name} manual value"
+      },
+      "central_pos": {
+        "name": "{name} position"
+      }
+    },
+    "button": {
+      "central_up": {
+        "name": "{name} all up"
+      },
+      "central_down": {
+        "name": "{name} all down"
+      },
+      "central_auto": {
+        "name": "{name} back to automatic"
+      },
+      "central_shade_now": {
+        "name": "{name} shade now"
       }
     }
   },
@@ -407,6 +436,14 @@
     "shelly_unreachable": {
       "title": "Floor heating Shelly {role}: not reachable",
       "description": "Shelly {role} has not been reachable in Home Assistant since {since}. Without a connection it receives no heartbeat from YAAC and falls back to its thermostat input. Check power, network and the Shelly integration. This message disappears when the Shelly is reachable again."
+    },
+    "central_plan_stopped": {
+      "title": "YAAC central block {block} does not run",
+      "description": "The plan **{plan}** with the central block **{block}** is enabled but does not run. Its states (lock, sun protection off) are released, the wind protection is held for 5 minutes; the linked blinds follow their own automation.\n\nFix or disable the plan **{plan}**. This message disappears when it runs again."
+    },
+    "central_missing_target": {
+      "title": "YAAC central block {block}: target {target} is missing",
+      "description": "The central block **{block}** in plan **{plan}** links the block **{target}**, which does not exist (any more). The other targets are not affected.\n\nOpen the target selection of the block and remove the link, or restore the block. This message disappears when the target exists again."
     }
   }
 }

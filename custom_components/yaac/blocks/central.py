@@ -21,6 +21,10 @@ TX = PortType.TEXT
 #: shortest wake-up (s)
 MIN_WAKE = 0.1
 HAND_UNTIL = ("rules", "day_end")
+#: states the Home Assistant switches of the block set (OR-ed with the inputs)
+HA_STATES = ("lock", "wind", "shade_off")
+#: commands the Home Assistant buttons and the position number send
+HA_COMMANDS = ("up", "down", "auto", "shade_now", "pos")
 LANGS = ("en", "de")
 
 _WHY: dict[str, dict[str, str]] = {
@@ -90,8 +94,9 @@ class CentralShade(Block):
         "LOCK": B,
         "WIND": B,
         "_targets": D,
+        "_ha": D,
     }
-    hidden_ports: ClassVar[tuple[str, ...]] = ("_targets",)
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_targets", "_ha")
     outputs: ClassVar[dict[str, PortType]] = {
         "N": R,
         "N_ON": R,
@@ -107,6 +112,7 @@ class CentralShade(Block):
     }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS",)}
     params: ClassVar[dict[str, Any]] = {
+        "title": "",
         "targets": [],
         "lock_max_h": 4.0,
         "protect_hold_min": 10.0,
@@ -115,6 +121,7 @@ class CentralShade(Block):
         "lang": "en",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "title": {"desc": "name of the central block in lists and Home Assistant entities"},
         "targets": {"kind": "central_targets", "desc": "linked blocks: [{plan, block}]"},
         "lock_max_h": {"unit": "h", "min": 0.1, "max": 72, "desc": "the lock ends after this long"},
         "protect_hold_min": {
@@ -142,6 +149,12 @@ class CentralShade(Block):
         self.lock_expired = False
         self._wind_until = 0.0
         self._lock_prev = False
+        #: the Home Assistant entities of the block: states (lock, wind, shade_off) are kept over
+        #: a restart; ``_ha`` (hidden input) carries them and the commands (id, kind, value)
+        self.ha_states: dict[str, bool] = {}
+        self._ha_done = 0
+        #: the last position sent by the Home Assistant number
+        self.ha_pos: float | None = None
         self._lock_t = 0.0
         self._prev: dict[str, Any] | None = None
         self._cmds: list[tuple[str, float | None]] = []
@@ -166,7 +179,11 @@ class CentralShade(Block):
         live = self.lock_s
         if self._lock_prev and not self.lock_expired and self.clock is not None:
             live += max(self.clock.now() - self._lock_t, 0.0)  # the lock counts between runs too
-        return {"lock_s": live, "lock_expired": self.lock_expired}
+        return {
+            "lock_s": live,
+            "lock_expired": self.lock_expired,
+            "ha": {k: v for k, v in self.ha_states.items() if v},
+        }
 
     def set_state(self, state: Any) -> None:
         if not isinstance(state, dict):
@@ -174,6 +191,9 @@ class CentralShade(Block):
         ls = state.get("lock_s")
         self.lock_s = float(ls) if isinstance(ls, int | float) and not isinstance(ls, bool) else 0.0
         self.lock_expired = state.get("lock_expired") is True
+        ha = state.get("ha")
+        if isinstance(ha, dict):
+            self.ha_states = {k: True for k, v in ha.items() if v is True and k in HA_STATES}
 
     # -- for the manager --------------------------------------------------------------
     def target_list(self) -> list[tuple[str, str]]:
@@ -210,6 +230,22 @@ class CentralShade(Block):
         ):
             if self._edge(key, inp):
                 cmds.append((kind, None))
+        ha = inp.get("_ha")
+        if isinstance(ha, dict):
+            states = ha.get("states")
+            if isinstance(states, dict):
+                self.ha_states = {
+                    k: True for k, v in states.items() if v is True and k in HA_STATES
+                }
+            c = ha.get("cmd")
+            if isinstance(c, dict) and isinstance(c.get("id"), int) and c["id"] > self._ha_done:
+                self._ha_done = c["id"]
+                v = c.get("value")
+                if c.get("kind") == "pos" and isinstance(v, int | float):
+                    self.ha_pos = max(0.0, min(100.0, float(v)))
+                    cmds.append(("pos", self.ha_pos))
+                elif c.get("kind") in HA_COMMANDS and c.get("kind") != "pos":
+                    cmds.append((str(c["kind"]), None))
         pos = inp.get("POS")
         pos_v = float(pos) if isinstance(pos, int | float) and not isinstance(pos, bool) else None
         prev_pos = self._prev.get("POS") if self._prev else pos_v
@@ -218,9 +254,9 @@ class CentralShade(Block):
         self._cmds += cmds
 
         # lock: counts while the plan runs; ends after lock_max_h even if LOCK stays on
-        lock_in = inp.get("LOCK") is True
-        if inp.get("LOCK") is False:  # (unknown, e.g. at a start: the count is kept)
-            self.lock_s, self.lock_expired = 0.0, False
+        lock_in = inp.get("LOCK") is True or self.ha_states.get("lock", False)
+        if not lock_in and (inp.get("LOCK") is False or self._lock_prev):
+            self.lock_s, self.lock_expired = 0.0, False  # (unknown at a start: the count is kept)
         elif not self.lock_expired and self._lock_prev:
             self.lock_s += max(now - self._lock_t, 0.0)
         self._lock_prev, self._lock_t = lock_in, now
@@ -234,15 +270,16 @@ class CentralShade(Block):
 
         # wind: held protect_hold_min after the input ended
         hold = float(self.p.get("protect_hold_min", 10.0)) * 60.0
-        if inp.get("WIND") is True:
+        wind_in = inp.get("WIND") is True or self.ha_states.get("wind", False)
+        if wind_in:
             self._wind_until = now + hold
-        wind = inp.get("WIND") is True or now < self._wind_until
-        if wind and inp.get("WIND") is not True:
+        wind = wind_in or now < self._wind_until
+        if wind and not wind_in:
             wakes.append(self._wind_until - now)
         self._states = {
             "lock": lock,
             "wind": wind,
-            "shade_off": inp.get("SHADE_OFF") is True,
+            "shade_off": inp.get("SHADE_OFF") is True or self.ha_states.get("shade_off", False),
         }
         self._prev = {k: inp.get(k) for k in ("UP", "DOWN", "AUTO", "SHADE_NOW", "POS")}
         if wakes:

@@ -63,6 +63,37 @@ def async_sync_ref_issues(hass: HomeAssistant, data: YaacData) -> None:
 
 
 @callback
+def async_sync_central_issues(hass: HomeAssistant, data: YaacData) -> None:
+    """One issue per central block whose plan is enabled but does not run, and per link to a
+    block that does not exist; they go when the plan runs / the target is back."""
+    manager = data.manager
+    if not manager.started or manager.starting:
+        return
+    problems = {central_issue_id(p.issue_key): p for p in manager.central_problems()}
+    for key, p in problems.items():
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            key,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=f"central_{p.reason}",
+            translation_placeholders={
+                "plan": p.plan_name,
+                "block": p.block_id,
+                "target": p.detail,
+            },
+        )
+    for key in data.central_issues - set(problems):
+        ir.async_delete_issue(hass, DOMAIN, key)
+    data.central_issues = set(problems)
+
+
+def central_issue_id(key: str) -> str:
+    return f"central_{key}"
+
+
+@callback
 def async_sync_verify_issues(hass: HomeAssistant, data: YaacData) -> None:
     """One issue per OUT block whose entity does not show what the block wrote (``verify_s``,
     after a second write); it goes when the entity follows again or the plan stops."""
@@ -117,6 +148,7 @@ def async_sync_issues(hass: HomeAssistant, data: YaacData) -> None:
         ir.async_delete_issue(hass, DOMAIN, issue_id(plan_id))
     data.issues = wanted
     async_sync_ref_issues(hass, data)
+    async_sync_central_issues(hass, data)
     async_sync_verify_issues(hass, data)
     async_sync_questions(hass, data)
 
@@ -148,6 +180,9 @@ def async_clear_issues(hass: HomeAssistant, data: YaacData) -> None:
     for name in data.ref_issues:
         ir.async_delete_issue(hass, DOMAIN, ref_issue_id(name))
     data.ref_issues = set()
+    for key in data.central_issues:
+        ir.async_delete_issue(hass, DOMAIN, key)
+    data.central_issues = set()
     for key in data.verify_issues:
         ir.async_delete_issue(hass, DOMAIN, key)
     data.verify_issues = set()

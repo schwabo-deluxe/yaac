@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .data import YaacConfigEntry
 from .exposed import setup_platform
-from .switch import _HandBase
+from .switch import _CentralBase, _HandBase
 
 PARALLEL_UPDATES = 0
 
@@ -34,9 +34,34 @@ class YaacHandNumber(_HandBase, NumberEntity):
         self._set(value=value)
 
 
+class YaacCentralPosition(_CentralBase, NumberEntity):
+    """Position command (0 = closed .. 100 = open) of a central block: setting it sends the
+    command to all linked blinds."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0.0
+    _attr_native_max_value = 100.0
+    _attr_native_step = 1.0
+    _attr_native_unit_of_measurement = "%"
+
+    def current(self, mgr: Any) -> Any:
+        i = self.info
+        if mgr.central_state(i["plan_id"], i["block_id"], "lock") is None:
+            return None
+        return mgr.central_state(i["plan_id"], i["block_id"], "pos") or 0.0
+
+    def apply(self, value: Any) -> None:
+        self._attr_native_value = value
+        self._attr_available = value is not None
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.call(lambda p, b: self.data.manager.central_press(p, b, "pos", value))
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: YaacConfigEntry, add: AddEntitiesCallback
 ) -> None:
     setup_platform(
         hass, entry, add, ("REAL", "INT"), YaacHandNumber, "hand_controls", ".hand_value"
     )
+    setup_platform(hass, entry, add, ("POSITION",), YaacCentralPosition, "central_controls", ".pos")

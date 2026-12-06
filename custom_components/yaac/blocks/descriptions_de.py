@@ -1191,6 +1191,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "FAULT": "Ein Ziel fehlt oder ist gestört",
             "STATUS": "Statusbündel: Zähler und ein Eintrag je Ziel (Name, Raum, Plan, Zustand, Position, Hand, Schutz)",
             "WHY": "Zusammenfassung in Worten (Sprache nach lang)",
+            "title": "Name des Zentralbausteins in Listen und Home-Assistant-Entitäten (leer = der Plan-Name)",
             "targets": "Verknüpfte Bausteine als Liste aus Plan und Baustein (im Auswahldialog bearbeiten)",
             "lock_max_h": "Die Sperre endet nach so vielen Stunden",
             "protect_hold_min": "Der Windschutz bleibt so viele Minuten nach dem Ende von WIND an",

@@ -77,6 +77,18 @@ VersionHook = Callable[[dict[str, Any] | None, dict[str, Any] | None, str], None
 #: a manual value (``hand``) ends after this many hours, 0 = never (``Manager(hand_max_h=...)``)
 HAND_MAX_H = 24.0
 
+#: the functions of a CENTRAL_SHADE block offered as Home Assistant entities: (function, kind)
+CENTRAL_FUNCTIONS = (
+    ("lock", "SWITCH"),
+    ("wind", "SWITCH"),
+    ("shade_off", "SWITCH"),
+    ("up", "BUTTON"),
+    ("down", "BUTTON"),
+    ("auto", "BUTTON"),
+    ("shade_now", "BUTTON"),
+    ("pos", "POSITION"),
+)
+
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
 
@@ -354,6 +366,7 @@ class Manager:
         self._ref_busy = False
         #: central blocks (CENTRAL_*): bus, delivery to the target blocks, reports
         self.central_hub = CentralHub(self)
+        self._ha_seq = 0
         #: blinds demo: covers driven by a demo session (plans do not write them meanwhile)
         self.demo = DemoRegistry(clock, self)
 
@@ -1133,6 +1146,76 @@ class Manager:
         """After a computation of a plan: references, central bus."""
         self._deliver_refs()
         self.central_hub.sync(state)
+
+    # -- central functions as Home Assistant entities --------------------------------------
+    def central_controls(self) -> list[dict[str, Any]]:
+        """The functions of the CENTRAL_SHADE blocks (``expose`` on) for Home Assistant: switches
+        (lock, wind protection, sun protection off), buttons (all up / down, back to automatic,
+        shade now) and a position number."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if (
+                    cls is None
+                    or not issubclass(cls, CentralShade)
+                    or spec.params.get("expose", True) is False
+                ):
+                    continue
+                name = str(spec.params.get("title") or plan.name or plan.id)
+                for func, kind in CENTRAL_FUNCTIONS:
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.central_{func}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": func,
+                            "type": kind,
+                            "name": name,
+                        }
+                    )
+        return out
+
+    def central_state(self, plan_id: str, block_id: str, func: str) -> bool | float | None:
+        """The state of a central switch or the last position (None: not running)."""
+        block = self._central_block(plan_id, block_id)
+        if block is None:
+            return None
+        if func == "pos":
+            return block.ha_pos
+        return bool(block.ha_states.get(func, False))
+
+    def _central_block(self, plan_id: str, block_id: str) -> CentralShade | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, CentralShade) and block_id not in rt.off else None  # type: ignore[union-attr]
+
+    def central_set(self, plan_id: str, block_id: str, func: str, on: bool) -> None:
+        """A Home Assistant switch of a central block (lock, wind, shade_off)."""
+        block = self._central_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"central block {plan_id}/{block_id} is not running")
+        states = {**block.ha_states, func: on}
+        state.runtime.trigger = "central"
+        state.runtime.set_hidden(block_id, "_ha", {"states": states, "cmd": None})
+
+    def central_press(
+        self, plan_id: str, block_id: str, kind: str, value: float | None = None
+    ) -> None:
+        """A Home Assistant button (or the position number) of a central block."""
+        block = self._central_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"central block {plan_id}/{block_id} is not running")
+        self._ha_seq = max(self._ha_seq + 1, int(self.clock.now() * 1000))
+        cmd = {"id": self._ha_seq, "kind": kind, "value": value}
+        state.runtime.trigger = "central"
+        state.runtime.set_hidden(block_id, "_ha", {"states": dict(block.ha_states), "cmd": cmd})
 
     def central_problems(self) -> list[CentralProblem]:
         """Central blocks that cannot do their job (plan not running, missing target)."""

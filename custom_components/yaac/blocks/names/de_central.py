@@ -23,6 +23,7 @@ NAMES: dict[str, dict[str, str]] = {
         "FAULT": "Störung",
         "STATUS": "Status",
         "WHY": "Grund",
+        "title": "Name",
         "targets": "Ziele",
         "lock_max_h": "Längste Sperre",
         "protect_hold_min": "Haltezeit Schutz",

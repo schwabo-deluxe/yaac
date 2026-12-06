@@ -1186,6 +1186,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "FAULT": "A target is missing or faulty",
             "STATUS": "Status bundle: counters and one entry per target (name, room, plan, state, position, manual, protection)",
             "WHY": "Summary in words (language per lang)",
+            "title": "Name of the central block in lists and Home Assistant entities (empty = the plan name)",
             "targets": "Linked blocks as a list of plan and block (edit in the selection dialog)",
             "lock_max_h": "The lock ends after this many hours",
             "protect_hold_min": "Wind protection stays on this many minutes after WIND ends",

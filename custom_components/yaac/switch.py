@@ -86,9 +86,52 @@ class YaacHandValueSwitch(_HandBase, SwitchEntity):
         self._set(value=False)
 
 
+class _CentralBase(ExposedMixin):
+    """A function of a CENTRAL_SHADE block, named by ``central_<function>`` and the block name."""
+
+    def _set_name(self, info: dict[str, Any]) -> None:
+        self._attr_translation_key = f"central_{info['port']}"
+        self._attr_translation_placeholders = {"name": info["name"]}
+
+    def call(self, fn: Any, *args: Any) -> None:
+        i = self.info
+        try:
+            fn(i["plan_id"], i["block_id"], *args)
+        except (UnknownPlanError, ValidationError, EngineError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="central_failed",
+                translation_placeholders={
+                    "plan": i["plan_id"],
+                    "block": i["block_id"],
+                    "error": str(err),
+                },
+            ) from err
+        self.refresh()
+
+
+class YaacCentralSwitch(_CentralBase, SwitchEntity):
+    """Lock, wind protection or sun protection off of a central block."""
+
+    def current(self, mgr: Any) -> Any:
+        i = self.info
+        return mgr.central_state(i["plan_id"], i["block_id"], i["port"])
+
+    def apply(self, value: Any) -> None:
+        self._attr_is_on = bool(value)
+        self._attr_available = value is not None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.call(lambda p, b: self.data.manager.central_set(p, b, self.info["port"], True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.call(lambda p, b: self.data.manager.central_set(p, b, self.info["port"], False))
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: YaacConfigEntry, add: AddEntitiesCallback
 ) -> None:
     types = ("BOOL", "REAL", "INT")
     setup_platform(hass, entry, add, types, YaacHandSwitch, "hand_controls", ".hand")
     setup_platform(hass, entry, add, ("BOOL",), YaacHandValueSwitch, "hand_controls", ".hand_value")
+    setup_platform(hass, entry, add, ("SWITCH",), YaacCentralSwitch, "central_controls", ".sw")
