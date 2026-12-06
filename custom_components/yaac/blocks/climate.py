@@ -245,6 +245,10 @@ class SetpointLearn(Block):
         "INFO": T,
     }
     optional_outputs = {"ASK_DOWN": "lower"}
+    #: sensor attributes when ``REMAIN`` is exposed (port name or ``param:<name>``)
+    expose_attrs: ClassVar[dict[str, dict[str, str]]] = {
+        "REMAIN": {"info": "INFO", "counter": "COUNT", "n_corr": "param:n_corr"}
+    }
     #: the 5-of-7-days rule of older versions
     legacy_params = frozenset({"n_days", "window_days", "day_min", "window_en_days"})
     params: ClassVar[dict[str, Any]] = {

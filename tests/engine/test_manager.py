@@ -465,6 +465,18 @@ def test_exposure_attrs_of_block_types() -> None:
     }
 
 
+def test_exposure_attrs_of_setpoint_learn() -> None:
+    mgr, *_ = setup()
+    plan = ramp_plan()
+    plan["blocks"].append(
+        {"id": "sp", "type": "SETPOINT_LEARN", "expose": {"REMAIN": {"name": "Heat"}}}
+    )
+    mgr.start()
+    mgr.save(plan)
+    item = {e["key"]: e for e in mgr.exposures()}["p.sp.REMAIN"]
+    assert item["attrs"] == {"info": {"port": "INFO"}, "counter": {"port": "COUNT"}, "n_corr": 5}
+
+
 def test_expose_unknown_port_rejected() -> None:
     mgr, *_ = setup()
     plan = ramp_plan()
