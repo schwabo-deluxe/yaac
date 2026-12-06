@@ -1,0 +1,47 @@
+# ruff: noqa: E501  (text data)
+"""Dokumentation der Zentralbausteine (Deutsch); Englisch in ``en_central``. Format: siehe ``docs``."""
+
+from __future__ import annotations
+
+from typing import Any
+
+DOCS: dict[str, dict[str, Any]] = {
+    "CENTRAL_SHADE": {
+        "description": "CENTRAL_SHADE ist eine zentrale Steuerung für die Jalousien vieler Räume und Pläne, wie der zentrale Beschattungsbaustein einer Gebäudesteuerung. Er schickt Befehle und Zustände an die verknüpften [[BLINDS]]-Bausteine, ohne Drähte und ohne deren Pläne zu ändern, und zählt, was sie melden.",
+        "function": [
+            {
+                "title": "Verknüpfen",
+                "text": "Der Parameter `targets` ist eine Liste aus `{plan, block}`. Öffne den Auswahldialog des Bausteins (Knopf Ziele): er listet jeden Baustein jedes Plans, der einem Zentralbaustein folgen kann, mit Name, Raum, Plan, Blatt, Typ, den unterstützten Funktionen, dem Laufzustand und den anderen Zentralbausteinen, die ihn schon ansprechen. Filtern, anhaken, speichern; nur der Plan des Zentralbausteins ändert sich (eine Revision). Ein Baustein, der aus seinem Plan entfernt wird, bleibt als fehlend in der Liste (ein Reparaturhinweis meldet es), bis du die Verknüpfung entfernst. Eine Kopie eines Ziels ist nicht verknüpft.",
+            },
+            {
+                "title": "Befehle und Zustände",
+                "text": "- **Befehle** sind Flanken: `UP`, `DOWN`, `AUTO`, `SHADE_NOW` und ein neuer Wert an `POS` (0 = geschlossen, 100 = offen). Jeder laufende verknüpfte Baustein führt den Befehl einmal aus. Ein Ziel, das aus ist (Plan oder Blatt aus), verpasst ihn, der Befehl wird nie nachgeholt (eine Jalousie soll nicht Stunden später fahren). Eine Flanke, die beim Start des Plans schon da ist, ist kein Befehl. Bei mehreren Zentralbausteinen an einem Ziel gewinnt der letzte Befehl.\n- **Zustände** sind Pegel: `LOCK`, `WIND`, `SHADE_OFF`. Der Bus hält sie: ein Ziel, das später startet (nach einem Neustart, einem Speichern oder einem eingeschalteten Blatt), bekommt sie sofort. Bei mehreren Zentralbausteinen werden sie ODER-verknüpft.\n- `LOCK` endet nach `lock_max_h` (Standard 4 h), auch wenn der Eingang an bleibt; die Zeit zählt nur, solange der Plan läuft. `WIND` bleibt `protect_hold_min` (Standard 10 min) nach dem Ende des Eingangs an.",
+            },
+            {
+                "title": "Was die Ziele tun",
+                "text": "Priorität, höchste zuerst: Sperre, Schutz (Wind), Befehl, Handposition, Sonnenschutz aus, Automatik. Siehe [[BLINDS]], Abschnitt Zentralsteuerung. Die Position eines Befehls bleibt wie eine Handposition und endet nach denselben Regeln, oder am Tagesende mit `central_hand_until` = `day_end`.",
+            },
+            {
+                "title": "Wenn der Zentralplan nicht läuft",
+                "text": "Stoppt der Plan des Zentralbausteins, wird er deaktiviert oder fällt er aus, enden seine Zustände sofort (die Jalousien folgen ihrer eigenen Automatik), der Windschutz wird 5 Minuten länger gehalten, und ein Reparaturhinweis zeigt, wenn ein aktivierter Plan nicht läuft. Ein Speichern des Plans ist kein Stopp: für die Ziele ändert sich nichts.",
+            },
+            {
+                "title": "Rückmeldung",
+                "text": "Die Ausgänge zählen die Ziele nach ihrer Meldung: `N` verknüpft, `N_ON` laufend, `N_UP` / `N_DOWN` ganz oben / unten, `N_HAND` Hand, `N_PROTECT` im Schutz, `N_LOCK` gesperrt, `FAULT`, wenn ein Ziel fehlt oder gestört ist. `STATUS` enthält die Zähler und einen Eintrag je Ziel (Name, Raum, Plan, Zustand, Position, Hand, Schutz, Grund); `WHY` fasst zusammen, z. B. 3 von 5 unten, 1 Hand (Küche), 1 offline (Bad).",
+            },
+            {
+                "title": "Home-Assistant-Entitäten",
+                "text": "Mit `expose` (Standard an) bietet der Baustein seine Funktionen als Entitäten an: Schalter für Sperre, Windschutz und Sonnenschutz aus, Knöpfe für alle hoch, alle runter, zurück zur Automatik und jetzt beschatten und eine Zahl für die Position. Sie wirken wie die Eingänge (Schalter werden mit den Eingängen ODER-verknüpft, auch die Sperre zählt für `lock_max_h`), und die Schalterzustände überleben einen Neustart.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Sperre zum Fensterputzen",
+                "text": "`lock_max_h` 4, drei Jalousien in zwei Plänen sind verknüpft. LOCK geht um 9:00 an: nichts fährt, `N_LOCK` = 3, WHY endet mit Sperre an. Der Fensterputzer ist um 11:00 fertig und LOCK geht aus: die Jalousien fahren zu ihrem Automatik-Ziel. Wäre LOCK an geblieben, wäre die Sperre um 13:00 beendet gewesen.",
+            }
+        ],
+        "invalid": "Ungültige Eingänge zählen als aus; ein ungültiger `POS` ist kein Befehl. Ein Ziel, das fehlt oder gestört ist, wird in `FAULT` gezählt und hält die anderen nicht auf.",
+        "start": "Die Sperrzeit und die Schalter von Home Assistant werden gespeichert. Flanken, die beim Start schon da sind, sind keine Befehle; die Zustände werden sofort veröffentlicht.",
+        "see": ["BLINDS", "UNPACK"],
+    },
+}

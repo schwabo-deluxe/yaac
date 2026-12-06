@@ -22,11 +22,37 @@
       },
       "hand_value": {
         "default": "mdi:toggle-switch-outline"
+      },
+      "central_lock": {
+        "default": "mdi:lock"
+      },
+      "central_wind": {
+        "default": "mdi:weather-windy"
+      },
+      "central_shade_off": {
+        "default": "mdi:white-balance-sunny"
       }
     },
     "number": {
       "hand_value": {
         "default": "mdi:hand-back-right-outline"
+      },
+      "central_pos": {
+        "default": "mdi:blinds-horizontal"
+      }
+    },
+    "button": {
+      "central_up": {
+        "default": "mdi:blinds-open"
+      },
+      "central_down": {
+        "default": "mdi:blinds-horizontal-closed"
+      },
+      "central_auto": {
+        "default": "mdi:auto-mode"
+      },
+      "central_shade_now": {
+        "default": "mdi:blinds"
       }
     }
   },

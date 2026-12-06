@@ -58,6 +58,7 @@ NAMES: dict[str, dict[str, str]] = {
         "t_dark_min": "Darkness time",
         "privacy_wind_delay_min": "Wind delay in privacy",
         "privacy_wind_now": "Gust limit in privacy",
+        "room": "Room",
     },
     "CFG": {
         "OUT": "Output",

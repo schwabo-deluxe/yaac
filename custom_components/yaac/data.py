@@ -40,6 +40,8 @@ class YaacData:
     issues: set[str] = field(default_factory=set)
     #: reference names with an open "no running publisher" repair issue
     ref_issues: set[str] = field(default_factory=set)
+    #: ids of the open repair issues of central blocks (plan stopped, missing target)
+    central_issues: set[str] = field(default_factory=set)
     #: last seen plan status per plan (push notification on a change to error/fallback)
     notified: dict[str, str] = field(default_factory=dict)
     #: ids of the open "entity does not follow" repair issues (OUT blocks with ``verify_s``)

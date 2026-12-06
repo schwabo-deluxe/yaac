@@ -50,6 +50,10 @@ TEXTS: dict[str, dict[str, str]] = {
             "or the next switch point"
         ),
         "why_wind_hand": "Wind: manual position kept (not driven up by the wind guard)",
+        "why_central_lock": "Central lock: the blind does not move",
+        "why_central_wind": "Central wind protection: up",
+        "why_central_hand": "Central command: position kept like a manual position",
+        "why_central_shade_off": "Central: sun protection off",
         "why_night": (
             "Released at night: stays where it is, no automatic up move (until auto by day, "
             "the next switch point by day or everybody has left)"
@@ -114,6 +118,10 @@ TEXTS: dict[str, dict[str, str]] = {
             "Taster oder nächster Schaltpunkt"
         ),
         "why_wind_hand": "Wind: Handposition bleibt (der Windwächter fährt nicht hoch)",
+        "why_central_lock": "Zentrale Sperre: die Jalousie fährt nicht",
+        "why_central_wind": "Zentraler Windschutz: hoch",
+        "why_central_hand": "Zentralbefehl: Position bleibt wie eine Handposition",
+        "why_central_shade_off": "Zentrale: Sonnenschutz aus",
         "why_night": (
             "Nachts freigegeben: bleibt stehen, fährt nicht automatisch hoch (bis zur "
             "Morgenfrage, auto bei Tag, dem nächsten Schaltpunkt bei Tag oder alle weg sind)"

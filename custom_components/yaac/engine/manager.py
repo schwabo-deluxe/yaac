@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
+from ..blocks.central import CentralShade
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
@@ -26,6 +27,7 @@ from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
 from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
+from .central_hub import CentralHub, CentralProblem
 from .clock import Clock, Timer
 from .composite import (
     Expansion,
@@ -74,6 +76,18 @@ VersionHook = Callable[[dict[str, Any] | None, dict[str, Any] | None, str], None
 
 #: a manual value (``hand``) ends after this many hours, 0 = never (``Manager(hand_max_h=...)``)
 HAND_MAX_H = 24.0
+
+#: the functions of a CENTRAL_SHADE block offered as Home Assistant entities: (function, kind)
+CENTRAL_FUNCTIONS = (
+    ("lock", "SWITCH"),
+    ("wind", "SWITCH"),
+    ("shade_off", "SWITCH"),
+    ("up", "BUTTON"),
+    ("down", "BUTTON"),
+    ("auto", "BUTTON"),
+    ("shade_now", "BUTTON"),
+    ("pos", "POSITION"),
+)
 
 #: a plan version that ran this long without an error becomes the fallback for later edits (s)
 GOOD_AFTER = 600.0
@@ -350,6 +364,9 @@ class Manager:
         self.ref_values: dict[str, Value] = {}
         self._ref_queue: deque[tuple[str, Value]] = deque()
         self._ref_busy = False
+        #: central blocks (CENTRAL_*): bus, delivery to the target blocks, reports
+        self.central_hub = CentralHub(self)
+        self._ha_seq = 0
         #: blinds demo: covers driven by a demo session (plans do not write them meanwhile)
         self.demo = DemoRegistry(clock, self)
 
@@ -387,7 +404,9 @@ class Manager:
         self.started = True
         self.starting = True
         try:
-            for state in self.plans.values():
+            # plans with central blocks first: a target that starts before its central would
+            # see no central at all (and treat that as the end of a lock)
+            for state in sorted(self.plans.values(), key=lambda s: not self._has_central(s)):
                 self._start_plan(state)
         finally:
             self.starting = False
@@ -403,6 +422,11 @@ class Manager:
         self.demo.stop_all("shutdown")  # blinds demo: the covers go back before the plans stop
         for state in self.plans.values():
             self._stop_plan(state, write_stop=write_stop)
+
+    @staticmethod
+    def _has_central(state: PlanState) -> bool:
+        plan = state.plan
+        return plan is not None and any(b.type.startswith("CENTRAL_") for b in plan.blocks)
 
     def _start_plan(self, state: PlanState) -> None:
         self._stop_plan(state)
@@ -483,7 +507,7 @@ class Manager:
             policy=self.policy,
             compute=self._compute_hook(state.id),
         )
-        rt.on_idle = self._deliver_refs
+        rt.on_idle = lambda: self._idle(state)
         state.runtime = rt
         state.warnings = self._warnings(plan)
         for spec in plan.blocks:
@@ -497,9 +521,11 @@ class Manager:
         state.status = "fallback" if fallback else "running"
         if not fallback:  # a fallback start is logged as "fallback" by _fail
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
+        self.central_hub.start_values(state)  # the target blocks start with the central state
         rt.trigger = "start"
         rt.start()
         self._started_gates(state, set(rt.blocks))
+        self.central_hub.clock_reports(state.id)
         published = {str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)}
         if published and not self.starting:  # receivers that warned of a missing publisher
             self._refresh_ref_warnings(published)
@@ -686,6 +712,12 @@ class Manager:
         stops = self._stop_values(state) if write_stop else []
         state.verify_failed.clear()
         state.flat = None
+        central_keys = [
+            (state.id, bid)
+            for bid, b in (state.runtime.blocks.items() if state.runtime else [])
+            if isinstance(b, CentralShade) and bid not in state.runtime.off
+        ]
+        central_bids = list(state.runtime.blocks) if state.runtime else []
         if state.hand_timer is not None:
             state.hand_timer.cancel()
             state.hand_timer = None
@@ -721,6 +753,8 @@ class Manager:
             state.status = "stopped"
         state.fallback_rev = None
         self._write_stops(state, stops)
+        if central_keys or central_bids:
+            self.central_hub.plan_stopped(state, central_keys, central_bids)
         self._schedule_warning_refresh()
         if names:
             # a restart (save) publishes again right away; only a real stop invalidates
@@ -1115,6 +1149,85 @@ class Manager:
         if not hold:
             self._deliver_refs()
 
+    def _idle(self, state: PlanState) -> None:
+        """After a computation of a plan: references, central bus."""
+        self._deliver_refs()
+        self.central_hub.sync(state)
+
+    # -- central functions as Home Assistant entities --------------------------------------
+    def central_controls(self) -> list[dict[str, Any]]:
+        """The functions of the CENTRAL_SHADE blocks (``expose`` on) for Home Assistant: switches
+        (lock, wind protection, sun protection off), buttons (all up / down, back to automatic,
+        shade now) and a position number."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if (
+                    cls is None
+                    or not issubclass(cls, CentralShade)
+                    or spec.params.get("expose", True) is False
+                ):
+                    continue
+                name = str(spec.params.get("title") or plan.name or plan.id)
+                for func, kind in CENTRAL_FUNCTIONS:
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.central_{func}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": func,
+                            "type": kind,
+                            "name": name,
+                        }
+                    )
+        return out
+
+    def central_state(self, plan_id: str, block_id: str, func: str) -> bool | float | None:
+        """The state of a central switch or the last position (None: not running)."""
+        block = self._central_block(plan_id, block_id)
+        if block is None:
+            return None
+        if func == "pos":
+            return block.ha_pos
+        return bool(block.ha_states.get(func, False))
+
+    def _central_block(self, plan_id: str, block_id: str) -> CentralShade | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, CentralShade) and block_id not in rt.off else None  # type: ignore[union-attr]
+
+    def central_set(self, plan_id: str, block_id: str, func: str, on: bool) -> None:
+        """A Home Assistant switch of a central block (lock, wind, shade_off)."""
+        block = self._central_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"central block {plan_id}/{block_id} is not running")
+        states = {**block.ha_states, func: on}
+        state.runtime.trigger = "central"
+        state.runtime.set_hidden(block_id, "_ha", {"states": states, "cmd": None})
+
+    def central_press(
+        self, plan_id: str, block_id: str, kind: str, value: float | None = None
+    ) -> None:
+        """A Home Assistant button (or the position number) of a central block."""
+        block = self._central_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"central block {plan_id}/{block_id} is not running")
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        cmd = {"id": self._ha_seq, "kind": kind, "value": value}
+        state.runtime.trigger = "central"
+        state.runtime.set_hidden(block_id, "_ha", {"states": dict(block.ha_states), "cmd": cmd})
+
+    def central_problems(self) -> list[CentralProblem]:
+        """Central blocks that cannot do their job (plan not running, missing target)."""
+        return self.central_hub.problems()
+
     def _deliver_refs(self) -> None:
         """Deliver the queued reference messages: those queued so far arrive at once (one
         ``set_inputs`` per receiver), what the receivers send in turn in the next round.
@@ -1307,6 +1420,9 @@ class Manager:
                 ]
                 rt.trigger = f"sheet_off:{names}"
                 rt.switch_off(stop)
+                for bid in stop:  # a central block on the sheet lets go of its targets
+                    if isinstance(rt.blocks.get(bid), CentralShade):
+                        self.central_hub.bus.release((state.id, bid))
                 self._orphan_refs(refs)
             if back:
                 rt.renew(back)
@@ -1316,6 +1432,7 @@ class Manager:
                 rt.restore(
                     {b: st for b, st in self.retained.get(state.id, {}).items() if b in back}
                 )
+                self.central_hub.snapshot(state, back)
                 self._sent_gates(state, rt, back)
                 rt.trigger = "start"
                 rt.switch_on(back)

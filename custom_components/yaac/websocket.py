@@ -322,6 +322,33 @@ def ws_refs(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], mgr.refs())
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/central/candidates",
+        vol.Required("domain"): str,
+        vol.Optional("plan_id"): str,
+        vol.Optional("block_id"): str,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_central_candidates(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """All blocks of all plans a central block of ``domain`` can address (name, room, plan,
+    sheet, type, features, run state, the other centrals that link them). ``plan_id`` /
+    ``block_id``: the central block being edited (left out of "also in")."""
+    current = (msg["plan_id"], msg["block_id"]) if "plan_id" in msg and "block_id" in msg else None
+    conn.send_result(msg["id"], mgr.central_hub.candidates(msg["domain"], current))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "yaac/central/links"})
+@websocket_api.require_admin
+@_guard
+def ws_central_links(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Target ``plan/block`` -> the central blocks that link it, with their running state
+    (the central symbol and its tooltip in the editor)."""
+    conn.send_result(msg["id"], mgr.central_hub.links())
+
+
 # -- block types: areas saved as reusable blocks (USER:<id>) --------------------
 
 
@@ -1570,6 +1597,8 @@ def async_register(hass: HomeAssistant) -> None:
         ws_hand,
         ws_tune,
         ws_refs,
+        ws_central_candidates,
+        ws_central_links,
         ws_types_list,
         ws_types_save,
         ws_types_impact,

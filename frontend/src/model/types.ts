@@ -40,6 +40,8 @@ export interface CatalogEntry {
   port_desc: Record<string, string>;
   /** The block has a state (timer, latch, ramp ...) that can be kept across a restart. */
   retain?: boolean;
+  /** The block can be the target of a central block (``CENTRAL_*``): its domain and functions. */
+  central?: { domain: string; features: string[] };
   /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */
   i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string> }>;
   inputs: Record<string, PortType>;

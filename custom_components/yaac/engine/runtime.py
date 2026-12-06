@@ -187,6 +187,8 @@ class Runtime:
         self._pending: set[str] = set()
         self._neg: dict[str, set[str]] = {}
         self._forces: dict[tuple[str, str], Value] = {}
+        #: hidden inputs (central bus): block id -> port -> value
+        self._hidden: dict[str, dict[str, Any]] = {}
         self._hand: dict[tuple[str, str], Value] = {}
         self._cycle_timer: Timer | None = None
         self._cycle_n = 0
@@ -444,6 +446,20 @@ class Runtime:
         if not self.cycle_mode:  # cycle mode samples inputs at the next cycle
             self._run({block_id})
 
+    def set_hidden(self, block_id: str, port: str, value: Any, run: bool = True) -> None:
+        """Set a hidden input of a block (``Block.hidden_ports``, no wire: the central bus feeds
+        it) and recompute the block. ``run`` False only stores it (before the start)."""
+        block = self.blocks.get(block_id)
+        if block is None or port not in type(block).hidden_ports or port not in block.in_ports:
+            raise EngineError(f"{block_id!r} has no hidden input {port!r}")
+        self._hidden.setdefault(block_id, {})[port] = value
+        if run and not self.cycle_mode and not self._stopped and block_id not in self.off:
+            self._run({block_id})
+
+    def hidden(self, block_id: str, port: str) -> Any:
+        """The value of a hidden input (None while nothing was set)."""
+        return self._hidden.get(block_id, {}).get(port)
+
     def deliver(self, block_id: str, result: Any) -> None:
         """Feed an asynchronous result (the answer of a network block) and recompute the block."""
         block = self.blocks.get(block_id)
@@ -572,6 +588,9 @@ class Runtime:
                 inp[port] = const
             else:
                 inp[port] = coerce(ptype, delayed[key] if delay else values.get(key))
+        hid = self._hidden.get(bid)
+        if hid:
+            inp.update(hid)
         for port in self._neg[bid]:
             if inp[port] is not None:
                 inp[port] = not inp[port]

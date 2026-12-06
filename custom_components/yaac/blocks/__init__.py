@@ -6,6 +6,7 @@ from . import (  # noqa: F401
     ask,
     blind,
     bundle,
+    central,
     cfg,
     climate,
     code,

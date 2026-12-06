@@ -326,7 +326,14 @@ def blind_step(
     # "shade now" held (now_hold): the sun strength, temperature and glass conditions do not end
     # the shading; only the facade and the elevation (elev_min) do
     held = bool(c.get("now_hold"))
-    cond = on_facade and elev >= c["elev_min"] and (held or sunny and (hot and direct or heat))
+    # a central block (CENTRAL_SHADE) switched the sun protection off: no shading, ends at once
+    shade_off = bool(c.get("central_shade_off"))
+    cond = (
+        on_facade
+        and elev >= c["elev_min"]
+        and (held or sunny and (hot and direct or heat))
+        and not shade_off
+    )
     released = False  # a manual position or close ends in this step (night: no up move)
     if cond == s["shade"]:
         s["cand"], s["cand_since"] = cond, now
@@ -335,13 +342,14 @@ def blind_step(
             s["cand"], s["cand_since"] = cond, now
         if (
             profile_edge
+            or (shade_off and not cond)
             or now - s["cand_since"] >= (c["t_on_min"] if cond else c["t_off_min"]) * 60
         ):
             # Switch point: shading on/off, a manual position ends
             # the holds (manual privacy hold, profile hold) ignore switch points
             hold_on = s["privacy_hand"] or bool(c["hold_closed"])
             # keep_hand_on_shade_end: the END of shading leaves a manual position alone
-            keep_hand = not cond and c["keep_hand_on_shade_end"]
+            keep_hand = (not cond and c["keep_hand_on_shade_end"]) or bool(c.get("central_hold"))
             released = (s["hand"] and not keep_hand or s["closed"]) and not hold_on
             # shading end: stays down with the slats tilted (not after a manual position)
             s["tilted"] = not cond and not s["hand"] and c["hold_after_shade"] and not hold_on
@@ -384,7 +392,7 @@ def blind_step(
     if away:
         s["presence_until"] = s["active_until"] = 0.0
         s["night_hold"] = False  # everybody has left: up again (also at night)
-        if not s["away"] and c["hand_end_on_leave"]:
+        if not s["away"] and c["hand_end_on_leave"] and not c.get("central_hold"):
             s["hand_until"] = 0.0  # everybody left: manual positions end too (privacy_hand stays)
     s["away"] = away
     if s["privacy"] and (
@@ -399,6 +407,7 @@ def blind_step(
         s["hand"]
         and not s["privacy_hand"]
         and now >= max(s["presence_until"], s["hand_until"])
+        and not c.get("central_hold")
         and (not away or c["hand_end_on_leave"] or now >= s["hand_until"])
     ):
         s["hand"] = False
@@ -479,23 +488,45 @@ def blind_step(
     elif s["fail_since"] is None:
         s["fail_since"] = now
     nodata = s["fail_since"] is not None and now - s["fail_since"] >= c["t_wind_fail_min"] * 60
+    central_wind = bool(c.get("central_wind"))  # a central block asks for the wind protection
     if nodata or gust is not None and gust >= wind_max - 10:
         s["gust_high"] = now
     if nodata and not s["wind"]:
         fail_min = (now - s["fail_since"]) / 60
-        s["wind"] = True  # privacy / close / night hold come back afterwards
+        s["wind"], s["wind_central"] = (
+            True,
+            None,
+        )  # privacy / close / night hold come back afterwards
         s["push"] = {"title": title, "message": tx["wind_fail"].replace("{min}", f"{fail_min:.0f}")}
         if s["hand"]:
             s["push"] = {"title": title, "message": tx["wind_hand"]}
         log("Wind guard", "on", "no wind data")
     elif gust is not None and gust >= wind_max and not s["wind"]:
-        s["wind"] = True  # privacy / close / night hold come back afterwards
+        s["wind"], s["wind_central"] = (
+            True,
+            None,
+        )  # privacy / close / night hold come back afterwards
         s["push"] = {"title": title, "message": tx["wind"].replace("{gust}", f"{gust:.0f}")}
         if s["hand"]:  # the manual position ranks above the wind guard: no move
             s["push"] = {"title": title, "message": tx["wind_hand"]}
         log("Wind guard", "on", gust)
-    elif s["wind"] and now - s["gust_high"] >= c["t_wind_min"] * 60:
-        s["wind"], s["push"] = False, {}  # a manual position stays (it ranks above the wind)
+    elif central_wind and not s["wind"]:
+        s["wind"], s["wind_central"] = True, now  # central wind protection (CENTRAL_SHADE)
+        log("Wind guard", "on", "central")
+    elif (
+        s["wind"]
+        and not central_wind
+        and (
+            now - s["gust_high"] >= c["t_wind_min"] * 60
+            # started by the central protection (which has its own hold time) and no gust since
+            or (s.get("wind_central") is not None and s["gust_high"] < s["wind_central"])
+        )
+    ):
+        s["wind"], s["push"], s["wind_central"] = (
+            False,
+            {},
+            None,
+        )  # a manual position stays (it ranks above the wind)
         log("Wind guard", "off")
 
     # hand_wind_max_h: a manual position that holds the blind against the wind guard ends after that

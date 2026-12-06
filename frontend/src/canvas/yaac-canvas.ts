@@ -455,6 +455,12 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     let target = this.targetOf(e);
+    if (e.button === 0 && target.kind === "block" && e.composedPath().some((el) => el instanceof SVGGElement && !!el.dataset.central)) {
+      // the central symbol of a linked block: jump to the central block
+      this.pointerId = null;
+      this.dispatchEvent(new CustomEvent("yaac-central-jump", { detail: { id: target.id }, bubbles: true, composed: true }));
+      return;
+    }
     this.editor.tapWiring = touch;
     this.editor.snapPx = touch ? SNAP_TOUCH_PX : SNAP_MOUSE_PX;
     const at = this.local(e);
@@ -1414,11 +1420,11 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           </g>
           ${this.live ? "" : this.renderBusGrip()}
           <g class="blocks" @pointerover=${this.onBlockOver}>
-            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs, this.hoverJump], () =>
+            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs, ed.centralLinks, this.hoverJump], () =>
               repeat(
                 ed.shownBlocks.filter((b) => b.type !== FRAME),
                 (b) => b.id,
-                (b) => renderBlock(b, ed.entryOf(b), ed.selection.has(b.id), open(b), links.get(b.id)),
+                (b) => renderBlock(b, ed.entryOf(b), ed.selection.has(b.id), open(b), links.get(b.id), ed.centralLinks[b.id]),
               ),
             )}
           </g>

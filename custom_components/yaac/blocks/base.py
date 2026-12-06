@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from ..engine.types import CodePolicy, PortType, Value
@@ -85,6 +86,16 @@ def _plain(v: Any) -> bool:
     return v is None or type(v) in (bool, int, float, str)
 
 
+@dataclass(frozen=True)
+class CentralCaps:
+    """What a block offers to central blocks (``CENTRAL_*``): its ``domain`` (``shading``) and the
+    ``features`` it can follow (``move``, ``position``, ``auto``, ``shade_now``, ``shade_off``,
+    ``lock``, ``wind``, ...). An instance may offer fewer (``Block.central_features``)."""
+
+    domain: str
+    features: frozenset[str] = frozenset()
+
+
 class Block:
     """Subclass, set ports/params, implement ``execute``.
 
@@ -128,6 +139,9 @@ class Block:
     #: sources (wires, constants, negations) to these inputs. The editor may reorder the wires
     #: on them so that they do not cross; all of them need the same type and input default
     commutative: ClassVar[tuple[str, ...]] = ()
+    #: the block can be a target of a central block (a ``CENTRAL_*`` block lists it in its
+    #: ``targets``); the central bus delivers to the hidden input ``_central``
+    central: ClassVar[CentralCaps | None] = None
     #: the block has a state that can survive a Home Assistant restart (``get_state``/
     #: ``set_state``, JSON values); a plan can switch it off per block (``retain: false``)
     retain: ClassVar[bool] = False
@@ -220,6 +234,14 @@ class Block:
     def check_code(cls, params: dict[str, Any], policy: CodePolicy) -> list[str]:
         """Checks that depend on the code policy (code blocks only); default none."""
         return []
+
+    def central_features(self) -> frozenset[str]:
+        """Central features of this instance (default: those of the class)."""
+        return self.central.features if self.central is not None else frozenset()
+
+    def central_status(self) -> dict[str, Any]:
+        """Feedback for the central blocks (target blocks): small JSON dict; default empty."""
+        return {}
 
     def error(self) -> str | None:
         """Text of the last failure for the online view (code blocks); default none."""
@@ -325,6 +347,16 @@ class Block:
                 else {}
             ),
             **({"commutative": list(cls.commutative)} if cls.commutative else {}),
+            **(
+                {
+                    "central": {
+                        "domain": cls.central.domain,
+                        "features": sorted(cls.central.features),
+                    }
+                }
+                if cls.central is not None
+                else {}
+            ),
         }
 
 

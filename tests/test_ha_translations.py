@@ -56,14 +56,17 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         if platform == "number":  # the hand value number is named like the hand value switch
             assert keys == {"hand_value"}
         used[platform] = keys
-    used["switch"] |= {"hand", "hand_value"}
+    used["switch"] |= {"hand", "hand_value", "central_lock", "central_wind", "central_shade_off"}
+    used["number"] |= {"central_pos"}
+    used["button"] = {"central_up", "central_down", "central_auto", "central_shade_now"}
     for platform, keys in used.items():
         assert keys <= set(strings[platform]), platform
         assert set(icons[platform]) == set(strings[platform]), platform
     assert {k: set(v) for k, v in strings.items()} == {
         "sensor": {"load", "remote_status", "heartbeat"},
-        "switch": {"hand", "hand_value"},
-        "number": {"hand_value"},
+        "switch": {"hand", "hand_value", "central_lock", "central_wind", "central_shade_off"},
+        "number": {"hand_value", "central_pos"},
+        "button": {"central_up", "central_down", "central_auto", "central_shade_now"},
     }
     assert "{name}" in strings["switch"]["hand"]["name"]
 
@@ -88,6 +91,8 @@ def test_issues_selector_and_options_have_texts() -> None:
         "shelly_ble",
         "shelly_fallback",
         "shelly_unreachable",
+        "central_plan_stopped",
+        "central_missing_target",
     }
     assert 'VERIFY_KEY = "verify_failed"' in code["issues"]
     text = strings["issues"]["verify_failed"]

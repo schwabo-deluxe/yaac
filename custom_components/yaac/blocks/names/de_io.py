@@ -58,6 +58,7 @@ NAMES: dict[str, dict[str, str]] = {
         "t_dark_min": "Dunkelheitsdauer",
         "privacy_wind_delay_min": "Windverzögerung Sichtschutz",
         "privacy_wind_now": "Böengrenze Sichtschutz",
+        "room": "Raum",
     },
     "CFG": {
         "OUT": "Ausgang",

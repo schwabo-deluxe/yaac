@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { CentralCandidate, CentralLink } from "../model/central";
 import type { LoadReport } from "../model/loadbar";
 import type { EventBatch, EventEntry } from "../model/eventlog";
 import type { LogEntry } from "../model/halog";
@@ -249,6 +250,48 @@ export class MockApi implements YaacApi {
 
   async refs() {
     return [...this.plans.values()].flatMap((p) => planRefs(p));
+  }
+
+  async centralCandidates(domain: string, planId?: string, blockId?: string) {
+    const out: CentralCandidate[] = [];
+    for (const p of this.plans.values()) {
+      for (const b of p.blocks) {
+        const e = this.entries.find((x) => x.type === b.type);
+        if (e?.central?.domain !== domain) continue;
+        const room = typeof b.params.room === "string" ? b.params.room : "";
+        const title = typeof b.params.title === "string" ? b.params.title : "";
+        out.push({
+          plan: p.id, plan_name: p.name || p.id, group: p.group ?? "", sheet: b.sheet ?? "", sheet_name: "", block: b.id, type: b.type,
+          name: title || b.comment || b.id, room: room || title || p.name || p.id, features: [...e.central.features],
+          state: p.enabled ? "ok" : "off",
+          also_in: this.centralTargets()
+            .filter((c) => c.targets.some((x) => x.plan === p.id && x.block === b.id) && !(c.plan === planId && c.block === blockId))
+            .map((c) => ({ plan: c.plan, block: c.block, name: c.name })),
+        });
+      }
+    }
+    return out;
+  }
+
+  async centralLinks() {
+    const out: Record<string, CentralLink[]> = {};
+    for (const c of this.centralTargets()) {
+      for (const t of c.targets) (out[`${t.plan}/${t.block}`] ??= []).push({ plan: c.plan, block: c.block, name: c.name, running: c.running, sheet: c.sheet, states: {} });
+    }
+    return out;
+  }
+
+  /** The central blocks of the saved plans with their stored targets. */
+  private centralTargets(): { plan: string; block: string; sheet: string; name: string; running: boolean; targets: { plan: string; block: string }[] }[] {
+    const out = [];
+    for (const p of this.plans.values()) {
+      for (const b of p.blocks) {
+        if (b.type !== "CENTRAL_SHADE") continue;
+        const targets = Array.isArray(b.params.targets) ? (b.params.targets as { plan: string; block: string }[]) : [];
+        out.push({ plan: p.id, block: b.id, sheet: b.sheet ?? p.sheets?.[0]?.id ?? "", name: String(b.params.title || `${p.name || p.id} / ${b.id}`), running: !!p.enabled, targets });
+      }
+    }
+    return out;
   }
 
   async getPlan(id: string) {
