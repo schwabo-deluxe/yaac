@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "House mode and central blocks",
-                "text": "The house mode comes over the central bus from `HOUSE_MODE`. When the house is left (mode away or vacation) the light goes off if `on_leave` is `off`; with `keep` it stays. A central block of the light domain can lock the block (nothing changes), force the night state and send one command each: off, on (scene 99), a scene, back to automatic. A central off, on and scene override a manual pause; the last command wins.",
+                "text": "The house mode comes over the central bus from [[HOUSE_MODE]]. When the house is left (mode away or vacation) the light goes off if `on_leave` is `off`; with `keep` it stays. A central block of the light domain can lock the block (nothing changes), force the night state and send one command each: off, on (scene 99), a scene, back to automatic. A central off, on and scene override a manual pause; the last command wins.",
             },
             {
                 "title": "Outputs",

@@ -7,7 +7,7 @@ from typing import Any
 
 DOCS: dict[str, dict[str, Any]] = {
     "SETPOINT_MODE": {
-        "description": "SETPOINT_MODE entscheidet, welcher Sollwert in einem Raum gilt: der Basissollwert `SP` des Raums, verändert durch die Betriebsart des Hauses (`HOUSE_MODE`), zentrale Heizungsbefehle, einen lokalen Modus und Offsets. Er ersetzt die handverdrahtete Kette aus Basissollwert und Zentralkorrektur im Raumplan und rechnet nur: das Thermostat schreiben die Bausteine dahinter.",
+        "description": "SETPOINT_MODE entscheidet, welcher Sollwert in einem Raum gilt: der Basissollwert `SP` des Raums, verändert durch die Betriebsart des Hauses ([[HOUSE_MODE]]), zentrale Heizungsbefehle, einen lokalen Modus und Offsets. Er ersetzt die handverdrahtete Kette aus Basissollwert und Zentralkorrektur im Raumplan und rechnet nur: das Thermostat schreiben die Bausteine dahinter.",
         "function": [
             {
                 "title": "Ebenen",

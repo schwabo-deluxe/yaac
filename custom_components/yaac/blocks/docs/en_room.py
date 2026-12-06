@@ -7,7 +7,7 @@ from typing import Any
 
 DOCS: dict[str, dict[str, Any]] = {
     "SETPOINT_MODE": {
-        "description": "SETPOINT_MODE decides which setpoint holds in a room: the base setpoint `SP` of the room, changed by the operating mode of the house (`HOUSE_MODE`), central heating commands, a local mode and offsets. It replaces the hand-wired chain of a base setpoint plus a central correction in a room plan, and it does nothing but compute: the thermostat is written by the blocks behind it.",
+        "description": "SETPOINT_MODE decides which setpoint holds in a room: the base setpoint `SP` of the room, changed by the operating mode of the house ([[HOUSE_MODE]]), central heating commands, a local mode and offsets. It replaces the hand-wired chain of a base setpoint plus a central correction in a room plan, and it does nothing but compute: the thermostat is written by the blocks behind it.",
         "function": [
             {
                 "title": "Layers",

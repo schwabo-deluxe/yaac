@@ -6976,6 +6976,355 @@
   }
  },
  {
+  "type": "HOUSE_IN",
+  "category": "io",
+  "symbol": "HIN",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "Reads the house mode of ``HOUSE_MODE`` (house domain of the central bus) in a plan; the",
+  "title": "House mode in",
+  "desc": "Reads the house mode of HOUSE_MODE in any plan, for PY blocks, snippets and sheets without a built-in house mode. The block must be in the target list of HOUSE_MODE. Without a house mode it shows the fallback class, everybody at home.",
+  "port_desc": {
+   "MODE": "Id of the current mode",
+   "CLASS": "Class of the current mode: present, away, sleep or vacation",
+   "PRESENT": "The class is present",
+   "AWAY": "The class is away",
+   "SLEEP": "The class is sleep",
+   "VACATION": "The class is vacation",
+   "GUESTS": "The current mode is a guests mode",
+   "HEAT": "Heating season (from HVAC_MODE); invalid while unknown",
+   "COOL": "Cooling season (from HVAC_MODE); invalid while unknown",
+   "UNTIL": "End of the current choice (timestamp), 0 = open",
+   "STALE": "The plan of HOUSE_MODE does not run: the last mode is kept",
+   "CHANGED": "Pulse of one second when the mode changed",
+   "HOUSE": "The whole house state as a bundle",
+   "title": "Name of the block in lists and in the target dialog",
+   "fallback_mode": "Class shown while no house mode is known"
+  },
+  "i18n": {
+   "de": {
+    "title": "Hausmodus lesen",
+    "desc": "Liest den Hausmodus von HOUSE_MODE in jedem Plan, für PY-Bausteine, Vorlagen und Blätter ohne eingebauten Hausmodus. Der Baustein muss in der Zielliste von HOUSE_MODE stehen. Ohne Hausmodus zeigt er die Rückfallklasse, alle zu Hause.",
+    "port_desc": {
+     "MODE": "Id des aktuellen Modus",
+     "CLASS": "Klasse des aktuellen Modus: present, away, sleep oder vacation",
+     "PRESENT": "Die Klasse ist present",
+     "AWAY": "Die Klasse ist away",
+     "SLEEP": "Die Klasse ist sleep",
+     "VACATION": "Die Klasse ist vacation",
+     "GUESTS": "Der aktuelle Modus ist ein Gästemodus",
+     "HEAT": "Heizperiode (von HVAC_MODE); ungültig, solange unbekannt",
+     "COOL": "Kühlperiode (von HVAC_MODE); ungültig, solange unbekannt",
+     "UNTIL": "Ende der aktuellen Wahl (Zeitstempel), 0 = offen",
+     "STALE": "Der Plan von HOUSE_MODE läuft nicht: der letzte Modus bleibt",
+     "CHANGED": "Puls von einer Sekunde, wenn der Modus gewechselt hat",
+     "HOUSE": "Der ganze Hauszustand als Bundle",
+     "title": "Name des Bausteins in Listen und im Zieldialog",
+     "fallback_mode": "Klasse, die gezeigt wird, solange kein Hausmodus bekannt ist"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "MODE": "TEXT",
+   "CLASS": "TEXT",
+   "PRESENT": "BOOL",
+   "AWAY": "BOOL",
+   "SLEEP": "BOOL",
+   "VACATION": "BOOL",
+   "GUESTS": "BOOL",
+   "HEAT": "BOOL",
+   "COOL": "BOOL",
+   "UNTIL": "REAL",
+   "STALE": "BOOL",
+   "CHANGED": "BOOL",
+   "HOUSE": "DATA"
+  },
+  "params": {
+   "title": "",
+   "fallback_mode": "present"
+  },
+  "input_defaults": {},
+  "meta": {
+   "title": {
+    "desc": "name of the block in lists and in the target dialog"
+   },
+   "fallback_mode": {
+    "options": [
+     "present",
+     "away",
+     "sleep",
+     "vacation"
+    ],
+    "desc": "the class shown while the house mode is unknown"
+   }
+  },
+  "bundles": {
+   "out": [
+    "HOUSE"
+   ]
+  },
+  "house": {
+   "features": [
+    "hvac",
+    "mode"
+   ]
+  }
+ },
+ {
+  "type": "HOUSE_MODE",
+  "category": "control",
+  "symbol": "HOME",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "The mode of the house (present / away / sleep / vacation / guests / own modes) from manual",
+  "title": "House mode",
+  "desc": "Decides what is going on in the house: at home, away, sleeping, vacation, guests or an own mode. Priority: manual choice, then calendar and periods, then presence and sleep. A vacation ends only when the residents return, never by short presence at home.",
+  "port_desc": {
+   "SET": "A new text (mode id or label) chooses that mode manually; empty = no choice (e.g. an input_select)",
+   "GO_AWAY": "Rising edge: leaving the house, chooses the away mode manually",
+   "GOOD_NIGHT": "Rising edge: chooses the sleep mode manually",
+   "AUTO": "Rising edge: ends the manual mode, the automatic decides again",
+   "HOME": "true = somebody is home (e.g. the OR of the persons); unwired = presence is not used",
+   "DIST": "Distance of the residents to the home zone in km (the nearest one); ends a vacation when they return",
+   "ASLEEP": "true = sleeping time (bed sensor, entity); adds to sleep_program, only counts while somebody is home",
+   "CAL": "Title of the running calendar entry (empty = none); a mode id or label in it chooses that mode",
+   "CAL_END": "End of the calendar entry (timestamp), optional",
+   "HVAC": "Bundle of HVAC_MODE (heating / cooling): goes into the house state for the rooms",
+   "EN": "false = frozen: the house mode stays as it is (maintenance)",
+   "MODE": "Id of the current mode",
+   "CLASS": "Class of the current mode: present, away, sleep or vacation",
+   "PRESENT": "The class is present",
+   "AWAY": "The class is away",
+   "SLEEP": "The class is sleep",
+   "VACATION": "The class is vacation",
+   "GUESTS": "The current mode is a guests mode",
+   "MANUAL": "A manual mode is active",
+   "SOURCE": "Where the mode comes from: manual, calendar, period, presence, sleep or default",
+   "UNTIL": "End of the current choice (timestamp), 0 = open",
+   "WHY": "Reason in words (language per lang)",
+   "HOUSE": "The house state bundle (mode, class, flags, source, since, until, hvac, seq) that goes to the linked blocks",
+   "CHANGED": "Pulse of one second when the mode changed",
+   "title": "Name of the block in lists and of the Home Assistant select",
+   "modes": "The modes as a list of id, class (present, away, sleep, vacation) and optional label_en, label_de, icon, guests, manual_only",
+   "t_away_min": "Nobody home for this many minutes: away",
+   "t_home_s": "Somebody home for this many seconds: present again",
+   "sleep_program": "Sleeping times in SCHEDULE syntax, 1 = sleeping, e.g. 22:30=1; 06:30=0",
+   "vacation_after_h": "Away for this many hours: vacation (0 = never automatically)",
+   "return_km": "Closer than this many km to the home zone counts as returned",
+   "return_min": "The residents must stay closer than return_km for this many minutes",
+   "manual_until": "next_auto: until the automatic changes its mode; until: only the duration; forever: until AUTO",
+   "manual_h": "Default duration of a manual mode in hours (0 = open)",
+   "periods": "Fixed periods as a list of from, to (last day) and mode, e.g. a holiday",
+   "cal_map": "Text part of a calendar entry to mode id; without an entry the id or label is searched in the title",
+   "targets": "Linked blocks (HOUSE_IN, rooms) that read the house mode; edit in the selection dialog",
+   "expose": "Offer the select and the button back to automatic to Home Assistant",
+   "lang": "Language of WHY and of the select labels"
+  },
+  "i18n": {
+   "de": {
+    "title": "Hausmodus",
+    "desc": "Entscheidet, was im Haus los ist: zu Hause, abwesend, schlafen, Urlaub, Gäste oder ein eigener Modus. Vorrang: manuelle Wahl, dann Kalender und Zeiträume, dann Anwesenheit und Schlafen. Ein Urlaub endet nur durch die Rückkehr der Bewohner, nie durch kurze Anwesenheit.",
+    "port_desc": {
+     "SET": "Ein neuer Text (Modus-id oder Bezeichnung) wählt diesen Modus manuell; leer = keine Wahl (z. B. ein input_select)",
+     "GO_AWAY": "Steigende Flanke: Haus verlassen, wählt den Modus Abwesend manuell",
+     "GOOD_NIGHT": "Steigende Flanke: wählt den Modus Schlafen manuell",
+     "AUTO": "Steigende Flanke: beendet den manuellen Modus, die Automatik entscheidet wieder",
+     "HOME": "true = jemand ist zu Hause (z. B. ODER der Personen); unverdrahtet = Anwesenheit wird nicht genutzt",
+     "DIST": "Entfernung der Bewohner zur Home-Zone in km (der nächste); beendet einen Urlaub bei Rückkehr",
+     "ASLEEP": "true = Schlafenszeit (Bettsensor, Entität); ergänzt sleep_program, zählt nur, solange jemand zu Hause ist",
+     "CAL": "Titel des laufenden Kalendereintrags (leer = keiner); eine Modus-id oder Bezeichnung darin wählt diesen Modus",
+     "CAL_END": "Ende des Kalendereintrags (Zeitstempel), optional",
+     "HVAC": "Bundle von HVAC_MODE (Heizen / Kühlen): geht in den Hauszustand für die Räume",
+     "EN": "false = eingefroren: der Hausmodus bleibt wie er ist (Wartung)",
+     "MODE": "Id des aktuellen Modus",
+     "CLASS": "Klasse des aktuellen Modus: present, away, sleep oder vacation",
+     "PRESENT": "Die Klasse ist present",
+     "AWAY": "Die Klasse ist away",
+     "SLEEP": "Die Klasse ist sleep",
+     "VACATION": "Die Klasse ist vacation",
+     "GUESTS": "Der aktuelle Modus ist ein Gästemodus",
+     "MANUAL": "Ein manueller Modus ist aktiv",
+     "SOURCE": "Woher der Modus kommt: manual, calendar, period, presence, sleep oder default",
+     "UNTIL": "Ende der aktuellen Wahl (Zeitstempel), 0 = offen",
+     "WHY": "Grund in Worten (Sprache nach lang)",
+     "HOUSE": "Das Bundle des Hauszustands (mode, class, flags, source, since, until, hvac, seq) für die verknüpften Bausteine",
+     "CHANGED": "Puls von einer Sekunde, wenn der Modus gewechselt hat",
+     "title": "Name des Bausteins in Listen und der Home-Assistant-Auswahl",
+     "modes": "Die Modi als Liste aus id, class (present, away, sleep, vacation) und optional label_en, label_de, icon, guests, manual_only",
+     "t_away_min": "So viele Minuten niemand zu Hause: abwesend",
+     "t_home_s": "So viele Sekunden jemand zu Hause: wieder anwesend",
+     "sleep_program": "Schlafenszeiten in SCHEDULE-Syntax, 1 = schlafen, z. B. 22:30=1; 06:30=0",
+     "vacation_after_h": "So viele Stunden abwesend: Urlaub (0 = nie automatisch)",
+     "return_km": "Näher als so viele km an der Home-Zone gilt als zurückgekehrt",
+     "return_min": "Die Bewohner müssen so viele Minuten näher als return_km bleiben",
+     "manual_until": "next_auto: bis die Automatik ihren Modus wechselt; until: nur die Dauer; forever: bis AUTO",
+     "manual_h": "Standarddauer eines manuellen Modus in Stunden (0 = offen)",
+     "periods": "Feste Zeiträume als Liste aus from, to (letzter Tag) und mode, z. B. Ferien",
+     "cal_map": "Textteil eines Kalendereintrags auf Modus-id; ohne Eintrag wird die id oder Bezeichnung im Titel gesucht",
+     "targets": "Verknüpfte Bausteine (HOUSE_IN, Räume), die den Hausmodus lesen; im Auswahldialog bearbeiten",
+     "expose": "Auswahl und Taster zurück zur Automatik für Home Assistant anbieten",
+     "lang": "Sprache von WHY und der Bezeichnungen der Auswahl"
+    }
+   }
+  },
+  "inputs": {
+   "SET": "TEXT",
+   "GO_AWAY": "BOOL",
+   "GOOD_NIGHT": "BOOL",
+   "AUTO": "BOOL",
+   "HOME": "BOOL",
+   "DIST": "REAL",
+   "ASLEEP": "BOOL",
+   "CAL": "TEXT",
+   "CAL_END": "REAL",
+   "HVAC": "DATA",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "MODE": "TEXT",
+   "CLASS": "TEXT",
+   "PRESENT": "BOOL",
+   "AWAY": "BOOL",
+   "SLEEP": "BOOL",
+   "VACATION": "BOOL",
+   "GUESTS": "BOOL",
+   "MANUAL": "BOOL",
+   "SOURCE": "TEXT",
+   "UNTIL": "REAL",
+   "WHY": "TEXT",
+   "HOUSE": "DATA",
+   "CHANGED": "BOOL"
+  },
+  "params": {
+   "title": "",
+   "modes": [
+    {
+     "id": "present",
+     "class": "present"
+    },
+    {
+     "id": "away",
+     "class": "away"
+    },
+    {
+     "id": "sleep",
+     "class": "sleep"
+    },
+    {
+     "id": "vacation",
+     "class": "vacation"
+    },
+    {
+     "id": "guests",
+     "class": "present",
+     "guests": true
+    }
+   ],
+   "t_away_min": 10.0,
+   "t_home_s": 0.0,
+   "sleep_program": "",
+   "vacation_after_h": 0.0,
+   "return_km": 10.0,
+   "return_min": 2.0,
+   "manual_until": "next_auto",
+   "manual_h": 0.0,
+   "periods": [],
+   "cal_map": {},
+   "targets": [],
+   "expose": true,
+   "lang": "en"
+  },
+  "input_defaults": {},
+  "meta": {
+   "title": {
+    "desc": "name of the block in lists and of the Home Assistant select"
+   },
+   "modes": {
+    "kind": "json",
+    "desc": "the modes: [{id, class, label_en, label_de, ...}]"
+   },
+   "t_away_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 1440,
+    "desc": "nobody home this long: away"
+   },
+   "t_home_s": {
+    "unit": "s",
+    "min": 0,
+    "max": 3600,
+    "desc": "somebody home this long: present"
+   },
+   "sleep_program": {
+    "desc": "SCHEDULE syntax, 1 = sleeping, e.g. 22:30=1; 06:30=0"
+   },
+   "vacation_after_h": {
+    "unit": "h",
+    "min": 0,
+    "max": 8760,
+    "desc": "away this long: vacation (0 = never)"
+   },
+   "return_km": {
+    "unit": "km",
+    "min": 0,
+    "max": 1000,
+    "desc": "closer than this: returned"
+   },
+   "return_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 1440,
+    "desc": "this long closer: returned"
+   },
+   "manual_until": {
+    "options": [
+     "next_auto",
+     "until",
+     "forever"
+    ],
+    "desc": "how long a manual mode lasts"
+   },
+   "manual_h": {
+    "unit": "h",
+    "min": 0,
+    "max": 8760,
+    "desc": "default duration (0 = open)"
+   },
+   "periods": {
+    "kind": "json",
+    "desc": "fixed periods: [{from, to, mode}]"
+   },
+   "cal_map": {
+    "kind": "json",
+    "desc": "calendar text part -> mode id"
+   },
+   "targets": {
+    "kind": "central_targets",
+    "desc": "blocks that read the house mode"
+   },
+   "expose": {
+    "kind": "bool",
+    "desc": "offer the select and the button to Home Assistant"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY and of the select"
+   }
+  },
+  "bundles": {
+   "in": [
+    "HVAC"
+   ],
+   "out": [
+    "HOUSE"
+   ]
+  }
+ },
+ {
   "type": "HP_SIM",
   "category": "energy",
   "symbol": "HP~",
@@ -7818,6 +8167,354 @@
     "kind": "jump",
     "desc": "jump mark name, unique in the plan"
    }
+  }
+ },
+ {
+  "type": "LIGHT_CTRL",
+  "category": "io",
+  "symbol": "LGT",
+  "color": "#4caf50",
+  "retain": true,
+  "doc": "Room light: scenes, presence / motion automatic, manual pause, night mode, constant light.",
+  "title": "Room light",
+  "desc": "The light of one room with up to four circuits: scenes, switching by presence or motion with run-on, a lux check only while the light is off, a manual pause and a re-arm lock after a manual off, night mode, optional constant light and the house mode (for example away = off). The outputs L1..L4 are the data of light.turn_on for an OUT_DATA block.",
+  "port_desc": {
+   "PRES": "Presence (level, no run-on); unwired = not used",
+   "MOT": "Motion; after the last motion the light stays on for the run-on time",
+   "LUX": "Brightness (lx); checked only while the light is off",
+   "TAP": "Button: each rising edge selects the next scene, after the last one off",
+   "SCENE": "Input: a new scene id switches to it (0 = off); output: the active scene (0 = off, -1 = changed at the lamp)",
+   "OFF": "Rising edge: off, the automatic rests until the room is empty",
+   "ACT1": "Read back brightness of circuit 1 in % (detects a change at the lamp)",
+   "ACT2": "Read back brightness of circuit 2 in %",
+   "ACT3": "Read back brightness of circuit 3 in %",
+   "ACT4": "Read back brightness of circuit 4 in %",
+   "EN": "Automatic on (default); false = only buttons and scenes switch",
+   "L1": "Data for light.turn_on of circuit 1 (brightness_pct 0 = off, colour temperature or colour, transition)",
+   "L2": "Data for light.turn_on of circuit 2",
+   "L3": "Data for light.turn_on of circuit 3",
+   "L4": "Data for light.turn_on of circuit 4",
+   "BRI": "Brightness of circuit 1 in % (for a simple dimmer)",
+   "ON": "The light is on (a scene is active)",
+   "HAND": "Manual: a scene was set by hand or a lamp was changed at the device",
+   "NIGHT": "Night mode is active",
+   "WHY": "Reason for the state in words",
+   "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+   "circuits": "Number of circuits (1 to 4)",
+   "scenes": "List of scenes {id, name, l: [{bri, ct | rgb}, ...]}, at most 16; id 99 = all on (default all circuits 100 %), 98 free to use",
+   "auto_scene": "Scene of the presence automatic per house mode or class ({present, sleep, guests, away, vacation}); 0 = no automatic",
+   "t_run_on_s": "Run-on after the last motion in seconds",
+   "t_run_on_night_s": "Run-on at night in seconds",
+   "lux_on": "The automatic switches on only when the brightness is at or below this (lx); not checked while on",
+   "t_hand_min": "Length of the manual pause in minutes; it ends when the room is empty and this time has passed since the change",
+   "t_rearm_s": "After a manual off the automatic switches on again only after the room was empty this long (s)",
+   "hand_tol_pct": "Deviation of the read back brightness from the commanded one that counts as a change at the lamp (%)",
+   "hand_settle_s": "No detection of a change at the lamp for this long after the block wrote (s, plus the transition)",
+   "night": "Night mode from the house mode (sleep), from night_program or off",
+   "night_program": "Night programme in SCHEDULE syntax (1 = night), only with night = program",
+   "night_scene": "Scene of the automatic at night (0 = as the house mode says)",
+   "night_max_pct": "Brightness cap of the automatic at night (%)",
+   "on_leave": "When the house is left (house mode away or vacation): off = light off, keep = leave it",
+   "const_lux": "Constant light: target brightness in lx for circuit 1 (0 = off); only for the automatic, not at night",
+   "const_kp": "Constant light: % per lx",
+   "const_ti_s": "Constant light: integral time in seconds",
+   "const_min_pct": "Constant light: lowest brightness in %",
+   "const_step_s": "Constant light: control interval in seconds",
+   "fade_s": "Transition time in seconds (0 = none)",
+   "lang": "Language of WHY"
+  },
+  "i18n": {
+   "de": {
+    "title": "Raumlicht",
+    "desc": "Das Licht eines Raums mit bis zu vier Kreisen: Szenen, Schalten nach Präsenz oder Bewegung mit Nachlauf, Helligkeitsprüfung nur bei ausgeschaltetem Licht, Handpause und Sperre nach manuell Aus, Nachtmodus, optional Konstantlicht und der Hausmodus (z. B. abwesend = aus). Die Ausgänge L1..L4 sind die Daten von light.turn_on für einen OUT_DATA-Baustein.",
+    "port_desc": {
+     "PRES": "Präsenz (Pegel, ohne Nachlauf); unverdrahtet = nicht benutzt",
+     "MOT": "Bewegung; nach der letzten Bewegung bleibt das Licht für die Nachlaufzeit an",
+     "LUX": "Helligkeit (lx); nur geprüft, solange das Licht aus ist",
+     "TAP": "Taster: jede steigende Flanke wählt die nächste Szene, nach der letzten aus",
+     "SCENE": "Eingang: eine neue Szenen-ID schaltet dorthin (0 = aus); Ausgang: aktive Szene (0 = aus, -1 = an der Lampe verstellt)",
+     "OFF": "Steigende Flanke: aus, die Automatik ruht, bis der Raum leer ist",
+     "ACT1": "Zurückgelesene Helligkeit von Kreis 1 in % (erkennt eine Änderung an der Lampe)",
+     "ACT2": "Zurückgelesene Helligkeit von Kreis 2 in %",
+     "ACT3": "Zurückgelesene Helligkeit von Kreis 3 in %",
+     "ACT4": "Zurückgelesene Helligkeit von Kreis 4 in %",
+     "EN": "Automatik an (Standard); false = nur Taster und Szenen schalten",
+     "L1": "Daten für light.turn_on von Kreis 1 (brightness_pct 0 = aus, Farbtemperatur oder Farbe, Übergang)",
+     "L2": "Daten für light.turn_on von Kreis 2",
+     "L3": "Daten für light.turn_on von Kreis 3",
+     "L4": "Daten für light.turn_on von Kreis 4",
+     "BRI": "Helligkeit von Kreis 1 in % (für einen einfachen Dimmer)",
+     "ON": "Das Licht ist an (eine Szene ist aktiv)",
+     "HAND": "Manuell: eine Szene wurde von Hand gesetzt oder eine Lampe am Gerät verstellt",
+     "NIGHT": "Nachtmodus ist aktiv",
+     "WHY": "Grund für den Zustand in Worten",
+     "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+     "circuits": "Anzahl der Kreise (1 bis 4)",
+     "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb}, ...]}, höchstens 16; id 99 = alles an (Standard alle Kreise 100 %), 98 frei verwendbar",
+     "auto_scene": "Szene der Präsenzautomatik je Hausmodus oder Klasse ({present, sleep, guests, away, vacation}); 0 = keine Automatik",
+     "t_run_on_s": "Nachlauf nach der letzten Bewegung in Sekunden",
+     "t_run_on_night_s": "Nachlauf im Nachtmodus in Sekunden",
+     "lux_on": "Die Automatik schaltet nur ein, wenn die Helligkeit höchstens so hoch ist (lx); bei eingeschaltetem Licht nicht geprüft",
+     "t_hand_min": "Dauer der Handpause in Minuten; sie endet, wenn der Raum leer ist und seit der Änderung diese Zeit vergangen ist",
+     "t_rearm_s": "Nach manuell Aus schaltet die Automatik erst wieder ein, wenn der Raum so lange leer war (s)",
+     "hand_tol_pct": "Abweichung der zurückgelesenen von der befohlenen Helligkeit, die als Änderung an der Lampe zählt (%)",
+     "hand_settle_s": "So lange nach einem Schreiben keine Erkennung einer Änderung an der Lampe (s, plus Übergangszeit)",
+     "night": "Nachtmodus aus dem Hausmodus (schlafen), aus night_program oder aus",
+     "night_program": "Nachtprogramm in SCHEDULE-Syntax (1 = Nacht), nur mit night = program",
+     "night_scene": "Szene der Automatik im Nachtmodus (0 = wie der Hausmodus sagt)",
+     "night_max_pct": "Helligkeitsgrenze der Automatik im Nachtmodus (%)",
+     "on_leave": "Beim Verlassen des Hauses (Hausmodus abwesend oder Urlaub): off = Licht aus, keep = lassen",
+     "const_lux": "Konstantlicht: Zielhelligkeit in lx für Kreis 1 (0 = aus); nur für die Automatik, nicht im Nachtmodus",
+     "const_kp": "Konstantlicht: % je lx",
+     "const_ti_s": "Konstantlicht: Integralzeit in Sekunden",
+     "const_min_pct": "Konstantlicht: kleinste Helligkeit in %",
+     "const_step_s": "Konstantlicht: Regelintervall in Sekunden",
+     "fade_s": "Übergangszeit in Sekunden (0 = keine)",
+     "lang": "Sprache von WHY"
+    }
+   }
+  },
+  "inputs": {
+   "PRES": "BOOL",
+   "MOT": "BOOL",
+   "LUX": "REAL",
+   "TAP": "BOOL",
+   "SCENE": "REAL",
+   "OFF": "BOOL",
+   "ACT1": "REAL",
+   "ACT2": "REAL",
+   "ACT3": "REAL",
+   "ACT4": "REAL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "L1": "DATA",
+   "L2": "DATA",
+   "L3": "DATA",
+   "L4": "DATA",
+   "BRI": "REAL",
+   "SCENE": "REAL",
+   "ON": "BOOL",
+   "HAND": "BOOL",
+   "NIGHT": "BOOL",
+   "WHY": "TEXT",
+   "STATUS": "DATA"
+  },
+  "params": {
+   "circuits": 1,
+   "scenes": [
+    {
+     "id": 1,
+     "name": "Bright",
+     "l": [
+      {
+       "bri": 80,
+       "ct": 3000
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "Night",
+     "l": [
+      {
+       "bri": 5,
+       "ct": 2200
+      }
+     ]
+    }
+   ],
+   "auto_scene": {
+    "present": 1,
+    "sleep": 2,
+    "guests": 1,
+    "away": 0,
+    "vacation": 0
+   },
+   "t_run_on_s": 900.0,
+   "t_run_on_night_s": 120.0,
+   "lux_on": 30.0,
+   "t_hand_min": 60.0,
+   "t_rearm_s": 300.0,
+   "hand_tol_pct": 5.0,
+   "hand_settle_s": 10.0,
+   "night": "house",
+   "night_program": "",
+   "night_scene": 2,
+   "night_max_pct": 100.0,
+   "on_leave": "off",
+   "const_lux": 0.0,
+   "const_kp": 0.05,
+   "const_ti_s": 120.0,
+   "const_min_pct": 5.0,
+   "const_step_s": 10.0,
+   "fade_s": 1.0,
+   "lang": "en"
+  },
+  "input_defaults": {
+   "EN": true
+  },
+  "meta": {
+   "LUX": {
+    "unit": "lx"
+   },
+   "SCENE": {
+    "desc": "scene id; 0 = off"
+   },
+   "ACT1": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "ACT2": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "ACT3": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "ACT4": {
+    "unit": "%",
+    "min": 0,
+    "max": 100
+   },
+   "BRI": {
+    "unit": "%"
+   },
+   "circuits": {
+    "min": 1,
+    "max": 4,
+    "desc": "number of circuits (L1..L4)"
+   },
+   "scenes": {
+    "desc": "scenes: id, name, per circuit brightness / colour"
+   },
+   "auto_scene": {
+    "desc": "scene of the presence automatic per house mode (0 = none)"
+   },
+   "t_run_on_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "motion run-on"
+   },
+   "t_run_on_night_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "motion run-on at night"
+   },
+   "lux_on": {
+    "unit": "lx",
+    "min": 0,
+    "desc": "automatic switches on only below this"
+   },
+   "t_hand_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "manual pause, ends when the room is empty"
+   },
+   "t_rearm_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "empty time that re-arms after a manual off"
+   },
+   "hand_tol_pct": {
+    "unit": "%",
+    "min": 0,
+    "desc": "read-back deviation that counts as manual"
+   },
+   "hand_settle_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "no hand detection this long after a write"
+   },
+   "night": {
+    "options": [
+     "house",
+     "program",
+     "off"
+    ],
+    "desc": "where night mode comes from"
+   },
+   "night_program": {
+    "desc": "night programme (SCHEDULE syntax, 1 = night)"
+   },
+   "night_scene": {
+    "desc": "scene of the automatic at night (0 = as the house mode)"
+   },
+   "night_max_pct": {
+    "unit": "%",
+    "min": 1,
+    "max": 100,
+    "desc": "brightness cap at night"
+   },
+   "on_leave": {
+    "options": [
+     "off",
+     "keep"
+    ],
+    "desc": "when the house is left"
+   },
+   "const_lux": {
+    "unit": "lx",
+    "min": 0,
+    "desc": "constant light target (0 = off)"
+   },
+   "const_kp": {
+    "min": 0,
+    "desc": "constant light: % per lx"
+   },
+   "const_ti_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "constant light: integral time"
+   },
+   "const_min_pct": {
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "desc": "constant light: lowest"
+   },
+   "const_step_s": {
+    "unit": "s",
+    "min": 1,
+    "desc": "constant light: control interval"
+   },
+   "fade_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "transition time"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY"
+   }
+  },
+  "bundles": {
+   "out": [
+    "STATUS"
+   ]
+  },
+  "central": {
+   "domain": "light",
+   "features": [
+    "auto",
+    "lock",
+    "night",
+    "off",
+    "on",
+    "scene"
+   ]
+  },
+  "house": {
+   "features": [
+    "mode"
+   ]
   }
  },
  {
@@ -13066,6 +13763,237 @@
   },
   "optional_outputs": {
    "ASK_DOWN": "lower"
+  }
+ },
+ {
+  "type": "SETPOINT_MODE",
+  "category": "control",
+  "symbol": "SP◐",
+  "color": "#f44336",
+  "retain": false,
+  "doc": "Room setpoint from base + house mode + central offset / force + local mode.",
+  "title": "Room setpoint by operating mode",
+  "desc": "The setpoint of a room from the base setpoint SP, the house mode (HOUSE_MODE), central heating commands and a local mode. Each house mode or class is mapped to comfort, eco, protect, off or schedule; the presets radiator and floor bring the defaults (floor heating: away changes nothing, protection only on vacation, preheated to the return). The hard limits always apply.",
+  "port_desc": {
+   "SP": "Base setpoint = comfort heating setpoint of the room (°C)",
+   "SP_COOL": "Comfort cooling setpoint (°C); unwired or 0 = SP + cool_delta_k",
+   "OFS": "Local offset in K (e.g. from SETPOINT_LEARN), added to comfort and eco",
+   "MODE": "Local mode: comfort, eco, protect or off; empty = follow the house",
+   "COMFORT": "Program: true = comfort, false = eco (only where the mapping says schedule); unwired = comfort",
+   "PRE": "Preheat request (e.g. from ETA / PREHEAT): heats to comfort although the house mode says protect or eco on a vacation",
+   "OUT": "Setpoint (°C), invalid without SP",
+   "OS": "Operating state: comfort, eco, protect or off",
+   "HEAT": "Heating mode (true unless the house says cooling or off)",
+   "COOL": "Cooling mode (the house says cooling)",
+   "OFS_C": "Effective central offset (K, 0 in protect and off)",
+   "WHY": "Reason for the setpoint: layer, house mode, offsets, limits",
+   "STATUS": "Bundle: state, layer, house mode and class, base, offsets, raw value, preheat start",
+   "preset": "Defaults for the heating system: radiator or floor (floor heating)",
+   "eco_k": "Eco lowering in K for heating (empty = preset)",
+   "eco_cool_k": "Eco raising in K for cooling (empty = preset)",
+   "away_k": "Lowering in K when the house class away maps to eco (empty = preset)",
+   "sleep_k": "Lowering in K when the house class sleep maps to eco (empty = preset)",
+   "protect_c": "Building protection setpoint (°C), never above the comfort setpoint (empty = preset)",
+   "protect_cool_c": "Building protection setpoint when cooling (°C, empty = preset)",
+   "frost_c": "Hard lower limit (°C), also the setpoint of mode off (empty = preset, default 5)",
+   "heat_c": "Hard upper limit (°C, empty = preset)",
+   "max_ofs_k": "Limit of the central offset in K (empty = preset)",
+   "cool_delta_k": "Comfort cooling = SP + this value in K, without SP_COOL (empty = preset)",
+   "ofs_gain": "Weight of the central offset (0 = ignore it, e.g. for north rooms; empty = 1)",
+   "preheat": "Heat up in time for the return from a vacation (empty = on)",
+   "pre_max_lead_h": "Longest preheat lead time in hours (empty = preset)",
+   "pre_min_per_k_min": "Preheat minutes per K between protection and comfort (empty = preset)",
+   "mode_map": "Behaviour per house mode id or class: comfort, eco, protect, off or schedule; an exact mode id wins over its class",
+   "defaults_map": "Behaviour per house class; empty = the preset (merged key by key)",
+   "lang": "Language of WHY"
+  },
+  "i18n": {
+   "de": {
+    "title": "Raumsollwert nach Betriebsart",
+    "desc": "Der Sollwert eines Raums aus dem Basissollwert SP, dem Hausmodus (HOUSE_MODE), zentralen Heizungsbefehlen und einem lokalen Modus. Jeder Hausmodus wird auf comfort, eco, protect, off oder schedule abgebildet; die Presets radiator und floor bringen die Standardwerte (Fußbodenheizung: Abwesend ändert nichts, Schutz nur im Urlaub, zur Rückkehr vorgeheizt). Die harten Grenzen gelten immer.",
+    "port_desc": {
+     "SP": "Basissollwert = Komfort-Heizsollwert des Raums (°C)",
+     "SP_COOL": "Komfort-Kühlsollwert (°C); unverdrahtet oder 0 = SP + cool_delta_k",
+     "OFS": "Lokaler Offset in K (z. B. von SETPOINT_LEARN), wirkt auf Komfort und Eco",
+     "MODE": "Lokaler Modus: comfort, eco, protect oder off; leer = dem Haus folgen",
+     "COMFORT": "Programm: true = Komfort, false = Eco (nur wo die Zuordnung schedule sagt); unverdrahtet = Komfort",
+     "PRE": "Vorheizanforderung (z. B. von ETA / PREHEAT): heizt auf Komfort, obwohl der Hausmodus im Urlaub Schutz oder Eco sagt",
+     "OUT": "Sollwert (°C), ungültig ohne SP",
+     "OS": "Betriebszustand: comfort, eco, protect oder off",
+     "HEAT": "Heizbetrieb (true, außer das Haus sagt Kühlen oder Aus)",
+     "COOL": "Kühlbetrieb (das Haus sagt Kühlen)",
+     "OFS_C": "Wirksamer Zentraloffset (K, 0 bei Schutz und Aus)",
+     "WHY": "Grund des Sollwerts: Ebene, Hausmodus, Offsets, Grenzen",
+     "STATUS": "Bündel: Zustand, Ebene, Hausmodus und Klasse, Basis, Offsets, Rohwert, Vorheizstart",
+     "preset": "Standardwerte für das Heizsystem: radiator oder floor (Fußbodenheizung)",
+     "eco_k": "Eco-Absenkung in K beim Heizen (leer = Preset)",
+     "eco_cool_k": "Eco-Anhebung in K beim Kühlen (leer = Preset)",
+     "away_k": "Absenkung in K, wenn die Hausklasse away auf eco abgebildet wird (leer = Preset)",
+     "sleep_k": "Absenkung in K, wenn die Hausklasse sleep auf eco abgebildet wird (leer = Preset)",
+     "protect_c": "Gebäudeschutz-Sollwert (°C), nie über dem Komfortsollwert (leer = Preset)",
+     "protect_cool_c": "Gebäudeschutz-Sollwert beim Kühlen (°C, leer = Preset)",
+     "frost_c": "Harte Untergrenze (°C), auch der Sollwert im Modus off (leer = Preset, Standard 5)",
+     "heat_c": "Harte Obergrenze (°C, leer = Preset)",
+     "max_ofs_k": "Grenze des Zentraloffsets in K (leer = Preset)",
+     "cool_delta_k": "Komfort-Kühlen = SP + dieser Wert in K, ohne SP_COOL (leer = Preset)",
+     "ofs_gain": "Gewicht des Zentraloffsets (0 = ignorieren, z. B. für Nordräume; leer = 1)",
+     "preheat": "Zur Rückkehr aus dem Urlaub rechtzeitig aufheizen (leer = an)",
+     "pre_max_lead_h": "Längste Vorheizzeit in Stunden (leer = Preset)",
+     "pre_min_per_k_min": "Vorheizminuten je K zwischen Schutz und Komfort (leer = Preset)",
+     "mode_map": "Verhalten je Hausmodus-id oder Klasse: comfort, eco, protect, off oder schedule; eine genaue Modus-id gewinnt vor ihrer Klasse",
+     "defaults_map": "Verhalten je Hausklasse; leer = das Preset (je Schlüssel zusammengeführt)",
+     "lang": "Sprache von WHY"
+    }
+   }
+  },
+  "inputs": {
+   "SP": "REAL",
+   "SP_COOL": "REAL",
+   "OFS": "REAL",
+   "MODE": "TEXT",
+   "COMFORT": "BOOL",
+   "PRE": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "OS": "TEXT",
+   "HEAT": "BOOL",
+   "COOL": "BOOL",
+   "OFS_C": "REAL",
+   "WHY": "TEXT",
+   "STATUS": "DATA"
+  },
+  "params": {
+   "preset": "radiator",
+   "eco_k": null,
+   "eco_cool_k": null,
+   "away_k": null,
+   "sleep_k": null,
+   "protect_c": null,
+   "protect_cool_c": null,
+   "frost_c": null,
+   "heat_c": null,
+   "max_ofs_k": null,
+   "cool_delta_k": null,
+   "ofs_gain": null,
+   "preheat": null,
+   "pre_max_lead_h": null,
+   "pre_min_per_k_min": null,
+   "mode_map": {},
+   "defaults_map": null,
+   "lang": "en"
+  },
+  "input_defaults": {
+   "OFS": 0.0,
+   "MODE": "",
+   "COMFORT": true,
+   "PRE": false
+  },
+  "meta": {
+   "preset": {
+    "options": [
+     "radiator",
+     "floor"
+    ],
+    "desc": "defaults for the heating system"
+   },
+   "eco_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "eco lowering (heating); empty = preset"
+   },
+   "eco_cool_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "eco raising (cooling); empty = preset"
+   },
+   "away_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "lowering in house class away (eco)"
+   },
+   "sleep_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "lowering in house class sleep (eco)"
+   },
+   "protect_c": {
+    "unit": "°C",
+    "desc": "building protection setpoint (heating)"
+   },
+   "protect_cool_c": {
+    "unit": "°C",
+    "desc": "building protection setpoint (cooling)"
+   },
+   "frost_c": {
+    "unit": "°C",
+    "desc": "hard lower limit, also the setpoint of mode off"
+   },
+   "heat_c": {
+    "unit": "°C",
+    "desc": "hard upper limit"
+   },
+   "max_ofs_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "limit of the central offset"
+   },
+   "cool_delta_k": {
+    "unit": "K",
+    "desc": "comfort cooling = SP + this, without SP_COOL"
+   },
+   "ofs_gain": {
+    "min": 0,
+    "desc": "weight of the central offset (0 = ignore)"
+   },
+   "preheat": {
+    "kind": "bool",
+    "desc": "heat up for the return from a vacation"
+   },
+   "pre_max_lead_h": {
+    "unit": "h",
+    "min": 0,
+    "desc": "longest preheat lead time"
+   },
+   "pre_min_per_k_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "preheat minutes per K"
+   },
+   "mode_map": {
+    "kind": "json",
+    "desc": "behaviour per house mode id or class: comfort, eco, protect, off, schedule"
+   },
+   "defaults_map": {
+    "kind": "json",
+    "advanced": true,
+    "desc": "behaviour per house class; empty = preset (merged key by key)"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY"
+   }
+  },
+  "bundles": {
+   "out": [
+    "STATUS"
+   ]
+  },
+  "central": {
+   "domain": "heating",
+   "features": [
+    "force",
+    "offset"
+   ]
+  },
+  "house": {
+   "features": [
+    "hvac",
+    "mode"
+   ]
   }
  },
  {

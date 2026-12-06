@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Hausmodus und Zentralbausteine",
-                "text": "Der Hausmodus kommt über den Zentralbus von `HOUSE_MODE`. Beim Verlassen des Hauses (Modus abwesend oder Urlaub) geht das Licht aus, wenn `on_leave` auf `off` steht; mit `keep` bleibt es. Ein Zentralbaustein der Lichtdomäne kann den Baustein sperren (nichts ändert sich), den Nachtzustand erzwingen und je einen Befehl senden: aus, an (Szene 99), eine Szene, zurück auf Automatik. Ein zentrales Aus, An und eine zentrale Szene verdrängen eine Handpause; der letzte Befehl gewinnt.",
+                "text": "Der Hausmodus kommt über den Zentralbus von [[HOUSE_MODE]]. Beim Verlassen des Hauses (Modus abwesend oder Urlaub) geht das Licht aus, wenn `on_leave` auf `off` steht; mit `keep` bleibt es. Ein Zentralbaustein der Lichtdomäne kann den Baustein sperren (nichts ändert sich), den Nachtzustand erzwingen und je einen Befehl senden: aus, an (Szene 99), eine Szene, zurück auf Automatik. Ein zentrales Aus, An und eine zentrale Szene verdrängen eine Handpause; der letzte Befehl gewinnt.",
             },
             {
                 "title": "Ausgänge",
