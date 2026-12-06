@@ -267,6 +267,9 @@
     },
     "central_failed": {
       "message": "Die Zentralfunktion von {block} im Plan {plan} ist fehlgeschlagen: {error}"
+    },
+    "select_failed": {
+      "message": "Die Auswahl von {block} im Plan {plan} konnte nicht gesetzt werden: {error}"
     }
   },
   "selector": {
@@ -353,6 +356,11 @@
       },
       "central_shade_now": {
         "name": "{name} jetzt beschatten"
+      }
+    },
+    "select": {
+      "block_select": {
+        "name": "{name}"
       }
     }
   },

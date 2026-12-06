@@ -105,6 +105,7 @@ def async_sync_devices(hass: HomeAssistant, entry: YaacConfigEntry) -> None:
                 *data.manager.exposures(),
                 *data.manager.hand_controls(),
                 *data.manager.central_controls(),
+                *data.manager.select_controls(),
             )
         }
         for plan_id in plans:

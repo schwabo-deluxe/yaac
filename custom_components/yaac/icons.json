@@ -60,6 +60,11 @@
       "central_shade_now": {
         "default": "mdi:blinds"
       }
+    },
+    "select": {
+      "block_select": {
+        "default": "mdi:form-dropdown"
+      }
     }
   },
   "services": {

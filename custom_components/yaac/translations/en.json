@@ -267,6 +267,9 @@
     },
     "central_failed": {
       "message": "The central function of {block} in plan {plan} failed: {error}"
+    },
+    "select_failed": {
+      "message": "The option of {block} in plan {plan} could not be set: {error}"
     }
   },
   "selector": {
@@ -353,6 +356,11 @@
       },
       "central_shade_now": {
         "name": "{name} shade now"
+      }
+    },
+    "select": {
+      "block_select": {
+        "name": "{name}"
       }
     }
   },
