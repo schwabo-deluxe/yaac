@@ -12839,7 +12839,7 @@ const Gx = Bt`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, Xx = "0.25.0";
+`, Xx = "0.26.0";
 var Jx = Object.defineProperty, ct = (n, t, e, s) => {
   for (var i = void 0, o = n.length - 1, a; o >= 0; o--)
     (a = n[o]) && (i = a(t, e, i) || i);

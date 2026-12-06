@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-06
+
 ### Changed
 - Docs refreshed: templates.md lists the shipped templates with their current blocks (blind automation on `BLINDS`, learning blocks with the counter rule), features.md and usage.md describe the toolbar menu (Simulation, Backtest) and the house / room blocks, llm-plan-authoring.md has the missing blocks (`HOUSE_MODE`, `DIST_MODE`, `HOUSE_IN`, `SETPOINT_MODE`, `LIGHT_CTRL`, `CALENDAR`) and current ports and parameters. Removed docs/remote-status.md and the service-provider wording; docs/update-flow.md keeps backup, rollback and version pinning.
 - Snippet "Setpoint learning (room)": description and comments name the counter rule (5 corrections per outdoor temperature segment) instead of the removed 5-of-7-days rule. Example `examples/blind_automation.json` now uses the `BLINDS` block.
