@@ -41,6 +41,9 @@ class SelectSpec:
 class SelectHost:
     """Mixin for ``Block`` subclasses that expose selects, see the module docstring."""
 
+    #: the entity name gets the plan name in front unless the block has a ``title`` (room blocks)
+    plan_named = False
+
     @classmethod
     def select_specs(cls, params: dict[str, Any]) -> list[SelectSpec]:
         return []

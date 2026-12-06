@@ -377,6 +377,9 @@
       },
       "central_shade_off": {
         "name": "{name} sun protection off"
+      },
+      "central_light_auto": {
+        "name": "{name} light automatic"
       }
     },
     "number": {

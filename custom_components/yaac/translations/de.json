@@ -377,6 +377,9 @@
       },
       "central_shade_off": {
         "name": "{name} Sonnenschutz aus"
+      },
+      "central_light_auto": {
+        "name": "{name} Lichtautomatik"
       }
     },
     "number": {

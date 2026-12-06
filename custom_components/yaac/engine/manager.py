@@ -21,6 +21,7 @@ from ..blocks.central import CentralShade
 from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
+from ..blocks.light import LightCtrl
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
@@ -1201,6 +1202,18 @@ class Manager:
                         }
                     )
                     continue
+                if issubclass(cls, LightCtrl):  # the switch "light automatic" (EN)
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.central_light_auto",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": "light_auto",
+                            "type": "SWITCH",
+                            "name": str(spec.params.get("title") or plan.name or plan.id),
+                        }
+                    )
+                    continue
                 if not issubclass(cls, CentralShade):
                     continue
                 name = str(spec.params.get("title") or plan.name or plan.id)
@@ -1221,6 +1234,9 @@ class Manager:
         """The state of a central switch or the last position (None: not running)."""
         if self._house_block(plan_id, block_id) is not None:
             return True
+        light = self._light_block(plan_id, block_id)
+        if light is not None:
+            return light.ha_auto
         block = self._central_block(plan_id, block_id)
         if block is None:
             return None
@@ -1234,8 +1250,22 @@ class Manager:
         block = rt.blocks.get(block_id) if rt else None
         return block if isinstance(block, CentralShade) and block_id not in rt.off else None  # type: ignore[union-attr]
 
+    def _light_block(self, plan_id: str, block_id: str) -> LightCtrl | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, LightCtrl) and block_id not in rt.off else None  # type: ignore[union-attr]
+
     def central_set(self, plan_id: str, block_id: str, func: str, on: bool) -> None:
-        """A Home Assistant switch of a central block (lock, wind, shade_off)."""
+        """A Home Assistant switch of a central block (lock, wind, shade_off) or the switch
+        "light automatic" of a LIGHT_CTRL."""
+        light = self._light_block(plan_id, block_id)
+        if light is not None:
+            state = self.plans[plan_id]
+            assert state.runtime is not None
+            state.runtime.trigger = "central"
+            state.runtime.set_hidden(block_id, "_ha", {"auto": on})
+            return
         block = self._central_block(plan_id, block_id)
         state = self.plans.get(plan_id)
         if block is None or state is None or state.runtime is None:
@@ -1263,6 +1293,9 @@ class Manager:
                 ):
                     continue
                 for sel in cls.select_specs({**cls.params, **spec.params}):
+                    name = sel.name
+                    if cls.plan_named and not spec.params.get("title"):
+                        name = f"{plan.name or plan.id} {name}"
                     out.append(
                         {
                             "key": f"{plan.id}.{spec.id}.select_{sel.key}",
@@ -1270,7 +1303,7 @@ class Manager:
                             "block_id": spec.id,
                             "port": sel.key,
                             "type": "SELECT",
-                            "name": sel.name,
+                            "name": name,
                             "options": list(sel.options),
                             "icon": sel.icon,
                         }

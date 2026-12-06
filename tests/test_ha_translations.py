@@ -64,6 +64,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         "central_frost",
         "central_rain",
         "central_shade_off",
+        "central_light_auto",
     }
     used["number"] |= {"central_pos"}
     used["button"] = {"central_up", "central_down", "central_auto", "central_shade_now"}
@@ -82,6 +83,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
             "central_frost",
             "central_rain",
             "central_shade_off",
+            "central_light_auto",
         },
         "number": {"hand_value", "central_pos"},
         "button": {"central_up", "central_down", "central_auto", "central_shade_now"},

@@ -37,6 +37,9 @@
       },
       "central_shade_off": {
         "default": "mdi:white-balance-sunny"
+      },
+      "central_light_auto": {
+        "default": "mdi:lightbulb-auto"
       }
     },
     "number": {

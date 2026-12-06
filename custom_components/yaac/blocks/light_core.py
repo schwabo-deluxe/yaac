@@ -227,6 +227,8 @@ class Ev:
     lux: float | None = None
     tap: bool = False
     scene_in: float | None = None
+    #: a scene chosen in Home Assistant (select): a manual command like ``scene_in``
+    scene_ha: int | None = None
     off: bool = False
     acts: list[float | None] = field(default_factory=lambda: [None] * MAX_CIRCUITS)
     en: bool = True
@@ -403,6 +405,8 @@ class LightLogic:
             if sv == int(sv) and (sv == 0 or int(sv) in cfg.scenes):
                 scene_cmd = int(sv)
         self.scene_seen = sv
+        if ev.scene_ha is not None and (ev.scene_ha == 0 or ev.scene_ha in cfg.scenes):
+            scene_cmd = ev.scene_ha
 
         why = ""
         args: dict[str, Any] = {}

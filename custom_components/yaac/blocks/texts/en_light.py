@@ -31,6 +31,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "NIGHT": "Night mode is active",
             "WHY": "Reason for the state in words",
             "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+            "title": "Name of the room light in Home Assistant entities (default: plan name)",
             "circuits": "Number of circuits (1 to 4)",
             "scenes": "List of scenes {id, name, l: [{bri, ct | rgb}, ...]}, at most 16; id 99 = all on (default all circuits 100 %), 98 free to use",
             "auto_scene": "Scene of the presence automatic per house mode or class ({present, sleep, guests, away, vacation}); 0 = no automatic",
@@ -52,7 +53,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "const_min_pct": "Constant light: lowest brightness in %",
             "const_step_s": "Constant light: control interval in seconds",
             "fade_s": "Transition time in seconds (0 = none)",
-            "lang": "Language of WHY",
+            "expose": "Offer the scene select and the light automatic switch to Home Assistant",
+            "lang": "Language of WHY and of the select",
         },
     },
 }
