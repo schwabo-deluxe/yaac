@@ -376,7 +376,7 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ["wind", "Windwächter bei einer Jalousie aktiv"],
                                 ["frost", "Frostschutz bei einer Jalousie aktiv"],
                                 ["rain", "Regen-Einfahren bei einer Jalousie aktiv"],
-                                ["ice", "Vereisungs-Halt bei einer Jalousie aktiv (nichts fährt)"],
+                                ["ice", "Vereisungs-Halt bei einer Jalousie aktiv (nur Schutzfahrten)"],
                                 ["hand", "Eine Jalousie ist von Hand verstellt"],
                                 ["tilted", "Eine Jalousie ist gekippt"],
                                 ["cinema", "Eine Jalousie ist im Profil-Halt"],
@@ -411,7 +411,7 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Grund", "Wann"],
                             "rows": [
                                 ["wind_hand", "Windwächter, aber eine Handposition bleibt"],
-                                ["ice", "Vereisungs-Halt: nichts fährt"],
+                                ["ice", "Vereisungs-Halt: nur Schutzfahrten (Wind, Regen, Tür, Frost)"],
                                 ["nodata", "Windwächter wegen fehlender Winddaten"],
                                 [
                                     "windy_hold",

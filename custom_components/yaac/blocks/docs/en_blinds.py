@@ -373,7 +373,7 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ["wind", "Wind guard active for some blind"],
                                 ["frost", "Frost protection active for some blind"],
                                 ["rain", "Rain retraction active for some blind"],
-                                ["ice", "Icing hold active for some blind (nothing moves)"],
+                                ["ice", "Icing hold active for some blind (only protection moves)"],
                                 ["hand", "Some blind is moved by hand"],
                                 ["tilted", "Some blind is tilted"],
                                 ["cinema", "Some blind is in a profile hold"],
@@ -405,7 +405,7 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Reason", "When"],
                             "rows": [
                                 ["wind_hand", "Wind guard, but a manual position is kept"],
-                                ["ice", "Icing hold: nothing moves"],
+                                ["ice", "Icing hold: only protection moves (wind, rain, door, frost)"],
                                 ["nodata", "Wind guard because of missing wind data"],
                                 [
                                     "windy_hold",
