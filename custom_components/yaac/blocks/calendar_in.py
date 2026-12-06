@@ -122,7 +122,7 @@ class CalendarIn(Block):
         #: the last snapshot of the entity (None = unavailable / not yet read)
         self.snap: dict[str, Any] | None = None
         #: matching events seen: {start, end, title, all_day}; start/end None = unknown
-        self.events: list[dict[str, Any]] = []
+        self.seen: list[dict[str, Any]] = []
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -145,13 +145,13 @@ class CalendarIn(Block):
 
     # -- retain ---------------------------------------------------------------------------
     def get_state(self) -> Any:
-        return {"events": self.events}
+        return {"events": self.seen}
 
     def set_state(self, state: Any) -> None:
         raw = state.get("events") if isinstance(state, dict) else None
         if not isinstance(raw, list):
             return
-        self.events = [
+        self.seen = [
             {
                 "start": e.get("start"),
                 "end": e.get("end"),
@@ -169,7 +169,7 @@ class CalendarIn(Block):
         pattern = _pattern(self.p.get("match"))
         on = str(snap.get("state") or "").lower() == "on"
         keep = []
-        for e in self.events:
+        for e in self.seen:
             s, en = e["start"], e["end"]
             if s is not None and s > now:
                 continue  # an upcoming event is only what the entity shows now
@@ -178,7 +178,7 @@ class CalendarIn(Block):
             if en is not None and en + after <= now:
                 continue  # over
             keep.append(e)
-        self.events = keep
+        self.seen = keep
         title = str(snap.get("title") or "")
         start, end = parse_time(snap.get("start")), parse_time(snap.get("end"))
         if (start is None and end is None and not on) or (
@@ -188,8 +188,8 @@ class CalendarIn(Block):
         if start is None and end is None:
             return title
         ev = {"start": start, "end": end, "title": title, "all_day": snap.get("all_day") is True}
-        self.events = [e for e in self.events if e["start"] != start or start is None]
-        self.events = [*self.events, ev][-MAX_EVENTS:]
+        self.seen = [e for e in self.seen if e["start"] != start or start is None]
+        self.seen = [*self.seen, ev][-MAX_EVENTS:]
         return None
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -214,7 +214,7 @@ class CalendarIn(Block):
 
         wakes: list[float] = []
         best: tuple[float, float, dict[str, Any]] | None = None  # (window start, end, event)
-        for e in self.events:
+        for e in self.seen:
             w0 = e["start"] - before if e["start"] is not None else -INF
             w1 = e["end"] + after if e["end"] is not None else INF
             edges = (w0, w1, e["start"] or -INF, e["end"] or -INF)
