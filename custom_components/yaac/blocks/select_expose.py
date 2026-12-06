@@ -54,3 +54,7 @@ class SelectHost:
 
     def select_apply(self, key: str, option: str) -> None:
         raise NotImplementedError
+
+    def select_attributes(self, key: str) -> dict[str, Any]:
+        """Extra state attributes of the select (JSON-able values), e.g. for a dashboard card."""
+        return {}

@@ -50,7 +50,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     from homeassistant.exceptions import ServiceValidationError
     from homeassistant.loader import async_get_integration
 
-    from . import shelly_provision
+    from . import house_actions, shelly_provision
     from .data import loaded_data
     from .plan_backup import async_register_services
 
@@ -66,6 +66,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     version = str(integration.version or "")
     async_register_services(hass, lambda: version)
     shelly_provision.async_register_services(hass)
+    house_actions.async_register_services(hass)
     return True
 
 

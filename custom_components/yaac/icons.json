@@ -88,6 +88,12 @@
     },
     "shelly_export": {
       "service": "mdi:file-export-outline"
+    },
+    "set_house_mode": {
+      "service": "mdi:home-clock"
+    },
+    "house_mode_auto": {
+      "service": "mdi:home-sync"
     }
   }
 }

@@ -6,6 +6,7 @@ house domain of the central bus. Must not import homeassistant."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from ..engine import calendar as cal
@@ -75,6 +76,13 @@ def _modes_of(params: dict[str, Any]) -> list[Mode]:
 
 def _lang(params: dict[str, Any]) -> str:
     return params.get("lang") if params.get("lang") in LANGS else "en"  # type: ignore[return-value]
+
+
+def _iso(ts: float) -> str | None:
+    """A wall time as ISO string in UTC (None for 0 = none)."""
+    if ts <= 0:
+        return None
+    return datetime.fromtimestamp(ts, tz=UTC).isoformat()
 
 
 def _stamp(ts: float, lang: str) -> str:
@@ -206,8 +214,10 @@ class HouseMode(SelectHost, Block):
         self._edges: dict[str, bool | None] = {}
         self._pulse_until = 0.0
         self._cal_text = ""
-        #: choices from Home Assistant (select, button): ("set", mode id) / ("auto", "")
-        self._pending: list[tuple[str, str]] = []
+        #: choices from Home Assistant (select, button, actions): ("set", mode id, until) with
+        #: until None = the rule of the block, 0 = open, else the end (wall time);
+        #: ("auto", "", None) ends the manual mode
+        self._pending: list[tuple[str, str, float | None]] = []
 
     # -- checks ---------------------------------------------------------------------------
     @classmethod
@@ -261,11 +271,37 @@ class HouseMode(SelectHost, Block):
         lang = _lang(self.p)
         mode = next((m for m in self.modes if m.label(lang) == option), None)
         if key == "mode" and mode is not None:
-            self._pending.append(("set", mode.id))
+            self._pending.append(("set", mode.id, None))
+
+    def select_attributes(self, key: str) -> dict[str, Any]:
+        """State attributes for the dashboard card: mode, source, reason, since / until (ISO,
+        UTC), the manual flag and the mode list (id, class, label, icon)."""
+        if key != "mode":
+            return {}
+        lang = _lang(self.p)
+        res = self.cur
+        return {
+            "mode": res.mode.id if res is not None else self._mode_id,
+            "mode_class": res.mode.cls if res is not None else None,
+            "source": res.source if res is not None else None,
+            "why": self._why(res, lang) if res is not None else None,
+            "since": _iso(self._since),
+            "until": _iso(res.until if res is not None else 0.0),
+            "manual": self._manual is not None,
+            "modes": [
+                {"id": m.id, "class": m.cls, "label": m.label(lang), "icon": m.icon}
+                for m in self.modes
+            ],
+        }
 
     def request_auto(self) -> None:
         """The Home Assistant button: end the manual mode (the manager recomputes the block)."""
-        self._pending.append(("auto", ""))
+        self._pending.append(("auto", "", None))
+
+    def request_set(self, mode_id: str, until: float | None = None) -> None:
+        """Choose ``mode_id`` manually (action ``set_house_mode``): until ``until`` (wall time)
+        regardless of the automatic, 0 = open, None = the rule of the block."""
+        self._pending.append(("set", mode_id, until))
 
     # -- retain ---------------------------------------------------------------------------
     def get_state(self) -> Any:
@@ -279,7 +315,13 @@ class HouseMode(SelectHost, Block):
             "hvac": self._hvac,
             "manual": None
             if m is None
-            else {"mode": m.mode, "since": m.since, "until": m.until, "auto": m.auto},
+            else {
+                "mode": m.mode,
+                "since": m.since,
+                "until": m.until,
+                "auto": m.auto,
+                "fixed": m.fixed,
+            },
             "raw": self._raw,
             "raw_since": self._raw_since,
             "deb": self._deb,
@@ -309,6 +351,7 @@ class HouseMode(SelectHost, Block):
                 _num(m.get("since")) or 0.0,
                 _num(m.get("until")) or 0.0,
                 str(m.get("auto") or ""),
+                m.get("fixed") is True,
             )
         for key, attr in (("raw", "_raw"), ("deb", "_deb")):
             if isinstance(state.get(key), bool):
@@ -424,23 +467,27 @@ class HouseMode(SelectHost, Block):
         if text and text != self._set_prev:
             mode = core.find(modes, text)
             if mode is not None:
-                pending.append(("set", mode.id))
+                pending.append(("set", mode.id, None))
         if text:
             self._set_prev = text
         if self._edge("AUTO", inp.get("AUTO")):
-            pending.append(("auto", ""))
+            pending.append(("auto", "", None))
         if self._edge("GO_AWAY", inp.get("GO_AWAY")):
-            pending.append(("set", core.for_class(modes, "away").id))
+            pending.append(("set", core.for_class(modes, "away").id, None))
         if self._edge("GOOD_NIGHT", inp.get("GOOD_NIGHT")):
-            pending.append(("set", core.for_class(modes, "sleep").id))
-        for kind, mid in pending:
+            pending.append(("set", core.for_class(modes, "sleep").id, None))
+        for kind, mid, req_until in pending:
             if kind == "auto":
                 self._manual = None
             else:
-                until = core.manual_until(rule, float(p.get("manual_h") or 0), now)
+                fixed = req_until is not None
+                if req_until is None:
+                    until = core.manual_until(rule, float(p.get("manual_h") or 0), now)
+                else:
+                    until = req_until if req_until > now else 0.0
                 chosen = core.by_id(modes, mid)
                 auto_set = self._auto_id(home, sleeping, bool(chosen and chosen.guests))
-                self._manual = Manual(mid, now, until, auto_set)
+                self._manual = Manual(mid, now, until, auto_set, fixed)
                 fresh = True
                 if chosen is not None and chosen.cls == "vacation":
                     self._released = False

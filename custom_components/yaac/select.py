@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -25,6 +25,11 @@ class YaacBlockSelect(ExposedMixin, SelectEntity):
 
     _attr_translation_key = "block_select"
 
+    def __init__(self, info: dict[str, Any], data: Any) -> None:
+        super().__init__(info, data)
+        self._base_attrs = dict(self._attr_extra_state_attributes)
+        self._extra: dict[str, Any] = {}
+
     def _set_name(self, info: dict[str, Any]) -> None:
         self._attr_translation_placeholders = {"name": info["name"]}
         self._attr_options = list(info["options"])
@@ -35,7 +40,18 @@ class YaacBlockSelect(ExposedMixin, SelectEntity):
         i = self.info
         return mgr.select_state(i["plan_id"], i["block_id"], i["port"])
 
+    @callback
+    def refresh(self) -> None:
+        """Also writes the state when only the extra attributes of the block changed."""
+        i = self.info
+        extra = self.data.manager.select_attributes(i["plan_id"], i["block_id"], i["port"])
+        if extra != self._extra:
+            self._extra = extra
+            self._last = ...
+        super().refresh()
+
     def apply(self, value: Any) -> None:
+        self._attr_extra_state_attributes = {**self._base_attrs, **self._extra}
         self._attr_current_option = value if value in self._attr_options else None
         self._attr_available = value is not None
 

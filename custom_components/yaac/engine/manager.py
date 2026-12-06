@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from ..blocks import house_core
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
 from ..blocks.central import CentralShade
@@ -1306,6 +1307,81 @@ class Manager:
         self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
         state.runtime.trigger = "select"
         state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+
+    def select_attributes(self, plan_id: str, block_id: str, key: str) -> dict[str, Any]:
+        """Extra state attributes of a block's select (empty: block not running)."""
+        block = self._select_block(plan_id, block_id)
+        return {} if block is None else block.select_attributes(key)
+
+    def _house_target(self, plan_id: str | None, block_id: str | None) -> tuple[str, str]:
+        """The running HOUSE_MODE a house action addresses: the named one, or the only one."""
+        found = [
+            (pid, bid)
+            for pid, state in self.plans.items()
+            if (plan_id is None or pid == plan_id) and state.runtime is not None
+            for bid in state.runtime.blocks
+            if (block_id is None or bid == block_id) and self._house_block(pid, bid) is not None
+        ]
+        if not found:
+            raise EngineError("no running HOUSE_MODE block found")
+        if len(found) > 1:
+            names = ", ".join(f"{p}/{b}" for p, b in found)
+            raise EngineError(f"more than one HOUSE_MODE block ({names}): name plan and block")
+        return found[0]
+
+    def _house_kick(self, plan_id: str, block_id: str) -> None:
+        state = self.plans[plan_id]
+        assert state.runtime is not None
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        state.runtime.trigger = "select"
+        state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+
+    def set_house_mode(
+        self,
+        mode: str,
+        *,
+        minutes: float | None = None,
+        until: float | None = None,
+        plan_id: str | None = None,
+        block_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Choose a house mode manually (action ``yaac.set_house_mode``). ``mode`` is an id or a
+        label (either language). The choice lasts ``minutes`` from now, or until the wall time
+        ``until``; 0 minutes means open-ended; without both the block's own rule decides. A
+        named end holds even when the automatic changes before. Raises EngineError for an unknown
+        mode, an end in the past, both ends, or no / several HOUSE_MODE blocks."""
+        if minutes is not None and until is not None:
+            raise EngineError("name either a duration or an end time, not both")
+        pid, bid = self._house_target(plan_id, block_id)
+        block = self._house_block(pid, bid)
+        assert block is not None
+        found = house_core.find(block.modes, mode)
+        if found is None:
+            raise EngineError(f"unknown house mode {mode!r}")
+        now = wall(self.clock)
+        end: float | None = None
+        if minutes is not None:
+            if minutes < 0:
+                raise EngineError("the duration must not be negative")
+            end = now + minutes * 60.0 if minutes > 0 else 0.0
+        elif until is not None:
+            if until <= now:
+                raise EngineError("the end time is in the past")
+            end = until
+        block.request_set(found.id, end)
+        self._house_kick(pid, bid)
+        return {"plan": pid, "block": bid, "mode": found.id, "until": end or 0.0}
+
+    def house_mode_auto(
+        self, plan_id: str | None = None, block_id: str | None = None
+    ) -> dict[str, Any]:
+        """End the manual house mode (action ``yaac.house_mode_auto``)."""
+        pid, bid = self._house_target(plan_id, block_id)
+        block = self._house_block(pid, bid)
+        assert block is not None
+        block.request_auto()
+        self._house_kick(pid, bid)
+        return {"plan": pid, "block": bid}
 
     def central_press(
         self, plan_id: str, block_id: str, kind: str, value: float | None = None

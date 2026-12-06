@@ -226,6 +226,46 @@
     "shelly_export": {
       "name": "Shelly: Geräteliste exportieren",
       "description": "Schreibt die eingerichteten Shellys (Raum je Ausgang, Thermostat-Eingänge, MAC, Adresse, Skriptversion, Verlauf) als Markdown und JSON in den Ordner yaac_shelly des Konfigurationsverzeichnisses, für die Anlagendokumentation."
+    },
+    "set_house_mode": {
+      "name": "Hausmodus setzen",
+      "description": "Wählt einen Hausmodus manuell, für eine Dauer oder bis zu einem Zeitpunkt. Ohne beides entscheidet die Regel des HOUSE_MODE-Bausteins, wie lange er gilt (Dauer 0 behält ihn, bis Sie zur Automatik zurückkehren).",
+      "fields": {
+        "mode": {
+          "name": "Modus",
+          "description": "Id oder Name des Modus (z. B. vacation, Vacation oder Urlaub)."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange der Modus ab jetzt gilt. 0 = bis zur Rückkehr zur Automatik. Nicht zusammen mit Bis."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Datum und Uhrzeit, zu der der Modus endet (Ortszeit). Nicht zusammen mit Dauer."
+        },
+        "plan": {
+          "name": "Plan",
+          "description": "Plan des HOUSE_MODE-Bausteins; nur nötig, wenn es mehrere gibt."
+        },
+        "block": {
+          "name": "Baustein",
+          "description": "Id des HOUSE_MODE-Bausteins; nur nötig, wenn es mehrere gibt."
+        }
+      }
+    },
+    "house_mode_auto": {
+      "name": "Hausmodus: zurück zur Automatik",
+      "description": "Beendet den manuellen Hausmodus; die Automatik (Kalender, Zeiträume, Anwesenheit) entscheidet wieder.",
+      "fields": {
+        "plan": {
+          "name": "Plan",
+          "description": "Plan des HOUSE_MODE-Bausteins; nur nötig, wenn es mehrere gibt."
+        },
+        "block": {
+          "name": "Baustein",
+          "description": "Id des HOUSE_MODE-Bausteins; nur nötig, wenn es mehrere gibt."
+        }
+      }
     }
   },
   "exceptions": {
@@ -270,6 +310,9 @@
     },
     "select_failed": {
       "message": "Die Auswahl von {block} im Plan {plan} konnte nicht gesetzt werden: {error}"
+    },
+    "house_mode_failed": {
+      "message": "Der Hausmodus konnte nicht gesetzt werden: {error}"
     }
   },
   "selector": {
