@@ -85,6 +85,7 @@ def test_issues_selector_and_options_have_texts() -> None:
         "shelly_stopped",
         "shelly_outdated",
         "shelly_actuator",
+        "shelly_ble",
         "shelly_fallback",
         "shelly_unreachable",
     }
@@ -97,7 +98,7 @@ def test_issues_selector_and_options_have_texts() -> None:
         "wanted",
         "shown",
     }
-    for key in ("shelly_stopped", "shelly_outdated", "shelly_actuator"):
+    for key in ("shelly_stopped", "shelly_outdated", "shelly_actuator", "shelly_ble"):
         assert f'ISSUE_{key.split("_")[1].upper()} = "{key}"' in code["shelly_provision"]
         text = strings["issues"][key]
         found = set(re.findall(r"\{(\w+)\}", text["title"] + text["description"]))

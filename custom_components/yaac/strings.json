@@ -125,6 +125,10 @@
           "name": "Thermostat inputs",
           "description": "Per channel the input number of the wired room thermostat (0 = SW1), or null for none (fixed fallback duty). Default: the same number as the channel."
         },
+        "blu": {
+          "name": "BLU H&T sensors",
+          "description": "Per channel the MAC address of a Shelly BLU H&T (BTHome, unencrypted) in the room, or '-' for none. While Home Assistant is silent the script then controls the room temperature locally (PI) from this sensor and the last setpoint, before the thermostat input and the learned duty. YAAC writes the setpoint to the number FBH setpoint n. Default: the stored sensors."
+        },
         "cycle_s": {
           "name": "PWM cycle",
           "description": "Period of the valve PWM (default 1200 s)."
@@ -164,6 +168,18 @@
         "watchdog_min": {
           "name": "Watchdog",
           "description": "Schedule that restarts a stopped script every N minutes (default 5, 0 = none)."
+        },
+        "blu_kp": {
+          "name": "BLU gain",
+          "description": "Local PI controller (BLU fallback): duty in % per K of control error (default 30)."
+        },
+        "blu_ti_s": {
+          "name": "BLU integral time",
+          "description": "Local PI controller (BLU fallback): integral time (default 7200 s)."
+        },
+        "blu_timeout_s": {
+          "name": "BLU timeout",
+          "description": "A BLU temperature older than this is not used (default 3600 s)."
         },
         "force": {
           "name": "Force upload",
@@ -379,6 +395,10 @@
     "shelly_actuator": {
       "title": "Floor heating Shelly {role}: actuator problem",
       "description": "The Shelly of **{role}** reports a problem with the valve actuators on: {channels}. No load means a broken wire, dead actuator or blown fuse; an overload means a short circuit or a wrong actuator. The power of each channel is learned after 5 minutes ON; a changed number of actuators is shown in the check (action `yaac.shelly_check`) and in the event `fbh_actuator_count_changed`. This message disappears after the next successful check without a fault."
+    },
+    "shelly_ble": {
+      "title": "Floor heating Shelly {role}: Bluetooth disabled",
+      "description": "A BLU H&T sensor is assigned to the Shelly of **{role}**, but Bluetooth is disabled on the device, so the local room-temperature fallback cannot hear the sensor. Run the action `yaac.shelly_provision` with role {role} (it enables Bluetooth) or enable Bluetooth in the Shelly settings. This message disappears after the next successful check."
     },
     "shelly_fallback": {
       "title": "Floor heating Shelly {role}: fallback mode",

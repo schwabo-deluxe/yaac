@@ -664,3 +664,162 @@ test("power: the learned value survives a script restart", () => {
   runHb(d, 20 * 60);
   assert.equal(d.events.filter((e) => e.name === "fbh_actuator_count_changed").length, 1);
 });
+
+// ------------------------------------------------------------------ BLU fallback --
+const MAC = "aa:bb:cc:dd:ee:01";
+const BLU = {
+  channels: [{ sw: 0, duty: 200, input: 0, name: "A", sp: 206, blu: MAC }],
+  watchdog_min: 0,
+  boot_grace_s: 0,
+};
+
+// device with one beat, then silence
+function lost(cfg, sp) {
+  const d = defaultDevice({ duty: 0 });
+  d.setNumber(206, sp ?? 0);
+  d.start(cfg);
+  d.advance(1);
+  beat(d);
+  d.advance(30);
+  return d;
+}
+
+function bluOf(d) {
+  return vm.runInContext("S.blu", d.ctx);
+}
+
+function lastMode(d) {
+  return d.events.filter((e) => e.name === "fbh_mode").at(-1).data.mode;
+}
+
+test("BLU: fresh temperature and setpoint run the local PI in fallback_blu", () => {
+  const d = lost(BLU, 21);
+  d.advert(MAC, 19);
+  d.advance(620); // heartbeat times out
+  d.advert(MAC, 19);
+  d.advance(30);
+  assert.equal(lastMode(d), "fallback_blu");
+  assert.equal(d.booleans[205], true, "mode bool true in any fallback");
+  const t1 = d.now();
+  d.run(2 * CYCLE, 300, () => d.advert(MAC, 19));
+  const on = d.onTime(0, t1, d.now()) / (2 * CYCLE);
+  assert.ok(on > 0.55 && on < 0.95, "2 K below setpoint, duty " + on);
+  const t2 = d.now();
+  d.run(CYCLE, 300, () => d.advert(MAC, 24));
+  assert.ok(d.onTime(0, t2 + 400, d.now()) < 10, "above setpoint: off");
+});
+
+test("BLU: stale temperature falls back to the thermostat input, mode fallback", () => {
+  const d = lost(BLU, 21);
+  d.advert(MAC, 19);
+  d.advance(620 + 3700); // no advert for > blu_timeout_s
+  assert.equal(lastMode(d), "fallback");
+  d.inputs[0].state = true;
+  d.advance(15);
+  assert.equal(d.switches[0].output, true);
+});
+
+test("BLU: without a setpoint the BLU is not used", () => {
+  const d = lost(BLU);
+  d.advert(MAC, 15);
+  d.advance(640);
+  d.advert(MAC, 15);
+  d.advance(20);
+  assert.equal(lastMode(d), "fallback");
+});
+
+test("BLU: setpoint is stored in KVS on change and restored after a restart", () => {
+  const d = lost(BLU, 21);
+  d.advance(30);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], 21);
+  const writes = () => d.calls.filter((c) => c.m === "KVS.Set" && c.p.key === "yaac_fbh_sp").length;
+  const w = writes();
+  d.setNumber(206, 21.05); // below 0.1 K: no new write
+  d.advance(1200);
+  assert.equal(writes(), w);
+  d.setNumber(206, 22);
+  d.advance(1200);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], 22);
+  // restart with the number unknown (0): KVS provides the setpoint
+  d.stop();
+  d.setNumber(206, 0);
+  d.start(BLU);
+  d.advance(5);
+  d.advert(MAC, 19);
+  d.advance(400);
+  d.advert(MAC, 19);
+  d.advance(20);
+  assert.equal(lastMode(d), "fallback_blu");
+});
+
+test("BLU: BTHome parser handles negative values, unknown ids and encrypted packets", () => {
+  const d = lost(BLU, 21);
+  d.advert(MAC, -2.5);
+  assert.equal(bluOf(d)[MAC].t, -2.5);
+  d.advert(MAC, 18.3, { unknown: true });
+  assert.equal(bluOf(d)[MAC].t, -2.5, "object after an unknown id is not parsed");
+  d.advert(MAC, 20, { info: 0x45 });
+  assert.equal(bluOf(d)[MAC].t, -2.5, "encrypted ignored");
+  assert.ok(d.prints.some((p) => p.includes("encrypted")));
+  d.advert("aa:bb:cc:dd:ee:99", 30);
+  assert.equal(bluOf(d)["aa:bb:cc:dd:ee:99"], undefined, "other devices ignored");
+});
+
+test("BLU: timeout default is 60 minutes", () => {
+  const d = lost(BLU, 21);
+  assert.equal(vm.runInContext("CFG.blu_timeout_s", d.ctx), 3600);
+});
+
+test("BLU: Bluetooth disabled is logged and reported once, no crash", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.bleCfg = { enable: false };
+  d.setNumber(206, 21);
+  d.start(BLU);
+  d.advance(200);
+  const ev = d.events.filter((e) => e.name === "fbh_ble_off");
+  assert.equal(ev.length, 1);
+  assert.ok(d.prints.some((l) => l.includes("Bluetooth is disabled")));
+  assert.equal(d.bleRunning, undefined, "scanner not started");
+  d.bleCfg = { enable: true };
+  d.advance(100);
+  assert.equal(d.bleRunning, true);
+});
+
+test("BLU: no BLU channel, no Bluetooth event", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.bleCfg = { enable: false };
+  d.start({ watchdog_min: 0 });
+  d.advance(200);
+  assert.equal(d.events.filter((e) => e.name === "fbh_ble_off").length, 0);
+});
+
+test("BLU: setpoint 0 clears the setpoint and the stored one", () => {
+  const d = lost(BLU, 21);
+  d.advance(30);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], 21);
+  d.setNumber(206, 0);
+  d.advance(1000);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+  assert.equal(JSON.parse(d.kvs.yaac_fbh_sp.value)["0"], undefined);
+  d.setNumber(206, 50); // out of range: ignored
+  d.advance(30);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+  // restart with 0: the cleared entry stays cleared
+  d.stop();
+  d.setNumber(206, 0);
+  d.start(BLU);
+  d.advance(30);
+  assert.equal(vm.runInContext("S.chans[0].sp", d.ctx), null);
+});
+
+test("BLU: repeated packet id is skipped", () => {
+  const d = lost(BLU, 21);
+  d.advert(MAC, 20, { pid: 7 });
+  const at = bluOf(d)[MAC].at;
+  d.advance(50);
+  d.advert(MAC, 25, { pid: 7 });
+  assert.equal(bluOf(d)[MAC].t, 20);
+  assert.equal(bluOf(d)[MAC].at, at);
+  d.advert(MAC, 25, { pid: 8 });
+  assert.equal(bluOf(d)[MAC].t, 25);
+});

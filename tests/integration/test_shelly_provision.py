@@ -94,7 +94,11 @@ async def test_provision_from_scratch_again_export_and_diagnostics(
     entry = await _setup(hass)
     dev = FakeShelly(switches=1)
     addr = await serve(dev)
-    res = await _call(hass, "shelly_provision", {"role": "Bath", "host": addr, "cycle_s": 900})
+    res = await _call(
+        hass,
+        "shelly_provision",
+        {"role": "Bath", "host": addr, "cycle_s": 900, "blu": ["AA:BB:CC:DD:EE:01"]},
+    )
     assert res["uploaded"] and res["version"] == fbh.script_version(fbh.load_script())
     assert res["device"]["mac"] == dev.mac
     script = dev.script()
@@ -242,7 +246,7 @@ async def test_replace_restores_role_on_new_device_and_moves_entities(
     assert script is not None and script["running"]
     cfg = fbh.parse_cfg(script["code"])
     assert cfg["fallback_duty_pct"] == 25 and cfg["channels"][0]["name"] == "Bath"
-    assert set(new.virtual) == {"number:200", "number:201", "boolean:202"}
+    assert set(new.virtual) == {"number:200", "number:201", "boolean:202", "number:203"}
     assert new.switch_cfg[0]["in_mode"] == "detached"
 
     stored = shelly_provision.get_devices(hass).devices["Bath"]
@@ -388,3 +392,39 @@ async def test_fallback_watch_skips_devices_without_entity(
     await hass.async_block_till_done()
     assert list(watch.watches) == ["Kitchen"]
     watch.stop()
+
+
+async def test_reprovision_with_rooms_keeps_blu_and_ble_issue(
+    hass: HomeAssistant, serve: Serve
+) -> None:
+    await _setup(hass)
+    dev = FakeShelly(switches=2)
+    dev.ble["enable"] = False
+    addr = await serve(dev)
+    await _call(
+        hass,
+        "shelly_provision",
+        {
+            "role": "Duo",
+            "host": addr,
+            "rooms": ["Bath", "Kitchen"],
+            "blu": ["AA:BB:CC:DD:EE:01", "-"],
+        },
+    )
+    assert dev.ble["enable"] is True
+    # new room list without blu: the sensor stays with the room of the same name
+    await _call(hass, "shelly_provision", {"role": "Duo", "rooms": ["Hall", "Bath"]})
+    stored = shelly_provision.get_devices(hass).devices["Duo"]
+    assert [(c["name"], c["blu"]) for c in stored["channels"]] == [
+        ("Hall", None),
+        ("Bath", "aa:bb:cc:dd:ee:01"),
+    ]
+    # Bluetooth switched off later: the check raises the repair issue, then clears it
+    dev.ble["enable"] = False
+    check = await _call(hass, "shelly_check", {})
+    assert "ble_off" in check["Duo"]["problems"]
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, "shelly_ble_duo") is not None
+    dev.ble["enable"] = True
+    await _call(hass, "shelly_check", {})
+    assert issues.async_get_issue(DOMAIN, "shelly_ble_duo") is None

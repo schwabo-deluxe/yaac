@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.2.0"
+VERSION = "1.3.1"
 
 
 def run(coro: Any) -> Any:
@@ -29,7 +29,9 @@ def test_script_version_cfg_and_render_round_trip() -> None:
     code = fbh.role_code(TEMPLATE, role)
     assert code.isascii()
     back = fbh.parse_cfg(code)
-    assert back["channels"] == [{"sw": 0, "duty": 200, "input": 0, "name": "Bad Sued"}]
+    assert back["channels"] == [
+        {"sw": 0, "duty": 200, "input": 0, "name": "Bad Sued", "sp": 203, "blu": None}
+    ]
     assert back["heartbeat"] == 201 and back["mode_bool"] == 202
     assert back["cycle_s"] == 900 and back["fallback_duty_pct"] == 30
     assert back["tick_s"] == cfg["tick_s"]  # defaults kept
@@ -57,13 +59,40 @@ def test_make_role_validation() -> None:
             bad()
 
 
+def test_blu_role_cfg_and_setpoint_components() -> None:
+    role = fbh.make_role(
+        "Manifold",
+        ["Bath", "Kitchen"],
+        blu=["AA-BB-CC-DD-EE-01", "-"],
+        settings={"blu_kp": 40, "blu_ti_s": 3600, "blu_timeout_s": 900},
+    )
+    assert [c["blu"] for c in role["channels"]] == ["aa:bb:cc:dd:ee:01", None]
+    assert [c["sp"] for c in role["channels"]] == [204, 205]
+    assert fbh.component_ids(2)["setpoint"] == [204, 205]
+    cfg = fbh.parse_cfg(fbh.role_code(TEMPLATE, role))
+    assert cfg["channels"][0]["blu"] == "aa:bb:cc:dd:ee:01" and cfg["channels"][1]["blu"] is None
+    assert cfg["channels"][1]["sp"] == 205
+    assert (cfg["blu_kp"], cfg["blu_ti_s"], cfg["blu_timeout_s"]) == (40, 3600, 900)
+    comps = {f"{t}:{i}": c for t, i, c in fbh.components(role)}
+    assert comps["number:204"]["persisted"] is True and comps["number:204"]["max"] == 40
+    assert fbh.normalize_mac("aabbccddee01") == "aa:bb:cc:dd:ee:01"
+    for bad in (
+        lambda: fbh.make_role("x", ["a"], blu=["nope"]),
+        lambda: fbh.make_role("x", ["a", "b"], blu=["aa:bb:cc:dd:ee:01"]),
+        lambda: fbh.make_role("x", ["a", "b"], blu=["aa:bb:cc:dd:ee:01"] * 2),
+        lambda: fbh.make_role("x", settings={"blu_kp": 0}),
+    ):
+        with pytest.raises(fbh.RoleError):
+            bad()
+
+
 def test_provision_from_scratch() -> None:
     dev = FakeShelly(switches=1)
     role = fbh.make_role("Bath")
     res = run(fbh.provision(dev.call, TEMPLATE, role))
     assert res["uploaded"] and res["version"] == VERSION
     assert res["device"]["mac"] == "AABBCCDDEE01"
-    assert set(dev.virtual) == {"number:200", "number:201", "boolean:202"}
+    assert set(dev.virtual) == {"number:200", "number:201", "boolean:202", "number:203"}
     assert dev.virtual["number:200"]["config"]["persisted"] is True
     assert dev.switch_cfg[0] == {"id": 0, "initial_state": "off", "in_mode": "detached"}
     assert dev.input_cfg[0]["type"] == "switch"
@@ -122,7 +151,9 @@ def test_provision_four_channels_mixed_inputs_and_layout_change() -> None:
     dev = FakeShelly(switches=4, model="SPSW-104PE16EU", gen=2)
     role = fbh.make_role("Manifold", ["Bath", "Kitchen", "Bed", "Hall"], [0, 1, None, None])
     run(fbh.provision(dev.call, TEMPLATE, role))
-    assert set(dev.virtual) == {f"number:{i}" for i in range(200, 205)} | {"boolean:205"}
+    assert set(dev.virtual) == {f"number:{i}" for i in range(200, 205)} | {"boolean:205"} | {
+        f"number:{i}" for i in range(206, 210)
+    }
     assert [dev.switch_cfg[i]["in_mode"] for i in range(4)] == [
         "detached",
         "detached",
@@ -305,3 +336,24 @@ def test_check_reports_learned_power_and_problems() -> None:
     assert "actuator" not in fbh.problems(only_changed)  # a changed number is info, not an alarm
     assert not fbh.POWER_KEY.startswith(fbh.parse_cfg(TEMPLATE)["kvs_match"].rstrip("*"))
     assert f'let POWER_KEY = "{fbh.POWER_KEY}";' in TEMPLATE
+
+
+def test_ble_enabled_by_provision_and_reported_by_check() -> None:
+    dev = FakeShelly(switches=1)
+    dev.ble["enable"] = False
+    plain = fbh.make_role("Bath")
+    run(fbh.provision(dev.call, TEMPLATE, plain))
+    assert dev.ble["enable"] is False  # no BLU: Bluetooth left alone
+    assert "ble_off" not in fbh.problems(run(fbh.check(dev.call, TEMPLATE, plain)))
+    role = fbh.make_role("Bath", blu=["aa:bb:cc:dd:ee:01"])
+    res = run(fbh.check(dev.call, TEMPLATE, role))
+    assert res["ble"] is False and "ble_off" in fbh.problems(res)
+    res = run(fbh.provision(dev.call, TEMPLATE, role))
+    assert "ble enabled" in res["actions"] and dev.ble["enable"] is True
+    assert "ble_off" not in fbh.problems(run(fbh.check(dev.call, TEMPLATE, role)))
+    dev.calls.clear()
+    assert "ble enabled" not in run(fbh.provision(dev.call, TEMPLATE, role))["actions"]
+
+
+def test_blu_timeout_default_is_an_hour() -> None:
+    assert fbh.parse_cfg(TEMPLATE)["blu_timeout_s"] == 3600

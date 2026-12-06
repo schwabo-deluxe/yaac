@@ -79,6 +79,7 @@ def main() -> int:
     ap.add_argument("--role", required=True, help="role name, e.g. the room")
     ap.add_argument("--rooms", nargs="*", help="one room per output (default: the role)")
     ap.add_argument("--inputs", nargs="*", help="thermostat input per room (0 = SW1, '-' = none)")
+    ap.add_argument("--blu", nargs="*", help="BLU H&T MAC per room (BLE fallback, '-' = none)")
     ap.add_argument("--password", help="device password (authentication on)")
     ap.add_argument("--force", action="store_true", help="upload even when unchanged")
     ap.add_argument("--check", action="store_true", help="only report the script state")
@@ -91,7 +92,7 @@ def main() -> int:
         inputs = [None if v in ("-", "none") else int(v) for v in args.inputs]
     settings = {k: getattr(args, k) for k in fbh.SETTINGS if getattr(args, k) is not None}
     try:
-        role = fbh.make_role(args.role, args.rooms, inputs, settings)
+        role = fbh.make_role(args.role, args.rooms, inputs, settings, args.blu)
         template = fbh.load_script(args.script)
         call = UrllibRpc(args.host, args.password)
         if args.check:

@@ -43,6 +43,14 @@ durchgehen.
   nie zu warm).
 - **Rückfallebene:** der Heartbeat ist älter als `hb_timeout_s` (600 s), oder seit dem
   Skriptstart kam keiner und `boot_grace_s` (300 s) ist vorbei. Pro Kanal:
+  - mit **BLU H&T** (`blu` = MAC, BTHome v2 über BLE, unverschlüsselt), dessen Temperatur
+    jünger als `blu_timeout_s` (3600 s; ein BLU H&T sendet bei stabilen Werten evtl. nur alle
+    ~30 min) ist, und bekanntem Sollwert: ein lokaler PI-Regler (`blu_kp` 30 %/K, `blu_ti_s`
+    7200 s) setzt den Tastgrad (Modus `fallback_blu`). Der Sollwert ist die virtuelle Zahl
+    `FBH setpoint n`, die YAAC im Normalbetrieb schreibt (0 nach einem gültigen Wert löscht ihn,
+    auch den gespeicherten). Bluetooth muss am Shelly an sein: die Provisionierung schaltet es
+    ein; ist es aus, loggt das Skript einmal und sendet `fbh_ble_off`, und `yaac.shelly_check`
+    meldet `ble_off` als Reparaturhinweis. Wiederholte Paket-IDs werden übersprungen. Sonst je Kanal:
   - mit `input`: der Kanal folgt diesem Eingang. Ein verdrahteter Raumthermostat schaltet
     den Shelly-Eingang (`SW1`…`SW4`); die Hysterese des Thermostats regelt. EIN trägt
     weiterhin `toggle_after` (erneuert); Mindestzeiten gelten weiter.
@@ -67,7 +75,8 @@ durchgehen.
   Stunde). Kein Tagesprofil: es passt nicht in KVS-Wert und Speicherbudget.
   `learn: false` behält den festen Wert; `fallback_min_pct` = `fallback_max_pct` legt ihn fest.
 - **Modus für Home Assistant:** virtueller Boolean `mode_bool` (true = Rückfallebene) und
-  Event `fbh_mode` (`mode`: `boot` / `normal` / `fallback`, `reason`).
+  Event `fbh_mode` (`mode`: `boot` / `normal` / `fallback` / `fallback_blu`, `reason`); das Boolean ist
+  in beiden Rückfallmodi true.
 - **Antriebsprüfung:** auf Geräten mit Leistungsmessung (Pro 4PM, 2PM, 1PM) lernt das Skript
   die Beharrungsleistung jedes Kanals (gleitender Mittelwert von `apower`, sobald der Ausgang
   `power_learn_s`, 300 s, EIN ist; im KVS-Schlüssel `yaac_fbh_power`). Ein Ausgang, der seit
@@ -205,13 +214,14 @@ Das Werkzeug (nur Standardbibliothek, `--password` für Digest-Authentifizierung
 
 ### 1. Virtuelle Komponenten
 
-Standardbelegung für 4 Kanäle (IDs 200–205):
+Standardbelegung für 4 Kanäle (IDs 200–209):
 
 | Komponente | Name | Konfiguration | Geschrieben von |
 | --- | --- | --- | --- |
 | `number:200`…`203` | FBH duty 1…4 | 0–100, `persisted: true`, Ansicht Feld, Einheit % | Home Assistant (Tastgrad) |
 | `number:204` | FBH heartbeat | `persisted: false`, Ansicht Feld | Home Assistant, alle 60 s |
 | `boolean:205` | FBH fallback | Ansicht Label | Skript (true = Rückfallebene) |
+| `number:206`…`209` | FBH setpoint 1…4 | 0–40 °C, `persisted: true`, Schritt 0,1 | Home Assistant (wirksamer Sollwert) |
 
 `yaac.shelly_provision` und `upload_fbh.py` legen sie an. Die curl-Befehle für Hand stehen in der
 [englischen Anleitung](README.md#1-virtual-components). Ein Gerät hat höchstens 10
@@ -275,7 +285,7 @@ Komponenten:
 | `number:200`…`203` | `number.fbh_verteiler_fbh_duty_1` … |
 | `number:204` | `number.fbh_verteiler_fbh_heartbeat` |
 | `boolean:205` (Label) | `binary_sensor.fbh_verteiler_fbh_fallback` |
-| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload` |
+| `Shelly.emitEvent` | Event-Entität des Skripts mit den Typen `fbh_mode`, `fbh_actuator_fault`, `fbh_actuator_ok`, `fbh_actuator_count_changed`, `fbh_actuator_overload`, `fbh_ble_off` |
 | Skript | `switch.fbh_verteiler_script_yaac_fbh_pwm` (standardmäßig deaktiviert) |
 
 Vorschlag für einen YAAC-Plan pro Raum:
