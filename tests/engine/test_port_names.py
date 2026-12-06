@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import re
 
-from custom_components.yaac.blocks import catalog
+from custom_components.yaac.blocks import catalog as _catalog
+from custom_components.yaac.blocks.base import REGISTRY
 from custom_components.yaac.blocks.docs import render
 from custom_components.yaac.blocks.docs.style import CSS
 from custom_components.yaac.blocks.port_names import port_name
 from custom_components.yaac.blocks.port_names_de import NAMES as DE_NAMES
 
 CODE_KINDS = ("code", "ports", "limits")
+
+
+def catalog() -> list[dict]:
+    """Shipped block types only: test modules register throwaway blocks (T_BOOM, ...)."""
+    return [c for c in _catalog() if not REGISTRY[c["type"]].__module__.startswith("tests")]
 
 
 def rows() -> list[tuple[str, str]]:
