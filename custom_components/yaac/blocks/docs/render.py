@@ -14,6 +14,7 @@ from html import escape
 from typing import Any
 
 from ..base import REGISTRY
+from ..port_names import port_name
 from . import entry as doc_entry
 from .labels import CATEGORIES, LANGUAGES, category_title, label
 from .style import CSS
@@ -193,9 +194,11 @@ def port_table(
             if desc
             else f'<span class="generated">{label(lang, "no_desc")}</span>'
         )
+        full = port_name(cat["type"], name, lang)
         rows.append(
             f'<tr id="p-{escape(name)}"><td><code>{escape(name)}</code></td>'
-            f'<td><span class="kind">{label(lang, kind)}</span></td><td>{type_cell}</td>'
+            f'<td class="pname">{escape(full) if full else "—"}</td>'
+            f'<td class="kcol"><span class="kind">{label(lang, kind)}</span></td><td>{type_cell}</td>'
             f'<td class="dflt">{default}</td><td>{rng}</td><td>{shown}{extra}</td></tr>'
         )
 
@@ -227,7 +230,15 @@ def port_table(
         return ""
     head = "".join(
         f"<th>{label(lang, k)}</th>"
-        for k in ("col_name", "col_kind", "col_type", "col_default", "col_range", "col_desc")
+        for k in (
+            "col_name",
+            "col_fullname",
+            "col_kind",
+            "col_type",
+            "col_default",
+            "col_range",
+            "col_desc",
+        )
     )
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 

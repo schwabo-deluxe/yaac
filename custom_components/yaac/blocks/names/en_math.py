@@ -1,0 +1,88 @@
+"""Port and parameter names (English) of the math blocks."""
+
+from __future__ import annotations
+
+NAMES: dict[str, dict[str, str]] = {
+    "ABS": {
+        "IN": "Input",
+        "OUT": "Output",
+    },
+    "ADD": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "IN3": "Input 3",
+        "IN4": "Input 4",
+        "IN5": "Input 5",
+        "IN6": "Input 6",
+        "IN7": "Input 7",
+        "IN8": "Input 8",
+        "OUT": "Output",
+    },
+    "AVG": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "IN3": "Input 3",
+        "IN4": "Input 4",
+        "IN5": "Input 5",
+        "IN6": "Input 6",
+        "IN7": "Input 7",
+        "IN8": "Input 8",
+        "OUT": "Output",
+    },
+    "DIV": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "OUT": "Output",
+    },
+    "LIMIT": {
+        "IN": "Input",
+        "MIN": "Lower limit",
+        "MAX": "Upper limit",
+        "OUT": "Output",
+    },
+    "MAX": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "IN3": "Input 3",
+        "IN4": "Input 4",
+        "IN5": "Input 5",
+        "IN6": "Input 6",
+        "IN7": "Input 7",
+        "IN8": "Input 8",
+        "OUT": "Output",
+    },
+    "MIN": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "IN3": "Input 3",
+        "IN4": "Input 4",
+        "IN5": "Input 5",
+        "IN6": "Input 6",
+        "IN7": "Input 7",
+        "IN8": "Input 8",
+        "OUT": "Output",
+    },
+    "MUL": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "IN3": "Input 3",
+        "IN4": "Input 4",
+        "IN5": "Input 5",
+        "IN6": "Input 6",
+        "IN7": "Input 7",
+        "IN8": "Input 8",
+        "OUT": "Output",
+    },
+    "ROUND": {
+        "IN": "Input",
+        "STEP": "Step",
+        "HYST": "Hysteresis",
+        "OUT": "Output",
+        "MODE": "Rounding mode",
+    },
+    "SUB": {
+        "IN1": "Input 1",
+        "IN2": "Input 2",
+        "OUT": "Output",
+    },
+}
