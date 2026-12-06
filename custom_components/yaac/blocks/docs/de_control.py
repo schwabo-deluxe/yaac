@@ -267,23 +267,23 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["SETPOINT_LEARN", "HAND_OVERRIDE"],
     },
     "SETPOINT_LEARN": {
-        "description": 'Lernt aus wiederholten Handeingriffen, wie der Sollwert eines Raums verschoben werden soll. Der gelernte Versatz ist eine Kurve über der Außentemperatur **AT** (eine für Heizen, eine für Kühlen), damit "zu kalt bei 3 °C außen" nicht auch im Frühjahr den Sollwert anhebt. **OFS** ist die Kurve bei der aktuellen AT in K; er wird zum Grundsollwert des Raums addiert. Der Baustein ändert eine Kurve nie von selbst: nach genug Tagen mit derselben Änderung fragt er (**ASK_UP**, **QUESTION**, an einen ASK-Baustein zu verdrahten) und erst ein YES ändert die Kurve.',
+        "description": 'Lernt aus wiederholten Handeingriffen, wie der Sollwert eines Raums verschoben werden soll. Der gelernte Versatz ist eine Kurve über der Außentemperatur **AT** (eine für Heizen, eine für Kühlen), damit "zu kalt bei 3 °C außen" nicht auch im Frühjahr den Sollwert anhebt. **OFS** ist die Kurve bei der aktuellen AT in K; er wird zum Grundsollwert des Raums addiert. Der Baustein ändert eine Kurve nie von selbst: nach genug Korrekturen in derselben Richtung in einem Außentemperaturbereich fragt er (**ASK_UP**, **QUESTION**, an einen ASK-Baustein zu verdrahten) und erst ein YES ändert die Kurve.',
         "function": [
             {
                 "title": "Handeingriff erkennen",
                 "text": "- Ein Handeingriff ist eine Änderung der Zieltemperatur ACT des Thermostats weg vom Sollwert SP, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins), um mindestens `min_dev`, die `hold_s` lang bleibt.\n- YAACs eigenes Schreiben bewegt ACT zu SP hin und zählt nie. Eine spätere Änderung von SP (zum Beispiel die Handpause, die ACT übernimmt) bestätigt oder verwirft eine begonnene Änderung nicht. Eine Änderung, die vor `hold_s` zurückgenommen wird, wird verworfen.\n- Die Größe der Änderung ist ACT minus SP bei ihrem Beginn; die Außentemperatur AT bei ihrem Beginn wird mit ihr gemerkt.\n- Eine Änderung, die ACT nicht bestätigen kann, weil ACT am Ende der Haltezeit ungültig ist, wird verworfen. Fehlt ACT oder SP oder ist EN falsch, gibt es keine Erkennung (zum Beispiel bei offenem Fenster oder wenn das Thermostat nicht in seinem manuellen Modus ist).",
             },
             {
-                "title": "Tage und Richtung",
-                "text": "- Die bestätigten Änderungen eines lokalen Tages werden zu einer Nettorichtung summiert (hoch, runter, hoch = hoch). Ein Netto unter `day_min` zählt als keine. Der Tag behält die mittlere AT seiner Änderungen.\n- Ein Tag zählt für hoch oder für runter; Tage der anderen Richtung heben sich nicht auf.\n- Eine Frage kommt, sobald `n_days` der letzten `window_days` Tage (5 von 7, heute eingeschlossen, einzelne Tage ohne Änderung erlaubt) innerhalb eines AT-Bandes angehoben wurden: ihre AT liegen innerhalb von ±`band` K von einer von ihnen. Tage ohne AT passen in jedes Band. UP_DAYS und DOWN_DAYS zeigen die meisten Tage innerhalb eines Bandes.\n- Mit `window_en_days` ist das Fenster die letzten `window_days` Tage, an denen EN irgendwann an war: bewölkte oder leere Tage zählen weder noch drängen sie ältere Tage hinaus.\n- Ein Wechsel von COOL beginnt das Zählen von vorn. Höchstens 60 Tage werden behalten.",
+                "title": "Korrekturen zählen",
+                "text": "- Die AT-Achse ist in Segmente von `band` K (5) ab `at_min` geteilt: -15 bis -10, ..., 0 bis 5, ... Ohne Leitung an AT gibt es ein Segment.\n- Pro Saison (Heizen, Kühlen solange COOL an ist) und Segment zählt jeder bestätigte Eingriff +1 (angehoben) oder -1 (abgesenkt) bei der AT seines Beginns. Ein Gegeneingriff hebt einen auf: hoch, hoch, runter = +1. Ohne `lower` hebt ein Absenken nur auf (der Zähler geht nie unter 0).\n- Mehrere Klicks, die einen gehaltenen Eingriff bilden, zählen einmal.\n- Sobald der Zähler eines Segments `n_corr` (5) erreicht, kommt die Frage (mit `lower` auch bei -`n_corr`). Andere Segmente zählen für sich.\n- Es gibt kein Zeitfenster: Zähler verfallen nicht. YES, NO und SNZ1 bis SNZ3 setzen den Zähler des gefragten Segments zurück.\n- COUNT zeigt den Zähler des Segments der aktuellen AT, REMAIN die noch nötigen Korrekturen (`n_corr` - |COUNT|).",
             },
             {
                 "title": "Die Frage",
-                "text": '- ASK_UP geht an und QUESTION enthält den Text mit der mittleren AT dieser Tage (zum Beispiel "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?"), bis YES oder NO kommt.\n- Es kommt keine Frage, wenn die Kurve bei dieser AT schon am Grenzwert ±`max_ofs` steht oder innerhalb der Ruhezeit des AT-Bandes.\n- ASK_UP und ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Ausführung auf falsch, damit ein zweites bereites Band seine eigene steigende Flanke bekommt.\n- ASK_UP an TRIG und QUESTION an MSG eines ASK-Bausteins verdrahten und dessen Antworten zurück (zum Beispiel mit dem Kanal repair und ohne Timeout). Eine Frage, die CANCEL des ASK-Bausteins zurückzieht, ist keine Antwort: sie bleibt offen und wird erneut gestellt.\n- Mit `lower` funktioniert dasselbe für das Absenken: ASK_DOWN, −`step`.',
+                "text": '- ASK_UP geht an und QUESTION enthält den Text mit der mittleren AT der gezählten Eingriffe (zum Beispiel "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?"), bis YES oder NO kommt.\n- Es kommt keine Frage, wenn die Kurve bei dieser AT schon am Grenzwert ±`max_ofs` steht oder innerhalb der Ruhezeit des AT-Bandes.\n- ASK_UP und ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Ausführung auf falsch, damit ein zweites bereites Band seine eigene steigende Flanke bekommt.\n- ASK_UP an TRIG und QUESTION an MSG eines ASK-Bausteins verdrahten und dessen Antworten zurück (zum Beispiel mit dem Kanal repair und ohne Timeout). Eine Frage, die CANCEL des ASK-Bausteins zurückzieht, ist keine Antwort: sie bleibt offen und wird erneut gestellt.\n- Mit `lower` funktioniert dasselbe für das Absenken: ASK_DOWN, −`step`.',
                 "sub": [
                     {
                         "title": "Antworten",
-                        "text": "Alle Antworten sind steigende Flanken (nicht beim Planstart). Alle vergessen die Tage des Bandes.",
+                        "text": "Alle Antworten sind steigende Flanken (nicht beim Planstart). Alle setzen den Zähler des Segments zurück.",
                         "table": {
                             "head": ["Eingang", "Wirkung"],
                             "rows": [
@@ -350,7 +350,11 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Ohne Außentemperatur",
-                "text": "Ohne Leitung an AT tragen die Tage keine AT und jedes YES hebt die ganze Kurve an: ein fester Versatz. Die Frage nutzt den Text `question` (ohne AT).",
+                "text": "Ohne Leitung an AT gibt es einen Zähler und jedes YES hebt die ganze Kurve an: ein fester Versatz. Die Frage nutzt den Text `question` (ohne AT).",
+            },
+            {
+                "title": "Rückmeldung: COUNT, REMAIN, INFO",
+                "text": '- COUNT ist der Zähler (mit Vorzeichen) des Segments der aktuellen AT (+ angehoben, - abgesenkt), REMAIN die dort noch nötigen Korrekturen.\n- INFO sagt es in Worten in der Sprache `lang`, zum Beispiel "Wärmer: noch 3 Korrekturen nötig (außen 0 bis 5 °C)" ("Kühler" beim Absenken) oder "Noch keine Korrekturen in diesem Bereich (außen 0 bis 5 °C)". Mit `apply` `local` steht im Bereich kein "außen" und es gilt `at_unit`.\n- Für Home Assistant in den Bausteineigenschaften `expose` für REMAIN einschalten (ein Sensor); INFO ist ein Text und lässt sich über einen TEXT-Ausgabebaustein auf einer Karte zeigen.',
             },
             {
                 "title": "Fragetext",
@@ -376,7 +380,7 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "timing": [
             {
-                "title": "Eine Änderung muss hold_s (10 min) bleiben: die erste wird nach 8 min zurückgenommen und ignoriert, die zweite zählt und TODAY wird 0,5 K",
+                "title": "Eine Änderung muss hold_s (10 min) bleiben: die erste wird nach 8 min zurückgenommen und ignoriert, die zweite zählt und COUNT wird 1",
                 "unit": "min",
                 "signals": [
                     {
@@ -394,7 +398,7 @@ DOCS: dict[str, dict[str, Any]] = {
                         ],
                         "max": 1,
                     },
-                    {"name": "TODAY", "points": [[0, 0], [24, 0], [24, 0.5]], "max": 1},
+                    {"name": "COUNT", "points": [[0, 0], [24, 0], [24, 1]], "max": 5},
                 ],
                 "marks": [
                     {"t": 2, "text": "verworfen"},
@@ -405,24 +409,24 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "example": [
             {
-                "title": "Fünf Tage anheben, dann YES",
-                "text": "Heizen, AT verdrahtet und 3 °C, Standardwerte (`n_days` 5, `window_days` 7, `step` 0,5, `min_dev` 0,3, `hold_s` 600 s). Jeden Abend stellt jemand das Thermostat länger als 10 Minuten von 21 auf 21,5; YAAC schreibt danach 21 zurück:",
+                "title": "Fünfmal anheben, dann YES",
+                "text": "Heizen, AT verdrahtet und 3 °C, Standardwerte (`n_corr` 5, `band` 5, `step` 0,5, `min_dev` 0,3, `hold_s` 600 s). Ab und zu stellt jemand das Thermostat länger als 10 Minuten von 21 auf 21,5; YAAC schreibt danach 21 zurück. Ein Absenken bei gleicher AT würde eines aufheben:",
                 "table": {
-                    "head": ["Tag", "Handeingriff", "UP_DAYS", "ASK_UP"],
+                    "head": ["Tag", "Handeingriff", "COUNT", "REMAIN", "ASK_UP"],
                     "rows": [
-                        ["0", "+0,5 K", "1", "falsch"],
-                        ["1", "+0,5 K", "2", "falsch"],
-                        ["2", "keiner", "2", "falsch"],
-                        ["3", "+0,5 K", "3", "falsch"],
-                        ["4", "+0,5 K", "4", "falsch"],
-                        ["5", "keiner", "4", "falsch"],
-                        ["6", "+0,5 K", "5", "wahr"],
+                        ["0", "+0,5 K", "1", "4", "falsch"],
+                        ["1", "+0,5 K", "2", "3", "falsch"],
+                        ["2", "keiner", "2", "3", "falsch"],
+                        ["3", "+0,5 K", "3", "2", "falsch"],
+                        ["4", "+0,5 K", "4", "1", "falsch"],
+                        ["5", "keiner", "4", "1", "falsch"],
+                        ["6", "+0,5 K", "5", "0", "wahr"],
                     ],
                 },
             },
             {
                 "title": "Die Kurve nach YES",
-                "text": 'QUESTION war "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". Nach YES (`at_min` −15, `at_max` 25, `at_step` 5) sind die Punkte bis 5 °C angehoben; OFS ist 0,5 bei AT 3 °C, 0,25 bei 7,5 °C und ab 10 °C 0. UP_DAYS ist wieder 0 und ASK_UP falsch.',
+                "text": 'QUESTION war "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". Nach YES (`at_min` −15, `at_max` 25, `at_step` 5) sind die Punkte bis 5 °C angehoben; OFS ist 0,5 bei AT 3 °C, 0,25 bei 7,5 °C und ab 10 °C 0. COUNT ist wieder 0 (REMAIN 5) und ASK_UP falsch.',
                 "table": {
                     "head": ["AT [°C]", "vorher", "nach YES"],
                     "rows": [
@@ -440,7 +444,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Absenken und Kühlen",
-                "text": 'Mit `lower` ergeben fünf Tage mit −0,5 K bei 3 °C die Frage "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). Nach YES sind die Punkte 0 °C und wärmer −0,5 und die Punkte −5 °C und kälter bleiben 0.\n\nBeim Kühlen (COOL an) geht ein Anheben bei 24 °C auf die wärmere Seite: die Punkte 20 °C und 25 °C bekommen +0,5, die Punkte bis 15 °C bleiben 0 und OFS geht dazwischen über.',
+                "text": 'Mit `lower` ergeben fünf Absenkungen um 0,5 K bei 3 °C die Frage "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). Nach YES sind die Punkte 0 °C und wärmer −0,5 und die Punkte −5 °C und kälter bleiben 0.\n\nBeim Kühlen (COOL an) geht ein Anheben bei 24 °C auf die wärmere Seite: die Punkte 20 °C und 25 °C bekommen +0,5, die Punkte bis 15 °C bleiben 0 und OFS geht dazwischen über.',
             },
             {
                 "title": "Beschattungskorrektur (apply local)",
@@ -449,11 +453,10 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "port_notes": {
             "question_at": 'Platzhalter {room}, {step}, {dir}, {at} (Außentemperatur in ganzen °C) und {range} (wo die Änderung gilt, zum Beispiel "ca. 3 °C außen und kälter"). Leer = Standard von `lang`.',
-            "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten `window_days` solchen Tage); Tage ohne Lernen zählen weder noch drängen sie ältere Tage hinaus.",
             "apply": "season: YES ändert eine Seite der Kurve (Regel für Heizen oder Kühlen). local: nur die zwei Punkte um die AT der Frage (zum Beispiel eine Beschattungskorrektur über der Sonnenhöhe).",
         },
-        "invalid": "Der Baustein wird nicht ungültig. ACT oder SP ungültig: keine Erkennung (eine unbestätigte Änderung wird verworfen, wenn ACT am Ende der Haltezeit ungültig ist). AT ungültig: OFS nutzt die letzte gültige AT; eine Änderung, die in der Zwischenzeit beginnt, trägt keine AT und passt in jedes Band. EN ungültig gilt als aus, COOL ungültig als Heizen, YES, NO und SNZ1 bis SNZ3 ungültig als falsch.",
-        "start": "Kurven, gezählte Tage, offene Frage und Ruhezeiten überstehen einen Neustart (ein alter fester Versatz wird zur flachen Kurve). Eine Änderung, die auf ihre Haltezeit wartet, wird nicht gespeichert. Antworten sind steigende Flanken: ein Pegel, der beim Planstart schon wahr ist, ist keine Antwort.",
+        "invalid": "Der Baustein wird nicht ungültig. ACT oder SP ungültig: keine Erkennung (eine unbestätigte Änderung wird verworfen, wenn ACT am Ende der Haltezeit ungültig ist). AT ungültig: OFS nutzt die letzte gültige AT; eine Änderung, die in der Zwischenzeit beginnt, zählt im Segment ohne AT. EN ungültig gilt als aus, COOL ungültig als Heizen, YES, NO und SNZ1 bis SNZ3 ungültig als falsch.",
+        "start": "Kurven, Zähler, offene Frage und Ruhezeiten überstehen einen Neustart (ein alter fester Versatz wird zur flachen Kurve; Tagesdaten älterer Versionen und die Parameter `n_days`, `window_days`, `day_min` und `window_en_days` werden ignoriert). Eine Änderung, die auf ihre Haltezeit wartet, wird nicht gespeichert. Antworten sind steigende Flanken: ein Pegel, der beim Planstart schon wahr ist, ist keine Antwort.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
     "HVAC_MODE": {

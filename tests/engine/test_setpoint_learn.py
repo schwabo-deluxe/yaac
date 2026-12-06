@@ -1,4 +1,4 @@
-"""SETPOINT_LEARN: manual changes, streak over days, own writes, answers, seasons, limits, retain."""
+"""SETPOINT_LEARN: manual changes, correction counter per AT segment, answers, limits, retain."""
 
 from __future__ import annotations
 
@@ -139,13 +139,14 @@ def change_days(lr: L, days: list[int], by: float = 0.5) -> None:
         lr.raise_by_hand(by)
 
 
-def test_five_of_seven_days_ask_once() -> None:
+def test_five_corrections_ask_once() -> None:
     lr = L({"question": "{room}: Sollwert dauerhaft {step} K?", "decimal": ","})
     assert lr.out("OFS") == 0.0 and lr.out("ASK_UP") is False and lr.out("QUESTION") == ""
-    change_days(lr, [0, 1, 3, 4])  # day 2 without a change is allowed
-    assert lr.out("UP_DAYS") == 4.0 and lr.out("TODAY") == 0.5 and lr.out("ASK_UP") is False
-    change_days(lr, [6])  # 5 of the 7 days 0..6
-    assert lr.out("ASK_UP") is True
+    assert lr.out("COUNT") == 0.0 and lr.out("REMAIN") == 5.0
+    change_days(lr, [0, 1, 3, 4])  # days between do not matter
+    assert lr.out("COUNT") == 4.0 and lr.out("REMAIN") == 1.0 and lr.out("ASK_UP") is False
+    change_days(lr, [6])
+    assert lr.out("ASK_UP") is True and lr.out("REMAIN") == 0.0
     assert lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +0,5 K?"
     # no timeout: still open days later
     lr.day_at(12, 9)
@@ -153,14 +154,14 @@ def test_five_of_seven_days_ask_once() -> None:
     assert "ASK_DOWN" not in lr.rt.blocks["sl"].out_ports  # only with lower
 
 
-def test_window_slides() -> None:
+def test_counters_do_not_expire() -> None:
     lr = L()
     change_days(lr, [0, 1, 2, 3])
-    assert lr.out("UP_DAYS") == 4.0
-    lr.day_at(8, 0.5)  # days 0 and 1 left the window 2..8 at midnight (wake-up, no input)
-    assert lr.out("UP_DAYS") == 2.0
-    change_days(lr, [8, 9])  # window 3..9: days 3, 8, 9
-    assert lr.out("UP_DAYS") == 3.0 and lr.out("ASK_UP") is False
+    assert lr.out("COUNT") == 4.0
+    lr.day_at(200, 0.5)  # months later
+    assert lr.out("COUNT") == 4.0 and lr.out("REMAIN") == 1.0
+    change_days(lr, [200])
+    assert lr.out("ASK_UP") is True
 
 
 def test_default_question_text() -> None:
@@ -169,25 +170,51 @@ def test_default_question_text() -> None:
     assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +0.5 K?"
 
 
-def test_one_day_counts_once() -> None:
+def test_every_held_change_counts() -> None:
     lr = L()
     lr.day_at(0, 9)
     lr.raise_by_hand()
     lr.day_at(0, 20)
     lr.raise_by_hand()
-    assert lr.out("UP_DAYS") == 1.0 and lr.out("TODAY") == 1.0
+    assert lr.out("COUNT") == 2.0
 
 
-def test_up_down_up_in_one_day_is_up() -> None:
+def test_clicks_inside_one_held_change_count_once() -> None:
+    lr = L()
+    lr.day_at(0, 9)
+    lr.set(act=21.5)
+    lr.clock.advance(30)
+    lr.set(act=22.0)  # more clicks while the first change waits for its hold time
+    lr.clock.advance(30)
+    lr.set(act=22.5)
+    lr.clock.advance(700)
+    assert lr.out("COUNT") == 1.0
+
+
+def test_opposite_changes_cancel() -> None:
     lr = L({"lower": True})
     lr.day_at(0, 9)
-    lr.raise_by_hand()  # +0.5
-    lr.raise_by_hand(by=-0.5)  # −0.5
-    lr.raise_by_hand()  # +0.5
-    assert lr.out("TODAY") == 0.5 and lr.out("UP_DAYS") == 1.0 and lr.out("DOWN_DAYS") == 0.0
+    lr.raise_by_hand()  # +1
+    lr.raise_by_hand()  # +2
+    lr.raise_by_hand(by=-0.5)  # -1 cancels one
+    assert lr.out("COUNT") == 1.0 and lr.out("REMAIN") == 4.0
+    lr.raise_by_hand(by=-0.5)
+    lr.raise_by_hand(by=-0.5)
+    assert lr.out("COUNT") == -1.0
+    assert "Cooler" in str(lr.out("INFO")) and lr.out("REMAIN") == 4.0
 
 
-def test_up_then_down_with_hand_pause_is_no_change() -> None:
+def test_without_lower_a_lowering_only_cancels() -> None:
+    lr = L()
+    lr.day_at(0, 9)
+    lr.raise_by_hand(by=-0.5)
+    assert lr.out("COUNT") == 0.0
+    lr.raise_by_hand()
+    lr.raise_by_hand(by=-0.5)
+    assert lr.out("COUNT") == 0.0
+
+
+def test_up_then_down_with_hand_pause_cancels() -> None:
     """With the room plan's hand pause SP follows ACT: lowering again is a manual change down."""
     lr = L({"lower": True})
     lr.day_at(0, 9)
@@ -197,33 +224,16 @@ def test_up_then_down_with_hand_pause_is_no_change() -> None:
     lr.clock.advance(H)
     lr.set(act=21.0)
     lr.clock.advance(900)
-    assert lr.out("TODAY") == 0.0 and lr.out("UP_DAYS") == 0.0 and lr.out("DOWN_DAYS") == 0.0
+    assert lr.out("COUNT") == 0.0
 
 
-def test_small_net_change_counts_as_none() -> None:
-    lr = L({"lower": True, "min_dev": 0.3, "day_min": 0.2})
-    lr.day_at(0, 9)
-    lr.raise_by_hand(by=1.0)
-    lr.raise_by_hand(by=-0.9)
-    assert lr.out("TODAY") == pytest.approx(0.1) and lr.out("UP_DAYS") == 0.0
-
-
-def test_mixed_days_in_the_window() -> None:
+def test_mixed_directions_net_out() -> None:
     lr = L({"lower": True})
     change_days(lr, [0, 1, 2, 3])
-    change_days(lr, [4, 5], by=-0.5)  # down days count for down, not for up
-    assert lr.out("UP_DAYS") == 4.0 and lr.out("DOWN_DAYS") == 2.0
-    change_days(lr, [6])
-    assert lr.out("UP_DAYS") == 5.0 and lr.out("ASK_UP") is True and lr.out("ASK_DOWN") is False
-
-
-def test_day_boundary_is_local_midnight() -> None:
-    lr = L()
-    lr.day_at(0, 23.7)  # 23:42, confirmed 23:53
-    lr.raise_by_hand()
-    lr.day_at(1, 0.2)  # 00:12 the next day counts as a new day
-    lr.raise_by_hand()
-    assert lr.out("UP_DAYS") == 2.0
+    change_days(lr, [4, 5], by=-0.5)
+    assert lr.out("COUNT") == 2.0 and lr.out("ASK_UP") is False
+    change_days(lr, [6, 7, 8])
+    assert lr.out("COUNT") == 5.0 and lr.out("ASK_UP") is True and lr.out("ASK_DOWN") is False
 
 
 def test_own_writes_do_not_count() -> None:
@@ -243,7 +253,7 @@ def test_own_writes_do_not_count() -> None:
     lr.clock.advance(900)
     lr.set(act=21.5)
     lr.clock.advance(H)
-    assert lr.out("UP_DAYS") == 0.0 and lr.out("TODAY") == 0.0
+    assert lr.out("COUNT") == 0.0
 
 
 def test_short_change_does_not_count_and_small_change_neither() -> None:
@@ -251,7 +261,7 @@ def test_short_change_does_not_count_and_small_change_neither() -> None:
     lr.day_at(0, 10)
     lr.raise_by_hand(keep=300)  # back after 5 min
     lr.raise_by_hand(by=0.2, keep=2000)  # below min_dev
-    assert lr.out("UP_DAYS") == 0.0
+    assert lr.out("COUNT") == 0.0
 
 
 def test_hand_pause_taking_over_act_still_counts() -> None:
@@ -261,7 +271,7 @@ def test_hand_pause_taking_over_act_still_counts() -> None:
     lr.clock.advance(60)
     lr.set(sp=22.0)  # the room plan's hand pause now commands the user's value
     lr.clock.advance(600)
-    assert lr.out("UP_DAYS") == 1.0 and lr.out("TODAY") == 1.0
+    assert lr.out("COUNT") == 1.0
 
 
 def test_yes_adds_step_to_the_heating_offset() -> None:
@@ -270,19 +280,19 @@ def test_yes_adds_step_to_the_heating_offset() -> None:
     lr.answer("yes")
     assert lr.out("ASK_UP") is False and lr.out("QUESTION") == ""
     assert lr.out("OFS") == 0.5 and lr.out("OFS_HEAT") == 0.5 and lr.out("OFS_COOL") == 0.0
-    assert lr.out("UP_DAYS") == 0.0
+    assert lr.out("COUNT") == 0.0
     # a second YES pulse without a question changes nothing
     lr.answer("yes")
     assert lr.out("OFS") == 0.5
 
 
-def test_no_forgets_and_snoozes() -> None:
+def test_no_resets_the_counter_and_snoozes() -> None:
     lr = L({"snooze_d": 10})
     change_days(lr, list(range(5)))
     lr.answer("no")
-    assert lr.out("ASK_UP") is False and lr.out("OFS") == 0.0 and lr.out("UP_DAYS") == 0.0
+    assert lr.out("ASK_UP") is False and lr.out("OFS") == 0.0 and lr.out("COUNT") == 0.0
     change_days(lr, list(range(5, 14)))  # days 5..13 < day 4 + 10
-    assert lr.out("UP_DAYS") == 7.0 and lr.out("ASK_UP") is False
+    assert lr.out("COUNT") == 9.0 and lr.out("ASK_UP") is False
     lr.day_at(14, 9)  # snooze over: the days in the window still count
     lr.raise_by_hand()
     assert lr.out("ASK_UP") is True
@@ -295,7 +305,7 @@ def test_snooze_answers(port: str, days: int) -> None:
     change_days(lr, list(range(5)))
     assert lr.out("ASK_UP") is True
     lr.answer(port)
-    assert lr.out("ASK_UP") is False and lr.out("OFS") == 0.0 and lr.out("UP_DAYS") == 0.0
+    assert lr.out("ASK_UP") is False and lr.out("OFS") == 0.0 and lr.out("COUNT") == 0.0
     last = days + 3  # snoozed on day 4: asks again from day 4 + days
     change_days(lr, list(range(5, last + 1)))
     assert lr.out("ASK_UP") is False
@@ -305,7 +315,7 @@ def test_snooze_answers(port: str, days: int) -> None:
 
 
 def test_snooze_days_are_params_and_no_stays() -> None:
-    lr = L({"snooze2_d": 3, "snooze_d": 10, "n_days": 3})
+    lr = L({"snooze2_d": 3, "snooze_d": 10, "n_corr": 3})
     change_days(lr, list(range(5)))
     lr.answer("snz2")
     change_days(lr, [5, 6])
@@ -342,7 +352,7 @@ def test_seasons_are_separate() -> None:
     lr = L()
     change_days(lr, [0, 1, 2])
     lr.set(cool=True)
-    assert lr.out("UP_DAYS") == 0.0  # another season counts from the beginning
+    assert lr.out("COUNT") == 0.0  # another season counts on its own
     change_days(lr, list(range(3, 8)))
     assert lr.out("ASK_UP") is True
     lr.set(cool=False)  # the open question still belongs to cooling
@@ -364,10 +374,10 @@ def test_limit_stops_questions() -> None:
 def test_lowering_only_with_lower() -> None:
     lr = L()
     change_days(lr, list(range(5)), by=-0.5)
-    assert lr.out("DOWN_DAYS") == 5.0 and lr.out("ASK_UP") is False
+    assert lr.out("COUNT") == 0.0 and lr.out("ASK_UP") is False
     lr = L({"lower": True, "decimal": ","})
     change_days(lr, list(range(5)), by=-0.5)
-    assert lr.out("DOWN_DAYS") == 5.0 and lr.out("ASK_DOWN") is True and lr.out("ASK_UP") is False
+    assert lr.out("COUNT") == -5.0 and lr.out("ASK_DOWN") is True and lr.out("ASK_UP") is False
     assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently −0,5 K?"
     lr.answer("yes")
     assert lr.out("OFS") == -0.5 and lr.out("ASK_DOWN") is False
@@ -377,14 +387,14 @@ def test_en_off_ignores_changes() -> None:
     lr = L()
     lr.set(en=False)
     change_days(lr, list(range(5)))
-    assert lr.out("UP_DAYS") == 0.0
+    assert lr.out("COUNT") == 0.0
     lr.day_at(5, 18)
     lr.set(en=True)
     lr.set(act=21.5)
     lr.clock.advance(60)
     lr.set(en=False)  # window opens while the change waits: dropped
     lr.clock.advance(H)
-    assert lr.out("UP_DAYS") == 0.0
+    assert lr.out("COUNT") == 0.0
 
 
 def test_invalid_inputs_hold() -> None:
@@ -394,31 +404,31 @@ def test_invalid_inputs_hold() -> None:
     lr.clock.advance(60)
     lr.set(act=21.0)  # back from unavailable with the old value: no change
     lr.clock.advance(H)
-    assert lr.out("UP_DAYS") == 0.0 and lr.out("OFS") == 0.0
+    assert lr.out("COUNT") == 0.0 and lr.out("OFS") == 0.0
 
 
-def test_retain_keeps_offsets_days_and_open_question() -> None:
+def test_retain_keeps_offsets_counters_and_open_question() -> None:
     lr = L()
     change_days(lr, list(range(5)))
     state = lr.state()
     assert state["pending"] == 1
     # restart a day later: the question is still open, YES works
     lr2 = L(state=state, start=ts(2026, 12, 8, 9, 0))
-    assert lr2.out("ASK_UP") is True and lr2.out("UP_DAYS") == 4.0  # day 0 left the window
+    assert lr2.out("ASK_UP") is True and lr2.out("COUNT") == 5.0  # no expiry
     lr2.answer("yes")
     assert lr2.out("OFS") == 0.5
     lr3 = L(state=lr2.state(), start=ts(2026, 12, 9, 9, 0))
     assert lr3.out("OFS") == 0.5 and lr3.out("ASK_UP") is False
 
 
-def test_retain_days_continue_after_restart() -> None:
+def test_retain_counter_continues_after_restart() -> None:
     lr = L()
     change_days(lr, [0, 1])
     lr2 = L(state=lr.state(), start=ts(2026, 12, 3, 9, 0))
-    assert lr2.out("UP_DAYS") == 2.0
+    assert lr2.out("COUNT") == 2.0
     lr2.day_at(3, 18)
     lr2.raise_by_hand()
-    assert lr2.out("UP_DAYS") == 3.0
+    assert lr2.out("COUNT") == 3.0
 
 
 def test_offset_param_is_taken_over_when_changed() -> None:
@@ -436,11 +446,11 @@ def test_offset_param_is_taken_over_when_changed() -> None:
 
 def test_check_params() -> None:
     p = plan(
-        [("sl", "SETPOINT_LEARN", {"n_days": 8, "window_days": 7, "step": 0, "decimal": ";"})],
+        [("sl", "SETPOINT_LEARN", {"n_corr": 25, "step": 0, "decimal": ";"})],
         [],
     )
     errors = " ".join(validate(p))
-    assert "n_days" in errors and "step" in errors and "decimal" in errors
+    assert "n_corr" in errors and "step" in errors and "decimal" in errors
 
 
 # -- offset curve over the outdoor temperature AT ---------------------------------------
@@ -534,26 +544,86 @@ def test_band_learning_asks_with_the_outdoor_temperature() -> None:
     assert lr.out("OFS") == 0.2
     lr.set(at=None)  # forecast unavailable: the last AT holds
     assert lr.out("OFS") == 0.2
-    assert lr.out("UP_DAYS") == 0.0  # the band's days are forgotten
+    assert lr.out("COUNT") == 0.0  # the segment was reset
 
 
-def test_days_of_different_bands_do_not_add_up() -> None:
-    lr = L(at=-5.0)
-    at_days(lr, {0: -5.0, 1: -6.0, 2: 12.0, 3: -4.0, 4: 13.0})
-    assert lr.out("UP_DAYS") == 3.0 and lr.out("ASK_UP") is False
-    at_days(lr, {5: -3.0, 6: -2.0})
-    # -6 … -2: 5 days within one band, mean -4
+def test_segments_count_separately() -> None:
+    lr = L(at=-3.0)
+    at_days(lr, {0: -3.0, 1: -2.0, 2: 12.0, 3: -4.0, 4: 13.0, 5: -1.0})
+    assert lr.out("ASK_UP") is False
+    lr.set(at=12.0)
+    assert lr.out("COUNT") == 2.0 and lr.out("REMAIN") == 3.0
+    lr.set(at=-3.0)
+    assert lr.out("COUNT") == 4.0 and lr.out("REMAIN") == 1.0
+    at_days(lr, {6: -4.5})
+    # -5 ... 0: five changes in one segment, mean -2.9
     assert lr.out("ASK_UP") is True
     assert (
         lr.out("QUESTION")
-        == "Wohnzimmer: setpoint permanently +0.5 K at about −4 °C outside and colder?"
+        == "Wohnzimmer: setpoint permanently +0.5 K at about −3 °C outside and colder?"
     )
     lr.answer("yes")
-    lr.set(at=-4.0)
-    assert lr.out("OFS") == 0.5
+    assert lr.out("OFS") == 0.5 and lr.out("COUNT") == 0.0
     lr.set(at=12.0)
     assert lr.out("OFS") == 0.0
-    assert lr.out("UP_DAYS") == 2.0  # the days at 12/13 °C stay counted
+    assert lr.out("COUNT") == 2.0  # the other segment keeps its counter
+
+
+def test_segment_edges_and_band_width() -> None:
+    lr = L({"band": 10.0}, at=0.0)
+    lr.set(at=-5.0)  # -15 ... -5 | -5 ... 5: -5 starts the second one
+    lr.day_at(0, 18)
+    lr.raise_by_hand()
+    lr.set(at=4.9)
+    assert lr.out("COUNT") == 1.0
+    lr.set(at=-5.1)
+    assert lr.out("COUNT") == 0.0
+    # band 0: the segments are at_step wide
+    lr = L({"band": 0.0}, at=0.0)
+    lr.day_at(0, 18)
+    lr.raise_by_hand()
+    lr.set(at=4.9)
+    assert lr.out("COUNT") == 1.0
+    lr.set(at=5.0)
+    assert lr.out("COUNT") == 0.0
+
+
+def test_info_and_remain_in_both_languages() -> None:
+    lr = L(at=2.0)
+    assert lr.out("INFO") == "No corrections in this range yet (outdoor 0 to 5 °C)"
+    assert lr.out("REMAIN") == 5.0
+    change_days(lr, [0, 1])
+    assert lr.out("INFO") == "Warmer: 3 more corrections needed (outdoor 0 to 5 °C)"
+    change_days(lr, [2, 3])
+    assert lr.out("INFO") == "Warmer: 1 more correction needed (outdoor 0 to 5 °C)"
+    lr.set(at=-7.0)
+    assert lr.out("INFO") == "No corrections in this range yet (outdoor −10 to −5 °C)"
+    de = L({"lang": "de"}, at=2.0)
+    assert de.out("INFO") == "Noch keine Korrekturen in diesem Bereich (außen 0 bis 5 °C)"
+    change_days(de, [0, 1])
+    assert de.out("INFO") == "Wärmer: noch 3 Korrekturen nötig (außen 0 bis 5 °C)"
+    change_days(de, [2, 3])
+    assert de.out("INFO") == "Wärmer: noch 1 Korrektur nötig (außen 0 bis 5 °C)"
+    de.set(at=None)
+    assert "Korrektur" in str(de.out("INFO"))  # the last AT holds
+    no_at = L({"lang": "de"})
+    assert no_at.out("INFO") == "Noch keine Korrekturen"
+    change_days(no_at, [0])
+    assert no_at.out("INFO") == "Wärmer: noch 4 Korrekturen nötig"
+    lr.set(at=2.0)
+    change_days(lr, [4])
+    assert (
+        lr.out("REMAIN") == 0.0
+        and lr.out("INFO") == "Warmer: enough corrections (outdoor 0 to 5 °C)"
+    )
+
+
+def test_cooling_info_and_n_corr() -> None:
+    lr = L({"lower": True, "n_corr": 3}, at=25.0)
+    lr.set(cool=True)
+    at_days(lr, {0: 25.0}, by=-0.5)
+    assert lr.out("INFO") == "Cooler: 2 more corrections needed (outdoor 25 to 30 °C)"
+    assert lr.out("COUNT") == -1.0 and lr.out("REMAIN") == 2.0
 
 
 def test_no_snoozes_only_the_band() -> None:
@@ -629,7 +699,7 @@ def test_old_flat_offset_migrates_to_a_flat_curve() -> None:
     }
     lr = L(state=old, at=-10.0)
     assert lr.out("OFS") == 1.0 and lr.out("OFS_COOL") == -0.5
-    assert lr.out("CURVE_HEAT") == flat("1") and lr.out("UP_DAYS") == 1.0
+    assert lr.out("CURVE_HEAT") == flat("1") and lr.out("COUNT") == 0.0  # old days dropped
     state = lr.state()
     assert state["snooze"] == {"heat_up": [[ordinal(2026, 12, 20), None]]}
     assert L(state=state, at=20.0).out("OFS") == 1.0
@@ -713,7 +783,6 @@ SHADING = {
     "band": 5.0,
     "step": 10.0,
     "min_dev": 5.0,
-    "day_min": 5.0,
     "max_ofs": 40.0,
 }
 
@@ -762,56 +831,67 @@ def test_local_apply_german_question_and_limit() -> None:
     assert lr.out("ASK_UP") is False  # at the limit: no question
 
 
-def test_check_params_apply_and_window_en() -> None:
+def test_check_params_apply_and_n_corr() -> None:
     from custom_components.yaac.blocks.climate import SetpointLearn
 
     assert SetpointLearn.check_params(SHADING) == []
     assert SetpointLearn.check_params({"apply": "x"})
-    assert SetpointLearn.check_params({"window_en_days": "yes"})
+    assert SetpointLearn.check_params({"n_corr": 0})
+    assert SetpointLearn.check_params({"n_corr": 21})
+    assert SetpointLearn.check_params({"n_corr": 2.5})
+    assert SetpointLearn.check_params({"n_corr": 20}) == []
 
 
-# -- window_en_days --------------------------------------------------------------------------
-def _gap_run(window_en: bool) -> L:
-    lr = L({"window_en_days": window_en})
+def test_old_params_are_ignored_and_validate() -> None:
+    old = {"n_days": 3, "window_days": 4, "day_min": 0.2, "window_en_days": True}
+    p = plan([("sl", "SETPOINT_LEARN", old)], [])
+    assert validate(p) == []
+    lr = L(old)
+    change_days(lr, [0, 1, 2])  # n_days 3 would ask: only n_corr (5) counts
+    assert lr.out("ASK_UP") is False and lr.out("COUNT") == 3.0
+    change_days(lr, [3, 4])
+    assert lr.out("ASK_UP") is True
+
+
+def test_old_state_with_days_loads_and_drops_them() -> None:
+    lr = L()
     change_days(lr, [0, 1])
-    lr.day_at(2, 0.5)
-    lr.set(en=False)  # cloudy / nobody home: days 2..4
-    lr.day_at(5, 7)
-    lr.set(en=True)
-    change_days(lr, [5, 6, 7])
-    return lr
+    state = lr.state()
+    state["days"] = {str(ordinal(2026, 12, 1)): [0.5, 3.0, 1]}
+    state["days_season"] = "heat"
+    state["elig"] = [ordinal(2026, 12, 1)]
+    lr2 = L(state=state, start=lr.clock.now())
+    assert lr2.out("COUNT") == 2.0  # the counters of the new format stay
+    old = {"curves": state["curves"], "days": state["days"], "pending": 0}
+    lr3 = L(state=old, start=lr.clock.now())
+    assert lr3.out("COUNT") == 0.0 and "days" not in lr3.state()
 
 
-def test_window_en_days_skips_days_without_learning() -> None:
-    assert _gap_run(False).out("ASK_UP") is False  # calendar window 1..7: only 4 days
-    lr = _gap_run(True)
-    assert lr.out("ASK_UP") is True and lr.out("UP_DAYS") == 5.0
+def test_retain_keeps_counters_per_segment() -> None:
+    lr = L(at=2.0)
+    change_days(lr, [0, 1])
+    lr.set(at=-12.0)
+    change_days(lr, [2])
+    state = lr.state()
+    assert state["counts"]["heat"]["3"][0] == 2 and state["counts"]["heat"]["0"][0] == 1
+    lr2 = L(state=state, at=2.0, start=ts(2026, 12, 20, 9, 0))
+    assert lr2.out("COUNT") == 2.0
+    lr2.set(at=-12.0)
+    assert lr2.out("COUNT") == 1.0
 
 
-def test_window_en_days_days_without_en_do_not_push_out() -> None:
-    lr = L({"window_en_days": True})
-    change_days(lr, [0, 1, 2])
-    lr.set(en=False)
-    lr.day_at(30, 9)  # a month without learning
-    assert lr.out("UP_DAYS") == 3.0
-    lr.set(en=True)
-    change_days(lr, [30, 31])
-    assert lr.out("UP_DAYS") == 5.0 and lr.out("ASK_UP") is True
+def test_reset_after_yes_no_and_snooze_only_for_the_asked_segment() -> None:
+    lr = L(at=2.0)
+    change_days(lr, range(5))
+    lr.set(at=12.0)
+    change_days(lr, [5, 6])
+    lr.answer("yes")
+    assert lr.out("COUNT") == 2.0  # the 10 ... 15 segment was not asked
+    lr.set(at=2.0)
+    assert lr.out("COUNT") == 0.0 and lr.out("REMAIN") == 5.0
 
 
-def test_window_en_days_counts_eligible_days_without_change() -> None:
-    lr = L({"window_en_days": True})
-    change_days(lr, [0])
-    for d in range(1, 8):  # 7 eligible days without a change push day 0 out
-        lr.day_at(d, 18)
-        lr.set(en=False)
-        lr.set(en=True)
-    assert lr.out("UP_DAYS") == 0.0
-
-
-def test_window_en_days_survives_restart() -> None:
-    lr = _gap_run(True)
-    st = lr.state()
-    assert st["elig"]
-    lr2 = L({"window_en_days": True}, state=st, start=lr.clock.now())
-    assert lr2.out("ASK_UP") is True
+def test_expose_remain_is_possible() -> None:
+    p = plan([("sl", "SETPOINT_LEARN", {})], [])
+    p.blocks[0].expose = {"REMAIN": {}}
+    assert validate(p) == []

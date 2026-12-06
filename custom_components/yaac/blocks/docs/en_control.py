@@ -261,23 +261,23 @@ DOCS: dict[str, dict[str, Any]] = {
         "see": ["SETPOINT_LEARN", "HAND_OVERRIDE"],
     },
     "SETPOINT_LEARN": {
-        "description": "Learns from repeated manual changes how a room's setpoint should be shifted. The learned offset is a curve over the outdoor temperature **AT** (one for heating, one for cooling), so that \"too cold at 3 °C outside\" does not also raise the setpoint in spring. **OFS** is the curve at the current AT in K; add it to the room's base setpoint. The block never changes a curve on its own: after enough days with the same change it asks (**ASK_UP**, **QUESTION**, to be wired to an ASK block) and only a YES changes the curve.",
+        "description": "Learns from repeated manual changes how a room's setpoint should be shifted. The learned offset is a curve over the outdoor temperature **AT** (one for heating, one for cooling), so that \"too cold at 3 °C outside\" does not also raise the setpoint in spring. **OFS** is the curve at the current AT in K; add it to the room's base setpoint. The block never changes a curve on its own: after enough corrections in the same direction in one outdoor temperature range it asks (**ASK_UP**, **QUESTION**, to be wired to an ASK block) and only a YES changes the curve.",
         "function": [
             {
                 "title": "Detecting a manual change",
                 "text": "- A manual change is a change of the thermostat's target ACT away from the setpoint SP that YAAC commands (the value at the input of the output block) by at least `min_dev` that stays for `hold_s`.\n- YAAC's own writes move ACT towards SP and never count. A later change of SP (for example the hand pause taking over ACT) neither confirms nor cancels a change that has started. A change that is taken back before `hold_s` is dropped.\n- The size of the change is ACT minus SP at its start; the outdoor temperature AT at its start is remembered with it.\n- A change that ACT cannot confirm because ACT is invalid when the hold time ends is dropped. With ACT or SP missing or EN false there is no detection (for example while a window is open or the thermostat is not in its manual mode).",
             },
             {
-                "title": "Days and direction",
-                "text": "- The confirmed changes of a local day are summed to one net direction (up, down, up = up). A net below `day_min` counts as none. The day keeps the mean AT of its changes.\n- A day counts for up or for down; days of the other direction do not cancel.\n- A question comes as soon as `n_days` of the last `window_days` days (5 of 7, today included, single days without a change allowed) went up within one AT band: their AT lie within ±`band` K of one of them. Days without AT fit every band. UP_DAYS and DOWN_DAYS show the most days within one band.\n- With `window_en_days` the window is the last `window_days` days on which EN was on at some point: cloudy or empty days neither count nor push older days out.\n- A change of COOL starts the counting from the beginning. At most 60 days are kept.",
+                "title": "Counting corrections",
+                "text": "- The AT axis is cut into segments of `band` K (5) from `at_min`: -15 to -10, ..., 0 to 5, ... Without a wire at AT there is one segment.\n- Per season (heating, cooling while COOL is on) and segment every confirmed change counts +1 (raised) or -1 (lowered) at the AT of its start. An opposite change cancels one: raised, raised, lowered = +1. Without `lower` lowering only cancels (the counter never goes below 0).\n- Several clicks that form one held change count once.\n- As soon as the counter of a segment reaches `n_corr` (5), the question comes (-`n_corr` with `lower`). Other segments count on their own.\n- There is no time window: counters do not expire. YES, NO and SNZ1 to SNZ3 reset the counter of the segment that was asked.\n- COUNT shows the counter of the segment of the current AT, REMAIN the corrections still needed (`n_corr` - |COUNT|).",
             },
             {
                 "title": "The question",
-                "text": '- ASK_UP turns on and QUESTION holds the text with the mean AT of those days (for example "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?") until YES or NO arrives.\n- No question comes when the curve at that AT is already at the limit ±`max_ofs`, or inside the snooze time of the AT band.\n- ASK_UP and ASK_DOWN stay on while the question is open and go low for one execution after every answer, so that a second band that is ready gets its own rising edge.\n- Wire ASK_UP to TRIG and QUESTION to MSG of an ASK block and its answers back (for example with the repair channel and no timeout). A question withdrawn by CANCEL of the ASK block is no answer: it stays open and is asked again.\n- With `lower` the same works for lowering: ASK_DOWN, −`step`.',
+                "text": '- ASK_UP turns on and QUESTION holds the text with the mean AT of the counted changes (for example "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?") until YES or NO arrives.\n- No question comes when the curve at that AT is already at the limit ±`max_ofs`, or inside the snooze time of the AT band.\n- ASK_UP and ASK_DOWN stay on while the question is open and go low for one execution after every answer, so that a second band that is ready gets its own rising edge.\n- Wire ASK_UP to TRIG and QUESTION to MSG of an ASK block and its answers back (for example with the repair channel and no timeout). A question withdrawn by CANCEL of the ASK block is no answer: it stays open and is asked again.\n- With `lower` the same works for lowering: ASK_DOWN, −`step`.',
                 "sub": [
                     {
                         "title": "Answers",
-                        "text": "All answers are rising edges (not at the plan start). All of them forget the days of the band.",
+                        "text": "All answers are rising edges (not at the plan start). All of them reset the counter of the segment.",
                         "table": {
                             "head": ["Input", "Effect"],
                             "rows": [
@@ -344,7 +344,11 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Without outdoor temperature",
-                "text": "Without a wire at AT the days carry no AT and every YES raises the whole curve: one flat offset. The question uses the text `question` (without AT).",
+                "text": "Without a wire at AT there is one counter and every YES raises the whole curve: one flat offset. The question uses the text `question` (without AT).",
+            },
+            {
+                "title": "Feedback: COUNT, REMAIN, INFO",
+                "text": '- COUNT is the signed counter of the segment of the current AT (+ raised, - lowered), REMAIN the corrections still needed there.\n- INFO says it in words in the language `lang`, for example "Warmer: 3 more corrections needed (outdoor 0 to 5 °C)" ("Cooler" for lowering), or "No corrections in this range yet (outdoor 0 to 5 °C)". With `apply` `local` the range has no "outdoor" and uses `at_unit`.\n- To see it in Home Assistant, switch on `expose` for REMAIN in the block properties (a sensor); INFO is a text and can be shown on a card through a TEXT output block.',
             },
             {
                 "title": "Question text",
@@ -367,7 +371,7 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "timing": [
             {
-                "title": "A change must stay for hold_s (10 min): the first one is taken back after 8 min and ignored, the second counts and TODAY becomes 0.5 K",
+                "title": "A change must stay for hold_s (10 min): the first one is taken back after 8 min and ignored, the second counts and COUNT becomes 1",
                 "unit": "min",
                 "signals": [
                     {
@@ -385,7 +389,7 @@ DOCS: dict[str, dict[str, Any]] = {
                         ],
                         "max": 1,
                     },
-                    {"name": "TODAY", "points": [[0, 0], [24, 0], [24, 0.5]], "max": 1},
+                    {"name": "COUNT", "points": [[0, 0], [24, 0], [24, 1]], "max": 5},
                 ],
                 "marks": [
                     {"t": 2, "text": "dropped"},
@@ -396,24 +400,24 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "example": [
             {
-                "title": "Five days of raising, then YES",
-                "text": "Heating, AT wired and 3 °C, defaults (`n_days` 5, `window_days` 7, `step` 0.5, `min_dev` 0.3, `hold_s` 600 s). Every evening someone sets the thermostat from 21 to 21.5 for more than 10 minutes; YAAC writes 21 back afterwards:",
+                "title": "Five raises, then YES",
+                "text": "Heating, AT wired and 3 °C, defaults (`n_corr` 5, `band` 5, `step` 0.5, `min_dev` 0.3, `hold_s` 600 s). Now and then someone sets the thermostat from 21 to 21.5 for more than 10 minutes; YAAC writes 21 back afterwards. A lowering at the same AT would cancel one:",
                 "table": {
-                    "head": ["Day", "Manual change", "UP_DAYS", "ASK_UP"],
+                    "head": ["Day", "Manual change", "COUNT", "REMAIN", "ASK_UP"],
                     "rows": [
-                        ["0", "+0.5 K", "1", "false"],
-                        ["1", "+0.5 K", "2", "false"],
-                        ["2", "none", "2", "false"],
-                        ["3", "+0.5 K", "3", "false"],
-                        ["4", "+0.5 K", "4", "false"],
-                        ["5", "none", "4", "false"],
-                        ["6", "+0.5 K", "5", "true"],
+                        ["0", "+0.5 K", "1", "4", "false"],
+                        ["1", "+0.5 K", "2", "3", "false"],
+                        ["2", "none", "2", "3", "false"],
+                        ["3", "+0.5 K", "3", "2", "false"],
+                        ["4", "+0.5 K", "4", "1", "false"],
+                        ["5", "none", "4", "1", "false"],
+                        ["6", "+0.5 K", "5", "0", "true"],
                     ],
                 },
             },
             {
                 "title": "The curve after YES",
-                "text": 'QUESTION was "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". After YES (`at_min` −15, `at_max` 25, `at_step` 5) the points up to 5 °C are raised; OFS is 0.5 at AT 3 °C, 0.25 at 7.5 °C and 0 from 10 °C on. UP_DAYS is 0 again and ASK_UP false.',
+                "text": 'QUESTION was "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". After YES (`at_min` −15, `at_max` 25, `at_step` 5) the points up to 5 °C are raised; OFS is 0.5 at AT 3 °C, 0.25 at 7.5 °C and 0 from 10 °C on. COUNT is 0 again (REMAIN 5) and ASK_UP false.',
                 "table": {
                     "head": ["AT [°C]", "before", "after YES"],
                     "rows": [
@@ -431,7 +435,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Lowering and cooling",
-                "text": 'With `lower`, five days of −0.5 K at 3 °C give the question "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). After YES the points 0 °C and warmer are −0.5 and the points −5 °C and colder stay 0.\n\nIn cooling (COOL on) a raise at 24 °C goes to the warmer side: the points 20 °C and 25 °C get +0.5, the points up to 15 °C stay 0 and OFS blends in between.',
+                "text": 'With `lower`, five lowerings of 0.5 K at 3 °C give the question "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). After YES the points 0 °C and warmer are −0.5 and the points −5 °C and colder stay 0.\n\nIn cooling (COOL on) a raise at 24 °C goes to the warmer side: the points 20 °C and 25 °C get +0.5, the points up to 15 °C stay 0 and OFS blends in between.',
             },
             {
                 "title": "Shading correction (apply local)",
@@ -440,11 +444,10 @@ DOCS: dict[str, dict[str, Any]] = {
         ],
         "port_notes": {
             "question_at": 'Placeholders {room}, {step}, {dir}, {at} (outdoor temperature in whole °C) and {range} (where the change applies, for example "about 3 °C outside and colder"). Empty = default of `lang`.',
-            "window_en_days": "The window counts only days on which EN was on at some point (the last `window_days` such days); days without learning neither count nor push older days out.",
             "apply": "season: YES changes one side of the curve (heating or cooling rule). local: only the two points around the AT of the question (for example a shading correction over the sun elevation).",
         },
-        "invalid": "The block does not become invalid. ACT or SP invalid: no detection (an unconfirmed change is dropped when ACT is invalid at the end of the hold time). AT invalid: OFS uses the last valid AT; a change that starts meanwhile carries no AT and fits every band. EN invalid counts as off, COOL invalid as heating, YES, NO and SNZ1 to SNZ3 invalid as false.",
-        "start": "Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",
+        "invalid": "The block does not become invalid. ACT or SP invalid: no detection (an unconfirmed change is dropped when ACT is invalid at the end of the hold time). AT invalid: OFS uses the last valid AT; a change that starts meanwhile counts in the segment without AT. EN invalid counts as off, COOL invalid as heating, YES, NO and SNZ1 to SNZ3 invalid as false.",
+        "start": "Curves, counters, open question and snoozes survive a restart (an old flat offset becomes a flat curve; day data of older versions and the params `n_days`, `window_days`, `day_min` and `window_en_days` are ignored). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
     "HVAC_MODE": {

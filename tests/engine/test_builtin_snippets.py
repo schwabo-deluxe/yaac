@@ -1816,7 +1816,7 @@ def test_setpoint_learn(berlin: None) -> None:
     # the thermostat follows our write: no new count
     rt.set_input("act", 21.5)
     clock.advance(3600)
-    assert rt.get_output("learn", "TODAY") == 0.0 and rt.get_output("learn", "UP_DAYS") == 0.0
+    assert rt.get_output("learn", "COUNT") == 0.0
 
 
 def test_shade_learn(berlin: None) -> None:

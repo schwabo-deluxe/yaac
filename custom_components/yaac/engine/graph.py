@@ -462,6 +462,8 @@ def validate(plan: Plan, policy: CodePolicy | None = None) -> list[str]:
                 lo, hi = cls.variadic
                 if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
                     errors.append(f"block {b.id!r}: {N_INPUTS} must be an integer {lo}..{hi}")
+            elif key in cls.legacy_params:
+                pass
             elif key not in own:
                 errors.append(f"block {b.id!r}: unknown param {key!r}")
             elif (opts := meta.get(key, {}).get("options")) and val not in opts:

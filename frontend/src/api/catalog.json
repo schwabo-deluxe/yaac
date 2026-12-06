@@ -13646,7 +13646,7 @@
   "retain": true,
   "doc": "Learns a room's setpoint offset curve over the outdoor temperature from manual changes.",
   "title": "Setpoint learning",
-  "desc": "Learns a room's setpoint offset from repeated manual changes at the thermostat, as a curve over the outdoor temperature. After enough days with the same change it asks; only a YES changes the curve. OFS is the learned offset to add to the base setpoint.",
+  "desc": "Learns a room's setpoint offset from repeated manual changes at the thermostat, as a curve over the outdoor temperature. Every confirmed change counts +1 or −1 in its outdoor temperature segment; at n_corr in one segment it asks; only a YES changes the curve. OFS is the learned offset to add to the base setpoint.",
   "port_desc": {
    "ACT": "Target temperature of the thermostat (IN_REAL, attribute temperature of the climate entity)",
    "SP": "Setpoint YAAC commands (the value at the output block's input)",
@@ -13661,21 +13661,19 @@
    "OFS": "Learned offset of the current season at the current AT in K (add it to the base setpoint)",
    "OFS_HEAT": "Learned heating offset at the current AT in K",
    "OFS_COOL": "Learned cooling offset at the current AT in K",
-   "UP_DAYS": "Days raised by hand within the window (the most within one AT band)",
-   "DOWN_DAYS": "Days lowered by hand within the window (the most within one AT band)",
-   "TODAY": "Net manual change of today in K",
+   "COUNT": "Signed correction counter of the AT segment of the current AT (+ raised, − lowered)",
+   "REMAIN": "Corrections still needed in the segment of the current AT before the question (n_corr when none yet)",
    "ASK_UP": "Question open: raise permanently by step (→ ASK.TRIG)",
    "ASK_DOWN": "Question open: lower permanently by step (only with lower)",
    "QUESTION": "Text of the open question, empty when none",
    "CURVE_HEAT": "Learned heating curve as x:y points (AT in °C : offset in K)",
    "CURVE_COOL": "Learned cooling curve as x:y points (AT in °C : offset in K)",
+   "INFO": "Text of the counter, e.g. Warmer: 3 more corrections needed (outdoor 0 to 5 °C); can be shown on a card",
    "room": "Room name in the question (empty = block id)",
-   "n_days": "Days with a change (same direction, one AT band) before asking",
-   "window_days": "Window of the last days (today included) the days are counted in",
+   "n_corr": "Corrections in one AT segment (net of opposite ones) before asking",
    "step": "Step added to the curve on YES in K (at the AT of the question and on one side of it)",
    "min_dev": "Smallest manual change from SP that counts, in K",
    "hold_s": "A manual change must stay this long (s) to count",
-   "day_min": "Smallest net change of a day in K; below it the day counts as none",
    "max_ofs": "Limit of every curve point (±K); at the limit no more questions",
    "snooze_d": "Days without a question in that AT band after NO",
    "snooze1_d": "Days without a question in that AT band after SNZ1 (default 7)",
@@ -13685,7 +13683,7 @@
    "at_min": "Outdoor temperature of the first curve point (°C)",
    "at_max": "Outdoor temperature of the last curve point (°C)",
    "at_step": "Distance of the curve points in K (at most 20 points)",
-   "band": "Days count together when their AT lie within ±band K",
+   "band": "Width of an AT segment in K, counted from at_min (0 = at_step); NO and SNZ snooze changes within ±band",
    "ofs_heat": "Sets the heating curve flat to this offset; taken over when changed",
    "ofs_cool": "Sets the cooling curve flat to this offset; taken over when changed",
    "curve_heat": "Heating curve set by hand (x:y; …, empty = learned only); taken over when changed",
@@ -13695,14 +13693,13 @@
    "lang": "Language of the default question texts (en or de)",
    "decimal": "Decimal sign of the step in QUESTION (. or ,)",
    "apply": "What YES changes: season = one side of the curve, local = only the two points around the AT of the question",
-   "window_en_days": "The window counts only days on which EN was on at some point (the last window_days such days)",
    "unit": "Unit of step in the default question texts (K, % ...)",
    "at_unit": "Unit of AT in the default question texts with apply local (°C, ° ...)"
   },
   "i18n": {
    "de": {
     "title": "Sollwert lernen",
-    "desc": "Lernt aus wiederholten Handeingriffen am Thermostat den Sollwert-Versatz eines Raums, als Kurve über der Außentemperatur. Nach genug Tagen mit derselben Änderung fragt er nach; nur ein YES ändert die Kurve. OFS ist der gelernte Versatz zum Grundsollwert.",
+    "desc": "Lernt aus wiederholten Handeingriffen am Thermostat den Sollwert-Versatz eines Raums, als Kurve über der Außentemperatur. Jeder bestätigte Eingriff zählt +1 oder −1 in seinem Außentemperatur-Segment; bei n_corr in einem Segment fragt er nach; nur ein YES ändert die Kurve. OFS ist der gelernte Versatz zum Grundsollwert.",
     "port_desc": {
      "ACT": "Sollwert des Thermostats (IN_REAL, Attribut temperature der climate-Entität)",
      "SP": "Sollwert, den YAAC vorgibt (der Wert am Eingang des Ausgabebausteins)",
@@ -13717,21 +13714,19 @@
      "OFS": "Gelernte Verschiebung der aktuellen Saison bei der aktuellen AT in K (zum Grundsollwert addieren)",
      "OFS_HEAT": "Gelernte Verschiebung Heizen bei der aktuellen AT in K",
      "OFS_COOL": "Gelernte Verschiebung Kühlen bei der aktuellen AT in K",
-     "UP_DAYS": "Tage mit Anhebung von Hand im Fenster (die meisten in einem AT-Band)",
-     "DOWN_DAYS": "Tage mit Absenkung von Hand im Fenster (die meisten in einem AT-Band)",
-     "TODAY": "Netto-Handeingriff von heute in K",
+     "COUNT": "Korrekturzähler (mit Vorzeichen) des AT-Segments der aktuellen AT (+ angehoben, − abgesenkt)",
+     "REMAIN": "Noch nötige Korrekturen im Segment der aktuellen AT bis zur Frage (n_corr, wenn noch keine)",
      "ASK_UP": "Frage offen: dauerhaft um step anheben (→ ASK.TRIG)",
      "ASK_DOWN": "Frage offen: dauerhaft um step absenken (nur mit lower)",
      "QUESTION": "Text der offenen Frage, leer wenn keine",
      "CURVE_HEAT": "Gelernte Heiz-Kennlinie als x:y-Punkte (AT in °C : Verschiebung in K)",
      "CURVE_COOL": "Gelernte Kühl-Kennlinie als x:y-Punkte (AT in °C : Verschiebung in K)",
+     "INFO": "Text zum Zähler, z. B. Wärmer: noch 3 Korrekturen nötig (außen 0 bis 5 °C); für eine Karte",
      "room": "Raumname in der Frage (leer = Baustein-ID)",
-     "n_days": "Tage mit Eingriff (gleiche Richtung, ein AT-Band) bis zur Frage",
-     "window_days": "Fenster der letzten Tage (heute mitgezählt), in dem die Tage gezählt werden",
+     "n_corr": "Korrekturen in einem AT-Segment (gegenläufige verrechnet) bis zur Frage",
      "step": "Schritt in K, der bei YES addiert wird (bei der AT der Frage und auf einer Seite davon)",
      "min_dev": "Kleinster Handeingriff gegenüber SP, der zählt, in K",
      "hold_s": "So lange (s) muss ein Handeingriff bleiben, damit er zählt",
-     "day_min": "Kleinster Netto-Eingriff eines Tags in K; darunter zählt der Tag als keiner",
      "max_ofs": "Grenze jedes Kennlinienpunkts (±K); an der Grenze keine Fragen mehr",
      "snooze_d": "Tage ohne Frage in diesem AT-Band nach NO",
      "snooze1_d": "Tage ohne Frage in diesem AT-Band nach SNZ1 (Standard 7)",
@@ -13741,7 +13736,7 @@
      "at_min": "Außentemperatur des ersten Kennlinienpunkts (°C)",
      "at_max": "Außentemperatur des letzten Kennlinienpunkts (°C)",
      "at_step": "Abstand der Kennlinienpunkte in K (höchstens 20 Punkte)",
-     "band": "Tage zählen zusammen, wenn ihre AT innerhalb ±band K liegen",
+     "band": "Breite eines AT-Segments in K ab at_min (0 = at_step); NO und SNZ sperren Änderungen innerhalb ±band",
      "ofs_heat": "Setzt die Heiz-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
      "ofs_cool": "Setzt die Kühl-Kennlinie flach auf diese Verschiebung; übernommen, wenn geändert",
      "curve_heat": "Heiz-Kennlinie von Hand (x:y; …, leer = nur gelernt); übernommen, wenn geändert",
@@ -13751,7 +13746,6 @@
      "lang": "Sprache der Standard-Fragetexte (en oder de)",
      "decimal": "Dezimalzeichen des Schritts in QUESTION (. oder ,)",
      "apply": "Was YES ändert: season = eine Seite der Kurve, local = nur die zwei Punkte um die AT der Frage",
-     "window_en_days": "Das Fenster zählt nur Tage, an denen EN irgendwann an war (die letzten window_days solchen Tage)",
      "unit": "Einheit von step in den Standard-Fragetexten (K, % ...)",
      "at_unit": "Einheit von AT in den Standard-Fragetexten mit apply local (°C, ° ...)"
     }
@@ -13773,23 +13767,21 @@
    "OFS": "REAL",
    "OFS_HEAT": "REAL",
    "OFS_COOL": "REAL",
-   "UP_DAYS": "REAL",
-   "DOWN_DAYS": "REAL",
-   "TODAY": "REAL",
+   "COUNT": "REAL",
+   "REMAIN": "REAL",
    "ASK_UP": "BOOL",
    "ASK_DOWN": "BOOL",
    "QUESTION": "TEXT",
    "CURVE_HEAT": "TEXT",
-   "CURVE_COOL": "TEXT"
+   "CURVE_COOL": "TEXT",
+   "INFO": "TEXT"
   },
   "params": {
    "room": "",
-   "n_days": 5,
-   "window_days": 7,
+   "n_corr": 5,
    "step": 0.5,
    "min_dev": 0.3,
    "hold_s": 600.0,
-   "day_min": 0.2,
    "max_ofs": 2.0,
    "snooze_d": 14,
    "snooze1_d": 7,
@@ -13809,7 +13801,6 @@
    "lang": "en",
    "decimal": ".",
    "apply": "season",
-   "window_en_days": false,
    "unit": "K",
    "at_unit": "°C"
   },
@@ -13823,16 +13814,10 @@
    "SNZ3": false
   },
   "meta": {
-   "n_days": {
+   "n_corr": {
     "min": 1,
-    "max": 60,
-    "desc": "days with a change"
-   },
-   "window_days": {
-    "unit": "d",
-    "min": 1,
-    "max": 60,
-    "desc": "of the last days"
+    "max": 20,
+    "desc": "corrections per AT segment"
    },
    "step": {
     "unit": "K",
@@ -13849,11 +13834,6 @@
     "unit": "s",
     "min": 0,
     "desc": "change must stay this long"
-   },
-   "day_min": {
-    "unit": "K",
-    "min": 0,
-    "desc": "smallest net change of a day"
    },
    "max_ofs": {
     "unit": "K",
@@ -13904,7 +13884,7 @@
    "band": {
     "unit": "K",
     "min": 0,
-    "desc": "days count together within ±band of AT"
+    "desc": "width of an AT segment (0: at_step)"
    },
    "ofs_heat": {
     "unit": "K",
@@ -13946,9 +13926,6 @@
      "local"
     ],
     "desc": "YES changes one side of the curve (season) or only around the question's AT"
-   },
-   "window_en_days": {
-    "desc": "window = the last window_days days on which EN was on"
    },
    "unit": {
     "desc": "unit of step in the default QUESTION texts"

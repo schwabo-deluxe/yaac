@@ -458,6 +458,8 @@ def validate_type(t: TypeDef, types: Mapping[str, TypeDef | Mapping[str, Any]]) 
         for name in b.tparams:
             if cls is None:
                 ok = name.startswith(TP_PREFIX)
+            elif name in cls.legacy_params:
+                ok = True
             else:
                 ok = name in known and meta.get(name, {}).get("kind") not in (
                     "code",

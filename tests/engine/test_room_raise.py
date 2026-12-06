@@ -170,9 +170,9 @@ def test_learner_does_not_learn_the_raise_or_the_hand_back() -> None:
     r.set(act=21.0)  # the resident turns it back during the raise
     r.clock.advance(1200)
     learner = r.rt.blocks["sl"]
-    assert learner.days == {}
+    assert learner.counts == {}
     r.set(ofs=0.0)
     r.clock.advance(4 * H)  # pause over: a real manual change counts again
     r.set(act=22.0)
     r.clock.advance(1200)
-    assert learner.days != {}
+    assert learner.counts != {}
