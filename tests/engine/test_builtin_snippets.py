@@ -63,6 +63,7 @@ def test_builtins_present() -> None:
             "fbh_wall_thermostat",
             "sg_ready_relays",
             "constant_light",
+            "house_mode",
         )
     }
     assert all(s["builtin"] and is_builtin_id(s["id"]) for s in SNIPPETS.values())

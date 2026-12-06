@@ -458,6 +458,14 @@
     "central_missing_target": {
       "title": "YAAC-Zentralbaustein {block}: Ziel {target} fehlt",
       "description": "Der Zentralbaustein **{block}** im Plan **{plan}** verknüpft den Baustein **{target}**, den es nicht (mehr) gibt. Die übrigen Ziele sind nicht betroffen.\n\nÖffne die Zielauswahl des Bausteins und entferne die Verknüpfung, oder stelle den Baustein wieder her. Diese Meldung verschwindet, sobald das Ziel wieder existiert."
+    },
+    "central_house_mode_stopped": {
+      "title": "YAAC-Hausmodus: der letzte Modus bleibt",
+      "description": "Der Plan **{plan}** mit dem Hausmodus-Baustein **{block}** ist aktiviert, läuft aber nicht. Die Räume behalten den letzten Hausmodus (als veraltet markiert), nichts fällt von selbst zurück, ein Urlaub bleibt also ein Urlaub.\n\nBehebe den Fehler im Plan **{plan}** oder deaktiviere ihn. Diese Meldung verschwindet, sobald er wieder läuft."
+    },
+    "central_house_mode_twice": {
+      "title": "YAAC-Hausmodus doppelt definiert",
+      "description": "Der Hausmodus-Baustein **{block}** im Plan **{plan}** und der Baustein **{target}** definieren beide den Hausmodus. Es darf genau einen geben; vorerst gilt der mit der kleineren id.\n\nEntferne einen von beiden. Diese Meldung verschwindet, sobald nur noch einer da ist."
     }
   }
 }

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from ..blocks.base import get_block_class
 from ..blocks.central import CentralShade
 from .central import DEFAULT_DOMAIN, RULES, CentralBus, Key
-from .runtime import EngineError
+from .runtime import STATE_KEY, EngineError
 
 if TYPE_CHECKING:
     from .manager import Manager, PlanState
@@ -161,6 +161,8 @@ class CentralHub:
                 if cls is None or source_domain(cls) != HOUSE_DOMAIN:
                     continue
                 kept = self.m.retained.get(plan.id, {}).get(spec.id)
+                if isinstance(kept, dict) and STATE_KEY in kept:  # as flushed at a stop
+                    kept = kept[STATE_KEY]
                 loaded = cls.bus_preload(kept, dict(spec.params))
                 if loaded is None:
                     continue
