@@ -447,6 +447,36 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Curves, counted days, open question and snoozes survive a restart (an old flat offset becomes a flat curve). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
+    "HVAC_MODE": {
+        "description": "Decides once for the whole building whether it heats, cools or does nothing. The decision comes from the outdoor temperature **T_OUT**, averaged over `avg_h` hours, so a cold night or a warm afternoon does not change the mode. **MODE** is 0 (off), 1 (heat) or 2 (cool); **HEAT** and **COOL** are the same as booleans, **WHY** says the reason in words, and the bundle **HVAC** (`mode`, `heat`, `cool`, `manual`, `t_avg`) carries everything over one wire to the room controllers.",
+        "function": [
+            {
+                "title": "Automatic",
+                "text": "- Heating starts when the average is below `t_heat_below` and ends when it is above `t_heat_below` + `hyst_k`.\n- Cooling starts when the average is above `t_cool_above` and ends when it is below `t_cool_above` - `hyst_k`.\n- In between the mode is off. The two ranges must not overlap (`t_heat_below` + `hyst_k` < `t_cool_above` - `hyst_k`).\n- The average is time weighted over the last `avg_h` hours (0 = the current value). Without a value yet the mode is off.",
+            },
+            {
+                "title": "Minimum hold time",
+                "text": "After an automatic change the next one waits `min_hold_h` hours, so a change of weather does not switch the building back and forth. WHY then says how long the change still waits. The first mode after a start without retained state is taken at once.",
+            },
+            {
+                "title": "Manual override",
+                "text": "MODE_SET = 0, 1 or 2 forces off, heat or cool at once, without hold time. -1 (default), a value that is not 0, 1 or 2, or an invalid value means automatic. The automatic keeps running meanwhile, so after the override it is already in the right mode (the hold time still applies to its next change). The bundle key `manual` is true while an override is active.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Autumn",
+                "text": "With the defaults (heat below 15 °C, cool above 24 °C, 1 K hysteresis, 6 h hold, 24 h average) the building starts heating when the 24 h average falls below 15 °C and stops when it is above 16 °C, at the earliest 6 h after it started.",
+            }
+        ],
+        "port_notes": {
+            "MODE_SET": "-1 = automatic, 0 = off, 1 = heat, 2 = cool. Use a number input or a selection in the dashboard.",
+            "HVAC": "Keys: `mode` (0, 1, 2), `heat`, `cool`, `manual` (override active), `t_avg` (average, null without data). Unpack it with UNPACK in the room plans.",
+        },
+        "invalid": "T_OUT invalid: the last value counts and the average continues (no data at all: mode off, WHY says so). MODE_SET invalid: automatic.",
+        "start": "The automatic mode, its change time and the samples of the average are retained, so a restart neither changes the mode nor restarts the hold time or the averaging.",
+        "see": ["HYST", "UNPACK", "SETPOINT_LEARN", "PREHEAT"],
+    },
     "ETA": {
         "description": "Estimates in how many minutes a phone arrives at the home zone. The input is the distance of the phone (the `proximity` integration of Home Assistant gives it per person: `sensor.<name>_distance`, in the unit of the Home Assistant unit system) and optionally its direction of travel. The block measures the approach speed from the falling distance and turns it into **ETA_MIN**. **TOWARDS** says that somebody is really approaching: it is only true after `towards_updates` (2) updates with a falling distance, never when the direction sensor says otherwise. A phone reports irregularly (background service, battery saving), so data older than `stale_min` are invalid.",
         "function": [
