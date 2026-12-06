@@ -11,11 +11,11 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "Modes and classes",
-                "text": "The parameter `modes` is a list of `{id, class}`. The class is one of `present`, `away`, `sleep` and `vacation`; a mode may have `label_en`, `label_de`, `icon`, `guests` (guests are there, nobody-home does not count as away) and `manual_only` (never chosen by the automatic). The default list is present, away, sleep, vacation and guests (class present, flag guests). Up to 12 own modes can be added, e.g. `homeoffice` or `party` with the class `present`. A room or block that does not know an own mode follows its **class**, so nothing has to be changed in all rooms. Every class needs at least one mode.",
+                "text": "The parameter `modes` is a list of `{id, class}`. The class is one of `present`, `away`, `sleep` and `vacation`; a mode may have `label_en`, `label_de`, `icon`, `guests` (guests are there, nobody-home does not count as away) and `manual_only` (never chosen by the automatic). The default list is present, away, away_far (*Away (far)*, class away, set by DIST_MODE), sleep, vacation and guests (class present, flag guests). Up to 12 own modes can be added, e.g. `homeoffice` or `party` with the class `present`. A room or block that does not know an own mode follows its **class**, so nothing has to be changed in all rooms. Every class needs at least one mode.",
             },
             {
                 "title": "Priority of the sources",
-                "text": "Highest first:\n\n1. `EN` off: frozen, the mode stays as it is.\n2. **Manual**: the select in Home Assistant, `SET`, `GO_AWAY`, `GOOD_NIGHT`.\n3. **Calendar** (`CAL`) and fixed **periods** (`periods`); the calendar wins over a period.\n4. **Automatic**: vacation (away for `vacation_after_h`), away (`HOME` false for `t_away_min`), sleep (`ASLEEP` or `sleep_program`, only while somebody is home), present.",
+                "text": "Highest first:\n\n1. `EN` off: frozen, the mode stays as it is.\n2. **Manual**: the select in Home Assistant, `SET`, `GO_AWAY`, `GOOD_NIGHT`.\n3. **Calendar** (`CAL`) and fixed **periods** (`periods`); the calendar wins over a period.\n4. **Distance mode** (`AUTO_MODE`, from [[DIST_MODE]]): a non-empty mode id replaces the presence automatic; empty gives it back.\n5. **Automatic**: vacation (away for `vacation_after_h`), away (`HOME` false for `t_away_min`), sleep (`ASLEEP` or `sleep_program`, only while somebody is home), present.",
             },
             {
                 "title": "Manual mode",
@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Vacation ends only by the return",
-                "text": "While the mode is a vacation, `HOME` and motion at home change **nothing**: watering the plants or looking after the house must not end it, and there is no question to answer. It ends when the residents return: `DIST` is the distance of the nearest resident to the home zone in km. Once they were farther away than `return_km` during the vacation, being closer than `return_km` for `return_min` minutes ends it (a manual vacation, an automatic one, and a vacation of the calendar or a period). A vacation set at home waits for the residents to leave first. Without `DIST` a vacation ends only by its own end or by a new choice.",
+                "text": "While the mode is a vacation, `HOME` and motion at home change **nothing**: watering the plants or looking after the house must not end it, and there is no question to answer. It ends when the residents return: `DIST` is the distance of the nearest resident to the home zone in km. Once they were farther away than `return_km` during the vacation, being closer than `return_km` for `return_min` minutes ends it (a manual vacation, an automatic one, and a vacation of the calendar or a period). A vacation set at home waits for the residents to leave first. Without `DIST` a vacation ends only by its own end or by a new choice. A vacation that comes from `AUTO_MODE` (source `dist`) is **not** ended by `return_km`: [[DIST_MODE]] ends it with its own off distance and time, so the two rules never fight. Vacations of other sources keep the `return_km` rule.",
             },
             {
                 "title": "Reaching the rooms",
@@ -71,5 +71,35 @@ DOCS: dict[str, dict[str, Any]] = {
         "invalid": "A malformed house state counts as no house state.",
         "start": "The block gets the current state when its plan starts; a change that happened before is no pulse at `CHANGED`.",
         "see": ["HOUSE_MODE"],
+    },
+    "DIST_MODE": {
+        "description": "DIST_MODE turns the distance of the nearest resident into a house mode, with stages that each have their own on and off timer and a hysteresis. It does not decide anything itself: its output `MODE` goes to the input `AUTO_MODE` of [[HOUSE_MODE]], which keeps the priority (manual, calendar and period win). Away (1) stays with HOUSE_MODE: `HOME` false for `t_away_min`.",
+        "function": [
+            {
+                "title": "Stages",
+                "text": "`stages` is a list of up to four stages `{mode, far_km, on_min, near_km, off_min}` (`on_h` / `off_h` instead of the minutes also work). A stage is **on** when `DIST` stayed farther than `far_km` for the on time without a break, and **off** when it stayed closer than `near_km` for the off time. `near_km` defaults to `far_km`; a smaller value gives a hysteresis (in between nothing happens). Interrupting the condition restarts the timer. The default: vacation (farther than 100 km for 12 h on, closer than 100 km for 1 h off) and `away_far` (farther than 10 km for 30 min on, closer than 10 km for 5 min off).",
+            },
+            {
+                "title": "Priority and outputs",
+                "text": "The list order is the priority: `MODE` is the mode id of the first active stage (vacation before away_far), empty when none is active. `S1` to `S4` are the stages as BOOL (only as many as there are stages). `WHY` names the reason and running timers, `STATUS` is `idle`, `active`, `pending` (a timer runs) or `hold` (distance invalid).",
+            },
+            {
+                "title": "Wiring and combination with HOUSE_MODE",
+                "text": "Wire `DIST` with the distance of the nearest resident in km (e.g. the minimum of the proximity sensors) and `MODE` to `AUTO_MODE`. HOUSE_MODE takes the id only if it is in its mode list (the default list has `away_far` with class away, so rooms and setpoint blocks treat it like away through the class fallback); an unknown id is ignored. Wiring the same distance to `DIST` of HOUSE_MODE as well is fine: for modes from `AUTO_MODE` the return rule `return_km` is switched off and DIST_MODE ends them.",
+            },
+            {
+                "title": "Restart",
+                "text": "Active stages and running timers are retained (wall clock). Time that passes while Home Assistant is down counts for a running timer.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Trip abroad",
+                "text": "The residents leave, `DIST` goes beyond 10 km: after 30 min `away_far` is on. At 100 km for 12 h `vacation` is on and wins over `away_far`. On the way back `DIST` stays below 100 km for 1 h: vacation is off, `away_far` still holds until the distance is below 10 km for 5 min, then `MODE` is empty and HOUSE_MODE decides by presence again.",
+            }
+        ],
+        "invalid": "An invalid `DIST` (unavailable, negative, not a number) holds all stages and pauses running timers (the invalid time does not count), nothing switches; `STATUS` is `hold`.",
+        "start": "Without retained state all stages are off; the timers start with the first valid distance.",
+        "see": ["HOUSE_MODE", "HOUSE_IN"],
     },
 }

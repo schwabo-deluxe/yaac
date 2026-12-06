@@ -16,6 +16,7 @@ from . import (  # noqa: F401
     compare,
     daytime,
     device,
+    dist_mode,
     energy,
     energy_battery,
     energy_ev,

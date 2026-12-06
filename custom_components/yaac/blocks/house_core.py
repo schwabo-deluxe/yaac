@@ -2,10 +2,11 @@
 of the sources and the end rules of a manual mode. No clock, no state: everything is a function of
 its arguments, so the tables can be tested without the engine. Must not import homeassistant.
 
-Priority of the sources (highest first): manual > calendar > period > automatic. The automatic mode
-is, in this order: vacation (away for a long time), away (nobody home), sleep (only when somebody
-is home), present. A vacation ends only when the residents return (distance to the home zone):
-short presence at home during the vacation (watering the plants) changes nothing.
+Priority of the sources (highest first): manual > calendar > period > distance mode (``DIST_MODE``
+via ``AUTO_MODE``) > automatic. The automatic mode is, in this order: vacation (away for a long
+time), away (nobody home), sleep (only when somebody is home), present. A vacation ends only when
+the residents return (distance to the home zone): short presence at home during the vacation
+(watering the plants) changes nothing.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from ..engine import calendar as cal
 #: the classes a mode belongs to; a room that does not know a mode follows its class
 CLASSES = ("present", "away", "sleep", "vacation")
 #: where the current mode comes from
-SOURCES = ("manual", "calendar", "period", "presence", "sleep", "default")
+SOURCES = ("manual", "calendar", "period", "dist", "presence", "sleep", "default")
 #: how long a manual mode lasts
 MANUAL_RULES = ("next_auto", "until", "forever")
 #: at most this many user modes besides the five default ones
@@ -31,6 +32,7 @@ _ID = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 DEFAULT_MODES: list[dict[str, Any]] = [
     {"id": "present", "class": "present"},
     {"id": "away", "class": "away"},
+    {"id": "away_far", "class": "away"},
     {"id": "sleep", "class": "sleep"},
     {"id": "vacation", "class": "vacation"},
     {"id": "guests", "class": "present", "guests": True},
@@ -40,6 +42,7 @@ _LABELS: dict[str, dict[str, str]] = {
     "en": {
         "present": "At home",
         "away": "Away",
+        "away_far": "Away (far)",
         "sleep": "Sleeping",
         "vacation": "Vacation",
         "guests": "Guests",
@@ -47,6 +50,7 @@ _LABELS: dict[str, dict[str, str]] = {
     "de": {
         "present": "Zu Hause",
         "away": "Abwesend",
+        "away_far": "Abwesend (weit)",
         "sleep": "Schlafen",
         "vacation": "Urlaub",
         "guests": "Gäste",
@@ -258,6 +262,8 @@ class Facts:
     sleeping: bool = False
     #: the residents returned: a vacation of the calendar / period is off until it ends
     released: bool = False
+    #: the mode id ``DIST_MODE`` asks for (``AUTO_MODE``); None = none
+    dist_mode: str | None = None
 
 
 @dataclass(frozen=True)
@@ -276,10 +282,15 @@ def automatic(
     vacation_auto: bool,
     sleeping: bool,
     suppress_away: bool = False,
+    dist_mode: Mode | None = None,
 ) -> tuple[Mode, str]:
     """The automatic mode and its source. ``suppress_away``: guests are there (they may have no
-    phone): nobody-home is no reason for away."""
+    phone): nobody-home is no reason for away. ``dist_mode`` (``AUTO_MODE``) replaces the
+    presence automatic; it is ignored like away when guests are there and the mode is away or
+    vacation."""
     ms = list(modes)
+    if dist_mode is not None and not (suppress_away and dist_mode.cls in ("away", "vacation")):
+        return dist_mode, "dist"
     if vacation_auto and not suppress_away:
         return for_class(ms, "vacation"), "presence"
     if home is False and not suppress_away:
@@ -295,7 +306,12 @@ def resolve(modes: Iterable[Mode], f: Facts) -> Resolved:
     ms = list(modes)
     manual = by_id(ms, f.manual)
     auto, auto_src = automatic(
-        ms, f.home, f.vacation_auto, f.sleeping, suppress_away=bool(manual and manual.guests)
+        ms,
+        f.home,
+        f.vacation_auto,
+        f.sleeping,
+        suppress_away=bool(manual and manual.guests),
+        dist_mode=by_id(ms, f.dist_mode),
     )
     if manual is not None:
         return Resolved(manual, "manual", f.manual_until, auto)
@@ -311,7 +327,14 @@ def resolve(modes: Iterable[Mode], f: Facts) -> Resolved:
 
 def auto_for(ms: list[Mode], f: Facts, chosen: Mode) -> Mode:
     """The automatic mode next to a chosen one (guests suppress away)."""
-    return automatic(ms, f.home, f.vacation_auto, f.sleeping, suppress_away=chosen.guests)[0]
+    return automatic(
+        ms,
+        f.home,
+        f.vacation_auto,
+        f.sleeping,
+        suppress_away=chosen.guests,
+        dist_mode=by_id(ms, f.dist_mode),
+    )[0]
 
 
 # -- manual mode -----------------------------------------------------------------------------
@@ -353,6 +376,105 @@ def manual_end(
 def ends_on_arrival(mode: Mode | None) -> bool:
     """A manual away ends at once when somebody arrives (the automatic says present)."""
     return mode is not None and mode.cls == "away" and not mode.guests
+
+
+# -- distance stages (DIST_MODE) ---------------------------------------------------------------
+#: at most this many stages (one output each)
+MAX_STAGES = 4
+DEFAULT_STAGES: list[dict[str, Any]] = [
+    {"mode": "vacation", "far_km": 100, "on_min": 720, "near_km": 100, "off_min": 60},
+    {"mode": "away_far", "far_km": 10, "on_min": 30, "near_km": 10, "off_min": 5},
+]
+
+
+@dataclass(frozen=True)
+class Stage:
+    """One distance stage: on when farther than ``far_km`` for ``on_s`` seconds, off when closer
+    than ``near_km`` (at most ``far_km``) for ``off_s`` seconds."""
+
+    mode: str
+    far_km: float
+    on_s: float
+    near_km: float
+    off_s: float
+
+
+def _seconds(
+    raw: dict[str, Any], key: str, default_min: float, problems: list[str], tag: str
+) -> float:
+    """``<key>_min`` or ``<key>_h`` of a stage as seconds (both together is a problem)."""
+    mins, hours = raw.get(f"{key}_min"), raw.get(f"{key}_h")
+    if mins is not None and hours is not None:
+        problems.append(f"{tag}: {key}_min or {key}_h, not both")
+        return default_min * 60
+    val, unit = (hours, 3600.0) if hours is not None else (mins, 60.0)
+    if val is None:
+        return default_min * 60
+    if (
+        isinstance(val, bool)
+        or not isinstance(val, int | float)
+        or not 0 <= val * unit <= 7 * 86400
+    ):
+        problems.append(f"{tag}: {key} a duration from 0 to 7 days")
+        return default_min * 60
+    return float(val) * unit
+
+
+def parse_stages(raw: Any) -> tuple[list[Stage], list[str]]:
+    """The ``stages`` param of ``DIST_MODE`` as stages (list order = priority) and the problems.
+    ``near_km`` defaults to ``far_km``; ``on`` / ``off`` are ``on_min`` / ``off_min`` (or ``on_h`` /
+    ``off_h``)."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_STAGES:
+        return [], [f"stages: a list of 1 to {MAX_STAGES} stages"]
+    out: list[Stage] = []
+    problems: list[str] = []
+    seen: set[str] = set()
+    for i, st in enumerate(raw, 1):
+        tag = f"stages[{i}]"
+        if not isinstance(st, dict):
+            problems.append(f"{tag}: must be a dict")
+            continue
+        mid = st.get("mode")
+        if not isinstance(mid, str) or not _ID.match(mid):
+            problems.append(f"{tag}: mode id of lowercase letters, digits and _")
+            continue
+        if mid in seen:
+            problems.append(f"{tag}: mode {mid} twice")
+            continue
+        seen.add(mid)
+        far = st.get("far_km")
+        if isinstance(far, bool) or not isinstance(far, int | float) or not 0 <= far <= 1000:
+            problems.append(f"{tag}: far_km a number from 0 to 1000")
+            continue
+        near = st.get("near_km", far)
+        if isinstance(near, bool) or not isinstance(near, int | float) or not 0 <= near <= far:
+            problems.append(f"{tag}: near_km a number from 0 to far_km")
+            continue
+        n_before = len(problems)
+        on_s = _seconds(st, "on", 0.0, problems, tag)
+        off_s = _seconds(st, "off", 0.0, problems, tag)
+        if len(problems) == n_before:
+            out.append(Stage(mid, float(far), on_s, float(near), off_s))
+    return out, problems
+
+
+def stage_step(
+    stage: Stage, active: bool, since: float | None, dist: float | None, now: float
+) -> tuple[bool, float | None, float | None]:
+    """One stage at ``now``: (active, start of the running timer or None, wake-up or None). An
+    invalid distance (None) changes nothing (the block pauses the timer). Off: farther than
+    ``far_km`` starts the on timer; active: closer than ``near_km`` starts the off timer; in
+    between (hysteresis) nothing runs. A timer survives only while its condition holds."""
+    if dist is None:
+        return active, since, None
+    cond = dist < stage.near_km if active else dist > stage.far_km
+    if not cond:
+        return active, None, None
+    start = now if since is None else since
+    need = stage.off_s if active else stage.on_s
+    if now - start >= need:
+        return (not active), None, None
+    return active, start, start + need
 
 
 # -- the state of the house ------------------------------------------------------------------

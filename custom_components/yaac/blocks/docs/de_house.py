@@ -11,11 +11,11 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "Modi und Klassen",
-                "text": "Der Parameter `modes` ist eine Liste aus `{id, class}`. Die Klasse ist `present`, `away`, `sleep` oder `vacation`; ein Modus kann `label_en`, `label_de`, `icon`, `guests` (Gäste sind da, niemand zu Hause zählt nicht als abwesend) und `manual_only` (wird nie von der Automatik gewählt) haben. Die Standardliste ist present, away, sleep, vacation und guests (Klasse present, Flag guests). Bis zu 12 eigene Modi sind möglich, z. B. `homeoffice` oder `party` mit der Klasse `present`. Ein Raum oder Baustein, der einen eigenen Modus nicht kennt, folgt seiner **Klasse**, so muss nicht jeder Raum angefasst werden. Jede Klasse braucht mindestens einen Modus.",
+                "text": "Der Parameter `modes` ist eine Liste aus `{id, class}`. Die Klasse ist `present`, `away`, `sleep` oder `vacation`; ein Modus kann `label_en`, `label_de`, `icon`, `guests` (Gäste sind da, niemand zu Hause zählt nicht als abwesend) und `manual_only` (wird nie von der Automatik gewählt) haben. Die Standardliste ist present, away, away_far (*Abwesend (weit)*, Klasse away, von DIST_MODE gesetzt), sleep, vacation und guests (Klasse present, Flag guests). Bis zu 12 eigene Modi sind möglich, z. B. `homeoffice` oder `party` mit der Klasse `present`. Ein Raum oder Baustein, der einen eigenen Modus nicht kennt, folgt seiner **Klasse**, so muss nicht jeder Raum angefasst werden. Jede Klasse braucht mindestens einen Modus.",
             },
             {
                 "title": "Vorrang der Quellen",
-                "text": "Höchste zuerst:\n\n1. `EN` aus: eingefroren, der Modus bleibt wie er ist.\n2. **Manuell**: die Auswahl in Home Assistant, `SET`, `GO_AWAY`, `GOOD_NIGHT`.\n3. **Kalender** (`CAL`) und feste **Zeiträume** (`periods`); der Kalender gewinnt gegen einen Zeitraum.\n4. **Automatik**: Urlaub (abwesend seit `vacation_after_h`), abwesend (`HOME` false seit `t_away_min`), Schlafen (`ASLEEP` oder `sleep_program`, nur solange jemand zu Hause ist), anwesend.",
+                "text": "Höchste zuerst:\n\n1. `EN` aus: eingefroren, der Modus bleibt wie er ist.\n2. **Manuell**: die Auswahl in Home Assistant, `SET`, `GO_AWAY`, `GOOD_NIGHT`.\n3. **Kalender** (`CAL`) und feste **Zeiträume** (`periods`); der Kalender gewinnt gegen einen Zeitraum.\n4. **Entfernungsmodus** (`AUTO_MODE`, von [[DIST_MODE]]): eine nicht leere Modus-id ersetzt die Anwesenheits-Automatik; leer gibt sie zurück.\n5. **Automatik**: Urlaub (abwesend seit `vacation_after_h`), abwesend (`HOME` false seit `t_away_min`), Schlafen (`ASLEEP` oder `sleep_program`, nur solange jemand zu Hause ist), anwesend.",
             },
             {
                 "title": "Manueller Modus",
@@ -31,7 +31,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Urlaub endet nur durch die Rückkehr",
-                "text": "Solange der Modus ein Urlaub ist, ändern `HOME` und Bewegung zu Hause **nichts**: Blumen gießen oder nach dem Rechten sehen darf ihn nicht beenden, und es gibt keine Rückfrage. Er endet, wenn die Bewohner zurückkehren: `DIST` ist die Entfernung des nächsten Bewohners zur Home-Zone in km. Waren sie während des Urlaubs weiter weg als `return_km`, beendet es ihn, wenn sie `return_min` Minuten näher als `return_km` sind (manueller Urlaub, automatischer und Urlaub aus Kalender oder Zeitraum). Ein Urlaub, der zu Hause gesetzt wird, wartet erst auf das Weggehen der Bewohner. Ohne `DIST` endet ein Urlaub nur durch sein eigenes Ende oder eine neue Wahl.",
+                "text": "Solange der Modus ein Urlaub ist, ändern `HOME` und Bewegung zu Hause **nichts**: Blumen gießen oder nach dem Rechten sehen darf ihn nicht beenden, und es gibt keine Rückfrage. Er endet, wenn die Bewohner zurückkehren: `DIST` ist die Entfernung des nächsten Bewohners zur Home-Zone in km. Waren sie während des Urlaubs weiter weg als `return_km`, beendet es ihn, wenn sie `return_min` Minuten näher als `return_km` sind (manueller Urlaub, automatischer und Urlaub aus Kalender oder Zeitraum). Ein Urlaub, der zu Hause gesetzt wird, wartet erst auf das Weggehen der Bewohner. Ohne `DIST` endet ein Urlaub nur durch sein eigenes Ende oder eine neue Wahl. Ein Urlaub aus `AUTO_MODE` (Quelle `dist`) wird **nicht** von `return_km` beendet: [[DIST_MODE]] beendet ihn mit eigener Aus-Entfernung und -Zeit, die beiden Regeln kämpfen also nie. Urlaube anderer Quellen behalten die Regel `return_km`.",
             },
             {
                 "title": "Weg zu den Räumen",
@@ -71,5 +71,35 @@ DOCS: dict[str, dict[str, Any]] = {
         "invalid": "Ein fehlerhafter Hauszustand zählt als kein Hauszustand.",
         "start": "Der Baustein bekommt den aktuellen Zustand beim Start seines Plans; ein Wechsel davor ist kein Puls an `CHANGED`.",
         "see": ["HOUSE_MODE"],
+    },
+    "DIST_MODE": {
+        "description": "DIST_MODE macht aus der Entfernung des nächsten Bewohners einen Hausmodus, mit Stufen, die je einen eigenen Ein- und Aus-Timer und eine Hysterese haben. Er entscheidet nicht selbst: sein Ausgang `MODE` geht an den Eingang `AUTO_MODE` von [[HOUSE_MODE]], das den Vorrang behält (manuell, Kalender und Zeitraum gewinnen). Abwesend (1) bleibt bei HOUSE_MODE: `HOME` false seit `t_away_min`.",
+        "function": [
+            {
+                "title": "Stufen",
+                "text": "`stages` ist eine Liste aus bis zu vier Stufen `{mode, far_km, on_min, near_km, off_min}` (statt der Minuten gehen auch `on_h` / `off_h`). Eine Stufe ist **an**, wenn `DIST` die Einschaltzeit lang ohne Unterbrechung weiter als `far_km` war, und **aus**, wenn sie die Ausschaltzeit lang näher als `near_km` blieb. `near_km` ist standardmäßig `far_km`; ein kleinerer Wert ergibt eine Hysterese (dazwischen passiert nichts). Wird die Bedingung unterbrochen, beginnt der Timer von vorn. Standard: Urlaub (weiter als 100 km seit 12 h an, näher als 100 km seit 1 h aus) und `away_far` (weiter als 10 km seit 30 min an, näher als 10 km seit 5 min aus).",
+            },
+            {
+                "title": "Vorrang und Ausgänge",
+                "text": "Die Listenreihenfolge ist der Vorrang: `MODE` ist die Modus-id der ersten aktiven Stufe (Urlaub vor away_far), leer wenn keine aktiv ist. `S1` bis `S4` sind die Stufen als BOOL (nur so viele wie Stufen). `WHY` nennt den Grund und laufende Timer, `STATUS` ist `idle`, `active`, `pending` (ein Timer läuft) oder `hold` (Entfernung ungültig).",
+            },
+            {
+                "title": "Verdrahten und Zusammenspiel mit HOUSE_MODE",
+                "text": "`DIST` mit der Entfernung des nächsten Bewohners in km verdrahten (z. B. das Minimum der Proximity-Sensoren), `MODE` an `AUTO_MODE`. HOUSE_MODE übernimmt die id nur, wenn sie in seiner Modusliste steht (die Standardliste hat `away_far` mit der Klasse away, Räume und Sollwert-Bausteine behandeln es über den Klassen-Rückfall wie abwesend); eine unbekannte id wird ignoriert. Dieselbe Entfernung an `DIST` von HOUSE_MODE ist in Ordnung: für Modi aus `AUTO_MODE` ist die Rückkehr-Regel `return_km` abgeschaltet, DIST_MODE beendet sie.",
+            },
+            {
+                "title": "Neustart",
+                "text": "Aktive Stufen und laufende Timer bleiben erhalten (Wanduhr). Zeit, die bei ausgeschaltetem Home Assistant vergeht, zählt für einen laufenden Timer.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Reise ins Ausland",
+                "text": "Die Bewohner fahren los, `DIST` geht über 10 km: nach 30 min ist `away_far` an. Bei 100 km seit 12 h ist `vacation` an und gewinnt gegen `away_far`. Auf dem Rückweg bleibt `DIST` 1 h unter 100 km: Urlaub aus, `away_far` gilt weiter, bis die Entfernung 5 min unter 10 km liegt; dann ist `MODE` leer und HOUSE_MODE entscheidet wieder nach der Anwesenheit.",
+            }
+        ],
+        "invalid": "Ein ungültiges `DIST` (nicht verfügbar, negativ, keine Zahl) hält alle Stufen und pausiert laufende Timer (die ungültige Zeit zählt nicht), nichts schaltet; `STATUS` ist `hold`.",
+        "start": "Ohne gespeicherten Zustand sind alle Stufen aus; die Timer beginnen mit der ersten gültigen Entfernung.",
+        "see": ["HOUSE_MODE", "HOUSE_IN"],
     },
 }

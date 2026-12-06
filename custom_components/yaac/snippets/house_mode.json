@@ -1,17 +1,18 @@
 {
   "name": "House mode",
-  "desc": "One house mode (at home, away, sleeping, vacation, guests) from the persons, the distance of the residents and a calendar; rooms read it through the target list",
+  "desc": "One house mode (at home, away, sleeping, vacation, guests) from the persons, the distance of the residents a calendar and the distance stages (vacation, away far); rooms read it through the target list",
   "i18n": {
     "de": {
       "name": "Hausmodus",
-      "desc": "Ein Hausmodus (zu Hause, abwesend, schlafen, Urlaub, Gäste) aus den Personen, der Entfernung der Bewohner und einem Kalender; Räume lesen ihn über die Zielliste",
+      "desc": "Ein Hausmodus (zu Hause, abwesend, schlafen, Urlaub, Gäste) aus den Personen, der Entfernung der Bewohner einem Kalender und den Entfernungsstufen (Urlaub, abwesend weit); Räume lesen ihn über die Zielliste",
       "comments": {
-        "note": "Funktion: HOUSE_MODE entscheidet, was im Haus los ist. Vorrang: manuell (Auswahl in Home Assistant, Eingang SET), dann Kalender und Zeiträume, dann Anwesenheit (10 min niemand zu Hause = abwesend) und Schlafprogramm. Ein Urlaub endet nur durch die Rückkehr der Bewohner (DIST), nie durch kurze Anwesenheit.\nVerdrahten: p1/p2 = person.* (match home; weitere Personen über ODER-Eingänge), dist = Entfernung des nächsten Bewohners zur Home-Zone in km (proximity.*). Optional: SET, CAL/CAL_END aus Text-Quellen, HVAC vom Baustein HVAC_MODE. Genau einen HOUSE_MODE je Installation anlegen. Im Zieldialog (Ziele) die Räume und HOUSE_IN-Bausteine ankreuzen, die den Modus lesen. Es gibt nur diesen einen Hausmodus-Baustein; ein zweiter ist ein Reparatur-Hinweis.",
+        "note": "Funktion: HOUSE_MODE entscheidet, was im Haus los ist. Vorrang: manuell (Auswahl in Home Assistant, Eingang SET), dann Kalender und Zeiträume, dann Anwesenheit (10 min niemand zu Hause = abwesend) und Schlafprogramm. Ein Urlaub endet nur durch die Rückkehr der Bewohner (DIST), nie durch kurze Anwesenheit.\nVerdrahten: p1/p2 = person.* (match home; weitere Personen über ODER-Eingänge), dist = Entfernung des nächsten Bewohners zur Home-Zone in km (proximity.*). Optional: SET, CAL/CAL_END aus Text-Quellen, HVAC vom Baustein HVAC_MODE. Genau einen HOUSE_MODE je Installation anlegen. Im Zieldialog (Ziele) die Räume und HOUSE_IN-Bausteine ankreuzen, die den Modus lesen. Es gibt nur diesen einen Hausmodus-Baustein; ein zweiter ist ein Reparatur-Hinweis.\nDIST_MODE leitet aus der Entfernung die Stufen Urlaub und Abwesend (weit) ab (je eigene Ein-/Aus-Zeit) und gibt sie an AUTO_MODE; manuell, Kalender und Zeiträume gehen vor.",
         "p1": "Person 1 (person.*), zu Hause = wahr",
         "p2": "Person 2 (person.*), zu Hause = wahr",
         "any": "Jemand zu Hause (ODER der Personen)",
         "dist": "Entfernung des nächsten Bewohners zur Home-Zone in km (proximity.*)",
-        "house": "Hausmodus: Auswahl und Taster in Home Assistant, Ziele im Zieldialog"
+        "house": "Hausmodus: Auswahl und Taster in Home Assistant, Ziele im Zieldialog",
+        "dm": "Entfernungsstufen: Urlaub (weiter als 100 km seit 12 h) und Abwesend weit (weiter als 10 km seit 30 min); Ausgang MODE geht an AUTO_MODE"
       }
     }
   },
@@ -24,7 +25,7 @@
       "params": {
         "width": 760
       },
-      "comment": "How it works: HOUSE_MODE decides what is going on in the house. Priority: manual (select in Home Assistant, input SET), then calendar and periods, then presence (nobody home for 10 min = away) and the sleep program. A vacation ends only when the residents return (DIST), never by short presence at home.\nWire: p1/p2 = person.* (match home; more persons via OR inputs), dist = distance of the nearest resident to the home zone in km (proximity.*). Optional: SET, CAL/CAL_END from text sources, HVAC from the HVAC_MODE block. Create exactly one HOUSE_MODE per installation. In the target dialog (Targets) tick the rooms and HOUSE_IN blocks that read the mode. Only this one house mode block exists; a second one is a repair issue."
+      "comment": "How it works: HOUSE_MODE decides what is going on in the house. Priority: manual (select in Home Assistant, input SET), then calendar and periods, then presence (nobody home for 10 min = away) and the sleep program. A vacation ends only when the residents return (DIST), never by short presence at home.\nWire: p1/p2 = person.* (match home; more persons via OR inputs), dist = distance of the nearest resident to the home zone in km (proximity.*). Optional: SET, CAL/CAL_END from text sources, HVAC from the HVAC_MODE block. Create exactly one HOUSE_MODE per installation. In the target dialog (Targets) tick the rooms and HOUSE_IN blocks that read the mode. Only this one house mode block exists; a second one is a repair issue.\nDIST_MODE derives the stages vacation and away (far) from the distance (own on/off time each) and feeds them to AUTO_MODE; manual, calendar and periods win."
     },
     {
       "id": "p1",
@@ -67,6 +68,14 @@
       "comment": "Distance of the nearest resident to the home zone in km (proximity.*)"
     },
     {
+      "id": "dm",
+      "type": "DIST_MODE",
+      "x": 280,
+      "y": 220,
+      "params": {},
+      "comment": "Distance stages: vacation (farther than 100 km for 12 h) and away far (farther than 10 km for 30 min); MODE goes to AUTO_MODE"
+    },
+    {
       "id": "house",
       "type": "HOUSE_MODE",
       "x": 560,
@@ -84,20 +93,64 @@
   ],
   "wires": [
     {
-      "from": ["p1", "OUT"],
-      "to": ["any", "IN1"]
+      "from": [
+        "p1",
+        "OUT"
+      ],
+      "to": [
+        "any",
+        "IN1"
+      ]
     },
     {
-      "from": ["p2", "OUT"],
-      "to": ["any", "IN2"]
+      "from": [
+        "p2",
+        "OUT"
+      ],
+      "to": [
+        "any",
+        "IN2"
+      ]
     },
     {
-      "from": ["any", "OUT"],
-      "to": ["house", "HOME"]
+      "from": [
+        "any",
+        "OUT"
+      ],
+      "to": [
+        "house",
+        "HOME"
+      ]
     },
     {
-      "from": ["dist", "OUT"],
-      "to": ["house", "DIST"]
+      "from": [
+        "dist",
+        "OUT"
+      ],
+      "to": [
+        "house",
+        "DIST"
+      ]
+    },
+    {
+      "from": [
+        "dist",
+        "OUT"
+      ],
+      "to": [
+        "dm",
+        "DIST"
+      ]
+    },
+    {
+      "from": [
+        "dm",
+        "MODE"
+      ],
+      "to": [
+        "house",
+        "AUTO_MODE"
+      ]
     }
   ]
 }
