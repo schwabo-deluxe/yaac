@@ -9,6 +9,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { property, query, state } from "lit/decorators.js";
 import { ApiError, HassApi, type YaacApi , type HandChange } from "./api/api";
 import "./canvas/yaac-canvas";
+import { houseModeTitles } from "./model/calendar-events";
 import type { YaacCanvas } from "./canvas/yaac-canvas";
 import "./canvas/yaac-library";
 import "./dialogs/yaac-block-dialog";
@@ -1989,7 +1990,7 @@ export class YaacPanel extends LitElement {
       }
       for (const port of Object.keys(entry.outputs)) liveOutputs[port] = this.live.value(b.id, port);
     }
-    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
+    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}

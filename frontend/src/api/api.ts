@@ -7,6 +7,7 @@ import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 
 import type { LiveMessage } from "../model/live";
 import type { DemoEvent } from "../model/blind-demo-ctl";
+import type { CalList, CalPayload } from "../model/calendar-events";
 import type { CentralCandidate, CentralLink } from "../model/central";
 import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
@@ -63,6 +64,11 @@ export interface YaacApi {
   centralCandidates(domain: string, planId?: string, blockId?: string): Promise<CentralCandidate[]>;
   /** Central blocks that link a block, by ``plan/block`` (``yaac/central/links``). */
   centralLinks(): Promise<Record<string, CentralLink[]>>;
+  /** Events of a calendar entity in a range and what it supports (`yaac/calendar/events`), create, update, delete (`yaac/calendar/*`). */
+  calendarEvents(entityId: string, start: string, end: string): Promise<CalList>;
+  calendarCreate(entityId: string, event: CalPayload): Promise<void>;
+  calendarUpdate(entityId: string, uid: string, event: CalPayload): Promise<void>;
+  calendarDelete(entityId: string, uid: string): Promise<void>;
   snippets(): Promise<SnippetData[]>;
   /** Warnings and errors of the HA log (``system_log/list``). */
   systemLog(): Promise<LogEntry[]>;
@@ -185,6 +191,18 @@ export class HassApi implements YaacApi {
   }
   centralCandidates(domain: string, planId?: string, blockId?: string) {
     return this.ws<CentralCandidate[]>({ type: "yaac/central/candidates", domain, ...(planId && blockId ? { plan_id: planId, block_id: blockId } : {}) });
+  }
+  calendarEvents(entityId: string, start: string, end: string) {
+    return this.ws<CalList>({ type: "yaac/calendar/events", entity_id: entityId, start, end });
+  }
+  async calendarCreate(entityId: string, event: CalPayload) {
+    await this.ws<null>({ type: "yaac/calendar/create", entity_id: entityId, event });
+  }
+  async calendarUpdate(entityId: string, uid: string, event: CalPayload) {
+    await this.ws<null>({ type: "yaac/calendar/update", entity_id: entityId, uid, event });
+  }
+  async calendarDelete(entityId: string, uid: string) {
+    await this.ws<null>({ type: "yaac/calendar/delete", entity_id: entityId, uid });
   }
   centralLinks() {
     return this.ws<Record<string, CentralLink[]>>({ type: "yaac/central/links" });

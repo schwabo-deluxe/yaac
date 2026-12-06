@@ -17,9 +17,11 @@ import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
 import "../widgets/yaac-combo";
 import "../widgets/yaac-scale-chart";
+import type { CalendarApi } from "../model/calendar-events";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
 import "../widgets/yaac-blinds-editor";
+import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
 import type { CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
@@ -158,6 +160,10 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property() planId = "";
   /** Loads the blocks a central block can address (``yaac/central/candidates``). */
   @property({ attribute: false }) centralLoad?: (domain: string, planId: string, blockId: string) => Promise<CentralCandidate[]>;
+
+  /** CALENDAR: the websocket calls of the event editor and the quick-pick titles (house modes). */
+  @property({ attribute: false }) calendarApi?: CalendarApi;
+  @property({ attribute: false }) quickTitles: string[] = [];
 
   @state() private code = "";
   @state() private ports: Ports = { in: [], out: [] };
@@ -617,6 +623,14 @@ export class YaacBlockDialog extends YaacDialogBase {
         <span class="help">${t("Runs this block on a simulated day (the plan as saved in the editor; apply changes first).")}</span></div>`;
   }
 
+  /** CALENDAR: the events of the chosen calendar (list, add, edit, delete). */
+  private renderCalendar() {
+    const entity = String(this.raw.entity_id ?? "");
+    return html`<h3>${t("Events")}</h3>
+      <yaac-calendar-editor .entityId=${entity} .api=${this.calendarApi} .quick=${this.quickTitles}></yaac-calendar-editor>
+      <div class="help">${t("Changes are written to the calendar at once. A local calendar (Home Assistant integration Local Calendar) can be edited here; Google or CalDAV calendars are read-only.")}</div>`;
+  }
+
   /** CENTRAL_*: the target selection (all compatible blocks of all plans), synced with the `targets` field. */
   private renderCentral() {
     return html`<h3>${t("Targets")}</h3>
@@ -1012,6 +1026,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${this.warning() ? html`<p class="warn">${this.warning()}</p>` : nothing}
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
+          ${e.type === "CALENDAR" ? this.renderCalendar() : nothing}
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
           ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
           ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}

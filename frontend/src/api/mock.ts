@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { CalList, CalPayload } from "../model/calendar-events";
 import type { CentralCandidate, CentralLink } from "../model/central";
 import type { LoadReport } from "../model/loadbar";
 import type { EventBatch, EventEntry } from "../model/eventlog";
@@ -250,6 +251,37 @@ export class MockApi implements YaacApi {
 
   async refs() {
     return [...this.plans.values()].flatMap((p) => planRefs(p));
+  }
+
+  /** Events of the mock calendars, by entity id (a read-only calendar has no features). */
+  calendars = new Map<string, { features: CalList["features"]; events: CalList["events"] }>();
+  private calSeq = 0;
+
+  private calendar(entityId: string) {
+    let c = this.calendars.get(entityId);
+    if (!c) this.calendars.set(entityId, (c = { features: { create: true, update: true, delete: true }, events: [] }));
+    return c;
+  }
+
+  async calendarEvents(entityId: string): Promise<CalList> {
+    const c = this.calendar(entityId);
+    return { features: c.features, events: structuredClone(c.events) };
+  }
+
+  async calendarCreate(entityId: string, event: CalPayload) {
+    const allDay = event.start.length === 10;
+    this.calendar(entityId).events.push({ uid: `u${++this.calSeq}`, recurrence_id: null, rrule: null, recurring: false, summary: event.summary, description: event.description ?? "", location: "", start: event.start, end: event.end, all_day: allDay });
+  }
+
+  async calendarUpdate(entityId: string, uid: string, event: CalPayload) {
+    const ev = this.calendar(entityId).events.find((e) => e.uid === uid);
+    if (!ev) throw new Error("no such event");
+    Object.assign(ev, { summary: event.summary, description: event.description ?? "", start: event.start, end: event.end, all_day: event.start.length === 10 });
+  }
+
+  async calendarDelete(entityId: string, uid: string) {
+    const c = this.calendar(entityId);
+    c.events = c.events.filter((e) => e.uid !== uid);
   }
 
   async centralCandidates(domain: string, planId?: string, blockId?: string) {
