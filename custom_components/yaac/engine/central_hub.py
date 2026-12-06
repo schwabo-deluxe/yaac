@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..blocks.base import get_block_class
 from ..blocks.central import CentralShade
-from .central import CentralBus, Key
+from .central import DEFAULT_DOMAIN, RULES, CentralBus, Key
 from .runtime import EngineError
 
 if TYPE_CHECKING:
@@ -22,6 +22,11 @@ _LOGGER = logging.getLogger(__name__)
 #: the reasons of a central problem
 PLAN_STOPPED = "plan_stopped"
 MISSING_TARGET = "missing_target"
+#: the plan of the HOUSE_MODE block does not run (its last state stays, flagged stale)
+HOUSE_MODE_STOPPED = "house_mode_stopped"
+#: more than one HOUSE_MODE block in the installation (``detail``: another one)
+HOUSE_MODE_TWICE = "house_mode_twice"
+HOUSE_DOMAIN = "house"
 
 
 @dataclass(frozen=True)
@@ -33,7 +38,8 @@ class CentralProblem:
     plan_id: str
     plan_name: str
     block_id: str
-    #: ``plan/block`` of the missing target (``missing_target``), else empty
+    #: ``plan/block`` of the missing target (``missing_target``) or of the other house block
+    #: (``house_mode_twice``), else empty
     detail: str = ""
 
     @property
@@ -41,10 +47,42 @@ class CentralProblem:
         return f"{self.reason}_{self.plan_id}_{self.block_id}_{self.detail}".strip("_")
 
 
+def source_domain(block_or_cls: Any) -> str | None:
+    """The bus domain a block (or block class) is a source of, None when it is none."""
+    cls = block_or_cls if isinstance(block_or_cls, type) else type(block_or_cls)
+    if issubclass(cls, CentralShade):
+        return DEFAULT_DOMAIN
+    dom = getattr(cls, "bus_domain", None)
+    return dom if dom in RULES else None
+
+
+def _hidden_port(domain: str) -> str:
+    return "_house" if domain == HOUSE_DOMAIN else "_central"
+
+
+def _target_caps(cls: Any, domain: str) -> Any:
+    """What a block class offers a source of ``domain`` (None: it cannot be a target)."""
+    if domain == HOUSE_DOMAIN:
+        return cls.house
+    caps = cls.central
+    return caps if caps is not None and caps.domain == domain else None
+
+
+def parse_targets(raw: Any) -> list[Key]:
+    """The ``targets`` param of a source block as keys (malformed entries left out)."""
+    if not isinstance(raw, list):
+        return []
+    return [
+        (str(t["plan"]), str(t["block"]))
+        for t in raw
+        if isinstance(t, dict) and t.get("plan") and t.get("block")
+    ]
+
+
 class CentralHub:
     def __init__(self, manager: Manager) -> None:
         self.m = manager
-        self.bus = CentralBus(manager.clock, self._deliver)
+        self.bus = CentralBus(manager.clock, self._deliver, self._deliver_domain)
         #: last report of each target block (plan, block) and last item list sent to each central
         self._reports: dict[Key, dict[str, Any]] = {}
         self._sent_items: dict[Key, list[dict[str, Any]]] = {}
@@ -58,17 +96,20 @@ class CentralHub:
         if rt is None:
             return
         for bid, block in list(rt.blocks.items()):
-            if isinstance(block, CentralShade) and bid not in rt.off:
+            domain = source_domain(block)
+            if domain is not None and bid not in rt.off:
                 key = (state.id, bid)
                 name = str(block.p.get("title") or bid)
-                new = key not in self.bus.sources
+                src = self.bus.sources.get(key)
+                new = src is None or src.stale or src.hold_until > 0
                 self.bus.update(
                     key,
-                    block.bus_states(),
-                    block.target_list(),
+                    block.bus_states(),  # type: ignore[attr-defined]
+                    block.target_list(),  # type: ignore[attr-defined]
                     str(block.p.get("central_hand_until", "rules")),
                     name,
-                    block.take_cmds(),
+                    block.take_cmds(),  # type: ignore[attr-defined]
+                    domain,
                 )
                 if new:
                     self.report(key)
@@ -95,11 +136,41 @@ class CentralHub:
             return
         for bid in bids:
             block = rt.blocks.get(bid)
-            if block is None or type(block).central is None:
+            if block is None:
                 continue
-            snap = self.bus.snapshot((state.id, bid))
-            if snap is not None:
-                rt.set_hidden(bid, "_central", snap, run=False)
+            caps = type(block).central
+            if caps is not None:
+                snap = self.bus.snapshot((state.id, bid), caps.domain)
+                if snap is not None:
+                    rt.set_hidden(bid, _hidden_port(caps.domain), snap, run=False)
+            if type(block).house is not None:
+                snap = self.bus.snapshot((state.id, bid), HOUSE_DOMAIN)
+                if snap is not None:
+                    rt.set_hidden(bid, "_house", snap, run=False)
+
+    def preload(self) -> None:
+        """Before the first plan starts: the last retained state of every house source of an
+        enabled plan goes onto the bus (flagged stale until the source runs), so the targets see
+        the house mode at once after a restart, whatever the start order."""
+        for state in self.m.plans.values():
+            plan = state.plan
+            if plan is None or not plan.enabled:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if cls is None or source_domain(cls) != HOUSE_DOMAIN:
+                    continue
+                kept = self.m.retained.get(plan.id, {}).get(spec.id)
+                loaded = cls.bus_preload(kept, dict(spec.params))
+                if loaded is None:
+                    continue
+                self.bus.preload(
+                    (plan.id, spec.id),
+                    loaded,
+                    parse_targets(spec.params.get("targets", [])),
+                    str(spec.params.get("title") or spec.id),
+                    HOUSE_DOMAIN,
+                )
 
     def plan_stopped(self, state: PlanState, keys: list[Key], bids: list[str]) -> None:
         """A plan stopped: its central blocks release their states (a restart, e.g. a save, that
@@ -131,18 +202,21 @@ class CentralHub:
 
     # -- delivery -------------------------------------------------------------------------
     def _deliver(self, target: Key, value: dict[str, Any] | None) -> None:
+        self._deliver_domain(DEFAULT_DOMAIN, target, value)
+
+    def _deliver_domain(self, domain: str, target: Key, value: dict[str, Any] | None) -> None:
         state = self.m.plans.get(target[0])
         rt = state.runtime if state else None
         if state is None or rt is None:
             return
         block = rt.blocks.get(target[1])
-        if block is None or type(block).central is None:
+        if block is None or _target_caps(type(block), domain) is None:
             return
-        if value is not None and target[1] in rt.off:
+        if value is not None and target[1] in rt.off and "cmd" in value:
             value = {**value, "cmd": None}  # a command is not kept for a block that is off
         try:
             rt.trigger = "central"
-            rt.set_hidden(target[1], "_central", value)
+            rt.set_hidden(target[1], _hidden_port(domain), value)
         except EngineError as err:
             self.m._fail(state, err)
 
@@ -161,8 +235,10 @@ class CentralHub:
         """Send the target reports to the central block ``key`` (when they changed)."""
         state = self.m.plans.get(key[0])
         rt = state.runtime if state else None
-        if rt is None or key[1] not in rt.blocks or key[1] in rt.off or self._busy:
+        if state is None or rt is None or key[1] not in rt.blocks or key[1] in rt.off:
             return
+        if self._busy or "_targets" not in type(rt.blocks[key[1]]).hidden_ports:
+            return  # (a house source gets no target reports)
         items = self.items(key)
         if self._sent_items.get(key) == items:
             return
@@ -218,9 +294,9 @@ class CentralHub:
             first = plan.sheets[0]["id"] if plan.sheets else ""
             for spec in plan.blocks:
                 cls = get_block_class(spec.type)
-                if cls is None or cls.central is None or cls.central.domain != domain:
+                if cls is None or _target_caps(cls, domain) is None:
                     continue
-                feats = sorted(self.features(state, spec.id, cls))
+                feats = sorted(self.features(state, spec.id, cls, domain))
                 tkey = (plan.id, spec.id)
                 info = self.describe(tkey)
                 sheet = spec.sheet or first
@@ -239,16 +315,22 @@ class CentralHub:
                         "state": info["state"],
                         "also_in": [
                             {"plan": c[0], "block": c[1], "name": self._central_name(c)}
-                            for c in self.links_of(tkey)
+                            for c in self.links_of(tkey, domain)
                             if c != current
                         ],
                     }
                 )
         return out
 
-    def features(self, state: PlanState, bid: str, cls: Any) -> frozenset[str]:
+    def features(
+        self, state: PlanState, bid: str, cls: Any, domain: str = DEFAULT_DOMAIN
+    ) -> frozenset[str]:
         rt = state.runtime
         block = rt.blocks.get(bid) if rt else None
+        if domain == HOUSE_DOMAIN:
+            if block is not None:
+                return block.house_features()
+            return cls.house.features if cls.house is not None else frozenset()
         if block is not None:
             return block.central_features()
         return cls.central.features if cls.central is not None else frozenset()
@@ -272,76 +354,107 @@ class CentralHub:
         plan = state.plan.name if state is not None and state.plan is not None else key[0]
         return title or f"{plan} / {key[1]}"
 
-    def configured(self) -> dict[Key, list[Key]]:
-        """Every central block of every plan (also stopped ones) with its stored targets."""
-        out: dict[Key, list[Key]] = {}
+    def configured(self, domain: str | None = DEFAULT_DOMAIN) -> dict[Key, list[Key]]:
+        """Every central block of ``domain`` (None: all) of every plan (also stopped ones) with
+        its stored targets."""
+        return {k: tl for k, (d, tl) in self._configured_all().items() if domain in (None, d)}
+
+    def _configured_all(self) -> dict[Key, tuple[str, list[Key]]]:
+        out: dict[Key, tuple[str, list[Key]]] = {}
         for state in self.m.plans.values():
             if state.plan is None:
                 continue
             for spec in state.plan.blocks:
                 cls = get_block_class(spec.type)
-                if cls is None or not issubclass(cls, CentralShade):
+                dom = source_domain(cls) if cls is not None else None
+                if dom is None:
                     continue
-                raw = spec.params.get("targets", [])
-                tl = (
-                    [
-                        (str(t["plan"]), str(t["block"]))
-                        for t in raw
-                        if isinstance(t, dict) and t.get("plan") and t.get("block")
-                    ]
-                    if isinstance(raw, list)
-                    else []
-                )
-                out[(state.id, spec.id)] = tl
+                out[(state.id, spec.id)] = (dom, parse_targets(spec.params.get("targets", [])))
         return out
 
-    def links_of(self, target: Key) -> list[Key]:
-        return [c for c, tl in self.configured().items() if target in tl]
+    def links_of(self, target: Key, domain: str | None = DEFAULT_DOMAIN) -> list[Key]:
+        return [c for c, tl in self.configured(domain).items() if target in tl]
 
-    def links(self) -> dict[str, list[dict[str, Any]]]:
-        """Target ``plan/block`` -> the centrals that link it, with their running state (the
-        central symbol and its tooltip)."""
+    def links(self, domain: str | None = DEFAULT_DOMAIN) -> dict[str, list[dict[str, Any]]]:
+        """Target ``plan/block`` -> the centrals of ``domain`` (None: all) that link it, with
+        their running state (the central symbol and its tooltip)."""
         out: dict[str, list[dict[str, Any]]] = {}
-        for ckey, targets in self.configured().items():
+        for ckey, (dom, targets) in self._configured_all().items():
+            if domain not in (None, dom):
+                continue
             src = self.bus.sources.get(ckey)
+            live = src is not None and src.hold_until <= 0 and not src.stale
             st = (
                 {n: bool(v) for n, v in src.states.items()}
-                if src is not None and src.hold_until <= 0
+                if src is not None and live and dom != HOUSE_DOMAIN
                 else {}
             )
             for t in targets:
-                out.setdefault(f"{t[0]}/{t[1]}", []).append(
-                    {
-                        "plan": ckey[0],
-                        "block": ckey[1],
-                        "name": self._central_name(ckey),
-                        "sheet": self._sheet_of(ckey),
-                        "running": src is not None and src.hold_until <= 0,
-                        "states": st,
-                    }
-                )
+                entry: dict[str, Any] = {
+                    "plan": ckey[0],
+                    "block": ckey[1],
+                    "name": self._central_name(ckey),
+                    "sheet": self._sheet_of(ckey),
+                    "running": live,
+                    "states": st,
+                    "domain": dom,
+                }
+                if dom == HOUSE_DOMAIN and src is not None:
+                    entry.update(
+                        {
+                            "stale": src.stale,
+                            "mode": src.states.get("mode"),
+                            "class": src.states.get("class"),
+                        }
+                    )
+                out.setdefault(f"{t[0]}/{t[1]}", []).append(entry)
         return out
 
     # -- repair issues --------------------------------------------------------------------
     def problems(self) -> list[CentralProblem]:
-        """Central blocks of enabled plans that do not run, and links to blocks that are gone."""
+        """Central blocks of enabled plans that do not run, links to blocks that are gone, a house
+        source that stopped (its last state stays, stale) and more than one HOUSE_MODE block."""
         m = self.m
         if not m.started or m.starting:
             return []
         out: list[CentralProblem] = []
-        for ckey, targets in self.configured().items():
+        houses: list[Key] = []
+        for ckey, (dom, targets) in self._configured_all().items():
             state = m.plans[ckey[0]]
             plan = state.plan
-            if plan is None or not targets:
+            if plan is None:
                 continue
             pname = plan.name or plan.id
-            if plan.enabled and state.status not in ("running", "fallback"):
+            running = state.status in ("running", "fallback")
+            if dom == HOUSE_DOMAIN and plan.enabled:
+                houses.append(ckey)
+            if not targets:
+                continue
+            if dom != HOUSE_DOMAIN and plan.enabled and not running:
                 out.append(CentralProblem(PLAN_STOPPED, ckey[0], pname, ckey[1]))
             for t in targets:
                 if self.describe(t)["state"] == "missing":
                     out.append(
                         CentralProblem(MISSING_TARGET, ckey[0], pname, ckey[1], f"{t[0]}/{t[1]}")
                     )
+        # a house source whose state is held stale (its plan stopped, failed, was disabled or
+        # deleted) while it has targets
+        for ckey, src in sorted(self.bus.sources.items()):
+            if src.domain != HOUSE_DOMAIN or not src.stale or not src.targets:
+                continue
+            held = m.plans.get(ckey[0])
+            plan = held.plan if held is not None else None
+            pname = (plan.name or plan.id) if plan is not None else ckey[0]
+            out.append(CentralProblem(HOUSE_MODE_STOPPED, ckey[0], pname, ckey[1]))
+        if len(houses) > 1:
+            houses.sort()
+            for h in houses:
+                other = next(o for o in houses if o != h)
+                plan = m.plans[h[0]].plan
+                pname = (plan.name or plan.id) if plan is not None else h[0]
+                out.append(
+                    CentralProblem(HOUSE_MODE_TWICE, h[0], pname, h[1], f"{other[0]}/{other[1]}")
+                )
         return out
 
 
