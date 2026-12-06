@@ -29,6 +29,7 @@
 - Block `CALENDAR` (library I/O): reads a calendar entity (`calendar.*`): `ACTIVE`, `TITLE`, `START`, `END`, `ALL_DAY`, title filter `match` (keyword or regex), lead and follow-up time; `TITLE` and `END` wire to `CAL` and `CAL_END` of `HOUSE_MODE` (the snippet "House mode" includes it). Events can be listed, added, changed and deleted in the block dialog (next 60 days; recurring events read-only); admin websocket `yaac/calendar/events|create|update|delete` for calendars that support writing (recommended: Home Assistant Local Calendar).
 
 ### Changed
+- README shortened; details moved to docs/ (features, usage, templates, energy, operations, development); new screenshots (editor, house mode card).
 - Block texts (titles, summaries, port descriptions) moved into per-family modules `blocks/texts/en_<family>.py` / `de_<family>.py`; `descriptions.py` / `descriptions_de.py` keep the public API (generated catalog unchanged). Empty placeholder modules for the planned house, room, light and central heat/light blocks.
 - Standard room setpoint ramp is 0.1 K/min (6 K/h: `UP` 0.1, `T_UP` 60, `DOWN` 0.1, `T_DOWN` 60, `step_s` 60). The example `sollwert_aussentemperatur.json` uses it; its note no longer says 0.5 K per hour.
 - THERMAL_ID: the step test starts at 00:00 by default (was 01:00).
