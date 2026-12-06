@@ -77,6 +77,7 @@ class SetpointMode(Block):
     central = CentralCaps("heating", frozenset({"offset", "force"}))
     house = HouseCaps(frozenset({"mode", "hvac"}))
     hidden_ports: ClassVar[tuple[str, ...]] = ("_house", "_central")
+    _cfb: dict[str, Any]
     inputs: ClassVar[dict[str, PortType]] = {
         "SP": R,
         "SP_COOL": R,
@@ -152,6 +153,10 @@ class SetpointMode(Block):
         "lang": {"options": list(LANGS), "desc": "language of WHY"},
     }
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._cfb = {}
+
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
         out = room_sp.check_params({**cls.params, **params})
@@ -193,7 +198,12 @@ class SetpointMode(Block):
             text += tx["stale"]
         return text
 
+    def central_status(self) -> dict[str, Any]:
+        """The report to the central heating blocks: the operating mode and the setpoint."""
+        return dict(self._cfb)
+
     def execute(self, inp: Inputs, dt: float) -> Outputs:
+        self._cfb = {}
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
         sp = room_sp.num(inp.get("SP"))
         if sp is None:
@@ -240,6 +250,7 @@ class SetpointMode(Block):
         )
         if r.preheat_at > now:
             self.schedule(r.preheat_at - now)
+        self._cfb = {"os": r.os, "sp": r.out}
         status = {
             "os": r.os,
             "layer": r.layer,

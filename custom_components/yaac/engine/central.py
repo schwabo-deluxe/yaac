@@ -110,10 +110,46 @@ class ShadeRules(DomainRules):
     protect = ("wind", "frost", "rain")
 
 
+#: the forces of a heating central block, weakest first (the strongest of several wins)
+FORCE_RANK = {"": 0, "comfort": 1, "eco": 2, "protect": 3}
+
+
+#: the forces of a heating central block, weakest first (the strongest of several wins)
+FORCE_RANK = {"": 0, "comfort": 1, "eco": 2, "protect": 3}
+
+
 class HeatRules(DomainRules):
-    """Heating (filled by the heating central block): boolean states OR-ed, no hold."""
+    """Heating (``CENTRAL_HEAT``): a source publishes ``{ofs: K, force: "" | comfort | eco |
+    protect}``. Several sources on one target: the offsets add up (the target limits the sum to its
+    ``max_ofs_k``), the strongest force wins (``protect`` > ``eco`` > ``comfort``), the last command
+    wins. A stopped source ends at once (no hold)."""
 
     domain = "heating"
+
+    @classmethod
+    def merge(cls, srcs: list[tuple[Key, CentralSource]], now: float) -> dict[str, Any]:
+        ofs = 0.0
+        force = ""
+        items: list[dict[str, Any]] = []
+        for k, s in srcs:
+            raw = s.states.get("ofs")
+            o = float(raw) if isinstance(raw, int | float) and not isinstance(raw, bool) else 0.0
+            f = s.states.get("force")
+            f = f if isinstance(f, str) and f in FORCE_RANK else ""
+            ofs += o
+            if FORCE_RANK[f] > FORCE_RANK[force]:
+                force = f
+            items.append(
+                {
+                    "plan": k[0],
+                    "block": k[1],
+                    "name": s.name,
+                    "stopped": s.hold_until > 0,
+                    "ofs": o,
+                    "force": f,
+                }
+            )
+        return {"ofs": round(ofs, 6), "force": force, "sources": items}
 
 
 class LightRules(DomainRules):

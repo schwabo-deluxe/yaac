@@ -26,6 +26,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "After the end of a pause the deviation is ignored until ACT matched AUTO once or `t_stable_s` has passed, so that the device, which has not been written yet, is not mistaken for another manual change.",
             },
             {
+                "title": "Central reset",
+                "text": "A [[CENTRAL_HEAT]] block can list this block as a target (feature `reset`, selection dialog of the central block). Its command RESET then ends the manual pause like a rising edge at `RST`, once, in every running linked block. Nothing else changes; without a central block the block works as before.",
+            },
+            {
                 "title": "Setbacks written by the plan: FREEZE",
                 "text": "FREEZE is needed for every setback that the plan itself writes after this block (window open, away); otherwise the written value counts as a manual change.\n\nWhile FREEZE is true, detection compares the ACT remembered at the rising edge of FREEZE instead of the live ACT, no new pause starts and a running pause keeps its manual value. After FREEZE ends the same grace time (`t_stable_s`) applies as after a pause.",
             },

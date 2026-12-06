@@ -26,6 +26,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "Nach dem Ende einer Pause wird die Abweichung ignoriert, bis ACT einmal AUTO entsprach oder `t_stable_s` vergangen ist, damit das noch nicht beschriebene Gerät nicht als neuer Handeingriff gilt.",
             },
             {
+                "title": "Zentrales Zurücksetzen",
+                "text": "Ein [[CENTRAL_HEAT]]-Baustein kann diesen Baustein als Ziel verknüpfen (Funktion `reset`, Auswahldialog des Zentralbausteins). Sein Befehl RESET beendet dann die Handpause wie eine steigende Flanke an `RST`, einmal, in jedem laufenden verknüpften Baustein. Sonst ändert sich nichts; ohne Zentralbaustein arbeitet der Baustein wie bisher.",
+            },
+            {
                 "title": "Absenkungen des Plans: FREEZE",
                 "text": "FREEZE ist für jede Absenkung nötig, die der Plan selbst hinter diesem Baustein schreibt (Fenster offen, Abwesenheit); sonst gilt der geschriebene Wert als Handeingriff.\n\nSolange FREEZE wahr ist, vergleicht die Erkennung das bei der steigenden Flanke von FREEZE gemerkte ACT statt des aktuellen, es beginnt keine neue Pause und eine laufende Pause behält ihren Handwert. Nach dem Ende von FREEZE gilt dieselbe Schonzeit (`t_stable_s`) wie nach einer Pause.",
             },

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
 import {
+  FEATURES,
   NO_FILTER,
+  centralDomain,
   buildRows,
   coverage,
   diffTargets,
@@ -182,5 +184,44 @@ describe("central symbol", () => {
     setLang("de");
     expect(featureLabel("lock")).toBe("Sperre");
     expect(featureLabel("unknown")).toBe("unknown");
+  });
+});
+
+describe("heating domain", () => {
+  afterEach(() => setLang("en"));
+
+  it("has its own functions and labels", () => {
+    expect(FEATURES.heating).toEqual(["offset", "force", "reset"]);
+    expect(featureLabel("offset")).toBe("Central offset");
+    expect(featureLabel("reset")).toBe("End manual pauses");
+    setLang("de");
+    expect(featureLabel("force")).toBe("Zentralmodus");
+    expect(featureLabel("reset")).toBe("Handpausen beenden");
+  });
+
+  it("looks up the domain of the central block type, shading by default", () => {
+    expect(centralDomain("heating")).toBe("heating");
+    expect(centralDomain(undefined)).toBe("shading");
+  });
+
+  it("covers the features of the selected rooms", () => {
+    const rows = buildRows(
+      [
+        cand({ plan: "a", block: "s", features: ["force", "offset"] }),
+        cand({ plan: "a", block: "h", features: ["reset"] }),
+      ],
+      [],
+    );
+    expect(coverage(rows, new Set(rows.map((r) => r.key)), FEATURES.heating)).toEqual([
+      { feature: "offset", have: 1, total: 2 },
+      { feature: "force", have: 1, total: 2 },
+      { feature: "reset", have: 1, total: 2 },
+    ]);
+  });
+
+  it("names the heating states in the tooltip of the central symbol", () => {
+    const link: CentralLink = { plan: "c", block: "z", sheet: "s", name: "Heat", running: true, states: { ofs: true, force: true } };
+    expect(linkLines([link])).toEqual(["Heat: Central offset, Central mode"]);
+    expect(linkActive([link])).toBe(true);
   });
 });

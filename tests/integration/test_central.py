@@ -167,3 +167,81 @@ async def test_plan_device_is_kept_for_a_plan_with_only_central_entities(
     await hass.async_block_till_done()
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert "House" in [d.name for d in devices]
+
+
+def _room() -> dict[str, Any]:
+    return {
+        "id": "heat_room", "name": "Heat room", "enabled": True,
+        "blocks": [
+            {"id": "s", "type": "SETPOINT_MODE", "params": {"SP": 21.0}},
+            {"id": "h", "type": "HAND_OVERRIDE", "params": {}},
+        ],
+        "wires": [{"from": ["s", "OUT"], "to": ["h", "AUTO"]}],
+    }  # fmt: skip
+
+
+def _heat() -> dict[str, Any]:
+    targets = [{"plan": "heat_room", "block": "s"}, {"plan": "heat_room", "block": "h"}]
+    return {
+        "id": "heat", "name": "Heat", "enabled": True,
+        "blocks": [
+            {"id": "z", "type": "CENTRAL_HEAT", "params": {"title": "House", "targets": targets}}
+        ],
+        "wires": [],
+    }  # fmt: skip
+
+
+async def test_heating_entities_drive_the_rooms(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    mgr = _mgr(hass)
+    mgr.save(_room())
+    mgr.set_enabled("heat_room", True)
+    mgr.save(_heat())
+    mgr.set_enabled("heat", True)
+    await hass.async_block_till_done()
+    ids = {e.entity_id for e in er.async_get(hass).entities.values() if e.platform == DOMAIN}
+    for entity in (
+        "number.house_heating_offset",
+        "select.house_heating_mode",
+        "button.house_end_manual_pauses",
+    ):
+        assert entity in ids, (entity, sorted(ids))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))  # the entities poll
+    await hass.async_block_till_done()
+    rt = mgr.plans["heat_room"].runtime
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.house_heating_offset", "value": 1.5},
+        blocking=True,
+    )  # fmt: skip
+    await hass.async_block_till_done()
+    assert rt.get_output("s", "OUT") == 22.5
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.house_heating_mode", "option": "eco"}, blocking=True,
+    )  # fmt: skip
+    await hass.async_block_till_done()
+    assert rt.get_output("s", "OS") == "eco" and rt.get_output("s", "OUT") == 20.5
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+    await hass.async_block_till_done()
+    assert hass.states.get("select.house_heating_mode").state == "eco"
+    assert hass.states.get("number.house_heating_offset").state == "1.5"
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.house_end_manual_pauses"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.house_heating_mode", "option": "none"}, blocking=True,
+    )  # fmt: skip
+    await hass.async_block_till_done()
+    assert rt.get_output("s", "OS") == "comfort"
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "yaac/central/candidates", "domain": "heating"})
+    res = await ws.receive_json()
+    assert {c["block"]: c["features"] for c in res["result"]} == {
+        "s": ["force", "offset"],
+        "h": ["reset"],
+    }
+    await ws.send_json({"id": 2, "type": "yaac/central/links", "domain": "heating"})
+    res = await ws.receive_json()
+    assert res["result"]["heat_room/s"][0]["domain"] == "heating"

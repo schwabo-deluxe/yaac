@@ -388,6 +388,9 @@
       },
       "central_pos": {
         "name": "{name} Position"
+      },
+      "central_ofs": {
+        "name": "{name} Heizungsoffset"
       }
     },
     "button": {
@@ -402,6 +405,9 @@
       },
       "central_shade_now": {
         "name": "{name} jetzt beschatten"
+      },
+      "central_reset": {
+        "name": "{name} Handpausen beenden"
       }
     },
     "select": {

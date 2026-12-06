@@ -1542,6 +1542,122 @@
   }
  },
  {
+  "type": "CENTRAL_HEAT",
+  "category": "io",
+  "symbol": "CHT",
+  "color": "#4caf50",
+  "retain": true,
+  "doc": "Central heating: ``OFS`` and ``FORCE`` are states, ``RESET`` is a command for all linked",
+  "title": "Central heating",
+  "desc": "One central control for the heating of many rooms and plans: a continuous offset, a forced operating mode (comfort, eco, protection, optionally for some hours) and a command that ends all manual pauses. It reaches the linked SETPOINT_MODE and HAND_OVERRIDE blocks without wires; the plans of the targets are not changed. The outputs count what the targets report.",
+  "port_desc": {
+   "OFS": "Central offset in K, added to the setpoint of every linked room (the room limits the sum to its max_ofs_k)",
+   "FORCE": "Forced mode for all linked rooms: comfort, eco or protect; empty = none. It outranks the house mode, a local mode of a room still outranks it",
+   "FORCE_H": "Duration of the forced mode in hours; 0 = until it is taken back. After it ran out the mode stays off until FORCE changes",
+   "RESET": "Rising edge: ends the manual pauses (HAND_OVERRIDE) of all linked rooms that are running",
+   "N": "Number of linked targets",
+   "N_ON": "Targets that run and answer",
+   "N_HAND": "Targets in a manual pause",
+   "N_ECO": "Targets in eco",
+   "N_PROTECT": "Targets in protection",
+   "SP_MIN": "Lowest setpoint of the linked rooms",
+   "SP_MAX": "Highest setpoint of the linked rooms",
+   "FAULT": "A target is missing or faulty",
+   "WHY": "Summary in words (language per lang)",
+   "STATUS": "Status bundle: counters, offset, mode and one entry per target (name, room, plan, state, mode, setpoint, manual)",
+   "title": "Name of the central block in lists and Home Assistant entities (empty = the plan name)",
+   "targets": "Linked blocks as a list of plan and block (edit in the selection dialog)",
+   "expose": "Offer the central functions as Home Assistant entities",
+   "lang": "Language of WHY and of the select options"
+  },
+  "i18n": {
+   "de": {
+    "title": "Zentrale Heizung",
+    "desc": "Eine zentrale Steuerung für die Heizung vieler Räume und Pläne: ein stufenloser Offset, ein erzwungener Betriebsmodus (Komfort, Eco, Schutz, auf Wunsch für einige Stunden) und ein Befehl, der alle Handpausen beendet. Sie erreicht die verknüpften SETPOINT_MODE- und HAND_OVERRIDE-Bausteine ohne Drähte; die Pläne der Ziele werden nicht geändert. Die Ausgänge zählen, was die Ziele melden.",
+    "port_desc": {
+     "OFS": "Zentraloffset in K, wird zum Sollwert jedes verknüpften Raums addiert (der Raum begrenzt die Summe auf sein max_ofs_k)",
+     "FORCE": "Erzwungener Modus für alle verknüpften Räume: comfort, eco oder protect; leer = keiner. Er geht dem Hausmodus vor, ein lokaler Modus eines Raums geht ihm noch vor",
+     "FORCE_H": "Dauer des erzwungenen Modus in Stunden; 0 = bis zur Rücknahme. Nach Ablauf bleibt der Modus aus, bis FORCE sich ändert",
+     "RESET": "Steigende Flanke: beendet die Handpausen (HAND_OVERRIDE) aller laufenden verknüpften Räume",
+     "N": "Anzahl der verknüpften Ziele",
+     "N_ON": "Ziele, die laufen und antworten",
+     "N_HAND": "Ziele in einer Handpause",
+     "N_ECO": "Ziele im Eco-Modus",
+     "N_PROTECT": "Ziele im Schutzmodus",
+     "SP_MIN": "Niedrigster Sollwert der verknüpften Räume",
+     "SP_MAX": "Höchster Sollwert der verknüpften Räume",
+     "FAULT": "Ein Ziel fehlt oder ist gestört",
+     "WHY": "Zusammenfassung in Worten (Sprache nach lang)",
+     "STATUS": "Statusbündel: Zähler, Offset, Modus und ein Eintrag je Ziel (Name, Raum, Plan, Zustand, Modus, Sollwert, Hand)",
+     "title": "Name des Zentralbausteins in Listen und Home-Assistant-Entitäten (leer = der Planname)",
+     "targets": "Verknüpfte Bausteine als Liste aus Plan und Baustein (im Auswahldialog bearbeiten)",
+     "expose": "Die Zentralfunktionen als Home-Assistant-Entitäten anbieten",
+     "lang": "Sprache von WHY und der Auswahloptionen"
+    }
+   }
+  },
+  "inputs": {
+   "OFS": "REAL",
+   "FORCE": "TEXT",
+   "FORCE_H": "REAL",
+   "RESET": "BOOL"
+  },
+  "outputs": {
+   "N": "REAL",
+   "N_ON": "REAL",
+   "N_HAND": "REAL",
+   "N_ECO": "REAL",
+   "N_PROTECT": "REAL",
+   "SP_MIN": "REAL",
+   "SP_MAX": "REAL",
+   "FAULT": "BOOL",
+   "WHY": "TEXT",
+   "STATUS": "DATA"
+  },
+  "params": {
+   "title": "",
+   "targets": [],
+   "expose": true,
+   "lang": "en"
+  },
+  "input_defaults": {
+   "OFS": 0.0,
+   "FORCE": "",
+   "FORCE_H": 0.0
+  },
+  "meta": {
+   "FORCE_H": {
+    "unit": "h",
+    "min": 0,
+    "desc": "duration of the mode; 0 = until taken back"
+   },
+   "title": {
+    "desc": "name of the central block in lists and Home Assistant entities"
+   },
+   "targets": {
+    "kind": "central_targets",
+    "desc": "linked blocks: [{plan, block}]"
+   },
+   "expose": {
+    "kind": "bool",
+    "desc": "offer the central functions as Home Assistant entities"
+   },
+   "lang": {
+    "options": [
+     "en",
+     "de"
+    ],
+    "desc": "language of WHY and the select options"
+   }
+  },
+  "bundles": {
+   "out": [
+    "STATUS"
+   ]
+  },
+  "bus_domain": "heating"
+ },
+ {
   "type": "CENTRAL_SHADE",
   "category": "io",
   "symbol": "CSH",
@@ -1702,7 +1818,8 @@
    "out": [
     "STATUS"
    ]
-  }
+  },
+  "bus_domain": "shading"
  },
  {
   "type": "CFG",
@@ -7149,6 +7266,12 @@
     "min": 1,
     "desc": "length of the pause"
    }
+  },
+  "central": {
+   "domain": "heating",
+   "features": [
+    "reset"
+   ]
   }
  },
  {
@@ -7505,7 +7628,8 @@
    "out": [
     "HOUSE"
    ]
-  }
+  },
+  "bus_domain": "house"
  },
  {
   "type": "HP_SIM",

@@ -87,6 +87,8 @@ class CentralHub:
         self._reports: dict[Key, dict[str, Any]] = {}
         self._sent_items: dict[Key, list[dict[str, Any]]] = {}
         self._busy = False
+        #: centrals whose report was asked for while another report was being delivered
+        self._later: set[Key] = set()
 
     # -- registration ---------------------------------------------------------------------
     def sync(self, state: PlanState) -> None:
@@ -115,12 +117,13 @@ class CentralHub:
                     self.report(key)
         for bid, block in rt.blocks.items():
             key = (state.id, bid)
-            if type(block).central is None or bid in rt.off or not self.bus.addressed(key):
+            caps = type(block).central
+            if caps is None or bid in rt.off or not self.bus.addressed(key, caps.domain):
                 continue
             fb = block.central_status()
             if self._reports.get(key) != fb:
                 self._reports[key] = fb
-                for ckey in self.bus.centrals_of(key):
+                for ckey in self.bus.centrals_of(key, caps.domain):
                     self.report(ckey)
 
     def start_values(self, state: PlanState) -> None:
@@ -239,8 +242,11 @@ class CentralHub:
         rt = state.runtime if state else None
         if state is None or rt is None or key[1] not in rt.blocks or key[1] in rt.off:
             return
-        if self._busy or "_targets" not in type(rt.blocks[key[1]]).hidden_ports:
+        if "_targets" not in type(rt.blocks[key[1]]).hidden_ports:
             return  # (a house source gets no target reports)
+        if self._busy:
+            self._later.add(key)  # (a target answered while a report is delivered: after it)
+            return
         items = self.items(key)
         if self._sent_items.get(key) == items:
             return
@@ -253,6 +259,8 @@ class CentralHub:
             self.m._fail(state, err)
         finally:
             self._busy = False
+        while self._later:
+            self.report(self._later.pop())
 
     def describe(self, tkey: Key) -> dict[str, Any]:
         """Name, room, plan and run state of a target block."""

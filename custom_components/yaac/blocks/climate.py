@@ -42,10 +42,10 @@ from typing import Any, ClassVar
 
 from ..engine.calendar import SITE, local, wall
 from ..engine.types import PortType
-from .base import Block, Inputs, Outputs, register
+from .base import Block, CentralCaps, Inputs, Outputs, register
 from .math_adv import MAX_POINTS, interpolate, parse_points
 
-B, R, T = PortType.BOOL, PortType.REAL, PortType.TEXT
+B, R, T, D = PortType.BOOL, PortType.REAL, PortType.TEXT, PortType.DATA
 
 SEASONS = ("heat", "cool")
 #: wake-up after local midnight, so an ended snooze is seen without an input change
@@ -774,7 +774,11 @@ class HandOverride(Block):
 
     handles_invalid = True
     retain = True
-    inputs = {"AUTO": R, "ACT": R, "EN": B, "FREEZE": B, "RST": B}
+    #: central heating blocks (CENTRAL_HEAT) can end the manual pause (feature ``reset``): the
+    #: hidden input ``_central`` carries the bus value, its command ``reset`` acts like a RST edge
+    central = CentralCaps("heating", frozenset({"reset"}))
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
+    inputs = {"AUTO": R, "ACT": R, "EN": B, "FREEZE": B, "RST": B, "_central": D}
     input_defaults = {"EN": True, "FREEZE": False, "RST": False}
     outputs = {"OUT": R, "HAND": B, "REMAIN": R}
     params: ClassVar[dict[str, Any]] = {
@@ -818,6 +822,26 @@ class HandOverride(Block):
         self._freeze: bool | None = None
         self._ref: float | None = None  # ACT at the rising edge of FREEZE
         self._rst: bool | None = None
+        self._c_done = 0  # id of the last central command run
+
+    def central_status(self) -> dict[str, Any]:
+        """The report to the central heating blocks: whether a manual pause is on."""
+        return {"hand": self.paused}
+
+    def _central_reset(self, raw: Any) -> bool:
+        """A new central command ``reset`` (run once, never replayed)."""
+        if not isinstance(raw, dict) or "reset" not in self.central_features():
+            return False
+        seen = raw.get("seen")
+        if isinstance(seen, int) and not isinstance(seen, bool):
+            self._c_done = max(self._c_done, seen)
+        cmd = raw.get("cmd")
+        if not isinstance(cmd, dict) or not isinstance(cmd.get("id"), int):
+            return False
+        if cmd["id"] <= self._c_done:
+            return False
+        self._c_done = cmd["id"]
+        return cmd.get("kind") == "reset"
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -900,7 +924,7 @@ class HandOverride(Block):
         en = self._en
         freeze = en and inp.get("FREEZE") is True
         rst = inp.get("RST") is True
-        rst_edge = rst and self._rst is False
+        rst_edge = (rst and self._rst is False) or self._central_reset(inp.get("_central"))
         self._rst = rst
         freeze_start = freeze and not self._freeze
         freeze_end = self._freeze is True and not freeze

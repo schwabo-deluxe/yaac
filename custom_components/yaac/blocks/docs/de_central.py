@@ -44,4 +44,42 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Die Sperrzeit und die Schalter von Home Assistant werden gespeichert. Flanken, die beim Start schon da sind, sind keine Befehle; die Zustände werden sofort veröffentlicht.",
         "see": ["BLINDS", "UNPACK"],
     },
+    "CENTRAL_HEAT": {
+        "description": "CENTRAL_HEAT ist eine zentrale Steuerung für die Heizung vieler Räume und Pläne. Er schickt einen stufenlosen Offset, einen erzwungenen Betriebsmodus und einen Reset-Befehl an die verknüpften [[SETPOINT_MODE]]- und [[HAND_OVERRIDE]]-Bausteine, ohne Drähte und ohne deren Pläne zu ändern, und zählt, was sie melden. Er arbeitet wie [[CENTRAL_SHADE]] bei den Jalousien.",
+        "function": [
+            {
+                "title": "Verknüpfen",
+                "text": "Der Parameter `targets` ist eine Liste aus `{plan, block}`, bearbeitet im Auswahldialog des Bausteins (Knopf Ziele). Er listet jeden SETPOINT_MODE und HAND_OVERRIDE jedes Plans mit den unterstützten Funktionen: `offset` und `force` (SETPOINT_MODE), `reset` (HAND_OVERRIDE). Nur der Plan des Zentralbausteins ändert sich. Ein verknüpfter Baustein zeigt das Zentralsymbol; ein entfernter Baustein bleibt als fehlend in der Liste (ein Reparaturhinweis meldet es), bis du die Verknüpfung entfernst.",
+            },
+            {
+                "title": "Offset, Modus und Reset",
+                "text": "- `OFS` (K) ist ein Zustand: jeder verknüpfte Raum addiert ihn zu seinem Komfort- und Eco-Sollwert (nicht zum Schutz), gewichtet mit seinem `ofs_gain` und begrenzt auf sein `max_ofs_k`.\n- `FORCE` (`comfort`, `eco`, `protect`, leer = keiner) ist ein Zustand: die verknüpften Räume nehmen diesen Modus statt Hausmodus und Programm. Ein lokaler Modus eines Raums geht ihm noch vor. Mit `FORCE_H` > 0 endet der Modus nach so vielen Stunden (die Zeit zählt, solange der Plan läuft); danach bleibt er aus, bis `FORCE` sich ändert. 0 = bis zur Rücknahme.\n- `RESET` ist ein Befehl (steigende Flanke): jeder laufende verknüpfte HAND_OVERRIDE beendet seine Handpause einmal. Ein Ziel, das aus ist, verpasst ihn, er wird nie nachgeholt. Eine Flanke, die beim Start des Plans schon da ist, ist kein Befehl.\nZustände erreichen ein Ziel erneut, sobald sein Plan startet.",
+            },
+            {
+                "title": "Mehrere Zentralbausteine an einem Raum",
+                "text": "Die Offsets addieren sich (der Raum begrenzt die Summe auf sein `max_ofs_k`). Der stärkste Modus gewinnt: `protect` vor `eco` vor `comfort`. Bei `RESET` gewinnt der letzte Befehl. Die Eingänge und die Home-Assistant-Entitäten eines Bausteins verbinden sich genauso: die Offsets addieren sich, der stärkste Modus zählt.",
+            },
+            {
+                "title": "Wenn der Zentralplan nicht läuft",
+                "text": "Stoppt der Plan des Bausteins, wird er abgeschaltet oder fällt aus, wird sein Offset sofort 0 und sein Modus endet sofort (die Frostgrenze liegt im Raum, eine Haltezeit ist nicht nötig). Ein Reparaturhinweis zeigt, wenn ein aktivierter Plan nicht läuft. Ein Speichern des Plans ist kein Stopp.",
+            },
+            {
+                "title": "Rückmeldung",
+                "text": "`N` verknüpft, `N_ON` laufen, `N_HAND` in einer Handpause, `N_ECO` / `N_PROTECT` in Eco / Schutz (der Betriebsmodus von SETPOINT_MODE), `SP_MIN` / `SP_MAX` niedrigster und höchster Sollwert, `FAULT` wenn ein Ziel fehlt oder gestört ist. `STATUS` enthält die Zähler und einen Eintrag je Ziel; `WHY` fasst zusammen, z. B. Modus Eco (noch 2,0 h), 3 von 4 laufen, 3 Eco.",
+            },
+            {
+                "title": "Home-Assistant-Entitäten",
+                "text": "Mit `expose` (Standard an) bietet der Baustein eine Zahl für den Offset (-3 bis +3 K, Schritt 0,5; sie addiert sich zum Eingang `OFS`), eine Auswahl für den Modus (keine, Komfort, Eco, Schutz; sie zeigt den geltenden Modus und endet mit `FORCE_H`) und einen Knopf, der die Handpausen beendet. Zahl und Auswahl überstehen einen Neustart. Die Entitäts-IDs folgen dem Titel des Bausteins, z. B. `number.<name>_heating_offset`, `select.<name>_heating_mode`, `button.<name>_end_manual_pauses`.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Alle zur Party, aber 3 Stunden Eco",
+                "text": "FORCE `eco` mit FORCE_H 3 um 20:00: alle verknüpften Räume gehen auf Eco, `N_ECO` = 6. Um 23:00 endet der Modus, die Räume folgen wieder Hausmodus und Programm. Ein zweiter CENTRAL_HEAT mit `OFS` 0,5 daneben addiert ein halbes Kelvin zu jedem Raum im Komfortbetrieb.",
+            }
+        ],
+        "invalid": "Ein ungültiger `OFS` zählt als 0, ein ungültiger `FORCE` als keiner. Ein Ziel, das fehlt oder gestört ist, wird in `FAULT` gezählt und hält die anderen nicht auf.",
+        "start": "Offset und Modus der Home-Assistant-Entitäten und die Restzeit des Modus werden gespeichert. Flanken, die beim Start schon da sind, sind keine Befehle; die Zustände werden sofort veröffentlicht.",
+        "see": ["SETPOINT_MODE", "HAND_OVERRIDE", "CENTRAL_SHADE"],
+    },
 }

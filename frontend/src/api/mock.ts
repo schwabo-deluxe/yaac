@@ -318,7 +318,7 @@ export class MockApi implements YaacApi {
     const out = [];
     for (const p of this.plans.values()) {
       for (const b of p.blocks) {
-        if (b.type !== "CENTRAL_SHADE") continue;
+        if (b.type !== "CENTRAL_SHADE" && b.type !== "CENTRAL_HEAT") continue;
         const targets = Array.isArray(b.params.targets) ? (b.params.targets as { plan: string; block: string }[]) : [];
         out.push({ plan: p.id, block: b.id, sheet: b.sheet ?? p.sheets?.[0]?.id ?? "", name: String(b.params.title || `${p.name || p.id} / ${b.id}`), running: !!p.enabled, targets });
       }

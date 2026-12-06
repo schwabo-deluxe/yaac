@@ -44,4 +44,42 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "The lock time and the switches of Home Assistant are retained. Edges that are already there at the start are no commands; the states are published at once.",
         "see": ["BLINDS", "UNPACK"],
     },
+    "CENTRAL_HEAT": {
+        "description": "CENTRAL_HEAT is one central control for the heating of many rooms and plans. It sends a continuous offset, a forced operating mode and a reset command to the linked [[SETPOINT_MODE]] and [[HAND_OVERRIDE]] blocks without wires and without changing their plans, and counts what they report. It works like [[CENTRAL_SHADE]] for the blinds.",
+        "function": [
+            {
+                "title": "Linking",
+                "text": "The parameter `targets` is a list of `{plan, block}`, edited in the selection dialog of the block (button Targets). It lists every SETPOINT_MODE and HAND_OVERRIDE of every plan with the functions it supports: `offset` and `force` (SETPOINT_MODE), `reset` (HAND_OVERRIDE). Only the plan of the central block changes. A linked block shows the central symbol; a block that is removed stays in the list as missing (a repair issue tells you) until you remove the link.",
+            },
+            {
+                "title": "Offset, mode and reset",
+                "text": "- `OFS` (K) is a state: every linked room adds it to its comfort and eco setpoint (not to protection), weighted by its `ofs_gain` and limited to its `max_ofs_k`.\n- `FORCE` (`comfort`, `eco`, `protect`, empty = none) is a state: the linked rooms take this mode instead of the house mode and the program. A local mode of a room still outranks it. With `FORCE_H` > 0 the mode ends after that many hours (the time counts while the plan runs); it then stays off until `FORCE` changes. 0 = until taken back.\n- `RESET` is a command (rising edge): every running linked HAND_OVERRIDE ends its manual pause once. A target that is off misses it, it is never made up later. An edge that is already there when the plan starts is no command.\nStates reach a target again whenever its plan starts.",
+            },
+            {
+                "title": "Several central heating blocks on one room",
+                "text": "The offsets add up (the room limits the sum to its `max_ofs_k`). The strongest mode wins: `protect` over `eco` over `comfort`. For `RESET` the last command wins. The inputs and the Home Assistant entities of one block combine the same way: the offsets add up, the strongest mode counts.",
+            },
+            {
+                "title": "When the central plan does not run",
+                "text": "If the plan of the block stops, is disabled or fails, its offset becomes 0 and its mode ends at once (the frost limit is in the room, no hold time is needed). A repair issue shows when an enabled plan does not run. A save of the plan is no stop.",
+            },
+            {
+                "title": "Feedback",
+                "text": "`N` linked, `N_ON` running, `N_HAND` in a manual pause, `N_ECO` / `N_PROTECT` in eco / protection (the operating mode of SETPOINT_MODE), `SP_MIN` / `SP_MAX` lowest and highest setpoint, `FAULT` when a target is missing or faulty. `STATUS` holds the counters and one entry per target; `WHY` summarises it, e.g. Mode eco (2.0 h left), 3 of 4 running, 3 eco.",
+            },
+            {
+                "title": "Home Assistant entities",
+                "text": "With `expose` (default on) the block offers a number for the offset (-3 to +3 K, step 0.5; it adds to the input `OFS`), a select for the mode (none, comfort, eco, protect; it shows the mode in force and ends with `FORCE_H`) and a button that ends the manual pauses. The number and the select survive a restart. Entity ids follow the title of the block, e.g. `number.<name>_heating_offset`, `select.<name>_heating_mode`, `button.<name>_end_manual_pauses`.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Everybody to the party, but eco for 3 hours",
+                "text": "FORCE `eco` with FORCE_H 3 at 20:00: all linked rooms go to eco, `N_ECO` = 6. At 23:00 the mode ends, the rooms follow the house mode and program again. A second CENTRAL_HEAT with `OFS` 0.5 in parallel adds half a kelvin to every room that is in comfort.",
+            }
+        ],
+        "invalid": "An invalid `OFS` counts as 0, an invalid `FORCE` as none. A target that is missing or faulty is counted in `FAULT` and does not hold up the others.",
+        "start": "The offset and mode of the Home Assistant entities and the remaining time of the mode are retained. Edges that are already there at the start are no commands; the states are published at once.",
+        "see": ["SETPOINT_MODE", "HAND_OVERRIDE", "CENTRAL_SHADE"],
+    },
 }
