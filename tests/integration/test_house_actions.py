@@ -69,6 +69,16 @@ async def test_set_mode_with_duration_and_back_to_automatic(hass: HomeAssistant)
     assert state.attributes["manual"] is False and state.attributes["mode"] != "vacation"
 
 
+async def test_card_module_is_added_to_the_dashboards_and_removed(hass: HomeAssistant) -> None:
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    entry = await _setup(hass)
+    urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert any(u.startswith("/yaac_static/yaac-house-card.js?v=") for u in urls)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not any("yaac-house-card" in u for u in hass.data[DATA_EXTRA_MODULE_URL].urls)
+
+
 async def test_set_mode_until_a_time_and_errors(hass: HomeAssistant) -> None:
     await _ready(hass)
     end = dt_util.now() + timedelta(hours=5)

@@ -41,6 +41,8 @@ else:
 
 PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button", "select"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
+#: dashboard cards: modules added to every dashboard page (``frontend.add_extra_js_url``)
+_CARDS = (Path(__file__).parent / "frontend" / "yaac-house-card.js",)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -72,7 +74,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:
     """Register panel, websocket API and start the plan manager after HA has started."""
-    from homeassistant.components import panel_custom
+    from homeassistant.components import frontend, panel_custom
     from homeassistant.const import EVENT_HOMEASSISTANT_STOP
     from homeassistant.core import CoreState, callback
     from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
@@ -271,6 +273,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         hass.data[f"{DOMAIN}_static"] = True
         # block documentation, rendered on request (the panel's "?" opens it in a new tab)
         hass.http.register_view(DocView(hass))
+    # Lovelace cards (yaac-house-card): loaded on every dashboard page, URL carries the file hash
+    card_urls: list[str] = []
+    for card in _CARDS:
+        if await hass.async_add_executor_job(card.exists):
+            card_hash = await hass.async_add_executor_job(_frontend_hash, card)
+            card_urls.append(f"{STATIC_URL}/{card.name}?v={card_hash}")
+            frontend.add_extra_js_url(hass, card_urls[-1])
+    hass.data[f"{DOMAIN}_card_urls"] = card_urls
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name=PANEL_ELEMENT,
@@ -299,10 +309,11 @@ def code_policy(options: Any) -> CodePolicy:
     return CodePolicy(code=code, imports=code and bool(options.get(CONF_ALLOW_IMPORTS, False)))
 
 
-def _frontend_hash() -> str:
-    if not _FRONTEND.exists():
+def _frontend_hash(path: Path | None = None) -> str:
+    path = path or _FRONTEND  # looked up at call time (tests patch it)
+    if not path.exists():
         return "0"
-    return hashlib.md5(_FRONTEND.read_bytes()).hexdigest()[:8]  # noqa: S324
+    return hashlib.md5(path.read_bytes()).hexdigest()[:8]  # noqa: S324
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool:
@@ -322,6 +333,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, PANEL_URL)
+    for url in hass.data.pop(f"{DOMAIN}_card_urls", []):
+        frontend.remove_extra_js_url(hass, url)
     data = entry.runtime_data
     if data.unsub_start is not None:
         data.unsub_start()
