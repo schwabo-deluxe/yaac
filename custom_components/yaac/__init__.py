@@ -39,7 +39,7 @@ except ImportError:  # engine/ and blocks/ tests (no homeassistant installed)
 else:
     CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button", "select"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 
 

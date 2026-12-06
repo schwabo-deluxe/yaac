@@ -513,8 +513,8 @@ def test_brand_presets_are_complete() -> None:
 
 
 def test_new_evcc_presets_are_valid_and_documented() -> None:
-    from custom_components.yaac.blocks import descriptions_devices as en
-    from custom_components.yaac.blocks import descriptions_devices_de as de
+    from custom_components.yaac.blocks.texts import de_devices as de
+    from custom_components.yaac.blocks.texts import en_devices as en
 
     new = ("idm", "lambda_eu_l", "luxtronik", "kermi_xcenter", "ochsner_ote", "wolf_eebus")
     schema = cfg_schemas.SCHEMAS["sg_ready"]

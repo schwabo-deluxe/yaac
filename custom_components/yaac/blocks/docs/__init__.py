@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """Block documentation: the long texts of the blocks, structured like a manual page.
 
-The short texts stay in ``descriptions`` / ``descriptions_de``: the *summary* (1-3 sentences, shown
+The short texts live in ``blocks/texts`` (accessors ``descriptions`` / ``descriptions_de``): the *summary* (1-3 sentences, shown
 in the editor's dialog and tooltips) and one short text per port. Everything longer lives here, in
 the content modules ``en_<group>.py`` / ``de_<group>.py`` of this package (each defines ``DOCS``),
 and is rendered together with tables generated from the block class (``render``). Must not import

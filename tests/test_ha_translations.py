@@ -67,6 +67,8 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
     }
     used["number"] |= {"central_pos"}
     used["button"] = {"central_up", "central_down", "central_auto", "central_shade_now"}
+    used["select"] = set(re.findall(r'_attr_translation_key = "(\w+)"', _code()["select"]))
+    assert used["select"] == {"block_select"}
     for platform, keys in used.items():
         assert keys <= set(strings[platform]), platform
         assert set(icons[platform]) == set(strings[platform]), platform
@@ -83,6 +85,7 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         },
         "number": {"hand_value", "central_pos"},
         "button": {"central_up", "central_down", "central_auto", "central_shade_now"},
+        "select": {"block_select"},
     }
     assert "{name}" in strings["switch"]["hand"]["name"]
 

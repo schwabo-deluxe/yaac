@@ -253,7 +253,7 @@ NONE = "-"
 #: mapping, supported states, shared utility terminal and installer information. Hold times stay
 #: at the BWP defaults (10 min, single lock 2 h, 6 h a day); ``unverified`` lists the values not
 #: read in a manufacturer document. The wiring (which terminal SG1 / SG2 go to) is in the
-#: preset texts (descriptions_devices).
+#: preset texts (blocks/texts/en_devices.py).
 SG_BRANDS: dict[str, dict[str, Any]] = {
     # BWP standard: 1:0 lock, 0:1 boost, 1:1 force, own utility terminal
     "generic_bwp": {"sg_states": "1-2-3-4", "contacts": "bwp", "lock_is_evu": False},

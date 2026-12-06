@@ -24,6 +24,7 @@ from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
 from ..blocks.prices import Prices
 from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
+from ..blocks.select_expose import SELECT_PORT, SelectHost
 from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
@@ -1221,6 +1222,70 @@ class Manager:
         states = {**block.ha_states, func: on}
         state.runtime.trigger = "central"
         state.runtime.set_hidden(block_id, "_ha", {"states": states, "cmd": None})
+
+    # -- block selects as Home Assistant entities ------------------------------------------
+    def select_controls(self) -> list[dict[str, Any]]:
+        """The selects of all blocks that offer some (``SelectHost``, ``expose`` not off) for
+        Home Assistant: key, plan, block, ``port`` (the select's key in the block), type
+        ``SELECT``, name, ``options`` and ``icon``."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if (
+                    cls is None
+                    or not issubclass(cls, SelectHost)
+                    or spec.params.get("expose", True) is False
+                ):
+                    continue
+                for sel in cls.select_specs({**cls.params, **spec.params}):
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.select_{sel.key}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": sel.key,
+                            "type": "SELECT",
+                            "name": sel.name,
+                            "options": list(sel.options),
+                            "icon": sel.icon,
+                        }
+                    )
+        return out
+
+    def _select_block(self, plan_id: str, block_id: str) -> SelectHost | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        if rt is None or block_id in rt.off:
+            return None
+        block = rt.blocks.get(block_id)
+        return block if isinstance(block, SelectHost) else None
+
+    def select_state(self, plan_id: str, block_id: str, key: str) -> str | None:
+        """The option a block's select shows now (None: block not running, nothing chosen)."""
+        block = self._select_block(plan_id, block_id)
+        return None if block is None else block.select_current(key)
+
+    def select_option(self, plan_id: str, block_id: str, key: str, option: str) -> None:
+        """The user picked ``option`` in Home Assistant: call the block's ``select_apply``
+        (write-back) and recompute the block. Raises EngineError for a block that is not
+        running, an unknown select or an option the block does not offer."""
+        block = self._select_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"block {plan_id}/{block_id} is not running")
+        specs = {s.key: s for s in block.own_selects()}
+        if key not in specs:
+            raise EngineError(f"block {plan_id}/{block_id} has no select {key!r}")
+        if option not in specs[key].options:
+            raise EngineError(f"{option!r} is not an option of select {key!r}")
+        block.select_apply(key, option)
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        state.runtime.trigger = "select"
+        state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
 
     def central_press(
         self, plan_id: str, block_id: str, kind: str, value: float | None = None

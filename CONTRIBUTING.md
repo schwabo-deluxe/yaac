@@ -73,6 +73,6 @@ Use a test instance, not your production system.
 
 ## Conventions
 
-- English first: every user-visible text is written in English and gets a German translation – frontend `t()` + `frontend/src/i18n-de.ts`, block texts `blocks/descriptions.py` + `descriptions_de.py`, HA `strings.json` + `translations/*.json`. Tests check completeness.
+- English first: every user-visible text is written in English and gets a German translation – frontend `t()` + `frontend/src/i18n-de.ts`, block texts `blocks/texts/en_<family>.py` + `de_<family>.py` (generic port names in `descriptions.py` / `descriptions_de.py`), HA `strings.json` + `translations/*.json`. Tests check completeness.
 - Update README and CHANGELOG (`[Unreleased]`) in the same commit as the change.
 - Releases: the tag `vX.Y.Z` must match `version` in `manifest.json`; the release workflow builds `yaac.zip`.
