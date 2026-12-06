@@ -456,6 +456,99 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Kurven, gezählte Tage, offene Frage und Ruhezeiten überstehen einen Neustart (ein alter fester Versatz wird zur flachen Kurve). Eine Änderung, die auf ihre Haltezeit wartet, wird nicht gespeichert. Antworten sind steigende Flanken: ein Pegel, der beim Planstart schon wahr ist, ist keine Antwort.",
         "see": ["ASK", "HAND_OVERRIDE", "ROOM_RAISE", "INTERP"],
     },
+    "ETA": {
+        "description": "Schätzt, in wie vielen Minuten ein Handy an der Heimzone ankommt. Eingang ist die Entfernung des Handys (die Integration `proximity` von Home Assistant liefert sie je Person: `sensor.<name>_distance`, in der Einheit des Home-Assistant-Einheitensystems) und optional seine Fahrtrichtung. Der Block misst die Annäherungsgeschwindigkeit aus der sinkenden Entfernung und macht daraus **ETA_MIN**. **TOWARDS** sagt, dass sich jemand wirklich nähert: erst wahr nach `towards_updates` (2) Meldungen mit sinkender Entfernung, nie wenn der Richtungssensor etwas anderes sagt. Ein Handy meldet unregelmäßig (Hintergrunddienst, Akkuoptimierung), daher sind Daten älter als `stale_min` ungültig.",
+        "function": [
+            {
+                "title": "Schätzung",
+                "text": "- Mit gemessener Annäherungsgeschwindigkeit: ETA_MIN = Entfernung / Geschwindigkeit. Die Geschwindigkeit ist der Rückgang der Entfernung über die letzten `measure_min` Minuten (mindestens 60 s auseinander), geglättet, begrenzt auf `speed_min` .. `speed_max`. Sie ist eine Luftliniengeschwindigkeit, der Straßenfaktor steckt also schon darin.\n- Ohne Messung (die ersten Meldungen): ETA_MIN = Entfernung x `road_factor` / `speed_kmh` (40 km/h).\n- Eine Wende (die Entfernung steigt) verwirft die Messung und TOWARDS.\n- Entfernung unter `arrived_km`: ETA_MIN = 0, TOWARDS false.\n- Der Block weckt sich selbst, wenn die Daten veralten: VALID false, ETA_MIN ungültig, TOWARDS false.",
+            },
+            {
+                "title": "Verdrahtung",
+                "text": "- DIST: ein `IN_REAL` auf dem Entfernungssensor der Proximity-Integration. `unit` auf die Einheit dieses Sensors stellen (km, m oder mi).\n- APPROACH (optional): ein `IN_BOOL` auf dem Richtungssensor (`sensor.<name>_direction_of_travel`) mit `match` = `towards`. Ohne ihn wird die Richtung nur aus der sinkenden Entfernung bestimmt.\n- Ein Fahrzeitsensor (Waze, Google Travel Time) liefert die Minuten samt Verkehr direkt: an `PREHEAT.ETA_MIN` legen und `TOWARDS` aus der eigenen Logik, ETA ist dann nicht nötig.\n- ETA_MIN und TOWARDS gehen an [[PREHEAT]].",
+            },
+        ],
+        "example": [
+            {
+                "title": "Annäherung",
+                "text": "Das Handy meldet 30 km, zwei Minuten später 28 km und nach weiteren zwei Minuten 26 km: TOWARDS wird wahr, die Annäherungsgeschwindigkeit ist 60 km/h und ETA_MIN ist 26 Minuten.",
+            }
+        ],
+        "invalid": "DIST ungültig oder negativ: alle Ausgänge ungültig (TOWARDS false, VALID false). Der Zustand der Messung bleibt.",
+        "start": "Nichts wird gespeichert. Nach einem Neustart beginnt die erste Meldung eine neue Messung; TOWARDS braucht zwei weitere Meldungen.",
+        "see": ["PREHEAT", "THERMAL_ID"],
+    },
+    "PREHEAT": {
+        "description": "Optimum Start: der Raum ist auf Komfort-Solltemperatur, wenn jemand ankommt, nicht erst danach. PREHEAT ist ein Drop-in-Ersatz für den Ausgang Q eines Schedules: **Q** ist das Komfortprogramm, dessen steigende Flanke um die Zeit vorgezogen wird, die der Raum zum Aufheizen braucht. Der Rest der Kette (Absenkungsauswahl, Rampe, [[HAND_OVERRIDE]], Regler oder Thermostat) bleibt unverändert. Die Vorlaufzeit kommt aus dem Raummodell von [[THERMAL_ID]] (`MODEL`), ohne gültiges Modell aus `min_per_k_min` Minuten je K. Ein gelernter **FACTOR** korrigiert sie aus den Läufen der letzten Tage.",
+        "function": [
+            {
+                "title": "Prinzip",
+                "text": "1. Die nächste steigende Flanke von `PROGRAM` ist die geplante Ankunft (Komfort beginnt). Eine Telefon-ETA ist eine zweite Quelle (unten). Die frühere zählt.\n2. Die Vorlaufzeit wird mit dem Raummodell simuliert: Heizen mit `u_max` (oder mit dem Regler `kp`) von T_ROOM bis COMFORT_SP minus `tol_k`, mit der Außentemperatur (T_OUT_FC, sonst T_OUT) und der Sonne (SUN_FC). Wird das Ziel mit der Heizleistung nicht erreicht, ist der Vorlauf `max_lead_h` und WHY sagt es.\n3. Vorlauf = Modellzeit x FACTOR x (1 + `margin_pct` / 100) + `margin_min`, höchstens `max_lead_h`.\n4. PRE und Q werden wahr bei Ankunft minus Vorlauf. Der Lauf ist verriegelt: eine wechselnde Prognose lässt PRE nicht flattern. Er endet an der Programmflanke (Q bleibt durch das Programm wahr, kein Glitch), früher wenn T_ROOM `overshoot_k` über den Sollwert steigt, oder durch eine Pause.\n5. Kein Vorheizen, wenn der Raum weniger als `min_delta_k` unter dem Sollwert liegt.",
+            },
+            {
+                "title": "Ankunftsquellen",
+                "table": {
+                    "head": ["Quelle", "Bedingung", "Ankunft"],
+                    "rows": [
+                        [
+                            "Programm",
+                            "nächste steigende Flanke von PROGRAM; nicht bei HOLIDAY; mit `sched_when_home` false nur wenn HOME false ist",
+                            "Flanke des Programms",
+                        ],
+                        [
+                            "Telefon",
+                            "`eta_use`, HOME false, TOWARDS true, ETA_MIN gültig und höchstens `eta_max_h`",
+                            "jetzt + ETA_MIN + `eta_buffer_min`",
+                        ],
+                    ],
+                },
+                "text": "Ist die ETA kürzer als der Vorlauf, startet das Vorheizen sofort (beste Anstrengung) und WHY sagt `Knapp`. Ein ETA-Lauf endet `eta_hold_min` nach der Ankunft und startet erst wieder, nachdem TOWARDS false war. Bei Fußbodenheizung nützt die Telefonquelle kaum (der Vorlauf dauert Stunden), das Programm trägt.",
+            },
+            {
+                "title": "Verdrahtung",
+                "text": "1. Den Schedule ersetzen: PREHEAT.Q geht dorthin, wo das Q des Schedules hinging (Sollwertauswahl zwischen Komfort und Absenkung). Das Wochenprogramm kommt in `PROGRAM` (1 = Komfort, 0 = Absenkung).\n2. COMFORT_SP ist der Komfortsollwert inklusive gelerntem Offset von [[SETPOINT_LEARN]], aber ohne Entfernungsabsenkung.\n3. MODEL von THERMAL_ID.MODEL, T_OUT vom Außenfühler, T_ROOM vom externen Raumfühler.\n4. WINDOW aus der Fenstererkennung, HAND von [[HAND_OVERRIDE]], LOCK von THERMAL_ID.STEP_ACTIVE (kein Vorheizen während eines Sprungtests).\n5. Rampe umgehen: eine [[RAMP]] würde den Sollwert langsam anheben und den Regelfehler klein halten. PRE an den Eingang `RESET` der Rampe legen: solange PRE wahr ist, springt der Rampenausgang auf seinen Eingang (den vollen Komfortsollwert), danach läuft sie wieder normal.\n6. Telefon: [[ETA]] liefert ETA_MIN und TOWARDS; HOME aus der eigenen Anwesenheitslogik.",
+            },
+            {
+                "title": "Lernen",
+                "text": "Mit `learn` korrigiert jeder saubere Lauf den FACTOR: die Zeit, bis T_ROOM den Sollwert minus `tol_k` erreichte, geteilt durch die Modellzeit, mit dem Gewicht `learn_alpha` eingemischt (Grenzen `factor_min` .. `factor_max`). Ein Lauf, der das Ziel bis zur Ankunft nicht erreichte, erhöht den FACTOR sofort um 10 %. Sauber ist ein Lauf ohne Fenster, Handpause, Sperre durch den Sprungtest, geänderten Sollwert, Außentemperaturänderung über 5 K und knappen Start. Andere Läufe werden nicht gelernt. STATUS zeigt die Zahl der Läufe (`runs`) und den letzten (`last_run`); WHY meldet das letzte Ergebnis eine halbe Stunde lang.",
+            },
+            {
+                "title": "Pause",
+                "text": "WINDOW, HAND und LOCK pausieren: ein laufendes Vorheizen wird verworfen (kein Lernen), ein neues startet, wenn die Pause endet und der Start fällig ist. EN false: Q ist das reine Programm, PRE false.",
+            },
+            {
+                "title": "Heizkörper und Fußbodenheizung",
+                "table": {
+                    "head": ["Parameter", "Heizkörper (TRV)", "Fußbodenheizung"],
+                    "rows": [
+                        ["`max_lead_h`", "2", "6"],
+                        ["`margin_pct` / `margin_min`", "15 / 5", "20 / 15"],
+                        ["`u_max` / `kp`", "1 / 0", "0,9 / 30 (wie beim PID: OUT_MAX / KP)"],
+                        ["`min_per_k_min`", "20", "150"],
+                        ["`eta_use`", "true", "false"],
+                    ],
+                },
+                "text": "Die Standardwerte sind die eines Heizkörpers. Eine Fußbodenheizung ist träge (im Pilot etwa 3 h je K bei Volllast): Vorheizen lohnt nur für kleine Absenkungen von 1 bis 1,5 K, eine Telefon-ETA hilft dort nicht. Der PID bleibt im Regelkreis; `kp` und `u_max` bilden ihn im Modell ab, sein I-Anteil wird ignoriert (konservativ: früherer Start).",
+            },
+            {
+                "title": "STATUS und WHY",
+                "text": "STATUS ist ein Bündel: `state` (idle oder pre), `source` (prog oder eta), `arrival`, `model` (der Vorlauf kommt aus dem Modell), `lead_min`, `start_in_min`, `factor`, `runs`, `last_run`, `why`. WHY ist der Grund in Worten in der Sprache `lang`, zum Beispiel `Vorheizen ab 05:12 für 06:30 (Prognose 78 min, Modell)`, `Vorheizen: Ankunft in 18 min (Telefon)`, `Knapp: Ankunft in 20 min, Vorlauf 45 min`, `Ziel nicht erreichbar (Außentemperatur zu niedrig)`, `Pausiert: Fenster offen`, `Niemand erwartet, kein Vorheizen`.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Bad, 06:30",
+                "text": "Der Raum hat um 04:00 18,0 K, COMFORT_SP ist 21 K, das Modell ergibt 90 Minuten: mit 15 % und 5 Minuten Marge ist der Vorlauf 109 Minuten. Q steigt um 04:41 statt um 06:30, PRE ist bis 06:30 wahr. Um 06:30 übernimmt das Programm, Q bleibt lückenlos wahr.",
+            }
+        ],
+        "port_notes": {
+            "PROGRAM": "Format wie bei `SCHEDULE`: `Mo-Fr 06:30=1; Mo-Fr 22:00=0; Sa-So 08:00=1; Sa-So 23:00=0`. Jeder Wert außer 0 zählt als Komfort.",
+            "lang": "Nur der Text von WHY; die anderen Ausgänge sind sprachneutral.",
+        },
+        "invalid": "T_ROOM oder COMFORT_SP ungültig: kein neuer Start, ein laufender Lauf bleibt und endet an der Programmflanke. MODEL, T_OUT, T_OUT_FC, SUN_FC und ETA_MIN ungültig oder unverdrahtet: das Modell wird nicht benutzt (Notwert, OK false) oder die Quelle ist aus. HOME ungültig zählt als true, die Pauseneingänge als false.",
+        "start": "FACTOR, die Zahl der Läufe, der letzte Lauf und ein laufendes Vorheizen überstehen einen Neustart (ein Lauf geht bis zur Ankunft weiter). Q und PRE folgen sofort der Uhr, das Programm wird neu ausgewertet.",
+        "see": ["ETA", "THERMAL_ID", "SCHEDULE", "RAMP", "HAND_OVERRIDE", "SETPOINT_LEARN"],
+    },
     "THERMAL_ID": {
         "description": "Bestimmt die Zeitkonstanten eines beheizten Raums (Fußbodenheizung) selbst: die Raumzeitkonstante **TAU** (`tau`, in h) und die Estrich-/Bodenverzögerung **TAU_FLOOR** (`tau_floor`, in h, meist 1 bis 3,5 h). Der Baustein braucht keine Messkampagne: er zeichnet Raum, Außentemperatur, Sonne und Ventil auf und passt das Raummodell (das des Wärmepumpen-Planers: Raum erster Ordnung, Bodenverzögerung erster Ordnung, Verstärkungen für Wärme, Sonne und Versatz) an diesen Verlauf an. Ein optionaler Sprungversuch am Ventil misst die Bodenverzögerung direkt.",
         "function": [
@@ -504,6 +597,10 @@ DOCS: dict[str, dict[str, Any]] = {
                         "text": "Den Baustein zwischen den Regler und die Aktorkette setzen: der Ventilbefehl des Plans (zum Beispiel der Ausgang von PID oder PWM in %) geht an VALVE, und VALVE_OUT geht statt des Reglerausgangs selbst weiter an die Aktorkette. Sonst kann der Sprungversuch das Ventil nicht erzwingen. Ohne den Versuch kann der Baustein neben der Kette sitzen (VALVE wird nur gelesen).\n\nSTEP_ACTIVE ist wahr, solange das Ventil gezwungen wird. Dann den Integrator des Reglers halten (zum Beispiel PID TRACK) und diese Stunden nicht als Normalbetrieb zählen.",
                     },
                 ],
+            },
+            {
+                "title": "Modellausgang und Heizkörper (TRV)",
+                "text": "**MODEL** ist ein Bündel mit dem angepassten Modell: `tau`, `tau_floor`, `k_h` (auch K_H), `k_s`, `k_0` und `ok`. Es bleibt nach dem Fit erhalten, wird gespeichert und speist [[PREHEAT]]; `ok` ist wahr nach einem akzeptierten Fit mit allen Verstärkungen (ein Zustand einer älteren Version hat bis zum nächsten Fit kein `k_0`). Bei einem Heizkörper mit Thermostat (TRV) steht der Ventilbefehl nicht unter eigener Kontrolle, deshalb:\n\n- `preset` = `radiator` nimmt Heizkörperwerte für `step_h` (0,5), `step_max_rise_k` (1,5), `step_wait_h` (2), `step_min_wait_h` (0,5) und `tau_floor_default` (0,3 h), wo der Parameter auf seinem FBH-Standard steht, stellt keine automatische Sprungtestanforderung und nimmt 0,25 h in das Raster der Bodenträgheit auf.\n- `actuator` = `setpoint`: der Sprungtest erzwingt den Sollwert statt des Ventils. SP_STEP ist `step_sp_hi` (30 °C) beim Heizen und `step_sp_lo` (5 °C) beim Abkühlen, sonst ungültig; verdrahten (bei STEP_ACTIVE) anstelle des normalen Sollwerts. VALVE_OUT bleibt VALVE: der Tastgrad des Thermostats wird nur gemessen.\n- VALVE braucht eine Zahl in %. Ein TRV, der nur heat / idle meldet (z. B. `running_state` eines Sonoff TRVZB), geht über `B2R` und eine `SCALE` (0..1 auf 0..100 %). Das 15-Minuten-Mittel über ein Viertel ist dann genau der Tastgrad. Ein Sprungtest ist beim TRV optional: seine Zweipunktregelung regt den Raum schon an.",
             },
             {
                 "title": "STATUS",

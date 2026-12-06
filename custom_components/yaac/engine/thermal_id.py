@@ -35,6 +35,8 @@ FLOOR_GRID = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0)
 FLOOR_GRID_FINE = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
 #: warm-up of the floor filter before each window of a room fit (hours)
 ROOM_WARM_H = 12.0
+#: floor lags added to the grids for radiators (their lag is minutes; 15 min data hardly resolve it)
+RADIATOR_FLOORS = (0.25,)
 # acceptance for use in the optimiser
 ACCEPT_RMSE24_K = 0.5
 ACCEPT_VS_PERSISTENCE = 0.7
@@ -874,6 +876,7 @@ def fit_room(
     fixed: Mapping[str, float] | None = None,
     seed_floor: float | None = None,
     seed_tau: float | None = None,
+    extra_floors: Sequence[float] = (),
 ) -> FitResult:
     """Fit one room with floor heating from 15 min data: the floor lag is always modelled (the
     fine grid without 0, polished by golden section), ``seed_*`` (e.g. from a step test) joins the
@@ -881,7 +884,7 @@ def fit_room(
     open valve."""
     if data.warm_h <= 0:
         data = replace(data, warm_h=ROOM_WARM_H)
-    floors = {f for f in FLOOR_GRID_FINE if f > 0}
+    floors = {f for f in (*FLOOR_GRID_FINE, *extra_floors) if f > 0}
     if seed_floor is not None and seed_floor > 0:
         floors.add(round(seed_floor, 3))
     taus = set(TAU_GRID)

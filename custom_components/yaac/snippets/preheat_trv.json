@@ -1,0 +1,532 @@
+{
+  "name": "Preheat radiator (TRV)",
+  "desc": "Optimum start for a radiator room: the comfort program starts early enough that the room is warm on time (learned room model, phone ETA as second source)",
+  "i18n": {
+    "de": {
+      "name": "Vorheizen Heizkörper (TRV)",
+      "desc": "Optimum Start für einen Heizkörperraum: das Komfortprogramm startet so früh, dass der Raum pünktlich warm ist (gelerntes Raummodell, Handy-ETA als zweite Quelle)",
+      "comments": {
+        "note": "Funktion: PREHEAT ersetzt den Schedule eines Heizkörperraums (TRV). Sein Q ist das Komfortprogramm (Parameter PROGRAM, 1 = Komfort), vorgezogen um die Zeit, die der Raum zum Aufheizen braucht; der Vorlauf kommt aus dem Raummodell, das THERMAL_ID aus Raumtemperatur, Außentemperatur und Tastgrad des Thermostats lernt (running_state heat = 100 %, idle = 0 %, 15-Minuten-Mittel), bis dahin aus min_per_k_min (20 min je K). Die Telefonquelle (ETA aus der Entfernung eines Handys) startet das Vorheizen, wenn niemand zu Hause ist und jemand unterwegs heimkommt. Solange PRE wahr ist, wird die Rampe umgangen (RESET), der volle Komfortsollwert erreicht also das Thermostat. THERMAL_ID erzwingt beim optionalen Sprungtest den Sollwert (SP_STEP, 30 / 5 °C) und sperrt PREHEAT dabei. Externen Raumfühler benutzen und das TRV auf Zweipunktregelung stellen (Sonoff TRVZB: smart_temperature_control aus, valve_opening_degree 100). Verdrahten: Raumtemperatur (externer Fühler), Außentemperatur, Zustand des Thermostats (running_state, match heat), Entfernungs- und Richtungssensor der Proximity-Integration, Jemand-zu-Hause, Fenster offen, Komfort- und Absenksollwert und den Sollwertausgang des Thermostats. Optional: PREHEAT.HAND von einem HAND_OVERRIDE, T_OUT_FC und SUN_FC von einer FORECAST. Das Wochenprogramm kommt in PREHEAT.PROGRAM.",
+        "troom": "Raumtemperatur (externer Raumfühler, nicht der TRV-Fühler)",
+        "tout": "Außentemperatur",
+        "run": "Zustand des Thermostats (heat = an, match heat), z. B. running_state des TRVZB",
+        "dist": "Entfernung des Handys zur Heimzone (Proximity-Sensor, Einheit in ETA einstellen)",
+        "app": "Fahrtrichtung ist towards (Richtungssensor der Proximity, match towards)",
+        "home": "Jemand ist zu Hause (Anwesenheitslogik)",
+        "win": "Fenster offen (Fenstererkennung)",
+        "comf": "Komfortsollwert inklusive gelerntem Offset, ohne Entfernungsabsenkung",
+        "setb": "Absenksollwert",
+        "b2r": "Tastgrad des Thermostats: heat = 1, idle = 0",
+        "sc": "0..1 auf 0..100 % (THERMAL_ID nimmt das Ventil in %)",
+        "tid": "Raummodell des Heizkörperraums: lernt tau und k_h aus dem Tastgrad, erzwingt beim optionalen Sprungtest den Sollwert (STEP an einen Taster, step_auto ist aus)",
+        "eta": "Ankunftsschätzung des Handys in Minuten",
+        "pre": "Optimum Start: Q ist das Komfortprogramm, vorgezogen um die Vorlaufzeit (PROGRAM einstellen), PRE beim Vorheizen",
+        "qb": "Komfort gewünscht als 0 / 1 für die Auswahl",
+        "sel": "Absenk- (0) oder Komfortsollwert (1)",
+        "ramp": "Sollwertrampe 0,1 K/min; RESET durch PRE umgeht sie beim Vorheizen",
+        "sb": "Sprungtest läuft als 0 / 1",
+        "sel2": "Normaler Sollwert (0) oder Sollwert des Sprungtests SP_STEP (1)",
+        "out": "Sollwert des Thermostats (climate.*)"
+      },
+      "expose": {
+        "pre": "Vorheizen läuft"
+      },
+      "params": {
+        "pre": {
+          "lang": "de"
+        }
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "note",
+      "type": "NOTE",
+      "x": 0,
+      "y": -330,
+      "params": {
+        "width": 900
+      },
+      "comment": "How it works: PREHEAT replaces the schedule of a radiator room (TRV). Its Q is the comfort program (param PROGRAM, 1 = comfort) brought forward by the time the room needs to heat up; the lead comes from the room model that THERMAL_ID learns from the room temperature, the outdoor temperature and the duty of the thermostat (running state heat = 100 %, idle = 0 %, 15 minute mean), until then from min_per_k_min (20 min per K). The phone source (ETA from the distance of a phone) starts the preheating when nobody is home and somebody is on the way. While PRE is true the ramp is bypassed (RESET), so the full comfort setpoint reaches the thermostat. THERMAL_ID forces the setpoint (SP_STEP, 30 / 5 °C) during its optional step test and locks PREHEAT meanwhile. Use an external room sensor and set the TRV to two-point control (Sonoff TRVZB: smart_temperature_control off, valve_opening_degree 100). Wire: room temperature (external sensor), outdoor temperature, the thermostat state (running_state, match heat), the distance and direction sensor of the proximity integration, someone-home, window open, the comfort and setback setpoints and the thermostat setpoint output. Optional: PREHEAT.HAND from a HAND_OVERRIDE, T_OUT_FC and SUN_FC from a FORECAST. Put the weekly program into PREHEAT.PROGRAM."
+    },
+    {
+      "id": "troom",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 10,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Room temperature (external room sensor, not the TRV sensor)"
+    },
+    {
+      "id": "tout",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 130,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Outdoor temperature"
+    },
+    {
+      "id": "run",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 250,
+      "params": {
+        "entity_id": "",
+        "match": "heat"
+      },
+      "comment": "Thermostat running state (heat = on, match heat), e.g. TRVZB running_state"
+    },
+    {
+      "id": "dist",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 370,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Distance of the phone to the home zone (proximity sensor, set the unit in ETA)"
+    },
+    {
+      "id": "app",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 490,
+      "params": {
+        "entity_id": "",
+        "match": "towards"
+      },
+      "comment": "Direction of travel is towards (proximity direction sensor, match towards)"
+    },
+    {
+      "id": "home",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 610,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Somebody is at home (presence logic)"
+    },
+    {
+      "id": "win",
+      "type": "IN_BOOL",
+      "x": 0,
+      "y": 730,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Window open (window detection)"
+    },
+    {
+      "id": "comf",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 850,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Comfort setpoint including the learned offset, without a distance setback"
+    },
+    {
+      "id": "setb",
+      "type": "IN_REAL",
+      "x": 0,
+      "y": 970,
+      "params": {
+        "entity_id": ""
+      },
+      "comment": "Setback setpoint"
+    },
+    {
+      "id": "b2r",
+      "type": "B2R",
+      "x": 240,
+      "y": 250,
+      "params": {},
+      "comment": "Duty of the thermostat: heat = 1, idle = 0"
+    },
+    {
+      "id": "sc",
+      "type": "SCALE",
+      "x": 460,
+      "y": 250,
+      "params": {
+        "IN_MAX": 1.0
+      },
+      "comment": "0..1 to 0..100 % (THERMAL_ID takes the valve in %)"
+    },
+    {
+      "id": "tid",
+      "type": "THERMAL_ID",
+      "x": 700,
+      "y": 130,
+      "params": {
+        "actuator": "setpoint",
+        "preset": "radiator"
+      },
+      "comment": "Room model of the radiator room: learns tau and k_h from the duty, forces the setpoint in the optional step test (STEP wired to a button, step_auto is off)"
+    },
+    {
+      "id": "eta",
+      "type": "ETA",
+      "x": 240,
+      "y": 430,
+      "params": {
+        "unit": "km"
+      },
+      "comment": "Arrival estimate of the phone in minutes"
+    },
+    {
+      "id": "pre",
+      "type": "PREHEAT",
+      "x": 700,
+      "y": 430,
+      "params": {
+        "PROGRAM": "Mo-Fr 06:30=1; Mo-Fr 22:00=0; Sa-So 08:00=1; Sa-So 23:00=0",
+        "lang": "en"
+      },
+      "comment": "Optimum start: Q is the comfort program brought forward by the lead time (set PROGRAM), PRE while preheating",
+      "expose": {
+        "PRE": {
+          "name": "Preheating",
+          "unit": ""
+        }
+      }
+    },
+    {
+      "id": "qb",
+      "type": "B2R",
+      "x": 940,
+      "y": 430,
+      "params": {},
+      "comment": "Comfort wanted as 0 / 1 for the selection"
+    },
+    {
+      "id": "sel",
+      "type": "SEL",
+      "x": 1160,
+      "y": 430,
+      "params": {
+        "n_inputs": 3
+      },
+      "comment": "Setback (0) or comfort setpoint (1)"
+    },
+    {
+      "id": "ramp",
+      "type": "RAMP",
+      "x": 1380,
+      "y": 430,
+      "params": {
+        "UP": 0.1,
+        "T_UP": 60.0
+      },
+      "comment": "Setpoint ramp 0.1 K/min; RESET by PRE bypasses it while preheating"
+    },
+    {
+      "id": "sb",
+      "type": "B2R",
+      "x": 940,
+      "y": 130,
+      "params": {},
+      "comment": "Step test running as 0 / 1"
+    },
+    {
+      "id": "sel2",
+      "type": "SEL",
+      "x": 1600,
+      "y": 300,
+      "params": {
+        "n_inputs": 3
+      },
+      "comment": "Normal setpoint (0) or the step test setpoint SP_STEP (1)"
+    },
+    {
+      "id": "out",
+      "type": "OUT_REAL",
+      "x": 1820,
+      "y": 300,
+      "params": {
+        "entity_id": "",
+        "deadband": 0.2,
+        "min_interval_s": 300
+      },
+      "comment": "Thermostat setpoint (climate.*)"
+    }
+  ],
+  "wires": [
+    {
+      "from": [
+        "run",
+        "OUT"
+      ],
+      "to": [
+        "b2r",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "b2r",
+        "OUT"
+      ],
+      "to": [
+        "sc",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sc",
+        "OUT"
+      ],
+      "to": [
+        "tid",
+        "VALVE"
+      ]
+    },
+    {
+      "from": [
+        "troom",
+        "OUT"
+      ],
+      "to": [
+        "tid",
+        "T_ROOM"
+      ]
+    },
+    {
+      "from": [
+        "tout",
+        "OUT"
+      ],
+      "to": [
+        "tid",
+        "T_OUT"
+      ]
+    },
+    {
+      "from": [
+        "dist",
+        "OUT"
+      ],
+      "to": [
+        "eta",
+        "DIST"
+      ]
+    },
+    {
+      "from": [
+        "app",
+        "OUT"
+      ],
+      "to": [
+        "eta",
+        "APPROACH"
+      ]
+    },
+    {
+      "from": [
+        "troom",
+        "OUT"
+      ],
+      "to": [
+        "pre",
+        "T_ROOM"
+      ]
+    },
+    {
+      "from": [
+        "comf",
+        "OUT"
+      ],
+      "to": [
+        "pre",
+        "COMFORT_SP"
+      ]
+    },
+    {
+      "from": [
+        "tid",
+        "MODEL"
+      ],
+      "to": [
+        "pre",
+        "MODEL"
+      ]
+    },
+    {
+      "from": [
+        "tout",
+        "OUT"
+      ],
+      "to": [
+        "pre",
+        "T_OUT"
+      ]
+    },
+    {
+      "from": [
+        "eta",
+        "ETA_MIN"
+      ],
+      "to": [
+        "pre",
+        "ETA_MIN"
+      ]
+    },
+    {
+      "from": [
+        "eta",
+        "TOWARDS"
+      ],
+      "to": [
+        "pre",
+        "TOWARDS"
+      ]
+    },
+    {
+      "from": [
+        "home",
+        "OUT"
+      ],
+      "to": [
+        "pre",
+        "HOME"
+      ]
+    },
+    {
+      "from": [
+        "win",
+        "OUT"
+      ],
+      "to": [
+        "pre",
+        "WINDOW"
+      ]
+    },
+    {
+      "from": [
+        "tid",
+        "STEP_ACTIVE"
+      ],
+      "to": [
+        "pre",
+        "LOCK"
+      ]
+    },
+    {
+      "from": [
+        "pre",
+        "Q"
+      ],
+      "to": [
+        "qb",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "qb",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "setb",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "comf",
+        "OUT"
+      ],
+      "to": [
+        "sel",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sel",
+        "OUT"
+      ],
+      "to": [
+        "ramp",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "pre",
+        "PRE"
+      ],
+      "to": [
+        "ramp",
+        "RESET"
+      ]
+    },
+    {
+      "from": [
+        "tid",
+        "STEP_ACTIVE"
+      ],
+      "to": [
+        "sb",
+        "IN"
+      ]
+    },
+    {
+      "from": [
+        "sb",
+        "OUT"
+      ],
+      "to": [
+        "sel2",
+        "K"
+      ]
+    },
+    {
+      "from": [
+        "ramp",
+        "OUT"
+      ],
+      "to": [
+        "sel2",
+        "IN0"
+      ]
+    },
+    {
+      "from": [
+        "tid",
+        "SP_STEP"
+      ],
+      "to": [
+        "sel2",
+        "IN1"
+      ]
+    },
+    {
+      "from": [
+        "sel2",
+        "OUT"
+      ],
+      "to": [
+        "out",
+        "IN"
+      ]
+    }
+  ]
+}

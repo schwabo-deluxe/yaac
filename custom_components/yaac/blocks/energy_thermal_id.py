@@ -16,6 +16,13 @@ acceptance). Only an accepted fit changes TAU / TAU_FLOOR.
 Step test: a rising edge at STEP waits for a quiet start in a night window, forces the valve to
 ``step_valve`` for ``step_h`` hours, then to 0 until the room peak has passed, and gives the
 response to ``engine.thermal_id.fit_step`` whose floor lag seeds the next refit.
+
+Radiators / TRVs: ``actuator = setpoint`` makes the step test force a setpoint (``SP_STEP``, high
+while heating, low while cooling) instead of the valve (the TRV's own two-point control then
+produces the duty that is measured at ``VALVE``), and ``preset = radiator`` swaps the defaults of
+the test and of the floor lag for those of a radiator (see ``RADIATOR``).
+
+The fitted model (``MODEL``, ``K_H``) is kept after the fit and retained: it feeds ``PREHEAT``.
 """
 
 from __future__ import annotations
@@ -45,6 +52,19 @@ RETRY_DAYS = 1.0
 #: a fit job that failed (no result / exception) is not started again before this many seconds
 FAIL_RETRY_S = 6 * 3600.0
 MODES = ("idle", "wait", "heat", "cool")
+ACTUATORS = ("valve", "setpoint")
+PRESETS = ("floor", "radiator")
+#: ``preset = radiator``: used instead of the floor heating default of these params as long as
+#: the plan leaves them at that default (a radiator warms a room with about 1 K per hour and its
+#: lag is minutes, not hours)
+RADIATOR: dict[str, Any] = {
+    "tau_floor_default": 0.3,
+    "step_h": 0.5,
+    "step_max_rise_k": 1.5,
+    "step_wait_h": 2.0,
+    "step_min_wait_h": 0.5,
+    "step_auto": False,
+}
 
 
 def _num(v: Any) -> float | None:
@@ -87,8 +107,11 @@ class ThermalId(Block):
         "VALVE_OUT": R,
         "STEP_ACTIVE": B,
         "STATUS": D,
+        "MODEL": D,
+        "K_H": R,
+        "SP_STEP": R,
     }
-    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS",)}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS", "MODEL")}
     params: ClassVar[dict[str, Any]] = {
         "refit_days": 7.0,
         "min_days": 7.0,
@@ -109,6 +132,10 @@ class ThermalId(Block):
         "quiet_k": 0.3,
         "out_jump_k": 2.0,
         "peak_drop_k": 0.1,
+        "actuator": "valve",
+        "step_sp_hi": 30.0,
+        "step_sp_lo": 5.0,
+        "preset": "floor",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **{p: {"unit": "°C"} for p in ("T_ROOM", "T_OUT")},
@@ -118,6 +145,12 @@ class ThermalId(Block):
         "TAU": {"unit": "h"},
         "TAU_FLOOR": {"unit": "h"},
         "RMSE": {"unit": "K"},
+        "K_H": {"unit": "K"},
+        "SP_STEP": {"unit": "°C"},
+        "actuator": {"options": list(ACTUATORS)},
+        "preset": {"options": list(PRESETS)},
+        "step_sp_hi": {"unit": "°C", "min": 10, "max": 40},
+        "step_sp_lo": {"unit": "°C", "min": 4, "max": 25},
         "refit_days": {"unit": "d", "min": 1, "max": 90},
         "min_days": {"unit": "d", "min": 3, "max": 90},
         "buffer_days": {"unit": "d", "min": 7, "max": 60},
@@ -152,6 +185,10 @@ class ThermalId(Block):
         self.tau_floor: float | None = None
         self.rmse = 0.0
         self.ok = False
+        #: gains of the last accepted fit (None: no accepted fit yet / state of an older version)
+        self.k_h: float | None = None
+        self.k_s: float | None = None
+        self.k_0: float | None = None
         self.last_fit: float | None = None
         #: no new fit job before this time (a job failed); retained
         self.retry_at: float | None = None
@@ -206,11 +243,32 @@ class ThermalId(Block):
             cal.parse_time(str(p.get("step_start")))
         except ValueError as err:
             errors.append(f"step_start: {err}")
+        for key, options in (("actuator", ACTUATORS), ("preset", PRESETS)):
+            if p.get(key) not in options:
+                errors.append(f"{key}: one of {', '.join(options)}")
+        hi, lo = _num(p.get("step_sp_hi")), _num(p.get("step_sp_lo"))
+        if hi is not None and lo is not None and hi <= lo:
+            errors.append("step_sp_hi must be above step_sp_lo")
         return errors
 
     def _f(self, key: str) -> float:
+        default = float(type(self).params[key])
         v = _num(self.p.get(key))
-        return v if v is not None else float(type(self).params[key])
+        if v is None:
+            v = default
+        if v == default and self.p.get("preset") == "radiator" and key in RADIATOR:
+            return float(RADIATOR[key])
+        return v
+
+    def _auto_on(self) -> bool:
+        v = self.p.get("step_auto")
+        if v is True and self.p.get("preset") == "radiator":
+            return False  # the radiator preset does not request a step test by itself
+        return v is not False
+
+    @property
+    def _setpoint_mode(self) -> bool:
+        return self.p.get("actuator") == "setpoint"
 
     @property
     def _max_n(self) -> int:
@@ -349,7 +407,7 @@ class ThermalId(Block):
             if was_en and self.auto_done:
                 self.auto_done = False
                 self._dirty = True
-        elif not self.auto_done and self.p.get("step_auto") is not False:
+        elif not self.auto_done and self._auto_on():
             self.auto_done = True
             self._dirty = True
             if self._auto_legacy:
@@ -468,6 +526,8 @@ class ThermalId(Block):
         tau_hint = self.tau_now()
         seed_floor, seed_tau = self.seed_floor, self.seed_tau
         t0 = self.t0 or now
+        extra_floors = ti.RADIATOR_FLOORS if self.p.get("preset") == "radiator" else ()
+        floors_fine = (*ti.FLOOR_GRID_FINE, *extra_floors)
 
         def job() -> dict[str, Any] | None:
             try:
@@ -481,7 +541,9 @@ class ThermalId(Block):
             if step is not None:
                 t, o, s, u = step["cols"]
                 sd = ti.IdData(t, o, s, u, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
-                sr = ti.fit_step(sd, tau_hint, {"k_s": 0.0}, start=step["start"])
+                sr = ti.fit_step(
+                    sd, tau_hint, {"k_s": 0.0}, floors=floors_fine, start=step["start"]
+                )
                 out["step"] = sr.to_dict() if sr is not None else None
                 if sr is not None:
                     sf = sr.tau_floor_h
@@ -489,7 +551,7 @@ class ThermalId(Block):
             out["seed"] = [sf, st]
             t, o, s, u = cols
             data = ti.IdData(t, o, s, u, t0=t0, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
-            res = ti.fit_room(data, fixed, sf, st)
+            res = ti.fit_room(data, fixed, sf, st, extra_floors)
             b = res.building
             v = res.validation
             out.update(
@@ -497,6 +559,8 @@ class ThermalId(Block):
                 tau=b.tau_h if b else None,
                 tau_floor=b.tau_floor_h if b else None,
                 k_h=b.k_h if b else None,
+                k_s=b.k_s if b else None,
+                k_0=b.k_0 if b else None,
                 rmse=res.fit.get("rmse"),
                 rmse24=v.get("rmse24"),
                 persistence24=v.get("persistence24"),
@@ -532,6 +596,7 @@ class ThermalId(Block):
         self.ok = bool(out["accepted"])
         if self.ok:
             self.tau, self.tau_floor = float(out["tau"]), float(out["tau_floor"])
+            self.k_h, self.k_s, self.k_0 = (_num(out.get(k)) for k in ("k_h", "k_s", "k_0"))
             r = out.get("rmse24")
             self.rmse = float(r if r is not None else out.get("rmse") or 0.0)
 
@@ -574,7 +639,15 @@ class ThermalId(Block):
         edge = self._step_prev is False and step_in
         self._step_prev = step_in
         forced = self._step(now, en, t_room, crossed, edge)
-        applied = forced if forced is not None else valve
+        sp_step: float | None = None
+        if self._setpoint_mode:
+            # the step is forced on the setpoint; the valve (the duty of the TRV) is only measured
+            applied = valve
+            if forced is not None:
+                hi, lo = self._f("step_sp_hi"), self._f("step_sp_lo")
+                sp_step = hi if self.step_mode == "heat" else lo
+        else:
+            applied = forced if forced is not None else valve
 
         self._held = (
             t_room if en else None,
@@ -596,6 +669,21 @@ class ThermalId(Block):
             "VALVE_OUT": applied,
             "STEP_ACTIVE": active,
             "STATUS": self._status(now),
+            "MODEL": self.model(),
+            "K_H": self.k_h,
+            "SP_STEP": sp_step,
+        }
+
+    def model(self) -> dict[str, Any]:
+        """The fitted room model for ``PREHEAT``: ``ok`` only with an accepted fit and all gains."""
+        have = self.k_h is not None and self.k_0 is not None
+        return {
+            "tau": _round(self.tau_now(), 3),
+            "tau_floor": _round(self.tau_floor_now(), 3),
+            "k_h": _round(self.k_h, 4),
+            "k_s": _round(self.k_s, 5),
+            "k_0": _round(self.k_0, 3),
+            "ok": bool(self.ok and have),
         }
 
     def _status(self, now: float) -> dict[str, Any]:
@@ -633,6 +721,9 @@ class ThermalId(Block):
                 "tau_floor": self.tau_floor,
                 "rmse": self.rmse,
                 "ok": self.ok,
+                "k_h": self.k_h,
+                "k_s": self.k_s,
+                "k_0": self.k_0,
                 "last_fit": self.last_fit,
                 "retry_at": self.retry_at,
                 "fit_info": dict(self.fit_info),
@@ -659,6 +750,11 @@ class ThermalId(Block):
             setattr(self, key, _num(state.get(key)))
         self.rmse = _num(state.get("rmse")) or 0.0
         self.ok = state.get("ok") is True
+        for key in ("k_h", "k_s", "k_0"):
+            setattr(self, key, _num(state.get(key)))
+        fi = state.get("fit_info")
+        if self.k_h is None and isinstance(fi, dict):  # state of an older version
+            self.k_h = _num(fi.get("k_h"))
         for key, attr in (("fit_info", "fit_info"), ("step_info", "step_info")):
             v = state.get(key)
             if isinstance(v, dict):
