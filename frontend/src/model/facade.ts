@@ -14,7 +14,7 @@ export const FACADE = "FACADE";
 /** Balcony keys of the block (metres), as the blind template reads them. */
 export const GEOMETRY = ["ovh_depth", "ovh_height", "wall_l_depth", "wall_l_height", "wall_r_x", "wall_r_depth", "wall_r_height"] as const;
 export type GeoKey = (typeof GEOMETRY)[number];
-export type Geometry = Partial<Record<GeoKey, number>> & { facade_az?: number | null };
+export type Geometry = Partial<Record<GeoKey, number>> & { facade_az?: number | null; tilt_deg?: number | null };
 
 export const WINDOW_KEYS = ["win_x", "win_w", "win_bottom", "win_top"] as const;
 export type WindowKey = (typeof WINDOW_KEYS)[number];
@@ -68,6 +68,32 @@ export function facadeAz(geo: Geometry, fallback = DEFAULT_AZ): number {
   return typeof a === "number" && Number.isFinite(a) ? a : fallback;
 }
 
+/** Inclination of the glass (degrees from the horizontal): the block's, else 90 = a vertical wall. */
+export function tiltDeg(geo: Geometry): number {
+  const t = geo.tilt_deg;
+  return typeof t === "number" && Number.isFinite(t) ? t : 90;
+}
+
+/** True for a sloped window (a roof window): the sun is judged by the angle to the glass, not by the wall model. */
+export const isSloped = (geo: Geometry): boolean => Math.abs(tiltDeg(geo) - 90) > 1e-9;
+
+/** Cosine of the angle between the sun and the glass normal (> 0 = in front of the glass); mirrors ``blocks/facade.py: incidence``. */
+export function incidence(elev: number, az: number, facadeAzimuth: number, tilt: number): number {
+  const t = rad(tilt);
+  const g = rad(az - facadeAzimuth);
+  const e = rad(elev);
+  return Math.sin(t) * Math.cos(e) * Math.cos(g) + Math.cos(t) * Math.sin(e);
+}
+
+const COS_EDGE = Math.cos(rad(89.5));
+
+/** The sun is on the glass: above the horizon and in front of it (a wall: within 89.5 degrees of the facade normal). */
+export function sunOnGlass(geo: Geometry, elev: number, az: number, fallbackAz = DEFAULT_AZ): boolean {
+  if (elev <= 0) return false;
+  const faz = facadeAz(geo, fallbackAz);
+  return isSloped(geo) ? incidence(elev, az, faz, tiltDeg(geo)) > COS_EDGE : Math.abs(relAzimuth(az, faz)) < 89.5;
+}
+
 /** One strip of the glass: lit between ``bot`` and ``top`` (nothing when ``top <= bot``). */
 export interface Strip {
   x0: number;
@@ -95,6 +121,11 @@ export function sunlitStrips(geo: Geometry, win: FacadeWindow, elev: number, az:
       return { x0: win_x + (i / STRIPS) * win_w, x1: win_x + ((i + 1) / STRIPS) * win_w, bot: bot(x), top };
     });
   const g = relAzimuth(az, facadeAz(geo, fallbackAz));
+  // a sloped window (roof window): only the angle to the glass counts, no balcony geometry
+  if (isSloped(geo)) {
+    const on = sunOnGlass(geo, elev, az, fallbackAz);
+    return on && win_top > win_bottom ? { lit: 1, strips: strips(() => win_bottom, win_top) } : { lit: on ? 1 : 0, strips: strips(() => win_bottom, win_bottom) };
+  }
   if (elev <= 0 || Math.abs(g) >= 89.5) return { lit: 0, strips: strips(() => win_bottom, win_bottom) };
   // like the template: an empty geometry or no glass height = all lit while the sun is on the facade
   if (!Object.keys(geo).length || win_top <= win_bottom) return { lit: 1, strips: win_top > win_bottom ? strips(() => win_bottom, win_top) : [] };
@@ -153,6 +184,7 @@ export function geometryFromRaw(raw: Record<string, string | boolean>): Geometry
   for (const k of GEOMETRY) geo[k] = parseNumber(String(raw[k] ?? "")) ?? 0;
   const az = parseNumber(String(raw.facade_az ?? ""));
   geo.facade_az = az;
+  geo.tilt_deg = parseNumber(String(raw.tilt_deg ?? ""));
   return geo;
 }
 

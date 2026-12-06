@@ -10,6 +10,8 @@ import { css, html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import {
   addBlind,
+  appliedWindowType,
+  applyWindowType,
   addProfile,
   addSetting,
   changeSetting,
@@ -41,6 +43,7 @@ import {
   TEXT_KEYS,
   textsValue,
   windowNumber,
+  windowTypes,
   type BlindRow,
   type TextRow,
 } from "../model/blinds";
@@ -62,12 +65,14 @@ export class YaacBlindsEditor extends LitElement {
 
   static styles = css`
     :host { display: block; }
-    .grid { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em 3.6em minmax(8em, 1.4fr) auto; gap: 4px; align-items: center; }
+    .grid { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em 3.6em minmax(7em, 1fr) minmax(8em, 1.4fr) auto; gap: 4px; align-items: center; }
     .head { font-size: 11px; color: var(--yaac-muted); font-weight: 600; }
     .n { font-size: 11px; color: var(--yaac-muted); text-align: right; }
     input[type="text"] { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface); color: var(--yaac-text); font: 13px var(--yaac-font, system-ui, sans-serif); }
     input.bad { border-color: var(--yaac-error); }
+    select { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; border-radius: 6px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface); color: var(--yaac-text); font: 12px var(--yaac-font, system-ui, sans-serif); }
     input[type="checkbox"] { accent-color: var(--yaac-accent); margin: 0 auto; }
     button { height: 28px; min-width: 28px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
     button:disabled { opacity: 0.45; cursor: default; }
@@ -120,7 +125,7 @@ export class YaacBlindsEditor extends LitElement {
     const problems = blindProblems(rows);
     const text = (e: Event) => (e.target as HTMLInputElement).value;
     return html`<div class="grid">
-        <span></span><span class="head">${t("Name")}</span><span class="head">${t("Window")}</span><span class="head">${t("Door")}</span><span class="head">${t("Own settings (JSON)")}</span><span></span>
+        <span></span><span class="head">${t("Name")}</span><span class="head">${t("Window")}</span><span class="head">${t("Door")}</span><span class="head" title=${t("Fills the own settings with the values of a window type")}>${t("Window type")}</span><span class="head">${t("Own settings (JSON)")}</span><span></span>
         ${rows.map((r, i) => {
           const draft = this.drafts[i];
           const w = Number.isInteger(r.window) && r.window >= 0;
@@ -135,6 +140,14 @@ export class YaacBlindsEditor extends LitElement {
               }} />
             <input type="checkbox" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
               @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { door: (e.target as HTMLInputElement).checked }))} />
+            <select aria-label=${t("Window type")} title=${t("Fills the own settings with the values of a window type")}
+              @change=${(e: Event) => {
+                const name = (e.target as HTMLSelectElement).value;
+                if (name) this.putBlinds(setBlind(rows, i, { override: applyWindowType(r, this.schema, name).override }));
+              }}>
+              <option value="" ?selected=${appliedWindowType(r, this.schema) === ""}>${t("Choose…")}</option>
+              ${windowTypes(this.schema).map(({ name, title }) => html`<option value=${name} ?selected=${appliedWindowType(r, this.schema) === name}>${title}</option>`)}
+            </select>
             <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" class=${draft !== undefined ? "bad" : ""} placeholder='{"pos_shade": 20}'
               .value=${draft ?? (r.override ? JSON.stringify(r.override) : "")} aria-label=${t("Own settings (JSON)")}
               @input=${(e: Event) => this.onOverride(rows, i, text(e))} />

@@ -113,6 +113,32 @@ export function setBlind(rows: BlindRow[], i: number, patch: Partial<BlindRow>):
   });
 }
 
+/** Presets of the blind settings that are window types (the others are slat types and the simple mode). */
+export const WINDOW_TYPES = ["south_window", "roof_window", "patio_door", "awning"] as const;
+
+/** Window types the schema offers (in the fixed order), with their title in the current language. */
+export function windowTypes(schema: CfgSchema | undefined): { name: string; title: string }[] {
+  if (!schema) return [];
+  return WINDOW_TYPES.filter((n) => n in schema.presets).map((name) => ({ name, title: schema.texts.presets[name] ?? name }));
+}
+
+/**
+ * The blind with the values of window type ``name`` filled into its own settings (`override`): the
+ * type's values win over what was there, other own settings stay. An unknown type changes nothing.
+ */
+export function applyWindowType(row: BlindRow, schema: CfgSchema | undefined, name: string): BlindRow {
+  const values = schema?.presets[name];
+  if (!values) return row;
+  return { ...row, override: { ...(row.override ?? {}), ...values } };
+}
+
+/** Name of the window type whose values are all in the blind's own settings, "" for none (the select shows it). */
+export function appliedWindowType(row: BlindRow, schema: CfgSchema | undefined): string {
+  const o = row.override;
+  if (!o || !schema) return "";
+  return windowTypes(schema).find(({ name }) => Object.entries(schema.presets[name]).every(([k, v]) => o[k] === v))?.name ?? "";
+}
+
 /** Text of an override cell: an object (JSON) or empty. */
 export function overrideResult(text: string): { ok: true; value: Record<string, Value> | undefined } | { ok: false } {
   const s = text.trim();

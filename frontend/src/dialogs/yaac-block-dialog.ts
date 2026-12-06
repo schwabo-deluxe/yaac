@@ -84,6 +84,7 @@ import { WEBHOOK, webhookUrl } from "../model/webhook";
 import { blockHelp, helpRows, type HelpPort } from "../model/block-help";
 import { helpStyles } from "./help-styles";
 import "../widgets/yaac-facade-view";
+import { getShowAdvanced, hiddenCount, isAdvanced, setShowAdvanced, simpleKeys, visibleKeys } from "../model/advanced";
 import { baseValue, CFG, cfgEntry, cfgGroups, consumerGroups, settingDefault, settingKeys, deviation, groupDeviations, KIND, kindTitle, PRESET, presetTitle, schemaOf, type Deviation } from "../model/cfg";
 import { FACADE, GEOMETRY, geometryFromRaw, nextWindow, parseWindows, windowLabel, windowProblems, windowsText, WINDOW_KEYS, type FacadeWindow, type WindowKey } from "../model/facade";
 
@@ -185,6 +186,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @state() private winDraft: Record<string, string> = {};
   /** Long descriptions (FACADE, CFG) start as two lines; a click shows them whole. */
   @state() private descOpen = false;
+  /** The "Advanced" switch (one choice for the session, see model/advanced.ts). */
+  @state() private showAdvanced = getShowAdvanced();
   private fields: ParamField[] = [];
 
   static styles = [dialogStyles, helpStyles];
@@ -768,6 +771,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     };
     const az = byKey.get("facade_az");
     const azErr = err.get("facade_az");
+    const tilt = byKey.get("tilt_deg");
     const geo = geometryFromRaw(this.raw);
     const m = (k: keyof typeof geo) => Number(geo[k]) || 0;
     const parts = [
@@ -784,6 +788,15 @@ export class YaacBlockDialog extends YaacDialogBase {
               .value=${String(this.raw.facade_az ?? "")} placeholder=${t("empty")} @input=${(ev: Event) => this.set("facade_az", (ev.target as HTMLInputElement).value)} />
             <div class="help">${az.desc}</div>
             ${azErr ? html`<div class="err">${azErr}</div>` : nothing}
+          </div>`
+        : nothing}
+      ${tilt
+        ? html`<div class="fac-az">
+            <label for="fac-tilt">tilt_deg <span class="unit">[°]</span></label>
+            <input id="fac-tilt" type="text" inputmode="decimal" autocomplete="off" data-1p-ignore data-lpignore="true" class=${err.get("tilt_deg") ? "bad" : ""}
+              .value=${String(this.raw.tilt_deg ?? "")} placeholder=${t("empty = vertical wall (90)")} @input=${(ev: Event) => this.set("tilt_deg", (ev.target as HTMLInputElement).value)} />
+            <div class="help">${tilt.desc}</div>
+            ${err.get("tilt_deg") ? html`<div class="err">${err.get("tilt_deg")}</div>` : nothing}
           </div>`
         : nothing}
       <yaac-facade-view .geo=${geo} .windows=${list} .lat=${this.site?.lat ?? null} .lon=${this.site?.lon ?? null}></yaac-facade-view>
@@ -825,6 +838,34 @@ export class YaacBlockDialog extends YaacDialogBase {
       </div>`;
   }
 
+  // -- Basic / advanced -----------------------------------------------------------------
+
+  /** The parameters: the basic ones (and those with a value), all of them with the Advanced switch on. */
+  private renderParams(params: ParamField[], err: Map<string, string | undefined>) {
+    const keys = params.map((f) => f.key);
+    const opts = { isSet: this.setKeys() };
+    const shown = new Set(visibleKeys(keys, this.entry.meta, { ...opts, showAdvanced: this.showAdvanced }));
+    const hidden = hiddenCount(keys, this.entry.meta, opts);
+    return html`<h3>${t("Parameters")} ${this.renderAdvancedSwitch(keys, hidden)}</h3>${params.filter((f) => shown.has(f.key)).map((f) => this.renderField(f, err.get(f.key)))}`;
+  }
+
+  /** Keys that have a value of their own: stored in the plan or typed here (they show without the switch). */
+  private setKeys(): (key: string) => boolean {
+    const base = this.rawFrom({});
+    return (k) => Object.prototype.hasOwnProperty.call(this.block.params, k) || (this.raw[k] !== undefined && this.raw[k] !== base[k]);
+  }
+
+  /** The switch between the basic and all parameters; nothing when none of ``keys`` is advanced. */
+  private renderAdvancedSwitch(keys: string[], hidden: number) {
+    if (!keys.some((k) => isAdvanced(this.entry.meta[k]))) return nothing;
+    const toggle = () => {
+      this.showAdvanced = !this.showAdvanced;
+      setShowAdvanced(this.showAdvanced);
+    };
+    return html`<button type="button" class="link adv-switch" aria-pressed=${this.showAdvanced ? "true" : "false"}
+      title=${t("Advanced parameters are rarely needed; one with a value always shows.")} @click=${toggle}>${this.showAdvanced ? t("Basic only") : t("Advanced ({n})", { n: hidden })}</button>`;
+  }
+
   // -- Settings block -------------------------------------------------------------------
 
   /** Settings block: another kind has other settings; values of the old kind are dropped. */
@@ -846,10 +887,15 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** Settings params of a block that reads a Settings block: empty = the CFG value, else the default. */
   private renderSettings(err: Map<string, string | undefined>) {
     const byKey = new Map(this.fields.map((f) => [f.key, f]));
-    return html`<h3>${t("Settings (override)")}</h3>
+    const isSet = (k: string) => this.raw[k] !== "" && this.raw[k] !== undefined;
+    const all = settingKeys(this.entry);
+    const opts = { isSet };
+    return html`<h3>${t("Settings (override)")} ${this.renderAdvancedSwitch(all, hiddenCount(all, this.entry.meta, opts))}</h3>
       <div class="help">${t("Empty fields take the value of the Settings block at CFG, else the default. A value set here wins.")}</div>
-      ${consumerGroups(this.entry, this.cfgSchema).map(({ title, keys }) => {
-        const set = keys.filter((k) => this.raw[k] !== "" && this.raw[k] !== undefined);
+      ${consumerGroups(this.entry, this.cfgSchema).map(({ title, keys: groupKeys }) => {
+        const keys = visibleKeys(groupKeys, this.entry.meta, { ...opts, showAdvanced: this.showAdvanced });
+        if (!keys.length) return nothing;
+        const set = keys.filter(isSet);
         return html`<details class="grp cfg-group" ?open=${set.length > 0 || keys.some((k) => err.get(k))}>
           <summary>${title || t("Settings")}${set.length ? html`<span class="dev-badge">${t("{n} changed", { n: set.length })}</span>` : nothing}
             <span class="sum">${set.join(", ")}</span></summary>
@@ -869,6 +915,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const kinds = e.meta[KIND]?.options ?? [];
     const presets = e.meta[PRESET]?.options ?? [""];
     const schema = schemaOf(e, { [KIND]: kind });
+    const simple = simpleKeys(schema, preset);
     return html`<h3>${t("Settings")}</h3>
       <div class="cfg-preset">
         <label for="cfg-kind">${t("Kind")}</label>
@@ -886,14 +933,25 @@ export class YaacBlockDialog extends YaacDialogBase {
           </div>`
         : nothing}
       <div class="help">${t("Empty fields use the value shown in grey: the preset's, else the default. Only deviations are stored; a value set on the reading block (a blind's override input, an energy block's own setting) wins over these settings.")}</div>
-      ${cfgGroups(e).map(({ title, keys }) => {
-        const dev = groupDeviations(e, params, keys);
+      ${this.renderCfgSwitch(e, params, simple)}
+      ${cfgGroups(e).map(({ title, keys: groupKeys }) => {
+        const keys = visibleKeys(groupKeys, e.meta, { showAdvanced: this.showAdvanced, simple, isSet: (k) => deviation(e, params, k) === "set" });
+        if (!keys.length) return nothing;
+        const dev = groupDeviations(e, params, groupKeys);
         return html`<details class="grp cfg-group" ?open=${keys.some((k) => err.get(k))}>
           <summary>${title}${dev.length ? html`<span class="dev-badge">${t("{n} changed", { n: dev.length })}</span>` : nothing}
             <span class="sum">${dev.join(", ")}</span></summary>
           <div class="cfg-grid">${keys.map((k) => this.renderCfgField(fields.get(k)!, err.get(k), deviation(e, params, k)))}</div>
         </details>`;
       })}`;
+  }
+
+  /** The Advanced switch of a Settings block (all keys of all groups; simple mode narrows the basic list). */
+  private renderCfgSwitch(e: CatalogEntry, params: Record<string, Value>, simple: readonly string[] | null) {
+    const keys = cfgGroups(e).flatMap((g) => g.keys);
+    const hidden = hiddenCount(keys, e.meta, { simple, isSet: (k) => deviation(e, params, k) === "set" });
+    const intro = simple ? html`<span class="help">${t("Simple mode: only the essential settings show.")}</span> ` : nothing;
+    return hidden > 0 || this.showAdvanced ? html`<div class="cfg-preset">${intro}${this.renderAdvancedSwitch(keys, hidden)}</div>` : nothing;
   }
 
   private renderCfgField(f: ParamField, error: string | undefined, dev: Deviation | null) {
@@ -957,7 +1015,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
           ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
           ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
-          ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
+          ${params.length && e.type !== FACADE && e.type !== CFG ? this.renderParams(params, err) : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${e.type === CFG ? this.renderCfg(err) : nothing}
           ${settings.size ? this.renderSettings(err) : nothing}

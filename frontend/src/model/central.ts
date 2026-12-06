@@ -60,7 +60,7 @@ export const NO_FILTER: CentralFilter = { text: "", group: "", feature: "", only
 
 /** The central functions per domain, in the order of the coverage line. */
 export const FEATURES: Record<string, string[]> = {
-  shading: ["move", "position", "auto", "shade_now", "shade_off", "lock", "wind"],
+  shading: ["move", "position", "auto", "shade_now", "shade_off", "lock", "wind", "frost", "rain"],
 };
 
 /** Label of a feature (the coverage line, the feature column). */
@@ -73,6 +73,8 @@ export function featureLabel(feature: string): string {
     case "shade_off": return t("Sun protection off");
     case "lock": return t("Lock");
     case "wind": return t("Wind protection");
+    case "frost": return t("Frost protection");
+    case "rain": return t("Rain protection");
     default: return feature;
   }
 }
@@ -265,6 +267,8 @@ function stateName(k: string): string {
   switch (k) {
     case "lock": return t("Lock");
     case "wind": return t("Wind protection");
+    case "frost": return t("Frost protection");
+    case "rain": return t("Rain protection");
     case "shade_off": return t("Sun protection off");
     default: return k;
   }

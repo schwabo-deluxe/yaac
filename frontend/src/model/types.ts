@@ -25,6 +25,8 @@ export interface ParamMeta {
   group?: string;
   /** Values per preset name (Settings block ``preset``). */
   presets?: Record<string, Record<string, Value>>;
+  /** Shown only after "Advanced" in the dialog (a parameter with a stored value always shows). */
+  advanced?: boolean;
 }
 
 export interface CatalogEntry {
@@ -102,6 +104,8 @@ export interface CfgSchema {
   groups: string[];
   fields: Record<string, ParamMeta & { default: Value }>;
   presets: Record<string, Record<string, Value>>;
+  /** The settings of the simple mode (preset ``simple``): the dialog shows only these until Advanced is on. */
+  simple?: string[];
   /** Texts in the current language (``localizeCatalog``); ``i18n.en`` keeps the original. */
   texts: CfgTexts;
   i18n?: Record<string, CfgTexts>;
