@@ -458,6 +458,14 @@
     "central_missing_target": {
       "title": "YAAC central block {block}: target {target} is missing",
       "description": "The central block **{block}** in plan **{plan}** links the block **{target}**, which does not exist (any more). The other targets are not affected.\n\nOpen the target selection of the block and remove the link, or restore the block. This message disappears when the target exists again."
+    },
+    "central_house_mode_stopped": {
+      "title": "YAAC house mode: the last mode is kept",
+      "description": "The plan **{plan}** with the house mode block **{block}** is enabled but does not run. The rooms keep the last house mode (it is flagged as stale), nothing falls back by itself, so a vacation stays a vacation.\n\nFix or disable the plan **{plan}**. This message disappears when it runs again."
+    },
+    "central_house_mode_twice": {
+      "title": "YAAC house mode defined twice",
+      "description": "The house mode block **{block}** in plan **{plan}** and the block **{target}** both define the house mode. There must be exactly one; the one with the smaller id wins for now.\n\nRemove one of them. This message disappears when only one is left."
     }
   }
 }

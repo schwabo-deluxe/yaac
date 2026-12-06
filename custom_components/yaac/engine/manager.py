@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
 from ..blocks.central import CentralShade
+from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
@@ -391,6 +392,12 @@ class Manager:
             except ValidationError as err:
                 state.status, state.error = "error", str(err)
             self.plans[state.id] = state
+
+    def _house_block(self, plan_id: str, block_id: str) -> HouseMode | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, HouseMode) and block_id not in rt.off else None  # type: ignore[union-attr]
 
     def dump(self) -> list[dict[str, Any]]:
         return [s.data for s in self.plans.values()]
@@ -1178,11 +1185,22 @@ class Manager:
                 continue
             for spec in plan.blocks:
                 cls = get_block_class(spec.type)
-                if (
-                    cls is None
-                    or not issubclass(cls, CentralShade)
-                    or spec.params.get("expose", True) is False
-                ):
+                if cls is None or spec.params.get("expose", True) is False:
+                    continue
+                if issubclass(cls, HouseMode):  # the house mode: one button back to automatic
+                    (sel,) = cls.select_specs({**cls.params, **spec.params})
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.central_auto",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": "auto",
+                            "type": "BUTTON",
+                            "name": sel.name,
+                        }
+                    )
+                    continue
+                if not issubclass(cls, CentralShade):
                     continue
                 name = str(spec.params.get("title") or plan.name or plan.id)
                 for func, kind in CENTRAL_FUNCTIONS:
@@ -1200,6 +1218,8 @@ class Manager:
 
     def central_state(self, plan_id: str, block_id: str, func: str) -> bool | float | None:
         """The state of a central switch or the last position (None: not running)."""
+        if self._house_block(plan_id, block_id) is not None:
+            return True
         block = self._central_block(plan_id, block_id)
         if block is None:
             return None
@@ -1291,8 +1311,15 @@ class Manager:
         self, plan_id: str, block_id: str, kind: str, value: float | None = None
     ) -> None:
         """A Home Assistant button (or the position number) of a central block."""
-        block = self._central_block(plan_id, block_id)
+        house = self._house_block(plan_id, block_id)
         state = self.plans.get(plan_id)
+        if house is not None and state is not None and state.runtime is not None:
+            house.request_auto()  # the button of the house mode: back to automatic
+            self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+            state.runtime.trigger = "select"
+            state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+            return
+        block = self._central_block(plan_id, block_id)
         if block is None or state is None or state.runtime is None:
             raise EngineError(f"central block {plan_id}/{block_id} is not running")
         self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))

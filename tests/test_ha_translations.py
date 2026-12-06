@@ -112,6 +112,8 @@ def test_issues_selector_and_options_have_texts() -> None:
         "shelly_unreachable",
         "central_plan_stopped",
         "central_missing_target",
+        "central_house_mode_stopped",
+        "central_house_mode_twice",
     }
     assert 'VERIFY_KEY = "verify_failed"' in code["issues"]
     text = strings["issues"]["verify_failed"]
