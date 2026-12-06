@@ -14,8 +14,8 @@ from typing import Any, ClassVar
 
 from ..engine.calendar import wall
 from ..engine.types import PortType, Value, coerce
-from . import cfg_schemas
-from .base import Block, Inputs, Outputs, register
+from . import blind_central, cfg_schemas
+from .base import Block, CentralCaps, Inputs, Outputs, register
 from .blind_core import DEFAULTS, blind_step, num, resolve_settings
 from .blind_texts import LANGS, texts_for
 
@@ -128,6 +128,8 @@ def blind_problems(blinds: Any) -> list[str]:
             out.append(f"blinds[{i}].window: a whole number >= 0 (0 = no glass geometry)")
         if not isinstance(b.get("door", False), bool):
             out.append(f"blinds[{i}].door: true or false")
+        if not isinstance(b.get("central_protect_hand", True), bool):
+            out.append(f"blinds[{i}].central_protect_hand: true or false")
         if "override" in b:
             out += _settings_problems(f"blinds[{i}].override", b["override"])
     return out
@@ -142,6 +144,12 @@ class Blinds(Block):
 
     retain = True
     handles_invalid = True
+    #: central blocks (CENTRAL_SHADE) can address this block; the bus delivers to ``_central``
+    central = CentralCaps(
+        "shading",
+        frozenset({"move", "position", "auto", "shade_now", "shade_off", "lock", "wind"}),
+    )
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
 
     inputs: ClassVar[dict[str, PortType]] = {
         "env": D,
@@ -156,6 +164,7 @@ class Blinds(Block):
         "profile": PortType.REAL,
         "profile_set": PortType.REAL,
         "profile_off": B,
+        "_central": D,
     }
     outputs: ClassVar[dict[str, PortType]] = {
         "status": D,
@@ -178,6 +187,7 @@ class Blinds(Block):
         "profiles": [],
         "lang": "en",
         "title": "",
+        "room": "",
         "texts": {},
         "elev_dark": -3.0,
         "t_dark_min": 5.0,
@@ -189,6 +199,7 @@ class Blinds(Block):
         "profiles": {"kind": "json"},
         "lang": {"options": list(LANGS), "desc": "language of the push and reason texts"},
         "title": {"desc": "title of the push messages, empty = the default"},
+        "room": {"desc": "room name for the selection dialog of central blocks, empty = the title"},
         "texts": {"kind": "json"},
         "elev_dark": {"unit": "°", "min": -18, "max": 10},
         "t_dark_min": {"unit": "min", "min": 0, "max": 1440},
@@ -216,6 +227,10 @@ class Blinds(Block):
         self.prev_active: int | None = None
         self.prev_off = False
         self.profile_end = False
+        #: central layer: per blind (hand origin, emitted position), last command id run, report
+        self.cstates: dict[str, dict[str, Any]] = {}
+        self.c_done = 0
+        self._cfb: dict[str, Any] = {}
         #: the last outputs (kept while the sun position is missing)
         self._out: Outputs = dict.fromkeys(self.outputs)
 
@@ -227,6 +242,8 @@ class Blinds(Block):
             out.append(f"lang: one of {', '.join(LANGS)}")
         if not isinstance(params.get("title", ""), str):
             out.append("title: a text")
+        if not isinstance(params.get("room", ""), str):
+            out.append("room: a text")
         tx = params.get("texts", {})
         if not isinstance(tx, dict) or any(not isinstance(v, str) for v in tx.values()):
             out.append("texts: a dict of texts")
@@ -252,6 +269,7 @@ class Blinds(Block):
             "dark_since": self.dark_since,
             "prev": [self.prev_shade, self.prev_hand, self.prev_auto],
             "prev_now": self.prev_now,
+            "central": {"states": coerce(PortType.DATA, self.cstates), "done": self.c_done},
             "profile": [
                 self.ov,
                 self.ov_since,
@@ -271,6 +289,13 @@ class Blinds(Block):
         ds = state.get("dark_since")
         self.dark_since = float(ds) if num(ds) else None
         self.prev_now = state.get("prev_now") is True
+        cen = state.get("central")
+        if isinstance(cen, dict):
+            cs = cen.get("states")
+            if isinstance(cs, dict):
+                self.cstates = {k: dict(v) for k, v in cs.items() if isinstance(v, dict)}
+            d = cen.get("done")
+            self.c_done = int(d) if num(d) else 0
         pr = state.get("profile")
         if isinstance(pr, list) and len(pr) == 5:
             ov, since, pset, pact, poff = pr
@@ -352,9 +377,26 @@ class Blinds(Block):
             v = env["dark"]
             dark = bool(v) if num(v) or isinstance(v, bool) else None
 
+        # central layer: states and the one new momentary command (run once, never replayed)
+        cen = blind_central.parse(inp.get("_central"))
+        if cen is None and any(
+            c.get("lock_prev") or c.get("hand_c") for c in self.cstates.values()
+        ):
+            cen = dict(blind_central.NEUTRAL)  # the last central let go: end its effects
+        cmd: dict[str, Any] | None = None
+        if cen is not None:
+            self.c_done = max(self.c_done, cen["seen"])
+            cc = cen["cmd"]
+            if cc is not None and cc["id"] > self.c_done:
+                cmd = cc
+                self.c_done = cc["id"]
+        c_auto = cmd is not None and cmd.get("kind") == "auto"
+        c_now = cmd is not None and cmd.get("kind") == "shade_now"
         # "shade now": set by now; reset by nobody home, night, a rising edge at auto, the end of
         # shading or a manual move (after the blinds ran); reset wins
         auto = inp.get("auto")
+        if c_auto:  # a central "back to automatic": an edge for every blind, whatever auto was
+            auto, self.prev_auto = True, False
         # (anyone / day arrive as numbers from a Bundle input: 0 = false; null = unknown)
         day = env["day"] if "day" in env else elev >= DEFAULTS["elev_night"]
         anyone = env.get("anyone")
@@ -365,8 +407,8 @@ class Blinds(Block):
         if reset:
             self.latch = False
         # a rising edge at now also ends manual positions and the manual privacy hold
-        now_edge = inp.get("now") is True and not self.prev_now and not reset
-        if not reset and inp.get("now") is True and not self.prev_now:
+        now_edge = (c_now or (inp.get("now") is True and not self.prev_now)) and not reset
+        if now_edge:
             # edge-triggered: a held input sets the latch once and does not keep it alive
             self.latch = True
         self.prev_now = inp.get("now") is True
@@ -394,6 +436,11 @@ class Blinds(Block):
             c["now_hold"] = self.latch
             c["privacy_wind_delay_min"] = self.p.get("privacy_wind_delay_min", 10.0)
             c["privacy_wind_now"] = self.p.get("privacy_wind_now", 0.0)
+            cst = self.cstates.setdefault(name, {})
+            if cen is not None:
+                blind_central.before(cen, s, cst, c, spec, now, cmd)
+                if c_auto and "target" in s:
+                    s["auto_prev"] = False
             e = dict(env)
             suffix = f"_{name}"
             for k, v in env.items():  # a sensor of this blind only: gust_<name>, wind_ok_<name>
@@ -419,6 +466,8 @@ class Blinds(Block):
                 s, c, e, inp.get("facade"), window, door, pos_now, auto, close, tx, now,
                 woken.append, log, hold, now_edge, tilt_ofs, profile_edge,
             )  # fmt: skip
+            if cen is not None:
+                blind_central.after(cen, s, cst, out, tx)
             if active >= 1:
                 out = {
                     **out,
@@ -476,6 +525,14 @@ class Blinds(Block):
             profile_manual=self.ov is not None,
             profile_end=self.profile_end,
         )
+        if cen is not None:
+            status["central"] = (
+                cen["lock"]
+                or cen["wind"]
+                or cen["shade_off"]
+                or any(c.get("hand_c") for c in self.cstates.values())
+            )
+        self._cfb = blind_central.feedback(cen, results, self.cstates) if cen is not None else {}
         push: dict[str, Any] = next((o["push"] for o in outs if o["push"]), {})
         whys = [(n, o["why"]) for n, o, _ in results]
         why = (
@@ -484,7 +541,7 @@ class Blinds(Block):
             else " | ".join(f"{n}: {w}" for n, w in whys)
         )
         self.prev_shade, self.prev_hand = shade_state, hand
-        self.prev_auto = auto is True
+        self.prev_auto = inp.get("auto") is True
         if wakes:
             self.schedule(max(min(wakes), MIN_WAKE))
         self._out = {
@@ -499,3 +556,10 @@ class Blinds(Block):
             "profile_end": self.profile_end,
         }
         return dict(self._out)
+
+    def central_features(self) -> frozenset[str]:
+        return type(self).central.features if type(self).central is not None else frozenset()
+
+    def central_status(self) -> dict[str, Any]:
+        """The report to the central blocks (positions, manual, protected, locked, reason)."""
+        return dict(self._cfb)

@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from ..blocks.ask import Ask
 from ..blocks.base import get_block_class
+from ..blocks.central import CentralShade
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.net import NetBlock
@@ -26,6 +27,7 @@ from ..blocks.refs import RefIn, RefInBool, RefInChannel, RefOut, is_channel
 from . import ask, net, net_in, net_poll
 from . import prices as pr
 from .calendar import wall
+from .central_hub import CentralHub, CentralProblem
 from .clock import Clock, Timer
 from .composite import (
     Expansion,
@@ -350,6 +352,8 @@ class Manager:
         self.ref_values: dict[str, Value] = {}
         self._ref_queue: deque[tuple[str, Value]] = deque()
         self._ref_busy = False
+        #: central blocks (CENTRAL_*): bus, delivery to the target blocks, reports
+        self.central_hub = CentralHub(self)
         #: blinds demo: covers driven by a demo session (plans do not write them meanwhile)
         self.demo = DemoRegistry(clock, self)
 
@@ -483,7 +487,7 @@ class Manager:
             policy=self.policy,
             compute=self._compute_hook(state.id),
         )
-        rt.on_idle = self._deliver_refs
+        rt.on_idle = lambda: self._idle(state)
         state.runtime = rt
         state.warnings = self._warnings(plan)
         for spec in plan.blocks:
@@ -497,9 +501,11 @@ class Manager:
         state.status = "fallback" if fallback else "running"
         if not fallback:  # a fallback start is logged as "fallback" by _fail
             self.log.add("plan", plan=state.id, new=authored.rev, text="started")
+        self.central_hub.start_values(state)  # the target blocks start with the central state
         rt.trigger = "start"
         rt.start()
         self._started_gates(state, set(rt.blocks))
+        self.central_hub.clock_reports(state.id)
         published = {str(b.p["name"]) for b in rt.blocks.values() if isinstance(b, RefOut)}
         if published and not self.starting:  # receivers that warned of a missing publisher
             self._refresh_ref_warnings(published)
@@ -686,6 +692,12 @@ class Manager:
         stops = self._stop_values(state) if write_stop else []
         state.verify_failed.clear()
         state.flat = None
+        central_keys = [
+            (state.id, bid)
+            for bid, b in (state.runtime.blocks.items() if state.runtime else [])
+            if isinstance(b, CentralShade) and bid not in state.runtime.off
+        ]
+        central_bids = list(state.runtime.blocks) if state.runtime else []
         if state.hand_timer is not None:
             state.hand_timer.cancel()
             state.hand_timer = None
@@ -721,6 +733,8 @@ class Manager:
             state.status = "stopped"
         state.fallback_rev = None
         self._write_stops(state, stops)
+        if central_keys or central_bids:
+            self.central_hub.plan_stopped(state, central_keys, central_bids)
         self._schedule_warning_refresh()
         if names:
             # a restart (save) publishes again right away; only a real stop invalidates
@@ -1115,6 +1129,15 @@ class Manager:
         if not hold:
             self._deliver_refs()
 
+    def _idle(self, state: PlanState) -> None:
+        """After a computation of a plan: references, central bus."""
+        self._deliver_refs()
+        self.central_hub.sync(state)
+
+    def central_problems(self) -> list[CentralProblem]:
+        """Central blocks that cannot do their job (plan not running, missing target)."""
+        return self.central_hub.problems()
+
     def _deliver_refs(self) -> None:
         """Deliver the queued reference messages: those queued so far arrive at once (one
         ``set_inputs`` per receiver), what the receivers send in turn in the next round.
@@ -1316,6 +1339,7 @@ class Manager:
                 rt.restore(
                     {b: st for b, st in self.retained.get(state.id, {}).items() if b in back}
                 )
+                self.central_hub.snapshot(state, back)
                 self._sent_gates(state, rt, back)
                 rt.trigger = "start"
                 rt.switch_on(back)
