@@ -1414,11 +1414,11 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
           </g>
           ${this.live ? "" : this.renderBusGrip()}
           <g class="blocks" @pointerover=${this.onBlockOver}>
-            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs, this.hoverJump], () =>
+            ${guard([ed.model, ed.model.version, sel, ed.sheet, ed.serverRefs, ed.centralLinks, this.hoverJump], () =>
               repeat(
                 ed.shownBlocks.filter((b) => b.type !== FRAME),
                 (b) => b.id,
-                (b) => renderBlock(b, ed.entryOf(b), ed.selection.has(b.id), open(b), links.get(b.id)),
+                (b) => renderBlock(b, ed.entryOf(b), ed.selection.has(b.id), open(b), links.get(b.id), ed.centralLinks[b.id]),
               ),
             )}
           </g>

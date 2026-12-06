@@ -7,6 +7,7 @@ import type { DeletedPlan, HistoryResult, Revision } from "../model/history";
 
 import type { LiveMessage } from "../model/live";
 import type { DemoEvent } from "../model/blind-demo-ctl";
+import type { CentralCandidate, CentralLink } from "../model/central";
 import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SheetData, SnippetData, Value } from "../model/types";
@@ -58,6 +59,10 @@ export interface YaacApi {
   load(): Promise<LoadReport>;
   /** Page references of all saved plans. */
   refs(): Promise<RefInfo[]>;
+  /** Blocks of all plans a central block of ``domain`` can address (``yaac/central/candidates``); ``planId`` / ``blockId``: the central block being edited. */
+  centralCandidates(domain: string, planId?: string, blockId?: string): Promise<CentralCandidate[]>;
+  /** Central blocks that link a block, by ``plan/block`` (``yaac/central/links``). */
+  centralLinks(): Promise<Record<string, CentralLink[]>>;
   snippets(): Promise<SnippetData[]>;
   /** Warnings and errors of the HA log (``system_log/list``). */
   systemLog(): Promise<LogEntry[]>;
@@ -177,6 +182,12 @@ export class HassApi implements YaacApi {
   }
   refs() {
     return this.ws<RefInfo[]>({ type: "yaac/refs" });
+  }
+  centralCandidates(domain: string, planId?: string, blockId?: string) {
+    return this.ws<CentralCandidate[]>({ type: "yaac/central/candidates", domain, ...(planId && blockId ? { plan_id: planId, block_id: blockId } : {}) });
+  }
+  centralLinks() {
+    return this.ws<Record<string, CentralLink[]>>({ type: "yaac/central/links" });
   }
   systemLog() {
     return this.ws<LogEntry[]>({ type: "system_log/list" });

@@ -20,6 +20,8 @@ import "../widgets/yaac-scale-chart";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
 import "../widgets/yaac-blinds-editor";
+import "../widgets/yaac-central-targets";
+import type { CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
 import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
@@ -151,6 +153,10 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) site: { lat: number; lon: number } | null = null;
   /** Block that reads a Settings block (``entry.cfg``): the schema of its kind (groups, defaults). */
   @property({ attribute: false }) cfgSchema?: CfgSchema;
+  /** Id of the plan of the block (the central target selection leaves the block itself out of "also in"). */
+  @property() planId = "";
+  /** Loads the blocks a central block can address (``yaac/central/candidates``). */
+  @property({ attribute: false }) centralLoad?: (domain: string, planId: string, blockId: string) => Promise<CentralCandidate[]>;
 
   @state() private code = "";
   @state() private ports: Ports = { in: [], out: [] };
@@ -608,6 +614,14 @@ export class YaacBlockDialog extends YaacDialogBase {
         <span class="help">${t("Runs this block on a simulated day (the plan as saved in the editor; apply changes first).")}</span></div>`;
   }
 
+  /** CENTRAL_*: the target selection (all compatible blocks of all plans), synced with the `targets` field. */
+  private renderCentral() {
+    return html`<h3>${t("Targets")}</h3>
+      <yaac-central-targets .value=${String(this.raw.targets ?? "")} domain="shading" .planId=${this.planId} .blockId=${this.block.id} .load=${this.centralLoad}
+        @change=${(ev: CustomEvent<{ value: string }>) => this.set("targets", ev.detail.value)}></yaac-central-targets>
+      <div class="help">${t("The plans of the targets are not changed; only this plan is saved. Commands run once in every running target, states reach a target again whenever its plan starts.")}</div>`;
+  }
+
   /** INTERP: graphical editor of the points (table + plot), synced with the POINTS text field. */
   private renderCurve() {
     const live = this.liveInputs.IN;
@@ -941,6 +955,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
+          ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
           ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
           ${params.length && e.type !== FACADE && e.type !== CFG ? html`<h3>${t("Parameters")}</h3>${params.map((f) => this.renderField(f, err.get(f.key)))}` : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}

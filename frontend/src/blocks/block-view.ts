@@ -1,5 +1,6 @@
 /** SVG rendering of a block from catalog metadata. */
 
+import { linkActive, linkLines, type CentralLink } from "../model/central";
 import { t } from "../i18n";
 import { svg, type SVGTemplateResult } from "lit";
 import { blockSize, commentLines, FRAME, FRAME_TITLE, frameSize, glyphCenter, HEADER, inputCount, inputsOf, NOTE, noteBaseline, noteFont, noteLineHeight, noteLines, noteSize, portLabel, portTip, ROW, subtitle, VAR_BAR } from "../model/geometry";
@@ -256,12 +257,25 @@ function pinDot(cx: number, cy: number, bundle: boolean): SVGTemplateResult {
     : svg`<circle class="dot" cx=${cx} cy=${cy} r=${PORT_R}></circle>`;
 }
 
+/** The central symbol (a radio mast) at the top right of a block that central blocks address; coloured while a central state is on. */
+function centralSymbol(links: CentralLink[], w: number): SVGTemplateResult {
+  const on = linkActive(links);
+  const c = on ? "#e65100" : "#5c6bc0";
+  return svg`<g class="central ${on ? "on" : ""}" transform="translate(${w - 9} -9)" data-central="1">
+    <title>${t("Central control")}\n${linkLines(links).join("\n")}</title>
+    <circle r="8" cx="0" cy="0" fill="#fff" stroke=${c} stroke-width="1.2"></circle>
+    <path d="M0 3 V-2 M-3 -3 A4 4 0 0 1 3 -3 M-5 -5 A7 7 0 0 1 5 -5" fill="none" stroke=${c} stroke-width="1.3" stroke-linecap="round"></path>
+    <circle r="1.3" cx="0" cy="-2" fill=${c}></circle>
+  </g>`;
+}
+
 export function renderBlock(
   b: BlockData,
   entry: CatalogEntry | undefined,
   selected: boolean,
   open: Set<string> = new Set(),
   link?: { label: string; ok: boolean; hot?: boolean },
+  central?: CentralLink[],
 ): SVGTemplateResult {
   if (b.type === NOTE) return renderNote(b, selected);
   if (b.type === FRAME) return renderFrame(b, selected);
@@ -297,6 +311,7 @@ export function renderBlock(
       ${entry && mixSpec(b.type) ? colorFace(b, entry, open, mixSpec(b.type)!) : ""}
       ${entry && !mixSpec(b.type) ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale, b.type === "INTERP" ? interpGlyph(b, entry) : undefined); })() : ""}
       <text class="id" x="2" y="-5">${b.id}</text>
+      ${central?.length ? centralSymbol(central, w) : ""}
       ${entry?.variadic ? inputButtons(entry.variadic, inputCount(entry, b.params), h) : ""}
       ${sub ? svg`<text class="sub" x=${w / 2} y=${h + 13}>${sub}</text>` : ""}
       ${notes.length

@@ -3,6 +3,7 @@
  * Works in screen coordinates relative to the canvas; no DOM access, fully testable.
  */
 
+import type { CentralLink } from "./central";
 import { t } from "../i18n";
 import { copy, parseClipboard, pasteCommand, type ClipboardData } from "./clipboard";
 import {
@@ -178,6 +179,8 @@ export class Editor {
   readonly viewport = new Viewport();
   /** Page references of all plans (server), set by the panel. */
   serverRefs: RefInfo[] = [];
+  /** Central blocks that link a block of this plan (``plan/block`` -> links): the central symbol. */
+  centralLinks: Record<string, CentralLink[]> = {};
   /** Sheet (page) shown in the canvas. */
   sheet: string;
   private gesture: Gesture = { kind: "none" };
