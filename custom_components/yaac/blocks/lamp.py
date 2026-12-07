@@ -25,6 +25,7 @@ _WHY: dict[str, dict[str, str]] = {
         "central_on": "Central: on",
         "claim": "{claim} (priority {prio:g})",
         "base": "No claim left: back to the state before",
+        "hand": "Changed by hand: kept until the room is empty",
         "idle": "No claim: the lamp is not driven",
     },
     "de": {
@@ -34,6 +35,7 @@ _WHY: dict[str, dict[str, str]] = {
         "central_on": "Zentrale: an",
         "claim": "{claim} (Priorität {prio:g})",
         "base": "Kein Anspruch mehr: zurück auf den Zustand davor",
+        "hand": "Von Hand geändert: bleibt, bis der Raum leer ist",
         "idle": "Kein Anspruch: die Lampe wird nicht gesteuert",
     },
 }
@@ -42,7 +44,8 @@ _WHY: dict[str, dict[str, str]] = {
 @register("LAMP", "io", "LMP")
 class Lamp(Block):
     """One physical lamp: arbitrates the claims of scene managers (any plan) and is its only
-    writer. A hand change at the lamp becomes the base state and pauses automatic claims."""
+    writer. A hand change at the lamp pauses automatic claims; it becomes the base only when no
+    claim holds the lamp (during a scene it is learned into the scene instead)."""
 
     handles_invalid = True
     retain = True

@@ -93,7 +93,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "Arbitration",
-                "text": "From highest to lowest:\n\n1. Central lock (nothing is written), central off and central on.\n2. Hand pause: a change at the lamp (the read-back differs from what the block commanded for a few seconds) becomes the base state and suppresses the claims of kind `auto` and `time` until a claim with `room_empty` arrives. The claims that were active at the change stay suppressed until their content changes.\n3. The highest `prio` wins, the newest claim on a tie. Defaults: manual 50, auto 20, time 10.\n4. No claim: the base state, the state the lamp had before it was first claimed (colour included).\n\nA claim that loses stays registered: when the winner ends, the next one takes over with its own fade times, else the base state comes back with the `down_s` of the claim that ended.",
+                "text": "From highest to lowest:\n\n1. Central lock (nothing is written), central off and central on.\n2. Hand pause: a change at the lamp (the read-back differs from what the block commanded for a few seconds) suppresses the claims of kind `auto` and `time` until a claim with `room_empty` arrives. The claims that were active at the change stay suppressed until their content changes. While a claim holds the lamp the hand level is kept but is **not** the base (the scene manager learns it into the scene); a change while no claim holds the lamp is the new base.\n   A claim with `room_empty` may come without a level: it only ends the hand pause and releases the claim of its key, no level is written; the lamp returns to its base.\n3. The highest `prio` wins, the newest claim on a tie. Defaults: manual 50, auto 20, time 10.\n4. No claim: the base state, the state the lamp had before it was first claimed (colour included).\n\nA claim that loses stays registered: when the winner ends, the next one takes over with its own fade times, else the base state comes back with the `down_s` of the claim that ended.",
             },
             {
                 "title": "Learning",
@@ -123,15 +123,19 @@ DOCS: dict[str, dict[str, Any]] = {
         "function": [
             {
                 "title": "Scenes",
-                "text": "`scenes` is a list of `{id, name, kind, prio, lamps}`. `lamps` maps a lamp id (the `lamp` of a LAMP block) to a level: `bri` 0..100 and optionally one colour (`ct` in K, `hs`, `rgb`), `up_s` / `down_s` for the fade times. `kind`: `base` (no claim), `auto` (chosen by `auto_scene`), `manual` (select, **SCENE**, **TAP**) or `time` (reserved for time curves, ignored yet). `prio` defaults to 50 for manual and 20 for auto scenes.",
+                "text": "`scenes` is a list of `{id, name, kind, prio, lamps}`. `lamps` maps a lamp id (the `lamp` of a LAMP block) to a level: `bri` 0..100 and optionally one colour (`ct` in K, `hs`, `rgb`), `up_s` / `down_s` for the fade times. `kind`: `base` (no claim), `auto` (chosen by `auto_scene`), `manual` (select, **SCENE**, **TAP**) or `time` (a curve over the clock or the sunset, see Time scenes). `prio` defaults to 50 for manual, 20 for auto and 10 for time scenes.",
             },
             {
                 "title": "Automatic scene",
-                "text": "`auto_scene` maps the house mode (`present`, `sleep`, `guests`, `away`, `vacation`) to the id of an `auto` scene, 0 = none. With **PRES** or **MOT** true the scene is claimed once the brightness **LUX** is below `lux_on` (only while it is not claimed yet). When the room is empty and the run-on `t_run_on_s` is over, the manager sends one last claim with `room_empty` and brightness 0 (this ends a hand pause at the lamps) and releases the lamps; they return to their base state.",
+                "text": "`auto_scene` maps the house mode (`present`, `sleep`, `guests`, `away`, `vacation`) to the id of an `auto` scene, 0 = none. With **PRES** or **MOT** true the scene is claimed once the brightness **LUX** is below `lux_on` (only while it is not claimed yet). When the room is empty and the run-on `t_run_on_s` is over, the manager sends one last claim with `room_empty` and no level (this ends a hand pause at the lamps and releases the claim) and drops it a few seconds later; the lamps return at once to their base state, the state from before the first scene claim took them (colour included). A hand change during a scene does not become the base: it is learned into the scene.",
             },
             {
                 "title": "Manual scenes",
                 "text": "A manual scene starts with the select, **SCENE** (the id) or **TAP** (the last manual scene). It ends with the select option Auto, **SCENE** = 0, **TAP** again, **END** or after `manual_timeout_s` (default 4 h, 0 = never). While it runs, the automatic scene keeps its claims: lamps that are not in the manual scene stay automatic, and when the manual scene ends the automatic one takes over again.",
+            },
+            {
+                "title": "Time scenes",
+                "text": 'A scene of `kind` `time` follows a curve per lamp: `lamps` = `{lamp id: {curve: [{t, bri, ct | hs | rgb}, ...]}}`, 2 to 20 points with `t` ascending (minutes) and `bri` 0..100; the level is interpolated linearly, the colour is blended. The scene key `anchor` says what `t` means: `clock` (minutes after midnight, up to 2880 for a curve that passes midnight) or `sunset` (minutes relative to the sunset, negative = before). The short form for "from X dim to Y over a duration" is `{from: {bri, ct}, to: {bri, ct}, duration: minutes, start: minutes}`. `days` (e.g. `Mo-Fr`) and `active` = false limit it. The scene is active from its first to its last curve point; then it releases the lamps (they return to their base state).\n\nThe sunset is the hours value at **SUN** (wire the **SET** output of a [[SUN]] block); without a wire or with an invalid value the parameter `sunset_fallback` (default `19:00`) is used and **STATUS** shows `sunset: fallback`.\n\nThe manager sends claims of kind `time` (priority 10) with the interpolated level and sends a new one only when the brightness changes by 1 % or the colour by one step (20 K, 1 degree, 2 per RGB channel); it wakes for the next change instead of polling. While a time scene holds a lamp, the automatic claim (motion, presence) for that lamp is capped to the current curve brightness: it can only be dimmer. Manual scenes are not capped. A hand change during a time scene pauses the claim at the lamp; learning into a time scene is not supported, **WHY** says so.',
             },
             {
                 "title": "Learning",
@@ -149,6 +153,7 @@ DOCS: dict[str, dict[str, Any]] = {
             }
         ],
         "port_notes": {
+            "SUN": "The **SET** output of a SUN block: sunset in hours of the local day (0..24).",
             "SCENE": "As an input the id of a manual scene (0 = automatic); as an output the active scene (the manual one, else the automatic one, 0 = none).",
             "targets": "Only LAMP blocks can be linked. The scenes address the lamps by their `lamp` id.",
         },
