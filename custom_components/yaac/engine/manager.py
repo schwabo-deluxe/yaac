@@ -653,8 +653,11 @@ class Manager:
         """The start computation of ``bids`` is done: cover gates write changes from now on."""
         for bid in bids:
             gate = state.gates.get(bid)
-            if gate is not None:
-                gate.adopt = False
+            if gate is not None and gate.adopt:
+                # a cover whose input is still invalid keeps adopting its first valid value
+                gate.adopt_until_valid = True
+                if gate._ever_valid:
+                    gate.adopt = gate.adopt_until_valid = False
 
     def _stop_blocks(self, state: PlanState, bids: set[str]) -> None:
         """Undo ``_start_block`` for ``bids``: a write or send put off by ``min_interval`` is

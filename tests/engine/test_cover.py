@@ -208,15 +208,17 @@ def test_manager_writes_covers_and_ignores_the_moving_position() -> None:
     assert io.writes == [(BLIND, COVER_TILT, 30.0)]
 
 
-def test_cover_without_a_start_value_writes_the_first_value_after_the_start() -> None:
+def test_cover_without_a_start_value_adopts_the_first_value_after_the_start() -> None:
     mgr, io, _clock, _ = setup()
     io.states.update({"input_number.yaac_test_h": "unavailable", BLIND: "20"})
     mgr.start()
     mgr.save(cover_plan())
     mgr.set_enabled("c", True)
     assert io.writes == []
-    io.set("input_number.yaac_test_h", "40")  # after the start: a normal write
-    assert io.writes == [(BLIND, "", 40.0)]
+    io.set("input_number.yaac_test_h", "40")  # first valid value after the start: adopted
+    assert io.writes == []
+    io.set("input_number.yaac_test_h", "70")  # then a normal write
+    assert io.writes == [(BLIND, "", 70.0)]
 
 
 def held_plan(**extra: Any) -> dict[str, Any]:

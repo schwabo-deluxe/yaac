@@ -446,6 +446,8 @@ class OutputGate:
         self._pending_force = False
         self._timer: Timer | None = None
         self.adopt = False
+        #: the start computation is over: ``adopt`` ends with the first valid value
+        self.adopt_until_valid = False
         #: counts the writes; a refusal reported later names the write it belongs to
         self.seq = 0
         #: the last value handed to the write function
@@ -505,6 +507,7 @@ class OutputGate:
         if safe and value is not None:
             first = not self._ever_valid  # (the start computation: compare with the entity)
             self._ever_valid = True
+            self._end_adopt()
             self._disarm_fallback()
             rising = not was_safe
             if self._differs(value) or (rising and not first):
@@ -528,8 +531,13 @@ class OutputGate:
                 self._cancel()
                 self._cancel_verify()
                 self.last = value
+                self._end_adopt()
                 return
         self._apply(value, force, exact)
+
+    def _end_adopt(self) -> None:
+        if self.adopt_until_valid:
+            self.adopt = self.adopt_until_valid = False
 
     def _same(self, value: Value) -> bool:
         if self._type is not PortType.DATA:

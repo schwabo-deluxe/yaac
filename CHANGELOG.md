@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- A start never moves a cover, also when the output input is still invalid at the start (e.g. a `BLINDS` block waiting for a forecast): the cover output keeps adopting until its first valid value, so a HA restart no longer clicks the blind relays. `SAFE` is still written at once.
+
 ### Added
 - `LIGHT_CTRL` fading: new params `fade_up_s` / `fade_down_s` (separate fade times up and down, -1 = `fade_s`, also in the default transition mode), `fade_mode` (`transition` = as before; `steps` = the block ramps the brightness itself in 1 % steps for lamps that shorten transitions, colour with the first step, no `transition` key) and `fade_step_s` (shortest step interval, 0.2 to 5 s); `STATUS` has `fading` while a ramp runs. The ramp end counts as the write time, so ramp steps and a lagging read-back are no manual change.
 - Repair issue "Floor heating Shelly <role>: script outdated" is fixable: the Fix button asks for confirmation and updates the script like `yaac.shelly_provision` with the stored settings (the floor heating of that Shelly restarts for a few seconds). New option "Update Shelly scripts automatically" (default off): the regular check then updates an outdated or changed script itself and only raises the issue when that fails; a stopped or unreachable Shelly is never touched.

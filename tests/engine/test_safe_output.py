@@ -388,3 +388,24 @@ def test_repeat_param_is_an_ordinary_param(repeat: float) -> None:
     mgr, _io, _clock = rig(plan(repeat_s=repeat), wind="on")
     rt = mgr.get("p").runtime
     assert rt is not None and rt.blocks["o"].p["repeat_s"] == repeat
+
+
+def test_cover_gate_adopts_its_first_valid_value_after_an_invalid_start() -> None:
+    g, out, _clock = gate(current=0.0)
+    g.adopt = True
+    g.update(None)  # start computation: input still invalid
+    g.adopt_until_valid = True  # (what Manager._started_gates does)
+    assert g.adopt
+    g.update(40.0)  # the forecast arrives
+    assert out == [] and g.last == 40.0 and not g.adopt
+    g.update(60.0)
+    assert out == [60.0]
+
+
+def test_cover_gate_invalid_start_still_writes_safe_at_once() -> None:
+    g, out, _clock = gate(current=0.0)
+    g.adopt = True
+    g.update(None)
+    g.adopt_until_valid = True
+    g.update(100.0, safe=True)
+    assert out == [100.0] and not g.adopt
