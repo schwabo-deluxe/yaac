@@ -28,6 +28,7 @@ from datetime import timedelta
 from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
+from .light_colour import Colour, blend, colour_of_data, colour_of_state, same_colour
 
 MAX_CIRCUITS = 4
 MAX_SCENES = 16
@@ -356,6 +357,9 @@ class Ramp:
     final: dict[str, Any]
     k: int = -1  # last step sent
     colour_sent: bool = False
+    #: start / end colour of a blend (both set: every step carries a blended colour)
+    c0: Colour | None = None
+    c1: Colour | None = None
 
     @property
     def end(self) -> float:
@@ -899,6 +903,7 @@ class LightLogic:
         target: float,
         known: float,
         wakes: list[float],
+        known_col: Colour | None = None,
     ) -> dict[str, Any]:
         """The ``light.turn_on`` data of circuit ``i`` towards ``target`` (and the level's colour).
         Transition mode: one data with the transition of the direction. Steps mode: the next
@@ -918,26 +923,40 @@ class LightLogic:
             return self.last[i] or final  # at the target: hold
         if r is None or r.key != key:  # a new target (a running ramp goes on from where it is)
             start = float(round(self.cur[i] if r is not None else known))
+            c0 = (None if r is not None else known_col) or colour_of_data(self.last[i])
             self.ramps[i] = r = None
             tgt = float(final["brightness_pct"])
             up = tgt > start
             dur = cfg.up_s() if up else cfg.down_s()
-            n = min(int(abs(tgt - start)), int(dur / cfg.fade_step + 1e-9))
+            n_max = int(dur / cfg.fade_step + 1e-9)
+            c1 = colour_of_data(final)
+            blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
+            n = n_max if blend_on else min(int(abs(tgt - start)), n_max)
             if n <= 1:
                 return self._arrive(i, key, final)
             r = self.ramps[i] = Ramp(key, now, start, tgt, n, dur / n, final)
+            if blend_on:
+                r.c0, r.c1 = c0, c1
         k = min(r.n - 1, int((now - r.t0) / r.dt + 1e-6))
         if k >= r.n - 1:
             return self._arrive(i, key, r.final)
         if k > r.k:
             v = float(int(math.floor(r.b0 + (k + 1) * (r.b1 - r.b0) / r.n + 0.5)))
             d: dict[str, Any] = {"brightness_pct": int(v)}
-            if not r.colour_sent:
+            if r.c0 is not None and r.c1 is not None:
+                d |= blend(r.c0, r.c1, (k + 1) / r.n)
+            elif not r.colour_sent:
                 d |= {c: x for c, x in r.final.items() if c != "brightness_pct"}
                 r.colour_sent = True
             r.k, self.cur[i], self.last[i] = k, v, d
         wakes.append(max(r.t0 + (r.k + 1) * r.dt - now, 0.01))
         return self.last[i] or r.final
+
+    def _known_colour(self, i: int, ev: Ev) -> Colour | None:
+        """The colour of the ``STATE`` bundle of circuit ``i`` (when the lamp reports itself)."""
+        if i >= self.cfg.circuits or not self._ext_known(ev):
+            return None
+        return colour_of_state(clean_state(ev.states[i] if i < len(ev.states) else None))
 
     def _arrive(self, i: int, key: tuple[Any, ...], final: dict[str, Any]) -> dict[str, Any]:
         self.ramps[i] = None
@@ -959,6 +978,7 @@ class LightLogic:
         cfg, now = self.cfg, ev.now
         auto_src = self.src == "auto"
         known_bri = [self._known_bri(i, ev) for i in range(MAX_CIRCUITS)]  # before t_write moves
+        known_col = [self._known_colour(i, ev) for i in range(MAX_CIRCUITS)]
         bri = self._levels_bri(self.scene, auto_src, night)
         # constant light: circuit 1 follows the lux sensor (automatic scene, not at night)
         want_pi = (
@@ -1021,7 +1041,7 @@ class LightLogic:
                 target = max(0.0, min(num(lev.get("bri")) or 0.0, 100.0))
             else:
                 lev, target = self._level(self.scene, i), bri[i]
-            data.append(self._drive(i, ev, lev, target, known_bri[i], wakes))
+            data.append(self._drive(i, ev, lev, target, known_bri[i], wakes, known_col[i]))
         if cfg.fade_mode == "steps":
             for r in self.ramps:
                 if r is not None:  # the ramp end counts as the write time

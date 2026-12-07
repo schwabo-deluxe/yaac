@@ -139,8 +139,8 @@ def test_up_ramp_10_to_60_over_15s() -> None:
     seq = ramp(r, 1)
     assert "transition" not in str(seq)
     assert seq[0][1]["brightness_pct"] == 12  # 10 + 50/30, rounded, at the command
-    assert seq[0][1]["color_temp_kelvin"] == 2700  # colour on the first step
-    assert all(set(d) == {"brightness_pct"} for _, d in seq[1:-1])
+    assert "rgb_color" in seq[0][1]  # orange -> warm white: blended from the first step
+    assert all({"brightness_pct", "rgb_color"} == set(d) for _, d in seq[:-1])
     vals = [d["brightness_pct"] for _, d in seq]
     assert vals == sorted(vals) and len(seq) == 30
     times = [t for t, _ in seq]
@@ -252,6 +252,105 @@ def test_restore_in_steps_mode_ramps_down_with_snapshot_colour() -> None:
     r.set(mot=False)
     r.clock.advance(60)
     seq = ramp_from_now(r, 10)
-    assert seq[0][1].get("hs_color") == [30.0, 100.0]
+    assert "rgb_color" in seq[0][1] and "hs_color" not in seq[0][1]  # blended WARM -> orange
     assert seq[-1][1] == {"brightness_pct": 10, "hs_color": [30.0, 100.0]}
     assert o(r, "SCENE") == -1.0
+
+
+# -- colour blend ---------------------------------------------------------------------------
+def st_rig(extra: list[dict[str, Any]], state: dict[str, Any], params: dict[str, Any]) -> Rig:
+    scenes = [*extra, *[x for x in SCENES if x["id"] > len(extra)]]
+    p = plan(
+        [
+            ("scn", "IN_REAL"),
+            ("st1", "IN_LIGHT"),
+            ("l", "LIGHT_CTRL", {"circuits": 1, "scenes": scenes, "hand_settle_s": 10, **params}),
+        ],
+        ["scn.OUT>l.SCENE", "st1.OUT>l.STATE1"],
+    )
+    assert validate(p) == []
+    r = Rig(p, start=T0)
+    r.set(scn=0, st1={"on": False, "bri": 0.0})
+    r.clock.advance(60)
+    r.state = state  # type: ignore[attr-defined]
+    return r
+
+
+def ct_state(k: int, bri: float = 60.0) -> dict[str, Any]:
+    return {"on": True, "bri": bri, "mode": "ct", "ct": k, "hs": None, "rgb": None}
+
+
+def hs_state(h: float, s: float, bri: float = 60.0) -> dict[str, Any]:
+    return {"on": True, "bri": bri, "mode": "hs", "ct": None, "hs": [h, s], "rgb": None}
+
+
+def test_ct_to_ct_blends_kelvin_every_step() -> None:
+    sc = [{"id": 1, "name": "Cool", "l": [{"bri": 60, "ct": 5000}]}]
+    r = st_rig(sc, ct_state(2000, 30), {**STEPS, "fade_up_s": 4})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 10)
+    assert len(seq) == 8  # 4 s / 0.5 s
+    ks = [d["color_temp_kelvin"] for _, d in seq]
+    assert all("brightness_pct" in d for _, d in seq)
+    assert ks[0] == 2375 and ks[-1] == 5000
+    assert ks == sorted(ks) and len(set(ks)) == len(ks)
+    assert ks[3] == 3500  # half way
+
+
+def test_hs_to_hs_takes_the_shortest_hue_way() -> None:
+    sc = [{"id": 1, "name": "A", "l": [{"bri": 60, "hs": [10, 100]}]}]
+    r = st_rig(sc, hs_state(350, 100, 30), {**STEPS, "fade_up_s": 4})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 10)
+    hues = [d["hs_color"][0] for _, d in seq]
+    assert hues[3] == pytest.approx(0, abs=0.01) or hues[3] == pytest.approx(360, abs=0.01)
+    assert hues[0] > 350 and hues[-1] == 10  # through 0, not through 180
+    assert all(h >= 350 or h <= 10 for h in hues)
+    assert seq[-1][1]["hs_color"] == [10.0, 100.0]
+
+
+def test_ct_to_hs_uses_rgb_in_the_middle_and_exact_hs_at_the_end() -> None:
+    r = st_rig(SCENES, ct_state(2700, 10), {**STEPS, "fade_up_s": 4})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 2, 10)
+    mid = [d for _, d in seq[:-1]]
+    assert mid and all("rgb_color" in d and len(d["rgb_color"]) == 3 for d in mid)
+    assert all("hs_color" not in d and "color_temp_kelvin" not in d for d in mid)
+    assert seq[-1][1] == {"brightness_pct": 10, "hs_color": [30.0, 100.0]}
+
+
+def test_same_colour_keeps_the_old_behaviour() -> None:
+    r = st_rig(SCENES, ct_state(2700, 10), {**STEPS, "fade_up_s": 4})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 10)  # colour unchanged: the colour goes with the first step only
+    assert seq[0][1]["color_temp_kelvin"] == 2700
+    assert all("color_temp_kelvin" not in d for _, d in seq[1:-1])
+
+
+def test_retarget_mid_blend_continues_from_the_intermediate_colour() -> None:
+    sc = [
+        {"id": 1, "name": "Cool", "l": [{"bri": 60, "ct": 5000}]},
+        {"id": 2, "name": "Warm", "l": [{"bri": 60, "ct": 2000}]},
+    ]
+    r = st_rig(sc, ct_state(2000, 30), STEPS)
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    r.set(scn=1)
+    run(r, 7.5)
+    mid = o(r, "L1")["color_temp_kelvin"]
+    assert 2500 < mid < 4500
+    seq = ramp(r, 2, 30)
+    ks = [d["color_temp_kelvin"] for _, d in seq]
+    assert abs(ks[0] - mid) <= 300
+    assert ks == sorted(ks, reverse=True) and ks[-1] == 2000
+
+
+def test_no_false_hand_during_a_colour_blend() -> None:
+    r = st_rig(SCENES, hs_state(30, 100, 10), {**STEPS, "fade_up_s": 6})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    r.set(scn=1)
+    t = 0.0
+    while t < 30:
+        r.clock.advance(0.5)
+        t += 0.5
+        assert o(r, "SCENE") == 1.0, t
+    assert o(r, "L1") == {"brightness_pct": 60, "color_temp_kelvin": 2700}
