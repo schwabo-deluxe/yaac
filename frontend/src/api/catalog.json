@@ -8605,7 +8605,11 @@
    "const_ti_s": "Constant light: integral time in seconds",
    "const_min_pct": "Constant light: lowest brightness in %",
    "const_step_s": "Constant light: control interval in seconds",
-   "fade_s": "Transition time in seconds (0 = none)",
+   "fade_s": "Transition time in seconds (0 = none); also the default of fade_up_s and fade_down_s",
+   "fade_mode": "transition = the lamp fades itself (transition key of light.turn_on); steps = the block ramps the brightness itself in small steps (for lamps that shorten transitions)",
+   "fade_up_s": "Fade time when getting brighter in seconds (-1 = fade_s)",
+   "fade_down_s": "Fade time when getting darker or switching off in seconds (-1 = fade_s)",
+   "fade_step_s": "Steps mode: shortest time between two steps in seconds (0.2 to 5)",
    "expose": "Offer the scene select and the light automatic switch to Home Assistant",
    "lang": "Language of WHY and of the select"
   },
@@ -8663,7 +8667,11 @@
      "const_ti_s": "Konstantlicht: Integralzeit in Sekunden",
      "const_min_pct": "Konstantlicht: kleinste Helligkeit in %",
      "const_step_s": "Konstantlicht: Regelintervall in Sekunden",
-     "fade_s": "Übergangszeit in Sekunden (0 = keine)",
+     "fade_s": "Übergangszeit in Sekunden (0 = keine); auch Vorgabe für fade_up_s und fade_down_s",
+     "fade_mode": "transition = die Lampe blendet selbst (transition-Schlüssel von light.turn_on); steps = der Baustein fährt die Helligkeit selbst in kleinen Schritten (für Lampen, die Übergänge verkürzen)",
+     "fade_up_s": "Blendzeit beim Heller-Werden in Sekunden (-1 = fade_s)",
+     "fade_down_s": "Blendzeit beim Dunkler-Werden und Ausschalten in Sekunden (-1 = fade_s)",
+     "fade_step_s": "Modus steps: kürzester Abstand zwischen zwei Schritten in Sekunden (0,2 bis 5)",
      "expose": "Szenenauswahl und Schalter Lichtautomatik für Home Assistant anbieten",
      "lang": "Sprache von WHY und der Auswahl"
     }
@@ -8752,6 +8760,10 @@
    "const_min_pct": 5.0,
    "const_step_s": 10.0,
    "fade_s": 1.0,
+   "fade_mode": "transition",
+   "fade_up_s": -1.0,
+   "fade_down_s": -1.0,
+   "fade_step_s": 0.5,
    "expose": true,
    "lang": "en"
   },
@@ -8909,6 +8921,29 @@
     "unit": "s",
     "min": 0,
     "desc": "transition time"
+   },
+   "fade_mode": {
+    "options": [
+     "transition",
+     "steps"
+    ],
+    "desc": "transition = the lamp fades itself (transition time); steps = the block ramps the brightness in small steps (for lamps that shorten the transition)"
+   },
+   "fade_up_s": {
+    "unit": "s",
+    "min": -1,
+    "desc": "fade time up (-1 = fade_s)"
+   },
+   "fade_down_s": {
+    "unit": "s",
+    "min": -1,
+    "desc": "fade time down (-1 = fade_s)"
+   },
+   "fade_step_s": {
+    "unit": "s",
+    "min": 0.2,
+    "max": 5,
+    "desc": "steps mode: shortest time between two steps"
    },
    "expose": {
     "kind": "bool",

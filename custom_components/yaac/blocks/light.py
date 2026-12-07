@@ -192,6 +192,10 @@ class LightCtrl(SelectHost, Block):
         "const_min_pct": 5.0,
         "const_step_s": 10.0,
         "fade_s": 1.0,
+        "fade_mode": "transition",
+        "fade_up_s": -1.0,
+        "fade_down_s": -1.0,
+        "fade_step_s": 0.5,
         "expose": True,
         "lang": "en",
     }
@@ -239,6 +243,19 @@ class LightCtrl(SelectHost, Block):
         "const_min_pct": {"unit": "%", "min": 0, "max": 100, "desc": "constant light: lowest"},
         "const_step_s": {"unit": "s", "min": 1, "desc": "constant light: control interval"},
         "fade_s": {"unit": "s", "min": 0, "desc": "transition time"},
+        "fade_mode": {
+            "options": list(core.FADE_MODES),
+            "desc": "transition = the lamp fades itself (transition time); steps = the block ramps "
+            "the brightness in small steps (for lamps that shorten the transition)",
+        },
+        "fade_up_s": {"unit": "s", "min": -1, "desc": "fade time up (-1 = fade_s)"},
+        "fade_down_s": {"unit": "s", "min": -1, "desc": "fade time down (-1 = fade_s)"},
+        "fade_step_s": {
+            "unit": "s",
+            "min": 0.2,
+            "max": 5,
+            "desc": "steps mode: shortest time between two steps",
+        },
         "expose": {
             "kind": "bool",
             "desc": "offer the scene select and the light automatic switch to Home Assistant",
@@ -276,6 +293,10 @@ class LightCtrl(SelectHost, Block):
             v = core.num(p.get(key))
             return v if v is not None and v >= lo else float(type(self).params[key])
 
+        def fade_opt(key: str) -> float:  # -1 (or invalid) = use fade_s
+            v = core.num(p.get(key))
+            return v if v is not None and v >= 0 else -1.0
+
         circuits = p.get("circuits")
         n = circuits if isinstance(circuits, int) and not isinstance(circuits, bool) else 1
         points: list[cal.Point] = []
@@ -312,6 +333,12 @@ class LightCtrl(SelectHost, Block):
             const_min=min(f("const_min_pct"), 100.0),
             const_step=max(f("const_step_s"), 1.0),
             fade=f("fade_s"),
+            fade_up=fade_opt("fade_up_s"),
+            fade_down=fade_opt("fade_down_s"),
+            fade_mode=str(p["fade_mode"])
+            if p.get("fade_mode") in core.FADE_MODES
+            else "transition",
+            fade_step=min(max(f("fade_step_s"), 0.2), 5.0),
         )
 
     def update_params(self, params: dict[str, Any]) -> None:
@@ -351,6 +378,15 @@ class LightCtrl(SelectHost, Block):
             v = core.num(p.get(key))
             if v is None or v < lo:
                 out.append(f"{key} must be a number >= {lo:g}")
+        for key in ("fade_up_s", "fade_down_s"):
+            v = core.num(p.get(key))
+            if v is None or (v < 0 and v != -1):
+                out.append(f"{key} must be -1 (= fade_s) or a number >= 0")
+        v = core.num(p.get("fade_step_s"))
+        if v is None or not 0.2 <= v <= 5:
+            out.append("fade_step_s must be 0.2..5")
+        if p.get("fade_mode") not in core.FADE_MODES:
+            out.append(f"fade_mode: one of {', '.join(core.FADE_MODES)}")
         v = core.num(p.get("night_max_pct"))
         if v is None or not 1 <= v <= 100:
             out.append("night_max_pct must be 1..100")

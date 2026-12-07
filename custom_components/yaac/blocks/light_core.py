@@ -37,6 +37,9 @@ HAND = -1
 #: colour keys of a scene level (at most one per level)
 COLOR_KEYS = ("ct", "rgb", "hs", "rgbww")
 PRES_MODES = ("off_only", "override")
+#: ``transition``: the fade is the ``transition`` key of ``light.turn_on``; ``steps``: the block
+#: ramps the brightness itself in small steps (bulbs that shorten or ignore transitions)
+FADE_MODES = ("transition", "steps")
 #: a deviation of the read-back brightness must stay this long to count as a manual change (s)
 HAND_STABLE_S = 5.0
 NIGHT_MODES = ("house", "program", "off")
@@ -317,8 +320,46 @@ class Cfg:
     const_min: float = 5.0
     const_step: float = 10.0
     fade: float = 1.0
+    #: fade up / down (s); negative = ``fade``
+    fade_up: float = -1.0
+    fade_down: float = -1.0
+    fade_mode: str = "transition"
+    #: steps mode: shortest time between two steps (s)
+    fade_step: float = 0.5
     pres_mode: str = "off_only"
     idle_scene: dict[str, int] = field(default_factory=dict)
+
+    def up_s(self) -> float:
+        return self.fade if self.fade_up < 0 else self.fade_up
+
+    def down_s(self) -> float:
+        return self.fade if self.fade_down < 0 else self.fade_down
+
+    def lag_s(self) -> float:
+        """Time the lamps may still need after a write (transition mode: the longest transition;
+        steps mode: none, the ramp end counts as the write time)."""
+        return max(self.up_s(), self.down_s()) if self.fade_mode != "steps" else 0.0
+
+
+@dataclass
+class Ramp:
+    """A brightness ramp of one circuit in steps mode: ``n`` steps of ``dt`` seconds from ``b0``
+    to ``b1`` (integers, %); step ``k`` (0-based) is due at ``t0 + k * dt`` and shows
+    ``b0 + (k + 1) * (b1 - b0) / n``; the last one is the final data."""
+
+    key: tuple[Any, ...]
+    t0: float
+    b0: float
+    b1: float
+    n: int
+    dt: float
+    final: dict[str, Any]
+    k: int = -1  # last step sent
+    colour_sent: bool = False
+
+    @property
+    def end(self) -> float:
+        return self.t0 + self.n * self.dt
 
 
 @dataclass
@@ -392,6 +433,12 @@ class LightLogic:
         self.pi = ConstLight()
         self.pi_on = False
         self.cen_done = 0
+        # fade (not retained: a ramp in progress jumps to its target after a restart)
+        self.cur: list[float] = [0.0] * MAX_CIRCUITS  # brightness last sent per circuit
+        self.dirs: list[bool] = [False] * MAX_CIRCUITS  # last move was up
+        self.ramps: list[Ramp | None] = [None] * MAX_CIRCUITS
+        self.held: list[tuple[Any, ...] | None] = [None] * MAX_CIRCUITS  # target reached
+        self.last: list[dict[str, Any] | None] = [None] * MAX_CIRCUITS
 
     def get_state(self) -> dict[str, Any]:
         st: dict[str, Any] = {
@@ -447,6 +494,15 @@ class LightLogic:
             self.ovr = self.idle = False
             self.snap = None
         self.exp = self._levels_bri(self.scene, self.src == "auto", False)
+        self._fade_reset()
+
+    def _fade_reset(self) -> None:
+        """The lamps are where ``exp`` says: no ramp, no direction memory."""
+        self.cur = list(self.exp)
+        self.dirs = [b > 0 for b in self.exp]
+        self.ramps = [None] * MAX_CIRCUITS
+        self.held = [None] * MAX_CIRCUITS
+        self.last = [None] * MAX_CIRCUITS
 
     # -- helpers --
     def _levels_bri(self, scene: int, cap_night: bool, night: bool) -> list[float]:
@@ -493,7 +549,7 @@ class LightLogic:
 
     def _ext_known(self, ev: Ev) -> bool:
         """The lamps show their own state again (not within the settling time after a write)."""
-        return ev.now >= self.t_write + self.cfg.hand_settle + self.cfg.fade
+        return ev.now >= self.t_write + self.cfg.hand_settle + self.cfg.lag_s()
 
     def _lamp_on(self, ev: Ev) -> bool:
         """A lamp reports to be on although the block holds the light off (STATE, else ACT)."""
@@ -528,6 +584,8 @@ class LightLogic:
             elif s is None and self.scene > 0:
                 lev = self._level(self.scene, i) or {}
                 b = num(lev.get("bri")) or 0.0
+                if self.ramps[i] is not None:  # mid-ramp: the lamp is somewhere on the way
+                    b = self.cur[i]
                 s = {"on": b > 0, "bri": b}
                 for k in ("ct", "hs", "rgb"):
                     if lev.get(k) is not None and b > 0:
@@ -690,7 +748,7 @@ class LightLogic:
         if not pairs:
             self.dev_since = None
             return ""
-        settle_end = self.t_write + cfg.hand_settle + cfg.fade
+        settle_end = self.t_write + cfg.hand_settle + cfg.lag_s()
         if now < settle_end:
             wakes.append(settle_end - now)
             self.dev_since = None
@@ -711,6 +769,7 @@ class LightLogic:
                 self._manual(0, now)
                 self.exp = [0.0] * MAX_CIRCUITS
                 self.t_write = now
+                self._fade_reset()
                 return "hand_off"
             return ""
         bri = list(self.exp)
@@ -721,6 +780,7 @@ class LightLogic:
         self._cancel_ovr()
         self.exp = list(bri)
         self.t_write = now
+        self._fade_reset()
         return "hand"
 
     def _auto(
@@ -811,6 +871,74 @@ class LightLogic:
         self.exp, self.t_write = list(bri), ev.now  # the restore is no change at the lamp
         return "restore"
 
+    # -- fade --
+    def _known_bri(self, i: int, ev: Ev) -> float:
+        """The brightness the lamp of circuit ``i`` has now: ``STATE``, else ``ACT``, else what
+        was last sent (during the settling time after a write the read-back is not trusted)."""
+        if i >= self.cfg.circuits or not self._ext_known(ev):
+            return self.cur[i]
+        s = clean_state(ev.states[i] if i < len(ev.states) else None)
+        if s is not None:
+            return float(s["bri"]) if s["on"] else 0.0
+        a = ev.acts[i]
+        if a is not None and math.isfinite(a):
+            return max(0.0, min(a, 100.0))
+        return self.cur[i]
+
+    def _drive(
+        self,
+        i: int,
+        ev: Ev,
+        lev: dict[str, Any] | None,
+        target: float,
+        known: float,
+        wakes: list[float],
+    ) -> dict[str, Any]:
+        """The ``light.turn_on`` data of circuit ``i`` towards ``target`` (and the level's colour).
+        Transition mode: one data with the transition of the direction. Steps mode: the next
+        step of a ramp, the colour goes with the first one."""
+        cfg, now = self.cfg, ev.now
+        if cfg.fade_mode != "steps":
+            if target > self.cur[i] + 1e-6:
+                self.dirs[i] = True
+            elif target < self.cur[i] - 1e-6:
+                self.dirs[i] = False
+            self.cur[i] = target
+            return circuit_data(lev, cfg.up_s() if self.dirs[i] else cfg.down_s(), bri=target)
+        final = circuit_data(lev, 0.0, bri=target)
+        key = (final["brightness_pct"], tuple(sorted((k, str(v)) for k, v in final.items())))
+        r = self.ramps[i]
+        if r is None and self.held[i] == key and self.last[i] is not None:
+            return self.last[i] or final  # at the target: hold
+        if r is None or r.key != key:  # a new target (a running ramp goes on from where it is)
+            start = float(round(self.cur[i] if r is not None else known))
+            self.ramps[i] = r = None
+            tgt = float(final["brightness_pct"])
+            up = tgt > start
+            dur = cfg.up_s() if up else cfg.down_s()
+            n = min(int(abs(tgt - start)), int(dur / cfg.fade_step + 1e-9))
+            if n <= 1:
+                return self._arrive(i, key, final)
+            r = self.ramps[i] = Ramp(key, now, start, tgt, n, dur / n, final)
+        k = min(r.n - 1, int((now - r.t0) / r.dt + 1e-6))
+        if k >= r.n - 1:
+            return self._arrive(i, key, r.final)
+        if k > r.k:
+            v = float(int(math.floor(r.b0 + (k + 1) * (r.b1 - r.b0) / r.n + 0.5)))
+            d: dict[str, Any] = {"brightness_pct": int(v)}
+            if not r.colour_sent:
+                d |= {c: x for c, x in r.final.items() if c != "brightness_pct"}
+                r.colour_sent = True
+            r.k, self.cur[i], self.last[i] = k, v, d
+        wakes.append(max(r.t0 + (r.k + 1) * r.dt - now, 0.01))
+        return self.last[i] or r.final
+
+    def _arrive(self, i: int, key: tuple[Any, ...], final: dict[str, Any]) -> dict[str, Any]:
+        self.ramps[i] = None
+        self.held[i], self.last[i] = key, final
+        self.cur[i] = float(final["brightness_pct"])
+        return final
+
     def _output(
         self,
         ev: Ev,
@@ -824,6 +952,7 @@ class LightLogic:
     ) -> Out:
         cfg, now = self.cfg, ev.now
         auto_src = self.src == "auto"
+        known_bri = [self._known_bri(i, ev) for i in range(MAX_CIRCUITS)]  # before t_write moves
         bri = self._levels_bri(self.scene, auto_src, night)
         # constant light: circuit 1 follows the lux sensor (automatic scene, not at night)
         want_pi = (
@@ -868,14 +997,29 @@ class LightLogic:
         for i in range(MAX_CIRCUITS):
             if i >= cfg.circuits:
                 data.append(None)
-            elif self.scene == HAND:
+                self.ramps[i] = None
+                continue
+            lev: dict[str, Any] | None
+            if self.scene == HAND:
                 s = self.rdata[i] if self.rdata and i < len(self.rdata) else None
-                if s is not None:
-                    data.append(circuit_data(state_level(s), cfg.fade))
-                else:
+                if s is None:  # the lamp is already there: nothing to fade
+                    self.cur[i], self.ramps[i], self.held[i], self.last[i] = (
+                        self.hand_bri[i],
+                        None,
+                        None,
+                        None,
+                    )
                     data.append({"brightness_pct": int(self.hand_bri[i] + 0.5)})
+                    continue
+                lev = state_level(s)
+                target = max(0.0, min(num(lev.get("bri")) or 0.0, 100.0))
             else:
-                data.append(circuit_data(self._level(self.scene, i), cfg.fade, bri=bri[i]))
+                lev, target = self._level(self.scene, i), bri[i]
+            data.append(self._drive(i, ev, lev, target, known_bri[i], wakes))
+        if cfg.fade_mode == "steps":
+            for r in self.ramps:
+                if r is not None:  # the ramp end counts as the write time
+                    self.t_write = max(self.t_write, r.end)
         wake = min((w for w in wakes if w > 0), default=None)
         hand = self.scene == HAND or (self.src == "manual" and self.scene != 0)
         status = {
@@ -892,6 +1036,8 @@ class LightLogic:
             "override": self.ovr,
             "idle": self.idle,
         }
+        if any(r is not None for r in self.ramps):
+            status["fading"] = True
         return Out(
             data=data,
             bri=bri,
