@@ -32,6 +32,7 @@ from . import (  # noqa: F401
     inout,
     jumps,
     light,
+    light_scenes,
     logic,
     math,
     math_adv,

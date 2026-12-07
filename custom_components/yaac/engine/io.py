@@ -107,6 +107,39 @@ def light_percent(state: str, attributes: dict[str, Any]) -> float | None:
         return None
 
 
+def light_data(state: str, attributes: dict[str, Any]) -> dict[str, Any] | None:
+    """The state of a ``light.*`` as a bundle (``IN_LIGHT``): ``on``, ``bri`` in % (0 = off),
+    ``mode`` (``ct``, ``hs``, ``rgb``, ``bri``, ``onoff`` or None while off) and of the active
+    colour mode its value: ``ct`` in K, ``hs`` [hue, saturation], ``rgb`` [r, g, b] (the others
+    None). None for an unreadable state."""
+    text = state.strip().lower()
+    if text not in ("on", "off"):
+        return None
+    out: dict[str, Any] = {"on": text == "on", "bri": 0.0, "mode": None}
+    out.update(ct=None, hs=None, rgb=None)
+    if text == "off":
+        return out
+    out["bri"] = light_percent(state, attributes) or 0.0
+    kelvin = attributes.get("color_temp_kelvin")
+    mireds = attributes.get("color_temp")
+    if kelvin is None and isinstance(mireds, int | float) and mireds > 0:
+        kelvin = 1_000_000 / mireds
+    hs = attributes.get("hs_color")
+    rgb = attributes.get("rgb_color")
+    mode = str(attributes.get("color_mode") or "").lower()
+    if not mode:
+        mode = "color_temp" if kelvin else "hs" if hs else "rgb" if rgb else "brightness"
+    if mode == "color_temp" and isinstance(kelvin, int | float):
+        out["mode"], out["ct"] = "ct", int(round(kelvin))
+    elif mode in ("hs", "xy") and isinstance(hs, list | tuple) and len(hs) == 2:
+        out["mode"], out["hs"] = "hs", [round(float(hs[0]), 1), round(float(hs[1]), 1)]
+    elif mode in ("rgb", "rgbw", "rgbww", "xy") and isinstance(rgb, list | tuple) and len(rgb) == 3:
+        out["mode"], out["rgb"] = "rgb", [int(c) for c in rgb]
+    else:
+        out["mode"] = "onoff" if mode == "onoff" else "bri"
+    return out
+
+
 def cover_value(
     state: str, attributes: dict[str, Any], port_type: PortType, match: str = ""
 ) -> Value:
@@ -182,6 +215,8 @@ def entity_value(
         return None
     if port_type is PortType.TEXT:
         return parse_state(state, port_type)
+    if port_type is PortType.DATA:
+        return light_data(state, attributes) if entity_id.startswith("light.") else None
     if port_type is PortType.REAL and entity_id.startswith("light."):
         return light_percent(state, attributes)
     if entity_id.startswith("cover."):

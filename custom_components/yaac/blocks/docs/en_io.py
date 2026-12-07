@@ -433,6 +433,66 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": _IN_START,
         "see": ["IN_BOOL", "OUT_REAL", "REF_IN_REAL"],
     },
+    "IN_LIGHT": {
+        "description": "The light state input reads a `light.*` entity as one bundle at **OUT**: whether it is on, its brightness in %, its colour mode and the colour. It feeds the **STATE** inputs of [[LIGHT_CTRL]] (the state to restore after a presence override) and the **S** inputs of [[LIGHT_SCENES]]. The plan calculates again whenever the light reports a new state.",
+        "function": [
+            {
+                "title": "The bundle",
+                "text": "OUT is a DATA bundle with the fields `on`, `bri`, `mode`, `ct`, `hs` and `rgb`. Only the colour of the active mode is set, the others are `null`; it carries exactly what a restore needs.",
+                "table": {
+                    "head": ["Field", "Meaning"],
+                    "rows": [
+                        ["`on`", "true while the light is on."],
+                        [
+                            "`bri`",
+                            "Brightness in % (0 = off; a light that is on without a brightness reads 100).",
+                        ],
+                        [
+                            "`mode`",
+                            "`ct` (colour temperature), `hs`, `rgb` (also rgbw and rgbww lights), `bri` (brightness only), `onoff`; `null` while off. The colour mode `xy` is given as `hs`.",
+                        ],
+                        [
+                            "`ct`",
+                            "Colour temperature in K in mode `ct` (from `color_temp_kelvin`, else from the mireds `color_temp`), else `null`.",
+                        ],
+                        ["`hs`", "[hue 0..360, saturation 0..100] in mode `hs`, else `null`."],
+                        ["`rgb`", "[r, g, b] in mode `rgb`, else `null`."],
+                    ],
+                },
+            },
+            {
+                "title": "Unreadable states",
+                "text": "`unavailable`, `unknown` and a non-light entity give an invalid OUT (with `unavail` = `hold` the last valid bundle stays). The parameter works as with [[IN_REAL]].",
+                "table": _UNAVAIL_TABLE,
+            },
+            _IN_DATA_CHECK,
+        ],
+        "timing": _STALE_TIMING,
+        "example": [
+            {
+                "text": "What the light delivers and what arrives at OUT:",
+                "table": {
+                    "head": ["Light", "OUT"],
+                    "rows": [
+                        [
+                            "on, brightness 26, hs_color [30, 100]",
+                            '`{on: true, bri: 10.2, mode: "hs", ct: null, hs: [30, 100], rgb: null}`',
+                        ],
+                        [
+                            "on, brightness 255, color_temp_kelvin 2700",
+                            '`{on: true, bri: 100, mode: "ct", ct: 2700, hs: null, rgb: null}`',
+                        ],
+                        ["off", "`{on: false, bri: 0, mode: null, ct: null, hs: null, rgb: null}`"],
+                        ["unavailable", "invalid (with `hold`: the last valid bundle)"],
+                    ],
+                },
+            }
+        ],
+        "port_notes": _IN_PORT_NOTES,
+        "invalid": _IN_INVALID,
+        "start": _IN_START,
+        "see": ["LIGHT_CTRL", "LIGHT_SCENES", "IN_REAL"],
+    },
     "IN_BOOL": {
         "description": "The binary input reads an on/off state from a Home Assistant entity and delivers it at **OUT**. It brings switches, sensors, presence and button presses into the plan. The plan calculates again whenever the entity reports a new value; in a plan in cycle mode the value is taken at the next cycle.",
         "function": [

@@ -92,6 +92,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "unavail": "Unreadable state: invalid = OUT invalid (default); hold = keep the last valid value",
         },
     },
+    "IN_LIGHT": {
+        "title": "Light state input",
+        "text": "Reads the state of a light as one bundle: on, brightness in %, colour mode and the colour (ct in K, hs or rgb). It feeds the STATE input of LIGHT_CTRL or the S inputs of LIGHT_SCENES.",
+        "ports": {
+            "OUT": "Bundle {on, bri 0..100, mode ct | hs | rgb | bri | onoff, ct, hs [hue, saturation], rgb}; only the colour of the active mode is set; invalid while unavailable",
+            "VALID": "Data check (only with stale_min > 0): false while the light is unavailable or has not reported for stale_min minutes",
+            "stale_min": "Minutes without a report after which VALID turns false; 0 = no data check and no VALID output",
+            "unavail": "Unreadable state: invalid = OUT invalid (default); hold = keep the last valid value",
+        },
+    },
     "FORECAST": {
         "title": "Weather forecast",
         "text": "Mean, median, minimum, maximum or sum of hourly values: hours_back hours of history and hours_ahead hours of hourly forecast from a weather entity or a forecast sensor (DWD, Solcast, Open-Meteo). SERIES passes the forecast hours on to planner blocks.",

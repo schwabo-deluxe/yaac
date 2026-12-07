@@ -92,6 +92,16 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "unavail": "Nicht lesbarer Zustand: invalid = OUT ungültig (Standard); hold = letzten gültigen Wert behalten",
         },
     },
+    "IN_LIGHT": {
+        "title": "Eingang Lichtzustand",
+        "text": "Liest den Zustand eines Lichts als ein Bündel: an, Helligkeit in %, Farbmodus und Farbe (ct in K, hs oder rgb). Es speist den Eingang STATE von LIGHT_CTRL oder die Eingänge S von LIGHT_SCENES.",
+        "ports": {
+            "OUT": "Bündel {on, bri 0..100, mode ct | hs | rgb | bri | onoff, ct, hs [Farbton, Sättigung], rgb}; nur die Farbe des aktiven Modus ist gesetzt; ungültig, solange nicht verfügbar",
+            "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange das Licht nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat",
+            "stale_min": "Minuten ohne Meldung, nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID",
+            "unavail": "Nicht lesbarer Zustand: invalid = OUT ungültig (Standard); hold = letzten gültigen Wert behalten",
+        },
+    },
     "FORECAST": {
         "title": "Wetter-Vorhersage",
         "text": "Mittelwert, Median, Minimum, Maximum oder Summe aus Stundenwerten: hours_back Stunden Vergangenheit und hours_ahead Stunden stündliche Vorhersage aus einer Wetter-Entität oder einem Vorhersage-Sensor (DWD, Solcast, Open-Meteo). SERIES gibt die Vorhersagestunden an Planer-Bausteine weiter.",

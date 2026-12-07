@@ -20,6 +20,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ACT2": "Zurückgelesene Helligkeit von Kreis 2 in %",
             "ACT3": "Zurückgelesene Helligkeit von Kreis 3 in %",
             "ACT4": "Zurückgelesene Helligkeit von Kreis 4 in %",
+            "STATE1": "Lichtzustand von Kreis 1 (IN_LIGHT-Bündel): der Zustand vor einem Override, der wiederhergestellt wird, wenn der Raum leer ist",
+            "STATE2": "Lichtzustand von Kreis 2 (IN_LIGHT-Bündel)",
+            "STATE3": "Lichtzustand von Kreis 3 (IN_LIGHT-Bündel)",
+            "STATE4": "Lichtzustand von Kreis 4 (IN_LIGHT-Bündel)",
+            "SCENES": "Szenenliste eines LIGHT_SCENES-Bausteins; wenn gültig, ersetzt sie den Parameter scenes",
             "EN": "Automatik an (Standard); false = nur Taster und Szenen schalten",
             "L1": "Daten für light.turn_on von Kreis 1 (brightness_pct 0 = aus, Farbtemperatur oder Farbe, Übergang)",
             "L2": "Daten für light.turn_on von Kreis 2",
@@ -30,11 +35,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HAND": "Manuell: eine Szene wurde von Hand gesetzt oder eine Lampe am Gerät verstellt",
             "NIGHT": "Nachtmodus ist aktiv",
             "WHY": "Grund für den Zustand in Worten",
-            "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+            "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house, override, idle, scenes",
             "title": "Name des Raumlichts in den Home-Assistant-Entitäten (Standard: Planname)",
             "circuits": "Anzahl der Kreise (1 bis 4)",
             "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb}, ...]}, höchstens 16; id 99 = alles an (Standard alle Kreise 100 %), 98 frei verwendbar",
             "auto_scene": "Szene der Präsenzautomatik je Hausmodus oder Klasse ({present, sleep, guests, away, vacation}); 0 = keine Automatik",
+            "pres_mode": "off_only = Präsenz schaltet ein ausgeschaltetes Licht ein; override = Präsenz setzt die Automatikszene auch über ein eingeschaltetes Licht, bei leerem Raum kommt der Zustand davor zurück",
+            "idle_scene": "Nur mit override: Szene, die bei leerem Raum gezeigt wird, je Hausmodus (0 oder fehlend = Zustand davor wiederherstellen)",
             "t_run_on_s": "Nachlauf nach der letzten Bewegung in Sekunden",
             "t_run_on_night_s": "Nachlauf im Nachtmodus in Sekunden",
             "lux_on": "Die Automatik schaltet nur ein, wenn die Helligkeit höchstens so hoch ist (lx); bei eingeschaltetem Licht nicht geprüft",
@@ -55,6 +62,19 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "fade_s": "Übergangszeit in Sekunden (0 = keine)",
             "expose": "Szenenauswahl und Schalter Lichtautomatik für Home Assistant anbieten",
             "lang": "Sprache von WHY und der Auswahl",
+        },
+    },
+    "LIGHT_SCENES": {
+        "title": "Lichtszenen",
+        "text": "Die Szenenliste eines Raumlichts als eigener Baustein: der Parameter scenes, wobei die Szenen 1 bis 10 live von den Eingängen S1 bis S10 überschrieben werden (ein Lichtzustand oder light.turn_on-Daten). Der Ausgang SCENES geht an den Eingang SCENES eines oder mehrerer LIGHT_CTRL-Bausteine.",
+        "ports": {
+            **{
+                f"S{i}": f"Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene {i} (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live"
+                for i in range(1, 11)
+            },
+            "SCENES": "Die zusammengeführte Szenenliste für den Eingang SCENES von LIGHT_CTRL",
+            "circuits": "Anzahl der Kreise, die die Szenen belegen dürfen (1 bis 4)",
+            "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb | hs | rgbww}, ...]}, höchstens 16",
         },
     },
 }

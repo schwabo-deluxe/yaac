@@ -442,6 +442,66 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": _IN_START,
         "see": ["IN_BOOL", "OUT_REAL", "REF_IN_REAL"],
     },
+    "IN_LIGHT": {
+        "description": "Der Eingang Lichtzustand liest eine `light.*`-Entität als ein Bündel an **OUT**: ob sie an ist, ihre Helligkeit in %, ihren Farbmodus und die Farbe. Er speist die **STATE**-Eingänge von [[LIGHT_CTRL]] (der Zustand, der nach einem Präsenz-Override wiederhergestellt wird) und die **S**-Eingänge von [[LIGHT_SCENES]]. Der Plan rechnet neu, sobald das Licht einen neuen Zustand meldet.",
+        "function": [
+            {
+                "title": "Das Bündel",
+                "text": "OUT ist ein DATA-Bündel mit den Feldern `on`, `bri`, `mode`, `ct`, `hs` und `rgb`. Nur die Farbe des aktiven Modus ist gesetzt, die anderen sind `null`; es enthält genau das, was eine Wiederherstellung braucht.",
+                "table": {
+                    "head": ["Feld", "Bedeutung"],
+                    "rows": [
+                        ["`on`", "true, solange das Licht an ist."],
+                        [
+                            "`bri`",
+                            "Helligkeit in % (0 = aus; ein eingeschaltetes Licht ohne Helligkeit liest 100).",
+                        ],
+                        [
+                            "`mode`",
+                            "`ct` (Farbtemperatur), `hs`, `rgb` (auch RGBW- und RGBWW-Lichter), `bri` (nur Helligkeit), `onoff`; `null`, solange es aus ist. Der Farbmodus `xy` wird als `hs` geliefert.",
+                        ],
+                        [
+                            "`ct`",
+                            "Farbtemperatur in K im Modus `ct` (aus `color_temp_kelvin`, sonst aus den Mired `color_temp`), sonst `null`.",
+                        ],
+                        ["`hs`", "[Farbton 0..360, Sättigung 0..100] im Modus `hs`, sonst `null`."],
+                        ["`rgb`", "[r, g, b] im Modus `rgb`, sonst `null`."],
+                    ],
+                },
+            },
+            {
+                "title": "Nicht lesbare Zustände",
+                "text": "`unavailable`, `unknown` und eine Entität, die kein Licht ist, ergeben ein ungültiges OUT (mit `unavail` = `hold` bleibt das letzte gültige Bündel). Der Parameter wirkt wie bei [[IN_REAL]].",
+                "table": _UNAVAIL_TABLE,
+            },
+            _IN_DATA_CHECK,
+        ],
+        "timing": _STALE_TIMING,
+        "example": [
+            {
+                "text": "Was das Licht liefert und was an OUT ankommt:",
+                "table": {
+                    "head": ["Licht", "OUT"],
+                    "rows": [
+                        [
+                            "an, Helligkeit 26, hs_color [30, 100]",
+                            '`{on: true, bri: 10.2, mode: "hs", ct: null, hs: [30, 100], rgb: null}`',
+                        ],
+                        [
+                            "an, Helligkeit 255, color_temp_kelvin 2700",
+                            '`{on: true, bri: 100, mode: "ct", ct: 2700, hs: null, rgb: null}`',
+                        ],
+                        ["aus", "`{on: false, bri: 0, mode: null, ct: null, hs: null, rgb: null}`"],
+                        ["unavailable", "ungültig (mit `hold`: das letzte gültige Bündel)"],
+                    ],
+                },
+            }
+        ],
+        "port_notes": _IN_PORT_NOTES,
+        "invalid": _IN_INVALID,
+        "start": _IN_START,
+        "see": ["LIGHT_CTRL", "LIGHT_SCENES", "IN_REAL"],
+    },
     "IN_BOOL": {
         "description": "Der Eingang Binär liest einen Ein/Aus-Zustand aus einer Home-Assistant-Entität und liefert ihn an **OUT**. Er bringt Schalter, Sensoren, Anwesenheit und Tastendrücke in den Plan. Der Plan rechnet erneut, sobald die Entität einen neuen Wert meldet; in einem Plan im Zyklusmodus wird der Wert im nächsten Zyklus übernommen.",
         "function": [

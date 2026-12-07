@@ -206,6 +206,21 @@ class InReal(_EntityIn):
     outputs = {"OUT": R, "VALID": B}
 
 
+@register("IN_LIGHT", "io", "IN")
+class InLight(_EntityIn):
+    """The state of a ``light.*`` as one bundle at OUT: ``on``, ``bri`` (%), ``mode`` and the
+    colour of the active mode (``ct`` K, ``hs``, ``rgb``); see ``engine.io.light_data``. The
+    ``STATE`` input of ``LIGHT_CTRL`` takes it to restore the lamp after a presence override."""
+
+    outputs = {"OUT": PortType.DATA, "VALID": B}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("OUT",)}
+    params: ClassVar[dict[str, Any]] = {"entity_id": "", "stale_min": 0.0, "unavail": "invalid"}
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        **_EntityIn.meta,
+        "entity_id": {"kind": "entity", "domains": ["light"], "desc": "light entity"},
+    }
+
+
 #: how long an IN_BOOL on a button or event entity stays true per press (s)
 PULSE_S = 1.0
 

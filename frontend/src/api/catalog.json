@@ -8105,6 +8105,76 @@
   }
  },
  {
+  "type": "IN_LIGHT",
+  "category": "io",
+  "symbol": "IN",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "The state of a ``light.*`` as one bundle at OUT: ``on``, ``bri`` (%), ``mode`` and the",
+  "title": "Light state input",
+  "desc": "Reads the state of a light as one bundle: on, brightness in %, colour mode and the colour (ct in K, hs or rgb). It feeds the STATE input of LIGHT_CTRL or the S inputs of LIGHT_SCENES.",
+  "port_desc": {
+   "OUT": "Bundle {on, bri 0..100, mode ct | hs | rgb | bri | onoff, ct, hs [hue, saturation], rgb}; only the colour of the active mode is set; invalid while unavailable",
+   "VALID": "Data check (only with stale_min > 0): false while the light is unavailable or has not reported for stale_min minutes",
+   "entity_id": "Home Assistant entity",
+   "stale_min": "Minutes without a report after which VALID turns false; 0 = no data check and no VALID output",
+   "unavail": "Unreadable state: invalid = OUT invalid (default); hold = keep the last valid value"
+  },
+  "i18n": {
+   "de": {
+    "title": "Eingang Lichtzustand",
+    "desc": "Liest den Zustand eines Lichts als ein Bündel: an, Helligkeit in %, Farbmodus und Farbe (ct in K, hs oder rgb). Es speist den Eingang STATE von LIGHT_CTRL oder die Eingänge S von LIGHT_SCENES.",
+    "port_desc": {
+     "OUT": "Bündel {on, bri 0..100, mode ct | hs | rgb | bri | onoff, ct, hs [Farbton, Sättigung], rgb}; nur die Farbe des aktiven Modus ist gesetzt; ungültig, solange nicht verfügbar",
+     "VALID": "Datenprüfung (nur mit stale_min > 0): falsch, solange das Licht nicht verfügbar ist oder sich stale_min Minuten nicht gemeldet hat",
+     "entity_id": "Home-Assistant-Entität",
+     "stale_min": "Minuten ohne Meldung, nach denen VALID falsch wird; 0 = keine Datenprüfung und kein Ausgang VALID",
+     "unavail": "Nicht lesbarer Zustand: invalid = OUT ungültig (Standard); hold = letzten gültigen Wert behalten"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "OUT": "DATA",
+   "VALID": "BOOL"
+  },
+  "params": {
+   "entity_id": "",
+   "stale_min": 0.0,
+   "unavail": "invalid"
+  },
+  "input_defaults": {},
+  "meta": {
+   "entity_id": {
+    "kind": "entity",
+    "desc": "light entity",
+    "domains": [
+     "light"
+    ]
+   },
+   "stale_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "VALID false after this long without a report, 0 = no VALID output"
+   },
+   "unavail": {
+    "options": [
+     "invalid",
+     "hold"
+    ],
+    "desc": "unreadable state (unavailable, unknown, other text): invalid = OUT invalid, hold = keep the last valid value"
+   }
+  },
+  "optional_outputs": {
+   "VALID": "stale_min"
+  },
+  "bundles": {
+   "out": [
+    "OUT"
+   ]
+  }
+ },
+ {
   "type": "IN_REAL",
   "category": "io",
   "symbol": "IN",
@@ -8496,6 +8566,11 @@
    "ACT2": "Read back brightness of circuit 2 in %",
    "ACT3": "Read back brightness of circuit 3 in %",
    "ACT4": "Read back brightness of circuit 4 in %",
+   "STATE1": "Light state of circuit 1 (IN_LIGHT bundle): the state before an override that is restored when the room is empty",
+   "STATE2": "Light state of circuit 2 (IN_LIGHT bundle)",
+   "STATE3": "Light state of circuit 3 (IN_LIGHT bundle)",
+   "STATE4": "Light state of circuit 4 (IN_LIGHT bundle)",
+   "SCENES": "Scene list of a LIGHT_SCENES block; when valid it replaces the scenes parameter",
    "EN": "Automatic on (default); false = only buttons and scenes switch",
    "L1": "Data for light.turn_on of circuit 1 (brightness_pct 0 = off, colour temperature or colour, transition)",
    "L2": "Data for light.turn_on of circuit 2",
@@ -8506,11 +8581,13 @@
    "HAND": "Manual: a scene was set by hand or a lamp was changed at the device",
    "NIGHT": "Night mode is active",
    "WHY": "Reason for the state in words",
-   "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+   "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house, override, idle, scenes",
    "title": "Name of the room light in Home Assistant entities (default: plan name)",
    "circuits": "Number of circuits (1 to 4)",
    "scenes": "List of scenes {id, name, l: [{bri, ct | rgb}, ...]}, at most 16; id 99 = all on (default all circuits 100 %), 98 free to use",
    "auto_scene": "Scene of the presence automatic per house mode or class ({present, sleep, guests, away, vacation}); 0 = no automatic",
+   "pres_mode": "off_only = presence switches on a light that is off; override = presence also sets the automatic scene over a light that is on, the state before comes back when the room is empty",
+   "idle_scene": "Only with override: scene shown when the room is empty, per house mode (0 or missing = restore the state before)",
    "t_run_on_s": "Run-on after the last motion in seconds",
    "t_run_on_night_s": "Run-on at night in seconds",
    "lux_on": "The automatic switches on only when the brightness is at or below this (lx); not checked while on",
@@ -8547,6 +8624,11 @@
      "ACT2": "Zurückgelesene Helligkeit von Kreis 2 in %",
      "ACT3": "Zurückgelesene Helligkeit von Kreis 3 in %",
      "ACT4": "Zurückgelesene Helligkeit von Kreis 4 in %",
+     "STATE1": "Lichtzustand von Kreis 1 (IN_LIGHT-Bündel): der Zustand vor einem Override, der wiederhergestellt wird, wenn der Raum leer ist",
+     "STATE2": "Lichtzustand von Kreis 2 (IN_LIGHT-Bündel)",
+     "STATE3": "Lichtzustand von Kreis 3 (IN_LIGHT-Bündel)",
+     "STATE4": "Lichtzustand von Kreis 4 (IN_LIGHT-Bündel)",
+     "SCENES": "Szenenliste eines LIGHT_SCENES-Bausteins; wenn gültig, ersetzt sie den Parameter scenes",
      "EN": "Automatik an (Standard); false = nur Taster und Szenen schalten",
      "L1": "Daten für light.turn_on von Kreis 1 (brightness_pct 0 = aus, Farbtemperatur oder Farbe, Übergang)",
      "L2": "Daten für light.turn_on von Kreis 2",
@@ -8557,11 +8639,13 @@
      "HAND": "Manuell: eine Szene wurde von Hand gesetzt oder eine Lampe am Gerät verstellt",
      "NIGHT": "Nachtmodus ist aktiv",
      "WHY": "Grund für den Zustand in Worten",
-     "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+     "STATUS": "Bündel: scene, source, on, hand, night, present, lock, rearm, run_on_s, house, override, idle, scenes",
      "title": "Name des Raumlichts in den Home-Assistant-Entitäten (Standard: Planname)",
      "circuits": "Anzahl der Kreise (1 bis 4)",
      "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb}, ...]}, höchstens 16; id 99 = alles an (Standard alle Kreise 100 %), 98 frei verwendbar",
      "auto_scene": "Szene der Präsenzautomatik je Hausmodus oder Klasse ({present, sleep, guests, away, vacation}); 0 = keine Automatik",
+     "pres_mode": "off_only = Präsenz schaltet ein ausgeschaltetes Licht ein; override = Präsenz setzt die Automatikszene auch über ein eingeschaltetes Licht, bei leerem Raum kommt der Zustand davor zurück",
+     "idle_scene": "Nur mit override: Szene, die bei leerem Raum gezeigt wird, je Hausmodus (0 oder fehlend = Zustand davor wiederherstellen)",
      "t_run_on_s": "Nachlauf nach der letzten Bewegung in Sekunden",
      "t_run_on_night_s": "Nachlauf im Nachtmodus in Sekunden",
      "lux_on": "Die Automatik schaltet nur ein, wenn die Helligkeit höchstens so hoch ist (lx); bei eingeschaltetem Licht nicht geprüft",
@@ -8596,6 +8680,11 @@
    "ACT2": "REAL",
    "ACT3": "REAL",
    "ACT4": "REAL",
+   "STATE1": "DATA",
+   "STATE2": "DATA",
+   "STATE3": "DATA",
+   "STATE4": "DATA",
+   "SCENES": "DATA",
    "EN": "BOOL"
   },
   "outputs": {
@@ -8643,6 +8732,8 @@
     "away": 0,
     "vacation": 0
    },
+   "pres_mode": "off_only",
+   "idle_scene": {},
    "t_run_on_s": 900.0,
    "t_run_on_night_s": 120.0,
    "lux_on": 30.0,
@@ -8694,6 +8785,12 @@
     "min": 0,
     "max": 100
    },
+   "STATE1": {
+    "desc": "state of the lamp of circuit 1 (IN_LIGHT)"
+   },
+   "SCENES": {
+    "desc": "scene list of a LIGHT_SCENES block, replaces the scenes param"
+   },
    "BRI": {
     "unit": "%"
    },
@@ -8710,6 +8807,16 @@
    },
    "auto_scene": {
     "desc": "scene of the presence automatic per house mode (0 = none)"
+   },
+   "pres_mode": {
+    "options": [
+     "off_only",
+     "override"
+    ],
+    "desc": "off_only = presence switches on a light that is off; override = also over a light that is on, the state before comes back when the room is empty"
+   },
+   "idle_scene": {
+    "desc": "override only: scene shown when the room is empty per house mode (0 = none: restore the state before)"
    },
    "t_run_on_s": {
     "unit": "s",
@@ -8835,6 +8942,103 @@
    "features": [
     "mode"
    ]
+  }
+ },
+ {
+  "type": "LIGHT_SCENES",
+  "category": "io",
+  "symbol": "LSC",
+  "color": "#4caf50",
+  "retain": false,
+  "doc": "Scene list for ``LIGHT_CTRL``: the param ``scenes`` with the scenes 1..10 overridden live",
+  "title": "Light scenes",
+  "desc": "The scene list of a room light as a block of its own: the scenes parameter, with scenes 1 to 10 overridden live by the inputs S1 to S10 (a light state or light.turn_on data). The output SCENES goes to the SCENES input of one or more LIGHT_CTRL blocks.",
+  "port_desc": {
+   "S1": "Light state or light.turn_on data for circuit 1 of scene 1 (a list: one entry per circuit); overrides that scene live",
+   "S2": "Light state or light.turn_on data for circuit 1 of scene 2 (a list: one entry per circuit); overrides that scene live",
+   "S3": "Light state or light.turn_on data for circuit 1 of scene 3 (a list: one entry per circuit); overrides that scene live",
+   "S4": "Light state or light.turn_on data for circuit 1 of scene 4 (a list: one entry per circuit); overrides that scene live",
+   "S5": "Light state or light.turn_on data for circuit 1 of scene 5 (a list: one entry per circuit); overrides that scene live",
+   "S6": "Light state or light.turn_on data for circuit 1 of scene 6 (a list: one entry per circuit); overrides that scene live",
+   "S7": "Light state or light.turn_on data for circuit 1 of scene 7 (a list: one entry per circuit); overrides that scene live",
+   "S8": "Light state or light.turn_on data for circuit 1 of scene 8 (a list: one entry per circuit); overrides that scene live",
+   "S9": "Light state or light.turn_on data for circuit 1 of scene 9 (a list: one entry per circuit); overrides that scene live",
+   "S10": "Light state or light.turn_on data for circuit 1 of scene 10 (a list: one entry per circuit); overrides that scene live",
+   "SCENES": "The merged scene list for the SCENES input of LIGHT_CTRL",
+   "circuits": "Number of circuits the scenes may define (1 to 4)",
+   "scenes": "List of scenes {id, name, l: [{bri, ct | rgb | hs | rgbww}, ...]}, at most 16"
+  },
+  "i18n": {
+   "de": {
+    "title": "Lichtszenen",
+    "desc": "Die Szenenliste eines Raumlichts als eigener Baustein: der Parameter scenes, wobei die Szenen 1 bis 10 live von den Eingängen S1 bis S10 überschrieben werden (ein Lichtzustand oder light.turn_on-Daten). Der Ausgang SCENES geht an den Eingang SCENES eines oder mehrerer LIGHT_CTRL-Bausteine.",
+    "port_desc": {
+     "S1": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 1 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S2": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 2 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S3": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 3 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S4": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 4 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S5": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 5 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S6": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 6 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S7": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 7 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S8": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 8 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S9": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 9 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "S10": "Lichtzustand oder light.turn_on-Daten für Kreis 1 der Szene 10 (eine Liste: ein Eintrag je Kreis); überschreibt diese Szene live",
+     "SCENES": "Die zusammengeführte Szenenliste für den Eingang SCENES von LIGHT_CTRL",
+     "circuits": "Anzahl der Kreise, die die Szenen belegen dürfen (1 bis 4)",
+     "scenes": "Liste der Szenen {id, name, l: [{bri, ct | rgb | hs | rgbww}, ...]}, höchstens 16"
+    }
+   }
+  },
+  "inputs": {
+   "S1": "DATA",
+   "S2": "DATA",
+   "S3": "DATA",
+   "S4": "DATA",
+   "S5": "DATA",
+   "S6": "DATA",
+   "S7": "DATA",
+   "S8": "DATA",
+   "S9": "DATA",
+   "S10": "DATA"
+  },
+  "outputs": {
+   "SCENES": "DATA"
+  },
+  "params": {
+   "circuits": 4,
+   "scenes": [
+    {
+     "id": 1,
+     "name": "Bright",
+     "l": [
+      {
+       "bri": 80,
+       "ct": 3000
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "Night",
+     "l": [
+      {
+       "bri": 5,
+       "ct": 2200
+      }
+     ]
+    }
+   ]
+  },
+  "input_defaults": {},
+  "meta": {
+   "circuits": {
+    "min": 1,
+    "max": 4,
+    "desc": "number of circuits the scenes may define"
+   },
+   "scenes": {
+    "desc": "scenes: id, name, per circuit brightness / colour"
+   }
   }
  },
  {

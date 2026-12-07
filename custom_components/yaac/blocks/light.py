@@ -45,6 +45,9 @@ _WHY: dict[str, dict[str, str]] = {
         "off": "Off",
         "hand_hold": "Manual: the lamps stay as set",
         "scene_hold": "Scene {scene}",
+        "override": "Presence: scene {scene} over the light that was on",
+        "restore": "Nobody there: the light is back as it was before",
+        "idle_scene": "Nobody there: idle scene {scene}",
     },
     "de": {
         "lock": "Zentrale Sperre: das Licht ändert sich nicht",
@@ -73,7 +76,14 @@ _WHY: dict[str, dict[str, str]] = {
         "off": "Aus",
         "hand_hold": "Manuell: die Lampen bleiben wie eingestellt",
         "scene_hold": "Szene {scene}",
+        "override": "Präsenz: Szene {scene} über dem bereits eingeschalteten Licht",
+        "restore": "Niemand da: das Licht ist wieder wie vorher",
+        "idle_scene": "Niemand da: Ruheszene {scene}",
     },
+}
+_BAD_SCENES: dict[str, str] = {
+    "en": " (SCENES input invalid: last valid scenes kept)",
+    "de": " (SCENES-Eingang ungültig: letzte gültige Szenen bleiben)",
 }
 _CONST: dict[str, str] = {
     "en": " (constant light {target:.0f} lx, now {lux:.0f} lx)",
@@ -81,14 +91,22 @@ _CONST: dict[str, str] = {
 }
 
 
-def _check_int_map(raw: Any, scenes: set[int]) -> list[str]:
+def _check_int_map(raw: Any, scenes: set[int], name: str = "auto_scene") -> list[str]:
     if not isinstance(raw, dict):
-        return ["auto_scene must be an object {house mode: scene id}"]
+        return [f"{name} must be an object {{house mode: scene id}}"]
     out = []
     for k, v in raw.items():
         if isinstance(v, bool) or not isinstance(v, int) or (v != 0 and v not in scenes):
-            out.append(f"auto_scene[{k}]: 0 or the id of a scene")
+            out.append(f"{name}[{k}]: 0 or the id of a scene")
     return out
+
+
+def _int_map(raw: Any, default: dict[str, int]) -> dict[str, int]:
+    return {
+        str(k): v
+        for k, v in (raw if isinstance(raw, dict) else default).items()
+        if isinstance(v, int) and not isinstance(v, bool)
+    }
 
 
 _OFF = {"en": "Off", "de": "Aus"}
@@ -123,6 +141,11 @@ class LightCtrl(SelectHost, Block):
         "ACT2": R,
         "ACT3": R,
         "ACT4": R,
+        "STATE1": D,
+        "STATE2": D,
+        "STATE3": D,
+        "STATE4": D,
+        "SCENES": D,
         "EN": B,
         "_house": D,
         "_central": D,
@@ -149,6 +172,8 @@ class LightCtrl(SelectHost, Block):
         "circuits": 1,
         "scenes": core.DEFAULT_SCENES,
         "auto_scene": core.DEFAULT_AUTO,
+        "pres_mode": "off_only",
+        "idle_scene": {},
         "t_run_on_s": 900.0,
         "t_run_on_night_s": 120.0,
         "lux_on": 30.0,
@@ -175,6 +200,15 @@ class LightCtrl(SelectHost, Block):
         "circuits": {"min": 1, "max": 4, "desc": "number of circuits (L1..L4)"},
         "scenes": {"desc": "scenes: id, name, per circuit brightness / colour"},
         "auto_scene": {"desc": "scene of the presence automatic per house mode (0 = none)"},
+        "pres_mode": {
+            "options": list(core.PRES_MODES),
+            "desc": "off_only = presence switches on a light that is off; override = also over a "
+            "light that is on, the state before comes back when the room is empty",
+        },
+        "idle_scene": {
+            "desc": "override only: scene shown when the room is empty per house mode (0 = none: "
+            "restore the state before)"
+        },
         "t_run_on_s": {"unit": "s", "min": 0, "desc": "motion run-on"},
         "t_run_on_night_s": {"unit": "s", "min": 0, "desc": "motion run-on at night"},
         "lux_on": {"unit": "lx", "min": 0, "desc": "automatic switches on only below this"},
@@ -217,10 +251,15 @@ class LightCtrl(SelectHost, Block):
         "ACT2": {"unit": "%", "min": 0, "max": 100},
         "ACT3": {"unit": "%", "min": 0, "max": 100},
         "ACT4": {"unit": "%", "min": 0, "max": 100},
+        "STATE1": {"desc": "state of the lamp of circuit 1 (IN_LIGHT)"},
+        "SCENES": {"desc": "scene list of a LIGHT_SCENES block, replaces the scenes param"},
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        #: the last valid list of the ``SCENES`` input (replaces the ``scenes`` param)
+        self._scenes_in: list[Any] | None = None
+        self._scenes_bad = False
         self.logic = core.LightLogic(self._cfg())
         self._cen_done = 0
         self._fb: dict[str, Any] = {}
@@ -249,12 +288,12 @@ class LightCtrl(SelectHost, Block):
         ns = p.get("night_scene")
         return core.Cfg(
             circuits=min(max(n, 1), core.MAX_CIRCUITS),
-            scenes=core.parse_scenes(p.get("scenes")),
-            auto_scene={
-                str(k): v
-                for k, v in (auto if isinstance(auto, dict) else core.DEFAULT_AUTO).items()
-                if isinstance(v, int) and not isinstance(v, bool)
-            },
+            scenes=core.parse_scenes(
+                self._scenes_in if self._scenes_in is not None else p.get("scenes")
+            ),
+            auto_scene=_int_map(auto, core.DEFAULT_AUTO),
+            pres_mode=str(p["pres_mode"]) if p.get("pres_mode") in core.PRES_MODES else "off_only",
+            idle_scene=_int_map(p.get("idle_scene"), {}),
             t_run_on=f("t_run_on_s"),
             t_run_on_night=f("t_run_on_night_s"),
             lux_on=f("lux_on"),
@@ -290,6 +329,9 @@ class LightCtrl(SelectHost, Block):
         out += core.check_scenes(p.get("scenes"), n)
         ids = set(core.parse_scenes(p.get("scenes")))
         out += _check_int_map(p.get("auto_scene"), ids)
+        out += _check_int_map(p.get("idle_scene"), ids, "idle_scene")
+        if p.get("pres_mode") not in core.PRES_MODES:
+            out.append(f"pres_mode: one of {', '.join(core.PRES_MODES)}")
         for key in (
             "t_run_on_s",
             "t_run_on_night_s",
@@ -423,6 +465,7 @@ class LightCtrl(SelectHost, Block):
         ha = inp.get("_ha")
         if isinstance(ha, dict) and isinstance(ha.get("auto"), bool):
             self.ha_auto = ha["auto"]
+        self._take_scenes(inp)
         ha_scene, self._ha_scene = self._ha_scene, None
         ev = core.Ev(
             now=now,
@@ -433,6 +476,7 @@ class LightCtrl(SelectHost, Block):
             scene_in=core.num(self._in(inp, "SCENE")),
             off=self._in(inp, "OFF") is True,
             acts=[core.num(self._in(inp, f"ACT{i + 1}")) for i in range(core.MAX_CIRCUITS)],
+            states=[self._in(inp, f"STATE{i + 1}") for i in range(core.MAX_CIRCUITS)],
             scene_ha=ha_scene,
             en=inp.get("EN") is not False and self.ha_auto,
             house=house,
@@ -447,6 +491,8 @@ class LightCtrl(SelectHost, Block):
         )
         if "target" in res.args:
             why += _CONST.get(str(self.p.get("lang", "en")), _CONST["en"]).format(**res.args)
+        if self._scenes_bad:
+            why += _BAD_SCENES.get(str(self.p.get("lang", "en")), _BAD_SCENES["en"])
         self._fb = {
             "on": res.on,
             "hand": res.hand,
@@ -455,6 +501,9 @@ class LightCtrl(SelectHost, Block):
             "scene": res.scene,
         }
         self._scene_now = res.scene
+        res.status["scenes"] = (
+            "input_invalid" if self._scenes_bad else "input" if self._scenes_in else "param"
+        )
         out: Outputs = {
             "BRI": res.bri[0],
             "SCENE": float(res.scene),
@@ -467,6 +516,25 @@ class LightCtrl(SelectHost, Block):
         for i in range(core.MAX_CIRCUITS):
             out[f"L{i + 1}"] = res.data[i]
         return out
+
+    def _take_scenes(self, inp: Inputs) -> None:
+        """The ``SCENES`` input replaces the param when it is a valid list; an invalid one keeps
+        the last valid list (``_scenes_bad`` for the WHY note), a missing value changes nothing."""
+        if "SCENES" not in self.wired_inputs:
+            return
+        raw = inp.get("SCENES")
+        if raw is None:
+            return
+        if isinstance(raw, dict) and isinstance(raw.get("scenes"), list):
+            raw = raw["scenes"]
+        n = self.logic.cfg.circuits
+        if isinstance(raw, list) and not core.check_scenes(raw, n):
+            self._scenes_bad = False
+            if raw != self._scenes_in:
+                self._scenes_in = raw
+                self.logic.cfg = self._cfg()
+        else:
+            self._scenes_bad = True
 
     @staticmethod
     def _bool(v: Any) -> bool | None:

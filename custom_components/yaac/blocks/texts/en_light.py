@@ -20,6 +20,11 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "ACT2": "Read back brightness of circuit 2 in %",
             "ACT3": "Read back brightness of circuit 3 in %",
             "ACT4": "Read back brightness of circuit 4 in %",
+            "STATE1": "Light state of circuit 1 (IN_LIGHT bundle): the state before an override that is restored when the room is empty",
+            "STATE2": "Light state of circuit 2 (IN_LIGHT bundle)",
+            "STATE3": "Light state of circuit 3 (IN_LIGHT bundle)",
+            "STATE4": "Light state of circuit 4 (IN_LIGHT bundle)",
+            "SCENES": "Scene list of a LIGHT_SCENES block; when valid it replaces the scenes parameter",
             "EN": "Automatic on (default); false = only buttons and scenes switch",
             "L1": "Data for light.turn_on of circuit 1 (brightness_pct 0 = off, colour temperature or colour, transition)",
             "L2": "Data for light.turn_on of circuit 2",
@@ -30,11 +35,13 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "HAND": "Manual: a scene was set by hand or a lamp was changed at the device",
             "NIGHT": "Night mode is active",
             "WHY": "Reason for the state in words",
-            "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house",
+            "STATUS": "Bundle: scene, source, on, hand, night, present, lock, rearm, run_on_s, house, override, idle, scenes",
             "title": "Name of the room light in Home Assistant entities (default: plan name)",
             "circuits": "Number of circuits (1 to 4)",
             "scenes": "List of scenes {id, name, l: [{bri, ct | rgb}, ...]}, at most 16; id 99 = all on (default all circuits 100 %), 98 free to use",
             "auto_scene": "Scene of the presence automatic per house mode or class ({present, sleep, guests, away, vacation}); 0 = no automatic",
+            "pres_mode": "off_only = presence switches on a light that is off; override = presence also sets the automatic scene over a light that is on, the state before comes back when the room is empty",
+            "idle_scene": "Only with override: scene shown when the room is empty, per house mode (0 or missing = restore the state before)",
             "t_run_on_s": "Run-on after the last motion in seconds",
             "t_run_on_night_s": "Run-on at night in seconds",
             "lux_on": "The automatic switches on only when the brightness is at or below this (lx); not checked while on",
@@ -55,6 +62,19 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "fade_s": "Transition time in seconds (0 = none)",
             "expose": "Offer the scene select and the light automatic switch to Home Assistant",
             "lang": "Language of WHY and of the select",
+        },
+    },
+    "LIGHT_SCENES": {
+        "title": "Light scenes",
+        "text": "The scene list of a room light as a block of its own: the scenes parameter, with scenes 1 to 10 overridden live by the inputs S1 to S10 (a light state or light.turn_on data). The output SCENES goes to the SCENES input of one or more LIGHT_CTRL blocks.",
+        "ports": {
+            **{
+                f"S{i}": f"Light state or light.turn_on data for circuit 1 of scene {i} (a list: one entry per circuit); overrides that scene live"
+                for i in range(1, 11)
+            },
+            "SCENES": "The merged scene list for the SCENES input of LIGHT_CTRL",
+            "circuits": "Number of circuits the scenes may define (1 to 4)",
+            "scenes": "List of scenes {id, name, l: [{bri, ct | rgb | hs | rgbww}, ...]}, at most 16",
         },
     },
 }

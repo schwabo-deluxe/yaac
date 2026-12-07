@@ -18,6 +18,14 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "- Das Licht schaltet ein, wenn jemand da ist (**PRES** wahr, **MOT** wahr oder der Bewegungsnachlauf läuft noch), keine Handpause und keine Sperre nach manuell Aus aktiv ist und es dunkel genug ist: **LUX** höchstens `lux_on`. Die Helligkeit wird nur bei ausgeschaltetem Licht geprüft, das Licht selbst kann sich also nicht wieder ausschalten. Ohne **LUX**-Verdrahtung entfällt die Prüfung.\n- Die Szene kommt aus `auto_scene`, einer Tabelle von Hausmodus oder Klasse auf eine Szenen-ID (0 = keine Automatik in diesem Modus). Ohne Hausmodus sind alle anwesend.\n- **MOT** hat einen Nachlauf: er beginnt am Ende der Bewegung und dauert `t_run_on_s` (nachts `t_run_on_night_s`). **PRES** ist ein Pegel ohne Nachlauf.\n- Ist niemand mehr da, geht das Licht aus, aber nur ein Licht, das die Automatik selbst eingeschaltet hat. Ohne jede Präsenzverdrahtung schaltet die Automatik weder ein noch aus.\n- **EN** false stoppt die Automatik; Taster und Szenen funktionieren weiter.",
             },
             {
+                "title": "Präsenz-Override",
+                "text": "Mit `pres_mode` = `off_only` (Standard) schaltet Präsenz nur ein ausgeschaltetes Licht ein; eine manuelle Szene, eine Änderung an der Lampe oder eine anderweitig eingeschaltete Lampe bleibt unangetastet. Mit `override` wird die Automatikszene auch über ein eingeschaltetes Licht gelegt, mit der Übergangszeit `fade_s`:\n\n- Es beginnt, wenn Präsenz beginnt (steigende Flanke von **PRES**, **MOT** oder des Nachlaufs) und im selben Moment nichts anderes befohlen wurde. Über einem ausgeschalteten Licht gilt die Helligkeitsprüfung wie gewohnt; über einem eingeschalteten Licht (manuelle Szene, Änderung an der Lampe oder eine Lampe, die an **STATE1** bis **STATE4** oder **ACT1** bis **ACT4** `an` meldet) gibt es keine Helligkeitsprüfung. Ein Zentralbefehl (Quelle `central`), die Sperre, **EN** false und die Wiedereinschaltsperre nach manuell Aus gehen weiter vor.\n- In diesem Moment wird der Zustand der Lampen als Schnappschuss gesichert: der ganze Zustand (an, Helligkeit, Farbtemperatur, `hs` oder `rgb`) von den **STATE**-Eingängen (an jeden Kreis einen [[IN_LIGHT]] der Lampe legen), sonst nur die zurückgelesene Helligkeit von **ACT** (die Helligkeit kommt zurück, die Farbe nicht), sonst das, was der Baustein selbst weiß (Handhelligkeit, Szene). Ohne all das wird ein Licht, das aus war, als aus wiederhergestellt.\n- Ist die Präsenz vorbei (und der Nachlauf abgelaufen): hat `idle_scene` für den aktuellen Hausmodus eine Szene (Modus, sonst Klasse; 0 oder fehlend = keine), wird diese Szene gezeigt und bleibt, bis wieder jemand da ist. Sonst wird der Schnappschuss wiederhergestellt: ein Licht, das aus war, geht aus, ein eingeschaltetes Licht bekommt Helligkeit und Farbe zurück. Der wiederhergestellte Zustand bleibt, wie er ist (er beendet keine Pause und ist keine Änderung an der Lampe, es gelten die Einschwingzeit `hand_settle_s` plus Übergang), bis zur nächsten Präsenz, die ihn wieder überschreibt.\n- Eine manuelle Änderung während der Präsenz (Taster, **SCENE**, **OFF**, Änderung an der Lampe, Zentralbefehl) ist der neue Zustand: die Override-Sitzung endet, nichts wird wiederhergestellt und keine Ruheszene gezeigt. Beim Verlassen gelten die üblichen Regeln der Handpause.\n- Schnappschuss und Sitzung bleiben über einen Neustart erhalten: ein Neustart mitten in der Präsenz stellt trotzdem wieder her. **STATUS** zeigt `override` und `idle`.",
+            },
+            {
+                "title": "Szenen aus einem LIGHT_SCENES-Baustein",
+                "text": "Eine gültige Szenenliste an **SCENES** (Ausgang eines [[LIGHT_SCENES]]-Bausteins, eine Liste von `{id, name, l}`) ersetzt den Parameter `scenes` und wird bei jeder Änderung neu übernommen. Eine ungültige Liste behält die letzte gültige (der Grund in **WHY** sagt es, **STATUS** `scenes` = `input_invalid`); solange nichts Gültiges ankam, gilt der Parameter. Die Szenen-IDs in `auto_scene`, `idle_scene` und `night_scene` sollten in der Liste vorkommen; der Auswahlknopf in Home Assistant listet die Szenen des Parameters.",
+            },
+            {
                 "title": "Handbedienung",
                 "text": "- Ein Taster, **SCENE** oder **OFF** ist manuell. Eine manuelle Szene ist eine Handpause: die Automatik ändert sie nicht. Die Pause endet, wenn der Raum leer ist und seit der Änderung `t_hand_min` Minuten vergangen sind; dann geht das Licht aus.\n- Ein manuelles Aus (Taster, **OFF**, Szene 0 oder alle Lampen am Gerät ausgeschaltet) sperrt die Automatik: sie schaltet erst wieder ein, wenn der Raum `t_rearm_s` Sekunden leer war (nach **OFF**: sobald der Raum leer ist). **OFF** und ein zentrales Aus beenden auch eine laufende Pause.\n- Mit der zurückgelesenen Helligkeit an **ACT1** bis **ACT4** bemerkt der Baustein eine Änderung an der Lampe: eine Abweichung von mehr als `hand_tol_pct`, die 5 s bestehen bleibt, nicht innerhalb von `hand_settle_s` Sekunden nach einem Schreiben des Bausteins. Die Lampen bleiben dann wie sie sind (SCENE = -1), die Ausgangsdaten folgen den Rückmeldewerten und es wird bis zum nächsten Befehl nichts geschrieben.",
             },
@@ -39,15 +47,41 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Ausgänge",
-                "text": "**L1..L4** Daten je Kreis (ein Kreis über `circuits` bleibt leer), **BRI** Helligkeit von Kreis 1, **SCENE**, **ON**, **HAND** (manuelle Szene oder Änderung an der Lampe), **NIGHT**, **WHY** und das Bündel **STATUS** (`scene`, `source` auto / manual / central, `on`, `hand`, `night`, `present`, `lock`, `rearm`, `run_on_s`, `house`). Der Zustand (Szene, Pause, Sperre, Nachlauf) bleibt über einen Neustart erhalten.",
+                "text": "**L1..L4** Daten je Kreis (ein Kreis über `circuits` bleibt leer), **BRI** Helligkeit von Kreis 1, **SCENE**, **ON**, **HAND** (manuelle Szene oder Änderung an der Lampe), **NIGHT**, **WHY** und das Bündel **STATUS** (`scene`, `source` auto / manual / central, `on`, `hand`, `night`, `present`, `lock`, `rearm`, `run_on_s`, `house`, `override`, `idle`, `scenes` = `param` / `input` / `input_invalid`). Der Zustand (Szene, Pause, Sperre, Nachlauf) bleibt über einen Neustart erhalten.",
             },
         ],
         "example": [
             {
                 "title": "Wohnzimmer mit zwei Szenen",
                 "text": "Ein Kreis, Präsenzmelder an **PRES**, Helligkeitssensor an **LUX**, ein Taster an **TAP**. **L1** an einen OUT_DATA-Baustein mit `service` = `light.turn_on` und der Lampe als `entity_id`. `scenes` und `auto_scene` bleiben wie sie sind: bei Präsenz und weniger als 30 lx schaltet die Szene Hell (80 %, 3000 K) ein, im Hausmodus schlafen die Szene Nacht (5 %, 2200 K); der Taster schaltet Hell, Nacht, aus durch.",
+            },
+            {
+                "title": "Küchenlampe: Bewegungsszene über dem Nachtlicht, danach zurück",
+                "text": "Die Küchenlampe `light.kuche_retro_leuchte` brennt meist als gedimmtes orangenes Nachtlicht. Bewegungsmelder `binary_sensor.kuche_ms605_kuche_belegung_2` an **MOT**, Helligkeitssensor `sensor.kuche_ms605_kuche_beleuchtungsstarke` an **LUX**, ein [[IN_LIGHT]] auf der Lampe an **STATE1**, **L1** an einen [[OUT_DATA]]-Baustein mit `light.turn_on` auf der Lampe. Parameter: `circuits` 1, `lux_on` 30, `t_run_on_s` 60, `fade_s` 15, `pres_mode` `override`, `scenes` mit der Szene 1 `{bri: 60, ct: 2700}` und `auto_scene` 1 in jedem Modus. Bei Bewegung blendet die Lampe in 15 s von Orange 10 % auf 60 % bei 2700 K auf (auch bei hellem Tageslicht, die Lampe ist ja an). Eine Minute nach der letzten Bewegung blendet sie auf genau das Orange zurück, das sie hatte: Helligkeit und `hs`-Farbe aus dem Schnappschuss. War die Lampe vorher aus, geht sie wieder aus. Eine Szene 2 (zum Beispiel 3 % bei 2200 K) in `idle_scene` für `present` und `sleep` würde stattdessen diese Szene statt des alten Zustands zeigen.",
+            },
+        ],
+        "see": ["OUT_DATA", "HAND_OVERRIDE", "SCHEDULE", "LIGHT_SCENES", "IN_LIGHT"],
+    },
+    "LIGHT_SCENES": {
+        "description": "LIGHT_SCENES hält die Szenen eines Raumlichts in einem eigenen Baustein und lässt Lichter sie live setzen. Der Parameter `scenes` ist dieselbe Liste wie in [[LIGHT_CTRL]] (`{id, name, l}`, ein Eintrag je Kreis mit `bri` 0..100 % und einer Farbe: `ct` in K, `rgb`, `hs` [Farbton, Sättigung] oder `rgbww`). Der Ausgang **SCENES** trägt die zusammengeführte Liste; er geht an den Eingang **SCENES** eines oder mehrerer LIGHT_CTRL-Bausteine (mehrere Räume können einen Szenensatz teilen).",
+        "function": [
+            {
+                "title": "Live-Überschreiben mit S1 bis S10",
+                "text": 'Ein verdrahteter Eingang **S1** bis **S10** überschreibt die Szene mit dieser ID (**S3** = Szene 3):\n\n- Der Wert ist der Zustand eines Lichts: das Bündel eines [[IN_LIGHT]] (`on`, `bri`, `ct`, `hs`, `rgb`), der Ausgang `LIGHT` eines RGBWW-Bausteins oder `light.turn_on`-Daten (`brightness_pct` oder `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `rgbww_color`).\n- Ein einzelner Wert ersetzt **Kreis 1** der Szene; eine Liste ersetzt je Eintrag einen Kreis (`null` lässt einen Kreis, wie er ist). Weitere Kreise der Szene bleiben, wie der Parameter sie festlegt.\n- Eine neue Farbe ersetzt die alte Farbe dieses Kreises; ein Wert ohne Helligkeit behält die alte Helligkeit. Ein ausgeschaltetes Licht setzt die Helligkeit 0.\n- Eine Szenen-ID, die nicht in der Liste steht, wird als "Scene N" ergänzt, solange es weniger als 16 Szenen gibt.\n- Ein unverdrahteter oder ungültiger Eingang ändert nichts. Der Parameter wird nie verändert: ohne den Eingang ist die Szene wieder wie konfiguriert.',
+            },
+        ],
+        "example": [
+            {
+                "title": "Ein Szenensatz für zwei Räume",
+                "text": "`scenes` enthält Hell (60 %, 2700 K) und Gedimmt (10 %, orange). Der Ausgang **SCENES** des Bausteins geht an zwei [[LIGHT_CTRL]]-Bausteine. Ein IN_LIGHT der Wohnzimmerlampe an **S1** lässt die Szene Hell in beiden Räumen dieser Lampe folgen.",
             }
         ],
-        "see": ["OUT_DATA", "HAND_OVERRIDE", "SCHEDULE"],
-    }
+        "port_notes": {
+            "circuits": "Nur zur Prüfung von `scenes`: eine Szene darf nicht mehr Kreise festlegen.",
+            "SCENES": "Ungültig (es wird nichts gesendet), solange der Parameter `scenes` ungültig ist.",
+        },
+        "invalid": "Ein ungültiger oder fehlender S-Eingang wird ignoriert. Ein ungültiger Parameter `scenes` wird beim Speichern des Plans abgelehnt; der Ausgang ist dann ungültig.",
+        "start": "Der Baustein hat keinen Zustand: der Ausgang wird aus dem Parameter und den Eingängen berechnet.",
+        "see": ["LIGHT_CTRL", "IN_LIGHT", "OUT_DATA"],
+    },
 }

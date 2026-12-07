@@ -7,6 +7,13 @@ Scene numbers: ``0`` off, ``1..97`` the user's scenes (the tap cycles through th
 ``99`` may be defined by the user (default of ``99``: all circuits at 100 %), ``-1`` = hand (a
 lamp was changed at the device, nothing is written until the next command).
 
+Presence override (``pres_mode`` = ``override``): when presence starts the automatic scene is
+applied over a light that is already on (a manual scene, a change at the lamp, a lamp switched on
+elsewhere); the state before is kept as a snapshot (``STATE1..4`` bundles of ``IN_LIGHT``, else the
+read-back brightness ``ACT``, else what the block knows) and restored when presence is gone, unless
+an idle scene (``idle_scene``) is defined for the house mode. A manual change during presence ends
+the override session: no restore, no idle scene, the usual manual pause rules apply.
+
 Priority (high to low): central lock (nothing changes) > central command (off / on / scene /
 auto) > ``OFF`` > tap / ``SCENE`` > manual change at the lamp (hand pause) > re-arm lock > night >
 automatic (``auto_scene`` x lux x run-on).
@@ -15,9 +22,10 @@ automatic (``auto_scene`` x lux x run-on).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
 
@@ -26,6 +34,9 @@ MAX_SCENES = 16
 #: scene numbers that are not part of the tap cycle
 SCENE_WAKE, SCENE_ALL = 98, 99
 HAND = -1
+#: colour keys of a scene level (at most one per level)
+COLOR_KEYS = ("ct", "rgb", "hs", "rgbww")
+PRES_MODES = ("off_only", "override")
 #: a deviation of the read-back brightness must stay this long to count as a manual change (s)
 HAND_STABLE_S = 5.0
 NIGHT_MODES = ("house", "program", "off")
@@ -87,6 +98,8 @@ def _check_level(where: str, lev: Any) -> list[str]:
         errs.append(f"{where}.bri must be 0..100")
     if "ct" in lev and "rgb" in lev:
         errs.append(f"{where}: ct and rgb exclude each other")
+    elif sum(lev.get(k) is not None for k in COLOR_KEYS) > 1:
+        errs.append(f"{where}: ct, rgb, hs and rgbww exclude each other")
     ct = lev.get("ct")
     if ct is not None and ((num(ct) is None) or not 1000 <= float(ct) <= 12000):
         errs.append(f"{where}.ct must be 1000..12000 K")
@@ -97,6 +110,23 @@ def _check_level(where: str, lev: Any) -> list[str]:
         and all(num(c) is not None and 0 <= float(c) <= 255 for c in rgb)
     ):
         errs.append(f"{where}.rgb must be [r, g, b] 0..255")
+    hs = lev.get("hs")
+    if hs is not None and not (
+        isinstance(hs, list)
+        and len(hs) == 2
+        and num(hs[0]) is not None
+        and num(hs[1]) is not None
+        and 0 <= float(hs[0]) <= 360
+        and 0 <= float(hs[1]) <= 100
+    ):
+        errs.append(f"{where}.hs must be [hue 0..360, saturation 0..100]")
+    ww = lev.get("rgbww")
+    if ww is not None and not (
+        isinstance(ww, list)
+        and len(ww) == 5
+        and all(num(c) is not None and 0 <= float(c) <= 255 for c in ww)
+    ):
+        errs.append(f"{where}.rgbww must be [r, g, b, cw, ww] 0..255")
     return errs
 
 
@@ -148,9 +178,81 @@ def circuit_data(
             data["color_temp_kelvin"] = int(float(level["ct"]))
         elif isinstance(level.get("rgb"), list) and len(level["rgb"]) == 3:
             data["rgb_color"] = [int(float(c)) for c in level["rgb"]]
+        elif isinstance(level.get("hs"), list) and len(level["hs"]) == 2:
+            data["hs_color"] = [float(level["hs"][0]), float(level["hs"][1])]
+        elif isinstance(level.get("rgbww"), list) and len(level["rgbww"]) == 5:
+            data["rgbww_color"] = [int(float(c)) for c in level["rgbww"]]
     if fade_s > 0:
         data["transition"] = fade_s if fade_s != int(fade_s) else int(fade_s)
     return data
+
+
+# -- light states and snapshots -----------------------------------------------------------
+def _pair(v: Any, n: int) -> TypeGuard[Sequence[Any]]:
+    return isinstance(v, list | tuple) and len(v) == n and all(num(c) is not None for c in v)
+
+
+def clean_state(st: Any) -> dict[str, Any] | None:
+    """A valid light state bundle (``IN_LIGHT``: on, bri, mode, ct, hs, rgb) reduced to what a
+    restore needs, ``{"on", "bri", "ct" | "hs" | "rgb"}``; None when ``st`` is no bundle."""
+    if not isinstance(st, dict) or not isinstance(st.get("on"), bool):
+        return None
+    bri = num(st.get("bri"))
+    on = st["on"] and (bri is None or bri > 0)
+    out: dict[str, Any] = {"on": on, "bri": max(0.0, min(bri if bri is not None else 100.0, 100.0))}
+    if not on:
+        out["bri"] = 0.0
+        return out
+    ct, hs, rgb = num(st.get("ct")), st.get("hs"), st.get("rgb")
+    if ct is not None and ct > 0:
+        out["ct"] = int(ct)
+    elif _pair(hs, 2):
+        out["hs"] = [float(hs[0]), float(hs[1])]
+    elif _pair(rgb, 3):
+        out["rgb"] = [int(float(c)) for c in rgb]
+    return out
+
+
+def state_level(s: dict[str, Any]) -> dict[str, Any]:
+    """The scene level (``bri`` + colour) of a snapshot entry."""
+    lev: dict[str, Any] = {"bri": s.get("bri", 0.0) if s.get("on") else 0.0}
+    for k in ("ct", "hs", "rgb"):
+        if s.get(k) is not None:
+            lev[k] = s[k]
+    return lev
+
+
+def level_from_data(d: Any) -> dict[str, Any] | None:
+    """A scene level from a ``light.turn_on``-style dict (``brightness_pct`` / ``brightness``,
+    ``color_temp_kelvin``, ``hs_color``, ``rgb_color``, ``rgbww_color``) or a light state bundle
+    (``bri``, ``ct``, ``hs``, ``rgb``); None when it carries nothing usable."""
+    if not isinstance(d, dict):
+        return None
+    lev: dict[str, Any] = {}
+    bri = num(d.get("brightness_pct", d.get("bri")))
+    if bri is None and num(d.get("brightness")) is not None:
+        bri = float(d["brightness"]) * 100 / 255
+    if d.get("on") is False:
+        bri = 0.0
+    if bri is not None:
+        lev["bri"] = round(max(0.0, min(bri, 100.0)), 1)
+    for src, key, n in (
+        ("color_temp_kelvin", "ct", 0),
+        ("ct", "ct", 0),
+        ("hs_color", "hs", 2),
+        ("hs", "hs", 2),
+        ("rgb_color", "rgb", 3),
+        ("rgb", "rgb", 3),
+        ("rgbww_color", "rgbww", 5),
+    ):
+        v = d.get(src)
+        if v is None or any(k in lev for k in COLOR_KEYS):
+            continue
+        if n == 0 and num(v) is not None:
+            lev[key] = int(float(v))
+        elif n and _pair(v, n):
+            lev[key] = [float(c) for c in v] if key == "hs" else [int(float(c)) for c in v]
+    return lev or None
 
 
 # -- night programme --------------------------------------------------------------------
@@ -215,6 +317,8 @@ class Cfg:
     const_min: float = 5.0
     const_step: float = 10.0
     fade: float = 1.0
+    pres_mode: str = "off_only"
+    idle_scene: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -231,6 +335,8 @@ class Ev:
     scene_ha: int | None = None
     off: bool = False
     acts: list[float | None] = field(default_factory=lambda: [None] * MAX_CIRCUITS)
+    #: ``IN_LIGHT`` bundles of the circuits (``STATE1..4``), None = not wired or invalid
+    states: list[Any] = field(default_factory=lambda: [None] * MAX_CIRCUITS)
     en: bool = True
     house: dict[str, Any] = field(default_factory=dict)
     central: dict[str, Any] | None = None  # {"lock", "night"}
@@ -266,7 +372,15 @@ class LightLogic:
         self.motion_until = 0.0
         self.cls_prev: str | None = None
         self.hand_bri: list[float] = [0.0] * MAX_CIRCUITS
+        #: presence override session: the state before the presence (``snap``, per circuit
+        #: ``{on, bri, ct | hs | rgb}``) is restored on leaving; ``idle``: the idle scene is
+        #: shown; ``rdata``: the restored snapshot (sent with its colours while the state is HAND)
+        self.ovr = False
+        self.idle = False
+        self.snap: list[dict[str, Any] | None] | None = None
+        self.rdata: list[dict[str, Any] | None] | None = None
         # not retained
+        self.present_prev: bool | None = None
         self.mot_prev = False
         self.tap_prev: bool | None = None
         self.off_prev: bool | None = None
@@ -280,7 +394,7 @@ class LightLogic:
         self.cen_done = 0
 
     def get_state(self) -> dict[str, Any]:
-        return {
+        st: dict[str, Any] = {
             "scene": self.scene,
             "src": self.src,
             "t_man": self.t_man,
@@ -290,6 +404,21 @@ class LightLogic:
             "cls_prev": self.cls_prev,
             "hand_bri": list(self.hand_bri),
         }
+        if self.ovr:
+            st["ovr"] = True
+            st["snap"] = self.snap
+        if self.idle:
+            st["idle"] = True
+        if self.rdata:
+            st["rdata"] = self.rdata
+        return st
+
+    @staticmethod
+    def _snap_from(raw: Any) -> list[dict[str, Any] | None] | None:
+        if not isinstance(raw, list):
+            return None
+        out = [clean_state(x) for x in raw[:MAX_CIRCUITS]]
+        return out + [None] * (MAX_CIRCUITS - len(out))
 
     def set_state(self, st: Any) -> None:
         if not isinstance(st, dict):
@@ -309,8 +438,14 @@ class LightLogic:
         if isinstance(hb, list):
             for i, v in enumerate(hb[:MAX_CIRCUITS]):
                 self.hand_bri[i] = num(v) or 0.0
+        self.ovr = st.get("ovr") is True
+        self.snap = self._snap_from(st.get("snap")) if self.ovr else None
+        self.idle = st.get("idle") is True
+        self.rdata = self._snap_from(st.get("rdata")) if self.scene == HAND else None
         if self.scene != 0 and self.scene != HAND and self.scene not in self.cfg.scenes:
             self.scene, self.src, self.t_man = 0, "auto", None
+            self.ovr = self.idle = False
+            self.snap = None
         self.exp = self._levels_bri(self.scene, self.src == "auto", False)
 
     # -- helpers --
@@ -342,6 +477,7 @@ class LightLogic:
         self, scene: int, now: float, src: str = "manual", rearm_s: float | None = None
     ) -> None:
         self.scene, self.src = scene, src
+        self._cancel_ovr()
         if scene == 0:
             self.t_man = None
             self.rearm = True
@@ -349,6 +485,61 @@ class LightLogic:
         else:
             self.t_man = now
             self.rearm = False
+
+    def _cancel_ovr(self) -> None:
+        """A manual change ends the override session: nothing is restored."""
+        self.ovr = self.idle = False
+        self.snap = self.rdata = None
+
+    def _ext_known(self, ev: Ev) -> bool:
+        """The lamps show their own state again (not within the settling time after a write)."""
+        return ev.now >= self.t_write + self.cfg.hand_settle + self.cfg.fade
+
+    def _lamp_on(self, ev: Ev) -> bool:
+        """A lamp reports to be on although the block holds the light off (STATE, else ACT)."""
+        if not self._ext_known(ev):
+            return False
+        for i in range(self.cfg.circuits):
+            s = clean_state(ev.states[i] if i < len(ev.states) else None)
+            if s is not None:
+                if s["on"]:
+                    return True
+            elif (a := ev.acts[i]) is not None and math.isfinite(a) and a > self.cfg.hand_tol:
+                return True
+        return False
+
+    def _snapshot(self, ev: Ev) -> list[dict[str, Any] | None]:
+        """The state of the lamps now, per circuit: the ``STATE`` bundle, else the read-back
+        brightness (no colour), else what the block knows (hand brightness, scene)."""
+        cfg = self.cfg
+        known = self._ext_known(ev)
+        out: list[dict[str, Any] | None] = []
+        for i in range(MAX_CIRCUITS):
+            if i >= cfg.circuits:
+                out.append(None)
+                continue
+            s = clean_state(ev.states[i] if known and i < len(ev.states) else None)
+            a = ev.acts[i] if known else None
+            if s is None and a is not None and math.isfinite(a):
+                s = {"on": a >= 1.0, "bri": max(0.0, min(a, 100.0))}
+            if s is None and self.scene == HAND:
+                b = self.hand_bri[i]
+                s = {"on": b >= 1.0, "bri": b}
+            elif s is None and self.scene > 0:
+                lev = self._level(self.scene, i) or {}
+                b = num(lev.get("bri")) or 0.0
+                s = {"on": b > 0, "bri": b}
+                for k in ("ct", "hs", "rgb"):
+                    if lev.get(k) is not None and b > 0:
+                        s[k] = lev[k]
+            out.append(s or {"on": False, "bri": 0.0})
+        return out
+
+    def _idle_scene(self, house: dict[str, Any]) -> int:
+        table = self.cfg.idle_scene
+        mode, cls = str(house.get("mode", "present")), str(house.get("class", "present"))
+        v = table.get(mode, table.get(cls, 0))
+        return v if v > 0 and v in self.cfg.scenes else 0
 
     def _is_night(self, ev: Ev) -> tuple[bool, float | None]:
         cfg = self.cfg
@@ -408,6 +599,8 @@ class LightLogic:
         if ev.scene_ha is not None and (ev.scene_ha == 0 or ev.scene_ha in cfg.scenes):
             scene_cmd = ev.scene_ha
 
+        if self.scene == 0 or self.src != "auto":
+            self.idle = False
         why = ""
         args: dict[str, Any] = {}
         cmd = ev.cmd if ev.cmd is not None else None
@@ -458,6 +651,7 @@ class LightLogic:
                 and (self.scene != 0)
             ):
                 self.scene, self.src, self.t_man, self.rearm = 0, "auto", None, False
+                self._cancel_ovr()
                 why = "leave"
             # end of the hand pause: the room is empty and t_hand has passed since the change
             if self.src in ("manual", "central") and self.scene != 0 and self.t_man is not None:
@@ -482,6 +676,7 @@ class LightLogic:
             elif not why:
                 why = "disabled"
         self.cls_prev = cls
+        self.present_prev = present if known else None  # no edge out of "unknown"
         return self._output(ev, night, present, locked, why, args, wakes, runon_left)
 
     def _hand(self, ev: Ev, wakes: list[float]) -> str:
@@ -523,6 +718,7 @@ class LightLogic:
             bri[i] = a
         self.hand_bri = bri
         self.scene, self.src, self.t_man, self.rearm = HAND, "manual", now, False
+        self._cancel_ovr()
         self.exp = list(bri)
         self.t_write = now
         return "hand"
@@ -538,6 +734,27 @@ class LightLogic:
         args: dict[str, Any],
     ) -> str:
         cfg = self.cfg
+        override = cfg.pres_mode == "override"
+        rising = present and self.present_prev is False
+        if present and self.idle and not (override and rising):
+            self.idle = False
+        # presence starts over a light that is on (manual scene, change at the lamp): override
+        if (
+            override
+            and rising
+            and known
+            and not self.rearm
+            and not why
+            and self.scene != 0
+            and self.src != "central"
+        ):
+            desired = self._desired(ev.house, night)
+            if desired != 0:
+                self.snap = self._snapshot(ev)
+                self.ovr, self.idle, self.rdata = True, False, None
+                self.scene, self.src, self.t_man = desired, "auto", None
+                args["scene"] = desired
+                return "override"
         if not known or self.rearm or (self.src in ("manual", "central") and self.scene != 0):
             if self.rearm and not why:
                 return "rearm"
@@ -546,14 +763,23 @@ class LightLogic:
         if self.scene == 0:
             if not present or desired == 0:
                 return "" if why else ("idle_away" if present else "idle")
-            if not night and ev.lux is not None and ev.lux > cfg.lux_on:
+            lit = override and self._lamp_on(ev)  # on elsewhere: no lux check
+            if not night and not lit and ev.lux is not None and ev.lux > cfg.lux_on:
                 return "bright"
+            if override:
+                self.snap = self._snapshot(ev)
+                self.ovr, self.rdata = True, None
             self.scene, self.src, self.t_man = desired, "auto", None
             args["scene"] = desired
-            return "auto_on"
+            return "override" if lit else "auto_on"
         if self.src != "auto":
             return ""
         if not present:
+            if self.idle:
+                return ""
+            if override and self.ovr:
+                return self._leave(ev, args)
+            self._cancel_ovr()
             self.scene = 0
             return "auto_off"
         if desired != 0 and desired != self.scene:
@@ -561,6 +787,29 @@ class LightLogic:
             args["scene"] = desired
             return "night" if night else "auto_scene"
         return ""
+
+    def _leave(self, ev: Ev, args: dict[str, Any]) -> str:
+        """Presence is gone after an override: the idle scene of the house mode, else the state
+        from before (the snapshot), else off."""
+        snap, self.snap, self.ovr = self.snap, None, False
+        idle = self._idle_scene(ev.house)
+        if idle:
+            self.scene, self.idle = idle, True
+            args["scene"] = idle
+            return "idle_scene"
+        lit = [s for s in (snap or [])[: self.cfg.circuits] if s and s.get("on")]
+        if not lit:
+            self.scene = 0
+            return "auto_off"
+        bri = [0.0] * MAX_CIRCUITS
+        for i, s in enumerate((snap or [])[: self.cfg.circuits]):
+            if s and s.get("on"):
+                bri[i] = float(s.get("bri", 0.0))
+        self.hand_bri = bri
+        self.scene, self.src, self.t_man, self.rearm = HAND, "manual", None, False
+        self.rdata = snap
+        self.exp, self.t_write = list(bri), ev.now  # the restore is no change at the lamp
+        return "restore"
 
     def _output(
         self,
@@ -607,6 +856,8 @@ class LightLogic:
             args["s"] = max(
                 self.rearm_s - ((now - self.absent_since) if self.absent_since else 0), 0
             )
+        if self.scene != HAND:
+            self.rdata = None
         # remember what we command (for the hand detection)
         if self.scene != HAND:
             changed = any(abs(a - b) > cfg.hand_tol for a, b in zip(bri, self.exp, strict=True))
@@ -618,7 +869,11 @@ class LightLogic:
             if i >= cfg.circuits:
                 data.append(None)
             elif self.scene == HAND:
-                data.append({"brightness_pct": int(self.hand_bri[i] + 0.5)})
+                s = self.rdata[i] if self.rdata and i < len(self.rdata) else None
+                if s is not None:
+                    data.append(circuit_data(state_level(s), cfg.fade))
+                else:
+                    data.append({"brightness_pct": int(self.hand_bri[i] + 0.5)})
             else:
                 data.append(circuit_data(self._level(self.scene, i), cfg.fade, bri=bri[i]))
         wake = min((w for w in wakes if w > 0), default=None)
@@ -634,6 +889,8 @@ class LightLogic:
             "rearm": self.rearm,
             "run_on_s": round(runon_left),
             "house": str(ev.house.get("class", "present")),
+            "override": self.ovr,
+            "idle": self.idle,
         }
         return Out(
             data=data,

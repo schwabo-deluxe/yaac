@@ -150,6 +150,13 @@ NAMES: dict[str, dict[str, str]] = {
         "stale_min": "Stale after",
         "unavail": "Unavailable handling",
     },
+    "IN_LIGHT": {
+        "OUT": "Light state",
+        "VALID": "Valid",
+        "entity_id": "Light",
+        "stale_min": "Stale after",
+        "unavail": "Unavailable handling",
+    },
     "OUT_BOOL": {
         "IN": "Input",
         "SAFE": "Safe state",
