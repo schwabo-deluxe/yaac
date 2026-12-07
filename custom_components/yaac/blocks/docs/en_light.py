@@ -143,7 +143,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Home Assistant",
-                "text": 'With `expose` the block offers a select (Auto, Off, each manual scene) and the switch "light automation" (EN): off means no claims at all. The option Off is a manual claim with brightness 0 on every lamp that appears in a scene.',
+                "text": 'With `expose` the block offers a select (Auto, Off, each manual scene) and the switch "light automation" (EN): off means no claims at all. The option Off is a manual claim with brightness 0 on every lamp that appears in a scene. With `expose_scenes` (default on) every manual scene also appears as a Home Assistant `scene.*` entity named "<title or plan name> <scene name>"; activating it starts that scene like the select. Renaming a scene renames the entity, deleting it removes the entity.',
             },
         ],
         "example": [

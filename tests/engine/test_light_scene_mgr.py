@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.yaac.blocks.light_scene_mgr import LightSceneMgr
 from custom_components.yaac.engine.manager import Manager
+from custom_components.yaac.engine.runtime import EngineError
 
 from .test_manager import FakeIO, setup
 
@@ -366,6 +367,40 @@ def test_expose_off_hides_the_entities() -> None:
     mgr, _, _ = boot(expose=False)
     assert mgr.select_controls() == []
     assert [c for c in mgr.central_controls() if c["port"] == "light_auto"] == []
+
+
+# -- Home Assistant: scene entities (phase 7) ---------------------------------------------
+def test_scene_entities_model_activate_rename_and_off_switches() -> None:
+    mgr, io, clock = boot()
+    ctl = mgr.scene_controls()
+    assert [(c["key"], c["name"], c["type"]) for c in ctl] == [
+        ("room.m.scene_2", "Room Cinema", "SCENE"),
+        ("room.m.scene_3", "Room Dinner", "SCENE"),
+    ]
+    assert mgr.scene_running("room", "m")
+    io.set(PRES, "on")
+    clock.advance(1)
+    mgr.scene_activate("room", "m", "3")
+    clock.advance(1)
+    assert mg(mgr, "SCENE") == 3.0 and owner(mgr, "a") == "room/m:3"
+    with pytest.raises(EngineError):
+        mgr.scene_activate("room", "m", "1")  # an auto scene is not offered
+    with pytest.raises(EngineError):
+        mgr.scene_activate("room", "nope", "2")
+    # rename keeps the key, a new scene adds one, a deleted one disappears
+    scenes = [dict(s) for s in SCENES]
+    scenes[1]["name"] = "Movie"
+    mgr.load([room(scenes=scenes, title="Lounge"), other()])
+    assert [(c["key"], c["name"]) for c in mgr.scene_controls()] == [
+        ("room.m.scene_2", "Lounge Movie"),
+        ("room.m.scene_3", "Lounge Dinner"),
+    ]
+    mgr.load([room(scenes=[scenes[0], scenes[2]]), other()])
+    assert [c["key"] for c in mgr.scene_controls()] == ["room.m.scene_3"]
+    mgr.load([room(expose_scenes=False), other()])
+    assert mgr.scene_controls() == [] and len(mgr.select_controls()) == 1
+    mgr.load([room(expose=False), other()])
+    assert mgr.scene_controls() == []
 
 
 # -- params ----------------------------------------------------------------------------------

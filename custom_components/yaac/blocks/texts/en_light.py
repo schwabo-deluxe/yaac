@@ -135,6 +135,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "time_gate": "house: time scenes run only while the house is present, asleep or has guests (off when away or on vacation; without house info they run); always: ignore the house mode",
             "learn": "Learn a change at a lamp into the active scene",
             "expose": "Offer the scene select and the light automation switch to Home Assistant",
+            "expose_scenes": "With expose: also offer every manual scene as a scene entity in Home Assistant",
             "lang": "Language of WHY and of the select",
         },
     },

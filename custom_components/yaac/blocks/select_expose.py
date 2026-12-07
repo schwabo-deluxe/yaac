@@ -38,6 +38,18 @@ class SelectSpec:
     icon: str = ""
 
 
+@dataclass(frozen=True)
+class SceneSpec:
+    """One ``scene.*`` entity of a block (activating it picks that choice in the block)."""
+
+    #: id within the block (unique per block); part of the entity's unique id
+    key: str
+    #: name of the scene (the entity name gets the block title or plan name in front)
+    name: str
+    #: icon (``mdi:...``); empty = the platform default
+    icon: str = ""
+
+
 class SelectHost:
     """Mixin for ``Block`` subclasses that expose selects, see the module docstring."""
 
@@ -56,6 +68,15 @@ class SelectHost:
         return None
 
     def select_apply(self, key: str, option: str) -> None:
+        raise NotImplementedError
+
+    @classmethod
+    def scene_specs(cls, params: dict[str, Any]) -> list[SceneSpec]:
+        """The ``scene.*`` entities of the block (depends only on the params; default none)."""
+        return []
+
+    def scene_activate(self, key: str) -> None:
+        """A scene entity was activated in Home Assistant (like ``select_apply``)."""
         raise NotImplementedError
 
     def select_attributes(self, key: str) -> dict[str, Any]:

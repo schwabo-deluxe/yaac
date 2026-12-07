@@ -1374,6 +1374,58 @@ class Manager:
                     )
         return out
 
+    def scene_controls(self) -> list[dict[str, Any]]:
+        """The ``scene.*`` entities of all blocks that offer some (``SelectHost.scene_specs``,
+        ``expose`` not off): key, plan, block, ``port`` (the scene's key in the block), type
+        ``SCENE``, name (block title or plan name in front) and ``icon``."""
+        out: list[dict[str, Any]] = []
+        for state in self.plans.values():
+            plan = state.plan
+            if plan is None:
+                continue
+            for spec in plan.blocks:
+                cls = get_block_class(spec.type)
+                if (
+                    cls is None
+                    or not issubclass(cls, SelectHost)
+                    or spec.params.get("expose", True) is False
+                ):
+                    continue
+                for sc in cls.scene_specs({**cls.params, **spec.params}):
+                    head = str(spec.params.get("title") or "") or (
+                        str(plan.name or plan.id) if cls.plan_named else ""
+                    )
+                    out.append(
+                        {
+                            "key": f"{plan.id}.{spec.id}.scene_{sc.key}",
+                            "plan_id": plan.id,
+                            "block_id": spec.id,
+                            "port": sc.key,
+                            "type": "SCENE",
+                            "name": f"{head} {sc.name}".strip(),
+                            "icon": sc.icon,
+                        }
+                    )
+        return out
+
+    def scene_running(self, plan_id: str, block_id: str) -> bool:
+        return self._select_block(plan_id, block_id) is not None
+
+    def scene_activate(self, plan_id: str, block_id: str, key: str) -> None:
+        """A scene entity was activated in Home Assistant: call the block's ``scene_activate``
+        and recompute it. Raises EngineError for a block that is not running or an unknown
+        scene."""
+        block = self._select_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"block {plan_id}/{block_id} is not running")
+        if key not in {s.key for s in block.scene_specs(getattr(block, "p", {}))}:
+            raise EngineError(f"block {plan_id}/{block_id} has no scene {key!r}")
+        block.scene_activate(key)
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        state.runtime.trigger = "select"
+        state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+
     def _select_block(self, plan_id: str, block_id: str) -> SelectHost | None:
         state = self.plans.get(plan_id)
         rt = state.runtime if state else None

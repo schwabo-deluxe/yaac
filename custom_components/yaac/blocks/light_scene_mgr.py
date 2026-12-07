@@ -14,7 +14,7 @@ from ..engine.types import PortType
 from . import scene_mgr_core as core
 from .base import Block, HouseCaps, Inputs, Outputs, register
 from .central import target_problems
-from .select_expose import SelectHost, SelectSpec
+from .select_expose import SceneSpec, SelectHost, SelectSpec
 
 B, R, T, D = PortType.BOOL, PortType.REAL, PortType.TEXT, PortType.DATA
 LANGS = ("en", "de")
@@ -110,6 +110,7 @@ class LightSceneMgr(SelectHost, Block):
         "time_gate": "house",
         "learn": True,
         "expose": True,
+        "expose_scenes": True,
         "lang": "en",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
@@ -144,6 +145,11 @@ class LightSceneMgr(SelectHost, Block):
         "expose": {
             "kind": "bool",
             "desc": "offer the scene select and the light automation switch to Home Assistant",
+        },
+        "expose_scenes": {
+            "kind": "bool",
+            "desc": "with expose: also offer every manual scene as a scene entity (activating it "
+            "starts that scene)",
         },
         "lang": {"options": list(LANGS), "desc": "language of WHY and of the select"},
         "LUX": {"unit": "lx"},
@@ -278,6 +284,20 @@ class LightSceneMgr(SelectHost, Block):
             self._pick = core.PICK_OFF
         else:
             self._pick = self._manual_names({**self.params, **self.p})[i - 2][0]
+
+    @classmethod
+    def scene_specs(cls, params: dict[str, Any]) -> list[SceneSpec]:
+        if params.get("expose_scenes", True) is False:
+            return []
+        return [
+            SceneSpec(str(i), n, "mdi:palette")
+            for i, n in cls._manual_names({**cls.params, **params})
+        ]
+
+    def scene_activate(self, key: str) -> None:
+        ids = {str(i) for i, _ in self._manual_names({**self.params, **self.p})}
+        if key in ids:
+            self._pick = int(key)
 
     def select_attributes(self, key: str) -> dict[str, Any]:
         return {"scene": self._scene_now, "automatic": self.ha_auto}

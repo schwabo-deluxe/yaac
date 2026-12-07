@@ -114,6 +114,7 @@ NAMES: dict[str, dict[str, str]] = {
         "time_gate": "Zeitszenen nur bei Anwesenheit",
         "learn": "Änderungen lernen",
         "expose": "Home Assistant",
+        "expose_scenes": "Szenen-Entitäten",
         "lang": "Sprache",
     },
 }

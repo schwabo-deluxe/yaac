@@ -143,7 +143,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Home Assistant",
-                "text": 'Mit `expose` bietet der Baustein eine Auswahl (Auto, Aus, jede manuelle Szene) und den Schalter "Lichtautomatik" (EN): aus heißt gar keine Ansprüche. Die Option Aus ist ein manueller Anspruch mit Helligkeit 0 auf jeder Lampe, die in einer Szene vorkommt.',
+                "text": 'Mit `expose` bietet der Baustein eine Auswahl (Auto, Aus, jede manuelle Szene) und den Schalter "Lichtautomatik" (EN): aus heißt gar keine Ansprüche. Die Option Aus ist ein manueller Anspruch mit Helligkeit 0 auf jeder Lampe, die in einer Szene vorkommt. Mit `expose_scenes` (Standard an) erscheint jede manuelle Szene zusätzlich als Home-Assistant-Entität `scene.*` mit dem Namen "<Titel oder Planname> <Szenenname>"; Aktivieren startet die Szene wie die Auswahl. Eine umbenannte Szene benennt die Entität um, eine gelöschte entfernt sie.',
             },
         ],
         "example": [

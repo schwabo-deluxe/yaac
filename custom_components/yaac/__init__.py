@@ -39,7 +39,7 @@ except ImportError:  # engine/ and blocks/ tests (no homeassistant installed)
 else:
     CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button", "select"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button", "select", "scene"]
 _FRONTEND = Path(__file__).parent / "frontend" / "yaac-panel.js"
 #: dashboard cards: modules added to every dashboard page (``frontend.add_extra_js_url``)
 _CARDS = (Path(__file__).parent / "frontend" / "yaac-house-card.js",)
