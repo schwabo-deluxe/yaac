@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 
 def run(coro: Any) -> Any:

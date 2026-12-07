@@ -30,7 +30,7 @@ function emitBleOff() {
 }
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.3.1";
+let FBH_VERSION = "1.3.2";
 // KVS keys (must not match CFG.kvs_match): learned duties {"<sw>": [avg %, hours]},
 let LEARN_KEY = "yaac_fbh_learn";
 // steady power {"<sw>": [W, samples, state, previous]}, setpoints {"<sw>": degC}.
