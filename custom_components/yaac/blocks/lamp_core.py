@@ -9,11 +9,14 @@ come in, what to write goes out. Fade, colour blend, state cleaning and hand tol
 Arbitration, highest first:
 
 1. central lock (nothing is written), central off / on;
-2. hand pause: a change at the lamp becomes the base state and suppresses the claims of kind
-   ``auto`` and ``time`` until a claim with ``room_empty`` arrives; the claims that were active at
-   the change (also manual ones) stay suppressed until they change;
+2. hand pause: a change at the lamp suppresses the claims of kind ``auto`` and ``time`` until a
+   claim with ``room_empty`` arrives (that claim carries no level: it only ends the pause and
+   releases the claim of its key); the claims that were active at the change (also manual ones)
+   stay suppressed until they change. While a claim holds the lamp the hand level is kept but
+   is *not* the base (the manager learns it into the scene); without a claim it is the new base;
 3. the highest ``prio``, the newest claim (``ts``) on a tie;
-4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour included).
+4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour
+   included).
 
 A claim that loses stays registered: when the winner ends the next one takes over with its own
 fade times, else the base state comes back with the ``down_s`` of the claim that ended.
@@ -46,7 +49,8 @@ def _jsonable(level: dict[str, Any]) -> str:
 
 @dataclass
 class Claim:
-    """One validated claim. ``key`` = (bus source, claim source name): one claim per key."""
+    """One validated claim. ``key`` = (bus source, claim source name): one claim per key. A
+    claim without a level (``level`` empty, only with ``room_empty``) writes nothing."""
 
     src: str
     source: str
@@ -60,6 +64,10 @@ class Claim:
     room_empty: bool
     #: arrival time (set by the logic, used when ``ts`` is absent)
     t: float = 0.0
+
+    @property
+    def has_level(self) -> bool:
+        return bool(self.level)
 
     @property
     def key(self) -> tuple[str, str]:
@@ -91,12 +99,15 @@ class Claim:
 
 def parse_claim(raw: Any) -> Claim | None:
     """A claim from the bus (or the retained table); None when it is malformed. ``level`` needs
-    a brightness (0 = off) and may carry one of ``ct`` / ``hs`` / ``rgb`` / ``rgbww``."""
+    a brightness (0 = off) and may carry one of ``ct`` / ``hs`` / ``rgb`` / ``rgbww``; only a
+    ``room_empty`` claim may come without one (it ends the hand pause and releases the claim)."""
     if not isinstance(raw, dict):
         return None
     lev = core.level_from_data(raw.get("level"))
     if lev is None or "bri" not in lev:
-        return None
+        if raw.get("room_empty") is not True:
+            return None
+        lev = {}
     kind = raw.get("kind")
     kind = kind if kind in KINDS else "manual"
     prio = core.num(raw.get("prio"))
@@ -120,7 +131,7 @@ def parse_claim(raw: Any) -> Claim | None:
 def check_claim(raw: Any) -> list[str]:
     """Messages about a claim (empty = fine); for the managers and the tests."""
     if parse_claim(raw) is None:
-        return ["claim needs a level with a brightness"]
+        return ["claim needs a level with a brightness (only room_empty may omit it)"]
     return []
 
 
@@ -300,6 +311,8 @@ class LampLogic:
     #: the state before the first claim (restored when none is left); None = unknown
     base: dict[str, Any] | None = None
     paused: bool = False
+    #: the level of the last hand change; kept while a (suppressed) claim holds the lamp
+    hand_level: dict[str, Any] | None = None
     hand_sigs: set[str] = field(default_factory=set)
     #: last ``ts`` of a ``room_empty`` claim per key (a new one ends the pause)
     ack: dict[str, float] = field(default_factory=dict)
@@ -336,6 +349,7 @@ class LampLogic:
             "owned": self.owned,
             "base": self.base,
             "paused": self.paused,
+            "hand_level": self.hand_level,
             "hand_sigs": sorted(self.hand_sigs),
             "ack": {f"{k}": v for k, v in self.ack.items()},
             "claims": [c.to_dict() for c in self.claims.values()],
@@ -351,6 +365,8 @@ class LampLogic:
         base = st.get("base")
         self.base = core.level_from_data(base) if isinstance(base, dict) else None
         self.paused = st.get("paused") is True
+        hl = st.get("hand_level")
+        self.hand_level = core.level_from_data(hl) if isinstance(hl, dict) else None
         sigs = st.get("hand_sigs")
         self.hand_sigs = (
             {s for s in sigs if isinstance(s, str)} if isinstance(sigs, list) else set()
@@ -408,12 +424,11 @@ class LampLogic:
                 return v
         return self.cfg.up_s if up else self.cfg.down_s
 
+    def _suppressed(self, c: Claim) -> bool:
+        return (self.paused and c.kind in PAUSED_KINDS) or c.sig in self.hand_sigs
+
     def _arbitrate(self) -> tuple[list[Claim], Claim | None]:
-        active = [
-            c
-            for c in self.claims.values()
-            if not (self.paused and c.kind in PAUSED_KINDS) and c.sig not in self.hand_sigs
-        ]
+        active = [c for c in self.claims.values() if c.has_level and not self._suppressed(c)]
         win = max(active, key=lambda c: (c.prio, c.t, c.src, c.source), default=None)
         return active, win
 
@@ -437,6 +452,9 @@ class LampLogic:
             k: v for k, v in self.ack.items() if k in {f"{c.key}" for c in self.claims.values()}
         }
         self.hand_sigs &= {c.sig for c in self.claims.values()}
+        held = [c for c in self.claims.values() if c.has_level]
+        if not held:
+            self.hand_level = None
 
         active, win = self._arbitrate()
         if self.owned and not locked:
@@ -450,7 +468,9 @@ class LampLogic:
                         "lamp": self.cfg.lamp,
                         "level": lev,
                     }
-                self.base, self.paused = lev, True
+                if not any(c.has_level for c in self.claims.values()):
+                    self.base = lev  # nothing holds the lamp: the hand level is the new base
+                self.hand_level, self.paused = lev, True
                 self.hand_sigs |= {c.sig for c in active}
                 self.cur_level = lev
                 self.exp_bri = core.num(lev.get("bri")) or 0.0
@@ -476,6 +496,10 @@ class LampLogic:
         elif win is not None:
             target, use, why = win.level, win, "claim"
             args = {"claim": win.owner, "prio": win.prio}
+        elif (
+            self.owned and self.hand_level is not None and any(self._suppressed(c) for c in held)
+        ):  # the claims that hold the lamp are paused by the hand: keep the hand level
+            target, why = self.hand_level, "hand"
         elif self.owned:
             target, from_base = self.base or {"bri": 0.0}, True
             why = "base"
@@ -494,7 +518,7 @@ class LampLogic:
             data = self._write(ev, target, use, wakes)
             if from_base and self.fader.ramp is None:
                 self.owned = False  # back at the base: the lamp is not ours any more
-            owner = use.owner if use is not None else "central" if not from_base else ""
+            owner = use.owner if use is not None else "central" if why.startswith("central") else ""
         if win is not None:
             self.last_up, self.last_down = win.up_s, win.down_s
         self.owner = owner

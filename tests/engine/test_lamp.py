@@ -61,6 +61,11 @@ def claim(
     return c
 
 
+def empty(source: str = "mgr/m:s1", scene: Any = 1, src: str = "p/m") -> dict[str, Any]:
+    """The level-less room-empty claim: ends the hand pause, releases the claim of its key."""
+    return {"src": src, "source": source, "scene": scene, "kind": "auto", "room_empty": True}
+
+
 def rig(params: dict[str, Any] | None = None, restore: dict[str, Any] | None = None) -> Rig:
     p = plan(
         [
@@ -236,15 +241,65 @@ def test_hand_change_pauses_auto_claims_until_room_empty() -> None:
     settle(r)
     hand(r, light(90, ct=2700))
     assert out(r, "HAND") is True
-    assert out(r, "STATUS")["base"] == {"bri": 90.0, "ct": 2700}
+    # the hand level is not the base: the state before the first claim stays
+    assert out(r, "STATUS")["base"] == {"bri": 40.0, "ct": 2400}
     # the auto claim is suppressed: a new auto level changes nothing
     first = out(r)
     bus(r, claim("auto", prio=20, kind="auto", scene=2, bri=30, ct=2700))
     assert out(r) == first
-    # a claim that says the room was empty ends the pause
-    bus(r, {**claim("auto", prio=20, kind="auto", scene=2, bri=30, ct=2700), "room_empty": True})
+    # a level-less claim that says the room was empty ends the pause and releases the claim:
+    # the lamp goes back to the state before the scene
+    bus(r, empty("auto", scene=2))
     assert out(r, "HAND") is False
-    assert out(r)["brightness_pct"] == 30
+    assert out(r)["brightness_pct"] == 40 and out(r)["color_temp_kelvin"] == 2400
+    assert out(r, "OWNER") == ""
+
+
+def test_room_empty_claim_with_a_level_still_works() -> None:
+    r = rig()
+    bus(r, claim("auto", prio=20, kind="auto", scene=2, bri=60, ct=2700))
+    settle(r)
+    hand(r, light(90, ct=2700))
+    bus(r, {**claim("auto", prio=20, kind="auto", scene=2, bri=30, ct=2700), "room_empty": True})
+    assert out(r, "HAND") is False and out(r)["brightness_pct"] == 30
+
+
+def test_level_less_claim_without_room_empty_is_malformed() -> None:
+    r = rig()
+    bus(r, {"src": "p/m", "source": "x", "kind": "auto", "prio": 20})
+    assert out(r) is None and out(r, "STATUS")["claims"] == 0
+
+
+def test_hand_level_is_kept_while_the_claims_that_hold_the_lamp_are_paused() -> None:
+    r = rig()
+    bus(r, claim("auto", prio=20, kind="auto", scene=2, bri=60, ct=2700))
+    settle(r)
+    hand(r, light(90, ct=2700))
+    r.clock.advance(60)
+    assert out(r, "OWNER") == "" and out(r, "HAND") is True
+    assert out(r)["brightness_pct"] == 90  # not pulled back to the base (40) while paused
+    # ... but a second hand change is not the base either
+    hand(r, light(20, ct=2000))
+    assert out(r, "STATUS")["base"] == {"bri": 40.0, "ct": 2400}
+    bus(r, empty("auto", scene=2))
+    assert out(r)["brightness_pct"] == 40
+
+
+def test_hand_change_without_a_claim_becomes_the_new_base() -> None:
+    r = rig()
+    bus(r, claim("auto", prio=20, kind="auto", scene=2, bri=60, ct=2700))
+    settle(r)
+    bus(r)  # the claim ends: the lamp is back at its base (40 %, 2400 K) and not ours any more
+    assert out(r)["brightness_pct"] == 40 and out(r, "STATUS")["owned"] is False
+    r.set(st=light(75, ct=2600))  # a hand change while no claim holds the lamp
+    r.clock.advance(30)
+    assert out(r, "HAND") is False and out(r, "LEARN") is None
+    # the next claim snapshots the lamp as it is now: that is the base it returns to
+    bus(r, claim("auto", prio=20, kind="auto", scene=2, bri=60, ct=2700))
+    settle(r)
+    assert out(r, "STATUS")["base"] == {"bri": 75.0, "ct": 2600}
+    bus(r)
+    assert out(r)["brightness_pct"] == 75 and out(r)["color_temp_kelvin"] == 2600
 
 
 def test_hand_change_is_not_overwritten_by_a_manual_claim_but_a_new_one_wins() -> None:
@@ -299,14 +354,14 @@ def test_no_hand_detection_during_the_settling_time() -> None:
     assert out(r, "HAND") is False
 
 
-def test_hand_pause_after_the_claims_ended_leaves_the_lamp_alone() -> None:
+def test_claim_ending_during_a_hand_pause_restores_the_state_before() -> None:
     r = rig()
     bus(r, claim(bri=60))
     settle(r)
     hand(r, light(90))
-    bus(r)  # the claim ends: the base (the hand state) is already there
+    bus(r)  # the claim ends without room_empty: the state before the claim comes back
     assert out(r, "OWNER") == ""
-    assert out(r)["brightness_pct"] == 90
+    assert out(r)["brightness_pct"] == 40
 
 
 # -- fade with colour ---------------------------------------------------------------------
@@ -353,7 +408,7 @@ def test_restart_keeps_base_pause_and_claims() -> None:
     r2 = rig(restore=kept)
     r2.clock.advance(1)
     assert out(r2, "HAND") is True
-    assert out(r2, "STATUS")["base"] == {"bri": 55.0, "ct": 2200}
+    assert out(r2, "STATUS")["base"] == {"bri": 40.0, "ct": 2400}
     assert out(r2, "STATUS")["claims"] == 2
     # the managers deliver the claims again: the pause holds, the base comes back after them
     bus(r2, c, a)

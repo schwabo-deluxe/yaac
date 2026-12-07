@@ -36,6 +36,8 @@ _WHY: dict[str, dict[str, str]] = {
         "end": "End input: manual scene ended",
         "learned": "Learned: {lamp} in scene {scene}",
         "learn_cleared": "Learned levels cleared",
+        "learn_time": "Not learned: time scene {scene} cannot learn ({lamp})",
+        "time": "Time scene {scene}",
     },
     "de": {
         "idle": "Keine Szene: niemand da",
@@ -53,6 +55,8 @@ _WHY: dict[str, dict[str, str]] = {
         "end": "Eingang END: manuelle Szene beendet",
         "learned": "Gelernt: {lamp} in Szene {scene}",
         "learn_cleared": "Gelernte Werte gelöscht",
+        "learn_time": "Nicht gelernt: Zeitszene {scene} lernt nicht ({lamp})",
+        "time": "Zeitszene {scene}",
     },
 }
 _AUTO = {"en": "Auto", "de": "Auto"}
@@ -78,6 +82,7 @@ class LightSceneMgr(SelectHost, Block):
         "PRES": B,
         "MOT": B,
         "LUX": R,
+        "SUN": R,
         "SCENE": R,
         "TAP": B,
         "END": B,
@@ -99,6 +104,7 @@ class LightSceneMgr(SelectHost, Block):
         "lux_on": 30.0,
         "t_run_on_s": 900.0,
         "manual_timeout_s": 14400.0,
+        "sunset_fallback": "19:00",
         "learn": True,
         "expose": True,
         "lang": "en",
@@ -111,7 +117,8 @@ class LightSceneMgr(SelectHost, Block):
         },
         "scenes": {
             "desc": "scenes: id, name, kind (base | auto | manual | time), prio, "
-            "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}"
+            "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}; time scene: anchor (clock | "
+            "sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
         },
         "auto_scene": {"desc": "automatic scene (id of an auto scene, 0 = none) per house mode"},
         "lux_on": {"unit": "lx", "min": 0, "desc": "automatic switches on only below this"},
@@ -121,6 +128,9 @@ class LightSceneMgr(SelectHost, Block):
             "min": 0,
             "desc": "a manual scene ends after this time (0 = never)",
         },
+        "sunset_fallback": {
+            "desc": "sunset (HH:MM) of the time scenes when SUN is not wired or has no valid value"
+        },
         "learn": {"kind": "bool", "desc": "learn a change at a lamp into the active scene"},
         "expose": {
             "kind": "bool",
@@ -128,6 +138,7 @@ class LightSceneMgr(SelectHost, Block):
         },
         "lang": {"options": list(LANGS), "desc": "language of WHY and of the select"},
         "LUX": {"unit": "lx"},
+        "SUN": {"unit": "h", "desc": "sunset in hours of the day (SET of a SUN block)"},
         "SCENE": {"desc": "id of a manual scene to start (0 = back to automatic)"},
         "TAP": {"desc": "toggles the last manual scene and automatic"},
         "END": {"desc": "ends the manual scene"},
@@ -165,7 +176,16 @@ class LightSceneMgr(SelectHost, Block):
             t_run_on=f("t_run_on_s"),
             manual_timeout=f("manual_timeout_s"),
             learn=p.get("learn") is not False,
+            sunset_fallback=self._fallback_hours(p.get("sunset_fallback")),
         )
+
+    @staticmethod
+    def _fallback_hours(v: Any) -> float:
+        try:
+            h, m = cal.parse_time(str(v))
+        except ValueError:
+            return core.DEFAULT_SUNSET_H
+        return h + m / 60.0
 
     def update_params(self, params: dict[str, Any]) -> None:
         super().update_params(params)
@@ -181,6 +201,10 @@ class LightSceneMgr(SelectHost, Block):
             v = core.num(p.get(key))
             if v is None or v < 0:
                 out.append(f"{key} must be a number >= 0")
+        try:
+            cal.parse_time(str(p.get("sunset_fallback")))
+        except ValueError:
+            out.append("sunset_fallback must be a time HH:MM")
         if p.get("lang") not in LANGS:
             out.append(f"lang: one of {', '.join(LANGS)}")
         return out
@@ -288,6 +312,7 @@ class LightSceneMgr(SelectHost, Block):
             pres=pres if isinstance(pres, bool) else None,
             mot=mot if isinstance(mot, bool) else None,
             lux=core.num(self._in(inp, "LUX")),
+            sunset=core.num(self._in(inp, "SUN")),
             house=house_view(inp.get("_house")),
             en=inp.get("EN") is not False and self.ha_auto,
             scene_in=core.num(self._in(inp, "SCENE")),
