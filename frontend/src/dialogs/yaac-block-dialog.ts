@@ -166,6 +166,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** CALENDAR: the websocket calls of the event editor and the quick-pick titles (house modes). */
   /** Loads a plan (the scene editor reads the LAMP blocks of its targets). */
   @property({ attribute: false }) planLoad?: (id: string) => Promise<PlanData>;
+  /** LIGHT_SCENE_MGR, online: drops learned levels of the running block (scene / lamp narrow it down). */
+  @property({ attribute: false }) sceneClearLearned?: (scene?: number, lamp?: string) => Promise<void>;
   @property({ attribute: false }) calendarApi?: CalendarApi;
   @property({ attribute: false }) quickTitles: string[] = [];
 
@@ -631,7 +633,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderScenes() {
     return html`<h3>${t("Scenes")}</h3>
       <yaac-scene-editor .scenes=${String(this.raw.scenes ?? "")} .auto=${String(this.raw.auto_scene ?? "")} .targets=${String(this.raw.targets ?? "")}
-        .loadPlan=${this.planLoad} .states=${this.states} .status=${this.liveOutputs.STATUS}
+        .loadPlan=${this.planLoad} .states=${this.states} .status=${this.liveOutputs.STATUS} .clearLearned=${this.sceneClearLearned}
         @change=${(ev: CustomEvent<{ key: string; value: string }>) => {
           const { key, value } = ev.detail;
           const v = parseData(value);

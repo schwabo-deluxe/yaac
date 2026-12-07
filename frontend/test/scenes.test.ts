@@ -6,6 +6,7 @@ import {
   autoText,
   cellState,
   colorModeOf,
+  clearLearnedMsg,
   columns,
   curveFromText,
   curveText,
@@ -18,6 +19,7 @@ import {
   nextCellState,
   parseSet,
   parseTargetList,
+  pointMode,
   problems,
   removeScene,
   renameScene,
@@ -30,6 +32,9 @@ import {
   setCurve,
   setCurveCt,
   setFade,
+  setPoint,
+  setPointColor,
+  setPointColorMode,
   setKind,
   setPrio,
   type SceneSet,
@@ -328,5 +333,69 @@ describe("lamps and live data", () => {
     expect(set.scenes[1].lamps.a).toEqual({ bri: 30, rgb: [1, 2, 3], up_s: 5, down_s: 30 });
     set = applyState(set, 6, "a", { bri: 20, ct: 2400 });
     expect(set.scenes[3].lamps.a).toEqual({ curve: [{ t: 0, bri: 20, ct: 2400 }, { t: 60, bri: 20, ct: 2400 }] });
+  });
+});
+
+describe("colour per curve point", () => {
+  const withCurve = () => base();
+  const pts = (set: SceneSet) => (set.scenes[3].lamps.a as { curve: { t: number; bri: number; ct?: number; hs?: number[]; rgb?: number[] }[] }).curve;
+
+  it("reads the mode of a point, rgb included", () => {
+    expect(pointMode({ t: 0, bri: 10 })).toBe("none");
+    expect(pointMode({ t: 0, bri: 10, ct: 2700 })).toBe("ct");
+    expect(pointMode({ t: 0, bri: 10, hs: [1, 2] })).toBe("hs");
+    expect(pointMode({ t: 0, bri: 10, rgb: [1, 2, 3] })).toBe("rgb");
+    expect(pointMode(undefined)).toBe("none");
+  });
+
+  it("switches the mode of one point only and drops its old colour", () => {
+    let set = setPointColorMode(withCurve(), 6, "a", 1, "rgb");
+    expect(pts(set)[1]).toEqual({ t: 120, bri: 10, rgb: [255, 255, 255] });
+    expect(pts(set)[0].ct).toBe(2700);
+    set = setPointColorMode(set, 6, "a", 1, "hs");
+    expect(pts(set)[1]).toEqual({ t: 120, bri: 10, hs: [30, 60] });
+    set = setPointColorMode(set, 6, "a", 1, "none");
+    expect(pts(set)[1]).toEqual({ t: 120, bri: 10 });
+    expect(withCurve().scenes[3].lamps.a).toEqual(base().scenes[3].lamps.a); // input untouched
+  });
+
+  it("sets the colour value of a point and keeps one colour", () => {
+    let set = setPointColor(withCurve(), 6, "a", 0, { rgb: [255, 0, 120] });
+    expect(pts(set)[0]).toEqual({ t: 0, bri: 60, rgb: [255, 0, 120] });
+    set = setPointColor(set, 6, "a", 1, { ct: 1800 });
+    expect(pts(set)[1]).toEqual({ t: 120, bri: 10, ct: 1800 });
+    expect(problems(set)).toEqual([]);
+  });
+
+  it("edits t and brightness of a point, clamps and ignores bad input", () => {
+    let set = setPoint(withCurve(), 6, "a", 1, { t: 90, bri: 140.4 });
+    expect(pts(set)[1]).toMatchObject({ t: 90, bri: 100, ct: 2000 });
+    set = setPoint(set, 6, "a", 1, { t: Number.NaN, bri: -5 });
+    expect(pts(set)[1]).toMatchObject({ t: 90, bri: 0 });
+    expect(setPoint(set, 6, "a", 9, { t: 1 })).toEqual(set); // no such point
+    expect(setPoint(set, 2, "a", 0, { t: 1 })).toEqual(set); // not a curve
+  });
+
+  it("keeps rgb through the curve editor and the check reports a bad colour", () => {
+    const e = { curve: [{ t: 0, bri: 10, rgb: [1, 2, 3] as [number, number, number] }, { t: 5, bri: 20 }] };
+    expect(curveFromText(e, "0:10; 5:30").curve[0].rgb).toEqual([1, 2, 3]);
+    expect(colorModeOf(e)).toBe("rgb");
+    const set = setPointColor(withCurve(), 6, "a", 0, { rgb: [300, 0, 0] });
+    expect(problems(set).length).toBeGreaterThan(0);
+  });
+
+  it("clears the colour of all points including rgb", () => {
+    let set = setPointColor(withCurve(), 6, "a", 0, { rgb: [1, 2, 3] });
+    set = setCurveCt(set, 6, "a", null);
+    expect(pts(set).some((p) => p.rgb !== undefined || p.ct !== undefined)).toBe(false);
+  });
+});
+
+describe("clear learned message", () => {
+  it("addresses the block and narrows by scene and lamp", () => {
+    expect(clearLearnedMsg("room", "m")).toEqual({ type: "yaac/scene_mgr/clear_learned", plan: "room", block: "m" });
+    expect(clearLearnedMsg("room", "m", 3, "a")).toEqual({ type: "yaac/scene_mgr/clear_learned", plan: "room", block: "m", scene: 3, lamp: "a" });
+    expect(clearLearnedMsg("room", "m", 0)).toMatchObject({ scene: 0 });
+    expect(clearLearnedMsg("room", "m", undefined, "a")).not.toHaveProperty("scene");
   });
 });

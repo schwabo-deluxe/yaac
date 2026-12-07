@@ -12,6 +12,7 @@ import type { CentralCandidate, CentralLink } from "../model/central";
 import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, SimSet, SimSetResult } from "../model/sim";
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SheetData, SnippetData, Value } from "../model/types";
+import { clearLearnedMsg } from "../model/scenes";
 
 /** What saving a block type would break: errors per plan and per other type. */
 export interface TypeImpact {
@@ -69,6 +70,8 @@ export interface YaacApi {
   calendarCreate(entityId: string, event: CalPayload): Promise<void>;
   calendarUpdate(entityId: string, uid: string, event: CalPayload): Promise<void>;
   calendarDelete(entityId: string, uid: string): Promise<void>;
+  /** Drop the learned levels of a running LIGHT_SCENE_MGR (``yaac/scene_mgr/clear_learned``). */
+  sceneClearLearned(plan: string, block: string, scene?: number, lamp?: string): Promise<void>;
   snippets(): Promise<SnippetData[]>;
   /** Warnings and errors of the HA log (``system_log/list``). */
   systemLog(): Promise<LogEntry[]>;
@@ -200,6 +203,9 @@ export class HassApi implements YaacApi {
   }
   async calendarUpdate(entityId: string, uid: string, event: CalPayload) {
     await this.ws<null>({ type: "yaac/calendar/update", entity_id: entityId, uid, event });
+  }
+  async sceneClearLearned(plan: string, block: string, scene?: number, lamp?: string) {
+    await this.ws<null>(clearLearnedMsg(plan, block, scene, lamp));
   }
   async calendarDelete(entityId: string, uid: string) {
     await this.ws<null>({ type: "yaac/calendar/delete", entity_id: entityId, uid });

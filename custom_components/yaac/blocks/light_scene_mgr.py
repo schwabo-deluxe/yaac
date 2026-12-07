@@ -38,6 +38,7 @@ _WHY: dict[str, dict[str, str]] = {
         "learn_cleared": "Learned levels cleared",
         "learn_time": "Not learned: time scene {scene} cannot learn ({lamp})",
         "time": "Time scene {scene}",
+        "time_off_house": "Away or vacation: time scene {scene} is off",
     },
     "de": {
         "idle": "Keine Szene: niemand da",
@@ -57,6 +58,7 @@ _WHY: dict[str, dict[str, str]] = {
         "learn_cleared": "Gelernte Werte gelöscht",
         "learn_time": "Nicht gelernt: Zeitszene {scene} lernt nicht ({lamp})",
         "time": "Zeitszene {scene}",
+        "time_off_house": "Abwesend oder Urlaub: Zeitszene {scene} ist aus",
     },
 }
 _AUTO = {"en": "Auto", "de": "Auto"}
@@ -105,6 +107,7 @@ class LightSceneMgr(SelectHost, Block):
         "t_run_on_s": 900.0,
         "manual_timeout_s": 14400.0,
         "sunset_fallback": "19:00",
+        "time_gate": "house",
         "learn": True,
         "expose": True,
         "lang": "en",
@@ -131,6 +134,12 @@ class LightSceneMgr(SelectHost, Block):
         "sunset_fallback": {
             "desc": "sunset (HH:MM) of the time scenes when SUN is not wired or has no valid value"
         },
+        "time_gate": {
+            "options": list(core.TIME_GATES),
+            "desc": "house: time scenes run only while the house is present, asleep or has guests "
+            "(off when away or on vacation; without house info they run); always: ignore the "
+            "house mode",
+        },
         "learn": {"kind": "bool", "desc": "learn a change at a lamp into the active scene"},
         "expose": {
             "kind": "bool",
@@ -155,6 +164,7 @@ class LightSceneMgr(SelectHost, Block):
         self._manual_now: int | None = None
         self._claims: list[dict[str, Any]] = []
         self._learn_seen: str = ""
+        self._clear_reqs: list[tuple[int | None, str | None]] = []
 
     # -- parameters --
     def _cfg(self) -> core.Cfg:
@@ -176,6 +186,7 @@ class LightSceneMgr(SelectHost, Block):
             t_run_on=f("t_run_on_s"),
             manual_timeout=f("manual_timeout_s"),
             learn=p.get("learn") is not False,
+            time_gate=p.get("time_gate") if p.get("time_gate") in core.TIME_GATES else "house",
             sunset_fallback=self._fallback_hours(p.get("sunset_fallback")),
         )
 
@@ -205,6 +216,8 @@ class LightSceneMgr(SelectHost, Block):
             cal.parse_time(str(p.get("sunset_fallback")))
         except ValueError:
             out.append("sunset_fallback must be a time HH:MM")
+        if p.get("time_gate") not in core.TIME_GATES:
+            out.append(f"time_gate: one of {', '.join(core.TIME_GATES)}")
         if p.get("lang") not in LANGS:
             out.append(f"lang: one of {', '.join(LANGS)}")
         return out
@@ -282,6 +295,11 @@ class LightSceneMgr(SelectHost, Block):
     def take_cmds(self) -> list[tuple[str, float | None]]:
         return []
 
+    def request_clear_learned(self, scene: int | None = None, lamp: str | None = None) -> None:
+        """Drop learned levels (all, one scene, one lamp or one lamp of a scene) at the next
+        step; the caller wakes the block (``Manager.scene_clear_learned``)."""
+        self._clear_reqs.append((scene, lamp))
+
     # -- run --
     def _in(self, inp: Inputs, name: str) -> Any:
         return inp.get(name) if name in self.wired_inputs else None
@@ -306,6 +324,7 @@ class LightSceneMgr(SelectHost, Block):
         if isinstance(ha, dict) and isinstance(ha.get("auto"), bool):
             self.ha_auto = ha["auto"]
         pick, self._pick = self._pick, None
+        clear_some, self._clear_reqs = self._clear_reqs, []
         pres, mot = self._in(inp, "PRES"), self._in(inp, "MOT")
         ev = core.Ev(
             now=now,
@@ -321,6 +340,7 @@ class LightSceneMgr(SelectHost, Block):
             clear=self._in(inp, "CLEAR_LEARN") is True,
             pick=pick,
             learn=self._learn_msgs(inp),
+            clear_some=clear_some,
         )
         res = self.logic.step(ev)
         if res.wake is not None:

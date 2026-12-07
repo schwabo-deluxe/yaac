@@ -385,3 +385,37 @@ def test_check_params() -> None:
     assert LightSceneMgr.check_params(mgr_params(targets="x")) != []
     assert LightSceneMgr.check_params(mgr_params(auto_scene={"present": 2})) != []  # (2 is manual)
     assert LightSceneMgr.check_params(mgr_params(lang="fr")) != []
+
+
+# -- reset learned levels from the editor --------------------------------------------------
+def test_clear_learned_one_lamp_one_scene_or_all() -> None:
+    mgr, io, clock = boot()
+    io.set(PRES, "on")
+    clock.advance(1)
+    hand_change(mgr, io, clock, 50)
+    assert mg(mgr, "STATUS")["learned"] == {"1": {"a": {"bri": 50.0, "ct": 2700}}}
+    mgr.scene_clear_learned("room", "m", 2, "a")  # nothing learned there: no change
+    mgr.scene_clear_learned("room", "m", 1, "b")
+    assert mg(mgr, "STATUS")["learned"] != {}
+    mgr.scene_clear_learned("room", "m", 1, "a")
+    assert mg(mgr, "STATUS")["learned"] == {} and "cleared" in mg(mgr, "WHY")
+    claim = [
+        c for c in mgr.plans["room"].runtime.blocks["m"].bus_states()["claims"] if c["lamp"] == "a"
+    ][0]  # type: ignore[union-attr]
+    assert claim["level"] == {"bri": 60.0, "ct": 2700}
+    mgr, io, clock = boot()
+    io.set(PRES, "on")
+    clock.advance(1)
+    hand_change(mgr, io, clock, 50)
+    mgr.scene_clear_learned("room", "m")  # all
+    assert mg(mgr, "STATUS")["learned"] == {}
+
+
+def test_clear_learned_needs_a_running_manager() -> None:
+    from custom_components.yaac.engine.runtime import EngineError
+
+    mgr, io, clock = boot()
+    with pytest.raises(EngineError):
+        mgr.scene_clear_learned("room", "nope")
+    with pytest.raises(EngineError):
+        mgr.scene_clear_learned("gone", "m")

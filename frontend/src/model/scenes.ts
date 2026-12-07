@@ -39,6 +39,7 @@ export interface CurvePoint {
   bri: number;
   ct?: number;
   hs?: [number, number];
+  rgb?: [number, number, number];
 }
 
 export interface CurveEntry {
@@ -194,7 +195,7 @@ export function setBrightness(set: SceneSet, id: number, lamp: string, bri: numb
 export function colorModeOf(e: Entry | undefined): ColorMode {
   if (!e) return "none";
   const src = isCurve(e) ? (e.curve[0] ?? ({} as CurvePoint)) : e;
-  return src.ct !== undefined ? "ct" : src.hs !== undefined ? "hs" : !isCurve(e) && e.rgb !== undefined ? "rgb" : "none";
+  return src.ct !== undefined ? "ct" : src.hs !== undefined ? "hs" : src.rgb !== undefined ? "rgb" : "none";
 }
 
 /** Switch the colour mode of a level; the old colour is dropped (a level has one colour), the new one starts at a default. */
@@ -259,6 +260,7 @@ export function curveFromText(old: CurveEntry, text: string): CurveEntry {
     const src = old.curve.find((o) => o.t === p.t) ?? old.curve[i];
     if (src?.ct !== undefined) p.ct = src.ct;
     else if (src?.hs !== undefined) p.hs = [...src.hs];
+    else if (src?.rgb !== undefined) p.rgb = [...src.rgb];
   });
   return { curve: pts };
 }
@@ -278,8 +280,55 @@ export function setCurveCt(set: SceneSet, id: number, lamp: string, ct: number |
     for (const p of e.curve) {
       delete p.ct;
       delete p.hs;
+      delete p.rgb;
       if (ct !== null && Number.isFinite(ct)) p.ct = ct;
     }
+  });
+}
+
+/** Colour mode of one curve point. */
+export function pointMode(p: CurvePoint | undefined): ColorMode {
+  return !p ? "none" : p.ct !== undefined ? "ct" : p.hs !== undefined ? "hs" : p.rgb !== undefined ? "rgb" : "none";
+}
+
+const point = (s: Scene, lamp: string, i: number): CurvePoint | null => {
+  const e = s.lamps[lamp];
+  return isCurve(e) ? (e.curve[i] ?? null) : null;
+};
+
+/** Edit the time (minutes) and / or brightness of one curve point; the order of the list is kept (the check reports an unsorted curve). */
+export function setPoint(set: SceneSet, id: number, lamp: string, index: number, change: { t?: number; bri?: number }): SceneSet {
+  return update(set, id, (s) => {
+    const p = point(s, lamp, index);
+    if (!p) return;
+    if (change.t !== undefined && fin(change.t)) p.t = change.t;
+    if (change.bri !== undefined && fin(change.bri)) p.bri = Math.round(clamp(change.bri, 0, 100));
+  });
+}
+
+/** Switch the colour mode of one curve point; the old colour is dropped, the new one starts at a default. */
+export function setPointColorMode(set: SceneSet, id: number, lamp: string, index: number, mode: ColorMode): SceneSet {
+  return update(set, id, (s) => {
+    const p = point(s, lamp, index);
+    if (!p) return;
+    delete p.ct;
+    delete p.hs;
+    delete p.rgb;
+    if (mode === "ct") p.ct = 2700;
+    else if (mode === "hs") p.hs = [30, 60];
+    else if (mode === "rgb") p.rgb = [255, 255, 255];
+  });
+}
+
+/** Set the colour of one curve point (the mode follows the key set). */
+export function setPointColor(set: SceneSet, id: number, lamp: string, index: number, color: { ct: number } | { hs: [number, number] } | { rgb: [number, number, number] }): SceneSet {
+  return update(set, id, (s) => {
+    const p = point(s, lamp, index);
+    if (!p) return;
+    delete p.ct;
+    delete p.hs;
+    delete p.rgb;
+    Object.assign(p, color);
   });
 }
 
@@ -418,7 +467,8 @@ export function curveProblems(where: string, pts: CurvePoint[]): string[] {
   pts.forEach((p, i) => {
     if (!fin(p.t) || p.t < 0 || (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t)) out.push(t("{where}: curve minutes must rise from 0", { where }));
     if (!briOk(p.bri)) out.push(t("{where}: brightness must be 0..100", { where }));
-    if (p.ct !== undefined && p.hs !== undefined) out.push(t("{where}: one colour only", { where }));
+    if ((["ct", "hs", "rgb"] as const).filter((k) => p[k] !== undefined).length > 1) out.push(t("{where}: one colour only", { where }));
+    out.push(...levelProblems(where, { bri: 50, ct: p.ct, hs: p.hs, rgb: p.rgb }).filter((m) => !m.includes("one colour")));
   });
   return [...new Set(out)];
 }
@@ -496,6 +546,11 @@ export function isLearned(learned: Record<string, Record<string, Level>>, id: nu
 }
 
 /** A short text of a level (``60 % · 2700 K``). */
+/** The websocket message that drops learned levels of a running scene manager (all, one scene, one lamp or one lamp of a scene). */
+export function clearLearnedMsg(plan: string, block: string, scene?: number, lamp?: string): Record<string, unknown> {
+  return { type: "yaac/scene_mgr/clear_learned", plan, block, ...(scene !== undefined ? { scene } : {}), ...(lamp ? { lamp } : {}) };
+}
+
 export function levelText(e: Entry | undefined): string {
   if (!e) return "";
   if (isCurve(e)) return t("Curve, {n} points", { n: e.curve.length });

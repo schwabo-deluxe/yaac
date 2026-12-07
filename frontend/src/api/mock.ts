@@ -279,6 +279,10 @@ export class MockApi implements YaacApi {
     Object.assign(ev, { summary: event.summary, description: event.description ?? "", start: event.start, end: event.end, all_day: event.start.length === 10 });
   }
 
+  async sceneClearLearned(_plan: string, _block: string, _scene?: number, _lamp?: string) {
+    // nothing runs in the mock
+  }
+
   async calendarDelete(entityId: string, uid: string) {
     const c = this.calendar(entityId);
     c.events = c.events.filter((e) => e.uid !== uid);

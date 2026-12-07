@@ -132,6 +132,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "t_run_on_s": "Run-on in seconds after the room is empty",
             "manual_timeout_s": "A manual scene ends after this many seconds (0 = never)",
             "sunset_fallback": "Sunset (HH:MM) for time scenes when SUN is not wired or has no valid value",
+            "time_gate": "house: time scenes run only while the house is present, asleep or has guests (off when away or on vacation; without house info they run); always: ignore the house mode",
             "learn": "Learn a change at a lamp into the active scene",
             "expose": "Offer the scene select and the light automation switch to Home Assistant",
             "lang": "Language of WHY and of the select",

@@ -1405,6 +1405,21 @@ class Manager:
         state.runtime.trigger = "select"
         state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
 
+    def scene_clear_learned(
+        self, plan_id: str, block_id: str, scene: int | None = None, lamp: str | None = None
+    ) -> None:
+        """Drop the learned levels of a running LIGHT_SCENE_MGR (all, one scene, one lamp or one
+        lamp of a scene) and recompute it. Raises EngineError when it is not running."""
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        if rt is None or not isinstance(block, LightSceneMgr) or block_id in rt.off:
+            raise EngineError(f"scene manager {plan_id}/{block_id} is not running")
+        block.request_clear_learned(scene, lamp)
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        rt.trigger = "select"
+        rt.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+
     def select_attributes(self, plan_id: str, block_id: str, key: str) -> dict[str, Any]:
         """Extra state attributes of a block's select (empty: block not running)."""
         block = self._select_block(plan_id, block_id)

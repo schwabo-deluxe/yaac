@@ -32,6 +32,7 @@ import {
   moveScene,
   parseSet,
   parseTargetList,
+  pointMode,
   problems,
   removeScene,
   renameScene,
@@ -45,6 +46,9 @@ import {
   setCurve,
   setCurveCt,
   setFade,
+  setPoint,
+  setPointColor,
+  setPointColorMode,
   setKind,
   setPrio,
   swatch,
@@ -53,6 +57,7 @@ import {
   type Kind,
   type LampInfo,
   type Level,
+  type CurveEntry,
   type Scene,
   type SceneSet,
 } from "../model/scenes";
@@ -87,12 +92,24 @@ export class YaacSceneEditor extends LitElement {
   @property({ attribute: false }) states: HassStates = {};
   /** Live STATUS of the block (learned levels), when the dialog is online. */
   @property({ attribute: false }) status: Value | undefined;
+  /** Drops learned levels of the running block (scene / lamp = narrow it down); set only when the dialog is online. */
+  @property({ attribute: false }) clearLearned: ((scene?: number, lamp?: string) => Promise<void>) | undefined;
 
   @state() private plans: Record<string, PlanData | undefined> = {};
   @state() private error = "";
   @state() private sel: { id: number; lamp: string } | null = null;
   @state() private asJson = false;
   private loadedFor = "";
+
+  private async reset(scene?: number, lamp?: string): Promise<void> {
+    if (!this.clearLearned) return;
+    this.error = "";
+    try {
+      await this.clearLearned(scene, lamp);
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   static styles = css`
     :host { display: block; }
@@ -196,6 +213,9 @@ export class YaacSceneEditor extends LitElement {
       <div class="bar">
         <button type="button" @click=${() => this.emit(addScene(set))}>+ ${t("Scene")}</button>
         <button type="button" @click=${() => (this.asJson = true)} title=${t("Edit the scenes as JSON or YAML text")}>${t("Edit as text")}</button>
+        ${this.clearLearned && Object.keys(learned).length
+          ? html`<button type="button" @click=${() => this.reset()} title=${t("Drop all learned levels of this block")}>${t("Reset all learned")}</button>`
+          : nothing}
         <span class="muted">${t("{n} scenes, {m} lamps", { n: set.scenes.length, m: lamps.length })}</span>
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
@@ -278,7 +298,10 @@ export class YaacSceneEditor extends LitElement {
         </span>
         <button type="button" ?disabled=${!cur} title=${cur ? t("Take the lamp's current state into this cell") : t("The lamp's state is not available (no entity or unavailable)")}
           @click=${() => cur && this.emit(applyState(set, s.id, sel.lamp, cur))}>${t("Apply current lamp state")}</button>
-        ${isLearned(learned, s.id, sel.lamp) ? html`<span class="badge" title=${levelText(learnedLevel as Level)}>${t("learned")}: ${levelText(learnedLevel as Level)}</span>` : nothing}
+        ${isLearned(learned, s.id, sel.lamp)
+          ? html`<span class="badge" title=${levelText(learnedLevel as Level)}>${t("learned")}: ${levelText(learnedLevel as Level)}</span>
+              ${this.clearLearned ? html`<button type="button" class="reset" title=${t("Drop the learned level; the scene's own level is used again")} @click=${() => this.reset(s.id, sel.lamp)}>${t("Reset learned")}</button>` : nothing}`
+          : nothing}
       </div>
       ${st === "none" ? html`<div class="muted">${t("The lamp is not touched by this scene.")}</div>` : nothing}
       ${st === "off" ? html`<div class="muted">${t("The scene switches the lamp off.")}</div>` : nothing}
@@ -333,12 +356,48 @@ export class YaacSceneEditor extends LitElement {
     return html`
       <div class="muted">${t("x: minutes after the start, y: brightness in %. Linear between the points.")}</div>
       <yaac-curve-editor .value=${curveText(e)} .outside=${"hold"} @change=${(ev: CustomEvent<{ value: string }>) => this.emit(setCurve(set, s.id, lamp, ev.detail.value))}></yaac-curve-editor>
+      ${this.renderPoints(set, s, lamp, e)}
       <div class="line"><label>${t("Colour temperature of all points")}
         <input type="number" min="1000" max="12000" step="50" placeholder=${t("none")} .value=${ct === undefined ? "" : String(ct)}
           @change=${(ev: Event) => {
             const v = (ev.target as HTMLInputElement).value.trim();
             this.emit(setCurveCt(set, s.id, lamp, v === "" ? null : Number(v)));
           }} /> K</label></div>`;
+  }
+
+  /** The points of a curve as a list: minutes, brightness, colour mode and value per point. */
+  private renderPoints(set: SceneSet, s: Scene, lamp: string, e: CurveEntry) {
+    const num = (ev: Event) => Number((ev.target as HTMLInputElement).value);
+    return html`<div class="points">
+      <div class="muted">${t("Points: minutes, brightness and colour of each curve point")}</div>
+      ${e.curve.map((p, i) => {
+        const mode = pointMode(p);
+        return html`<div class="line">
+          <label>${t("Minutes")}<input type="number" step="any" .value=${String(p.t)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { t: num(ev) }))} /></label>
+          <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" .value=${String(p.bri)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { bri: num(ev) }))} /> %</label>
+          <select aria-label=${t("Colour")} @change=${(ev: Event) => this.emit(setPointColorMode(set, s.id, lamp, i, (ev.target as HTMLSelectElement).value as ColorMode))}>
+            <option value="none" ?selected=${mode === "none"}>${t("None (lamp colour)")}</option>
+            <option value="ct" ?selected=${mode === "ct"}>${t("White (colour temperature)")}</option>
+            <option value="hs" ?selected=${mode === "hs"}>${t("Hue / saturation")}</option>
+            <option value="rgb" ?selected=${mode === "rgb"}>RGB</option>
+          </select>
+          ${mode === "ct"
+            ? html`<span class="sw" style="background:${ctColor(p.ct ?? 2700)}"></span><input type="number" min="1000" max="12000" step="50" .value=${String(p.ct ?? 2700)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { ct: num(ev) }))} /> K`
+            : nothing}
+          ${mode === "hs"
+            ? html`<input type="number" min="0" max="360" aria-label=${t("Hue")} .value=${String(p.hs?.[0] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [num(ev), p.hs?.[1] ?? 100] }))} />°
+              <input type="number" min="0" max="100" aria-label=${t("Saturation")} .value=${String(p.hs?.[1] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [p.hs?.[0] ?? 0, num(ev)] }))} />%
+              <span class="sw" style="background:${swatch({ bri: p.bri, hs: p.hs }) ?? "none"}"></span>`
+            : nothing}
+          ${mode === "rgb"
+            ? html`<input type="color" .value=${rgbHex(p.rgb ?? [255, 255, 255])} @input=${(ev: Event) => {
+                const h = (ev.target as HTMLInputElement).value;
+                this.emit(setPointColor(set, s.id, lamp, i, { rgb: [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)] }));
+              }} />`
+            : nothing}
+        </div>`;
+      })}
+    </div>`;
   }
 
   private renderAuto(set: SceneSet) {

@@ -378,6 +378,23 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
     return view
 
 
+TIME_GATES = ("house", "always")
+
+
+def house_is_away(house: dict[str, Any]) -> bool:
+    """True when a house state was delivered and says away / vacation (time scenes are off then;
+    present, sleep, guests and an unknown house state count as present)."""
+    if not house.get("known"):
+        return False
+    flags = house.get("flags") if isinstance(house.get("flags"), dict) else {}
+    return (
+        str(house.get("class")) in ("away", "vacation")
+        or str(house.get("mode")) in ("away", "vacation")
+        or flags.get("away") is True
+        or flags.get("vacation") is True
+    )
+
+
 # -- the logic ----------------------------------------------------------------------------
 @dataclass
 class Cfg:
@@ -389,6 +406,8 @@ class Cfg:
     learn: bool = True
     #: sunset (hours of the local day) when ``SUN`` is not wired or gives no valid value
     sunset_fallback: float = DEFAULT_SUNSET_H
+    #: ``house``: time scenes run only while the house is present-like; ``always``
+    time_gate: str = "house"
 
 
 @dataclass
@@ -411,6 +430,8 @@ class Ev:
     learn: list[dict[str, Any]] = field(default_factory=list)
     #: sunset in hours of the local day (the ``SET`` output of ``SUN``); None = not wired / invalid
     sunset: float | None = None
+    #: requests to drop learned levels: (scene id | None = all, lamp | None = all lamps)
+    clear_some: list[tuple[int | None, str | None]] = field(default_factory=list)
 
 
 @dataclass
@@ -625,6 +646,9 @@ class MgrLogic:
         if ev.clear and self.learned:
             self.learned = {}
             why = "learn_cleared"
+        for sid_req, lamp_req in ev.clear_some:
+            if self._drop_learned(sid_req, lamp_req):
+                why = "learn_cleared"
 
         # -- the manual scene --
         pick = ev.pick
@@ -727,6 +751,10 @@ class MgrLogic:
         view = time_view(
             cfg.scenes, now, sun if sun is not None else cfg.sunset_fallback, sun is not None
         )
+        gated = cfg.time_gate == "house" and house_is_away(ev.house) and bool(view.active)
+        gated_name = cfg.scenes[next(iter(view.active))].name if gated else ""
+        if gated:
+            view.active = {}
         if view.wake is not None:
             wakes.append(view.wake)
         if ev.en:
@@ -749,6 +777,9 @@ class MgrLogic:
         if view.active and why in ("idle", "idle_away", "bright"):
             why = "time"
             args = {"scene": cfg.scenes[next(iter(view.active))].name}
+        elif gated and why in ("idle", "idle_away", "bright"):
+            why = "time_off_house"
+            args = {"scene": gated_name}
         status = {
             "time": {str(sid): dict(levels) for sid, (_, levels) in view.active.items()},
             "sunset": "input" if view.sunset_from_input else "fallback",
@@ -771,6 +802,20 @@ class MgrLogic:
             status=status,
             wake=min((w for w in wakes if w > 0), default=None),
         )
+
+    def _drop_learned(self, sid: int | None, lamp: str | None) -> bool:
+        """Drop learned levels of one scene and / or one lamp (None = all); True if any went."""
+        gone = False
+        for key in list(self.learned):
+            if sid is not None and key != str(sid):
+                continue
+            for name in list(self.learned[key]):
+                if lamp is None or name == lamp:
+                    del self.learned[key][name]
+                    gone = True
+            if not self.learned[key]:
+                del self.learned[key]
+        return gone
 
     def _start_manual(self, scene: int, now: float) -> None:
         if self.manual != scene:

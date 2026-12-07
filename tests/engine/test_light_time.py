@@ -286,3 +286,52 @@ def test_check_params_for_curves() -> None:
     assert LightSceneMgr.check_params(mgr_params(scenes=[*SCENES, good])) == []
     bad = {"id": 4, "kind": "time", "lamps": {"a": {**two, "duration": 0}}}
     assert LightSceneMgr.check_params(mgr_params(scenes=[*SCENES, bad])) != []
+
+
+# -- presence gate (time_gate) --------------------------------------------------------------
+def set_house(mgr: Manager, mode: str) -> None:
+    rt = mgr.plans["room"].runtime
+    assert rt is not None
+    rt.set_hidden("m", "_house", {"mode": mode, "class": mode, "flags": {mode: True}})
+
+
+def test_time_gate_house_runs_for_present_sleep_guests_and_stops_for_away_vacation() -> None:
+    mgr, io, clock = boot_time(evening())
+    clock.advance(11 * 60)
+    assert owner(mgr, "a") == "room/m:4"
+    for mode in ("sleep", "guests", "present"):
+        set_house(mgr, mode)
+        clock.advance(1)
+        assert owner(mgr, "a") == "room/m:4", mode
+    for mode in ("away", "vacation"):
+        set_house(mgr, mode)
+        clock.advance(1)
+        assert owner(mgr, "a") == "" and a_claims(mgr) == [], mode
+        assert "Away or vacation" in mg(mgr, "WHY") and "Evening" in mg(mgr, "WHY")
+    set_house(mgr, "present")
+    clock.advance(1)
+    assert owner(mgr, "a") == "room/m:4" and "Time scene" in mg(mgr, "WHY")
+
+
+def test_time_gate_without_house_info_stays_active() -> None:
+    mgr, io, clock = boot_time(evening())
+    clock.advance(11 * 60)
+    assert owner(mgr, "a") == "room/m:4"
+
+
+def test_time_gate_always_ignores_the_house_mode() -> None:
+    mgr, io, clock, _ = setup()
+    clock.advance(START)
+    for e, v in ((PRES, "off"), (LUX, "10"), (TAP, "off"), (END, "off"), (CLR, "off"), (SCN, "0")):
+        io.set(e, v)
+    mgr.retained = {}
+    mgr.load([room(scenes=evening(), time_gate="always"), other()])
+    mgr.start()
+    set_house(mgr, "away")
+    clock.advance(11 * 60)
+    assert owner(mgr, "a") == "room/m:4"
+
+
+def test_time_gate_check_params() -> None:
+    assert LightSceneMgr.check_params({"time_gate": "sometimes"}) != []
+    assert not [p for p in LightSceneMgr.check_params({"time_gate": "always"}) if "time_gate" in p]

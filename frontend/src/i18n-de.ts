@@ -1138,4 +1138,10 @@ export const DE: Record<string, string> = {
   "{where}: the priority must be a number": "{where}: die Priorität muss eine Zahl sein",
   "{where}: unknown kind": "{where}: unbekannte Art",
   "Changes are written to the calendar at once. A local calendar (Home Assistant integration Local Calendar) can be edited here; calendars that do not support writing are read-only.": "Änderungen werden sofort in den Kalender geschrieben. Ein lokaler Kalender (Home-Assistant-Integration Local Calendar) lässt sich hier bearbeiten; Kalender ohne Schreibunterstützung sind schreibgeschützt.",
+  "Reset all learned": "Alle gelernten zurücksetzen",
+  "Reset learned": "Gelerntes zurücksetzen",
+  "Drop all learned levels of this block": "Alle gelernten Werte dieses Bausteins verwerfen",
+  "Drop the learned level; the scene's own level is used again": "Den gelernten Wert verwerfen; der eigene Wert der Szene gilt wieder",
+  "Points: minutes, brightness and colour of each curve point": "Punkte: Minuten, Helligkeit und Farbe jedes Kurvenpunkts",
+  "Minutes": "Minuten",
 };

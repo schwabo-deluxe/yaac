@@ -325,6 +325,24 @@ def ws_refs(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "yaac/scene_mgr/clear_learned",
+        vol.Required("plan"): str,
+        vol.Required("block"): str,
+        vol.Optional("scene"): vol.All(int, vol.Range(min=0)),
+        vol.Optional("lamp"): str,
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_scene_mgr_clear_learned(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Drop the learned levels of a running LIGHT_SCENE_MGR: all, one scene (``scene``), one
+    lamp (``lamp``) or one lamp of a scene."""
+    mgr.scene_clear_learned(msg["plan"], msg["block"], msg.get("scene"), msg.get("lamp"))
+    conn.send_result(msg["id"], None)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "yaac/central/candidates",
         vol.Required("domain"): str,
         vol.Optional("plan_id"): str,
@@ -1603,6 +1621,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_tune,
         ws_refs,
         ws_central_candidates,
+        ws_scene_mgr_clear_learned,
         ws_central_links,
         ws_types_list,
         ws_types_save,

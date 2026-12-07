@@ -111,6 +111,7 @@ NAMES: dict[str, dict[str, str]] = {
         "t_run_on_s": "Nachlauf",
         "manual_timeout_s": "Zeitlimit manuelle Szene",
         "sunset_fallback": "Sonnenuntergang ersatzweise",
+        "time_gate": "Zeitszenen nur bei Anwesenheit",
         "learn": "Änderungen lernen",
         "expose": "Home Assistant",
         "lang": "Sprache",
