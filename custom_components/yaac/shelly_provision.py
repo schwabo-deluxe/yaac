@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import secrets
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN
+from .const import CONF_SHELLY_AUTO_UPDATE, DOMAIN
 from .engine import shelly_fbh as fbh
 from .shelly_fallback import FallbackWatch
 
@@ -314,12 +315,13 @@ class ShellyDevices:
                     self.hass,
                     DOMAIN,
                     issue,
-                    is_fixable=False,
+                    is_fixable=key == ISSUE_OUTDATED,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key=key,
                     translation_placeholders={"role": name, "channels": channels}
                     if key == ISSUE_ACTUATOR
                     else {"role": name},
+                    data={"role": name} if key == ISSUE_OUTDATED else None,
                 )
             else:
                 ir.async_delete_issue(self.hass, DOMAIN, issue)
@@ -363,7 +365,9 @@ class ShellyDevices:
 
         @callback
         def run(_now: Any) -> None:
-            self.hass.async_create_background_task(self.async_check_all(), "yaac shelly check")
+            self.hass.async_create_background_task(
+                self.async_check_all(auto_update=self.auto_update()), "yaac shelly check"
+            )
 
         self._wanted = True
 
@@ -383,11 +387,33 @@ class ShellyDevices:
         while self._unsubs:
             self._unsubs.pop()()
 
-    async def async_check_all(self) -> dict[str, Any]:
+    def auto_update(self) -> bool:
+        """The option "Update Shelly scripts automatically" of the integration."""
+        return any(
+            bool(entry.options.get(CONF_SHELLY_AUTO_UPDATE, False))
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        )
+
+    async def async_check_all(self, *, auto_update: bool = False) -> dict[str, Any]:
+        """Check all stored devices; with ``auto_update`` an outdated or changed script is
+        updated at once (never a stopped, missing or unreachable device, nor another one)."""
         await self.async_load()
         out: dict[str, Any] = {}
         for name in sorted(self.devices):
             out[name] = await self.async_check(name)
+            found = set(out[name].get("problems") or [])
+            if (
+                auto_update
+                and found & {"outdated", "changed"}
+                and not found & {"stopped", "missing", "unreachable", "other_device"}
+            ):
+                try:
+                    await async_provision_role(self.hass, {"role": name})
+                except Exception as err:  # noqa: BLE001 - the repair issue stays
+                    _LOGGER.warning("shelly auto update of %s failed: %s", name, err)
+                else:
+                    _LOGGER.info("shelly %s: script updated automatically", name)
+                    out[name]["updated"] = True
         return out
 
     def export(self, version: str) -> dict[str, Any]:
@@ -426,6 +452,53 @@ def _write_export(folder: Path, markdown: str, devices: dict[str, Any]) -> list[
     return [str(md), str(js)]
 
 
+async def async_provision_role(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, Any]:
+    """What ``yaac.shelly_provision`` does; a stored role with only ``role`` in ``data`` is
+    updated on its stored device with its stored rooms, inputs, sensors and settings."""
+    devices = get_devices(hass)
+    await devices.async_load()
+    name = str(data["role"]).strip()
+    stored = devices.devices.get(name)
+    given = {k: data[k] for k in fbh.SETTINGS if k in data}
+    rooms = data.get("rooms")
+    inputs = data.get("inputs")
+    blu = data.get("blu")
+    if stored is not None and rooms is None:
+        rooms = [c["name"] for c in stored["channels"]]
+        if inputs is None:
+            inputs = [c["input"] for c in stored["channels"]]
+    if blu is None and stored is not None:
+        # keep the stored sensor of every room that keeps its name (new rooms: none)
+        by_name = {c["name"]: c.get("blu") for c in stored["channels"]}
+        names = [str(r).strip() for r in rooms or [] if str(r).strip()] or [name]
+        blu = [by_name.get(n) for n in names]
+    base = dict(stored.get("settings") or {}) if stored is not None else {}
+    try:
+        role = fbh.make_role(name, rooms, inputs, {**base, **given}, blu)
+    except fbh.RoleError as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="shelly_role_invalid",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    host, device_id = data.get("host"), data.get("device_id")
+    if not host and not device_id and stored is not None:
+        if stored.get("ha_device_id") and dr.async_get(hass).async_get(stored["ha_device_id"]):
+            device_id = stored["ha_device_id"]
+        else:
+            host = stored.get("host")
+    addr, password, user, ha_device = devices.target(host, device_id, data.get("password"))
+    return await devices.async_provision(
+        role,
+        addr,
+        password,
+        user,
+        ha_device,
+        force=bool(data.get("force", False)),
+        action="provision",
+    )
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """``yaac.shelly_provision``, ``yaac.shelly_replace``, ``yaac.shelly_check``,
     ``yaac.shelly_export`` (available while YAAC is set up, loaded or not)."""
@@ -452,47 +525,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return out
 
     async def provision_service(call: ServiceCall) -> dict[str, Any]:
-        await devices.async_load()
-        name = str(call.data["role"]).strip()
-        stored = devices.devices.get(name)
-        given = {k: call.data[k] for k in fbh.SETTINGS if k in call.data}
-        rooms = call.data.get("rooms")
-        inputs = call.data.get("inputs")
-        blu = call.data.get("blu")
-        if stored is not None and rooms is None:
-            rooms = [c["name"] for c in stored["channels"]]
-            if inputs is None:
-                inputs = [c["input"] for c in stored["channels"]]
-        if blu is None and stored is not None:
-            # keep the stored sensor of every room that keeps its name (new rooms: none)
-            by_name = {c["name"]: c.get("blu") for c in stored["channels"]}
-            names = [str(r).strip() for r in rooms or [] if str(r).strip()] or [name]
-            blu = [by_name.get(n) for n in names]
-        base = dict(stored.get("settings") or {}) if stored is not None else {}
-        try:
-            role = fbh.make_role(name, rooms, inputs, {**base, **given}, blu)
-        except fbh.RoleError as err:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="shelly_role_invalid",
-                translation_placeholders={"error": str(err)},
-            ) from err
-        host, device_id = call.data.get("host"), call.data.get("device_id")
-        if not host and not device_id and stored is not None:
-            if stored.get("ha_device_id") and dr.async_get(hass).async_get(stored["ha_device_id"]):
-                device_id = stored["ha_device_id"]
-            else:
-                host = stored.get("host")
-        addr, password, user, ha_device = devices.target(host, device_id, call.data.get("password"))
-        return await devices.async_provision(
-            role,
-            addr,
-            password,
-            user,
-            ha_device,
-            force=bool(call.data.get("force", False)),
-            action="provision",
-        )
+        return await async_provision_role(hass, call.data)
 
     async def replace_service(call: ServiceCall) -> dict[str, Any]:
         await devices.async_load()

@@ -216,6 +216,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "allow_code": False,
         "allow_imports": False,
         "notify_plan_problems": False,
+        "shelly_auto_update": False,
         "notify_services": [],
         "remote_status": False,
     }

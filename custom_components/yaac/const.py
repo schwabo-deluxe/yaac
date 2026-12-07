@@ -63,5 +63,7 @@ REMOTE_SECRETS = (CONF_REMOTE_TOKEN, CONF_REMOTE_SECRET)
 #: services (names, with or without the ``notify.`` prefix) it goes to
 CONF_NOTIFY = "notify_plan_problems"
 CONF_NOTIFY_SERVICES = "notify_services"
+#: re-provision outdated floor heating Shelly scripts in the background check (default off)
+CONF_SHELLY_AUTO_UPDATE = "shelly_auto_update"
 #: seconds between two ticks of the heartbeat sensor
 HEARTBEAT_INTERVAL = 60

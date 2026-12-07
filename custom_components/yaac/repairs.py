@@ -8,11 +8,13 @@ from typing import Any
 from homeassistant import data_entry_flow
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
 from .data import loaded_data
 from .engine import ask
+from .shelly_provision import ISSUE_OUTDATED, async_provision_role, get_devices
 
 
 class AskFlow(RepairsFlow):
@@ -82,8 +84,43 @@ class AskFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+class ShellyUpdateFlow(RepairsFlow):
+    """Confirm, then update the floor heating script of a role with its stored settings."""
+
+    def __init__(self, issue_id: str, data: dict[str, Any] | None) -> None:
+        self.issue_id = issue_id
+        self.role = str((data or {}).get("role") or "")
+
+    async def async_step_init(
+        self, user_input: dict[str, str] | None = None
+    ) -> data_entry_flow.FlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, str] | None = None
+    ) -> data_entry_flow.FlowResult:
+        if user_input is None:
+            return self.async_show_form(
+                step_id="confirm", description_placeholders={"role": self.role}
+            )
+        devices = get_devices(self.hass)
+        await devices.async_load()
+        if self.role not in devices.devices:
+            return self.async_abort(reason="unknown_role")
+        try:
+            await async_provision_role(self.hass, {"role": self.role})
+        except HomeAssistantError as err:
+            return self.async_abort(
+                reason="update_failed", description_placeholders={"error": str(err)}
+            )
+        ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
+        return self.async_create_entry(data={})
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
-    """The fix flow of an issue (only the questions of ASK blocks are fixable)."""
+    """The fix flow of an issue: the questions of ASK blocks and an outdated Shelly script."""
+    if issue_id.startswith(f"{ISSUE_OUTDATED}_"):
+        return ShellyUpdateFlow(issue_id, data)
     return AskFlow(issue_id, data)

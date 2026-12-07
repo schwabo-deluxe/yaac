@@ -25,7 +25,8 @@
           "allow_imports": "Allow imports in Python blocks (advanced)",
           "remote_status": "Remote status report",
           "notify_plan_problems": "Push notification when a plan fails",
-          "notify_services": "Notification services"
+          "notify_services": "Notification services",
+          "shelly_auto_update": "Update Shelly scripts automatically"
         },
         "data_description": {
           "dev_only_test_entities": "Plans may only write to entities whose ID contains yaac_test_. Turn it off for production use.",
@@ -38,6 +39,7 @@
           "allow_imports": "Lets Python blocks use import and dunder attributes. The code then runs with the full rights of Home Assistant. Needs a confirmation on the next page.",
           "notify_plan_problems": "Sends a notification when a plan stops with an error or falls back to its last working version (once per change, not repeated while it stays so). Off by default.",
           "notify_services": "Notify services the notification goes to, for example mobile_app_my_phone (a name without the notify. prefix). Several are allowed; with none chosen nothing is sent.",
+          "shelly_auto_update": "When the regular check finds the floor heating script on a Shelly outdated or changed, YAAC installs the current script itself (the floor heating of that Shelly restarts for a few seconds) instead of only raising a repair issue. A stopped or unreachable Shelly is never touched. Off by default.",
           "remote_status": "Sends a health report to a server of your choice: a heartbeat every interval and an extra report at once on a new error. Only health data (versions, plan states and errors, repair issues, unavailable entities used by plans, event counts, backup age, uptime), no entity states or values and no presence data. The settings follow on the next page."
         }
       },
@@ -485,7 +487,19 @@
     },
     "shelly_outdated": {
       "title": "Floor heating Shelly {role}: script outdated",
-      "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. Run the action `yaac.shelly_provision` with role {role} to update it. This message disappears after the next successful check."
+      "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. Use the **Fix** button to update it (the floor heating of this Shelly restarts for a few seconds), or run the action `yaac.shelly_provision` with role {role}. This message disappears after the next successful check.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Update the Shelly script",
+            "description": "The script on the Shelly of **{role}** is updated to the version of this YAAC. The floor heating of this Shelly restarts for a few seconds."
+          }
+        },
+        "abort": {
+          "unknown_role": "No stored Shelly for this role any more. Run the check again.",
+          "update_failed": "The update failed: {error}"
+        }
+      }
     },
     "shelly_actuator": {
       "title": "Floor heating Shelly {role}: actuator problem",

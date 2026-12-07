@@ -25,7 +25,8 @@
           "allow_imports": "Importe in Python-Bausteinen erlauben (fortgeschritten)",
           "remote_status": "Fernstatus-Bericht",
           "notify_plan_problems": "Push-Benachrichtigung bei Planfehlern",
-          "notify_services": "Benachrichtigungsdienste"
+          "notify_services": "Benachrichtigungsdienste",
+          "shelly_auto_update": "Shelly-Skripte automatisch aktualisieren"
         },
         "data_description": {
           "dev_only_test_entities": "Pläne dürfen nur auf Entitäten schreiben, deren ID yaac_test_ enthält. Für den Produktivbetrieb ausschalten.",
@@ -38,6 +39,7 @@
           "allow_imports": "Erlaubt import und Dunder-Attribute in Python-Bausteinen. Der Code läuft dann mit allen Rechten von Home Assistant. Erfordert eine Bestätigung auf der nächsten Seite.",
           "notify_plan_problems": "Sendet eine Benachrichtigung, wenn ein Plan mit einem Fehler stoppt oder auf seine letzte funktionierende Version zurückfällt (einmal pro Änderung, nicht wiederholt, solange es so bleibt). Standardmäßig aus.",
           "notify_services": "Benachrichtigungsdienste (notify), an die die Meldung geht, zum Beispiel mobile_app_mein_handy (Name ohne Präfix notify.). Mehrere sind möglich; ohne Auswahl wird nichts gesendet.",
+          "shelly_auto_update": "Findet die regelmäßige Prüfung das Fußbodenheizungs-Skript auf einem Shelly veraltet oder geändert, installiert YAAC das aktuelle Skript selbst (die Fußbodenheizung dieses Shellys startet für ein paar Sekunden neu), statt nur eine Reparatur-Meldung zu erzeugen. Ein gestoppter oder nicht erreichbarer Shelly wird nie angefasst. Standardmäßig aus.",
           "remote_status": "Sendet einen Zustandsbericht an einen Server deiner Wahl: einen Heartbeat in jedem Intervall und sofort einen zusätzlichen Bericht bei einem neuen Fehler. Nur Zustandsdaten (Versionen, Planstatus und Fehler, Reparaturmeldungen, nicht verfügbare Entitäten der Pläne, Ereigniszahlen, Backup-Alter, Laufzeit), keine Zustände oder Werte von Entitäten und keine Anwesenheitsdaten. Die Einstellungen folgen auf der nächsten Seite."
         }
       },
@@ -485,7 +487,19 @@
     },
     "shelly_outdated": {
       "title": "Fußbodenheizungs-Shelly {role}: Skript veraltet",
-      "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen, um es zu aktualisieren. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung."
+      "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Mit der Schaltfläche **Beheben** aktualisieren (die Fußbodenheizung dieses Shellys startet für ein paar Sekunden neu) oder die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Shelly-Skript aktualisieren",
+            "description": "Das Skript auf dem Shelly von **{role}** wird auf die Version dieses YAAC aktualisiert. Die Fußbodenheizung dieses Shellys startet dabei für ein paar Sekunden neu."
+          }
+        },
+        "abort": {
+          "unknown_role": "Für diese Rolle ist kein Shelly mehr gespeichert. Die Prüfung erneut ausführen.",
+          "update_failed": "Die Aktualisierung ist fehlgeschlagen: {error}"
+        }
+      }
     },
     "shelly_actuator": {
       "title": "Fußbodenheizungs-Shelly {role}: Stellantrieb-Problem",

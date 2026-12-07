@@ -40,6 +40,7 @@ from .const import (
     CONF_REMOTE_TOKEN,
     CONF_REMOTE_UPDATES,
     CONF_REMOTE_URL,
+    CONF_SHELLY_AUTO_UPDATE,
     DEFAULT_HAND_MAX_H,
     DEFAULT_LOG_ENTRIES,
     DEFAULT_LOG_MB,
@@ -164,6 +165,9 @@ class YaacOptionsFlow(OptionsFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Required(
+                    CONF_SHELLY_AUTO_UPDATE, default=options.get(CONF_SHELLY_AUTO_UPDATE, False)
+                ): bool,
                 vol.Required(CONF_REMOTE, default=options.get(CONF_REMOTE, False)): bool,
             }
         )

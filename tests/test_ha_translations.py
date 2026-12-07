@@ -180,8 +180,12 @@ def test_issues_selector_and_options_have_texts() -> None:
             "remote_status",
             "notify_plan_problems",
             "notify_services",
+            "shelly_auto_update",
         }
     )
+    outdated = strings["issues"]["shelly_outdated"]["fix_flow"]
+    assert set(outdated["step"]["confirm"]) == {"title", "description"}
+    assert set(outdated["abort"]) == {"unknown_role", "update_failed"}
     imports = strings["options"]["step"]["imports"]
     assert set(imports["data"]) == set(imports["data_description"]) == {"confirm"}
     assert {"title", "description"} <= set(imports)
