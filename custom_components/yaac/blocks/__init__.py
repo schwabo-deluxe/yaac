@@ -31,6 +31,7 @@ from . import (  # noqa: F401
     hvac_mode,
     inout,
     jumps,
+    lamp,
     light,
     light_scenes,
     logic,

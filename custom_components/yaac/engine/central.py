@@ -9,10 +9,11 @@ stops (protection is held ``PROTECT_HOLD_S`` longer). Pure: delivery goes throug
 manager. Must not import homeassistant.
 
 The bus is domain-aware: every central block belongs to a domain (``shading``, ``heating``,
-``light``, ``house``) whose rules class (``RULES``) defines the state fields, the merge rule and
-what a release does. ``shading`` is the original behaviour. ``house`` carries one retained state
-dict (the house mode) to a target list: the last state stays (flagged ``stale``) when its source
-stops, a target without any house state sees ``house_view(None)`` (present)."""
+``light``, ``house``, ``lamp``) whose rules class (``RULES``) defines the state fields, the merge
+rule and what a release does. ``shading`` is the original behaviour. ``house`` carries one
+retained state dict (the house mode) to a target list: the last state stays (flagged ``stale``)
+when its source stops, a target without any house state sees ``house_view(None)`` (present).
+``lamp`` delivers the claims of several sources to one ``LAMP`` block."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ PROTECT_HOLD_S = 300.0
 
 Key = tuple[str, str]  # (plan id, block id)
 
-DOMAINS = ("shading", "heating", "light", "house")
+DOMAINS = ("shading", "heating", "light", "house", "lamp")
 DEFAULT_DOMAIN = "shading"
 #: what a release does with a source: drop it at once, hold its protection states, or keep its
 #: last state flagged stale
@@ -158,6 +159,38 @@ class LightRules(DomainRules):
     domain = "light"
 
 
+class LampRules(DomainRules):
+    """Lamp claims (``LAMP`` blocks are the targets, scene managers the sources). A source
+    publishes ``{claims: [claim, ...], lock, off, on}``; a claim is ``{source, scene, prio, kind,
+    level: {bri, ct | hs | rgb | rgbww}, up_s, down_s, ts, room_empty}``. Several sources on one
+    target: the claim lists are concatenated (each claim gets ``src`` = ``plan/block`` of its
+    source, so claims of different sources never collide), ``lock`` / ``off`` / ``on`` are OR-ed.
+    The target arbitrates. A stopped source ends at once, no commands."""
+
+    domain = "lamp"
+    commands = False
+    states = ("lock", "off", "on")
+
+    @classmethod
+    def merge(cls, srcs: list[tuple[Key, CentralSource]], now: float) -> dict[str, Any]:
+        out: dict[str, Any] = dict.fromkeys(cls.states, False)
+        claims: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
+        for k, s in sorted(srcs, key=lambda ks: ks[0]):
+            for n in cls.states:
+                out[n] = out[n] or s.states.get(n) is True
+            raw = s.states.get("claims")
+            n_claims = 0
+            for c in raw if isinstance(raw, list) else []:
+                if isinstance(c, dict):
+                    claims.append({**c, "src": f"{k[0]}/{k[1]}"})
+                    n_claims += 1
+            items.append({"plan": k[0], "block": k[1], "name": s.name, "claims": n_claims})
+        out["claims"] = claims
+        out["sources"] = items
+        return out
+
+
 class HouseRules(DomainRules):
     """The house state: one dict (``mode``, ``class``, ``flags``, ``source``, ``since``,
     ``until``, ``hvac``, ``seq``) of a single source, no commands. A target gets the levels, never
@@ -186,7 +219,7 @@ class HouseRules(DomainRules):
 
 
 RULES: dict[str, type[DomainRules]] = {
-    r.domain: r for r in (ShadeRules, HeatRules, LightRules, HouseRules)
+    r.domain: r for r in (ShadeRules, HeatRules, LightRules, HouseRules, LampRules)
 }
 
 #: protection and shading states stay importable from here (the shading rules own them)

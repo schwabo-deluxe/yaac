@@ -168,7 +168,7 @@ def boot(
 
 
 def test_rules_registered_for_all_domains() -> None:
-    assert set(RULES) == {"shading", "heating", "light", "house"}
+    assert set(RULES) == {"shading", "heating", "light", "house", "lamp"}
     assert RULES["house"] is HouseRules and not HouseRules.commands
 
 

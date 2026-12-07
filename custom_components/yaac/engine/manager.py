@@ -1873,7 +1873,11 @@ class Manager:
         """For a cover position/tilt output: does the cover already show the value (see
         ``cover_at_target``)? None for other targets or adapters that cannot read the state."""
         look = getattr(self.io, "raw_state", None)
-        if look is None or port_type is not PortType.REAL or not entity.strip().startswith("cover."):
+        if (
+            look is None
+            or port_type is not PortType.REAL
+            or not entity.strip().startswith("cover.")
+        ):
             return None
         if "," in entity:
             return None
@@ -2291,6 +2295,37 @@ class Manager:
         if errors:
             raise ValidationError(errors)
 
+    def _check_lamps(self, plan: Plan) -> None:
+        """Every LAMP is the only writer of its lamp: no other LAMP block, in this or any other
+        plan, may have the same lamp id or the same light entity; raises ValidationError."""
+        errors: list[str] = []
+        own: dict[tuple[str, str], str] = {}  # (kind, value) -> block
+        for spec in plan.blocks:
+            if spec.type != "LAMP":
+                continue
+            for kind in ("lamp", "entity"):
+                val = str(spec.params.get(kind) or "").strip()
+                if val and (kind, val) in own:
+                    errors.append(f"{spec.id}: {kind} {val!r} already used by {own[(kind, val)]}")
+                elif val:
+                    own[(kind, val)] = spec.id
+        for other in self.plans.values():
+            if other.id == plan.id or other.plan is None:
+                continue
+            for spec in other.plan.blocks:
+                if spec.type != "LAMP":
+                    continue
+                for kind in ("lamp", "entity"):
+                    val = str(spec.params.get(kind) or "").strip()
+                    if val and (kind, val) in own:
+                        name = other.plan.name or other.id
+                        errors.append(
+                            f"{own[(kind, val)]}: {kind} {val!r} already used by LAMP "
+                            f"{spec.id} in plan {name!r}"
+                        )
+        if errors:
+            raise ValidationError(errors)
+
     def _allowed(self, entity: str) -> bool:
         return not self.dev_only or is_test_entity(entity)
 
@@ -2500,6 +2535,7 @@ class Manager:
         else:
             plan.rev, plan.enabled = base_rev + 1, False  # new plans always start disabled
         self._check_webhooks(plan)
+        self._check_lamps(plan)
         check(self.expand(plan).flat, self.save_policy)
         self._check_refs(plan)
         if (

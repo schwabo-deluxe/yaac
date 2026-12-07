@@ -1,0 +1,615 @@
+"""Pure core of the ``LAMP`` block: the single writer of one physical lamp (or light group).
+
+Claims (``{source, scene, prio, kind, level, up_s, down_s, ts, room_empty}``) arrive from scene
+managers over the central bus domain ``lamp``; ``LampLogic.step`` arbitrates them and returns the
+``light.turn_on`` data to write. No clock, no engine, no Home Assistant: the time and the inputs
+come in, what to write goes out. Fade, colour blend, state cleaning and hand tolerance come from
+``light_core`` / ``light_colour`` (the same helpers as ``LIGHT_CTRL``).
+
+Arbitration, highest first:
+
+1. central lock (nothing is written), central off / on;
+2. hand pause: a change at the lamp becomes the base state and suppresses the claims of kind
+   ``auto`` and ``time`` until a claim with ``room_empty`` arrives; the claims that were active at
+   the change (also manual ones) stay suppressed until they change;
+3. the highest ``prio``, the newest claim (``ts``) on a tie;
+4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour included).
+
+A claim that loses stays registered: when the winner ends the next one takes over with its own
+fade times, else the base state comes back with the ``down_s`` of the claim that ended.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import light_core as core
+from .light_colour import Colour, blend, colour_of_data, colour_of_state, same_colour
+
+KINDS = ("manual", "auto", "time")
+#: claim kinds a hand pause suppresses
+PAUSED_KINDS = ("auto", "time")
+DEFAULT_PRIO = {"manual": 50.0, "auto": 20.0, "time": 10.0}
+FADE_MODES = core.FADE_MODES
+#: retained claims are dropped when no bus delivery arrives within this time after a restart (s)
+RESTORE_GRACE_S = 30.0
+#: how far a colour read back may differ from the commanded one before it counts as a hand change
+COL_TOL = {"ct": 250.0, "hs": 12.0, "rgb": 40.0, "rgbww": 40.0}
+
+
+def _jsonable(level: dict[str, Any]) -> str:
+    return json.dumps(level, sort_keys=True, default=str)
+
+
+@dataclass
+class Claim:
+    """One validated claim. ``key`` = (bus source, claim source name): one claim per key."""
+
+    src: str
+    source: str
+    scene: Any
+    prio: float
+    kind: str
+    level: dict[str, Any]
+    up_s: float | None
+    down_s: float | None
+    ts: float | None
+    room_empty: bool
+    #: arrival time (set by the logic, used when ``ts`` is absent)
+    t: float = 0.0
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.src, self.source)
+
+    @property
+    def sig(self) -> str:
+        """What identifies this claim's content (a changed level or a new ``ts`` is a new one)."""
+        return f"{self.src}|{self.source}|{self.ts}|{_jsonable(self.level)}"
+
+    @property
+    def owner(self) -> str:
+        return f"{self.src}:{self.scene}" if self.scene not in (None, "") else self.src
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "src": self.src,
+            "source": self.source,
+            "scene": self.scene,
+            "prio": self.prio,
+            "kind": self.kind,
+            "level": self.level,
+            "up_s": self.up_s,
+            "down_s": self.down_s,
+            "ts": self.ts,
+            "room_empty": self.room_empty,
+        }
+
+
+def parse_claim(raw: Any) -> Claim | None:
+    """A claim from the bus (or the retained table); None when it is malformed. ``level`` needs
+    a brightness (0 = off) and may carry one of ``ct`` / ``hs`` / ``rgb`` / ``rgbww``."""
+    if not isinstance(raw, dict):
+        return None
+    lev = core.level_from_data(raw.get("level"))
+    if lev is None or "bri" not in lev:
+        return None
+    kind = raw.get("kind")
+    kind = kind if kind in KINDS else "manual"
+    prio = core.num(raw.get("prio"))
+    src = str(raw.get("src") or "")
+    source = str(raw.get("source") or raw.get("scene") or "")
+    up, down, ts = core.num(raw.get("up_s")), core.num(raw.get("down_s")), core.num(raw.get("ts"))
+    return Claim(
+        src=src,
+        source=source,
+        scene=raw.get("scene"),
+        prio=prio if prio is not None else DEFAULT_PRIO[kind],
+        kind=kind,
+        level=lev,
+        up_s=max(up, 0.0) if up is not None else None,
+        down_s=max(down, 0.0) if down is not None else None,
+        ts=ts,
+        room_empty=raw.get("room_empty") is True,
+    )
+
+
+def check_claim(raw: Any) -> list[str]:
+    """Messages about a claim (empty = fine); for the managers and the tests."""
+    if parse_claim(raw) is None:
+        return ["claim needs a level with a brightness"]
+    return []
+
+
+def same_level(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
+    """Two levels show the same light: equal brightness (to 0.5 %) and colour."""
+    if a is None or b is None:
+        return a is b
+    ba, bb = core.num(a.get("bri")) or 0.0, core.num(b.get("bri")) or 0.0
+    if abs(ba - bb) > 0.5:
+        return False
+    if ba <= 0:
+        return True  # both off: the colour does not matter
+    return _colour_key(a) == _colour_key(b)
+
+
+def _colour_key(lev: dict[str, Any]) -> tuple[Any, ...]:
+    for k in core.COLOR_KEYS:
+        if lev.get(k) is not None:
+            v = lev[k]
+            return (k, tuple(v) if isinstance(v, list | tuple) else v)
+    return ()
+
+
+def level_colour(lev: dict[str, Any] | None) -> Colour | None:
+    return colour_of_data(core.circuit_data(lev, 0.0)) if lev else None
+
+
+def _col_dev(a: Colour | None, b: Colour | None) -> bool:
+    """The colour read back differs clearly from the commanded one (same mode only)."""
+    if a is None or b is None or a[0] != b[0]:
+        return False
+    if a[0] == "ct":
+        return abs(float(a[1]) - float(b[1])) > COL_TOL["ct"]
+    if a[0] == "hs":
+        dh = abs((a[1][0] - b[1][0] + 180.0) % 360.0 - 180.0)
+        return bool(dh > COL_TOL["hs"] or abs(a[1][1] - b[1][1]) > COL_TOL["hs"])
+    return any(abs(float(x) - float(y)) > COL_TOL[a[0]] for x, y in zip(a[1], b[1], strict=False))
+
+
+# -- the fade of one lamp ---------------------------------------------------------------
+@dataclass
+class Fader:
+    """The brightness / colour fade of one lamp: the ``Ramp`` logic of ``LIGHT_CTRL`` for a single
+    circuit with fade times per call. Transition mode: one data with the ``transition`` of the
+    direction. Steps mode: the block ramps in small steps and blends the colour."""
+
+    mode: str = "transition"
+    step_s: float = 0.5
+    cur: float = 0.0
+    held: tuple[Any, ...] | None = None
+    last: dict[str, Any] | None = None
+    ramp: core.Ramp | None = None
+    up: bool = True
+
+    def reset(self) -> None:
+        self.ramp = None
+        self.held = None
+        self.last = None
+
+    def adopt(self, lev: dict[str, Any]) -> None:
+        """The lamp is already at ``lev`` (a hand change): hold it, write nothing new."""
+        final = core.circuit_data(lev, 0.0)
+        self.ramp = None
+        self.held, self.last = self._key(final), final
+        self.cur = float(final["brightness_pct"])
+
+    @staticmethod
+    def _key(final: dict[str, Any]) -> tuple[Any, ...]:
+        return (final["brightness_pct"], tuple(sorted((k, str(v)) for k, v in final.items())))
+
+    def drive(
+        self,
+        now: float,
+        lev: dict[str, Any],
+        up_s: float,
+        down_s: float,
+        known: float,
+        known_col: Colour | None,
+        wakes: list[float],
+    ) -> dict[str, Any]:
+        target = max(0.0, min(core.num(lev.get("bri")) or 0.0, 100.0))
+        if self.mode != "steps":
+            if target > self.cur + 1e-6:
+                self.up = True
+            elif target < self.cur - 1e-6:
+                self.up = False
+            self.cur = target
+            data = core.circuit_data(lev, up_s if self.up else down_s, bri=target)
+            self.held, self.last = None, data
+            return data
+        final = core.circuit_data(lev, 0.0, bri=target)
+        key = self._key(final)
+        r = self.ramp
+        if r is None and self.held == key and self.last is not None:
+            return self.last  # at the target: hold
+        if r is None or r.key != key:  # a new target (a running ramp goes on from where it is)
+            start = float(round(self.cur if r is not None else known))
+            c0 = (None if r is not None else known_col) or colour_of_data(self.last)
+            self.ramp = r = None
+            tgt = float(final["brightness_pct"])
+            dur = up_s if tgt > start else down_s
+            n_max = int(dur / self.step_s + 1e-9)
+            c1 = colour_of_data(final)
+            blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
+            n = n_max if blend_on else min(int(abs(tgt - start)), n_max)
+            if n <= 1:
+                return self._arrive(key, final)
+            self.ramp = r = core.Ramp(key, now, start, tgt, n, dur / n, final)
+            if blend_on:
+                r.c0, r.c1 = c0, c1
+        k = min(r.n - 1, int((now - r.t0) / r.dt + 1e-6))
+        if k >= r.n - 1:
+            return self._arrive(key, r.final)
+        if k > r.k:
+            v = float(int(math.floor(r.b0 + (k + 1) * (r.b1 - r.b0) / r.n + 0.5)))
+            d: dict[str, Any] = {"brightness_pct": int(v)}
+            if r.c0 is not None and r.c1 is not None:
+                d |= blend(r.c0, r.c1, (k + 1) / r.n)
+            elif not r.colour_sent:
+                d |= {c: x for c, x in r.final.items() if c != "brightness_pct"}
+                r.colour_sent = True
+            r.k, self.cur, self.last = k, v, d
+        wakes.append(max(r.t0 + (r.k + 1) * r.dt - now, 0.01))
+        return self.last or r.final
+
+    def _arrive(self, key: tuple[Any, ...], final: dict[str, Any]) -> dict[str, Any]:
+        self.ramp = None
+        self.held, self.last = key, final
+        self.cur = float(final["brightness_pct"])
+        return final
+
+
+# -- the logic ----------------------------------------------------------------------------
+@dataclass
+class Cfg:
+    lamp: str = ""
+    up_s: float = 1.0
+    down_s: float = 1.0
+    fade_mode: str = "transition"
+    fade_step: float = 0.5
+    hand_tol: float = 5.0
+    hand_settle: float = 10.0
+
+
+@dataclass
+class Ev:
+    now: float
+    #: ``IN_LIGHT`` bundle of the lamp / read-back brightness (None = not wired or invalid)
+    state: Any = None
+    act: float | None = None
+    #: the claims addressed to this lamp (None = no bus delivery / nothing addresses the block)
+    claims: list[Any] | None = None
+    #: central ``{lock, off, on}`` (None = no central)
+    central: dict[str, bool] | None = None
+    en: bool = True
+
+
+@dataclass
+class Out:
+    data: dict[str, Any] | None
+    bri: float
+    on: bool
+    hand: bool
+    owner: str
+    why: str
+    args: dict[str, Any]
+    status: dict[str, Any]
+    learn: dict[str, Any] | None
+    wake: float | None
+
+
+@dataclass
+class LampLogic:
+    cfg: Cfg
+    #: the lamp is written by us (a claim, central off / on or the way back to the base)
+    owned: bool = False
+    #: the state before the first claim (restored when none is left); None = unknown
+    base: dict[str, Any] | None = None
+    paused: bool = False
+    hand_sigs: set[str] = field(default_factory=set)
+    #: last ``ts`` of a ``room_empty`` claim per key (a new one ends the pause)
+    ack: dict[str, float] = field(default_factory=dict)
+    claims: dict[tuple[str, str], Claim] = field(default_factory=dict)
+    #: (sig, time) per claim: arrival time when the claim has no ``ts``
+    arr: dict[tuple[str, str], tuple[str, float]] = field(default_factory=dict)
+    fader: Fader = field(default_factory=Fader)
+    #: what we last commanded: brightness, colour, level
+    exp_bri: float | None = None
+    exp_col: Colour | None = None
+    cur_level: dict[str, Any] | None = None
+    t_write: float = -1e9
+    lag: float = 0.0
+    dev_since: float | None = None
+    #: the fade times of the claim that was active last (for the way back to the base)
+    last_up: float | None = None
+    last_down: float | None = None
+    t0: float | None = None
+    bus_seen: bool = False
+    owner: str = ""
+
+    def __post_init__(self) -> None:
+        self.fader.mode = self.cfg.fade_mode
+        self.fader.step_s = max(self.cfg.fade_step, 0.2)
+
+    def set_cfg(self, cfg: Cfg) -> None:
+        self.cfg = cfg
+        self.fader.mode = cfg.fade_mode
+        self.fader.step_s = max(cfg.fade_step, 0.2)
+
+    # -- retain ---------------------------------------------------------------------------
+    def get_state(self) -> dict[str, Any]:
+        return {
+            "owned": self.owned,
+            "base": self.base,
+            "paused": self.paused,
+            "hand_sigs": sorted(self.hand_sigs),
+            "ack": {f"{k}": v for k, v in self.ack.items()},
+            "claims": [c.to_dict() for c in self.claims.values()],
+            "cur_level": self.cur_level,
+            "last_up": self.last_up,
+            "last_down": self.last_down,
+        }
+
+    def set_state(self, st: Any) -> None:
+        if not isinstance(st, dict):
+            return
+        self.owned = st.get("owned") is True
+        base = st.get("base")
+        self.base = core.level_from_data(base) if isinstance(base, dict) else None
+        self.paused = st.get("paused") is True
+        sigs = st.get("hand_sigs")
+        self.hand_sigs = (
+            {s for s in sigs if isinstance(s, str)} if isinstance(sigs, list) else set()
+        )
+        ack = st.get("ack")
+        self.ack = (
+            {str(k): float(v) for k, v in ack.items() if core.num(v) is not None}
+            if isinstance(ack, dict)
+            else {}
+        )
+        self.claims = {}
+        kept = st.get("claims")
+        for raw in kept if isinstance(kept, list) else []:
+            c = parse_claim(raw)
+            if c is not None:
+                self.claims[c.key] = c
+        cl = st.get("cur_level")
+        self.cur_level = core.level_from_data(cl) if isinstance(cl, dict) else None
+        self.last_up, self.last_down = core.num(st.get("last_up")), core.num(st.get("last_down"))
+        if self.cur_level is not None and self.owned:
+            self.exp_bri = core.num(self.cur_level.get("bri")) or 0.0
+            self.exp_col = level_colour(self.cur_level)
+            self.fader.adopt(self.cur_level)
+
+    # -- helpers --------------------------------------------------------------------------
+    def _known(self, now: float) -> bool:
+        return now >= self.t_write + self.cfg.hand_settle + self.lag
+
+    def _read(self, ev: Ev) -> tuple[float | None, dict[str, Any] | None]:
+        """(brightness, cleaned state) the lamp reports now; None when nothing is wired or the
+        lamp is still settling after a write."""
+        if not self._known(ev.now):
+            return None, None
+        s = core.clean_state(ev.state)
+        if s is not None:
+            return (float(s["bri"]) if s["on"] else 0.0), s
+        a = ev.act
+        if a is not None and math.isfinite(a):
+            return max(0.0, min(a, 100.0)), None
+        return None, None
+
+    def _snapshot(self, ev: Ev) -> dict[str, Any] | None:
+        """The level of the lamp now (colour included) as the base to come back to."""
+        bri, s = self._read(ev)
+        if s is not None:
+            return core.state_level(s)
+        if bri is not None:
+            return {"bri": bri}
+        return self.cur_level
+
+    def _secs(self, claim: Claim | None, up: bool) -> float:
+        if claim is not None:
+            v = claim.up_s if up else claim.down_s
+            if v is not None:
+                return v
+        return self.cfg.up_s if up else self.cfg.down_s
+
+    def _arbitrate(self) -> tuple[list[Claim], Claim | None]:
+        active = [
+            c
+            for c in self.claims.values()
+            if not (self.paused and c.kind in PAUSED_KINDS) and c.sig not in self.hand_sigs
+        ]
+        win = max(active, key=lambda c: (c.prio, c.t, c.src, c.source), default=None)
+        return active, win
+
+    # -- one step -------------------------------------------------------------------------
+    def step(self, ev: Ev) -> Out:  # noqa: C901 (one state machine)
+        now = ev.now
+        wakes: list[float] = []
+        if self.t0 is None:
+            self.t0 = now
+        self._take_claims(ev, wakes)
+        learn: dict[str, Any] | None = None
+        cen = ev.central or {}
+        locked = cen.get("lock") is True or not ev.en
+
+        # the pause ends with a claim that says the room was empty
+        for c in self.claims.values():
+            if c.room_empty and self.ack.get(f"{c.key}") != c.t:
+                self.ack[f"{c.key}"] = c.t
+                self.paused = False
+        self.ack = {
+            k: v for k, v in self.ack.items() if k in {f"{c.key}" for c in self.claims.values()}
+        }
+        self.hand_sigs &= {c.sig for c in self.claims.values()}
+
+        active, win = self._arbitrate()
+        if self.owned and not locked:
+            lev = self._detect_hand(ev, wakes)
+            if lev is not None:
+                if win is not None and win.scene not in (None, ""):
+                    learn = {
+                        "source": win.source,
+                        "src": win.src,
+                        "scene": win.scene,
+                        "lamp": self.cfg.lamp,
+                        "level": lev,
+                    }
+                self.base, self.paused = lev, True
+                self.hand_sigs |= {c.sig for c in active}
+                self.cur_level = lev
+                self.exp_bri = core.num(lev.get("bri")) or 0.0
+                self.exp_col = level_colour(lev)
+                self.t_write, self.lag = now, 0.0
+                self.fader.adopt(lev)
+                active, win = self._arbitrate()
+
+        why, args = "", {}
+        target: dict[str, Any] | None = None
+        use: Claim | None = None
+        from_base = False
+        if locked:
+            why = "lock" if cen.get("lock") is True else "disabled"
+        elif cen.get("off") is True:
+            target, why = {"bri": 0.0}, "central_off"
+        elif cen.get("on") is True:
+            target = {
+                "bri": 100.0,
+                **{k: v for k, v in (self.base or {}).items() if k in core.COLOR_KEYS},
+            }
+            why = "central_on"
+        elif win is not None:
+            target, use, why = win.level, win, "claim"
+            args = {"claim": win.owner, "prio": win.prio}
+        elif self.owned:
+            target, from_base = self.base or {"bri": 0.0}, True
+            why = "base"
+        if target is None:
+            why = why or "idle"
+            owner = ""
+            data = self.fader.last
+        else:
+            if not self.owned:
+                self.base = self._snapshot(ev)
+                self.owned = True
+                kb, _ = self._read(ev)
+                if kb is not None:
+                    self.fader.cur = kb
+                self.fader.held, self.fader.ramp, self.cur_level = None, None, None
+            data = self._write(ev, target, use, wakes)
+            if from_base and self.fader.ramp is None:
+                self.owned = False  # back at the base: the lamp is not ours any more
+            owner = use.owner if use is not None else "central" if not from_base else ""
+        if win is not None:
+            self.last_up, self.last_down = win.up_s, win.down_s
+        self.owner = owner
+        wake = min((w for w in wakes if w > 0), default=None)
+        bri = float(self.exp_bri) if self.exp_bri is not None and self.owned else 0.0
+        status = {
+            "owner": owner,
+            "prio": use.prio if use is not None else None,
+            "claims": len(self.claims),
+            "active": len(active),
+            "hand": self.paused,
+            "lock": locked,
+            "owned": self.owned,
+            "base": self.base,
+        }
+        if self.fader.ramp is not None:
+            status["fading"] = True
+        return Out(
+            data=data,
+            bri=bri,
+            on=bri > 0,
+            hand=self.paused,
+            owner=owner,
+            why=why,
+            args=args,
+            status=status,
+            learn=learn,
+            wake=wake,
+        )
+
+    def _take_claims(self, ev: Ev, wakes: list[float]) -> None:
+        now = ev.now
+        if ev.claims is not None:
+            self.bus_seen = True
+            new: dict[tuple[str, str], Claim] = {}
+            for raw in ev.claims:
+                c = parse_claim(raw)
+                if c is not None:
+                    new[c.key] = c
+            self.claims = new
+        elif not self.bus_seen and self.claims and self.t0 is not None:
+            left = self.t0 + RESTORE_GRACE_S - now
+            if left > 0:
+                wakes.append(left)  # retained claims wait for the managers
+            else:
+                self.claims = {}
+        else:
+            self.claims = {}
+        for k in [k for k in self.arr if k not in self.claims]:
+            del self.arr[k]
+        for k, c in self.claims.items():
+            old = self.arr.get(k)
+            if old is None or old[0] != c.sig:
+                self.arr[k] = (c.sig, now)
+            c.t = c.ts if c.ts is not None else self.arr[k][1]
+
+    def _write(
+        self, ev: Ev, target: dict[str, Any], claim: Claim | None, wakes: list[float]
+    ) -> dict[str, Any]:
+        now, cfg = ev.now, self.cfg
+        bri = max(0.0, min(core.num(target.get("bri")) or 0.0, 100.0))
+        up = bri > self.fader.cur + 1e-6
+        if claim is None:  # the way back: the down time of the claim that ended
+            up_s = down_s = self.last_down if self.last_down is not None else cfg.down_s
+        else:
+            up_s, down_s = self._secs(claim, True), self._secs(claim, False)
+        known_bri, s = self._read(ev)
+        known = known_bri if known_bri is not None else self.fader.cur
+        known_col = colour_of_state(s) if s is not None else None
+        changed = not same_level(target, self.cur_level)
+        if not changed and self.fader.ramp is None and self.fader.last is not None:
+            return self.fader.last  # the lamp is there already (a hand change, or a repeat)
+        data = self.fader.drive(now, target, up_s, down_s, known, known_col, wakes)
+        if changed:
+            self.cur_level = dict(target)
+            self.exp_bri, self.exp_col = bri, level_colour(target)
+            self.t_write = now
+            self.lag = (up_s if up else down_s) if cfg.fade_mode != "steps" else 0.0
+        if self.fader.ramp is not None:  # the ramp end counts as the write time
+            self.t_write = max(self.t_write, self.fader.ramp.end)
+        return data
+
+    def _detect_hand(self, ev: Ev, wakes: list[float]) -> dict[str, Any] | None:
+        """A change at the lamp (read back vs. what we commanded) that stays for a few seconds:
+        the new level, else None."""
+        cfg, now = self.cfg, ev.now
+        if self.exp_bri is None:
+            return None
+        settle_end = self.t_write + cfg.hand_settle + self.lag
+        if now < settle_end:
+            wakes.append(settle_end - now)
+            self.dev_since = None
+            return None
+        rb, s = self._read(ev)
+        if rb is None:
+            self.dev_since = None
+            return None
+        col = colour_of_state(s) if s is not None else None
+        dev = abs(rb - self.exp_bri) > cfg.hand_tol or (
+            rb > cfg.hand_tol and self.exp_bri > 0 and _col_dev(col, self.exp_col)
+        )
+        if not dev:
+            self.dev_since = None
+            return None
+        if self.dev_since is None:
+            self.dev_since = now
+        if now - self.dev_since < core.HAND_STABLE_S:
+            wakes.append(self.dev_since + core.HAND_STABLE_S - now)
+            return None
+        self.dev_since = None
+        if rb <= cfg.hand_tol:
+            return {"bri": 0.0}
+        if s is not None:
+            return core.state_level(s)
+        lev: dict[str, Any] = {"bri": rb}
+        if self.cur_level:
+            lev |= {k: v for k, v in self.cur_level.items() if k in core.COLOR_KEYS}
+        return lev
