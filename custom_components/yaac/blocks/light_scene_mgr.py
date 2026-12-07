@@ -1,0 +1,309 @@
+"""LIGHT_SCENE_MGR: scenes, triggers and priorities for any number of lamps in any plan. It is a
+source of the central bus domain ``lamp``: it sends one claim per lamp and active scene to the
+``LAMP`` blocks (the only writers) and never writes a lamp itself. The rules live in
+``scene_mgr_core``; this block wires them to ports, texts, retain and Home Assistant (a select of
+the manual scenes and the switch "light automation"). No homeassistant."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from ..engine import calendar as cal
+from ..engine.central import house_view
+from ..engine.types import PortType
+from . import scene_mgr_core as core
+from .base import Block, HouseCaps, Inputs, Outputs, register
+from .central import target_problems
+from .select_expose import SelectHost, SelectSpec
+
+B, R, T, D = PortType.BOOL, PortType.REAL, PortType.TEXT, PortType.DATA
+LANGS = ("en", "de")
+
+_WHY: dict[str, dict[str, str]] = {
+    "en": {
+        "idle": "No scene: nobody there",
+        "idle_away": "No automatic scene in this house mode",
+        "bright": "Not switched on: bright enough",
+        "auto_on": "Presence: scene {scene}",
+        "auto_scene": "House mode: scene {scene}",
+        "auto_off": "Nobody there (run-on over): the lamps are released",
+        "disabled": "Switched off (EN or automation switch): no claims",
+        "manual": "Scene {scene} (manual)",
+        "manual_off": "Off (manual)",
+        "manual_auto": "Manual scene ended: back to automatic",
+        "manual_timeout": "Manual scene timed out: back to automatic",
+        "tap_end": "Tap: manual scene ended",
+        "end": "End input: manual scene ended",
+        "learned": "Learned: {lamp} in scene {scene}",
+        "learn_cleared": "Learned levels cleared",
+    },
+    "de": {
+        "idle": "Keine Szene: niemand da",
+        "idle_away": "Keine Automatikszene in diesem Hausmodus",
+        "bright": "Nicht eingeschaltet: hell genug",
+        "auto_on": "Präsenz: Szene {scene}",
+        "auto_scene": "Hausmodus: Szene {scene}",
+        "auto_off": "Niemand da (Nachlauf vorbei): die Lampen werden freigegeben",
+        "disabled": "Ausgeschaltet (EN oder Automatik-Schalter): keine Ansprüche",
+        "manual": "Szene {scene} (manuell)",
+        "manual_off": "Aus (manuell)",
+        "manual_auto": "Manuelle Szene beendet: zurück auf Automatik",
+        "manual_timeout": "Manuelle Szene abgelaufen: zurück auf Automatik",
+        "tap_end": "Taster: manuelle Szene beendet",
+        "end": "Eingang END: manuelle Szene beendet",
+        "learned": "Gelernt: {lamp} in Szene {scene}",
+        "learn_cleared": "Gelernte Werte gelöscht",
+    },
+}
+_AUTO = {"en": "Auto", "de": "Auto"}
+_OFF = {"en": "Off", "de": "Aus"}
+_SELECT_NAME = {"en": "Light scene", "de": "Lichtszene"}
+
+
+@register("LIGHT_SCENE_MGR", "io", "LSM")
+class LightSceneMgr(SelectHost, Block):
+    """Scene manager: sends claims for its scenes to the LAMP blocks (central bus domain
+    ``lamp``). The manual scene wins over the automatic one where both have a lamp; a lamp that
+    is not in the active scene is not touched. A change at a lamp is learned into the scene."""
+
+    plan_named = True
+
+    handles_invalid = True
+    retain = True
+    bus_domain: ClassVar[str | None] = "lamp"
+    house = HouseCaps(frozenset({"mode"}))
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_house", "_select", "_ha")
+
+    inputs: ClassVar[dict[str, PortType]] = {
+        "PRES": B,
+        "MOT": B,
+        "LUX": R,
+        "SCENE": R,
+        "TAP": B,
+        "END": B,
+        "EN": B,
+        "LEARN": D,
+        "CLEAR_LEARN": B,
+        "_house": D,
+        "_select": D,
+        "_ha": D,
+    }
+    input_defaults: ClassVar[dict[str, Any]] = {"EN": True}
+    outputs: ClassVar[dict[str, PortType]] = {"SCENE": R, "WHY": T, "STATUS": D}
+    bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS",)}
+    params: ClassVar[dict[str, Any]] = {
+        "title": "",
+        "targets": [],
+        "scenes": [],
+        "auto_scene": core.DEFAULT_AUTO,
+        "lux_on": 30.0,
+        "t_run_on_s": 900.0,
+        "manual_timeout_s": 14400.0,
+        "learn": True,
+        "expose": True,
+        "lang": "en",
+    }
+    meta: ClassVar[dict[str, dict[str, Any]]] = {
+        "title": {"desc": "name of the scene manager in Home Assistant entities and lists"},
+        "targets": {
+            "kind": "central_targets",
+            "desc": "the LAMP blocks it sends claims to: [{plan, block}]",
+        },
+        "scenes": {
+            "desc": "scenes: id, name, kind (base | auto | manual | time), prio, "
+            "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}"
+        },
+        "auto_scene": {"desc": "automatic scene (id of an auto scene, 0 = none) per house mode"},
+        "lux_on": {"unit": "lx", "min": 0, "desc": "automatic switches on only below this"},
+        "t_run_on_s": {"unit": "s", "min": 0, "desc": "run-on after the room is empty"},
+        "manual_timeout_s": {
+            "unit": "s",
+            "min": 0,
+            "desc": "a manual scene ends after this time (0 = never)",
+        },
+        "learn": {"kind": "bool", "desc": "learn a change at a lamp into the active scene"},
+        "expose": {
+            "kind": "bool",
+            "desc": "offer the scene select and the light automation switch to Home Assistant",
+        },
+        "lang": {"options": list(LANGS), "desc": "language of WHY and of the select"},
+        "LUX": {"unit": "lx"},
+        "SCENE": {"desc": "id of a manual scene to start (0 = back to automatic)"},
+        "TAP": {"desc": "toggles the last manual scene and automatic"},
+        "END": {"desc": "ends the manual scene"},
+        "LEARN": {"desc": "LEARN output of the LAMP blocks (a change at a lamp)"},
+        "CLEAR_LEARN": {"desc": "drops all learned levels"},
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.logic = core.MgrLogic(self._cfg())
+        self.ha_auto = True
+        self._pick: int | None = None
+        self._scene_now = 0
+        self._manual_now: int | None = None
+        self._claims: list[dict[str, Any]] = []
+        self._learn_seen: str = ""
+
+    # -- parameters --
+    def _cfg(self) -> core.Cfg:
+        p = {**type(self).params, **self.p}
+
+        def f(key: str) -> float:
+            v = core.num(p.get(key))
+            return v if v is not None and v >= 0 else float(type(self).params[key])
+
+        auto = p.get("auto_scene")
+        return core.Cfg(
+            scenes=core.parse_scenes(p.get("scenes")),
+            auto_scene={
+                str(k): v
+                for k, v in (auto if isinstance(auto, dict) else core.DEFAULT_AUTO).items()
+                if isinstance(v, int) and not isinstance(v, bool)
+            },
+            lux_on=f("lux_on"),
+            t_run_on=f("t_run_on_s"),
+            manual_timeout=f("manual_timeout_s"),
+            learn=p.get("learn") is not False,
+        )
+
+    def update_params(self, params: dict[str, Any]) -> None:
+        super().update_params(params)
+        self.logic.cfg = self._cfg()
+
+    @classmethod
+    def check_params(cls, params: dict[str, Any]) -> list[str]:
+        p = {**cls.params, **params}
+        out = target_problems(p.get("targets"))
+        out += core.check_scenes(p.get("scenes"))
+        out += core.check_auto_map(p.get("auto_scene"), core.parse_scenes(p.get("scenes")))
+        for key in ("lux_on", "t_run_on_s", "manual_timeout_s"):
+            v = core.num(p.get(key))
+            if v is None or v < 0:
+                out.append(f"{key} must be a number >= 0")
+        if p.get("lang") not in LANGS:
+            out.append(f"lang: one of {', '.join(LANGS)}")
+        return out
+
+    # -- retain --
+    def get_state(self) -> Any:
+        state = self.logic.get_state()
+        if not self.ha_auto:
+            state["ha_auto"] = False
+        return state
+
+    def set_state(self, state: Any) -> None:
+        self.logic.set_state(state)
+        self.ha_auto = not (isinstance(state, dict) and state.get("ha_auto") is False)
+
+    # -- Home Assistant: select of the manual scenes and the switch "light automation" --
+    @staticmethod
+    def _manual_names(params: dict[str, Any]) -> list[tuple[int, str]]:
+        """(id, option text) of the manual scenes in list order; equal names get the id."""
+        scenes = core.parse_scenes(params.get("scenes"))
+        named = [(s.id, s.name) for s in scenes.values() if s.kind == "manual"]
+        names = [n for _, n in named]
+        return [(i, f"{n} ({i})" if names.count(n) > 1 else n) for i, n in named]
+
+    @classmethod
+    def select_specs(cls, params: dict[str, Any]) -> list[SelectSpec]:
+        lang = str(params.get("lang") if params.get("lang") in LANGS else "en")
+        head = [_AUTO[lang], _OFF[lang]]
+        names = [n for _, n in cls._manual_names({**cls.params, **params})]
+        opts = [*head, *(f"{n} *" if n in head else n for n in names)]
+        name = str(params.get("title") or "") or _SELECT_NAME[lang]
+        return [SelectSpec("scene", name, tuple(opts), "mdi:lightbulb-group")]
+
+    def select_current(self, key: str) -> str | None:
+        if key != "scene":
+            return None
+        (spec,) = self.own_selects()
+        m = self._manual_now
+        if m is None:
+            return spec.options[0]
+        if m == 0:
+            return spec.options[1]
+        for (sid, _), opt in zip(
+            self._manual_names({**self.params, **self.p}), spec.options[2:], strict=True
+        ):
+            if sid == m:
+                return opt
+        return None
+
+    def select_apply(self, key: str, option: str) -> None:
+        (spec,) = self.own_selects()
+        if key != "scene" or option not in spec.options:
+            return
+        i = spec.options.index(option)
+        if i == 0:
+            self._pick = core.PICK_AUTO
+        elif i == 1:
+            self._pick = core.PICK_OFF
+        else:
+            self._pick = self._manual_names({**self.params, **self.p})[i - 2][0]
+
+    def select_attributes(self, key: str) -> dict[str, Any]:
+        return {"scene": self._scene_now, "automatic": self.ha_auto}
+
+    # -- central bus (source of the domain ``lamp``) --
+    def target_list(self) -> list[tuple[str, str]]:
+        raw = self.p.get("targets")
+        if not isinstance(raw, list) or target_problems(raw):
+            return []
+        return [(str(t["plan"]), str(t["block"])) for t in raw]
+
+    def bus_states(self) -> dict[str, Any]:
+        return {"claims": self._claims, "lock": False, "off": False, "on": False}
+
+    def take_cmds(self) -> list[tuple[str, float | None]]:
+        return []
+
+    # -- run --
+    def _in(self, inp: Inputs, name: str) -> Any:
+        return inp.get(name) if name in self.wired_inputs else None
+
+    def _learn_msgs(self, inp: Inputs) -> list[dict[str, Any]]:
+        """The new learn messages of the ``LEARN`` input addressed to this block."""
+        raw = self._in(inp, "LEARN")
+        msgs = raw if isinstance(raw, list) else [raw]
+        mine = f"{self.plan_id}/{self.id}"
+        out: list[dict[str, Any]] = []
+        for m in msgs:
+            if isinstance(m, dict) and str(m.get("src")) == mine:
+                sig = repr(sorted(m.items(), key=lambda kv: kv[0]))
+                if sig != self._learn_seen:
+                    self._learn_seen = sig
+                    out.append(m)
+        return out
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        now = cal.wall(self.clock)
+        ha = inp.get("_ha")
+        if isinstance(ha, dict) and isinstance(ha.get("auto"), bool):
+            self.ha_auto = ha["auto"]
+        pick, self._pick = self._pick, None
+        pres, mot = self._in(inp, "PRES"), self._in(inp, "MOT")
+        ev = core.Ev(
+            now=now,
+            pres=pres if isinstance(pres, bool) else None,
+            mot=mot if isinstance(mot, bool) else None,
+            lux=core.num(self._in(inp, "LUX")),
+            house=house_view(inp.get("_house")),
+            en=inp.get("EN") is not False and self.ha_auto,
+            scene_in=core.num(self._in(inp, "SCENE")),
+            tap=self._in(inp, "TAP") is True,
+            end=self._in(inp, "END") is True,
+            clear=self._in(inp, "CLEAR_LEARN") is True,
+            pick=pick,
+            learn=self._learn_msgs(inp),
+        )
+        res = self.logic.step(ev)
+        if res.wake is not None:
+            self.schedule(res.wake)
+        if res.claims != self._claims:  # (the same list object until the content changes)
+            self._claims = res.claims
+        self._scene_now = res.scene
+        self._manual_now = self.logic.manual
+        tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
+        why = tx.get(res.why, res.why).format(**{"scene": "", "lamp": "", **res.args})
+        return {"SCENE": float(res.scene), "WHY": why, "STATUS": res.status}

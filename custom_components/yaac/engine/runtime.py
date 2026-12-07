@@ -222,6 +222,7 @@ class Runtime:
             assert cls is not None  # checked by validate
             bid = spec.id
             block = self._make(cls, bid, spec.params)
+            block.plan_id = self.plan.id
             self.blocks[bid] = block
             consts: dict[str, Value] = {}
             for port, ptype in block.in_ports.items():

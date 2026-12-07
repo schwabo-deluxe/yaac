@@ -88,4 +88,72 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "Der Baustein hat keinen Zustand: der Ausgang wird aus dem Parameter und den Eingängen berechnet.",
         "see": ["LIGHT_CTRL", "IN_LIGHT", "OUT_DATA"],
     },
+    "LAMP": {
+        "description": "LAMP ist der einzige Schreiber einer physischen Lampe oder Lichtgruppe, in jedem Plan. Der Baustein schreibt nichts aus eigener Initiative: Szenenmanager ([[LIGHT_SCENE_MGR]]) senden Ansprüche über die zentrale Schiene (Domäne `lamp`), der Baustein entscheidet, welcher gewinnt, blendet darauf über und legt die `light.turn_on`-Daten an **OUT**. **OUT** geht an einen [[OUT_DATA]]-Baustein mit `service` = `light.turn_on` und der Lampe als `entity_id`, ein [[IN_LIGHT]] der Lampe an **STATE**. Die `lamp`-ID muss über alle Pläne eindeutig sein; ein zweites LAMP mit gleicher ID oder Entität wird beim Speichern des Plans abgelehnt.",
+        "function": [
+            {
+                "title": "Vorrang",
+                "text": "Von hoch nach niedrig:\n\n1. Zentrale Sperre (nichts wird geschrieben), zentral aus und zentral an.\n2. Handpause: eine Änderung an der Lampe (die Rückmeldung weicht einige Sekunden von dem ab, was der Baustein befohlen hat) wird zum Basiszustand und unterdrückt die Ansprüche der Art `auto` und `time`, bis ein Anspruch mit `room_empty` eintrifft. Die Ansprüche, die bei der Änderung aktiv waren, bleiben unterdrückt, bis sich ihr Inhalt ändert.\n3. Die höchste `prio` gewinnt, bei Gleichstand der neueste Anspruch. Standard: manuell 50, auto 20, time 10.\n4. Kein Anspruch: der Basiszustand, also der Zustand der Lampe vor dem ersten Anspruch (mit Farbe).\n\nEin Anspruch, der verliert, bleibt eingetragen: endet der Gewinner, übernimmt der nächste mit seinen eigenen Überblendzeiten, sonst kommt der Basiszustand mit der `down_s` des beendeten Anspruchs zurück.",
+            },
+            {
+                "title": "Lernen",
+                "text": "Beginnt die Handpause, während ein Anspruch mit Szene aktiv war, trägt **LEARN** `{src, source, scene, lamp, level}` (`level` ist die neue Helligkeit mit Farbe). An **LEARN** des [[LIGHT_SCENE_MGR]] verdrahten, der den Anspruch gesendet hat: er speichert den Wert als Wert der Szene für diese Lampe.",
+            },
+            {
+                "title": "Überblenden",
+                "text": "`fade_mode` `transition`: die Lampe blendet selbst mit dem `transition` des Anspruchs (`up_s` / `down_s`, sonst die Standardwerte des Bausteins). `steps`: der Baustein fährt Helligkeit und Farbe in kleinen Schritten von mindestens `fade_step_s`, für Lampen, die den Übergang verkürzen.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Eine Lampe im Wohnzimmerplan",
+                "text": "`lamp` = `wz_stehleuchte`, **STATE** von einem IN_LIGHT, **OUT** an einen OUT_DATA mit `light.turn_on`. Ein Szenenmanager in einem anderen Plan führt diesen Baustein in seinen `targets` und hat die Lampe in seinen Szenen: die Lampe folgt seinen Ansprüchen.",
+            }
+        ],
+        "port_notes": {
+            "OWNER": "`Plan/Baustein:Szene` des gewinnenden Anspruchs, leer wenn die Lampe nicht gesteuert wird.",
+            "LEARN": "Eine Nachricht: dieselbe Änderung zweimal kommt einmal an.",
+        },
+        "invalid": "Ein ungültiger **STATE** oder **ACT** heißt: keine Handerkennung und kein Basiszustand aus der Rückmeldung. Fehlerhafte Ansprüche werden ignoriert.",
+        "start": "Basiszustand, Handpause und die Anspruchstabelle werden gespeichert. Nach einem Neustart warten die Ansprüche bis zu 30 s auf die Szenenmanager; liefert niemand, werden sie verworfen. Eine laufende Überblendung übersteht keinen Neustart.",
+        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL"],
+    },
+    "LIGHT_SCENE_MGR": {
+        "description": 'LIGHT_SCENE_MGR hält die Szenen eines Raums oder mehrerer Räume und entscheidet, welche Lampen welchen Wert bekommen. Er schreibt nie eine Lampe: er sendet je Lampe der aktiven Szenen einen Anspruch über die zentrale Schiene an die in `targets` gelisteten [[LAMP]]-Bausteine (in beliebigen Plänen). Präsenz, Hausmodus und Helligkeit wählen die Automatikszene; eine manuelle Szene (Auswahl in Home Assistant, **SCENE**, **TAP**) gewinnt dort, wo sie die Lampe hat. Eine Lampe, die nicht in der aktiven Szene steht, bekommt keinen Anspruch und bleibt, wie sie ist; "aus" ist ausdrücklich `bri: 0`.',
+        "function": [
+            {
+                "title": "Szenen",
+                "text": "`scenes` ist eine Liste von `{id, name, kind, prio, lamps}`. `lamps` ordnet einer Lampen-ID (dem `lamp` eines LAMP-Bausteins) einen Wert zu: `bri` 0..100 und optional eine Farbe (`ct` in K, `hs`, `rgb`), dazu `up_s` / `down_s` als Überblendzeiten. `kind`: `base` (kein Anspruch), `auto` (gewählt über `auto_scene`), `manual` (Auswahl, **SCENE**, **TAP**) oder `time` (für Zeitkurven reserviert, noch ohne Wirkung). `prio` ist 50 für manuelle und 20 für Automatikszenen, wenn nichts angegeben ist.",
+            },
+            {
+                "title": "Automatikszene",
+                "text": "`auto_scene` ordnet dem Hausmodus (`present`, `sleep`, `guests`, `away`, `vacation`) die ID einer `auto`-Szene zu, 0 = keine. Ist **PRES** oder **MOT** wahr und die Helligkeit **LUX** unter `lux_on` (nur solange die Szene noch nicht beansprucht ist), wird die Szene beansprucht. Ist der Raum leer und der Nachlauf `t_run_on_s` vorbei, sendet der Manager einen letzten Anspruch mit `room_empty` und Helligkeit 0 (das beendet eine Handpause an den Lampen) und gibt die Lampen frei; sie gehen auf ihren Basiszustand zurück.",
+            },
+            {
+                "title": "Manuelle Szenen",
+                "text": "Eine manuelle Szene startet mit der Auswahl, **SCENE** (die ID) oder **TAP** (die letzte manuelle Szene). Sie endet mit der Auswahl Auto, **SCENE** = 0, nochmal **TAP**, **END** oder nach `manual_timeout_s` (Standard 4 h, 0 = nie). Solange sie läuft, behält die Automatikszene ihre Ansprüche: Lampen, die nicht in der manuellen Szene stehen, bleiben automatisch, und endet die manuelle Szene, übernimmt wieder die automatische.",
+            },
+            {
+                "title": "Lernen",
+                "text": "Eine Änderung an einer Lampe während einer Szene kommt an **LEARN** an (die **LEARN**-Ausgänge der LAMP-Bausteine verdrahten, über einen Verweis je Plan eine Leitung). Der Manager speichert den neuen Wert als Überschreibung des Szenenwerts dieser Lampe und sendet den Anspruch neu. Die Überschreibung wird gespeichert und gilt, solange der Wert dieser Szene und Lampe in `scenes` unverändert ist; wird er bearbeitet, entfällt sie. **STATUS** listet die gelernten Werte. `learn` = false schaltet das Lernen ab; **CLEAR_LEARN** löscht alle.",
+            },
+            {
+                "title": "Home Assistant",
+                "text": 'Mit `expose` bietet der Baustein eine Auswahl (Auto, Aus, jede manuelle Szene) und den Schalter "Lichtautomatik" (EN): aus heißt gar keine Ansprüche. Die Option Aus ist ein manueller Anspruch mit Helligkeit 0 auf jeder Lampe, die in einer Szene vorkommt.',
+            },
+        ],
+        "example": [
+            {
+                "title": "Küche und Wohnzimmer",
+                "text": "Zwei LAMP-Bausteine, `kuche_retro` im Küchenplan und `wz_stehleuchte` im Wohnzimmerplan. Der Manager führt beide in `targets`. Die Automatikszene Bewegung hat beide Lampen, die manuelle Szene Kino nur die Stehlampe: während Kino bleibt die Küchenlampe bei Bewegung, die Stehlampe zeigt Kino.",
+            }
+        ],
+        "port_notes": {
+            "SCENE": "Als Eingang die ID einer manuellen Szene (0 = Automatik); als Ausgang die aktive Szene (die manuelle, sonst die automatische, 0 = keine).",
+            "targets": "Nur LAMP-Bausteine lassen sich verknüpfen. Die Szenen sprechen die Lampen über ihre `lamp`-ID an.",
+        },
+        "invalid": "Ein ungültiger Präsenzeingang behält den letzten Wert, ein ungültiger **LUX** wird nicht geprüft. Ungültige Szenenparameter werden beim Speichern des Plans abgelehnt.",
+        "start": "Die manuelle Szene (mit Startzeit), die Automatikszene, die Anspruchszeiten und die gelernten Werte werden gespeichert. Die Ansprüche werden beim Start neu gesendet; die Lampen behalten derweil ihren Zustand.",
+        "see": ["LAMP", "LIGHT_CTRL", "HOUSE_MODE", "SUN"],
+    },
 }

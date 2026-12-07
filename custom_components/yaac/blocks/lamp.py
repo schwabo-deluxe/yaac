@@ -47,8 +47,6 @@ class Lamp(Block):
     handles_invalid = True
     retain = True
     events = True
-    #: not in the palette until the scene manager exists (phase 2)
-    internal = True
     central = CentralCaps("lamp", frozenset({"claims", "lock", "off", "on"}))
     hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
 

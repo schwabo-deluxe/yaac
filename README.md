@@ -54,6 +54,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 **Room and house automation**
 - `HOUSE_MODE` (present, away, sleep, vacation, guests, own modes), driven by `CALENDAR`, presence and `DIST_MODE` (distance of the residents); `SETPOINT_MODE` turns the mode into room setpoints.
 - `LIGHT_CTRL`: the light of a room in one block (scenes, presence or motion, lux check, optional presence override that restores the previous light state afterwards); `LIGHT_SCENES` and `IN_LIGHT` supply scenes and the light state.
+- `LAMP` and `LIGHT_SCENE_MGR`: scenes for lamps shared between rooms and plans. `LAMP` is the single writer of one lamp (claims by priority, hand pause, base state, fade); `LIGHT_SCENE_MGR` holds the scenes (automatic by presence, house mode and lux, manual scenes with select and timeout, a change at the lamp learned into the scene) and sends claims to the lamps over the central bus.
 - `BLINDS`: sun protection with slats, window geometry, heat and winter mode, wind guard, door and privacy handling, with `FACADE`, `CFG` settings and `CENTRAL_SHADE` for the whole house.
 - Floor heating on Shelly devices with a fallback if Home Assistant stops, and wall-thermostat templates.
 

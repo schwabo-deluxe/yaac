@@ -88,4 +88,72 @@ DOCS: dict[str, dict[str, Any]] = {
         "start": "The block has no state: the output is computed from the parameter and the inputs.",
         "see": ["LIGHT_CTRL", "IN_LIGHT", "OUT_DATA"],
     },
+    "LAMP": {
+        "description": "LAMP is the only writer of one physical lamp or light group, in any plan. It writes nothing on its own initiative: scene managers ([[LIGHT_SCENE_MGR]]) send claims over the central bus (domain `lamp`) and the block decides which claim wins, fades to it and puts the `light.turn_on` data on **OUT**. Wire **OUT** to an [[OUT_DATA]] block with `service` = `light.turn_on` and the lamp as `entity_id`, and an [[IN_LIGHT]] of the lamp to **STATE**. The `lamp` id must be unique over all plans; a second LAMP with the same id or entity is refused when the plan is saved.",
+        "function": [
+            {
+                "title": "Arbitration",
+                "text": "From highest to lowest:\n\n1. Central lock (nothing is written), central off and central on.\n2. Hand pause: a change at the lamp (the read-back differs from what the block commanded for a few seconds) becomes the base state and suppresses the claims of kind `auto` and `time` until a claim with `room_empty` arrives. The claims that were active at the change stay suppressed until their content changes.\n3. The highest `prio` wins, the newest claim on a tie. Defaults: manual 50, auto 20, time 10.\n4. No claim: the base state, the state the lamp had before it was first claimed (colour included).\n\nA claim that loses stays registered: when the winner ends, the next one takes over with its own fade times, else the base state comes back with the `down_s` of the claim that ended.",
+            },
+            {
+                "title": "Learning",
+                "text": "When the hand pause starts while a claim with a scene was active, **LEARN** carries `{src, source, scene, lamp, level}` (`level` is the new brightness and colour). Wire it to **LEARN** of the [[LIGHT_SCENE_MGR]] that sent the claim: it stores the level as the scene's level for this lamp.",
+            },
+            {
+                "title": "Fading",
+                "text": "`fade_mode` `transition`: the lamp fades itself with the `transition` of the claim (`up_s` / `down_s`, else the defaults of the block). `steps`: the block ramps brightness and colour in small steps of at least `fade_step_s`, for lamps that shorten the transition.",
+            },
+        ],
+        "example": [
+            {
+                "title": "One lamp in the living room plan",
+                "text": "`lamp` = `wz_stehleuchte`, **STATE** from an IN_LIGHT, **OUT** to an OUT_DATA with `light.turn_on`. A scene manager in another plan lists this block in its `targets` and has the lamp in its scenes: the lamp follows its claims.",
+            }
+        ],
+        "port_notes": {
+            "OWNER": "`plan/block:scene` of the winning claim, empty when the lamp is not driven.",
+            "LEARN": "A message: the same change twice arrives once.",
+        },
+        "invalid": "An invalid **STATE** or **ACT** means no hand detection and no base state from the read-back. Malformed claims are ignored.",
+        "start": "The base state, hand pause and the claim table are retained. After a restart the claims wait up to 30 s for the scene managers; if nobody delivers, they are dropped. A running fade does not survive a restart.",
+        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL"],
+    },
+    "LIGHT_SCENE_MGR": {
+        "description": 'LIGHT_SCENE_MGR holds the scenes of a room or a group of rooms and decides which lamps get which level. It never writes a lamp: it sends one claim per lamp of the active scenes to the [[LAMP]] blocks listed in `targets` (any plan), over the central bus. Presence, house mode and brightness choose the automatic scene; a manual scene (select in Home Assistant, **SCENE**, **TAP**) wins where it has the lamp. A lamp that is not in the active scene gets no claim and stays as it is; "off" is an explicit `bri: 0`.',
+        "function": [
+            {
+                "title": "Scenes",
+                "text": "`scenes` is a list of `{id, name, kind, prio, lamps}`. `lamps` maps a lamp id (the `lamp` of a LAMP block) to a level: `bri` 0..100 and optionally one colour (`ct` in K, `hs`, `rgb`), `up_s` / `down_s` for the fade times. `kind`: `base` (no claim), `auto` (chosen by `auto_scene`), `manual` (select, **SCENE**, **TAP**) or `time` (reserved for time curves, ignored yet). `prio` defaults to 50 for manual and 20 for auto scenes.",
+            },
+            {
+                "title": "Automatic scene",
+                "text": "`auto_scene` maps the house mode (`present`, `sleep`, `guests`, `away`, `vacation`) to the id of an `auto` scene, 0 = none. With **PRES** or **MOT** true the scene is claimed once the brightness **LUX** is below `lux_on` (only while it is not claimed yet). When the room is empty and the run-on `t_run_on_s` is over, the manager sends one last claim with `room_empty` and brightness 0 (this ends a hand pause at the lamps) and releases the lamps; they return to their base state.",
+            },
+            {
+                "title": "Manual scenes",
+                "text": "A manual scene starts with the select, **SCENE** (the id) or **TAP** (the last manual scene). It ends with the select option Auto, **SCENE** = 0, **TAP** again, **END** or after `manual_timeout_s` (default 4 h, 0 = never). While it runs, the automatic scene keeps its claims: lamps that are not in the manual scene stay automatic, and when the manual scene ends the automatic one takes over again.",
+            },
+            {
+                "title": "Learning",
+                "text": "A change at a lamp during a scene arrives at **LEARN** (wire the **LEARN** outputs of the LAMP blocks, or one wire per plan through a reference). The manager stores the new level as an override of the scene's level for that lamp and sends the claim again. The override is retained and valid as long as the level of that scene and lamp in `scenes` is unchanged; editing the level drops it. **STATUS** lists the learned levels. `learn` = false turns it off; **CLEAR_LEARN** drops all of them.",
+            },
+            {
+                "title": "Home Assistant",
+                "text": 'With `expose` the block offers a select (Auto, Off, each manual scene) and the switch "light automation" (EN): off means no claims at all. The option Off is a manual claim with brightness 0 on every lamp that appears in a scene.',
+            },
+        ],
+        "example": [
+            {
+                "title": "Kitchen and living room",
+                "text": "Two LAMP blocks, `kuche_retro` in the kitchen plan and `wz_stehleuchte` in the living room plan. The manager lists both in `targets`. The auto scene Motion has both lamps, the manual scene Cinema only the floor lamp: during Cinema the kitchen lamp stays on Motion, the floor lamp shows Cinema.",
+            }
+        ],
+        "port_notes": {
+            "SCENE": "As an input the id of a manual scene (0 = automatic); as an output the active scene (the manual one, else the automatic one, 0 = none).",
+            "targets": "Only LAMP blocks can be linked. The scenes address the lamps by their `lamp` id.",
+        },
+        "invalid": "An invalid presence input keeps the last value, an invalid **LUX** is not checked. Invalid scene parameters are refused when the plan is saved.",
+        "start": "The manual scene (and its start time), the automatic scene, the claim times and the learned levels are retained. The claims are sent again at the start; the lamps keep their state meanwhile.",
+        "see": ["LAMP", "LIGHT_CTRL", "HOUSE_MODE", "SUN"],
+    },
 }

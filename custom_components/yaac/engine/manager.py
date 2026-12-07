@@ -24,6 +24,7 @@ from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.light import LightCtrl
+from ..blocks.light_scene_mgr import LightSceneMgr
 from ..blocks.net import NetBlock
 from ..blocks.net_in import NetIn
 from ..blocks.net_poll import NetPoll
@@ -1249,7 +1250,7 @@ class Manager:
                         }
                     )
                     continue
-                if issubclass(cls, LightCtrl):  # the switch "light automatic" (EN)
+                if issubclass(cls, LightCtrl | LightSceneMgr):  # the switch "light automatic" (EN)
                     out.append(
                         {
                             "key": f"{plan.id}.{spec.id}.central_light_auto",
@@ -1311,11 +1312,13 @@ class Manager:
         block = rt.blocks.get(block_id) if rt else None
         return block if isinstance(block, CentralHeat) and block_id not in rt.off else None  # type: ignore[union-attr]
 
-    def _light_block(self, plan_id: str, block_id: str) -> LightCtrl | None:
+    def _light_block(self, plan_id: str, block_id: str) -> LightCtrl | LightSceneMgr | None:
         state = self.plans.get(plan_id)
         rt = state.runtime if state else None
         block = rt.blocks.get(block_id) if rt else None
-        return block if isinstance(block, LightCtrl) and block_id not in rt.off else None  # type: ignore[union-attr]
+        if rt is None or not isinstance(block, LightCtrl | LightSceneMgr) or block_id in rt.off:
+            return None
+        return block
 
     def central_set(self, plan_id: str, block_id: str, func: str, on: bool) -> None:
         """A Home Assistant switch of a central block (lock, wind, shade_off) or the switch

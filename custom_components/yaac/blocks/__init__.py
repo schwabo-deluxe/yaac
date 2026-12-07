@@ -33,6 +33,7 @@ from . import (  # noqa: F401
     jumps,
     lamp,
     light,
+    light_scene_mgr,
     light_scenes,
     logic,
     math,

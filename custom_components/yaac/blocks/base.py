@@ -75,7 +75,18 @@ COMMON_META: dict[str, dict[str, Any]] = {
 
 
 _BASE_ATTRS = frozenset(
-    {"id", "p", "in_ports", "out_ports", "_scheduler", "clock", "policy", "fired", "_compute"}
+    {
+        "id",
+        "p",
+        "in_ports",
+        "out_ports",
+        "_scheduler",
+        "clock",
+        "policy",
+        "fired",
+        "_compute",
+        "plan_id",
+    }
 )
 
 #: ``compute(block_id, fn, done)``: run ``fn()`` off the event loop, then ``done(result)``
@@ -177,6 +188,8 @@ class Block:
     events: ClassVar[bool] = False
     #: ``events`` blocks: the last execution delivered a new event
     fired: bool = False
+    #: set by the runtime: id of the plan the block runs in
+    plan_id: str = ""
     #: set by the runtime; time-of-day blocks read the wall clock from it
     clock: Any = None
     #: set by the runtime: the inputs driven by a wire (the others get their constant)
