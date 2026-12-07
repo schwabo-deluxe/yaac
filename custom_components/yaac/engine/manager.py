@@ -63,6 +63,7 @@ from .io import (
     COVER_TILT,
     VERIFY_SKIP,
     OutputGate,
+    cover_at_target,
     data_call_error,
     is_event_entity,
     is_test_entity,
@@ -153,6 +154,7 @@ class PlanIO(Protocol):
     # Optional (the manager looks them up with getattr, adapters without them get no retry
     # check and no check after the write):
     #   available(entity_id) -> bool       False while the entity is missing or unavailable
+    #   raw_state(entity_id) -> (state, attributes) | None   what a cover shows now
     #   verify(entity_id, service, port_type, value) -> (result, shown)
     #       result "ok" / "mismatch" / "wait" / "skip" (engine.io.written_check)
 
@@ -588,6 +590,7 @@ class Manager:
                 verify=self._verifier(state, spec.id, entity, service, port_type),
                 on_verified=self._verified(state, spec.id, entity),
                 repeat_s=float(p.get("repeat_s", 0) or 0),
+                at_target=self._cover_at_target(entity, service, port_type),
             )
             if entity and "," not in entity and getattr(self.io, "available", None) is not None:
                 # a target that was unavailable gets the value that waits for it when it is back
@@ -1863,6 +1866,25 @@ class Manager:
                 gate.retry_now()
 
         return changed
+
+    def _cover_at_target(
+        self, entity: str, service: str, port_type: PortType
+    ) -> Callable[[Value], bool] | None:
+        """For a cover position/tilt output: does the cover already show the value (see
+        ``cover_at_target``)? None for other targets or adapters that cannot read the state."""
+        look = getattr(self.io, "raw_state", None)
+        if look is None or port_type is not PortType.REAL or not entity.strip().startswith("cover."):
+            return None
+        if "," in entity:
+            return None
+
+        def at_target(value: Value) -> bool:
+            if self.demo.holds(entity):
+                return False
+            shown = look(entity)
+            return shown is not None and cover_at_target(service, value, shown[0], shown[1])
+
+        return at_target
 
     def _verifier(
         self, state: PlanState, bid: str, entity: str, service: str, port_type: PortType

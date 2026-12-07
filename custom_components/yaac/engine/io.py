@@ -182,6 +182,24 @@ def written_attribute(entity_id: str, service: str, port_type: PortType) -> str:
     return ""
 
 
+def cover_at_target(
+    service: str, value: Value, state: str | None, attributes: dict[str, Any]
+) -> bool:
+    """A cover position/tilt write that would change nothing: ``value`` rounded to the
+    integer percent Home Assistant takes equals what the cover reports (``current_position`` /
+    ``current_tilt_position``) and the cover is not moving. Such a write only clicks the relay
+    of a blind that already stands there (0.4 on a cover at 0)."""
+    if service not in ("", *COVER_SERVICES) or not isinstance(value, int | float):
+        return False
+    if isinstance(value, bool) or state in (None, "opening", "closing", "unavailable", "unknown"):
+        return False
+    key = COVER_SERVICES.get(service, COVER_SERVICES[COVER_POSITION])[1]
+    actual = _num(attributes.get(key))
+    if actual is None:
+        return False
+    return round(_clamp(float(value), (0.0, 100.0))) == round(actual)
+
+
 def attribute_value(attributes: dict[str, Any], attribute: str) -> Any:
     """The attribute ``attribute`` of an entity; ``name.N`` picks element N of a list attribute
     (``hs_color.0`` = hue, ``rgb_color.1`` = green), None when missing or out of range."""
@@ -407,6 +425,9 @@ class OutputGate:
       unchanged (the target may have been moved by hand meanwhile). With ``repeat_s`` the value
       is sent again every that many seconds while SAFE stays true, unless the read-back
       (``verify``) shows the target at the value or still on its way.
+    - ``at_target`` (covers): a non-SAFE value the target already shows (same integer
+      position, not moving) is counted as written without being sent, so the relay of a blind
+      is not clicked; ``safe`` values are always sent.
     - A demo that holds the target blocks a write (``held`` keeps the value, ``release`` sends
       it after the demo).
     """
@@ -426,7 +447,9 @@ class OutputGate:
         verify: Verifier | None = None,
         on_verified: Callable[[bool, str], None] | None = None,
         repeat_s: float = 0.0,
+        at_target: Callable[[Value], bool] | None = None,
     ) -> None:
+        self._at_target = at_target
         self._clock = clock
         self._write = write
         self._type = port_type
@@ -584,6 +607,12 @@ class OutputGate:
     def _emit(self, value: Value, retry: str = "") -> None:
         self._cancel()
         self._cancel_verify()
+        if self._at_target is not None and not self.safe and self._at_target(value):
+            self.previous, self.last = self.last, value
+            self._last_time = self._clock.now()
+            self.waiting = False
+            self._cancel_retry()
+            return
         if not retry:
             self._backoff = RETRY_FIRST
             self._attempt = 0

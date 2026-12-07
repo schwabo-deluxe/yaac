@@ -102,6 +102,11 @@ class HassIO:
         state = self.hass.states.get(entity_id)
         return state is not None and state.state != "unavailable"
 
+    def raw_state(self, entity_id: str) -> tuple[str, dict[str, Any]] | None:
+        """State text and attributes of an entity (None when missing)."""
+        state = self.hass.states.get(entity_id)
+        return None if state is None else (state.state, dict(state.attributes))
+
     def verify(
         self, entity_id: str, service: str, port_type: PortType, value: Value
     ) -> tuple[str, str]:

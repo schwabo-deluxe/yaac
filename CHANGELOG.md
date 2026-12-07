@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- A cover position/tilt output no longer writes a value the cover already shows (rounded to the integer percent Home Assistant takes, e.g. 0.4 on a cover at position 0) while the cover is not moving, so a HA restart no longer clicks the blind relays when a late input changes the value slightly. `SAFE` and `cover: move` are unaffected.
 - A start never moves a cover, also when the output input is still invalid at the start (e.g. a `BLINDS` block waiting for a forecast): the cover output keeps adopting until its first valid value, so a HA restart no longer clicks the blind relays. `SAFE` is still written at once.
 
 ### Added
