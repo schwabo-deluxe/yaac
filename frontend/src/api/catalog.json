@@ -8554,7 +8554,7 @@
   "retain": true,
   "doc": "One physical lamp: arbitrates the claims of scene managers (any plan) and is its only",
   "title": "Lamp",
-  "desc": "The only writer of one lamp or light group, in any plan. Scene managers (LIGHT_SCENE_MGR) send claims over the central bus; it fades to the highest priority claim and writes light.turn_on data to an OUT_DATA block. A change at the lamp becomes the base state and pauses automatic claims; with no claim left the state from before comes back.",
+  "desc": "The only writer of one lamp or light group, in any plan. Scene managers (LIGHT_SCENE_MGR) send claims over the central bus; it fades to the highest priority claim and writes light.turn_on data to an OUT_DATA block. A change at the lamp pauses automatic claims and is learned into the scene; afterwards the state from before the first scene comes back, colour included.",
   "port_desc": {
    "STATE": "State of the lamp (bundle of an IN_LIGHT), for the base state and the hand detection",
    "ACT": "Read-back brightness in percent (instead of STATE)",
@@ -8581,7 +8581,7 @@
   "i18n": {
    "de": {
     "title": "Lampe",
-    "desc": "Der einzige Schreiber einer Lampe oder Lichtgruppe, in jedem Plan. Szenenmanager (LIGHT_SCENE_MGR) senden Ansprüche über die zentrale Schiene; sie blendet auf den Anspruch mit der höchsten Priorität und schreibt light.turn_on-Daten an einen OUT_DATA-Baustein. Eine Änderung an der Lampe wird zum Basiszustand und pausiert automatische Ansprüche; ohne Anspruch kehrt der Zustand von vorher zurück.",
+    "desc": "Der einzige Schreiber einer Lampe oder Lichtgruppe, in jedem Plan. Szenenmanager (LIGHT_SCENE_MGR) senden Ansprüche über die zentrale Schiene; sie blendet auf den Anspruch mit der höchsten Priorität und schreibt light.turn_on-Daten an einen OUT_DATA-Baustein. Eine Änderung an der Lampe pausiert automatische Ansprüche und wird in die Szene gelernt; danach kommt der Zustand von vorher zurück.",
     "port_desc": {
      "STATE": "Zustand der Lampe (Bündel eines IN_LIGHT) für Basiszustand und Handerkennung",
      "ACT": "Rückgemeldete Helligkeit in Prozent (statt STATE)",
@@ -9255,6 +9255,7 @@
    "PRES": "Presence sensor: switches the automatic scene on",
    "MOT": "Motion sensor: like presence, with the run-on",
    "LUX": "Illuminance in lux: the automatic scene switches on only below the limit",
+   "SUN": "Sunset in hours of the day (SET of a SUN block): anchor of time scenes with anchor sunset",
    "SCENE": "Input: id of a manual scene to start (0 = back to automatic). Output: id of the active scene (0 = none)",
    "TAP": "Button: toggles the last manual scene and automatic",
    "END": "Ends the manual scene (back to automatic)",
@@ -9262,14 +9263,15 @@
    "LEARN": "LEARN output of the LAMP blocks (a change at a lamp)",
    "CLEAR_LEARN": "A rising edge drops all learned levels",
    "WHY": "Reason for the current scene in words",
-   "STATUS": "Status bundle: manual, auto, present, claims, learned levels",
+   "STATUS": "Status bundle: manual, auto, present, claims, learned levels, active time scenes, sunset source",
    "title": "Name of the scene manager in Home Assistant entities and lists",
    "targets": "The LAMP blocks it sends claims to: a list of {plan, block}",
-   "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}",
+   "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, lamps {lamp id: level}; time: anchor, days, active, curve [{t min, bri, ct | hs | rgb}]",
    "auto_scene": "Automatic scene (id of an auto scene, 0 = none) per house mode",
    "lux_on": "The automatic scene switches on only below this brightness in lux",
    "t_run_on_s": "Run-on in seconds after the room is empty",
    "manual_timeout_s": "A manual scene ends after this many seconds (0 = never)",
+   "sunset_fallback": "Sunset (HH:MM) for time scenes when SUN is not wired or has no valid value",
    "learn": "Learn a change at a lamp into the active scene",
    "expose": "Offer the scene select and the light automation switch to Home Assistant",
    "lang": "Language of WHY and of the select"
@@ -9282,6 +9284,7 @@
      "PRES": "Präsenzmelder: schaltet die Automatikszene ein",
      "MOT": "Bewegungsmelder: wie Präsenz, mit Nachlauf",
      "LUX": "Helligkeit in Lux: die Automatikszene schaltet nur unterhalb der Grenze ein",
+     "SUN": "Sonnenuntergang in Stunden des Tages (SET eines SUN-Bausteins): Anker der Zeitszenen mit anchor sunset",
      "SCENE": "Eingang: ID einer manuellen Szene, die gestartet wird (0 = zurück auf Automatik). Ausgang: ID der aktiven Szene (0 = keine)",
      "TAP": "Taster: schaltet zwischen der letzten manuellen Szene und Automatik um",
      "END": "Beendet die manuelle Szene (zurück auf Automatik)",
@@ -9289,14 +9292,15 @@
      "LEARN": "LEARN-Ausgang der LAMP-Bausteine (eine Änderung an einer Lampe)",
      "CLEAR_LEARN": "Eine steigende Flanke löscht alle gelernten Werte",
      "WHY": "Grund für die aktuelle Szene in Worten",
-     "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte",
+     "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte, aktive Zeitszenen, Quelle des Sonnenuntergangs",
      "title": "Name des Szenenmanagers in Home-Assistant-Entitäten und Listen",
      "targets": "Die LAMP-Bausteine, an die er Ansprüche sendet: Liste von {plan, block}",
-     "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, lamps {Lampen-ID: {bri, ct | hs | rgb, up_s, down_s}}",
+     "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, lamps {Lampen-ID: Wert}; Zeit: anchor, days, active, curve [{t Min, bri, ct | hs | rgb}]",
      "auto_scene": "Automatikszene (ID einer Auto-Szene, 0 = keine) je Hausmodus",
      "lux_on": "Die Automatikszene schaltet nur unterhalb dieser Helligkeit in Lux ein",
      "t_run_on_s": "Nachlauf in Sekunden, nachdem der Raum leer ist",
      "manual_timeout_s": "Eine manuelle Szene endet nach so vielen Sekunden (0 = nie)",
+     "sunset_fallback": "Sonnenuntergang (HH:MM) der Zeitszenen, wenn SUN nicht verdrahtet ist oder keinen gültigen Wert hat",
      "learn": "Eine Änderung an einer Lampe in die aktive Szene lernen",
      "expose": "Szenenauswahl und Schalter Lichtautomatik für Home Assistant anbieten",
      "lang": "Sprache von WHY und der Auswahl"
@@ -9307,6 +9311,7 @@
    "PRES": "BOOL",
    "MOT": "BOOL",
    "LUX": "REAL",
+   "SUN": "REAL",
    "SCENE": "REAL",
    "TAP": "BOOL",
    "END": "BOOL",
@@ -9333,6 +9338,7 @@
    "lux_on": 30.0,
    "t_run_on_s": 900.0,
    "manual_timeout_s": 14400.0,
+   "sunset_fallback": "19:00",
    "learn": true,
    "expose": true,
    "lang": "en"
@@ -9343,6 +9349,10 @@
   "meta": {
    "LUX": {
     "unit": "lx"
+   },
+   "SUN": {
+    "unit": "h",
+    "desc": "sunset in hours of the day (SET of a SUN block)"
    },
    "SCENE": {
     "desc": "id of a manual scene to start (0 = back to automatic)"
@@ -9367,7 +9377,7 @@
     "desc": "the LAMP blocks it sends claims to: [{plan, block}]"
    },
    "scenes": {
-    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}"
+    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}; time scene: anchor (clock | sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
    },
    "auto_scene": {
     "desc": "automatic scene (id of an auto scene, 0 = none) per house mode"
@@ -9386,6 +9396,9 @@
     "unit": "s",
     "min": 0,
     "desc": "a manual scene ends after this time (0 = never)"
+   },
+   "sunset_fallback": {
+    "desc": "sunset (HH:MM) of the time scenes when SUN is not wired or has no valid value"
    },
    "learn": {
     "kind": "bool",
