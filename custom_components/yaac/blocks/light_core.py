@@ -579,8 +579,14 @@ class LightLogic:
             if s is None and a is not None and math.isfinite(a):
                 s = {"on": a >= 1.0, "bri": max(0.0, min(a, 100.0))}
             if s is None and self.scene == HAND:
-                b = self.hand_bri[i]
-                s = {"on": b >= 1.0, "bri": b}
+                r = self.rdata[i] if self.rdata and i < len(self.rdata) else None
+                if r is not None:  # a restore just ran: its snapshot, with its colour
+                    s = dict(r)
+                    if self.ramps[i] is not None:
+                        s["bri"] = self.cur[i]
+                else:
+                    b = self.hand_bri[i]
+                    s = {"on": b >= 1.0, "bri": b}
             elif s is None and self.scene > 0:
                 lev = self._level(self.scene, i) or {}
                 b = num(lev.get("bri")) or 0.0

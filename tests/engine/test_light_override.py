@@ -406,3 +406,20 @@ def test_clean_state_and_levels() -> None:
         "brightness_pct": 5,
         "hs_color": [10.0, 20.0],
     }
+
+
+def test_reentry_right_after_a_restore_keeps_the_colour() -> None:
+    """Live 2026-12-07: motion again 3 s after the restore (lamp state not settled yet): the
+    snapshot is the restored state with its colour, the next restore brings the colour back."""
+    r = quiet(rig({"t_run_on_s": 0}), ORANGE, lux=500.0)
+    r.set(mot=True)
+    r.set(st1=WARM)
+    r.clock.advance(60)
+    r.set(mot=False)
+    assert o(r, "L1") == ORANGE_DATA
+    r.clock.advance(3)  # the lamp still reports the old state
+    r.set(mot=True)
+    assert o(r, "L1") == AUTO_DATA
+    r.clock.advance(60)
+    r.set(mot=False)
+    assert o(r, "L1") == ORANGE_DATA
