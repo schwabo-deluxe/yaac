@@ -1,0 +1,572 @@
+/**
+ * Scene editor of LIGHT_SCENE_MGR (pure logic for the widget `yaac-scene-editor`): the scene list as a matrix
+ * of scenes x lamps, the three cell states (not in the scene / off / level), colour modes, time curves, the
+ * automatic mapping, validation mirroring the block's `check_params`, and the lamp list from the plans.
+ * No DOM, no network.
+ */
+
+import { t } from "../i18n";
+import type { Value } from "./types";
+
+export const LIGHT_SCENE_MGR = "LIGHT_SCENE_MGR";
+export const KINDS = ["base", "auto", "manual", "time"] as const;
+export type Kind = (typeof KINDS)[number];
+export const HOUSE_MODES = ["present", "sleep", "guests", "away", "vacation"] as const;
+/** Default priority per kind (as the block). */
+export const DEFAULT_PRIO: Record<string, number> = { manual: 50, auto: 20, time: 10 };
+export const COLOR_MODES = ["none", "ct", "hs", "rgb"] as const;
+export type ColorMode = (typeof COLOR_MODES)[number];
+export type CellState = "none" | "off" | "level" | "curve";
+
+export const CT_MIN = 1000;
+export const CT_MAX = 12000;
+export const MAX_CURVE_POINTS = 20;
+
+/** A level of one lamp in one scene: brightness 0..100, at most one colour, optional own fade times. */
+export interface Level {
+  bri: number;
+  ct?: number;
+  hs?: [number, number];
+  rgb?: [number, number, number];
+  up_s?: number;
+  down_s?: number;
+  [extra: string]: unknown;
+}
+
+/** One point of a time curve: minutes after the start, brightness, optional colour. */
+export interface CurvePoint {
+  t: number;
+  bri: number;
+  ct?: number;
+  hs?: [number, number];
+}
+
+export interface CurveEntry {
+  curve: CurvePoint[];
+}
+
+export type Entry = Level | CurveEntry;
+
+export interface Scene {
+  id: number;
+  name: string;
+  kind: string;
+  prio?: number;
+  lamps: Record<string, Entry>;
+  /** Keys the editor does not know (trigger, end, ...) stay as they are. */
+  [extra: string]: unknown;
+}
+
+export type AutoMap = Record<string, number>;
+
+export interface SceneSet {
+  scenes: Scene[];
+  auto_scene: AutoMap;
+}
+
+export const DEFAULT_AUTO: AutoMap = Object.fromEntries(HOUSE_MODES.map((m) => [m, 0]));
+
+const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const clone = <T>(v: T): T => structuredClone(v);
+
+export const isCurve = (e: Entry | undefined): e is CurveEntry => !!e && Array.isArray((e as CurveEntry).curve);
+
+// -- parsing -------------------------------------------------------------------------------------------------
+
+/** The `scenes` and `auto_scene` params (already parsed values, or the JSON text) as an editable set; null when they are no lists/objects. */
+export function parseSet(scenes: unknown, auto: unknown): SceneSet | null {
+  const s = typeof scenes === "string" ? safeJson(scenes) : scenes;
+  const a = typeof auto === "string" ? safeJson(auto) : auto;
+  if (s === undefined || s === "" || (typeof scenes === "string" && !scenes.trim())) return { scenes: [], auto_scene: autoOf(a) };
+  if (!Array.isArray(s) || !s.every(obj)) return null;
+  if (a !== undefined && a !== "" && !obj(a)) return null;
+  const out = s.map((x) => {
+    const sc = clone(x) as Scene;
+    if (!obj(sc.lamps)) sc.lamps = {};
+    return sc;
+  });
+  return { scenes: out, auto_scene: autoOf(a) };
+}
+
+function autoOf(a: unknown): AutoMap {
+  const out: AutoMap = { ...DEFAULT_AUTO };
+  if (obj(a)) for (const [k, v] of Object.entries(a)) if (typeof v === "number" && Number.isInteger(v)) out[k] = v;
+  return out;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return text.trim() ? JSON.parse(text) : undefined;
+  } catch {
+    return null;
+  }
+}
+
+/** Value of the `scenes` param (JSON-able). */
+export function scenesValue(set: SceneSet): Value {
+  return clone(set.scenes) as unknown as Value;
+}
+
+export function autoValue(set: SceneSet): Value {
+  return { ...set.auto_scene };
+}
+
+export function scenesText(set: SceneSet): string {
+  return JSON.stringify(set.scenes);
+}
+
+export function autoText(set: SceneSet): string {
+  return JSON.stringify(set.auto_scene);
+}
+
+// -- cells ---------------------------------------------------------------------------------------------------
+
+export function cellState(scene: Scene, lamp: string): CellState {
+  const e = scene.lamps[lamp];
+  if (!e) return "none";
+  if (isCurve(e)) return "curve";
+  return e.bri === 0 ? "off" : "level";
+}
+
+/** The kinds whose lamp entries the block evaluates as levels (base has none, time uses curves). */
+export const usesLevels = (kind: string): boolean => kind === "auto" || kind === "manual";
+
+export const DEFAULT_LEVEL: Level = { bri: 60, ct: 2700 };
+export const DEFAULT_CURVE: CurvePoint[] = [
+  { t: 0, bri: 60, ct: 2700 },
+  { t: 60, bri: 10, ct: 2000 },
+];
+
+const update = (set: SceneSet, id: number, fn: (s: Scene) => void): SceneSet => {
+  const next = clone(set);
+  const s = next.scenes.find((x) => x.id === id);
+  if (s) fn(s);
+  return next;
+};
+
+/**
+ * Set the state of a cell. "level" on a time scene makes a curve; "off" keeps the fade-down time, "level"
+ * keeps what the cell had (and brings a stored level back to 60 % when it was off).
+ */
+export function setCellState(set: SceneSet, id: number, lamp: string, state: CellState): SceneSet {
+  return update(set, id, (s) => {
+    const cur = s.lamps[lamp];
+    if (state === "none") {
+      delete s.lamps[lamp];
+    } else if (state === "off") {
+      const down = cur && !isCurve(cur) ? cur.down_s : undefined;
+      s.lamps[lamp] = down === undefined ? { bri: 0 } : { bri: 0, down_s: down };
+    } else if (s.kind === "time" || state === "curve") {
+      s.lamps[lamp] = isCurve(cur) ? cur : { curve: clone(DEFAULT_CURVE) };
+    } else if (cur && !isCurve(cur) && cur.bri > 0) {
+      s.lamps[lamp] = cur;
+    } else {
+      const keep: Level = { ...clone(DEFAULT_LEVEL) };
+      if (cur && !isCurve(cur)) {
+        if (cur.up_s !== undefined) keep.up_s = cur.up_s;
+        if (cur.down_s !== undefined) keep.down_s = cur.down_s;
+      }
+      s.lamps[lamp] = keep;
+    }
+  });
+}
+
+/** Cycle of the cell button: not in the scene -> level -> off -> not in the scene. */
+export function nextCellState(state: CellState): CellState {
+  return state === "none" ? "level" : state === "level" || state === "curve" ? "off" : "none";
+}
+
+const level = (s: Scene, lamp: string): Level | null => {
+  const e = s.lamps[lamp];
+  return e && !isCurve(e) ? e : null;
+};
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+export function setBrightness(set: SceneSet, id: number, lamp: string, bri: number): SceneSet {
+  return update(set, id, (s) => {
+    const l = level(s, lamp);
+    if (l && fin(bri)) l.bri = Math.round(clamp(bri, 0, 100));
+  });
+}
+
+export function colorModeOf(e: Entry | undefined): ColorMode {
+  if (!e) return "none";
+  const src = isCurve(e) ? (e.curve[0] ?? ({} as CurvePoint)) : e;
+  return src.ct !== undefined ? "ct" : src.hs !== undefined ? "hs" : !isCurve(e) && e.rgb !== undefined ? "rgb" : "none";
+}
+
+/** Switch the colour mode of a level; the old colour is dropped (a level has one colour), the new one starts at a default. */
+export function setColorMode(set: SceneSet, id: number, lamp: string, mode: ColorMode): SceneSet {
+  return update(set, id, (s) => {
+    const l = level(s, lamp);
+    if (!l) return;
+    delete l.ct;
+    delete l.hs;
+    delete l.rgb;
+    if (mode === "ct") l.ct = 2700;
+    else if (mode === "hs") l.hs = [30, 60];
+    else if (mode === "rgb") l.rgb = [255, 255, 255];
+  });
+}
+
+/** Set the colour of a level to ``color`` of the mode (the mode follows the key set). */
+export function setColor(set: SceneSet, id: number, lamp: string, color: { ct: number } | { hs: [number, number] } | { rgb: [number, number, number] }): SceneSet {
+  return update(set, id, (s) => {
+    const l = level(s, lamp);
+    if (!l) return;
+    delete l.ct;
+    delete l.hs;
+    delete l.rgb;
+    Object.assign(l, color);
+  });
+}
+
+/** Set ``up_s`` / ``down_s`` (null or NaN = back to the lamp's default). */
+export function setFade(set: SceneSet, id: number, lamp: string, key: "up_s" | "down_s", seconds: number | null): SceneSet {
+  return update(set, id, (s) => {
+    const l = level(s, lamp);
+    if (!l) return;
+    if (seconds === null || !Number.isFinite(seconds)) delete l[key];
+    else l[key] = Math.max(0, seconds);
+  });
+}
+
+// -- curves --------------------------------------------------------------------------------------------------
+
+/** The curve as the text of the curve editor (``t:bri; t:bri``, minutes and %). */
+export function curveText(e: CurveEntry): string {
+  return e.curve.map((p) => `${p.t}:${p.bri}`).join("; ");
+}
+
+/**
+ * New curve from the rows of the curve editor (``t:bri``). A point keeps the colour of the old point at the same
+ * time (else of the one at the same position); invalid or too few rows leave the curve as it was.
+ */
+export function curveFromText(old: CurveEntry, text: string): CurveEntry {
+  const pts: CurvePoint[] = [];
+  for (const part of text.split(";").map((x) => x.trim()).filter(Boolean)) {
+    const i = part.indexOf(":");
+    const tt = Number(part.slice(0, i).trim().replace(",", "."));
+    const bri = Number(part.slice(i + 1).trim().replace(",", "."));
+    if (i < 0 || !Number.isFinite(tt) || !Number.isFinite(bri)) return old;
+    pts.push({ t: tt, bri: Math.round(clamp(bri, 0, 100)) });
+  }
+  if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) return old;
+  pts.sort((a, b) => a.t - b.t);
+  pts.forEach((p, i) => {
+    const src = old.curve.find((o) => o.t === p.t) ?? old.curve[i];
+    if (src?.ct !== undefined) p.ct = src.ct;
+    else if (src?.hs !== undefined) p.hs = [...src.hs];
+  });
+  return { curve: pts };
+}
+
+export function setCurve(set: SceneSet, id: number, lamp: string, text: string): SceneSet {
+  return update(set, id, (s) => {
+    const e = s.lamps[lamp];
+    if (isCurve(e)) s.lamps[lamp] = curveFromText(e, text);
+  });
+}
+
+/** One colour temperature for all points of a curve (null = no colour). */
+export function setCurveCt(set: SceneSet, id: number, lamp: string, ct: number | null): SceneSet {
+  return update(set, id, (s) => {
+    const e = s.lamps[lamp];
+    if (!isCurve(e)) return;
+    for (const p of e.curve) {
+      delete p.ct;
+      delete p.hs;
+      if (ct !== null && Number.isFinite(ct)) p.ct = ct;
+    }
+  });
+}
+
+// -- scenes --------------------------------------------------------------------------------------------------
+
+export function nextId(set: SceneSet): number {
+  return set.scenes.reduce((m, s) => (fin(s.id) ? Math.max(m, s.id) : m), 0) + 1;
+}
+
+export function addScene(set: SceneSet, kind: Kind = "manual", name = ""): SceneSet {
+  const next = clone(set);
+  const id = nextId(set);
+  next.scenes.push({ id, name: name || t("Scene {n}", { n: id }), kind, lamps: {} });
+  return next;
+}
+
+/** Remove a scene; automatic mappings to it go back to 0 (no scene). */
+export function removeScene(set: SceneSet, id: number): SceneSet {
+  const next = clone(set);
+  next.scenes = next.scenes.filter((s) => s.id !== id);
+  for (const k of Object.keys(next.auto_scene)) if (next.auto_scene[k] === id) next.auto_scene[k] = 0;
+  return next;
+}
+
+export function renameScene(set: SceneSet, id: number, name: string): SceneSet {
+  return update(set, id, (s) => {
+    s.name = name;
+  });
+}
+
+/** Move the scene at ``index`` up (-1) or down (+1). */
+export function moveScene(set: SceneSet, index: number, delta: -1 | 1): SceneSet {
+  const j = index + delta;
+  if (index < 0 || index >= set.scenes.length || j < 0 || j >= set.scenes.length) return set;
+  const next = clone(set);
+  [next.scenes[index], next.scenes[j]] = [next.scenes[j], next.scenes[index]];
+  return next;
+}
+
+/**
+ * Change the kind. Time scenes use curves: levels become a flat two-point curve; leaving "time" turns a curve into its
+ * first point's level; a scene that becomes non-auto loses its mapping from the house modes.
+ */
+export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
+  const next = update(set, id, (s) => {
+    const was = s.kind;
+    s.kind = kind;
+    if (kind === "time" && was !== "time") {
+      for (const [lamp, e] of Object.entries(s.lamps)) {
+        if (isCurve(e)) continue;
+        const { bri, ct, hs } = e;
+        const p: CurvePoint = { t: 0, bri };
+        if (ct !== undefined) p.ct = ct;
+        else if (hs !== undefined) p.hs = hs;
+        s.lamps[lamp] = { curve: [p, { ...p, t: 60 }] };
+      }
+    } else if (kind !== "time" && was === "time") {
+      for (const [lamp, e] of Object.entries(s.lamps)) {
+        if (!isCurve(e)) continue;
+        const first = e.curve[0] ?? { t: 0, bri: 60 };
+        const l: Level = { bri: first.bri };
+        if (first.ct !== undefined) l.ct = first.ct;
+        else if (first.hs !== undefined) l.hs = first.hs;
+        s.lamps[lamp] = l;
+      }
+    }
+  });
+  if (kind !== "auto") for (const k of Object.keys(next.auto_scene)) if (next.auto_scene[k] === id) next.auto_scene[k] = 0;
+  return next;
+}
+
+/** Priority of a scene (null or equal to the default of its kind = default, not stored). */
+export function setPrio(set: SceneSet, id: number, prio: number | null): SceneSet {
+  return update(set, id, (s) => {
+    if (prio === null || !Number.isFinite(prio) || prio === DEFAULT_PRIO[s.kind]) delete s.prio;
+    else s.prio = prio;
+  });
+}
+
+export function setAuto(set: SceneSet, mode: string, id: number): SceneSet {
+  const next = clone(set);
+  next.auto_scene[mode] = id;
+  return next;
+}
+
+/** The automatic scenes (candidates of the mapping). */
+export const autoScenes = (set: SceneSet): Scene[] => set.scenes.filter((s) => s.kind === "auto");
+
+// -- validation (mirrors check_params of LIGHT_SCENE_MGR) -----------------------------------------------------
+
+/** The problems of the set as texts; empty = the block accepts it. */
+export function problems(set: SceneSet): string[] {
+  const out: string[] = [];
+  const seen = new Set<number>();
+  set.scenes.forEach((s, i) => {
+    const where = t("Scene {n}", { n: i + 1 });
+    if (!Number.isInteger(s.id) || s.id < 1) out.push(t("{where}: the id must be a whole number >= 1", { where }));
+    else if (seen.has(s.id)) out.push(t("{where}: id {id} is used twice", { where, id: s.id }));
+    else seen.add(s.id);
+    if (!(KINDS as readonly string[]).includes(s.kind)) out.push(t("{where}: unknown kind", { where }));
+    if (s.prio !== undefined && !fin(s.prio)) out.push(t("{where}: the priority must be a number", { where }));
+    if (s.kind === "base") return;
+    for (const [lamp, e] of Object.entries(s.lamps)) {
+      const w = `${where} / ${lamp}`;
+      if (isCurve(e)) out.push(...curveProblems(w, e.curve));
+      else out.push(...levelProblems(w, e));
+    }
+  });
+  for (const [mode, id] of Object.entries(set.auto_scene)) {
+    const sc = set.scenes.find((s) => s.id === id);
+    if (!Number.isInteger(id) || (id !== 0 && (!sc || sc.kind !== "auto"))) out.push(t("House mode {mode}: 0 or an automatic scene", { mode }));
+  }
+  return out;
+}
+
+const briOk = (v: unknown): boolean => fin(v) && v >= 0 && v <= 100;
+
+/** Level checks as the block: brightness 0..100, one colour, valid ranges, fades >= 0. */
+export function levelProblems(where: string, e: Level): string[] {
+  const out: string[] = [];
+  if (!briOk(e.bri)) out.push(t("{where}: brightness must be 0..100", { where }));
+  const cols = (["ct", "hs", "rgb"] as const).filter((k) => e[k] !== undefined);
+  if (cols.length > 1) out.push(t("{where}: one colour only", { where }));
+  if (e.ct !== undefined && !(fin(e.ct) && e.ct >= CT_MIN && e.ct <= CT_MAX)) out.push(t("{where}: colour temperature must be 1000..12000 K", { where }));
+  if (e.hs !== undefined && !(Array.isArray(e.hs) && e.hs.length === 2 && fin(e.hs[0]) && fin(e.hs[1]) && e.hs[0] >= 0 && e.hs[0] <= 360 && e.hs[1] >= 0 && e.hs[1] <= 100))
+    out.push(t("{where}: hue 0..360 and saturation 0..100 expected", { where }));
+  if (e.rgb !== undefined && !(Array.isArray(e.rgb) && e.rgb.length === 3 && e.rgb.every((c) => fin(c) && c >= 0 && c <= 255))) out.push(t("{where}: red, green, blue 0..255 expected", { where }));
+  for (const k of ["up_s", "down_s"] as const) if (e[k] !== undefined && !(fin(e[k]) && (e[k] as number) >= 0)) out.push(t("{where}: fade times must be >= 0", { where }));
+  return out;
+}
+
+/** Curve checks: 2..20 points, minutes >= 0 and strictly rising, brightness 0..100, colour as a level. */
+export function curveProblems(where: string, pts: CurvePoint[]): string[] {
+  const out: string[] = [];
+  if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) out.push(t("{where}: a curve needs 2..20 points", { where }));
+  pts.forEach((p, i) => {
+    if (!fin(p.t) || p.t < 0 || (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t)) out.push(t("{where}: curve minutes must rise from 0", { where }));
+    if (!briOk(p.bri)) out.push(t("{where}: brightness must be 0..100", { where }));
+    if (p.ct !== undefined && p.hs !== undefined) out.push(t("{where}: one colour only", { where }));
+  });
+  return [...new Set(out)];
+}
+
+// -- lamps ---------------------------------------------------------------------------------------------------
+
+/** A LAMP block as a column of the matrix. */
+export interface LampInfo {
+  plan: string;
+  block: string;
+  /** The lamp id the scenes address (param `lamp`). */
+  lamp: string;
+  entity: string;
+  name: string;
+  /** False for a column that only exists in the scenes (no LAMP block among the targets). */
+  known: boolean;
+}
+
+interface PlanLike {
+  id: string;
+  blocks: { id: string; type: string; params: Record<string, Value>; comment?: string }[];
+}
+
+/** The LAMP blocks of the target list, in target order (a target that is no LAMP or has no id is skipped). */
+export function lampsOf(plans: Record<string, PlanLike | undefined>, targets: { plan: string; block: string }[]): LampInfo[] {
+  const out: LampInfo[] = [];
+  for (const tg of targets) {
+    const b = plans[tg.plan]?.blocks.find((x) => x.id === tg.block);
+    if (!b || b.type !== "LAMP") continue;
+    const lamp = String(b.params.lamp ?? "").trim();
+    if (!lamp || out.some((l) => l.lamp === lamp)) continue;
+    out.push({ plan: tg.plan, block: tg.block, lamp, entity: String(b.params.entity ?? ""), name: b.comment || lamp, known: true });
+  }
+  return out;
+}
+
+/** Columns: the target lamps plus lamp ids the scenes use that are not among them (marked unknown). */
+export function columns(lamps: LampInfo[], set: SceneSet): LampInfo[] {
+  const out = [...lamps];
+  for (const s of set.scenes)
+    for (const lamp of Object.keys(s.lamps))
+      if (!out.some((l) => l.lamp === lamp)) out.push({ plan: "", block: "", lamp, entity: "", name: lamp, known: false });
+  return out;
+}
+
+/** The targets param as a list; null when it is no list of {plan, block}. */
+export function parseTargetList(raw: unknown): { plan: string; block: string }[] | null {
+  const v = typeof raw === "string" ? safeJson(raw) : raw;
+  if (v === undefined || v === "") return [];
+  if (!Array.isArray(v)) return null;
+  const out: { plan: string; block: string }[] = [];
+  for (const x of v) {
+    if (!obj(x) || typeof x.plan !== "string" || typeof x.block !== "string") return null;
+    out.push({ plan: x.plan, block: x.block });
+  }
+  return out;
+}
+
+// -- live: learned levels and the lamp's current state --------------------------------------------------------
+
+/** Learned levels of the block's STATUS (JSON text or object): scene id -> lamp -> level. */
+export function learnedOf(status: unknown): Record<string, Record<string, Level>> {
+  const st = typeof status === "string" ? safeJson(status) : status;
+  const raw = obj(st) && obj(st.learned) ? st.learned : {};
+  const out: Record<string, Record<string, Level>> = {};
+  for (const [sid, lamps] of Object.entries(raw)) {
+    if (!obj(lamps)) continue;
+    for (const [lamp, lev] of Object.entries(lamps)) if (obj(lev) && fin(lev.bri)) (out[sid] ??= {})[lamp] = lev as Level;
+  }
+  return out;
+}
+
+export function isLearned(learned: Record<string, Record<string, Level>>, id: number, lamp: string): boolean {
+  return learned[String(id)]?.[lamp] !== undefined;
+}
+
+/** A short text of a level (``60 % · 2700 K``). */
+export function levelText(e: Entry | undefined): string {
+  if (!e) return "";
+  if (isCurve(e)) return t("Curve, {n} points", { n: e.curve.length });
+  const base = `${Math.round(e.bri)} %`;
+  if (e.ct !== undefined) return `${base} · ${Math.round(e.ct)} K`;
+  if (e.hs !== undefined) return `${base} · ${Math.round(e.hs[0])}°/${Math.round(e.hs[1])} %`;
+  if (e.rgb !== undefined) return `${base} · ${rgbHex(e.rgb)}`;
+  return base;
+}
+
+export function rgbHex(rgb: readonly number[]): string {
+  return "#" + rgb.map((c) => Math.round(clamp(c, 0, 255)).toString(16).padStart(2, "0")).join("");
+}
+
+/** Colour of the swatch of a level (CSS colour; ct as a warm to cold white, hs by hue), null without colour. */
+export function swatch(e: Entry | undefined): string | null {
+  if (!e) return null;
+  const l = isCurve(e) ? ({ ...(e.curve[0] ?? { bri: 0 }) } as Level) : e;
+  if (l.rgb) return rgbHex(l.rgb);
+  if (l.hs) return `hsl(${Math.round(l.hs[0])} ${Math.round(l.hs[1])}% 50%)`;
+  if (l.ct !== undefined) return ctColor(l.ct);
+  return null;
+}
+
+/** Approximate sRGB of a colour temperature in K (Tanner Helland). */
+export function ctColor(k: number): string {
+  const x = clamp(k, 1000, 12000) / 100;
+  const r = x <= 66 ? 255 : 329.7 * Math.pow(x - 60, -0.1332);
+  const g = x <= 66 ? 99.47 * Math.log(x) - 161.12 : 288.12 * Math.pow(x - 60, -0.0755);
+  const b = x >= 66 ? 255 : x <= 19 ? 0 : 138.52 * Math.log(x - 10) - 305.04;
+  return rgbHex([r, g, b]);
+}
+
+/** The level a HA light entity shows now (``null`` when it is unavailable or the state is not usable), as a scene level. */
+export function levelFromState(st: { state: string; attributes?: Record<string, unknown> } | undefined): Level | null {
+  if (!st || st.state === "unavailable" || st.state === "unknown") return null;
+  if (st.state === "off") return { bri: 0 };
+  const a = st.attributes ?? {};
+  const b = a.brightness;
+  const lev: Level = { bri: fin(b) ? Math.max(1, Math.round((b / 255) * 100)) : 100 };
+  const mode = a.color_mode;
+  const ct = a.color_temp_kelvin;
+  const hs = a.hs_color;
+  const rgb = a.rgb_color;
+  if (mode === "color_temp" && fin(ct)) lev.ct = Math.round(ct);
+  else if ((mode === "hs" || mode === "xy") && Array.isArray(hs) && hs.length === 2 && hs.every(fin)) lev.hs = [Math.round(hs[0] * 10) / 10, Math.round(hs[1] * 10) / 10];
+  else if (Array.isArray(rgb) && rgb.length === 3 && rgb.every(fin)) lev.rgb = [Math.round(rgb[0]), Math.round(rgb[1]), Math.round(rgb[2])];
+  else if (fin(ct)) lev.ct = Math.round(ct);
+  return lev;
+}
+
+/** Put the state of a lamp into a cell (keeps the fade times of the cell). Time scenes take it as a flat curve. */
+export function applyState(set: SceneSet, id: number, lamp: string, lev: Level): SceneSet {
+  return update(set, id, (s) => {
+    const cur = s.lamps[lamp];
+    const fades: Partial<Level> = {};
+    if (cur && !isCurve(cur)) {
+      if (cur.up_s !== undefined) fades.up_s = cur.up_s;
+      if (cur.down_s !== undefined) fades.down_s = cur.down_s;
+    }
+    if (s.kind === "time") {
+      const p: CurvePoint = { t: 0, bri: lev.bri };
+      if (lev.ct !== undefined) p.ct = lev.ct;
+      else if (lev.hs !== undefined) p.hs = lev.hs;
+      s.lamps[lamp] = { curve: [p, { ...p, t: 60 }] };
+    } else {
+      const n: Level = { bri: lev.bri };
+      if (lev.ct !== undefined) n.ct = lev.ct;
+      if (lev.hs !== undefined) n.hs = lev.hs;
+      if (lev.rgb !== undefined) n.rgb = lev.rgb;
+      s.lamps[lamp] = { ...n, ...fades };
+    }
+  });
+}

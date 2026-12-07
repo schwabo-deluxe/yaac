@@ -11,7 +11,7 @@ import { portLabel } from "../model/geometry";
 import { dataText, loadYaml, parseData } from "../model/data-text";
 import { isInstance } from "../model/block-types";
 import { docUrl, hasDoc, openDoc } from "../model/block-doc";
-import { N_INPUTS, type BlockData, type CatalogEntry, type CfgSchema, type ExposeMeta, type HandEntry, type Value } from "../model/types";
+import { N_INPUTS, type BlockData, type CatalogEntry, type CfgSchema, type ExposeMeta, type HandEntry, type PlanData, type Value } from "../model/types";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
 import "./yaac-entity-picker";
@@ -23,6 +23,8 @@ import "../widgets/yaac-curve-editor";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
+import "../widgets/yaac-scene-editor";
+import { LIGHT_SCENE_MGR } from "../model/scenes";
 import { centralDomain, type CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
@@ -162,6 +164,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) centralLoad?: (domain: string, planId: string, blockId: string) => Promise<CentralCandidate[]>;
 
   /** CALENDAR: the websocket calls of the event editor and the quick-pick titles (house modes). */
+  /** Loads a plan (the scene editor reads the LAMP blocks of its targets). */
+  @property({ attribute: false }) planLoad?: (id: string) => Promise<PlanData>;
   @property({ attribute: false }) calendarApi?: CalendarApi;
   @property({ attribute: false }) quickTitles: string[] = [];
 
@@ -623,6 +627,19 @@ export class YaacBlockDialog extends YaacDialogBase {
         <span class="help">${t("Runs this block on a simulated day (the plan as saved in the editor; apply changes first).")}</span></div>`;
   }
 
+  /** LIGHT_SCENE_MGR: scene matrix (scenes x lamps), synced with the `scenes` and `auto_scene` fields below. */
+  private renderScenes() {
+    return html`<h3>${t("Scenes")}</h3>
+      <yaac-scene-editor .scenes=${String(this.raw.scenes ?? "")} .auto=${String(this.raw.auto_scene ?? "")} .targets=${String(this.raw.targets ?? "")}
+        .loadPlan=${this.planLoad} .states=${this.states} .status=${this.liveOutputs.STATUS}
+        @change=${(ev: CustomEvent<{ key: string; value: string }>) => {
+          const { key, value } = ev.detail;
+          const v = parseData(value);
+          this.set(key, v.ok ? dataText(v.value) : value);
+        }}></yaac-scene-editor>
+      <div class="help">${t("A lamp that is not in a scene is left as it is; Off switches it off. A change at a lamp is learned into the active scene (badge “learned”).")}</div>`;
+  }
+
   /** CALENDAR: the events of the chosen calendar (list, add, edit, delete). */
   private renderCalendar() {
     const entity = String(this.raw.entity_id ?? "");
@@ -1028,6 +1045,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
           ${e.type === "CALENDAR" ? this.renderCalendar() : nothing}
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
+          ${e.type === LIGHT_SCENE_MGR ? this.renderScenes() : nothing}
           ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
           ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
           ${params.length && e.type !== FACADE && e.type !== CFG ? this.renderParams(params, err) : nothing}
