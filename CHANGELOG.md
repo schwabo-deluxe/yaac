@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Arrange: backward wires also land at least 40 px before the target input (before 20 px); where the room is missing, Arrange widens the column by one raster step.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
