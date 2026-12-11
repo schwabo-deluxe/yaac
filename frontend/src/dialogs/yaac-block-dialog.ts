@@ -679,6 +679,8 @@ export class YaacBlockDialog extends YaacDialogBase {
     const at = learnAtPort(this.entry);
     const live = at ? this.liveInputs[at] : undefined;
     const slots = learnSlots(this.entry);
+    const unitKey = slots[0]?.ofs.replace(/ofs_heat$/, "unit") ?? "unit";
+    const kelvin = ["K", "°C", "°K", ""].includes(String(this.raw[unitKey] ?? this.entry.params[unitKey] ?? "K").trim());
     const online = slots.some((c) => c.output !== undefined && typeof this.liveOutputs[c.output] === "string");
     return html`${slots.map((c) => {
         const value = shownCurve({
@@ -689,6 +691,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         });
         return html`<h3>${c.key.endsWith("curve_cool") ? t("Cooling offset curve") : t("Heating offset curve")}</h3>
           <yaac-curve-editor .value=${value} .outside=${"hold"} .live=${typeof live === "number" ? live : undefined}
+            .yRange=${[-3, 3]} .ySnap=${kelvin ? 0.1 : undefined} .follow=${c.key.endsWith("curve_cool") ? "right" : "left"}
             @change=${(ev: CustomEvent<{ value: string }>) => this.set(c.key, ev.detail.value)}></yaac-curve-editor>`;
       })}
       <div class="help">${online

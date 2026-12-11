@@ -45,10 +45,10 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
+const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: ke } = Object, b = globalThis, J = b.trustedTypes, we = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
   switch (e) {
     case Boolean:
-      i = i ? ke : null;
+      i = i ? we : null;
       break;
     case Object:
     case Array:
@@ -104,7 +104,7 @@ let A = class extends HTMLElement {
   }
   static _$Ei() {
     if (this.hasOwnProperty($("elementProperties"))) return;
-    const e = we(this);
+    const e = ke(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
@@ -285,7 +285,7 @@ A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProper
  * SPDX-License-Identifier: BSD-3-Clause
  */
 const _ = globalThis, q = (i) => i, L = _.trustedTypes, Q = L ? L.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, D = () => y.createComment(""), N = (i) => i === null || typeof i != "object" && typeof i != "function", I = Array.isArray, Se = (i) => I(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", F = `[ 	
-\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${F}(?:([^\\s"'>=/]+)(${F}*=${F}*(?:[^ 	
+\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, w = RegExp(`>|${F}(?:([^\\s"'>=/]+)(${F}*=${F}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Oe = he(1), Fe = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
 function de(i, e) {
   if (!I(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
@@ -297,8 +297,8 @@ const ye = (i, e) => {
   for (let h = 0; h < n; h++) {
     const o = i[h];
     let l, c, u = -1, p = 0;
-    for (; p < o.length && (r.lastIndex = p, c = r.exec(o), c !== null); ) p = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, l = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
-    const g = r === k && i[h + 1].startsWith("/>") ? " " : "";
+    for (; p < o.length && (r.lastIndex = p, c = r.exec(o), c !== null); ) p = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = w) : c[3] !== void 0 && (r = w) : r === w ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, l = c[1], r = c[3] === void 0 ? w : c[3] === '"' ? te : ne) : r === te || r === ne ? r = w : r === X || r === ee ? r = P : (r = w, s = void 0);
+    const g = r === w && i[h + 1].startsWith("/>") ? " " : "";
     a += r === P ? o + ve : u >= 0 ? (t.push(l), o.slice(0, u) + re + o.slice(u) + f + g) : o + f + (u === -2 ? h : g);
   }
   return [de(i, a + (i[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), t];
@@ -1588,6 +1588,9 @@ const Te = {
   "Not linked yet": "Noch nicht verknüpft",
   "Running plans only": "Nur laufende Pläne",
   "Jump to block": "Zum Baustein springen",
+  "Pull neighbours along": "Nachbarpunkte mitziehen",
+  "Raising a point lifts the points left of it, lowering drops the points right of it": "Anheben zieht die Punkte links mit hoch, Absenken die Punkte rechts mit runter",
+  "Raising a point lifts the points right of it, lowering drops the points left of it": "Anheben zieht die Punkte rechts mit hoch, Absenken die Punkte links mit runter",
   "The target changes are not saved and will be lost. Jump anyway?": "Die Änderungen an den Zielen sind nicht gespeichert und gehen verloren. Trotzdem springen?",
   All: "Alle",
   None: "Keine",
@@ -1716,20 +1719,20 @@ const Te = {
   "Points: minutes, brightness and colour of each curve point": "Punkte: Minuten, Helligkeit und Farbe jedes Kurvenpunkts",
   Minutes: "Minuten"
 };
-let w = "en";
+let k = "en";
 function We(i) {
-  const e = i != null && i.toLowerCase().startsWith("de") ? "de" : "en", n = e !== w;
-  return w = e, n;
+  const e = i != null && i.toLowerCase().startsWith("de") ? "de" : "en", n = e !== k;
+  return k = e, n;
 }
 function Ve() {
-  return w;
+  return k;
 }
 function d(i, e) {
-  const n = w === "de" ? Te[i] ?? i : i;
+  const n = k === "de" ? Te[i] ?? i : i;
   return e ? n.replace(/\{(\w+)\}/g, (t, s) => s in e ? String(e[s]) : t) : n;
 }
 function Ie() {
-  return w === "de" ? "de-DE" : "en-US";
+  return k === "de" ? "de-DE" : "en-US";
 }
 function Ce(i) {
   const e = {};
@@ -1741,7 +1744,7 @@ function Ce(i) {
     }
   return e;
 }
-function je(i, e = w) {
+function je(i, e = k) {
   return i.map((n) => {
     if (!n.i18n) return n;
     const t = n.i18n.en ?? {
@@ -1770,7 +1773,7 @@ function je(i, e = w) {
     };
   });
 }
-function Ge(i, e = w) {
+function Ge(i, e = k) {
   return i.map((n) => {
     var a, r;
     const t = ((a = n.i18n) == null ? void 0 : a.en) ?? { title: n.title, desc: n.desc, port_desc: n.port_desc }, s = e === "en" || (r = n.i18n) == null ? void 0 : r[e];
@@ -1865,7 +1868,7 @@ const He = [
   ]
 ];
 function Je(i) {
-  if (w === "en") return i;
+  if (k === "en") return i;
   for (const [e, n] of He) {
     const t = e.exec(i);
     if (t) return n(t.groups ?? {});

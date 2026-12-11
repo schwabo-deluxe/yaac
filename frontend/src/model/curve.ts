@@ -115,8 +115,11 @@ export function evaluate(pts: Pt[], x: number, extrapolate = false): number {
   return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
 }
 
-/** Visible range: the points (and ``extra`` x, e.g. the live value) plus a margin. */
-export function curveView(pts: Pt[], extrapolate = false, extra?: number): View {
+/**
+ * Visible range: the points (and ``extra`` x, e.g. the live value) plus a margin; ``yRange`` is
+ * always shown (points beyond it widen the view).
+ */
+export function curveView(pts: Pt[], extrapolate = false, extra?: number, yRange?: [number, number]): View {
   let lo = Math.min(...pts.map((p) => p.x));
   let hi = Math.max(...pts.map((p) => p.x));
   if (extra !== undefined && Number.isFinite(extra)) {
@@ -132,6 +135,10 @@ export function curveView(pts: Pt[], extrapolate = false, extra?: number): View 
   const yspan = ymax - ymin || Math.abs(ymin) || 1;
   ymin -= yspan * 0.1;
   ymax += yspan * 0.1;
+  if (yRange) {
+    if (ys.every((y) => y >= yRange[0] && y <= yRange[1])) [ymin, ymax] = yRange;
+    else [ymin, ymax] = [Math.min(ymin, yRange[0]), Math.max(ymax, yRange[1])];
+  }
   return { xmin, xmax, ymin, ymax };
 }
 
@@ -166,9 +173,27 @@ export function fromPx(v: View, f: Frame, sx: number, sy: number): Pt {
   };
 }
 
-/** Snap steps of a view: a fifth of the tick step. */
-export function snapSteps(v: View): { x: number; y: number } {
-  return { x: tickStep(v.xmin, v.xmax, 6) / 5, y: tickStep(v.ymin, v.ymax, 5) / 5 };
+/** Snap steps of a view: a fifth of the tick step (``ySnap``: fixed y step). */
+export function snapSteps(v: View, ySnap?: number): { x: number; y: number } {
+  return { x: tickStep(v.xmin, v.xmax, 6) / 5, y: ySnap && ySnap > 0 ? ySnap : tickStep(v.ymin, v.ymax, 5) / 5 };
+}
+
+/**
+ * Point ``i`` of ``start`` moved to ``p``, the neighbours pulled along so the curve stays monotonic
+ * towards ``side``: with ``left`` (heating offset: colder = more) raising lifts the points on the
+ * left to at least the new y and lowering drops the points on the right to at most it; ``right``
+ * mirrored (cooling). Returns all points.
+ */
+export function pullAlong(start: Pt[], i: number, p: Pt, side: "left" | "right"): Pt[] {
+  const up = p.y > start[i].y;
+  const down = p.y < start[i].y;
+  return start.map((q, j) => {
+    if (j === i) return p;
+    const before = side === "left" ? j < i : j > i;
+    if (up && before && q.y < p.y) return { ...q, y: p.y };
+    if (down && !before && q.y > p.y) return { ...q, y: p.y };
+    return q;
+  });
 }
 
 /** Round ``value`` to ``step`` without float noise (0.1 + 0.2). */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   liveSegment,
+  pullAlong,
   addRow,
   checkRows,
   curveGlyph,
@@ -147,4 +148,20 @@ describe("liveSegment", () => {
     expect(liveSegment(pts, NaN)).toEqual([]);
     expect(liveSegment([], 1)).toEqual([]);
   });
+});
+
+describe("learn curve editing", () => {
+  const pts = [{ x: -10, y: 0 }, { x: 0, y: 0.5 }, { x: 10, y: 0 }, { x: 20, y: 0 }];
+  it("raising pulls the left points up, lowering the right points down", () => {
+    expect(pullAlong(pts, 2, { x: 10, y: 1 }, "left").map((p) => p.y)).toEqual([1, 1, 1, 0]);
+    expect(pullAlong(pts, 1, { x: 0, y: -0.2 }, "left").map((p) => p.y)).toEqual([0, -0.2, -0.2, -0.2]);
+    expect(pullAlong(pts, 2, { x: 10, y: 1 }, "right").map((p) => p.y)).toEqual([0, 0.5, 1, 1]);
+  });
+  it("shows the y range and widens it for points beyond", () => {
+    expect(curveView(pts, false, undefined, [-3, 3])).toMatchObject({ ymin: -3, ymax: 3 });
+    const v = curveView([{ x: 0, y: 4 }, { x: 1, y: 0 }], false, undefined, [-3, 3]);
+    expect(v.ymin).toBe(-3);
+    expect(v.ymax).toBeGreaterThan(4);
+  });
+  it("uses a fixed y snap step", () => expect(snapSteps({ xmin: 0, xmax: 10, ymin: -3, ymax: 3 }, 0.1).y).toBe(0.1));
 });

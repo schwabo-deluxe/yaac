@@ -30,6 +30,7 @@ import {
   roundTo,
   rowsToText,
   setRow,
+  pullAlong,
   snapSteps,
   sortRows,
   toPx,
@@ -47,9 +48,16 @@ export class YaacCurveEditor extends LitElement {
   @property() outside = "hold";
   /** Current IN value (online mode). */
   @property({ attribute: false }) live?: number;
+  /** Y range always shown (points beyond it widen the view). */
+  @property({ attribute: false }) yRange?: [number, number];
+  /** Fixed y snap step (else a fifth of the y tick step). */
+  @property({ attribute: false }) ySnap?: number;
+  /** Pull the neighbours along when a point moves (``pullAlong``): offered as a checkbox, on by default. */
+  @property() follow?: "left" | "right";
+  @state() private pull = true;
   @state() private snap = true;
   /** Point being dragged (index in the sorted rows) and the view frozen at its start. */
-  @state() private drag: { i: number; view: View } | null = null;
+  @state() private drag: { i: number; view: View; start: Pt[] } | null = null;
   /** Point picked by the user or the parent (index in the sorted rows). */
   @property({ attribute: false }) picked: number | null = null;
   /** Active row shown last (scrolled into view only when it changes). */
@@ -122,7 +130,7 @@ export class YaacCurveEditor extends LitElement {
   }
 
   private view(pts: Pt[]): View {
-    return this.drag?.view ?? curveView(pts, this.outside === "extrapolate", this.live);
+    return this.drag?.view ?? curveView(pts, this.outside === "extrapolate", this.live, this.yRange);
   }
 
   private onDown(e: PointerEvent, i: number, view: View): void {
@@ -132,7 +140,7 @@ export class YaacCurveEditor extends LitElement {
     const rows = this.rows();
     if (checkRows(rows).unsorted) this.emit(sortRows(rows));
     (e.currentTarget as Element).closest("svg")?.setPointerCapture(e.pointerId);
-    this.drag = { i, view };
+    this.drag = { i, view, start: checkRows(rows).points ?? [] };
     this.picked = i;
   }
 
@@ -143,8 +151,8 @@ export class YaacCurveEditor extends LitElement {
     if (!pts) return;
     const { sx, sy } = this.local(e);
     const v = this.drag.view;
-    const p = dragPoint(pts, this.drag.i, fromPx(v, F, sx, sy), snapSteps(v), this.snap);
-    this.emit(setRow(rows, this.drag.i, p));
+    const p = dragPoint(pts, this.drag.i, fromPx(v, F, sx, sy), snapSteps(v, this.ySnap), this.snap);
+    this.emit(this.moved(rows, this.drag.i, p, this.drag.start.length === pts.length ? this.drag.start : pts));
   }
 
   private onUp(): void {
@@ -157,7 +165,7 @@ export class YaacCurveEditor extends LitElement {
     const { sx, sy } = this.local(e);
     if (sx < F.left || sx > F.w - F.right || sy < F.top || sy > F.h - F.bottom) return;
     const raw = fromPx(v, F, sx, sy);
-    const s = snapSteps(v);
+    const s = snapSteps(v, this.ySnap);
     const k = this.snap ? 1 : 0.01;
     const next = insertAt(this.rows(), { x: roundTo(raw.x, s.x * k), y: roundTo(raw.y, s.y * k) });
     if (next) this.emit(next);
@@ -175,10 +183,16 @@ export class YaacCurveEditor extends LitElement {
     }
     if (!dir) return;
     e.preventDefault();
-    const s = snapSteps(v);
+    const s = snapSteps(v, this.ySnap);
     const k = e.shiftKey ? 5 : 1;
     const to = { x: pts[i].x + dir[0] * s.x * k, y: pts[i].y + dir[1] * s.y * k };
-    this.emit(setRow(sortRows(this.rows()), i, dragPoint(pts, i, to, s, true)));
+    this.emit(this.moved(sortRows(this.rows()), i, dragPoint(pts, i, to, s, true), pts));
+  }
+
+  /** Rows with point ``i`` moved to ``p``; with ``follow`` on, the neighbours of ``start`` pulled along. */
+  private moved(rows: Row[], i: number, p: Pt, start: Pt[]): Row[] {
+    if (!this.follow || !this.pull || start.length !== rows.length) return setRow(rows, i, p);
+    return pullAlong(start, i, p, this.follow).reduce((acc, q, j) => (j === i || q.y !== start[j].y ? setRow(acc, j, q) : acc), rows);
   }
 
   private renderPlot(pts: Pt[]) {
@@ -307,13 +321,16 @@ export class YaacCurveEditor extends LitElement {
         <button type="button" ?disabled=${!add} @click=${() => add && this.emit(add)}>+ ${t("Point")}</button>
         <span class="n">${rows.length}/${MAX_POINTS}</span>
         <label><input type="checkbox" .checked=${this.snap} @change=${(e: Event) => (this.snap = (e.target as HTMLInputElement).checked)} />${t("Snap")}</label>
+        ${this.follow
+          ? html`<label title=${this.follow === "left" ? t("Raising a point lifts the points left of it, lowering drops the points right of it") : t("Raising a point lifts the points right of it, lowering drops the points left of it")}><input type="checkbox" .checked=${this.pull} @change=${(e: Event) => (this.pull = (e.target as HTMLInputElement).checked)} />${t("Pull neighbours along")}</label>`
+          : ""}
       </div>
     </div>`;
   }
 
   private stepsFor(rows: Row[]): { x: number; y: number } {
     const pts = checkRows(rows).points;
-    return pts ? snapSteps(curveView(pts, this.outside === "extrapolate")) : { x: 1, y: 1 };
+    return pts ? snapSteps(curveView(pts, this.outside === "extrapolate", undefined, this.yRange), this.ySnap) : { x: 1, y: 1 };
   }
 
   render() {
