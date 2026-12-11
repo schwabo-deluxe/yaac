@@ -59,6 +59,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_heating_min": "Winter mode: heating counts as active this long after it was last on (min)",
             "wind_max_present": "Wind guard from gusts of (km/h) while somebody is in the room",
             "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
+            "wind_present_by": "Higher wind limit while: room = somebody is in the room (presence), home = somebody is home",
             "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
             "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
             "t_wind_on_min": "Gusts at or above the limit this long → wind guard on (min, 0 = at once)",

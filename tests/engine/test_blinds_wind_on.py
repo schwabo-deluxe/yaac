@@ -59,3 +59,35 @@ def test_no_data_path_ignores_the_on_delay(berlin: None) -> None:  # noqa: F811
     assert st["wind"] is False
     st = go(r, 90, None)
     assert st["wind"] is True
+
+
+# --- wind_present_by -----------------------------------------------------------------------
+
+
+def by(mode: str) -> dict[str, Any]:
+    return {**CFG, "wind_present_by": mode, "t_away_min": 5.0}
+
+
+def test_by_home_nobody_in_the_room_but_home_uses_the_present_limit(berlin: None) -> None:  # noqa: F811
+    r = room(berlin, by("home"))
+    st = go(r, 60, 50.0, home=1.0, presence=False)  # 40 < 50 < 55
+    assert st["wind"] is False
+    st = go(r, 10, 60.0, home=1.0, presence=False)
+    assert st["wind"] is True
+
+
+def test_by_home_away_longer_than_t_away_min_uses_the_absent_limit(berlin: None) -> None:  # noqa: F811
+    r = room(berlin, by("home"))
+    st = go(r, 120, 45.0, home=0.0, presence=False)  # away for 2 min only: still home
+    assert st["wind"] is False
+    st = go(r, 240, 45.0, home=0.0, presence=False)  # > 5 min: absent limit 40
+    assert st["wind"] is True
+
+
+def test_by_room_is_unchanged(berlin: None) -> None:  # noqa: F811
+    r = room(berlin, by("room"))
+    st = go(r, 60, 50.0, home=1.0, presence=False)  # nobody in the room: absent limit 40
+    assert st["wind"] is True
+    r2 = room(berlin, by("room"))
+    st = go(r2, 60, 50.0, home=1.0, presence=True)  # presence: limit 55
+    assert st["wind"] is False

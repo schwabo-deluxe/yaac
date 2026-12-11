@@ -59,6 +59,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "t_heating_min": "Wintermodus: Heizung gilt so lange nach dem letzten Heizen als aktiv (min)",
             "wind_max_present": "Windwächter ab Böen von (km/h), wenn jemand im Raum ist",
             "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
+            "wind_present_by": "Höhere Windgrenze, solange: room = jemand im Raum ist (Anwesenheit), home = jemand zu Hause ist",
             "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
             "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
             "t_wind_on_min": "Böen so lange auf oder über der Grenze → Windwächter an (min, 0 = sofort)",

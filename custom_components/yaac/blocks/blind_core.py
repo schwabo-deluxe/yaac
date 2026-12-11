@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "slat_deg_open": -80.0, "tilt_margin": 5.0, "tilt_min": 0.0, "tilt_max": 50.0,
     "tilt_step": 10.0, "t_tilt_min": 10.0, "t_heat_min": 0.0, "tilt_heat": 30.0,
     "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
+    "wind_present_by": "room",
     "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_on_min": 0.0, "t_wind_fail_min": 30.0,
     "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
     "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "hand_end_on_leave": True,
@@ -73,13 +74,15 @@ def num(v: Any) -> TypeGuard[float]:
 
 def resolve_settings(*layers: Any) -> dict[str, Any]:
     """``DEFAULTS`` with the numbers and flags of each layer (a dict, others are ignored) laid
-    over it in order; keys that are not settings are ignored."""
+    over it in order (text only for settings whose default is text); keys that are not settings are ignored."""
     c = dict(DEFAULTS)
     for src in layers:
         if isinstance(src, dict):
             for k, v in src.items():
-                if k in c and (num(v) or isinstance(v, bool)):
-                    c[k] = v
+                if k in c and (
+                    num(v) or isinstance(v, bool) or isinstance(v, str) and isinstance(c[k], str)
+                ):
+                    c[k] = v  # numbers, flags, and text for the choice settings (wind_present_by)
     return c
 
 
@@ -511,7 +514,13 @@ def blind_step(
     # Wind guard: gusts >= limit -> up, ends when they stay below limit - 10 for t_wind_min;
     # the limit is higher while somebody is in the room (presence, held t_wind_presence_min) than
     # when nobody is there to react (away, or asleep in another room)
-    wind_max = c["wind_max_present"] if now < s["active_until"] else c["wind_max_absent"]
+    # wind_present_by "home": the higher limit applies while somebody is home (env home >= 1 or
+    # not wired, and not away for t_away_min) instead of while somebody is in the room
+    if c.get("wind_present_by") == "home":
+        somebody = not away
+    else:
+        somebody = now < s["active_until"]
+    wind_max = c["wind_max_present"] if somebody else c["wind_max_absent"]
     # No wind data: gust wired (its key is in env) but invalid (e.g. the weather station is
     # unavailable) or wind_ok 0 (e.g. the gust forecast could not be fetched) for
     # t_wind_fail_min (0 = off) -> up like a wind guard; ends t_wind_min after valid data
@@ -531,9 +540,7 @@ def blind_step(
     elif s["gust_over"] is None:
         s["gust_over"] = now
     gust_on = (
-        gust is not None
-        and gust >= wind_max
-        and now - s["gust_over"] >= c["t_wind_on_min"] * 60
+        gust is not None and gust >= wind_max and now - s["gust_over"] >= c["t_wind_on_min"] * 60
     )
     if nodata and not s["wind"]:
         fail_min = (now - s["fail_since"]) / 60

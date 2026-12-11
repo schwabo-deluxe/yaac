@@ -62,7 +62,7 @@ OLD_DEFAULTS: dict[str, Any] = {
 NEW_DEFAULTS: dict[str, Any] = {
     "tilt_deg": 90.0, "wind_pos": 100.0, "t_frost": None, "pos_frost": 100.0, "ice_hold": False,
     "t_ice_min": 120.0, "rain_retract": False, "pos_rain": 100.0, "t_rain_min": 10.0,
-    "hand_day_end": False, "t_wind_on_min": 0.0,
+    "hand_day_end": False, "t_wind_on_min": 0.0, "wind_present_by": "room",
 }  # fmt: skip
 
 #: old BLIND_CFG params -> the old block's output (deviations from OLD_DEFAULTS)

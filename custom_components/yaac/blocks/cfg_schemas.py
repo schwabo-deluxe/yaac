@@ -228,6 +228,7 @@ BLIND = register_schema(
             # Wind
             "wind_max_present": Field("wind", 55.0, "km/h", 0, 300),
             "wind_max_absent": Field("wind", 40.0, "km/h", 0, 300),
+            "wind_present_by": Field("wind", "room", options=("room", "home")),
             "t_wind_presence_min": Field("wind", 30.0, "min", 0, 1440, advanced=True),
             "t_wind_min": Field("wind", 20.0, "min", 0, 1440, advanced=True),
             "t_wind_on_min": Field("wind", 0.0, "min", 0, 60, advanced=True),

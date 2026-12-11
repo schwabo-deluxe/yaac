@@ -208,7 +208,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Wind guard",
-                "text": "Gusts of at least `wind_max_present` (default 55 km/h, while somebody is in the room: presence held for `t_wind_presence_min`) or `wind_max_absent` (default 40) drive the blinds up and `push` carries the text `wind`. With `t_wind_on_min` (default 0 = at once, 0-60 min) the gusts must stay at or above the limit that long first; the timer starts at the first gust at or above the limit and restarts when they drop below it. The wind guard ends when the gusts have stayed below the limit - 10 for `t_wind_min` (default 20 min). Afterwards privacy, close and the night hold come back.",
+                "text": "Gusts of at least `wind_max_present` (default 55 km/h, while somebody is in the room: presence held for `t_wind_presence_min`) or `wind_max_absent` (default 40) drive the blinds up and `push` carries the text `wind`. With `t_wind_on_min` (default 0 = at once, 0-60 min) the gusts must stay at or above the limit that long first; the timer starts at the first gust at or above the limit and restarts when they drop below it. With `wind_present_by` = `home` (default `room`) the higher limit applies while somebody is home (`home` >= 1 or not wired, not away for `t_away_min`) instead of while somebody is in the room. The wind guard ends when the gusts have stayed below the limit - 10 for `t_wind_min` (default 20 min). Afterwards privacy, close and the night hold come back.",
                 "sub": [
                     {
                         "title": "No wind data",
