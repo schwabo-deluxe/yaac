@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Curve editor (`INTERP` and the other curve editors): undo/redo with Ctrl+Z (Cmd+Z), Ctrl+Y / Ctrl+Shift+Z and two small buttons. One drag, adding a point, deleting a point and applying a text field are one step each; up to 100 steps per dialog session. In text fields the browser's own undo stays; the plan undo is never triggered while the dialog is open.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed

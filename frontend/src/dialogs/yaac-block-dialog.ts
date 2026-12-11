@@ -20,6 +20,8 @@ import "../widgets/yaac-scale-chart";
 import type { CalendarApi } from "../model/calendar-events";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
+import type { YaacCurveEditor } from "../widgets/yaac-curve-editor";
+import { historyKey } from "../model/curve-history";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
@@ -263,13 +265,26 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private onKey = (e: KeyboardEvent) => {
-    e.stopPropagation();
+    e.stopPropagation(); // keys in the dialog never reach the canvas (plan undo)
+    const act = historyKey(e);
+    if (act && !this.isTextField(e.composedPath()[0])) {
+      // curve undo/redo with the focus elsewhere in the dialog (the editor handles its own focus)
+      e.preventDefault();
+      const eds = Array.from(this.renderRoot.querySelectorAll<YaacCurveEditor>("yaac-curve-editor"));
+      const ed = act === "undo" ? eds.find((x) => x.canUndo) : eds.find((x) => x.canRedo);
+      if (ed) act === "undo" ? ed.undoStep() : ed.redoStep();
+      return;
+    }
     if (e.key === "Escape") this.close();
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !this.multiline(e.composedPath()[0]))) {
       e.preventDefault();
       this.apply();
     }
   };
+
+  private isTextField(target: EventTarget | undefined): boolean {
+    return target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(target.type)) || (target instanceof HTMLElement && target.isContentEditable);
+  }
 
   /** Enter inserts a line break here instead of applying (text areas, the code editor). */
   private multiline(target: EventTarget | undefined): boolean {
