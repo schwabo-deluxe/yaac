@@ -1346,7 +1346,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       },
     )}
     <g class="bridges" pointer-events="none">
-      <path class="bridge-gap" d=${gap}></path>${bridges.map(({ l, d }) => {
+      <path class="bridge-gap" d=${gap}></path>${repeat(bridges, ({ l }) => l.key, ({ l, d }) => {
       const on = live && l.type === "BOOL" ? boolClass(live.value(l.wire.from[0], l.wire.from[1])) : "";
       const sel = ed.wireSelection.has(l.key);
       return svg`<g class="wire-g ${l.type ?? ""} ${l.bundle ? "bundle" : ""} ${sel ? "selected" : ""} ${flows(l.wire) ? "flow" : ""} ${l.wire.delay ? "delay" : ""} ${on}" data-bridge=${l.key}><path class="wire bridge" d=${d}></path></g>`;

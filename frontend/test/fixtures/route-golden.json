@@ -1,0 +1,167 @@
+{
+ "snippet:builtin_blind_auto_blinds": [
+  "26:a11730ab"
+ ],
+ "snippet:builtin_blind_auto": [
+  "21:52f6f8ef"
+ ],
+ "snippet:builtin_blind_sun": [
+  "11:6ccbbf2b"
+ ],
+ "snippet:builtin_constant_light": [
+  "8:9900d49d"
+ ],
+ "snippet:builtin_distance_shift": [
+  "12:78f88c84"
+ ],
+ "snippet:builtin_energy_surplus": [
+  "18:8b4108b8"
+ ],
+ "snippet:builtin_fbh_setpoint_shift": [
+  "11:d4787457"
+ ],
+ "snippet:builtin_fbh_wall_thermostat": [
+  "43:3ac0f61a"
+ ],
+ "snippet:builtin_house_mode": [
+  "8:16fe28d6"
+ ],
+ "snippet:builtin_light_evening_dim": [
+  "2:ed1442ed"
+ ],
+ "snippet:builtin_light_manual_override": [
+  "24:557912f3"
+ ],
+ "snippet:builtin_light_motion_night": [
+  "8:e144af8b"
+ ],
+ "snippet:builtin_light_sun_dim": [
+  "8:19345173"
+ ],
+ "snippet:builtin_light_wake_up": [
+  "4:f515056c"
+ ],
+ "snippet:builtin_manual_override_general": [
+  "3:568a9241"
+ ],
+ "snippet:builtin_manual_override": [
+  "3:568a9241"
+ ],
+ "snippet:builtin_preheat_trv": [
+  "27:2043aafb"
+ ],
+ "snippet:builtin_presence_sim": [
+  "12:c70cce83"
+ ],
+ "snippet:builtin_presence": [
+  "6:ecfd0c37"
+ ],
+ "snippet:builtin_setpoint_learn": [
+  "11:1ab83195"
+ ],
+ "snippet:builtin_sg_ready_relays": [
+  "11:875cf43a"
+ ],
+ "snippet:builtin_shade_learn": [
+  "11:fbbc20fc"
+ ],
+ "snippet:builtin_shelly_pro3em_modbus": [
+  "0:d08749ad"
+ ],
+ "snippet:builtin_shelly_pro3em_rpc": [
+  "0:d08749ad"
+ ],
+ "snippet:builtin_ventilation": [
+  "8:12ae0b49"
+ ],
+ "snippet:builtin_window_detect_rh": [
+  "16:34df2aae"
+ ],
+ "snippet:builtin_window_detect": [
+  "8:42ec5070"
+ ],
+ "snippet:builtin_window_setback": [
+  "8:cddb4546"
+ ],
+ "fixture:blind_two_blinds": [
+  "29:afcb3a4c"
+ ],
+ "fixture:blinds_hand_routed": [
+  "48:ff624c64"
+ ],
+ "fixture:blinds-real-plan": [
+  "38:c86b1a0b",
+  "0:d08749ad",
+  "24:ac794d4",
+  "21:e561b3ba",
+  "10:6c3d1704",
+  "23:f09ded0a",
+  "31:f0a389ed"
+ ],
+ "fixture:untangle": [
+  "30:9f75fa8f"
+ ],
+ "demo60": [
+  "92:e8bd42e8"
+ ],
+ "random50:1": [
+  "78:c403d78"
+ ],
+ "random50:2": [
+  "79:48243c3e"
+ ],
+ "random50:3": [
+  "79:fe38e59a"
+ ],
+ "random200:1": [
+  "315:6929237d"
+ ],
+ "drag1:demo60": [
+  "drop:92:4a8388f3"
+ ],
+ "drag10:demo60": [
+  "drop:92:1fcde0aa"
+ ],
+ "drag1:random50:1": [
+  "drop:78:7de29df"
+ ],
+ "drag10:random50:1": [
+  "drop:78:105b452f"
+ ],
+ "drag1:random200:1": [
+  "drop:315:540be74f"
+ ],
+ "drag10:random200:1": [
+  "drop:315:fd07ce86"
+ ],
+ "drag1:demo60:frames": [
+  "frame:92:e54fc6ca",
+  "frame:92:78a3406",
+  "frame:92:fc17ecbb"
+ ],
+ "drag10:demo60:frames": [
+  "frame:92:db149ff0",
+  "frame:92:51425890",
+  "frame:92:86d33146"
+ ],
+ "drag1:random50:1:frames": [
+  "frame:78:100d7cdb",
+  "frame:78:e10d985f",
+  "frame:78:51698559"
+ ],
+ "drag10:random50:1:frames": [
+  "frame:78:57388ce4",
+  "frame:78:471100a3",
+  "frame:78:8e29d9a6"
+ ],
+ "drag1:random200:1:frames": [
+  "frame:315:b5c1dee1",
+  "frame:315:8d7fecb9",
+  "frame:315:e0ea22c9"
+ ],
+ "drag10:random200:1:frames": [
+  "frame:315:a09235b8",
+  "frame:315:2bb997cc",
+  "frame:315:7cf764c"
+ ]
+}

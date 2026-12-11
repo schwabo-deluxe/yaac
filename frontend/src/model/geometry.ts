@@ -256,9 +256,46 @@ interface Lane {
 /** Lanes indexed by rounded coordinate. */
 type Lanes = Map<number, Lane[]>;
 
+/** Coordinates of lane maps in ascending order (kept up to date by ``addLane``, built on first use). */
+const sortedKeys = new WeakMap<Lanes, number[]>();
+
+/** First index in ascending ``ks`` whose value is greater than ``v``. */
+function above(ks: number[], v: number): number {
+  let [lo, hi] = [0, ks.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ks[mid] <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First index in ascending ``ks`` whose value is at least ``v``. */
+function atLeast(ks: number[], v: number): number {
+  let [lo, hi] = [0, ks.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ks[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function keysOf(lanes: Lanes): number[] {
+  let ks = sortedKeys.get(lanes);
+  if (!ks) sortedKeys.set(lanes, (ks = [...lanes.keys()].sort((p, q) => p - q)));
+  return ks;
+}
+
 function addLane(lanes: Lanes, l: Lane): void {
   const k = Math.round(l.c);
-  (lanes.get(k) ?? lanes.set(k, []).get(k)!).push(l);
+  let list = lanes.get(k);
+  if (!list) {
+    lanes.set(k, (list = []));
+    const ks = sortedKeys.get(lanes);
+    if (ks) ks.splice(above(ks, k), 0, k);
+  }
+  list.push(l);
 }
 
 /** Lanes of other nets closer than half a grid step count as running on top of each other. */
@@ -333,11 +370,23 @@ export function textRects(b: BlockData, entry: CatalogEntry | undefined): [Rect 
 
 const CELL = 100;
 
-/** Obstacles in a grid of CELL-sized cells for fast lookups. */
+/** Obstacles a row or a column runs through, sorted by their start along it. */
+interface Strip {
+  s: Float64Array; // start along the line
+  e: Float64Array; // end along the line
+  hit: Float64Array;
+  halo: Uint8Array;
+  /** Longest obstacle: those starting further before a span's start cannot reach into it. */
+  len: number;
+}
+
+/** Obstacles, indexed by the rows and columns wires run on for fast lookups. */
 class Obstacles {
-  private cells = new Map<number, Obstacle[]>();
   readonly list: Obstacle[];
   private halos: Set<Obstacle>;
+  /** Obstacles by CELL-wide band of x (for columns) and of y (for rows). */
+  private xBands = new Map<number, Obstacle[]>();
+  private yBands = new Map<number, Obstacle[]>();
   constructor(list: Obstacle[]) {
     // a margin of one raster step around every block body (the distance Arrange keeps); a wire only
     // touching it over at most one raster step (the stub at its own port, a corner) does not count
@@ -346,38 +395,60 @@ class Obstacles {
       .map((o) => ({ x: o.x - RASTER, y: o.y - RASTER, w: o.w + 2 * RASTER, h: o.h + 2 * RASTER, hit: HALO_HIT }));
     this.halos = new Set(halos);
     this.list = [...list, ...halos];
-    for (const o of this.list)
-      for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++)
-        for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) {
-          const key = i * 100003 + k;
-          (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(o);
-        }
+    const band = (m: Map<number, Obstacle[]>, k: number, o: Obstacle) => (m.get(k) ?? m.set(k, []).get(k)!).push(o);
+    for (const o of this.list) {
+      for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++) band(this.xBands, i, o);
+      for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) band(this.yBands, k, o);
+    }
+  }
+  private rows = new Map<number, Strip>();
+  private cols = new Map<number, Strip>();
+  private strip(os: Obstacle[], h: boolean): Strip {
+    os.sort(h ? (p, q) => p.x - q.x : (p, q) => p.y - q.y);
+    const st: Strip = { s: new Float64Array(os.length), e: new Float64Array(os.length), hit: new Float64Array(os.length), halo: new Uint8Array(os.length), len: 0 };
+    os.forEach((o, i) => {
+      [st.s[i], st.e[i], st.hit[i], st.halo[i]] = h ? [o.x, o.x + o.w, o.hit, +this.halos.has(o)] : [o.y, o.y + o.h, o.hit, +this.halos.has(o)];
+      st.len = Math.max(st.len, st.e[i] - st.s[i]);
+    });
+    return st;
+  }
+  private row(y: number): Strip {
+    let r = this.rows.get(y);
+    if (!r) this.rows.set(y, (r = this.strip((this.yBands.get(Math.floor(y / CELL)) ?? []).filter((o) => o.y + 0.5 < y && y < o.y + o.h - 0.5), true)));
+    return r;
+  }
+  private col(x: number): Strip {
+    let c = this.cols.get(x);
+    if (!c) this.cols.set(x, (c = this.strip((this.xBands.get(Math.floor(x / CELL)) ?? []).filter((o) => o.x + 0.5 < x && x < o.x + o.w - 0.5), false)));
+    return c;
+  }
+  /** Sum of the hits of the obstacles of ``st`` overlapping ``lo..hi`` (halos only over more than a raster step). */
+  private sum(st: Strip, lo: number, hi: number): number {
+    const { s, e } = st;
+    // skip the obstacles that end before lo: they start more than ``len`` before it
+    let [i, j] = [0, s.length];
+    const from = lo - st.len - 1;
+    while (i < j) {
+      const mid = (i + j) >> 1;
+      if (s[mid] < from) i = mid + 1;
+      else j = mid;
+    }
+    let sum = 0;
+    for (; i < s.length; i++) {
+      if (s[i] + 0.5 >= hi) break;
+      if (lo < e[i] - 0.5 && (!st.halo[i] || Math.min(hi, e[i]) - Math.max(lo, s[i]) > RASTER + 0.5)) sum += st.hit[i];
+    }
+    return sum;
   }
   /** Cost of a horizontal at ``y`` from ``x1`` to ``x2`` crossing obstacles. */
   h(y: number, x1: number, x2: number): number {
     if (!this.list.length) return 0;
-    const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
-    const k = Math.floor(y / CELL);
-    const i0 = Math.floor(lo / CELL);
-    let sum = 0;
-    for (let i = i0; i <= Math.floor(hi / CELL); i++)
-      for (const o of this.cells.get(i * 100003 + k) ?? [])
-        if (Math.max(Math.floor(o.x / CELL), i0) === i && o.y + 0.5 < y && y < o.y + o.h - 0.5 && o.x + 0.5 < hi && lo < o.x + o.w - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > RASTER + 0.5) sum += o.hit;
-    return sum;
+    return x1 < x2 ? this.sum(this.row(y), x1, x2) : this.sum(this.row(y), x2, x1);
   }
   /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
   v(x: number, y1: number, y2: number): number {
     if (!this.list.length) return 0;
-    const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
-    const i = Math.floor(x / CELL);
-    const k0 = Math.floor(lo / CELL);
-    let sum = 0;
-    for (let k = k0; k <= Math.floor(hi / CELL); k++)
-      for (const o of this.cells.get(i * 100003 + k) ?? [])
-        if (Math.max(Math.floor(o.y / CELL), k0) === k && o.x + 0.5 < x && x < o.x + o.w - 0.5 && o.y + 0.5 < hi && lo < o.y + o.h - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > RASTER + 0.5) sum += o.hit;
-    return sum;
+    return y1 < y2 ? this.sum(this.col(x), y1, y2) : this.sum(this.col(x), y2, y1);
   }
   /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
   around(x1: number, x2: number, y1: number, y2: number): number[] {
@@ -420,6 +491,8 @@ const PIN_NEAR = 20;
 const WIDE_SCANS = 12;
 /** Detours that may choose again once all nets are routed (per routing). */
 const DOGLEG_REDO = 40;
+/** Rows next to obstacles a detour or a backward lane tries during a quick routing (dragging). */
+const QUICK_AROUND = 4;
 
 /** 1 for a coordinate between the raster lines. */
 const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
@@ -566,6 +639,8 @@ export function routeNets(
   obstacles: Obstacle[] = [],
   /** Routes taken over unchanged (whole nets only): they only occupy lanes, the others route around them. */
   fixed?: (XY[] | undefined)[],
+  /** While dragging (with ``fixed``): skip the second passes and wide searches; the drop routes in full. */
+  quick = false,
 ): { routes: XY[][]; junctions: Junction[] } {
   const obs = new Obstacles(obstacles);
   const vert: Lanes = new Map();
@@ -608,8 +683,11 @@ export function routeNets(
       const [p, q] = [pts[i], pts[i + 1]];
       const h = p.y === q.y;
       const [c, lo, hi] = h ? [p.y, Math.min(p.x, q.x), Math.max(p.x, q.x)] : [p.x, Math.min(p.y, q.y), Math.max(p.y, q.y)];
-      for (const [k, ls] of h ? vert : horiz) {
-        if (!crosses(k, lo, hi)) continue;
+      const m = h ? vert : horiz;
+      const ks = keysOf(m);
+      // the lanes strictly inside lo..hi (see ``crosses``)
+      for (let j = above(ks, lo + 1); j < ks.length && ks[j] < hi - 1; j++) {
+        const ls = m.get(ks[j])!;
         // the wires of a net share its bus and its output row: one crossing, not one per wire
         let seen: string | undefined;
         let more: Set<string> | undefined;
@@ -747,20 +825,31 @@ export function routeNets(
   const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }, extra?: (pts: XY[]) => number) => {
     const head = x1s.map((x1) => xSpan(net, a.y, a.x, x1));
     const tail = x2s.map((x2) => xSpan(net, b.y, x2, b.x));
+    // lower bounds skip candidates (and their spans) that cannot beat the best one; the order in which
+    // the candidates are tried, and so the result, stays the same
+    const minHead = Math.min(...head);
+    const minTail = Math.min(...tail);
+    const down: number[] = new Array(x2s.length);
     for (const y of ys) {
-      const up = x1s.map((x1, j) => DOGLEG + head[j] + ySpan(net, x1, a.y, y));
-      const down = x2s.map((x2, j) => tail[j] + ySpan(net, x2, y, b.y));
-      x1s.forEach((x1, j1) =>
-        x2s.forEach((x2, j2) => {
-          if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-          let cost = up[j1] + down[j2] + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0) + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
-          if (cost >= best.cost) return;
+      if (DOGLEG + minHead + minTail >= best.cost) break;
+      let minDown = Infinity;
+      for (let j = 0; j < x2s.length; j++) minDown = Math.min(minDown, (down[j] = tail[j] + ySpan(net, x2s[j], y, b.y)));
+      for (let j1 = 0; j1 < x1s.length; j1++) {
+        if (DOGLEG + head[j1] + minDown >= best.cost) continue;
+        const x1 = x1s[j1];
+        const up = DOGLEG + head[j1] + ySpan(net, x1, a.y, y);
+        if (up + minDown >= best.cost) continue;
+        for (let j2 = 0; j2 < x2s.length; j2++) {
+          const x2 = x2s[j2];
+          if (x2 <= x1 || up + down[j2] >= best.cost) continue;
+          let cost = up + down[j2] + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0) + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
+          if (cost >= best.cost) continue;
           const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
           cost += tight(net, pts);
           if (extra && cost < best.cost) cost += extra(pts);
           if (cost < best.cost) best = { cost, pts };
-        }),
-      );
+        }
+      }
     }
     return best;
   };
@@ -771,7 +860,7 @@ export function routeNets(
   };
   const detourYs = (a: XY, b: XY) => {
     const mid = Math.round((a.y + b.y) / 2 / RASTER) * RASTER;
-    return [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
+    return quick ? [...LANE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y).slice(0, QUICK_AROUND)] : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
   };
   for (const [net, all] of order) {
     done.add(net);
@@ -831,7 +920,13 @@ export function routeNets(
       const frees = columnsNear(minX + 0.5, maxX - 0.5, pref).filter((x) => busCost(x) === 0);
       // of the good columns the one with the fewest crossings (raster and nearness break ties)
       const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0));
-      const cross = (x: number) =>
+      const costs = new Map<number, number>();
+      const cross = (x: number) => {
+        let v = costs.get(x);
+        if (v === undefined) costs.set(x, (v = crossAt(x)));
+        return v;
+      };
+      const crossAt = (x: number) =>
         busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
         idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
         pending(net, a.y, a.x, x) +
@@ -886,7 +981,7 @@ export function routeNets(
         best = dogleg(a, b, net, near, far, detourYs(a, b), best);
         // still on top of another net: try every column and every raster row in between (rare, so the
         // wider search stays cheap)
-        if (best.cost >= OVERLAP_HIT) {
+        if (best.cost >= OVERLAP_HIT && !quick) {
           const rows: number[] = [];
           for (let y = Math.ceil(Math.min(a.y, b.y) / RASTER) * RASTER; y <= Math.max(a.y, b.y); y += RASTER) rows.push(y);
           const raster = cols.filter((x) => !offRaster(x));
@@ -904,7 +999,45 @@ export function routeNets(
           const before = crossCount(net, old);
           if (!before) return false;
           unlaneWire(i);
-          const n = (pts: XY[]) => crossCount(net, pts);
+          // the candidates share their segments: each one is counted once (crossCount adds up per segment)
+          const memo = new Map<string, number>();
+          // the middle lanes differ for every candidate: per row the verticals of other nets it would cut,
+          // as running sums by x (same count as crossCount)
+          const [L, R] = [Math.min(...near), Math.max(...far)];
+          const rows = new Map<number, { ks: number[]; pre: number[] }>();
+          const hCount = (y: number, lo: number, hi: number) => {
+            let r = rows.get(y);
+            if (!r) {
+              r = { ks: [], pre: [0] };
+              const all = keysOf(vert);
+              for (let j = above(all, L); j < all.length && all[j] < R; j++) {
+                const nets = new Set<string>();
+                for (const l of vert.get(all[j])!) if (l.net !== net && crosses(y, l.lo, l.hi)) nets.add(l.net);
+                if (nets.size) {
+                  r.ks.push(all[j]);
+                  r.pre.push(r.pre[r.pre.length - 1] + nets.size);
+                }
+              }
+              rows.set(y, r);
+            }
+            const [i0, i1] = [above(r.ks, lo + 1), atLeast(r.ks, hi - 1)];
+            return i1 > i0 ? r.pre[i1] - r.pre[i0] : 0;
+          };
+          const n = (pts: XY[]) => {
+            let sum = 0;
+            for (let s = 0; s < pts.length - 1; s++) {
+              const [p, q] = [pts[s], pts[s + 1]];
+              if (p.y === q.y && p.x !== q.x && Math.min(p.x, q.x) >= L && Math.max(p.x, q.x) <= R) {
+                sum += hCount(p.y, Math.min(p.x, q.x), Math.max(p.x, q.x));
+                continue;
+              }
+              const k = `${p.x}|${p.y}|${q.x}|${q.y}`;
+              let v = memo.get(k);
+              if (v === undefined) memo.set(k, (v = crossCount(net, [p, q])));
+              sum += v;
+            }
+            return sum;
+          };
           const r = dogleg(a, b, net, near, far, detourYs(a, b), { cost: Infinity, pts: old }, (pts) => CROSS_HIT * n(pts));
           const now = r.cost < Infinity ? n(r.pts) : before;
           if (now < before && r.cost - CROSS_HIT * now < OVERLAP_HIT) {
@@ -918,14 +1051,14 @@ export function routeNets(
       }
     }
   }
-  for (let budget = DOGLEG_REDO, round = 0, moved = true; round < 2 && moved; round++) {
+  for (let budget = DOGLEG_REDO, round = 0, moved = true; !quick && round < 2 && moved; round++) {
     moved = false;
     for (const redo of dogs) if (budget > 0) (budget--, (moved = redo() || moved));
   }
   // move crossing buses to a column with fewer crossings now that every net is known; bridges stay
   // only where no move helps
   let budget = 300; // swap tries, keeps dragging in big plans fast
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; !quick && round < 3; round++) {
     let moved = false;
     for (const t of autos) moved = t.again() || moved;
     for (const p of autos)
@@ -940,7 +1073,7 @@ export function routeNets(
   // net share the vertical at their output
   const shifts = [0, 1, 2, 3];
   const placed: { n: number; cost: number }[] = [];
-  let wide = WIDE_SCANS;
+  let wide = quick ? 0 : WIDE_SCANS;
   const backward = (i: number): { n: number; cost: number } => {
     const { a, b, net, y: manualY, xa, xb } = wires[i];
     const pts = wirePoints(a, b, stub);
@@ -961,21 +1094,29 @@ export function routeNets(
     const ys =
       manualY !== undefined
         ? [manualY]
-        : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
+        : quick
+          ? [...LANE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y).slice(0, QUICK_AROUND)]
+          : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
     const path = (x1: number, x2: number, y: number) => [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
     let best = { cost: Infinity, rank: Infinity, n: 0, x1: x1s[0], x2: x2s[0], y: ys[0] };
     // the parts of the candidates repeat (4 x 4 columns per row): each one is worked out once
-    const memo = new Map<string, number>();
-    const once = (k: string, f: () => number) => {
-      let v = memo.get(k);
-      if (v === undefined) memo.set(k, (v = f()));
-      return v;
+    const head = x1s.map((x1) => overlap(horiz, a.y, a.x, x1, net) + obs.h(a.y, a.x, x1));
+    const tail = x2s.map((x2) => overlap(horiz, b.y, x2, b.x, net) + obs.h(b.y, x2, b.x));
+    const cutA = x1s.map((x1) => crossCount(net, [a, { x: x1, y: a.y }]));
+    const cutB = x2s.map((x2) => crossCount(net, [{ x: x2, y: b.y }, b]));
+    /** Per row: the verticals' costs and crossings (crossings worked out when first asked for, NaN before). */
+    const perRow = new Map<number, { up: number[]; down: number[]; cu: Float64Array; cd: Float64Array }>();
+    const rowOf = (y: number) => {
+      let r = perRow.get(y);
+      if (!r)
+        perRow.set(y, (r = {
+          up: x1s.map((x1) => vspan(vert, x1, a.y, y, net) + obs.v(x1, a.y, y)),
+          down: x2s.map((x2) => vspan(vert, x2, y, b.y, net) + obs.v(x2, y, b.y)),
+          cu: new Float64Array(x1s.length).fill(NaN),
+          cd: new Float64Array(x2s.length).fill(NaN),
+        }));
+      return r;
     };
-    const head = (x1: number) => once(`h${x1}`, () => overlap(horiz, a.y, a.x, x1, net) + obs.h(a.y, a.x, x1));
-    const tail = (x2: number) => once(`t${x2}`, () => overlap(horiz, b.y, x2, b.x, net) + obs.h(b.y, x2, b.x));
-    const up = (x1: number, y: number) => once(`u${x1}|${y}`, () => vspan(vert, x1, a.y, y, net) + obs.v(x1, a.y, y));
-    const down = (x2: number, y: number) => once(`d${x2}|${y}`, () => vspan(vert, x2, y, b.y, net) + obs.v(x2, y, b.y));
-    const cuts = (p: XY, q: XY) => once(`c${p.x}|${p.y}|${q.x}|${q.y}`, () => crossCount(net, [p, q]));
     // the verticals of other nets a lane on row y would cross, by x (a net's bus once)
     const [left, right] = [Math.min(...x1s, ...x2s), Math.max(...x1s, ...x2s)];
     const rowCuts = new Map<number, number[]>();
@@ -983,8 +1124,10 @@ export function routeNets(
       let xs = rowCuts.get(y);
       if (!xs) {
         rowCuts.set(y, (xs = []));
-        for (const [k, ls] of vert) {
-          if (!crosses(k, left, right)) continue;
+        const ks = keysOf(vert);
+        for (let j = above(ks, left + 1); j < ks.length && ks[j] < right - 1; j++) {
+          const k = ks[j];
+          const ls = vert.get(k)!;
           const seen = new Set<string>();
           for (const l of ls)
             if (l.net !== net && !seen.has(l.net) && crosses(y, l.lo, l.hi)) {
@@ -999,20 +1142,26 @@ export function routeNets(
       return n;
     };
     const scan = (rows: number[]) => {
-      for (const y of rows)
-        for (const x1 of x1s)
-          for (const x2 of x2s) {
+      for (const y of rows) {
+        const r = rowOf(y);
+        for (let j1 = 0; j1 < x1s.length; j1++) {
+          const x1 = x1s[j1];
+          for (let j2 = 0; j2 < x2s.length; j2++) {
+            const x2 = x2s[j2];
             const cost =
-              head(x1) + up(x1, y) + overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + down(x2, y) + tail(x2) + OFF_RASTER_HIT * offRaster(y);
+              head[j1] + r.up[j1] + overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + r.down[j2] + tail[j2] + OFF_RASTER_HIT * offRaster(y);
             if (cost > best.cost) continue;
             // of the clean lanes: few crossings, none right next to a corner, no second vertical at the output
-            const [p1, p2, p3, p4] = [{ x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }];
-            const n = cuts(a, p1) + cuts(p1, p2) + laneCuts(y, x1, x2) + cuts(p3, p4) + cuts(p4, b);
+            if (Number.isNaN(r.cu[j1])) r.cu[j1] = crossCount(net, [{ x: x1, y: a.y }, { x: x1, y }]);
+            if (Number.isNaN(r.cd[j2])) r.cd[j2] = crossCount(net, [{ x: x2, y }, { x: x2, y: b.y }]);
+            const n = cutA[j1] + r.cu[j1] + laneCuts(y, x1, x2) + r.cd[j2] + cutB[j2];
             if (cost === best.cost && CROSS_HIT * n >= best.rank) continue;
             const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0) + (x2 === x2near ? NEAR_LANDING : 0) + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0);
             if (cost < best.cost || rank < best.rank) best = { cost, rank, n, x1, x2, y };
             if (cost === 0 && rank === 0) return true;
           }
+        }
+      }
       return false;
     };
     if (!scan(ys) && manualY === undefined && best.n > 0 && wide-- > 0) {
@@ -1031,7 +1180,7 @@ export function routeNets(
     if (backward(i).n > 0 && w.y === undefined && w.xa === undefined && w.xb === undefined) back.push(i);
   });
   // the ones that still cross choose again now that all the others are known
-  for (let round = 0, moved = back.length > 0; round < 2 && moved; round++) {
+  for (let round = 0, moved = back.length > 0; !quick && round < 2 && moved; round++) {
     moved = false;
     for (const i of back) {
       const before = routes[i];
@@ -1051,7 +1200,7 @@ export function routeNets(
       }
     return false;
   };
-  let pairs = 6; // tries, keeps dragging fast
+  let pairs = quick ? 0 : 6; // tries, keeps dragging fast
   for (let p = 0; p < back.length; p++)
     for (let q = p + 1; q < back.length && pairs > 0; q++) {
       const [i, j] = [back[p], back[q]];
@@ -1269,7 +1418,7 @@ const CORNER = 6;
  * net (different source), the horizontal one hops over. Result: hops[line][segment] = x list.
  * Lines must be cleaned (see ``cleanPoints``); same-net crossings are connected, no hop.
  */
-export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNER): number[][][] {
+export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNER, only?: (i: number) => boolean): number[][][] {
   const verts: { x: number; y1: number; y2: number; net: string }[] = [];
   const first = (x: number) => {
     let lo = 0, hi = verts.length;
@@ -1287,8 +1436,10 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
     }
   }
   verts.sort((p, q) => p.x - q.x);
-  return lines.map(({ pts, net }) => {
+  // (``only``: the lines to work out; the others get no hops, the caller keeps their old ones)
+  return lines.map(({ pts, net }, li) => {
     const out: number[][] = pts.slice(0, -1).map(() => []);
+    if (only && !only(li)) return out;
     const dir = (i: number) => (pts[i].y === pts[i + 1].y ? Math.sign(pts[i + 1].x - pts[i].x) : 0);
     // a straight run may consist of several collinear segments: its hops are found over the whole
     // run (a point without a bend is no corner) and then handed to the segment they lie on
@@ -1430,12 +1581,7 @@ function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number
 
 /** Only the hop arcs of a wire (same geometry as in ``roundedPath``), for the bridge overlay. */
 export function hopArcs(pts: XY[], hops?: number[][], h = HOP, r = CORNER): string {
-  if (!hops?.some((xs) => xs?.length)) return "";
-  const clean = cleanPoints(pts);
-  return hopPlan(clean, hops, r, h)
-    .segs.flat()
-    .map((hp) => `M${hp.from.x} ${hp.from.y}${hp.arc}`)
-    .join("");
+  return hopBridges(pts, hops, h, r).arc;
 }
 
 /**
@@ -1444,12 +1590,30 @@ export function hopArcs(pts: XY[], hops?: number[][], h = HOP, r = CORNER): stri
  * crossing, so the wire carrying the hop is not touched at the arc's feet, even when highlighted (3 px).
  */
 export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = CORNER): string {
-  if (!hops?.some((xs) => xs?.length)) return "";
+  return hopBridges(pts, hops, h, r, deg).gap;
+}
+
+/**
+ * ``+v.toFixed(2)`` without the string round trip: away from a tie the nearest hundredth is the same,
+ * and m / 100 is the double nearest to it, as parsing the string gives (a tie takes toFixed itself).
+ */
+function fixed2(v: number): number {
+  if (Number.isInteger(v)) return v;
+  const c = v * 100;
+  const m = Math.round(c);
+  return Math.abs(Math.abs(c - Math.trunc(c)) - 0.5) > 1e-6 ? m / 100 : +v.toFixed(2);
+}
+
+/** The bridge arcs (see hopArcs) and their gaps (see hopGaps) of one line, from one hop plan. */
+export function hopBridges(pts: XY[], hops?: number[][], h = HOP, r = CORNER, deg = 50): { arc: string; gap: string } {
+  if (!hops?.some((xs) => xs?.length)) return { arc: "", gap: "" };
   const clean = cleanPoints(pts);
   const half = h * Math.cos((deg * Math.PI) / 180);
-  const f = (v: number) => +v.toFixed(2);
-  let d = "";
+  const f = fixed2;
+  let arc = "";
+  let gap = "";
   for (const hp of hopPlan(clean, hops, r, h).segs.flat()) {
+    arc += `M${hp.from.x} ${hp.from.y}${hp.arc}`;
     // the ellipse's centre lies on the wire; its x range is from.x .. from.x ± 2·rx
     const dir = hp.sweep === 1 ? 1 : -1; // (dir > 0) === up for a bulge upwards
     const sign = Math.sign(hp.x - hp.from.x) || 1;
@@ -1461,9 +1625,9 @@ export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = COR
     };
     const p = pt(hp.x - sign * half);
     const q = pt(hp.x + sign * half);
-    d += `M${f(p.x)} ${f(p.y)}A${hp.rx} ${hp.ry} 0 0 ${hp.sweep} ${f(q.x)} ${f(q.y)}`;
+    gap += `M${f(p.x)} ${f(p.y)}A${hp.rx} ${hp.ry} 0 0 ${hp.sweep} ${f(q.x)} ${f(q.y)}`;
   }
-  return d;
+  return { arc, gap };
 }
 
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
