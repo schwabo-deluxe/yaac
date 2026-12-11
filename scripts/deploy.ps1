@@ -1,7 +1,7 @@
-﻿# Deploy YAAC to the test HA via SSH/SCP. Usage: .\scripts\deploy.ps1 [-NoBuild] [-Restart] [-HaHost <host>]
+﻿# Deploy YAAC to the test HA via SSH/SCP. Usage: .\scripts\deploy.ps1 [-NoBuild] [-Restart] [-HaHost <host>] [-Port <ssh port>]
 # -HaHost overrides HA_HOST from .env, e.g. a Tailscale machine name (yaac-home.tailnet-x.ts.net)
-# or 100.x address; the SSH user, port, key and config dir still come from .env.
-param([switch]$NoBuild, [switch]$Restart, [string]$HaHost = "")
+# or 100.x address; -Port overrides HA_SSH_PORT; the SSH user, key and config dir still come from .env.
+param([switch]$NoBuild, [switch]$Restart, [string]$HaHost = "", [string]$Port = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -14,7 +14,8 @@ Get-Content .env | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object {
 $key = $cfg.HA_SSH_KEY -replace '^~', $env:USERPROFILE
 $haHostName = if ($HaHost) { $HaHost } else { $cfg.HA_HOST }
 $target = "$($cfg.HA_SSH_USER)@$haHostName"
-$sshOpts = @("-i", $key, "-p", $cfg.HA_SSH_PORT, "-o", "StrictHostKeyChecking=accept-new", "-o", "Ciphers=aes256-gcm@openssh.com")
+$sshPort = if ($Port) { $Port } else { $cfg.HA_SSH_PORT }
+$sshOpts = @("-i", $key, "-p", $sshPort, "-o", "StrictHostKeyChecking=accept-new", "-o", "Ciphers=aes256-gcm@openssh.com")
 $dest = "$($cfg.HA_CONFIG_DIR)/custom_components/yaac"
 
 if (-not $NoBuild) {
@@ -34,7 +35,7 @@ $pyChanged = (-not (Test-Path $stateFile)) -or ((Get-Content $stateFile) -ne $py
 # scp: replaces the target dir contents (mirror)
 ssh @sshOpts $target "rm -rf '$dest' && mkdir -p '$dest'"
 Get-ChildItem custom_components\yaac -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
-$scpOpts = @("-i", $key, "-P", $cfg.HA_SSH_PORT, "-o", "Ciphers=aes256-gcm@openssh.com", "-r")
+$scpOpts = @("-i", $key, "-P", $sshPort, "-o", "Ciphers=aes256-gcm@openssh.com", "-r")
 $items = Get-ChildItem custom_components\yaac | ForEach-Object FullName
 scp @scpOpts @items "${target}:${dest}/"
 if ($LASTEXITCODE) { throw "Upload failed" }
