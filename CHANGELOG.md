@@ -14,6 +14,9 @@
 - Arrange: backward wires also land at least 40 px before the target input (before 20 px); where the room is missing, Arrange widens the column by one raster step.
 - Floor heating Shelly script 1.4.0, "late start": a duty that rises while the relay is off no longer waits for the next PWM cycle (up to `cycle_s`, 30 min). New setting `rise_pct` (default 10 %, range 0-50, 0 = old behaviour; `yaac.shelly_provision` and the repair fix flow): a rise of that many % points over the duty the cycle was planned with restarts the channel's cycle at once, when the relay is off, its pulse is over, `min_off_s` has passed and the last late start is at least `cycle_s` / 2 ago. The energy owed so far is carried (mean duty kept) and a plan between `min_on_s` / 2 and `min_on_s` pays a `min_on_s` pulse in advance. Not in fallback or boot; `min_on_s` / `min_off_s` and the `toggle_after` failsafe are unchanged. Existing devices show the `shelly_outdated` repair issue until updated.
 
+### Fixed
+- `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
