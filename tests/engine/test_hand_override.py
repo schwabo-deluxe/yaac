@@ -37,7 +37,7 @@ def rig(params: dict[str, Any] | None = None, **start: Any) -> Rig:
     )
     assert validate(p) == []
     r = Rig(p)
-    r.set(**{"auto": 21.0, "act": 21.0, "en": True, "fr": False, "rst": False, **start})
+    r.set(**{"act": 21.0, "auto": 21.0, "en": True, "fr": False, "rst": False, **start})
     return r
 
 
@@ -530,8 +530,23 @@ def test_hold_pending_off_is_old_behaviour() -> None:
     assert o(r) == 21.4
 
 
-def test_hold_pending_restart_mid_candidate_drops_the_hold() -> None:
-    r2 = rig(auto=21.4, act=24.0)  # fresh block: the candidate starts with the current AUTO
-    assert o(r2) == 21.4 and o(r2, "HAND") is False
-    r2.clock.advance(901)
+def test_start_with_deviating_act_holds_act() -> None:
+    # fresh block (plan start): ACT differs from AUTO, so OUT = ACT, not overwritten with AUTO
+    r2 = rig(auto=21.4, act=24.0)
+    assert o(r2) == 24.0 and o(r2, "HAND") is False
+    r2.clock.advance(899)
+    assert o(r2) == 24.0 and o(r2, "HAND") is False
+    r2.clock.advance(2)
     assert o(r2, "HAND") is True and o(r2) == 24.0
+
+
+def test_start_with_deviating_act_released_when_it_returns() -> None:
+    r2 = rig(auto=21.4, act=24.0)
+    r2.clock.advance(100)
+    r2.set(act=21.4)
+    assert o(r2) == 21.4 and o(r2, "HAND") is False
+
+
+def test_start_with_unknown_act_follows_auto() -> None:
+    r2 = rig(auto=21.4, act=None)
+    assert o(r2) == 21.4 and o(r2, "HAND") is False

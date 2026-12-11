@@ -997,7 +997,9 @@ class HandOverride(Block):
                         if self._cand is None:
                             self._cand = now
                             # the value the device was last written with: stays until decided
-                            self._hold = self._last_out if self._last_out is not None else auto
+                            # first run after a start: nothing was written yet, so the device
+                            # value (possibly a hand change) is held, not overwritten with AUTO
+                            self._hold = self._last_out if self._last_out is not None else seen
                         if now - self._cand >= t_stable:
                             self.paused, self.t_start = True, now
                             self.manual, self.auto0 = seen, auto

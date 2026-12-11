@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
