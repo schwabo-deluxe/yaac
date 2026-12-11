@@ -368,10 +368,25 @@ export function textRects(b: BlockData, entry: CatalogEntry | undefined): [Rect 
   return [below, { x: b.x - g, y: b.y - 14 - g, w: Math.min(w, 60) + 2 * g, h: 12 + g }];
 }
 
+const CELL = 100;
+
+/** Obstacles a row or a column runs through, sorted by their start along it. */
+interface Strip {
+  s: Float64Array; // start along the line
+  e: Float64Array; // end along the line
+  hit: Float64Array;
+  halo: Uint8Array;
+  /** Longest obstacle: those starting further before a span's start cannot reach into it. */
+  len: number;
+}
+
 /** Obstacles, indexed by the rows and columns wires run on for fast lookups. */
 class Obstacles {
   readonly list: Obstacle[];
   private halos: Set<Obstacle>;
+  /** Obstacles by CELL-wide band of x (for columns) and of y (for rows). */
+  private xBands = new Map<number, Obstacle[]>();
+  private yBands = new Map<number, Obstacle[]>();
   constructor(list: Obstacle[]) {
     // a margin of one raster step around every block body (the distance Arrange keeps); a wire only
     // touching it over at most one raster step (the stub at its own port, a corner) does not count
@@ -380,41 +395,60 @@ class Obstacles {
       .map((o) => ({ x: o.x - RASTER, y: o.y - RASTER, w: o.w + 2 * RASTER, h: o.h + 2 * RASTER, hit: HALO_HIT }));
     this.halos = new Set(halos);
     this.list = [...list, ...halos];
+    const band = (m: Map<number, Obstacle[]>, k: number, o: Obstacle) => (m.get(k) ?? m.set(k, []).get(k)!).push(o);
+    for (const o of this.list) {
+      for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++) band(this.xBands, i, o);
+      for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) band(this.yBands, k, o);
+    }
   }
-  /** Obstacles a row ``y`` / a column ``x`` runs through, sorted by their start along it (built on first use). */
-  private rows = new Map<number, Obstacle[]>();
-  private cols = new Map<number, Obstacle[]>();
-  private row(y: number): Obstacle[] {
+  private rows = new Map<number, Strip>();
+  private cols = new Map<number, Strip>();
+  private strip(os: Obstacle[], h: boolean): Strip {
+    os.sort(h ? (p, q) => p.x - q.x : (p, q) => p.y - q.y);
+    const st: Strip = { s: new Float64Array(os.length), e: new Float64Array(os.length), hit: new Float64Array(os.length), halo: new Uint8Array(os.length), len: 0 };
+    os.forEach((o, i) => {
+      [st.s[i], st.e[i], st.hit[i], st.halo[i]] = h ? [o.x, o.x + o.w, o.hit, +this.halos.has(o)] : [o.y, o.y + o.h, o.hit, +this.halos.has(o)];
+      st.len = Math.max(st.len, st.e[i] - st.s[i]);
+    });
+    return st;
+  }
+  private row(y: number): Strip {
     let r = this.rows.get(y);
-    if (!r) this.rows.set(y, (r = this.list.filter((o) => o.y + 0.5 < y && y < o.y + o.h - 0.5).sort((p, q) => p.x - q.x)));
+    if (!r) this.rows.set(y, (r = this.strip((this.yBands.get(Math.floor(y / CELL)) ?? []).filter((o) => o.y + 0.5 < y && y < o.y + o.h - 0.5), true)));
     return r;
   }
-  private col(x: number): Obstacle[] {
+  private col(x: number): Strip {
     let c = this.cols.get(x);
-    if (!c) this.cols.set(x, (c = this.list.filter((o) => o.x + 0.5 < x && x < o.x + o.w - 0.5).sort((p, q) => p.y - q.y)));
+    if (!c) this.cols.set(x, (c = this.strip((this.xBands.get(Math.floor(x / CELL)) ?? []).filter((o) => o.x + 0.5 < x && x < o.x + o.w - 0.5), false)));
     return c;
+  }
+  /** Sum of the hits of the obstacles of ``st`` overlapping ``lo..hi`` (halos only over more than a raster step). */
+  private sum(st: Strip, lo: number, hi: number): number {
+    const { s, e } = st;
+    // skip the obstacles that end before lo: they start more than ``len`` before it
+    let [i, j] = [0, s.length];
+    const from = lo - st.len - 1;
+    while (i < j) {
+      const mid = (i + j) >> 1;
+      if (s[mid] < from) i = mid + 1;
+      else j = mid;
+    }
+    let sum = 0;
+    for (; i < s.length; i++) {
+      if (s[i] + 0.5 >= hi) break;
+      if (lo < e[i] - 0.5 && (!st.halo[i] || Math.min(hi, e[i]) - Math.max(lo, s[i]) > RASTER + 0.5)) sum += st.hit[i];
+    }
+    return sum;
   }
   /** Cost of a horizontal at ``y`` from ``x1`` to ``x2`` crossing obstacles. */
   h(y: number, x1: number, x2: number): number {
     if (!this.list.length) return 0;
-    const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
-    let sum = 0;
-    for (const o of this.row(y)) {
-      if (o.x + 0.5 >= hi) break;
-      if (lo < o.x + o.w - 0.5 && (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > RASTER + 0.5)) sum += o.hit;
-    }
-    return sum;
+    return x1 < x2 ? this.sum(this.row(y), x1, x2) : this.sum(this.row(y), x2, x1);
   }
   /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
   v(x: number, y1: number, y2: number): number {
     if (!this.list.length) return 0;
-    const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
-    let sum = 0;
-    for (const o of this.col(x)) {
-      if (o.y + 0.5 >= hi) break;
-      if (lo < o.y + o.h - 0.5 && (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > RASTER + 0.5)) sum += o.hit;
-    }
-    return sum;
+    return y1 < y2 ? this.sum(this.col(x), y1, y2) : this.sum(this.col(x), y2, y1);
   }
   /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
   around(x1: number, x2: number, y1: number, y2: number): number[] {
@@ -1060,17 +1094,23 @@ export function routeNets(
     const path = (x1: number, x2: number, y: number) => [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
     let best = { cost: Infinity, rank: Infinity, n: 0, x1: x1s[0], x2: x2s[0], y: ys[0] };
     // the parts of the candidates repeat (4 x 4 columns per row): each one is worked out once
-    const memo = new Map<string, number>();
-    const once = (k: string, f: () => number) => {
-      let v = memo.get(k);
-      if (v === undefined) memo.set(k, (v = f()));
-      return v;
+    const head = x1s.map((x1) => overlap(horiz, a.y, a.x, x1, net) + obs.h(a.y, a.x, x1));
+    const tail = x2s.map((x2) => overlap(horiz, b.y, x2, b.x, net) + obs.h(b.y, x2, b.x));
+    const cutA = x1s.map((x1) => crossCount(net, [a, { x: x1, y: a.y }]));
+    const cutB = x2s.map((x2) => crossCount(net, [{ x: x2, y: b.y }, b]));
+    /** Per row: the verticals' costs and crossings (crossings worked out when first asked for, NaN before). */
+    const perRow = new Map<number, { up: number[]; down: number[]; cu: Float64Array; cd: Float64Array }>();
+    const rowOf = (y: number) => {
+      let r = perRow.get(y);
+      if (!r)
+        perRow.set(y, (r = {
+          up: x1s.map((x1) => vspan(vert, x1, a.y, y, net) + obs.v(x1, a.y, y)),
+          down: x2s.map((x2) => vspan(vert, x2, y, b.y, net) + obs.v(x2, y, b.y)),
+          cu: new Float64Array(x1s.length).fill(NaN),
+          cd: new Float64Array(x2s.length).fill(NaN),
+        }));
+      return r;
     };
-    const head = (x1: number) => once(`h${x1}`, () => overlap(horiz, a.y, a.x, x1, net) + obs.h(a.y, a.x, x1));
-    const tail = (x2: number) => once(`t${x2}`, () => overlap(horiz, b.y, x2, b.x, net) + obs.h(b.y, x2, b.x));
-    const up = (x1: number, y: number) => once(`u${x1}|${y}`, () => vspan(vert, x1, a.y, y, net) + obs.v(x1, a.y, y));
-    const down = (x2: number, y: number) => once(`d${x2}|${y}`, () => vspan(vert, x2, y, b.y, net) + obs.v(x2, y, b.y));
-    const cuts = (p: XY, q: XY) => once(`c${p.x}|${p.y}|${q.x}|${q.y}`, () => crossCount(net, [p, q]));
     // the verticals of other nets a lane on row y would cross, by x (a net's bus once)
     const [left, right] = [Math.min(...x1s, ...x2s), Math.max(...x1s, ...x2s)];
     const rowCuts = new Map<number, number[]>();
@@ -1096,20 +1136,26 @@ export function routeNets(
       return n;
     };
     const scan = (rows: number[]) => {
-      for (const y of rows)
-        for (const x1 of x1s)
-          for (const x2 of x2s) {
+      for (const y of rows) {
+        const r = rowOf(y);
+        for (let j1 = 0; j1 < x1s.length; j1++) {
+          const x1 = x1s[j1];
+          for (let j2 = 0; j2 < x2s.length; j2++) {
+            const x2 = x2s[j2];
             const cost =
-              head(x1) + up(x1, y) + overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + down(x2, y) + tail(x2) + OFF_RASTER_HIT * offRaster(y);
+              head[j1] + r.up[j1] + overlap(horiz, y, Math.min(x1, x2), Math.max(x1, x2), net) + obs.h(y, x1, x2) + r.down[j2] + tail[j2] + OFF_RASTER_HIT * offRaster(y);
             if (cost > best.cost) continue;
             // of the clean lanes: few crossings, none right next to a corner, no second vertical at the output
-            const [p1, p2, p3, p4] = [{ x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }];
-            const n = cuts(a, p1) + cuts(p1, p2) + laneCuts(y, x1, x2) + cuts(p3, p4) + cuts(p4, b);
+            if (Number.isNaN(r.cu[j1])) r.cu[j1] = crossCount(net, [{ x: x1, y: a.y }, { x: x1, y }]);
+            if (Number.isNaN(r.cd[j2])) r.cd[j2] = crossCount(net, [{ x: x2, y }, { x: x2, y: b.y }]);
+            const n = cutA[j1] + r.cu[j1] + laneCuts(y, x1, x2) + r.cd[j2] + cutB[j2];
             if (cost === best.cost && CROSS_HIT * n >= best.rank) continue;
             const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0) + (x2 === x2near ? NEAR_LANDING : 0);
             if (cost < best.cost || rank < best.rank) best = { cost, rank, n, x1, x2, y };
             if (cost === 0 && rank === 0) return true;
           }
+        }
+      }
       return false;
     };
     if (!scan(ys) && manualY === undefined && best.n > 0 && wide-- > 0) {
