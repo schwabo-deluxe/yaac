@@ -1802,7 +1802,7 @@ def test_setpoint_learn(berlin: None) -> None:
     assert rt.get_output("learn", "ASK_UP") is True
     assert (
         rt.get_output("learn", "QUESTION")
-        == "Room: setpoint permanently +0.5 K at about 3 °C outside and colder?"
+        == "Room: setpoint permanently +0.5 K at around 4 °C outside and colder?"
     )
     rt.set_input("yes", True)
     rt.set_input("yes", False)

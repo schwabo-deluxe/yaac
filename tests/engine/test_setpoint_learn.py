@@ -531,9 +531,9 @@ def test_curve_text_and_grid() -> None:
 def test_band_learning_asks_with_the_outdoor_temperature() -> None:
     tpl = "{room}: Sollwert bei ca. {at} °C außen dauerhaft {step} K?"
     lr = L({"question_at": tpl, "decimal": ","}, at=3.0)
-    at_days(lr, {0: 2.0, 1: 3.0, 2: 4.0, 3: 2.5, 4: 3.5})
+    at_days(lr, {0: 3.0, 1: 3.0, 2: 4.0, 3: 2.5, 4: 3.5})
     assert lr.out("ASK_UP") is True
-    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert bei ca. 3 °C außen dauerhaft +0,5 K?"
+    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert bei ca. 5 °C außen dauerhaft +0,5 K?"
     lr.answer("yes")
     assert lr.out("CURVE_HEAT") == "-15:0.5; -10:0.5; -5:0.5; 0:0.5; 5:0.5; 10:0; 15:0; 20:0; 25:0"
     lr.set(at=3.0)
@@ -551,61 +551,68 @@ def test_band_learning_asks_with_the_outdoor_temperature() -> None:
 
 def test_segments_count_separately() -> None:
     lr = L(at=-3.0)
-    at_days(lr, {0: -3.0, 1: -2.0, 2: 12.0, 3: -4.0, 4: 13.0, 5: -1.0})
+    at_days(lr, {0: -3.0, 1: -3.5, 2: 12.0, 3: -4.0, 4: 12.4, 5: -3.2})
     assert lr.out("ASK_UP") is False
     lr.set(at=12.0)
     assert lr.out("COUNT") == 2.0 and lr.out("REMAIN") == 3.0
     lr.set(at=-3.0)
     assert lr.out("COUNT") == 4.0 and lr.out("REMAIN") == 1.0
     at_days(lr, {6: -4.5})
-    # -5 ... 0: five changes in one segment, mean -2.9
+    # the point −5 (−7.5 … −2.5): five changes in one segment
     assert lr.out("ASK_UP") is True
     assert (
         lr.out("QUESTION")
-        == "Wohnzimmer: setpoint permanently +0.5 K at about −3 °C outside and colder?"
+        == "Wohnzimmer: setpoint permanently +0.5 K at around −5 °C outside and colder?"
     )
     lr.answer("yes")
+    lr.set(at=-5.0)
     assert lr.out("OFS") == 0.5 and lr.out("COUNT") == 0.0
     lr.set(at=12.0)
     assert lr.out("OFS") == 0.0
     assert lr.out("COUNT") == 2.0  # the other segment keeps its counter
 
 
-def test_segment_edges_and_band_width() -> None:
-    lr = L({"band": 10.0}, at=0.0)
-    lr.set(at=-5.0)  # -15 ... -5 | -5 ... 5: -5 starts the second one
+def test_segments_are_centred_on_the_curve_points_with_open_ends() -> None:
+    lr = L({"band": 10.0}, at=0.0)  # band does not define segments
     lr.day_at(0, 18)
     lr.raise_by_hand()
-    lr.set(at=4.9)
+    lr.set(at=2.4)  # the point 0 covers −2.5 … 2.5
     assert lr.out("COUNT") == 1.0
-    lr.set(at=-5.1)
+    lr.set(at=-2.4)
+    assert lr.out("COUNT") == 1.0
+    lr.set(at=2.5)  # starts the point 5
     assert lr.out("COUNT") == 0.0
-    # band 0: the segments are at_step wide
-    lr = L({"band": 0.0}, at=0.0)
+    lr.set(at=-2.6)
+    assert lr.out("COUNT") == 0.0
+    # open ends: below the first and above the last point
+    lr = L(at=-100.0)
     lr.day_at(0, 18)
     lr.raise_by_hand()
-    lr.set(at=4.9)
-    assert lr.out("COUNT") == 1.0
-    lr.set(at=5.0)
-    assert lr.out("COUNT") == 0.0
+    lr.set(at=-15.0)
+    assert lr.out("COUNT") == 1.0 and "around −15 °C" in str(lr.out("INFO"))
+    lr = L(at=99.0)
+    lr.day_at(0, 18)
+    lr.raise_by_hand()
+    lr.set(at=25.0)
+    assert lr.out("COUNT") == 1.0 and "around 25 °C" in str(lr.out("INFO"))
 
 
 def test_info_and_remain_in_both_languages() -> None:
     lr = L(at=2.0)
-    assert lr.out("INFO") == "No corrections in this range yet (outdoor 0 to 5 °C)"
+    assert lr.out("INFO") == "No corrections in this range yet (outside around 0 °C)"
     assert lr.out("REMAIN") == 5.0
     change_days(lr, [0, 1])
-    assert lr.out("INFO") == "Warmer: 3 more corrections needed (outdoor 0 to 5 °C)"
+    assert lr.out("INFO") == "Warmer: 3 more corrections needed (outside around 0 °C)"
     change_days(lr, [2, 3])
-    assert lr.out("INFO") == "Warmer: 1 more correction needed (outdoor 0 to 5 °C)"
+    assert lr.out("INFO") == "Warmer: 1 more correction needed (outside around 0 °C)"
     lr.set(at=-7.0)
-    assert lr.out("INFO") == "No corrections in this range yet (outdoor −10 to −5 °C)"
+    assert lr.out("INFO") == "No corrections in this range yet (outside around −5 °C)"
     de = L({"lang": "de"}, at=2.0)
-    assert de.out("INFO") == "Noch keine Korrekturen in diesem Bereich (außen 0 bis 5 °C)"
+    assert de.out("INFO") == "Noch keine Korrekturen in diesem Bereich (außen um 0 °C)"
     change_days(de, [0, 1])
-    assert de.out("INFO") == "Wärmer: noch 3 Korrekturen nötig (außen 0 bis 5 °C)"
+    assert de.out("INFO") == "Wärmer: noch 3 Korrekturen nötig (außen um 0 °C)"
     change_days(de, [2, 3])
-    assert de.out("INFO") == "Wärmer: noch 1 Korrektur nötig (außen 0 bis 5 °C)"
+    assert de.out("INFO") == "Wärmer: noch 1 Korrektur nötig (außen um 0 °C)"
     de.set(at=None)
     assert "Korrektur" in str(de.out("INFO"))  # the last AT holds
     no_at = L({"lang": "de"})
@@ -616,7 +623,7 @@ def test_info_and_remain_in_both_languages() -> None:
     change_days(lr, [4])
     assert (
         lr.out("REMAIN") == 0.0
-        and lr.out("INFO") == "Warmer: enough corrections (outdoor 0 to 5 °C)"
+        and lr.out("INFO") == "Warmer: enough corrections (outside around 0 °C)"
     )
 
 
@@ -624,7 +631,7 @@ def test_cooling_info_and_n_corr() -> None:
     lr = L({"lower": True, "n_corr": 3}, at=25.0)
     lr.set(cool=True)
     at_days(lr, {0: 25.0}, by=-0.5)
-    assert lr.out("INFO") == "Cooler: 2 more corrections needed (outdoor 25 to 30 °C)"
+    assert lr.out("INFO") == "Cooler: 2 more corrections needed (outside around 25 °C)"
     assert lr.out("COUNT") == -1.0 and lr.out("REMAIN") == 2.0
 
 
@@ -654,7 +661,7 @@ def test_seasons_have_their_own_curves() -> None:
     lr = L({"lower": True}, at=25.0)
     lr.set(cool=True)
     at_days(lr, dict.fromkeys(range(5), 25.0), by=-0.5)
-    assert lr.out("ASK_DOWN") is True and "−0.5 K at about 25 °C" in str(lr.out("QUESTION"))
+    assert lr.out("ASK_DOWN") is True and "−0.5 K at around 25 °C" in str(lr.out("QUESTION"))
     lr.answer("yes")
     assert lr.out("OFS") == -0.5 and lr.out("OFS_COOL") == -0.5 and lr.out("OFS_HEAT") == 0.0
     assert lr.out("CURVE_HEAT") == flat("0")
@@ -673,17 +680,17 @@ def test_limit_per_point() -> None:
 
 
 def test_lowering_in_heating_goes_warmer_cooling_raise_too() -> None:
-    lr = L({"lower": True, "ofs_heat": 1.0}, at=4.0)
-    at_days(lr, dict.fromkeys(range(5), 4.0), by=-0.5)
+    lr = L({"lower": True, "ofs_heat": 1.0}, at=0.0)
+    at_days(lr, dict.fromkeys(range(5), 0.0), by=-0.5)
     assert lr.out("ASK_DOWN") is True
     lr.answer("yes")
     assert (
         lr.out("CURVE_HEAT") == "-15:1; -10:1; -5:1; 0:0.5; 5:0.5; 10:0.5; 15:0.5; 20:0.5; 25:0.5"
     )
-    lr2 = L(at=24.0)
+    lr2 = L(at=21.0)
     lr2.set(cool=True)
-    at_days(lr2, dict.fromkeys(range(5), 24.0))
-    lr2.answer("yes")  # overcooled at 24 °C: 20 and every warmer point
+    at_days(lr2, dict.fromkeys(range(5), 21.0))
+    lr2.answer("yes")  # overcooled at 21 °C: 20 and every warmer point
     assert lr2.out("CURVE_COOL") == "-15:0; -10:0; -5:0; 0:0; 5:0; 10:0; 15:0; 20:0.5; 25:0.5"
 
 
@@ -736,9 +743,10 @@ def test_retain_keeps_curve_band_and_open_question() -> None:
     lr = L(at=-2.0)
     at_days(lr, dict.fromkeys(range(5), -2.0))
     state = lr.state()
-    assert state["pending_at"] == -2.0 and state["last_at"] == -2.0
+    assert state["pending_at"] == 0.0 and state["last_at"] == -2.0  # the point of the segment
     lr2 = L(state=state, start=ts(2026, 12, 6, 9, 0), at=10.0)
-    assert lr2.out("ASK_UP") is True and "−2 °C" in str(lr2.out("QUESTION"))
+    assert lr2.out("ASK_UP") is True and "um 0 °C" not in str(lr2.out("QUESTION"))
+    assert "around 0 °C" in str(lr2.out("QUESTION"))
     lr2.answer("yes")
     lr3 = L(state=lr2.state(), start=ts(2026, 12, 7, 9, 0), at=-2.0)
     assert lr3.out("OFS") == 0.5 and lr3.out("ASK_UP") is False
@@ -754,24 +762,19 @@ def test_question_names_direction_step_and_the_side_of_the_curve_in_both_languag
     lr = L({"lower": True, "lang": "de", "decimal": ","}, at=3.0)
     at_days(lr, dict.fromkeys(range(5), 3.0))
     # heating raise: the change applies at 3 degrees and at every colder point
-    assert (
-        lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +0,5 K bei ca. 3 °C außen und kälter?"
-    )
+    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +0,5 K, außen um 5 °C und kälter?"
     lr2 = L({"lower": True, "lang": "de"}, at=3.0)
     at_days(lr2, dict.fromkeys(range(5), 3.0), by=-0.5)
-    assert (
-        lr2.out("QUESTION")
-        == "Wohnzimmer: Sollwert dauerhaft −0.5 K bei ca. 3 °C außen und wärmer?"
-    )
+    assert lr2.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft −0.5 K, außen um 5 °C und wärmer?"
     lr3 = L({"lower": True}, at=3.0)
     at_days(lr3, dict.fromkeys(range(5), 3.0), by=-0.5)
     assert (
         lr3.out("QUESTION")
-        == "Wohnzimmer: setpoint permanently −0.5 K at about 3 °C outside and warmer?"
+        == "Wohnzimmer: setpoint permanently −0.5 K at around 5 °C outside and warmer?"
     )
     lr4 = L({"question_at": "{dir} {step} K, {range}", "lang": "de"}, at=3.0)
     at_days(lr4, dict.fromkeys(range(5), 3.0))
-    assert lr4.out("QUESTION") == "anheben +0.5 K, ca. 3 °C außen und kälter"
+    assert lr4.out("QUESTION") == "anheben +0.5 K, außen um 5 °C und kälter"
 
 
 # -- apply: local (shading: curve over the sun elevation, offset in %) ----------------------
@@ -808,12 +811,13 @@ def test_local_apply_changes_only_around_the_elevation() -> None:
         lr.day_at(d, 12)
         lr.raise_by_hand(by=10.0)
     assert lr.out("ASK_UP") is True
-    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +10 % at about 32 °?"
+    assert lr.out("QUESTION") == "Wohnzimmer: setpoint permanently +10 % at around 30 °?"
     lr.answer("yes")
     curve = dict(parse_points(str(lr.out("CURVE_HEAT"))))
-    assert curve[30.0] > 0 and curve[35.0] > 0
-    assert all(v == 0 for x, v in curve.items() if x not in (30.0, 35.0))
-    assert interpolate(sorted(curve.items()), 32.0) == pytest.approx(10.0, abs=0.01)
+    assert curve[30.0] == 10.0  # the anchor is the point of the segment
+    assert all(v == 0 for x, v in curve.items() if x != 30.0)
+    assert interpolate(sorted(curve.items()), 30.0) == pytest.approx(10.0, abs=0.01)
+    lr.set(at=30.0)
     assert lr.out("OFS") == pytest.approx(10.0)
     lr.set(at=10.0)
     assert lr.out("OFS") == 0.0
@@ -824,7 +828,7 @@ def test_local_apply_german_question_and_limit() -> None:
     for d in range(5):
         lr.day_at(d, 12)
         lr.raise_by_hand(by=10.0)
-    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +10 % bei ca. 30 °?"
+    assert lr.out("QUESTION") == "Wohnzimmer: Sollwert dauerhaft +10 %, um 30 °?"
     lr.answer("yes")
     assert lr.out("OFS") == 10.0
     for d in range(5, 10):
@@ -875,11 +879,27 @@ def test_retain_keeps_counters_per_segment() -> None:
     lr.set(at=-12.0)
     change_days(lr, [2])
     state = lr.state()
-    assert state["counts"]["heat"]["3"][0] == 2 and state["counts"]["heat"]["0"][0] == 1
+    # segment = index of the curve point (-15 + 5 i): 0 °C is 3, -10 °C is 1
+    assert state["counts"]["heat"]["3"][0] == 2 and state["counts"]["heat"]["1"][0] == 1
     lr2 = L(state=state, at=2.0, start=ts(2026, 12, 20, 9, 0))
     assert lr2.out("COUNT") == 2.0
     lr2.set(at=-12.0)
     assert lr2.out("COUNT") == 1.0
+
+
+def test_counters_of_the_old_bin_scheme_are_dropped() -> None:
+    old = {
+        "counts": {"heat": {"3": [4.0, 40.0, 4], "x": [2.0, 0.0, 0]}},
+        "pending": 1,
+        "pending_season": "heat",
+        "pending_at": 2.0,
+        "pending_seg": "3",
+    }
+    lr = L(state=old, at=2.0)  # no crash; counters gone, the open question stays
+    assert lr.out("COUNT") == 0.0 and lr.out("ASK_UP") is True
+    assert lr.state()["seg_v"] == 2 and lr.state()["pending_seg"] == "3"
+    lr.answer("yes")
+    assert lr.out("ASK_UP") is False
 
 
 def test_reset_after_yes_no_and_snooze_only_for_the_asked_segment() -> None:

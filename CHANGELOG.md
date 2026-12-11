@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `SETPOINT_LEARN`: the AT counter segments are now one per curve point, centred on it (the point ± `at_step`/2: with 4 K steps 0 °C covers -2 to 2 and 4 °C covers 2 to 6; below the first and above the last point the end point counts). `band` no longer defines segments, it only sets how far a NO/SNZ snooze reaches around the question's AT (0: `at_step`). INFO, the question text and the REMAIN sensor attribute name the point ("outside around 4 °C" / "außen um 4 °C"). The question now sits exactly on the point, so YES uses it as anchor (with `apply` `local` only that point changes). German default question: "…, außen um 4 °C und kälter?". Counters from before the update are dropped on the first start (their bins mean other temperatures now); curves, snoozes and an open question stay.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
