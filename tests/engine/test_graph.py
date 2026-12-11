@@ -34,6 +34,19 @@ def test_roundtrip() -> None:
     assert p.to_dict() == EXAMPLE
 
 
+def test_origin_is_kept_and_validated() -> None:
+    data = {**EXAMPLE, "origin": {"template": "base_fbh_t2", "rev": 3}}
+    p = Plan.from_dict(data)
+    assert p.origin == {"template": "base_fbh_t2", "rev": 3}
+    assert p.to_dict()["origin"] == {"template": "base_fbh_t2", "rev": 3}
+    assert "origin" not in Plan.from_dict(EXAMPLE).to_dict()
+    assert Plan.from_dict({**EXAMPLE, "origin": {"template": "", "rev": 1}}).origin == {}
+    assert Plan.from_dict({**EXAMPLE, "origin": None}).origin == {}
+    for bad in ("x", {"template": "t", "rev": -1}, {"template": "t", "rev": "a"}):
+        with pytest.raises(ValidationError):
+            Plan.from_dict({**EXAMPLE, "origin": bad})
+
+
 def test_roundtrip_keeps_delay_flag() -> None:
     p = plan([("a", "OR"), ("n", "NOT")], ["a.OUT>n.IN", "n.OUT>a.IN1~"])
     assert p.to_dict()["wires"][1]["delay"] is True

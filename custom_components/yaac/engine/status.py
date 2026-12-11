@@ -61,6 +61,8 @@ class PlanInfo:
     error: str | None = None
     #: block id -> error text of the blocks in error now
     block_errors: Mapping[str, str] = field(default_factory=dict)
+    #: template / base plan id and rev the plan was created from (``plan["origin"]``), if known
+    origin: Mapping[str, Any] | None = None
 
 
 def _text(value: str | None) -> str | None:
@@ -164,6 +166,16 @@ def build_report(
                     {"block": bid, "error": _text(text)}
                     for bid, text in sorted(p.block_errors.items())
                 ],
+                **(
+                    {
+                        "origin": {
+                            "template": _text(str(p.origin.get("template") or "")),
+                            "rev": int(p.origin.get("rev") or 0),
+                        }
+                    }
+                    if p.origin and p.origin.get("template")
+                    else {}
+                ),
             }
             for p in plan_list
         ],

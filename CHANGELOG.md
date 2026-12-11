@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Optional plan field `origin` (`{"template": <id>, "rev": <int>}`): records the template or base plan a plan was created from. Kept on save, export and import, and named per plan in the remote status report (`plans[].origin`) so a maintenance provider can compare a plan with its base plan exactly. Not shown or edited in the panel; documented in `docs/llm-plan-authoring.md`.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed

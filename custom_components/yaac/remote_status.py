@@ -268,6 +268,7 @@ class RemoteStatus:
                     rev=int(state.data.get("rev", 0) or 0),
                     error=state.error,
                     block_errors=dict(rt.errors) if rt is not None else {},
+                    origin=state.data.get("origin") or None,
                 )
             )
         return out
