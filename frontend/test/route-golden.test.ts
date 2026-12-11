@@ -95,13 +95,19 @@ describe("routing golden", () => {
         const make = plans().find(([k]) => k === name)![1];
         const key = `drag${n}:${name}`;
         const res = drag(make(), n);
-        got[key] = res;
         // the drop must equal a full routing of the dropped plan
         const ed = make();
         drag(ed, n);
         const fresh = new Editor(structuredClone(ed.model.plan), ed.model.catalog);
         expect(res[res.length - 1]).toBe(`drop:${hash(fresh)}`);
-        if (!UPDATE) expect(res).toEqual(golden[key]);
+        // drag frames are a quick routing (no second passes): pinned separately from the drop, which must
+        // stay equal to the full routing captured on main
+        got[key] = res.slice(-1);
+        got[`${key}:frames`] = res.slice(0, -1);
+        if (!UPDATE) {
+          expect(res.slice(-1)).toEqual(golden[key].slice(-1));
+          expect(res.slice(0, -1)).toEqual(golden[`${key}:frames`]);
+        }
       });
 
   it("writes the golden file (UPDATE_GOLDEN=1)", () => {

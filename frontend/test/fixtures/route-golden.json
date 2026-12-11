@@ -117,39 +117,51 @@
   "315:6929237d"
  ],
  "drag1:demo60": [
-  "frame:92:e54fc6ca",
-  "frame:92:78a3406",
-  "frame:92:fc17ecbb",
   "drop:92:4a8388f3"
  ],
  "drag10:demo60": [
-  "frame:92:4bdc3f47",
-  "frame:92:f4056220",
-  "frame:92:44cfe257",
   "drop:92:1fcde0aa"
  ],
  "drag1:random50:1": [
-  "frame:78:ea62f9a2",
-  "frame:78:2ec0d1a7",
-  "frame:78:f6c0292e",
   "drop:78:7de29df"
  ],
  "drag10:random50:1": [
-  "frame:78:9345e23f",
-  "frame:78:5d6da010",
-  "frame:78:87ab17ce",
   "drop:78:105b452f"
  ],
  "drag1:random200:1": [
-  "frame:315:a9b642af",
-  "frame:315:243bd488",
-  "frame:315:f781427f",
   "drop:315:540be74f"
  ],
  "drag10:random200:1": [
-  "frame:315:f1976313",
-  "frame:315:8626728c",
-  "frame:315:ee02b1b1",
   "drop:315:fd07ce86"
+ ],
+ "drag1:demo60:frames": [
+  "frame:92:e54fc6ca",
+  "frame:92:78a3406",
+  "frame:92:fc17ecbb"
+ ],
+ "drag10:demo60:frames": [
+  "frame:92:9b5aba05",
+  "frame:92:4cadd7c4",
+  "frame:92:a672a056"
+ ],
+ "drag1:random50:1:frames": [
+  "frame:78:100d7cdb",
+  "frame:78:ceed8a7",
+  "frame:78:c3ff1364"
+ ],
+ "drag10:random50:1:frames": [
+  "frame:78:3cdd5fcd",
+  "frame:78:b482c6cf",
+  "frame:78:47c1b916"
+ ],
+ "drag1:random200:1:frames": [
+  "frame:315:3cdc505e",
+  "frame:315:e10a7ad3",
+  "frame:315:b21b1b04"
+ ],
+ "drag10:random200:1:frames": [
+  "frame:315:f5a6b5f9",
+  "frame:315:87933449",
+  "frame:315:3742efb1"
  ]
 }

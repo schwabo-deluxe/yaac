@@ -637,6 +637,8 @@ export function routeNets(
   obstacles: Obstacle[] = [],
   /** Routes taken over unchanged (whole nets only): they only occupy lanes, the others route around them. */
   fixed?: (XY[] | undefined)[],
+  /** While dragging (with ``fixed``): skip the second passes and wide searches; the drop routes in full. */
+  quick = false,
 ): { routes: XY[][]; junctions: Junction[] } {
   const obs = new Obstacles(obstacles);
   const vert: Lanes = new Map();
@@ -977,7 +979,7 @@ export function routeNets(
         best = dogleg(a, b, net, near, far, detourYs(a, b), best);
         // still on top of another net: try every column and every raster row in between (rare, so the
         // wider search stays cheap)
-        if (best.cost >= OVERLAP_HIT) {
+        if (best.cost >= OVERLAP_HIT && !quick) {
           const rows: number[] = [];
           for (let y = Math.ceil(Math.min(a.y, b.y) / RASTER) * RASTER; y <= Math.max(a.y, b.y); y += RASTER) rows.push(y);
           const raster = cols.filter((x) => !offRaster(x));
@@ -1047,14 +1049,14 @@ export function routeNets(
       }
     }
   }
-  for (let budget = DOGLEG_REDO, round = 0, moved = true; round < 2 && moved; round++) {
+  for (let budget = DOGLEG_REDO, round = 0, moved = true; !quick && round < 2 && moved; round++) {
     moved = false;
     for (const redo of dogs) if (budget > 0) (budget--, (moved = redo() || moved));
   }
   // move crossing buses to a column with fewer crossings now that every net is known; bridges stay
   // only where no move helps
   let budget = 300; // swap tries, keeps dragging in big plans fast
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; !quick && round < 3; round++) {
     let moved = false;
     for (const t of autos) moved = t.again() || moved;
     for (const p of autos)
@@ -1069,7 +1071,7 @@ export function routeNets(
   // net share the vertical at their output
   const shifts = [0, 1, 2, 3];
   const placed: { n: number; cost: number }[] = [];
-  let wide = WIDE_SCANS;
+  let wide = quick ? 0 : WIDE_SCANS;
   const backward = (i: number): { n: number; cost: number } => {
     const { a, b, net, y: manualY, xa, xb } = wires[i];
     const pts = wirePoints(a, b, stub);
@@ -1174,7 +1176,7 @@ export function routeNets(
     if (backward(i).n > 0 && w.y === undefined && w.xa === undefined && w.xb === undefined) back.push(i);
   });
   // the ones that still cross choose again now that all the others are known
-  for (let round = 0, moved = back.length > 0; round < 2 && moved; round++) {
+  for (let round = 0, moved = back.length > 0; !quick && round < 2 && moved; round++) {
     moved = false;
     for (const i of back) {
       const before = routes[i];
@@ -1194,7 +1196,7 @@ export function routeNets(
       }
     return false;
   };
-  let pairs = 6; // tries, keeps dragging fast
+  let pairs = quick ? 0 : 6; // tries, keeps dragging fast
   for (let p = 0; p < back.length; p++)
     for (let q = p + 1; q < back.length && pairs > 0; q++) {
       const [i, j] = [back[p], back[q]];

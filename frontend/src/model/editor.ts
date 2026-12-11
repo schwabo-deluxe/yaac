@@ -916,7 +916,8 @@ export class Editor {
       }
     }
     if (!fixed) this.fullRoutes++;
-    const { routes, junctions } = routeNets(items, undefined, obstacles, fixed);
+    // (a quick routing while dragging: the drop routes everything again in full)
+    const { routes, junctions } = routeNets(items, undefined, obstacles, fixed, !!fixed);
     const types = new Map(items.map((it) => [it.net, it.type]));
     const bundles = new Set(items.filter((it) => it.bundle).map((it) => it.net));
     this.layoutKey = key;
