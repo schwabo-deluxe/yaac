@@ -487,12 +487,11 @@
     },
     "shelly_outdated": {
       "title": "Fußbodenheizungs-Shelly {role}: Skript veraltet",
-      "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Mit der Schaltfläche **Beheben** aktualisieren (die Fußbodenheizung dieses Shellys startet für ein paar Sekunden neu) oder die Aktion `yaac.shelly_provision` mit der Rolle {role} ausführen. Diese Meldung verschwindet nach der nächsten erfolgreichen Prüfung.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Shelly-Skript aktualisieren",
-            "description": "Das Skript auf dem Shelly von **{role}** wird auf die Version dieses YAAC aktualisiert. Die Fußbodenheizung dieses Shellys startet dabei für ein paar Sekunden neu."
+            "description": "Der Shelly von **{role}** führt eine andere Version oder Konfiguration des YAAC-Fußbodenheizungs-Skripts aus, als dieses YAAC mitbringt. Das Skript auf dem Shelly von **{role}** wird auf die Version dieses YAAC aktualisiert. Die Fußbodenheizung dieses Shellys startet dabei für ein paar Sekunden neu."
           }
         },
         "abort": {

@@ -192,7 +192,7 @@ class LightSceneMgr(SelectHost, Block):
             t_run_on=f("t_run_on_s"),
             manual_timeout=f("manual_timeout_s"),
             learn=p.get("learn") is not False,
-            time_gate=p.get("time_gate") if p.get("time_gate") in core.TIME_GATES else "house",
+            time_gate=str(p["time_gate"]) if p.get("time_gate") in core.TIME_GATES else "house",
             sunset_fallback=self._fallback_hours(p.get("sunset_fallback")),
         )
 

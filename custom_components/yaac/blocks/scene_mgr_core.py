@@ -106,7 +106,7 @@ def entry_curve(entry: Any) -> list[Any] | None:
     if not isinstance(entry, dict):
         return None
     if isinstance(entry.get("curve"), list):
-        return entry["curve"]
+        return list(entry["curve"])
     a, b = entry.get("from"), entry.get("to")
     if isinstance(a, dict) and isinstance(b, dict):
         t0 = num(entry.get("start")) if entry.get("start") is not None else 0.0
@@ -219,7 +219,7 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
                     lamps[str(lamp)] = dict(lev)
         anchor, days, active = "clock", cal.ALL_DAYS, True
         if kind == "time" and isinstance(s.get("lamps"), dict):
-            anchor = s.get("anchor") if s.get("anchor") in ANCHORS else "clock"
+            anchor = str(s["anchor"]) if s.get("anchor") in ANCHORS else "clock"
             try:
                 days = cal.parse_days(str(s.get("days") or ""))
             except ValueError:
@@ -386,7 +386,8 @@ def house_is_away(house: dict[str, Any]) -> bool:
     present, sleep, guests and an unknown house state count as present)."""
     if not house.get("known"):
         return False
-    flags = house.get("flags") if isinstance(house.get("flags"), dict) else {}
+    flags_raw = house.get("flags")
+    flags: dict[str, Any] = flags_raw if isinstance(flags_raw, dict) else {}
     return (
         str(house.get("class")) in ("away", "vacation")
         or str(house.get("mode")) in ("away", "vacation")

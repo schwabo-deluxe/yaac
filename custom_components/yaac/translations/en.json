@@ -487,12 +487,11 @@
     },
     "shelly_outdated": {
       "title": "Floor heating Shelly {role}: script outdated",
-      "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. Use the **Fix** button to update it (the floor heating of this Shelly restarts for a few seconds), or run the action `yaac.shelly_provision` with role {role}. This message disappears after the next successful check.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Update the Shelly script",
-            "description": "The script on the Shelly of **{role}** is updated to the version of this YAAC. The floor heating of this Shelly restarts for a few seconds."
+            "description": "The Shelly of **{role}** runs another version or configuration of the YAAC floor heating script than this YAAC ships. The script on the Shelly of **{role}** is updated to the version of this YAAC. The floor heating of this Shelly restarts for a few seconds."
           }
         },
         "abort": {
