@@ -32,9 +32,9 @@ describe("SETPOINT_LEARN curves in the properties", () => {
     expect(flatCurve(-15, 25, 5, 0)).toBe("-15:0; -10:0; -5:0; 0:0; 5:0; 10:0; 15:0; 20:0; 25:0");
     expect(flatCurve("0", "7", "5", "0,5")).toBe("0:0.5; 5:0.5; 7:0.5");
     // empty dialog fields = the defaults
-    expect(flatCurve("", "", "", "")).toBe(flatCurve(-15, 25, 5, 0));
+    expect(flatCurve("", "", "", "")).toBe(flatCurve(-16, 32, 4, 0));
     // a bad grid falls back to the default one
-    expect(flatCurve(0, 100, 1, 1).split(";")).toHaveLength(9);
+    expect(flatCurve(0, 100, 1, 1).split(";")).toHaveLength(13);
   });
 
   it("shows the edit, else the learned curve, else the param, else the flat curve", () => {
