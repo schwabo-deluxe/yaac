@@ -39,7 +39,7 @@ describe("SETPOINT_LEARN curves in the properties", () => {
 
   it("shows the edit, else the learned curve, else the param, else the flat curve", () => {
     const flat = "-15:0; 25:0";
-    const live = "-15:0.5; 25:0";
+    const live = "-16:0.5; 32:0";
     expect(shownCurve({ param: "-15:1; 25:1", touched: true, live, flat })).toBe("-15:1; 25:1");
     expect(shownCurve({ param: "-15:1; 25:1", touched: false, live, flat })).toBe(live);
     expect(shownCurve({ param: "-15:1; 25:1", touched: false, live: undefined, flat })).toBe("-15:1; 25:1");

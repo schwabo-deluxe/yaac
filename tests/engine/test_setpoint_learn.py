@@ -42,6 +42,8 @@ def ts(*args: int) -> float:
 
 
 START = ts(2026, 12, 1, 8, 0)
+# explicit grid for the tests below (the block default is -16..32 by 4)
+OLD_GRID = {"at_min": -15.0, "at_max": 25.0, "at_step": 5.0}
 
 
 class L:
@@ -67,7 +69,7 @@ class L:
                 ("snz1", "IN_BOOL"),
                 ("snz2", "IN_BOOL"),
                 ("snz3", "IN_BOOL"),
-                ("sl", "SETPOINT_LEARN", {"room": "Wohnzimmer", **(params or {})}),
+                ("sl", "SETPOINT_LEARN", {"room": "Wohnzimmer", **OLD_GRID, **(params or {})}),
             ],
             [
                 "act.OUT>sl.ACT",
@@ -895,3 +897,10 @@ def test_expose_remain_is_possible() -> None:
     p = plan([("sl", "SETPOINT_LEARN", {})], [])
     p.blocks[0].expose = {"REMAIN": {}}
     assert validate(p) == []
+
+
+def test_default_grid_is_16_to_32_by_4() -> None:
+    from custom_components.yaac.blocks.climate import SetpointLearn
+
+    d = SetpointLearn.params
+    assert (d["at_min"], d["at_max"], d["at_step"], d["band"]) == (-16.0, 32.0, 4.0, 5.0)

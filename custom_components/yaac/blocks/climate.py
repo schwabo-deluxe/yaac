@@ -153,7 +153,7 @@ def _fmt(v: float) -> str:
 
 
 def curve_text(curve: Curve) -> str:
-    """``"-15:0; -10:0.5"`` (the INTERP ``POINTS`` format)."""
+    """``"-16:0; -12:0.5"`` (the INTERP ``POINTS`` format)."""
     return "; ".join(f"{_fmt(x)}:{_fmt(y)}" for x, y in curve)
 
 
@@ -263,9 +263,9 @@ class SetpointLearn(Block):
         "snooze2_d": 14,
         "snooze3_d": 28,
         "lower": False,
-        "at_min": -15.0,
-        "at_max": 25.0,
-        "at_step": 5.0,
+        "at_min": -16.0,
+        "at_max": 32.0,
+        "at_step": 4.0,
         "band": 5.0,
         "ofs_heat": 0.0,
         "ofs_cool": 0.0,

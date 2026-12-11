@@ -60,10 +60,10 @@ function num(v: unknown, def: number): number {
 
 /** Flat curve ``x:ofs`` on the grid ``lo``…``hi`` by ``step`` (as the block builds it, ≤ 20 points). */
 export function flatCurve(lo: unknown, hi: unknown, step: unknown, ofs: unknown): string {
-  let a = num(lo, -15);
-  let b = num(hi, 25);
-  let s = num(step, 5);
-  if (!(b > a) || !(s > 0) || Math.floor((b - a) / s + 1e-6) + 1 > 20) [a, b, s] = [-15, 25, 5];
+  let a = num(lo, -16);
+  let b = num(hi, 32);
+  let s = num(step, 4);
+  if (!(b > a) || !(s > 0) || Math.floor((b - a) / s + 1e-6) + 1 > 20) [a, b, s] = [-16, 32, 4];
   const y = formatValue(num(ofs, 0));
   const xs: number[] = [];
   const n = Math.floor((b - a) / s + 1e-6);

@@ -29,6 +29,9 @@
 ### Changed
 - Floor heating Shelly script 1.3.2 (version bump only, no functional change): lets the new repair "Fix" button be tried on existing devices.
 
+### Changed
+- `SETPOINT_LEARN`: default AT grid is now -16 to 32 °C in 4 K steps (was -15 to 25 in 5 K), matching the `learn_ask` block type; `band` stays 5. Existing plans keep their stored params and curves.
+
 ## [0.26.0] - 2026-12-06
 
 ### Changed
