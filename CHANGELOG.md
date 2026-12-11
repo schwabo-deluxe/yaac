@@ -8,6 +8,7 @@
 - Block dialog: undo/redo of all pending parameter changes with Ctrl+Z (Cmd+Z), Ctrl+Y / Ctrl+Shift+Z and two buttons (↶ ↷) in the dialog footer. One history for the whole dialog (selects, checkboxes, number and text fields, curve, blinds, calendar, central targets, scale, comment, expose/hand/retain). One step is a select or checkbox change, a text or number field once it is left or Enter is pressed (not every keystroke), a whole curve drag, adding or deleting a point, or a widget's change; up to 100 steps, reset when the dialog opens, Cancel still discards everything. The curve editor no longer has its own buttons. In text fields the browser's own undo stays; code, ports and limits of code blocks keep their own editor; the plan undo is never triggered while the dialog is open.
 
 ### Changed
+- Editor online: the live value of an output without a wire sits level with the port (before: above it, like on a wired output).
 - Editor: dragging blocks on large sheets is 2–7× faster (200 blocks: drag 1 block ~45 fps, 10 blocks ~30 fps). While dragging, the moved wires take a quick route and snap to the exact route on drop; the routed result is unchanged.
 - Arrange: backward wires also land at least 40 px before the target input (before 20 px); where the room is missing, Arrange widens the column by one raster step.
 

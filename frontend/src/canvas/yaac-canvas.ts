@@ -1189,6 +1189,7 @@ export class YaacCanvas extends LitElement {
     const ed = this.editor!;
     const blocks = new Map(ed.blocks.map((b) => [b.id, b] as const));
     const wired = new Map(ed.wires.map((w) => [`${w.to[0]}.${w.to[1]}`, w.from] as const));
+    const outWired = new Set(ed.wires.map((w) => `${w.from[0]}.${w.from[1]}`));
     return svg`${ed.shownBlocks.map((b) => {
       const entry = entryOf(ed.model.catalog, b);
       if (!entry) return "";
@@ -1212,9 +1213,10 @@ export class YaacCanvas extends LitElement {
           const text = `${forced ? "F " : hand ? "H " : ""}${formatLive(v, type)}`;
           const tw = text.length * 5.8 + 8;
           const cls = `${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""} ${forced ? "forced" : hand ? "hand" : ""}`;
+          const dy = outWired.has(`${b.id}.${p.name}`) ? 0 : 10.5; // no wire: level with the port
           return svg`<g class="live-val ${cls}" pointer-events="none">
-            <rect x=${p.x + 6} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
-            <text x=${p.x + 10} y=${p.y - 7.5}>${text}</text></g>`;
+            <rect x=${p.x + 6} y=${p.y - 17 + dy} width=${tw} height="13" rx="4"></rect>
+            <text x=${p.x + 10} y=${p.y - 7.5 + dy}>${text}</text></g>`;
         })}
         ${b.type === "SEL" || b.type === "SEL_DATA" ? this.renderSelLive(b, entry, live, wired) : ""}
         ${mixSpec(b.type) ? this.renderColorLive(b, entry, live, mixSpec(b.type)!) : ""}
