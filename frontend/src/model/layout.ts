@@ -12,6 +12,7 @@ import {
   labelBox,
   NOTE,
   offRasterSegments,
+  PIN_CLEAR,
   ports,
   RASTER,
   routeNets,
@@ -1174,6 +1175,15 @@ export function problems(pos: Positions, blocks: BlockData[], wires: WireData[],
     out.push(apart(h, b, h.dir === "h" ? h.r.y >= b.y + b.h - 0.5 : past(h, b), `text ${h.id}`));
   }
   out.push(...overlapShifts(routes, nets));
+  // the last vertical of a wire too close in front of its input pin: the block (and all right of the lane) move right
+  routes.forEach((pts) => {
+    const end = pts[pts.length - 1];
+    for (let i = pts.length - 2; i >= 0; i--) {
+      if (pts[i].x !== pts[i + 1].x || pts[i].y === pts[i + 1].y) continue;
+      if (end.x - pts[i].x < PIN_CLEAR) out.push({ axis: "x", at: pts[i].x, from: pts[i].x + 0.5, why: "pin" });
+      break;
+    }
+  });
   for (const s of offRasterSegments(routes)) out.push({ axis: s.dir === "h" ? "y" : "x", at: s.c, from: s.c - 0.5, why: "off raster" });
   if (!out.length)
     for (const tc of tightCrossings(routes, nets)) {

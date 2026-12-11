@@ -1009,7 +1009,7 @@ export function routeNets(
             const [p1, p2, p3, p4] = [{ x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }];
             const n = cuts(a, p1) + cuts(p1, p2) + laneCuts(y, x1, x2) + cuts(p3, p4) + cuts(p4, b);
             if (cost === best.cost && CROSS_HIT * n >= best.rank) continue;
-            const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0) + (x2 === x2near ? NEAR_LANDING : 0);
+            const rank = CROSS_HIT * n + tight(net, path(x1, x2, y)) + (trunks.size && !trunks.has(x1) ? OWN_TRUNK : 0) + (x2 === x2near ? NEAR_LANDING : 0) + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0);
             if (cost < best.cost || rank < best.rank) best = { cost, rank, n, x1, x2, y };
             if (cost === 0 && rank === 0) return true;
           }

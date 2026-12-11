@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "../src/api/mock";
 import snippet from "../../custom_components/yaac/snippets/house_mode.json";
+import blindAutoBlinds from "../../custom_components/yaac/snippets/blind_auto_blinds.json";
+import preheatTrv from "../../custom_components/yaac/snippets/preheat_trv.json";
 import { Editor } from "../src/model/editor";
 import { ports, RASTER, type XY } from "../src/model/geometry";
 import { catalogMap } from "../src/model/plan-model";
@@ -48,5 +50,9 @@ describe("arrange: clearance in front of input pins", () => {
   it("house_mode snippet", () => {
     const ed = arrangedSnippet(snippet as never);
     expect(pinProblems(ed)).toEqual([]);
+  });
+
+  it.each([["blind_auto_blinds", blindAutoBlinds], ["preheat_trv (backward landing)", preheatTrv]])("%s snippet", (_n, s) => {
+    expect(pinProblems(arrangedSnippet(s as never))).toEqual([]);
   });
 });
