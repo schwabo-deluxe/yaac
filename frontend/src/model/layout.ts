@@ -83,15 +83,18 @@ interface Options {
   runs?: boolean;
 }
 
+/** Horizontal room between columns and lanes is this much more than the bare shape needs (gaps, bus room, fold gap). */
+const H_STRETCH = 1.3;
+
 /** Sheets wider than this get wrapped into rows (``wrap`` variant). */
 const WRAP_WIDTH = 1600;
 
 const VARIANTS: Options[] = [
-  { name: "Signal flow, rows", gap: 90, vgap: 60, skipControl: true, wrap: true, centre: true },
-  { name: "Signal flow", gap: 90, vgap: 60, skipControl: true, centre: true },
-  { name: "Signal flow, wide", gap: 150, vgap: 90, skipControl: true, centre: true },
-  { name: "Signal flow, compact", gap: 60, vgap: 30, skipControl: true, centre: true },
-  { name: "first input straight", gap: 90, vgap: 60, skipControl: false },
+  { name: "Signal flow, rows", gap: 120, vgap: 60, skipControl: true, wrap: true, centre: true },
+  { name: "Signal flow", gap: 120, vgap: 60, skipControl: true, centre: true },
+  { name: "Signal flow, wide", gap: 200, vgap: 90, skipControl: true, centre: true },
+  { name: "Signal flow, compact", gap: 80, vgap: 30, skipControl: true, centre: true },
+  { name: "first input straight", gap: 120, vgap: 60, skipControl: false },
 ];
 
 /**
@@ -106,7 +109,7 @@ const COLUMN_SNAP = 2 * RASTER;
 /** Source-fed inputs from which the fed block moves in among its sources (``centre``). */
 const FAN_MIN = 4;
 /** Room around the buses in front of a fan-in: three steps after the sources, two before the block. */
-const BUS_ROOM = 5 * RASTER;
+const BUS_ROOM = 6.5 * RASTER;
 /** A sheet more than this many times as high as wide gets its source stacks folded into columns. */
 const TALL = 2;
 /** The shapes folding aims at, height by width: 1:1, 4:3 and 16:9. */
@@ -118,7 +121,7 @@ const RUN_MIN = 3;
 /** Most columns a stack of sources is folded into. */
 const FOLD_MAX = 6;
 /** Room between the columns of a folded stack (blocks closer than 30 count as one column). */
-const FOLD_GAP = 2 * RASTER;
+const FOLD_GAP = 3 * RASTER;
 /** Room between the sources in one column of a folded stack: the id of the lower one clears the texts of the upper one. */
 const FOLD_VGAP = 26;
 
@@ -702,7 +705,7 @@ export function extent(pos: Positions, blocks: BlockData[], m: Cat): { w: number
 function shaped(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wired: ReadonlySet<string>, sourceGap?: number): Positions {
   const tall = (p: Positions) => {
     const { w, h } = extent(p, blocks, m);
-    return h / Math.max(w, 1);
+    return h / Math.max(w / H_STRETCH, 1);
   };
   /** How far (factor) a sheet is from the nearest of the shapes. */
   const off = (r: number) => Math.min(...SHAPES.map((s) => Math.max(r / s, s / r)));
@@ -710,7 +713,7 @@ function shaped(blocks: BlockData[], wires: WireData[], m: Cat, o: Options, wire
   if (tall(plain) <= TALL) return plain;
   const cost = (p: Positions) => {
     const { w, h } = extent(p, blocks, m);
-    return (score(blocks, wires, m, p) + (w * h) / 1000) * (1 + (off(h / Math.max(w, 1)) - 1) / 4);
+    return (score(blocks, wires, m, p) + (w * h) / 1000) * (1 + (off(h / Math.max(w / H_STRETCH, 1)) - 1) / 4);
   };
   let best = { pos: plain, off: off(tall(plain)), cost: Infinity };
   const seen = new Set<string>();

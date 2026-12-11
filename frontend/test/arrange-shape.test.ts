@@ -159,6 +159,16 @@ describe("arrange keeps the sheet in shape", () => {
     }
   });
 
+  it("leaves at least 120 px between a block and the next column", () => {
+    const p = emptyPlan("p", "P");
+    fan(p, "a", 3);
+    p.blocks.push({ id: "out", type: "OUT_REAL", x: 0, y: 0, params: {} });
+    p.wires.push({ from: ["a", "y"], to: ["out", "IN"] });
+    const r = arranged(p);
+    for (const id of ["a0", "a1", "a2"]) expect(r.at("a").x - (r.at(id).x + r.size(id).w), id).toBeGreaterThanOrEqual(120);
+    expect(r.at("out").x - (r.at("a").x + r.size("a").w)).toBeGreaterThanOrEqual(120);
+  });
+
   it("of the layouts in shape the best one wins: no more columns than it takes", () => {
     const p = emptyPlan("p", "P");
     fan(p, "a", 12);
