@@ -59,6 +59,8 @@ import { version } from "../../custom_components/yaac/manifest.json";
 import { defaultLocked, keyboardInset, modeMenu, onlineClick, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
 import { adoptWebhookIds } from "./model/webhook";
+import { LAST_PLAN_KEY, lastPlanText, startPlan } from "./model/last-plan";
+import { offlineInput, type HaStates } from "./model/offline-input";
 
 const mq = (q: string) => !!window.matchMedia?.(q).matches;
 
@@ -760,8 +762,12 @@ export class YaacPanel extends LitElement {
       this.catalog = localizeCatalog(await this.api!.catalog());
       void this.loadCodePolicy();
       await this.refresh();
-      if (this.plans.length) await this.open(this.plans[0].id);
-      else this.newPlan();
+      // a reload opens the plan and sheet open last
+      const start = startPlan(localStorage.getItem(LAST_PLAN_KEY), this.plans.map((p) => p.id));
+      if (start) {
+        await this.open(start.plan);
+        if (start.sheet) this.editor?.setSheet(start.sheet);
+      } else this.newPlan();
     } catch (err) {
       this.fail(err);
     }
@@ -2019,6 +2025,12 @@ export class YaacPanel extends LitElement {
         if (typeof v === "number") liveInputs[w.to[1]] = v;
       }
       for (const port of Object.keys(entry.outputs)) liveOutputs[port] = this.live.value(b.id, port);
+    } else if (this.hass) {
+      // edit mode: inputs fed by an HA entity (IN_REAL) show its current value (curve crosshair)
+      for (const port of wired) {
+        const v = offlineInput(ed.model.plan, b.id, port, this.hass.states as HaStates);
+        if (v !== undefined) liveInputs[port] = v;
+      }
     }
     return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
@@ -2222,6 +2234,7 @@ export class YaacPanel extends LitElement {
 
   /** Keep the context menu inside the window and focus its first entry; focus a new rename field. */
   protected updated(changed: PropertyValues<this>): void {
+    this.rememberPlan();
     if (changed.has("renaming" as keyof YaacPanel) && this.renaming) {
       const input = this.renderRoot.querySelector<HTMLInputElement>(".nav input.ren");
       input?.focus();
@@ -2571,6 +2584,14 @@ export class YaacPanel extends LitElement {
   private toggleNav(): void {
     this.navOpen = !this.navOpen;
     localStorage.setItem("yaac-nav", this.navOpen ? "1" : "0");
+  }
+
+  /** Store the open plan and sheet (saved plans only) for the next page load. */
+  private rememberPlan(): void {
+    const ed = this.editor;
+    if (!ed || !this.plans.some((p) => p.id === ed.model.plan.id)) return;
+    const text = lastPlanText(ed.model.plan.id, ed.sheet);
+    if (localStorage.getItem(LAST_PLAN_KEY) !== text) localStorage.setItem(LAST_PLAN_KEY, text);
   }
 
   private async gotoSheet(plan: string, sheet: string, block?: string): Promise<void> {

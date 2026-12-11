@@ -131,7 +131,7 @@ export const DE: Record<string, string> = {
   "Force to 1 (true)": "Auf 1 (true) festhalten",
   "General": "Allgemein",
   "Green dot: current value.": "Grüner Punkt: aktueller Wert.",
-  "Highlighted: the picked point, else the one nearest to the current input": "Hervorgehoben: der gewählte Stützpunkt, sonst der zum aktuellen Eingangswert nächste",
+  "Green: the points that make the current output; accent: the picked point": "Grün: die Stützpunkte, aus denen der aktuelle Ausgang entsteht; Akzent: der gewählte Stützpunkt",
   "Group": "Gruppe",
   "Help: what the inputs, outputs and parameters do": "Hilfe: was die Ein-, Ausgänge und Parameter tun",
   "Documentation of this block (opens a new tab)": "Dokumentation dieses Bausteins (öffnet einen neuen Tab)",

@@ -246,17 +246,14 @@ export function curveGlyph(text: string): string | null {
 }
 
 /**
- * The active point of the editor: the one the user picked (`picked`, index in the sorted points),
- * else the one nearest to the current input value (`live`, the point a learner adjusts there);
- * on a tie the lower one. Null without points or when neither is given.
+ * The points that make the output at input ``x`` (sorted points): the two around it, one when
+ * ``x`` sits on a point or outside the curve. Empty without points or a finite ``x``.
  */
-export function activePoint(pts: Pt[], picked: number | null, live: number | null | undefined): number | null {
-  if (!pts.length) return null;
-  if (picked !== null && picked >= 0 && picked < pts.length) return picked;
-  if (live === null || live === undefined || !Number.isFinite(live)) return null;
-  let best = 0;
-  pts.forEach((p, i) => {
-    if (Math.abs(p.x - live) < Math.abs(pts[best].x - live)) best = i;
-  });
-  return best;
+export function liveSegment(pts: Pt[], x: number | null | undefined): number[] {
+  if (!pts.length || x === null || x === undefined || !Number.isFinite(x)) return [];
+  if (x <= pts[0].x) return [0];
+  const last = pts.length - 1;
+  if (x >= pts[last].x) return [last];
+  const j = pts.findIndex((p) => p.x >= x);
+  return pts[j].x === x ? [j] : [j - 1, j];
 }

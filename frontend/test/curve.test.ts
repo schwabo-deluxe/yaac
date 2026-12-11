@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  activePoint,
+  liveSegment,
   addRow,
   checkRows,
   curveGlyph,
@@ -134,19 +134,17 @@ describe("curve rows", () => {
   });
 });
 
-describe("activePoint", () => {
+describe("liveSegment", () => {
   const pts = [{ x: -10, y: 0 }, { x: 0, y: 1 }, { x: 10, y: 2 }];
-  it("prefers the picked point", () => expect(activePoint(pts, 2, -10)).toBe(2));
-  it("falls back to the point nearest to the live value", () => {
-    expect(activePoint(pts, null, 3)).toBe(1);
-    expect(activePoint(pts, null, 7)).toBe(2);
-    expect(activePoint(pts, null, -40)).toBe(0);
+  it("gives the two points around the input", () => expect(liveSegment(pts, 3)).toEqual([1, 2]));
+  it("gives one point on a point or outside", () => {
+    expect(liveSegment(pts, 0)).toEqual([1]);
+    expect(liveSegment(pts, -40)).toEqual([0]);
+    expect(liveSegment(pts, 25)).toEqual([2]);
   });
-  it("takes the lower point on a tie", () => expect(activePoint(pts, null, 5)).toBe(1));
-  it("ignores a picked index out of range", () => expect(activePoint(pts, 7, 9)).toBe(2));
-  it("is null without live value or points", () => {
-    expect(activePoint(pts, null, undefined)).toBeNull();
-    expect(activePoint(pts, null, NaN)).toBeNull();
-    expect(activePoint([], 0, 1)).toBeNull();
+  it("is empty without input or points", () => {
+    expect(liveSegment(pts, undefined)).toEqual([]);
+    expect(liveSegment(pts, NaN)).toEqual([]);
+    expect(liveSegment([], 1)).toEqual([]);
   });
 });

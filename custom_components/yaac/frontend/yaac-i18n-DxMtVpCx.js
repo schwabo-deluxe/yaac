@@ -35,7 +35,7 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i,
     const t = document.createElement("style"), s = x.litNonce;
     s !== void 0 && t.setAttribute("nonce", s), t.textContent = n.cssText, i.appendChild(t);
   }
-}, J = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
+}, G = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
   let n = "";
   for (const t of e.cssRules) n += t.cssText;
   return ue(n);
@@ -45,7 +45,7 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, G = b.trustedTypes, ke = G ? G.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
+const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
   switch (e) {
     case Boolean:
       i = i ? ke : null;
@@ -129,8 +129,8 @@ let A = class extends HTMLElement {
     const n = [];
     if (Array.isArray(e)) {
       const t = new Set(e.flat(1 / 0).reverse());
-      for (const s of t) n.unshift(J(s));
-    } else e !== void 0 && n.push(J(e));
+      for (const s of t) n.unshift(G(s));
+    } else e !== void 0 && n.push(G(e));
     return n;
   }
   static _$Eu(e, n) {
@@ -721,7 +721,7 @@ const Te = {
   "Force to 1 (true)": "Auf 1 (true) festhalten",
   General: "Allgemein",
   "Green dot: current value.": "Grüner Punkt: aktueller Wert.",
-  "Highlighted: the picked point, else the one nearest to the current input": "Hervorgehoben: der gewählte Stützpunkt, sonst der zum aktuellen Eingangswert nächste",
+  "Green: the points that make the current output; accent: the picked point": "Grün: die Stützpunkte, aus denen der aktuelle Ausgang entsteht; Akzent: der gewählte Stützpunkt",
   Group: "Gruppe",
   "Help: what the inputs, outputs and parameters do": "Hilfe: was die Ein-, Ausgänge und Parameter tun",
   "Documentation of this block (opens a new tab)": "Dokumentation dieses Bausteins (öffnet einen neuen Tab)",
@@ -1770,7 +1770,7 @@ function je(i, e = w) {
     };
   });
 }
-function Je(i, e = w) {
+function Ge(i, e = w) {
   return i.map((n) => {
     var a, r;
     const t = ((a = n.i18n) == null ? void 0 : a.en) ?? { title: n.title, desc: n.desc, port_desc: n.port_desc }, s = e === "en" || (r = n.i18n) == null ? void 0 : r[e];
@@ -1864,7 +1864,7 @@ const He = [
     (i) => d("switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)", i)
   ]
 ];
-function Ge(i) {
+function Je(i) {
   if (w === "en") return i;
   for (const [e, n] of He) {
     const t = e.exec(i);
@@ -1877,10 +1877,10 @@ export {
   z as E,
   Le as a,
   Oe as b,
-  Ge as c,
+  Je as c,
   Ke as d,
   Ve as e,
-  Je as f,
+  Ge as f,
   je as g,
   H as i,
   Ue as j,
