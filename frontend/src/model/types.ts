@@ -44,6 +44,11 @@ export interface CatalogEntry {
   retain?: boolean;
   /** The block can be the target of a central block (``CENTRAL_*``): its domain and functions. */
   central?: { domain: string; features: string[] };
+  /**
+   * A block type (USER:<id>) with a SETPOINT_LEARN inside whose curves are type params: the param
+   * prefix (``@<inner>.``), the instance input feeding AT and the instance outputs of the curves.
+   */
+  learn?: { prefix: string; at?: string; outputs: Record<string, string> };
   /** The block is a source of the central bus of this domain (CENTRAL_*, HOUSE_MODE): the target selection looks up this domain. */
   bus_domain?: string;
   /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */

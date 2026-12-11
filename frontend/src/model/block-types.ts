@@ -100,7 +100,21 @@ export function typeEntry(t: BlockTypeData, catalog?: Map<string, CatalogEntry>)
     input_defaults: Object.fromEntries(inputs.map((p) => [p.id, inDefault(p)])),
     meta: tp.meta,
     ...(bundles ? { bundles } : {}),
+    ...learnOf(t, new Set(inputs.map((p) => p.id)), new Set(outputs.map((p) => p.id))),
   };
+}
+
+/** A SETPOINT_LEARN inside with a curve as type param: how the instance reaches its curves (see ``CatalogEntry.learn``). */
+function learnOf(t: BlockTypeData, ins: Set<string>, outs: Set<string>): Pick<CatalogEntry, "learn"> {
+  const b = t.blocks.find((x) => x.type === "SETPOINT_LEARN" && x.tparams && ("curve_heat" in x.tparams || "curve_cool" in x.tparams));
+  if (!b) return {};
+  const outputs: Record<string, string> = {};
+  for (const port of ["CURVE_HEAT", "CURVE_COOL"]) {
+    const w = t.wires.find((x) => x.from[0] === b.id && x.from[1] === port && outs.has(x.to[0]));
+    if (w) outputs[port] = w.to[0];
+  }
+  const at = t.wires.find((x) => x.to[0] === b.id && x.to[1] === "AT" && ins.has(x.from[0]))?.from[0];
+  return { learn: { prefix: `${TP_PREFIX}${b.id}.`, ...(at ? { at } : {}), outputs } };
 }
 
 /**

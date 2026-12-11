@@ -5,6 +5,7 @@
  */
 
 import { formatValue, type Parsed } from "./params";
+import type { CatalogEntry } from "./types";
 import { parsePoints } from "./curve";
 
 export const LEARN_TYPE = "SETPOINT_LEARN";
@@ -14,8 +15,36 @@ export const LEARN_CURVES = [
   { key: "curve_cool", output: "CURVE_COOL", ofs: "ofs_cool" },
 ] as const;
 
-export function isLearnCurve(type: string, key: string): boolean {
-  return type === LEARN_TYPE && LEARN_CURVES.some((c) => c.key === key);
+/** One curve in the dialog: its param key, the output with the learned curve, the grid and offset params. */
+export interface LearnSlot {
+  key: string;
+  output: string | undefined;
+  ofs: string;
+  grid: { min: string; max: string; step: string };
+}
+
+/**
+ * The learn curves a block shows: the SETPOINT_LEARN itself, or a block type instance whose inner
+ * learner has its curves as type params (``@<inner>.curve_heat``); empty otherwise.
+ */
+export function learnSlots(e: Pick<CatalogEntry, "type" | "params" | "learn">): LearnSlot[] {
+  const pre = e.type === LEARN_TYPE ? "" : e.learn?.prefix;
+  if (pre === undefined) return [];
+  return LEARN_CURVES.filter((c) => pre === "" || `${pre}${c.key}` in e.params).map((c) => ({
+    key: `${pre}${c.key}`,
+    output: pre === "" ? c.output : e.learn?.outputs[c.output],
+    ofs: `${pre}${c.ofs}`,
+    grid: { min: `${pre}at_min`, max: `${pre}at_max`, step: `${pre}at_step` },
+  }));
+}
+
+/** The input with the outdoor temperature (x of the curves). */
+export function learnAtPort(e: Pick<CatalogEntry, "type" | "learn">): string | undefined {
+  return e.type === LEARN_TYPE ? "AT" : e.learn?.at;
+}
+
+export function isLearnCurve(e: Pick<CatalogEntry, "type" | "params" | "learn">, key: string): boolean {
+  return learnSlots(e).some((c) => c.key === key);
 }
 
 /** A curve param: empty is fine (only the learned curve), else checked like INTERP points. */

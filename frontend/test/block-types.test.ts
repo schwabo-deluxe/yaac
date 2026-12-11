@@ -191,3 +191,19 @@ describe("stale ports", () => {
     expect(e().stale).toEqual(["gone", "lost"]);
   });
 });
+
+describe("typeEntry learn curves", () => {
+  const blk = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, x: 0, y: 0, params: {}, ...extra });
+  const t = (tparams: Record<string, string>) =>
+    ({
+      id: "la", name: "LA", rev: 1, inputs: ["a_at"], outputs: ["a_ch"],
+      blocks: [blk("a_at", "AREA_IN_REAL"), blk("lrn", "SETPOINT_LEARN", { tparams }), blk("a_ch", "AREA_OUT_TEXT")],
+      wires: [{ from: ["a_at", "OUT"], to: ["lrn", "AT"] }, { from: ["lrn", "CURVE_HEAT"], to: ["a_ch", "IN"] }],
+    }) as never;
+  it("maps an inner SETPOINT_LEARN whose curve is a type param", () => {
+    expect(typeEntry(t({ curve_heat: "Heizkurve" })).learn).toEqual({ prefix: "@lrn.", at: "a_at", outputs: { CURVE_HEAT: "a_ch" } });
+  });
+  it("has none without a curve type param", () => {
+    expect(typeEntry(t({ room: "Raum" })).learn).toBeUndefined();
+  });
+});

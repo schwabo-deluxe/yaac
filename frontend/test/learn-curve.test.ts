@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { flatCurve, isLearnCurve, parseLearnCurve, shownCurve } from "../src/model/learn-curve";
+import { flatCurve, isLearnCurve, learnAtPort, learnSlots, parseLearnCurve, shownCurve } from "../src/model/learn-curve";
 
 describe("SETPOINT_LEARN curves in the properties", () => {
   it("knows its curve params", () => {
-    expect(isLearnCurve("SETPOINT_LEARN", "curve_heat")).toBe(true);
-    expect(isLearnCurve("SETPOINT_LEARN", "curve_cool")).toBe(true);
-    expect(isLearnCurve("SETPOINT_LEARN", "question")).toBe(false);
-    expect(isLearnCurve("INTERP", "curve_heat")).toBe(false);
+    const e = (type: string) => ({ type, params: {} });
+    expect(isLearnCurve(e("SETPOINT_LEARN"), "curve_heat")).toBe(true);
+    expect(isLearnCurve(e("SETPOINT_LEARN"), "curve_cool")).toBe(true);
+    expect(isLearnCurve(e("SETPOINT_LEARN"), "question")).toBe(false);
+    expect(isLearnCurve(e("INTERP"), "curve_heat")).toBe(false);
+  });
+
+  it("finds the curves of a block type instance by its type params", () => {
+    const e = { type: "USER:learn_ask", params: { "@lrn.curve_heat": "" }, learn: { prefix: "@lrn.", at: "a_at", outputs: { CURVE_HEAT: "a_ch" } } };
+    expect(learnSlots(e)).toEqual([{ key: "@lrn.curve_heat", output: "a_ch", ofs: "@lrn.ofs_heat", grid: { min: "@lrn.at_min", max: "@lrn.at_max", step: "@lrn.at_step" } }]);
+    expect(isLearnCurve(e, "@lrn.curve_heat")).toBe(true);
+    expect(isLearnCurve(e, "@lrn.curve_cool")).toBe(false);
+    expect(learnAtPort(e)).toBe("a_at");
+    expect(learnSlots({ type: "USER:x", params: {} })).toEqual([]);
   });
 
   it("checks a curve param, empty = not set by hand", () => {

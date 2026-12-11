@@ -28,7 +28,7 @@ import { LIGHT_SCENE_MGR } from "../model/scenes";
 import { centralDomain, type CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
-import { flatCurve, isLearnCurve, LEARN_CURVES, LEARN_TYPE, parseLearnCurve, shownCurve } from "../model/learn-curve";
+import { flatCurve, isLearnCurve, learnAtPort, learnSlots, parseLearnCurve, shownCurve } from "../model/learn-curve";
 import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
 import {
   addPort,
@@ -301,7 +301,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private parsed() {
-    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry.type, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : this.checkBlinds(f, parseField(f, this.rawOf(f))) }));
+    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : this.checkBlinds(f, parseField(f, this.rawOf(f))) }));
   }
 
   /** BLINDS: `blinds` and `texts` are checked like the engine (names, count, text keys). */
@@ -390,7 +390,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private set(key: string, v: string | boolean): void {
     this.raw = { ...this.raw, [key]: v };
-    if (isLearnCurve(this.entry.type, key)) this.touchedCurves = new Set([...this.touchedCurves, key]);
+    if (isLearnCurve(this.entry, key)) this.touchedCurves = new Set([...this.touchedCurves, key]);
   }
 
   /** On commit, a duration like "15m" in a time-unit number field becomes the number in the field's unit. */
@@ -676,17 +676,18 @@ export class YaacBlockDialog extends YaacDialogBase {
    * block takes it over.
    */
   private renderLearnCurves() {
-    const live = this.liveInputs.AT;
-    const titles: Record<string, string> = { curve_heat: t("Heating offset curve"), curve_cool: t("Cooling offset curve") };
-    const online = LEARN_CURVES.some((c) => typeof this.liveOutputs[c.output] === "string");
-    return html`${LEARN_CURVES.map((c) => {
+    const at = learnAtPort(this.entry);
+    const live = at ? this.liveInputs[at] : undefined;
+    const slots = learnSlots(this.entry);
+    const online = slots.some((c) => c.output !== undefined && typeof this.liveOutputs[c.output] === "string");
+    return html`${slots.map((c) => {
         const value = shownCurve({
           param: String(this.raw[c.key] ?? ""),
           touched: this.touchedCurves.has(c.key),
-          live: this.liveOutputs[c.output],
-          flat: flatCurve(this.raw.at_min, this.raw.at_max, this.raw.at_step, this.raw[c.ofs]),
+          live: c.output === undefined ? undefined : this.liveOutputs[c.output],
+          flat: flatCurve(this.raw[c.grid.min] ?? this.entry.params[c.grid.min], this.raw[c.grid.max] ?? this.entry.params[c.grid.max], this.raw[c.grid.step] ?? this.entry.params[c.grid.step], this.raw[c.ofs]),
         });
-        return html`<h3>${titles[c.key]}</h3>
+        return html`<h3>${c.key.endsWith("curve_cool") ? t("Cooling offset curve") : t("Heating offset curve")}</h3>
           <yaac-curve-editor .value=${value} .outside=${"hold"} .live=${typeof live === "number" ? live : undefined}
             @change=${(ev: CustomEvent<{ value: string }>) => this.set(c.key, ev.detail.value)}></yaac-curve-editor>`;
       })}
@@ -1023,7 +1024,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || e.type === LEARN_TYPE ? "wide" : ""} ${e.central === undefined && e.type.startsWith("CENTRAL_") ? "xwide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || learnSlots(e).length ? "wide" : ""} ${e.central === undefined && e.type.startsWith("CENTRAL_") ? "xwide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
@@ -1051,7 +1052,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
           ${e.type === LIGHT_SCENE_MGR ? this.renderScenes() : nothing}
           ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
-          ${e.type === LEARN_TYPE ? this.renderLearnCurves() : nothing}
+          ${learnSlots(e).length ? this.renderLearnCurves() : nothing}
           ${params.length && e.type !== FACADE && e.type !== CFG ? this.renderParams(params, err) : nothing}
           ${e.type === FACADE ? this.renderFacade(err) : nothing}
           ${e.type === CFG ? this.renderCfg(err) : nothing}
