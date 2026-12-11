@@ -256,9 +256,35 @@ interface Lane {
 /** Lanes indexed by rounded coordinate. */
 type Lanes = Map<number, Lane[]>;
 
+/** Coordinates of lane maps in ascending order (kept up to date by ``addLane``, built on first use). */
+const sortedKeys = new WeakMap<Lanes, number[]>();
+
+/** First index in ascending ``ks`` whose value is greater than ``v``. */
+function above(ks: number[], v: number): number {
+  let [lo, hi] = [0, ks.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ks[mid] <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function keysOf(lanes: Lanes): number[] {
+  let ks = sortedKeys.get(lanes);
+  if (!ks) sortedKeys.set(lanes, (ks = [...lanes.keys()].sort((p, q) => p - q)));
+  return ks;
+}
+
 function addLane(lanes: Lanes, l: Lane): void {
   const k = Math.round(l.c);
-  (lanes.get(k) ?? lanes.set(k, []).get(k)!).push(l);
+  let list = lanes.get(k);
+  if (!list) {
+    lanes.set(k, (list = []));
+    const ks = sortedKeys.get(lanes);
+    if (ks) ks.splice(above(ks, k), 0, k);
+  }
+  list.push(l);
 }
 
 /** Lanes of other nets closer than half a grid step count as running on top of each other. */
@@ -331,11 +357,8 @@ export function textRects(b: BlockData, entry: CatalogEntry | undefined): [Rect 
   return [below, { x: b.x - g, y: b.y - 14 - g, w: Math.min(w, 60) + 2 * g, h: 12 + g }];
 }
 
-const CELL = 100;
-
-/** Obstacles in a grid of CELL-sized cells for fast lookups. */
+/** Obstacles, indexed by the rows and columns wires run on for fast lookups. */
 class Obstacles {
-  private cells = new Map<number, Obstacle[]>();
   readonly list: Obstacle[];
   private halos: Set<Obstacle>;
   constructor(list: Obstacle[]) {
@@ -346,37 +369,40 @@ class Obstacles {
       .map((o) => ({ x: o.x - RASTER, y: o.y - RASTER, w: o.w + 2 * RASTER, h: o.h + 2 * RASTER, hit: HALO_HIT }));
     this.halos = new Set(halos);
     this.list = [...list, ...halos];
-    for (const o of this.list)
-      for (let i = Math.floor(o.x / CELL); i <= Math.floor((o.x + o.w) / CELL); i++)
-        for (let k = Math.floor(o.y / CELL); k <= Math.floor((o.y + o.h) / CELL); k++) {
-          const key = i * 100003 + k;
-          (this.cells.get(key) ?? this.cells.set(key, []).get(key)!).push(o);
-        }
+  }
+  /** Obstacles a row ``y`` / a column ``x`` runs through, sorted by their start along it (built on first use). */
+  private rows = new Map<number, Obstacle[]>();
+  private cols = new Map<number, Obstacle[]>();
+  private row(y: number): Obstacle[] {
+    let r = this.rows.get(y);
+    if (!r) this.rows.set(y, (r = this.list.filter((o) => o.y + 0.5 < y && y < o.y + o.h - 0.5).sort((p, q) => p.x - q.x)));
+    return r;
+  }
+  private col(x: number): Obstacle[] {
+    let c = this.cols.get(x);
+    if (!c) this.cols.set(x, (c = this.list.filter((o) => o.x + 0.5 < x && x < o.x + o.w - 0.5).sort((p, q) => p.y - q.y)));
+    return c;
   }
   /** Cost of a horizontal at ``y`` from ``x1`` to ``x2`` crossing obstacles. */
   h(y: number, x1: number, x2: number): number {
     if (!this.list.length) return 0;
     const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
-    const k = Math.floor(y / CELL);
-    const i0 = Math.floor(lo / CELL);
     let sum = 0;
-    for (let i = i0; i <= Math.floor(hi / CELL); i++)
-      for (const o of this.cells.get(i * 100003 + k) ?? [])
-        if (Math.max(Math.floor(o.x / CELL), i0) === i && o.y + 0.5 < y && y < o.y + o.h - 0.5 && o.x + 0.5 < hi && lo < o.x + o.w - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > RASTER + 0.5) sum += o.hit;
+    for (const o of this.row(y)) {
+      if (o.x + 0.5 >= hi) break;
+      if (lo < o.x + o.w - 0.5 && (!this.halos.has(o) || Math.min(hi, o.x + o.w) - Math.max(lo, o.x) > RASTER + 0.5)) sum += o.hit;
+    }
     return sum;
   }
   /** Cost of a vertical at ``x`` from ``y1`` to ``y2`` crossing obstacles. */
   v(x: number, y1: number, y2: number): number {
     if (!this.list.length) return 0;
     const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
-    const i = Math.floor(x / CELL);
-    const k0 = Math.floor(lo / CELL);
     let sum = 0;
-    for (let k = k0; k <= Math.floor(hi / CELL); k++)
-      for (const o of this.cells.get(i * 100003 + k) ?? [])
-        if (Math.max(Math.floor(o.y / CELL), k0) === k && o.x + 0.5 < x && x < o.x + o.w - 0.5 && o.y + 0.5 < hi && lo < o.y + o.h - 0.5)
-          if (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > RASTER + 0.5) sum += o.hit;
+    for (const o of this.col(x)) {
+      if (o.y + 0.5 >= hi) break;
+      if (lo < o.y + o.h - 0.5 && (!this.halos.has(o) || Math.min(hi, o.y + o.h) - Math.max(lo, o.y) > RASTER + 0.5)) sum += o.hit;
+    }
     return sum;
   }
   /** Grid rows just above and below the obstacles between ``x1`` and ``x2`` near ``y1..y2`` (detour lanes). */
@@ -608,8 +634,11 @@ export function routeNets(
       const [p, q] = [pts[i], pts[i + 1]];
       const h = p.y === q.y;
       const [c, lo, hi] = h ? [p.y, Math.min(p.x, q.x), Math.max(p.x, q.x)] : [p.x, Math.min(p.y, q.y), Math.max(p.y, q.y)];
-      for (const [k, ls] of h ? vert : horiz) {
-        if (!crosses(k, lo, hi)) continue;
+      const m = h ? vert : horiz;
+      const ks = keysOf(m);
+      // the lanes strictly inside lo..hi (see ``crosses``)
+      for (let j = above(ks, lo + 1); j < ks.length && ks[j] < hi - 1; j++) {
+        const ls = m.get(ks[j])!;
         // the wires of a net share its bus and its output row: one crossing, not one per wire
         let seen: string | undefined;
         let more: Set<string> | undefined;
@@ -831,7 +860,13 @@ export function routeNets(
       const frees = columnsNear(minX + 0.5, maxX - 0.5, pref).filter((x) => busCost(x) === 0);
       // of the good columns the one with the fewest crossings (raster and nearness break ties)
       const good = frees.filter((x) => busPts(x).every((pts) => tight(net, pts) === 0));
-      const cross = (x: number) =>
+      const costs = new Map<number, number>();
+      const cross = (x: number) => {
+        let v = costs.get(x);
+        if (v === undefined) costs.set(x, (v = crossAt(x)));
+        return v;
+      };
+      const crossAt = (x: number) =>
         busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
         idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
         pending(net, a.y, a.x, x) +
@@ -904,7 +939,19 @@ export function routeNets(
           const before = crossCount(net, old);
           if (!before) return false;
           unlaneWire(i);
-          const n = (pts: XY[]) => crossCount(net, pts);
+          // the candidates share their segments: each one is counted once (crossCount adds up per segment)
+          const memo = new Map<string, number>();
+          const n = (pts: XY[]) => {
+            let sum = 0;
+            for (let s = 0; s < pts.length - 1; s++) {
+              const [p, q] = [pts[s], pts[s + 1]];
+              const k = `${p.x}|${p.y}|${q.x}|${q.y}`;
+              let v = memo.get(k);
+              if (v === undefined) memo.set(k, (v = crossCount(net, [p, q])));
+              sum += v;
+            }
+            return sum;
+          };
           const r = dogleg(a, b, net, near, far, detourYs(a, b), { cost: Infinity, pts: old }, (pts) => CROSS_HIT * n(pts));
           const now = r.cost < Infinity ? n(r.pts) : before;
           if (now < before && r.cost - CROSS_HIT * now < OVERLAP_HIT) {
@@ -983,8 +1030,10 @@ export function routeNets(
       let xs = rowCuts.get(y);
       if (!xs) {
         rowCuts.set(y, (xs = []));
-        for (const [k, ls] of vert) {
-          if (!crosses(k, left, right)) continue;
+        const ks = keysOf(vert);
+        for (let j = above(ks, left + 1); j < ks.length && ks[j] < right - 1; j++) {
+          const k = ks[j];
+          const ls = vert.get(k)!;
           const seen = new Set<string>();
           for (const l of ls)
             if (l.net !== net && !seen.has(l.net) && crosses(y, l.lo, l.hi)) {
