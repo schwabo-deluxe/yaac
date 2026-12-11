@@ -35,6 +35,12 @@ describe("plans", () => {
     expect(imp.blocks).toEqual(plan.blocks);
   });
 
+  it("keeps the template origin on duplicate, export and import", () => {
+    const withOrigin: PlanData = { ...plan, origin: { template: "base_fbh_t2", rev: 3 } };
+    expect(duplicatePlan(withOrigin, []).origin).toEqual({ template: "base_fbh_t2", rev: 3 });
+    expect(importPlan(exportPlan(withOrigin), []).origin).toEqual({ template: "base_fbh_t2", rev: 3 });
+  });
+
   it("imports bare plans and rejects junk", () => {
     expect(importPlan(JSON.stringify({ name: "X Y", blocks: [], wires: [] }), []).id).toBe("x_y");
     expect(() => importPlan("{", [])).toThrow("JSON");

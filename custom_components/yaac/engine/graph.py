@@ -86,6 +86,9 @@ class Plan:
     sheets: list[dict[str, Any]] = field(default_factory=list)
     #: simulation/backtest settings (``signals``: synthetic inputs); the live runtime ignores it
     sim: dict[str, Any] = field(default_factory=dict)
+    #: where the plan was created from: ``{"template": <template or base plan id>, "rev": <int>}``
+    #: (optional, informational: kept on save and export, named in the remote status report)
+    origin: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Plan:
@@ -143,6 +146,7 @@ class Plan:
                 group=str(data.get("group") or ""),
                 sheets=[sheet_entry(s) for s in data.get("sheets") or []],
                 sim=_sim_dict(data.get("sim")),
+                origin=origin_dict(data.get("origin")),
             )
         except (KeyError, TypeError, ValueError, IndexError) as err:
             raise ValidationError([f"malformed plan: {err!r}"]) from err
@@ -175,7 +179,26 @@ class Plan:
             **({"group": self.group} if self.group else {}),
             **({"sheets": [dict(s) for s in self.sheets]} if self.sheets else {}),
             **({"sim": copy.deepcopy(self.sim)} if self.sim else {}),
+            **({"origin": dict(self.origin)} if self.origin else {}),
         }
+
+
+def origin_dict(origin: Any) -> dict[str, Any]:
+    """``origin`` of a stored plan: ``{"template": str, "rev": int}`` (missing/null/empty
+    template = none). Raises TypeError/ValueError for another shape."""
+    if origin is None:
+        return {}
+    if not isinstance(origin, dict):
+        raise TypeError("origin must be an object")
+    template = str(origin.get("template") or "").strip()
+    if not template:
+        return {}
+    if len(template) > 80:
+        raise ValueError("origin.template is too long")
+    rev = origin.get("rev", 0)
+    if isinstance(rev, bool) or not isinstance(rev, int | float) or rev < 0:
+        raise ValueError("origin.rev must be a number >= 0")
+    return {"template": template, "rev": int(rev)}
 
 
 def sheet_entry(s: dict[str, Any]) -> dict[str, Any]:

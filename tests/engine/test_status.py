@@ -74,6 +74,19 @@ def test_report_fields_and_stable_order() -> None:
     assert json.loads(st.encode(r)) == r
 
 
+def test_report_names_the_plan_origin() -> None:
+    r = _report(
+        plans=[
+            st.PlanInfo("a", "A", True, "running", 2, origin={"template": "base_fbh_t2", "rev": 3}),
+            st.PlanInfo("b", "B", True, "running", 1),
+            st.PlanInfo("c", "C", True, "running", 1, origin={"template": "", "rev": 3}),
+        ]
+    )
+    by_id = {p["id"]: p for p in r["plans"]}
+    assert by_id["a"]["origin"] == {"template": "base_fbh_t2", "rev": 3}
+    assert "origin" not in by_id["b"] and "origin" not in by_id["c"]
+
+
 def test_report_limits_ids_and_texts() -> None:
     r = _report(
         unavailable=[f"sensor.s{i:03}" for i in range(80)],

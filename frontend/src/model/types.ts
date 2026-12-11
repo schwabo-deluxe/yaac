@@ -194,6 +194,8 @@ export interface PlanData {
   sheets?: SheetData[];
   /** Backtest/simulation settings; the live runtime ignores them. */
   sim?: SimSettings;
+  /** Template or base plan the plan was created from (kept on save and export, named in the remote status report). */
+  origin?: { template: string; rev: number };
 }
 
 /** A synthetic test signal of an input block (``model/signals.ts``): its kind plus the fields of that kind. */
