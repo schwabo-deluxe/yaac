@@ -823,3 +823,90 @@ test("BLU: repeated packet id is skipped", () => {
   d.advert(MAC, 25, { pid: 8 });
   assert.equal(bluOf(d)[MAC].t, 25);
 });
+// ---------------------------------------------------------------------- late start --
+const AZ = { ...ONE, cycle_s: 1800, min_on_s: 300, min_off_s: 300 };
+
+test("late start: duty 0 -> 30 % in an idle cycle switches on at the next tick", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 700);
+  d.setNumber(200, 30);
+  const t0 = d.now();
+  runHb(d, 3 * 1800);
+  const p = pulses(d, 0);
+  assert.ok(p[0][0] - t0 <= 15, "on after " + (p[0][0] - t0));
+  assert.ok(Math.abs(p[0][1] - 540) <= 15, "pulse " + p[0][1]);
+  assert.ok(Math.abs(p[1][0] - p[0][0] - 1800) <= 15, "next cycle one period after the late start");
+  assert.ok(Math.abs(d.onTime(0, t0, t0 + 3 * 1800) - 3 * 540) <= 30, "mean duty");
+});
+
+test("late start: 0 -> 12.5 % pays a min_on_s pulse in advance, the mean stays", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 700);
+  d.setNumber(200, 12.5);
+  const t0 = d.now();
+  runHb(d, 16 * 1800);
+  const p = pulses(d, 0);
+  assert.ok(p[0][0] - t0 <= 15, "on after " + (p[0][0] - t0));
+  for (const [, len] of p) assert.ok(len >= 295 && len <= 600, "pulse " + len);
+  assert.ok(Math.abs(d.onTime(0, t0, d.now()) - 0.125 * 16 * 1800) <= 320, "mean duty");
+});
+
+test("late start: the log of 2026-12-11 (0 -> 12.5 -> 27.4 %) heats within the first minutes", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 1712);
+  const t0 = d.now();
+  d.setNumber(200, 12.49);
+  runHb(d, 600);
+  d.setNumber(200, 27.37);
+  runHb(d, 1260);
+  assert.ok(d.onTime(0, t0, t0 + 60) >= 40, "on in the first minute");
+  assert.ok(d.onTime(0, t0, d.now()) >= 590, "on " + d.onTime(0, t0, d.now()));
+  for (const e of gaps(d)) assert.ok(e >= 295, "pause " + e);
+});
+
+test("late start: a rise below rise_pct or with rise_pct 0 waits for the next cycle", () => {
+  for (const [cfg, duty] of [[AZ, 9], [{ ...AZ, rise_pct: 0 }, 50]]) {
+    const d = normal(cfg, { duty: 0 });
+    runHb(d, 700);
+    d.setNumber(200, duty);
+    runHb(d, 1000);
+    assert.equal(d.onTime(0, 0, d.now()), 0);
+  }
+});
+
+test("late start: a rise after the pulse waits min_off_s, at most one late start per half cycle", () => {
+  const d = normal(AZ, { duty: 20 }); // pulse 0..360 s
+  runHb(d, 420);
+  d.setNumber(200, 60);
+  runHb(d, 1500);
+  const p = pulses(d, 0);
+  assert.ok(Math.abs(p[1][0] - p[0][0] - 660) <= 15, "second pulse min_off_s after the first: " + p[1][0]);
+  // sawtooth 0 <-> 60 % every 200 s for 4 h: starts stay within 1 per half cycle
+  const e = normal(AZ, { duty: 0 });
+  for (let i = 0; i < 72; i++) {
+    e.setNumber(200, i % 2 ? 0 : 60);
+    runHb(e, 200);
+  }
+  const ps = pulses(e, 0);
+  for (let i = 1; i < ps.length; i++) assert.ok(ps[i][0] - ps[i - 1][0] >= 890, "starts " + (ps[i][0] - ps[i - 1][0]));
+  for (const g of gaps(e)) assert.ok(g >= 295, "pause " + g);
+});
+
+test("late start: not in fallback (heartbeat lost), the cycle phase stays", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.start({ ...AZ, fallback_duty_pct: 35, boot_grace_s: 300, learn: false });
+  d.run(1000, 60, () => {}); // no heartbeat: fallback after 300 s, mid-cycle
+  assert.equal(d.onTime(0, 0, d.now()), 0, "waits for the cycle start");
+  d.run(1000, 60, () => {});
+  assert.ok(d.onTime(0, 0, d.now()) > 0);
+});
+
+function gaps(d) {
+  const out = [];
+  let last = null;
+  for (const e of d.log.filter((x) => x.id === 0)) {
+    if (!e.on) last = e.t;
+    else if (last !== null) out.push(e.t - last);
+  }
+  return out;
+}

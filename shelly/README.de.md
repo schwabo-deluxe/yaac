@@ -34,6 +34,14 @@ durchgehen.
   `quantize: false` (altes Verhalten) gilt Tastgrad < 5 % = AUS, > 95 % = EIN und kürzere
   Pulse werden auf `min_on_s` angehoben. Ein Puls wird für einen kurzen Rest des Fensters
   nicht mehr begonnen (z. B. direkt nach einem Start mitten im Zyklus).
+- **Spätstart:** steigt der Tastgrad bei ausgeschaltetem Relais, müsste er bis zum nächsten
+  Zyklus warten (bis zu `cycle_s`). Mit `rise_pct` (10) startet ein Anstieg um so viele
+  Prozentpunkte gegenüber dem Tastgrad der Zyklusplanung den Zyklus des Kanals sofort neu,
+  wenn der Puls des Zyklus vorbei ist (oder 0 war), das Relais `min_off_s` geruht hat und der
+  letzte Spätstart mindestens `cycle_s` / 2 her ist. Die bisher geschuldete Energie (Übertrag
+  + abgelaufener Zyklusanteil - geliefert) wird übertragen, der Mittelwert bleibt also; ein
+  Plan ab `min_on_s` / 2 aber unter `min_on_s` zahlt einen `min_on_s`-Puls im Voraus. Nicht im
+  Notlauf oder nach einem Boot; `toggle_after` bleibt bei jedem EIN. 0 = aus.
 - **Versetzte Phasen:** Kanal *i* beginnt seinen Zyklus bei *i* × Zyklus / Kanäle
   (+ *i* Ticks), damit die Relais nicht gleichzeitig klicken und Einschaltstrom ziehen.
 - **Sicheres EIN:** jedes EIN geht als `Switch.Set` mit `toggle_after` = geplante EIN-Zeit
