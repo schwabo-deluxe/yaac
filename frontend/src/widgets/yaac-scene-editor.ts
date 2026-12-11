@@ -98,6 +98,8 @@ export class YaacSceneEditor extends LitElement {
   @state() private plans: Record<string, PlanData | undefined> = {};
   @state() private error = "";
   @state() private sel: { id: number; lamp: string } | null = null;
+  /** Active point of the curve editor (its x = minutes), highlighted in the point list. */
+  @state() private curveAct: { x: number | null; pick: number | null } = { x: null, pick: null };
   @state() private asJson = false;
   private loadedFor = "";
 
@@ -142,6 +144,7 @@ export class YaacSceneEditor extends LitElement {
     .detail h4 { margin: 0; font-size: 13px; }
     .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
     .line > label { color: var(--yaac-muted); display: inline-flex; gap: 4px; align-items: center; }
+    .points .line.act { border-left: 3px solid var(--yaac-accent); padding-left: 5px; border-radius: 2px; }
     .seg { display: inline-flex; gap: 0; }
     .seg button { border-radius: 0; margin-left: -1px; }
     .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
@@ -355,7 +358,9 @@ export class YaacSceneEditor extends LitElement {
     if (!isCurve(e)) return nothing;
     return html`
       <div class="muted">${t("x: minutes after the start, y: brightness in %. Linear between the points.")}</div>
-      <yaac-curve-editor .value=${curveText(e)} .outside=${"hold"} @change=${(ev: CustomEvent<{ value: string }>) => this.emit(setCurve(set, s.id, lamp, ev.detail.value))}></yaac-curve-editor>
+      <yaac-curve-editor .value=${curveText(e)} .outside=${"hold"} .picked=${this.curveAct.pick}
+        @active=${(ev: CustomEvent<{ index: number | null; x: number | null }>) => (this.curveAct = { x: ev.detail.x, pick: ev.detail.index })}
+        @change=${(ev: CustomEvent<{ value: string }>) => this.emit(setCurve(set, s.id, lamp, ev.detail.value))}></yaac-curve-editor>
       ${this.renderPoints(set, s, lamp, e)}
       <div class="line"><label>${t("Colour temperature of all points")}
         <input type="number" min="1000" max="12000" step="50" placeholder=${t("none")} .value=${ct === undefined ? "" : String(ct)}
@@ -372,7 +377,9 @@ export class YaacSceneEditor extends LitElement {
       <div class="muted">${t("Points: minutes, brightness and colour of each curve point")}</div>
       ${e.curve.map((p, i) => {
         const mode = pointMode(p);
-        return html`<div class="line">
+        // index in the editor's sorted points (it sorts by minutes)
+        const sorted = e.curve.filter((q) => q.t < p.t).length;
+        return html`<div class="line ${this.curveAct.x === p.t ? "act" : ""}" @focusin=${() => (this.curveAct = { x: p.t, pick: sorted })}>
           <label>${t("Minutes")}<input type="number" step="any" .value=${String(p.t)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { t: num(ev) }))} /></label>
           <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" .value=${String(p.bri)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { bri: num(ev) }))} /> %</label>
           <select aria-label=${t("Colour")} @change=${(ev: Event) => this.emit(setPointColorMode(set, s.id, lamp, i, (ev.target as HTMLSelectElement).value as ColorMode))}>

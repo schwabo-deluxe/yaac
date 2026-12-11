@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  activePoint,
   addRow,
   checkRows,
   curveGlyph,
@@ -130,5 +131,22 @@ describe("curve rows", () => {
     expect(curveGlyph("0:5; 10:5")).toBe("M4 8L22 8");
     expect(curveGlyph("bad")).toBeNull();
     expect(curveGlyph(twenty)!.split("L")).toHaveLength(20);
+  });
+});
+
+describe("activePoint", () => {
+  const pts = [{ x: -10, y: 0 }, { x: 0, y: 1 }, { x: 10, y: 2 }];
+  it("prefers the picked point", () => expect(activePoint(pts, 2, -10)).toBe(2));
+  it("falls back to the point nearest to the live value", () => {
+    expect(activePoint(pts, null, 3)).toBe(1);
+    expect(activePoint(pts, null, 7)).toBe(2);
+    expect(activePoint(pts, null, -40)).toBe(0);
+  });
+  it("takes the lower point on a tie", () => expect(activePoint(pts, null, 5)).toBe(1));
+  it("ignores a picked index out of range", () => expect(activePoint(pts, 7, 9)).toBe(2));
+  it("is null without live value or points", () => {
+    expect(activePoint(pts, null, undefined)).toBeNull();
+    expect(activePoint(pts, null, NaN)).toBeNull();
+    expect(activePoint([], 0, 1)).toBeNull();
   });
 });

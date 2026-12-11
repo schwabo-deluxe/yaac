@@ -1,16 +1,20 @@
 /**
  * Curve editor of the INTERP block: point table next to a plot of the polyline; points can be
  * dragged (mouse, touch, pen) or moved with the arrow keys, a double click adds one. Emits
- * ``change`` with the new POINTS text; all logic is in model/curve.ts.
+ * ``change`` with the new POINTS text; all logic is in model/curve.ts. The active point (picked
+ * in the plot or the table, else the one nearest to the live input) is highlighted in both; a
+ * parent can pick one (``picked``) and hears ``active`` with ``{index, x}`` when it changes.
  */
 
 import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement, nothing, svg } from "lit";
 import { property, state } from "lit/decorators.js";
+import type { PropertyValues } from "lit";
 import { formatLive } from "../model/live";
 import { niceTicks, type View } from "../model/scale";
 import {
+  activePoint,
   addRow,
   checkRows,
   curveView,
@@ -45,6 +49,10 @@ export class YaacCurveEditor extends LitElement {
   @state() private snap = true;
   /** Point being dragged (index in the sorted rows) and the view frozen at its start. */
   @state() private drag: { i: number; view: View } | null = null;
+  /** Point picked by the user or the parent (index in the sorted rows); null = follow the live input. */
+  @property({ attribute: false }) picked: number | null = null;
+  /** Active row shown last (scrolled into view only when it changes). */
+  private shownActive: number | null = null;
 
   static styles = css`
     :host { display: block; }
@@ -61,6 +69,10 @@ export class YaacCurveEditor extends LitElement {
     .pt:hover .dot, .pt:focus-visible .dot, .pt.on .dot { fill: var(--yaac-real); }
     .pt:focus-visible .hit { stroke: var(--yaac-accent); stroke-width: 1.5; }
     .live { fill: var(--yaac-ok); stroke: #fff; stroke-width: 1.5; }
+    .pt.act .dot { fill: var(--yaac-accent); stroke: var(--yaac-accent); }
+    .actline { stroke: var(--yaac-accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
+    .prow.act input[type="text"] { border-color: var(--yaac-accent); box-shadow: 0 0 0 1px var(--yaac-accent); }
+    .prow.act .n { color: var(--yaac-accent); font-weight: 700; }
     .lbl rect { fill: var(--yaac-surface); stroke: var(--yaac-border); }
     .lbl text { fill: var(--yaac-text); font: 600 11px var(--yaac-font, system-ui, sans-serif); }
     .table { flex: 1 0 170px; max-width: 240px; display: flex; flex-direction: column; gap: 4px; }
@@ -114,6 +126,7 @@ export class YaacCurveEditor extends LitElement {
     if (checkRows(rows).unsorted) this.emit(sortRows(rows));
     (e.currentTarget as Element).closest("svg")?.setPointerCapture(e.pointerId);
     this.drag = { i, view };
+    this.picked = i;
   }
 
   private onMove(e: PointerEvent): void {
@@ -149,6 +162,7 @@ export class YaacCurveEditor extends LitElement {
     const dir = d[e.key];
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
+      this.picked = null;
       this.emit(removeRow(sortRows(this.rows()), i));
       return;
     }
@@ -178,6 +192,8 @@ export class YaacCurveEditor extends LitElement {
     const live = this.live !== undefined && Number.isFinite(this.live) ? this.live : null;
     const ly = live === null ? null : evaluate(pts, live, ext);
     const d = this.drag;
+    const act = this.active(pts);
+    const ac = act === null ? null : px(pts[act]);
     return html`<svg viewBox="0 0 ${F.w} ${F.h}" role="img" aria-label=${t("Characteristic")}
       @pointermove=${(e: PointerEvent) => this.onMove(e)} @pointerup=${() => this.onUp()} @pointercancel=${() => this.onUp()}
       @dblclick=${(e: MouseEvent) => this.onDbl(e, v)}>
@@ -195,16 +211,18 @@ export class YaacCurveEditor extends LitElement {
       <line class="axis" x1=${F.left} x2=${F.left} y1=${F.top} y2=${F.h - F.bottom}></line>
       <text class="tick" x=${F.w - F.right - 2} y=${F.h - F.bottom - 4} text-anchor="end">IN</text>
       <text class="tick" x="4" y=${F.top + 8}>OUT</text>
+      ${ac ? svg`<line class="actline" x1=${ac.x} x2=${ac.x} y1=${F.top} y2=${F.h - F.bottom} pointer-events="none"></line>` : ""}
       <polyline class="outer" points=${line([at(v.xmin), px(first)])}></polyline>
       <polyline class="outer" points=${line([px(last), at(v.xmax)])}></polyline>
       <polyline class="curve" points=${line(pts.map(px))}></polyline>
       ${pts.map((p, i) => {
         const c = px(p);
-        return svg`<g class="pt ${d?.i === i ? "on" : ""}" tabindex="0" role="slider" aria-label=${t("Point {n}", { n: i + 1 })}
+        return svg`<g class="pt ${d?.i === i ? "on" : ""} ${act === i ? "act" : ""}" tabindex="0" role="slider" aria-label=${t("Point {n}", { n: i + 1 })}
             aria-valuetext=${`${fmt(p.x)} → ${fmt(p.y)}`}
-            @pointerdown=${(e: PointerEvent) => this.onDown(e, i, v)} @keydown=${(e: KeyboardEvent) => this.onKey(e, i, pts, v)}>
+            @pointerdown=${(e: PointerEvent) => this.onDown(e, i, v)} @keydown=${(e: KeyboardEvent) => this.onKey(e, i, pts, v)}
+            @focus=${() => (this.picked = i)}>
           <circle class="hit" cx=${c.x} cy=${c.y} r="13"></circle>
-          <circle class="dot" cx=${c.x} cy=${c.y} r="4.5"></circle>
+          <circle class="dot" cx=${c.x} cy=${c.y} r=${act === i ? 6 : 4.5}></circle>
           <title>${fmt(p.x)} → ${fmt(p.y)}</title></g>`;
       })}
       ${live !== null && ly !== null
@@ -215,24 +233,51 @@ export class YaacCurveEditor extends LitElement {
     </svg>`;
   }
 
+  /** Index of the active point in the sorted points (null while the rows are unsorted). */
+  private active(pts: Pt[]): number | null {
+    if (checkRows(this.rows()).unsorted) return null;
+    return activePoint(pts, this.picked, this.live);
+  }
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    const pts = checkRows(this.rows()).points;
+    const act = pts ? this.active(pts) : null;
+    if (act === this.shownActive) return;
+    this.shownActive = act;
+    this.dispatchEvent(new CustomEvent("active", { detail: { index: act, x: act === null || !pts ? null : pts[act].x } }));
+    // keep the active row visible inside the scrolling table (not the dialog)
+    const box = this.renderRoot.querySelector<HTMLElement>(".rows");
+    const row = box?.querySelector<HTMLElement>(".prow.act");
+    if (!box || !row) return;
+    const top = row.offsetTop - box.offsetTop;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + row.offsetHeight - box.clientHeight;
+  }
+
   private renderTable(rows: Row[], problems: Map<number, string>) {
     const put = (i: number, k: keyof Row, val: string) => this.emit(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
     const cell = (i: number, k: keyof Row) => {
       const bad = problems.get(i) === k || (problems.get(i) === "dup" && k === "x");
       return html`<input type="text" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" class=${bad ? "bad" : ""}
-        aria-label=${`${k} ${i + 1}`} .value=${rows[i][k]}
+        aria-label=${`${k} ${i + 1}`} .value=${rows[i][k]} @focus=${() => (this.picked = i)}
         @input=${(e: Event) => put(i, k, (e.target as HTMLInputElement).value)}
         @change=${() => this.emit(sortRows(this.rows()))} />`;
     };
     const add = addRow(rows, this.stepsFor(rows));
+    const pts = checkRows(rows).points;
+    const act = pts ? this.active(pts) : null;
     return html`<div class="table">
-      <div class="head"><span class="n">#</span><span>x · IN</span><span>y · OUT</span><span></span></div>
+      <div class="head" title=${t("Highlighted: the picked point, else the one nearest to the current input")}><span class="n">#</span><span>x · IN</span><span>y · OUT</span><span></span></div>
       <div class="rows">
         ${rows.map(
-          (_, i) => html`<div class="prow">
+          (_, i) => html`<div class="prow ${act === i ? "act" : ""}">
             <span class="n">${i + 1}</span>${cell(i, "x")}${cell(i, "y")}
             <button type="button" title=${t("Remove point")} aria-label=${t("Remove point")} ?disabled=${rows.length <= MIN_POINTS}
-              @click=${() => this.emit(removeRow(rows, i))}>✕</button>
+              @click=${() => {
+                this.picked = null;
+                this.emit(removeRow(rows, i));
+              }}>✕</button>
           </div>`,
         )}
       </div>

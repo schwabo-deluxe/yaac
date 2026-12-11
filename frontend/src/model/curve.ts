@@ -244,3 +244,19 @@ export function curveGlyph(text: string): string | null {
   const r = (n: number) => Math.round(n * 10) / 10;
   return pts.map((p, i) => `${i ? "L" : "M"}${r(px(p.x))} ${r(py(p.y))}`).join("");
 }
+
+/**
+ * The active point of the editor: the one the user picked (`picked`, index in the sorted points),
+ * else the one nearest to the current input value (`live`, the point a learner adjusts there);
+ * on a tie the lower one. Null without points or when neither is given.
+ */
+export function activePoint(pts: Pt[], picked: number | null, live: number | null | undefined): number | null {
+  if (!pts.length) return null;
+  if (picked !== null && picked >= 0 && picked < pts.length) return picked;
+  if (live === null || live === undefined || !Number.isFinite(live)) return null;
+  let best = 0;
+  pts.forEach((p, i) => {
+    if (Math.abs(p.x - live) < Math.abs(pts[best].x - live)) best = i;
+  });
+  return best;
+}
