@@ -7,7 +7,9 @@ room plan's hand pause takes over ACT, a ramp, the window setback) neither confi
 a change that has started. Its size is ACT minus SP at its start; the outdoor temperature AT at
 its start is remembered with it.
 
-Counter: per season and AT segment (bins of ``band`` K from ``at_min``; one segment without AT)
+Counter: per season and AT segment (one per curve point, centred on it: the point ± ``at_step``/2,
+so with points … −4, 0, 4 … the point 0 covers −2…2; below the first and above the last point the
+segment of that end point; one segment without AT)
 every confirmed change counts +1 (raised) or -1 (lowered); an opposite change cancels one. There
 is no time window and nothing expires. Several clicks that form one held change count once.
 
@@ -18,20 +20,21 @@ any AT). Without AT (input not wired) every day carries no AT and the curve stay
 single offset.
 
 Question: as soon as the counter of a segment reaches ±``n_corr``, ASK_UP (or ASK_DOWN) turns
-on and QUESTION holds the text with the mean AT of its changes (``question_at``, or ``question``
-without AT) until YES or NO arrives. YES changes the curve of
+on and QUESTION holds the text with the curve point of that segment (``question_at``, or
+``question`` without AT) until YES or NO arrives. YES changes the curve of
 the season by ``step`` at that AT and on one side of it (see ``bump``/``warmer_side``): heating
 raise → AT and all colder points, heating lowering → AT and all warmer points, cooling mirrored;
 the other side stays, blended over one segment. Every point is limited to ±``max_ofs`` (no
 question when the curve at that AT is at the limit). Without AT YES changes all points. NO keeps
-questions of that direction within ±``band`` of that AT away for ``snooze_d`` days
+questions of that direction within ±``band`` K of that point (``band`` 0: ``at_step``) away
+for ``snooze_d`` days
 (``SNZ1``..``SNZ3``: ``snooze1_d``..``snooze3_d`` days).
 ``apply: local`` (e.g. a shading correction in % over the sun elevation, AT = elevation): YES
-changes only the two points bracketing the question's AT (``bump_local``).
+changes only the point of the question's segment (``bump_local`` at that point).
 YES, NO and SNZ reset the counter of the segment. REMAIN and INFO tell how many corrections are
 still needed in the segment of the current AT. Curves, counters, open question and snoozes survive
-a restart; an old flat offset becomes a flat curve; the old day data and the params n_days,
-window_days, day_min and window_en_days are ignored.
+a restart (counters of the older bin scheme are dropped); an old flat offset becomes a flat curve;
+the old day data and the params n_days, window_days, day_min and window_en_days are ignored.
 """
 
 from __future__ import annotations
@@ -53,6 +56,8 @@ _MIDNIGHT_PAD = 5.0
 _EPS = 1e-6
 #: most corrections a segment may need before asking
 MAX_CORR = 20
+#: version of the segment keys in the retained counters (1: bins of ``band``; 2: curve points)
+SEG_VERSION = 2
 
 Curve = list[tuple[float, float]]
 
@@ -165,16 +170,16 @@ QUESTIONS: dict[str, tuple[str, str]] = {
     ),
     "de": (
         "{room}: Sollwert dauerhaft {step}{unit}?",
-        "{room}: Sollwert dauerhaft {step}{unit} bei {range}?",
+        "{room}: Sollwert dauerhaft {step}{unit}, {range}?",
     ),
 }
 #: {range} per language: ``(colder side, warmer side)``; {0} = the outdoor temperature
 RANGES = {
-    "en": ("about {0} °C outside and colder", "about {0} °C outside and warmer"),
-    "de": ("ca. {0} °C außen und kälter", "ca. {0} °C außen und wärmer"),
+    "en": ("around {0} °C outside and colder", "around {0} °C outside and warmer"),
+    "de": ("außen um {0} °C und kälter", "außen um {0} °C und wärmer"),
 }
 #: {range} per language with ``apply: local``: {0} = AT, {1} = its unit
-RANGES_LOCAL = {"en": "about {0} {1}", "de": "ca. {0} {1}"}
+RANGES_LOCAL = {"en": "around {0} {1}", "de": "um {0} {1}"}
 #: {dir} per language: ``(raise, lower)``
 DIRS = {"en": ("raise", "lower"), "de": ("anheben", "absenken")}
 #: INFO texts per language
@@ -187,8 +192,8 @@ INFO = {
         "enough": "{dir}: enough corrections{rng}",
         "none": "No corrections in this range yet{rng}",
         "none_all": "No corrections yet",
-        "outdoor": "outdoor {lo} to {hi}",
-        "local": "{lo} to {hi}",
+        "outdoor": "outside around {at}",
+        "local": "around {at}",
     },
     "de": {
         "warmer": "Wärmer",
@@ -198,8 +203,8 @@ INFO = {
         "enough": "{dir}: genug Korrekturen{rng}",
         "none": "Noch keine Korrekturen in diesem Bereich{rng}",
         "none_all": "Noch keine Korrekturen",
-        "outdoor": "außen {lo} bis {hi}",
-        "local": "{lo} bis {hi}",
+        "outdoor": "außen um {at}",
+        "local": "um {at}",
     },
 }
 
@@ -293,7 +298,7 @@ class SetpointLearn(Block):
         "at_min": {"unit": "°C", "desc": "first point of the curve (outdoor temperature)"},
         "at_max": {"unit": "°C", "desc": "last point of the curve"},
         "at_step": {"unit": "K", "min": 0.5, "desc": "distance of the curve points"},
-        "band": {"unit": "K", "min": 0, "desc": "width of an AT segment (0: at_step)"},
+        "band": {"unit": "K", "min": 0, "desc": "snooze reach around the AT (0: at_step)"},
         "ofs_heat": {"unit": "K", "desc": "set the heating curve flat (applied when changed)"},
         "ofs_cool": {"unit": "K", "desc": "set the cooling curve flat (applied when changed)"},
         "curve_heat": {"desc": "set the heating curve x:y (applied when changed)"},
@@ -486,24 +491,28 @@ class SetpointLearn(Block):
         return tpl
 
     def _near(self, a: float | None, b: float | None) -> bool:
-        """Two ATs in one band; an unknown AT fits every band."""
-        return a is None or b is None or abs(a - b) <= abs(self._f("band")) + _EPS
+        """Two ATs within ``band`` (0: ``at_step``) for the snooze; an unknown AT fits every AT."""
+        return a is None or b is None or abs(a - b) <= self._width() + _EPS
 
     def _width(self) -> float:
         band = abs(self._f("band"))
         return band if band > _EPS else abs(self._f("at_step")) or 1.0
 
     def _seg(self, at: float | None) -> str:
-        """AT segment (bin of one band width from at_min); one segment without AT."""
+        """AT segment: index of the curve point nearest to ``at`` (centred on the point, the ends
+        open); one segment without AT."""
         if at is None:
             return "x"
-        return str(math.floor((at - self._f("at_min")) / self._width() + _EPS))
+        xs = grid_points(*self._grid())
+        return str(sum(1 for a, b in zip(xs, xs[1:], strict=False) if at >= (a + b) / 2 - _EPS))
 
-    def _seg_range(self, seg: str) -> tuple[float, float] | None:
+    def _seg_point(self, seg: str) -> float | None:
+        """The curve point of a segment (None: no AT or a stale index)."""
         if seg == "x":
             return None
-        lo = self._f("at_min") + int(seg) * self._width()
-        return lo, lo + self._width()
+        xs = grid_points(*self._grid())
+        i = int(seg)
+        return xs[i] if 0 <= i < len(xs) else None
 
     def _entry(self, season: str, seg: str) -> list[float]:
         return self.counts.get(season, {}).get(seg) or [0.0, 0.0, 0]
@@ -542,7 +551,7 @@ class SetpointLearn(Block):
         for _, seg in ready:
             e = self.counts[season][seg]
             sign = 1 if e[0] > 0 else -1
-            at = e[1] / e[2] if e[2] > 0 else None
+            at = self._seg_point(seg)
             if self._snoozed(f"{season}_{'up' if sign > 0 else 'down'}", today, at):
                 continue
             ofs = self._ofs(season, at)
@@ -561,14 +570,14 @@ class SetpointLearn(Block):
         seg = self._seg(at)
         count = self._count(season, seg)
         rng = ""
-        bounds = self._seg_range(seg)
-        if bounds is not None:
+        point = self._seg_point(seg)
+        if point is not None:
             unit = str(self.p.get("at_unit") if self.p.get("at_unit") is not None else "°C")
             key = "local" if self.p.get("apply") == "local" else "outdoor"
-            text = t[key].format(lo=self._fmt_at(bounds[0]), hi=self._fmt_at(bounds[1]))
+            text = t[key].format(at=self._fmt_at(point))
             rng = f" ({text}{' ' + unit if unit else ''})"
         if count == 0:
-            return t["none"].format(rng=rng) if bounds is not None else t["none_all"]
+            return t["none"].format(rng=rng) if point is not None else t["none_all"]
         left = self._n() - abs(count)
         word = t["warmer" if count > 0 else "cooler"]
         if left <= 0:
@@ -687,6 +696,7 @@ class SetpointLearn(Block):
             "pending_season": self.pending_season,
             "pending_at": self.pending_at,
             "pending_seg": self.pending_seg,
+            "seg_v": SEG_VERSION,
             "snooze": {k: [list(s) for s in v] for k, v in self.snooze.items()},
         }
 
@@ -731,7 +741,8 @@ class SetpointLearn(Block):
                 setattr(self, key, v)
         self.counts = {}
         counts = state.get("counts")  # the old "days" are dropped
-        if isinstance(counts, dict):
+        # counters of the bin scheme (no ``seg_v``) are dropped: their keys mean other ATs now
+        if isinstance(counts, dict) and state.get("seg_v") == SEG_VERSION:
             for season in SEASONS:
                 segs = counts.get(season)
                 if not isinstance(segs, dict):
@@ -749,7 +760,10 @@ class SetpointLearn(Block):
                             int(v[2]),
                         ]
         seg = state.get("pending_seg")
-        self.pending_seg = seg if isinstance(seg, str) else ""
+        if isinstance(seg, str) and state.get("seg_v") == SEG_VERSION:
+            self.pending_seg = seg
+        else:  # open question of the bin scheme: its counter is gone, the segment follows its AT
+            self.pending_seg = self._seg(self.pending_at)
         pending = _int(state.get("pending"))
         self.pending = 1 if pending > 0 else -1 if pending < 0 else 0
         v = state.get("pending_season")

@@ -273,11 +273,11 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Counting corrections",
-                "text": "- The AT axis is cut into segments of `band` K (5) from `at_min`: -16 to -11, ..., -1 to 4, ... Without a wire at AT there is one segment.\n- Per season (heating, cooling while COOL is on) and segment every confirmed change counts +1 (raised) or -1 (lowered) at the AT of its start. An opposite change cancels one: raised, raised, lowered = +1. Without `lower` lowering only cancels (the counter never goes below 0).\n- Several clicks that form one held change count once.\n- As soon as the counter of a segment reaches `n_corr` (5), the question comes (-`n_corr` with `lower`). Other segments count on their own.\n- There is no time window: counters do not expire. YES, NO and SNZ1 to SNZ3 reset the counter of the segment that was asked.\n- COUNT shows the counter of the segment of the current AT, REMAIN the corrections still needed (`n_corr` - |COUNT|).",
+                "text": "- There is one AT segment per curve point, centred on it: the point ± `at_step`/2 (with `at_step` 4 the point 0 covers -2 to 2, the point 4 covers 2 to 6). The ends are open: below the first and above the last point the segment of that end point counts. `band` does not define segments. Without a wire at AT there is one segment.\n- Per season (heating, cooling while COOL is on) and segment every confirmed change counts +1 (raised) or -1 (lowered) at the AT of its start. An opposite change cancels one: raised, raised, lowered = +1. Without `lower` lowering only cancels (the counter never goes below 0).\n- Several clicks that form one held change count once.\n- As soon as the counter of a segment reaches `n_corr` (5), the question comes (-`n_corr` with `lower`). Other segments count on their own.\n- There is no time window: counters do not expire. YES, NO and SNZ1 to SNZ3 reset the counter of the segment that was asked.\n- COUNT shows the counter of the segment of the current AT, REMAIN the corrections still needed (`n_corr` - |COUNT|).",
             },
             {
                 "title": "The question",
-                "text": '- ASK_UP turns on and QUESTION holds the text with the mean AT of the counted changes (for example "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?") until YES or NO arrives.\n- No question comes when the curve at that AT is already at the limit ±`max_ofs`, or inside the snooze time of the AT band.\n- ASK_UP and ASK_DOWN stay on while the question is open and go low for one execution after every answer, so that a second band that is ready gets its own rising edge.\n- Wire ASK_UP to TRIG and QUESTION to MSG of an ASK block and its answers back (for example with the repair channel and no timeout). A question withdrawn by CANCEL of the ASK block is no answer: it stays open and is asked again.\n- With `lower` the same works for lowering: ASK_DOWN, −`step`.',
+                "text": '- ASK_UP turns on and QUESTION holds the text with the curve point of the segment (for example "Living room: setpoint permanently +0.5 K at around 5 °C outside and colder?") until YES or NO arrives.\n- No question comes when the curve at that AT is already at the limit ±`max_ofs`, or inside the snooze time at that AT (`band` K around the point, 0: `at_step`).\n- ASK_UP and ASK_DOWN stay on while the question is open and go low for one execution after every answer, so that a second band that is ready gets its own rising edge.\n- Wire ASK_UP to TRIG and QUESTION to MSG of an ASK block and its answers back (for example with the repair channel and no timeout). A question withdrawn by CANCEL of the ASK block is no answer: it stays open and is asked again.\n- With `lower` the same works for lowering: ASK_DOWN, −`step`.',
                 "sub": [
                     {
                         "title": "Answers",
@@ -286,7 +286,7 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Input", "Effect"],
                             "rows": [
                                 ["YES", "Changes the curve by `step` (see below)."],
-                                ["NO", "No question in this AT band for `snooze_d` days (14)."],
+                                ["NO", "No question at this AT (±`band` K) for `snooze_d` days (14)."],
                                 [
                                     "SNZ1",
                                     'Like NO, for `snooze1_d` days (7: "don\'t ask for a week").',
@@ -332,7 +332,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "apply: local",
-                        "text": 'With `apply` `local` YES changes only the two points around the AT of the question (linear weights, exactly `step` at the AT, no evening out). Use it for example for a shading correction in % over the sun elevation: `at_min` / `at_max` / `at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°".',
+                        "text": 'With `apply` `local` YES changes only the point of the segment of the question by `step` (no evening out). Use it for example for a shading correction in % over the sun elevation: `at_min` / `at_max` / `at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°".',
                     },
                 ],
             },
@@ -352,7 +352,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Feedback: COUNT, REMAIN, INFO",
-                "text": '- COUNT is the signed counter of the segment of the current AT (+ raised, - lowered), REMAIN the corrections still needed there.\n- INFO says it in words in the language `lang`, for example "Warmer: 3 more corrections needed (outdoor 0 to 5 °C)" ("Cooler" for lowering), or "No corrections in this range yet (outdoor 0 to 5 °C)". With `apply` `local` the range has no "outdoor" and uses `at_unit`.\n- To see it in Home Assistant, switch on `expose` for REMAIN in the block properties (a sensor); INFO is a text and can be shown on a card through a TEXT output block.',
+                "text": '- COUNT is the signed counter of the segment of the current AT (+ raised, - lowered), REMAIN the corrections still needed there.\n- INFO says it in words in the language `lang`, for example "Warmer: 3 more corrections needed (outside around 0 °C)" ("Cooler" for lowering), or "No corrections in this range yet (outside around 0 °C)". With `apply` `local` the text has no "outside" and uses `at_unit`.\n- To see it in Home Assistant, switch on `expose` for REMAIN in the block properties (a sensor); INFO is a text and can be shown on a card through a TEXT output block.',
             },
             {
                 "title": "Question text",
@@ -367,7 +367,7 @@ DOCS: dict[str, dict[str, Any]] = {
                         ["{at}", "outdoor temperature in whole °C"],
                         [
                             "{range}",
-                            'where the change applies, for example "about 3 °C outside and colder" (heating raise) or "and warmer"; with `apply` `local`: "about 33 °" (`at_unit`)',
+                            'where the change applies, for example "around 5 °C outside and colder" (heating raise) or "and warmer"; with `apply` `local`: "around 30 °" (`at_unit`)',
                         ],
                     ],
                 },
@@ -421,7 +421,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "The curve after YES",
-                "text": 'QUESTION was "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". After YES (`at_min` −15, `at_max` 25, `at_step` 5) the points up to 5 °C are raised; OFS is 0.5 at AT 3 °C, 0.25 at 7.5 °C and 0 from 10 °C on. COUNT is 0 again (REMAIN 5) and ASK_UP false.',
+                "text": 'QUESTION was "Living room: setpoint permanently +0.5 K at around 5 °C outside and colder?". After YES (`at_min` −15, `at_max` 25, `at_step` 5) the points up to 5 °C are raised; OFS is 0.5 at AT 3 °C, 0.25 at 7.5 °C and 0 from 10 °C on. COUNT is 0 again (REMAIN 5) and ASK_UP false.',
                 "table": {
                     "head": ["AT [°C]", "before", "after YES"],
                     "rows": [
@@ -439,16 +439,16 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Lowering and cooling",
-                "text": 'With `lower`, five lowerings of 0.5 K at 3 °C give the question "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). After YES the points 0 °C and warmer are −0.5 and the points −5 °C and colder stay 0.\n\nIn cooling (COOL on) a raise at 24 °C goes to the warmer side: the points 20 °C and 25 °C get +0.5, the points up to 15 °C stay 0 and OFS blends in between.',
+                "text": 'With `lower`, five lowerings of 0.5 K at 3 °C give the question "... −0.5 K at around 5 °C outside and warmer?" (ASK_DOWN). After YES the points 5 °C and warmer are −0.5 and the points 0 °C and colder stay 0.\n\nIn cooling (COOL on) a raise at 21 °C (point 20 °C) goes to the warmer side: the points 20 °C and 25 °C get +0.5, the points up to 15 °C stay 0 and OFS blends in between.',
             },
             {
                 "title": "Shading correction (apply local)",
-                "text": "`apply` `local`, `step` 5, `max_ofs` 30, `at_min` 0, `at_max` 60, `at_step` 5, AT = sun elevation 33 °. After YES the two points around 33 ° share the change: 30 ° gets 3.846, 35 ° gets 5.769, all others stay 0. OFS at 33 ° is exactly 5.",
+                "text": "`apply` `local`, `step` 5, `max_ofs` 30, `at_min` 0, `at_max` 60, `at_step` 5, AT = sun elevation 33 ° (the point 35 °). After YES only the point 35 ° changes, by 5 (the anchor is the point of the segment); all others stay 0. OFS at 35 ° is 5, at 33 ° it is 3 (linear between the points).",
             },
         ],
         "port_notes": {
-            "question_at": 'Placeholders {room}, {step}, {dir}, {at} (outdoor temperature in whole °C) and {range} (where the change applies, for example "about 3 °C outside and colder"). Empty = default of `lang`.',
-            "apply": "season: YES changes one side of the curve (heating or cooling rule). local: only the two points around the AT of the question (for example a shading correction over the sun elevation).",
+            "question_at": 'Placeholders {room}, {step}, {dir}, {at} (the curve point of the segment in whole °C) and {range} (where the change applies, for example "around 5 °C outside and colder"). Empty = default of `lang`.',
+            "apply": "season: YES changes one side of the curve (heating or cooling rule). local: only the point of the question's segment (for example a shading correction over the sun elevation).",
         },
         "invalid": "The block does not become invalid. ACT or SP invalid: no detection (an unconfirmed change is dropped when ACT is invalid at the end of the hold time). AT invalid: OFS uses the last valid AT; a change that starts meanwhile counts in the segment without AT. EN invalid counts as off, COOL invalid as heating, YES, NO and SNZ1 to SNZ3 invalid as false.",
         "start": "Curves, counters, open question and snoozes survive a restart (an old flat offset becomes a flat curve; day data of older versions and the params `n_days`, `window_days`, `day_min` and `window_en_days` are ignored). A change that is waiting for its hold time is not retained. Answers are rising edges: a level that is already true at the plan start is no answer.",

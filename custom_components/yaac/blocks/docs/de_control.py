@@ -279,11 +279,11 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Korrekturen zählen",
-                "text": "- Die AT-Achse ist in Segmente von `band` K (5) ab `at_min` geteilt: -16 bis -11, ..., -1 bis 4, ... Ohne Leitung an AT gibt es ein Segment.\n- Pro Saison (Heizen, Kühlen solange COOL an ist) und Segment zählt jeder bestätigte Eingriff +1 (angehoben) oder -1 (abgesenkt) bei der AT seines Beginns. Ein Gegeneingriff hebt einen auf: hoch, hoch, runter = +1. Ohne `lower` hebt ein Absenken nur auf (der Zähler geht nie unter 0).\n- Mehrere Klicks, die einen gehaltenen Eingriff bilden, zählen einmal.\n- Sobald der Zähler eines Segments `n_corr` (5) erreicht, kommt die Frage (mit `lower` auch bei -`n_corr`). Andere Segmente zählen für sich.\n- Es gibt kein Zeitfenster: Zähler verfallen nicht. YES, NO und SNZ1 bis SNZ3 setzen den Zähler des gefragten Segments zurück.\n- COUNT zeigt den Zähler des Segments der aktuellen AT, REMAIN die noch nötigen Korrekturen (`n_corr` - |COUNT|).",
+                "text": "- Es gibt ein AT-Segment pro Kurvenpunkt, um ihn zentriert: Punkt ± `at_step`/2 (mit `at_step` 4 deckt der Punkt 0 die AT -2 bis 2, der Punkt 4 deckt 2 bis 6). Die Enden sind offen: unter dem ersten und über dem letzten Punkt zählt das Segment dieses Endpunkts. `band` legt keine Segmente fest. Ohne Leitung an AT gibt es ein Segment.\n- Pro Saison (Heizen, Kühlen solange COOL an ist) und Segment zählt jeder bestätigte Eingriff +1 (angehoben) oder -1 (abgesenkt) bei der AT seines Beginns. Ein Gegeneingriff hebt einen auf: hoch, hoch, runter = +1. Ohne `lower` hebt ein Absenken nur auf (der Zähler geht nie unter 0).\n- Mehrere Klicks, die einen gehaltenen Eingriff bilden, zählen einmal.\n- Sobald der Zähler eines Segments `n_corr` (5) erreicht, kommt die Frage (mit `lower` auch bei -`n_corr`). Andere Segmente zählen für sich.\n- Es gibt kein Zeitfenster: Zähler verfallen nicht. YES, NO und SNZ1 bis SNZ3 setzen den Zähler des gefragten Segments zurück.\n- COUNT zeigt den Zähler des Segments der aktuellen AT, REMAIN die noch nötigen Korrekturen (`n_corr` - |COUNT|).",
             },
             {
                 "title": "Die Frage",
-                "text": '- ASK_UP geht an und QUESTION enthält den Text mit der mittleren AT der gezählten Eingriffe (zum Beispiel "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?"), bis YES oder NO kommt.\n- Es kommt keine Frage, wenn die Kurve bei dieser AT schon am Grenzwert ±`max_ofs` steht oder innerhalb der Ruhezeit des AT-Bandes.\n- ASK_UP und ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Ausführung auf falsch, damit ein zweites bereites Band seine eigene steigende Flanke bekommt.\n- ASK_UP an TRIG und QUESTION an MSG eines ASK-Bausteins verdrahten und dessen Antworten zurück (zum Beispiel mit dem Kanal repair und ohne Timeout). Eine Frage, die CANCEL des ASK-Bausteins zurückzieht, ist keine Antwort: sie bleibt offen und wird erneut gestellt.\n- Mit `lower` funktioniert dasselbe für das Absenken: ASK_DOWN, −`step`.',
+                "text": '- ASK_UP geht an und QUESTION enthält den Text mit dem Kurvenpunkt des Segments (zum Beispiel "Living room: setpoint permanently +0.5 K at around 5 °C outside and colder?"), bis YES oder NO kommt.\n- Es kommt keine Frage, wenn die Kurve bei dieser AT schon am Grenzwert ±`max_ofs` steht oder innerhalb der Ruhezeit bei dieser AT (`band` K um den Punkt, 0: `at_step`).\n- ASK_UP und ASK_DOWN bleiben an, solange die Frage offen ist, und gehen nach jeder Antwort für eine Ausführung auf falsch, damit ein zweites bereites Band seine eigene steigende Flanke bekommt.\n- ASK_UP an TRIG und QUESTION an MSG eines ASK-Bausteins verdrahten und dessen Antworten zurück (zum Beispiel mit dem Kanal repair und ohne Timeout). Eine Frage, die CANCEL des ASK-Bausteins zurückzieht, ist keine Antwort: sie bleibt offen und wird erneut gestellt.\n- Mit `lower` funktioniert dasselbe für das Absenken: ASK_DOWN, −`step`.',
                 "sub": [
                     {
                         "title": "Antworten",
@@ -292,7 +292,7 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Eingang", "Wirkung"],
                             "rows": [
                                 ["YES", "Ändert die Kurve um `step` (siehe unten)."],
-                                ["NO", "Keine Frage in diesem AT-Band für `snooze_d` Tage (14)."],
+                                ["NO", "Keine Frage bei dieser AT (±`band` K) für `snooze_d` Tage (14)."],
                                 [
                                     "SNZ1",
                                     'Wie NO, für `snooze1_d` Tage (7: "eine Woche nicht fragen").',
@@ -338,7 +338,7 @@ DOCS: dict[str, dict[str, Any]] = {
                     },
                     {
                         "title": "apply: local",
-                        "text": 'Mit `apply` `local` ändert YES nur die zwei Punkte um die AT der Frage (lineare Gewichte, genau `step` bei der AT, keine Glättung). Zum Beispiel für eine Beschattungskorrektur in % über der Sonnenhöhe: `at_min` / `at_max` / `at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°".',
+                        "text": 'Mit `apply` `local` ändert YES nur den Punkt des Segments der Frage um `step` (keine Glättung). Zum Beispiel für eine Beschattungskorrektur in % über der Sonnenhöhe: `at_min` / `at_max` / `at_step` 0 … 60 … 5, `unit` "%", `at_unit` "°".',
                     },
                 ],
             },
@@ -358,11 +358,11 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Rückmeldung: COUNT, REMAIN, INFO",
-                "text": '- COUNT ist der Zähler (mit Vorzeichen) des Segments der aktuellen AT (+ angehoben, - abgesenkt), REMAIN die dort noch nötigen Korrekturen.\n- INFO sagt es in Worten in der Sprache `lang`, zum Beispiel "Wärmer: noch 3 Korrekturen nötig (außen 0 bis 5 °C)" ("Kühler" beim Absenken) oder "Noch keine Korrekturen in diesem Bereich (außen 0 bis 5 °C)". Mit `apply` `local` steht im Bereich kein "außen" und es gilt `at_unit`.\n- Für Home Assistant in den Bausteineigenschaften `expose` für REMAIN einschalten (ein Sensor); INFO ist ein Text und lässt sich über einen TEXT-Ausgabebaustein auf einer Karte zeigen.',
+                "text": '- COUNT ist der Zähler (mit Vorzeichen) des Segments der aktuellen AT (+ angehoben, - abgesenkt), REMAIN die dort noch nötigen Korrekturen.\n- INFO sagt es in Worten in der Sprache `lang`, zum Beispiel "Wärmer: noch 3 Korrekturen nötig (außen um 0 °C)" ("Kühler" beim Absenken) oder "Noch keine Korrekturen in diesem Bereich (außen um 0 °C)". Mit `apply` `local` steht kein "außen" im Text und es gilt `at_unit`.\n- Für Home Assistant in den Bausteineigenschaften `expose` für REMAIN einschalten (ein Sensor); INFO ist ein Text und lässt sich über einen TEXT-Ausgabebaustein auf einer Karte zeigen.',
             },
             {
                 "title": "Fragetext",
-                "text": 'QUESTION wird aus `question` (ohne AT) oder `question_at` (mit AT) gebildet; leer = der Standard von `lang`. Die Standards sind "{room}: Sollwert dauerhaft {step}{unit}?" und "{room}: Sollwert dauerhaft {step}{unit} bei {range}?". Platzhalter:',
+                "text": 'QUESTION wird aus `question` (ohne AT) oder `question_at` (mit AT) gebildet; leer = der Standard von `lang`. Die Standards sind "{room}: Sollwert dauerhaft {step}{unit}?" und "{room}: Sollwert dauerhaft {step}{unit}, {range}?". Platzhalter:',
                 "table": {
                     "head": ["Platzhalter", "Bedeutung"],
                     "rows": [
@@ -376,7 +376,7 @@ DOCS: dict[str, dict[str, Any]] = {
                         ["{at}", "Außentemperatur in ganzen °C"],
                         [
                             "{range}",
-                            'wo die Änderung gilt, zum Beispiel "ca. 3 °C außen und kälter" (Heizen, anheben) oder "und wärmer"; mit `apply` `local`: "ca. 33 °" (`at_unit`)',
+                            'wo die Änderung gilt, zum Beispiel "außen um 5 °C und kälter" (Heizen, anheben) oder "und wärmer"; mit `apply` `local`: "um 30 °" (`at_unit`)',
                         ],
                     ],
                 },
@@ -430,7 +430,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Die Kurve nach YES",
-                "text": 'QUESTION war "Living room: setpoint permanently +0.5 K at about 3 °C outside and colder?". Nach YES (`at_min` −15, `at_max` 25, `at_step` 5) sind die Punkte bis 5 °C angehoben; OFS ist 0,5 bei AT 3 °C, 0,25 bei 7,5 °C und ab 10 °C 0. COUNT ist wieder 0 (REMAIN 5) und ASK_UP falsch.',
+                "text": 'QUESTION war "Living room: setpoint permanently +0.5 K at around 5 °C outside and colder?". Nach YES (`at_min` −15, `at_max` 25, `at_step` 5) sind die Punkte bis 5 °C angehoben; OFS ist 0,5 bei AT 3 °C, 0,25 bei 7,5 °C und ab 10 °C 0. COUNT ist wieder 0 (REMAIN 5) und ASK_UP falsch.',
                 "table": {
                     "head": ["AT [°C]", "vorher", "nach YES"],
                     "rows": [
@@ -448,16 +448,16 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Absenken und Kühlen",
-                "text": 'Mit `lower` ergeben fünf Absenkungen um 0,5 K bei 3 °C die Frage "... −0.5 K at about 3 °C outside and warmer?" (ASK_DOWN). Nach YES sind die Punkte 0 °C und wärmer −0,5 und die Punkte −5 °C und kälter bleiben 0.\n\nBeim Kühlen (COOL an) geht ein Anheben bei 24 °C auf die wärmere Seite: die Punkte 20 °C und 25 °C bekommen +0,5, die Punkte bis 15 °C bleiben 0 und OFS geht dazwischen über.',
+                "text": 'Mit `lower` ergeben fünf Absenkungen um 0,5 K bei 3 °C die Frage "... −0.5 K at around 5 °C outside and warmer?" (ASK_DOWN). Nach YES sind die Punkte 5 °C und wärmer −0,5 und die Punkte 0 °C und kälter bleiben 0.\n\nBeim Kühlen (COOL an) geht ein Anheben bei 21 °C (Punkt 20 °C) auf die wärmere Seite: die Punkte 20 °C und 25 °C bekommen +0,5, die Punkte bis 15 °C bleiben 0 und OFS geht dazwischen über.',
             },
             {
                 "title": "Beschattungskorrektur (apply local)",
-                "text": "`apply` `local`, `step` 5, `max_ofs` 30, `at_min` 0, `at_max` 60, `at_step` 5, AT = Sonnenhöhe 33 °. Nach YES teilen sich die zwei Punkte um 33 ° die Änderung: 30 ° bekommt 3,846, 35 ° bekommt 5,769, alle anderen bleiben 0. OFS bei 33 ° ist genau 5.",
+                "text": "`apply` `local`, `step` 5, `max_ofs` 30, `at_min` 0, `at_max` 60, `at_step` 5, AT = Sonnenhöhe 33 ° (der Punkt 35 °). Nach YES ändert sich nur der Punkt 35 ° um 5 (Anker ist der Punkt des Segments); alle anderen bleiben 0. OFS bei 35 ° ist 5, bei 33 ° ist es 3 (linear zwischen den Punkten).",
             },
         ],
         "port_notes": {
-            "question_at": 'Platzhalter {room}, {step}, {dir}, {at} (Außentemperatur in ganzen °C) und {range} (wo die Änderung gilt, zum Beispiel "ca. 3 °C außen und kälter"). Leer = Standard von `lang`.',
-            "apply": "season: YES ändert eine Seite der Kurve (Regel für Heizen oder Kühlen). local: nur die zwei Punkte um die AT der Frage (zum Beispiel eine Beschattungskorrektur über der Sonnenhöhe).",
+            "question_at": 'Platzhalter {room}, {step}, {dir}, {at} (Kurvenpunkt des Segments in ganzen °C) und {range} (wo die Änderung gilt, zum Beispiel "außen um 5 °C und kälter"). Leer = Standard von `lang`.',
+            "apply": "season: YES ändert eine Seite der Kurve (Regel für Heizen oder Kühlen). local: nur der Punkt des Segments der Frage (zum Beispiel eine Beschattungskorrektur über der Sonnenhöhe).",
         },
         "invalid": "Der Baustein wird nicht ungültig. ACT oder SP ungültig: keine Erkennung (eine unbestätigte Änderung wird verworfen, wenn ACT am Ende der Haltezeit ungültig ist). AT ungültig: OFS nutzt die letzte gültige AT; eine Änderung, die in der Zwischenzeit beginnt, zählt im Segment ohne AT. EN ungültig gilt als aus, COOL ungültig als Heizen, YES, NO und SNZ1 bis SNZ3 ungültig als falsch.",
         "start": "Kurven, Zähler, offene Frage und Ruhezeiten überstehen einen Neustart (ein alter fester Versatz wird zur flachen Kurve; Tagesdaten älterer Versionen und die Parameter `n_days`, `window_days`, `day_min` und `window_en_days` werden ignoriert). Eine Änderung, die auf ihre Haltezeit wartet, wird nicht gespeichert. Antworten sind steigende Flanken: ein Pegel, der beim Planstart schon wahr ist, ist keine Antwort.",
