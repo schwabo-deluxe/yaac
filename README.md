@@ -54,7 +54,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 - Python code blocks (opt-in), event or cycle mode per plan, states retained across restarts.
 - English and German, dark and light theme, usable on phones and tablets.
 
-**Block library** (about 145 block types, each with a manual page via `?` in its properties)
+**Block library** (about 150 block types, each with a manual page via `?` in its properties)
 - Logic, comparison, math, conversion and selection: `AND`, `RS`, `GT`, `ADD`, `SEL`, `INTERP`, `DEWPOINT`, ...
 - Timers and time: `TON`, `TOF`, `TP`, `TAPS`, `SEQ`, `SCHEDULE`, `SUN`, `CLOCK`, `TIME_WINDOW`.
 - Control: `PID`, `PWM`, `HYST`, `RAMP`, `PT1`, `PREHEAT`, `HVAC_MODE`, `HAND_OVERRIDE`, learning blocks (`SETPOINT_LEARN`, `SHADE_LEARN`).
