@@ -270,6 +270,17 @@ function above(ks: number[], v: number): number {
   return lo;
 }
 
+/** First index in ascending ``ks`` whose value is at least ``v``. */
+function atLeast(ks: number[], v: number): number {
+  let [lo, hi] = [0, ks.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ks[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 function keysOf(lanes: Lanes): number[] {
   let ks = sortedKeys.get(lanes);
   if (!ks) sortedKeys.set(lanes, (ks = [...lanes.keys()].sort((p, q) => p - q)));
@@ -776,20 +787,31 @@ export function routeNets(
   const dogleg = (a: XY, b: XY, net: string, x1s: number[], x2s: number[], ys: number[], best: { cost: number; pts: XY[] }, extra?: (pts: XY[]) => number) => {
     const head = x1s.map((x1) => xSpan(net, a.y, a.x, x1));
     const tail = x2s.map((x2) => xSpan(net, b.y, x2, b.x));
+    // lower bounds skip candidates (and their spans) that cannot beat the best one; the order in which
+    // the candidates are tried, and so the result, stays the same
+    const minHead = Math.min(...head);
+    const minTail = Math.min(...tail);
+    const down: number[] = new Array(x2s.length);
     for (const y of ys) {
-      const up = x1s.map((x1, j) => DOGLEG + head[j] + ySpan(net, x1, a.y, y));
-      const down = x2s.map((x2, j) => tail[j] + ySpan(net, x2, y, b.y));
-      x1s.forEach((x1, j1) =>
-        x2s.forEach((x2, j2) => {
-          if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-          let cost = up[j1] + down[j2] + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0) + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
-          if (cost >= best.cost) return;
+      if (DOGLEG + minHead + minTail >= best.cost) break;
+      let minDown = Infinity;
+      for (let j = 0; j < x2s.length; j++) minDown = Math.min(minDown, (down[j] = tail[j] + ySpan(net, x2s[j], y, b.y)));
+      for (let j1 = 0; j1 < x1s.length; j1++) {
+        if (DOGLEG + head[j1] + minDown >= best.cost) continue;
+        const x1 = x1s[j1];
+        const up = DOGLEG + head[j1] + ySpan(net, x1, a.y, y);
+        if (up + minDown >= best.cost) continue;
+        for (let j2 = 0; j2 < x2s.length; j2++) {
+          const x2 = x2s[j2];
+          if (x2 <= x1 || up + down[j2] >= best.cost) continue;
+          let cost = up + down[j2] + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0) + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
+          if (cost >= best.cost) continue;
           const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
           cost += tight(net, pts);
           if (extra && cost < best.cost) cost += extra(pts);
           if (cost < best.cost) best = { cost, pts };
-        }),
-      );
+        }
+      }
     }
     return best;
   };
@@ -941,10 +963,36 @@ export function routeNets(
           unlaneWire(i);
           // the candidates share their segments: each one is counted once (crossCount adds up per segment)
           const memo = new Map<string, number>();
+          // the middle lanes differ for every candidate: per row the verticals of other nets it would cut,
+          // as running sums by x (same count as crossCount)
+          const [L, R] = [Math.min(...near), Math.max(...far)];
+          const rows = new Map<number, { ks: number[]; pre: number[] }>();
+          const hCount = (y: number, lo: number, hi: number) => {
+            let r = rows.get(y);
+            if (!r) {
+              r = { ks: [], pre: [0] };
+              const all = keysOf(vert);
+              for (let j = above(all, L); j < all.length && all[j] < R; j++) {
+                const nets = new Set<string>();
+                for (const l of vert.get(all[j])!) if (l.net !== net && crosses(y, l.lo, l.hi)) nets.add(l.net);
+                if (nets.size) {
+                  r.ks.push(all[j]);
+                  r.pre.push(r.pre[r.pre.length - 1] + nets.size);
+                }
+              }
+              rows.set(y, r);
+            }
+            const [i0, i1] = [above(r.ks, lo + 1), atLeast(r.ks, hi - 1)];
+            return i1 > i0 ? r.pre[i1] - r.pre[i0] : 0;
+          };
           const n = (pts: XY[]) => {
             let sum = 0;
             for (let s = 0; s < pts.length - 1; s++) {
               const [p, q] = [pts[s], pts[s + 1]];
+              if (p.y === q.y && p.x !== q.x && Math.min(p.x, q.x) >= L && Math.max(p.x, q.x) <= R) {
+                sum += hCount(p.y, Math.min(p.x, q.x), Math.max(p.x, q.x));
+                continue;
+              }
               const k = `${p.x}|${p.y}|${q.x}|${q.y}`;
               let v = memo.get(k);
               if (v === undefined) memo.set(k, (v = crossCount(net, [p, q])));
