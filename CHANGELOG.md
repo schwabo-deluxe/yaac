@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Editor: dragging blocks on large sheets is 2–7× faster (200 blocks: drag 1 block ~45 fps, 10 blocks ~30 fps). While dragging, the moved wires take a quick route and snap to the exact route on drop; the routed result is unchanged.
 - Arrange: backward wires also land at least 40 px before the target input (before 20 px); where the room is missing, Arrange widens the column by one raster step.
 
 ## [0.27.1] - 2026-12-11
