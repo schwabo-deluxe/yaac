@@ -491,6 +491,8 @@ const PIN_NEAR = 20;
 const WIDE_SCANS = 12;
 /** Detours that may choose again once all nets are routed (per routing). */
 const DOGLEG_REDO = 40;
+/** Rows next to obstacles a detour or a backward lane tries during a quick routing (dragging). */
+const QUICK_AROUND = 4;
 
 /** 1 for a coordinate between the raster lines. */
 const offRaster = (v: number) => (Math.abs(v % RASTER) > 0.5 ? 1 : 0);
@@ -858,7 +860,7 @@ export function routeNets(
   };
   const detourYs = (a: XY, b: XY) => {
     const mid = Math.round((a.y + b.y) / 2 / RASTER) * RASTER;
-    return [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
+    return quick ? [...LANE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y).slice(0, QUICK_AROUND)] : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(a.x, b.x, a.y, b.y)];
   };
   for (const [net, all] of order) {
     done.add(net);
@@ -1092,7 +1094,9 @@ export function routeNets(
     const ys =
       manualY !== undefined
         ? [manualY]
-        : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
+        : quick
+          ? [...LANE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y).slice(0, QUICK_AROUND)]
+          : [...WIDE_OFFSETS.map((o) => mid + o), ...obs.around(Math.min(a.x, b.x) - stub, Math.max(a.x, b.x) + stub, a.y, b.y)];
     const path = (x1: number, x2: number, y: number) => [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
     let best = { cost: Infinity, rank: Infinity, n: 0, x1: x1s[0], x2: x2s[0], y: ys[0] };
     // the parts of the candidates repeat (4 x 4 columns per row): each one is worked out once
