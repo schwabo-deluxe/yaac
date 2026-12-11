@@ -35,7 +35,7 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i,
     const t = document.createElement("style"), s = x.litNonce;
     s !== void 0 && t.setAttribute("nonce", s), t.textContent = n.cssText, i.appendChild(t);
   }
-}, G = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
+}, J = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
   let n = "";
   for (const t of e.cssRules) n += t.cssText;
   return ue(n);
@@ -45,7 +45,7 @@ const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
+const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, G = b.trustedTypes, ke = G ? G.emptyScript : "", O = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
   switch (e) {
     case Boolean:
       i = i ? ke : null;
@@ -129,8 +129,8 @@ let A = class extends HTMLElement {
     const n = [];
     if (Array.isArray(e)) {
       const t = new Set(e.flat(1 / 0).reverse());
-      for (const s of t) n.unshift(G(s));
-    } else e !== void 0 && n.push(G(e));
+      for (const s of t) n.unshift(J(s));
+    } else e !== void 0 && n.push(J(e));
     return n;
   }
   static _$Eu(e, n) {
@@ -1586,6 +1586,8 @@ const Te = {
   "All functions": "Alle Funktionen",
   "Not linked yet": "Noch nicht verknüpft",
   "Running plans only": "Nur laufende Pläne",
+  "Jump to block": "Zum Baustein springen",
+  "The target changes are not saved and will be lost. Jump anyway?": "Die Änderungen an den Zielen sind nicht gespeichert und gehen verloren. Trotzdem springen?",
   All: "Alle",
   None: "Keine",
   Invert: "Umkehren",
@@ -1767,7 +1769,7 @@ function je(i, e = w) {
     };
   });
 }
-function Ge(i, e = w) {
+function Je(i, e = w) {
   return i.map((n) => {
     var a, r;
     const t = ((a = n.i18n) == null ? void 0 : a.en) ?? { title: n.title, desc: n.desc, port_desc: n.port_desc }, s = e === "en" || (r = n.i18n) == null ? void 0 : r[e];
@@ -1861,7 +1863,7 @@ const He = [
     (i) => d("switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)", i)
   ]
 ];
-function Je(i) {
+function Ge(i) {
   if (w === "en") return i;
   for (const [e, n] of He) {
     const t = e.exec(i);
@@ -1874,10 +1876,10 @@ export {
   z as E,
   Le as a,
   Oe as b,
-  Je as c,
+  Ge as c,
   Ke as d,
   Ve as e,
-  Ge as f,
+  Je as f,
   je as g,
   H as i,
   Ue as j,

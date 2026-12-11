@@ -2,7 +2,8 @@
  * Target selection of a central block (CENTRAL_SHADE): a table of all compatible blocks of all
  * plans with a checkbox, filter and sorting, the coverage of the functions of the chosen targets
  * and the links to blocks that no longer exist. Emits ``change`` with ``{value}`` (the new text of
- * the `targets` param, JSON); all logic is in model/central.ts.
+ * the `targets` param, JSON) and ``jump`` with ``{plan, sheet, block}`` (open that block); all logic
+ * is in model/central.ts.
  */
 
 import { defineOnce } from "../define";
@@ -68,7 +69,10 @@ export class YaacCentralTargets extends LitElement {
     .wrap { max-height: 46vh; overflow: auto; border: 1px solid var(--yaac-border); border-radius: 8px; }
     table { border-collapse: collapse; width: 100%; font-size: 12px; }
     th { position: sticky; top: 0; background: var(--yaac-surface-2); text-align: left; font-weight: 600; padding: 4px 6px; cursor: pointer; white-space: nowrap; user-select: none; }
-    td { padding: 3px 6px; border-top: 1px solid var(--yaac-border); vertical-align: middle; }
+    td { padding: 3px 6px; border-top: 1px solid var(--yaac-border); vertical-align: middle; white-space: nowrap; }
+    td.name { white-space: normal; min-width: 16em; max-width: 30em; }
+    td.name span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    td.go button { height: 22px; padding: 0 6px; }
     tr.missing td { background: color-mix(in srgb, var(--yaac-error) 14%, transparent); }
     tr.off td.state { color: var(--yaac-muted); }
     td.state.error, td.state.missing { color: var(--yaac-error); }
@@ -101,6 +105,12 @@ export class YaacCentralTargets extends LitElement {
 
   private emit(list: { plan: string; block: string }[]): void {
     this.dispatchEvent(new CustomEvent("change", { detail: { value: targetsText(list) }, bubbles: true, composed: true }));
+  }
+
+  private jump(r: { plan: string; sheet: string; block: string }): void {
+    const diff = diffTargets(parseTargets(this.initial) ?? [], parseTargets(this.value) ?? []);
+    if ((diff.added.length || diff.removed.length) && !confirm(t("The target changes are not saved and will be lost. Jump anyway?"))) return;
+    this.dispatchEvent(new CustomEvent("jump", { detail: { plan: r.plan, sheet: r.sheet, block: r.block }, bubbles: true, composed: true }));
   }
 
   private head(key: SortKey, label: string) {
@@ -149,18 +159,19 @@ export class YaacCentralTargets extends LitElement {
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
       <div class="wrap"><table>
-        <thead><tr><th></th>${this.head("name", t("Name"))}${this.head("room", t("Room"))}${this.head("plan", t("Plan"))}${this.head("sheet", t("Sheet"))}${this.head("type", t("Type"))}<th>${t("Functions")}</th>${this.head("state", t("Status"))}<th>${t("Also in")}</th></tr></thead>
+        <thead><tr><th></th>${this.head("name", t("Name"))}${this.head("room", t("Room"))}${this.head("plan", t("Plan"))}${this.head("sheet", t("Sheet"))}${this.head("type", t("Type"))}<th>${t("Functions")}</th>${this.head("state", t("Status"))}<th>${t("Also in")}</th><th></th></tr></thead>
         <tbody>
           ${shown.map(
             (r) => html`<tr class=${r.missing ? "missing" : r.state === "ok" ? "" : "off"}>
               <td><input type="checkbox" .checked=${sel.has(r.key)} ?disabled=${r.missing} @change=${() => this.emit(toggleRow(targets, r))} /></td>
-              <td title=${r.key}>${r.name}</td><td>${r.missing ? "" : roomOf(r)}</td><td>${r.missing ? r.plan : r.plan_name}</td><td>${r.sheet_name}</td><td>${r.type}</td>
+              <td class="name" title=${r.name}><span>${r.name}</span></td><td>${r.missing ? "" : roomOf(r)}</td><td>${r.missing ? r.plan : r.plan_name}</td><td>${r.sheet_name}</td><td>${r.type}</td>
               <td><span class="feat">${r.features.map((f) => html`<b title=${featureLabel(f)}>${featureLabel(f).slice(0, 3)}</b>`)}</span></td>
               <td class="state ${r.state}">${stateLabel(r.state)}</td>
               <td class="muted">${r.also_in.map((a) => a.name).join(", ")}</td>
+              <td class="go">${r.missing ? nothing : html`<button type="button" title=${t("Jump to block")} aria-label=${t("Jump to block")} @click=${() => this.jump(r)}>→</button>`}</td>
             </tr>`,
           )}
-          ${shown.length ? nothing : html`<tr><td colspan="9" class="muted">${this.loading ? t("Loading…") : t("No compatible blocks found.")}</td></tr>`}
+          ${shown.length ? nothing : html`<tr><td colspan="10" class="muted">${this.loading ? t("Loading…") : t("No compatible blocks found.")}</td></tr>`}
         </tbody>
       </table></div>
       ${diff.added.length || diff.removed.length

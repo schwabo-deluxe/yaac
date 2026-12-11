@@ -923,6 +923,15 @@ export class YaacPanel extends LitElement {
     await this.gotoSheet(tgt.plan, tgt.sheet, tgt.block);
   }
 
+  /** From the target table of a central block: open a target (its plan and sheet, block selected). */
+  private async jumpCentralTarget(tgt: { plan: string; sheet: string; block: string }): Promise<void> {
+    const ed = this.editor;
+    if (!ed) return;
+    if (tgt.plan !== ed.model.plan.id && ed.history.dirty && !this.live) return this.notify(t("Unsaved changes: save first"), "error");
+    this.closeDialog();
+    await this.gotoSheet(tgt.plan, tgt.sheet, tgt.block);
+  }
+
   private async jumpTo(tgt: RefMenuEntry): Promise<void> {
     this.refCtx = null;
     const ed = this.editor;
@@ -2017,6 +2026,7 @@ export class YaacPanel extends LitElement {
       ?typeActions=${!this.live}
       ?typeSheet=${!!this.typeEdit && !this.live}
       @save-type=${() => (this.dialog = { kind: "areaType", frame: b.id })}
+      @central-jump=${(ev: CustomEvent<{ plan: string; sheet: string; block: string }>) => void this.jumpCentralTarget(ev.detail)}
       @edit-type=${() => {
         this.closeDialog();
         void this.openType(b.type.slice(USER_PREFIX.length));

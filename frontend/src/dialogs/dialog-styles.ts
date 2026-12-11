@@ -129,6 +129,8 @@ export const dialogStyles = css`
   /* Python code block */
   .card.wide { width: min(760px, calc(100% - 32px)); position: relative; }
   .card.wide .body > * { flex-shrink: 0; }
+  /* central block: the target table needs room for its columns */
+  .card.xwide { width: min(1100px, calc(100% - 32px)); position: relative; }
   .port-add { align-self: flex-start; }
   .port-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .port-row .pname { flex: 1 1 8em; min-width: 6em; }

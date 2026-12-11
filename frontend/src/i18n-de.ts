@@ -1018,6 +1018,8 @@ export const DE: Record<string, string> = {
   "All functions": "Alle Funktionen",
   "Not linked yet": "Noch nicht verknüpft",
   "Running plans only": "Nur laufende Pläne",
+  "Jump to block": "Zum Baustein springen",
+  "The target changes are not saved and will be lost. Jump anyway?": "Die Änderungen an den Zielen sind nicht gespeichert und gehen verloren. Trotzdem springen?",
   "All": "Alle",
   "None": "Keine",
   "Invert": "Umkehren",

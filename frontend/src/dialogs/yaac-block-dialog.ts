@@ -654,7 +654,9 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderCentral() {
     return html`<h3>${t("Targets")}</h3>
       <yaac-central-targets .value=${String(this.raw.targets ?? "")} domain=${centralDomain(this.entry.bus_domain)} .planId=${this.planId} .blockId=${this.block.id} .load=${this.centralLoad}
-        @change=${(ev: CustomEvent<{ value: string }>) => this.set("targets", ev.detail.value)}></yaac-central-targets>
+        @change=${(ev: CustomEvent<{ value: string }>) => this.set("targets", ev.detail.value)}
+        @jump=${(ev: CustomEvent<{ plan: string; sheet: string; block: string }>) =>
+          this.dispatchEvent(new CustomEvent("central-jump", { detail: ev.detail }))}></yaac-central-targets>
       <div class="help">${t("The plans of the targets are not changed; only this plan is saved. Commands run once in every running target, states reach a target again whenever its plan starts.")}</div>`;
   }
 
@@ -1021,7 +1023,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const wired = this.wiredNow();
     const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
-      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || e.type === LEARN_TYPE ? "wide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
+      <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || e.type === LEARN_TYPE ? "wide" : ""} ${e.central === undefined && e.type.startsWith("CENTRAL_") ? "xwide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
           <span class="badge" style="background:${e.color}">${e.symbol}</span>
           <div><h2>${e.title}</h2><div class="sub">${this.renderId()} · ${e.type}</div></div>
