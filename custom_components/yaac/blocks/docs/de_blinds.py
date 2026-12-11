@@ -208,7 +208,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Windwächter",
-                "text": "Böen ab `wind_max_present` (Standard 55 km/h, solange jemand im Raum ist: Anwesenheit gehalten für `t_wind_presence_min`) oder `wind_max_absent` (Standard 40) fahren die Jalousien hoch und `push` trägt den Text `wind`. Der Windwächter endet, wenn die Böen `t_wind_min` (Standard 20 min) lang unter der Grenze - 10 geblieben sind. Danach kommen Privatsphäre, close und der Nacht-Halt wieder.",
+                "text": "Böen ab `wind_max_present` (Standard 55 km/h, solange jemand im Raum ist: Anwesenheit gehalten für `t_wind_presence_min`) oder `wind_max_absent` (Standard 40) fahren die Jalousien hoch und `push` trägt den Text `wind`. Mit `t_wind_on_min` (Standard 0 = sofort, 0-60 min) müssen die Böen vorher so lange auf oder über der Grenze bleiben; der Timer startet bei der ersten Böe auf oder über der Grenze und beginnt neu, sobald sie darunter fallen. Der Windwächter endet, wenn die Böen `t_wind_min` (Standard 20 min) lang unter der Grenze - 10 geblieben sind. Danach kommen Privatsphäre, close und der Nacht-Halt wieder.",
                 "sub": [
                     {
                         "title": "Keine Winddaten",

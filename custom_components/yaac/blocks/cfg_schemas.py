@@ -230,6 +230,7 @@ BLIND = register_schema(
             "wind_max_absent": Field("wind", 40.0, "km/h", 0, 300),
             "t_wind_presence_min": Field("wind", 30.0, "min", 0, 1440, advanced=True),
             "t_wind_min": Field("wind", 20.0, "min", 0, 1440, advanced=True),
+            "t_wind_on_min": Field("wind", 0.0, "min", 0, 60, advanced=True),
             "t_wind_fail_min": Field("wind", 30.0, "min", 0, 1440, advanced=True),
             "wind_pos": Field("wind", 100.0, "%", 0, 100),
             # Frost and rain

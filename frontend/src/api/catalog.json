@@ -2128,6 +2128,14 @@
       "max": 1440,
       "advanced": true
      },
+     "t_wind_on_min": {
+      "default": 0.0,
+      "group": "wind",
+      "unit": "min",
+      "min": 0,
+      "max": 60,
+      "advanced": true
+     },
      "t_wind_fail_min": {
       "default": 30.0,
       "group": "wind",
@@ -2395,6 +2403,7 @@
       "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
       "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
       "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
+      "t_wind_on_min": "Gusts at or above the limit this long → wind guard on (min, 0 = at once)",
       "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
       "wind_pos": "Position while the wind guard holds the blind (%): 100 = fully up (retracted); lower for venetian blinds or awnings that may stay partly out",
       "t_frost": "Frost protection below this outdoor temperature (°C, env t_out; ends 2 °C above): the blind never goes lower than pos_frost; empty = off",
@@ -2474,6 +2483,7 @@
        "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
        "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
        "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
+       "t_wind_on_min": "Böen so lange auf oder über der Grenze → Windwächter an (min, 0 = sofort)",
        "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
        "wind_pos": "Position, solange der Windwächter die Jalousie hält (%): 100 = ganz oben (eingefahren); niedriger für Raffstores oder Markisen, die teilweise draußen bleiben dürfen",
        "t_frost": "Frostschutz unter dieser Außentemperatur (°C, env t_out; endet 2 °C darüber): die Jalousie fährt nie tiefer als pos_frost; leer = aus",

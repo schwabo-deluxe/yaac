@@ -28,7 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "slat_deg_open": -80.0, "tilt_margin": 5.0, "tilt_min": 0.0, "tilt_max": 50.0,
     "tilt_step": 10.0, "t_tilt_min": 10.0, "t_heat_min": 0.0, "tilt_heat": 30.0,
     "heat_gain": 0.5, "t_heating_min": 30.0, "wind_max_present": 55.0, "wind_max_absent": 40.0,
-    "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_fail_min": 30.0,
+    "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_on_min": 0.0, "t_wind_fail_min": 30.0,
     "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
     "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "hand_end_on_leave": True,
     "hold_after_shade": True, "tilt_after": 50.0,
@@ -159,6 +159,7 @@ def blind_step(
         "close_prev", close is None or bool(close)
     )  # true or unknown at the start: no edge
     s.setdefault("fail_since", None)
+    s.setdefault("gust_over", None)  # first sample with gust >= limit (wind guard on-delay)
     s.setdefault("night_hold", False)
     s.setdefault(
         "hold_pos", None
@@ -523,6 +524,17 @@ def blind_step(
     central_wind = bool(c.get("central_wind"))  # a central block asks for the wind protection
     if nodata or gust is not None and gust >= wind_max - 10:
         s["gust_high"] = now
+    # On-delay (t_wind_on_min, 0 = off): the gusts must stay at or above the limit this long;
+    # the timer starts at the first sample at or above it and resets when they drop below
+    if gust is None or gust < wind_max:
+        s["gust_over"] = None
+    elif s["gust_over"] is None:
+        s["gust_over"] = now
+    gust_on = (
+        gust is not None
+        and gust >= wind_max
+        and now - s["gust_over"] >= c["t_wind_on_min"] * 60
+    )
     if nodata and not s["wind"]:
         fail_min = (now - s["fail_since"]) / 60
         s["wind"], s["wind_central"] = (
@@ -533,7 +545,7 @@ def blind_step(
         if s["hand"]:
             s["push"] = {"title": title, "message": tx["wind_hand"]}
         log("Wind guard", "on", "no wind data")
-    elif gust is not None and gust >= wind_max and not s["wind"]:
+    elif gust_on and not s["wind"]:
         s["wind"], s["wind_central"] = (
             True,
             None,

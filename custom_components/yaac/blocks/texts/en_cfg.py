@@ -61,6 +61,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "wind_max_absent": "Wind guard from gusts of (km/h) while nobody is in the room",
             "t_wind_presence_min": "Presence counts this long for the wind limit (min)",
             "t_wind_min": "Gusts below the limit − 10 this long → wind guard off (min)",
+            "t_wind_on_min": "Gusts at or above the limit this long → wind guard on (min, 0 = at once)",
             "t_wind_fail_min": "No wind data this long (gust invalid, e.g. weather station unavailable, or wind_ok 0, e.g. forecast not fetched) → up like the wind guard (min); 0 = off",
             "wind_pos": "Position while the wind guard holds the blind (%): 100 = fully up (retracted); lower for venetian blinds or awnings that may stay partly out",
             "t_frost": "Frost protection below this outdoor temperature (°C, env t_out; ends 2 °C above): the blind never goes lower than pos_frost; empty = off",

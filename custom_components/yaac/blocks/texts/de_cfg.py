@@ -61,6 +61,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "wind_max_absent": "Windwächter ab Böen von (km/h), wenn niemand im Raum ist",
             "t_wind_presence_min": "So lange gilt Präsenz für die Windgrenze (min)",
             "t_wind_min": "Böen so lange unter Grenze − 10 → Windwächter aus (min)",
+            "t_wind_on_min": "Böen so lange auf oder über der Grenze → Windwächter an (min, 0 = sofort)",
             "t_wind_fail_min": "So lange keine Winddaten (gust ungültig, z. B. Wetterstation nicht erreichbar, oder wind_ok 0, z. B. Vorhersage nicht abrufbar) → hoch wie beim Windwächter (min); 0 = aus",
             "wind_pos": "Position, solange der Windwächter die Jalousie hält (%): 100 = ganz oben (eingefahren); niedriger für Raffstores oder Markisen, die teilweise draußen bleiben dürfen",
             "t_frost": "Frostschutz unter dieser Außentemperatur (°C, env t_out; endet 2 °C darüber): die Jalousie fährt nie tiefer als pos_frost; leer = aus",

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `BLINDS`: wind guard on-delay, new setting `t_wind_on_min` (0-60 min, default 0 = off, same step as before). The wind guard switches on only after the gusts stayed at or above the limit for that long; the timer starts at the first gust at or above the limit and restarts when they drop below it. The no-data path and the central wind protection are unchanged.
+
 ### Changed
 - Editor: dragging blocks on large sheets is 2–7× faster (200 blocks: drag 1 block ~45 fps, 10 blocks ~30 fps). While dragging, the moved wires take a quick route and snap to the exact route on drop; the routed result is unchanged.
 - Arrange: backward wires also land at least 40 px before the target input (before 20 px); where the room is missing, Arrange widens the column by one raster step.
