@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/model/geometry", async (orig) => {
   const m = await orig<typeof import("../src/model/geometry")>();
-  return { ...m, findHops: vi.fn(m.findHops), roundedPath: vi.fn(m.roundedPath), hopArcs: vi.fn(m.hopArcs) };
+  return { ...m, findHops: vi.fn(m.findHops), roundedPath: vi.fn(m.roundedPath), hopArcs: vi.fn(m.hopArcs), hopBridges: vi.fn(m.hopBridges) };
 });
 
 import { CATALOG } from "../src/api/mock";
-import { demoPlan } from "../src/model/demo";
+import { demoPlan, randomPlan } from "../src/model/demo";
 import { Editor } from "../src/model/editor";
 import * as geo from "../src/model/geometry";
 import { catalogMap } from "../src/model/plan-model";
@@ -69,10 +69,12 @@ describe("drag reroute", () => {
     vi.mocked(geo.findHops).mockClear();
     vi.mocked(geo.roundedPath).mockClear();
     vi.mocked(geo.hopArcs).mockClear();
+    vi.mocked(geo.hopBridges).mockClear();
     for (let i = 0; i < 5; i++) expect(g.of(ed.layout())).toBe(first);
     expect(geo.findHops).not.toHaveBeenCalled();
     expect(geo.roundedPath).not.toHaveBeenCalled();
     expect(geo.hopArcs).not.toHaveBeenCalled();
+    expect(geo.hopBridges).not.toHaveBeenCalled();
   });
 
   it("paths of unchanged lines are reused across drag frames", () => {
@@ -86,5 +88,29 @@ describe("drag reroute", () => {
     g.of(during);
     expect(vi.mocked(geo.roundedPath).mock.calls.length).toBeLessThan(during.lines.length);
     ed.pointerUp();
+  });
+
+  it("the geometry kept across drag frames equals the geometry worked out afresh", () => {
+    for (const [plan, n] of [[demoPlan(CATALOG, 60), 1], [randomPlan(CATALOG, 50, 1), 10]] as const) {
+      const ed = new Editor(plan, cat);
+      const g = new WireGeo();
+      g.of(ed.layout());
+      const ids = ed.model.plan.blocks.slice(0, n).map((b) => b.id);
+      ed.selection.set(ids);
+      const at = start(ed, ids[0]);
+      const check = () => {
+        const l = ed.layout();
+        const [a, b] = [g.of(l), new WireGeo().of(l)];
+        expect(a.paths).toEqual(b.paths);
+        expect(a.bridges.map((x) => [x.l.key, x.d, x.gap])).toEqual(b.bridges.map((x) => [x.l.key, x.d, x.gap]));
+        expect(a.gap).toBe(b.gap);
+      };
+      for (let i = 1; i <= 8; i++) {
+        ed.pointerMove({ x: at.x + i * 21, y: at.y + ((i % 3) - 1) * i * 20 });
+        check();
+      }
+      ed.pointerUp();
+      check();
+    }
   });
 });

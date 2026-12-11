@@ -1414,7 +1414,7 @@ const CORNER = 6;
  * net (different source), the horizontal one hops over. Result: hops[line][segment] = x list.
  * Lines must be cleaned (see ``cleanPoints``); same-net crossings are connected, no hop.
  */
-export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNER): number[][][] {
+export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNER, only?: (i: number) => boolean): number[][][] {
   const verts: { x: number; y1: number; y2: number; net: string }[] = [];
   const first = (x: number) => {
     let lo = 0, hi = verts.length;
@@ -1432,8 +1432,10 @@ export function findHops(lines: { pts: XY[]; net: string }[], h = HOP, r = CORNE
     }
   }
   verts.sort((p, q) => p.x - q.x);
-  return lines.map(({ pts, net }) => {
+  // (``only``: the lines to work out; the others get no hops, the caller keeps their old ones)
+  return lines.map(({ pts, net }, li) => {
     const out: number[][] = pts.slice(0, -1).map(() => []);
+    if (only && !only(li)) return out;
     const dir = (i: number) => (pts[i].y === pts[i + 1].y ? Math.sign(pts[i + 1].x - pts[i].x) : 0);
     // a straight run may consist of several collinear segments: its hops are found over the whole
     // run (a point without a bend is no corner) and then handed to the segment they lie on
@@ -1575,12 +1577,7 @@ function hopPlan(clean: XY[], hops: number[][] | undefined, r: number, h: number
 
 /** Only the hop arcs of a wire (same geometry as in ``roundedPath``), for the bridge overlay. */
 export function hopArcs(pts: XY[], hops?: number[][], h = HOP, r = CORNER): string {
-  if (!hops?.some((xs) => xs?.length)) return "";
-  const clean = cleanPoints(pts);
-  return hopPlan(clean, hops, r, h)
-    .segs.flat()
-    .map((hp) => `M${hp.from.x} ${hp.from.y}${hp.arc}`)
-    .join("");
+  return hopBridges(pts, hops, h, r).arc;
 }
 
 /**
@@ -1589,12 +1586,30 @@ export function hopArcs(pts: XY[], hops?: number[][], h = HOP, r = CORNER): stri
  * crossing, so the wire carrying the hop is not touched at the arc's feet, even when highlighted (3 px).
  */
 export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = CORNER): string {
-  if (!hops?.some((xs) => xs?.length)) return "";
+  return hopBridges(pts, hops, h, r, deg).gap;
+}
+
+/**
+ * ``+v.toFixed(2)`` without the string round trip: away from a tie the nearest hundredth is the same,
+ * and m / 100 is the double nearest to it, as parsing the string gives (a tie takes toFixed itself).
+ */
+function fixed2(v: number): number {
+  if (Number.isInteger(v)) return v;
+  const c = v * 100;
+  const m = Math.round(c);
+  return Math.abs(Math.abs(c - Math.trunc(c)) - 0.5) > 1e-6 ? m / 100 : +v.toFixed(2);
+}
+
+/** The bridge arcs (see hopArcs) and their gaps (see hopGaps) of one line, from one hop plan. */
+export function hopBridges(pts: XY[], hops?: number[][], h = HOP, r = CORNER, deg = 50): { arc: string; gap: string } {
+  if (!hops?.some((xs) => xs?.length)) return { arc: "", gap: "" };
   const clean = cleanPoints(pts);
   const half = h * Math.cos((deg * Math.PI) / 180);
-  const f = (v: number) => +v.toFixed(2);
-  let d = "";
+  const f = fixed2;
+  let arc = "";
+  let gap = "";
   for (const hp of hopPlan(clean, hops, r, h).segs.flat()) {
+    arc += `M${hp.from.x} ${hp.from.y}${hp.arc}`;
     // the ellipse's centre lies on the wire; its x range is from.x .. from.x ± 2·rx
     const dir = hp.sweep === 1 ? 1 : -1; // (dir > 0) === up for a bulge upwards
     const sign = Math.sign(hp.x - hp.from.x) || 1;
@@ -1606,9 +1621,9 @@ export function hopGaps(pts: XY[], hops?: number[][], h = HOP, deg = 50, r = COR
     };
     const p = pt(hp.x - sign * half);
     const q = pt(hp.x + sign * half);
-    d += `M${f(p.x)} ${f(p.y)}A${hp.rx} ${hp.ry} 0 0 ${hp.sweep} ${f(q.x)} ${f(q.y)}`;
+    gap += `M${f(p.x)} ${f(p.y)}A${hp.rx} ${hp.ry} 0 0 ${hp.sweep} ${f(q.x)} ${f(q.y)}`;
   }
-  return d;
+  return { arc, gap };
 }
 
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
