@@ -13630,7 +13630,7 @@ const b0 = zt`
     --yaac-force: #f97316;
     color-scheme: dark;
   }
-`, x0 = "0.27.0", fa = "yaac-last-plan";
+`, x0 = "0.27.1", fa = "yaac-last-plan";
 function $0(n, t) {
   return JSON.stringify({ plan: n, sheet: t });
 }

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-11
+
+### Fixed
+- CI: type fixes in the light scene manager (mypy) and the `shelly_outdated` repair keeps its text in the fix flow only (hassfest: an issue with a fix flow takes no separate description). No behaviour change.
+
 ## [0.27.0] - 2026-12-11
 
 ### Fixed
