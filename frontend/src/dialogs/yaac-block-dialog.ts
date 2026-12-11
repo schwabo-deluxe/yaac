@@ -679,6 +679,8 @@ export class YaacBlockDialog extends YaacDialogBase {
     const at = learnAtPort(this.entry);
     const live = at ? this.liveInputs[at] : undefined;
     const slots = learnSlots(this.entry);
+    // empty field = the default: the instance's type value (e.g. grid -16…32 by 4), not the block default
+    const own = (k: string) => (String(this.raw[k] ?? "").trim() !== "" ? this.raw[k] : this.entry.params[k]);
     const unitKey = slots[0]?.ofs.replace(/ofs_heat$/, "unit") ?? "unit";
     const kelvin = ["K", "°C", "°K", ""].includes(String(this.raw[unitKey] ?? this.entry.params[unitKey] ?? "K").trim());
     const online = slots.some((c) => c.output !== undefined && typeof this.liveOutputs[c.output] === "string");
@@ -687,7 +689,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           param: String(this.raw[c.key] ?? ""),
           touched: this.touchedCurves.has(c.key),
           live: c.output === undefined ? undefined : this.liveOutputs[c.output],
-          flat: flatCurve(this.raw[c.grid.min] ?? this.entry.params[c.grid.min], this.raw[c.grid.max] ?? this.entry.params[c.grid.max], this.raw[c.grid.step] ?? this.entry.params[c.grid.step], this.raw[c.ofs]),
+          flat: flatCurve(own(c.grid.min), own(c.grid.max), own(c.grid.step), own(c.ofs)),
         });
         return html`<h3>${c.key.endsWith("curve_cool") ? t("Cooling offset curve") : t("Heating offset curve")}</h3>
           <yaac-curve-editor .value=${value} .outside=${"hold"} .live=${typeof live === "number" ? live : undefined}
