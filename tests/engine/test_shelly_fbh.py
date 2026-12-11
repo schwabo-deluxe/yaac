@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 
 
 def run(coro: Any) -> Any:
@@ -357,3 +357,24 @@ def test_ble_enabled_by_provision_and_reported_by_check() -> None:
 
 def test_blu_timeout_default_is_an_hour() -> None:
     assert fbh.parse_cfg(TEMPLATE)["blu_timeout_s"] == 3600
+
+
+def test_rise_pct_setting_is_rendered_and_carried_by_reprovision() -> None:
+    assert fbh.parse_cfg(TEMPLATE)["rise_pct"] == 10
+    assert fbh.SETTINGS["rise_pct"] == (0, 50)
+    for bad in (-1, 51):
+        with pytest.raises(fbh.RoleError):
+            fbh.make_role("x", settings={"rise_pct": bad})
+    role = fbh.make_role("Bath", settings={"rise_pct": 25})
+    assert role["settings"]["rise_pct"] == 25
+    assert fbh.parse_cfg(fbh.role_code(TEMPLATE, role))["rise_pct"] == 25
+    dev = FakeShelly(switches=1)
+    run(fbh.provision(dev.call, TEMPLATE, role))
+    code = dev.script()["code"]  # type: ignore[index]
+    assert fbh.parse_cfg(code)["rise_pct"] == 25
+    # a re-provision with the stored role (YAAC stores role["settings"]) keeps it; 0 = off
+    again = fbh.make_role("Bath", settings=role["settings"])
+    run(fbh.provision(dev.call, TEMPLATE, again))
+    assert fbh.parse_cfg(dev.script()["code"])["rise_pct"] == 25  # type: ignore[index]
+    off = fbh.make_role("Bath", settings={**role["settings"], "rise_pct": 0})
+    assert fbh.parse_cfg(fbh.role_code(TEMPLATE, off))["rise_pct"] == 0

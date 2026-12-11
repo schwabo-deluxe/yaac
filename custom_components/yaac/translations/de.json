@@ -143,6 +143,10 @@
           "name": "Mindest-Ausschaltzeit",
           "description": "Kürzeste Pause (Standard 120 s)."
         },
+        "rise_pct": {
+          "name": "Spätstart-Schwelle",
+          "description": "Anstieg des Tastgrads (in Prozentpunkten) bei ausgeschaltetem Relais, der sofort einen neuen PWM-Zyklus startet, statt auf den nächsten zu warten; 0 = immer warten (Standard 10 %)."
+        },
         "fallback_duty_pct": {
           "name": "Notlauf-Leistung",
           "description": "Leistung der Kanäle ohne Thermostat, solange Home Assistant fehlt und das Skript noch nicht genug gelernt hat (Standard 35 %)."

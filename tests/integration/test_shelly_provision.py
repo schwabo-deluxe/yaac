@@ -428,3 +428,15 @@ async def test_reprovision_with_rooms_keeps_blu_and_ble_issue(
     dev.ble["enable"] = True
     await _call(hass, "shelly_check", {})
     assert issues.async_get_issue(DOMAIN, "shelly_ble_duo") is None
+
+
+async def test_reprovision_keeps_rise_pct(hass: HomeAssistant, serve: Serve) -> None:
+    await _setup(hass)
+    dev = FakeShelly(switches=1)
+    addr = await serve(dev)
+    await _call(hass, "shelly_provision", {"role": "Solo", "host": addr, "rise_pct": 20})
+    assert fbh.parse_cfg(dev.script()["code"])["rise_pct"] == 20  # type: ignore[index]
+    await _call(hass, "shelly_provision", {"role": "Solo"})
+    stored = shelly_provision.get_devices(hass).devices["Solo"]
+    assert stored["settings"]["rise_pct"] == 20
+    assert fbh.parse_cfg(dev.script()["code"])["rise_pct"] == 20  # type: ignore[index]

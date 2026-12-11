@@ -143,6 +143,10 @@
           "name": "Minimum off time",
           "description": "Shortest pause (default 120 s)."
         },
+        "rise_pct": {
+          "name": "Late start threshold",
+          "description": "Duty rise (in % points) while the relay is off that starts a new PWM cycle at once instead of waiting for the next one; 0 = always wait (default 10 %)."
+        },
         "fallback_duty_pct": {
           "name": "Fallback duty",
           "description": "Duty of channels without thermostat while Home Assistant is gone, until the script has learned enough (default 35 %)."

@@ -30,7 +30,7 @@ function emitBleOff() {
 }
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.3.2";
+let FBH_VERSION = "1.4.0";
 // KVS keys (must not match CFG.kvs_match): learned duties {"<sw>": [avg %, hours]},
 let LEARN_KEY = "yaac_fbh_learn";
 // steady power {"<sw>": [W, samples, state, previous]}, setpoints {"<sw>": degC}.
@@ -58,6 +58,8 @@ let CFG = {
   quantize: true, // carry energy a cycle cannot deliver to the next cycles (YAAC PWM block)
   duty_off_pct: 5, // quantize false: duty below this = OFF (no switching)
   duty_full_pct: 95, // quantize false: duty above this = ON (no switching)
+  rise_pct: 10, // quantize, normal mode: duty risen by this many % points in the pause starts
+  // a new cycle at once (at most one per cycle_s / 2); 0 = wait for the next cycle
   hb_timeout_s: 600, // heartbeat older than this -> fallback
   boot_grace_s: 300, // after start: stored duties until the first heartbeat, then fallback
   fallback_duty_pct: 35, // fallback duty of channels without input until enough is learned
@@ -258,29 +260,53 @@ function shape(on, c) {
 }
 
 // Quantized duty: wanted energy + carry (ch.def, s); sampled at cycle start, followed in the
-// ON phase, waits in the OFF phase.
-function wantQuant(ch, d, t) {
+// ON phase. In the OFF phase it waits, except for a late start (`late`, CFG.rise_pct): the
+// duty rose by rise_pct points or more since the cycle was planned -> a new cycle starts now.
+function wantQuant(ch, d, t, late) {
   let c = CFG.cycle_s;
   let x = t - S.t0 - ch.off;
   let k = Math.floor(x / c);
   let p = x - k * c;
   if (d <= 0) {
-    ch.k = k; // the cycle goes on, a duty coming back mid-cycle waits for the next one
+    ch.k = k; // the cycle goes on; a duty coming back waits for the next one or a late start
     ch.def = 0;
     ch.carry = 0;
     ch.raw = 0;
     ch.ton = 0;
+    ch.d0 = 0;
     return { on: false };
   }
   let part = d < 100;
   let want = (d / 100) * c;
+  let ls = false;
+  if (late && CFG.rise_pct > 0 && ch.k === k && !ch.on && p >= ch.ton && d - ch.d0 >= CFG.rise_pct) {
+    // relay rested min_off_s, last late start at least half a cycle ago (relay wear)
+    if (t - ch.at >= CFG.min_off_s && t - ch.rs >= c / 2) {
+      // energy owed so far: carry + the elapsed share of this cycle - the pulse delivered
+      let owed = ch.carry + ((ch.raw - ch.carry) * p) / c - ch.ton;
+      if (!part) owed = 0;
+      if (want + owed >= CFG.min_on_s / 2) {
+        ch.off = t - S.t0; // the cycle of this channel starts now
+        k = 0;
+        p = 0;
+        ch.k = null;
+        ch.def = Math.min(Math.max(owed, -c), c);
+        ch.rs = t;
+        ls = true;
+      }
+    }
+  }
   if (ch.k !== k) {
     ch.k = k;
+    ch.d0 = d;
     ch.carry = part ? ch.def : 0;
     ch.raw = want + ch.carry;
     ch.ton = shape(ch.raw, c);
+    // late start: a pulse of min_on_s is paid in advance (def < 0) instead of waiting
+    if (ls && ch.ton < CFG.min_on_s) ch.ton = CFG.min_on_s;
     ch.def = Math.min(Math.max(ch.raw - ch.ton, -c), c);
   } else if (p < ch.ton - 0.001) {
+    ch.d0 = d;
     ch.raw = want + ch.carry;
     let on = shape(ch.raw, c);
     if (on < p) on = p;
@@ -299,8 +325,8 @@ function wantQuant(ch, d, t) {
 }
 
 // Wanted state: on, need = s the device timer must still cover, set = toggle_after base.
-function wantDuty(ch, d, t) {
-  if (CFG.quantize) return wantQuant(ch, d, t);
+function wantDuty(ch, d, t, late) {
+  if (CFG.quantize) return wantQuant(ch, d, t, late);
   if (d < CFG.duty_off_pct) return { on: false };
   if (d > CFG.duty_full_pct) return { on: true, need: 3 * CFG.tick_s, set: CFG.hold_s };
   let c = CFG.cycle_s;
@@ -506,7 +532,7 @@ function want(ch, t) {
   if (d < 0) d = 0;
   if (d > 100) d = 100;
   if (S.base === "normal") ch.ld = d; // sample for learning
-  return wantDuty(ch, d, t);
+  return wantDuty(ch, d, t, S.base === "normal");
 }
 
 // Power check: fault / count changed / overload against the learned steady power.
@@ -837,6 +863,8 @@ function init() {
       carry: 0, // energy carried in from earlier cycles (s)
       def: 0, // raw - delivered, carried to the next cycle (s)
       ton: 0, // planned ON time of this cycle (s)
+      d0: 0, // duty (%) this cycle was planned with
+      rs: S.t0 - 100000, // uptime of the last late start
       pw: 0, // learned steady power (W), 0 = not yet
       pn: 0, // samples of pw
       pst: "ok", // ok | fault | overload | changed
