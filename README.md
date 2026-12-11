@@ -10,6 +10,17 @@ Graphical function block diagram editor for Home Assistant. Wire blocks such as 
 
 ![A house mode plan in the YAAC editor](docs/editor.png)
 
+## Highlights
+
+- [Central controls](docs/central-controls.md): all blinds up, wind and frost protection, a heating offset or eco for the whole house from one block, with a target table over all plans.
+- [Blind automation](docs/templates.md#blinds-block-all-blinds-of-a-room-in-one-block): sun protection with slats, window geometry, heat and winter mode, learning.
+- [Templates in action](docs/templates.md#templates-in-action): window open detection, manual override, sun shading and evening light as ready-made plans.
+- [Energy](docs/energy.md): PV surplus, load priorities, prices and planners for heat pump, EV and battery ([planner reference](docs/energy-planner.md)).
+- [Safe outputs and diagnostics](docs/operations.md#safe-outputs): fallback values, event log with logbook, repairs, [Python blocks](docs/operations.md#python-code-blocks).
+- [Block manuals](docs/operations.md#block-documentation): every block has a manual page behind `?` in its properties.
+- [Plan versions and backup](docs/update-flow.md): restore old versions, back up and roll back plans.
+- [Writing plans with an LLM](docs/llm-plan-authoring.md) and [extending YAAC](docs/extensions.md) from other integrations.
+
 ## Installation
 
 **HACS (recommended)** – YAAC is in the default HACS store.
@@ -55,7 +66,8 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 - `HOUSE_MODE` (present, away, sleep, vacation, guests, own modes), driven by `CALENDAR`, presence and `DIST_MODE` (distance of the residents); `SETPOINT_MODE` turns the mode into room setpoints.
 - `LIGHT_CTRL`: the light of a room in one block (scenes, presence or motion, lux check, optional presence override that restores the previous light state afterwards); `LIGHT_SCENES` and `IN_LIGHT` supply scenes and the light state.
 - `LAMP` and `LIGHT_SCENE_MGR`: scenes for lamps shared between rooms and plans. `LAMP` is the single writer of one lamp (claims by priority, hand pause, base state, fade); `LIGHT_SCENE_MGR` holds the scenes (automatic by presence, house mode and lux, manual scenes with select, `scene.*` entities and timeout, time scenes with brightness / colour curves over the clock or the sunset, a change at the lamp learned into the scene) and sends claims to the lamps over the central bus.
-- `BLINDS`: sun protection with slats, window geometry, heat and winter mode, wind guard, door and privacy handling, with `FACADE`, `CFG` settings and `CENTRAL_SHADE` for the whole house.
+- `BLINDS`: sun protection with slats, window geometry, heat and winter mode, wind guard, door and privacy handling, with `FACADE` and `CFG` settings.
+- [Central controls](docs/central-controls.md): `CENTRAL_SHADE` (blinds) and `CENTRAL_HEAT` (heating offset, forced mode, end manual pauses) command many rooms and plans from one block, picked in a target table, without wires and without changing the room plans.
 - Floor heating on Shelly devices with a fallback if Home Assistant stops, and wall-thermostat templates.
 
 **Energy**
@@ -78,6 +90,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 | Topic | Where |
 | --- | --- |
 | Complete feature list | [docs/features.md](docs/features.md) |
+| Central controls (blinds, heating) | [docs/central-controls.md](docs/central-controls.md) |
 | Using the editor (shortcuts, touch, groups, sheets) | [docs/usage.md](docs/usage.md) |
 | Templates, blind automation, example plans | [docs/templates.md](docs/templates.md) |
 | Energy blocks and planners | [docs/energy.md](docs/energy.md), [docs/energy-planner.md](docs/energy-planner.md) |
