@@ -413,6 +413,9 @@ const NEAR_LANDING = 1;
 /** A bus on a column backward wires will come in on (see ``landing``), in units of ``pick``: a crossing and a half. */
 const LANDING_HIT = 1500;
 const LANDING_MAX = 4;
+/** A vertical lane closer than this to the input pin it runs to sits on the pin's stub: ranked after crossings, before nearness. */
+export const PIN_CLEAR = 2 * RASTER;
+const PIN_NEAR = 20;
 /** Backward wires that may look for a lane with fewer crossings on every row (per routing; keeps dragging in big, messy plans fast). */
 const WIDE_SCANS = 12;
 /** Detours that may choose again once all nets are routed (per routing). */
@@ -750,7 +753,7 @@ export function routeNets(
       x1s.forEach((x1, j1) =>
         x2s.forEach((x2, j2) => {
           if (x2 <= x1 || up[j1] + down[j2] >= best.cost) return;
-          let cost = up[j1] + down[j2] + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
+          let cost = up[j1] + down[j2] + (b.x - x2 < PIN_CLEAR ? PIN_NEAR : 0) + xSpan(net, y, x1, x2) + OFF_RASTER_HIT * (offRaster(y) + offRaster(x1) + offRaster(x2));
           if (cost >= best.cost) return;
           const pts = [a, { x: x1, y: a.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: b.y }, b];
           cost += tight(net, pts);
@@ -832,7 +835,8 @@ export function routeNets(
         busPts(x).reduce((n, pts) => n + 1000 * crossCount(net, pts), 0) +
         idx.reduce((r, i) => r + pending(net, wires[i].b.y, x, wires[i].b.x), 0) +
         pending(net, a.y, a.x, x) +
-        (landing(x, lo, hi) ? LANDING_HIT : 0);
+        (landing(x, lo, hi) ? LANDING_HIT : 0) +
+        idx.reduce((r, i) => r + (wires[i].b.x - x < PIN_CLEAR ? PIN_NEAR : 0), 0);
       return good.length ? good.reduce((b, x) => (cross(x) < cross(b) ? x : b)) : frees[0];
     };
     const free = pick();
