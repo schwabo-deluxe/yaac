@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canRedo, canUndo, emptyHistory, HISTORY_CAP, historyKey, record, redo, undo } from "../src/model/curve-history";
+import { canRedo, canUndo, emptyHistory, HISTORY_CAP, historyKey, HistoryTracker, record, redo, undo } from "../src/model/dialog-history";
 
 const key = (o: Partial<{ key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }>) =>
   historyKey({ key: "z", ctrlKey: false, metaKey: false, shiftKey: false, ...o });
 
-describe("curve history", () => {
+describe("dialog history", () => {
   it("starts empty", () => {
     const h = emptyHistory();
     expect(canUndo(h)).toBe(false);
@@ -61,5 +61,67 @@ describe("curve history", () => {
     expect(key({})).toBeNull();
     expect(key({ ctrlKey: true, key: "a" })).toBeNull();
     expect(key({ ctrlKey: true, altKey: true })).toBeNull();
+  });
+});
+
+describe("history tracker", () => {
+  it("records one step per change outside an edit", () => {
+    const t = new HistoryTracker("a");
+    t.change("b");
+    t.change("b");
+    t.change("c");
+    expect(t.history.past).toEqual(["a", "b"]);
+  });
+
+  it("holds an edit back until it ends and records it as one step", () => {
+    const t = new HistoryTracker("a");
+    t.begin();
+    t.change("b");
+    t.change("bc");
+    expect(t.history.past).toEqual([]);
+    t.end("bcd");
+    expect(t.history.past).toEqual(["a"]);
+  });
+
+  it("undo closes a running edit, then goes back; redo returns", () => {
+    const t = new HistoryTracker("a");
+    t.change("b");
+    t.begin();
+    t.change("bx");
+    expect(t.undo("bx")).toBe("b");
+    expect(t.undo("b")).toBe("a");
+    expect(t.undo("a")).toBeNull();
+    expect(t.redo("a")).toBe("b");
+    expect(t.redo("b")).toBe("bx");
+    expect(t.redo("bx")).toBeNull();
+  });
+
+  it("a restored snapshot is not recorded again, a new change clears redo", () => {
+    const t = new HistoryTracker("a");
+    t.change("b");
+    t.undo("b");
+    t.change("a");
+    expect(t.history.past).toEqual([]);
+    t.change("c");
+    expect(canRedo(t.history)).toBe(false);
+  });
+
+  it("adopt moves the base without a step, only when nothing is pending", () => {
+    const t = new HistoryTracker("a");
+    t.adopt("a", "a2");
+    t.change("a2");
+    expect(t.history.past).toEqual([]);
+    t.change("b");
+    t.adopt("b", "b2");
+    t.adopt("zzz", "q");
+    t.change("b2");
+    expect(t.history.past).toEqual(["a2"]);
+  });
+
+  it("reset forgets everything", () => {
+    const t = new HistoryTracker("a");
+    t.change("b");
+    t.reset("x");
+    expect(canUndo(t.history)).toBe(false);
   });
 });

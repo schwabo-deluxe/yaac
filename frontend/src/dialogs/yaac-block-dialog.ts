@@ -20,8 +20,7 @@ import "../widgets/yaac-scale-chart";
 import type { CalendarApi } from "../model/calendar-events";
 import type { ScaleCfg } from "../model/scale";
 import "../widgets/yaac-curve-editor";
-import type { YaacCurveEditor } from "../widgets/yaac-curve-editor";
-import { historyKey } from "../model/curve-history";
+import { canRedo, canUndo, historyKey, HistoryTracker } from "../model/dialog-history";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
@@ -203,6 +202,9 @@ export class YaacBlockDialog extends YaacDialogBase {
   /** The "Advanced" switch (one choice for the session, see model/advanced.ts). */
   @state() private showAdvanced = getShowAdvanced();
   private fields: ParamField[] = [];
+  /** Undo/redo of the pending values (reset when the dialog opens); ``tick`` re-renders the buttons. */
+  private tracker = new HistoryTracker("");
+  @state() private tick = 0;
 
   static styles = [dialogStyles, helpStyles];
 
@@ -220,7 +222,9 @@ export class YaacBlockDialog extends YaacDialogBase {
           // the new raw object also re-checks YAML typed before the parser arrived
           const next = { ...this.raw };
           for (const f of json) if (next[f.key] === JSON.stringify(p[f.key])) next[f.key] = dataText(p[f.key]);
+          const before = this.snapshot();
           this.raw = next;
+          this.tracker.adopt(before, this.snapshot());
         })
         .catch(() => undefined); // offline chunk: JSON still works
     this.comment = this.block.comment ?? "";
@@ -242,6 +246,57 @@ export class YaacBlockDialog extends YaacDialogBase {
       this.raw = raw;
     }
     this.addEventListener("keydown", this.onKey);
+    this.renderRoot.addEventListener("input", this.onFieldInput);
+    this.renderRoot.addEventListener("change", this.onEditEnd);
+    this.renderRoot.addEventListener("edit-begin", this.onEditBegin);
+    this.renderRoot.addEventListener("edit-end", this.onEditEnd);
+    this.tracker.reset(this.snapshot());
+  }
+
+  /** The pending values the undo covers (code, ports and limits of code blocks have their own editors). */
+  private snapshot(): string {
+    return JSON.stringify([this.raw, [...this.touchedCurves], this.comment, this.blockId, this.expose, this.hand, this.retain, this.tp]);
+  }
+
+  private restore(snap: string): void {
+    const [raw, touched, comment, blockId, expose, hand, retain, tp] = JSON.parse(snap);
+    this.raw = raw;
+    this.touchedCurves = new Set(touched);
+    this.comment = comment;
+    this.blockId = blockId;
+    this.expose = expose;
+    this.hand = hand;
+    this.retain = retain;
+    this.tp = tp;
+    this.hexDraft = null;
+    this.winDraft = {};
+  }
+
+  /** Text-like fields: their changes count as one step when the field is left or Enter is pressed. */
+  private onFieldInput = (e: Event): void => {
+    const el = e.target;
+    if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(el.type))) this.tracker.begin();
+  };
+
+  private onEditBegin = (): void => this.tracker.begin();
+
+  /** A native ``change`` or a widget's ``edit-end``: the running edit is one step. */
+  private onEditEnd = (): void => {
+    this.tracker.end(this.snapshot());
+    this.tick++;
+  };
+
+  private doHistory(act: "undo" | "redo"): void {
+    const snap = act === "undo" ? this.tracker.undo(this.snapshot()) : this.tracker.redo(this.snapshot());
+    if (snap !== null) this.restore(snap);
+    this.tick++;
+  }
+
+  protected updated(): void {
+    super.updated();
+    const before = this.tracker.history;
+    this.tracker.change(this.snapshot());
+    if (this.tracker.history !== before) this.tick++;
   }
 
   /** Dialog texts of the param fields for stored params (missing ones show the default). */
@@ -268,11 +323,9 @@ export class YaacBlockDialog extends YaacDialogBase {
     e.stopPropagation(); // keys in the dialog never reach the canvas (plan undo)
     const act = historyKey(e);
     if (act && !this.isTextField(e.composedPath()[0])) {
-      // curve undo/redo with the focus elsewhere in the dialog (the editor handles its own focus)
+      // undo/redo of the pending values; text fields keep the browser's own undo
       e.preventDefault();
-      const eds = Array.from(this.renderRoot.querySelectorAll<YaacCurveEditor>("yaac-curve-editor"));
-      const ed = act === "undo" ? eds.find((x) => x.canUndo) : eds.find((x) => x.canRedo);
-      if (ed) act === "undo" ? ed.undoStep() : ed.redoStep();
+      this.doHistory(act);
       return;
     }
     if (e.key === "Escape") this.close();
@@ -1089,11 +1142,15 @@ export class YaacBlockDialog extends YaacDialogBase {
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
         </div>`}
         <footer>
+          <span style="margin-right:auto;display:flex;gap:6px" data-tick=${this.tick}>
+            <button type="button" title=${t("Undo (Ctrl+Z)")} aria-label=${t("Undo (Ctrl+Z)")} ?disabled=${!canUndo(this.tracker.history)} @click=${() => this.doHistory("undo")}>↶</button>
+            <button type="button" title=${t("Redo (Ctrl+Y)")} aria-label=${t("Redo (Ctrl+Y)")} ?disabled=${!canRedo(this.tracker.history)} @click=${() => this.doHistory("redo")}>↷</button>
+          </span>
           ${this.typeActions && e.type === "FRAME"
-            ? html`<button style="margin-right:auto" @click=${() => this.dispatchEvent(new CustomEvent("save-type"))}>${t("Save as block type…")}</button>`
+            ? html`<button @click=${() => this.dispatchEvent(new CustomEvent("save-type"))}>${t("Save as block type…")}</button>`
             : nothing}
           ${this.typeActions && isInstance(e.type)
-            ? html`<button style="margin-right:auto" @click=${() => this.dispatchEvent(new CustomEvent("edit-type"))}>${t("Edit block type")}</button>`
+            ? html`<button @click=${() => this.dispatchEvent(new CustomEvent("edit-type"))}>${t("Edit block type")}</button>`
             : nothing}
           <button @click=${() => this.close()}>${t("Cancel")}</button>
           <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>

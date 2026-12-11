@@ -12,7 +12,6 @@ import { t } from "../i18n";
 import { css, html, LitElement, nothing, svg } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { PropertyValues } from "lit";
-import { canRedo, canUndo, emptyHistory, historyKey, record, redo, undo, type CurveHistory } from "../model/curve-history";
 import { formatLive } from "../model/live";
 import { niceTicks, type View } from "../model/scale";
 import {
@@ -61,11 +60,8 @@ export class YaacCurveEditor extends LitElement {
   @state() private drag: { i: number; view: View; start: Pt[] } | null = null;
   /** Point picked by the user or the parent (index in the sorted rows). */
   @property({ attribute: false }) picked: number | null = null;
-  /** Undo stack of this dialog session (a new editor starts empty). */
-  @state() private hist: CurveHistory = emptyHistory();
-  /** Value before the running drag / the running text edit (one undo step each). */
-  private dragBase: string | null = null;
-  private textBase: string | null = null;
+  /** A drag or a text edit is running (``edit-begin`` sent, ``edit-end`` due). */
+  private editing = false;
   /** Active row shown last (scrolled into view only when it changes). */
   private shownActive: number | null = null;
   /** Picked point reported last (``active`` event). */
@@ -109,7 +105,6 @@ export class YaacCurveEditor extends LitElement {
     .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
     .tools label { display: inline-flex; gap: 4px; align-items: center; color: var(--yaac-muted); }
     .tools input { accent-color: var(--yaac-accent); margin: 0; }
-    button.hist { width: 28px; padding: 0; }
     .err { font-size: 12px; color: var(--yaac-error); }
     .none { padding: 12px; color: var(--yaac-muted); font-size: 12px; }
     @media (pointer: coarse) {
@@ -118,64 +113,19 @@ export class YaacCurveEditor extends LitElement {
     }
   `;
 
-  /** Set a new value and tell the parent; ``step``: record it as one undo step. */
-  private emit(rows: Row[], step = true): void {
-    this.commit(rowsToText(rows), step);
-  }
-
-  private commit(value: string, step: boolean): void {
+  /** Set a new value and tell the parent (the dialog keeps the undo history, see model/dialog-history.ts). */
+  private emit(rows: Row[]): void {
+    const value = rowsToText(rows);
     if (value === this.value) return;
-    if (step) this.hist = record(this.hist, this.value, value);
     this.value = value;
     this.dispatchEvent(new CustomEvent("change", { detail: { value } }));
   }
 
-  /** Undo the last change (also used by the dialog when the focus is elsewhere in it). */
-  undoStep(): void {
-    const r = undo(this.hist, this.value);
-    if (r.value === null) return;
-    this.hist = r.history;
-    this.dragBase = this.textBase = null;
-    this.commit(r.value, false);
-  }
-
-  redoStep(): void {
-    const r = redo(this.hist, this.value);
-    if (r.value === null) return;
-    this.hist = r.history;
-    this.dragBase = this.textBase = null;
-    this.commit(r.value, false);
-  }
-
-  get canUndo(): boolean {
-    return canUndo(this.hist);
-  }
-
-  get canRedo(): boolean {
-    return canRedo(this.hist);
-  }
-
-  /** Ctrl/Cmd+Z, Ctrl+Y, Ctrl+Shift+Z act on the curve only; text fields keep the browser's own undo. */
-  private onHistoryKey = (e: KeyboardEvent): void => {
-    const act = historyKey(e);
-    if (!act) return;
-    const el = e.composedPath()[0];
-    if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(el.type))) return;
-    e.preventDefault();
-    e.stopPropagation(); // never reaches the plan undo
-    if (act === "undo") this.undoStep();
-    else this.redoStep();
-  };
-
-  connectedCallback(): void {
-    super.connectedCallback();
-    this.hist = emptyHistory();
-    this.addEventListener("keydown", this.onHistoryKey);
-  }
-
-  disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.removeEventListener("keydown", this.onHistoryKey);
+  /** A drag / text edit starts or ends: the dialog records the whole edit as one undo step. */
+  private edit(on: boolean): void {
+    if (!on && !this.editing) return;
+    this.editing = on;
+    this.dispatchEvent(new CustomEvent(on ? "edit-begin" : "edit-end", { bubbles: true, composed: true }));
   }
 
   private rows(): Row[] {
@@ -198,9 +148,9 @@ export class YaacCurveEditor extends LitElement {
     e.preventDefault();
     e.stopPropagation();
     const rows = this.rows();
-    if (checkRows(rows).unsorted) this.emit(sortRows(rows), false);
+    if (checkRows(rows).unsorted) this.emit(sortRows(rows));
     (e.currentTarget as Element).closest("svg")?.setPointerCapture(e.pointerId);
-    this.dragBase = this.value;
+    this.edit(true);
     this.drag = { i, view, start: checkRows(rows).points ?? [] };
     this.picked = i;
   }
@@ -213,14 +163,13 @@ export class YaacCurveEditor extends LitElement {
     const { sx, sy } = this.local(e);
     const v = this.drag.view;
     const p = dragPoint(pts, this.drag.i, fromPx(v, F, sx, sy), snapSteps(v, this.ySnap), this.snap);
-    this.emit(this.moved(rows, this.drag.i, p, this.drag.start.length === pts.length ? this.drag.start : pts), false);
+    this.emit(this.moved(rows, this.drag.i, p, this.drag.start.length === pts.length ? this.drag.start : pts));
   }
 
   /** The whole drag is one undo step. */
   private onUp(): void {
-    if (this.drag && this.dragBase !== null) this.hist = record(this.hist, this.dragBase, this.value);
-    this.dragBase = null;
     this.drag = null;
+    this.edit(false);
   }
 
   /** Double click on the plot: new point there (on the snap raster). */
@@ -356,15 +305,13 @@ export class YaacCurveEditor extends LitElement {
 
   private renderTable(rows: Row[], problems: Map<number, string>) {
     const put = (i: number, k: keyof Row, val: string) => {
-      this.textBase ??= this.value;
-      this.emit(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)), false);
+      this.edit(true);
+      this.emit(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
     };
     // applying the field (Enter / leaving it) ends the edit: one undo step, with the sorting
     const applyText = () => {
-      const base = this.textBase;
-      this.textBase = null;
-      this.emit(sortRows(this.rows()), false);
-      if (base !== null) this.hist = record(this.hist, base, this.value);
+      this.emit(sortRows(this.rows()));
+      this.edit(false);
     };
     const cell = (i: number, k: keyof Row) => {
       const bad = problems.get(i) === k || (problems.get(i) === "dup" && k === "x");
@@ -393,8 +340,6 @@ export class YaacCurveEditor extends LitElement {
       </div>
       <div class="tools">
         <button type="button" ?disabled=${!add} @click=${() => add && this.emit(add)}>+ ${t("Point")}</button>
-        <button type="button" class="hist" title=${t("Undo (Ctrl+Z)")} aria-label=${t("Undo (Ctrl+Z)")} ?disabled=${!canUndo(this.hist)} @click=${() => this.undoStep()}>↶</button>
-        <button type="button" class="hist" title=${t("Redo (Ctrl+Y)")} aria-label=${t("Redo (Ctrl+Y)")} ?disabled=${!canRedo(this.hist)} @click=${() => this.redoStep()}>↷</button>
         <span class="n">${rows.length}/${MAX_POINTS}</span>
         <label><input type="checkbox" .checked=${this.snap} @change=${(e: Event) => (this.snap = (e.target as HTMLInputElement).checked)} />${t("Snap")}</label>
         ${this.follow
