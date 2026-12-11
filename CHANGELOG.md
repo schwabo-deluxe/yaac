@@ -5,6 +5,7 @@
 ### Added
 - `BLINDS`: new setting `wind_present_by` (`room` or `home`, default `room` = as before). With `home`, the higher wind limit `wind_max_present` applies while somebody is home (`home` >= 1 or not wired, not away for `t_away_min`) instead of while somebody is in the room.
 - `BLINDS`: wind guard on-delay, new setting `t_wind_on_min` (0-60 min, default 0 = off, same step as before). The wind guard switches on only after the gusts stayed at or above the limit for that long; the timer starts at the first gust at or above the limit and restarts when they drop below it. The no-data path and the central wind protection are unchanged.
+- Curve editor (`INTERP` and the other curve editors): undo/redo with Ctrl+Z (Cmd+Z), Ctrl+Y / Ctrl+Shift+Z and two small buttons. One drag, adding a point, deleting a point and applying a text field are one step each; up to 100 steps per dialog session. In text fields the browser's own undo stays; the plan undo is never triggered while the dialog is open.
 
 ### Changed
 - Editor: dragging blocks on large sheets is 2–7× faster (200 blocks: drag 1 block ~45 fps, 10 blocks ~30 fps). While dragging, the moved wires take a quick route and snap to the exact route on drop; the routed result is unchanged.
