@@ -32,6 +32,7 @@ import {
   setCurve,
   setCurveCt,
   setFade,
+  setYield,
   setPoint,
   setPointColor,
   setPointColorMode,
@@ -126,6 +127,34 @@ describe("cells", () => {
     expect("up_s" in set.scenes[1].lamps.a).toBe(false);
     set = setFade(set, 2, "a", "down_s", -4);
     expect((set.scenes[1].lamps.a as { down_s: number }).down_s).toBe(0);
+  });
+});
+
+describe("automation may override (yield)", () => {
+  it("sets, keeps and removes the flag", () => {
+    let set = setYield(base(), 3, "b", true);
+    expect(set.scenes[2].lamps.b).toMatchObject({ bri: 10, yield: true });
+    set = setBrightness(set, 3, "b", 30);
+    set = setColorMode(set, 3, "b", "hs");
+    set = setFade(set, 3, "b", "down_s", 4);
+    expect(set.scenes[2].lamps.b).toMatchObject({ bri: 30, yield: true });
+    set = setCellState(set, 3, "b", "off");
+    expect(set.scenes[2].lamps.b).toEqual({ bri: 0, down_s: 4, yield: true });
+    set = setCellState(set, 3, "b", "level");
+    expect(set.scenes[2].lamps.b).toMatchObject({ yield: true });
+    set = applyState(set, 3, "b", { bri: 80 });
+    expect(set.scenes[2].lamps.b).toMatchObject({ bri: 80, yield: true });
+    set = setYield(set, 3, "b", false);
+    expect("yield" in set.scenes[2].lamps.b).toBe(false);
+  });
+  it("survives parse and serialise, and a non-boolean is a problem", () => {
+    const set = setYield(base(), 3, "b", true);
+    const again = parseSet(scenesText(set), autoText(set))!;
+    expect(again.scenes[2].lamps.b).toMatchObject({ yield: true });
+    again.scenes[2].lamps.b = { bri: 10, yield: "yes" as unknown as boolean };
+    expect(problems(again).join(" ")).toContain("automation may override");
+    setLang("de");
+    expect(problems(again).join(" ")).toContain("Automatik darf übersteuern");
   });
 });
 

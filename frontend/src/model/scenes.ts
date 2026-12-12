@@ -30,6 +30,8 @@ export interface Level {
   rgb?: [number, number, number];
   up_s?: number;
   down_s?: number;
+  /** Manual scenes: an automatic scene may override this lamp entry (claim priority 15 instead of 50). */
+  yield?: boolean;
   [extra: string]: unknown;
 }
 
@@ -157,7 +159,9 @@ export function setCellState(set: SceneSet, id: number, lamp: string, state: Cel
       delete s.lamps[lamp];
     } else if (state === "off") {
       const down = cur && !isCurve(cur) ? cur.down_s : undefined;
-      s.lamps[lamp] = down === undefined ? { bri: 0 } : { bri: 0, down_s: down };
+      const off: Level = down === undefined ? { bri: 0 } : { bri: 0, down_s: down };
+      if (cur && !isCurve(cur) && cur.yield === true) off.yield = true;
+      s.lamps[lamp] = off;
     } else if (s.kind === "time" || state === "curve") {
       s.lamps[lamp] = isCurve(cur) ? cur : { curve: clone(DEFAULT_CURVE) };
     } else if (cur && !isCurve(cur) && cur.bri > 0) {
@@ -167,6 +171,7 @@ export function setCellState(set: SceneSet, id: number, lamp: string, state: Cel
       if (cur && !isCurve(cur)) {
         if (cur.up_s !== undefined) keep.up_s = cur.up_s;
         if (cur.down_s !== undefined) keep.down_s = cur.down_s;
+        if (cur.yield === true) keep.yield = true;
       }
       s.lamps[lamp] = keep;
     }
@@ -231,6 +236,16 @@ export function setFade(set: SceneSet, id: number, lamp: string, key: "up_s" | "
     if (!l) return;
     if (seconds === null || !Number.isFinite(seconds)) delete l[key];
     else l[key] = Math.max(0, seconds);
+  });
+}
+
+/** Set the flag "automation may override" of a level entry (false removes the key). */
+export function setYield(set: SceneSet, id: number, lamp: string, on: boolean): SceneSet {
+  return update(set, id, (s) => {
+    const l = level(s, lamp);
+    if (!l) return;
+    if (on) l.yield = true;
+    else delete l.yield;
   });
 }
 
@@ -457,6 +472,7 @@ export function levelProblems(where: string, e: Level): string[] {
     out.push(t("{where}: hue 0..360 and saturation 0..100 expected", { where }));
   if (e.rgb !== undefined && !(Array.isArray(e.rgb) && e.rgb.length === 3 && e.rgb.every((c) => fin(c) && c >= 0 && c <= 255))) out.push(t("{where}: red, green, blue 0..255 expected", { where }));
   for (const k of ["up_s", "down_s"] as const) if (e[k] !== undefined && !(fin(e[k]) && (e[k] as number) >= 0)) out.push(t("{where}: fade times must be >= 0", { where }));
+  if (e.yield !== undefined && typeof e.yield !== "boolean") out.push(t("{where}: automation may override must be true or false", { where }));
   return out;
 }
 
@@ -610,6 +626,7 @@ export function applyState(set: SceneSet, id: number, lamp: string, lev: Level):
     if (cur && !isCurve(cur)) {
       if (cur.up_s !== undefined) fades.up_s = cur.up_s;
       if (cur.down_s !== undefined) fades.down_s = cur.down_s;
+      if (cur.yield === true) fades.yield = true;
     }
     if (s.kind === "time") {
       const p: CurvePoint = { t: 0, bri: lev.bri };

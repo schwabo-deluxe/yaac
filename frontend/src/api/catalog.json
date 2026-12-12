@@ -7284,7 +7284,7 @@
    },
    "tol": {
     "min": 0,
-    "desc": "deviation |ACT - AUTO| above this counts"
+    "desc": "deviation |ACT - last OUT| above this counts"
    },
    "t_stable_s": {
     "unit": "s",
