@@ -477,3 +477,29 @@ def test_limits_that_look_like_m_per_s_are_logged_once(berlin: None, caplog: Any
     r2 = rig(berlin, {**CFG, "wind_max_present": 55.0, "wind_max_absent": 40.0})
     r2.run(120, **COOL)
     assert not any("Wind unit?" in m for m in caplog.messages)
+
+
+def _tilted_rig(berlin: None) -> Rig:  # noqa: F811
+    r = rig(berlin)
+    r.run(1800, t_max=30.0, t_room=30.0)  # shading
+    st = r.run(3600, **COOL)  # shading over: stays down, slats tilt_after
+    assert st["shade"] is False and r.blk.states["a"]["tilted"] is True
+    return r
+
+
+def test_profile_hold_beats_the_tilted_state_and_hands_back(berlin: None) -> None:  # noqa: F811
+    r = _tilted_rig(berlin)
+    shade_pos = r.pos
+    st = r.run(120, profile_set=2, **COOL)
+    assert st["cinema"] is True and st["why_a"] == "[cinema] " + texts_for("en")["why_hold_closed"]
+    assert r.pos == 0.0 and st["tilt_a"] in (0.0, 0.4)
+    st = r.run(120, profile_set=-1, **COOL)  # profile off: the tilted state resumes
+    assert st["cinema"] is False and r.blk.states["a"]["tilted"] is True
+    assert round(r.pos) == round(shade_pos) and round(st["tilt_a"]) == 50
+
+
+def test_privacy_hand_still_beats_the_profile_hold(berlin: None) -> None:  # noqa: F811
+    r = _tilted_rig(berlin)
+    r.run(120, profile_set=2, **COOL)
+    st = r.run(120, profile_set=2, privacy=True, **COOL)  # manual privacy hold
+    assert st["why_a"].endswith(texts_for("en")["why_privacy_hand"])

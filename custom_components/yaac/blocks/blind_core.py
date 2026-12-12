@@ -751,8 +751,9 @@ def blind_step(
 
     old = s["target"]
     # layers: hand (no output) > wind / door (up) > manual privacy hold, close (evening question)
-    # and the tilted / evening privacy states > profile hold > shading > plain privacy / night
-    evening = (s["tilted"] and not s["shade"]) or (s["privacy"] and s.get("privacy_eve"))
+    # and the evening privacy > profile hold > tilted (automatic leftover of the shading) >
+    # shading > plain privacy / night; the tilted state resumes when the profile hold ends
+    evening = s["privacy"] and s.get("privacy_eve")
     cin_wins = cinema and not (s["privacy_hand"] or s["closed"] or evening)
     if up:
         # the door wins (fully up); else the protection position: wind_pos / pos_rain (the

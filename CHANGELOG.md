@@ -8,6 +8,7 @@
 
 ### Fixed
 - `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.
+- `BLINDS`: the profile hold (`hold_closed`, e.g. profile Kino) now beats the automatic tilted state after shading. Before, turning the profile on while the blind stayed down with tilted slats did nothing; now it goes to `hold_pos` / `hold_tilt` (why: hold), and the tilted state resumes when the profile ends. Manual privacy hold, close and evening privacy still win over the profile hold.
 
 ## [0.28.0] - 2026-12-12
 
