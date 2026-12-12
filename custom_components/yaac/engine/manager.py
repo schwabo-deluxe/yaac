@@ -73,6 +73,7 @@ from .io import (
     write_service,
     written_attribute,
 )
+from .plan_checks import control_warnings
 from .ref_deps import PlanRefs, RefProblem, ref_problems
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest, forecast_request, next_refresh
@@ -2466,6 +2467,8 @@ class Manager:
         warnings += self._writer_warnings(plan)
         warnings += self._hand_warnings(plan)
         warnings += self._sheet_warnings(plan)
+        state = self.plans.get(plan.id)
+        warnings += control_warnings(plan, state.plan if state is not None else None)
         refs = self.refs()
         ref_outs = {r["name"] for r in refs if r["dir"] == "out"}
         #: plans that publish a name but do not run (disabled, stopped, failed)
