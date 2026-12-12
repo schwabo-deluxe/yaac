@@ -255,6 +255,7 @@ BLIND = register_schema(
             "hold_pos": Field("presence", 0.0, "%", 0, 100, advanced=True),
             "hold_tilt": Field("presence", 0.0, "%", 0, 100, advanced=True),
             "hand_wind_max_h": Field("wind", 4.0, "h", 0, 168, advanced=True),
+            "wind_hard_max": Field("wind", 0.0, "km/h", 0, 300, advanced=True),
             "hand_end_on_leave": Field("presence", True, advanced=True),
         },
         {
