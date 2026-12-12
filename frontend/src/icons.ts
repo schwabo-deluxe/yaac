@@ -4,6 +4,8 @@ import { svg, type SVGTemplateResult } from "lit";
 
 const PATHS: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
+  maximize: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  close: "M6 6l12 12M18 6 6 18",
   minus: "M5 12h14",
   undo: "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
   redo: "m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3",

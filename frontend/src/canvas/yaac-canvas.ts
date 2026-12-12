@@ -4,7 +4,7 @@ import { defineOnce } from "../define";
 import { serverText, t } from "../i18n";
 import { refLinks } from "../model/sheets";
 import { hotJumps, isJump, jumpLinks, jumpToWires, wiresToJumps } from "../model/jumps";
-import { css, html, LitElement, svg, type PropertyValues } from "lit";
+import { css, html, LitElement, nothing, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import { repeat } from "lit/directives/repeat.js";
@@ -18,6 +18,7 @@ import { GLYPH_H, GLYPH_W } from "../model/glyphs";
 import { quickMatches } from "../model/quick-add";
 import { WheelRouter } from "../model/wheel";
 import { blindWhys, BLINDS, whyLine } from "../model/blinds";
+import { formatFull, isClipped } from "../model/valueview";
 import { boolClass, clip, formatDuration, formatLive, parseForce, selIndex, type LiveState } from "../model/live";
 import type { BlockData, CatalogEntry, WireData, PortType, SnippetData, Value } from "../model/types";
 import { constantOf, formatValue, parseNumber } from "../model/params";
@@ -63,6 +64,8 @@ export class YaacCanvas extends LitElement {
   @property({ type: Boolean }) locked = false;
   /** Online or simulation: blocks, areas and notes can be dragged (positions only, nothing else is edited). */
   @property({ type: Boolean }) movable = false;
+  /** Full-value viewer of a DATA/TEXT port (live; edit: multi-line force editor of the force popup). */
+  @state() private viewer: { id: string; port: string; type: PortType; paused: boolean; frozen: Value | undefined; edit: boolean; copied: boolean } | null = null;
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
@@ -258,6 +261,8 @@ export class YaacCanvas extends LitElement {
     .live-val text { font: 600 9.5px var(--yaac-font, system-ui, sans-serif); font-variant-numeric: tabular-nums; fill: var(--yaac-text); }
     .live-val.BOOL.on rect { fill: var(--yaac-ok); stroke: var(--yaac-ok); }
     .live-val.BOOL.on text { fill: #fff; }
+    .live-val.clipped { cursor: zoom-in; }
+    .live-val.clipped rect { stroke-dasharray: 3 2; }
     .live-val.in rect { opacity: 0.85; }
     .live-val.invalid text { fill: var(--yaac-muted); }
     .live-val.forced rect { fill: var(--yaac-force); stroke: var(--yaac-force); }
@@ -290,6 +295,24 @@ export class YaacCanvas extends LitElement {
     :host(.online) .port.in, :host(.online) .vbtn { pointer-events: none; }
     :host(.online) .const { cursor: pointer; }
     :host(.online.movable) .block { cursor: move; }
+    .viewer { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
+      width: min(720px, 70%); max-height: 70%; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px;
+      background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
+      font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+    .viewer .bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .viewer .bar .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--yaac-muted); }
+    .viewer button { all: unset; padding: 5px 10px; border-radius: 7px; cursor: pointer; background: var(--yaac-surface-2); }
+    .viewer button:hover { background: var(--yaac-surface-hover); }
+    .viewer button.on { background: var(--yaac-accent, var(--yaac-surface-hover)); }
+    .viewer button.f { background: var(--yaac-force); color: #fff; }
+    .viewer pre, .viewer textarea { box-sizing: border-box; margin: 0; width: 100%; min-height: 80px; overflow: auto; padding: 6px 8px;
+      border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
+      font: 12px ui-monospace, Consolas, monospace; outline: none; user-select: text; }
+    .viewer pre { flex: 1; white-space: pre; }
+    .viewer pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .viewer textarea { resize: vertical; height: 40vh; max-height: 100%; white-space: pre; }
+    .viewer textarea.error { border-color: var(--yaac-error); }
+    .viewer .note { color: var(--yaac-muted); }
     .force-pop { position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 10px;
       background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
       font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -335,7 +358,9 @@ export class YaacCanvas extends LitElement {
       .wire-hit { stroke-width: 22px; vector-effect: non-scaling-stroke; }
       .zoom button { width: 40px; height: 40px; }
       .force-pop { flex-wrap: wrap; max-width: calc(100% - 24px); }
-      .force-pop input, .quick-add input { font-size: 16px; }
+      .force-pop input, .quick-add input, .viewer textarea { font-size: 16px; }
+      .viewer { width: calc(100% - 16px); max-height: calc(100% - 16px); }
+      .viewer button { padding: 8px 12px; }
       .force-pop button { padding: 8px 12px; }
       .qa-item { padding: 9px 6px; }
       .quick-add { width: min(280px, calc(100% - 16px)); }
@@ -373,7 +398,10 @@ export class YaacCanvas extends LitElement {
     if (changed.has("live")) {
       this.classList.toggle("online", !!this.live);
       this.constEdit = null;
-      if (!this.live) this.forceEdit = null;
+      if (!this.live) {
+        this.forceEdit = null;
+        this.viewer = null;
+      }
       this.editor?.cancelGesture();
     }
     if (changed.has("editor")) {
@@ -485,6 +513,7 @@ export class YaacCanvas extends LitElement {
     }
     if (this.live || this.locked) {
       this.forceEdit = null;
+      if (this.viewer?.edit) this.viewer = null;
       if (this.pick && target.kind === "port" && e.button === 0 && !this.spaceDown) {
         this.pointerId = null;
         const detail = { id: target.id, port: target.port, dir: target.dir };
@@ -1138,6 +1167,58 @@ export class YaacCanvas extends LitElement {
     </div>`;
   }
 
+  /** Open the full-value viewer of a DATA/TEXT port; ``edit`` = multi-line force editor (needs the force popup). */
+  private openViewer(id: string, port: string, type: PortType, edit: boolean): void {
+    this.viewer = { id, port, type, paused: false, frozen: undefined, edit, copied: false };
+  }
+
+  private closeViewer(): void {
+    const edit = this.viewer?.edit;
+    this.viewer = null;
+    if (edit) this.forceEdit = null;
+    this.focus();
+  }
+
+  private renderViewer() {
+    const vw = this.viewer;
+    if (!vw) return "";
+    const live = vw.paused ? vw.frozen : this.live?.value(vw.id, vw.port);
+    const fe = this.forceEdit;
+    if (vw.edit && (!fe || fe.id !== vw.id || fe.port !== vw.port)) return "";
+    const full = formatFull(live, vw.type);
+    const copyText = vw.edit ? fe!.text : full.text;
+    const copy = () => {
+      void navigator.clipboard?.writeText(copyText).then(() => {
+        if (this.viewer) this.viewer = { ...this.viewer, copied: true };
+      }, () => undefined);
+    };
+    const forced = this.live?.forced(vw.id, vw.port);
+    return html`<div class="viewer" @pointerdown=${(e: Event) => e.stopPropagation()}
+      @keydown=${(e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") this.closeViewer();
+      }}>
+      <div class="bar">
+        <span class="t">${vw.id}.${vw.port}${vw.edit ? ` · ${t("Edit and force")}` : vw.paused ? ` · ${t("Frozen")}` : ""}</span>
+        ${vw.edit
+          ? ""
+          : html`<button class=${vw.paused ? "on" : ""} title=${t("Freeze the view so you can read it")}
+              @click=${() => (this.viewer = { ...vw, paused: !vw.paused, frozen: this.live?.value(vw.id, vw.port) })}>${vw.paused ? t("Resume") : t("Pause")}</button>`}
+        <button title=${t("Copy the value to the clipboard")} @click=${copy}>${vw.copied ? t("Copied") : t("Copy")}</button>
+        ${vw.edit
+          ? html`<button class="f" @click=${() => this.applyForceText()}>${t("Force")}</button>
+              ${forced ? html`<button @click=${() => this.sendForce(null)}>${t("Release")}</button>` : ""}`
+          : ""}
+        <button title=${t("Close")} aria-label=${t("Close")} @click=${() => this.closeViewer()}>${icon("close", 14)}</button>
+      </div>
+      ${vw.edit
+        ? html`<textarea class=${fe!.error ? "error" : ""} spellcheck="false" .value=${fe!.text}
+            @input=${(e: Event) => (this.forceEdit = { ...fe!, text: (e.target as HTMLTextAreaElement).value, error: false })}></textarea>`
+        : html`<pre class=${vw.type === "TEXT" ? "wrap" : ""}>${full.text}</pre>`}
+      ${full.cut && !vw.edit ? html`<div class="note">${t("Value cut: too large to show in full")}</div>` : ""}
+    </div>`;
+  }
+
   private renderForcePop() {
     const fe = this.forceEdit;
     const ed = this.editor;
@@ -1165,6 +1246,9 @@ export class YaacCanvas extends LitElement {
         }
       }}>
       <span class="t">${title}</span>
+      ${fe.type === "TEXT" || fe.type === "DATA"
+        ? html`<button title=${t("Show the full value")} aria-label=${t("Show the full value")} @click=${() => this.openViewer(fe.id, fe.port, fe.type, true)}>${icon("maximize", 14)}</button>`
+        : ""}
       ${fe.type === "BOOL"
         ? html`<button class="f" title=${input ? t("Set the input to 1 (true)") : t("Force to 1 (true)")} @click=${() => this.sendForce(true)}>1</button>
             <button class="f" title=${input ? t("Set the input to 0 (false)") : t("Force to 0 (false)")} @click=${() => this.sendForce(false)}>0</button>`
@@ -1214,7 +1298,10 @@ export class YaacCanvas extends LitElement {
           const tw = text.length * 5.8 + 8;
           const cls = `${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""} ${forced ? "forced" : hand ? "hand" : ""}`;
           const dy = outWired.has(`${b.id}.${p.name}`) ? 0 : 10.5; // no wire: level with the port
-          return svg`<g class="live-val ${cls}" pointer-events="none">
+          const clipped = isClipped(v, type);
+          return svg`<g class="live-val ${cls} ${clipped ? "clipped" : ""}" pointer-events=${clipped ? "all" : "none"}
+            @pointerdown=${clipped ? (e: Event) => e.stopPropagation() : nothing} @click=${clipped ? () => this.openViewer(b.id, p.name, type, false) : nothing}>
+            ${clipped ? svg`<title>${t("Show the full value")}</title>` : ""}
             <rect x=${p.x + 6} y=${p.y - 17 + dy} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x + 10} y=${p.y - 7.5 + dy}>${text}</text></g>`;
         })}
@@ -1232,7 +1319,10 @@ export class YaacCanvas extends LitElement {
           const sp = sb && ports(sb, entryOf(ed.model.catalog, sb)).find((q) => q.dir === "out" && q.name === src[1]);
           if (sp && Math.abs(sp.y - p.y) < 1 && p.x - sp.x < tw + 70) return ""; // source label right next to it
           const cls = `in ${type} ${type === "BOOL" ? boolClass(v) : ""} ${v === null || v === undefined ? "invalid" : ""}`;
-          return svg`<g class="live-val ${cls}" pointer-events="none">
+          const clipped = isClipped(v, type);
+          return svg`<g class="live-val ${cls} ${clipped ? "clipped" : ""}" pointer-events=${clipped ? "all" : "none"}
+            @pointerdown=${clipped ? (e: Event) => e.stopPropagation() : nothing} @click=${clipped ? () => this.openViewer(src[0], src[1], type, false) : nothing}>
+            ${clipped ? svg`<title>${t("Show the full value")}</title>` : ""}
             <rect x=${p.x - 6 - tw} y=${p.y - 17} width=${tw} height="13" rx="4"></rect>
             <text x=${p.x - 2 - tw} y=${p.y - 7.5}>${text}</text></g>`;
         })}</g>`;
@@ -1462,6 +1552,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
             : ""}
       ${this.renderConstEdit()}
       ${this.live ? this.renderForcePop() : this.renderQuickAdd()}
+      ${this.live ? this.renderViewer() : ""}
       ${this.renderMenu()}
       ${this.tip ? html`<div class="tip" style="left:${this.tip.x}px;top:${this.tip.y}px">${this.tip.text}</div>` : ""}
       <div class="zoom">
