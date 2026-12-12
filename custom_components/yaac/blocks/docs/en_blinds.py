@@ -306,7 +306,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Layers",
-                "text": "What a blind does follows these layers; the top one wins:\n\n1. manual position (hand, at the blind or in Home Assistant); NOT protected from wind (see wind guard)\n2. protection: wind guard, rain, frost (door: up as before)\n3. manual privacy hold, `close` and the tilted / evening privacy states\n4. profile hold `hold_closed`\n5. automatic shading\n6. night, privacy by presence and the default (up)",
+                "text": "What a blind does follows these layers; the top one wins:\n\n1. manual position (hand, at the blind or in Home Assistant); NOT protected from wind (see wind guard)\n2. protection: wind guard, rain, frost (door: up as before)\n3. manual privacy hold, `close` and the evening privacy\n4. profile hold `hold_closed`\n5. tilted (the automatic leftover of the shading: down, slats `tilt_after`; resumes when the profile hold ends)\n6. automatic shading\n7. night, privacy by presence and the default (up)",
                 "sub": [
                     {
                         "title": "Modes do not reset each other",

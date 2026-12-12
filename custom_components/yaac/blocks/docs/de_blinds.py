@@ -309,7 +309,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Schichten",
-                "text": "Was eine Jalousie tut, folgt diesen Schichten; die oberste gewinnt:\n\n1. Handposition (am Behang oder in Home Assistant); NICHT vor Wind geschützt (siehe Windwächter)\n2. Schutz: Windwächter, Regen, Frost (Tür: hoch wie bisher)\n3. manueller Privatsphäre-Halt, `close` und die Zustände gekippt / Abend-Privatsphäre\n4. Profil-Halt `hold_closed`\n5. automatische Beschattung\n6. Nacht, Privatsphäre durch Anwesenheit und der Standard (hoch)",
+                "text": "Was eine Jalousie tut, folgt diesen Schichten; die oberste gewinnt:\n\n1. Handposition (am Behang oder in Home Assistant); NICHT vor Wind geschützt (siehe Windwächter)\n2. Schutz: Windwächter, Regen, Frost (Tür: hoch wie bisher)\n3. manueller Privatsphäre-Halt, `close` und die Abend-Privatsphäre\n4. Profil-Halt `hold_closed`\n5. gekippt (automatischer Rest der Beschattung: unten, Lamellen `tilt_after`; gilt wieder, wenn der Profil-Halt endet)\n6. automatische Beschattung\n7. Nacht, Privatsphäre durch Anwesenheit und der Standard (hoch)",
                 "sub": [
                     {
                         "title": "Die Modi setzen sich nicht gegenseitig zurück",
