@@ -30,6 +30,10 @@ export interface Level {
   rgb?: [number, number, number];
   up_s?: number;
   down_s?: number;
+  /** colour cycle (manual / auto scenes): >= 2 colour entries, each with an optional ``bri`` */
+  cycle?: Array<{ bri?: number; ct?: number; hs?: [number, number]; rgb?: [number, number, number] }>;
+  /** seconds per colour of the cycle (default 30, min 5) */
+  period_s?: number;
   [extra: string]: unknown;
 }
 
@@ -457,6 +461,12 @@ export function levelProblems(where: string, e: Level): string[] {
     out.push(t("{where}: hue 0..360 and saturation 0..100 expected", { where }));
   if (e.rgb !== undefined && !(Array.isArray(e.rgb) && e.rgb.length === 3 && e.rgb.every((c) => fin(c) && c >= 0 && c <= 255))) out.push(t("{where}: red, green, blue 0..255 expected", { where }));
   for (const k of ["up_s", "down_s"] as const) if (e[k] !== undefined && !(fin(e[k]) && (e[k] as number) >= 0)) out.push(t("{where}: fade times must be >= 0", { where }));
+  if (e.cycle !== undefined) {
+    if (!Array.isArray(e.cycle) || e.cycle.length < 2) out.push(t("{where}: a colour cycle needs at least 2 colours", { where }));
+    else if (e.cycle.some((c) => !c || typeof c !== "object" || [c.ct, c.hs, c.rgb].filter((x) => x !== undefined).length !== 1 || (c.bri !== undefined && !briOk(c.bri))))
+      out.push(t("{where}: every cycle colour needs exactly one of ct, hs, rgb (brightness 0..100)", { where }));
+  }
+  if (e.period_s !== undefined && !(fin(e.period_s) && e.period_s >= 5)) out.push(t("{where}: cycle period must be >= 5 s", { where }));
   return out;
 }
 

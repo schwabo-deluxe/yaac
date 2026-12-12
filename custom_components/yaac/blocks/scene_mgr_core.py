@@ -51,6 +51,9 @@ MAX_WAKE_S = 3600.0
 DEFAULT_SUNSET_H = 19.0
 _DATA_COLOUR = {"color_temp_kelvin": "ct", "hs_color": "hs", "rgb_color": "rgb"}
 LEVEL_KEYS = ("bri", *core.COLOR_KEYS)
+#: colour cycle of a manual / auto lamp entry: default and minimum seconds per colour
+DEFAULT_PERIOD_S = 30.0
+MIN_PERIOD_S = 5.0
 
 
 def num(v: Any) -> float | None:
@@ -189,7 +192,52 @@ def _check_level(where: str, lev: Any) -> list[str]:
     for k in ("up_s", "down_s"):
         if lev.get(k) is not None and (num(lev[k]) is None or num(lev[k]) < 0):  # type: ignore[operator]
             out.append(f"{where}.{k} must be a number >= 0")
+    out += _check_cycle(where, lev)
     return out
+
+
+def _check_cycle(where: str, lev: dict[str, Any]) -> list[str]:
+    """The optional colour cycle of a lamp entry (``cycle``, ``period_s``)."""
+    out: list[str] = []
+    per = lev.get("period_s")
+    if lev.get("cycle") is None:
+        if per is not None:
+            out.append(f"{where}.period_s needs a cycle")
+        return out
+    if per is not None and (num(per) is None or isinstance(per, bool) or num(per) < MIN_PERIOD_S):  # type: ignore[operator]
+        out.append(f"{where}.period_s must be a number >= {MIN_PERIOD_S:g}")
+    cyc = lev["cycle"]
+    if not isinstance(cyc, list) or len(cyc) < 2:
+        out.append(f"{where}.cycle needs at least 2 colours")
+        return out
+    for i, c in enumerate(cyc, 1):
+        w = f"{where}.cycle[{i}]"
+        if not isinstance(c, dict):
+            out.append(f"{w} must be an object")
+            continue
+        if c.get("bri") is not None:
+            b = num(c["bri"])
+            if b is None or isinstance(c["bri"], bool) or not 0 <= b <= 100:
+                out.append(f"{w}.bri must be 0..100")
+        cols = [k for k in core.COLOR_KEYS if c.get(k) is not None]
+        if len(cols) != 1:
+            out.append(f"{w}: exactly one colour needed")
+            continue
+        got = core.level_from_data({"bri": 50, cols[0]: c[cols[0]]})
+        if got is None or cols[0] not in got:
+            out.append(f"{w}.{cols[0]} is malformed")
+    return out
+
+
+def cycle_levels(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """The levels of a valid colour cycle (an item without ``bri`` takes the entry's)."""
+    base = {"bri": entry.get("bri")}
+    return [param_level({**base, **c}) for c in entry["cycle"]]
+
+
+def cycle_period(entry: dict[str, Any]) -> float:
+    per = num(entry.get("period_s"))
+    return per if per is not None else DEFAULT_PERIOD_S
 
 
 @dataclass
@@ -252,7 +300,10 @@ def param_level(entry: dict[str, Any]) -> dict[str, Any]:
 
 def level_sig(entry: dict[str, Any]) -> str:
     """Version of a lamp entry's level: a learned override is valid for this signature only."""
-    return json.dumps(param_level(entry), sort_keys=True)
+    sig = param_level(entry)
+    if entry.get("cycle"):  # (changing the cycle ends the learned override too)
+        sig = {**sig, "cycle": entry["cycle"], "period_s": entry.get("period_s")}
+    return json.dumps(sig, sort_keys=True)
 
 
 def check_auto_map(raw: Any, scenes: dict[int, Scene]) -> list[str]:
@@ -275,7 +326,11 @@ def _round_colour(mode: str, value: Any) -> Any:
     step = COLOUR_STEP[mode]
     if mode == "ct":
         return int(round(float(value) / step) * step)
-    return [round(float(x) / step) * step for x in value]
+    hi = {"rgb": [255.0] * 3, "hs": [360.0, 100.0]}[mode]
+    # (rounding to a step must stay in range: 255 / 2 rounds to 256)
+    return [
+        min(h, max(0.0, round(float(x) / step) * step)) for x, h in zip(value, hi, strict=False)
+    ]
 
 
 def _curve_level(pts: list[dict[str, Any]], m: float) -> dict[str, Any] | None:
@@ -467,6 +522,7 @@ class MgrLogic:
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
+    _cycle_wakes: list[float] = field(default_factory=list)
 
     # -- retain ---------------------------------------------------------------------------
     def get_state(self) -> dict[str, Any]:
@@ -550,6 +606,7 @@ class MgrLogic:
         ts: float,
         empty: bool = False,
         caps: dict[str, float] | None = None,
+        now: float | None = None,
     ) -> list[Any]:
         """One claim per lamp of the scene. ``empty``: the room-empty claim without a level (it
         only ends a hand pause and releases the claim). ``caps``: brightness caps per lamp."""
@@ -568,12 +625,32 @@ class MgrLogic:
             }
             if not empty:
                 lev = self.effective(sc, lamp)
+                cyc = self._cycle_step(sc, lamp, ts, now)
+                if cyc is not None:
+                    lev, c["up_s"], c["down_s"] = cyc[0], cyc[1], cyc[1]
                 cap = (caps or {}).get(lamp)
                 if cap is not None and float(lev.get("bri", 0.0)) > cap:
                     lev = {**lev, "bri": cap}
                 c["level"] = lev
             out.append(c)
         return out
+
+    def _cycle_step(
+        self, sc: Scene, lamp: str, ts: float, now: float | None
+    ) -> tuple[dict[str, Any], float] | None:
+        """(level, fade seconds) of a cycling lamp: colour ``i`` of the cycle, ``i`` = periods since
+        the claim started; the next change is queued in ``_cycle_wakes``. A learned (hand) level
+        replaces the cycle of that lamp."""
+        ent = sc.lamps[lamp]
+        if now is None or not ent.get("cycle") or _check_cycle("", ent):
+            return None
+        got = self.learned.get(str(sc.id), {}).get(lamp)
+        if got and got["sig"] == level_sig(ent):
+            return None
+        levels, per = cycle_levels(ent), cycle_period(ent)
+        n = int((max(0.0, now - ts) + 1e-6) // per)
+        self._cycle_wakes.append(per * (n + 1) - (now - ts))
+        return levels[n % len(levels)], per
 
     def _time_claims(self, view: TimeView) -> list[dict[str, Any]]:
         out = []
@@ -623,6 +700,7 @@ class MgrLogic:
     def step(self, ev: Ev) -> Out:  # noqa: C901 (one state machine)
         cfg, now = self.cfg, ev.now
         wakes: list[float] = []
+        self._cycle_wakes = []
         why, args = "", {}
         self._prune_learned()
         if self.manual is not None and self.manual > 0 and self.manual not in cfg.scenes:
@@ -766,14 +844,19 @@ class MgrLogic:
                     caps[lamp] = min(caps.get(lamp, 100.0), float(lev.get("bri", 0.0)))
             claims += self._time_claims(view)
             if self.auto_on:
-                claims += self._claims(cfg.scenes[self.auto_id], "auto", self.auto_ts, caps=caps)
+                claims += self._claims(
+                    cfg.scenes[self.auto_id], "auto", self.auto_ts, caps=caps, now=now
+                )
             elif self.hold_until and self.hold_id in cfg.scenes:
                 claims += self._claims(cfg.scenes[self.hold_id], "auto", self.hold_ts, True)
             if self.manual is not None:
                 if self.manual == 0:
                     claims += self._off_claims(now_ts=self.manual_ts)
                 else:
-                    claims += self._claims(cfg.scenes[self.manual], "manual", self.manual_ts)
+                    claims += self._claims(
+                        cfg.scenes[self.manual], "manual", self.manual_ts, now=now
+                    )
+        wakes += self._cycle_wakes
         scene = self.manual if self.manual is not None else self.auto_id if self.auto_on else 0
         if view.active and why in ("idle", "idle_away", "bright"):
             why = "time"
