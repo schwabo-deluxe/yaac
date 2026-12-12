@@ -28,7 +28,14 @@ from datetime import timedelta
 from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
-from .light_colour import Colour, blend, colour_of_data, colour_of_state, same_colour
+from .light_colour import (
+    Colour,
+    blend,
+    blend_steps,
+    colour_of_data,
+    colour_of_state,
+    same_colour,
+)
 
 MAX_CIRCUITS = 4
 MAX_SCENES = 16
@@ -440,6 +447,8 @@ class LightLogic:
         # fade (not retained: a ramp in progress jumps to its target after a restart)
         self.cur: list[float] = [0.0] * MAX_CIRCUITS  # brightness last sent per circuit
         self.dirs: list[bool] = [False] * MAX_CIRCUITS  # last move was up
+        self.tkey: list[Any] = [None] * MAX_CIRCUITS  # transition mode: last target sent
+        self.prev_scene = 0  # the scene of the step before (a session starts from 0)
         self.ramps: list[Ramp | None] = [None] * MAX_CIRCUITS
         self.held: list[tuple[Any, ...] | None] = [None] * MAX_CIRCUITS  # target reached
         self.last: list[dict[str, Any] | None] = [None] * MAX_CIRCUITS
@@ -904,16 +913,25 @@ class LightLogic:
         known: float,
         wakes: list[float],
         known_col: Colour | None = None,
+        force: bool | None = None,
     ) -> dict[str, Any]:
         """The ``light.turn_on`` data of circuit ``i`` towards ``target`` (and the level's colour).
         Transition mode: one data with the transition of the direction. Steps mode: the next
-        step of a ramp, the colour goes with the first one."""
+        step of a ramp, the colour goes with the first one. ``force`` True / False: the fade time
+        is the up / down one whatever the brightness does (session start / leaving or restore);
+        None: the brightness direction, equal brightness counts as up."""
         cfg, now = self.cfg, ev.now
         if cfg.fade_mode != "steps":
-            if target > self.cur[i] + 1e-6:
+            tk = circuit_data(lev, 0.0, bri=target)
+            if force is not None:
+                self.dirs[i] = force
+            elif target > self.cur[i] + 1e-6:
                 self.dirs[i] = True
             elif target < self.cur[i] - 1e-6:
                 self.dirs[i] = False
+            elif tk != self.tkey[i]:
+                self.dirs[i] = True  # equal brightness, other colour: up
+            self.tkey[i] = tk
             self.cur[i] = target
             return circuit_data(lev, cfg.up_s() if self.dirs[i] else cfg.down_s(), bri=target)
         final = circuit_data(lev, 0.0, bri=target)
@@ -926,12 +944,16 @@ class LightLogic:
             c0 = (None if r is not None else known_col) or colour_of_data(self.last[i])
             self.ramps[i] = r = None
             tgt = float(final["brightness_pct"])
-            up = tgt > start
+            up = force if force is not None else tgt >= start
             dur = cfg.up_s() if up else cfg.down_s()
             n_max = int(dur / cfg.fade_step + 1e-9)
             c1 = colour_of_data(final)
             blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
-            n = n_max if blend_on else min(int(abs(tgt - start)), n_max)
+            n = (
+                blend_steps(c0, c1, tgt - start, n_max)
+                if blend_on and c0 is not None and c1 is not None
+                else min(int(abs(tgt - start)), n_max)
+            )
             if n <= 1:
                 return self._arrive(i, key, final)
             r = self.ramps[i] = Ramp(key, now, start, tgt, n, dur / n, final)
@@ -1020,6 +1042,12 @@ class LightLogic:
                 self.t_write = now
             self.exp = list(bri)
         data: list[dict[str, Any] | None] = []
+        force: bool | None = None
+        if self.scene > 0 and self.prev_scene == 0:
+            force = True  # presence / a scene switched on: the up time
+        elif self.scene == 0 or (self.scene == HAND and self.rdata is not None):
+            force = False  # leaving or restore: the down time
+        self.prev_scene = self.scene
         for i in range(MAX_CIRCUITS):
             if i >= cfg.circuits:
                 data.append(None)
@@ -1041,7 +1069,7 @@ class LightLogic:
                 target = max(0.0, min(num(lev.get("bri")) or 0.0, 100.0))
             else:
                 lev, target = self._level(self.scene, i), bri[i]
-            data.append(self._drive(i, ev, lev, target, known_bri[i], wakes, known_col[i]))
+            data.append(self._drive(i, ev, lev, target, known_bri[i], wakes, known_col[i], force))
         if cfg.fade_mode == "steps":
             for r in self.ramps:
                 if r is not None:  # the ramp end counts as the write time

@@ -513,3 +513,14 @@ def test_duplicate_lamp_id_or_entity_is_refused() -> None:
     # saving a plan again does not collide with itself
     state = mgr.get("a")
     mgr.save(state.data, int(state.data["rev"]))
+
+
+def test_equal_brightness_session_start_uses_up_time_and_restore_the_down_time() -> None:
+    r = rig()
+    r.set(st=light(60, hs=[272.0, 78.0]))
+    r.clock.advance(20)
+    bus(r, claim(bri=60, ct=2700, up_s=3, down_s=9))
+    assert out(r) == data(60, color_temp_kelvin=2700, transition=3)
+    r.clock.advance(20)
+    bus(r)  # the claim ends: back to the purple 60 %, equal brightness
+    assert out(r)["transition"] == 9

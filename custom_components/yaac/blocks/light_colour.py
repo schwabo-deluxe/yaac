@@ -87,3 +87,16 @@ def blend(a: Colour, b: Colour, f: float) -> dict[str, Any]:
         return {"hs_color": [round(h, 2), round(s, 2)]}
     ra, rb = to_rgb(a), to_rgb(b)
     return {"rgb_color": [int(round(x + (y - x) * f)) for x, y in zip(ra, rb, strict=True)]}
+
+
+def rgb_distance(a: Colour, b: Colour) -> int:
+    """Largest difference of one RGB channel between two colours (the number of 1-unit steps a
+    blend needs)."""
+    return int(round(max(abs(x - y) for x, y in zip(to_rgb(a), to_rgb(b), strict=True))))
+
+
+def blend_steps(a: Colour, b: Colour, bri_delta: float, n_max: int) -> int:
+    """Steps of a colour blend that must end within the fade time: ``n_max`` (fade time / step
+    time) at most, so a large colour distance takes bigger colour steps; fewer when 1-unit steps
+    (RGB or brightness) already fit, so a slow fade of a short distance never repeats a value."""
+    return max(1, min(n_max, max(rgb_distance(a, b), int(abs(bri_delta)))))
