@@ -1627,6 +1627,12 @@ export class Editor {
     return true;
   }
 
+  /** Centre one block of this sheet in the view. */
+  centerOn(id: string, width: number, height: number): void {
+    this.viewport.centerOn(this.model.bounds(new Set([id])), width, height);
+    this.emit();
+  }
+
   /** Fit this sheet into the view; ``minScale`` keeps it readable on small screens (see ``Viewport.fit``). */
   fit(width: number, height: number, minScale = 0): boolean {
     const cut = this.viewport.fit(this.model.bounds(new Set(this.blocks.map((b) => b.id))), width, height, 40, minScale);
