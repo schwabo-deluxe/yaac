@@ -20,6 +20,8 @@
 - Floor heating Shelly script 1.4.1: a learned fallback mean below 2 % (heating off, e.g. in summer) now gives fallback duty 0 instead of being raised to `fallback_min_pct` (15 %), so a fallback no longer pulses valves with the heating off. Real nonzero means keep the clamp. `yaac.shelly_check` shows the same duty. The actuator dead time `t_open_s` (review item 7) is not part of this change.
 
 ### Fixed
+- `PID`: a gap in execution (e.g. PV invalid for hours) is no longer integrated with the old error. The I part and TRACK use at most 2 x `cycle_s` (60 s when `cycle_s` is 0) and D restarts from the current PV, so the output no longer jumps when a sensor comes back.
+- `SETPOINT_LEARN`: changing `at_min`, `at_step` or `at_max` moves the correction counters to the nearest point of the new grid (by their mean outdoor temperature) and re-derives the segment of an open question from its outdoor temperature, so corrections no longer count for a wrong temperature and a stale question cannot shift the whole curve.
 - `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
 
 ## [0.27.1] - 2026-12-11

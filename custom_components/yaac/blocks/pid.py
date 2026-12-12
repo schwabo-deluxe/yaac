@@ -10,6 +10,7 @@ from .base import Block, Inputs, Outputs, register
 B = PortType.BOOL
 R = PortType.REAL
 EPS = 1e-9
+MAX_GAP_S = 60.0  # longest interval a PID with cycle_s 0 integrates over
 
 
 @register("PID", "control", "PID")
@@ -29,6 +30,9 @@ class Pid(Block):
     - ``deadband_k`` (> 0): errors within +-deadband_k count as 0 (soft: only the part beyond
       it counts, so the output stays continuous).
     - Wakes every ``cycle_s`` seconds.
+    - A gap (no execution for more than 2 x ``cycle_s``, 60 s when ``cycle_s`` is 0, e.g. PV was
+      invalid) is not integrated: I and TRACK use at most that much time, D restarts from the
+      current PV. So a sensor dropout ends without a jump of the output.
     """
 
     retain = True
@@ -83,6 +87,11 @@ class Pid(Block):
             e = 0.0 if abs(e) <= db else e - db if e > 0 else e + db
         cycle = max(float(self.p["cycle_s"]), 0.01)
 
+        raw_cycle = float(self.p["cycle_s"])
+        cap = 2.0 * raw_cycle if raw_cycle > 0 else MAX_GAP_S
+        if dt > cap:  # a gap (e.g. PV invalid): hold I, restart D from the current PV
+            dt = cap
+            self.pv_prev, self.since_tick = pv, 0.0
         self.since_tick += dt
         if self.pv_prev is None:
             self.pv_prev, self.since_tick = pv, 0.0
