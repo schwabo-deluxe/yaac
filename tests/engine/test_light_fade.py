@@ -354,3 +354,38 @@ def test_no_false_hand_during_a_colour_blend() -> None:
         t += 0.5
         assert o(r, "SCENE") == 1.0, t
     assert o(r, "L1") == {"brightness_pct": 60, "color_temp_kelvin": 2700}
+
+
+def test_purple_to_2700k_finishes_within_fade_up() -> None:
+    """The configured fade time wins: big colour distance, 0.5 s steps, 5 s up."""
+    r = st_rig(SCENES, hs_state(272, 78, 20), {**STEPS, "fade_up_s": 5, "fade_down_s": 30})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 40)
+    assert len(seq) <= 11, seq
+    assert seq[-1][0] <= 5.0 + 1e-6
+    assert seq[-1][1] == {"brightness_pct": 60, "color_temp_kelvin": 2700}
+
+
+def test_purple_to_2700k_bright_start_uses_fade_down() -> None:
+    r = st_rig(SCENES, hs_state(272, 78, 100), {**STEPS, "fade_up_s": 5, "fade_down_s": 30})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 60)
+    assert len(seq) <= 61, seq
+    assert seq[-1][0] <= 30.0 + 1e-6
+    assert seq[-1][1] == {"brightness_pct": 60, "color_temp_kelvin": 2700}
+
+
+def test_slow_fade_of_a_short_colour_distance_keeps_one_unit_steps() -> None:
+    """Colour 20 RGB units apart, 30 s at 0.5 s: 1-unit steps fit, so no repeated values."""
+    from custom_components.yaac.blocks.light_colour import rgb_distance
+
+    sc = [{"id": 1, "name": "Cool", "l": [{"bri": 60, "ct": 2700}]}]
+    r = st_rig(sc, ct_state(2600, 60), {**STEPS, "fade_up_s": 30, "fade_down_s": 30})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    dist = rgb_distance(("ct", 2600), ("ct", 2700))
+    assert 0 < dist < 60
+    seq = ramp(r, 1, 40)
+    assert len(seq) <= dist + 1
+    ks = [d["color_temp_kelvin"] for _, d in seq if "color_temp_kelvin" in d]
+    assert ks == sorted(set(ks))
+    assert seq[-1][1] == {"brightness_pct": 60, "color_temp_kelvin": 2700}

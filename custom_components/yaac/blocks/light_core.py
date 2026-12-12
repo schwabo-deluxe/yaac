@@ -28,7 +28,14 @@ from datetime import timedelta
 from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
-from .light_colour import Colour, blend, colour_of_data, colour_of_state, same_colour
+from .light_colour import (
+    Colour,
+    blend,
+    blend_steps,
+    colour_of_data,
+    colour_of_state,
+    same_colour,
+)
 
 MAX_CIRCUITS = 4
 MAX_SCENES = 16
@@ -931,7 +938,11 @@ class LightLogic:
             n_max = int(dur / cfg.fade_step + 1e-9)
             c1 = colour_of_data(final)
             blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
-            n = n_max if blend_on else min(int(abs(tgt - start)), n_max)
+            n = (
+                blend_steps(c0, c1, tgt - start, n_max)
+                if blend_on and c0 is not None and c1 is not None
+                else min(int(abs(tgt - start)), n_max)
+            )
             if n <= 1:
                 return self._arrive(i, key, final)
             r = self.ramps[i] = Ramp(key, now, start, tgt, n, dur / n, final)

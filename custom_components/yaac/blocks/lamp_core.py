@@ -30,7 +30,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import light_core as core
-from .light_colour import Colour, blend, colour_of_data, colour_of_state, same_colour
+from .light_colour import (
+    Colour,
+    blend,
+    blend_steps,
+    colour_of_data,
+    colour_of_state,
+    same_colour,
+)
 
 KINDS = ("manual", "auto", "time")
 #: claim kinds a hand pause suppresses
@@ -236,7 +243,11 @@ class Fader:
             n_max = int(dur / self.step_s + 1e-9)
             c1 = colour_of_data(final)
             blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
-            n = n_max if blend_on else min(int(abs(tgt - start)), n_max)
+            n = (
+                blend_steps(c0, c1, tgt - start, n_max)
+                if blend_on and c0 is not None and c1 is not None
+                else min(int(abs(tgt - start)), n_max)
+            )
             if n <= 1:
                 return self._arrive(key, final)
             self.ramp = r = core.Ramp(key, now, start, tgt, n, dur / n, final)

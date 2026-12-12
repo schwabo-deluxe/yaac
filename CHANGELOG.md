@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `LIGHT_CTRL` / `LAMP` step fade (`fade_mode` = `steps`) with a colour blend: the configured fade time wins. The blend takes at most fade time / `fade_step_s` steps (a large colour distance, e.g. purple to 2700 K in 5 s, uses bigger colour steps and finishes in time, brightness and colour together, last step exact); when 1-unit RGB or brightness steps fit, they are used and no value is repeated.
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
