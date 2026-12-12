@@ -72,7 +72,22 @@ def test_round_nearest_below_tol_is_fine() -> None:
 def test_deadband_adds_to_the_echo() -> None:
     mid = [("r", "ROUND", {"STEP": 0.5})]
     assert texts(heating(mid, ho={"tol": 0.3}, out={"deadband": 0.04}), "tol") == []
-    assert len(texts(heating(mid, ho={"tol": 0.3}, out={"deadband": 0.2}), "tol")) == 1
+    # a ROUND with STEP >= deadband in front: the deadband adds nothing
+    assert texts(heating(mid, ho={"tol": 0.3}, out={"deadband": 0.2}), "tol") == []
+    fine = [("r", "ROUND", {"STEP": 0.1})]
+    assert len(texts(heating(fine, ho={"tol": 0.1}, out={"deadband": 0.2}), "tol")) == 1
+
+
+def test_live_path_tol_boundary() -> None:
+    mid = [("r", "ROUND", {"STEP": 0.5, "MODE": "nearest", "HYST": 0.05})]
+    out = {"deadband": 0.2}
+    assert texts(heating(mid, ho={"tol": 0.3}, out=out), "tol") == []
+    assert len(texts(heating(mid, ho={"tol": 0.25}, out=out), "tol")) == 1
+
+
+def test_pid_path_is_not_judged() -> None:
+    mid = [("pid", "PID", {}), ("r", "ROUND", {"STEP": 1.0})]
+    assert texts(heating(mid, ho={"tol": 0.4}), "tol") == []
 
 
 def test_no_rounding_no_echo_warning() -> None:

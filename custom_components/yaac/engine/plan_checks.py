@@ -14,6 +14,11 @@ from .graph import BlockSpec, Plan
 #: blocks that shift or replace the value between HAND_OVERRIDE.OUT and the writer
 OFFSET_TYPES = frozenset({"ADD", "SUB", "SEL", "RAMP", "ROOM_RAISE", "LIMIT"})
 
+#: value-preserving blocks the echo check follows (anything else breaks the OUT/echo relation)
+ECHO_PASS_TYPES = frozenset({
+    "SEL", "LIMIT", "MIN", "MAX", "ROUND", "ADD", "SUB", "OUT_REAL", "JUMP_OUT", "JUMP_IN",
+})  # fmt: skip
+
 
 def _num(v: Any) -> float | None:
     if isinstance(v, bool) or not isinstance(v, int | float | str):
@@ -79,10 +84,28 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
         # 1: echo tolerance
         tol = _num(ho.params["tol"]) if "tol" in ho.params else 0.3
         worst = 0.0
+        act_src = feed.get((ho.id, "ACT"))
+        act_ent = entity_of(act_src[0], "IN_") if act_src else ""
         for p in paths:
-            if blocks[p[-1]].type != "OUT_REAL":
+            last = blocks[p[-1]]
+            if last.type != "OUT_REAL":
                 continue
+            # only writers of the entity ACT reads can echo back
+            if act_ent and str(last.params.get("entity_id", "") or "") != act_ent:
+                continue
+            # only value-preserving blocks: PID, MUL, B2R, comparisons ... make the echo
+            # unrelated to the OUT value, so such paths cannot be judged here
+            if any(blocks[bid].type not in ECHO_PASS_TYPES for bid in p[1:]):
+                continue
+            # Worst echo = |value written - HAND_OVERRIDE.OUT|:
+            #  - ROUND: nearest -> step/2, up/down -> step, plus HYST (the output may hold the
+            #    previous step while the input is HYST beyond the switching point);
+            #  - OUT deadband d: the written value may stay up to d from the (rounded) target.
+            #    A ROUND with step >= d in front makes this 0: rounded values differ by at
+            #    least step, so the deadband never holds one back. Otherwise it adds to the
+            #    rounding error (held value within d of the rounded target).
             err = 0.0
+            min_step = 0.0
             for bid in p[1:]:
                 b = blocks[bid]
                 if b.type == "ROUND":
@@ -90,13 +113,16 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
                     if step > 0:
                         half = step if str(b.params.get("MODE", "nearest")) in ("up", "down") else step / 2
                         err += half + max(_const(b, "HYST", 0.0, wired), 0.0)
+                        min_step = max(min_step, step)
                 elif b.type == "OUT_REAL":
-                    err += max(_const(b, "deadband", 0.0, wired), 0.0)
+                    d = max(_const(b, "deadband", 0.0, wired), 0.0)
+                    if d > min_step:
+                        err += d
             worst = max(worst, err)
-        if tol is not None and worst > 0 and worst >= tol - 1e-9:
+        if tol is not None and worst > 0 and worst > tol + 1e-9:
             out.append(
                 f"{ho.id}: the rounding or deadband behind OUT can move the value by up to "
-                f"{worst:g}, which is not below tol {tol:g}: the echo can start a manual pause "
+                f"{worst:g}, which is above tol {tol:g}: the echo can start a manual pause "
                 "by itself. Raise tol above it or use a finer step"
             )
         # 2: offset behind the block without FREEZE
