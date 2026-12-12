@@ -404,7 +404,7 @@ describe("clear learned message", () => {
 describe("colour cycle", () => {
   const cyc = [{ rgb: [255, 0, 0] as [number, number, number] }, { ct: 3000, bri: 20 }];
   it("editing a lamp entry keeps cycle and period_s", () => {
-    const set = parseSet({ scenes: [{ id: 1, name: "P", kind: "manual", lamps: { a: { bri: 50, cycle: cyc, period_s: 10 } } }] });
+    const set = parseSet([{ id: 1, name: "P", kind: "manual", lamps: { a: { bri: 50, cycle: cyc, period_s: 10 } } }], undefined)!;
     const out = setFade(setBrightness(set, 1, "a", 70), 1, "a", "up_s", 2);
     expect(out.scenes[0].lamps.a).toMatchObject({ bri: 70, up_s: 2, cycle: cyc, period_s: 10 });
   });

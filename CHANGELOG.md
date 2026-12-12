@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- `LIGHT_SCENE_MGR`: colour cycle for a scene lamp entry: `cycle` (list of colours, each with optional `bri`) and `period_s` (default 30, min 5). While the scene is active the lamp fades from one colour to the next over a full period, wrapping; a hand change is learned as a static level for that lamp only.
+
+### Fixed
+- `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.
+
 ## [0.28.0] - 2026-12-12
 
 ### Added
