@@ -12,6 +12,9 @@ export const LIGHT_SCENE_MGR = "LIGHT_SCENE_MGR";
 export const KINDS = ["base", "auto", "manual", "time"] as const;
 export type Kind = (typeof KINDS)[number];
 export const HOUSE_MODES = ["present", "sleep", "guests", "away", "vacation"] as const;
+/** Claim priority of a lamp entry that automation may override (as the block). */
+export const YIELD_PRIO = 15;
+
 /** Default priority per kind (as the block). */
 export const DEFAULT_PRIO: Record<string, number> = { manual: 50, auto: 20, time: 10 };
 export const COLOR_MODES = ["none", "ct", "hs", "rgb"] as const;
@@ -414,6 +417,7 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
         s.lamps[lamp] = l;
       }
     }
+    if (kind !== "manual") for (const e of Object.values(s.lamps)) if (!isCurve(e)) delete e.yield;
   });
   if (kind !== "auto") for (const k of Object.keys(next.auto_scene)) if (next.auto_scene[k] === id) next.auto_scene[k] = 0;
   return next;
@@ -453,7 +457,11 @@ export function problems(set: SceneSet): string[] {
     for (const [lamp, e] of Object.entries(s.lamps)) {
       const w = `${where} / ${lamp}`;
       if (isCurve(e)) out.push(...curveProblems(w, e.curve));
-      else out.push(...levelProblems(w, e));
+      else {
+        out.push(...levelProblems(w, e));
+        if (s.kind === "manual" && e.yield === true && fin(s.prio) && s.prio < YIELD_PRIO)
+          out.push(t("{where}: automation may override has no effect, the scene priority is below {prio}", { where: w, prio: YIELD_PRIO }));
+      }
     }
   });
   for (const [mode, id] of Object.entries(set.auto_scene)) {

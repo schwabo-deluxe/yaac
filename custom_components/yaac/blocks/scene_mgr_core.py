@@ -109,6 +109,18 @@ def check_scenes(raw: Any) -> list[str]:
             continue
         for lamp, lev in lamps.items():
             out += _check_level(f"{where}.lamps[{lamp}]", lev)
+            if (
+                s.get("kind") == "manual"
+                and isinstance(lev, dict)
+                and lev.get("yield") is True
+                and num(p) is not None
+                and not isinstance(p, bool)
+                and num(p) < YIELD_PRIO  # type: ignore[operator]
+            ):
+                out.append(
+                    f"{where}.lamps[{lamp}].yield has no effect: the scene priority is below "
+                    f"{YIELD_PRIO:g}"
+                )
     return out
 
 

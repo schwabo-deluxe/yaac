@@ -444,3 +444,21 @@ describe("colour cycle", () => {
     expect(levelProblems("x", { bri: 50, cycle: [cyc[0], { bri: 5 }] })).toHaveLength(1);
   });
 });
+
+describe("yield on kind change and low priority", () => {
+  it("drops the flag when a scene leaves manual", () => {
+    let set = setYield(base(), 3, "b", true);
+    set = setKind(set, 3, "auto");
+    expect("yield" in set.scenes[2].lamps.b).toBe(false);
+  });
+  it("warns when the scene priority is below 15", () => {
+    let set = setYield(base(), 3, "b", true);
+    set.scenes[2].prio = 12;
+    expect(problems(set).join(" ")).toContain("has no effect");
+    set.scenes[2].prio = 15;
+    expect(problems(set).join(" ")).not.toContain("has no effect");
+    set.scenes[2].prio = 12;
+    setLang("de");
+    expect(problems(set).join(" ")).toContain("wirkt nicht");
+  });
+});
