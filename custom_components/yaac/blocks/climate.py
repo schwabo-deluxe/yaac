@@ -803,7 +803,7 @@ class HandOverride(Block):
         "hold_pending": True,
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
-        "tol": {"min": 0, "desc": "deviation |ACT - AUTO| above this counts"},
+        "tol": {"min": 0, "desc": "deviation |ACT - last OUT| above this counts"},
         "t_stable_s": {"unit": "s", "min": 1, "desc": "deviation must stay this long"},
         "t_pause_s": {"unit": "s", "min": 1, "desc": "length of the pause"},
         "REMAIN": {"unit": "min"},
@@ -831,7 +831,8 @@ class HandOverride(Block):
         self._auto_val = 0.0
         self._cand: float | None = None  # since when the deviation stands
         self._hold: float | None = None  # OUT kept while the deviation is pending
-        self._last_out: float | None = None  # OUT of the last run
+        self._last_out: float | None = None  # OUT of the last run (retained)
+        self._first = True  # first run after the start
         self._quiet_until: float | None = None  # ignore deviations until matched or this time
         self._freeze: bool | None = None
         self._ref: float | None = None  # ACT at the rising edge of FREEZE
@@ -873,18 +874,24 @@ class HandOverride(Block):
         return errors
 
     def get_state(self) -> Any:
+        # last_out: what the device should show; at a start a deviating ACT is judged against it
+        last = {"last_out": self._last_out} if self._last_out is not None else {}
         if not self.paused:
-            return {"paused": False}
+            return {"paused": False, **last}
         return {
             "paused": True,
             "t_start": self.t_start,
             "manual": self.manual,
             "auto0": self.auto0,
+            **last,
         }
 
     def set_state(self, state: Any) -> None:
         if not isinstance(state, dict):
             return
+        last = _num(state.get("last_out"))
+        if last is not None:
+            self._last_out = last
         vals = [_num(state.get(k)) for k in ("t_start", "manual", "auto0")]
         if state.get("paused") is True and None not in vals:
             self.paused = True
@@ -997,7 +1004,10 @@ class HandOverride(Block):
             elif auto is None:
                 self._cand = None
             else:
-                dev = abs(seen - auto) > tol
+                # a hand change is a device that left what the block last sent (not an AUTO step);
+                # without a last value (first start) AUTO is the reference
+                ref = self._last_out if self._last_out is not None else auto
+                dev = abs(seen - ref) > tol and abs(seen - auto) > tol
                 if self._quiet_until is not None:
                     if not dev or now >= self._quiet_until:
                         self._quiet_until = None
@@ -1010,10 +1020,15 @@ class HandOverride(Block):
                     else:
                         if self._cand is None:
                             self._cand = now
-                            # the value the device was last written with: stays until decided
-                            # first run after a start: nothing was written yet, so the device
-                            # value (possibly a hand change) is held, not overwritten with AUTO
-                            self._hold = self._last_out if self._last_out is not None else seen
+                            # the value the device was last written with stays until decided;
+                            # first run after a start with a retained value: the device left it
+                            # while the plan was down, hold that (a pending hand change); without
+                            # a retained value it is unknown whether the device value is a hand
+                            # change or an old setpoint: write AUTO
+                            if self._last_out is None:
+                                self._hold = auto
+                            else:
+                                self._hold = seen if self._first else self._last_out
                         if now - self._cand >= t_stable:
                             self.paused, self.t_start = True, now
                             self.manual, self.auto0 = seen, auto
@@ -1021,6 +1036,7 @@ class HandOverride(Block):
                             self._off, self._out_at = 0.0, now
                         else:
                             wakes.append(self._cand + t_stable - now)
+        held = False
         if en and self.paused:
             left = t_pause - (now - self.t_start)
             wakes.append(min(left, 60.0))
@@ -1031,9 +1047,23 @@ class HandOverride(Block):
             if en and self._cand is not None and self._hold is not None:
                 if self.p.get("hold_pending") is not False:
                     out = self._hold  # a downstream writer must not overwrite the hand value
+                    held = True  # not an own value: the reference stays what was sent before
             else:
                 self._hold = None
-        self._last_out = out
+            if (
+                en
+                and self._cand is None
+                and out is not None
+                and self._last_out is not None
+                and abs(out - self._last_out) > 1e-9
+            ):
+                # an own change (AUTO step): the device has not followed yet, no hand change
+                self._quiet_until = now + t_stable
+                wakes.append(t_stable)
+        if out is not None and not held:  # an invalid AUTO must not drop the retained value
+            self._last_out = out
+        if auto is not None and act is not None:
+            self._first = False  # the start is over once both values were seen
         if wakes:
             self.schedule(max(min(wakes), 0.01))
         return {"OUT": out, "HAND": self.paused, "REMAIN": remain}

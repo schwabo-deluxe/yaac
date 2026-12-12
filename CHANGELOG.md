@@ -18,6 +18,7 @@
 - `LIGHT_CTRL` / `LAMP` fade direction: presence or a scene switched on (session start) always fades with `fade_up_s`, leaving / restore with `fade_down_s`, other changes by brightness direction with equal brightness counting as up (before, equal brightness took `fade_down_s`, so a colour-only change on motion ran 30 s instead of 5 s).
 
 ### Fixed
+- `HAND_OVERRIDE`: a step of AUTO (schedule, `SETPOINT_LEARN` YES, `CENTRAL_HEAT`, a base setpoint saved in the plan) is no longer taken for a manual change. The deviation is now measured against the value the block last sent, not against AUTO, so OUT follows an AUTO step at once instead of holding the old value and showing a false HAND pause. The last OUT is retained: at a plan start a deviating ACT is held as a pending hand change, an unchanged ACT with a changed AUTO is written; without a retained value (first start) AUTO is written (this replaces the start behaviour of the previous fix).
 - `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
 
 ## [0.27.1] - 2026-12-11
