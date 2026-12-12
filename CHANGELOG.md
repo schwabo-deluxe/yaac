@@ -6,7 +6,11 @@
 - `LIGHT_SCENE_MGR`: colour cycle for a scene lamp entry: `cycle` (list of colours, each with optional `bri`) and `period_s` (default 30, min 5). While the scene is active the lamp fades from one colour to the next over a full period, wrapping; a hand change is learned as a static level for that lamp only.
 - `LIGHT_SCENE_MGR`: a lamp entry of a manual scene may carry `"yield": true` (scene editor: *Automation may override*). Its claim then has priority 15 instead of 50: automatic scenes (20) of any manager, e.g. a motion scene in another room, win while they claim; the scene level returns when they stop. Time scenes (10) still lose.
 
+### Changed
+- `LAMP` / `LIGHT_SCENE_MGR` yield: after a hand change while a yielded manual entry wins (learned into the scene as usual), the next motion (a new or changed automatic claim) overrides it again instead of waiting for the room to be empty. A yield flag on a scene with `prio` below 15 is reported (no effect); the scene editor drops the flag when a scene leaves the kind manual.
+
 ### Fixed
+- `LAMP`: a yielded manual claim that lost to an automatic one during a hand change stayed suppressed after the room was empty (the lamp stayed on the hand level); it now returns with its own level when the pause ends.
 - `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.
 
 ## [0.28.0] - 2026-12-12

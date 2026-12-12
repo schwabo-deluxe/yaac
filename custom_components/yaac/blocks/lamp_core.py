@@ -42,6 +42,8 @@ from .light_colour import (
 KINDS = ("manual", "auto", "time")
 #: claim kinds a hand pause suppresses
 PAUSED_KINDS = ("auto", "time")
+#: a manual claim below this priority is a "yielded" one (it loses to automatic scenes)
+YIELDED_BELOW = 20.0
 DEFAULT_PRIO = {"manual": 50.0, "auto": 20.0, "time": 10.0}
 FADE_MODES = core.FADE_MODES
 #: retained claims are dropped when no bus delivery arrives within this time after a restart (s)
@@ -336,6 +338,12 @@ class LampLogic:
     #: the level of the last hand change; kept while a (suppressed) claim holds the lamp
     hand_level: dict[str, Any] | None = None
     hand_sigs: set[str] = field(default_factory=set)
+    #: the part of ``hand_sigs`` that lost to the winner at the hand change and is a yielded manual
+    #: claim: it is released again when the pause ends with ``room_empty``
+    hand_yield: set[str] = field(default_factory=set)
+    #: the winner of the last hand change was a yielded manual claim: a new automatic claim may
+    #: override it again although the hand pause is on
+    hand_open: bool = False
     #: last ``ts`` of a ``room_empty`` claim per key (a new one ends the pause)
     ack: dict[str, float] = field(default_factory=dict)
     claims: dict[tuple[str, str], Claim] = field(default_factory=dict)
@@ -373,6 +381,8 @@ class LampLogic:
             "paused": self.paused,
             "hand_level": self.hand_level,
             "hand_sigs": sorted(self.hand_sigs),
+            "hand_yield": sorted(self.hand_yield),
+            "hand_open": self.hand_open,
             "ack": {f"{k}": v for k, v in self.ack.items()},
             "claims": [c.to_dict() for c in self.claims.values()],
             "cur_level": self.cur_level,
@@ -393,6 +403,9 @@ class LampLogic:
         self.hand_sigs = (
             {s for s in sigs if isinstance(s, str)} if isinstance(sigs, list) else set()
         )
+        hy = st.get("hand_yield")
+        self.hand_yield = {s for s in hy if s in self.hand_sigs} if isinstance(hy, list) else set()
+        self.hand_open = st.get("hand_open") is True and self.paused
         ack = st.get("ack")
         self.ack = (
             {str(k): float(v) for k, v in ack.items() if core.num(v) is not None}
@@ -447,7 +460,13 @@ class LampLogic:
         return self.cfg.up_s if up else self.cfg.down_s
 
     def _suppressed(self, c: Claim) -> bool:
-        return (self.paused and c.kind in PAUSED_KINDS) or c.sig in self.hand_sigs
+        if self.paused and c.kind in PAUSED_KINDS and not (self.hand_open and c.kind == "auto"):
+            return True
+        return c.sig in self.hand_sigs
+
+    @staticmethod
+    def _yielded(c: Claim) -> bool:
+        return c.kind == "manual" and c.prio < YIELDED_BELOW
 
     def _arbitrate(self) -> tuple[list[Claim], Claim | None]:
         active = [c for c in self.claims.values() if c.has_level and not self._suppressed(c)]
@@ -470,10 +489,16 @@ class LampLogic:
             if c.room_empty and self.ack.get(f"{c.key}") != c.t:
                 self.ack[f"{c.key}"] = c.t
                 self.paused = False
+                self.hand_open = False
+                self.hand_sigs -= self.hand_yield  # the yielded claims that lost come back
+                self.hand_yield = set()
         self.ack = {
             k: v for k, v in self.ack.items() if k in {f"{c.key}" for c in self.claims.values()}
         }
         self.hand_sigs &= {c.sig for c in self.claims.values()}
+        self.hand_yield &= self.hand_sigs
+        if not self.paused:
+            self.hand_open = False
         held = [c for c in self.claims.values() if c.has_level]
         if not held:
             self.hand_level = None
@@ -494,6 +519,10 @@ class LampLogic:
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
                 self.hand_sigs |= {c.sig for c in active}
+                self.hand_yield = {
+                    c.sig for c in active if c is not win and self._yielded(c)
+                } | (self.hand_yield & self.hand_sigs)
+                self.hand_open = win is not None and self._yielded(win)
                 self.cur_level = lev
                 self.exp_bri = core.num(lev.get("bri")) or 0.0
                 self.exp_col = level_colour(lev)
