@@ -427,3 +427,53 @@ def test_close_wins_over_the_profile_hold(berlin: None) -> None:  # noqa: F811
     r.step(30.0, profile=1, close=True, **COOL)
     st = r.run(60, profile=1, close=True, **COOL)
     assert st["cinema"] is True and r.pos == 0.0 and st["tilt_a"] in (0.0, 0.4)
+
+
+# --- wind_hard_max: the hard gust limit wins over a manual position ---------------------------
+def test_hard_limit_off_by_default_hand_stays(berlin: None) -> None:  # noqa: F811
+    r = hand_in_wind(berlin)
+    st = r.run(600, **{**HW, "gust": 200.0})
+    assert st["hand"] is True and near(r.pos, 40.0)
+
+
+def test_hard_limit_drives_up_over_a_manual_position_and_returns(berlin: None) -> None:  # noqa: F811
+    r = hand_in_wind(berlin, wind_hard_max=80.0)
+    st = r.run(120, **{**HW, "gust": 60.0})  # between wind and hard limit: hand stays
+    assert st["hand"] is True and near(r.pos, 40.0)
+    st = r.run(120, **{**HW, "gust": 90.0})
+    assert st["hand"] is True and near(r.pos, 100.0)
+    assert r.out["push"]["message"] == texts_for("en")["wind"].replace("{gust}", "90")
+    r.run(600, **{**HW, "gust": 65.0})  # below the limit but above limit - 10: still up
+    assert near(r.pos, 100.0)
+    st = r.run(25 * 60, **{**HW, "gust": 30.0})  # gone for t_wind_min: back to the hand position
+    assert st["hand"] is True and near(r.pos, 40.0)
+
+
+def test_hard_limit_without_a_manual_position_is_just_the_wind_guard(berlin: None) -> None:  # noqa: F811
+    r = rig(berlin, {**CFG, "wind_hard_max": 80.0})
+    st = r.run(120, **{**HW, "gust": 90.0})
+    assert st["wind"] is True and st["hand"] is False and near(r.pos, 100.0)
+    st = r.run(40 * 60, **{**HW, "gust": 0.0})
+    assert st["wind"] is False
+
+
+def test_hard_limit_fires_without_the_normal_wind_limit(berlin: None) -> None:  # noqa: F811
+    r = rig(
+        berlin, {**CFG, "wind_max_present": 200.0, "wind_max_absent": 200.0, "wind_hard_max": 80.0}
+    )
+    r.pos = 40.0
+    st = r.run(180, presence=True, gust=10.0, **COOL)
+    assert st["hand"] is True and near(r.pos, 40.0)
+    r.run(120, presence=True, gust=90.0, **COOL)
+    assert near(r.pos, 100.0)
+
+
+def test_limits_that_look_like_m_per_s_are_logged_once(berlin: None, caplog: Any) -> None:  # noqa: F811
+    caplog.set_level("INFO")
+    r = rig(berlin, {**CFG, "wind_max_present": 15.0, "wind_max_absent": 10.0})
+    r.run(120, **COOL)
+    assert sum("Wind unit?" in m for m in caplog.messages) == 1
+    caplog.clear()
+    r2 = rig(berlin, {**CFG, "wind_max_present": 55.0, "wind_max_absent": 40.0})
+    r2.run(120, **COOL)
+    assert not any("Wind unit?" in m for m in caplog.messages)

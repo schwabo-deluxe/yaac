@@ -73,6 +73,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "pos_rain": "Position while it rains (%): 100 = retracted",
             "t_rain_min": "Stays retracted this long after the last rain (min)",
             "hand_wind_max_h": "A manual position that holds the blind against the wind guard ends after this many hours of wind (h, 0 = no limit); the counter runs while wind and the manual position are both active and starts again when the wind guard ends; then the wind guard drives the blind up",
+            "wind_hard_max": "Hard gust limit (km/h, same unit as the gust input and the limits above, 0 = off): above it the blind goes to the wind position even during a manual position, without the on-delay; when the gusts have stayed below limit - 10 for the release time (t_wind_min) it returns to the manual position if that is still running. Set it above the two wind limits",
             "t_door_min": "Door: stays up this long afterwards (min)",
             "hand_day_end": "Simple mode: a manual position lasts until the end of the day (it survives switch points, presence timeouts and, with hand_end_on_leave off, leaving)",
             "t_release_min": "Without presence this long → release for the automation (manual position and privacy end) (min)",

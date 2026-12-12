@@ -73,6 +73,7 @@ CFG_TEXTS: dict[str, dict[str, Any]] = {
             "pos_rain": "Position bei Regen (%): 100 = eingefahren",
             "t_rain_min": "Bleibt so lange nach dem letzten Regen eingefahren (min)",
             "hand_wind_max_h": "Eine Handposition, die die Jalousie gegen den Windwächter hält, endet nach so vielen Stunden Wind (h, 0 = keine Grenze); der Zähler läuft, solange Wind und Handposition beide aktiv sind, und beginnt neu, wenn der Windwächter endet; danach fährt der Windwächter die Jalousie hoch",
+            "wind_hard_max": "Harte Böengrenze (km/h, gleiche Einheit wie der Böen-Eingang und die Grenzen oben, 0 = aus): darüber fährt die Jalousie auch bei einer Handposition auf die Windposition, ohne Einschaltverzögerung; sind die Böen so lange wie die Freigabezeit (t_wind_min) unter Grenze − 10 geblieben, fährt sie zurück auf die Handposition, falls diese noch gilt. Über die beiden Windgrenzen setzen",
             "t_door_min": "Tür: bleibt danach so lange oben (min)",
             "hand_day_end": "Einfach-Modus: eine Handposition gilt bis zum Tagesende (sie übersteht Schaltpunkte, Anwesenheits-Zeiten und, mit hand_end_on_leave aus, das Weggehen)",
             "t_release_min": "Ohne Präsenz so lange → Freigabe für die Automatik (Handbedienung und Privatsphäre enden) (min)",

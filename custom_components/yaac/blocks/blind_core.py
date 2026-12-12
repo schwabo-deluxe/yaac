@@ -31,7 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "wind_present_by": "room",
     "t_wind_presence_min": 30.0, "t_wind_min": 20.0, "t_wind_on_min": 0.0, "t_wind_fail_min": 30.0,
     "t_door_min": 5.0, "t_release_min": 60.0, "t_away_min": 5.0, "auto_on_end": False,
-    "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "hand_end_on_leave": True,
+    "keep_hand_on_shade_end": True, "hand_wind_max_h": 4.0, "wind_hard_max": 0.0, "hand_end_on_leave": True,
     "hold_after_shade": True, "tilt_after": 50.0,
     "elev_night": 0.0, "hold_closed": False, "hold_pos": 0.0, "hold_tilt": 0.0,
     # protection (all off or as before): the position in wind, frost (below t_frost the blind
@@ -176,6 +176,11 @@ def blind_step(
     s.setdefault("privacy_hand", False)
     s.setdefault("hold_prev", hold is None or bool(hold))  # true or unknown at the start: no edge
     s.setdefault("wind_prev", s["wind"])
+    s.setdefault("hard", False)  # hard gust limit active (wins over a manual position)
+    s.setdefault("hard_high", 0.0)
+    s.setdefault("hand_pos", None)  # the manual position (%) the hard limit returns to
+    s.setdefault("hand_ret", False)  # driving back to the manual position
+    s.setdefault("unit_warned", False)
     s.setdefault("wd_groups", [])  # wind during the hold: twitch groups [start, count]
     # (an older state kept the profile hold "cinema" as a forced privacy_hand: now a layer of its own)
     if s.pop("forced", False) and s["privacy_hand"]:
@@ -542,6 +547,14 @@ def blind_step(
     gust_on = (
         gust is not None and gust >= wind_max and now - s["gust_over"] >= c["t_wind_on_min"] * 60
     )
+    # Hard limit (wind_hard_max, 0 = off): always wins, also over a manual position, and has no
+    # on-delay; ends like the wind guard (gusts below limit - 10 for t_wind_min), then the blind
+    # returns to the manual position if that is still running
+    hard_max = float(c["wind_hard_max"])
+    hard_now = hard_max > 0 and gust is not None and gust >= hard_max
+    if hard_max > 0 and gust is not None and gust >= hard_max - 10:
+        s["gust_high"] = s["hard_high"] = now
+    gust_on = gust_on or hard_now
     if nodata and not s["wind"]:
         fail_min = (now - s["fail_since"]) / 60
         s["wind"], s["wind_central"] = (
@@ -579,6 +592,32 @@ def blind_step(
             None,
         )  # a manual position stays (it ranks above the wind)
         log("Wind guard", "off")
+    if hard_now and not s["hard"]:
+        s["hard"] = True
+        s["hand_ret"] = False
+        log("Wind guard", "hard limit", gust)
+        if s["hand"]:  # the hard limit ends the hold of a manual position: up, with the push
+            s["push"] = {"title": title, "message": tx["wind"].replace("{gust}", f"{gust:.0f}")}
+            resend(c["wind_pos"])  # the target did not change while the manual position held it
+    elif (
+        s["hard"]
+        and not hard_now
+        and (hard_max <= 0 or now - s["hard_high"] >= c["t_wind_min"] * 60)
+    ):
+        s["hard"] = False
+        log("Wind guard", "hard limit off")
+        if s["hand"] and s["hand_pos"] is not None:  # back to the manual position
+            s["cmd"], s["t_cmd"], s["hand_ret"] = fresh(s["hand_pos"]), now, True
+            s["cycles"] += 1
+            s["push"] = {"title": title, "message": tx["wind_hand"]} if s["wind"] else {}
+    if not s["hand"]:
+        s["hand_ret"], s["hand_pos"] = False, None
+    if s["hand_ret"] and now - s["t_cmd"] >= 90:
+        s["hand_ret"] = False
+    # Unit check: limits that look like m/s (a limit below 20 km/h is a wind speed in m/s)
+    if not s["unit_warned"] and 0 < max(c["wind_max_present"], c["wind_max_absent"]) < 20:
+        s["unit_warned"] = True
+        log("Wind unit?", "limits below 20 km/h", "gust and limits are km/h (m/s x 3.6)")
 
     # hand_wind_max_h: a manual position that holds the blind against the wind guard ends after that
     # many hours of wind (0 = no limit); the counter runs while wind AND hand, resets when either ends.
@@ -678,7 +717,7 @@ def blind_step(
     if door:
         s["door_until"] = now + c["t_door_min"] * 60
     door_on = now < s["door_until"]
-    wind_up = s["wind"] and not pending and not s["hand"]
+    wind_up = s["wind"] and not pending and (not s["hand"] or s["hard"])
     rain_up = rain_on and not s["hand"]
     up = wind_up or rain_up or door_on
 
@@ -825,6 +864,8 @@ def blind_step(
             )  # counts like presence (simple mode: until the end of the day)
             if s["wind"]:  # a manual position ranks above the wind guard
                 s["push"] = {"title": title, "message": tx["wind_hand"]}
+        if not (s["hard"] or s["hand_ret"]):
+            s["hand_pos"] = pos_now  # where the hard wind limit returns to
         s["hand"], s["closed"], s["tilted"] = (
             True,
             False,
@@ -843,7 +884,7 @@ def blind_step(
     if s["cmd"] is not None:
         s["sent"] = s["cmd"]
     ctl = s["cmd"] is not None and (up or not s["hand"])
-    pos = s["cmd"] if ctl else None
+    pos = s["cmd"] if ctl or s["hand_ret"] else None
     # The blind has reached its position: pos_now within 2 % of the command for 2 s (at the
     # latest 90 s after the command, also without pos_now)
     at_pos = pos_now is not None and s["cmd"] is not None and abs(pos_now - s["cmd"]) <= 2
@@ -899,7 +940,7 @@ def blind_step(
     wait = (c["t_on_min"] if cond else c["t_off_min"]) - (now - s["cand_since"]) / 60
     if ice_on:
         why = say("ice")
-    elif s["wind"] and s["hand"]:
+    elif s["wind"] and s["hand"] and not s["hard"]:
         why = say("wind_hand")
     elif s["wind"] and nodata:
         why = say("nodata", min=(now - s["fail_since"]) / 60)
