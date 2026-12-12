@@ -1701,6 +1701,7 @@ const Ne = {
   "Fade down": "Abblenden",
   "Automation may override": "Automatik darf übersteuern",
   "An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.": "Eine Automatikszene (zum Beispiel Bewegung) eines beliebigen Managers gewinnt über diese Lampe, solange sie aktiv ist; danach kehrt dieser Wert zurück.",
+  "{where}: automation may override has no effect, the scene priority is below {prio}": "{where}: „Automatik darf übersteuern“ wirkt nicht, die Priorität der Szene liegt unter {prio}",
   "{where}: automation may override must be true or false": "{where}: „Automatik darf übersteuern“ muss true oder false sein",
   "Fade up": "Aufblenden",
   Guests: "Gäste",
