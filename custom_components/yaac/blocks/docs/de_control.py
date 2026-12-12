@@ -292,7 +292,10 @@ DOCS: dict[str, dict[str, Any]] = {
                             "head": ["Eingang", "Wirkung"],
                             "rows": [
                                 ["YES", "Ändert die Kurve um `step` (siehe unten)."],
-                                ["NO", "Keine Frage bei dieser AT (±`band` K) für `snooze_d` Tage (14)."],
+                                [
+                                    "NO",
+                                    "Keine Frage bei dieser AT (±`band` K) für `snooze_d` Tage (14).",
+                                ],
                                 [
                                     "SNZ1",
                                     'Wie NO, für `snooze1_d` Tage (7: "eine Woche nicht fragen").',

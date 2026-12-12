@@ -37,9 +37,7 @@ def _const(spec: BlockSpec, port: str, default: float, wired: set[tuple[str, str
     return default if v is None else v
 
 
-def _paths(
-    start: str, port: str, by_src: dict[str, list[tuple[str, str, str]]]
-) -> list[list[str]]:
+def _paths(start: str, port: str, by_src: dict[str, list[tuple[str, str, str]]]) -> list[list[str]]:
     """Every block-id path from ``start`` (its output ``port``) to a block without consumers."""
     out: list[list[str]] = []
 
@@ -111,7 +109,11 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
                 if b.type == "ROUND":
                     step = _const(b, "STEP", 1.0, wired)
                     if step > 0:
-                        half = step if str(b.params.get("MODE", "nearest")) in ("up", "down") else step / 2
+                        half = (
+                            step
+                            if str(b.params.get("MODE", "nearest")) in ("up", "down")
+                            else step / 2
+                        )
                         err += half + max(_const(b, "HYST", 0.0, wired), 0.0)
                         min_step = max(min_step, step)
                 elif b.type == "OUT_REAL":
@@ -127,7 +129,9 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
             )
         # 2: offset behind the block without FREEZE
         if (ho.id, "FREEZE") not in wired and not ho.params.get("FREEZE"):
-            for bid in dict.fromkeys(b for p in paths for b in p[1:-1] if blocks[b].type in OFFSET_TYPES):
+            for bid in dict.fromkeys(
+                b for p in paths for b in p[1:-1] if blocks[b].type in OFFSET_TYPES
+            ):
                 if any(bid in p and blocks[p[-1]].type == "OUT_REAL" for p in paths):
                     out.append(
                         f"{ho.id}: {blocks[bid].type} {bid} changes the value behind OUT and "
@@ -152,8 +156,8 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
         for o in plan.blocks:
             if o.type != "OUT_REAL" or str(o.params.get("entity_id", "") or "") != act:
                 continue
-            w = feed.get((o.id, "IN"))
-            if w is not None and w != sp:
+            src = feed.get((o.id, "IN"))
+            if src is not None and src != sp:
                 out.append(
                     f"{sl.id}: SP should be the value at the input of {o.id} (the value written "
                     f"to {act}), not another source: own writes would count as manual changes"
@@ -167,7 +171,11 @@ def control_warnings(plan: Plan, authored: Plan | None = None) -> list[str]:
     types = {b.id: b.type for b in base.blocks}
     for b in base.blocks:
         dst = consumers.get(b.id)
-        if b.type.startswith("IN_") and dst and all(types.get(d, "").startswith("JUMP_OUT_") for d in dst):
+        if (
+            b.type.startswith("IN_")
+            and dst
+            and all(types.get(d, "").startswith("JUMP_OUT_") for d in dst)
+        ):
             out.append(
                 f"{b.id}: only jump marks read this input: use an IN block with the same "
                 "entity on each sheet instead of relaying it"

@@ -687,7 +687,11 @@ def learned(
         duty = float(cfg["fallback_duty_pct"])
         if active and avg is not None:
             # a learned mean below 2 % = heating off: fallback duty 0 (as the script)
-            duty = 0.0 if avg < 2 else min(max(avg, float(cfg["fallback_min_pct"])), float(cfg["fallback_max_pct"]))
+            duty = (
+                0.0
+                if avg < 2
+                else min(max(avg, float(cfg["fallback_min_pct"])), float(cfg["fallback_max_pct"]))
+            )
         out.append(
             {
                 "sw": c["sw"],
