@@ -76,7 +76,8 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
   channel: one mean per hour (an hour counts when it had at least 30 min of normal mode),
   folded into a moving average over `learn_span_h` (72 h, about three days:
   `avg += (mean - avg) / min(hours, 72)`). After `learn_min_h` (12) such hours the fallback
-  runs this average, clamped to `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); a room
+  runs this average, clamped to `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); a mean below 2 % (heating off)
+  gives fallback duty 0; a room
   that needed 25 % over the last days keeps about 25 % instead of a fixed 35 %. Boot and
   fallback hours are not learned. The averages are stored once per learned hour in the KVS
   key `yaac_fbh_learn` (`{"<switch id>": [average %, hours]}`, ~24 small flash writes a day)

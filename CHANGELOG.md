@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Floor heating Shelly script 1.4.1: a learned fallback mean below 2 % (heating off, e.g. in summer) now gives fallback duty 0 instead of being raised to `fallback_min_pct` (15 %), so a fallback no longer pulses valves with the heating off. Real nonzero means keep the clamp. `yaac.shelly_check` shows the same duty. The actuator dead time `t_open_s` (review item 7) is not part of this change.
+
 ### Added
 - `BLINDS`: new setting `wind_present_by` (`room` or `home`, default `room` = as before). With `home`, the higher wind limit `wind_max_present` applies while somebody is home (`home` >= 1 or not wired, not away for `t_away_min`) instead of while somebody is in the room.
 - `BLINDS`: wind guard on-delay, new setting `t_wind_on_min` (0-60 min, default 0 = off, same step as before). The wind guard switches on only after the gusts stayed at or above the limit for that long; the timer starts at the first gust at or above the limit and restarts when they drop below it. The no-data path and the central wind protection are unchanged.

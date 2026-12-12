@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 
 def run(coro: Any) -> Any:
@@ -254,6 +254,8 @@ def test_learned_fallback_duty_warm_up_and_clamp() -> None:
     assert got[0]["hours"] == 9 and got[0]["average"] == 42.5 and got[3]["average"] is None
     low = fbh.learned(cfg, role["channels"][:1], {"0": [3, 50]})
     assert low[0]["fallback_duty"] == 15  # fallback_min_pct
+    zero = fbh.learned(cfg, role["channels"][:1], {"0": [1.9, 50]})
+    assert zero[0]["fallback_duty"] == 0  # mean < 2 %: heating off
     off = fbh.learned({**cfg, "learn": False}, role["channels"][:1], {"0": [40, 50]})
     assert off[0]["fallback_duty"] == 30 and not off[0]["learned"]
     with pytest.raises(fbh.RoleError):

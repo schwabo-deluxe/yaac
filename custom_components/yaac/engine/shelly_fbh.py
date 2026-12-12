@@ -670,7 +670,7 @@ def learned(
     cfg: Mapping[str, Any], channels: Sequence[Mapping[str, Any]], stored: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Fallback duty per channel from the script's ``yaac_fbh_learn`` value: the learned
-    average clamped to ``fallback_min_pct`` ... ``fallback_max_pct`` once it has
+    average (0 below 2 %, else clamped to ``fallback_min_pct`` ... ``fallback_max_pct``) once it has
     ``learn_min_h`` hours, else ``fallback_duty_pct`` (as the script decides)."""
     out: list[dict[str, Any]] = []
     for c in channels:
@@ -686,7 +686,8 @@ def learned(
         active = bool(cfg.get("learn", True)) and avg is not None and hours >= cfg["learn_min_h"]
         duty = float(cfg["fallback_duty_pct"])
         if active and avg is not None:
-            duty = min(max(avg, float(cfg["fallback_min_pct"])), float(cfg["fallback_max_pct"]))
+            # a learned mean below 2 % = heating off: fallback duty 0 (as the script)
+            duty = 0.0 if avg < 2 else min(max(avg, float(cfg["fallback_min_pct"])), float(cfg["fallback_max_pct"]))
         out.append(
             {
                 "sw": c["sw"],

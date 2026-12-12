@@ -30,7 +30,7 @@ function emitBleOff() {
 }
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.4.0";
+let FBH_VERSION = "1.4.1";
 // KVS keys (must not match CFG.kvs_match): learned duties {"<sw>": [avg %, hours]},
 let LEARN_KEY = "yaac_fbh_learn";
 // steady power {"<sw>": [W, samples, state, previous]}, setpoints {"<sw>": degC}.
@@ -344,6 +344,8 @@ function wantDuty(ch, d, t, late) {
 function fallbackDuty(ch) {
   if (!CFG.learn || ch.nh < CFG.learn_min_h) return CFG.fallback_duty_pct;
   let d = ch.avg;
+  // a learned mean below 2 % means "heating season off": no fallback pulses at all
+  if (d < 2) return 0;
   if (d < CFG.fallback_min_pct) d = CFG.fallback_min_pct;
   if (d > CFG.fallback_max_pct) d = CFG.fallback_max_pct;
   return d;

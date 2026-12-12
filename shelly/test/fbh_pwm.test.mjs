@@ -457,11 +457,17 @@ test("learned duty is clamped to fallback_min_pct / fallback_max_pct", () => {
   assert.equal(learned(d)["0"][0], 90);
   let share = fallbackShare(d, 0);
   assert.ok(Math.abs(share - 0.6) <= 0.035, "max " + share);
-  d = normal({ ...ONE, fallback_min_pct: 25 }, { duty: 0 });
+  d = normal({ ...ONE, fallback_min_pct: 25 }, { duty: 3 });
   runHb(d, 13 * HOUR);
-  assert.equal(learned(d)["0"][0], 0);
+  assert.equal(learned(d)["0"][0], 3);
   share = fallbackShare(d, 0);
   assert.ok(Math.abs(share - 0.25) <= 0.035, "min " + share);
+});
+
+test("a learned mean near 0 gives fallback duty 0 (heating off)", () => {
+  const d = normal({ ...ONE, fallback_min_pct: 25 }, { duty: 0 });
+  runHb(d, 13 * HOUR);
+  assert.equal(fallbackShare(d, 0), 0);
 });
 
 test("learning survives a restart and goes on from the stored average", () => {

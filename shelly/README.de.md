@@ -75,7 +75,8 @@ durchgehen.
   30 min Normalbetrieb), eingerechnet in einen gleitenden Mittelwert über `learn_span_h`
   (72 h, etwa drei Tage: `avg += (Mittel - avg) / min(Stunden, 72)`). Nach `learn_min_h` (12)
   solchen Stunden läuft die Rückfallebene mit diesem Mittelwert, begrenzt auf
-  `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); ein Raum, der in den letzten Tagen 25 %
+  `fallback_min_pct` … `fallback_max_pct` (15 … 60 %); ein Mittel unter 2 % (Heizung aus)
+  ergibt Rückfall-Tastgrad 0; ein Raum, der in den letzten Tagen 25 %
   brauchte, bekommt etwa 25 % statt fester 35 %. Start- und Rückfallstunden werden nicht
   gelernt. Die Mittelwerte stehen nach jeder gelernten Stunde im KVS-Schlüssel
   `yaac_fbh_learn` (`{"<Switch-ID>": [Mittel %, Stunden]}`, ~24 kleine Flash-Schreibvorgänge
