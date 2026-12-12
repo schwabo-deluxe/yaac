@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-12
+
 ### Added
 - `BLINDS`: new setting `wind_hard_max` (group wind, km/h, default 0 = off, behaviour unchanged). A hard gust limit that always wins: above it the blind drives to the wind position even during a manual position (no on-delay, push with the wind text); after the gusts stayed below the limit - 10 for `t_wind_min` it returns to the manual position if that is still running. Also a unit hint: wind limits below 20 km/h look like m/s and are noted in the log, and the docs state that `t_wind_on_min` needs a gust that is a maximum over an interval.
 - Editor online: a cut DATA/TEXT live value (chip ending in "…") opens a viewer with the full value on click or tap; the force popup of a DATA/TEXT output has an expand button that opens the same viewer as a multi-line "edit and force" editor. DATA is pretty-printed (invalid JSON shows as raw text), TEXT wrapped; copy to clipboard, and a pause button freezes the live view for reading.
