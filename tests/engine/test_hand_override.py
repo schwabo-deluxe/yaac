@@ -255,10 +255,10 @@ def test_retain_across_restart() -> None:
 
 def test_state_without_pause_and_bad_state() -> None:
     r = rig()
-    assert r.rt.blocks["ho"].get_state() == {"paused": False}
+    assert r.rt.blocks["ho"].get_state() == {"paused": False, "last_out": 21.0}
     r.rt.blocks["ho"].set_state({"paused": True, "t_start": "x"})
     r.rt.blocks["ho"].set_state(None)
-    assert r.rt.blocks["ho"].get_state() == {"paused": False}
+    assert r.rt.blocks["ho"].get_state() == {"paused": False, "last_out": 21.0}
 
 
 def test_invalid_auto() -> None:
@@ -530,9 +530,26 @@ def test_hold_pending_off_is_old_behaviour() -> None:
     assert o(r) == 21.4
 
 
-def test_start_with_deviating_act_holds_act() -> None:
-    # fresh block (plan start): ACT differs from AUTO, so OUT = ACT, not overwritten with AUTO
+def test_start_without_retained_value_writes_auto() -> None:
+    # first ever start: ACT differs from AUTO, unknown whether hand change or old setpoint: AUTO
     r2 = rig(auto=21.4, act=24.0)
+    assert o(r2) == 21.4 and o(r2, "HAND") is False
+    r2.set(act=21.4)  # the device followed
+    r2.clock.advance(2000)
+    assert o(r2) == 21.4 and o(r2, "HAND") is False
+
+
+def started(last_out: float, **start: Any) -> Rig:
+    """A plan start after a run that last sent ``last_out``: the retained state is restored."""
+    r = rig(auto=last_out, act=last_out)
+    r2 = Rig(r.rt.plan, restore=r.rt.retained_states())
+    r2.set(**{"act": 21.0, "auto": 21.0, "en": True, "fr": False, "rst": False, **start})
+    return r2
+
+
+def test_start_with_retained_value_and_deviating_act_holds_act() -> None:
+    # the device left the retained OUT (21.0) while the plan was down: a hand change
+    r2 = started(21.0, auto=21.0, act=24.0)
     assert o(r2) == 24.0 and o(r2, "HAND") is False
     r2.clock.advance(899)
     assert o(r2) == 24.0 and o(r2, "HAND") is False
@@ -540,13 +557,77 @@ def test_start_with_deviating_act_holds_act() -> None:
     assert o(r2, "HAND") is True and o(r2) == 24.0
 
 
-def test_start_with_deviating_act_released_when_it_returns() -> None:
-    r2 = rig(auto=21.4, act=24.0)
+def test_start_with_retained_value_deviating_act_released_when_it_returns() -> None:
+    r2 = started(21.0, auto=21.4, act=24.0)
     r2.clock.advance(100)
-    r2.set(act=21.4)
+    r2.set(act=21.0)
     assert o(r2) == 21.4 and o(r2, "HAND") is False
+
+
+def test_start_with_changed_auto_and_unchanged_device_writes_auto() -> None:
+    # a new base setpoint saved while the device still shows the retained OUT
+    r2 = started(21.0, auto=22.0, act=21.0)
+    assert o(r2) == 22.0 and o(r2, "HAND") is False
+    r2.clock.advance(800)  # the device is slow (grace time): still no hand change
+    assert o(r2) == 22.0 and o(r2, "HAND") is False
+    r2.set(act=22.0)
+    r2.clock.advance(2000)
+    assert o(r2) == 22.0 and o(r2, "HAND") is False
 
 
 def test_start_with_unknown_act_follows_auto() -> None:
     r2 = rig(auto=21.4, act=None)
     assert o(r2) == 21.4 and o(r2, "HAND") is False
+
+
+def test_last_out_is_retained() -> None:
+    r = rig()
+    r.set(auto=22.0)
+    assert r.rt.blocks["ho"].get_state() == {"paused": False, "last_out": 22.0}
+
+
+def follow(r: Rig, auto: float) -> None:
+    """AUTO steps and the device follows after 5 s (the writer's echo)."""
+    r.set(auto=auto)
+    assert o(r) == auto  # OUT follows at once, no candidate
+    r.clock.advance(5)
+    r.set(act=auto)
+
+
+def test_auto_steps_pass_straight_through() -> None:
+    for a0, a1 in ((21.0, 21.5), (21.0, 20.0), (21.24, 21.31)):
+        r = rig(auto=a0, act=a0)
+        follow(r, a1)
+        r.clock.advance(5000)
+        assert o(r) == a1 and o(r, "HAND") is False, (a0, a1)
+
+
+def test_auto_step_device_never_follows_is_no_hand_change() -> None:
+    r = rig()
+    r.set(auto=22.0)
+    assert o(r) == 22.0
+    r.clock.advance(5000)  # ACT stays at 21.0 (grace, then a candidate holds the old value)
+    assert o(r, "HAND") is False or o(r) == 21.0
+
+
+def test_auto_step_with_rounding_behind_follows() -> None:
+    r = rig(auto=21.24, act=21.0)  # ROUND 0.5 behind: the device shows 21.0 / 21.5
+    r.set(auto=21.31)
+    r.clock.advance(5)
+    r.set(act=21.5)  # within tol of 21.31
+    r.clock.advance(5000)
+    assert o(r) == 21.31 and o(r, "HAND") is False
+
+
+def test_hand_change_during_an_auto_step_is_still_detected() -> None:
+    r = rig()
+    r.set(act=24.0)  # hand change and AUTO step at the same time
+    r.set(auto=22.0)
+    assert o(r) == 21.0  # held while pending
+    r.clock.advance(901)
+    assert o(r, "HAND") is True and o(r) == 24.0
+    r = rig()
+    follow(r, 22.0)
+    r.set(act=24.0)  # hand change after the step
+    r.clock.advance(901)
+    assert o(r, "HAND") is True and o(r) == 24.0

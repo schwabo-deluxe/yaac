@@ -23,6 +23,7 @@
 ### Fixed
 - `PID`: a gap in execution (e.g. PV invalid for hours) is no longer integrated with the old error. The I part and TRACK use at most 2 x `cycle_s` (60 s when `cycle_s` is 0) and D restarts from the current PV, so the output no longer jumps when a sensor comes back.
 - `SETPOINT_LEARN`: changing `at_min`, `at_step` or `at_max` moves the correction counters to the nearest point of the new grid (by their mean outdoor temperature) and re-derives the segment of an open question from its outdoor temperature, so corrections no longer count for a wrong temperature and a stale question cannot shift the whole curve.
+- `HAND_OVERRIDE`: a step of AUTO (schedule, `SETPOINT_LEARN` YES, `CENTRAL_HEAT`, a base setpoint saved in the plan) is no longer taken for a manual change. The deviation is now measured against the value the block last sent, not against AUTO, so OUT follows an AUTO step at once instead of holding the old value and showing a false HAND pause. The last OUT is retained: at a plan start a deviating ACT is held as a pending hand change, an unchanged ACT with a changed AUTO is written; without a retained value (first start) AUTO is written (this replaces the start behaviour of the previous fix).
 - `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
 
 ## [0.27.1] - 2026-12-11
