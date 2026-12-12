@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Plan warnings for wiring that trips over its own writes (`engine/plan_checks.py`, shown like the other plan warnings, each starts with the block id): the rounding/deadband behind `HAND_OVERRIDE` can move the value by `tol` or more (echo starts a manual pause); an offset block (`ADD`, `SUB`, `SEL`, `RAMP`, `ROOM_RAISE`, `LIMIT`) behind `HAND_OVERRIDE` without `FREEZE`; `HAND_OVERRIDE.ACT` reads another entity than the output behind `OUT` writes; `SETPOINT_LEARN.SP` is not the value at the input of the output block that writes its `ACT` entity; an `IN_*` block read only by jump marks (use an IN block on each sheet).
+
 ## [0.27.1] - 2026-12-11
 
 ### Fixed
