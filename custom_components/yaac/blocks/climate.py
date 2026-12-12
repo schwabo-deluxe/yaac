@@ -433,7 +433,10 @@ class SetpointLearn(Block):
                 old = self.curves.get(season)
                 if old:  # the learned curve moves to the new points
                     self._set_curve(season, [(x, _value(old, x)) for x in xs])
+            self._remap_counts(self.seen_grid)
             self.seen_grid = grid
+        elif self.pending:
+            self.pending_seg = self._seg(self.pending_at)
         for season in SEASONS:
             v = _num(self.p.get(f"ofs_{season}"))
             if v is not None and getattr(self, f"seen_{season}") != v:
@@ -447,6 +450,35 @@ class SetpointLearn(Block):
                         self._set_curve(season, parse_points(text))
                     except ValueError:
                         pass  # check_params reports it
+
+    def _remap_counts(self, old: list[float] | None) -> None:
+        """The grid changed: the counters move to the nearest point of the new grid.
+
+        Each counter goes by its mean AT (else by the temperature of its old point); counters
+        that fall together are summed, an unplaceable one is dropped. An open question gets its
+        segment from its pending AT.
+        """
+        if old is not None and old != self._grid():
+            xs_old = grid_points(*old)
+            moved: dict[str, dict[str, list[float]]] = {}
+            for season, segs in self.counts.items():
+                for seg, e in segs.items():
+                    if seg == "x":
+                        new = "x"
+                    elif e[2] > 0:
+                        new = self._seg(e[1] / e[2])
+                    else:
+                        try:
+                            new = self._seg(xs_old[int(seg)])
+                        except (ValueError, IndexError):
+                            continue
+                    t = moved.setdefault(season, {}).setdefault(new, [0.0, 0.0, 0])
+                    t[0] += e[0]
+                    t[1] = round(t[1] + e[1], 3)
+                    t[2] += e[2]
+            self.counts = moved
+        if self.pending:
+            self.pending_seg = self._seg(self.pending_at)
 
     @staticmethod
     def _day(ts: float) -> int:

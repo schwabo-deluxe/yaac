@@ -739,6 +739,40 @@ def test_grid_change_moves_the_curve() -> None:
     assert lr2.out("CURVE_HEAT") == "-10:0.25; 0:0.75; 10:1.25; 20:1.75"
 
 
+def test_grid_change_remaps_the_counters() -> None:
+    lr = L(at=-3.0)  # nearest point -5 (index 2)
+    at_days(lr, {0: -3.0, 1: -4.0})
+    assert lr.out("COUNT") == 2.0
+    lr.set(at=14.0)
+    assert lr.out("COUNT") == 0.0
+    lr.rt.set_params("sl", {"room": "Wohnzimmer", "at_min": -16.0, "at_max": 32.0, "at_step": 8.0})
+    lr.set(at=-2.5)  # new nearest point 0: the corrections moved with their AT
+    assert lr.out("COUNT") == 2.0
+    lr.set(at=14.0)
+    assert lr.out("COUNT") == 0.0
+    at_days(lr, {2: -2.0, 3: -3.0, 4: -4.0})  # the old and new corrections add up
+    assert lr.out("ASK_UP") is True
+    assert " 0 °C" in str(lr.out("QUESTION"))  # the question names the new point
+
+
+def test_grid_change_keeps_an_open_question_at_its_at() -> None:
+    lr = L(at=-3.0)
+    at_days(lr, dict.fromkeys(range(5), -3.0))
+    assert lr.out("ASK_UP") is True
+    old_seg = lr.state()["pending_seg"]
+    lr.rt.set_params("sl", {"room": "Wohnzimmer", "at_min": -16.0, "at_max": 32.0, "at_step": 4.0})
+    lr.set(at=0.0)
+    st = lr.state()
+    assert st["pending_at"] == -5.0 and st["pending_seg"] != old_seg
+    assert st["pending_seg"] == "3"  # points -16, -12, -8, -4: -5 is nearest to -4
+    assert lr.out("ASK_UP") is True
+    lr.answer("yes")
+    assert lr.out("COUNT") == 0.0
+    assert lr.state()["counts"].get("heat", {}) == {}
+    lr.set(at=-3.0)
+    assert lr.out("OFS") > 0
+
+
 def test_retain_keeps_curve_band_and_open_question() -> None:
     lr = L(at=-2.0)
     at_days(lr, dict.fromkeys(range(5), -2.0))

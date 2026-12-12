@@ -21,6 +21,8 @@
 - `LIGHT_CTRL` / `LAMP` fade direction: presence or a scene switched on (session start) always fades with `fade_up_s`, leaving / restore with `fade_down_s`, other changes by brightness direction with equal brightness counting as up (before, equal brightness took `fade_down_s`, so a colour-only change on motion ran 30 s instead of 5 s).
 
 ### Fixed
+- `PID`: a gap in execution (e.g. PV invalid for hours) is no longer integrated with the old error. The I part and TRACK use at most 2 x `cycle_s` (60 s when `cycle_s` is 0) and D restarts from the current PV, so the output no longer jumps when a sensor comes back.
+- `SETPOINT_LEARN`: changing `at_min`, `at_step` or `at_max` moves the correction counters to the nearest point of the new grid (by their mean outdoor temperature) and re-derives the segment of an open question from its outdoor temperature, so corrections no longer count for a wrong temperature and a stale question cannot shift the whole curve.
 - `HAND_OVERRIDE`: a plan start (save, HA restart) no longer overwrites a manual thermostat change that was not yet confirmed. If ACT deviates from AUTO on the first run, OUT holds ACT (pending detection) and becomes a normal hand pause after `t_stable_s`; without ACT the behaviour is unchanged.
 
 ## [0.27.1] - 2026-12-11

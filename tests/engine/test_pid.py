@@ -91,6 +91,25 @@ def test_pid_invalid_limits_and_idle_wakeups() -> None:
     assert rig.clock.pending == 1
 
 
+def test_pv_gap_is_not_integrated() -> None:
+    # snippet values: KP 30, TI 7200, error 0.5 K; PV invalid for 6 h
+    p = plan(
+        [("sp", "IN_REAL"), ("pv", "IN_REAL"), ("c", "PID", {"KP": 30, "TI": 7200, "cycle_s": 60})],
+        ["sp.OUT>c.SP", "pv.OUT>c.PV"],
+    )  # fmt: skip
+    rig = Rig(p)
+    rig.set(sp=21.0, pv=20.5)
+    rig.clock.advance(600)
+    before = float(rig.out("c") or 0)
+    rig.set(pv=None)
+    rig.clock.advance(6 * 3600)
+    rig.set(pv=20.5)
+    after = float(rig.out("c") or 0)
+    step = 30 * 0.5 * 120 / 7200  # at most 2 cycles of integration
+    assert after - before <= step + 1e-6
+    assert after > before - 1e-6
+
+
 # -- anti-windup: TRACK, I rate limit, dead band ------------------------------------------
 
 
