@@ -3,18 +3,18 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const x = globalThis, K = x.ShadowRoot && (x.ShadyCSS === void 0 || x.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, W = Symbol(), j = /* @__PURE__ */ new WeakMap();
+const x = globalThis, W = x.ShadowRoot && (x.ShadyCSS === void 0 || x.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), j = /* @__PURE__ */ new WeakMap();
 let ae = class {
-  constructor(e, n, t) {
-    if (this._$cssResult$ = !0, t !== W) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
+  constructor(e, n, i) {
+    if (this._$cssResult$ = !0, i !== K) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = e, this.t = n;
   }
   get styleSheet() {
     let e = this.o;
     const n = this.t;
-    if (K && e === void 0) {
-      const t = n !== void 0 && n.length === 1;
-      t && (e = j.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), t && j.set(n, e));
+    if (W && e === void 0) {
+      const i = n !== void 0 && n.length === 1;
+      i && (e = j.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), i && j.set(n, e));
     }
     return e;
   }
@@ -22,58 +22,58 @@ let ae = class {
     return this.cssText;
   }
 };
-const ue = (i) => new ae(typeof i == "string" ? i : i + "", void 0, W), Le = (i, ...e) => {
-  const n = i.length === 1 ? i[0] : e.reduce((t, s, a) => t + ((r) => {
+const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Ue = (t, ...e) => {
+  const n = t.length === 1 ? t[0] : e.reduce((i, s, a) => i + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + r + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
-  })(s) + i[a + 1], i[0]);
-  return new ae(n, i, W);
-}, ce = (i, e) => {
-  if (K) i.adoptedStyleSheets = e.map((n) => n instanceof CSSStyleSheet ? n : n.styleSheet);
+  })(s) + t[a + 1], t[0]);
+  return new ae(n, t, K);
+}, ce = (t, e) => {
+  if (W) t.adoptedStyleSheets = e.map((n) => n instanceof CSSStyleSheet ? n : n.styleSheet);
   else for (const n of e) {
-    const t = document.createElement("style"), s = x.litNonce;
-    s !== void 0 && t.setAttribute("nonce", s), t.textContent = n.cssText, i.appendChild(t);
+    const i = document.createElement("style"), s = x.litNonce;
+    s !== void 0 && i.setAttribute("nonce", s), i.textContent = n.cssText, t.appendChild(i);
   }
-}, G = K ? (i) => i : (i) => i instanceof CSSStyleSheet ? ((e) => {
+}, J = W ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
   let n = "";
-  for (const t of e.cssRules) n += t.cssText;
+  for (const i of e.cssRules) n += i.cssText;
   return ue(n);
-})(i) : i;
+})(t) : t;
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", F = b.reactiveElementPolyfillSupport, $ = (i, e) => i, R = { toAttribute(i, e) {
+const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, G = b.trustedTypes, ke = G ? G.emptyScript : "", M = b.reactiveElementPolyfillSupport, $ = (t, e) => t, H = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
-      i = i ? ke : null;
+      t = t ? ke : null;
       break;
     case Object:
     case Array:
-      i = i == null ? i : JSON.stringify(i);
+      t = t == null ? t : JSON.stringify(t);
   }
-  return i;
-}, fromAttribute(i, e) {
-  let n = i;
+  return t;
+}, fromAttribute(t, e) {
+  let n = t;
   switch (e) {
     case Boolean:
-      n = i !== null;
+      n = t !== null;
       break;
     case Number:
-      n = i === null ? null : Number(i);
+      n = t === null ? null : Number(t);
       break;
     case Object:
     case Array:
       try {
-        n = JSON.parse(i);
+        n = JSON.parse(t);
       } catch {
         n = null;
       }
   }
   return n;
-} }, V = (i, e) => !me(i, e), Y = { attribute: !0, type: String, converter: R, reflect: !1, useDefault: !1, hasChanged: V };
+} }, V = (t, e) => !me(t, e), Y = { attribute: !0, type: String, converter: H, reflect: !1, useDefault: !1, hasChanged: V };
 Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), b.litPropertyMetadata ?? (b.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
 let A = class extends HTMLElement {
   static addInitializer(e) {
@@ -84,19 +84,19 @@ let A = class extends HTMLElement {
   }
   static createProperty(e, n = Y) {
     if (n.state && (n.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(e) && ((n = Object.create(n)).wrapped = !0), this.elementProperties.set(e, n), !n.noAccessor) {
-      const t = Symbol(), s = this.getPropertyDescriptor(e, t, n);
+      const i = Symbol(), s = this.getPropertyDescriptor(e, i, n);
       s !== void 0 && pe(this.prototype, e, s);
     }
   }
-  static getPropertyDescriptor(e, n, t) {
+  static getPropertyDescriptor(e, n, i) {
     const { get: s, set: a } = ge(this.prototype, e) ?? { get() {
       return this[n];
     }, set(r) {
       this[n] = r;
     } };
     return { get: s, set(r) {
-      const h = s == null ? void 0 : s.call(this);
-      a == null || a.call(this, r), this.requestUpdate(e, h, t);
+      const d = s == null ? void 0 : s.call(this);
+      a == null || a.call(this, r), this.requestUpdate(e, d, i);
     }, configurable: !0, enumerable: !0 };
   }
   static getPropertyOptions(e) {
@@ -110,17 +110,17 @@ let A = class extends HTMLElement {
   static finalize() {
     if (this.hasOwnProperty($("finalized"))) return;
     if (this.finalized = !0, this._$Ei(), this.hasOwnProperty($("properties"))) {
-      const n = this.properties, t = [...fe(n), ...be(n)];
-      for (const s of t) this.createProperty(s, n[s]);
+      const n = this.properties, i = [...fe(n), ...be(n)];
+      for (const s of i) this.createProperty(s, n[s]);
     }
     const e = this[Symbol.metadata];
     if (e !== null) {
       const n = litPropertyMetadata.get(e);
-      if (n !== void 0) for (const [t, s] of n) this.elementProperties.set(t, s);
+      if (n !== void 0) for (const [i, s] of n) this.elementProperties.set(i, s);
     }
     this._$Eh = /* @__PURE__ */ new Map();
-    for (const [n, t] of this.elementProperties) {
-      const s = this._$Eu(n, t);
+    for (const [n, i] of this.elementProperties) {
+      const s = this._$Eu(n, i);
       s !== void 0 && this._$Eh.set(s, n);
     }
     this.elementStyles = this.finalizeStyles(this.styles);
@@ -128,14 +128,14 @@ let A = class extends HTMLElement {
   static finalizeStyles(e) {
     const n = [];
     if (Array.isArray(e)) {
-      const t = new Set(e.flat(1 / 0).reverse());
-      for (const s of t) n.unshift(G(s));
-    } else e !== void 0 && n.push(G(e));
+      const i = new Set(e.flat(1 / 0).reverse());
+      for (const s of i) n.unshift(J(s));
+    } else e !== void 0 && n.push(J(e));
     return n;
   }
   static _$Eu(e, n) {
-    const t = n.attribute;
-    return t === !1 ? void 0 : typeof t == "string" ? t : typeof e == "string" ? e.toLowerCase() : void 0;
+    const i = n.attribute;
+    return i === !1 ? void 0 : typeof i == "string" ? i : typeof e == "string" ? e.toLowerCase() : void 0;
   }
   constructor() {
     super(), this._$Ep = void 0, this.isUpdatePending = !1, this.hasUpdated = !1, this._$Em = null, this._$Ev();
@@ -154,7 +154,7 @@ let A = class extends HTMLElement {
   }
   _$E_() {
     const e = /* @__PURE__ */ new Map(), n = this.constructor.elementProperties;
-    for (const t of n.keys()) this.hasOwnProperty(t) && (e.set(t, this[t]), delete this[t]);
+    for (const i of n.keys()) this.hasOwnProperty(i) && (e.set(i, this[i]), delete this[i]);
     e.size > 0 && (this._$Ep = e);
   }
   createRenderRoot() {
@@ -164,8 +164,8 @@ let A = class extends HTMLElement {
   connectedCallback() {
     var e;
     this.renderRoot ?? (this.renderRoot = this.createRenderRoot()), this.enableUpdating(!0), (e = this._$EO) == null || e.forEach((n) => {
-      var t;
-      return (t = n.hostConnected) == null ? void 0 : t.call(n);
+      var i;
+      return (i = n.hostConnected) == null ? void 0 : i.call(n);
     });
   }
   enableUpdating(e) {
@@ -173,42 +173,42 @@ let A = class extends HTMLElement {
   disconnectedCallback() {
     var e;
     (e = this._$EO) == null || e.forEach((n) => {
-      var t;
-      return (t = n.hostDisconnected) == null ? void 0 : t.call(n);
+      var i;
+      return (i = n.hostDisconnected) == null ? void 0 : i.call(n);
     });
   }
-  attributeChangedCallback(e, n, t) {
-    this._$AK(e, t);
+  attributeChangedCallback(e, n, i) {
+    this._$AK(e, i);
   }
   _$ET(e, n) {
     var a;
-    const t = this.constructor.elementProperties.get(e), s = this.constructor._$Eu(e, t);
-    if (s !== void 0 && t.reflect === !0) {
-      const r = (((a = t.converter) == null ? void 0 : a.toAttribute) !== void 0 ? t.converter : R).toAttribute(n, t.type);
+    const i = this.constructor.elementProperties.get(e), s = this.constructor._$Eu(e, i);
+    if (s !== void 0 && i.reflect === !0) {
+      const r = (((a = i.converter) == null ? void 0 : a.toAttribute) !== void 0 ? i.converter : H).toAttribute(n, i.type);
       this._$Em = e, r == null ? this.removeAttribute(s) : this.setAttribute(s, r), this._$Em = null;
     }
   }
   _$AK(e, n) {
     var a, r;
-    const t = this.constructor, s = t._$Eh.get(e);
+    const i = this.constructor, s = i._$Eh.get(e);
     if (s !== void 0 && this._$Em !== s) {
-      const h = t.getPropertyOptions(s), o = typeof h.converter == "function" ? { fromAttribute: h.converter } : ((a = h.converter) == null ? void 0 : a.fromAttribute) !== void 0 ? h.converter : R;
+      const d = i.getPropertyOptions(s), l = typeof d.converter == "function" ? { fromAttribute: d.converter } : ((a = d.converter) == null ? void 0 : a.fromAttribute) !== void 0 ? d.converter : H;
       this._$Em = s;
-      const l = o.fromAttribute(n, h.type);
-      this[s] = l ?? ((r = this._$Ej) == null ? void 0 : r.get(s)) ?? l, this._$Em = null;
+      const h = l.fromAttribute(n, d.type);
+      this[s] = h ?? ((r = this._$Ej) == null ? void 0 : r.get(s)) ?? h, this._$Em = null;
     }
   }
-  requestUpdate(e, n, t, s = !1, a) {
+  requestUpdate(e, n, i, s = !1, a) {
     var r;
     if (e !== void 0) {
-      const h = this.constructor;
-      if (s === !1 && (a = this[e]), t ?? (t = h.getPropertyOptions(e)), !((t.hasChanged ?? V)(a, n) || t.useDefault && t.reflect && a === ((r = this._$Ej) == null ? void 0 : r.get(e)) && !this.hasAttribute(h._$Eu(e, t)))) return;
-      this.C(e, n, t);
+      const d = this.constructor;
+      if (s === !1 && (a = this[e]), i ?? (i = d.getPropertyOptions(e)), !((i.hasChanged ?? V)(a, n) || i.useDefault && i.reflect && a === ((r = this._$Ej) == null ? void 0 : r.get(e)) && !this.hasAttribute(d._$Eu(e, i)))) return;
+      this.C(e, n, i);
     }
     this.isUpdatePending === !1 && (this._$ES = this._$EP());
   }
-  C(e, n, { useDefault: t, reflect: s, wrapped: a }, r) {
-    t && !(this._$Ej ?? (this._$Ej = /* @__PURE__ */ new Map())).has(e) && (this._$Ej.set(e, r ?? n ?? this[e]), a !== !0 || r !== void 0) || (this._$AL.has(e) || (this.hasUpdated || t || (n = void 0), this._$AL.set(e, n)), s === !0 && this._$Em !== e && (this._$Eq ?? (this._$Eq = /* @__PURE__ */ new Set())).add(e));
+  C(e, n, { useDefault: i, reflect: s, wrapped: a }, r) {
+    i && !(this._$Ej ?? (this._$Ej = /* @__PURE__ */ new Map())).has(e) && (this._$Ej.set(e, r ?? n ?? this[e]), a !== !0 || r !== void 0) || (this._$AL.has(e) || (this.hasUpdated || i || (n = void 0), this._$AL.set(e, n)), s === !0 && this._$Em !== e && (this._$Eq ?? (this._$Eq = /* @__PURE__ */ new Set())).add(e));
   }
   async _$EP() {
     this.isUpdatePending = !0;
@@ -224,7 +224,7 @@ let A = class extends HTMLElement {
     return this.performUpdate();
   }
   performUpdate() {
-    var t;
+    var i;
     if (!this.isUpdatePending) return;
     if (!this.hasUpdated) {
       if (this.renderRoot ?? (this.renderRoot = this.createRenderRoot()), this._$Ep) {
@@ -233,14 +233,14 @@ let A = class extends HTMLElement {
       }
       const s = this.constructor.elementProperties;
       if (s.size > 0) for (const [a, r] of s) {
-        const { wrapped: h } = r, o = this[a];
-        h !== !0 || this._$AL.has(a) || o === void 0 || this.C(a, void 0, r, o);
+        const { wrapped: d } = r, l = this[a];
+        d !== !0 || this._$AL.has(a) || l === void 0 || this.C(a, void 0, r, l);
       }
     }
     let e = !1;
     const n = this._$AL;
     try {
-      e = this.shouldUpdate(n), e ? (this.willUpdate(n), (t = this._$EO) == null || t.forEach((s) => {
+      e = this.shouldUpdate(n), e ? (this.willUpdate(n), (i = this._$EO) == null || i.forEach((s) => {
         var a;
         return (a = s.hostUpdate) == null ? void 0 : a.call(s);
       }), this.update(n)) : this._$EM();
@@ -253,9 +253,9 @@ let A = class extends HTMLElement {
   }
   _$AE(e) {
     var n;
-    (n = this._$EO) == null || n.forEach((t) => {
+    (n = this._$EO) == null || n.forEach((i) => {
       var s;
-      return (s = t.hostUpdated) == null ? void 0 : s.call(t);
+      return (s = i.hostUpdated) == null ? void 0 : s.call(i);
     }), this.hasUpdated || (this.hasUpdated = !0, this.firstUpdated(e)), this.updated(e);
   }
   _$EM() {
@@ -278,74 +278,74 @@ let A = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProperties")] = /* @__PURE__ */ new Map(), A[$("finalized")] = /* @__PURE__ */ new Map(), F == null || F({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
+A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProperties")] = /* @__PURE__ */ new Map(), A[$("finalized")] = /* @__PURE__ */ new Map(), M == null || M({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _ = globalThis, q = (i) => i, L = _.trustedTypes, Q = L ? L.createPolicy("lit-html", { createHTML: (i) => i }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, D = () => y.createComment(""), N = (i) => i === null || typeof i != "object" && typeof i != "function", I = Array.isArray, Se = (i) => I(i) || typeof (i == null ? void 0 : i[Symbol.iterator]) == "function", O = `[ 	
-\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${O}(?:([^\\s"'>=/]+)(${O}*=${O}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (i) => (e, ...n) => ({ _$litType$: i, strings: e, values: n }), Fe = he(1), Oe = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
-function de(i, e) {
-  if (!I(i) || !i.hasOwnProperty("raw")) throw Error("invalid template strings array");
-  return Q !== void 0 ? Q.createHTML(e) : e;
+const _ = globalThis, Q = (t) => t, U = _.trustedTypes, q = U ? U.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, S = document, T = () => S.createComment(""), D = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, ye = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", F = `[ 	
+\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${F}(?:([^\\s"'>=/]+)(${F}*=${F}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Me = he(1), Fe = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = S.createTreeWalker(S, 129);
+function de(t, e) {
+  if (!I(t) || !t.hasOwnProperty("raw")) throw Error("invalid template strings array");
+  return q !== void 0 ? q.createHTML(e) : e;
 }
-const ye = (i, e) => {
-  const n = i.length - 1, t = [];
+const Se = (t, e) => {
+  const n = t.length - 1, i = [];
   let s, a = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", r = P;
-  for (let h = 0; h < n; h++) {
-    const o = i[h];
-    let l, c, u = -1, p = 0;
-    for (; p < o.length && (r.lastIndex = p, c = r.exec(o), c !== null); ) p = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, l = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
-    const g = r === k && i[h + 1].startsWith("/>") ? " " : "";
-    a += r === P ? o + ve : u >= 0 ? (t.push(l), o.slice(0, u) + re + o.slice(u) + f + g) : o + f + (u === -2 ? h : g);
+  for (let d = 0; d < n; d++) {
+    const l = t[d];
+    let h, c, u = -1, p = 0;
+    for (; p < l.length && (r.lastIndex = p, c = r.exec(l), c !== null); ) p = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
+    const g = r === k && t[d + 1].startsWith("/>") ? " " : "";
+    a += r === P ? l + ve : u >= 0 ? (i.push(h), l.slice(0, u) + re + l.slice(u) + f + g) : l + f + (u === -2 ? d : g);
   }
-  return [de(i, a + (i[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), t];
+  return [de(t, a + (t[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
-class T {
-  constructor({ strings: e, _$litType$: n }, t) {
+class N {
+  constructor({ strings: e, _$litType$: n }, i) {
     let s;
     this.parts = [];
     let a = 0, r = 0;
-    const h = e.length - 1, o = this.parts, [l, c] = ye(e, n);
-    if (this.el = T.createElement(l, t), v.currentNode = this.el.content, n === 2 || n === 3) {
+    const d = e.length - 1, l = this.parts, [h, c] = Se(e, n);
+    if (this.el = N.createElement(h, i), v.currentNode = this.el.content, n === 2 || n === 3) {
       const u = this.el.content.firstChild;
       u.replaceWith(...u.childNodes);
     }
-    for (; (s = v.nextNode()) !== null && o.length < h; ) {
+    for (; (s = v.nextNode()) !== null && l.length < d; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
           const p = c[r++], g = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(p);
-          o.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : M }), s.removeAttribute(u);
-        } else u.startsWith(f) && (o.push({ type: 6, index: a }), s.removeAttribute(u));
+          l.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : O }), s.removeAttribute(u);
+        } else u.startsWith(f) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
           const u = s.textContent.split(f), p = u.length - 1;
           if (p > 0) {
-            s.textContent = L ? L.emptyScript : "";
-            for (let g = 0; g < p; g++) s.append(u[g], D()), v.nextNode(), o.push({ type: 2, index: ++a });
-            s.append(u[p], D());
+            s.textContent = U ? U.emptyScript : "";
+            for (let g = 0; g < p; g++) s.append(u[g], T()), v.nextNode(), l.push({ type: 2, index: ++a });
+            s.append(u[p], T());
           }
         }
-      } else if (s.nodeType === 8) if (s.data === oe) o.push({ type: 2, index: a });
+      } else if (s.nodeType === 8) if (s.data === oe) l.push({ type: 2, index: a });
       else {
         let u = -1;
-        for (; (u = s.data.indexOf(f, u + 1)) !== -1; ) o.push({ type: 7, index: a }), u += f.length - 1;
+        for (; (u = s.data.indexOf(f, u + 1)) !== -1; ) l.push({ type: 7, index: a }), u += f.length - 1;
       }
       a++;
     }
   }
   static createElement(e, n) {
-    const t = y.createElement("template");
-    return t.innerHTML = e, t;
+    const i = S.createElement("template");
+    return i.innerHTML = e, i;
   }
 }
-function E(i, e, n = i, t) {
-  var r, h;
+function E(t, e, n = t, i) {
+  var r, d;
   if (e === z) return e;
-  let s = t !== void 0 ? (r = n._$Co) == null ? void 0 : r[t] : n._$Cl;
-  const a = N(e) ? void 0 : e._$litDirective$;
-  return (s == null ? void 0 : s.constructor) !== a && ((h = s == null ? void 0 : s._$AO) == null || h.call(s, !1), a === void 0 ? s = void 0 : (s = new a(i), s._$AT(i, n, t)), t !== void 0 ? (n._$Co ?? (n._$Co = []))[t] = s : n._$Cl = s), s !== void 0 && (e = E(i, s._$AS(i, e.values), s, t)), e;
+  let s = i !== void 0 ? (r = n._$Co) == null ? void 0 : r[i] : n._$Cl;
+  const a = D(e) ? void 0 : e._$litDirective$;
+  return (s == null ? void 0 : s.constructor) !== a && ((d = s == null ? void 0 : s._$AO) == null || d.call(s, !1), a === void 0 ? s = void 0 : (s = new a(t), s._$AT(t, n, i)), i !== void 0 ? (n._$Co ?? (n._$Co = []))[i] = s : n._$Cl = s), s !== void 0 && (e = E(t, s._$AS(t, e.values), s, i)), e;
 }
 class Ae {
   constructor(e, n) {
@@ -358,21 +358,21 @@ class Ae {
     return this._$AM._$AU;
   }
   u(e) {
-    const { el: { content: n }, parts: t } = this._$AD, s = ((e == null ? void 0 : e.creationScope) ?? y).importNode(n, !0);
+    const { el: { content: n }, parts: i } = this._$AD, s = ((e == null ? void 0 : e.creationScope) ?? S).importNode(n, !0);
     v.currentNode = s;
-    let a = v.nextNode(), r = 0, h = 0, o = t[0];
-    for (; o !== void 0; ) {
-      if (r === o.index) {
-        let l;
-        o.type === 2 ? l = new B(a, a.nextSibling, this, e) : o.type === 1 ? l = new o.ctor(a, o.name, o.strings, this, e) : o.type === 6 && (l = new Pe(a, this, e)), this._$AV.push(l), o = t[++h];
+    let a = v.nextNode(), r = 0, d = 0, l = i[0];
+    for (; l !== void 0; ) {
+      if (r === l.index) {
+        let h;
+        l.type === 2 ? h = new B(a, a.nextSibling, this, e) : l.type === 1 ? h = new l.ctor(a, l.name, l.strings, this, e) : l.type === 6 && (h = new Pe(a, this, e)), this._$AV.push(h), l = i[++d];
       }
-      r !== (o == null ? void 0 : o.index) && (a = v.nextNode(), r++);
+      r !== (l == null ? void 0 : l.index) && (a = v.nextNode(), r++);
     }
-    return v.currentNode = y, s;
+    return v.currentNode = S, s;
   }
   p(e) {
     let n = 0;
-    for (const t of this._$AV) t !== void 0 && (t.strings !== void 0 ? (t._$AI(e, t, n), n += t.strings.length - 2) : t._$AI(e[n])), n++;
+    for (const i of this._$AV) i !== void 0 && (i.strings !== void 0 ? (i._$AI(e, i, n), n += i.strings.length - 2) : i._$AI(e[n])), n++;
   }
 }
 class B {
@@ -380,8 +380,8 @@ class B {
     var e;
     return ((e = this._$AM) == null ? void 0 : e._$AU) ?? this._$Cv;
   }
-  constructor(e, n, t, s) {
-    this.type = 2, this._$AH = m, this._$AN = void 0, this._$AA = e, this._$AB = n, this._$AM = t, this.options = s, this._$Cv = (s == null ? void 0 : s.isConnected) ?? !0;
+  constructor(e, n, i, s) {
+    this.type = 2, this._$AH = m, this._$AN = void 0, this._$AA = e, this._$AB = n, this._$AM = i, this.options = s, this._$Cv = (s == null ? void 0 : s.isConnected) ?? !0;
   }
   get parentNode() {
     let e = this._$AA.parentNode;
@@ -395,7 +395,7 @@ class B {
     return this._$AB;
   }
   _$AI(e, n = this) {
-    e = E(this, e, n), N(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Se(e) ? this.k(e) : this._(e);
+    e = E(this, e, n), D(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : ye(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -404,33 +404,33 @@ class B {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== m && N(this._$AH) ? this._$AA.nextSibling.data = e : this.T(y.createTextNode(e)), this._$AH = e;
+    this._$AH !== m && D(this._$AH) ? this._$AA.nextSibling.data = e : this.T(S.createTextNode(e)), this._$AH = e;
   }
   $(e) {
     var a;
-    const { values: n, _$litType$: t } = e, s = typeof t == "number" ? this._$AC(e) : (t.el === void 0 && (t.el = T.createElement(de(t.h, t.h[0]), this.options)), t);
+    const { values: n, _$litType$: i } = e, s = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = N.createElement(de(i.h, i.h[0]), this.options)), i);
     if (((a = this._$AH) == null ? void 0 : a._$AD) === s) this._$AH.p(n);
     else {
-      const r = new Ae(s, this), h = r.u(this.options);
-      r.p(n), this.T(h), this._$AH = r;
+      const r = new Ae(s, this), d = r.u(this.options);
+      r.p(n), this.T(d), this._$AH = r;
     }
   }
   _$AC(e) {
     let n = ie.get(e.strings);
-    return n === void 0 && ie.set(e.strings, n = new T(e)), n;
+    return n === void 0 && ie.set(e.strings, n = new N(e)), n;
   }
   k(e) {
     I(this._$AH) || (this._$AH = [], this._$AR());
     const n = this._$AH;
-    let t, s = 0;
-    for (const a of e) s === n.length ? n.push(t = new B(this.O(D()), this.O(D()), this, this.options)) : t = n[s], t._$AI(a), s++;
-    s < n.length && (this._$AR(t && t._$AB.nextSibling, s), n.length = s);
+    let i, s = 0;
+    for (const a of e) s === n.length ? n.push(i = new B(this.O(T()), this.O(T()), this, this.options)) : i = n[s], i._$AI(a), s++;
+    s < n.length && (this._$AR(i && i._$AB.nextSibling, s), n.length = s);
   }
   _$AR(e = this._$AA.nextSibling, n) {
-    var t;
-    for ((t = this._$AP) == null ? void 0 : t.call(this, !1, !0, n); e !== this._$AB; ) {
-      const s = q(e).nextSibling;
-      q(e).remove(), e = s;
+    var i;
+    for ((i = this._$AP) == null ? void 0 : i.call(this, !1, !0, n); e !== this._$AB; ) {
+      const s = Q(e).nextSibling;
+      Q(e).remove(), e = s;
     }
   }
   setConnected(e) {
@@ -438,24 +438,24 @@ class B {
     this._$AM === void 0 && (this._$Cv = e, (n = this._$AP) == null || n.call(this, e));
   }
 }
-class M {
+class O {
   get tagName() {
     return this.element.tagName;
   }
   get _$AU() {
     return this._$AM._$AU;
   }
-  constructor(e, n, t, s, a) {
-    this.type = 1, this._$AH = m, this._$AN = void 0, this.element = e, this.name = n, this._$AM = s, this.options = a, t.length > 2 || t[0] !== "" || t[1] !== "" ? (this._$AH = Array(t.length - 1).fill(new String()), this.strings = t) : this._$AH = m;
+  constructor(e, n, i, s, a) {
+    this.type = 1, this._$AH = m, this._$AN = void 0, this.element = e, this.name = n, this._$AM = s, this.options = a, i.length > 2 || i[0] !== "" || i[1] !== "" ? (this._$AH = Array(i.length - 1).fill(new String()), this.strings = i) : this._$AH = m;
   }
-  _$AI(e, n = this, t, s) {
+  _$AI(e, n = this, i, s) {
     const a = this.strings;
     let r = !1;
-    if (a === void 0) e = E(this, e, n, 0), r = !N(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
+    if (a === void 0) e = E(this, e, n, 0), r = !D(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
     else {
-      const h = e;
-      let o, l;
-      for (e = a[0], o = 0; o < a.length - 1; o++) l = E(this, h[t + o], n, o), l === z && (l = this._$AH[o]), r || (r = !N(l) || l !== this._$AH[o]), l === m ? e = m : e !== m && (e += (l ?? "") + a[o + 1]), this._$AH[o] = l;
+      const d = e;
+      let l, h;
+      for (e = a[0], l = 0; l < a.length - 1; l++) h = E(this, d[i + l], n, l), h === z && (h = this._$AH[l]), r || (r = !D(h) || h !== this._$AH[l]), h === m ? e = m : e !== m && (e += (h ?? "") + a[l + 1]), this._$AH[l] = h;
     }
     r && !s && this.j(e);
   }
@@ -463,7 +463,7 @@ class M {
     e === m ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class ze extends M {
+class ze extends O {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -471,7 +471,7 @@ class ze extends M {
     this.element[this.name] = e === m ? void 0 : e;
   }
 }
-class Ee extends M {
+class Ee extends O {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -479,14 +479,14 @@ class Ee extends M {
     this.element.toggleAttribute(this.name, !!e && e !== m);
   }
 }
-class Be extends M {
-  constructor(e, n, t, s, a) {
-    super(e, n, t, s, a), this.type = 5;
+class Be extends O {
+  constructor(e, n, i, s, a) {
+    super(e, n, i, s, a), this.type = 5;
   }
   _$AI(e, n = this) {
     if ((e = E(this, e, n, 0) ?? m) === z) return;
-    const t = this._$AH, s = e === m && t !== m || e.capture !== t.capture || e.once !== t.once || e.passive !== t.passive, a = e !== m && (t === m || s);
-    s && this.element.removeEventListener(this.name, this, t), a && this.element.addEventListener(this.name, this, e), this._$AH = e;
+    const i = this._$AH, s = e === m && i !== m || e.capture !== i.capture || e.once !== i.once || e.passive !== i.passive, a = e !== m && (i === m || s);
+    s && this.element.removeEventListener(this.name, this, i), a && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
   handleEvent(e) {
     var n;
@@ -494,8 +494,8 @@ class Be extends M {
   }
 }
 class Pe {
-  constructor(e, n, t) {
-    this.element = e, this.type = 6, this._$AN = void 0, this._$AM = n, this.options = t;
+  constructor(e, n, i) {
+    this.element = e, this.type = 6, this._$AN = void 0, this._$AM = n, this.options = i;
   }
   get _$AU() {
     return this._$AM._$AU;
@@ -504,24 +504,24 @@ class Pe {
     E(this, e);
   }
 }
-const Ue = { I: B }, U = _.litHtmlPolyfillSupport;
-U == null || U(T, B), (_.litHtmlVersions ?? (_.litHtmlVersions = [])).push("3.3.3");
-const $e = (i, e, n) => {
-  const t = (n == null ? void 0 : n.renderBefore) ?? e;
-  let s = t._$litPart$;
+const Le = { I: B }, L = _.litHtmlPolyfillSupport;
+L == null || L(N, B), (_.litHtmlVersions ?? (_.litHtmlVersions = [])).push("3.3.3");
+const $e = (t, e, n) => {
+  const i = (n == null ? void 0 : n.renderBefore) ?? e;
+  let s = i._$litPart$;
   if (s === void 0) {
     const a = (n == null ? void 0 : n.renderBefore) ?? null;
-    t._$litPart$ = s = new B(e.insertBefore(D(), a), a, void 0, n ?? {});
+    i._$litPart$ = s = new B(e.insertBefore(T(), a), a, void 0, n ?? {});
   }
-  return s._$AI(i), s;
+  return s._$AI(t), s;
 };
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const S = globalThis;
-class H extends A {
+const y = globalThis;
+class R extends A {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -547,54 +547,54 @@ class H extends A {
   }
 }
 var se;
-H._$litElement$ = !0, H.finalized = !0, (se = S.litElementHydrateSupport) == null || se.call(S, { LitElement: H });
-const Z = S.litElementPolyfillSupport;
-Z == null || Z({ LitElement: H });
-(S.litElementVersions ?? (S.litElementVersions = [])).push("4.2.2");
+R._$litElement$ = !0, R.finalized = !0, (se = y.litElementHydrateSupport) == null || se.call(y, { LitElement: R });
+const Z = y.litElementPolyfillSupport;
+Z == null || Z({ LitElement: R });
+(y.litElementVersions ?? (y.litElementVersions = [])).push("4.2.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _e = { attribute: !0, type: String, converter: R, reflect: !1, hasChanged: V }, De = (i = _e, e, n) => {
-  const { kind: t, metadata: s } = n;
+const _e = { attribute: !0, type: String, converter: H, reflect: !1, hasChanged: V }, Te = (t = _e, e, n) => {
+  const { kind: i, metadata: s } = n;
   let a = globalThis.litPropertyMetadata.get(s);
-  if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), t === "setter" && ((i = Object.create(i)).wrapped = !0), a.set(n.name, i), t === "accessor") {
+  if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), i === "setter" && ((t = Object.create(t)).wrapped = !0), a.set(n.name, t), i === "accessor") {
     const { name: r } = n;
-    return { set(h) {
-      const o = e.get.call(this);
-      e.set.call(this, h), this.requestUpdate(r, o, i, !0, h);
-    }, init(h) {
-      return h !== void 0 && this.C(r, void 0, i, h), h;
+    return { set(d) {
+      const l = e.get.call(this);
+      e.set.call(this, d), this.requestUpdate(r, l, t, !0, d);
+    }, init(d) {
+      return d !== void 0 && this.C(r, void 0, t, d), d;
     } };
   }
-  if (t === "setter") {
+  if (i === "setter") {
     const { name: r } = n;
-    return function(h) {
-      const o = this[r];
-      e.call(this, h), this.requestUpdate(r, o, i, !0, h);
+    return function(d) {
+      const l = this[r];
+      e.call(this, d), this.requestUpdate(r, l, t, !0, d);
     };
   }
-  throw Error("Unsupported decorator location: " + t);
+  throw Error("Unsupported decorator location: " + i);
 };
-function Ne(i) {
-  return (e, n) => typeof n == "object" ? De(i, e, n) : ((t, s, a) => {
+function De(t) {
+  return (e, n) => typeof n == "object" ? Te(t, e, n) : ((i, s, a) => {
     const r = s.hasOwnProperty(a);
-    return s.constructor.createProperty(a, t), r ? Object.getOwnPropertyDescriptor(s, a) : void 0;
-  })(i, e, n);
+    return s.constructor.createProperty(a, i), r ? Object.getOwnPropertyDescriptor(s, a) : void 0;
+  })(t, e, n);
 }
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-function Ze(i) {
-  return Ne({ ...i, state: !0, attribute: !1 });
+function Ze(t) {
+  return De({ ...t, state: !0, attribute: !1 });
 }
-function Ke(i, e, n = customElements) {
-  return n.get(i) ? !1 : (n.define(i, e), !0);
+function We(t, e, n = customElements) {
+  return n.get(t) ? !1 : (n.define(t, e), !0);
 }
-const Te = {
+const Ne = {
   "Compute load, last minute": "Rechenlast, letzte Minute",
   "This plan": "Dieser Plan",
   "Not running": "Läuft nicht",
@@ -1226,6 +1226,32 @@ const Te = {
   "Choose a date and time": "Datum und Uhrzeit wählen",
   "The start must be in the past": "Der Start muss in der Vergangenheit liegen",
   "The start can be at most 31 days back": "Der Start darf höchstens 31 Tage zurückliegen",
+  "{id}: no entity": "{id}: keine Entität",
+  "{id}: no action": "{id}: keine Aktion",
+  "{id}: action without entity blocked (dev mode)": "{id}: Aktion ohne Entität gesperrt (Entwicklungsmodus)",
+  "{id}: action of another domain blocked (dev mode)": "{id}: Aktion einer anderen Domäne gesperrt (Entwicklungsmodus)",
+  "{id}: blocked (dev mode: no network, MQTT only to yaac_test/ topics)": "{id}: gesperrt (Entwicklungsmodus: kein Netzwerk, MQTT nur zu yaac_test/-Topics)",
+  "{id}: blocked (dev mode: pollers only GET)": "{id}: gesperrt (Entwicklungsmodus: Abfragen nur per GET)",
+  "{id}: {entity} blocked (dev mode: only *.yaac_test_*)": "{id}: {entity} gesperrt (Entwicklungsmodus: nur *.yaac_test_*)",
+  "{id}: {entity} is input and output (loop via HA)": "{id}: {entity} ist Ein- und Ausgang (Schleife über HA)",
+  "{id}: {entity} is a switch without fallback and on_stop: it keeps its state when the plan stops or its source fails": "{id}: {entity} ist ein Schalter ohne fallback und on_stop: er behält seinen Zustand, wenn der Plan stoppt oder seine Quelle ausfällt",
+  "{id}: {entity} is also written by {others}": "{id}: {entity} wird auch von {others} geschrieben",
+  "{id}: no REF_OUT named {name}": "{id}: kein REF_OUT namens {name}",
+  "{id}: REF_OUT {name} is in plan {plan}, which is not running": "{id}: REF_OUT {name} liegt in Plan {plan}, der nicht läuft",
+  "{id}: nobody receives message channel {name} (no running plan has a message channel input with that name): the messages are lost": "{id}: niemand empfängt den Nachrichtenkanal {name} (kein laufender Plan hat einen Kanaleingang mit diesem Namen): die Nachrichten gehen verloren",
+  "{id}: manual value on": "{id}: Handwert aktiv",
+  "ends after {h} h": "endet nach {h} h",
+  "never ends (hand_max_h 0)": "endet nie (hand_max_h 0)",
+  "{dst}: wire from {src} crosses sheets ({a} -> {b}) and is not drawn; use a jump mark pair (JUMP_OUT / JUMP_IN)": "{dst}: Verbindung von {src} quert Blätter ({a} -> {b}) und wird nicht gezeichnet; nimm ein Sprungmarken-Paar (JUMP_OUT / JUMP_IN)",
+  "{id}: the rounding or deadband behind OUT can move the value by up to {worst}, which is not below tol {tol}: the echo can start a manual pause by itself. Raise tol above it or use a finer step": "{id}: die Rundung oder Totzone hinter OUT kann den Wert um bis zu {worst} verschieben, das ist nicht kleiner als tol {tol}: das Echo kann von selbst eine Handpause starten. tol darüber setzen oder feinere Schritte nehmen",
+  "{id}: {type} {bid} changes the value behind OUT and FREEZE is not wired: the change can look like a manual one": "{id}: {type} {bid} ändert den Wert hinter OUT und FREEZE ist nicht verdrahtet: die Änderung kann wie eine Handänderung aussehen",
+  "{id}: ACT reads {act} but the output behind OUT writes {written}: the manual change is compared with another value": "{id}: ACT liest {act}, aber der Ausgang hinter OUT schreibt {written}: die Handänderung wird mit einem anderen Wert verglichen",
+  "{id}: SP should be the value at the input of {out} (the value written to {act}), not another source: own writes would count as manual changes": "{id}: SP sollte der Wert am Eingang von {out} sein (der Wert, der nach {act} geschrieben wird), keine andere Quelle: eigene Schreibvorgänge würden als Handänderung zählen",
+  "{id}: only jump marks read this input: use an IN block with the same entity on each sheet instead of relaying it": "{id}: nur Sprungmarken lesen diesen Eingang: statt ihn weiterzureichen auf jedem Blatt einen IN-Baustein mit derselben Entität nehmen",
+  "{n} warnings": "{n} Warnungen",
+  "1 warning": "1 Warnung",
+  "Plan warnings: click to show the block": "Planwarnungen: anklicken, um den Baustein zu zeigen",
+  "Warnings of this plan": "Warnungen dieses Plans",
   "the simulation has ended": "die Simulation ist beendet",
   "at most {n} simulations at a time": "höchstens {n} Simulationen gleichzeitig",
   "unknown simulation session": "unbekannte Simulationssitzung",
@@ -1727,177 +1753,228 @@ const Te = {
   Minutes: "Minuten"
 };
 let w = "en";
-function We(i) {
-  const e = i != null && i.toLowerCase().startsWith("de") ? "de" : "en", n = e !== w;
+function Ke(t) {
+  const e = t != null && t.toLowerCase().startsWith("de") ? "de" : "en", n = e !== w;
   return w = e, n;
 }
 function Ve() {
   return w;
 }
-function d(i, e) {
-  const n = w === "de" ? Te[i] ?? i : i;
-  return e ? n.replace(/\{(\w+)\}/g, (t, s) => s in e ? String(e[s]) : t) : n;
+function o(t, e) {
+  const n = w === "de" ? Ne[t] ?? t : t;
+  return e ? n.replace(/\{(\w+)\}/g, (i, s) => s in e ? String(e[s]) : i) : n;
 }
 function Ie() {
   return w === "de" ? "de-DE" : "en-US";
 }
-function Ce(i) {
+function Ce(t) {
   const e = {};
-  for (const n of Object.values(i.i18n ?? {}))
-    for (const [t, s] of Object.entries(n.params ?? {})) {
-      const a = i.blocks.find((r) => r.id === t);
+  for (const n of Object.values(t.i18n ?? {}))
+    for (const [i, s] of Object.entries(n.params ?? {})) {
+      const a = t.blocks.find((r) => r.id === i);
       if (a)
-        for (const r of Object.keys(s)) (e[t] ?? (e[t] = {}))[r] = a.params[r];
+        for (const r of Object.keys(s)) (e[i] ?? (e[i] = {}))[r] = a.params[r];
     }
   return e;
 }
-function je(i, e = w) {
-  return i.map((n) => {
+function je(t, e = w) {
+  return t.map((n) => {
     if (!n.i18n) return n;
-    const t = n.i18n.en ?? {
+    const i = n.i18n.en ?? {
       name: n.name,
       desc: n.desc,
-      comments: Object.fromEntries(n.blocks.filter((l) => l.comment).map((l) => [l.id, l.comment])),
+      comments: Object.fromEntries(n.blocks.filter((h) => h.comment).map((h) => [h.id, h.comment])),
       expose: Object.fromEntries(
-        n.blocks.filter((l) => l.expose && Object.keys(l.expose).length).map((l) => [l.id, Object.values(l.expose)[0].name ?? ""])
+        n.blocks.filter((h) => h.expose && Object.keys(h.expose).length).map((h) => [h.id, Object.values(h.expose)[0].name ?? ""])
       ),
       params: Ce(n)
-    }, s = e === "en" ? void 0 : n.i18n[e], a = { ...t.comments, ...(s == null ? void 0 : s.comments) ?? {} }, r = { ...t.expose, ...(s == null ? void 0 : s.expose) ?? {} }, h = (l) => {
+    }, s = e === "en" ? void 0 : n.i18n[e], a = { ...i.comments, ...(s == null ? void 0 : s.comments) ?? {} }, r = { ...i.expose, ...(s == null ? void 0 : s.expose) ?? {} }, d = (h) => {
       var u, p;
-      const c = { ...(u = t.params) == null ? void 0 : u[l.id], ...(p = s == null ? void 0 : s.params) == null ? void 0 : p[l.id] };
-      return Object.keys(c).length ? { ...l, params: { ...l.params, ...c } } : l;
-    }, o = (l) => {
-      if (!l.expose || !r[l.id]) return l;
-      const c = Object.fromEntries(Object.entries(l.expose).map(([u, p]) => [u, { ...p, name: r[l.id] }]));
-      return { ...l, expose: c };
+      const c = { ...(u = i.params) == null ? void 0 : u[h.id], ...(p = s == null ? void 0 : s.params) == null ? void 0 : p[h.id] };
+      return Object.keys(c).length ? { ...h, params: { ...h.params, ...c } } : h;
+    }, l = (h) => {
+      if (!h.expose || !r[h.id]) return h;
+      const c = Object.fromEntries(Object.entries(h.expose).map(([u, p]) => [u, { ...p, name: r[h.id] }]));
+      return { ...h, expose: c };
     };
     return {
       ...n,
-      name: (s == null ? void 0 : s.name) || t.name || n.name,
-      desc: (s == null ? void 0 : s.desc) || t.desc,
-      blocks: n.blocks.map((l) => h(o(a[l.id] ? { ...l, comment: a[l.id] } : l))),
-      i18n: { ...n.i18n, en: t }
+      name: (s == null ? void 0 : s.name) || i.name || n.name,
+      desc: (s == null ? void 0 : s.desc) || i.desc,
+      blocks: n.blocks.map((h) => d(l(a[h.id] ? { ...h, comment: a[h.id] } : h))),
+      i18n: { ...n.i18n, en: i }
     };
   });
 }
-function Ge(i, e = w) {
-  return i.map((n) => {
+function Je(t, e = w) {
+  return t.map((n) => {
     var a, r;
-    const t = ((a = n.i18n) == null ? void 0 : a.en) ?? { title: n.title, desc: n.desc, port_desc: n.port_desc }, s = e === "en" || (r = n.i18n) == null ? void 0 : r[e];
+    const i = ((a = n.i18n) == null ? void 0 : a.en) ?? { title: n.title, desc: n.desc, port_desc: n.port_desc }, s = e === "en" || (r = n.i18n) == null ? void 0 : r[e];
     return {
       ...n,
-      title: (s == null ? void 0 : s.title) || t.title,
-      desc: (s == null ? void 0 : s.desc) || t.desc,
-      port_desc: { ...t.port_desc, ...(s == null ? void 0 : s.port_desc) ?? {} },
-      i18n: { ...n.i18n, en: t },
+      title: (s == null ? void 0 : s.title) || i.title,
+      desc: (s == null ? void 0 : s.desc) || i.desc,
+      port_desc: { ...i.port_desc, ...(s == null ? void 0 : s.port_desc) ?? {} },
+      i18n: { ...n.i18n, en: i },
       ...n.schemas ? { schemas: xe(n.schemas, e) } : {}
     };
   });
 }
-function xe(i, e) {
+function xe(t, e) {
   return Object.fromEntries(
-    Object.entries(i).map(([n, t]) => {
-      var h, o;
-      const s = ((h = t.i18n) == null ? void 0 : h.en) ?? t.texts, a = e === "en" || (o = t.i18n) == null ? void 0 : o[e], r = a ? {
+    Object.entries(t).map(([n, i]) => {
+      var d, l;
+      const s = ((d = i.i18n) == null ? void 0 : d.en) ?? i.texts, a = e === "en" || (l = i.i18n) == null ? void 0 : l[e], r = a ? {
         ...s,
         ...a,
         groups: { ...s.groups, ...a.groups },
         presets: { ...s.presets, ...a.presets },
         fields: { ...s.fields, ...a.fields }
       } : s;
-      return [n, { ...t, texts: r, i18n: { ...t.i18n, en: s } }];
+      return [n, { ...i, texts: r, i18n: { ...i.i18n, en: s } }];
     })
   );
 }
-const He = [
+const Re = [
   // simulation and backtest (yaac/sim/*, yaac/replay)
-  [/^the simulation has ended$/, () => d("the simulation has ended")],
-  [/^at most (?<n>\d+) simulations at a time$/, (i) => d("at most {n} simulations at a time", i)],
-  [/^the start must be in the past$/, () => d("The start must be in the past")],
-  [/^the start can be at most 31 days back$/, () => d("The start can be at most 31 days back")],
-  [/^unknown simulation session$/, () => d("unknown simulation session")],
-  [/^simulation is closed$/, () => d("the simulation has ended")],
-  [/^speed must be one of (?<list>[\d, ]+)$/, (i) => d("speed must be one of {list}", i)],
-  [/^jump must be between 0 and (?<s>\d+) s$/, (i) => d("jump must be between 0 and {s} s", i)],
-  [/^(?<id>\S+) is not an input block$/, (i) => d("{id} is not an input block", i)],
-  [/^not input blocks: (?<ids>.+)$/, (i) => d("not input blocks: {ids}", i)],
-  [/^unknown block (?<id>\S+)$/, (i) => d("unknown block {id}", i)],
-  [/^(?<key>\S+) is not an output$/, (i) => d("{key} is not an output", i)],
-  [/^(?<id>\S+): ports change, restart needed$/, (i) => d("{id}: ports change, restart needed", i)],
-  [/^a signal must be an object or null$/, () => d("a signal must be an object or null")],
-  [/^bad value (?<value>.+) for (?<type>\w+): (?<why>.*)$/, (i) => d("bad value {value} for {type}: {why}", i)],
-  [/^replay span is limited to 31 days$/, () => d("the span is limited to 31 days")],
-  [/^t1 must be after t0$/, () => d("the end must be after the start")],
-  [/^the states of the running plan need a start from now$/, () => d("the states of the running plan need a start from now")],
-  [/^plan (?<id>\S+) is not running$/, (i) => d("plan {id} is not running", i)],
-  [/^unknown scenario (?<name>.+)$/, (i) => d("unknown scenario {name}", i)],
-  [/^scenario (?<name>.+): name used twice$/, (i) => d("scenario {name}: name used twice", i)],
-  [/^block '(?<id>[^']+)': step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (i) => d("{id}: step_s must be at least {min} s (empty = automatic)", i)],
-  [/^(?<id>\S+): step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (i) => d("{id}: step_s must be at least {min} s (empty = automatic)", i)],
+  [/^the simulation has ended$/, () => o("the simulation has ended")],
+  [/^at most (?<n>\d+) simulations at a time$/, (t) => o("at most {n} simulations at a time", t)],
+  [/^the start must be in the past$/, () => o("The start must be in the past")],
+  [/^the start can be at most 31 days back$/, () => o("The start can be at most 31 days back")],
+  [/^unknown simulation session$/, () => o("unknown simulation session")],
+  [/^simulation is closed$/, () => o("the simulation has ended")],
+  [/^speed must be one of (?<list>[\d, ]+)$/, (t) => o("speed must be one of {list}", t)],
+  [/^jump must be between 0 and (?<s>\d+) s$/, (t) => o("jump must be between 0 and {s} s", t)],
+  [/^(?<id>\S+) is not an input block$/, (t) => o("{id} is not an input block", t)],
+  [/^not input blocks: (?<ids>.+)$/, (t) => o("not input blocks: {ids}", t)],
+  [/^unknown block (?<id>\S+)$/, (t) => o("unknown block {id}", t)],
+  [/^(?<key>\S+) is not an output$/, (t) => o("{key} is not an output", t)],
+  [/^(?<id>\S+): ports change, restart needed$/, (t) => o("{id}: ports change, restart needed", t)],
+  [/^a signal must be an object or null$/, () => o("a signal must be an object or null")],
+  [/^bad value (?<value>.+) for (?<type>\w+): (?<why>.*)$/, (t) => o("bad value {value} for {type}: {why}", t)],
+  [/^replay span is limited to 31 days$/, () => o("the span is limited to 31 days")],
+  [/^t1 must be after t0$/, () => o("the end must be after the start")],
+  [/^the states of the running plan need a start from now$/, () => o("the states of the running plan need a start from now")],
+  [/^plan (?<id>\S+) is not running$/, (t) => o("plan {id} is not running", t)],
+  [/^unknown scenario (?<name>.+)$/, (t) => o("unknown scenario {name}", t)],
+  [/^scenario (?<name>.+): name used twice$/, (t) => o("scenario {name}: name used twice", t)],
+  [/^block '(?<id>[^']+)': step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (t) => o("{id}: step_s must be at least {min} s (empty = automatic)", t)],
+  [/^(?<id>\S+): step_s must be at least (?<min>[\d.]+) s \(empty = automatic\)$/, (t) => o("{id}: step_s must be at least {min} s (empty = automatic)", t)],
   [
     /^write-back loop on (?<entity>\S+)$/,
-    (i) => d("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", i)
+    (t) => o("write-back loop on {entity}: the plan's writes feed its own inputs again and again at one instant", t)
   ],
   [
     /^Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan$/,
-    () => d('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan')
+    () => o('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan')
   ],
-  [/^Python code blocks are disabled$/, () => d("Python code blocks are disabled")],
+  [/^Python code blocks are disabled$/, () => o("Python code blocks are disabled")],
+  // plan warnings (engine/manager.py _warnings, engine/plan_checks.py)
+  [/^(?<id>\S+): no entity$/, (t) => o("{id}: no entity", t)],
+  [/^(?<id>\S+): no action$/, (t) => o("{id}: no action", t)],
+  [/^(?<id>\S+): action without entity blocked \(dev mode\)$/, (t) => o("{id}: action without entity blocked (dev mode)", t)],
+  [/^(?<id>\S+): action of another domain blocked \(dev mode\)$/, (t) => o("{id}: action of another domain blocked (dev mode)", t)],
+  [/^(?<id>\S+): blocked \(dev mode: no network, MQTT only to yaac_test\/ topics\)$/, (t) => o("{id}: blocked (dev mode: no network, MQTT only to yaac_test/ topics)", t)],
+  [/^(?<id>\S+): blocked \(dev mode: pollers only GET\)$/, (t) => o("{id}: blocked (dev mode: pollers only GET)", t)],
+  [/^(?<id>\S+): (?<entity>\S+) blocked \(dev mode: only \*\.yaac_test_\*\)$/, (t) => o("{id}: {entity} blocked (dev mode: only *.yaac_test_*)", t)],
+  [/^(?<id>\S+): (?<entity>\S+) is input and output \(loop via HA\)$/, (t) => o("{id}: {entity} is input and output (loop via HA)", t)],
+  [
+    /^(?<id>\S+): (?<entity>\S+) is a switch without fallback and on_stop: it keeps its state when the plan stops or its source fails$/,
+    (t) => o("{id}: {entity} is a switch without fallback and on_stop: it keeps its state when the plan stops or its source fails", t)
+  ],
+  [/^(?<id>\S+): (?<entity>\S+) is also written by (?<others>.+)$/, (t) => o("{id}: {entity} is also written by {others}", t)],
+  [/^(?<id>\S+): no REF_OUT named '(?<name>[^']*)'$/, (t) => o("{id}: no REF_OUT named {name}", t)],
+  [
+    /^(?<id>\S+): REF_OUT '(?<name>[^']*)' is in plan '(?<plan>[^']*)', which is not running$/,
+    (t) => o("{id}: REF_OUT {name} is in plan {plan}, which is not running", t)
+  ],
+  [
+    /^(?<id>\S+): nobody receives message channel '(?<name>[^']*)' \(no running plan has a message channel input with that name\): the messages are lost$/,
+    (t) => o("{id}: nobody receives message channel {name} (no running plan has a message channel input with that name): the messages are lost", t)
+  ],
+  [
+    /^(?<id>\S+): manual value on(?: since (?<when>.+? UTC))?, (?:ends after (?<h>[\d.]+) h|never ends \(hand_max_h 0\))$/,
+    (t) => `${o("{id}: manual value on", t)}${t.when ? ` ${o("since {when}", t)}` : ""}, ${t.h ? o("ends after {h} h", t) : o("never ends (hand_max_h 0)")}`
+  ],
+  [
+    /^(?<dst>\S+): wire from (?<src>\S+) crosses sheets \('(?<a>[^']*)' -> '(?<b>[^']*)'\) and is not drawn; use a jump mark pair \(JUMP_OUT \/ JUMP_IN\)$/,
+    (t) => o("{dst}: wire from {src} crosses sheets ({a} -> {b}) and is not drawn; use a jump mark pair (JUMP_OUT / JUMP_IN)", t)
+  ],
+  [
+    /^(?<id>\S+): the rounding or deadband behind OUT can move the value by up to (?<worst>\S+), which is not below tol (?<tol>\S+): the echo can start a manual pause by itself\. Raise tol above it or use a finer step$/,
+    (t) => o("{id}: the rounding or deadband behind OUT can move the value by up to {worst}, which is not below tol {tol}: the echo can start a manual pause by itself. Raise tol above it or use a finer step", t)
+  ],
+  [
+    /^(?<id>\S+): (?<type>\w+) (?<bid>\S+) changes the value behind OUT and FREEZE is not wired: the change can look like a manual one$/,
+    (t) => o("{id}: {type} {bid} changes the value behind OUT and FREEZE is not wired: the change can look like a manual one", t)
+  ],
+  [
+    /^(?<id>\S+): ACT reads (?<act>\S+) but the output behind OUT writes (?<written>.+): the manual change is compared with another value$/,
+    (t) => o("{id}: ACT reads {act} but the output behind OUT writes {written}: the manual change is compared with another value", t)
+  ],
+  [
+    /^(?<id>\S+): SP should be the value at the input of (?<out>\S+) \(the value written to (?<act>\S+)\), not another source: own writes would count as manual changes$/,
+    (t) => o("{id}: SP should be the value at the input of {out} (the value written to {act}), not another source: own writes would count as manual changes", t)
+  ],
+  [
+    /^(?<id>\S+): only jump marks read this input: use an IN block with the same entity on each sheet instead of relaying it$/,
+    (t) => o("{id}: only jump marks read this input: use an IN block with the same entity on each sheet instead of relaying it", t)
+  ],
   // jump marks (engine/jumps.py)
-  [/^block '(?<id>[^']+)': jump mark without a name$/, (i) => d("{id}: jump mark without a name", i)],
-  [/^jump mark '(?<name>[^']+)' has more than one source: (?<ids>.+)$/, (i) => d("jump mark {name} has more than one source: {ids}", i)],
-  [/^block '(?<id>[^']+)': jump mark '(?<name>[^']+)' has no source in this plan$/, (i) => d("{id}: jump mark {name} has no source in this plan", i)],
+  [/^block '(?<id>[^']+)': jump mark without a name$/, (t) => o("{id}: jump mark without a name", t)],
+  [/^jump mark '(?<name>[^']+)' has more than one source: (?<ids>.+)$/, (t) => o("jump mark {name} has more than one source: {ids}", t)],
+  [/^block '(?<id>[^']+)': jump mark '(?<name>[^']+)' has no source in this plan$/, (t) => o("{id}: jump mark {name} has no source in this plan", t)],
   [
     /^block '(?<id>[^']+)': jump mark '(?<name>[^']+)' is (?<a>\w+), its source is (?<b>\w+)$/,
-    (i) => d("{id}: jump mark {name} is {a}, its source is {b}", i)
+    (t) => o("{id}: jump mark {name} is {a}, its source is {b}", t)
   ],
-  [/^line (?<n>\d+): import is not allowed \(needs the import option\)$/, (i) => d("line {n}: import is not allowed (needs the import option)", i)],
+  [/^line (?<n>\d+): import is not allowed \(needs the import option\)$/, (t) => o("line {n}: import is not allowed (needs the import option)", t)],
   [
     /^line (?<n>\d+): import of '(?<module>[\w.]+)' is not allowed: network and processes only through the network blocks \((?<blocks>[^)]*)\)$/,
-    (i) => `${d("line {n}", i)}: ${d("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", i)}`
+    (t) => `${o("line {n}", t)}: ${o("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", t)}`
   ],
   [
     /^import of '(?<module>[\w.]+)' is not allowed: network and processes only through the network blocks \((?<blocks>[^)]*)\)$/,
-    (i) => d("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", i)
+    (t) => o("import of '{module}' is not allowed: network and processes only through the network blocks ({blocks})", t)
   ],
-  [/^line (?<n>\d+): loop limit: more than (?<loops>\d+) loop iterations and calls$/, (i) => d("line {n}: loop limit: more than {loops} loop iterations and calls", i)],
+  [/^line (?<n>\d+): loop limit: more than (?<loops>\d+) loop iterations and calls$/, (t) => o("line {n}: loop limit: more than {loops} loop iterations and calls", t)],
   [
     /^switched off: (?<count>\d+) executions in a row took more than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
-    (i) => d("switched off: {count} executions in a row took more than {ms} ms (restart the plan to run it again)", i)
+    (t) => o("switched off: {count} executions in a row took more than {ms} ms (restart the plan to run it again)", t)
   ],
   [
     /^switched off: one execution took (?<took>\d+) ms, more than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
-    (i) => d("switched off: one execution took {took} ms, more than {ms} ms (restart the plan to run it again)", i)
+    (t) => o("switched off: one execution took {took} ms, more than {ms} ms (restart the plan to run it again)", t)
   ],
   [
     /^switched off: line (?<n>\d+): time limit: ran longer than (?<ms>\d+) ms \(restart the plan to run it again\)$/,
-    (i) => d("switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)", i)
+    (t) => o("switched off: line {n}: time limit: ran longer than {ms} ms (restart the plan to run it again)", t)
   ]
 ];
-function Je(i) {
-  if (w === "en") return i;
-  for (const [e, n] of He) {
-    const t = e.exec(i);
-    if (t) return n(t.groups ?? {});
+function Ge(t) {
+  if (w === "en") return t;
+  for (const [e, n] of Re) {
+    const i = e.exec(t);
+    if (i) return n(i.groups ?? {});
   }
-  return i;
+  return t;
 }
 export {
   m as A,
   z as E,
-  Le as a,
-  Fe as b,
-  Je as c,
-  Ke as d,
+  Ue as a,
+  Me as b,
+  Ge as c,
+  We as d,
   Ve as e,
-  Ge as f,
+  Je as f,
   je as g,
-  H as i,
-  Ue as j,
+  R as i,
+  Le as j,
   Ie as l,
-  Ne as n,
+  De as n,
   Ze as r,
-  We as s,
-  d as t,
-  Oe as w
+  Ke as s,
+  o as t,
+  Fe as w
 };

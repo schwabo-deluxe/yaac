@@ -161,6 +161,61 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
     () => t('Python code blocks are disabled: turn on "Allow Python code blocks" in the YAAC integration options to run this plan'),
   ],
   [/^Python code blocks are disabled$/, () => t("Python code blocks are disabled")],
+  // plan warnings (engine/manager.py _warnings, engine/plan_checks.py)
+  [/^(?<id>\S+): no entity$/, (g) => t("{id}: no entity", g)],
+  [/^(?<id>\S+): no action$/, (g) => t("{id}: no action", g)],
+  [/^(?<id>\S+): action without entity blocked \(dev mode\)$/, (g) => t("{id}: action without entity blocked (dev mode)", g)],
+  [/^(?<id>\S+): action of another domain blocked \(dev mode\)$/, (g) => t("{id}: action of another domain blocked (dev mode)", g)],
+  [/^(?<id>\S+): blocked \(dev mode: no network, MQTT only to yaac_test\/ topics\)$/, (g) => t("{id}: blocked (dev mode: no network, MQTT only to yaac_test/ topics)", g)],
+  [/^(?<id>\S+): blocked \(dev mode: pollers only GET\)$/, (g) => t("{id}: blocked (dev mode: pollers only GET)", g)],
+  [/^(?<id>\S+): (?<entity>\S+) blocked \(dev mode: only \*\.yaac_test_\*\)$/, (g) => t("{id}: {entity} blocked (dev mode: only *.yaac_test_*)", g)],
+  [/^(?<id>\S+): (?<entity>\S+) is input and output \(loop via HA\)$/, (g) => t("{id}: {entity} is input and output (loop via HA)", g)],
+  [
+    /^(?<id>\S+): (?<entity>\S+) is a switch without fallback and on_stop: it keeps its state when the plan stops or its source fails$/,
+    (g) => t("{id}: {entity} is a switch without fallback and on_stop: it keeps its state when the plan stops or its source fails", g),
+  ],
+  [/^(?<id>\S+): (?<entity>\S+) is also written by (?<others>.+)$/, (g) => t("{id}: {entity} is also written by {others}", g)],
+  [/^(?<id>\S+): no REF_OUT named '(?<name>[^']*)'$/, (g) => t("{id}: no REF_OUT named {name}", g)],
+  [
+    /^(?<id>\S+): REF_OUT '(?<name>[^']*)' is in plan '(?<plan>[^']*)', which is not running$/,
+    (g) => t("{id}: REF_OUT {name} is in plan {plan}, which is not running", g),
+  ],
+  [
+    /^(?<id>\S+): nobody receives message channel '(?<name>[^']*)' \(no running plan has a message channel input with that name\): the messages are lost$/,
+    (g) => t("{id}: nobody receives message channel {name} (no running plan has a message channel input with that name): the messages are lost", g),
+  ],
+  [
+    /^(?<id>\S+): manual value on(?: since (?<when>.+? UTC))?, (?:ends after (?<h>[\d.]+) h|never ends \(hand_max_h 0\))$/,
+    (g) =>
+      `${t("{id}: manual value on", g)}${g.when ? ` ${t("since {when}", g)}` : ""}, ${
+        g.h ? t("ends after {h} h", g) : t("never ends (hand_max_h 0)")
+      }`,
+  ],
+  [
+    /^(?<dst>\S+): wire from (?<src>\S+) crosses sheets \('(?<a>[^']*)' -> '(?<b>[^']*)'\) and is not drawn; use a jump mark pair \(JUMP_OUT \/ JUMP_IN\)$/,
+    (g) => t("{dst}: wire from {src} crosses sheets ({a} -> {b}) and is not drawn; use a jump mark pair (JUMP_OUT / JUMP_IN)", g),
+  ],
+  [
+    /^(?<id>\S+): the rounding or deadband behind OUT can move the value by up to (?<worst>\S+), which is not below tol (?<tol>\S+): the echo can start a manual pause by itself\. Raise tol above it or use a finer step$/,
+    (g) =>
+      t("{id}: the rounding or deadband behind OUT can move the value by up to {worst}, which is not below tol {tol}: the echo can start a manual pause by itself. Raise tol above it or use a finer step", g),
+  ],
+  [
+    /^(?<id>\S+): (?<type>\w+) (?<bid>\S+) changes the value behind OUT and FREEZE is not wired: the change can look like a manual one$/,
+    (g) => t("{id}: {type} {bid} changes the value behind OUT and FREEZE is not wired: the change can look like a manual one", g),
+  ],
+  [
+    /^(?<id>\S+): ACT reads (?<act>\S+) but the output behind OUT writes (?<written>.+): the manual change is compared with another value$/,
+    (g) => t("{id}: ACT reads {act} but the output behind OUT writes {written}: the manual change is compared with another value", g),
+  ],
+  [
+    /^(?<id>\S+): SP should be the value at the input of (?<out>\S+) \(the value written to (?<act>\S+)\), not another source: own writes would count as manual changes$/,
+    (g) => t("{id}: SP should be the value at the input of {out} (the value written to {act}), not another source: own writes would count as manual changes", g),
+  ],
+  [
+    /^(?<id>\S+): only jump marks read this input: use an IN block with the same entity on each sheet instead of relaying it$/,
+    (g) => t("{id}: only jump marks read this input: use an IN block with the same entity on each sheet instead of relaying it", g),
+  ],
   // jump marks (engine/jumps.py)
   [/^block '(?<id>[^']+)': jump mark without a name$/, (g) => t("{id}: jump mark without a name", g)],
   [/^jump mark '(?<name>[^']+)' has more than one source: (?<ids>.+)$/, (g) => t("jump mark {name} has more than one source: {ids}", g)],

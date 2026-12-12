@@ -63,6 +63,13 @@ export class Viewport {
     return cut && (rect.w * this.scale > width - 2 * margin + 0.5 || rect.h * this.scale > height - 2 * margin + 0.5);
   }
 
+  /** Centre a world rectangle in a screen area; the zoom stays (at least ``minScale``, so a far-out view zooms in). */
+  centerOn(rect: { x: number; y: number; w: number; h: number }, width: number, height: number, minScale = 0.6): void {
+    this.scale = Math.min(MAX_SCALE, Math.max(this.scale, minScale));
+    this.x = width / 2 - (rect.x + rect.w / 2) * this.scale;
+    this.y = height / 2 - (rect.y + rect.h / 2) * this.scale;
+  }
+
   get transform(): string {
     return `translate(${this.x} ${this.y}) scale(${this.scale})`;
   }

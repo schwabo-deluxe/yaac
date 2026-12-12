@@ -38,6 +38,7 @@ import "./widgets/yaac-blind-demo";
 import { blindsBlocks } from "./model/blind-demo-wiring";
 import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap } from "./model/plan-model";
+import { parseWarnings, type PlanWarning } from "./model/warnings";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refMenu, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefMenuEntry, type RefRename } from "./model/sheets";
 import { isJump, jumpMenu, jumpNames } from "./model/jumps";
 import { snippetFrom, snippetId } from "./model/clipboard";
@@ -199,6 +200,8 @@ export class YaacPanel extends LitElement {
   /** Navigator: open context menu, inline rename, plan being dragged and the group under it. */
   @state() private navCtx: { x: number; y: number; target: NavTarget } | null = null;
   /** jump menu of a reference with several senders or targets */
+  /** Open list of the plan warnings (position under the toolbar chip). */
+  @state() private warnCtx: { x: number; y: number } | null = null;
   @state() private refCtx: { x: number; y: number; entries: RefMenuEntry[] } | null = null;
   @state() private renaming: { kind: "plan" | "group"; key: string } | null = null;
   @state() private dragPlan = "";
@@ -417,6 +420,10 @@ export class YaacPanel extends LitElement {
       .ctxmenu button.danger { color: var(--yaac-error); }
       .ctxmenu hr { border: 0; border-top: 1px solid var(--yaac-border); margin: 4px 6px; }
       .ctxmenu .ctxhead { padding: 5px 12px 3px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+      .warnmenu { width: min(420px, calc(100vw - 16px)); max-height: calc(100dvh - 120px); overflow-y: auto; }
+      .warnmenu button { white-space: normal; min-height: 36px; line-height: 1.35; }
+      .chip.warncount { cursor: pointer; font: inherit; border: 0; color: var(--yaac-warn); min-width: 28px; justify-content: center; }
+      .chip.warncount:hover { filter: brightness(1.15); }
       .ctxmenu button.cur { font-weight: 600; }
       .nav .sheet { padding: 3px 8px 3px 26px; border-radius: 6px; cursor: pointer; color: var(--yaac-muted); }
       .nav .sheet:hover { background: var(--yaac-surface-2); }
@@ -964,6 +971,51 @@ export class YaacPanel extends LitElement {
       </div>`;
   }
 
+  /** Warnings of the open plan (server list, saved plans only) assigned to their blocks. */
+  private planWarnings(): PlanWarning[] {
+    const ed = this.editor;
+    const sum = ed && !this.typeEdit ? this.plans.find((p) => p.id === ed.model.plan.id) : undefined;
+    return ed && sum ? parseWarnings(ed.model.plan, sum.warnings ?? []) : [];
+  }
+
+  private openWarnings(e: MouseEvent): void {
+    if (this.warnCtx) {
+      this.warnCtx = null;
+      return;
+    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.warnCtx = { x: r.left, y: r.bottom + 6 };
+  }
+
+  /** A click on a warning: show its block (sheet switched, centred, selected). */
+  private showWarning(w: PlanWarning): void {
+    this.warnCtx = null;
+    const ed = this.editor;
+    if (!ed || !w.block || !w.sheet) return;
+    ed.setSheet(w.sheet);
+    ed.selection.set([w.block]);
+    void this.updateComplete.then(() => requestAnimationFrame(() => this.canvas?.centerOn(w.block!)));
+  }
+
+  private renderWarnings() {
+    const m = this.warnCtx;
+    const list = this.planWarnings();
+    if (!m || !list.length) return "";
+    const close = (e: Event) => {
+      e.preventDefault();
+      this.warnCtx = null;
+    };
+    const left = Math.max(8, Math.min(m.x, window.innerWidth - 8 - Math.min(420, window.innerWidth - 16)));
+    return html`<div class="ctxback" @pointerdown=${close} @contextmenu=${close}></div>
+      <div class="ctxmenu warnmenu" role="menu" aria-label=${t("Warnings of this plan")} style="left:${left}px;top:${m.y}px"
+        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
+        <div class="ctxhead">${t("Warnings of this plan")}</div>
+        ${list.map(
+          (w) => html`<button role="menuitem" ?disabled=${!w.block} @click=${() => this.showWarning(w)}>${serverText(w.text)}</button>`,
+        )}
+      </div>`;
+  }
+
   private setEditor(ed: Editor): void {
     this.typeEdit = null;
     this.closeRevision();
@@ -997,7 +1049,9 @@ export class YaacPanel extends LitElement {
     const plan = await this.api!.getPlan(id);
     const wasLive = !!this.live && !this.sim;
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
+    this.warnCtx = null;
     this.notify("");
+    void this.api!.listPlans().then((l) => (this.plans = l)).catch(() => undefined); // fresh warnings
     // switching plan or sheet while online stays online
     if (wasLive) await this.goOnline();
   }
@@ -2886,6 +2940,12 @@ export class YaacPanel extends LitElement {
                 ? html`<span class="chip" title=${this.typeEdit.desc ?? ""}>${t("Block type")} · ${(this.typeEdit.used_by?.plans.length ?? 0) === 1 ? t("used by 1 plan") : t("used by {n} plans", { n: this.typeEdit.used_by?.plans.length ?? 0 })}</span>`
                 : html`<span class="chip status ${status}" title=${statusTitle(summary)}
                     @click=${() => phone && this.notify(`${t(STATUS_TEXT[status] ?? status)}${statusTitle(summary) ? ` – ${statusTitle(summary)}` : ""}`)}><span class="led"></span><span class="txt">${t(STATUS_TEXT[status] ?? status)}</span></span>`}
+              ${this.planWarnings().length
+                ? html`<button class="chip warncount ${this.warnCtx ? "on" : ""}" aria-haspopup="menu"
+                    title=${t("Plan warnings: click to show the block")}
+                    aria-label=${this.planWarnings().length === 1 ? t("1 warning") : t("{n} warnings", { n: this.planWarnings().length })}
+                    @click=${(e: MouseEvent) => this.openWarnings(e)}>${icon("warning", 14)}<span>${this.planWarnings().length}</span></button>`
+                : ""}
               ${this.codePolicy && !this.codePolicy.code && codeBlockIds(ed.model.plan.blocks).length
                 ? html`<span class="chip warn" title=${t("Python code blocks are off in the integration options: plans with this block can be saved but not started.")}>${t("Python off")}</span>`
                 : ""}
@@ -2954,7 +3014,7 @@ export class YaacPanel extends LitElement {
           ? html`<div class="scrim" @click=${() => (this.navDrawer = this.libDrawer = false)}></div>`
           : ""}
         ${drawers && this.navDrawer ? this.renderNav(true) : ""}
-        ${this.renderDialog()}${this.renderNavMenu()}${this.renderRefMenu()}${this.renderToolMenu()}
+        ${this.renderDialog()}${this.renderNavMenu()}${this.renderRefMenu()}${this.renderWarnings()}${this.renderToolMenu()}
         ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
       </div>`;
   }

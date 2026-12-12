@@ -1048,6 +1048,14 @@ export class YaacCanvas extends LitElement {
     this.fitNow();
   }
 
+  /** Centre a block (no refit on resize afterwards). */
+  centerOn(id: string): void {
+    const r = this.getBoundingClientRect();
+    if (r.width < 50 || r.height < 50) return;
+    this.autoFit = false;
+    this.editor?.centerOn(id, r.width, r.height);
+  }
+
   private fitNow(): void {
     const r = this.getBoundingClientRect();
     if (r.width < 50 || r.height < 50) return; // not laid out yet, the observer retries
