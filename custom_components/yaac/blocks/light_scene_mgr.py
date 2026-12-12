@@ -121,7 +121,8 @@ class LightSceneMgr(SelectHost, Block):
         },
         "scenes": {
             "desc": "scenes: id, name, kind (base | auto | manual | time), prio, "
-            "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}; time scene: anchor (clock | "
+            "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], "
+            "period_s}}; time scene: anchor (clock | "
             "sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
         },
         "auto_scene": {"desc": "automatic scene (id of an auto scene, 0 = none) per house mode"},

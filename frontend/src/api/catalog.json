@@ -7284,7 +7284,7 @@
    },
    "tol": {
     "min": 0,
-    "desc": "deviation |ACT - AUTO| above this counts"
+    "desc": "deviation |ACT - last OUT| above this counts"
    },
    "t_stable_s": {
     "unit": "s",
@@ -9413,7 +9413,7 @@
     "desc": "the LAMP blocks it sends claims to: [{plan, block}]"
    },
    "scenes": {
-    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s}}; time scene: anchor (clock | sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
+    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
    },
    "auto_scene": {
     "desc": "automatic scene (id of an auto scene, 0 = none) per house mode"

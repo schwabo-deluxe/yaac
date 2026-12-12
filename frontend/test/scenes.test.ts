@@ -14,6 +14,7 @@ import {
   lampsOf,
   learnedOf,
   levelFromState,
+  levelProblems,
   levelText,
   moveScene,
   nextCellState,
@@ -397,5 +398,20 @@ describe("clear learned message", () => {
     expect(clearLearnedMsg("room", "m", 3, "a")).toEqual({ type: "yaac/scene_mgr/clear_learned", plan: "room", block: "m", scene: 3, lamp: "a" });
     expect(clearLearnedMsg("room", "m", 0)).toMatchObject({ scene: 0 });
     expect(clearLearnedMsg("room", "m", undefined, "a")).not.toHaveProperty("scene");
+  });
+});
+
+describe("colour cycle", () => {
+  const cyc = [{ rgb: [255, 0, 0] as [number, number, number] }, { ct: 3000, bri: 20 }];
+  it("editing a lamp entry keeps cycle and period_s", () => {
+    const set = parseSet({ scenes: [{ id: 1, name: "P", kind: "manual", lamps: { a: { bri: 50, cycle: cyc, period_s: 10 } } }] });
+    const out = setFade(setBrightness(set, 1, "a", 70), 1, "a", "up_s", 2);
+    expect(out.scenes[0].lamps.a).toMatchObject({ bri: 70, up_s: 2, cycle: cyc, period_s: 10 });
+  });
+  it("checks the cycle", () => {
+    expect(levelProblems("x", { bri: 50, cycle: cyc, period_s: 5 })).toEqual([]);
+    expect(levelProblems("x", { bri: 50, cycle: [cyc[0]] })).toHaveLength(1);
+    expect(levelProblems("x", { bri: 50, cycle: cyc, period_s: 4 })).toHaveLength(1);
+    expect(levelProblems("x", { bri: 50, cycle: [cyc[0], { bri: 5 }] })).toHaveLength(1);
   });
 });
