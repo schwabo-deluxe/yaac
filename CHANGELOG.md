@@ -4,6 +4,7 @@
 
 ### Added
 - `LIGHT_SCENE_MGR`: colour cycle for a scene lamp entry: `cycle` (list of colours, each with optional `bri`) and `period_s` (default 30, min 5). While the scene is active the lamp fades from one colour to the next over a full period, wrapping; a hand change is learned as a static level for that lamp only.
+- `LIGHT_SCENE_MGR`: a lamp entry of a manual scene may carry `"yield": true` (scene editor: *Automation may override*). Its claim then has priority 15 instead of 50: automatic scenes (20) of any manager, e.g. a motion scene in another room, win while they claim; the scene level returns when they stop. Time scenes (10) still lose.
 
 ### Fixed
 - `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.

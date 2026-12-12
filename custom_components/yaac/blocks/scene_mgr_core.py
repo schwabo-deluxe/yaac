@@ -20,6 +20,13 @@ both sent, so the lamp arbitrates: a manual scene wins where it has the lamp, th
 keeps the others and takes over when the manual one ends. A hand change at a lamp is learned
 into the scene (``LEARN``): the level is stored as an override on top of the param level, valid
 as long as the param level of that scene and lamp stays the same.
+
+"Automation may override": a lamp entry of a manual scene may carry ``"yield": true``. Its claim
+then has the priority ``YIELD_PRIO`` (15, scene prio capped to it) instead of 50: it still beats the
+time claims (10), but loses to every automatic claim (20) of any manager on that lamp. The automatic
+scene of a manager claims a lamp only while it is on (presence); when the room is empty it sends a
+claim without a level (``room_empty``), which takes no part in the arbitration, so the yielded entry
+shows again. The kind stays ``manual`` (hand pause and learning are unchanged).
 """
 
 from __future__ import annotations
@@ -36,6 +43,8 @@ from .light_colour import blend, colour_of_data
 
 KINDS = ("base", "auto", "manual", "time")
 DEFAULT_PRIO = {"manual": 50.0, "auto": 20.0, "time": 10.0}
+#: priority of a manual lamp entry with ``yield``: above time (10), below automatic (20)
+YIELD_PRIO = 15.0
 HOUSE_MODES = ("present", "sleep", "guests", "away", "vacation")
 DEFAULT_AUTO: dict[str, int] = dict.fromkeys(HOUSE_MODES, 0)
 #: picks of the select / the ``SCENE`` input that are not a scene id
@@ -189,6 +198,8 @@ def _check_level(where: str, lev: Any) -> list[str]:
         got = core.level_from_data({"bri": 50, cols[0]: lev[cols[0]]})
         if got is None or cols[0] not in got:
             out.append(f"{where}.{cols[0]} is malformed")
+    if lev.get("yield") is not None and not isinstance(lev["yield"], bool):
+        out.append(f"{where}.yield must be true or false")
     for k in ("up_s", "down_s"):
         if lev.get(k) is not None and (num(lev[k]) is None or num(lev[k]) < 0):  # type: ignore[operator]
             out.append(f"{where}.{k} must be a number >= 0")
@@ -612,10 +623,13 @@ class MgrLogic:
         only ends a hand pause and releases the claim). ``caps``: brightness caps per lamp."""
         out = []
         for lamp, ent in sc.lamps.items():
+            prio = sc.prio
+            if sc.kind == "manual" and ent.get("yield") is True:
+                prio = min(prio, YIELD_PRIO)
             c: dict[str, Any] = {
                 "source": source,
                 "scene": sc.id,
-                "prio": sc.prio,
+                "prio": prio,
                 "kind": source,
                 "up_s": num(ent.get("up_s")),
                 "down_s": num(ent.get("down_s")),

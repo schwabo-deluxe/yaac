@@ -46,6 +46,7 @@ import {
   setCurve,
   setCurveCt,
   setFade,
+  setYield,
   setPoint,
   setPointColor,
   setPointColorMode,
@@ -308,6 +309,10 @@ export class YaacSceneEditor extends LitElement {
       </div>
       ${st === "none" ? html`<div class="muted">${t("The lamp is not touched by this scene.")}</div>` : nothing}
       ${st === "off" ? html`<div class="muted">${t("The scene switches the lamp off.")}</div>` : nothing}
+      ${s.kind === "manual" && lev && (st === "level" || st === "off")
+        ? html`<div class="line"><label title=${t("An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.")}>
+            <input type="checkbox" .checked=${lev.yield === true} @change=${(e: Event) => this.emit(setYield(set, s.id, sel.lamp, (e.target as HTMLInputElement).checked))} /> ${t("Automation may override")}</label></div>`
+        : nothing}
       ${lev && st === "level" ? this.renderLevel(set, s, sel.lamp, lev) : nothing}
       ${e && isCurve(e) ? this.renderCurve(set, s, sel.lamp, e.curve[0]?.ct) : nothing}
     </div>`;
