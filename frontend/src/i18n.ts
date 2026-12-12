@@ -196,9 +196,9 @@ const SERVER_TEXTS: [RegExp, (g: Record<string, string>) => string][] = [
     (g) => t("{dst}: wire from {src} crosses sheets ({a} -> {b}) and is not drawn; use a jump mark pair (JUMP_OUT / JUMP_IN)", g),
   ],
   [
-    /^(?<id>\S+): the rounding or deadband behind OUT can move the value by up to (?<worst>\S+), which is not below tol (?<tol>\S+): the echo can start a manual pause by itself\. Raise tol above it or use a finer step$/,
+    /^(?<id>\S+): the rounding or deadband behind OUT can move the value by up to (?<worst>\S+), which is above tol (?<tol>\S+): the echo can start a manual pause by itself\. Raise tol above it or use a finer step$/,
     (g) =>
-      t("{id}: the rounding or deadband behind OUT can move the value by up to {worst}, which is not below tol {tol}: the echo can start a manual pause by itself. Raise tol above it or use a finer step", g),
+      t("{id}: the rounding or deadband behind OUT can move the value by up to {worst}, which is above tol {tol}: the echo can start a manual pause by itself. Raise tol above it or use a finer step", g),
   ],
   [
     /^(?<id>\S+): (?<type>\w+) (?<bid>\S+) changes the value behind OUT and FREEZE is not wired: the change can look like a manual one$/,
