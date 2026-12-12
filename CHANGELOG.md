@@ -4,6 +4,7 @@
 
 ### Changed
 - `LIGHT_CTRL` / `LAMP` step fade (`fade_mode` = `steps`) with a colour blend: the configured fade time wins. The blend takes at most fade time / `fade_step_s` steps (a large colour distance, e.g. purple to 2700 K in 5 s, uses bigger colour steps and finishes in time, brightness and colour together, last step exact); when 1-unit RGB or brightness steps fit, they are used and no value is repeated.
+- `LIGHT_CTRL` / `LAMP` fade direction: presence or a scene switched on (session start) always fades with `fade_up_s`, leaving / restore with `fade_down_s`, other changes by brightness direction with equal brightness counting as up (before, equal brightness took `fade_down_s`, so a colour-only change on motion ran 30 s instead of 5 s).
 
 ## [0.27.1] - 2026-12-11
 

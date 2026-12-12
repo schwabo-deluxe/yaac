@@ -389,3 +389,44 @@ def test_slow_fade_of_a_short_colour_distance_keeps_one_unit_steps() -> None:
     ks = [d["color_temp_kelvin"] for _, d in seq if "color_temp_kelvin" in d]
     assert ks == sorted(set(ks))
     assert seq[-1][1] == {"brightness_pct": 60, "color_temp_kelvin": 2700}
+
+
+def test_equal_brightness_colour_change_on_presence_uses_fade_up() -> None:
+    """Lamp 60 % purple, scene 60 % 2700 K: the session start fades with fade_up_s."""
+    r = st_rig(SCENES, hs_state(272, 78, 60), {**STEPS, "fade_up_s": 5, "fade_down_s": 30})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    seq = ramp(r, 1, 40)
+    assert seq[-1][0] <= 5.0 + 1e-6 and 2 < len(seq) <= 11, seq
+    assert seq[-1][1] == {"brightness_pct": 60, "color_temp_kelvin": 2700}
+
+
+def test_equal_brightness_colour_change_in_transition_mode_uses_fade_up() -> None:
+    r = st_rig(SCENES, hs_state(272, 78, 60), {"fade_up_s": 5, "fade_down_s": 30})
+    r.set(st1=r.state)  # type: ignore[attr-defined]
+    r.set(scn=1)
+    assert o(r, "L1")["transition"] == 5
+
+
+def test_in_session_equal_brightness_colour_change_uses_fade_up() -> None:
+    sc = [
+        {"id": 1, "name": "Warm", "l": [{"bri": 60, "ct": 2700}]},
+        {"id": 2, "name": "Cool", "l": [{"bri": 60, "ct": 5000}]},
+    ]
+    r = st_rig(sc, WARM, {"fade_up_s": 5, "fade_down_s": 30})
+    r.set(st1=WARM)
+    r.set(scn=1)
+    r.clock.advance(60)
+    r.set(scn=2)
+    assert o(r, "L1")["transition"] == 5
+
+
+def test_restore_with_equal_brightness_uses_fade_down() -> None:
+    r = ovr_rig({"fade_up_s": 15, "fade_down_s": 6})
+    r.set(st1=hs_state(272, 78, 60))
+    r.set(mot=True)
+    r.set(st1=WARM)
+    r.clock.advance(120)
+    r.set(mot=False)
+    r.clock.advance(61)
+    assert o(r, "SCENE") == -1.0
+    assert o(r, "L1")["brightness_pct"] == 60 and o(r, "L1")["transition"] == 6

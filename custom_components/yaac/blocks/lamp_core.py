@@ -192,6 +192,7 @@ class Fader:
     last: dict[str, Any] | None = None
     ramp: core.Ramp | None = None
     up: bool = True
+    tkey: dict[str, Any] | None = None  # transition mode: last target sent
 
     def reset(self) -> None:
         self.ramp = None
@@ -218,13 +219,22 @@ class Fader:
         known: float,
         known_col: Colour | None,
         wakes: list[float],
+        force: bool | None = None,
     ) -> dict[str, Any]:
+        """``force`` True / False: the up / down time whatever the brightness does (a session
+        starts / the way back); None: the brightness direction, equal brightness counts as up."""
         target = max(0.0, min(core.num(lev.get("bri")) or 0.0, 100.0))
         if self.mode != "steps":
-            if target > self.cur + 1e-6:
+            fin = core.circuit_data(lev, 0.0, bri=target)
+            if force is not None:
+                self.up = force
+            elif target > self.cur + 1e-6:
                 self.up = True
             elif target < self.cur - 1e-6:
                 self.up = False
+            elif self.tkey != fin:
+                self.up = True  # equal brightness, other colour: up
+            self.tkey = fin
             self.cur = target
             data = core.circuit_data(lev, up_s if self.up else down_s, bri=target)
             self.held, self.last = None, data
@@ -239,7 +249,8 @@ class Fader:
             c0 = (None if r is not None else known_col) or colour_of_data(self.last)
             self.ramp = r = None
             tgt = float(final["brightness_pct"])
-            dur = up_s if tgt > start else down_s
+            up = force if force is not None else tgt >= start
+            dur = up_s if up else down_s
             n_max = int(dur / self.step_s + 1e-9)
             c1 = colour_of_data(final)
             blend_on = c0 is not None and c1 is not None and not same_colour(c0, c1)
@@ -519,6 +530,7 @@ class LampLogic:
             owner = ""
             data = self.fader.last
         else:
+            starting = not self.owned
             if not self.owned:
                 self.base = self._snapshot(ev)
                 self.owned = True
@@ -526,7 +538,7 @@ class LampLogic:
                 if kb is not None:
                     self.fader.cur = kb
                 self.fader.held, self.fader.ramp, self.cur_level = None, None, None
-            data = self._write(ev, target, use, wakes)
+            data = self._write(ev, target, use, wakes, starting)
             if from_base and self.fader.ramp is None:
                 self.owned = False  # back at the base: the lamp is not ours any more
             owner = use.owner if use is not None else "central" if why.startswith("central") else ""
@@ -587,7 +599,12 @@ class LampLogic:
             c.t = c.ts if c.ts is not None else self.arr[k][1]
 
     def _write(
-        self, ev: Ev, target: dict[str, Any], claim: Claim | None, wakes: list[float]
+        self,
+        ev: Ev,
+        target: dict[str, Any],
+        claim: Claim | None,
+        wakes: list[float],
+        start: bool = False,
     ) -> dict[str, Any]:
         now, cfg = ev.now, self.cfg
         bri = max(0.0, min(core.num(target.get("bri")) or 0.0, 100.0))
@@ -602,7 +619,8 @@ class LampLogic:
         changed = not same_level(target, self.cur_level)
         if not changed and self.fader.ramp is None and self.fader.last is not None:
             return self.fader.last  # the lamp is there already (a hand change, or a repeat)
-        data = self.fader.drive(now, target, up_s, down_s, known, known_col, wakes)
+        force = True if start and claim is not None else False if claim is None else None
+        data = self.fader.drive(now, target, up_s, down_s, known, known_col, wakes, force)
         if changed:
             self.cur_level = dict(target)
             self.exp_bri, self.exp_col = bri, level_colour(target)
