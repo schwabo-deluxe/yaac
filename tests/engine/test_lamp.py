@@ -625,3 +625,22 @@ def test_clearing_the_learned_level_applies_the_scene_level() -> None:
     bus(r, claim("cine", scene=7, ts=ts, bri=25, ct=2200))
     r.clock.advance(1)
     assert out(r)["brightness_pct"] == 25
+
+
+# -- return to the level before a hand change must reach the lamp (OUT_DATA writes on change) --
+@pytest.mark.parametrize("mode", ["transition", "steps"])
+def test_return_to_the_same_level_after_a_hand_change_is_written(mode: str) -> None:
+    r = rig({"fade_mode": mode, "up_s": 0, "down_s": 0} if mode == "steps" else {"fade_mode": mode})
+    r.set(st=light(60, ct=2700))
+    ts = T0 + 1
+    bus(r, claim("cine", scene=7, ts=ts, bri=60, ct=2700))
+    settle(r)
+    seen = [out(r)]
+    hand(r, light(30, ct=2700))
+    assert out(r, "HAND") is True and out(r) == seen[0]  # no echo
+    # a manual claim again with the same level (new stamp): the lamp must be driven back
+    bus(r, claim("cine", scene=7, ts=ts + 100, bri=60, ct=2700))
+    r.clock.advance(10)
+    after = out(r)
+    assert after is not None and after != seen[0]  # a changed value: OUT_DATA sends it
+    assert after["brightness_pct"] == 60

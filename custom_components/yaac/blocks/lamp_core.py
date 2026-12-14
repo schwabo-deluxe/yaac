@@ -214,6 +214,9 @@ class Fader:
     ramp: core.Ramp | None = None
     up: bool = True
     tkey: dict[str, Any] | None = None  # transition mode: last target sent
+    #: after a hand change: the data the lamp was last commanded to; the next target equal to it
+    #: must still reach the lamp (``OUT_DATA`` writes only on change)
+    stale: dict[str, Any] | None = None
 
     def reset(self) -> None:
         self.ramp = None
@@ -226,6 +229,7 @@ class Fader:
         final = core.circuit_data(lev, 0.0)
         self.ramp = None
         self.held = None
+        self.stale = self.last  # the lamp is not at ``last`` any more (see ``drive``)
         self.cur = float(final["brightness_pct"])
 
     @staticmethod
@@ -233,6 +237,27 @@ class Fader:
         return (final["brightness_pct"], tuple(sorted((k, str(v)) for k, v in final.items())))
 
     def drive(
+        self,
+        now: float,
+        lev: dict[str, Any],
+        up_s: float,
+        down_s: float,
+        known: float,
+        known_col: Colour | None,
+        wakes: list[float],
+        force: bool | None = None,
+    ) -> dict[str, Any]:
+        data = self._drive(now, lev, up_s, down_s, known, known_col, wakes, force)
+        stale, self.stale = self.stale, None
+        if stale is not None and data == stale:  # the same value as before the hand change
+            data = {
+                **data,
+                "transition": 0 if not data.get("transition") else data["transition"] + 0.1,
+            }
+            self.last = data
+        return data
+
+    def _drive(
         self,
         now: float,
         lev: dict[str, Any],
@@ -543,9 +568,9 @@ class LampLogic:
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
                 self.hand_sigs |= {c.sig for c in active}
-                self.hand_yield = {
-                    c.sig for c in active if c is not win and self._yielded(c)
-                } | (self.hand_yield & self.hand_sigs)
+                self.hand_yield = {c.sig for c in active if c is not win and self._yielded(c)} | (
+                    self.hand_yield & self.hand_sigs
+                )
                 self.hand_open = win is not None and self._yielded(win)
                 self.cur_level = lev
                 self.exp_bri = core.num(lev.get("bri")) or 0.0
