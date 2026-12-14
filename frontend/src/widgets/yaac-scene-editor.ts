@@ -47,7 +47,7 @@ import {
   setCurveCt,
   setFade,
   setYield,
-  setPoint,
+  setPoint, setPointFromCurrent,
   setPointColor,
   setPointColorMode,
   setKind,
@@ -386,7 +386,10 @@ export class YaacSceneEditor extends LitElement {
         const sorted = e.curve.filter((q) => q.t < p.t).length;
         return html`<div class="line ${this.curveAct.x === p.t ? "act" : ""}" @focusin=${() => (this.curveAct = { x: p.t, pick: sorted })}>
           <label>${t("Minutes")}<input type="number" step="any" .value=${String(p.t)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { t: num(ev) }))} /></label>
-          <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" .value=${String(p.bri)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { bri: num(ev) }))} /> %</label>
+          <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" ?disabled=${p.bri === null} .value=${p.bri === null ? "" : String(p.bri)} @change=${(ev: Event) => this.emit(setPoint(set, s.id, lamp, i, { bri: num(ev) }))} /> %</label>
+          ${i === 0
+            ? html`<label><input type="checkbox" .checked=${p.bri === null} @change=${(ev: Event) => this.emit(setPointFromCurrent(set, s.id, lamp, (ev.target as HTMLInputElement).checked))} /> ${t("Start from the current level")}</label>`
+            : nothing}
           <select aria-label=${t("Colour")} @change=${(ev: Event) => this.emit(setPointColorMode(set, s.id, lamp, i, (ev.target as HTMLSelectElement).value as ColorMode))}>
             <option value="none" ?selected=${mode === "none"}>${t("None (lamp colour)")}</option>
             <option value="ct" ?selected=${mode === "ct"}>${t("White (colour temperature)")}</option>
@@ -399,7 +402,7 @@ export class YaacSceneEditor extends LitElement {
           ${mode === "hs"
             ? html`<input type="number" min="0" max="360" aria-label=${t("Hue")} .value=${String(p.hs?.[0] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [num(ev), p.hs?.[1] ?? 100] }))} />°
               <input type="number" min="0" max="100" aria-label=${t("Saturation")} .value=${String(p.hs?.[1] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [p.hs?.[0] ?? 0, num(ev)] }))} />%
-              <span class="sw" style="background:${swatch({ bri: p.bri, hs: p.hs }) ?? "none"}"></span>`
+              <span class="sw" style="background:${swatch({ bri: p.bri ?? 0, hs: p.hs }) ?? "none"}"></span>`
             : nothing}
           ${mode === "rgb"
             ? html`<input type="color" .value=${rgbHex(p.rgb ?? [255, 255, 255])} @input=${(ev: Event) => {

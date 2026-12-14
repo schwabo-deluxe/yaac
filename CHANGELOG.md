@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `LIGHT_SCENE_MGR` / `LAMP`: a hand change during a time claim is adopted into the curve: the user's colour is taken over and the rest of the curve is scaled by hand brightness / curve brightness (clamped to 0..100); the time claim keeps driving the lamp (`follow`). With `learn` on the factor and colour are stored per time scene and lamp and applied every evening (dropped by `CLEAR_LEARN`, `scene_clear_learned` or an edited curve), otherwise they last until the window ends. **STATUS** shows `time_adapt`.
+- `LIGHT_SCENE_MGR`: the first point of a time curve may have `"bri": null` (scene editor: *Start from the current level*): the first segment fades from the level the lamp has when the window starts, e.g. a morning ramp from the actual level to off.
 - `LIGHT_SCENE_MGR`: colour cycle for a scene lamp entry: `cycle` (list of colours, each with optional `bri`) and `period_s` (default 30, min 5). While the scene is active the lamp fades from one colour to the next over a full period, wrapping; a hand change is learned as a static level for that lamp only.
 - `LIGHT_SCENE_MGR`: a lamp entry of a manual scene may carry `"yield": true` (scene editor: *Automation may override*). Its claim then has priority 15 instead of 50: automatic scenes (20) of any manager, e.g. a motion scene in another room, win while they claim; the scene level returns when they stop. Time scenes (10) still lose.
 

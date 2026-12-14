@@ -9,6 +9,10 @@ import {
   clearLearnedMsg,
   columns,
   curveFromText,
+  curveProblems,
+  setPointFromCurrent,
+  type CurveEntry,
+  type CurvePoint,
   curveText,
   isLearned,
   lampsOf,
@@ -460,5 +464,29 @@ describe("yield on kind change and low priority", () => {
     set.scenes[2].prio = 12;
     setLang("de");
     expect(problems(set).join(" ")).toContain("wirkt nicht");
+  });
+});
+
+describe("start from the current level (bri null)", () => {
+  const base = (curve: CurvePoint[]): SceneSet => ({
+    scenes: [{ id: 4, name: "Morning", kind: "time", lamps: { a: { curve } } }],
+    auto_scene: {},
+  } as unknown as SceneSet);
+
+  it("accepts a null first point and rejects it elsewhere or with a colour", () => {
+    expect(curveProblems("w", [{ t: 0, bri: null }, { t: 30, bri: 0 }])).toEqual([]);
+    expect(curveProblems("w", [{ t: 0, bri: 10 }, { t: 30, bri: null }]).length).toBeGreaterThan(0);
+    expect(curveProblems("w", [{ t: 0, bri: null, ct: 2700 }, { t: 30, bri: 0 }]).length).toBeGreaterThan(0);
+  });
+
+  it("toggles the first point and round-trips through the curve text", () => {
+    const on = setPointFromCurrent(base([{ t: 0, bri: 15, ct: 2700 }, { t: 30, bri: 0 }]), 4, "a", true);
+    const e = on.scenes[0].lamps.a as CurveEntry;
+    expect(e.curve[0]).toEqual({ t: 0, bri: null });
+    expect(curveText(e)).toBe("0:now; 30:0");
+    expect(curveFromText(e, "0:now; 30:0").curve[0].bri).toBeNull();
+    expect(curveFromText(e, "0:5; 30:now").curve[1].bri).toBe(50);
+    const off = setPointFromCurrent(on, 4, "a", false);
+    expect((off.scenes[0].lamps.a as CurveEntry).curve[0].bri).toBe(50);
   });
 });
