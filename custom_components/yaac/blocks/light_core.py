@@ -44,6 +44,16 @@ SCENE_WAKE, SCENE_ALL = 98, 99
 HAND = -1
 #: colour keys of a scene level (at most one per level)
 COLOR_KEYS = ("ct", "rgb", "hs", "rgbww")
+#: a colour temperature outside this range (K) is garbage of the device (e.g. min 15) = unknown
+CT_MIN, CT_MAX = 1000.0, 20000.0
+
+
+def valid_ct(v: Any) -> bool:
+    """True for a plausible colour temperature in K (a number in ``CT_MIN..CT_MAX``)."""
+    n = num(v)
+    return n is not None and CT_MIN <= n <= CT_MAX
+
+
 PRES_MODES = ("off_only", "override")
 #: ``transition``: the fade is the ``transition`` key of ``light.turn_on``; ``steps``: the block
 #: ramps the brightness itself in small steps (bulbs that shorten or ignore transitions)
@@ -215,7 +225,7 @@ def clean_state(st: Any) -> dict[str, Any] | None:
         out["bri"] = 0.0
         return out
     ct, hs, rgb = num(st.get("ct")), st.get("hs"), st.get("rgb")
-    if ct is not None and ct > 0:
+    if valid_ct(ct):
         out["ct"] = int(ct)
     elif _pair(hs, 2):
         out["hs"] = [float(hs[0]), float(hs[1])]
@@ -259,7 +269,7 @@ def level_from_data(d: Any) -> dict[str, Any] | None:
         v = d.get(src)
         if v is None or any(k in lev for k in COLOR_KEYS):
             continue
-        if n == 0 and num(v) is not None:
+        if n == 0 and valid_ct(v):
             lev[key] = int(float(v))
         elif n and _pair(v, n):
             lev[key] = [float(c) for c in v] if key == "hs" else [int(float(c)) for c in v]

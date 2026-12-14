@@ -13,6 +13,8 @@
 - `LAMP`: a yielded manual claim that lost to an automatic one during a hand change stayed suppressed after the room was empty (the lamp stayed on the hand level); it now returns with its own level when the pause ends.
 - `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.
 - `BLINDS`: the profile hold (`hold_closed`, e.g. profile Kino) now beats the automatic tilted state after shading. Before, turning the profile on while the blind stayed down with tilted slats did nothing; now it goes to `hold_pos` / `hold_tilt` (why: hold), and the tilted state resumes when the profile ends. Manual privacy hold, close and evening privacy still win over the profile hold.
+- Light state / `LAMP` / `LIGHT_SCENE_MGR`: a colour temperature outside 1000-20000 K (e.g. a Matter bulb reporting its minimum 15 K) is unknown now: the light state input gives `ct` None, a learned level keeps its brightness and drops the colour, scene levels with such a value are malformed. Before, the garbage value was learned into a scene and written back to the lamp.
+- `LAMP`: learning a hand change into the scene no longer overrides the hand pause. The manager republishes the claim with the learned level (same stamp); that changed the claim signature, ended the suppression and the lamp was driven to the learned level, so following hand changes were overwritten. The claim stays held back while the hand change lasts; the learned level is used from the next presence cycle on.
 
 ## [0.28.0] - 2026-12-12
 
