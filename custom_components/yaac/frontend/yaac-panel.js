@@ -1,4 +1,4 @@
-import { t as l, j as qp, A as E, E as Ta, w as R, i as le, a as Vt, b as y, c as ne, n as j, r as D, d as Ft, e as di, l as Gp, s as Jp, f as cl, g as Jo } from "./yaac-i18n-B745rIz6.js";
+import { t as l, j as qp, A as E, E as Ta, w as R, i as le, a as Vt, b as y, c as ne, n as j, r as D, d as Ft, e as di, l as Gp, s as Jp, f as cl, g as Jo } from "./yaac-i18n-BeovZKae.js";
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -391,7 +391,7 @@ const Eu = lr(class extends cr {
   update(n, [t, e]) {
     return t !== this.key && (Ld(n), this.key = t), e;
   }
-}), Ou = "LIGHT_SCENE_MGR", Id = ["base", "auto", "manual", "time"], Dd = ["present", "sleep", "guests", "away", "vacation"], gl = 15, Rd = { manual: 50, auto: 20, time: 10 }, Tu = 1e3, Au = 12e3, jd = 20, Cu = Object.fromEntries(Dd.map((n) => [n, 0])), ns = (n) => typeof n == "object" && n !== null && !Array.isArray(n), Ut = (n) => typeof n == "number" && Number.isFinite(n), Ts = (n) => structuredClone(n), Wt = (n) => !!n && Array.isArray(n.curve);
+}), Ou = "LIGHT_SCENE_MGR", Id = ["base", "auto", "manual", "time"], Dd = ["present", "sleep", "guests", "away", "vacation"], gl = 15, Rd = { manual: 50, auto: 20, time: 10 }, Tu = 1e3, Au = 2e4, jd = 20, Cu = Object.fromEntries(Dd.map((n) => [n, 0])), ns = (n) => typeof n == "object" && n !== null && !Array.isArray(n), Ut = (n) => typeof n == "number" && Number.isFinite(n), Ts = (n) => structuredClone(n), Wt = (n) => !!n && Array.isArray(n.curve);
 function Nu(n, t) {
   const e = typeof n == "string" ? mo(n) : n, s = typeof t == "string" ? mo(t) : t;
   return e === void 0 || e === "" || typeof n == "string" && !n.trim() ? { scenes: [], auto_scene: vl(s) } : !Array.isArray(e) || !e.every(ns) || s !== void 0 && s !== "" && !ns(s) ? null : { scenes: e.map((o) => {
@@ -615,7 +615,7 @@ function tf(n) {
 const Ca = (n) => Ut(n) && n >= 0 && n <= 100;
 function zd(n, t) {
   const e = [];
-  Ca(t.bri) || e.push(l("{where}: brightness must be 0..100", { where: n })), ["ct", "hs", "rgb"].filter((i) => t[i] !== void 0).length > 1 && e.push(l("{where}: one colour only", { where: n })), t.ct !== void 0 && !(Ut(t.ct) && t.ct >= Tu && t.ct <= Au) && e.push(l("{where}: colour temperature must be 1000..12000 K", { where: n })), t.hs !== void 0 && !(Array.isArray(t.hs) && t.hs.length === 2 && Ut(t.hs[0]) && Ut(t.hs[1]) && t.hs[0] >= 0 && t.hs[0] <= 360 && t.hs[1] >= 0 && t.hs[1] <= 100) && e.push(l("{where}: hue 0..360 and saturation 0..100 expected", { where: n })), t.rgb !== void 0 && !(Array.isArray(t.rgb) && t.rgb.length === 3 && t.rgb.every((i) => Ut(i) && i >= 0 && i <= 255)) && e.push(l("{where}: red, green, blue 0..255 expected", { where: n }));
+  Ca(t.bri) || e.push(l("{where}: brightness must be 0..100", { where: n })), ["ct", "hs", "rgb"].filter((i) => t[i] !== void 0).length > 1 && e.push(l("{where}: one colour only", { where: n })), t.ct !== void 0 && !(Ut(t.ct) && t.ct >= Tu && t.ct <= Au) && e.push(l("{where}: colour temperature must be 1000..20000 K", { where: n })), t.hs !== void 0 && !(Array.isArray(t.hs) && t.hs.length === 2 && Ut(t.hs[0]) && Ut(t.hs[1]) && t.hs[0] >= 0 && t.hs[0] <= 360 && t.hs[1] >= 0 && t.hs[1] <= 100) && e.push(l("{where}: hue 0..360 and saturation 0..100 expected", { where: n })), t.rgb !== void 0 && !(Array.isArray(t.rgb) && t.rgb.length === 3 && t.rgb.every((i) => Ut(i) && i >= 0 && i <= 255)) && e.push(l("{where}: red, green, blue 0..255 expected", { where: n }));
   for (const i of ["up_s", "down_s"]) t[i] !== void 0 && !(Ut(t[i]) && t[i] >= 0) && e.push(l("{where}: fade times must be >= 0", { where: n }));
   return t.cycle !== void 0 && (!Array.isArray(t.cycle) || t.cycle.length < 2 ? e.push(l("{where}: a colour cycle needs at least 2 colours", { where: n })) : t.cycle.some((i) => !i || typeof i != "object" || [i.ct, i.hs, i.rgb].filter((o) => o !== void 0).length !== 1 || i.bri !== void 0 && !Ca(i.bri)) && e.push(l("{where}: every cycle colour needs exactly one of ct, hs, rgb (brightness 0..100)", { where: n }))), t.period_s !== void 0 && !(Ut(t.period_s) && t.period_s >= 5) && e.push(l("{where}: cycle period must be >= 5 s", { where: n })), t.yield !== void 0 && typeof t.yield != "boolean" && e.push(l("{where}: automation may override must be true or false", { where: n })), e;
 }
@@ -683,7 +683,7 @@ function Qo(n) {
   return t.rgb ? pi(t.rgb) : t.hs ? `hsl(${Math.round(t.hs[0])} ${Math.round(t.hs[1])}% 50%)` : t.ct !== void 0 ? Na(t.ct) : null;
 }
 function Na(n) {
-  const t = Mi(n, 1e3, 12e3) / 100, e = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332), s = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755), i = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
+  const t = Mi(n, 1e3, 2e4) / 100, e = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332), s = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755), i = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
   return pi([e, s, i]);
 }
 function rf(n) {
@@ -7857,7 +7857,7 @@ const Ib = {
         </select></label>
         ${o === "ct" ? y`<span class="sw" style="background:${Na(i.ct ?? 2700)}"></span>
               <input type="range" min="1500" max="6500" step="50" .value=${String(i.ct ?? 2700)} @input=${(h) => this.emit(Jn(t, e.id, s, { ct: a(h) }))} />
-              <input type="number" min="1000" max="12000" step="50" .value=${String(i.ct ?? 2700)} @change=${(h) => this.emit(Jn(t, e.id, s, { ct: a(h) }))} /> K` : E}
+              <input type="number" min="1000" max="20000" step="50" .value=${String(i.ct ?? 2700)} @change=${(h) => this.emit(Jn(t, e.id, s, { ct: a(h) }))} /> K` : E}
         ${o === "hs" ? y`<label>${l("Hue")}<input type="number" min="0" max="360" .value=${String(((c = i.hs) == null ? void 0 : c[0]) ?? 0)} @change=${(h) => {
       var p;
       return this.emit(Jn(t, e.id, s, { hs: [a(h), ((p = i.hs) == null ? void 0 : p[1]) ?? 100] }));
@@ -7883,7 +7883,7 @@ const Ib = {
         @change=${(a) => this.emit(Hu(t, e.id, s, a.detail.value))}></yaac-curve-editor>
       ${this.renderPoints(t, e, s, o)}
       <div class="line"><label>${l("Colour temperature of all points")}
-        <input type="number" min="1000" max="12000" step="50" placeholder=${l("none")} .value=${i === void 0 ? "" : String(i)}
+        <input type="number" min="1000" max="20000" step="50" placeholder=${l("none")} .value=${i === void 0 ? "" : String(i)}
           @change=${(a) => {
       const r = a.target.value.trim();
       this.emit(Uu(t, e.id, s, r === "" ? null : Number(r)));
@@ -7906,7 +7906,7 @@ const Ib = {
             <option value="hs" ?selected=${c === "hs"}>${l("Hue / saturation")}</option>
             <option value="rgb" ?selected=${c === "rgb"}>RGB</option>
           </select>
-          ${c === "ct" ? y`<span class="sw" style="background:${Na(a.ct ?? 2700)}"></span><input type="number" min="1000" max="12000" step="50" .value=${String(a.ct ?? 2700)} @change=${(u) => this.emit(Ii(t, e.id, s, r, { ct: o(u) }))} /> K` : E}
+          ${c === "ct" ? y`<span class="sw" style="background:${Na(a.ct ?? 2700)}"></span><input type="number" min="1000" max="20000" step="50" .value=${String(a.ct ?? 2700)} @change=${(u) => this.emit(Ii(t, e.id, s, r, { ct: o(u) }))} /> K` : E}
           ${c === "hs" ? y`<input type="number" min="0" max="360" aria-label=${l("Hue")} .value=${String(((h = a.hs) == null ? void 0 : h[0]) ?? 0)} @change=${(u) => {
         var f;
         return this.emit(Ii(t, e.id, s, r, { hs: [o(u), ((f = a.hs) == null ? void 0 : f[1]) ?? 100] }));
