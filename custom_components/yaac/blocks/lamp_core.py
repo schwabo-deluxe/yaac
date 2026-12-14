@@ -460,7 +460,10 @@ class LampLogic:
         wakes: list[float] = []
         if self.t0 is None:
             self.t0 = now
+        before = {k: c.sig for k, c in self.claims.items()}
+        old_claims = dict(self.claims)
         self._take_claims(ev, wakes)
+        self._follow_relevel(old_claims, before)
         learn: dict[str, Any] | None = None
         cen = ev.central or {}
         locked = cen.get("lock") is True or not ev.en
@@ -571,6 +574,26 @@ class LampLogic:
             learn=learn,
             wake=wake,
         )
+
+    def _follow_relevel(
+        self, old: dict[tuple[str, str], Claim], before: dict[tuple[str, str], str]
+    ) -> None:
+        """A claim of the same stamp (``ts``, scene) that only got another level while it is held
+        back by a hand change is the manager's republish after learning that change into the
+        scene: it stays held back (the learned level is used from the next claim on)."""
+        for k, c in self.claims.items():
+            o = old.get(k)
+            if (
+                o is not None
+                and before[k] in self.hand_sigs
+                and c.sig != before[k]
+                and c.ts is not None
+                and o.ts == c.ts
+                and o.scene == c.scene
+                and not c.room_empty
+            ):
+                self.hand_sigs.discard(before[k])
+                self.hand_sigs.add(c.sig)
 
     def _take_claims(self, ev: Ev, wakes: list[float]) -> None:
         now = ev.now

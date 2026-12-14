@@ -524,3 +524,48 @@ def test_equal_brightness_session_start_uses_up_time_and_restore_the_down_time()
     r.clock.advance(20)
     bus(r)  # the claim ends: back to the purple 60 %, equal brightness
     assert out(r)["transition"] == 9
+
+
+# -- garbage colour temperature, learning must not undo a hand change -------------------------
+def test_garbage_colour_temperature_is_unknown() -> None:
+    from custom_components.yaac.blocks import light_core as core
+    from custom_components.yaac.engine.io import light_data
+
+    assert core.level_from_data({"bri": 24, "ct": 15}) == {"bri": 24.0}
+    assert core.level_from_data({"bri": 24, "color_temp_kelvin": 30000}) == {"bri": 24.0}
+    assert core.level_from_data({"bri": 24, "ct": 3289}) == {"bri": 24.0, "ct": 3289}
+    assert core.clean_state(light(24, ct=15)) == {"on": True, "bri": 24.0}
+    d = light_data("on", {"brightness": 128, "color_mode": "color_temp", "color_temp_kelvin": 15})
+    assert d is not None and d["ct"] is None and d["mode"] == "bri"
+
+
+def test_hand_change_with_garbage_ct_learns_brightness_only() -> None:
+    r = rig()
+    bus(r, claim("cine", scene=7, bri=20, ct=2200))
+    settle(r)
+    hand(r, light(55, ct=15))
+    assert out(r, "LEARN")["level"] == {"bri": 55.0}
+
+
+@pytest.mark.parametrize("kind", ["auto", "manual"])
+def test_learning_republishes_the_claim_without_undoing_the_hand_change(kind: str) -> None:
+    r = rig()
+    ts = T0 + 1
+    bus(r, claim("cine", kind=kind, scene=7, ts=ts, bri=20, ct=2200))
+    settle(r)
+    hand(r, light(55, ct=3000))
+    assert out(r, "LEARN")["level"] == {"bri": 55.0, "ct": 3000}
+    writes = out(r)
+    # the user goes on (red): the manager republishes the claim with the learned level (same ts)
+    r.set(st=light(30, hs=[0.0, 100.0]))
+    bus(r, claim("cine", kind=kind, scene=7, ts=ts, bri=40, ct=3100))
+    r.clock.advance(1)
+    assert out(r, "HAND") is True and out(r) == writes  # nothing written
+    r.clock.advance(30)
+    assert out(r, "HAND") is True
+    assert out(r)["brightness_pct"] != 40
+    # next presence cycle: room empty, then motion again with a new ts: the learned level
+    bus(r, empty("cine", scene=7))
+    assert out(r, "HAND") is False
+    bus(r, claim("cine", kind=kind, scene=7, ts=ts + 600, bri=40, ct=3100))
+    assert out(r)["brightness_pct"] == 40 and out(r)["color_temp_kelvin"] == 3100

@@ -129,6 +129,8 @@ def light_data(state: str, attributes: dict[str, Any]) -> dict[str, Any] | None:
     mode = str(attributes.get("color_mode") or "").lower()
     if not mode:
         mode = "color_temp" if kelvin else "hs" if hs else "rgb" if rgb else "brightness"
+    if isinstance(kelvin, int | float) and not 1000 <= kelvin <= 20000:
+        kelvin = None  # garbage of the device (e.g. the minimum 15 K): unknown
     if mode == "color_temp" and isinstance(kelvin, int | float):
         out["mode"], out["ct"] = "ct", int(round(kelvin))
     elif mode in ("hs", "xy") and isinstance(hs, list | tuple) and len(hs) == 2:
