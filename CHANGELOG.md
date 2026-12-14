@@ -10,6 +10,7 @@
 - `LAMP` / `LIGHT_SCENE_MGR` yield: after a hand change while a yielded manual entry wins (learned into the scene as usual), the next motion (a new or changed automatic claim) overrides it again instead of waiting for the room to be empty. A yield flag on a scene with `prio` below 15 is reported (no effect); the scene editor drops the flag when a scene leaves the kind manual.
 
 ### Fixed
+- `LAMP`: a hand change made while a manager of the lamp was in its room-empty state (no presence) no longer blocks the next presence: the manager's next automatic claim ends the pause and applies (before it stayed on the hand level until the room was empty again).
 - `LAMP`: a yielded manual claim that lost to an automatic one during a hand change stayed suppressed after the room was empty (the lamp stayed on the hand level); it now returns with its own level when the pause ends.
 - `LIGHT_SCENE_MGR`: time-scene colour rounding could produce 256 (invalid RGB); colours are now clamped to the valid range.
 - `BLINDS`: the profile hold (`hold_closed`, e.g. profile Kino) now beats the automatic tilted state after shading. Before, turning the profile on while the blind stayed down with tilted slats did nothing; now it goes to `hold_pos` / `hold_tilt` (why: hold), and the tilted state resumes when the profile ends. Manual privacy hold, close and evening privacy still win over the profile hold.
