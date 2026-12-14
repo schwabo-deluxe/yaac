@@ -73,6 +73,9 @@ class Claim:
     down_s: float | None
     ts: float | None
     room_empty: bool
+    #: a time claim that the lamp keeps following although the hand paused it (the manager has
+    #: adopted the hand change into the curve)
+    follow: bool = False
     #: arrival time (set by the logic, used when ``ts`` is absent)
     t: float = 0.0
 
@@ -105,6 +108,7 @@ class Claim:
             "down_s": self.down_s,
             "ts": self.ts,
             "room_empty": self.room_empty,
+            **({"follow": True} if self.follow else {}),
         }
 
 
@@ -142,6 +146,7 @@ def parse_claim(raw: Any) -> Claim | None:
         down_s=max(down, 0.0) if down is not None else None,
         ts=ts,
         room_empty=raw.get("room_empty") is True,
+        follow=raw.get("follow") is True and kind == "time",
     )
 
 
@@ -524,7 +529,12 @@ class LampLogic:
         return self.cfg.up_s if up else self.cfg.down_s
 
     def _suppressed(self, c: Claim) -> bool:
-        if self.paused and c.kind in PAUSED_KINDS and not (self.hand_open and c.kind == "auto"):
+        if (
+            self.paused
+            and c.kind in PAUSED_KINDS
+            and not (self.hand_open and c.kind == "auto")
+            and not c.follow
+        ):
             return True
         return c.sig in self.hand_sigs
 

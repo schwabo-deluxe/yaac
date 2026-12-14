@@ -45,7 +45,8 @@ export interface Level {
 /** One point of a time curve: minutes after the start, brightness, optional colour. */
 export interface CurvePoint {
   t: number;
-  bri: number;
+  /** null (first point only) = start from the level the lamp has when the window starts. */
+  bri: number | null;
   ct?: number;
   hs?: [number, number];
   rgb?: [number, number, number];
@@ -260,7 +261,7 @@ export function setYield(set: SceneSet, id: number, lamp: string, on: boolean): 
 
 /** The curve as the text of the curve editor (``t:bri; t:bri``, minutes and %). */
 export function curveText(e: CurveEntry): string {
-  return e.curve.map((p) => `${p.t}:${p.bri}`).join("; ");
+  return e.curve.map((p) => `${p.t}:${p.bri ?? "now"}`).join("; ");
 }
 
 /**
@@ -272,14 +273,21 @@ export function curveFromText(old: CurveEntry, text: string): CurveEntry {
   for (const part of text.split(";").map((x) => x.trim()).filter(Boolean)) {
     const i = part.indexOf(":");
     const tt = Number(part.slice(0, i).trim().replace(",", "."));
-    const bri = Number(part.slice(i + 1).trim().replace(",", "."));
+    const word = part.slice(i + 1).trim();
+    const bri = Number(word.replace(",", "."));
+    if (i >= 0 && Number.isFinite(tt) && word.toLowerCase() === "now") {
+      pts.push({ t: tt, bri: null });
+      continue;
+    }
     if (i < 0 || !Number.isFinite(tt) || !Number.isFinite(bri)) return old;
     pts.push({ t: tt, bri: Math.round(clamp(bri, 0, 100)) });
   }
   if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) return old;
   pts.sort((a, b) => a.t - b.t);
   pts.forEach((p, i) => {
+    if (p.bri === null && i > 0) p.bri = 50; // only the first point can start from the current level
     const src = old.curve.find((o) => o.t === p.t) ?? old.curve[i];
+    if (p.bri === null) return;
     if (src?.ct !== undefined) p.ct = src.ct;
     else if (src?.hs !== undefined) p.hs = [...src.hs];
     else if (src?.rgb !== undefined) p.rgb = [...src.rgb];
@@ -328,11 +336,25 @@ export function setPoint(set: SceneSet, id: number, lamp: string, index: number,
   });
 }
 
+/** The first point of a curve starts from the current level of the lamp (``bri`` null, no colour) or not (50 %). */
+export function setPointFromCurrent(set: SceneSet, id: number, lamp: string, on: boolean): SceneSet {
+  return update(set, id, (s) => {
+    const p = point(s, lamp, 0);
+    if (!p) return;
+    if (on) {
+      p.bri = null;
+      delete p.ct;
+      delete p.hs;
+      delete p.rgb;
+    } else if (p.bri === null) p.bri = 50;
+  });
+}
+
 /** Switch the colour mode of one curve point; the old colour is dropped, the new one starts at a default. */
 export function setPointColorMode(set: SceneSet, id: number, lamp: string, index: number, mode: ColorMode): SceneSet {
   return update(set, id, (s) => {
     const p = point(s, lamp, index);
-    if (!p) return;
+    if (!p || p.bri === null) return; // (a start-from-current point takes no colour)
     delete p.ct;
     delete p.hs;
     delete p.rgb;
@@ -411,7 +433,7 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
       for (const [lamp, e] of Object.entries(s.lamps)) {
         if (!isCurve(e)) continue;
         const first = e.curve[0] ?? { t: 0, bri: 60 };
-        const l: Level = { bri: first.bri };
+        const l: Level = { bri: first.bri ?? 50 };
         if (first.ct !== undefined) l.ct = first.ct;
         else if (first.hs !== undefined) l.hs = first.hs;
         s.lamps[lamp] = l;
@@ -500,6 +522,11 @@ export function curveProblems(where: string, pts: CurvePoint[]): string[] {
   if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) out.push(t("{where}: a curve needs 2..20 points", { where }));
   pts.forEach((p, i) => {
     if (!fin(p.t) || p.t < 0 || (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t)) out.push(t("{where}: curve minutes must rise from 0", { where }));
+    if (p.bri === null) {
+      if (i > 0) out.push(t("{where}: only the first point can start from the current level", { where }));
+      else if ((["ct", "hs", "rgb"] as const).some((k) => p[k] !== undefined)) out.push(t("{where}: a point that starts from the current level has no colour", { where }));
+      return;
+    }
     if (!briOk(p.bri)) out.push(t("{where}: brightness must be 0..100", { where }));
     if ((["ct", "hs", "rgb"] as const).filter((k) => p[k] !== undefined).length > 1) out.push(t("{where}: one colour only", { where }));
     out.push(...levelProblems(where, { bri: 50, ct: p.ct, hs: p.hs, rgb: p.rgb }).filter((m) => !m.includes("one colour")));

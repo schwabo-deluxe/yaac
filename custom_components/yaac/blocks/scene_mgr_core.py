@@ -13,7 +13,21 @@ two-point form ``{"from": level, "to": level, "duration": min, "start": min}``. 
 from its first to its last curve point (the end releases the lamps). It sends claims of kind
 ``time`` (priority 10) with the interpolated level, rounded to 1 % and one colour step, and wakes
 for the next change instead of polling. While it holds a lamp the automatic claim for that lamp is
-capped to the curve brightness. Learning into a time scene is not supported.
+capped to the curve brightness.
+
+Start from the current level: the FIRST point of a curve may carry ``"bri": null`` (no colour). The
+first segment then fades from whatever the lamp shows when the window starts to the next point (one
+claim with the next point's level and a fade time of the segment length; the lamp does the fade).
+A hand change inside that first segment is not adopted (plain hand pause).
+
+Hand change during a time claim (``LEARN`` of the lamp): the user's colour is taken over for the
+whole curve and the curve is scaled by ``factor = hand brightness / curve brightness now`` (result
+clamped to 0..100). If the curve is below ``SCALE_REF_MIN`` now, the reference is the next point of
+the curve at or above it (that point becomes the hand level); without one only the colour is
+taken. A hand level below 1 % is not adopted (the lamp pauses as before). The time claim then
+carries ``follow: true`` so the lamp keeps following it although it is hand-paused. Valid until the
+window ends; with ``learn`` on it is stored per scene and lamp (``t_learned``, bound to the curve
+as written) and applies every window until ``CLEAR_LEARN`` / a changed curve.
 
 Claims (one per lamp and kind): the manual scene (priority 50) and the automatic scene (20) are
 both sent, so the lamp arbitrates: a manual scene wins where it has the lamp, the automatic one
@@ -41,6 +55,11 @@ from ..engine import calendar as cal
 from . import light_core as core
 from .light_colour import blend, colour_of_data
 
+#: a curve brightness below this cannot be the reference of a hand scale (percent)
+SCALE_REF_MIN = 2.0
+#: a hand level below this is a switch-off: not adopted into a time curve (percent)
+SCALE_HAND_MIN = 1.0
+MAX_SCALE = 50.0
 KINDS = ("base", "auto", "manual", "time")
 DEFAULT_PRIO = {"manual": 50.0, "auto": 20.0, "time": 10.0}
 #: priority of a manual lamp entry with ``yield``: above time (10), below automatic (20)
@@ -192,17 +211,30 @@ def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
             if prev is not None and t <= prev:
                 out.append(f"{here}.t must be larger than the point before (sorted)")
             prev = t
-        out += _check_level(here, pt)
+        out += _check_level(here, pt, start_ok=i == 1)
     return out
 
 
-def _check_level(where: str, lev: Any) -> list[str]:
+def is_start_point(pt: Any) -> bool:
+    """A curve point that starts from the lamp's current level (``"bri": null``)."""
+    return isinstance(pt, dict) and "bri" in pt and pt["bri"] is None
+
+
+def _check_level(where: str, lev: Any, start_ok: bool = False) -> list[str]:
     if not isinstance(lev, dict):
         return [f"{where} must be an object"]
     out: list[str] = []
+    if start_ok and is_start_point(lev):
+        cols = [k for k in core.COLOR_KEYS if lev.get(k) is not None]
+        if cols:
+            out.append(f"{where}: a start-from-current point (bri null) takes no colour")
+        return out
     b = num(lev.get("bri"))
     if b is None or isinstance(lev.get("bri"), bool) or not 0 <= b <= 100:
-        out.append(f"{where}.bri must be 0..100")
+        out.append(
+            f"{where}.bri must be 0..100"
+            + (" (null only on the first point)" if "bri" in lev and lev["bri"] is None else "")
+        )
     cols = [k for k in core.COLOR_KEYS if lev.get(k) is not None]
     if len(cols) > 1:
         out.append(f"{where}: one colour only ({', '.join(cols)})")
@@ -300,7 +332,12 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
                 pts = entry_curve(ent)
                 if pts is not None and not check_curve("", pts, str(anchor)):
                     lamps[str(lamp)] = {
-                        "curve": [{"t": float(p["t"]), "level": param_level(p)} for p in pts]
+                        "curve": [
+                            {"t": float(p["t"]), "level": {}, "cur": True}
+                            if is_start_point(p)
+                            else {"t": float(p["t"]), "level": param_level(p)}
+                            for p in pts
+                        ]
                     }
         out[s["id"]] = Scene(
             id=s["id"],
@@ -327,6 +364,11 @@ def level_sig(entry: dict[str, Any]) -> str:
     if entry.get("cycle"):  # (changing the cycle ends the learned override too)
         sig = {**sig, "cycle": entry["cycle"], "period_s": entry.get("period_s")}
     return json.dumps(sig, sort_keys=True)
+
+
+def time_sig(entry: dict[str, Any]) -> str:
+    """Version of a time lamp entry: a learned scale / colour is valid for this curve only."""
+    return json.dumps(entry["curve"], sort_keys=True)
 
 
 def check_auto_map(raw: Any, scenes: dict[int, Scene]) -> list[str]:
@@ -401,6 +443,10 @@ class TimeView:
     active: dict[int, tuple[float, dict[str, dict[str, Any]]]] = field(default_factory=dict)
     wake: float | None = None
     sunset_from_input: bool = False
+    #: (scene id, lamp) -> fade seconds of a start-from-current segment (one claim, the lamp fades)
+    fade: dict[tuple[int, str], float] = field(default_factory=dict)
+    #: scene id -> timestamp of the anchor (minute 0 of the curve) of the active window
+    base: dict[int, float] = field(default_factory=dict)
 
 
 def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input: bool) -> TimeView:
@@ -427,6 +473,14 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
             levels: dict[str, dict[str, Any]] = {}
             for lamp, ent in sc.lamps.items():
                 pts = ent["curve"]
+                if pts[0].get("cur") and pts[0]["t"] <= m < pts[1]["t"]:
+                    levels[lamp] = {
+                        "bri": float(pts[1]["level"].get("bri", 0.0)),
+                        **{k: v for k, v in pts[1]["level"].items() if k != "bri"},
+                    }
+                    view.fade[(sc.id, lamp)] = (pts[1]["t"] - pts[0]["t"]) * 60.0
+                    wakes.append(max(base + pts[1]["t"] * 60.0 - now, 0.5))
+                    continue
                 lev = _curve_level(pts, m)
                 if lev is None:  # before this lamp's first point or after its last one
                     first = base + pts[0]["t"] * 60.0
@@ -448,6 +502,7 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
                 wakes.append(max(nxt - now, 0.5))
             if levels:
                 view.active[sc.id] = (start, levels)
+                view.base[sc.id] = base
             wakes.append(end - now)
             break
     view.wake = min((w for w in wakes if w > 0), default=None)
@@ -542,6 +597,10 @@ class MgrLogic:
     raw_present: bool = False
     #: scene id (text) -> lamp -> {sig, level}
     learned: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: time scenes: scene id (text) -> lamp -> {sig, scale, col} (permanent, with ``learn``)
+    t_learned: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: time scenes: scene id (text) -> lamp -> {ws, scale, col} (valid in the window from ``ws``)
+    t_adapt: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
@@ -558,6 +617,8 @@ class MgrLogic:
             "auto_id": self.auto_id,
             "auto_ts": self.auto_ts,
             "learned": self.learned,
+            "t_learned": self.t_learned,
+            "t_adapt": self.t_adapt,
         }
 
     def set_state(self, st: Any) -> None:
@@ -589,7 +650,106 @@ class MgrLogic:
                             "level": lev,
                         }
 
+        self.t_learned, self.t_adapt = {}, {}
+        for attr, key in (("t_learned", "sig"), ("t_adapt", "ws")):
+            raw = st.get(attr)
+            for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
+                for lamp, ent in (lamps if isinstance(lamps, dict) else {}).items():
+                    if not isinstance(ent, dict):
+                        continue
+                    sc, v = num(ent.get("scale")), ent.get(key)
+                    if sc is None or not (
+                        isinstance(v, str) if key == "sig" else num(v) is not None
+                    ):
+                        continue
+                    col = core.level_from_data({"bri": 50, **(ent.get("col") or {})})
+                    col = {k: x for k, x in (col or {}).items() if k in core.COLOR_KEYS}
+                    getattr(self, attr).setdefault(str(sid), {})[str(lamp)] = {
+                        key: v,
+                        "scale": sc,
+                        "col": col or None,
+                    }
+
     # -- helpers --------------------------------------------------------------------------
+    def _time_adapt_of(self, sc: Scene, lamp: str, ws: float | None) -> dict[str, Any] | None:
+        """The hand adaptation of a time lamp: this window's, else the permanent one."""
+        a = self.t_adapt.get(str(sc.id), {}).get(lamp)
+        if a is not None and ws is not None and a["ws"] == ws:
+            return a
+        got = self.t_learned.get(str(sc.id), {}).get(lamp)
+        if got is not None and lamp in sc.lamps and got["sig"] == time_sig(sc.lamps[lamp]):
+            return got
+        return None
+
+    def _adapt_view(self, view: TimeView) -> None:
+        """Scale the brightness and swap the colour of the time levels that have an adaptation."""
+        for sid, (start, levels) in view.active.items():
+            sc = self.cfg.scenes[sid]
+            for lamp, lev in list(levels.items()):
+                ad = self._time_adapt_of(sc, lamp, start)
+                if ad is None:
+                    continue
+                bri = float(max(0.0, min(100.0, round(float(lev.get("bri", 0.0)) * ad["scale"]))))
+                new: dict[str, Any] = {"bri": bri}
+                col = ad.get("col")
+                if bri > 0:
+                    new |= col or {k: v for k, v in lev.items() if k in core.COLOR_KEYS}
+                levels[lamp] = new
+
+    def _prune_time(self, raw: TimeView) -> None:
+        for sid in list(self.t_adapt):
+            sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
+            ws = raw.active[sc.id][0] if sc is not None and sc.id in raw.active else None
+            for lamp in list(self.t_adapt[sid]):
+                if sc is None or lamp not in sc.lamps or self.t_adapt[sid][lamp]["ws"] != ws:
+                    del self.t_adapt[sid][lamp]
+            if not self.t_adapt[sid]:
+                del self.t_adapt[sid]
+        for sid in list(self.t_learned):
+            sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
+            for lamp in list(self.t_learned[sid]):
+                if (
+                    sc is None
+                    or lamp not in sc.lamps
+                    or sc.kind != "time"
+                    or self.t_learned[sid][lamp]["sig"] != time_sig(sc.lamps[lamp])
+                ):
+                    del self.t_learned[sid][lamp]
+            if not self.t_learned[sid]:
+                del self.t_learned[sid]
+
+    def _learn_time(
+        self, sc: Scene, lamp: str, lev: dict[str, Any] | None, raw: TimeView, now: float
+    ) -> bool:
+        """Adopt a hand change at a time lamp (see the module doc); False = not adopted."""
+        act = raw.active.get(sc.id)
+        if act is None or lev is None or lamp not in act[1] or (sc.id, lamp) in raw.fade:
+            return False
+        hand = float(lev.get("bri", 0.0))
+        if hand < SCALE_HAND_MIN:
+            return False
+        minute = (now - raw.base[sc.id]) / 60.0
+        ref: float | None = float(act[1][lamp].get("bri", 0.0))
+        if ref is not None and ref < SCALE_REF_MIN:
+            ref = next(
+                (
+                    float(p["level"].get("bri", 0.0))
+                    for p in sc.lamps[lamp]["curve"]
+                    if p["t"] > minute and float(p["level"].get("bri", 0.0)) >= SCALE_REF_MIN
+                ),
+                None,
+            )
+        scale = min(hand / ref, MAX_SCALE) if ref else 1.0
+        col = {k: lev[k] for k in core.COLOR_KEYS if lev.get(k) is not None} or None
+        ent = {"scale": scale, "col": col}
+        self.t_adapt.setdefault(str(sc.id), {})[lamp] = {"ws": act[0], **ent}
+        if self.cfg.learn:
+            self.t_learned.setdefault(str(sc.id), {})[lamp] = {
+                "sig": time_sig(sc.lamps[lamp]),
+                **ent,
+            }
+        return True
+
     def effective(self, sc: Scene, lamp: str) -> dict[str, Any]:
         """The level of a lamp in a scene: the learned override while it is still valid."""
         ent = sc.lamps[lamp]
@@ -683,6 +843,7 @@ class MgrLogic:
         for sid, (start, levels) in view.active.items():
             sc = self.cfg.scenes[sid]
             for lamp, lev in levels.items():
+                fade = view.fade.get((sid, lamp))
                 out.append(
                     {
                         "source": f"time{sid}",
@@ -690,11 +851,16 @@ class MgrLogic:
                         "prio": sc.prio,
                         "kind": "time",
                         "level": lev,
-                        "up_s": None,
-                        "down_s": None,
+                        "up_s": fade,
+                        "down_s": fade,
                         "ts": start,
                         "room_empty": False,
                         "lamp": lamp,
+                        **(
+                            {"follow": True}
+                            if str(sid) in self.t_adapt and lamp in self.t_adapt[str(sid)]
+                            else {}
+                        ),
                     }
                 )
         return out
@@ -729,27 +895,37 @@ class MgrLogic:
         self._cycle_wakes = []
         why, args = "", {}
         self._prune_learned()
+        sun = valid_sunset(ev.sunset)
+        view = time_view(
+            cfg.scenes, now, sun if sun is not None else cfg.sunset_fallback, sun is not None
+        )
+        self._prune_time(view)
         if self.manual is not None and self.manual > 0 and self.manual not in cfg.scenes:
             self.manual = None
         if self.auto_on and self.auto_id not in cfg.scenes:
             self.auto_on, self.auto_id = False, 0
 
         # -- learning --
-        for m in ev.learn if cfg.learn else []:
+        for m in ev.learn:
             sid = m.get("scene")
             sc = cfg.scenes.get(sid) if is_id(sid) else None
             lamp = str(m.get("lamp") or "")
             lev = core.level_from_data(m.get("level"))
             if sc is not None and sc.kind == "time":
-                why, args = "learn_time", {"scene": sc.name, "lamp": lamp}
+                if self._learn_time(sc, lamp, lev, view, now):
+                    why, args = "learned_time", {"scene": sc.name, "lamp": lamp}
+                else:
+                    why, args = "learn_time", {"scene": sc.name, "lamp": lamp}
+            elif not cfg.learn:
+                continue
             elif sc is not None and lamp in sc.lamps and lev is not None:
                 self.learned.setdefault(str(sc.id), {})[lamp] = {
                     "sig": level_sig(sc.lamps[lamp]),
                     "level": lev,
                 }
                 why, args = "learned", {"scene": sc.name, "lamp": lamp}
-        if ev.clear and self.learned:
-            self.learned = {}
+        if ev.clear and (self.learned or self.t_learned or self.t_adapt):
+            self.learned, self.t_learned, self.t_adapt = {}, {}, {}
             why = "learn_cleared"
         for sid_req, lamp_req in ev.clear_some:
             if self._drop_learned(sid_req, lamp_req):
@@ -852,10 +1028,7 @@ class MgrLogic:
 
         # -- the claims --
         claims: list[dict[str, Any]] = []
-        sun = valid_sunset(ev.sunset)
-        view = time_view(
-            cfg.scenes, now, sun if sun is not None else cfg.sunset_fallback, sun is not None
-        )
+        self._adapt_view(view)
         gated = cfg.time_gate == "house" and house_is_away(ev.house) and bool(view.active)
         gated_name = cfg.scenes[next(iter(view.active))].name if gated else ""
         if gated:
@@ -902,6 +1075,20 @@ class MgrLogic:
                 sid: {lamp: e["level"] for lamp, e in lamps.items()}
                 for sid, lamps in self.learned.items()
             },
+            "time_adapt": {
+                sid: {
+                    lamp: {
+                        "scale": round(e["scale"], 3),
+                        "col": e["col"],
+                        "learned": lamp in self.t_learned.get(sid, {}),
+                    }
+                    for lamp, e in lamps.items()
+                }
+                for sid, lamps in {
+                    **{k: dict(v) for k, v in self.t_learned.items()},
+                    **{k: {**self.t_learned.get(k, {}), **v} for k, v in self.t_adapt.items()},
+                }.items()
+            },
         }
         self._why = why
         return Out(
@@ -916,6 +1103,16 @@ class MgrLogic:
     def _drop_learned(self, sid: int | None, lamp: str | None) -> bool:
         """Drop learned levels of one scene and / or one lamp (None = all); True if any went."""
         gone = False
+        for store in (self.t_learned, self.t_adapt):
+            for key in list(store):
+                if sid is not None and key != str(sid):
+                    continue
+                for name in list(store[key]):
+                    if lamp is None or name == lamp:
+                        del store[key][name]
+                        gone = True
+                if not store[key]:
+                    del store[key]
         for key in list(self.learned):
             if sid is not None and key != str(sid):
                 continue

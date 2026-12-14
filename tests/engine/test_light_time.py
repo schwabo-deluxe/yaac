@@ -233,25 +233,33 @@ def test_days_and_active_window() -> None:
     assert a_claims(mgr) == []
 
 
-def test_learning_into_a_time_scene_is_ignored_with_a_note() -> None:
+def test_learning_into_a_time_scene_scales_the_curve_and_off_is_refused() -> None:
     cfg = mcore.Cfg(scenes=mcore.parse_scenes(evening()))
     logic = mcore.MgrLogic(cfg)
     msg = {"scene": 4, "lamp": "a", "level": {"bri": 50.0}}
     res = logic.step(mcore.Ev(now=START + 11 * 60, learn=[msg]))
-    assert res.why == "learn_time" and res.args["scene"] == "Evening"
-    assert logic.learned == {} and res.status["learned"] == {}
+    assert res.why == "learned_time" and res.args["scene"] == "Evening"
+    assert logic.learned == {} and res.status["learned"] == {}  # (not a fixed level)
+    assert res.status["time_adapt"]["4"]["a"]["learned"] is True
+    off = {**msg, "level": {"bri": 0.0}, "lamp": "c"}
+    res = logic.step(mcore.Ev(now=START + 11 * 60 + 1, learn=[off]))
+    assert res.why == "learn_time"
     # an auto scene still learns
-    res = logic.step(mcore.Ev(now=START + 11 * 60 + 1, learn=[{**msg, "scene": 1}]))
+    res = logic.step(mcore.Ev(now=START + 11 * 60 + 2, learn=[{**msg, "scene": 1}]))
     assert res.why == "learned" and logic.learned["1"]["a"]["level"] == {"bri": 50.0}
 
 
-def test_hand_change_during_the_curve_pauses_the_time_claim() -> None:
+def test_hand_change_during_the_curve_is_adopted_and_the_curve_follows_it() -> None:
     mgr, io, clock = boot_time(evening())
     clock.advance(11 * 60)
-    hand_change(mgr, io, clock, 50)
+    hand_change(mgr, io, clock, 50)  # 10 % curve -> 50 %: factor 5
     assert mg(mgr, "STATUS")["learned"] == {}
+    assert 4.0 < mg(mgr, "STATUS")["time_adapt"]["4"]["a"]["scale"] < 5.5
     assert get(mgr, "room", "la", "STATUS")["hand"] is True
-    assert lamp(mgr, "a")["brightness_pct"] == 10  # no echo write of the hand level, not pulled back
+    assert a_claims(mgr)[0]["follow"] is True
+    clock.advance(10 * 60)  # the curve rises (about 17 %), scaled by 4.5: about 77 %
+    assert 70 <= a_claims(mgr)[0]["level"]["bri"] <= 85
+    assert 70 <= lamp(mgr, "a")["brightness_pct"] <= 85  # the lamp follows although hand-paused
 
 
 def test_pulse_helper_is_importable() -> None:

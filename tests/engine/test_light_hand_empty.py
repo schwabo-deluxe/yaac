@@ -62,9 +62,10 @@ def test_hand_change_in_empty_room_next_presence_applies() -> None:
     r.run(dt=40.0, house=DAY)  # the room-empty claim is long gone
     r.hand(80.0, 2700)
     r.run(dt=5.0, house=DAY)
-    assert r.mgrs["kitchen"].learned == {}  # the time curve ignores learning (unchanged)
+    assert r.mgrs["kitchen"].learned == {}  # (learning goes to the time manager, scaled)
     out = r.run(dt=5.0, house=DAY)
-    assert out.bri == 80 and out.why == "hand"  # held while nobody is there
+    # held while nobody is there: the time curve follows the hand level (scaled 30 -> 80 %)
+    assert out.bri == 80 and out.why in ("hand", "claim")
     out = r.run(pres=True, house=DAY)
     out = r.run(dt=5.0, house=DAY)
     assert out.args["prio"] == 20.0 and out.why == "claim"  # Motion applies, not the hand pause
