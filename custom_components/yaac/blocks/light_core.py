@@ -122,8 +122,8 @@ def _check_level(where: str, lev: Any) -> list[str]:
     elif sum(lev.get(k) is not None for k in COLOR_KEYS) > 1:
         errs.append(f"{where}: ct, rgb, hs and rgbww exclude each other")
     ct = lev.get("ct")
-    if ct is not None and ((num(ct) is None) or not 1000 <= float(ct) <= 12000):
-        errs.append(f"{where}.ct must be 1000..12000 K")
+    if ct is not None and not valid_ct(ct):
+        errs.append(f"{where}.ct must be {int(CT_MIN)}..{int(CT_MAX)} K")
     rgb = lev.get("rgb")
     if rgb is not None and not (
         isinstance(rgb, list)
@@ -195,7 +195,7 @@ def circuit_data(
     b = max(0.0, min(b, cap, 100.0))
     data: dict[str, Any] = {"brightness_pct": int(math.floor(b + 0.5))}
     if data["brightness_pct"] > 0 and level:
-        if num(level.get("ct")) is not None:
+        if valid_ct(level.get("ct")):
             data["color_temp_kelvin"] = int(float(level["ct"]))
         elif isinstance(level.get("rgb"), list) and len(level["rgb"]) == 3:
             data["rgb_color"] = [int(float(c)) for c in level["rgb"]]

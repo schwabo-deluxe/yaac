@@ -22,7 +22,7 @@ export type ColorMode = (typeof COLOR_MODES)[number];
 export type CellState = "none" | "off" | "level" | "curve";
 
 export const CT_MIN = 1000;
-export const CT_MAX = 12000;
+export const CT_MAX = 20000;
 export const MAX_CURVE_POINTS = 20;
 
 /** A level of one lamp in one scene: brightness 0..100, at most one colour, optional own fade times. */
@@ -479,7 +479,7 @@ export function levelProblems(where: string, e: Level): string[] {
   if (!briOk(e.bri)) out.push(t("{where}: brightness must be 0..100", { where }));
   const cols = (["ct", "hs", "rgb"] as const).filter((k) => e[k] !== undefined);
   if (cols.length > 1) out.push(t("{where}: one colour only", { where }));
-  if (e.ct !== undefined && !(fin(e.ct) && e.ct >= CT_MIN && e.ct <= CT_MAX)) out.push(t("{where}: colour temperature must be 1000..12000 K", { where }));
+  if (e.ct !== undefined && !(fin(e.ct) && e.ct >= CT_MIN && e.ct <= CT_MAX)) out.push(t("{where}: colour temperature must be 1000..20000 K", { where }));
   if (e.hs !== undefined && !(Array.isArray(e.hs) && e.hs.length === 2 && fin(e.hs[0]) && fin(e.hs[1]) && e.hs[0] >= 0 && e.hs[0] <= 360 && e.hs[1] >= 0 && e.hs[1] <= 100))
     out.push(t("{where}: hue 0..360 and saturation 0..100 expected", { where }));
   if (e.rgb !== undefined && !(Array.isArray(e.rgb) && e.rgb.length === 3 && e.rgb.every((c) => fin(c) && c >= 0 && c <= 255))) out.push(t("{where}: red, green, blue 0..255 expected", { where }));
@@ -611,7 +611,7 @@ export function swatch(e: Entry | undefined): string | null {
 
 /** Approximate sRGB of a colour temperature in K (Tanner Helland). */
 export function ctColor(k: number): string {
-  const x = clamp(k, 1000, 12000) / 100;
+  const x = clamp(k, 1000, 20000) / 100;
   const r = x <= 66 ? 255 : 329.7 * Math.pow(x - 60, -0.1332);
   const g = x <= 66 ? 99.47 * Math.log(x) - 161.12 : 288.12 * Math.pow(x - 60, -0.0755);
   const b = x >= 66 ? 255 : x <= 19 ? 0 : 138.52 * Math.log(x - 10) - 305.04;

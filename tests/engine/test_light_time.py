@@ -251,7 +251,7 @@ def test_hand_change_during_the_curve_pauses_the_time_claim() -> None:
     hand_change(mgr, io, clock, 50)
     assert mg(mgr, "STATUS")["learned"] == {}
     assert get(mgr, "room", "la", "STATUS")["hand"] is True
-    assert lamp(mgr, "a")["brightness_pct"] == 50  # the hand level stays (not pulled back)
+    assert lamp(mgr, "a")["brightness_pct"] == 10  # no echo write of the hand level, not pulled back
 
 
 def test_pulse_helper_is_importable() -> None:

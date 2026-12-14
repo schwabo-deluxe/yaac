@@ -1170,7 +1170,7 @@ export const DE: Record<string, string> = {
   "{n} scenes, {m} lamps": "{n} Szenen, {m} Lampen",
   "{where}: a curve needs 2..20 points": "{where}: eine Kurve braucht 2..20 Punkte",
   "{where}: brightness must be 0..100": "{where}: Helligkeit muss 0..100 sein",
-  "{where}: colour temperature must be 1000..12000 K": "{where}: Farbtemperatur muss 1000..12000 K sein",
+  "{where}: colour temperature must be 1000..20000 K": "{where}: Farbtemperatur muss 1000..20000 K sein",
   "{where}: curve minutes must rise from 0": "{where}: Kurvenminuten müssen ab 0 ansteigen",
   "{where}: fade times must be >= 0": "{where}: Überblendzeiten müssen >= 0 sein",
   "{where}: hue 0..360 and saturation 0..100 expected": "{where}: Farbton 0..360 und Sättigung 0..100 erwartet",

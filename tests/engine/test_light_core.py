@@ -120,3 +120,17 @@ def test_program_value_and_next_switch() -> None:
 )
 def test_check_params(params: dict[str, Any], ok: bool) -> None:
     assert (LightCtrl.check_params(params) == []) is ok
+
+
+def test_ct_range_of_the_engine_matches_the_blocks() -> None:
+    from custom_components.yaac.blocks import light_core
+    from custom_components.yaac.engine import io
+
+    assert (io.LIGHT_CT_MIN, io.LIGHT_CT_MAX) == (light_core.CT_MIN, light_core.CT_MAX)
+
+
+def test_circuit_data_drops_a_garbage_ct() -> None:
+    from custom_components.yaac.blocks import light_core
+
+    assert "color_temp_kelvin" not in light_core.circuit_data({"bri": 50, "ct": 15}, 0)
+    assert light_core.circuit_data({"bri": 50, "ct": 2700}, 0)["color_temp_kelvin"] == 2700

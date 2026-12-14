@@ -341,7 +341,7 @@ export class YaacSceneEditor extends LitElement {
         ${mode === "ct"
           ? html`<span class="sw" style="background:${ctColor(lev.ct ?? 2700)}"></span>
               <input type="range" min="1500" max="6500" step="50" .value=${String(lev.ct ?? 2700)} @input=${(e: Event) => this.emit(setColor(set, s.id, lamp, { ct: num(e) }))} />
-              <input type="number" min="1000" max="12000" step="50" .value=${String(lev.ct ?? 2700)} @change=${(e: Event) => this.emit(setColor(set, s.id, lamp, { ct: num(e) }))} /> K`
+              <input type="number" min="1000" max="20000" step="50" .value=${String(lev.ct ?? 2700)} @change=${(e: Event) => this.emit(setColor(set, s.id, lamp, { ct: num(e) }))} /> K`
           : nothing}
         ${mode === "hs"
           ? html`<label>${t("Hue")}<input type="number" min="0" max="360" .value=${String(lev.hs?.[0] ?? 0)} @change=${(e: Event) => this.emit(setColor(set, s.id, lamp, { hs: [num(e), lev.hs?.[1] ?? 100] }))} />°</label>
@@ -368,7 +368,7 @@ export class YaacSceneEditor extends LitElement {
         @change=${(ev: CustomEvent<{ value: string }>) => this.emit(setCurve(set, s.id, lamp, ev.detail.value))}></yaac-curve-editor>
       ${this.renderPoints(set, s, lamp, e)}
       <div class="line"><label>${t("Colour temperature of all points")}
-        <input type="number" min="1000" max="12000" step="50" placeholder=${t("none")} .value=${ct === undefined ? "" : String(ct)}
+        <input type="number" min="1000" max="20000" step="50" placeholder=${t("none")} .value=${ct === undefined ? "" : String(ct)}
           @change=${(ev: Event) => {
             const v = (ev.target as HTMLInputElement).value.trim();
             this.emit(setCurveCt(set, s.id, lamp, v === "" ? null : Number(v)));
@@ -394,7 +394,7 @@ export class YaacSceneEditor extends LitElement {
             <option value="rgb" ?selected=${mode === "rgb"}>RGB</option>
           </select>
           ${mode === "ct"
-            ? html`<span class="sw" style="background:${ctColor(p.ct ?? 2700)}"></span><input type="number" min="1000" max="12000" step="50" .value=${String(p.ct ?? 2700)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { ct: num(ev) }))} /> K`
+            ? html`<span class="sw" style="background:${ctColor(p.ct ?? 2700)}"></span><input type="number" min="1000" max="20000" step="50" .value=${String(p.ct ?? 2700)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { ct: num(ev) }))} /> K`
             : nothing}
           ${mode === "hs"
             ? html`<input type="number" min="0" max="360" aria-label=${t("Hue")} .value=${String(p.hs?.[0] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [num(ev), p.hs?.[1] ?? 100] }))} />°
