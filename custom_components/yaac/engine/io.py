@@ -13,6 +13,9 @@ from .types import PortType, Value, coerce
 TRUE_STATES = {"on", "true", "home", "open", "unlocked", "detected", "active", "1"}
 FALSE_STATES = {"off", "false", "not_home", "closed", "locked", "clear", "idle", "0"}
 TEST_PREFIX = "yaac_test_"
+#: plausible colour temperature range (K) of a light; outside = garbage of the device = unknown.
+#: Must match ``blocks.light_core.CT_MIN`` / ``CT_MAX`` (the engine cannot import blocks; tested).
+LIGHT_CT_MIN, LIGHT_CT_MAX = 1000.0, 20000.0
 #: HA states without a value
 UNAVAILABLE_STATES = {"unavailable", "unknown"}
 #: domains a number is written to with ``set_value``, a bool with ``turn_on``/``turn_off``
@@ -129,7 +132,7 @@ def light_data(state: str, attributes: dict[str, Any]) -> dict[str, Any] | None:
     mode = str(attributes.get("color_mode") or "").lower()
     if not mode:
         mode = "color_temp" if kelvin else "hs" if hs else "rgb" if rgb else "brightness"
-    if isinstance(kelvin, int | float) and not 1000 <= kelvin <= 20000:
+    if isinstance(kelvin, int | float) and not LIGHT_CT_MIN <= kelvin <= LIGHT_CT_MAX:
         kelvin = None  # garbage of the device (e.g. the minimum 15 K): unknown
     if mode == "color_temp" and isinstance(kelvin, int | float):
         out["mode"], out["ct"] = "ct", int(round(kelvin))

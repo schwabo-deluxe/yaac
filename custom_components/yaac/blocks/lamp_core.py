@@ -24,6 +24,7 @@ fade times, else the base state comes back with the ``down_s`` of the claim that
 
 from __future__ import annotations
 
+import colorsys
 import json
 import math
 from dataclasses import dataclass, field
@@ -37,6 +38,7 @@ from .light_colour import (
     colour_of_data,
     colour_of_state,
     same_colour,
+    to_rgb,
 )
 
 KINDS = ("manual", "auto", "time")
@@ -168,10 +170,27 @@ def level_colour(lev: dict[str, Any] | None) -> Colour | None:
     return colour_of_data(core.circuit_data(lev, 0.0)) if lev else None
 
 
+def _hs_of(c: Colour) -> tuple[float, float]:
+    r, g, b = (float(x) / 255.0 for x in to_rgb(c))
+    h, sat, _ = colorsys.rgb_to_hsv(r, g, b)
+    return h * 360.0, sat * 100.0
+
+
 def _col_dev(a: Colour | None, b: Colour | None) -> bool:
-    """The colour read back differs clearly from the commanded one (same mode only)."""
-    if a is None or b is None or a[0] != b[0]:
+    """The colour read back differs clearly from the commanded one. Different modes: ct vs a
+    colour counts as a deviation; hs vs rgb is compared as hue / saturation."""
+    if a is None or b is None:
         return False
+    if a[0] != b[0]:
+        if "rgbww" in (a[0], b[0]):
+            return False  # no reliable conversion
+        if "ct" in (a[0], b[0]):
+            return True
+        (h1, s1), (h2, s2) = _hs_of(a), _hs_of(b)
+        if s1 < 10.0 and s2 < 10.0:
+            return False  # both (nearly) white: the hue means nothing
+        dh = abs((h1 - h2 + 180.0) % 360.0 - 180.0)
+        return bool(dh > COL_TOL["hs"] or abs(s1 - s2) > COL_TOL["hs"])
     if a[0] == "ct":
         return abs(float(a[1]) - float(b[1])) > COL_TOL["ct"]
     if a[0] == "hs":
@@ -195,6 +214,9 @@ class Fader:
     ramp: core.Ramp | None = None
     up: bool = True
     tkey: dict[str, Any] | None = None  # transition mode: last target sent
+    #: after a hand change: the data the lamp was last commanded to; the next target equal to it
+    #: must still reach the lamp (``OUT_DATA`` writes only on change)
+    stale: dict[str, Any] | None = None
 
     def reset(self) -> None:
         self.ramp = None
@@ -202,10 +224,12 @@ class Fader:
         self.last = None
 
     def adopt(self, lev: dict[str, Any]) -> None:
-        """The lamp is already at ``lev`` (a hand change): hold it, write nothing new."""
+        """The lamp is already at ``lev`` (a hand change): track it, write nothing new (``last``
+        stays, so the output does not change and no echo is sent to the lamp)."""
         final = core.circuit_data(lev, 0.0)
         self.ramp = None
-        self.held, self.last = self._key(final), final
+        self.held = None
+        self.stale = self.last  # the lamp is not at ``last`` any more (see ``drive``)
         self.cur = float(final["brightness_pct"])
 
     @staticmethod
@@ -213,6 +237,27 @@ class Fader:
         return (final["brightness_pct"], tuple(sorted((k, str(v)) for k, v in final.items())))
 
     def drive(
+        self,
+        now: float,
+        lev: dict[str, Any],
+        up_s: float,
+        down_s: float,
+        known: float,
+        known_col: Colour | None,
+        wakes: list[float],
+        force: bool | None = None,
+    ) -> dict[str, Any]:
+        data = self._drive(now, lev, up_s, down_s, known, known_col, wakes, force)
+        stale, self.stale = self.stale, None
+        if stale is not None and data == stale:  # the same value as before the hand change
+            data = {
+                **data,
+                "transition": 0 if not data.get("transition") else data["transition"] + 0.1,
+            }
+            self.last = data
+        return data
+
+    def _drive(
         self,
         now: float,
         lev: dict[str, Any],
@@ -357,6 +402,9 @@ class LampLogic:
     t_write: float = -1e9
     lag: float = 0.0
     dev_since: float | None = None
+    #: when the read-back last changed (None = not seen yet) and what it was
+    state_t: float | None = None
+    _state_key: Any = None
     #: the fade times of the claim that was active last (for the way back to the base)
     last_up: float | None = None
     last_down: float | None = None
@@ -479,10 +527,8 @@ class LampLogic:
         wakes: list[float] = []
         if self.t0 is None:
             self.t0 = now
-        before = {k: c.sig for k, c in self.claims.items()}
-        old_claims = dict(self.claims)
         self._take_claims(ev, wakes)
-        self._follow_relevel(old_claims, before)
+        self._track_state(ev)
         learn: dict[str, Any] | None = None
         cen = ev.central or {}
         locked = cen.get("lock") is True or not ev.en
@@ -522,9 +568,9 @@ class LampLogic:
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
                 self.hand_sigs |= {c.sig for c in active}
-                self.hand_yield = {
-                    c.sig for c in active if c is not win and self._yielded(c)
-                } | (self.hand_yield & self.hand_sigs)
+                self.hand_yield = {c.sig for c in active if c is not win and self._yielded(c)} | (
+                    self.hand_yield & self.hand_sigs
+                )
                 self.hand_open = win is not None and self._yielded(win)
                 self.cur_level = lev
                 self.exp_bri = core.num(lev.get("bri")) or 0.0
@@ -604,27 +650,6 @@ class LampLogic:
             wake=wake,
         )
 
-    def _follow_relevel(
-        self, old: dict[tuple[str, str], Claim], before: dict[tuple[str, str], str]
-    ) -> None:
-        """A claim of the same stamp (``ts``, scene) that only got another level while it is held
-        back by a hand change is the manager's republish after learning that change into the
-        scene: it stays held back (the learned level is used from the next claim on)."""
-        for k, c in self.claims.items():
-            o = old.get(k)
-            if (
-                o is not None
-                and before[k] in self.hand_sigs
-                and c.sig != before[k]
-                and c.ts is not None
-                and o.ts == c.ts
-                and o.scene == c.scene
-                and not c.room_empty
-                and not self._yielded(o)  # a yielded claim takes its learned level back
-            ):
-                self.hand_sigs.discard(before[k])
-                self.hand_sigs.add(c.sig)
-
     def _take_claims(self, ev: Ev, wakes: list[float]) -> None:
         now = ev.now
         if ev.claims is not None:
@@ -683,6 +708,14 @@ class LampLogic:
             self.t_write = max(self.t_write, self.fader.ramp.end)
         return data
 
+    def _track_state(self, ev: Ev) -> None:
+        """Remember when the read-back last changed: a value that is constant since before the
+        last write is a stale report, not a hand change."""
+        rb, s = self._read(ev)
+        key = (rb, _jsonable(core.state_level(s)) if s is not None else None)
+        if key != self._state_key:
+            self._state_key, self.state_t = key, ev.now
+
     def _detect_hand(self, ev: Ev, wakes: list[float]) -> dict[str, Any] | None:
         """A change at the lamp (read back vs. what we commanded) that stays for a few seconds:
         the new level, else None."""
@@ -695,8 +728,8 @@ class LampLogic:
             self.dev_since = None
             return None
         rb, s = self._read(ev)
-        if rb is None:
-            self.dev_since = None
+        if rb is None or self.state_t is None or self.state_t < settle_end:
+            self.dev_since = None  # no read-back, or a stale one (unchanged since the write)
             return None
         col = colour_of_state(s) if s is not None else None
         dev = abs(rb - self.exp_bri) > cfg.hand_tol or (
@@ -714,8 +747,11 @@ class LampLogic:
         if rb <= cfg.hand_tol:
             return {"bri": 0.0}
         if s is not None:
-            return core.state_level(s)
-        lev: dict[str, Any] = {"bri": rb}
+            lev = core.state_level(s)
+            if not any(k in lev for k in core.COLOR_KEYS) and self.cur_level:
+                lev |= {k: v for k, v in self.cur_level.items() if k in core.COLOR_KEYS}
+            return lev
+        lev = {"bri": rb}
         if self.cur_level:
             lev |= {k: v for k, v in self.cur_level.items() if k in core.COLOR_KEYS}
         return lev

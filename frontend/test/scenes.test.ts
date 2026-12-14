@@ -272,7 +272,7 @@ describe("validation (mirrors check_params)", () => {
     expect(p).toContain("unknown kind");
     expect(p).toContain("priority");
     expect(p).toContain("brightness must be 0..100");
-    expect(p).toContain("1000..12000");
+    expect(p).toContain("1000..20000");
     expect(p).toContain("one colour only");
     expect(p).toContain("0..255");
     expect(p).toContain("hue 0..360");

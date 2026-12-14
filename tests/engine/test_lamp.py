@@ -277,7 +277,7 @@ def test_hand_level_is_kept_while_the_claims_that_hold_the_lamp_are_paused() -> 
     hand(r, light(90, ct=2700))
     r.clock.advance(60)
     assert out(r, "OWNER") == "" and out(r, "HAND") is True
-    assert out(r)["brightness_pct"] == 90  # not pulled back to the base (40) while paused
+    assert out(r)["brightness_pct"] == 60  # no echo of the hand level, not pulled back to the base
     # ... but a second hand change is not the base either
     hand(r, light(20, ct=2000))
     assert out(r, "STATUS")["base"] == {"bri": 40.0, "ct": 2400}
@@ -311,7 +311,7 @@ def test_hand_change_is_not_overwritten_by_a_manual_claim_but_a_new_one_wins() -
     bus(r, claim("cine", bri=20, ct=2200))  # the same claim again: still suppressed
     assert out(r) == writes
     bus(r, claim("cine", bri=55, ct=2200))  # the manager stored the learned level: nothing new
-    assert out(r)["brightness_pct"] == 55
+    assert out(r) == writes  # the lamp is at 55 already: no write
     bus(r, claim("cine", bri=55, ct=2200), claim("dinner", bri=35, ct=2400))
     assert out(r)["brightness_pct"] == 35  # a claim that arrives later is not suppressed
 
@@ -544,28 +544,103 @@ def test_hand_change_with_garbage_ct_learns_brightness_only() -> None:
     bus(r, claim("cine", scene=7, bri=20, ct=2200))
     settle(r)
     hand(r, light(55, ct=15))
-    assert out(r, "LEARN")["level"] == {"bri": 55.0}
+    assert out(r, "LEARN")["level"] == {"bri": 55.0, "ct": 2200}  # the scene colour is kept
 
 
-@pytest.mark.parametrize("kind", ["auto", "manual"])
-def test_learning_republishes_the_claim_without_undoing_the_hand_change(kind: str) -> None:
+# -- review fixes: no echo write, stale reports, colour-only hand changes ----------------------
+def test_hand_adopt_writes_no_echo_and_learns() -> None:
+    r = rig()
+    bus(r, claim("cine", scene=7, bri=60, ct=2700))
+    settle(r)
+    before = out(r)
+    hand(r, light(80, ct=2700))
+    assert out(r, "HAND") is True and out(r, "LEARN")["level"] == {"bri": 80.0, "ct": 2700}
+    assert out(r) == before  # OUT unchanged: nothing is written to the lamp
+
+
+def test_stale_constant_state_after_write_is_no_hand_change() -> None:
+    r = rig()
+    r.set(st=light(23.9, ct=2700))  # a bulb that reports a mid-fade value and then never again
+    bus(r, claim("cine", scene=7, bri=60, ct=2700))
+    r.clock.advance(60)
+    assert out(r, "HAND") is False and out(r, "LEARN") is None
+    assert out(r)["brightness_pct"] == 60
+
+
+def test_real_change_after_settle_is_hand_change_without_echo() -> None:
+    r = rig()
+    r.set(st=light(23.9, ct=2700))
+    bus(r, claim("cine", scene=7, bri=60, ct=2700))
+    r.clock.advance(60)
+    assert out(r, "HAND") is False
+    first = out(r)
+    hand(r, light(35, ct=2700))
+    assert out(r, "HAND") is True and out(r, "LEARN")["level"] == {"bri": 35.0, "ct": 2700}
+    assert out(r) == first
+
+
+def test_colour_only_hand_change_across_modes() -> None:
+    r = rig()
+    r.set(st=light(60, ct=2700))
+    bus(r, claim("cine", scene=7, bri=60, ct=2700))
+    settle(r)
+    hand(r, light(60, hs=[0.0, 100.0]))
+    assert out(r, "HAND") is True
+    assert out(r, "LEARN")["level"] == {"bri": 60.0, "hs": [0.0, 100.0]}
+
+
+def test_same_colour_in_hs_and_rgb_is_no_deviation() -> None:
+    from custom_components.yaac.blocks.lamp_core import _col_dev
+
+    assert _col_dev(("hs", [0.0, 100.0]), ("rgb", [255.0, 0.0, 0.0])) is False
+    assert _col_dev(("hs", [0.0, 100.0]), ("rgb", [0.0, 255.0, 0.0])) is True
+    assert _col_dev(("ct", 2700), ("rgb", [255.0, 160.0, 60.0])) is True
+
+
+def test_time_curve_comes_back_after_room_empty_following_a_hand_change() -> None:
     r = rig()
     ts = T0 + 1
-    bus(r, claim("cine", kind=kind, scene=7, ts=ts, bri=20, ct=2200))
+    bus(r, claim("curve", kind="time", prio=10, scene=3, ts=ts, bri=30, ct=2700))
     settle(r)
-    hand(r, light(55, ct=3000))
-    assert out(r, "LEARN")["level"] == {"bri": 55.0, "ct": 3000}
-    writes = out(r)
-    # the user goes on (red): the manager republishes the claim with the learned level (same ts)
-    r.set(st=light(30, hs=[0.0, 100.0]))
-    bus(r, claim("cine", kind=kind, scene=7, ts=ts, bri=40, ct=3100))
-    r.clock.advance(1)
-    assert out(r, "HAND") is True and out(r) == writes  # nothing written
-    r.clock.advance(30)
+    hand(r, light(70, ct=2700))
     assert out(r, "HAND") is True
-    assert out(r)["brightness_pct"] != 40
-    # next presence cycle: room empty, then motion again with a new ts: the learned level
-    bus(r, empty("cine", scene=7))
+    # the curve moves (same stamp, other level): still held back by the hand change
+    bus(r, claim("curve", kind="time", prio=10, scene=3, ts=ts, bri=35, ct=2700))
+    r.clock.advance(1)
+    assert out(r, "HAND") is True
+    bus(r, empty("curve", scene=3))
     assert out(r, "HAND") is False
-    bus(r, claim("cine", kind=kind, scene=7, ts=ts + 600, bri=40, ct=3100))
-    assert out(r)["brightness_pct"] == 40 and out(r)["color_temp_kelvin"] == 3100
+    bus(r, claim("curve", kind="time", prio=10, scene=3, ts=ts, bri=40, ct=2700))
+    assert out(r)["brightness_pct"] == 40
+
+
+def test_clearing_the_learned_level_applies_the_scene_level() -> None:
+    r = rig()
+    ts = T0 + 1
+    bus(r, claim("cine", scene=7, ts=ts, bri=20, ct=2200))
+    settle(r)
+    hand(r, light(55, ct=2200))
+    assert out(r, "HAND") is True
+    # CLEAR_LEARN: the manager republishes the claim with the scene level (same stamp)
+    bus(r, claim("cine", scene=7, ts=ts, bri=25, ct=2200))
+    r.clock.advance(1)
+    assert out(r)["brightness_pct"] == 25
+
+
+# -- return to the level before a hand change must reach the lamp (OUT_DATA writes on change) --
+@pytest.mark.parametrize("mode", ["transition", "steps"])
+def test_return_to_the_same_level_after_a_hand_change_is_written(mode: str) -> None:
+    r = rig({"fade_mode": mode, "up_s": 0, "down_s": 0} if mode == "steps" else {"fade_mode": mode})
+    r.set(st=light(60, ct=2700))
+    ts = T0 + 1
+    bus(r, claim("cine", scene=7, ts=ts, bri=60, ct=2700))
+    settle(r)
+    seen = [out(r)]
+    hand(r, light(30, ct=2700))
+    assert out(r, "HAND") is True and out(r) == seen[0]  # no echo
+    # a manual claim again with the same level (new stamp): the lamp must be driven back
+    bus(r, claim("cine", scene=7, ts=ts + 100, bri=60, ct=2700))
+    r.clock.advance(10)
+    after = out(r)
+    assert after is not None and after != seen[0]  # a changed value: OUT_DATA sends it
+    assert after["brightness_pct"] == 60
