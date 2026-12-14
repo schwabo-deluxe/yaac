@@ -108,6 +108,12 @@ class Claim:
         }
 
 
+def _num_map(raw: Any) -> dict[str, float]:
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): float(v) for k, v in raw.items() if core.num(v) is not None}
+
+
 def parse_claim(raw: Any) -> Claim | None:
     """A claim from the bus (or the retained table); None when it is malformed. ``level`` needs
     a brightness (0 = off) and may carry one of ``ct`` / ``hs`` / ``rgb`` / ``rgbww``; only a
@@ -389,6 +395,12 @@ class LampLogic:
     #: the winner of the last hand change was a yielded manual claim: a new automatic claim may
     #: override it again although the hand pause is on
     hand_open: bool = False
+    #: bus source -> ``t`` of its last ``room_empty`` claim, until the same source sends a new
+    #: automatic claim with a level (the room is occupied again); survives the short claim
+    empty_srcs: dict[str, float] = field(default_factory=dict)
+    #: the part of ``empty_srcs`` at the hand change: a new automatic claim of such a source ends
+    #: the pause (the hand change was made in an empty room)
+    hand_empty: dict[str, float] = field(default_factory=dict)
     #: last ``ts`` of a ``room_empty`` claim per key (a new one ends the pause)
     ack: dict[str, float] = field(default_factory=dict)
     claims: dict[tuple[str, str], Claim] = field(default_factory=dict)
@@ -431,6 +443,8 @@ class LampLogic:
             "hand_sigs": sorted(self.hand_sigs),
             "hand_yield": sorted(self.hand_yield),
             "hand_open": self.hand_open,
+            "empty_srcs": self.empty_srcs,
+            "hand_empty": self.hand_empty,
             "ack": {f"{k}": v for k, v in self.ack.items()},
             "claims": [c.to_dict() for c in self.claims.values()],
             "cur_level": self.cur_level,
@@ -454,6 +468,8 @@ class LampLogic:
         hy = st.get("hand_yield")
         self.hand_yield = {s for s in hy if s in self.hand_sigs} if isinstance(hy, list) else set()
         self.hand_open = st.get("hand_open") is True and self.paused
+        self.empty_srcs = _num_map(st.get("empty_srcs"))
+        self.hand_empty = _num_map(st.get("hand_empty")) if self.paused else {}
         ack = st.get("ack")
         self.ack = (
             {str(k): float(v) for k, v in ack.items() if core.num(v) is not None}
@@ -541,6 +557,23 @@ class LampLogic:
                 self.hand_open = False
                 self.hand_sigs -= self.hand_yield  # the yielded claims that lost come back
                 self.hand_yield = set()
+                self.hand_empty = {}
+                self.empty_srcs[c.src] = c.t
+        # a source that was empty at the hand change and claims again: the room is occupied, the
+        # pause ends and the claim applies; a new automatic claim also clears the empty state
+        for c in self.claims.values():
+            t_empty = self.empty_srcs.get(c.src)
+            if c.has_level and not c.room_empty and c.kind == "auto" and t_empty is not None:
+                if c.t > t_empty:
+                    del self.empty_srcs[c.src]
+                    if self.paused and c.src in self.hand_empty:
+                        self.paused = False
+                        self.hand_open = False
+                        self.hand_sigs -= self.hand_yield
+                        self.hand_yield = set()
+                        self.hand_empty = {}
+        if not self.paused:
+            self.hand_empty = {}
         self.ack = {
             k: v for k, v in self.ack.items() if k in {f"{c.key}" for c in self.claims.values()}
         }
@@ -567,6 +600,7 @@ class LampLogic:
                 if not any(c.has_level for c in self.claims.values()):
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
+                self.hand_empty = {**self.hand_empty, **self.empty_srcs}
                 self.hand_sigs |= {c.sig for c in active}
                 self.hand_yield = {c.sig for c in active if c is not win and self._yielded(c)} | (
                     self.hand_yield & self.hand_sigs
