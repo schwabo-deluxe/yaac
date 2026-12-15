@@ -13,6 +13,7 @@ interface TrackDef {
   meta?: FieldMeta;
   source?: PortTrace["source"];
   const?: unknown;
+  neg?: boolean;
 }
 interface BlockDef {
   id: string;
@@ -82,6 +83,7 @@ export function buildWorld(ref: number): BlockDef[] {
       num(`${PLAN}/lamp#BRI`, "BRI", (t) => lampLevel(t).bri, { unit: "%" }),
       { key: `${PLAN}/lamp#HAND`, port: "HAND", dir: "out", type: "BOOL", fn: (t) => (handOn(t) ? 1 : 0) },
       { key: `${PLAN}/lamp#WHY`, port: "WHY", dir: "out", type: "TEXT", fn: (t) => lampState(t).why_text },
+      { key: `${PLAN}/lamp#EN`, port: "EN", dir: "in", type: "BOOL", fn: (t) => (hod(t) > 6 && hod(t) < 23 ? 1 : 0), neg: true, source: { plan: PLAN, block: "lsm", port: "SCENE" } },
       { key: `${PLAN}/lamp#SCENE`, port: "SCENE", dir: "in", type: "REAL", fn: (t) => (lampLevel(t).owner ? 1 : 0), source: { plan: PLAN, block: "lsm", port: "SCENE" } },
     ],
     fields: [
@@ -196,7 +198,7 @@ function trace(def: TrackDef, start: number, end: number): PortTrace {
   const text = def.type === "TEXT" || def.meta?.kind === "colour" || r.v.some((x) => typeof x === "string");
   return {
     key: def.key, port: def.port, path: null, dir: def.dir, type: text ? "TEXT" : def.type, enc: text ? "text" : "num", t: r.t, v: r.v as PortTrace["v"],
-    ...(def.unit ? { unit: def.unit } : {}), ...(def.source ? { source: def.source } : {}), ...(def.const !== undefined ? { const: def.const } : {}), ...(def.meta ? { meta: def.meta } : {}),
+    ...(def.unit ? { unit: def.unit } : {}), ...(def.source ? { source: def.source } : {}), ...(def.const !== undefined ? { const: def.const } : {}), ...(def.neg ? { neg: true } : {}), ...(def.meta ? { meta: def.meta } : {}),
   } as PortTrace;
 }
 
@@ -220,14 +222,23 @@ function blockTrace(b: BlockDef, world: BlockDef[], start: number, end: number):
   };
 }
 
-const sameSubject = (a: Subject, b: BlockDef) => (a.kind === "block" ? a.plan === PLAN && a.block === b.id : b.entity === a.entity);
+/** The blocks of a subject, in the order of a ``blocks`` list. */
+const subjectWorld = (world: BlockDef[], a: Subject): BlockDef[] =>
+  a.kind === "blocks"
+    ? a.items.filter((i) => i.plan === PLAN).map((i) => world.find((b) => b.id === i.block)).filter((b): b is BlockDef => !!b).slice(0, 6)
+    : world.filter((b) => (a.kind === "block" ? a.plan === PLAN && a.block === b.id : b.entity === a.entity));
 
 /** Full payload of a subject for [start, end] (default the last 24 h). */
 export function debugPayload(world: BlockDef[], subject: Subject, now: number, start = now - 86400, end = now): DebugPayload {
-  const blocks = world.filter((b) => sameSubject(subject, b)).map((b) => blockTrace(b, world, start, end));
+  const blocks = subjectWorld(world, subject).map((b) => blockTrace(b, world, start, end));
   const lampOn = blocks.find((b) => b.block === "lamp");
   const events: DebugPayload["events"] = [[now - 3 * 3600 + 25 * 60, "learn", { scene: "Evening", plan: PLAN }], [now - 26 * 60, "save", { plan: PLAN }]];
-  if (lampOn) events.push([now - 5 * 3600, "write", { entity: "light.kitchen", plan: PLAN }]);
+  if (lampOn) {
+    events.push([now - 5 * 3600, "write", { entity: "light.kitchen", plan: PLAN, block: "lamp", new: 70, trigger: "scene" }]);
+    events.push([now - 4.5 * 3600, "fired", { plan: PLAN, block: "lamp", port: "SCENE" }]);
+    events.push([now - 4 * 3600, "origin", { plan: PLAN, block: "lamp", origin: "user" }]);
+    events.push([now - 2 * 3600, "tune", { plan: PLAN, block: "lamp", param: "FADE", old: 2, new: 4 }]);
+  }
   const d0 = new Date(start * 1000);
   d0.setHours(0, 0, 0, 0);
   const sun: DebugPayload["sun"] = [];
@@ -247,7 +258,7 @@ export function debugDelta(world: BlockDef[], subject: Subject, now: number, seq
     }
     return out;
   };
-  const blocks: DeltaBlock[] = world.filter((b) => sameSubject(subject, b)).map((b) => ({
+  const blocks: DeltaBlock[] = subjectWorld(world, subject).map((b) => ({
     plan: PLAN, block: b.id, ports: pick(b.ports),
     adapter: b.adapter ? { fields: pick(b.fields), current: b.state?.(now) ?? null } : null,
   }));

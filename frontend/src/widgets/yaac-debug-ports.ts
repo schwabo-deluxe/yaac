@@ -1,9 +1,9 @@
 /** Debug view: port tree of the block with chart toggles and the value at the cursor. */
 import { defineOnce } from "../define";
 import { css, html, LitElement } from "lit";
-import { property } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import { t } from "../i18n";
-import { allTracks, portTree, stepAt, type BlockTrace, type PortTrace } from "../model/debug";
+import { effectiveValue, isConstantTrack, portTree, stepAt, trackIndex, type BlockTrace, type PortTrace } from "../model/debug";
 import { formatLive } from "../model/live";
 
 const DIR_TITLE = { in: "Inputs", out: "Outputs", hidden: "Hidden inputs" } as const;
@@ -13,6 +13,8 @@ export class YaacDebugPorts extends LitElement {
   @property({ attribute: false }) visible: Set<string> = new Set();
   @property({ attribute: false }) cursor: number | null = null;
   @property({ type: Number }) now = 0;
+  /** The "constant" group (tracks that never changed in the window) is expanded. */
+  @state() private showConst = false;
 
   static styles = css`
     :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -23,6 +25,8 @@ export class YaacDebugPorts extends LitElement {
     .sub { padding-left: 18px; }
     .note { font-size: 10.5px; color: var(--yaac-warn); }
     .muted { color: var(--yaac-muted); }
+    .neg { display: inline-block; padding: 0 4px; border-radius: 6px; font-size: 10.5px; line-height: 15px; background: var(--yaac-surface-2); color: var(--yaac-accent); }
+    button.grp { display: flex; align-items: center; gap: 4px; margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
     input { margin: 0; accent-color: var(--yaac-accent); }
     button { all: unset; cursor: pointer; color: var(--yaac-accent); font-size: 11px; margin-top: 6px; }
   `;
@@ -37,14 +41,15 @@ export class YaacDebugPorts extends LitElement {
     if (p.const !== undefined && !p.t.length) return t("Constant: {value}", { value: String(p.const) });
     if (p.dir === "in" && !p.source && !p.t.length) return t("Not wired");
     const tm = this.cursor ?? this.now;
-    const v = stepAt(p.t, p.v as unknown[], tm || Infinity);
+    const raw = stepAt(p.t, p.v as unknown[], tm || Infinity);
+    const v = effectiveValue(p, raw);
     return v === undefined ? "–" : v === null ? "?" : p.enc === "text" ? String(v) : formatLive(v as number, p.type === "INT" ? "INT" : undefined);
   }
 
   private row(p: PortTrace, label: string) {
     return html`<div class="port">
       <input type="checkbox" .checked=${this.visible.has(p.key)} @change=${(e: Event) => this.toggle([p.key], (e.target as HTMLInputElement).checked)} />
-      <span class="name" title=${p.key}>${label}${p.unit ? html` <span class="muted">${p.unit}</span>` : ""}</span>
+      <span class="name" title=${p.key}>${label}${p.unit ? html` <span class="muted">${p.unit}</span>` : ""}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
       <span class="val">${this.valueText(p)}</span>
     </div>
     ${p.agg_t0 !== undefined ? html`<div class="note sub">${t("Aggregated (min/max per minute)")}</div>` : ""}
@@ -52,24 +57,32 @@ export class YaacDebugPorts extends LitElement {
     ${p.dropped ? html`<div class="note sub">${t("{n} values dropped (too fast)", { n: p.dropped })}</div>` : ""}`;
   }
 
+  private entry(x: { port: string; keys: string[] }, byKey: Map<string, PortTrace>) {
+    return x.keys.length === 1 && !byKey.get(x.keys[0])!.path
+      ? this.row(byKey.get(x.keys[0])!, x.port)
+      : html`<div class="port"><span class="name">${x.port}</span></div>
+          <div class="sub">${x.keys.map((k) => this.row(byKey.get(k)!, byKey.get(k)!.path ?? x.port))}</div>`;
+  }
+
   render() {
     const b = this.block;
     if (!b) return "";
-    const byKey = new Map(allTracks(b).map((p) => [p.key, p]));
+    const ix = trackIndex(b);
+    const byKey = ix.byKey;
     const tree = portTree(b);
+    const isConst = (x: { keys: string[] }) => x.keys.every((k) => isConstantTrack(byKey.get(k)!));
+    const constant = tree.filter(isConst);
     return html`<div>
       ${(["in", "out", "hidden"] as const).map((dir) => {
-        const ports = tree.filter((x) => x.dir === dir);
+        const ports = tree.filter((x) => x.dir === dir && !isConst(x));
         if (!ports.length) return "";
-        return html`<h4>${t(DIR_TITLE[dir])}</h4>
-          ${ports.map((x) =>
-            x.keys.length === 1 && !byKey.get(x.keys[0])!.path
-              ? this.row(byKey.get(x.keys[0])!, x.port)
-              : html`<div class="port"><span class="name">${x.port}</span></div>
-                  <div class="sub">${x.keys.map((k) => this.row(byKey.get(k)!, byKey.get(k)!.path ?? x.port))}</div>`,
-          )}`;
+        return html`<h4>${t(DIR_TITLE[dir])}</h4>${ports.map((x) => this.entry(x, byKey))}`;
       })}
-      <button @click=${() => this.toggle(allTracks(b).map((p) => p.key), true)}>${t("Show all ports")}</button>
+      ${constant.length
+        ? html`<button class="grp" @click=${() => (this.showConst = !this.showConst)}>${this.showConst ? "▾" : "▸"} ${t("Constant ({n})", { n: constant.length })}</button>
+          ${this.showConst ? constant.map((x) => this.entry(x, byKey)) : ""}`
+        : ""}
+      <button @click=${() => this.toggle(ix.all.map((p) => p.key), true)}>${t("Show all ports")}</button>
     </div>`;
   }
 }

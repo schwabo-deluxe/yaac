@@ -9,8 +9,8 @@ import type { YaacApi } from "../api/api";
 import { lang, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  defaultVisible, exportName, mergeDelta, RANGES_H, stateAt, STATUS_TEXT, subjectChoices,
-  type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject,
+  addToSubject, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
+  type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
 import "./yaac-debug-adapters";
@@ -24,8 +24,7 @@ const MAX_ITEMS = 300;
 
 function saved(): Subject | null {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Subject | null;
-    return s && (s.kind === "block" ? !!s.plan && !!s.block : s.kind === "entity" && !!s.entity) ? s : null;
+    return parseSubject(JSON.parse(localStorage.getItem(KEY) ?? "null"));
   } catch {
     return null;
   }
@@ -43,6 +42,9 @@ export class YaacDebugView extends LitElement {
   @state() private live = false;
   @state() private error = "";
   @state() private visibleBy = new Map<string, Set<string>>();
+  /** Shared zoom of all timelines (seconds), ``null`` = whole window. */
+  @state() private zoom: [number, number] | null = null;
+  private knownBy = new Map<string, Set<string>>();
   private unsub?: () => void;
   private token = 0;
   private shown?: { src: DebugPayload; h: number; out: DebugPayload };
@@ -66,6 +68,7 @@ export class YaacDebugView extends LitElement {
     button:hover:not(:disabled) { background: var(--yaac-surface-hover); color: var(--yaac-text); }
     button:focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
     button:disabled { opacity: 0.35; cursor: default; }
+    button.rm { height: 22px; min-width: 22px; padding: 0 4px; }
     button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
     .ranges { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--yaac-surface-2); }
     .ranges button { height: 26px; min-width: 0; padding: 0 8px; }
@@ -135,13 +138,17 @@ export class YaacDebugView extends LitElement {
   }
 
   /** Select a block or entity (also called by the panel, e.g. from the block context menu). */
-  setSubject(s: Subject | null): void {
+  setSubject(s: Subject | null, keep = false): void {
     this.subject = s;
     this.pick = false;
     this.filter = "";
-    this.cursor = null;
+    if (!keep) {
+      this.cursor = null;
+      this.visibleBy = new Map();
+      this.knownBy = new Map();
+      this.zoom = null;
+    }
     this.payload = null;
-    this.visibleBy = new Map();
     if (s) localStorage.setItem(KEY, JSON.stringify(s));
     else localStorage.removeItem(KEY);
     void this.subscribe();
@@ -167,14 +174,23 @@ export class YaacDebugView extends LitElement {
   private onMessage(msg: DebugPayload | DebugDelta): void {
     if (!("delta" in msg)) {
       this.payload = msg;
-      for (const b of msg.blocks) {
-        const k = `${b.plan}/${b.block}`;
-        if (!this.visibleBy.has(k)) this.visibleBy.set(k, defaultVisible(b));
-      }
+      this.reconcile(msg);
       return;
     }
     if (msg.meta) return void this.reload();
     if (this.payload) this.payload = mergeDelta(this.payload, msg);
+  }
+
+  /** Keep the user's track selection, give new tracks their default visibility. */
+  private reconcile(p: DebugPayload): void {
+    const vis = new Map(this.visibleBy);
+    for (const b of p.blocks) {
+      const k = `${b.plan}/${b.block}`;
+      const r = reconcileVisible(vis.get(k), this.knownBy.get(k), b);
+      vis.set(k, r.visible);
+      this.knownBy.set(k, r.known);
+    }
+    this.visibleBy = vis;
   }
 
   /** The wiring changed: load the payload again. */
@@ -185,7 +201,7 @@ export class YaacDebugView extends LitElement {
       const p = await this.api.debugGet(subject);
       if (subject === this.subject) {
         this.payload = p;
-        this.visibleBy = new Map(p.blocks.map((b) => [`${b.plan}/${b.block}`, defaultVisible(b)]));
+        this.reconcile(p);
       }
     } catch (err) {
       this.error = String((err as Error).message ?? err);
@@ -227,6 +243,7 @@ export class YaacDebugView extends LitElement {
   private label(s: Subject | null): string {
     if (!s) return "";
     if (s.kind === "entity") return s.entity;
+    if (s.kind === "blocks") return t("{n} blocks", { n: s.items.length });
     const b = this.payload?.blocks.find((x) => x.plan === s.plan && x.block === s.block);
     return b ? `${b.plan_name || b.plan} · ${b.title || b.block}` : `${s.plan} · ${s.block}`;
   }
@@ -257,6 +274,16 @@ export class YaacDebugView extends LitElement {
     </div>`;
   }
 
+  private addBlock(add: SubjectItem): void {
+    if (!this.subject) return this.setSubject({ kind: "block", ...add });
+    const cur = (this.payload?.blocks ?? []).map((b) => ({ plan: b.plan, block: b.block }));
+    this.setSubject(addToSubject(this.subject, cur, add), true);
+  }
+
+  private removeBlock(rm: SubjectItem): void {
+    if (this.subject) this.setSubject(removeFromSubject(this.subject, rm), true);
+  }
+
   private renderBlock(b: BlockTrace, p: DebugPayload) {
     const k = `${b.plan}/${b.block}`;
     const visible = this.visibleBy.get(k) ?? defaultVisible(b);
@@ -267,9 +294,12 @@ export class YaacDebugView extends LitElement {
         <h3>${b.title || b.block}</h3>
         <span class="sub">${b.type} · ${b.plan_name || b.plan}${b.sheet ? ` · ${b.sheet}` : ""}</span>
         ${status ? html`<span class="st ${status}">${t(STATUS_TEXT[status] ?? status)}</span>` : nothing}
+        ${this.subject?.kind === "blocks"
+          ? html`<button class="rm" title=${t("Remove from view")} @click=${() => this.removeBlock({ plan: b.plan, block: b.block })}>${icon("close", 14)}</button>`
+          : nothing}
       </header>
       <div class="grid">
-        <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor}></yaac-debug-timeline>
+        <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
         <div class="side"
           @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string> }>) => {
             this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
@@ -314,7 +344,9 @@ export class YaacDebugView extends LitElement {
         <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
-      <div class="body" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}>
+      <div class="body" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
+        @yaac-zoom=${(e: CustomEvent<{ range: [number, number] | null }>) => (this.zoom = e.detail.range)}
+        @yaac-debug-add=${(e: CustomEvent<{ item: SubjectItem }>) => this.addBlock(e.detail.item)}>
         ${!this.subject
           ? html`<div class="empty">${t("Timeline of every block, also across restarts (24 h)")}</div>`
           : !p

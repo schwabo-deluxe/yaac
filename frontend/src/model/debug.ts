@@ -10,7 +10,12 @@ import { formatLive } from "./live";
 
 export const RANGES_H = [1, 3, 6, 12, 24] as const;
 
-export type Subject = { kind: "block"; plan: string; block: string } | { kind: "entity"; entity: string };
+export interface SubjectItem {
+  plan: string;
+  block: string;
+}
+export const MAX_SUBJECT_BLOCKS = 6;
+export type Subject = { kind: "block"; plan: string; block: string } | { kind: "entity"; entity: string } | { kind: "blocks"; items: SubjectItem[] };
 export type DebugColour = ["ct", number] | ["hs", number, number] | ["rgb", number, number, number] | ["rgbww", number, number, number, number, number];
 
 export interface TextCols {
@@ -41,6 +46,8 @@ export interface PortTrace {
   source?: { plan: string; block: string; port: string };
   const?: unknown;
   enc: "num" | "text";
+  /** Input port with the negate flag: the recorded value is the one before the inversion. */
+  neg?: boolean;
   t: number[];
   v: (number | null)[] | (string | null)[];
   agg_t0?: number;
@@ -174,20 +181,31 @@ function mergeEvents(dst: DebugEvent[], add: DebugEvent[] | undefined): void {
   for (const e of add) if (!seen.has(evKey(e))) dst.push(e);
 }
 
-/** Apply a live delta to a payload (returns a new object; the rows of changed tracks are copied). */
-export function mergeDelta(p: DebugPayload, d: DebugDelta, horizonS = 86400): DebugPayload {
+/**
+ * Apply a live delta to a payload (returns a new object; the rows of changed tracks are copied, untouched blocks keep their
+ * identity). ``end`` only moves when rows arrived or at least ``pxS`` seconds (one pixel of the horizon) passed, so an idle
+ * subscription does not make the charts redraw.
+ */
+export function mergeDelta(p: DebugPayload, d: DebugDelta, horizonS = 86400, pxS = horizonS / 1000): DebugPayload {
   if (d.deleted) return { ...p, deleted: true };
-  const out: DebugPayload = { ...p, now: d.now, end: Math.max(p.end, d.now), seq: d.seq, blocks: p.blocks.map((b) => ({ ...b })), events: p.events.slice() };
+  const out: DebugPayload = { ...p, now: d.now, seq: d.seq, blocks: p.blocks.slice(), events: p.events };
   const cut = d.now - horizonS;
+  let rows = false;
+  const index = new Map(p.blocks.map((b, i) => [`${b.plan}/${b.block}`, i]));
   for (const db of d.blocks) {
-    const i = out.blocks.findIndex((b) => b.plan === db.plan && b.block === db.block);
-    if (i < 0) continue;
-    let b = out.blocks[i];
+    const i = index.get(`${db.plan}/${db.block}`);
+    if (i === undefined) continue;
+    const fresh = !!(db.ports?.some((r) => r.t.length) || db.status?.t.length || db.errors?.t.length ||
+      db.adapter?.fields?.some((r) => r.t.length) || db.adapter?.state?.t.length || db.adapter?.events?.length);
+    if (!fresh && db.adapter?.current === undefined) continue;
+    if (fresh) rows = true;
+    let b = p.blocks[i];
     b = { ...b, ports: b.ports.slice(), status: { t: b.status.t.slice(), v: b.status.v.slice() }, errors: { t: b.errors.t.slice(), v: b.errors.v.slice() } };
-    const apply = (list: PortTrace[], rows: DeltaPort[] | undefined) => {
-      for (const r of rows ?? []) {
-        const k = list.findIndex((x) => x.key === r.key);
-        if (k < 0) continue;
+    const apply = (list: PortTrace[], rws: DeltaPort[] | undefined) => {
+      const at = new Map(list.map((x, k) => [x.key, k]));
+      for (const r of rws ?? []) {
+        const k = at.get(r.key);
+        if (k === undefined) continue;
         const port = { ...list[k], t: list[k].t.slice(), v: list[k].v.slice() } as PortTrace;
         appendRows(port as Rows, r.t, r.v);
         prune(port as Rows, cut);
@@ -210,7 +228,12 @@ export function mergeDelta(p: DebugPayload, d: DebugDelta, horizonS = 86400): De
     prune(b.errors, cut);
     out.blocks[i] = b;
   }
-  mergeEvents(out.events, d.events);
+  if (d.events?.length) {
+    out.events = p.events.slice();
+    mergeEvents(out.events, d.events);
+    rows = true;
+  }
+  if (rows || d.now - p.end >= pxS) out.end = Math.max(p.end, d.now);
   return out;
 }
 
@@ -291,12 +314,20 @@ export function colourBands(field: PortTrace, briField: PortTrace | null, start:
     if (last && last.t1 === s.t0 && last.value === s.value) last.t1 = s.t1;
     else out.push(s);
   };
+  let j = 0;
   for (const seg of base) {
-    const cuts = [seg.t0, ...bt.filter((x) => x > seg.t0 && x < seg.t1), seg.t1];
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const b = stepAt(bt, bv, cuts[i]);
-      push({ t0: cuts[i], t1: cuts[i + 1], value: b !== undefined && b !== null && b <= 0 ? null : seg.value });
+    while (j < bt.length && bt[j] <= seg.t0) j++; // bt[j] is the first brightness row after the segment start
+    let cur = j > 0 ? bv[j - 1] : undefined;
+    let from = seg.t0;
+    let k = j;
+    const dark = (b: number | null | undefined) => b !== undefined && b !== null && b <= 0;
+    while (k < bt.length && bt[k] < seg.t1) {
+      push({ t0: from, t1: bt[k], value: dark(cur) ? null : seg.value });
+      from = bt[k];
+      cur = bv[k];
+      k++;
     }
+    push({ t0: from, t1: seg.t1, value: dark(cur) ? null : seg.value });
   }
   return out;
 }
@@ -340,6 +371,48 @@ export function allTracks(b: BlockTrace): PortTrace[] {
   return [...b.ports, ...(b.adapter?.fields ?? [])];
 }
 
+export interface TrackIndex {
+  all: PortTrace[];
+  byKey: Map<string, PortTrace>;
+  /** Position of a track in ``allTracks`` (stable colour per track). */
+  order: Map<string, number>;
+  /** Adapter field by its short name (``bri`` …). */
+  byField: Map<string, PortTrace>;
+}
+const trackIndexes = new WeakMap<BlockTrace, TrackIndex>();
+
+/** Lookup maps of the tracks of a block (cached per block object, so a live update builds them once). */
+export function trackIndex(b: BlockTrace): TrackIndex {
+  let ix = trackIndexes.get(b);
+  if (!ix) {
+    const all = allTracks(b);
+    ix = { all, byKey: new Map(), order: new Map(), byField: new Map() };
+    all.forEach((p, i) => {
+      ix!.byKey.set(p.key, p);
+      ix!.order.set(p.key, i);
+    });
+    for (const p of b.adapter?.fields ?? []) ix.byField.set(fieldName(p), p);
+    trackIndexes.set(b, ix);
+  }
+  return ix;
+}
+
+/** The brightness field belonging to a colour field (``cmd_col`` -> ``cmd_bri``), or ``null``. */
+export function briFieldOf(b: BlockTrace, col: PortTrace): PortTrace | null {
+  return trackIndex(b).byField.get(fieldName(col).replace("col", "bri")) ?? null;
+}
+
+/** One value of a track as shown: a negated BOOL input shows the value after the inversion (``null`` / text stay as they are). */
+export function effectiveValue(p: PortTrace, raw: unknown): unknown {
+  return p.neg && p.type === "BOOL" && typeof raw === "number" && !Number.isNaN(raw) ? (raw ? 0 : 1) : raw;
+}
+
+/** Values of a track as drawn. */
+export function effectiveValues(p: PortTrace): unknown[] {
+  const v = p.v as unknown[];
+  return p.neg && p.type === "BOOL" ? v.map((x) => effectiveValue(p, x)) : v;
+}
+
 const isLine = (p: PortTrace) => (p.meta ? p.meta.kind === "line" : p.enc === "num" && p.type !== "BOOL");
 const isColour = (p: PortTrace) => p.meta?.kind === "colour";
 const isLane = (p: PortTrace) => (p.meta ? p.meta.kind === "lane" : !isLine(p));
@@ -349,7 +422,7 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
   const charts = new Map<string, ChartGroup>();
   const lanes: string[] = [];
   const colours: string[] = [];
-  for (const p of allTracks(b)) {
+  for (const p of trackIndex(b).all) {
     if (!visible.has(p.key)) continue;
     if (isColour(p)) colours.push(p.key);
     else if (isLine(p)) {
@@ -364,7 +437,7 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
 
 /** uPlot data of one chart: x = every row time in [start, end] plus the borders, step-hold values, ``null`` before the first row and after a gap. */
 export function alignedData(b: BlockTrace, g: ChartGroup, start: number, end: number, gaps: number[] = []): (number | null)[][] {
-  const tracks = new Map(allTracks(b).map((p) => [p.key, p]));
+  const tracks = trackIndex(b).byKey;
   const set = new Set<number>([start, end]);
   const rows = g.series.map((s) => tracks.get(s.key));
   for (const p of rows) for (const x of p?.t ?? []) if (x > start && x < end) set.add(x);
@@ -405,8 +478,8 @@ export function colourText(c: DebugColour): string {
 /** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). */
 export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: number[]): HoverValue[] {
   const g = chartGroups(b, visible);
-  const tracks = new Map(allTracks(b).map((p) => [p.key, p]));
-  const at = (p: PortTrace): unknown => {
+  const tracks = trackIndex(b).byKey;
+  const at = (p: PortTrace, vals: unknown[] = p.v as unknown[]): unknown => {
     let lo = 0;
     let hi = p.t.length - 1;
     let k = -1;
@@ -418,7 +491,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
       } else hi = m - 1;
     }
     if (k < 0 || gaps.some((x) => x > p.t[k] && x <= tm)) return null;
-    return (p.v as unknown[])[k];
+    return vals[k];
   };
   const out: HoverValue[] = [];
   const dash = "–";
@@ -433,7 +506,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
   for (const k of g.colours) {
     const p = tracks.get(k);
     if (!p) continue;
-    const bri = allTracks(b).find((f) => fieldName(f) === fieldName(p).replace("col", "bri"));
+    const bri = briFieldOf(b, p);
     const raw = at(p);
     const col = typeof raw === "string" ? decodeColour(raw) : null;
     const bv = bri ? at(bri) : null;
@@ -443,7 +516,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
   for (const k of g.lanes) {
     const p = tracks.get(k);
     if (!p) continue;
-    const v = at(p);
+    const v = at(p, effectiveValues(p));
     let text = dash;
     if (typeof v === "string") text = v === "" ? dash : v;
     else if (typeof v === "number") text = p.type === "BOOL" || p.meta?.kind === "lane" && (v === 0 || v === 1) ? t(v ? "on" : "off") : formatLive(v);
@@ -452,30 +525,50 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
   return out;
 }
 
-/** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data. */
+/** A track with at most one row never changed in the window: it is hidden at first and listed under "constant". */
+export const isConstantTrack = (p: PortTrace): boolean => p.t.length <= 1;
+
+/** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data; constant tracks stay hidden. */
 export function defaultVisible(b: BlockTrace): Set<string> {
   const out = new Set<string>();
   if (b.adapter) {
-    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker") out.add(f.key);
-    for (const p of b.ports) if (p.dir === "out" && p.t.length) out.add(p.key);
+    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker" && !isConstantTrack(f)) out.add(f.key);
+    for (const p of b.ports) if (p.dir === "out" && !isConstantTrack(p)) out.add(p.key);
     return out;
   }
   let ins = 0;
   for (const p of b.ports) {
+    if (isConstantTrack(p)) continue;
     if (p.dir === "out") out.add(p.key);
-    else if (p.dir === "in" && p.t.length && ins++ < 8) out.add(p.key);
+    else if (p.dir === "in" && ins++ < 8) out.add(p.key);
   }
   return out;
+}
+
+/** Visibility after a reload: the user's choice for tracks seen before, the defaults for new tracks. */
+export function reconcileVisible(prev: Set<string> | undefined, known: Set<string> | undefined, b: BlockTrace): { visible: Set<string>; known: Set<string> } {
+  const keys = new Set(allTracks(b).map((p) => p.key));
+  if (!prev || !known) return { visible: defaultVisible(b), known: keys };
+  const def = defaultVisible(b);
+  const visible = new Set<string>();
+  for (const k of keys) if (known.has(k) ? prev.has(k) : def.has(k)) visible.add(k);
+  return { visible, known: keys };
 }
 
 /** Ports grouped by direction (inputs, outputs, hidden inputs); flattened DATA leaves share one entry. */
 export function portTree(b: BlockTrace): { dir: "in" | "out" | "hidden"; port: string; keys: string[] }[] {
   const rank = { in: 0, out: 1, hidden: 2 } as const;
   const out: { dir: "in" | "out" | "hidden"; port: string; keys: string[] }[] = [];
+  const seen = new Map<string, (typeof out)[number]>();
   for (const p of b.ports) {
-    const e = out.find((x) => x.dir === p.dir && x.port === p.port);
+    const id = `${p.dir}\0${p.port}`;
+    const e = seen.get(id);
     if (e) e.keys.push(p.key);
-    else out.push({ dir: p.dir, port: p.port, keys: [p.key] });
+    else {
+      const n = { dir: p.dir, port: p.port, keys: [p.key] };
+      seen.set(id, n);
+      out.push(n);
+    }
   }
   return out.sort((a, c) => rank[a.dir] - rank[c.dir]);
 }
@@ -501,36 +594,80 @@ export const EVENT_TEXT: Record<string, string> = {
   learned: "Learned: {scene}",
   hand_on: "Hand change",
   hand_off: "Hand pause ended",
+  fired: "Fired again",
+  origin: "Origin: {origin}",
+  tune: "Parameter changed",
 };
 
-function detailOf(data: Record<string, unknown> | null): string {
+export const ORIGIN_TEXT: Record<string, string> = {
+  yaac: "YAAC",
+  user: "User",
+  automation: "Automation",
+  other: "Other",
+};
+
+/** Glyph and colour of an event marker; unknown kinds get the generic diamond. */
+export function markerStyle(kind: string, data?: Record<string, unknown> | null): { glyph: string; colour: string } {
+  switch (kind) {
+    case "write":
+      return { glyph: "▼", colour: "#4e79a7" };
+    case "fired":
+      return { glyph: "◇", colour: "#59a14f" };
+    case "tune":
+      return { glyph: "■", colour: "#f28e2b" };
+    case "hand_on":
+    case "hand_off":
+      return { glyph: "◆", colour: "#f28e2b" };
+    case "error":
+    case "denied":
+      return { glyph: "✕", colour: "#e15759" };
+    case "origin": {
+      const o = String(data?.origin ?? "");
+      return { glyph: "●", colour: o === "user" ? "#e15759" : o === "automation" ? "#b07aa1" : o === "yaac" ? "#76b7b2" : "#9c755f" };
+    }
+    default:
+      return { glyph: "◆", colour: "" };
+  }
+}
+
+const dataText = (x: unknown): string => (x === null || x === undefined ? "–" : typeof x === "object" ? JSON.stringify(x) : String(x));
+
+function detailOf(data: Record<string, unknown> | null, kind = ""): string {
   if (!data) return "";
+  if (kind === "write" && data.entity !== undefined) {
+    const trig = data.trigger !== undefined && data.trigger !== null && data.trigger !== "" ? ` (${dataText(data.trigger)})` : "";
+    return `${dataText(data.entity)} → ${dataText(data.new)}${trig}`;
+  }
+  if (kind === "tune" && data.param !== undefined) return `${dataText(data.param)}: ${dataText(data.old)} → ${dataText(data.new)}`;
   return Object.entries(data)
     .filter(([, x]) => x !== null && x !== undefined && typeof x !== "object")
     .map(([k, x]) => `${k}: ${x}`)
     .join(", ");
 }
 
-/** Markers on the time axis: plan events, writes, adapter events and hand changes derived from the ``hand`` lane. */
-export function eventMarkers(p: DebugPayload, b: BlockTrace, start: number, end: number): { t: number; kind: string; label: string; detail: string }[] {
-  const out: { t: number; kind: string; label: string; detail: string }[] = [];
+export interface EventMarker {
+  t: number;
+  kind: string;
+  label: string;
+  detail: string;
+  glyph: string;
+  colour: string;
+}
+
+/** Markers on the time axis: plan events and adapter events (writes, fired, origin, tune, hand changes …); the backend delivers them all. */
+export function eventMarkers(p: DebugPayload, b: BlockTrace, start: number, end: number): EventMarker[] {
+  const out: EventMarker[] = [];
   const add = (tm: number, kind: string, data: Record<string, unknown> | null) => {
     if (tm < start || tm > end) return;
     if (data && typeof data.plan === "string" && data.plan !== b.plan && kind !== "write") return;
     const text = EVENT_TEXT[kind];
     const scene = data?.scene ?? data?.name ?? "";
-    out.push({ t: tm, kind, label: text ? t(text, { scene: String(scene) }) : kind, detail: detailOf(data) });
+    const o = String(data?.origin ?? "");
+    const origin = o ? t(ORIGIN_TEXT[o] ?? o) : "";
+    out.push({ t: tm, kind, label: text ? t(text, { scene: String(scene), origin }) : kind, detail: detailOf(data, kind), ...markerStyle(kind, data) });
   };
   for (const [tm, kind, data] of p.events) add(tm, kind, data);
   for (const [tm, kind, data] of b.adapter?.events ?? []) add(tm, kind, data);
-  const hand = b.adapter?.fields.find((f) => fieldName(f) === "hand");
-  if (hand) {
-    const v = hand.v as (number | null)[];
-    for (let i = 0; i < hand.t.length; i++) {
-      const prev = i ? v[i - 1] : 0;
-      if (!!v[i] !== !!prev) add(hand.t[i], v[i] ? "hand_on" : "hand_off", null);
-    }
-  }
   return out.sort((a, c) => a.t - c.t);
 }
 
@@ -569,7 +706,37 @@ export interface SubjectChoice {
   subject: Subject;
 }
 
-export const subjectKey = (s: Subject): string => (s.kind === "block" ? `block:${s.plan}/${s.block}` : `entity:${s.entity}`);
+export const subjectKey = (s: Subject): string =>
+  s.kind === "block" ? `block:${s.plan}/${s.block}` : s.kind === "entity" ? `entity:${s.entity}` : `blocks:${s.items.map((i) => `${i.plan}/${i.block}`).join(",")}`;
+
+/** Validates a stored subject (localStorage may hold anything). */
+export function parseSubject(raw: unknown): Subject | null {
+  const s = raw as Record<string, unknown> | null;
+  if (!s || typeof s !== "object") return null;
+  const str = (x: unknown) => typeof x === "string" && x !== "";
+  if (s.kind === "block") return str(s.plan) && str(s.block) ? { kind: "block", plan: s.plan as string, block: s.block as string } : null;
+  if (s.kind === "entity") return str(s.entity) ? { kind: "entity", entity: s.entity as string } : null;
+  if (s.kind === "blocks" && Array.isArray(s.items)) {
+    const items = (s.items as SubjectItem[]).filter((i) => i && str(i.plan) && str(i.block)).slice(0, MAX_SUBJECT_BLOCKS).map((i) => ({ plan: i.plan, block: i.block }));
+    return items.length ? { kind: "blocks", items } : null;
+  }
+  return null;
+}
+
+/** The subject with a block added (a single block or the blocks of an entity become a ``blocks`` list; duplicates and more than 6 are ignored). */
+export function addToSubject(s: Subject, cur: SubjectItem[], add: SubjectItem): Subject {
+  const items = s.kind === "blocks" ? s.items.slice() : cur.slice();
+  if (!items.some((i) => i.plan === add.plan && i.block === add.block) && items.length < MAX_SUBJECT_BLOCKS) items.push({ plan: add.plan, block: add.block });
+  return items.length === 1 ? { kind: "block", ...items[0] } : { kind: "blocks", items };
+}
+
+/** The subject without one block (a single remaining block becomes a ``block`` subject); ``null`` when nothing is left. */
+export function removeFromSubject(s: Subject, rm: SubjectItem): Subject | null {
+  if (s.kind !== "blocks") return s;
+  const items = s.items.filter((i) => !(i.plan === rm.plan && i.block === rm.block));
+  if (!items.length) return null;
+  return items.length === 1 ? { kind: "block", ...items[0] } : { kind: "blocks", items };
+}
 
 /** Picker entries grouped by plan (and one group of entities), filtered by a search text. */
 export function subjectChoices(idx: DebugIndex, filter: string): { group: string; items: SubjectChoice[] }[] {
@@ -616,7 +783,7 @@ const safe = (s: string) => s.replace(/[^\w.-]+/g, "_");
 export function exportName(s: Subject, now: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
-  const who = s.kind === "block" ? `${safe(s.plan)}-${safe(s.block)}` : `entity-${safe(s.entity)}`;
+  const who = s.kind === "block" ? `${safe(s.plan)}-${safe(s.block)}` : s.kind === "entity" ? `entity-${safe(s.entity)}` : `${s.items.length}blocks-${safe(s.items[0]?.block ?? "")}`;
   return `yaac-debug-${who}-${stamp}.json`;
 }
 
@@ -629,5 +796,5 @@ const FIELD_LABELS = [
 ];
 
 export const DEBUG_LABELS: string[] = [
-  ...new Set([...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
+  ...new Set([...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...Object.values(ORIGIN_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
 ];

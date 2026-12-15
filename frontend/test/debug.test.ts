@@ -3,7 +3,7 @@ import { MockApi } from "../src/api/mock";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
-  alignedData, allTracks, chartGroups, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
+  addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
   handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
@@ -38,6 +38,16 @@ describe("mergeDelta", () => {
     expect(m.blocks[0].ports[0].v).toEqual([1, 2, 3]);
     expect([m.now, m.end, m.seq]).toEqual([1010, 1010, 2]);
     expect(p.blocks[0].ports[0].t).toEqual([0, 100]);
+  });
+  it("only moves end when rows arrived or a pixel of time passed, and keeps untouched blocks", () => {
+    const p = payload([block([port("p/b#OUT", { t: [0], v: [1] })])], { end: 1000, now: 1000 });
+    const idle = mergeDelta(p, { delta: true, seq: 2, now: 1010, blocks: [{ plan: "p", block: "b", ports: [] }] });
+    expect([idle.now, idle.end, idle.seq]).toEqual([1010, 1000, 2]);
+    expect(idle.blocks[0]).toBe(p.blocks[0]);
+    const later = mergeDelta(idle, { delta: true, seq: 3, now: 1100, blocks: [] });
+    expect(later.end).toBe(1100); // 86.4 s = one pixel of 24 h over 1000 px
+    const rows = mergeDelta(idle, delta({ now: 1020 }));
+    expect(rows.end).toBe(1020);
   });
   it("replaces a tail row with the same time (pending coalesced value)", () => {
     const m1 = mergeDelta(base(), delta());
@@ -158,10 +168,44 @@ describe("chartGroups / alignedData", () => {
 
 describe("defaultVisible / portTree", () => {
   it("shows outputs and inputs with data; adapters show their fields", () => {
-    const b = block([port("p/b#O"), port("p/b#I1", { dir: "in", t: [0], v: [1] }), port("p/b#I2", { dir: "in" }), port("p/b#H", { dir: "hidden", t: [0], v: [1] })]);
+    const b = block([port("p/b#O", { t: [0, 5], v: [1, 2] }), port("p/b#I1", { dir: "in", t: [0, 5], v: [1, 2] }), port("p/b#I2", { dir: "in" }), port("p/b#H", { dir: "hidden", t: [0], v: [1] })]);
     expect([...defaultVisible(b)].sort()).toEqual(["p/b#I1", "p/b#O"]);
-    const a = block([port("p/b#O", { t: [0], v: [1] }), port("p/b#X")], [port("p/b#~cmd", { meta: meta("line") }), port("p/b#~ev", { meta: { kind: "marker", group: "g", label: "x" } })]);
+    const a = block([port("p/b#O", { t: [0, 5], v: [1, 2] }), port("p/b#X")], [port("p/b#~cmd", { meta: meta("line"), t: [0, 5], v: [1, 2] }), port("p/b#~ev", { meta: { kind: "marker", group: "g", label: "x" } })]);
     expect([...defaultVisible(a)].sort()).toEqual(["p/b#O", "p/b#~cmd"]);
+  });
+  it("hides tracks with at most one row (constant) at first", () => {
+    const b = block([port("p/b#O", { t: [0], v: [1] }), port("p/b#P", { t: [0, 9], v: [1, 0] })]);
+    expect(isConstantTrack(b.ports[0])).toBe(true);
+    expect(isConstantTrack(b.ports[1])).toBe(false);
+    expect([...defaultVisible(b)]).toEqual(["p/b#P"]);
+  });
+  it("a reload keeps the user's selection and only applies the defaults to new tracks", () => {
+    const b1 = block([port("p/b#A", { t: [0, 1], v: [1, 2] }), port("p/b#B", { t: [0, 1], v: [1, 2] })]);
+    const first = reconcileVisible(undefined, undefined, b1);
+    expect([...first.visible].sort()).toEqual(["p/b#A", "p/b#B"]);
+    const user = new Set(["p/b#A"]); // the user switched B off
+    const b2 = block([port("p/b#A", { t: [0, 1], v: [1, 2] }), port("p/b#B", { t: [0, 1], v: [1, 2] }), port("p/b#C", { t: [0, 1], v: [1, 2] }), port("p/b#D", { t: [0], v: [1] })]);
+    const next = reconcileVisible(user, first.known, b2);
+    expect([...next.visible].sort()).toEqual(["p/b#A", "p/b#C"]);
+    expect([...next.known].sort()).toEqual(["p/b#A", "p/b#B", "p/b#C", "p/b#D"]);
+  });
+  it("indexes tracks by key, order and adapter field", () => {
+    const f = port("p/b#~cmd_col", { meta: meta("colour") });
+    const g = port("p/b#~cmd_bri", { meta: meta("line") });
+    const b = block([port("p/b#O")], [f, g]);
+    const ix = trackIndex(b);
+    expect(ix.order.get("p/b#~cmd_bri")).toBe(2);
+    expect(ix.byKey.get("p/b#O")).toBe(b.ports[0]);
+    expect(trackIndex(b)).toBe(ix);
+    expect(briFieldOf(b, f)).toBe(g);
+  });
+  it("negated BOOL inputs show the inverted value", () => {
+    const n = port("p/b#I", { dir: "in", type: "BOOL", neg: true, t: [0, 5], v: [1, 0] });
+    expect(effectiveValues(n)).toEqual([0, 1]);
+    expect(effectiveValues({ ...n, neg: undefined })).toEqual([1, 0]);
+    const blk = block([n]);
+    const vals = valuesAt(blk, new Set([n.key]), 6, []);
+    expect(vals[0].text).toBe("on");
   });
   it("orders the port tree in, out, hidden and groups flattened paths", () => {
     const b = block([port("p/b#O"), port("p/b#H", { dir: "hidden" }), port("p/b#I", { dir: "in" }),
@@ -184,17 +228,35 @@ describe("stateAt", () => {
 });
 
 describe("events, night, hand bands", () => {
-  it("builds markers from plan events, adapter events and the hand lane", () => {
+  it("builds markers from plan events and adapter events (no derivation from the hand lane)", () => {
     const hand = port("p/b#~hand", { meta: meta("lane", "hand", "Hand pause"), t: [0, 40, 60], v: [0, 1, 0] });
     const b = block([], [hand]);
     b.adapter!.events = [[70, "learn", { scene: "Evening" }]];
     const p = payload([b], { events: [[10, "save", { plan: "p" }], [20, "stop", { plan: "other" }], [30, "write", { entity: "light.x", plan: "other" }], [500, "save", { plan: "p" }]] });
     const m = eventMarkers(p, b, 0, 100);
-    expect(m.map((x) => [x.t, x.kind])).toEqual([[10, "save"], [30, "write"], [40, "hand_on"], [60, "hand_off"], [70, "learn"]]);
+    expect(m.map((x) => [x.t, x.kind])).toEqual([[10, "save"], [30, "write"], [70, "learn"]]);
     expect(m[0].label).toBe("Plan saved");
-    expect(m[4].label).toBe("Learned: Evening");
+    expect(m[2].label).toBe("Learned: Evening");
     setLang("de");
     expect(eventMarkers(p, b, 0, 100)[0].label).toBe("Plan gespeichert");
+  });
+  it("shows the new event kinds with style and tooltip text and falls back for unknown kinds", () => {
+    const b = block([]);
+    b.adapter = { kind: "lamp", v: 1, fields: [], state: { t: [], v: [] }, current: null, events: [
+      [1, "write", { entity: "light.x", new: 70, trigger: "scene" }], [2, "fired", { port: "IN" }], [3, "origin", { origin: "user" }],
+      [4, "tune", { param: "KP", old: 1, new: 2 }], [5, "weird", { a: 1 }],
+    ] };
+    const m = eventMarkers(payload([b]), b, 0, 10);
+    expect(m.map((x) => x.glyph)).toEqual(["▼", "◇", "●", "■", "◆"]);
+    expect(m[0].detail).toBe("light.x → 70 (scene)");
+    expect(m[1].label).toBe("Fired again");
+    expect(m[2].label).toBe("Origin: User");
+    expect(m[3].detail).toBe("KP: 1 → 2");
+    expect(m[4]).toMatchObject({ label: "weird", detail: "a: 1", colour: "" });
+    setLang("de");
+    const d = eventMarkers(payload([b]), b, 0, 10);
+    expect([d[1].label, d[2].label, d[3].label]).toEqual(["Erneut ausgelöst", "Herkunft: Benutzer", "Parameter geändert"]);
+    expect(markerStyle("origin", { origin: "automation" }).colour).not.toBe(markerStyle("origin", { origin: "user" }).colour);
   });
   it("hand bands are the intervals of the hand lane being on", () => {
     const b = block([], [port("p/b#~hand", { meta: meta("lane", "hand", "Hand pause"), t: [0, 40, 60], v: [0, 1, 0] })]);
@@ -230,6 +292,27 @@ describe("subject picker and export", () => {
     expect(subjectChoices(idx, "old")[0].group).toBe("gone (deleted)");
     expect(subjectChoices(idx, "nothing")).toEqual([]);
   });
+  it("adds and removes blocks of a blocks subject, max 6, dedup, single block collapses", () => {
+    const one = { kind: "block", plan: "p", block: "a" } as const;
+    const two = addToSubject(one, [{ plan: "p", block: "a" }], { plan: "p", block: "b" });
+    expect(two).toEqual({ kind: "blocks", items: [{ plan: "p", block: "a" }, { plan: "p", block: "b" }] });
+    expect(addToSubject(two, [], { plan: "p", block: "b" })).toEqual(two);
+    expect(addToSubject({ kind: "entity", entity: "light.x" }, [{ plan: "p", block: "l" }], { plan: "p", block: "b" })).toEqual({ kind: "blocks", items: [{ plan: "p", block: "l" }, { plan: "p", block: "b" }] });
+    let s = two as ReturnType<typeof addToSubject>;
+    for (const c of "cdefgh") s = addToSubject(s, [], { plan: "p", block: c });
+    expect(s.kind === "blocks" && s.items.length).toBe(6);
+    expect(removeFromSubject(two, { plan: "p", block: "a" })).toEqual({ kind: "block", plan: "p", block: "b" });
+    expect(removeFromSubject(one, { plan: "p", block: "a" })).toEqual(one);
+    expect(subjectKey(two)).toBe("blocks:p/a,p/b");
+    expect(exportName(two, new Date(2026, 11, 5, 9, 7))).toBe("yaac-debug-2blocks-a-20261205-0907.json");
+  });
+  it("validates a stored subject", () => {
+    expect(parseSubject({ kind: "blocks", items: [{ plan: "p", block: "a" }, { plan: "", block: "x" }] })).toEqual({ kind: "blocks", items: [{ plan: "p", block: "a" }] });
+    expect(parseSubject({ kind: "blocks", items: [] })).toBeNull();
+    expect(parseSubject({ kind: "block", plan: "p" })).toBeNull();
+    expect(parseSubject(null)).toBeNull();
+    expect(parseSubject({ kind: "entity", entity: "light.x" })).toEqual({ kind: "entity", entity: "light.x" });
+  });
   it("keys and file names", () => {
     expect(subjectKey({ kind: "block", plan: "a", block: "b" })).toBe("block:a/b");
     expect(subjectKey({ kind: "entity", entity: "light.x" })).toBe("entity:light.x");
@@ -262,6 +345,8 @@ describe("mock backend", () => {
     expect(p.blocks[0].adapter!.fields.every((f) => f.t.length === f.v.length && f.t.length > 0)).toBe(true);
     const ent = await api.debugGet({ kind: "entity", entity: "sensor.temp" });
     expect(ent.blocks.map((b) => b.block)).toEqual(["in_temp"]);
+    const multi = await api.debugGet({ kind: "blocks", items: [{ plan: "demo", block: "pid" }, { plan: "demo", block: "lamp" }, { plan: "demo", block: "nope" }] });
+    expect(multi.blocks.map((b) => b.block)).toEqual(["pid", "lamp"]);
     const msgs: unknown[] = [];
     const unsub = await api.subscribeDebug({ kind: "block", plan: "demo", block: "pid" }, (m) => msgs.push(m));
     expect(msgs).toHaveLength(1);
@@ -292,5 +377,16 @@ describe("valuesAt", () => {
     expect(by(25, [15])["p/b#Y"].text).toBe("2.5 °C");
     expect(by(18, [15])["p/b#Y"].text).toBe("–");
     expect(by(5)["p/b#~col"].css).toBeNull();
+  });
+});
+
+describe("colourBands with many brightness rows", () => {
+  it("cuts a colour segment at every brightness change (linear sweep) and darkens at 0", () => {
+    const col = port("p/b#~cmd_col", { enc: "text", type: "TEXT", meta: meta("colour"), t: [0, 50], v: ['["ct",2700]', '["ct",4000]'] });
+    const bri = port("p/b#~cmd_bri", { meta: meta("line"), t: [-5, 10, 20, 30, 60], v: [50, 0, 40, 0, 70] });
+    const b = colourBands(col, bri, 0, 100, []);
+    expect(b.map((x) => [x.t0, x.t1, x.value === null])).toEqual([[0, 10, false], [10, 20, true], [20, 30, false], [30, 60, true], [60, 100, false]]);
+    const wide = colourBands(col, port("p/b#~b", { t: [], v: [] }), 0, 100, []);
+    expect(wide).toHaveLength(2);
   });
 });
