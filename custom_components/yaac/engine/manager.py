@@ -596,6 +596,17 @@ class Manager:
             _LOGGER.exception("plan %s: debug recording failed", state.id)
             rt.tap = None
 
+    @staticmethod
+    def _rec_mark(state: PlanState, kind: str, where: dict[str, Any], text: str = "") -> None:
+        """A write (or a blocked / failed one) as marker of the debug recording."""
+        rt = state.runtime
+        if rt is None or rt.tap is None:
+            return
+        data = {k: where.get(k) for k in ("block", "entity", "old", "new", "trigger")}
+        if text:
+            data["text"] = text
+        rt.tap.marks.append((kind, data))
+
     def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
         """What a block needs from outside when its plan (or its sheet) starts: output gate,
         network link, input value and subscription, reference value, forecast fetches."""
@@ -1053,11 +1064,24 @@ class Manager:
             port_type = type(rt.blocks[bid]).outputs["OUT"]
             try:
                 rt.trigger = f"entity:{entity}"
-                rt.set_input(bid, self.io.read(entity, attr, port_type, match))
+                value = self.io.read(entity, attr, port_type, match)
+                if value != rt.values.get((bid, "OUT")):
+                    self._mark_origin(rt, bid, entity)
+                rt.set_input(bid, value)
             except EngineError as err:
                 self._fail(state, err)
 
         return changed
+
+    def _mark_origin(self, rt: Runtime, bid: str, entity: str) -> None:
+        """Debug recording: where the change of an input entity came from (the HA layer tells:
+        ``yaac`` echo, ``user``, ``automation``, ``other``)."""
+        origin = getattr(self.io, "origin", None)
+        if rt.tap is None or origin is None:
+            return
+        cls = origin(entity)
+        if cls:
+            rt.tap.marks.append(("ctx", {"block": bid, "entity": entity, "origin": cls}))
 
     def _event_cb(
         self, state: PlanState, bid: str, entity: str, match: str = ""
@@ -1077,6 +1101,7 @@ class Manager:
                 return
             try:
                 rt.trigger = f"entity:{entity}"
+                self._mark_origin(rt, bid, entity)
                 rt.set_input(bid, True)
             except EngineError as err:
                 self._fail(state, err)
@@ -1888,6 +1913,7 @@ class Manager:
     def _block_error(self, state: PlanState, bid: str, text: str) -> None:
         trigger = state.runtime.trigger if state.runtime else ""
         self.log.add("block_error", plan=state.id, block=bid, trigger=trigger, text=text)
+        self._rec_mark(state, "error", {"block": bid, "trigger": trigger}, text)
 
     def _writer(
         self, state: PlanState, bid: str, entity: str, service: str, port_type: PortType
@@ -1910,6 +1936,7 @@ class Manager:
             }
             if self.demo.holds(entity):  # a blinds demo drives this cover
                 self.log.add("write_blocked", **where, text="demo")
+                self._rec_mark(state, "write_blocked", where, "demo")
                 if gate is not None:
                     gate.held = value  # written when the demo is over
                     if gate.safe:  # a safety value (wind guard) ends the demo
@@ -1919,19 +1946,23 @@ class Manager:
                 data and self.dev_only and not same_action_domain(entity, service)
             ):
                 self.log.add("write_blocked", **where)
+                self._rec_mark(state, "write_blocked", where)
                 return None
             error = data_call_error(service, value) if data else None
             if error is not None:
                 self.log.add("write_failed", **where, text=error)
+                self._rec_mark(state, "write_failed", where, error)
                 return None
             if entity and not self._available(entity):
                 # Home Assistant skips an unavailable entity without an error: the value waits
                 # (a first attempt is logged, the repeats of the back-off are not)
                 if gate is None or not gate.retrying:
                     self.log.add("write_failed", **where, text="target unavailable: pending")
+                    self._rec_mark(state, "write_failed", where, "target unavailable: pending")
                 return False
             retry = gate.retrying if gate else ""
             self.log.add("write", **where, text=retry)
+            self._rec_mark(state, "write", where, retry)
             seq = gate.seq if gate else 0
             rt = state.runtime
             out = rt.blocks.get(bid) if rt else None
@@ -1943,6 +1974,7 @@ class Manager:
                 if current is not None and current is gate:
                     current.write_failed(seq)  # tried again after the back-off
                 self.log.add("write_failed", **where, text=text)
+                self._rec_mark(state, "write_failed", where, text)
                 if isinstance(out, OutData) and out.sent is sent and state.runtime is rt and rt:
                     out.sent = sent_before  # not sent: a restart sends it again
                     rt.report_state(bid)
@@ -2110,14 +2142,17 @@ class Manager:
                 if not self._net_allowed(kind, block.p):
                     text = "blocked (dev mode: no network, MQTT only to yaac_test/ topics)"
                     self.log.add("write_blocked", **where, text=text)
+                    self._rec_mark(state, "write_blocked", where, text)
                 else:
                     text = f"not sent: {net.missing(kind, block.p)}"
                     self.log.add("write_failed", **where, text=text)
+                    self._rec_mark(state, "write_failed", where, text)
                 result = net.failed(text)
                 # later, not inside the evaluation that is sending
                 self.clock.call_later(0, lambda: self._net_result(state, rt, bid, result))
                 return
             self.log.add("write", **where)
+            self._rec_mark(state, "write", where)
 
             sent_before = block.sent
             sent = {"to": to, "data": value}
@@ -2125,6 +2160,7 @@ class Manager:
             def done(result: net.Result) -> None:
                 if result.get("error"):
                     self.log.add("write_failed", **where, text=str(result["error"]))
+                    self._rec_mark(state, "write_failed", where, str(result["error"]))
                     if block.sent is sent and state.runtime is rt:
                         block.sent = sent_before  # not sent: a restart sends it again
                         rt.report_state(bid)
@@ -3046,6 +3082,11 @@ class Manager:
         old_data, state.data = state.data, plan.to_dict()
         self._version(old_data, state.data, "tune")
         self.log.add("tune", plan=plan_id, block=block_id, new=plan.rev, text=", ".join(changed))
+        if params_changed and self.on_record_meta is not None:
+            try:  # the recording's block meta (title, entity, field limits) follows the params
+                self.on_record_meta(plan_id, plan_meta(state, tune=block_id))
+            except Exception:  # noqa: BLE001 - recording must never stop a plan
+                _LOGGER.exception("plan %s: debug recording meta failed", plan_id)
         if "hand" in changed:
             self._after_hand_change(state)
         self._changed(state)
@@ -3161,6 +3202,10 @@ class Manager:
             "trigger": "demo",
         }
         self.log.add("write", **where, text="restore" if write.restore else "")
+        demo_state = self.plans.get(t.plan_id)
+        if demo_state is not None:
+            self._rec_mark(demo_state, "write", where, "restore" if write.restore else "")
+            self._record_drain(demo_state)
 
         def failed(text: str) -> None:
             self.log.add("write_failed", **where, text=text)

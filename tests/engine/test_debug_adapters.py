@@ -142,8 +142,10 @@ def test_scene_mgr_sample() -> None:
     assert f["present"] is True and f["en"] is True and f["house"] is not None
     st = s["state"]
     assert st["scene"] == 1 and st["scene_name"] == "Motion" and st["auto"] == 1
-    assert st["scenes"]["2"] == {"name": "Cinema", "kind": "manual", "prio": 40.0}
-    assert "time" not in st and s["current"] == {"time": {}}  # the time scenes only in ``current``
+    # the scene table and the time scenes only in ``current`` (not stored in every state row)
+    assert "scenes" not in st and "time" not in st
+    assert s["current"]["time"] == {}
+    assert s["current"]["scenes"]["2"] == {"name": "Cinema", "kind": "manual", "prio": 40.0}
     for lang in ("en", "de"):
         assert LightSceneMgr.debug_render(st, lang)["why_text"] == LSM_WHY[lang]["auto_on"].format(
             scene="Motion"

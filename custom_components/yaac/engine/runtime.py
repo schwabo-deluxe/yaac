@@ -522,6 +522,12 @@ class Runtime:
             if s is not None:
                 batch.samples.append((bid, *s))
         batch.marks = list(tap.marks)
+        for b, p in sorted(tap.fired):  # the same event again: the value did not change
+            data: dict[str, Any] = {"block": b, "port": p}
+            val = self.values.get((b, p))
+            if val is None or isinstance(val, bool | int | float | str):
+                data["value"] = val
+            batch.marks.append(("fired", data))
         self.tap = RecTap()
         return batch
 
@@ -958,6 +964,8 @@ class Runtime:
                     if not fired or key in self._forces or key in self._hand:
                         continue
                     # the same message again: an event for the blocks wired to it
+                    if tap is not None:
+                        tap.fired.add((bid, port))
                     for dst, _dst_port, delay in consumers:
                         if delay or dst in off:
                             continue  # feedback follows values only

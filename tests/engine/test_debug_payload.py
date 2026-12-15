@@ -9,8 +9,8 @@ from custom_components.yaac.engine import calendar as cal
 from custom_components.yaac.engine.debug import (
     build_delta,
     build_payload,
+    delta_empty,
     export_payload,
-    log_events_since,
     meta_view,
     neighbours,
 )
@@ -138,14 +138,37 @@ def test_export_adds_metas_log_and_version() -> None:
     assert isinstance(o["log"], list)
 
 
-def test_log_events_since_follows_the_event_log() -> None:
+def test_writes_are_markers_of_the_recording() -> None:
+    """The writes of a block are plan events of the recording (24 h), not read from the
+    event log (2000 entries of all plans)."""
     r = rig()
-    last = log_events_since(r.mgr, {"kind": "entity", "entity": OUT}, 1 << 62)[1]
+    assert r.rec is not None
+    r.clock.advance(10)
     r.io.set(BIN, "on")
-    r.clock.advance(1)
-    ev, new_last = log_events_since(r.mgr, {"kind": "entity", "entity": OUT}, last)
-    assert new_last >= last
-    assert all(e[1] == "write" for e in ev)
+    r.clock.advance(10)
+    r.io.set(BIN, "off")
+    kinds = [
+        e
+        for e in build_payload(r.mgr, r.rec, {"kind": "block", "plan": "p", "block": "o"})["events"]
+        if e[1] == "write"
+    ]
+    assert kinds and all(e[2]["block"] == "o" and e[2]["entity"] == OUT for e in kinds)
+    # the entity subject shows the same markers once (no second copy from the event log)
+    ent = build_payload(r.mgr, r.rec, {"kind": "entity", "entity": OUT})["events"]
+    assert [e for e in ent if e[1] == "write"] == kinds
+    # another block does not see them
+    other = build_payload(r.mgr, r.rec, SUBJ)["events"]
+    assert not [e for e in other if e[1] == "write"]
+
+
+def test_delta_empty_tells_a_delta_without_news() -> None:
+    r = rig()
+    assert r.rec is not None
+    d = build_delta(r.mgr, r.rec, SUBJ, r.rec.seq)
+    assert delta_empty(d)
+    seq = r.rec.seq
+    r.io.set(BIN, "on")
+    assert not delta_empty(build_delta(r.mgr, r.rec, SUBJ, seq))
 
 
 def test_neighbours_of_an_unknown_block_are_empty() -> None:

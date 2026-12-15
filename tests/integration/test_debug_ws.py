@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_init import IN, OUT, _mgr, _set, _setup, ramp_plan
 
 from custom_components.yaac.data import loaded_data
+from custom_components.yaac.engine.trace import RecBatch
 
 BLOCK = {"kind": "block", "plan": "ramp", "block": "r"}
 
@@ -131,6 +132,29 @@ async def test_subscribe_full_delta_and_meta(
         reply = await ws.receive_json()
     assert reply["success"]
     await _tick(hass, freezer, 2)
+
+
+async def test_subscribe_sends_nothing_when_only_other_blocks_recorded(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    await _setup(hass)
+    await _running(hass)
+    data = loaded_data(hass)
+    assert data is not None and data.trace is not None
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "yaac/debug/subscribe", "subject": BLOCK})
+    await ws.receive_json()
+    first = (await ws.receive_json())["event"]
+    # the recorder moves on (an event of another block) but nothing of this block: silence
+    data.trace.recorder.record("ramp", RecBatch(marks=[("fired", {"block": "i", "port": "OUT"})]))
+    assert data.trace.recorder.seq > first["seq"]
+    await _tick(hass, freezer, 2)
+    await _set(hass, IN, 30)
+    await _tick(hass, freezer, 2)
+    msg = (await ws.receive_json())["event"]
+    # the first message is the one with the new rows (no empty delta before it)
+    assert msg["delta"] is True and msg["blocks"][0]["ports"]
+    assert [e for e in msg["events"] if e[1] == "fired"] == []
 
 
 async def test_subscribe_reports_a_deleted_subject(

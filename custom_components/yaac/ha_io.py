@@ -43,6 +43,7 @@ from .engine.series import (
     series_points,
 )
 from .engine.types import PortType, Value
+from .origin import classify
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +51,8 @@ _LOGGER = logging.getLogger(__name__)
 EVENT_WRITE = "yaac_write"
 #: translation keys of a question issue without and with its own title
 ASK_ISSUE_KEYS = ("ask", "ask_titled")
+#: how many contexts of its own writes YAAC remembers
+OWN_CONTEXTS = 512
 
 
 class HassIO:
@@ -59,6 +62,8 @@ class HassIO:
         self._answers: dict[str, Callable[[str, str], None]] = {}
         #: blocks whose offloaded computation failed (logged once each)
         self._compute_failed: set[str] = set()
+        #: ids of the contexts of the latest writes (to tell YAAC's own echo from other changes)
+        self._own: dict[str, None] = {}
 
     def read(self, entity_id: str, attribute: str, port_type: PortType, match: str = "") -> Value:
         state = self.hass.states.get(entity_id)
@@ -87,6 +92,15 @@ class HassIO:
             unsub_reports()
 
         return cancel
+
+    def origin(self, entity_id: str) -> str | None:
+        """Who caused the latest state of the entity: ``yaac`` (an echo of a write of YAAC),
+        ``user``, ``automation`` or ``other`` (see ``origin.classify``); None: no state."""
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        ctx = state.context
+        return classify(ctx.id, ctx.parent_id, ctx.user_id, self._own)
 
     def age(self, entity_id: str) -> float | None:
         """Seconds since the entity last reported (``last_reported``, else ``last_updated``)."""
@@ -148,6 +162,9 @@ class HassIO:
             return
         domain, name, data = call
         context = Context()
+        self._own[context.id] = None
+        while len(self._own) > OWN_CONTEXTS:
+            del self._own[next(iter(self._own))]
         if origin is not None:
             self.hass.bus.async_fire(
                 EVENT_WRITE,
