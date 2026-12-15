@@ -13,6 +13,8 @@ import type { SimControl, SimInfo, SimMessage, SimRequest, SimScenarioResult, Si
 import type { ReplayRequest, ReplayResult } from "../model/trend";
 import type { BlockTypeData, CatalogEntry, PlanData, PlanSummary, RefInfo, SheetData, SnippetData, Value } from "../model/types";
 import { clearLearnedMsg } from "../model/scenes";
+import { lang } from "../i18n";
+import type { DebugDelta, DebugExport, DebugIndex, DebugPayload, DebugStats, Subject } from "../model/debug";
 
 /** What saving a block type would break: errors per plan and per other type. */
 export interface TypeImpact {
@@ -132,6 +134,14 @@ export interface YaacApi {
   simSet(session: string, set: SimSet): Promise<SimSetResult>;
   /** The hand changes of the session so far (plus scripted ones still to come) as scenario entries. */
   simScenario(session: string): Promise<SimScenarioResult>;
+  /** Debug mode (``yaac/debug/*``): subjects, 24 h recording of a block or entity, live deltas, export, statistics. */
+  debugIndex(): Promise<DebugIndex>;
+  debugGet(subject: Subject, start?: number, end?: number, ports?: string[]): Promise<DebugPayload>;
+  /** First message is the full payload, then deltas; resolves to the unsubscribe function. */
+  subscribeDebug(subject: Subject, cb: (msg: DebugPayload | DebugDelta) => void): Promise<() => void>;
+  debugExport(subject: Subject): Promise<DebugExport>;
+  debugStats(): Promise<DebugStats>;
+  debugClear(subject?: Subject): Promise<void>;
   /** Blinds demo with real covers (``yaac/demo/start``): the live plan stops writing to the covers of the given OUT_REAL
    * blocks of the saved plan, their position and tilt are recorded and set back at the end (stop, closing the page,
    * shutdown, safety timeout). Resolves to the unsubscribe function, which also ends the demo. The first event carries
@@ -322,6 +332,24 @@ export class HassApi implements YaacApi {
   }
   simScenario(session: string) {
     return this.ws<SimScenarioResult>({ type: "yaac/sim/scenario", session });
+  }
+  debugIndex() {
+    return this.ws<DebugIndex>({ type: "yaac/debug/index" });
+  }
+  debugGet(subject: Subject, start?: number, end?: number, ports?: string[]) {
+    return this.ws<DebugPayload>({ type: "yaac/debug/get", subject, lang: lang(), ...(start !== undefined ? { start } : {}), ...(end !== undefined ? { end } : {}), ...(ports ? { ports } : {}) });
+  }
+  subscribeDebug(subject: Subject, cb: (msg: DebugPayload | DebugDelta) => void) {
+    return this.subscribe<DebugPayload | DebugDelta>(cb, { type: "yaac/debug/subscribe", subject, lang: lang() });
+  }
+  debugExport(subject: Subject) {
+    return this.ws<DebugExport>({ type: "yaac/debug/export", subject, lang: lang() });
+  }
+  debugStats() {
+    return this.ws<DebugStats>({ type: "yaac/debug/stats" });
+  }
+  async debugClear(subject?: Subject) {
+    await this.ws<null>({ type: "yaac/debug/clear", ...(subject ? { subject } : {}) });
   }
   demoStart(req: { plan_id: string; blocks: string[] }, cb: (e: DemoEvent) => void) {
     return this.subscribe<DemoEvent>(cb, { type: "yaac/demo/start", ...req });

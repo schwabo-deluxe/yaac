@@ -1,0 +1,331 @@
+/**
+ * Debug view (replaces the plan editor in the panel): pick a block or entity, see the last 24 h of its ports, adapter state
+ * (lamp claims, scene manager, blinds, hand override), neighbours and events, live. Logic lives in ``model/debug.ts``.
+ */
+import { defineOnce } from "../define";
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
+import { property, state } from "lit/decorators.js";
+import type { YaacApi } from "../api/api";
+import { lang, t } from "../i18n";
+import { icon } from "../icons";
+import {
+  defaultVisible, exportName, mergeDelta, RANGES_H, stateAt, STATUS_TEXT, subjectChoices,
+  type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject,
+} from "../model/debug";
+import type { HandState, LampState } from "../model/debug-adapters";
+import "./yaac-debug-adapters";
+import "./yaac-debug-neighbours";
+import "./yaac-debug-ports";
+import "./yaac-debug-timeline";
+
+const KEY = "yaac-debug-subject";
+const RANGE_KEY = "yaac-debug-range";
+const MAX_ITEMS = 300;
+
+function saved(): Subject | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Subject | null;
+    return s && (s.kind === "block" ? !!s.plan && !!s.block : s.kind === "entity" && !!s.entity) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export class YaacDebugView extends LitElement {
+  @property({ attribute: false }) api?: YaacApi;
+  @state() private index: DebugIndex | null = null;
+  @state() private subject: Subject | null = saved();
+  @state() private payload: DebugPayload | null = null;
+  @state() private rangeH = Number(localStorage.getItem(RANGE_KEY)) || 24;
+  @state() private cursor: number | null = null;
+  @state() private filter = "";
+  @state() private pick = false;
+  @state() private live = false;
+  @state() private error = "";
+  @state() private visibleBy = new Map<string, Set<string>>();
+  private unsub?: () => void;
+  private token = 0;
+  private shown?: { src: DebugPayload; h: number; out: DebugPayload };
+
+  static styles = css`
+    :host { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; background: var(--yaac-bg); color: var(--yaac-text);
+      font: 13px var(--yaac-font, system-ui, sans-serif); }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--yaac-border); background: var(--yaac-surface); }
+    .bar h2 { margin: 0 8px 0 0; font-size: 15px; }
+    .picker { position: relative; flex: 1 1 220px; max-width: 420px; }
+    .picker input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
+    .picker input:focus { border-color: var(--yaac-accent); }
+    .list { position: absolute; z-index: 20; left: 0; right: 0; top: 36px; max-height: min(60vh, 420px); overflow: auto; border-radius: 8px;
+      border: 1px solid var(--yaac-border); background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow); }
+    .list .grp { padding: 6px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
+    .list button.item { display: flex; width: 100%; gap: 8px; height: auto; padding: 4px 10px; border-radius: 0; justify-content: flex-start; text-align: left; }
+    .list .detail { color: var(--yaac-muted); font-size: 11px; }
+    button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 30px;
+      padding: 0 10px; border-radius: 8px; cursor: pointer; color: var(--yaac-muted); font: 500 12.5px var(--yaac-font, system-ui, sans-serif); }
+    button:hover:not(:disabled) { background: var(--yaac-surface-hover); color: var(--yaac-text); }
+    button:focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
+    button:disabled { opacity: 0.35; cursor: default; }
+    button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
+    .ranges { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--yaac-surface-2); }
+    .ranges button { height: 26px; min-width: 0; padding: 0 8px; }
+    .spacer { flex: 1; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--yaac-muted); }
+    .live.on .dot { background: var(--yaac-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-ok) 25%, transparent); }
+    .body { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px calc(12px + var(--yaac-sab, 0px)); }
+    .empty { padding: 32px 12px; color: var(--yaac-muted); text-align: center; }
+    .err { padding: 8px 12px; color: var(--yaac-error); }
+    section.blk { margin-bottom: 18px; }
+    section.blk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 4px; }
+    section.blk h3 { margin: 0; font-size: 14px; }
+    section.blk .sub { color: var(--yaac-muted); font-size: 12px; }
+    .st { padding: 0 8px; border-radius: 9px; font-size: 11px; background: var(--yaac-surface-2); }
+    .st.error { color: var(--yaac-error); }
+    .st.invalid { color: var(--yaac-warn); }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
+    .side { min-width: 0; border-left: 1px solid var(--yaac-border); padding-left: 12px; }
+    .adapter { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border); }
+    h4.entity { margin: 0 0 8px; font-size: 12px; color: var(--yaac-muted); }
+    @media (max-width: 800px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .side { border-left: 0; padding-left: 0; }
+      .bar { padding: 6px 8px; }
+      .picker { max-width: none; flex-basis: 100%; }
+    }
+  `;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    document.addEventListener("visibilitychange", this.onVisible);
+    void this.loadIndex();
+    void this.subscribe();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.removeEventListener("visibilitychange", this.onVisible);
+    this.stop();
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("api") && this.isConnected && changed.get("api") !== undefined) {
+      void this.loadIndex();
+      void this.subscribe();
+    }
+  }
+
+  private onVisible = () => {
+    if (document.hidden) this.stop();
+    else void this.subscribe();
+  };
+
+  private stop(): void {
+    this.token++;
+    this.unsub?.();
+    this.unsub = undefined;
+    this.live = false;
+  }
+
+  private async loadIndex(): Promise<void> {
+    try {
+      this.index = (await this.api?.debugIndex()) ?? null;
+    } catch (err) {
+      this.error = String((err as Error).message ?? err);
+    }
+  }
+
+  /** Select a block or entity (also called by the panel, e.g. from the block context menu). */
+  setSubject(s: Subject | null): void {
+    this.subject = s;
+    this.pick = false;
+    this.filter = "";
+    this.cursor = null;
+    this.payload = null;
+    this.visibleBy = new Map();
+    if (s) localStorage.setItem(KEY, JSON.stringify(s));
+    else localStorage.removeItem(KEY);
+    void this.subscribe();
+  }
+
+  private async subscribe(): Promise<void> {
+    this.stop();
+    const api = this.api;
+    const subject = this.subject;
+    if (!api || !subject || document.hidden) return;
+    const token = this.token;
+    this.error = "";
+    try {
+      const unsub = await api.subscribeDebug(subject, (msg) => token === this.token && this.onMessage(msg));
+      if (token !== this.token) return unsub();
+      this.unsub = unsub;
+      this.live = true;
+    } catch (err) {
+      this.error = String((err as Error).message ?? err);
+    }
+  }
+
+  private onMessage(msg: DebugPayload | DebugDelta): void {
+    if (!("delta" in msg)) {
+      this.payload = msg;
+      for (const b of msg.blocks) {
+        const k = `${b.plan}/${b.block}`;
+        if (!this.visibleBy.has(k)) this.visibleBy.set(k, defaultVisible(b));
+      }
+      return;
+    }
+    if (msg.meta) return void this.reload();
+    if (this.payload) this.payload = mergeDelta(this.payload, msg);
+  }
+
+  /** The wiring changed: load the payload again. */
+  private async reload(): Promise<void> {
+    const subject = this.subject;
+    if (!subject || !this.api) return;
+    try {
+      const p = await this.api.debugGet(subject);
+      if (subject === this.subject) {
+        this.payload = p;
+        this.visibleBy = new Map(p.blocks.map((b) => [`${b.plan}/${b.block}`, defaultVisible(b)]));
+      }
+    } catch (err) {
+      this.error = String((err as Error).message ?? err);
+    }
+  }
+
+  private setRange(h: number): void {
+    this.rangeH = h;
+    localStorage.setItem(RANGE_KEY, String(h));
+  }
+
+  /** The payload cut to the chosen range (cached, so charts only redraw when the data or the range changes). */
+  private view(): DebugPayload | null {
+    const p = this.payload;
+    if (!p) return null;
+    if (this.shown?.src === p && this.shown.h === this.rangeH) return this.shown.out;
+    const out = { ...p, start: Math.max(p.start, p.end - this.rangeH * 3600) };
+    this.shown = { src: p, h: this.rangeH, out };
+    return out;
+  }
+
+  private async export(): Promise<void> {
+    if (!this.subject || !this.api) return;
+    const data = await this.api.debugExport(this.subject);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = exportName(this.subject, new Date());
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private async clear(): Promise<void> {
+    if (!this.api || !confirm(`${t("Clear recording")}?`)) return;
+    await this.api.debugClear(this.subject ?? undefined);
+    void this.reload();
+  }
+
+  private label(s: Subject | null): string {
+    if (!s) return "";
+    if (s.kind === "entity") return s.entity;
+    const b = this.payload?.blocks.find((x) => x.plan === s.plan && x.block === s.block);
+    return b ? `${b.plan_name || b.plan} · ${b.title || b.block}` : `${s.plan} · ${s.block}`;
+  }
+
+  private renderPicker() {
+    const groups = this.pick && this.index ? subjectChoices(this.index, this.filter) : [];
+    let n = 0;
+    return html`<div class="picker">
+      <input type="search" .value=${this.pick ? this.filter : this.label(this.subject)} placeholder=${t("Search block or entity")}
+        @focus=${(e: Event) => {
+          this.pick = true;
+          (e.target as HTMLInputElement).select();
+        }}
+        @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+        @blur=${() => setTimeout(() => (this.pick = false), 150)}
+        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && (this.pick = false)} />
+      ${this.pick
+        ? html`<div class="list">${groups.map((g) =>
+            n >= MAX_ITEMS
+              ? ""
+              : html`<div class="grp">${g.group}</div>${g.items.slice(0, Math.max(0, MAX_ITEMS - n)).map((i) => {
+                  n++;
+                  return html`<button class="item" @pointerdown=${(e: Event) => e.preventDefault()} @click=${() => this.setSubject(i.subject)}>
+                    <span>${i.label}</span><span class="detail">${i.detail}</span></button>`;
+                })}`,
+          )}</div>`
+        : nothing}
+    </div>`;
+  }
+
+  private renderBlock(b: BlockTrace, p: DebugPayload) {
+    const k = `${b.plan}/${b.block}`;
+    const visible = this.visibleBy.get(k) ?? defaultVisible(b);
+    const status = b.status.v[b.status.v.length - 1] ?? null;
+    const a = b.adapter;
+    return html`<section class="blk">
+      <header>
+        <h3>${b.title || b.block}</h3>
+        <span class="sub">${b.type} · ${b.plan_name || b.plan}${b.sheet ? ` · ${b.sheet}` : ""}</span>
+        ${status ? html`<span class="st ${status}">${t(STATUS_TEXT[status] ?? status)}</span>` : nothing}
+      </header>
+      <div class="grid">
+        <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor}></yaac-debug-timeline>
+        <div class="side"
+          @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string> }>) => {
+            this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
+          }}>
+          <yaac-debug-ports .block=${b} .visible=${visible} .cursor=${this.cursor} .now=${p.now}></yaac-debug-ports>
+          <yaac-debug-neighbours .block=${b}></yaac-debug-neighbours>
+        </div>
+      </div>
+      ${a ? html`<div class="adapter">${this.renderAdapter(b, p)}</div>` : nothing}
+    </section>`;
+  }
+
+  private renderAdapter(b: BlockTrace, p: DebugPayload) {
+    const a = b.adapter!;
+    const st = stateAt(a.state as { t: number[]; v: Record<string, unknown>[] }, this.cursor, a.current);
+    if (a.kind === "lamp") return html`<yaac-debug-lamp .data=${st as LampState | null}></yaac-debug-lamp>`;
+    if (a.kind === "scene_mgr") {
+      const lb = p.blocks.find((x) => x.adapter?.kind === "lamp");
+      const lamp = lb?.adapter ? (stateAt(lb.adapter.state as { t: number[]; v: Record<string, unknown>[] }, this.cursor, lb.adapter.current) as LampState | null) : null;
+      return html`<yaac-debug-scenemgr .data=${st} .lamp=${lamp}></yaac-debug-scenemgr>`;
+    }
+    if (a.kind === "blinds") return html`<yaac-debug-blinds .data=${st}></yaac-debug-blinds>`;
+    if (a.kind === "hand_override") return html`<yaac-debug-hand .data=${st as HandState | null} .now=${this.cursor ?? p.now}></yaac-debug-hand>`;
+    return html`<yaac-debug-json .data=${st}></yaac-debug-json>`;
+  }
+
+  render() {
+    const p = this.view();
+    const hasRows = !!p?.blocks.some((b) => b.ports.some((x) => x.t.length) || b.adapter?.fields.some((x) => x.t.length));
+    return html`
+      <div class="bar" @yaac-debug-open=${(e: CustomEvent<{ subject: Subject }>) => this.setSubject(e.detail.subject)}>
+        <h2>${t("Debug")}</h2>
+        ${this.renderPicker()}
+        <div class="ranges">${RANGES_H.map((h) => html`<button class=${h === this.rangeH ? "on" : ""} @click=${() => this.setRange(h)}>${t("Last {n} h", { n: h })}</button>`)}</div>
+        <span class="live ${this.live ? "on" : ""}" style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>
+        ${this.cursor !== null
+          ? html`<button @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date(this.cursor * 1000).toLocaleTimeString(lang()) })} · ${t("Now")}</button>`
+          : nothing}
+        <span class="spacer"></span>
+        <button ?disabled=${!this.subject} @click=${() => void this.export()}>${icon("download", 16)}${t("Export JSON")}</button>
+        <button ?disabled=${!this.subject} @click=${() => void this.clear()}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>
+        <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>
+      </div>
+      ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
+      <div class="body" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}>
+        ${!this.subject
+          ? html`<div class="empty">${t("Timeline of every block, also across restarts (24 h)")}</div>`
+          : !p
+            ? html`<div class="empty">${this.live ? t("No data recorded yet") : ""}</div>`
+            : p.deleted
+              ? html`<div class="empty">${t("(deleted)")}</div>`
+              : html`${this.subject.kind === "entity" ? html`<h4 class="entity">${t("Blocks using this entity")}: ${this.subject.entity}</h4>` : nothing}
+                ${hasRows ? nothing : html`<div class="empty">${t("No data recorded yet")}</div>`}
+                ${p.blocks.map((b) => this.renderBlock(b, p))}`}
+      </div>`;
+  }
+}
+
+defineOnce("yaac-debug-view", YaacDebugView);

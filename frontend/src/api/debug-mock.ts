@@ -1,0 +1,255 @@
+/** Synthetic 24 h recordings for the debug view (mock backend / dev page): LAMP, scene manager, BLINDS, HAND_OVERRIDE, PID and an input. */
+import type { AdapterTrace, BlockTrace, DebugDelta, DebugIndex, DebugPayload, DeltaBlock, DeltaPort, FieldMeta, PortTrace, Subject } from "../model/debug";
+
+type Val = number | string | null;
+type Fn = (t: number) => Val;
+interface TrackDef {
+  key: string;
+  port: string;
+  dir: "in" | "out" | "hidden";
+  type: PortTrace["type"];
+  fn: Fn;
+  unit?: string;
+  meta?: FieldMeta;
+  source?: PortTrace["source"];
+  const?: unknown;
+}
+interface BlockDef {
+  id: string;
+  type: string;
+  title: string;
+  entity?: string;
+  adapter?: string;
+  ports: TrackDef[];
+  fields: TrackDef[];
+  state?: (t: number) => Record<string, unknown>;
+  ins?: { port: string; from: { block: string; port: string } | null; const?: unknown }[];
+  outs?: { port: string; to: { block: string; port: string }[] }[];
+}
+
+const PLAN = "demo";
+const STEP = 120;
+const hod = (t: number) => {
+  const d = new Date(t * 1000);
+  return d.getHours() + d.getMinutes() / 60;
+};
+const day = (t: number) => Math.max(0, Math.sin(((hod(t) - 6) / 12) * Math.PI));
+const rnd = (x: number, n = 1) => Math.round(x * 10 ** n) / 10 ** n;
+
+const num = (key: string, port: string, fn: Fn, extra: Partial<TrackDef> = {}): TrackDef => ({ key, port, dir: "out", type: "REAL", fn, ...extra });
+const field = (blk: string, name: string, kind: FieldMeta["kind"], group: string, label: string, fn: Fn, unit?: string): TrackDef => ({
+  key: `${PLAN}/${blk}#~${name}`,
+  port: name,
+  dir: "out",
+  type: kind === "lane" || kind === "colour" ? "TEXT" : "REAL",
+  fn,
+  meta: { kind, group, label, ...(unit ? { unit } : {}) },
+});
+const colJson = (c: unknown[] | null) => (c ? JSON.stringify(c) : null);
+
+/** Hand pause window of the lamp, relative to the mock start. */
+export function buildWorld(ref: number): BlockDef[] {
+  const handOn = (t: number) => t >= ref - 3 * 3600 && t < ref - 3 * 3600 + 25 * 60;
+  const lampLevel = (t: number): { scene: string; bri: number; col: unknown[] | null; owner: string } => {
+    const h = hod(t);
+    if (handOn(t)) return { scene: "Hand", bri: 85, col: ["ct", 3500], owner: "hand" };
+    if (h >= 6 && h < 8) return { scene: "Morning", bri: 70, col: ["ct", 4000], owner: "scene" };
+    if (h >= 17 && h < 22) return { scene: "Evening", bri: 60, col: ["ct", 2700], owner: "scene" };
+    if (h >= 22 || h < 6) return { scene: "Night", bri: 5, col: ["rgb", 255, 90, 40], owner: "scene" };
+    return { scene: "", bri: 0, col: null, owner: "" };
+  };
+  const lampState = (t: number) => {
+    const l = lampLevel(t);
+    const level = l.col ? { bri: l.bri, ...(l.col[0] === "ct" ? { ct: l.col[1] } : { rgb: l.col.slice(1) }) } : null;
+    return {
+      owner: l.owner || null,
+      why: l.owner ? "claim" : "idle",
+      why_text: l.owner ? `${l.scene} (priority 50)` : "No claim: the lamp is not driven",
+      hand: handOn(t),
+      lock: false,
+      owned: !!l.owner,
+      base: { bri: 0 },
+      claims: [
+        ...(l.owner ? [{ src: "mgr", source: "Scene manager", scene: l.scene, kind: l.owner === "hand" ? "manual" : "auto", prio: l.owner === "hand" ? 90 : 50, level, ts: t, state: "win", reasons: l.owner === "hand" ? ["hand_open"] : [], follow: false }] : []),
+        { src: "time", source: "Time curve", scene: "Day", kind: "time", prio: 10, level: { bri: 30, ct: 3000 }, ts: t, state: l.owner ? "lost" : "suppressed", reasons: l.owner ? ["lower_prio"] : ["room_empty"], follow: false },
+        { src: "central", source: "Central", scene: null, kind: "central", prio: 100, level: null, ts: t, state: "overridden", reasons: ["central_on"], follow: false },
+      ],
+    };
+  };
+  const lamp: BlockDef = {
+    id: "lamp", type: "LAMP", title: "Kitchen lamp", entity: "light.kitchen", adapter: "lamp",
+    ports: [
+      num(`${PLAN}/lamp#BRI`, "BRI", (t) => lampLevel(t).bri, { unit: "%" }),
+      { key: `${PLAN}/lamp#HAND`, port: "HAND", dir: "out", type: "BOOL", fn: (t) => (handOn(t) ? 1 : 0) },
+      { key: `${PLAN}/lamp#WHY`, port: "WHY", dir: "out", type: "TEXT", fn: (t) => lampState(t).why_text },
+      { key: `${PLAN}/lamp#SCENE`, port: "SCENE", dir: "in", type: "REAL", fn: (t) => (lampLevel(t).owner ? 1 : 0), source: { plan: PLAN, block: "lsm", port: "SCENE" } },
+    ],
+    fields: [
+      field("lamp", "cmd_bri", "line", "bri", "Commanded", (t) => lampLevel(t).bri, "%"),
+      field("lamp", "act_bri", "line", "bri", "Read back", (t) => lampLevel(t - 6).bri, "%"),
+      field("lamp", "cmd_col", "colour", "col", "Colour (commanded)", (t) => colJson(lampLevel(t).col)),
+      field("lamp", "act_col", "colour", "col", "Colour (read back)", (t) => colJson(lampLevel(t - 6).col)),
+      field("lamp", "owner", "lane", "owner", "Owner", (t) => lampLevel(t).owner || null),
+      field("lamp", "hand", "lane", "hand", "Hand pause", (t) => (handOn(t) ? 1 : 0)),
+      field("lamp", "lock", "lane", "lock", "Locked", () => 0),
+    ],
+    state: lampState,
+    ins: [{ port: "SCENE", from: { block: "lsm", port: "SCENE" } }],
+    outs: [],
+  };
+  const scene = (t: number) => lampLevel(t).scene;
+  const lsm: BlockDef = {
+    id: "lsm", type: "LIGHT_SCENE_MGR", title: "Scene manager", adapter: "scene_mgr",
+    ports: [num(`${PLAN}/lsm#SCENE`, "SCENE", (t) => (scene(t) ? 1 + (scene(t).length % 4) : 0))],
+    fields: [
+      field("lsm", "pres", "lane", "pres", "Presence", (t) => (hod(t) > 6 ? 1 : 0)),
+      field("lsm", "mot", "lane", "mot", "Motion", (t) => (Math.floor(t / 900) % 5 === 0 ? 1 : 0)),
+      field("lsm", "en", "lane", "en", "Automation on", () => 1),
+      field("lsm", "house", "lane", "house", "House mode", () => "home"),
+      field("lsm", "lux", "line", "lux", "Lux", (t) => rnd(day(t) * 900, 0), "lx"),
+      field("lsm", "scene", "lane", "scene", "Scene", (t) => scene(t) || null),
+    ],
+    state: (t) => ({ scene: scene(t) ? 1 : 0, scene_name: scene(t), manual: null, auto: true, present: hod(t) > 6, why: "auto", why_text: "Automatic scene by time", learned: { "1": { "light.kitchen": { bri: 70 } } }, time_adapt: { "1": 0.9 }, scenes: { "1": { name: "Evening", kind: "auto", prio: 50 } } }),
+    ins: [], outs: [{ port: "SCENE", to: [{ block: "lamp", port: "SCENE" }] }],
+  };
+  const cover = (n: string) => (t: number) => {
+    const h = hod(t);
+    const layer = h >= 22 || h < 6 ? "privacy" : day(t) > 0.7 ? "shade" : "auto";
+    return { layer, pos: layer === "privacy" ? 0 : layer === "shade" ? 40 : 100, tilt: layer === "shade" ? 50 : 0, n };
+  };
+  const bFields = ["wz1", "wz2"].flatMap((n) => {
+    const c = cover(n);
+    return [
+      field("blinds", `${n}.pos`, "line", `${n}`, "Position", (t) => c(t).pos, "%"),
+      field("blinds", `${n}.tilt`, "line", `${n}`, "Tilt", (t) => c(t).tilt, "%"),
+      field("blinds", `${n}.layer`, "lane", `${n}l`, "Layer", (t) => c(t).layer),
+      field("blinds", `${n}.shade`, "lane", `${n}s`, "Shade", (t) => (c(t).layer === "shade" ? 1 : 0)),
+    ];
+  });
+  const blinds: BlockDef = {
+    id: "blinds", type: "BLINDS", title: "Living room blinds", adapter: "blinds",
+    ports: [num(`${PLAN}/blinds#POS`, "POS", (t) => cover("wz1")(t).pos, { unit: "%" })],
+    fields: [...bFields, field("blinds", "profile", "lane", "profile", "Profile", () => "summer")],
+    state: (t) => ({ covers: Object.fromEntries(["wz1", "wz2"].map((n) => { const c = cover(n)(t); return [n, { pos: c.pos, tilt: c.tilt, layer: c.layer, why_text: c.layer, flags: { shade: c.layer === "shade", privacy: c.layer === "privacy" } }]; })), profile: "summer", profile_end: null }),
+    ins: [], outs: [],
+  };
+  const auto = (t: number) => rnd(20 + 2 * Math.sin(t / 7200), 1);
+  const act = (t: number) => (handOn(t + 7200) ? 23 : auto(t));
+  const hoPhase = (t: number) => (t >= ref - 2 * 3600 && t < ref - 3600 ? "paused" : "auto");
+  const ho: BlockDef = {
+    id: "ho", type: "HAND_OVERRIDE", title: "Hand override", adapter: "hand_override",
+    ports: [num(`${PLAN}/ho#OUT`, "OUT", auto, { unit: "°C" })],
+    fields: [
+      field("ho", "auto", "line", "t", "Automatic value", auto, "°C"),
+      field("ho", "act", "line", "t", "Actual value", (t) => (hoPhase(t) === "paused" ? 23 : auto(t)), "°C"),
+      field("ho", "out", "line", "t", "Automatic value", auto, "°C"),
+      field("ho", "hand", "lane", "hand", "Hand", (t) => (hoPhase(t) === "paused" ? 1 : 0)),
+      field("ho", "phase", "lane", "phase", "Frozen", hoPhase),
+    ],
+    state: (t) => ({ phase: hoPhase(t), since: ref - 2 * 3600, until: ref - 3600, tol: 0.5, t_stable_s: 60, t_pause_s: 3600, reason: "" }),
+    ins: [{ port: "AUTO", from: { block: "pid", port: "OUT" } }], outs: [],
+  };
+  const pid: BlockDef = {
+    id: "pid", type: "PID", title: "Room PID", entity: "climate.living",
+    ports: [
+      { key: `${PLAN}/pid#PV`, port: "PV", dir: "in", type: "REAL", fn: (t) => rnd(20.5 + Math.sin(t / 5400), 2), unit: "°C", source: { plan: PLAN, block: "in_temp", port: "OUT" } },
+      { key: `${PLAN}/pid#SP`, port: "SP", dir: "in", type: "REAL", fn: () => 21, unit: "°C", const: 21 },
+      num(`${PLAN}/pid#OUT`, "OUT", (t) => rnd(40 + 25 * Math.sin(t / 5400 + 1), 1), { unit: "%" }),
+      { key: `${PLAN}/pid#KP`, port: "KP", dir: "hidden", type: "REAL", fn: () => 2, const: 2 },
+    ],
+    fields: [], ins: [{ port: "PV", from: { block: "in_temp", port: "OUT" } }, { port: "SP", from: null, const: 21 }],
+    outs: [{ port: "OUT", to: [{ block: "ho", port: "AUTO" }] }],
+  };
+  const inTemp: BlockDef = {
+    id: "in_temp", type: "IN_REAL", title: "Room temperature", entity: "sensor.temp",
+    ports: [num(`${PLAN}/in_temp#OUT`, "OUT", (t) => rnd(20.5 + Math.sin(t / 5400), 2), { unit: "°C" })],
+    fields: [], ins: [], outs: [{ port: "OUT", to: [{ block: "pid", port: "PV" }] }],
+  };
+  return [lamp, lsm, blinds, ho, pid, inTemp];
+}
+
+export function buildIndex(world: BlockDef[]): DebugIndex {
+  const entities: DebugIndex["entities"] = {};
+  for (const b of world) if (b.entity) (entities[b.entity] ??= []).push({ plan: PLAN, block: b.id, type: b.type, dir: b.type.startsWith("IN_") ? "in" : "out" });
+  return {
+    plans: [{ plan: PLAN, name: "Demo plan", running: true, blocks: world.map((b) => ({ block: b.id, type: b.type, title: b.title, sheet: null, entity: b.entity ?? null, adapter: b.adapter ?? null, status: "ok" as const })) }],
+    entities,
+    recorded_only: [{ plan: "old_plan", block: "x", type: "AND", title: "Removed block" }],
+  };
+}
+
+function rows(def: TrackDef, start: number, end: number): { t: number[]; v: Val[] } {
+  const t: number[] = [];
+  const v: Val[] = [];
+  const from = Math.floor(start / STEP) * STEP;
+  for (let x = from; x <= end; x += STEP) {
+    const val = def.fn(x);
+    if (v.length && v[v.length - 1] === val) continue;
+    t.push(x);
+    v.push(val);
+  }
+  return { t, v };
+}
+
+function trace(def: TrackDef, start: number, end: number): PortTrace {
+  const r = rows(def, start, end);
+  const text = def.type === "TEXT" || def.meta?.kind === "colour" || r.v.some((x) => typeof x === "string");
+  return {
+    key: def.key, port: def.port, path: null, dir: def.dir, type: text ? "TEXT" : def.type, enc: text ? "text" : "num", t: r.t, v: r.v as PortTrace["v"],
+    ...(def.unit ? { unit: def.unit } : {}), ...(def.source ? { source: def.source } : {}), ...(def.const !== undefined ? { const: def.const } : {}), ...(def.meta ? { meta: def.meta } : {}),
+  } as PortTrace;
+}
+
+function blockTrace(b: BlockDef, world: BlockDef[], start: number, end: number): BlockTrace {
+  const ref = (id: string, port?: string) => { const x = world.find((w) => w.id === id)!; return { plan: PLAN, block: id, ...(port ? { port } : {}), title: x.title, type: x.type }; };
+  const st = rows({ key: "", port: "", dir: "out", type: "TEXT", fn: (x) => JSON.stringify(b.state?.(x) ?? null) }, start, end);
+  const adapter: AdapterTrace | null = b.adapter
+    ? { kind: b.adapter, v: 1, fields: b.fields.map((f) => trace(f, start, end)), state: { t: st.t, v: st.v.map((s) => JSON.parse(s as string)) }, events: [], current: b.state?.(end) ?? null }
+    : null;
+  return {
+    plan: PLAN, plan_name: "Demo plan", block: b.id, type: b.type, title: b.title, sheet: null, running: true,
+    ports: b.ports.map((p) => trace(p, start, end)),
+    status: { t: [start], v: ["ok"] }, errors: { t: [], v: [] },
+    neighbours: {
+      in: (b.ins ?? []).map((i) => ({ port: i.port, from: i.from ? ref(i.from.block, i.from.port) : null, ...(i.const !== undefined ? { const: i.const } : {}) })),
+      out: (b.outs ?? []).map((o) => ({ port: o.port, to: o.to.map((x) => ref(x.block, x.port)) })),
+      links: b.entity ? [{ plan: PLAN, block: b.id, title: b.title, domain: "light", dir: "target" as const }].slice(0, b.type === "LAMP" ? 1 : 0) : [],
+      refs: [],
+    },
+    adapter,
+  };
+}
+
+const sameSubject = (a: Subject, b: BlockDef) => (a.kind === "block" ? a.plan === PLAN && a.block === b.id : b.entity === a.entity);
+
+/** Full payload of a subject for [start, end] (default the last 24 h). */
+export function debugPayload(world: BlockDef[], subject: Subject, now: number, start = now - 86400, end = now): DebugPayload {
+  const blocks = world.filter((b) => sameSubject(subject, b)).map((b) => blockTrace(b, world, start, end));
+  const lampOn = blocks.find((b) => b.block === "lamp");
+  const events: DebugPayload["events"] = [[now - 3 * 3600 + 25 * 60, "learn", { scene: "Evening", plan: PLAN }], [now - 26 * 60, "save", { plan: PLAN }]];
+  if (lampOn) events.push([now - 5 * 3600, "write", { entity: "light.kitchen", plan: PLAN }]);
+  const d0 = new Date(start * 1000);
+  d0.setHours(0, 0, 0, 0);
+  const sun: DebugPayload["sun"] = [];
+  for (let d = d0.getTime() / 1000; d < end; d += 86400) sun.push([d + 6.5 * 3600, d + 20.5 * 3600]);
+  return { format: "yaac-debug/1", now, start, end, seq: 1, subject, blocks, events, sun };
+}
+
+/** Delta with the values at ``now`` that differ from the last sent ones (``sent`` keeps them between calls). */
+export function debugDelta(world: BlockDef[], subject: Subject, now: number, seq: number, sent: Map<string, Val>): DebugDelta {
+  const pick = (defs: TrackDef[]): DeltaPort[] => {
+    const out: DeltaPort[] = [];
+    for (const d of defs) {
+      const v = d.fn(now);
+      if (sent.get(d.key) === v) continue;
+      sent.set(d.key, v);
+      out.push({ key: d.key, t: [now], v: [v] });
+    }
+    return out;
+  };
+  const blocks: DeltaBlock[] = world.filter((b) => sameSubject(subject, b)).map((b) => ({
+    plan: PLAN, block: b.id, ports: pick(b.ports),
+    adapter: b.adapter ? { fields: pick(b.fields), current: b.state?.(now) ?? null } : null,
+  }));
+  return { delta: true, seq, now, blocks };
+}

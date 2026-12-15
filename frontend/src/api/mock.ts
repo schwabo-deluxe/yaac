@@ -23,6 +23,8 @@ import { instanceType, isInstance, typeEntry, typePorts, USER_PREFIX } from "../
 import { ApiError, type CodePolicyInfo, type TypeImpact, type YaacApi } from "./api";
 import { optionalEntry } from "../model/code-block";
 import catalogJson from "./catalog.json";
+import { buildIndex, buildWorld, debugDelta, debugPayload } from "./debug-mock";
+import type { DebugDelta, DebugExport, DebugIndex, DebugPayload, DebugStats, Subject } from "../model/debug";
 
 /** Shipped templates, read like the backend does (``builtin_<file stem>``). */
 const snippetFiles = import.meta.glob("../../../custom_components/yaac/snippets/*.json", { eager: true, import: "default" });
@@ -621,6 +623,34 @@ export class MockApi implements YaacApi {
     cb({ ended: "stopped" });
     return { saved: {} };
   }
+
+  /** Debug mode: synthetic 24 h recordings (``debug-mock.ts``); live deltas every ``debugInterval`` ms (0 = only the first payload). */
+  debugInterval = 2000;
+  private debugRef = this.now();
+  private debugWorld = buildWorld(this.debugRef);
+  async debugIndex(): Promise<DebugIndex> {
+    return buildIndex(this.debugWorld);
+  }
+  async debugGet(subject: Subject, start?: number, end?: number): Promise<DebugPayload> {
+    return debugPayload(this.debugWorld, subject, this.now(), start, end);
+  }
+  async subscribeDebug(subject: Subject, cb: (msg: DebugPayload | DebugDelta) => void) {
+    const first = debugPayload(this.debugWorld, subject, this.now());
+    cb(first);
+    if (!this.debugInterval) return () => undefined;
+    const sent = new Map<string, number | string | null>();
+    for (const b of first.blocks) for (const p of [...b.ports, ...(b.adapter?.fields ?? [])]) sent.set(p.key, p.v[p.v.length - 1] ?? null);
+    let seq = first.seq;
+    const timer = setInterval(() => cb(debugDelta(this.debugWorld, subject, this.now(), ++seq, sent)), this.debugInterval);
+    return () => clearInterval(timer);
+  }
+  async debugExport(subject: Subject): Promise<DebugExport> {
+    return { ...debugPayload(this.debugWorld, subject, this.now()), exported: this.now(), version: "mock", metas: {} };
+  }
+  async debugStats(): Promise<DebugStats> {
+    return { bytes: 1_200_000, rows: 52_000, tracks: 40, top: [{ key: "demo/lamp#~cmd_bri", rows: 900, bytes: 20_000 }], saved: this.now() - 600, warnings: [] };
+  }
+  async debugClear(): Promise<void> {}
 
   async simScenario(session: string): Promise<SimScenarioResult> {
     const sim = this.simOf(session);

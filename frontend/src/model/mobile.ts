@@ -25,7 +25,7 @@ export function panelLayout(width: number, height: number): PanelLayout {
 
 export type ToolAction =
   | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
-  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo" | "simulation" | "backtest";
+  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo" | "simulation" | "backtest" | "debug";
 
 export interface ToolMenuItem {
   action: ToolAction;
@@ -68,6 +68,8 @@ export interface ToolState {
 export const BACKTEST_TITLE = "Backtest: run the plan on the history of its inputs (nothing is written); click ports to chart them";
 export const SIM_TITLE = "Simulation: run the plan in a sandbox from the current states or from a point of the history (chosen in the simulation bar), set inputs by hand, play fast (nothing is written)";
 
+export const DEBUG_TITLE = "Debug: timeline of every block, also across restarts (24 h)";
+
 /** Backtest and simulation entries: in the menu of the YAAC logo and in the overflow menu. */
 export function modeMenu(s: ToolState): ToolMenuItem[] {
   const off = !s.editor || s.typeEdit;
@@ -98,6 +100,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     { action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true },
     null,
     ...modeMenu(s),
+    { action: "debug", label: "Debug", title: DEBUG_TITLE },
     null,
     { action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo },
     { action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo },
@@ -115,7 +118,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [
   "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
-  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…",
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…", DEBUG_TITLE, // "Debug" is the same in German
 ];
 
 /** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */

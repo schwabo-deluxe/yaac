@@ -34,6 +34,7 @@ import { planScenarios, scenarioIn, scenarioSummary, withoutScenario, withScenar
 import { assumedText, MAX_TIME, planSignals, signalInputs, signalSummary, toLocalInput, type SimStart } from "./model/signals";
 import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
+import "./widgets/yaac-debug-view";
 import "./widgets/yaac-blind-demo";
 import { blindsBlocks } from "./model/blind-demo-wiring";
 import { countMissingEntities } from "./model/params";
@@ -180,6 +181,8 @@ export class YaacPanel extends LitElement {
   @state() private btLimit = parseLimit(localStorage.getItem("yaac-btlimit"));
   /** Scenario the backtest applies ("" = none). */
   @state() private btScenario = "";
+  /** Plan editor or the debug view (``yaac-view``). */
+  @state() private view: "plans" | "debug" = localStorage.getItem("yaac-view") === "debug" ? "debug" : "plans";
   @state() private navOpen = localStorage.getItem("yaac-nav") !== "0";
   /** Layout by panel size (phones, small windows), measured by a ResizeObserver. */
   @state() private layout: PanelLayout = panelLayout(window.innerWidth, window.innerHeight);
@@ -290,6 +293,7 @@ export class YaacPanel extends LitElement {
       .mode { display: flex; padding: 3px; border-radius: 11px; background: var(--yaac-surface-2); }
       .mode button { height: 30px; padding: 0 12px; }
       .mode button.on { background: var(--yaac-surface); color: var(--yaac-text); box-shadow: 0 1px 2px var(--yaac-shadow); }
+      .toolbar > button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); }
       .mode button.on.online { color: var(--yaac-ok); }
       .mode button.on.backtest { color: var(--yaac-accent); }
       .main.backtest { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-accent) 55%, transparent); }
@@ -631,6 +635,12 @@ export class YaacPanel extends LitElement {
     this.toolMenu = this.toolMenu ? null : { x: Math.max(8, Math.min(r.left, window.innerWidth - 238)), y: r.bottom + 4, brand: true };
   }
 
+  private setView(v: "plans" | "debug"): void {
+    this.view = v;
+    localStorage.setItem("yaac-view", v);
+    this.toolMenu = null;
+  }
+
   private toolAction(a: ToolAction): void {
     const ed = this.editor;
     this.toolMenu = null;
@@ -650,6 +660,7 @@ export class YaacPanel extends LitElement {
     else if (a === "snippet") void this.saveSnippet();
     else if (a === "deleteSelection") ed?.deleteSelection();
     else if (a === "theme") this.toggleTheme();
+    else if (a === "debug") this.setView(this.view === "debug" ? "plans" : "debug");
     else if (a === "simulation") void this.goSim();
     else if (a === "backtest") {
       if (!this.backtest) void this.goBacktest();
@@ -2961,6 +2972,8 @@ export class YaacPanel extends LitElement {
               this.libDrawer = !this.libDrawer;
             }}>${icon("blocks", 20)}</button>`
           : ""}
+        <button class=${this.view === "debug" ? "on" : ""} title=${t("Debug")} aria-pressed=${this.view === "debug" ? "true" : "false"}
+          @click=${() => this.setView(this.view === "debug" ? "plans" : "debug")}>${icon("bug", 18)}</button>
         ${compact ? "" : html`<button title=${t(MODE_TEXT[this.themeMode])} @click=${() => this.toggleTheme()}>${icon(themeIcon)}</button>
           <span class="divider"></span>`}
         ${phone ? "" : saveButton}
@@ -2985,7 +2998,9 @@ export class YaacPanel extends LitElement {
         else if (e.key === "Escape" && this.revView) this.closeRevision();
       }}
         @yaac-drill=${(e: CustomEvent<{ id: string }>) => this.drillInto(e.detail.id)}>
-        ${drawers ? "" : this.renderNav()}
+        ${this.view === "debug"
+          ? html`<yaac-debug-view .api=${this.api} @yaac-debug-close=${() => this.setView("plans")}></yaac-debug-view>`
+          : html`${drawers ? "" : this.renderNav()}
         ${online || (drawers && !this.libDrawer) ? "" : html`<yaac-library class=${drawers ? "drawer" : ""} .drawer=${drawers} .catalog=${this.catalog} .snippets=${this.snippets}
           @yaac-drawer-close=${() => (this.libDrawer = false)}
           @yaac-block-insert=${(e: CustomEvent<{ type: string }>) => {
@@ -3009,7 +3024,7 @@ export class YaacPanel extends LitElement {
           ${this.renderTrend()}
           ${this.renderSimBar()}
           ${this.revView ? this.renderTabs(this.revView.editor, true) : ed && !this.drill.length ? this.renderTabs(ed, online) : ""}
-        </div>
+        </div>`}
         ${drawers && (this.navDrawer || (this.libDrawer && !online))
           ? html`<div class="scrim" @click=${() => (this.navDrawer = this.libDrawer = false)}></div>`
           : ""}

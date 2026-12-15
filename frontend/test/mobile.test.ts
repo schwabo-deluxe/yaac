@@ -159,6 +159,11 @@ describe("mode menu (simulation, backtest, online toggle)", () => {
     expect(a).toContain("simulation");
     expect(a).toContain("backtest");
   });
+  it("the overflow menu has the Debug entry", () => {
+    const d = toolbarMenu(st).find((i) => i?.action === "debug");
+    expect(d?.label).toBe("Debug");
+    expect(d?.disabled).toBeFalsy();
+  });
   it("online click toggles back to edit mode", () => {
     expect(onlineClick(false, false)).toBe("start");
     expect(onlineClick(true, false)).toBe("stop");

@@ -10,21 +10,10 @@ import type uPlotType from "uplot";
 import type { AlignedData, Options } from "uplot";
 import { lang, t } from "../i18n";
 import { formatLive } from "../model/live";
+import { loadUplot, PALETTE } from "./uplot-lazy";
 import { align, timeTicks, type ReplayResult } from "../model/trend";
 
-type UPlot = typeof uPlotType;
-let lib: Promise<{ uPlot: UPlot; css: string }> | null = null;
-
-function loadUplot(): Promise<{ uPlot: UPlot; css: string }> {
-  lib ??= Promise.all([import("uplot"), import("uplot/dist/uPlot.min.css?inline")]).then(([m, c]) => ({
-    uPlot: ((m as unknown as { default?: UPlot }).default ?? m) as UPlot,
-    css: (c as { default: string }).default,
-  }));
-  return lib;
-}
-
-/** Series colours (readable on light and dark backgrounds). */
-export const PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#c9a800", "#b07aa1", "#ff9da7"];
+export { PALETTE };
 const LANE = 0.8;
 
 export class YaacTrend extends LitElement {
