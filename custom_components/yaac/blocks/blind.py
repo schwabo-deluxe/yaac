@@ -164,6 +164,7 @@ class Blinds(Block):
         "*.shade": {"kind": "lane", "group": "shade", "label": "Shade"},
         "*.privacy": {"kind": "lane", "group": "privacy", "label": "Privacy"},
         "profile": {"kind": "lane", "group": "profile", "label": "Profile"},
+        "@state": {"volatile": ["covers.*.pos", "covers.*.tilt"]},
     }  # fmt: skip
 
     inputs: ClassVar[dict[str, PortType]] = {

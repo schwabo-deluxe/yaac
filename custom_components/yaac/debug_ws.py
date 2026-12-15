@@ -130,9 +130,10 @@ def ws_subscribe(hass: HomeAssistant, conn: Any, msg: dict, data: YaacData) -> N
     subject = _subject(msg)
     lang = msg.get("lang", "en")
     first = dbg.build_payload(mgr, rec, subject, lang=lang)
-    seen: dict[str, Any] = {"seq": rec.seq, "metas": _metas(rec, subject, mgr), "cur": None}
-    seen["log"] = dbg.log_events_since(mgr, subject, 1 << 62)[1]
-    seen["cur"] = _currents(mgr, subject, lang)
+    resolver = _BlockResolver(mgr, subject)
+    blocks0 = resolver.blocks()
+    seen: dict[str, Any] = {"seq": rec.seq, "metas": _metas(rec, blocks0), "cur": None}
+    seen["cur"] = _currents(mgr, blocks0, lang)
     unsub: list[Callable[[], None]] = []
 
     def stop() -> None:
@@ -146,14 +147,14 @@ def ws_subscribe(hass: HomeAssistant, conn: Any, msg: dict, data: YaacData) -> N
             conn.send_message(websocket_api.event_message(iden, {"deleted": True}))
             stop()
             return
-        blocks = dbg.subject_blocks(mgr, subject)
+        blocks = resolver.blocks()
         if not blocks or not any(
             rec.by_block.get(b) or rec.plan_meta(b[0]) is not None for b in blocks
         ):
             conn.send_message(websocket_api.event_message(iden, {"deleted": True}))
             stop()
             return
-        metas = _metas(rec, subject, mgr)
+        metas = _metas(rec, blocks)
         if metas != seen["metas"]:
             seen["metas"] = metas
             now = rec.now()
@@ -169,13 +170,14 @@ def ws_subscribe(hass: HomeAssistant, conn: Any, msg: dict, data: YaacData) -> N
                     },
                 )
             )
-        cur = _currents(mgr, subject, lang)
-        writes, seen["log"] = dbg.log_events_since(mgr, subject, seen["log"])
-        if rec.seq == seen["seq"] and cur == seen["cur"] and not writes:
+        cur = _currents(mgr, blocks, lang)
+        if rec.seq == seen["seq"] and cur == seen["cur"]:
             return
-        delta = dbg.build_delta(mgr, rec, subject, seen["seq"], lang)
-        delta["events"] = sorted([*delta["events"], *writes], key=lambda e: e[0])
-        seen["seq"], seen["cur"] = delta["seq"], cur
+        delta = dbg.build_delta(mgr, rec, subject, seen["seq"], lang, blocks, cur)
+        seen["seq"] = delta["seq"]  # the rows of other blocks moved the sequence number only
+        if cur == seen["cur"] and dbg.delta_empty(delta):
+            return
+        seen["cur"] = cur
         conn.send_message(websocket_api.event_message(iden, delta))
 
     unsub.append(async_track_time_interval(hass, tick, DELTA_INTERVAL))
@@ -184,18 +186,42 @@ def ws_subscribe(hass: HomeAssistant, conn: Any, msg: dict, data: YaacData) -> N
     conn.send_message(websocket_api.event_message(iden, first))
 
 
-def _metas(rec: Any, subject: dict[str, Any], mgr: Any) -> tuple[int, ...]:
+class _BlockResolver:
+    """The blocks of a subscription's subject. An entity subject needs a scan of all plans; it
+    is repeated only when a plan changed (its revision) or started / stopped."""
+
+    def __init__(self, mgr: Any, subject: dict[str, Any]) -> None:
+        self._mgr = mgr
+        self._subject = subject
+        self._sig: tuple[Any, ...] | None = None
+        self._blocks: list[tuple[str, str]] = []
+
+    def blocks(self) -> list[tuple[str, str]]:
+        if self._subject.get("kind") != "entity":
+            return dbg.subject_blocks(self._mgr, self._subject)
+        sig = tuple(
+            (
+                s.id,
+                id(s.runtime),
+                (s.runtime.plan if s.runtime is not None else s.plan).rev
+                if (s.runtime is not None or s.plan is not None)
+                else None,
+            )
+            for s in self._mgr.plans.values()
+        )
+        if sig != self._sig:
+            self._sig = sig
+            self._blocks = dbg.subject_blocks(self._mgr, self._subject)
+        return self._blocks
+
+
+def _metas(rec: Any, blocks: list[tuple[str, str]]) -> tuple[int, ...]:
     """Identity of the plan metas of the subject's plans (they change on a restart or rewire)."""
-    return tuple(
-        id(rec.plan_meta(p)) for p in sorted({p for p, _ in dbg.subject_blocks(mgr, subject)})
-    )
+    return tuple(id(rec.plan_meta(p)) for p in sorted({p for p, _ in blocks}))
 
 
-def _currents(mgr: Any, subject: dict[str, Any], lang: str) -> dict[str, Any]:
-    return {
-        f"{p}/{b}": dbg.current_adapter(mgr, p, b, lang)
-        for p, b in dbg.subject_blocks(mgr, subject)
-    }
+def _currents(mgr: Any, blocks: list[tuple[str, str]], lang: str) -> dict[str, Any]:
+    return {f"{p}/{b}": dbg.current_adapter(mgr, p, b, lang) for p, b in blocks}
 
 
 @websocket_api.websocket_command(

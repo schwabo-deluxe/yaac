@@ -3,6 +3,7 @@ persistence. FakeClock only."""
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -94,11 +95,11 @@ def test_real_min_interval_coalesces_until_sweep() -> None:
     r.adv(1)
     r.put(2.0)  # inside the 5 s window: pending
     r.adv(1)
-    r.put(3.0)  # still pending, value replaced, time kept
+    r.put(3.0)  # still pending, value and time replaced
     rows = r.rows()
     assert [v for _, v in rows] == [1.0, 3.0]  # the live query shows the pending tail
     first_pending_t = rows[-1][0]
-    assert first_pending_t == T0 + 1
+    assert first_pending_t == T0 + 2
     p = r.rec.tracks["p/a#OUT"]
     assert len(p.t) == 1  # nothing committed yet
     r.adv(10)
@@ -362,7 +363,9 @@ def test_status_and_error_columns() -> None:
     r.adv(5)
     r.rec.record("p", RecBatch(status=[("a", "error", "boom")]))
     res = r.rec.query(SUBJ, 0, 1e12)["block"]
-    assert res["status"]["v"] == ["ok", "error"] and res["errors"]["v"] == [None, "boom"]
+    assert res["status"]["v"] == ["ok", "error"] and res["errors"]["v"] == [
+        "boom"
+    ]  # no error track before the first error
 
 
 def test_marks_become_plan_events() -> None:
@@ -457,7 +460,7 @@ def test_adapter_fields_state_and_events() -> None:
     assert len(st.t) == 1 and st.pend is not None  # only volatile fields changed: coalesced
     r.adv(310)
     r.rec.sweep()
-    assert len(st.t) == 2 and st.v[1]["claims"][0]["level"]["bri"] == 40.0
+    assert len(st.t) == 2 and json.loads(st.v[1])["claims"][0]["level"]["bri"] == 40.0
 
 
 def test_clear_block_and_all() -> None:

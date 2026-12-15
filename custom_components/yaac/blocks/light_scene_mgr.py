@@ -431,9 +431,6 @@ class LightSceneMgr(SelectHost, Block):
             "args": dict(res.args),
             "learned": st.get("learned", {}),
             "time_adapt": st.get("time_adapt", {}),
-            "scenes": {
-                str(i): {"name": x.name, "kind": x.kind, "prio": x.prio} for i, x in scenes.items()
-            },
         }
         events = self._events
         if drain:
@@ -442,7 +439,14 @@ class LightSceneMgr(SelectHost, Block):
             "fields": fields,
             "state": state,
             "events": list(events),
-            "current": {"time": st.get("time", {})},
+            # the scene table is the same for every state: only the fresh sample carries it
+            "current": {
+                "time": st.get("time", {}),
+                "scenes": {
+                    str(i): {"name": x.name, "kind": x.kind, "prio": x.prio}
+                    for i, x in scenes.items()
+                },
+            },
         }
 
     @classmethod

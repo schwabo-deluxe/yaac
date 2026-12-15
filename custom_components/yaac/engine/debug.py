@@ -65,10 +65,11 @@ def _sheet_names(plan: Any) -> tuple[dict[str, str], str]:
     return names, first
 
 
-def plan_meta(state: PlanState) -> PlanMeta:
+def plan_meta(state: PlanState, tune: str | None = None) -> PlanMeta:
     """The structure of a running plan for the recorder (JSON): blocks with their ports, types,
     units, the wire that drives each input (or its constant), the entities and sheets, and the
-    recording rules of each block class. Never changed after it was made."""
+    recording rules of each block class. Never changed after it was made. ``tune``: the id of a
+    block whose params were changed in place (the plan did not restart)."""
     rt = state.runtime
     assert rt is not None
     plan = rt.plan
@@ -122,8 +123,11 @@ def plan_meta(state: PlanState) -> PlanMeta:
             entry["record"] = cls.debug_record
         if cls.debug_coarse:
             entry["coarse"] = sorted(cls.debug_coarse)
-        if cls.debug_data:
-            entry["data"] = dict(cls.debug_data)
+        data_modes = dict(cls.debug_data)
+        if "_central" in cls.hidden_ports and "_central" not in data_modes:
+            data_modes["_central"] = "summary"  # the claims of the central bus: size and hash
+        if data_modes:
+            entry["data"] = data_modes
         if cls.debug_kind:
             entry["dfields"] = cls.debug_fields
         if issubclass(cls, RefIn | RefOut):
@@ -132,13 +136,16 @@ def plan_meta(state: PlanState) -> PlanMeta:
                 "dir": "pub" if issubclass(cls, RefOut) else "sub",
             }
         blocks[spec.id] = entry
-    return {
+    meta: PlanMeta = {
         "plan": plan.id,
         "name": plan.name or plan.id,
         "rev": plan.rev,
         "sheets": names,
         "blocks": blocks,
     }
+    if tune is not None:
+        meta["tune"] = tune
+    return meta
 
 
 # -- index ----------------------------------------------------------------------------------
@@ -367,30 +374,6 @@ def _sun(start: float, end: float) -> list[list[float | None]]:
     return out
 
 
-def _log_events(mgr: Manager, subject: dict[str, Any], start: float, end: float) -> list[list[Any]]:
-    """Writes of YAAC (event log) to the entity / by the block of the subject."""
-    if subject.get("kind") == "entity":
-        entries = mgr.log.query(kind="write", entity=str(subject["entity"]), limit=LOG_LIMIT)
-    else:
-        entries = [
-            e
-            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", limit=LOG_LIMIT * 4)
-            if e.get("block") == subject["block"]
-        ]
-    return [
-        [
-            e["ts"],
-            "write",
-            {
-                k: e.get(k)
-                for k in ("plan", "block", "port", "entity", "old", "new", "trigger", "text")
-            },
-        ]
-        for e in entries
-        if start <= e["ts"] <= end
-    ]
-
-
 def _merge_events(*lists: list[list[Any]]) -> list[list[Any]]:
     seen: set[str] = set()
     out: list[list[Any]] = []
@@ -428,7 +411,6 @@ def build_payload(
             _adapter_view(mgr, rec, plan, bid, b["adapter"], lang)
         blocks.append(b)
         events = _merge_events(events, res["events"])
-    events = _merge_events(events, _log_events(mgr, subject, start, end))
     return {
         "format": FORMAT,
         "now": now,
@@ -458,14 +440,35 @@ def meta_view(payload_block: dict[str, Any]) -> dict[str, Any]:
     return b  # type: ignore[no-any-return]
 
 
+def delta_empty(delta: dict[str, Any]) -> bool:
+    """A delta without a row, an event or an adapter change (only worth sending when the fresh
+    ``current`` of an adapter changed)."""
+    if delta["events"]:
+        return False
+    for b in delta["blocks"]:
+        if b["ports"] or b["status"]["t"] or b["errors"]["t"]:
+            return False
+        ad = b["adapter"]
+        if ad is not None and (ad["fields"] or ad["state"]["t"] or ad["events"]):
+            return False
+    return True
+
+
 def build_delta(
-    mgr: Manager, rec: TraceRecorder, subject: dict[str, Any], seq: int, lang: str = "en"
+    mgr: Manager,
+    rec: TraceRecorder,
+    subject: dict[str, Any],
+    seq: int,
+    lang: str = "en",
+    blocks_of: list[tuple[str, str]] | None = None,
+    currents: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The rows recorded after ``seq`` for the subject (``delta`` message of the subscription),
-    with the fresh ``current`` of adapter blocks."""
+    with the fresh ``current`` of adapter blocks (``currents``: already computed, by
+    ``plan/block``; ``blocks_of``: the blocks of the subject, already resolved)."""
     blocks: list[dict[str, Any]] = []
     events: list[list[Any]] = []
-    for plan, bid in subject_blocks(mgr, subject):
+    for plan, bid in blocks_of if blocks_of is not None else subject_blocks(mgr, subject):
         res = rec.since({"plan": plan, "block": bid}, seq)
         b = res["block"]
         entry: dict[str, Any] = {
@@ -484,7 +487,11 @@ def build_delta(
                 ],
                 "state": {"t": ad["state"]["t"], "v": ad["state"]["v"]},
                 "events": ad["events"],
-                "current": current_adapter(mgr, plan, bid, lang),
+                "current": (
+                    currents[f"{plan}/{bid}"]
+                    if currents is not None and f"{plan}/{bid}" in currents
+                    else current_adapter(mgr, plan, bid, lang)
+                ),
             }
             cls = get_block_class((rec.block_meta(plan, bid) or {}).get("type", ""))
             if cls is not None:
@@ -543,34 +550,3 @@ __all__ = [
     "subject_blocks",
     "subject_index",
 ]
-
-
-def log_events_since(
-    mgr: Manager, subject: dict[str, Any], after_seq: int
-) -> tuple[list[list[Any]], int]:
-    """Writes of YAAC to the subject's entity / by its block since log entry ``after_seq``, and
-    the newest log sequence number."""
-    entries = mgr.log.entries
-    last = entries[-1]["seq"] if entries else after_seq
-    if subject.get("kind") == "entity":
-        new = mgr.log.query(kind="write", entity=str(subject["entity"]), after_seq=after_seq)
-    else:
-        new = [
-            e
-            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", after_seq=after_seq)
-            if e.get("block") == subject["block"]
-        ]
-    return (
-        [
-            [
-                e["ts"],
-                "write",
-                {
-                    k: e.get(k)
-                    for k in ("plan", "block", "port", "entity", "old", "new", "trigger", "text")
-                },
-            ]
-            for e in new
-        ],
-        int(last),
-    )
