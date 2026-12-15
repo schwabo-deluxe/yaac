@@ -131,6 +131,8 @@ class Block:
     type_name: ClassVar[str] = ""
     category: ClassVar[str] = ""
     symbol: ClassVar[str] = ""
+    # output ports whose empty value (None = no message) does not make the block "invalid"
+    status_ignore: ClassVar[frozenset[str]] = frozenset()
     meta: ClassVar[dict[str, dict[str, Any]]] = {}
     inputs: ClassVar[dict[str, PortType]] = {}
     outputs: ClassVar[dict[str, PortType]] = {}

@@ -726,7 +726,11 @@ class Runtime:
                 self._last_state[bid] = st
                 if self._on_state is not None:
                     self._on_state(bid, st)
-        self.status[bid] = "invalid" if None in out.values() else "ok"
+        self.status[bid] = (
+            "invalid"
+            if any(v is None for k, v in out.items() if k not in cls.status_ignore)
+            else "ok"
+        )
         if soft:  # e.g. a network block whose last send failed: outputs stay valid
             if self.errors.get(bid) != soft and self._on_block_error is not None:
                 self._on_block_error(bid, soft)

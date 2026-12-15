@@ -310,3 +310,24 @@ def test_load_stats_window(monkeypatch: pytest.MonkeyPatch) -> None:
     assert d["runs_per_min"] == 60.0 and d["cpu_pct"] == 1.0 and d["ms_per_min"] == 600.0
     now[0] += 25
     assert s.as_dict()["cpu_pct"] == 0.0
+
+
+@register("T_STATUS_IGNORE")
+class _StatusIgnore(Block):
+    status_ignore = frozenset({"MSG"})
+    inputs = {"IN": PortType.REAL}
+    outputs = {"OUT": PortType.REAL, "MSG": PortType.REAL, "OTHER": PortType.REAL}
+
+    def execute(self, inp: Inputs, dt: float) -> Outputs:
+        return {"OUT": 1.0, "MSG": None, "OTHER": 2.0}
+
+
+@register("T_STATUS_NOIGNORE")
+class _StatusNoIgnore(_StatusIgnore):
+    status_ignore = frozenset()
+
+
+def test_status_ignore_ports_do_not_invalidate() -> None:
+    rig = Rig(plan([("a", "T_STATUS_IGNORE"), ("b", "T_STATUS_NOIGNORE")], []))
+    assert rig.rt.status["a"] == "ok"
+    assert rig.rt.status["b"] == "invalid"

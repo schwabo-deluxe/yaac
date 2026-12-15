@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `LAMP`: an empty `LEARN` message output (no hand change learned) no longer marks the block as invalid (new `Block.status_ignore`).
+
 ### Added
 - Debug recording (backend of the debug view): every running plan records all block outputs, statuses, hidden inputs, forces / manual values and plan events for 24 h in a ring buffer (`engine/trace.py`, thinned by deadband and minimum interval, 32 MB cap), persisted to `.storage/yaac.plans.trace.json.gz` (every 15 min, on HA stop and unload; restored after a restart). `LAMP`, `LIGHT_SCENE_MGR`, `BLINDS` and `HAND_OVERRIDE` offer an adapter (`debug_sample`, `debug_render`; `LampLogic.explain` lists every claim with its state and reasons). New admin websocket commands `yaac/debug/index`, `get`, `subscribe`, `export`, `stats` and `clear`; the diagnostics show the size of the recording. Simulation, replay, backtest and demo runtimes never record.
 - `LIGHT_SCENE_MGR` / `LAMP`: a hand change during a time claim is adopted into the curve: the user's colour is taken over and the rest of the curve is scaled by hand brightness / curve brightness (clamped to 0..100); the time claim keeps driving the lamp (`follow`). With `learn` on the factor and colour are stored per time scene and lamp and applied every evening (dropped by `CLEAR_LEARN`, `scene_clear_learned` or an edited curve), otherwise they last until the window ends. **STATUS** shows `time_adapt`.

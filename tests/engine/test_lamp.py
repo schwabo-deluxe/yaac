@@ -644,3 +644,10 @@ def test_return_to_the_same_level_after_a_hand_change_is_written(mode: str) -> N
     after = out(r)
     assert after is not None and after != seen[0]  # a changed value: OUT_DATA sends it
     assert after["brightness_pct"] == 60
+
+
+def test_empty_learn_message_does_not_mark_the_lamp_invalid() -> None:
+    r = rig()
+    bus(r, claim(bri=60, ct=2700))
+    assert out(r, "LEARN") is None  # no hand change learned: no message
+    assert r.rt.status["l"] == "ok"
